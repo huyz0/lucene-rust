@@ -234,7 +234,7 @@ impl MetricState {
 
 /// `CompensatedSum.add(value)` on its `value()` and `delta()`.
 #[inline]
-fn compensated_add(sum_ref: &mut f64, delta_ref: &mut f64, value: f64) {
+pub(crate) fn compensated_add(sum_ref: &mut f64, delta_ref: &mut f64, value: f64) {
     let (mut sum, mut delta) = (*sum_ref, *delta_ref);
     // "If the value is Inf or NaN, just add it to the running tally."
     if !value.is_finite() {

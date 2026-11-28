@@ -3876,3 +3876,27 @@ fn counting_region_zone_buckets_from_points_matches_bucketing_each_value() {
     }
     assert!(counted > 0, "the walk counted no region-zone histogram");
 }
+
+/// A geo node collects each document's points into its owning bucket's
+/// state, and finishing it hands those states out by owner.
+#[test]
+fn a_geo_node_collects_points_per_owning_bucket_and_finishes_them_by_owner() {
+    use lucene_util::geo::GeoEncodingUtils;
+    let pack = |lat: f64, lon: f64| {
+        (i64::from(GeoEncodingUtils::encode_latitude(lat).unwrap()) << 32)
+            | (i64::from(GeoEncodingUtils::encode_longitude(lon).unwrap()) & 0xFFFF_FFFF)
+    };
+    let node = AggNode::GeoPoints { field: "g".into() };
+    let mut state = State::new(&node);
+    let vals = vec![pack(10.0, 20.0), pack(-5.0, -30.0)];
+    let mut leaf = windowed(vals, Some(vec![0, 2]));
+    collect(&node, &mut state, &mut leaf, 0, 0).unwrap();
+    let mut leaf = windowed(vec![pack(1.0, 2.0)], None);
+    collect(&node, &mut state, &mut leaf, 0, 1).unwrap();
+    let State::Geo(states) = state else {
+        panic!("not a geo state")
+    };
+    assert_eq!(states[0].count, 2);
+    assert!((states[0].top - 10.0).abs() < 1e-6 && (states[0].bottom + 5.0).abs() < 1e-6);
+    assert_eq!(states[1].count, 1);
+}

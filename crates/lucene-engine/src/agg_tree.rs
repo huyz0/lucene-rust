@@ -903,6 +903,26 @@ pub fn encode_result(r: &AggResult, out: &mut Vec<u8>) -> Result<(), Status> {
                 }
             }
         }
+        AggResult::Geo(states) => {
+            put_i32(out, states.len())?;
+            for s in states {
+                put_u64(out, s.count);
+                for v in [
+                    s.lat_sum,
+                    s.lat_delta,
+                    s.lon_sum,
+                    s.lon_delta,
+                    s.top,
+                    s.bottom,
+                    s.pos_left,
+                    s.pos_right,
+                    s.neg_left,
+                    s.neg_right,
+                ] {
+                    out.extend_from_slice(&v.to_bits().to_le_bytes());
+                }
+            }
+        }
         AggResult::Digests { digests, nan } => {
             put_i32(out, digests.len())?;
             out.push(u8::from(*nan));
@@ -1302,4 +1322,29 @@ pub fn aggregate_tree_blobs_cached(
         }
     }
     crate::query_blob::similarity_checked(sim, Ok(out))
+}
+
+#[cfg(test)]
+mod geo_tests {
+    use super::*;
+    use lucene_aggs::geo_aggs::GeoState;
+
+    /// A geo result is a bucket count, then per bucket its count and ten
+    /// doubles as little-endian bits.
+    #[test]
+    fn a_geo_result_encodes_each_bucket_as_its_count_and_ten_doubles() {
+        let state = GeoState {
+            count: 3,
+            lat_sum: 1.5,
+            top: 40.0,
+            ..GeoState::default()
+        };
+        let mut out = Vec::new();
+        encode_result(&AggResult::Geo(vec![state]), &mut out).unwrap();
+        assert_eq!(out.len(), 4 + 8 + 10 * 8);
+        assert_eq!(&out[..4], &1i32.to_le_bytes());
+        assert_eq!(&out[4..12], &3i64.to_le_bytes());
+        assert_eq!(&out[12..20], &1.5f64.to_bits().to_le_bytes());
+        assert_eq!(&out[44..52], &40.0f64.to_bits().to_le_bytes());
+    }
 }

@@ -13,6 +13,7 @@
 
 pub mod bucket_aggs;
 pub mod cardinality_sketch;
+pub mod geo_aggs;
 pub mod metric_aggs;
 pub mod significant_text;
 pub mod tdigest;
