@@ -232,6 +232,10 @@ pub enum AggNode {
         compression: f64,
         hdr: bool,
     },
+    /// `geo_centroid` and `geo_bounds` over a `geo_point` field
+    /// (`GeoCentroidAggregator`, `GeoBoundsAggregator`): each owning bucket's
+    /// [`crate::geo_aggs::GeoState`].
+    GeoPoints { field: String },
     /// `significant_terms`' collection (`GlobalOrdinalsStringTermsAggregator`,
     /// `MapStringTermsAggregator` or `NumericTermsAggregator` with their
     /// significant-terms results): each owning bucket's document count
@@ -578,6 +582,7 @@ impl AggNode {
         match self {
             AggNode::Metric { .. }
             | AggNode::Percentiles { .. }
+            | AggNode::GeoPoints { .. }
             | AggNode::TopHits { .. }
             | AggNode::SortedTopHits { .. }
             | AggNode::Cardinality { .. } => &[],
@@ -737,6 +742,8 @@ pub enum AggResult {
     /// each hit's score and the bucket's max score (`NaN` otherwise).
     SortedTopHits(Vec<Option<SortedHits>>),
     Cardinality(Vec<Vec<CardinalityValue>>),
+    /// Per owning bucket, its geo state (`geo_centroid`, `geo_bounds`).
+    Geo(Vec<crate::geo_aggs::GeoState>),
     /// Per owning bucket, its `HyperLogLogPlusPlus` as `writeTo` writes it
     /// (`crate::cardinality_sketch`); empty for a bucket that saw nothing.
     CardinalitySketch(Vec<Vec<u8>>),
@@ -1100,6 +1107,7 @@ fn buckets_made(nodes: &[AggNode], states: &[State]) -> usize {
 /// The collected state of one aggregation (`BucketsAggregator` and kin).
 enum State {
     Metric(MetricCol),
+    Geo(Vec<crate::geo_aggs::GeoState>),
     /// Each owning bucket's t-digest, made when the bucket collects its
     /// first document (`getExistingOrNewHistogram`), whether or not it has
     /// a value; `nan` once a value was NaN, which Java refuses.
@@ -1170,6 +1178,7 @@ impl State {
                 digests: Vec::new(),
                 nan: false,
             },
+            AggNode::GeoPoints { .. } => State::Geo(Vec::new()),
             AggNode::TopHits { .. } => State::TopHits(Vec::new()),
             AggNode::SortedTopHits { .. } => State::SortedHits(Vec::new()),
             AggNode::SignificantTerms { text, .. } => State::Significant {
@@ -1963,6 +1972,7 @@ fn open_leaf<'a>(
                 Col::Ords(lucene_search::global_ords::open_ords(reader, field)?.0, map)
             }
             AggNode::Cardinality { field, .. }
+            | AggNode::GeoPoints { field }
             | AggNode::Percentiles { field, .. }
             | AggNode::SignificantTerms { field, .. }
             | AggNode::NumericTerms { field, .. }
@@ -3380,6 +3390,12 @@ fn collect(
             with_metric_col!(states, st => {
                 metric_aggs::MetricSlot::many(slot(st, owning as usize), *kind, &leaf.buf)
             });
+        }
+        (AggNode::GeoPoints { .. }, State::Geo(states)) => {
+            if !leaf.read(doc)? {
+                return Ok(());
+            }
+            slot(states, owning as usize).collect(&leaf.buf);
         }
         (AggNode::Percentiles { kind, .. }, State::Recorded(values)) => {
             let bucket = slot(values, owning as usize).get_or_insert_with(Vec::new);
@@ -5229,6 +5245,17 @@ fn finish(
             let subs = finish_subs(subs, st.subs, &kept, globals, terms)?;
             Ok(AggResult::Composite { buckets, subs })
         }
+        (AggNode::GeoPoints { .. }, State::Geo(mut states)) => Ok(AggResult::Geo(
+            owners
+                .iter()
+                .map(|&o| {
+                    states
+                        .get_mut(o as usize)
+                        .map(std::mem::take)
+                        .unwrap_or_default()
+                })
+                .collect(),
+        )),
         (AggNode::Percentiles { .. }, State::Recorded(mut values)) => Ok(AggResult::Recorded(
             owners
                 .iter()
