@@ -1435,37 +1435,45 @@ impl FieldRuns {
         }
     }
 
-    /// Appends every term of `from`'s only document (document 0) as `doc`
-    /// here, one term at a time, so the copy holds one term's columns and
-    /// not the document's.
-    fn absorb_doc(&mut self, from: &FieldRuns, doc: i32) -> Result<()> {
+    /// Appends every term of `from`'s documents (numbered from 0) as the
+    /// documents from `base`, one term at a time, so the copy holds one
+    /// term's columns and not the block's. `from`'s documents are all of
+    /// its field's: the field's counts add up.
+    fn absorb_block(&mut self, from: &FieldRuns, base: i32) -> Result<()> {
+        let (docs_before, last_before) = (self.doc_count, self.last_doc);
         for id in 0..from.runs.len() as u32 {
             let mut cols = Columns::default();
             from.decode(id, &mut cols)?;
-            let Some(&(_, freq)) = cols.docs.first() else {
-                continue;
-            };
             let term = from.terms.term(id);
-            let slot = self.occurrence_hashed(doc, term, hash_bytes(term));
-            self.first_in_doc(slot, doc, freq);
-            if !self.positions {
-                continue;
-            }
-            let end = cols.ends.first().map_or(0, |&e| e as usize);
+            let hash = hash_bytes(term);
             let mut at = 0usize;
-            for k in 0..end {
-                let payload: &[u8] = if from.payloads {
-                    let stop = at.saturating_add(cols.payload_lengths[k] as usize);
-                    let p = &cols.payload_bytes[at..stop];
-                    at = stop;
-                    p
-                } else {
-                    &[]
-                };
-                let offsets = cols.offsets.get(k).copied().unwrap_or_default();
-                self.prox(slot, cols.positions[k], offsets, payload);
+            for i in 0..cols.docs.len() {
+                let (doc, freq) = cols.docs[i];
+                let doc = base.saturating_add(doc);
+                let slot = self.occurrence_hashed(doc, term, hash);
+                self.first_in_doc(slot, doc, freq);
+                if !self.positions {
+                    continue;
+                }
+                let start = i.checked_sub(1).map_or(0, |p| cols.ends[p] as usize);
+                for k in start..cols.ends[i] as usize {
+                    let payload: &[u8] = if from.payloads {
+                        let stop = at.saturating_add(cols.payload_lengths[k] as usize);
+                        let p = &cols.payload_bytes[at..stop];
+                        at = stop;
+                        p
+                    } else {
+                        &[]
+                    };
+                    let offsets = cols.offsets.get(k).copied().unwrap_or_default();
+                    self.prox(slot, cols.positions[k], offsets, payload);
+                }
             }
         }
+        // terms go in one at a time, so a document is seen once per term
+        // and `first_in_doc` has counted it many times over
+        self.doc_count = docs_before.saturating_add(from.doc_count);
+        self.last_doc = base.saturating_add(from.last_doc).max(last_before);
         Ok(())
     }
 
@@ -1709,17 +1717,18 @@ impl PendingPostings {
         self.fields.get(&number).is_some_and(|f| f.doc_count > 0)
     }
 
-    /// Appends `from`'s only document (document 0) as `doc`: each of
-    /// `fields` (a field number and its index options) with terms there.
-    pub(crate) fn absorb_doc(
+    /// Appends `from`'s documents (numbered from 0) as the documents from
+    /// `base`: each of `fields` (a field number and its index options) with
+    /// terms there.
+    pub(crate) fn absorb_block(
         &mut self,
         from: &PendingPostings,
-        doc: i32,
+        base: i32,
         fields: &[(i32, IndexOptions)],
     ) -> Result<()> {
         for &(number, options) in fields {
             if let Some(src) = from.fields.get(&number).filter(|f| f.doc_count > 0) {
-                self.field(number, options).absorb_doc(src, doc)?;
+                self.field(number, options).absorb_block(src, base)?;
             }
         }
         Ok(())

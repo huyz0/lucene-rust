@@ -23,7 +23,6 @@
  "org/lucenerust/opensearch/highlight/NativeUnifiedHighlighter.java#highlight": 125,
  "org/lucenerust/opensearch/highlight/NativeUnifiedHighlighter.java#prepare": 145,
  "org/lucenerust/opensearch/knn/KnnFieldConfig.java#resolve": 171,
- "org/lucenerust/opensearch/knn/KnnQueryBuilder.java#doToQuery": 107,
  "org/lucenerust/opensearch/ml/MlAgents.java#parse": 101,
  "org/lucenerust/opensearch/ml/MlCommons.java": 1973,
  "org/lucenerust/opensearch/ml/MlCommons.java#profile": 126,

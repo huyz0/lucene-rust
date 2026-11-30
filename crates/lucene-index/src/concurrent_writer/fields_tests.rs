@@ -371,3 +371,35 @@ fn a_large_documents_postings_are_buffered_as_inverted() {
         assert_eq!(postings_sizes(a), postings_sizes(b), "order {order:?}");
     }
 }
+
+/// A block of documents with large postings is buffered as inverted too:
+/// first in the slot, or after another document, with each of its documents'
+/// terms, counts and norms the single-threaded writer's.
+#[test]
+fn a_blocks_postings_are_buffered_as_inverted() {
+    for lead in [false, true] {
+        let tmp_a = TempDir::new("fields-adopt-block-a");
+        let tmp_b = TempDir::new("fields-adopt-block-b");
+        let (a, b) = (leaked(&tmp_a), leaked(&tmp_b));
+        let mut single = writer(a);
+        let conc = ConcurrentIndexWriter::new(writer(b), 1).unwrap();
+        if lead {
+            let first = text_doc(9, 30);
+            single.add_fields_document(&first).unwrap();
+            conc.add_fields_documents(std::slice::from_ref(&first))
+                .unwrap();
+        }
+        let block = [text_doc(1, 60_000), text_doc(2, 20), text_doc(3, 80_000)];
+        single.add_fields_documents(&block).unwrap();
+        conc.add_fields_documents(&block).unwrap();
+        // a document after the block goes in the ordinary way
+        let after = text_doc(4, 50);
+        single.add_fields_document(&after).unwrap();
+        conc.add_fields_documents(std::slice::from_ref(&after))
+            .unwrap();
+        single.commit().unwrap();
+        conc.commit().unwrap();
+        check(b);
+        assert_eq!(postings_sizes(a), postings_sizes(b), "lead {lead}");
+    }
+}

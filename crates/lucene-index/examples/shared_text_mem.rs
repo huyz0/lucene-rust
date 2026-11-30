@@ -44,6 +44,12 @@ fn main() {
         text.push_str(&format!("w{} ", h % v));
         i += 1;
     }
+    // a block of DOCS documents shares one copy of the text
+    let n_docs: usize = std::env::var("DOCS")
+        .ok()
+        .and_then(|x| x.parse().ok())
+        .unwrap_or(1);
+    let shared: Option<Arc<str>> = (n_docs > 1).then(|| Arc::from(text.as_str()));
     let tmp = std::env::temp_dir().join(format!("stm-{}", std::process::id()));
     std::fs::create_dir_all(&tmp).unwrap();
     let dir = FsDirectory::open(&tmp);
@@ -75,7 +81,17 @@ fn main() {
     }
     if std::env::var("CONC").is_ok() {
         let cw = lucene_index::concurrent_writer::ConcurrentIndexWriter::new(w, 2).unwrap();
-        cw.add_fields_documents(&[d]).unwrap();
+        let block: Vec<Document> = match &shared {
+            Some(arc) => (0..n_docs)
+                .map(|_| {
+                    let mut e = Document::new();
+                    e.add(TextField::new_shared("body", arc.clone(), store));
+                    e
+                })
+                .collect(),
+            None => vec![d],
+        };
+        cw.add_fields_documents(&block).unwrap();
         let after_add = status("VmHWM:");
         cw.flush().unwrap();
         println!(

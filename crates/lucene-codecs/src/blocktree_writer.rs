@@ -522,15 +522,58 @@ impl StatsWriter {
     }
 }
 
-/// `TermsWriter`, for one field.
-struct TermsWriter<'t, 'o, 'z, 'd, F> {
-    terms: &'t [BlockTerm<'t>],
-    has_freqs: bool,
-    tim: &'o mut Vec<u8>,
+/// A field's terms as [`TermsWriter`] reads them: by absolute index, the
+/// term's bytes, its statistics and the postings metadata of a block's terms.
+///
+/// A field whose terms arrive one batch at a time keeps only those the
+/// writer still needs: [`Self::release_below`] says which have been written.
+pub(crate) trait TermColumns {
+    /// How many terms the field has so far.
+    fn len(&self) -> usize;
+    /// Term `i`'s bytes.
+    fn term_bytes(&self, i: usize) -> &[u8];
+    /// Term `i`'s `docFreq` and `totalTermFreq`.
+    fn stats(&self, i: usize) -> (i32, i64);
+    /// `encode_meta(out, indices)`: the postings metadata of the terms at
+    /// `indices` (ascending, absolute), as the block writer wants it.
+    fn encode_meta(&mut self, out: &mut Vec<u8>, indices: &[usize]);
+    /// No term below `i` will be read again.
+    fn release_below(&mut self, _i: usize) {}
+}
+
+/// A whole field's terms, as [`write_field_terms`] takes them.
+struct WholeTerms<'a, F> {
+    terms: &'a [BlockTerm<'a>],
     encode_meta: F,
+}
+
+impl<F: FnMut(&mut Vec<u8>, &[usize])> TermColumns for WholeTerms<'_, F> {
+    fn len(&self) -> usize {
+        self.terms.len()
+    }
+    fn term_bytes(&self, i: usize) -> &[u8] {
+        self.terms[i].bytes
+    }
+    fn stats(&self, i: usize) -> (i32, i64) {
+        (self.terms[i].doc_freq, self.terms[i].total_term_freq)
+    }
+    fn encode_meta(&mut self, out: &mut Vec<u8>, indices: &[usize]) {
+        (self.encode_meta)(out, indices);
+    }
+}
+
+/// `TermsWriter`, for one field.
+pub(crate) struct TermsWriter<'z, 'd, C> {
+    cols: C,
+    /// How many of `cols`' terms have been pushed.
+    next: usize,
+    has_freqs: bool,
+    tim: Vec<u8>,
     pending: Vec<PendingEntry>,
     prefix_starts: Vec<usize>,
-    last_term: &'t [u8],
+    last_term: Vec<u8>,
+    /// The term being pushed, copied out of `cols`.
+    current: Vec<u8>,
     scratch: BlockScratch,
     /// `compressionHashTable`: created on first use and kept for the rest of
     /// the field, as Java keeps it per `TermsWriter`. The table is not
@@ -572,46 +615,107 @@ where
     F: FnMut(&mut Vec<u8>, &[usize]),
 {
     assert!(!terms.is_empty(), "a field with no terms writes no blocks");
-    let mut w = TermsWriter {
-        terms,
+    let mut w = TermsWriter::new(
+        std::mem::take(tim),
+        WholeTerms { terms, encode_meta },
+        (min_items_in_block, max_items_in_block),
         has_freqs,
-        tim,
-        encode_meta,
-        pending: Vec::new(),
-        prefix_starts: Vec::new(),
-        last_term: &[],
-        scratch: BlockScratch::default(),
-        compression_table: None,
-        min_items_in_block,
-        max_items_in_block,
         zstd,
-        blocks_written: 0,
-        zstd_plain: Vec::new(),
-        zstd_frame: Vec::new(),
-    };
-    for (i, term) in terms.iter().enumerate() {
-        w.push_term(term.bytes);
-        w.pending.push(PendingEntry::Term(i));
-    }
-    // `finish()`: two empty terms flush every open prefix, then the root.
-    w.push_term(&[]);
-    w.push_term(&[]);
-    let all = w.pending.len();
-    w.write_blocks(0, all);
-    debug_assert_eq!(w.pending.len(), 1);
-    let Some(PendingEntry::Block(root)) = w.pending.pop() else {
-        unreachable!("write_blocks(0, all) leaves exactly the root block");
-    };
-    debug_assert!(root.prefix.is_empty());
-    root.index
-        .expect("write_blocks compiles the index of the block it leaves")
-        .save(tip)
+    );
+    w.push_available();
+    let (written, location) = w.finish(tip);
+    *tim = written;
+    location
 }
 
-impl<'t, F> TermsWriter<'t, '_, '_, '_, F>
-where
-    F: FnMut(&mut Vec<u8>, &[usize]),
-{
+impl<'z, 'd, C: TermColumns> TermsWriter<'z, 'd, C> {
+    /// A writer appending to `tim`, over `cols`' terms as they arrive.
+    pub(crate) fn new(
+        tim: Vec<u8>,
+        cols: C,
+        (min_items_in_block, max_items_in_block): (usize, usize),
+        has_freqs: bool,
+        zstd: Option<BlockZstd<'z, 'd>>,
+    ) -> Self {
+        TermsWriter {
+            cols,
+            next: 0,
+            has_freqs,
+            tim,
+            pending: Vec::new(),
+            prefix_starts: Vec::new(),
+            last_term: Vec::new(),
+            current: Vec::new(),
+            scratch: BlockScratch::default(),
+            compression_table: None,
+            min_items_in_block,
+            max_items_in_block,
+            zstd,
+            blocks_written: 0,
+            zstd_plain: Vec::new(),
+            zstd_frame: Vec::new(),
+        }
+    }
+
+    /// The field's terms, for the caller to append the next ones to.
+    pub(crate) fn columns(&mut self) -> &mut C {
+        &mut self.cols
+    }
+
+    /// Pushes every term `cols` holds that was not pushed yet.
+    // ARITH: `next < cols.len()`.
+    #[allow(clippy::arithmetic_side_effects)]
+    pub(crate) fn push_available(&mut self) {
+        while self.next < self.cols.len() {
+            let i = self.next;
+            let mut text = std::mem::take(&mut self.current);
+            text.clear();
+            text.extend_from_slice(self.cols.term_bytes(i));
+            self.push_term(&text);
+            self.current = text;
+            self.pending.push(PendingEntry::Term(i));
+            self.next += 1;
+        }
+    }
+
+    /// Lets `cols` drop the terms that no pending block entry needs.
+    pub(crate) fn release_written(&mut self) {
+        let live = self
+            .pending
+            .iter()
+            .find_map(|entry| match entry {
+                PendingEntry::Term(i) => Some(*i),
+                PendingEntry::Block(_) => None,
+            })
+            .unwrap_or(self.next);
+        self.cols.release_below(live);
+    }
+
+    /// `.tim` as it stands, for a field that got no terms.
+    pub(crate) fn into_tim(self) -> Vec<u8> {
+        self.tim
+    }
+
+    /// `finish()`: two empty terms flush every open prefix, then the root.
+    /// Returns `.tim` and where the trie landed in `tip`.
+    pub(crate) fn finish(mut self, tip: &mut Vec<u8>) -> (Vec<u8>, TrieLocation) {
+        self.push_available();
+        self.push_term(&[]);
+        self.push_term(&[]);
+        let all = self.pending.len();
+        self.write_blocks(0, all);
+        debug_assert_eq!(self.pending.len(), 1);
+        let Some(PendingEntry::Block(root)) = self.pending.pop() else {
+            unreachable!("write_blocks(0, all) leaves exactly the root block");
+        };
+        debug_assert!(root.prefix.is_empty());
+        let location = root
+            .index
+            .expect("write_blocks compiles the index of the block it leaves")
+            .save(tip);
+        (self.tim, location)
+    }
+
     /// `TermsWriter.pushTerm`: before `text` joins the stack, close every
     /// prefix of the previous term that `text` does not share and that has
     /// gathered at least `MIN_ITEMS_IN_BLOCK` entries.
@@ -620,8 +724,8 @@ where
     // `write_blocks` for a longer prefix replaces entries past its own start
     // with one), so `pending.len() - prefix_starts[i]` is non-negative.
     #[allow(clippy::arithmetic_side_effects)]
-    fn push_term(&mut self, text: &'t [u8]) {
-        let prefix_length = common_prefix_len(self.last_term, text);
+    fn push_term(&mut self, text: &[u8]) {
+        let prefix_length = common_prefix_len(&self.last_term, text);
         for i in (prefix_length..self.last_term.len()).rev() {
             let top = self.pending.len() - self.prefix_starts[i];
             if top >= self.min_items_in_block {
@@ -639,14 +743,15 @@ where
         for start in &mut self.prefix_starts[prefix_length..text.len()] {
             *start = self.pending.len();
         }
-        self.last_term = text;
+        self.last_term.clear();
+        self.last_term.extend_from_slice(text);
     }
 
     /// The byte after `prefix_length` of an entry, or `None` for the term
     /// equal to the prefix itself.
     fn suffix_lead_label(&self, entry: &PendingEntry, prefix_length: usize) -> Option<u8> {
         match entry {
-            PendingEntry::Term(i) => self.terms[*i].bytes.get(prefix_length).copied(),
+            PendingEntry::Term(i) => self.cols.term_bytes(*i).get(prefix_length).copied(),
             PendingEntry::Block(b) => Some(b.prefix[prefix_length]),
         }
     }
@@ -762,12 +867,12 @@ where
         for entry in &mut self.pending[start..end] {
             match entry {
                 PendingEntry::Term(i) => {
-                    let term = &self.terms[*i];
-                    let suffix = &term.bytes[prefix_length..];
+                    let (doc_freq, total_term_freq) = self.cols.stats(*i);
+                    let suffix = &self.cols.term_bytes(*i)[prefix_length..];
                     let len = suffix.len() as i32;
                     suffix_lengths.write_vint(if is_leaf { len } else { len << 1 });
                     suffixes.extend_from_slice(suffix);
-                    stats.add(term.doc_freq, term.total_term_freq);
+                    stats.add(doc_freq, total_term_freq);
                     term_indices.push(*i);
                 }
                 PendingEntry::Block(block) => {
@@ -837,7 +942,7 @@ where
         self.tim.write_vint(stats.out.len() as i32);
         self.tim.write_bytes(&stats.out);
 
-        (self.encode_meta)(meta, term_indices);
+        self.cols.encode_meta(meta, term_indices);
         self.tim.write_vint(meta.len() as i32);
         self.tim.write_bytes(meta);
         if self.zstd.is_some() {
@@ -861,7 +966,7 @@ where
     }
 }
 
-impl<F> TermsWriter<'_, '_, '_, '_, F> {
+impl<C> TermsWriter<'_, '_, C> {
     /// Rewrites the block just written from `body_start` (its token) as a
     /// zstd block when that is at least an eighth smaller, or samples it.
     /// `sections_start` is where its suffix-lengths section starts and
