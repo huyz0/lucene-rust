@@ -1431,16 +1431,16 @@ def main():
                 r = req(port, "PUT", "/lucene_half_l2/_doc/bad", {"emb": value}, ok_errors=True)
                 if r.get("status", 200) != 400:
                     failures.append(f"document {label} accepted on port {port}: {json.dumps(r)[:200]}")
-        faiss_mappings = [
+        faiss_mappings = [  # engine: faiss is served (an index on the accelerated engine accepts it)
             ("faiss", {"type": "knn_vector", "dimension": 4, "method": {"name": "hnsw", "engine": "faiss"}}),
             ("top-level faiss", {"type": "knn_vector", "dimension": 4, "engine": "FAISS"}),
         ]
         for label, m in faiss_mappings:
             r = req(OURS[1], "PUT", "/bad-mapping", {"settings": {"index.knn": True},
                                                      "mappings": {"properties": {"v": m}}}, ok_errors=True)
-            if r.get("status", 200) != 400 or "faiss" not in json.dumps(r).lower():
-                failures.append(f"mapping {label} not refused: {json.dumps(r)[:200]}")
-                req(OURS[1], "DELETE", "/bad-mapping", ok_errors=True)
+            if r.get("status", 200) != 200 or not r.get("acknowledged"):
+                failures.append(f"mapping {label} not accepted: {json.dumps(r)[:200]}")
+            req(OURS[1], "DELETE", "/bad-mapping", ok_errors=True)
         r = req(OURS[1], "PUT", "/no-engine", {"settings": {"index.knn": True},
                                                 "mappings": {"properties": {"v": {"type": "knn_vector", "dimension": 4}}}})
         persisted = req(OURS[1], "GET", "/no-engine/_mapping")["no-engine"]["mappings"]["properties"]["v"]
