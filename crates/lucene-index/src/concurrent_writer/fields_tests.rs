@@ -11,7 +11,9 @@
 use std::collections::BTreeSet;
 
 use super::*;
-use crate::document::{Document as FieldsDocument, NumericDocValuesField, Store, StringField};
+use crate::document::{
+    Document as FieldsDocument, NumericDocValuesField, Store, StringField, TextField,
+};
 use crate::merge_policy::MergePolicyConfig;
 use crate::nrt::NrtSource;
 use crate::segment_info::LuceneVersion;
@@ -314,4 +316,58 @@ fn parent_fields_and_empty_updates_follow_the_single_threaded_writer() {
         BTreeSet::from(["d2:0".to_string(), "d3:1".to_string()])
     );
     check(dir);
+}
+
+fn text_doc(id: usize, words: usize) -> FieldsDocument {
+    let mut text = String::new();
+    for i in 0..words {
+        text.push_str(&format!("alpha beta w{} ", (i * 7 + id) % 97));
+    }
+    let mut d = FieldsDocument::new();
+    d.add(StringField::new("id", format!("d{id}"), Store::Yes));
+    d.add(TextField::new("body", text, Store::No));
+    d
+}
+
+/// The sizes of a commit's postings, terms and norms files by extension,
+/// whatever the segments are called.
+fn postings_sizes(dir: &FsDirectory) -> Vec<(String, u64)> {
+    let infos = segment_infos::read_latest(dir).unwrap();
+    let mut out = Vec::new();
+    for sci in &infos.segments {
+        for ext in ["doc", "pos", "tim", "tip", "tmd", "nvd"] {
+            let name = format!("{}.{ext}", sci.segment_name);
+            if let Ok(f) = dir.open(&name) {
+                out.push((ext.to_string(), f.len() as u64));
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
+/// A document whose postings are large is buffered in the pool it was
+/// inverted in -- as the slot's first document, or after others -- and the
+/// segment is the one the single-threaded writer writes from the same adds.
+#[test]
+fn a_large_documents_postings_are_buffered_as_inverted() {
+    // each order puts the large document first, in the middle and last
+    for order in [[1usize, 0, 0], [0, 1, 0], [0, 0, 1]] {
+        let tmp_a = TempDir::new("fields-adopt-a");
+        let tmp_b = TempDir::new("fields-adopt-b");
+        let (a, b) = (leaked(&tmp_a), leaked(&tmp_b));
+        let mut single = writer(a);
+        let conc = ConcurrentIndexWriter::new(writer(b), 1).unwrap();
+        for (id, big) in order.iter().enumerate() {
+            // large enough to be buffered as inverted
+            let doc = text_doc(id, if *big == 1 { 60_000 } else { 40 });
+            single.add_fields_document(&doc).unwrap();
+            conc.add_fields_documents(std::slice::from_ref(&doc))
+                .unwrap();
+        }
+        single.commit().unwrap();
+        conc.commit().unwrap();
+        check(b);
+        assert_eq!(postings_sizes(a), postings_sizes(b), "order {order:?}");
+    }
 }
