@@ -9,7 +9,7 @@ use crate::merge_policy::MergePolicyConfig;
 
 use lucene_codecs::field_infos::{FieldInfo, IndexOptions};
 use lucene_codecs::stored_fields::{self, FieldValue, StoredField};
-use lucene_store::FsDirectory;
+use lucene_store::{FsDirectory, FsIndexOutput, Input};
 use lucene_util::test_support::TempDir;
 
 use super::*;
