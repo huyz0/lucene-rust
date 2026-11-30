@@ -897,14 +897,17 @@ pub struct StreamingFieldsWriter<'a> {
     field: Option<StreamedField>,
 }
 
-/// The open field of a [`StreamingFieldsWriter`]: its terms' bytes,
-/// statistics and file pointers so far.
-struct StreamedField {
-    field_number: i32,
+/// The terms of a streamed field that are still held: bytes, statistics and
+/// file pointers, from absolute term index `base` on.
+struct TermWindow {
     index_options: IndexOptions,
     has_payloads: bool,
+    /// The absolute index of the first term held.
+    base: usize,
+    /// The absolute byte offset of `term_bytes[0]`.
+    byte_base: usize,
     term_bytes: Vec<u8>,
-    /// Term `i` is `term_bytes[term_ends[i - 1]..term_ends[i]]`.
+    /// Term `i` ends at absolute byte offset `term_ends[i - base]`.
     term_ends: Vec<usize>,
     doc_freqs: Vec<i32>,
     total_term_freqs: Vec<i64>,
@@ -912,16 +915,149 @@ struct StreamedField {
     states: TermStateColumns,
 }
 
-impl StreamedField {
-    fn last_term(&self) -> Option<&[u8]> {
-        let end = *self.term_ends.last()?;
-        let start = self
-            .term_ends
-            .len()
-            .checked_sub(2)
-            .map_or(0, |i| self.term_ends[i]);
-        Some(&self.term_bytes[start..end])
+/// Terms released at least this many at a time (and at least half of those
+/// held), so that dropping the front of the columns stays amortised.
+const RELEASE_MIN_TERMS: usize = 4096;
+
+impl TermWindow {
+    fn new(index_options: IndexOptions, has_payloads: bool) -> Self {
+        TermWindow {
+            index_options,
+            has_payloads,
+            base: 0,
+            byte_base: 0,
+            term_bytes: Vec::new(),
+            term_ends: Vec::new(),
+            doc_freqs: Vec::new(),
+            total_term_freqs: Vec::new(),
+            singletons: Vec::new(),
+            states: TermStateColumns::default(),
+        }
     }
+
+    /// Drops the first `n` terms held.
+    // ARITH: `n <= term_ends.len()`, so the end offset is held, and offsets
+    // only grow.
+    #[allow(clippy::arithmetic_side_effects)]
+    fn drop_front(&mut self, n: usize) {
+        let Some(&end) = self.term_ends.get(n.wrapping_sub(1)) else {
+            return;
+        };
+        self.term_bytes.drain(..end - self.byte_base);
+        self.byte_base = end;
+        self.term_ends.drain(..n);
+        self.doc_freqs.drain(..n);
+        self.total_term_freqs.drain(..n);
+        self.singletons.drain(..n);
+        let states = &mut self.states;
+        states
+            .doc_start_fp
+            .drain(..n.min(states.doc_start_fp.len()));
+        states
+            .pos_start_fp
+            .drain(..n.min(states.pos_start_fp.len()));
+        states
+            .pay_start_fp
+            .drain(..n.min(states.pay_start_fp.len()));
+        states
+            .last_pos_block_offset
+            .drain(..n.min(states.last_pos_block_offset.len()));
+        self.base += n;
+    }
+
+    /// Term `i` (absolute) as a block term.
+    // ARITH: `base <= i < base + term_ends.len()`.
+    #[allow(clippy::arithmetic_side_effects)]
+    fn block_term(&self, i: usize) -> blocktree_writer::BlockTerm<'_> {
+        let rel = i - self.base;
+        blocktree_writer::BlockTerm {
+            bytes: self.term_bytes_at(i),
+            doc_freq: self.doc_freqs[rel],
+            total_term_freq: self.total_term_freqs[rel],
+        }
+    }
+
+    // ARITH: as `block_term`.
+    #[allow(clippy::arithmetic_side_effects)]
+    fn term_bytes_at(&self, i: usize) -> &[u8] {
+        let rel = i - self.base;
+        let start = if rel == 0 {
+            self.byte_base
+        } else {
+            self.term_ends[rel - 1]
+        };
+        &self.term_bytes[start - self.byte_base..self.term_ends[rel] - self.byte_base]
+    }
+}
+
+impl blocktree_writer::TermColumns for TermWindow {
+    // ARITH: a count of in-memory terms.
+    #[allow(clippy::arithmetic_side_effects)]
+    fn len(&self) -> usize {
+        self.base + self.term_ends.len()
+    }
+
+    fn term_bytes(&self, i: usize) -> &[u8] {
+        self.term_bytes_at(i)
+    }
+
+    // ARITH: as `block_term`.
+    #[allow(clippy::arithmetic_side_effects)]
+    fn stats(&self, i: usize) -> (i32, i64) {
+        let rel = i - self.base;
+        (self.doc_freqs[rel], self.total_term_freqs[rel])
+    }
+
+    // ARITH: `indices` are terms held, so at least `base`.
+    #[allow(clippy::arithmetic_side_effects)]
+    fn encode_meta(&mut self, out: &mut Vec<u8>, indices: &[usize]) {
+        let relative: Vec<usize> = indices.iter().map(|&i| i - self.base).collect();
+        let has_positions = self.index_options.subsumes_positions();
+        let ttfs = &self.total_term_freqs;
+        write_term_metadata(
+            out,
+            |i| ttfs[i],
+            &self.singletons,
+            &relative,
+            &self.states.doc_start_fp,
+            &self.states.pos_start_fp,
+            &self.states.pay_start_fp,
+            &self.states.last_pos_block_offset,
+            has_positions,
+            has_positions && (self.index_options.subsumes_offsets() || self.has_payloads),
+        );
+    }
+
+    // ARITH: `base <= i`.
+    #[allow(clippy::arithmetic_side_effects)]
+    fn release_below(&mut self, i: usize) {
+        let n = i.saturating_sub(self.base);
+        if n >= RELEASE_MIN_TERMS && n >= self.term_ends.len() / 2 {
+            self.drop_front(n);
+        }
+    }
+}
+
+/// How a streamed field's blocks get written.
+enum FieldBlocks {
+    /// Each block as soon as its terms are in; the terms are dropped after.
+    Streaming(Box<blocktree_writer::TermsWriter<'static, 'static, TermWindow>>),
+    /// Every term held until the field ends: a dictionary compressed with
+    /// zstd is trained on all of them first.
+    Buffered(Box<TermWindow>),
+}
+
+/// The open field of a [`StreamingFieldsWriter`].
+struct StreamedField {
+    field_number: i32,
+    index_options: IndexOptions,
+    has_payloads: bool,
+    blocks: FieldBlocks,
+    terms: usize,
+    first_term: Vec<u8>,
+    last_term: Vec<u8>,
+    sum_doc_freq: i64,
+    sum_total_term_freq: i64,
 }
 
 impl<'a> StreamingFieldsWriter<'a> {
@@ -985,16 +1121,28 @@ impl<'a> StreamingFieldsWriter<'a> {
                 "start_field: the previous field is still open",
             ));
         }
+        let window = TermWindow::new(index_options, has_payloads);
+        let blocks = if self.dict.zstd_level.is_some() {
+            FieldBlocks::Buffered(Box::new(window))
+        } else {
+            FieldBlocks::Streaming(Box::new(blocktree_writer::TermsWriter::new(
+                std::mem::take(&mut self.dict.tim),
+                window,
+                self.dict.block_sizes,
+                index_options != IndexOptions::Docs,
+                None,
+            )))
+        };
         self.field = Some(StreamedField {
             field_number,
             index_options,
             has_payloads,
-            term_bytes: Vec::new(),
-            term_ends: Vec::new(),
-            doc_freqs: Vec::new(),
-            total_term_freqs: Vec::new(),
-            singletons: Vec::new(),
-            states: TermStateColumns::default(),
+            blocks,
+            terms: 0,
+            first_term: Vec::new(),
+            last_term: Vec::new(),
+            sum_doc_freq: 0,
+            sum_total_term_freq: 0,
         });
         Ok(())
     }
@@ -1018,11 +1166,8 @@ impl<'a> StreamingFieldsWriter<'a> {
         if terms.is_empty() {
             return Ok(());
         }
-        if field
-            .last_term()
-            .is_some_and(|last| last >= terms[0].term())
-        {
-            return Err(Error::TermsNotSorted(field.term_ends.len()));
+        if field.terms > 0 && field.last_term.as_slice() >= terms[0].term() {
+            return Err(Error::TermsNotSorted(field.terms));
         }
         let input = FieldPostingsInput {
             field_number: field.field_number,
@@ -1033,16 +1178,42 @@ impl<'a> StreamingFieldsWriter<'a> {
         };
         let stats = validate_field(&input)?;
         let (block_terms, singletons) = stats.slices();
+        let StreamedField {
+            blocks,
+            terms: term_count,
+            first_term,
+            last_term,
+            sum_doc_freq,
+            sum_total_term_freq,
+            ..
+        } = field;
+        let window = match blocks {
+            FieldBlocks::Streaming(writer) => writer.columns(),
+            FieldBlocks::Buffered(window) => window,
+        };
         self.postings
-            .encode_terms(&input, singletons, norms, &mut field.states);
+            .encode_terms(&input, singletons, norms, &mut window.states);
         self.postings.maybe_spill();
         for term in block_terms {
-            field.term_bytes.extend_from_slice(term.bytes);
-            field.term_ends.push(field.term_bytes.len());
-            field.doc_freqs.push(term.doc_freq);
-            field.total_term_freqs.push(term.total_term_freq);
+            window.term_bytes.extend_from_slice(term.bytes);
+            let end = window.byte_base.saturating_add(window.term_bytes.len());
+            window.term_ends.push(end);
+            window.doc_freqs.push(term.doc_freq);
+            window.total_term_freqs.push(term.total_term_freq);
+            *sum_doc_freq = sum_doc_freq.saturating_add(i64::from(term.doc_freq));
+            *sum_total_term_freq = sum_total_term_freq.saturating_add(term.total_term_freq);
         }
-        field.singletons.extend_from_slice(singletons);
+        window.singletons.extend_from_slice(singletons);
+        if *term_count == 0 {
+            first_term.extend_from_slice(terms[0].term());
+        }
+        *term_count = term_count.saturating_add(terms.len());
+        last_term.clear();
+        last_term.extend_from_slice(terms[terms.len().saturating_sub(1)].term());
+        if let FieldBlocks::Streaming(writer) = blocks {
+            writer.push_available();
+            writer.release_written();
+        }
         Ok(())
     }
 
@@ -1055,37 +1226,58 @@ impl<'a> StreamingFieldsWriter<'a> {
         let Some(field) = self.field.take() else {
             return Err(Error::StreamingOrder("finish_field: no field is open"));
         };
-        if field.term_ends.is_empty() {
+        if field.terms == 0 {
+            if let FieldBlocks::Streaming(writer) = field.blocks {
+                self.dict.tim = writer.into_tim();
+            }
             return Ok(());
         }
-        let mut start = 0usize;
-        let block_terms: Vec<blocktree_writer::BlockTerm<'_>> = field
-            .term_ends
-            .iter()
-            .zip(&field.doc_freqs)
-            .zip(&field.total_term_freqs)
-            .map(|((&end, &doc_freq), &total_term_freq)| {
-                let bytes = &field.term_bytes[start..end];
-                start = end;
-                blocktree_writer::BlockTerm {
-                    bytes,
-                    doc_freq,
-                    total_term_freq,
-                }
-            })
-            .collect();
-        self.dict.write_field(&FieldTermStates {
-            field_number: field.field_number,
-            index_options: field.index_options,
-            has_payloads: field.has_payloads,
-            doc_count,
-            block_terms: &block_terms,
-            singletons: &field.singletons,
-            doc_start_fp: &field.states.doc_start_fp,
-            pos_start_fp: &field.states.pos_start_fp,
-            pay_start_fp: &field.states.pay_start_fp,
-            last_pos_block_offset: &field.states.last_pos_block_offset,
-        });
+        let StreamedField {
+            field_number,
+            index_options,
+            has_payloads,
+            blocks,
+            terms,
+            first_term,
+            last_term,
+            sum_doc_freq,
+            sum_total_term_freq,
+        } = field;
+        match blocks {
+            FieldBlocks::Streaming(writer) => {
+                let (tim, trie) = writer.finish(&mut self.dict.tip);
+                self.dict.tim = tim;
+                self.dict.num_fields = self.dict.num_fields.saturating_add(1);
+                self.dict.write_field_record(&FieldRecord {
+                    field_number,
+                    index_options,
+                    terms,
+                    sum_total_term_freq,
+                    sum_doc_freq,
+                    doc_count,
+                    min_term: &first_term,
+                    max_term: &last_term,
+                    trie,
+                    zstd_dictionary: None,
+                });
+            }
+            FieldBlocks::Buffered(window) => {
+                let block_terms: Vec<blocktree_writer::BlockTerm<'_>> =
+                    (0..terms).map(|i| window.block_term(i)).collect();
+                self.dict.write_field(&FieldTermStates {
+                    field_number,
+                    index_options,
+                    has_payloads,
+                    doc_count,
+                    block_terms: &block_terms,
+                    singletons: &window.singletons,
+                    doc_start_fp: &window.states.doc_start_fp,
+                    pos_start_fp: &window.states.pos_start_fp,
+                    pay_start_fp: &window.states.pay_start_fp,
+                    last_pos_block_offset: &window.states.last_pos_block_offset,
+                });
+            }
+        }
         Ok(())
     }
 
@@ -1159,6 +1351,22 @@ struct BlockTreeDictionary {
     block_sizes: (usize, usize),
     /// [`WriteOptions::zstd_term_blocks`].
     zstd_level: Option<i32>,
+}
+
+/// What one field's `.tmd` record holds besides its trie's place.
+struct FieldRecord<'a> {
+    field_number: i32,
+    index_options: IndexOptions,
+    terms: usize,
+    sum_total_term_freq: i64,
+    sum_doc_freq: i64,
+    doc_count: i32,
+    min_term: &'a [u8],
+    max_term: &'a [u8],
+    trie: blocktree_writer::TrieLocation,
+    /// The zstd dictionary the blocks were compressed against, when the
+    /// dictionary's format has them.
+    zstd_dictionary: Option<&'a [u8]>,
 }
 
 /// Fields with fewer bytes of terms than this get no zstd dictionary: one
@@ -1249,12 +1457,7 @@ impl BlockTreeDictionary {
     /// must have terms.
     fn write_field(&mut self, field: &FieldTermStates<'_>) {
         self.num_fields = self.num_fields.saturating_add(1);
-        let Self {
-            tim,
-            tip,
-            records: tmd,
-            ..
-        } = self;
+        let Self { tim, tip, .. } = self;
         // ---- this field's .tim blocks + .tip trie ----
         // `Lucene103BlockTreeTermsWriter`'s block splitting and
         // `TrieBuilder`, in `crate::blocktree_writer`; each block's term
@@ -1305,30 +1508,50 @@ impl BlockTreeDictionary {
         };
 
         // ---- this field's .tmd record ----
-        tmd.write_vint(field.field_number);
-        tmd.write_vlong(block_terms.len() as i64);
         let sum_doc_freq: i64 = block_terms.iter().map(|t| i64::from(t.doc_freq)).sum();
-        if field.index_options != IndexOptions::Docs {
-            let sum_total_term_freq: i64 = block_terms.iter().map(|t| t.total_term_freq).sum();
-            tmd.write_vlong(sum_total_term_freq);
-        }
-        tmd.write_vlong(sum_doc_freq);
-        tmd.write_vint(field.doc_count);
-        let min_term = block_terms[0].bytes;
+        let sum_total_term_freq: i64 = if field.index_options == IndexOptions::Docs {
+            0
+        } else {
+            block_terms.iter().map(|t| t.total_term_freq).sum()
+        };
         // ARITH: a written field has terms (`validate_field`,
         // `write_block_tree_dictionary`).
         #[allow(clippy::arithmetic_side_effects)]
         let max_term = block_terms[block_terms.len() - 1].bytes;
-        tmd.write_vint(min_term.len() as i32);
-        tmd.write_bytes(min_term);
-        tmd.write_vint(max_term.len() as i32);
-        tmd.write_bytes(max_term);
-        tmd.write_vlong(trie.index_start as i64);
-        tmd.write_vlong(trie.root_fp as i64);
-        tmd.write_vlong(trie.index_end as i64);
-        if self.zstd_level.is_some() {
+        self.write_field_record(&FieldRecord {
+            field_number: field.field_number,
+            index_options: field.index_options,
+            terms: block_terms.len(),
+            sum_total_term_freq,
+            sum_doc_freq,
+            doc_count: field.doc_count,
+            min_term: block_terms[0].bytes,
+            max_term,
+            trie,
+            zstd_dictionary: self.zstd_level.is_some().then_some(dictionary.as_slice()),
+        });
+    }
+
+    /// One field's `.tmd` record.
+    fn write_field_record(&mut self, record: &FieldRecord<'_>) {
+        let tmd = &mut self.records;
+        tmd.write_vint(record.field_number);
+        tmd.write_vlong(record.terms as i64);
+        if record.index_options != IndexOptions::Docs {
+            tmd.write_vlong(record.sum_total_term_freq);
+        }
+        tmd.write_vlong(record.sum_doc_freq);
+        tmd.write_vint(record.doc_count);
+        tmd.write_vint(record.min_term.len() as i32);
+        tmd.write_bytes(record.min_term);
+        tmd.write_vint(record.max_term.len() as i32);
+        tmd.write_bytes(record.max_term);
+        tmd.write_vlong(record.trie.index_start as i64);
+        tmd.write_vlong(record.trie.root_fp as i64);
+        tmd.write_vlong(record.trie.index_end as i64);
+        if let Some(dictionary) = record.zstd_dictionary {
             tmd.write_vint(dictionary.len() as i32);
-            tmd.write_bytes(&dictionary);
+            tmd.write_bytes(dictionary);
         }
     }
 
@@ -1566,7 +1789,7 @@ impl FieldTermStates<'_> {
         let has_positions = self.index_options.subsumes_positions();
         write_term_metadata(
             out,
-            self.block_terms,
+            |i| self.block_terms[i].total_term_freq,
             self.singletons,
             indices,
             self.doc_start_fp,
@@ -3363,7 +3586,7 @@ fn write_full_payload_length_block(out: &mut Vec<u8>, lengths: &[u32], bytes: &[
 #[allow(clippy::too_many_arguments)]
 fn write_term_metadata(
     out: &mut Vec<u8>,
-    terms: &[blocktree_writer::BlockTerm<'_>],
+    total_term_freq: impl Fn(usize) -> i64,
     singletons: &[i32],
     indices: &[usize],
     doc_start_fp: &[u64],
@@ -3437,7 +3660,7 @@ fn write_term_metadata(
             // position block, so real Lucene would decode a `PForUtil` block as
             // if it were the vint tail; the skip-driven walk reads it too
             // (`postings_skip_pointers.rs`).
-            if terms[i].total_term_freq > BLOCK_SIZE as i64 {
+            if total_term_freq(i) > BLOCK_SIZE as i64 {
                 out.write_vlong(last_pos_block_offset[i]);
             }
         }
