@@ -111,6 +111,12 @@ A leader index replicates as with stock. A follower needs
 `plugins.replication.follower.engine: delegate` to write accelerated segments; unpatched it writes
 stock segments and an `extended` k-NN field cannot be followed.
 
+## Disk-based search
+
+Stock serves a shard from memory-mapped files (`mmapfs`, `hybridfs`), and so does this plugin by
+default. It adds an opt-in demand pager with one memory budget, bounded native memory and smaller
+formats; remote-backed storage is not provided. See [Disk-based text search](disk-based-search.md).
+
 ## Out of scope
 
 Product quantization, the `faiss` and `nmslib` engines, remote-backed storage and searchable

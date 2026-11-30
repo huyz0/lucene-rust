@@ -113,7 +113,8 @@ Feature guide: [SQL](guides/sql.md). Not in stock (stock's SQL plugin keeps `/_p
 
 ## Doc values, codecs and merges
 
-Feature guides: [Columnar doc values](guides/doc-values.md), [Logs preset](reference/logs-preset.md),
+Feature guides: [Columnar doc values](guides/doc-values.md),
+[Disk-based text search](guides/disk-based-search.md) (smaller files to read), [Logs preset](reference/logs-preset.md),
 [The accelerated engine](reference/opensearch-engine.md).
 
 | Setting | Scope | Default | What it does and when to change it |
@@ -139,7 +140,8 @@ Feature guide: [Aggregation segment cache](reference/benchmarks/agg-segment-cach
 
 ## Memory and storage
 
-Feature guides: [Storage and encryption](reference/pluggable-storage.md),
+Feature guides: [Disk-based text search](guides/disk-based-search.md),
+[Storage and encryption](reference/pluggable-storage.md),
 [Operating it: memory](reference/operations.md#memory).
 
 | Setting | Scope | Default | What it does and when to change it |
