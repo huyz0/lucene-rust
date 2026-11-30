@@ -18,7 +18,7 @@ A `neural` query runs as the `knn` query it wraps, natively, with every option i
 
 A `semantic` field wraps the model and the vector in one mapping, with the ingest and search processors
 created for you. A `dense_embedding_config` that names no `engine` is stored with `engine: lucene`, where
-stock stores `faiss`; name `extended` explicitly to use IVF or disk HNSW.
+stock stores `faiss`; name `faiss` or `extended` explicitly to use that engine, IVF or disk HNSW.
 
 ## Sparse retrieval and Seismic
 

@@ -16,7 +16,9 @@ pub enum Similarity {
     DotProduct,
     /// `COSINE`: inner product over L2-normalised vectors.
     Cosine,
-    /// `MAXIMUM_INNER_PRODUCT`: refused by the sandbox codec.
+    /// `MAXIMUM_INNER_PRODUCT`: Faiss `METRIC_INNER_PRODUCT` on the raw vectors,
+    /// scored as Lucene scales an unbounded inner product. Lucene's sandbox
+    /// codec refuses it; the index files are the same as for `DOT_PRODUCT`.
     MaximumInnerProduct,
 }
 
@@ -24,10 +26,9 @@ impl Similarity {
     fn metric(self) -> Result<Metric> {
         match self {
             Similarity::Euclidean => Ok(Metric::L2),
-            Similarity::DotProduct | Similarity::Cosine => Ok(Metric::InnerProduct),
-            Similarity::MaximumInnerProduct => Err(Error::Invalid(
-                "MAXIMUM_INNER_PRODUCT is not supported by the Faiss format".into(),
-            )),
+            Similarity::DotProduct | Similarity::Cosine | Similarity::MaximumInnerProduct => {
+                Ok(Metric::InnerProduct)
+            }
         }
     }
 
@@ -35,6 +36,14 @@ impl Similarity {
     pub fn score(self, distance: f32) -> f32 {
         match self {
             Similarity::Euclidean => 1.0 / (1.0 + distance),
+            // `VectorUtil.scaleMaxInnerProductScore`; the distance is the inner product.
+            Similarity::MaximumInnerProduct => {
+                if distance < 0.0 {
+                    1.0 / (1.0 - distance)
+                } else {
+                    distance + 1.0
+                }
+            }
             _ => ((1.0 + distance) / 2.0).max(0.0),
         }
     }

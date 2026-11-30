@@ -337,6 +337,9 @@ pub enum Error {
     /// The disk files of a `DiskHnswVectorsFormat` instance.
     #[error(transparent)]
     DiskHnsw(#[from] lucene_disk_hnsw::Error),
+    /// The Faiss index files of a `FaissEngineVectorsFormat` instance.
+    #[error(transparent)]
+    Faiss(#[from] lucene_faiss::Error),
     #[error(transparent)]
     DocValuesWrite(#[from] lucene_codecs::doc_values::WriteError),
     #[error(transparent)]
@@ -1021,10 +1024,11 @@ impl SegmentFormat {
             // (Lucene 9.9-10.3), which a merge reads past to the raw `.vec`;
             // `.ivm`/`.ivp`/`.ivv`: `IvfVectorsFormat`'s IVF index;
             // `.vqm`/`.vqd`: `HnswQuantizedVectorsFormat`'s codes;
-            // `.dhm`/`.dhc`/`.dhn`: `DiskHnswVectorsFormat`'s disk layout.
+            // `.dhm`/`.dhc`/`.dhn`: `DiskHnswVectorsFormat`'s disk layout;
+            // `.faissm`/`.faissd`: `FaissEngineVectorsFormat`'s Faiss indexes.
             SegmentFormat::KnnVectors => &[
                 "vec", "vemf", "vem", "vex", "vemq", "veq", "vemb", "veb", "ivm", "ivp", "ivv",
-                "vqm", "vqd", "dhm", "dhc", "dhn",
+                "vqm", "vqd", "dhm", "dhc", "dhn", "faissm", "faissd",
             ],
         }
     }

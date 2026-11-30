@@ -210,6 +210,7 @@ struct LeafVectors<'r> {
         Option<lucene_codecs::scalar_quantized_vectors::ScalarQuantizedVectorsReader<'r>>,
     hnsw_codes: Option<std::sync::Arc<lucene_index::hnsw_quant_vectors::HnswCodesReader>>,
     disk_hnsw: Option<std::sync::Arc<lucene_disk_hnsw::DiskHnswReader>>,
+    faiss: Option<std::sync::Arc<lucene_index::faiss_vectors::FaissReader>>,
 }
 
 impl<'r> LeafVectors<'r> {
@@ -230,6 +231,7 @@ impl<'r> LeafVectors<'r> {
                 &self.hnsw_codes,
                 &self.disk_hnsw,
             ) {
+                _ if self.faiss.is_some() => self.faiss.clone().map(GraphReader::Faiss),
                 (Some(ivf), _, _, _) => Some(GraphReader::Ivf(ivf.clone())),
                 (None, Some(codes), _, _) => Some(GraphReader::ScalarQuantized {
                     graph: self.graph.clone(),
@@ -271,6 +273,7 @@ fn open_leaf<'r>(reader: &'r SegmentReader, field: &str) -> Result<Option<LeafVe
     let scalar_quantized = reader.scalar_quantized_for(info.number)?;
     let hnsw_codes = reader.hnsw_codes_for(info.number)?;
     let disk_hnsw = reader.disk_hnsw_for(info.number)?;
+    let faiss = reader.faiss_for(info.number)?;
     Ok(Some(LeafVectors {
         flat,
         graph,
@@ -278,6 +281,7 @@ fn open_leaf<'r>(reader: &'r SegmentReader, field: &str) -> Result<Option<LeafVe
         scalar_quantized,
         hnsw_codes,
         disk_hnsw,
+        faiss,
     }))
 }
 

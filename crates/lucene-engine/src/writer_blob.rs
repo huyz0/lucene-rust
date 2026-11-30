@@ -607,7 +607,8 @@ pub const VECTORS_FORMAT_ATTRIBUTE: &str = "accelerated.vectors_format";
 /// `ivf:<target_cluster_size>:<rerank encoding>:<quantizer>` or
 /// `hnsw_rq:<quantizer>:<max_conn>:<beam_width>` or
 /// `hnsw_disk:<quantizer>:<max_conn>:<beam_width>` (`IVF_QUANTIZERS` wire
-/// number); `None` for anything else.
+/// number, or `faiss:hnsw:<max_conn>:<beam_width>` or `faiss:ivf:<nlist>:<unused>`;
+/// `None` for anything else.
 pub fn parse_vectors_format(value: &str) -> Option<KnnVectorsFormat> {
     let parts: Vec<&str> = value.split(':').collect();
     let int = |s: &str| s.parse::<i32>().ok();
@@ -629,6 +630,10 @@ pub fn parse_vectors_format(value: &str) -> Option<KnnVectorsFormat> {
         }
         ["hnsw_disk", q, m, beam] => {
             KnnVectorsFormat::hnsw_disk(q.parse().ok()?, int(m)?, int(beam)?).ok()
+        }
+        ["faiss", "hnsw", m, beam] => KnnVectorsFormat::faiss(false, int(m)?, int(beam)?).ok(),
+        ["faiss", "ivf", nlist, beam] => {
+            KnnVectorsFormat::faiss(true, int(nlist)?, int(beam)?).ok()
         }
         ["ivf", size, e] => KnnVectorsFormat::ivf(size.parse().ok()?, e.parse().ok()?).ok(),
         ["ivf", size, e, q] => {
@@ -816,8 +821,17 @@ fn decode_vector_schema(
             let quantizer = c.u8("disk HNSW quantizer")?;
             Some(KnnVectorsFormat::hnsw_disk(quantizer, m, beam).map_err(invalid)?)
         }
+        9 => {
+            let (param, beam) = graph(c)?;
+            let ivf = c.u8("faiss index kind")? != 0;
+            Some(KnnVectorsFormat::faiss(ivf, param, beam).map_err(invalid)?)
+        }
         _ => return Err(decode_error("vectors format")),
     };
+    if encoding == VectorEncoding::Byte && matches!(format, Some(KnnVectorsFormat::Faiss { .. })) {
+        set_last_error("the faiss engine indexes float vectors only");
+        return Err(Status::InvalidArgument);
+    }
     if encoding == VectorEncoding::Byte
         && matches!(format, Some(KnnVectorsFormat::HnswHalfFloat { .. }))
     {

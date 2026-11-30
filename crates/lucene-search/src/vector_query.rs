@@ -203,6 +203,11 @@ pub enum GraphReader<'d> {
         graph: Option<HnswVectorsReader<'d>>,
         disk: std::sync::Arc<lucene_disk_hnsw::DiskHnswReader>,
     },
+    /// `FaissEngineVectorsFormat`: a float search without parents asks the
+    /// field's Faiss index ([`faiss_leaf_results`]); a diversifying search,
+    /// a byte field, a field too small for an index and a filter cheaper to
+    /// scan take the raw vectors exhaustively.
+    Faiss(std::sync::Arc<lucene_index::faiss_vectors::FaissReader>),
 }
 
 impl<'d> From<HnswVectorsReader<'d>> for GraphReader<'d> {
@@ -372,7 +377,7 @@ fn leaf_graph<'a, 'd>(
     float_target: bool,
 ) -> Result<LeafGraph<'a, 'd>> {
     Ok(match &input.hnsw {
-        None | Some(GraphReader::Ivf(_)) => LeafGraph::Lucene99(None),
+        None | Some(GraphReader::Ivf(_)) | Some(GraphReader::Faiss(_)) => LeafGraph::Lucene99(None),
         Some(GraphReader::Retired(reader)) => LeafGraph::Retired(reader, field_number),
         Some(GraphReader::Lucene99(reader)) => {
             LeafGraph::Lucene99(lucene99_graph(reader, field_number)?)
@@ -1687,6 +1692,11 @@ fn search_leaf(
                     return Ok(found);
                 }
             }
+            if let (Some(GraphReader::Faiss(faiss)), None) = (&input.hnsw, diversify) {
+                if let Some(found) = faiss_leaf_results(faiss, input, resolved, t, plan)? {
+                    return Ok(found);
+                }
+            }
             let values = input.flat.float_vector_values(resolved.field_number)?;
             let ord_to_doc = |ord: i32| Ok(values.ord_to_doc(ord)?);
             let ord_to_docs = |out: &mut Vec<i32>| Ok(values.ord_to_docs(out)?);
@@ -2301,6 +2311,87 @@ fn disk_hnsw_leaf_results(
         }
         hits.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.doc_id.cmp(&b.doc_id)));
     }
+    Ok(Some((
+        LeafHits {
+            hits,
+            ords: Vec::new(),
+        },
+        false,
+    )))
+}
+
+/// The most a restricted Faiss walk's `efSearch` grows over `collector_k`.
+const FAISS_MAX_LIST_GROWTH: usize = 8;
+
+/// A float search of a field's Faiss index: the `per_leaf_top_k` best live
+/// documents the filter passes, scored as Lucene scores them. `ef_search`
+/// widens an HNSW walk (the collector's size) and `nprobes` an IVF scan (one
+/// list when not set, as Faiss's own default). `None` leaves the leaf to the
+/// exhaustive scan: a field with no index, a filter cheaper to scan exactly,
+/// or a search that found too few documents.
+fn faiss_leaf_results(
+    faiss: &lucene_index::faiss_vectors::FaissReader,
+    input: &VectorsInput<'_>,
+    resolved: &ResolvedField,
+    target: &[f32],
+    plan: &LeafPlan,
+) -> Result<Option<(LeafHits, bool)>> {
+    let Some(field) = faiss.field(resolved.field_number) else {
+        return Ok(None);
+    };
+    let size = field.index().ntotal();
+    if size == 0 {
+        return Ok(None);
+    }
+    let collector_k = plan.collector_k.min(size).max(1);
+    let mut passing = input.live_docs.map_or(size, |l| l.cardinality().min(size));
+    let wanted = match input.filter {
+        None => plan.per_leaf_top_k.min(size),
+        Some(filter) => {
+            let cost = live_passing(Some(filter), input.live_docs, input.max_doc);
+            passing = cost.min(size);
+            if cost <= plan.per_leaf_top_k
+                || matches!(
+                    filtered_walk_plan(cost, size, collector_k),
+                    FilteredWalk::Scan
+                )
+            {
+                return Ok(None);
+            }
+            plan.per_leaf_top_k.min(cost)
+        }
+    };
+    let accept = |doc: i32| {
+        input.live_docs.is_none_or(|l| l.get_doc(doc))
+            && input.filter.is_none_or(|f| f.get_doc(doc))
+    };
+    let restricted = input.live_docs.is_some() || input.filter.is_some();
+    // Rejected documents are walked but fill no slot of the candidate list,
+    // so a list sized for `collector_k` finds fewer accepted ones as the
+    // share of accepted documents falls.
+    let share = passing.max(1) as f64 / size.max(1) as f64;
+    let ef_search = ((collector_k as f64 / share).ceil() as usize).clamp(
+        collector_k,
+        collector_k.saturating_mul(FAISS_MAX_LIST_GROWTH),
+    );
+    let k = plan.per_leaf_top_k.min(size).max(1);
+    let params = lucene_faiss::SearchParams {
+        ef_search: Some(ef_search.max(k)),
+        nprobe: Some(plan.extras.ivf_nprobes.max(1)),
+    };
+    let hits = field.search(
+        target,
+        k,
+        &params,
+        restricted.then_some(&accept as &dyn Fn(i32) -> bool),
+    )?;
+    if hits.len() < wanted {
+        return Ok(None);
+    }
+    let hits = hits
+        .into_iter()
+        .map(|(doc_id, score)| ScoreDoc { doc_id, score })
+        .collect();
     Ok(Some((
         LeafHits {
             hits,

@@ -325,6 +325,9 @@ pub enum Error {
     /// The disk files of a `DiskHnswVectorsFormat` instance.
     #[error(transparent)]
     DiskHnsw(#[from] lucene_disk_hnsw::Error),
+    /// The Faiss index files of a `FaissEngineVectorsFormat` instance.
+    #[error(transparent)]
+    Faiss(#[from] lucene_faiss::Error),
     #[error("set_vector_field: no field named {0:?} in this writer's field list")]
     UnknownVectorField(String),
     #[error(transparent)]

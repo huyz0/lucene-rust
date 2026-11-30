@@ -40,8 +40,9 @@ Guide: [Vector search](vector-search.md). Settings: [Vectors](../settings.md#vec
 | k-NN stats, warmup and clear-cache | same endpoints | |
 | MMR re-ranking (`ext.mmr`) and the default `_source` excludes | same | |
 | Filtered search | cost-based planner chooses exact scan or graph search | Same results as stock; the choice is faster on selective filters. |
-| `faiss` and `nmslib` engines | not provided by the plugin | `engine: faiss` is rejected at mapping time. A mapping that names no engine gets `lucene`, so stock's default of `faiss` is stored as `lucene`. Segments the stock k-NN plugin wrote in those engines are served by OpenSearch's own path, not read here. The engine library does implement Lucene's sandbox Faiss codec (`.faissm` and `.faissd` files holding Faiss's own index serialization, with a native builder and search and no Faiss library linked; crate `lucene-faiss`, opt-in, tracking Lucene `main`), but it is not connected to the plugin's mapping. |
-| Product quantization, training models (`_plugins/_knn/models`) | not provided by the plugin | The engine has a product quantizer and shared IVF models, not yet reachable from a mapping. The `lucene` engine's `ivf` needs a trained model and is refused with a pointer to the `extended` engine. |
+| `faiss` engine | **compatible implementation**, opt-in | `engine: faiss` with `method` `hnsw` or `ivf`, space types `l2`, `cosinesimil` and `innerproduct`, float vectors, in an index with `index.engine.accelerated: true`. It is a native implementation of the stock engine's behaviour and of Lucene's sandbox Faiss file format (`.faissm` and `.faissd`); the Faiss library is not used or loaded. Chosen only by naming it: a mapping that names no engine still gets `lucene`, so stock's default of `faiss` is stored as `lucene`. `ivf` needs no training step and no model: its `nlist` lists are built per segment. Not provided: product quantization and the `sq` and `pq` encoders, `ef_search` and `nprobes` in a mapping (set them in the query's `method_parameters` or `index.knn.algo_param.ef_search`), `mode`, `compression_level`, byte, binary and half-float vectors, trained models. Segments the stock k-NN plugin wrote with its own `.faiss` files are not read here; they are served by OpenSearch's own path, so such an index is reindexed to use this engine. |
+| `nmslib` engine | not provided by the plugin | Deprecated in stock; rejected at mapping time as stock rejects it for new indexes. |
+| Product quantization, training models (`_plugins/_knn/models`) | not provided by the plugin | The engine has a product quantizer and shared IVF models, not yet reachable from a mapping. The `lucene` engine's `ivf` needs a trained model and is refused with a pointer to the `extended` and `faiss` engines, whose `ivf` needs none. |
 | `extended` engine: `ivf`, `hnsw` over quantized codes, `disk_hnsw` | **added, opt-in** | Chosen per field, never by remapping an engine name. Own file formats; they read and can write stock Lucene's vector files only for the `lucene` engine. |
 | Recall targeting, `group_by` and `group_size`, multi-vector `max_sim` | **added** | See the guide. |
 
@@ -119,6 +120,6 @@ formats; remote-backed storage is not provided. See [Disk-based text search](dis
 
 ## Out of scope
 
-Product quantization, the `faiss` and `nmslib` engines, remote-backed storage and searchable
+Product quantization, the `nmslib` engine, remote-backed storage and searchable
 snapshots, Windows and macOS, and Lucene 8 and earlier segments. The feature matrix has the
 full list and the reasons: [Feature matrix](../reference/feature-matrix.md#not-supported).

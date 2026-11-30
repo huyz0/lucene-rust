@@ -119,3 +119,34 @@ Build: IVF-SQ8 8.9 s (python Faiss 9.3 s), HNSW-SQ8 57.8 s (python 57.0 s). Agai
 storage SQ8 is 3.6x (IVF) and 2.2x (HNSW) smaller at 0.02 lower recall; IVF-SQ8 costs
 1.4x the flat scan time (decoding), HNSW-SQ8 about 1.2x. Serialization itself was not
 the cost: 1.0-1.7 GB/s, 0.1-0.2 s for a 160 MB index.
+
+## As the plugin's `faiss` engine (2026-11-30)
+
+The engine is the `faiss` k-NN engine of the OpenSearch plugin (compatible
+implementation, no Faiss library): each segment gets its Faiss index beside the raw
+vectors, through the same writer, merge and `knn_top_hits` path as the other formats.
+glove100 (390k x 100, cosine), one segment, 500 queries, one thread, 4 vCPU sandbox,
+`knn_formats` (`--formats hnsw,faiss-hnsw` and `--formats faiss-ivf-512`; the two ran
+at the same time, so the latencies carry some noise):
+
+| format | setting | recall@10 | mean µs | p99 µs |
+|---|---|---|---|---|
+| `lucene` engine `hnsw` (m 16, ef_construction 100) | ef 32 | 0.800 | 121 | 236 |
+| | ef 64 | 0.865 | 160 | 279 |
+| | ef 128 | 0.910 | 346 | 598 |
+| | ef 256 | 0.943 | 521 | 776 |
+| `faiss` `hnsw` (m 16, ef_construction 100) | ef 32 | 0.829 | 108 | 194 |
+| | ef 64 | 0.886 | 228 | 361 |
+| | ef 128 | 0.929 | 406 | 731 |
+| | ef 256 | 0.964 | 720 | 946 |
+| `faiss` `ivf` (nlist 512) | nprobes 1 | 0.502 | 52 | 135 |
+| | nprobes 4 | 0.753 | 189 | 371 |
+| | nprobes 16 | 0.920 | 871 | 1570 |
+| | nprobes 64 | 0.986 | 2453 | 3432 |
+
+Build and size (one segment): `lucene` `hnsw` 134.6 s, 180.5 MB; `faiss` `hnsw` 222.0 s
+(single-threaded build), 381.1 MB (the raw vectors plus the index, which holds the vectors
+again); `faiss` `ivf` 5.8 s, 327.0 MB. At equal `ef` the Faiss graph reaches 0.02 to 0.03 higher recall at 0.9 to 1.4x
+the latency of Lucene's, so it is not a faster path; use it for compatibility with stock's `faiss` engine. The
+default `nprobes` of 1 (Faiss's, and stock's) gives 0.50 recall at `nlist` 512; set `nprobes` in the
+query or a larger `nlist` ratio.

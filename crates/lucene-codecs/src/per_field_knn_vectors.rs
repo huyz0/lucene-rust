@@ -41,6 +41,10 @@ pub const IVF_MODEL_NAME: &str = "IvfModelVectorsFormat";
 pub const HNSW_QUANTIZED_NAME: &str = "HnswQuantizedVectorsFormat";
 /// [`KnnVectorsFormat::HnswDisk`]'s SPI name.
 pub const HNSW_DISK_NAME: &str = "DiskHnswVectorsFormat";
+/// [`KnnVectorsFormat::Faiss`]'s SPI name. The index files inside it are
+/// Lucene's sandbox `FaissKnnVectorsFormat` ones (`.faissm`, `.faissd`); the
+/// name is this engine's own because that class needs the Faiss library.
+pub const FAISS_NAME: &str = "FaissEngineVectorsFormat";
 
 /// [`KnnVectorsFormat::Ivf`]'s rerank vector encodings, by wire number:
 /// `f32`, `f16`, `bf16` and 8-bit residuals (`lucene_ivf::VectorEncoding`).
@@ -146,6 +150,17 @@ pub enum KnnVectorsFormat {
     HnswDisk {
         quantizer: u8,
         max_conn: i32,
+        beam_width: i32,
+    },
+    /// The `faiss` engine ([`FAISS_NAME`], `lucene-faiss`): the raw vectors
+    /// as `Lucene99FlatVectorsFormat` writes them, plus a Faiss index per
+    /// float field in Lucene's sandbox `.faissm`/`.faissd` files: `HNSW<m>`
+    /// with `efConstruction = beam_width`, or `IVF<m>,Flat` when `ivf` (`m`
+    /// then being the list count). A field of too few vectors for an index,
+    /// and a byte field, are searched exhaustively.
+    Faiss {
+        ivf: bool,
+        param: i32,
         beam_width: i32,
     },
     /// A format that wraps `format` without changing its files
@@ -331,6 +346,38 @@ impl KnnVectorsFormat {
         }
     }
 
+    /// [`KnnVectorsFormat::Faiss`], checked: graph parameters [`Self::hnsw`]
+    /// accepts for `HNSW`, or a list count of 1 to 65536 for `IVF`.
+    pub fn faiss(ivf: bool, param: i32, beam_width: i32) -> Result<Self, InvalidFormat> {
+        if ivf {
+            if !(1..=65_536).contains(&param) {
+                return Err(InvalidFormat(format!(
+                    "nlist must be in [1, 65536]; nlist={param}"
+                )));
+            }
+        } else {
+            check_graph(param, beam_width)?;
+        }
+        Ok(KnnVectorsFormat::Faiss {
+            ivf,
+            param,
+            beam_width,
+        })
+    }
+
+    /// `(ivf, m or nlist, beam_width)` of a [`KnnVectorsFormat::Faiss`]
+    /// format, `None` for any other.
+    pub fn faiss_params(&self) -> Option<(bool, i32, i32)> {
+        match *self.files_format() {
+            KnnVectorsFormat::Faiss {
+                ivf,
+                param,
+                beam_width,
+            } => Some((ivf, param, beam_width)),
+            _ => None,
+        }
+    }
+
     /// `new Lucene99HnswVectorsFormat(maxConn, beamWidth)`.
     pub fn hnsw(max_conn: i32, beam_width: i32) -> Result<Self, InvalidFormat> {
         check_graph(max_conn, beam_width)?;
@@ -407,6 +454,7 @@ impl KnnVectorsFormat {
             KnnVectorsFormat::IvfModel { .. } => IVF_MODEL_NAME,
             KnnVectorsFormat::HnswQuantized { .. } => HNSW_QUANTIZED_NAME,
             KnnVectorsFormat::HnswDisk { .. } => HNSW_DISK_NAME,
+            KnnVectorsFormat::Faiss { .. } => FAISS_NAME,
         }
     }
 
@@ -444,6 +492,7 @@ impl KnnVectorsFormat {
             KnnVectorsFormat::ScalarQuantized { .. }
             | KnnVectorsFormat::Ivf { .. }
             | KnnVectorsFormat::IvfModel { .. }
+            | KnnVectorsFormat::Faiss { .. }
             | KnnVectorsFormat::Named { .. } => None,
         }
     }
@@ -458,6 +507,7 @@ impl KnnVectorsFormat {
             | KnnVectorsFormat::IvfModel { .. }
             | KnnVectorsFormat::HnswQuantized { .. }
             | KnnVectorsFormat::HnswDisk { .. }
+            | KnnVectorsFormat::Faiss { .. }
             | KnnVectorsFormat::Named { .. } => None,
             KnnVectorsFormat::HnswScalarQuantized { encoding, .. }
             | KnnVectorsFormat::ScalarQuantized { encoding } => Some(encoding),
@@ -540,6 +590,11 @@ pub fn for_name(name: &str) -> Option<KnnVectorsFormat> {
         KnnVectorsFormat::HnswDisk {
             quantizer: 0,
             max_conn: hnsw::DEFAULT_MAX_CONN,
+            beam_width: hnsw::DEFAULT_BEAM_WIDTH,
+        },
+        KnnVectorsFormat::Faiss {
+            ivf: false,
+            param: hnsw::DEFAULT_MAX_CONN,
             beam_width: hnsw::DEFAULT_BEAM_WIDTH,
         },
     ];

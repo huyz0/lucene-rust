@@ -604,6 +604,7 @@ fn open_term_vectors(files: &SegmentFiles<'_>) -> Result<Option<Arc<CodecFiles>>
                 scalar_quantized: None,
                 hnsw_codes: None,
                 disk_hnsw: None,
+                faiss: None,
                 flat_reader: OnceLock::new(),
                 graph_reader: OnceLock::new(),
                 suffix: codec_suffix_of(&name, segment_name, ".tvd"),
@@ -707,6 +708,20 @@ fn open_vector_groups(files: &SegmentFiles<'_>) -> Result<Vec<Arc<CodecFiles>>> 
                     ))))
                 }
             };
+            let faiss = match (open(".faissm")?, open(".faissd")?) {
+                (Some(meta), Some(data)) => Some(FaissFiles {
+                    meta,
+                    data,
+                    reader: OnceLock::new(),
+                }),
+                (None, None) => None,
+                _ => {
+                    return Err(Error::Store(lucene_store::Error::Corrupted(format!(
+                        "segment {segment_name}: a Faiss index without both of its \
+                             .faissm and .faissd files"
+                    ))))
+                }
+            };
             vectors.push(Arc::new(CodecFiles {
                 data,
                 index: open(".vex")?,
@@ -716,6 +731,7 @@ fn open_vector_groups(files: &SegmentFiles<'_>) -> Result<Vec<Arc<CodecFiles>>> 
                 scalar_quantized,
                 hnsw_codes,
                 disk_hnsw,
+                faiss,
                 flat_reader: OnceLock::new(),
                 graph_reader: OnceLock::new(),
                 suffix,

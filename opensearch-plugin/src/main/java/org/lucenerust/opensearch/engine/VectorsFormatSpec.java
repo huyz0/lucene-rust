@@ -14,7 +14,8 @@ package org.lucenerust.opensearch.engine;
  * codes) or {@code ivf:<target cluster size>:<rerank encoding>:<quantizer>} for this engine's {@code
  * IvfVectorsFormat}, and {@code hnsw_rq:<quantizer>:<m>:<beam>} for its {@code
  * HnswQuantizedVectorsFormat}, and {@code hnsw_disk:<quantizer>:<m>:<beam>} for its {@code
- * DiskHnswVectorsFormat} ({@code encoding} is {@code ScalarEncoding}'s wire number, the
+ * DiskHnswVectorsFormat}, and {@code faiss:hnsw:<m>:<beam>} or {@code faiss:ivf:<nlist>:0} for its
+ * {@code FaissEngineVectorsFormat} ({@code encoding} is {@code ScalarEncoding}'s wire number, the
  * rerank encoding's for {@code ivf} and the quantizer's for {@code hnsw_rq} and {@code hnsw_disk};
  * an IVF field's cluster size rides in {@code maxConn}, its quantizer in {@code beamWidth}).
  * The attribute stays in the segments' field infos, so a reopened writer merges the field in the
@@ -72,6 +73,16 @@ public record VectorsFormatSpec(int kind, int maxConn, int beamWidth, int encodi
         return new VectorsFormatSpec(8, m, beam, quantizer);
     }
 
+    /** A {@code faiss} engine field: Faiss's {@code HNSW<m>} with {@code beam} as {@code efConstruction}. */
+    public static VectorsFormatSpec faissHnsw(int m, int beam) {
+        return new VectorsFormatSpec(9, m, beam, 0);
+    }
+
+    /** A {@code faiss} engine field: Faiss's {@code IVF<nlist>,Flat}. */
+    public static VectorsFormatSpec faissIvf(int nlist) {
+        return new VectorsFormatSpec(9, nlist, 0, 1);
+    }
+
     /** The attribute value. */
     public String attribute() {
         return switch (kind) {
@@ -83,6 +94,7 @@ public record VectorsFormatSpec(int kind, int maxConn, int beamWidth, int encodi
             case 6 -> "ivf:" + maxConn + ":" + encoding + (beamWidth == 0 ? "" : ":" + beamWidth);
             case 7 -> "hnsw_rq:" + encoding + ":" + maxConn + ":" + beamWidth;
             case 8 -> "hnsw_disk:" + encoding + ":" + maxConn + ":" + beamWidth;
+            case 9 -> "faiss:" + (encoding == 1 ? "ivf" : "hnsw") + ":" + maxConn + ":" + beamWidth;
             default -> "default";
         };
     }
@@ -114,6 +126,16 @@ public record VectorsFormatSpec(int kind, int maxConn, int beamWidth, int encodi
                         ? hnswDisk(quantizer, Integer.parseInt(p[2]), Integer.parseInt(p[3]))
                         : DEFAULT;
                 }
+                case "faiss" -> {
+                    if (p.length != 4) {
+                        yield DEFAULT;
+                    }
+                    yield switch (p[1]) {
+                        case "hnsw" -> faissHnsw(Integer.parseInt(p[2]), Integer.parseInt(p[3]));
+                        case "ivf" -> faissIvf(Integer.parseInt(p[2]));
+                        default -> DEFAULT;
+                    };
+                }
                 case "ivf" -> {
                     int quantizer = p.length == 4 ? Integer.parseInt(p[3]) : 0;
                     yield (p.length == 3 || p.length == 4) && quantizer >= 0 && quantizer < IVF_QUANTIZERS
@@ -139,7 +161,7 @@ public record VectorsFormatSpec(int kind, int maxConn, int beamWidth, int encodi
         if (kind == 6) {
             b.i32(maxConn).u8(encoding).u8(beamWidth);
         }
-        if (kind == 7 || kind == 8) {
+        if (kind == 7 || kind == 8 || kind == 9) {
             b.i32(maxConn).i32(beamWidth).u8(encoding);
         }
     }
