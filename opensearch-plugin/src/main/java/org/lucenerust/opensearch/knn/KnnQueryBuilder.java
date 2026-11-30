@@ -683,22 +683,7 @@ public final class KnnQueryBuilder extends AbstractQueryBuilder<KnnQueryBuilder>
             );
         }
         SpaceType space = config.spaceType();
-        KnnTarget target;
-        if (config.dataType() == VectorEncoding.BYTE) {
-            byte[] bytes = new byte[vector.length];
-            for (int i = 0; i < bytes.length; i++) {
-                bytes[i] = KnnVectors.toByte(vector[i]);
-            }
-            target = KnnTarget.of(bytes);
-        } else {
-            KnnVectors.checkFloats(vector, space);
-            float[] query = vector.clone();
-            // KNNVectorFieldType.transformQueryVector: half-float cosine queries are normalized, as the vectors are.
-            if (config.halfFloat() && space == SpaceType.COSINESIMIL) {
-                VectorUtil.l2normalize(query);
-            }
-            target = KnnTarget.of(query);
-        }
+        KnnTarget target = target(config, space);
         Query filterQuery = filterQuery(context);
         if (k != null) {
             KnnTopVectorQuery.Grouping grouping = grouping(context, parents);
@@ -726,6 +711,33 @@ public final class KnnQueryBuilder extends AbstractQueryBuilder<KnnQueryBuilder>
             }
             return grouping == null ? top : top.withGrouping(grouping);
         }
+        float threshold = radialThreshold(space);
+        return KnnLeafVectorQuery.radial(fieldName, target, threshold, filterQuery);
+    }
+
+    /** The query vector as the field stores its vectors: bytes, or floats checked (and normalized for half-float cosine). */
+    private KnnTarget target(KnnFieldConfig config, SpaceType space) {
+        KnnTarget target;
+        if (config.dataType() == VectorEncoding.BYTE) {
+            byte[] bytes = new byte[vector.length];
+            for (int i = 0; i < bytes.length; i++) {
+                bytes[i] = KnnVectors.toByte(vector[i]);
+            }
+            target = KnnTarget.of(bytes);
+        } else {
+            KnnVectors.checkFloats(vector, space);
+            float[] query = vector.clone();
+            // KNNVectorFieldType.transformQueryVector: half-float cosine queries are normalized, as the vectors are.
+            if (config.halfFloat() && space == SpaceType.COSINESIMIL) {
+                VectorUtil.l2normalize(query);
+            }
+            target = KnnTarget.of(query);
+        }
+        return target;
+    }
+
+    /** The score a radial search keeps, from {@code max_distance} or {@code min_score}, checked against the space. */
+    private float radialThreshold(SpaceType space) {
         float threshold;
         if (maxDistance != null) {
             if (maxDistance < 0 && space != SpaceType.INNER_PRODUCT) {
@@ -742,7 +754,7 @@ public final class KnnQueryBuilder extends AbstractQueryBuilder<KnnQueryBuilder>
             }
             threshold = minScore;
         }
-        return KnnLeafVectorQuery.radial(fieldName, target, threshold, filterQuery);
+        return threshold;
     }
 
     /**
