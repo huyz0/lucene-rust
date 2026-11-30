@@ -1,4 +1,4 @@
-# lucene-rust
+# Lucene-RS
 
 **A native reimplementation of Apache Lucene with features beyond it, readable with SQL and Arrow, and runnable inside OpenSearch.**
 
@@ -8,7 +8,7 @@
 [Integrations](https://huyz0.github.io/lucene-rust/integrations.html) ·
 [Performance](https://huyz0.github.io/lucene-rust/performance.html)
 
-lucene-rust is a port of Apache Lucene (pinned at 10.6.0) to native code, ported by on-disk format: the
+Lucene-RS is a port of Apache Lucene (pinned at 10.6.0) to native code, ported by on-disk format: the
 files it writes are ordinary Lucene segments, and it reads the ones Lucene wrote. On top of the port it adds
 what Lucene does not have: realtime search, IVF and disk HNSW vector indexes, columnar doc values, Seismic
 sparse retrieval, a demand pager with encrypted storage, an aggregation segment cache, SQL and an Arrow

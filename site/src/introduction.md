@@ -1,6 +1,6 @@
-# lucene-rust
+# Lucene-RS
 
-**lucene-rust is a reimplementation of Apache Lucene in native code, extended with features Lucene
+**Lucene-RS is a reimplementation of Apache Lucene in native code, extended with features Lucene
 does not have, and several ways to run it.** The engine reads and writes Lucene's own index formats
 (pinned at Lucene 10.6.0; it writes the 10.5 format by default, which OpenSearch 3.9.0 reads, and
 10.6's on request), so an index it writes opens in stock Lucene and an index stock Lucene wrote opens in
