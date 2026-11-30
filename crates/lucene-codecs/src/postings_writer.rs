@@ -1041,10 +1041,10 @@ impl blocktree_writer::TermColumns for TermWindow {
 /// How a streamed field's blocks get written.
 enum FieldBlocks {
     /// Each block as soon as its terms are in; the terms are dropped after.
-    Streaming(blocktree_writer::TermsWriter<'static, 'static, TermWindow>),
+    Streaming(Box<blocktree_writer::TermsWriter<'static, 'static, TermWindow>>),
     /// Every term held until the field ends: a dictionary compressed with
     /// zstd is trained on all of them first.
-    Buffered(TermWindow),
+    Buffered(Box<TermWindow>),
 }
 
 /// The open field of a [`StreamingFieldsWriter`].
@@ -1123,15 +1123,15 @@ impl<'a> StreamingFieldsWriter<'a> {
         }
         let window = TermWindow::new(index_options, has_payloads);
         let blocks = if self.dict.zstd_level.is_some() {
-            FieldBlocks::Buffered(window)
+            FieldBlocks::Buffered(Box::new(window))
         } else {
-            FieldBlocks::Streaming(blocktree_writer::TermsWriter::new(
+            FieldBlocks::Streaming(Box::new(blocktree_writer::TermsWriter::new(
                 std::mem::take(&mut self.dict.tim),
                 window,
                 self.dict.block_sizes,
                 index_options != IndexOptions::Docs,
                 None,
-            ))
+            )))
         };
         self.field = Some(StreamedField {
             field_number,

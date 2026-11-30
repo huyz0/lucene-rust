@@ -3724,9 +3724,10 @@ fn streaming_a_big_field_releases_written_terms() {
     let mut terms = terms;
     terms.sort_by(|a, b| a.term.cmp(&b.term));
     terms.dedup_by(|a, b| a.term == b.term);
-    for options_value in [
-        IndexOptions::DocsAndFreqs,
-        IndexOptions::DocsAndFreqsAndPositions,
+    for (options_value, zstd) in [
+        (IndexOptions::DocsAndFreqs, None),
+        (IndexOptions::DocsAndFreqsAndPositions, None),
+        (IndexOptions::DocsAndFreqs, Some(3)),
     ] {
         let input = FieldPostingsInput {
             field_number: 0,
@@ -3737,6 +3738,7 @@ fn streaming_a_big_field_releases_written_terms() {
         };
         let options = WriteOptions {
             has_prox: Some(options_value == IndexOptions::DocsAndFreqsAndPositions),
+            zstd_term_blocks: zstd,
             ..WriteOptions::default()
         };
         let id = [3u8; ID_LENGTH];
@@ -3765,10 +3767,13 @@ fn streaming_a_big_field_releases_written_terms() {
                 ("tip", &got.tip, &expected.tip),
                 ("tmd", &got.tmd, &expected.tmd),
             ] {
-                assert!(a == b, "batch {batch}, {options_value:?}: .{name} differs");
+                assert!(
+                    a == b,
+                    "batch {batch}, {options_value:?} {zstd:?}: .{name} differs"
+                );
             }
             assert!(
-                most_held < terms.len() / 2 + batch,
+                zstd.is_some() || most_held < terms.len() / 2 + batch,
                 "batch {batch}: {most_held} of {} terms held",
                 terms.len()
             );
