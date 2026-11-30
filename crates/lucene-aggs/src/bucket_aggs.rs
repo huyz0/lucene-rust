@@ -200,6 +200,13 @@ pub trait ScriptValues {
     fn mapped(&mut self, doc: i32, inputs: &[f64], out: &mut Vec<i64>) -> Result<()>;
 }
 
+/// The cell of a grid aggregation a `geo_point`'s packed value falls in
+/// (`CellIdSource` of the geohash, geotile and geohex grids).
+pub trait CellKey: Send + Sync + std::fmt::Debug {
+    /// The cell's key, or `None` for a point the grid leaves out.
+    fn key(&self, packed: i64) -> Option<i64>;
+}
+
 /// One aggregation of a request, with its sub-aggregations.
 #[derive(Debug, Clone)]
 pub enum AggNode {
@@ -259,6 +266,10 @@ pub enum AggNode {
         /// document's `_source` analyzes to, answered as terms; `field`,
         /// `numeric` and the missing values are unused.
         text: Option<Arc<crate::significant_text::TextSource>>,
+        /// A geo grid aggregation (`GeoGridAggregator`): a `numeric` node
+        /// over a `geo_point` field whose key is the cell this maps each
+        /// packed point to, and no key where it answers `None`.
+        cells: Option<Arc<dyn CellKey>>,
         subs: Vec<AggNode>,
     },
     /// `nested` (`NestedAggregator`): each document collected in a bucket
@@ -3489,7 +3500,7 @@ fn collect(
             }
         }
         (
-            AggNode::SignificantTerms { numeric, .. },
+            AggNode::SignificantTerms { numeric, cells, .. },
             State::Significant {
                 ords,
                 keys,
@@ -3520,7 +3531,13 @@ fn collect(
             let mut previous = None;
             let mut out = Ok(());
             for &v in &values {
-                let key = if *numeric {
+                let key = if let Some(cells) = cells {
+                    // A point outside the grid's bounds has no cell.
+                    let Some(key) = cells.key(v) else {
+                        continue;
+                    };
+                    key
+                } else if *numeric {
                     v
                 } else {
                     match global_ord(map, v) {
