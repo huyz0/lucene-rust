@@ -860,6 +860,14 @@ impl InvertState {
     }
 }
 
+/// A detached block's documents, their vectors, and the pool of a document
+/// whose postings were left in it.
+type AdoptableBlock = (
+    Vec<ExplicitDocument>,
+    Vec<Vec<DocumentVector>>,
+    Option<crate::index_writer::pending_postings::PendingPostings>,
+);
+
 impl IndexWriter<'_> {
     /// `IndexWriter.addDocument(Iterable<IndexableField>)`: the document
     /// API's entry point. Switches the writer to explicit documents if it is
@@ -1020,15 +1028,41 @@ impl IndexWriter<'_> {
     /// back, so the writer holds nothing of the block afterwards. For a
     /// caller that buffers the documents elsewhere
     /// ([`ConcurrentIndexWriter::update_fields_documents`](crate::concurrent_writer::ConcurrentIndexWriter::update_fields_documents)).
+    #[cfg(test)]
     pub(crate) fn invert_fields_documents_detached(
         &mut self,
         docs: &[Document],
     ) -> Result<(Vec<ExplicitDocument>, Vec<Vec<DocumentVector>>)> {
+        let (explicit, vectors, _) = self.invert_fields_documents_adoptable(docs, usize::MAX)?;
+        Ok((explicit, vectors))
+    }
+
+    /// [`Self::invert_fields_documents_detached`], except that one document
+    /// whose buffered postings take `adopt_bytes` or more comes back without
+    /// its terms (its fields' `terms` are empty), and with the pool it was
+    /// inverted in: the caller buffers that pool instead of copying the
+    /// document's terms out of it and back in, which holds a large
+    /// document's postings twice over.
+    pub(crate) fn invert_fields_documents_adoptable(
+        &mut self,
+        docs: &[Document],
+        adopt_bytes: usize,
+    ) -> Result<AdoptableBlock> {
         self.enable_explicit_documents()?;
         let base = self.pending_doc_id_upto();
         let checkpoint = self.pending_postings.checkpoint(base);
         let inverted = self.invert_fields_block(docs, Vec::new());
+        let mut adopted = None;
         let out = inverted.and_then(|(mut explicit, vectors)| {
+            if base == 0
+                && explicit.len() == 1
+                && explicit[0].fields.term_vectors.is_empty()
+                && self.pending_postings.bytes() >= adopt_bytes
+            {
+                // The terms stay in the pool, which leaves with the document.
+                adopted = Some(std::mem::take(&mut self.pending_postings));
+                return Ok((explicit, vectors));
+            }
             // Every field's terms for the whole block, each decoded once.
             let mut fields: Vec<i32> = explicit
                 .iter()
@@ -1056,13 +1090,15 @@ impl IndexWriter<'_> {
             }
             Ok((explicit, vectors))
         });
-        self.pending_postings.rollback(checkpoint);
-        if base == 0 {
-            // Nothing else is buffered here, so the pool the block was
-            // inverted in goes back now, not when the next block reuses it.
-            self.pending_postings = Default::default();
+        if adopted.is_none() {
+            self.pending_postings.rollback(checkpoint);
+            if base == 0 {
+                // Nothing else is buffered here, so the pool the block was
+                // inverted in goes back now, not when the next block reuses it.
+                self.pending_postings = Default::default();
+            }
         }
-        out
+        out.map(|(explicit, vectors)| (explicit, vectors, adopted))
     }
 
     /// `updateDocFieldSchema` over `types` (one field instance each, in

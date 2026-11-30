@@ -1435,6 +1435,40 @@ impl FieldRuns {
         }
     }
 
+    /// Appends every term of `from`'s only document (document 0) as `doc`
+    /// here, one term at a time, so the copy holds one term's columns and
+    /// not the document's.
+    fn absorb_doc(&mut self, from: &FieldRuns, doc: i32) -> Result<()> {
+        for id in 0..from.runs.len() as u32 {
+            let mut cols = Columns::default();
+            from.decode(id, &mut cols)?;
+            let Some(&(_, freq)) = cols.docs.first() else {
+                continue;
+            };
+            let term = from.terms.term(id);
+            let slot = self.occurrence_hashed(doc, term, hash_bytes(term));
+            self.first_in_doc(slot, doc, freq);
+            if !self.positions {
+                continue;
+            }
+            let end = cols.ends.first().map_or(0, |&e| e as usize);
+            let mut at = 0usize;
+            for k in 0..end {
+                let payload: &[u8] = if from.payloads {
+                    let stop = at.saturating_add(cols.payload_lengths[k] as usize);
+                    let p = &cols.payload_bytes[at..stop];
+                    at = stop;
+                    p
+                } else {
+                    &[]
+                };
+                let offsets = cols.offsets.get(k).copied().unwrap_or_default();
+                self.prox(slot, cols.positions[k], offsets, payload);
+            }
+        }
+        Ok(())
+    }
+
     /// Every term of the documents `base..base + out.len()`, each decoded once
     /// and pushed onto its document's flat [`InvertedTerms`](super::inverted_terms::InvertedTerms)
     /// (`out[d - base]`), each reserved for what the block holds so a large
@@ -1659,6 +1693,33 @@ impl PendingPostings {
                     let offsets = t.offsets.get(i).copied().unwrap_or_default();
                     f.prox(slot, position, offsets, t.payloads.get(i));
                 }
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether nothing is buffered and fields are created unsealed: a pool
+    /// inverted elsewhere can take this one's place.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.fields.is_empty() && !self.seal
+    }
+
+    /// Whether field `number` has a buffered document.
+    pub(crate) fn has_terms(&self, number: i32) -> bool {
+        self.fields.get(&number).is_some_and(|f| f.doc_count > 0)
+    }
+
+    /// Appends `from`'s only document (document 0) as `doc`: each of
+    /// `fields` (a field number and its index options) with terms there.
+    pub(crate) fn absorb_doc(
+        &mut self,
+        from: &PendingPostings,
+        doc: i32,
+        fields: &[(i32, IndexOptions)],
+    ) -> Result<()> {
+        for &(number, options) in fields {
+            if let Some(src) = from.fields.get(&number).filter(|f| f.doc_count > 0) {
+                self.field(number, options).absorb_doc(src, doc)?;
             }
         }
         Ok(())

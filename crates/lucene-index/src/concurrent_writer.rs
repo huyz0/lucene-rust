@@ -100,6 +100,10 @@ use crate::deletes;
 use crate::flush_policy::{FlushByRamOrCountsPolicy, FlushControl, FlushPolicy};
 use crate::index_writer::packed_fields::{PackedFields, StreamedStored};
 use crate::index_writer::pending_postings::PendingPostings;
+
+/// A document whose postings take this much is buffered in the pool it was
+/// inverted in, not copied into the slot's.
+const ADOPT_POOL_BYTES: usize = 256 << 10;
 use crate::index_writer::{
     buffer_node, custom_freq_terms_ram_bytes, document_ram_bytes, DeleteNode, DocumentBuffer,
     DocumentVector, ExplicitDocs, ExplicitDocument, FlushDeletes, IndexWriter, IndexingConfig,
@@ -1018,8 +1022,17 @@ impl<'d> ConcurrentIndexWriter<'d> {
         delete: Option<DeleteNode>,
         docs: &[crate::document::Document],
     ) -> Result<SeqNo> {
-        let (explicit, vectors) = self.with_writer(|w| w.invert_fields_documents_detached(docs))?;
-        self.add_explicit(None, delete, explicit, Some(vectors))
+        // A large document's postings are buffered where they were inverted,
+        // not copied out of that pool and back in: unless live search reads
+        // the buffer, or the hot tier needs the document's terms.
+        let adopt_bytes = if self.live() || self.hot_reads_terms() {
+            usize::MAX
+        } else {
+            ADOPT_POOL_BYTES
+        };
+        let (explicit, vectors, pool) =
+            self.with_writer(|w| w.invert_fields_documents_adoptable(docs, adopt_bytes))?;
+        self.add_explicit(None, delete, explicit, Some(vectors), pool)
     }
 
     /// `IndexWriter.deleteDocuments(Term...)`.
@@ -1406,7 +1419,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
     /// ([`IndexWriter::add_explicit_documents`]), from any thread: each
     /// document is inverted into its slot's postings as it is buffered.
     pub fn add_explicit_documents(&self, docs: Vec<ExplicitDocument>) -> Result<SeqNo> {
-        self.add_explicit(None, None, docs, None)
+        self.add_explicit(None, None, docs, None, None)
     }
 
     /// [`Self::add_explicit_documents`] under `partition`
@@ -1418,7 +1431,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
         partition: Option<Arc<str>>,
         docs: Vec<ExplicitDocument>,
     ) -> Result<SeqNo> {
-        self.add_explicit(partition, None, docs, None)
+        self.add_explicit(partition, None, docs, None, None)
     }
 
     /// [`Self::add_explicit_documents_in`] with each document's KNN vectors
@@ -1431,7 +1444,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
         docs: Vec<ExplicitDocument>,
         vectors: Vec<Vec<DocumentVector>>,
     ) -> Result<SeqNo> {
-        self.add_explicit(partition, None, docs, Some(vectors))
+        self.add_explicit(partition, None, docs, Some(vectors), None)
     }
 
     /// `IndexWriter.softUpdateDocuments(term, docs, softDeletes...)` for
@@ -1530,6 +1543,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
             Some(DeleteNode::DocValuesUpdates(updates)),
             docs,
             vectors,
+            None,
         )
     }
 
@@ -1539,6 +1553,8 @@ impl<'d> ConcurrentIndexWriter<'d> {
         delete: Option<DeleteNode>,
         docs: Vec<ExplicitDocument>,
         vectors: Option<Vec<Vec<DocumentVector>>>,
+        // the one document's postings, inverted already (its terms are empty)
+        mut adopt: Option<PendingPostings>,
     ) -> Result<SeqNo> {
         if delete.is_none() {
             self.settle_held_rows(&docs)?;
@@ -1546,7 +1562,10 @@ impl<'d> ConcurrentIndexWriter<'d> {
         let cfg = self.cfg();
         // Every fallible lookup runs before anything is buffered, so a
         // refused document leaves nothing behind.
-        let options = cfg.explicit_add_options(&docs)?;
+        let options = match &adopt {
+            Some(pool) => cfg.adopted_add_options(&docs, pool)?,
+            None => cfg.explicit_add_options(&docs)?,
+        };
         if let Some(vectors) = &vectors {
             if vectors.len() != docs.len() {
                 return Err(crate::index_writer::explicit_error(
@@ -1621,13 +1640,29 @@ impl<'d> ConcurrentIndexWriter<'d> {
                         i32::try_from(dwpt.num_docs().saturating_sub(1)).map_err(|_| {
                             crate::index_writer::explicit_error("too many buffered documents")
                         })?;
-                    for (inv, options) in doc.fields.inverted.iter_mut().zip(options) {
-                        let Some(options) = options else {
-                            continue;
-                        };
-                        dwpt.postings.add_field(doc_id, inv, options)?;
-                        // the postings hold them now; the document keeps its norm
-                        std::mem::take(&mut inv.terms).recycle();
+                    if let Some(pool) = adopt.take() {
+                        // the document's postings were inverted in `pool`
+                        if doc_id == 0 && dwpt.postings.is_empty() {
+                            dwpt.postings = pool;
+                        } else {
+                            let fields: Vec<_> = doc
+                                .fields
+                                .inverted
+                                .iter()
+                                .zip(options)
+                                .filter_map(|(inv, o)| o.map(|o| (inv.field_number, o)))
+                                .collect();
+                            dwpt.postings.absorb_doc(&pool, doc_id, &fields)?;
+                        }
+                    } else {
+                        for (inv, options) in doc.fields.inverted.iter_mut().zip(options) {
+                            let Some(options) = options else {
+                                continue;
+                            };
+                            dwpt.postings.add_field(doc_id, inv, options)?;
+                            // the postings hold them now; the document keeps its norm
+                            std::mem::take(&mut inv.terms).recycle();
+                        }
                     }
                     if let Some(soft) = live {
                         dwpt.live.record(doc_id, &doc.fields, soft, &live_cfg);

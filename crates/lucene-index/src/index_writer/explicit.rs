@@ -509,6 +509,35 @@ impl IndexingConfig {
             .collect()
     }
 
+    /// [`Self::explicit_add_options`] for a document whose terms are in
+    /// `pool` (see `invert_fields_documents_adoptable`): a field the pool
+    /// holds terms of gets its index options, the first time it appears.
+    pub(crate) fn adopted_add_options(
+        &self,
+        docs: &[ExplicitDocument],
+        pool: &super::pending_postings::PendingPostings,
+    ) -> Result<Vec<Vec<Option<IndexOptions>>>> {
+        // validation only: the fields' terms are not in the documents
+        self.explicit_add_options(docs)?;
+        docs.iter()
+            .map(|doc| {
+                let mut seen = InlineFieldNumbers::default();
+                doc.fields
+                    .inverted
+                    .iter()
+                    .map(|inv| {
+                        if pool.has_terms(inv.field_number) && seen.insert(inv.field_number) {
+                            self.explicit_field(inv.field_number)
+                                .map(|f| Some(f.index_options))
+                        } else {
+                            Ok(None)
+                        }
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
     /// The registered number of the parent field, once a document has
     /// registered it.
     pub(crate) fn parent_field_number(&self) -> Option<i32> {

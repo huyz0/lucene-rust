@@ -43,6 +43,14 @@ impl<'d> ConcurrentIndexWriter<'d> {
         }
     }
 
+    /// Whether adding a document reads its terms to settle held rows
+    /// ([`Self::settle_held_rows`]).
+    pub(super) fn hot_reads_terms(&self) -> bool {
+        self.hot
+            .get()
+            .is_some_and(|h| !h.is_empty() && h.term_field().is_some())
+    }
+
     /// Applies the held update of every row `docs` adds, before they are
     /// added. A plain add of a row (an index right after a delete: the engine
     /// knows the row has no live version, so it adds rather than updates)
@@ -107,7 +115,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
         };
         match self.history_stub(stub, &dropped) {
             Some(doc) => self
-                .add_explicit(dropped.partition.clone(), None, vec![doc], None)
+                .add_explicit(dropped.partition.clone(), None, vec![doc], None, None)
                 .map(|_| ()),
             None => self.apply_held(dropped).map(|_| ()),
         }
@@ -177,6 +185,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
             Some(DeleteNode::DocValuesUpdates(op.soft_deletes)),
             op.docs,
             op.vectors,
+            None,
         )
     }
 }
