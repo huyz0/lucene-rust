@@ -3701,3 +3701,77 @@ fn payload_byte_upto_matches_addpositions_running_counter() {
     }
     assert_eq!(payload_byte_upto(&[], 300), 0);
 }
+
+/// A field of many terms streamed in batches comes out byte for byte as the
+/// whole field does, and the writer lets go of the terms whose blocks are
+/// written instead of holding the field.
+#[test]
+fn streaming_a_big_field_releases_written_terms() {
+    // Unique ids with shared prefixes of every length, some rare terms with
+    // positions: dense blocks, floor blocks and sub-blocks all occur.
+    let terms: Vec<TermPostings> = (0..60_000u32)
+        .map(|i| {
+            let key = i.wrapping_mul(2_654_435_761);
+            let mut t = TermPostings {
+                term: format!("{:08x}{}", key, if i % 7 == 0 { "-x" } else { "" }).into_bytes(),
+                docs: vec![(i as i32 % 50_000, 1)],
+                ..Default::default()
+            };
+            t.positions = vec![vec![(i % 11) as i32]];
+            t
+        })
+        .collect();
+    let mut terms = terms;
+    terms.sort_by(|a, b| a.term.cmp(&b.term));
+    terms.dedup_by(|a, b| a.term == b.term);
+    for options_value in [
+        IndexOptions::DocsAndFreqs,
+        IndexOptions::DocsAndFreqsAndPositions,
+    ] {
+        let input = FieldPostingsInput {
+            field_number: 0,
+            index_options: options_value,
+            doc_count: 50_000,
+            has_payloads: false,
+            terms: &terms,
+        };
+        let options = WriteOptions {
+            has_prox: Some(options_value == IndexOptions::DocsAndFreqsAndPositions),
+            ..WriteOptions::default()
+        };
+        let id = [3u8; ID_LENGTH];
+        let expected =
+            write_fields_with_options(&[input], &[], &options, &id, "Lucene104_0").unwrap();
+        for batch in [1usize, 700, 5000, 9999] {
+            let mut w = StreamingFieldsWriter::new(&options, &id, "Lucene104_0").unwrap();
+            w.start_field(0, options_value, false).unwrap();
+            let mut most_held = 0usize;
+            for chunk in terms.chunks(batch) {
+                w.add_terms(chunk, &[]).unwrap();
+                if let Some(StreamedField {
+                    blocks: FieldBlocks::Streaming(writer),
+                    ..
+                }) = w.field.as_mut()
+                {
+                    most_held = most_held.max(writer.columns().term_ends.len());
+                }
+            }
+            w.finish_field(50_000).unwrap();
+            let got = w.finish().unwrap();
+            for (name, a, b) in [
+                ("doc", &got.doc, &expected.doc),
+                ("pos", &got.pos, &expected.pos),
+                ("tim", &got.tim, &expected.tim),
+                ("tip", &got.tip, &expected.tip),
+                ("tmd", &got.tmd, &expected.tmd),
+            ] {
+                assert!(a == b, "batch {batch}, {options_value:?}: .{name} differs");
+            }
+            assert!(
+                most_held < terms.len() / 2 + batch,
+                "batch {batch}: {most_held} of {} terms held",
+                terms.len()
+            );
+        }
+    }
+}
