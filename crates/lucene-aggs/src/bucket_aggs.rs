@@ -4085,59 +4085,6 @@ enum PointCounts {
 /// read document by document.
 const MAX_POINT_BUCKETS: usize = 1 << 16;
 
-/// What [`count_from_points`] needs of a segment to count `node` from its
-/// points: a top-level `date_histogram` or `range` without sub-aggregations
-/// over a one-dimensional points field with one point per document (so the
-/// points hold each document's one value), of a type the node reads -- its
-/// reader, field number, field and decoding, and the kind it reads. `None`
-/// when it cannot.
-#[allow(clippy::type_complexity)]
-fn countable_points<'s>(
-    node: &AggNode,
-    seg: &OpenSegment<'s>,
-) -> Option<(
-    &'s lucene_codecs::points::PointsReader<'s>,
-    i32,
-    &'s lucene_codecs::points::PointsField,
-    PointDecode,
-    ValueKind,
-)> {
-    let (field, kind) = match node {
-        // A `missing` value counts documents the points do not hold.
-        AggNode::DateHistogram {
-            field,
-            subs,
-            missing: None,
-            script: None,
-            ..
-        } if subs.is_empty() => (field, ValueKind::Long),
-        AggNode::Range {
-            field,
-            kind,
-            subs,
-            ranges,
-            missing: None,
-            script: None,
-        } if subs.is_empty() && ranges.iter().all(|r| !r.0.is_nan() && !r.1.is_nan()) => {
-            (field, *kind)
-        }
-        _ => return None,
-    };
-    let points = seg.points?;
-    let num = points.field_number(field)?;
-    let pf = points.reader.field(num)?;
-    if pf.num_dims != 1 || i64::from(pf.doc_count) != pf.point_count {
-        return None;
-    }
-    Some((
-        &points.reader,
-        num,
-        pf,
-        PointDecode::of(kind, pf.bytes_per_dim)?,
-        kind,
-    ))
-}
-
 /// A top-level `date_histogram` or `range` without sub-aggregations, counted
 /// from a segment's points -- valid when every document of the segment is a
 /// match (the caller's check) and the field has one point per document, so
