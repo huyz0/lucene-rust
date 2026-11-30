@@ -67,3 +67,54 @@
     color: var(--sidebar-active);
     font-weight: 700;
 }
+
+/* Page navigation: no arrows on either side of the text. The previous and next links sit
+   under the page instead, so tables get the full width of the content column. */
+.nav-chapters,
+.mobile-nav-chapters {
+    position: static;
+    display: inline-block;
+    width: auto;
+    min-width: 0;
+    height: auto;
+    margin: 0;
+    padding: 0.4em 0.8em;
+    font-size: 1rem;
+    line-height: 1.4;
+    border-radius: 4px;
+    box-shadow: none;
+}
+.nav-wide-wrapper {
+    display: none !important;
+}
+.nav-wrapper {
+    display: flex !important;
+    justify-content: space-between;
+    gap: 1em;
+    max-width: var(--content-max-width);
+    margin: 2em auto 1em;
+    padding: 0 var(--page-padding, 15px);
+    border-top: 1px solid var(--table-border-color, rgba(128, 128, 128, 0.3));
+    padding-top: 1em;
+}
+.nav-wrapper a.previous { margin-right: auto; }
+.nav-wrapper a.next { margin-left: auto; }
+.nav-wrapper a.previous::before { content: "\2190  Previous"; }
+.nav-wrapper a.next::after { content: "Next  \2192"; }
+.nav-wrapper a i { display: none; }
+
+/* The content column takes the width the sidebar leaves; wide tables scroll inside it. */
+:root {
+    --content-max-width: min(1400px, 100%);
+}
+.content {
+    overflow-y: auto;
+    padding: 0 20px;
+}
+@media only screen and (max-width: 620px) {
+    .content { padding: 0 12px; }
+    .content table th,
+    .content table td { padding: 0.4em 0.6em; }
+    .content table td:first-child { min-width: 8em; }
+    .content table td:first-child code { white-space: normal; }
+}

@@ -11,30 +11,43 @@ stock OpenSearch would, and the fallback is counted by reason.
 
 ## Highlights
 
-- **Search**: `match`, `multi_match`, `query_string`, `term(s)`, `bool`, phrases, prefix, wildcard,
+- **Search** ([settings](settings.md#switches)): `match`, `multi_match`, `query_string`, `term(s)`, `bool`, phrases, prefix, wildcard,
   regexp, fuzzy, ranges on every numeric type, `date` and `ip`, geo queries, `nested`, `has_child`,
   `has_parent`, spans and intervals, `function_score`, `more_like_this`, scripts, every standard
   similarity.
 - **Aggregations**: metrics, percentiles, `terms`, histograms, ranges, `filter(s)`, `composite`,
   `top_hits`, `significant_terms`, `cardinality`, pipeline aggregations, `nested`; an opt-in cache
-  that makes a repeated dashboard collect only the segments added since.
-- **Indexing**: bulk indexing at stock's rate, refresh that does not stop writers, merges on the
+  that makes a repeated dashboard collect only the segments added since
+  ([settings](settings.md#aggregation-cache)). Plain searches on a single-shard index can skip
+  OpenSearch's request path: [Direct search](guides/direct-search.md).
+- **Indexing** ([settings](settings.md#doc-values-codecs-and-merges)): bulk indexing at stock's rate, refresh that does not stop writers, merges on the
   engine's own threads, document and segment replication, peer recovery, mixed clusters.
-- **Vectors**: the k-NN API, HNSW with quantization, opt-in IVF and disk HNSW, filtered search
+  Rows updated often are coalesced ([Hot rows](guides/hot-rows.md)), numeric columns are stored
+  adaptively ([Columnar doc values](guides/doc-values.md)), and a tenant's documents can be kept
+  together ([Partitions](guides/partitions.md)).
+- **Vectors** ([guide](guides/vector-search.md), [settings](settings.md#vectors)): the k-NN API, HNSW with quantization, opt-in IVF and disk HNSW, filtered search
   with a cost-based planner, nested k-NN, multi-vector (`max_sim`), recall targeting.
-- **Neural and sparse search**: the neural-search queries and ingest processors, hybrid search,
+- **Neural and sparse search** ([guide](guides/neural-and-sparse.md)): the neural-search queries and ingest processors, hybrid search,
   semantic fields, Seismic sparse retrieval.
-- **ml-commons**: local ONNX and TorchScript models, remote connectors, agents, memory and MCP.
-- **Storage**: a demand pager with one memory budget, an object-store reader with an NVMe cache,
+- **ml-commons** ([what is ported](guides/native-ports.md#ml-commons)): local ONNX and TorchScript models, remote connectors, agents, memory and MCP.
+- **Storage** ([settings](settings.md#memory-and-storage)): a demand pager with one memory budget, an object-store reader with an NVMe cache,
   per-file AES-256-GCM encryption with a FIPS 140-3 build.
-- **Logs**: a preset of component templates for log indices, columnar doc values, trace-id and
+- **Logs** ([Logs preset](reference/logs-preset.md)): a preset of component templates for log indices, columnar doc values, trace-id and
   substring field types.
-- **Realtime search** (opt-in): documents searchable right after the acknowledgement, without a
+- **Realtime search** (opt-in; [guide](guides/realtime.md), [settings](settings.md#realtime-search)): documents searchable right after the acknowledgement, without a
   refresh.
 
 The complete tables — every query, request feature, aggregation and indexing feature, with what
 falls back and why — are in the [feature matrix](reference/feature-matrix.md). Which exact shapes
 run natively is in [Which searches run natively](reference/accelerated-queries.md).
+
+- **SQL** ([guide](guides/sql.md)): a read-only SQL endpoint next to the stock one.
+- **Scripts and security** ([guide](guides/scripts-and-security.md)): Painless that runs natively after a
+  static check, opt-in JavaScript, field level security and masking.
+
+Every setting a feature adds is in the [settings reference](settings.md), grouped the same way, and each
+group links back to its guide. What each stock plugin's feature maps to is in
+[What replaces which stock plugin](guides/native-ports.md).
 
 ## What is not supported
 

@@ -37,7 +37,7 @@ remapped to one of them.
 | `index.store.read_mode` | `mmap` | Stock's IO. `page_cache` wins only under memory pressure and costs 5-30% on cold first touch. |
 | `index.merge.reorder.*` | `enabled: false` | Readable by stock, but forced merges take 3x as long and ascending sorts on time-ordered data regress; text queries gain 1.13x, size -6%. |
 | `index.seq_no.index_options`, `disable_sequence_numbers` | `points`, `false` | -3.3%/-5.3% size, but OpenSearch's own engine refuses such an index (it runs history ranges on `_seq_no` points), though the segments stay Lucene-readable. |
-| `index.segment_partition.field`, `knn.ivf_partition_clusters` | unset, `0` | Opt-in feature. |
+| `index.segment_partition.field`, `index.knn.ivf.partition_min_vectors` | unset, `0` | Opt-in feature. |
 | `index.knn.target_recall` (+ sample rate, check budget) | `0` (off) | Opt-in feature; stock k-NN has no recall target. |
 | `index.store.encrypted.*` | `chunk_size` 64 KiB, `data_key_ttl` 1 h, `key_cache_ttl` 5 min | New feature. 64 KiB measured best for encrypted pages (128 KiB worse). |
 

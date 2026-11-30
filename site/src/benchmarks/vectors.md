@@ -1,0 +1,32 @@
+# Vectors and sparse search
+
+How to choose among these is in [Vector search](../guides/vector-search.md) and
+[Neural, sparse and hybrid search](../guides/neural-and-sparse.md).
+
+## Graph indexes
+
+| Report | What it measures |
+|---|---|
+| [HNSW](../reference/benchmarks/hnsw.md) | search and build against Lucene and hnswlib, including the filtered-search planner |
+| [Quantized HNSW](../reference/benchmarks/hnsw-quantized.md) | HNSW walked on RaBitQ and Extended RaBitQ codes |
+| [HNSW refresh time](../reference/benchmarks/hnsw-refresh.md) | how building the graph at add time shortens refresh |
+
+## IVF and disk layouts
+
+| Report | What it measures |
+|---|---|
+| [IVF](../reference/benchmarks/ivf.md) | recall, latency, build time and memory of IVF with its quantizers, against HNSW and Faiss; partitions per tenant |
+| [Disk HNSW](../reference/benchmarks/disk-hnsw.md) | recall, latency and I/O of the disk layouts under a memory budget |
+
+## Query features
+
+| Report | What it measures |
+|---|---|
+| [Recall targeting](../reference/benchmarks/recall-target.md) | tuning search depth to a recall target from sampled queries |
+| [Grouped k-NN](../reference/benchmarks/knn-grouped.md) | latency and results of `group_by` and `group_size` k-NN searches |
+
+## Sparse
+
+| Report | What it measures |
+|---|---|
+| [Seismic sparse search](../reference/benchmarks/seismic.md) | single-thread latency of sparse approximate search |

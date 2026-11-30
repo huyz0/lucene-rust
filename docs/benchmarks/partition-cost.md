@@ -119,6 +119,6 @@ mid tenants 2.7x. Own segments per tenant lose on every axis. Keep the
 sort opt-in; recommend the composite sort over the tenant alone for
 always-filtered tenants when they sort or filter by time too (the tenant
 alone now gets most of the gain on ranged queries); keep
-`ivf_partition_clusters` opt-in.
+`index.knn.ivf.partition_min_vectors` opt-in.
 
 Raw data: `/mnt/project-files/perf/partition-cost/`.

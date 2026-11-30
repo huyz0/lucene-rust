@@ -1,0 +1,58 @@
+# SQL
+
+`POST /_plugins/accelerated/sql` runs read-only SQL over one index with the native engine. It sits
+next to the stock SQL plugin's `/_plugins/_sql` and does not replace it: the two paths do not share
+state, and a statement this endpoint refuses is not forwarded.
+
+Settings: [SQL](../settings.md#sql). Comparison with stock: [What replaces which stock
+plugin](native-ports.md#sql).
+
+```json
+POST /_plugins/accelerated/sql?format=jdbc
+{ "query": "SELECT status, count(*) AS c, avg(bytes) AS b FROM \"logs-2026\" WHERE status = 'ok' GROUP BY status ORDER BY c DESC LIMIT 10" }
+```
+
+`format` is `jdbc` (the default) or `json`; the response has the stock SQL plugin's shape (`schema`,
+`datarows`, `total`, `size`, `status`). `csv` and other formats are refused.
+
+## What a statement can use
+
+- **One table**, named in `FROM`: an index, or an alias that resolves to one unfiltered index. Quote a name
+  that is not a plain identifier (`FROM "logs-2026"`). The index must have **one shard**; a multi-shard
+  index, a filtered alias, a join, `WITH` or several tables is refused with a 400.
+- **Columns** are the index's `keyword` fields (with doc values and an index), `long`, `integer`,
+  `short`, `byte` and `date` fields (dates as epoch milliseconds, with doc values) and `text` fields.
+  Floating point, boolean, `ip`, geo, vector and object fields are not columns, and neither are multi-fields.
+- **Text search**: `match_text(column, 'words')` searches a text column and `ORDER BY _score DESC`
+  ranks by relevance.
+- Point lookups by key, `ORDER BY` with `LIMIT` and `OFFSET`, filtered group-by with `count`, `sum`,
+  `min`, `max` and `avg`, filtered counts and global aggregates take a fast route in the engine; anything
+  else a SQL engine handles over those columns runs on a general query engine over the same native
+  searches.
+- Writes (`INSERT`, `UPDATE`, `DELETE`), DDL and anything that is not a `SELECT` are refused.
+
+## Limits
+
+| Setting | Default | Effect |
+|---|---|---|
+| `plugins.accelerated.sql.max_rows` | `10000` | A statement that would return more fails; add a `LIMIT`. |
+| `plugins.accelerated.sql.memory_limit` | `512mb` | What one table's sorts and aggregations may hold; also bounds group-by groups (256 bytes each), failing with a 429. |
+| `plugins.accelerated.sql.timeout` | `30s` | A statement stops at its next checkpoint with a 408; `0` for no limit. |
+
+Memory a statement allocates in the library is charged to the node's `request` circuit breaker while it
+runs, as a search's is.
+
+## Security
+
+With the security plugin installed, a statement goes through a transport action named
+`indices:data/read/accelerated_sql`, so the caller is authenticated and their index permissions are
+checked as for a search, and the statement reads through the user's document and field level security
+(masked fields show masked), or is refused when the native side cannot honour the wrapper. Without
+the security plugin, `plugins.accelerated.sql.direct` (default `true`) answers from the REST layer when
+the node holds the index, skipping the task manager, as [direct search](direct-search.md) does.
+
+## How fast
+
+Against the stock `/_plugins/_sql`, point, text and group-by statements measured 4 to 15 times faster
+at 2 to 5 times less CPU. The weak spots are a filtered group-by (about twice the time of the equivalent
+`_search`) and a range count, which has no count shortcut yet.

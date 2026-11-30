@@ -94,7 +94,7 @@ for the accelerated engine refuses those documents one by one.
 | `script.js.enabled`, `script.js.timeout`, `script.js.max_heap` | `false`, `10s`, `128mb` (16 mb to 2 gb) | **opt-in** `"lang": "js"` scripts (cargo `js`); the timeout bounds one search's script run over all its documents, the heap is the cap of each search thread's V8 isolate, held outside the JVM heap and its breakers |
 | `index.knn.target_recall` and its sample settings | `0` (off) | **opt-in** |
 | `index.hot_tier.max_memory`, `index.hot_tier.min_update_rate`, node `indices.hot_tier.max_memory` (`2%` of heap) | `8mb`, `1.0` (`0` turns it off) | **on by default**: same search results; each dropped update leaves a no-op tombstone with its sequence number, so replica recovery and CCR see no gap |
-| `index.segment_partition.field`, `knn.ivf_partition_clusters` | unset, `0` | **opt-in** |
+| `index.segment_partition.field`, `index.knn.ivf.partition_min_vectors` | unset, `0` | **opt-in** |
 | `index.store.read_mode` | `mmap` | stock's IO |
 | `indices.store.page_cache.size` | 1 GB | a cap, filled only by `page_cache` and encrypted shards |
 | `indices.aggregation_segment_cache.size` | 256 MB | a cap for opt-in indices |
