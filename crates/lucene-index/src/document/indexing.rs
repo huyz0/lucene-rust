@@ -1037,7 +1037,7 @@ impl IndexWriter<'_> {
             fields.sort_unstable();
             fields.dedup();
             for number in fields {
-                let mut terms = vec![Vec::new(); explicit.len()];
+                let mut terms = vec![crate::index_writer::InvertedTerms::new(); explicit.len()];
                 self.pending_postings
                     .block_terms(number, base, &mut terms)?;
                 for (e, terms) in explicit.iter_mut().zip(terms) {
@@ -1050,13 +1050,18 @@ impl IndexWriter<'_> {
                         .iter_mut()
                         .filter(|inv| inv.field_number == number)
                     {
-                        inv.terms = terms.take().unwrap_or_default().into();
+                        inv.terms = terms.take().unwrap_or_default();
                     }
                 }
             }
             Ok((explicit, vectors))
         });
         self.pending_postings.rollback(checkpoint);
+        if base == 0 {
+            // Nothing else is buffered here, so the pool the block was
+            // inverted in goes back now, not when the next block reuses it.
+            self.pending_postings = Default::default();
+        }
         out
     }
 
