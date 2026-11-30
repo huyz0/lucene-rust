@@ -3343,6 +3343,7 @@ fn significant_terms_collect_in_first_seen_order() {
                 missing_term: None,
                 missing: None,
                 text: None,
+                cells: None,
                 subs: vec![],
             }];
             let slices: Vec<Vec<usize>> = vec![
@@ -3899,4 +3900,42 @@ fn a_geo_node_collects_points_per_owning_bucket_and_finishes_them_by_owner() {
     assert_eq!(states[0].count, 2);
     assert!((states[0].top - 10.0).abs() < 1e-6 && (states[0].bottom + 5.0).abs() < 1e-6);
     assert_eq!(states[1].count, 1);
+}
+
+/// Maps a packed point to its high half, and drops the ones that are zero.
+#[derive(Debug)]
+struct HighHalf;
+
+impl CellKey for HighHalf {
+    fn key(&self, packed: i64) -> Option<i64> {
+        let key = packed >> 32;
+        (key != 0).then_some(key)
+    }
+}
+
+/// A grid node counts a document once for a run of points in one cell, once
+/// for each cell it has points in, and not at all for a point with no cell.
+#[test]
+fn a_node_with_cells_counts_the_cell_of_each_point_once_a_run() {
+    let node = AggNode::SignificantTerms {
+        field: "g".into(),
+        numeric: true,
+        terms: false,
+        missing_term: None,
+        missing: None,
+        text: None,
+        cells: Some(Arc::new(HighHalf)),
+        subs: vec![],
+    };
+    let mut state = State::new(&node);
+    // Cells 5, 5, 6 and one point with no cell: two buckets, one document.
+    let mut leaf = windowed(vec![5 << 32, (5 << 32) | 1, 6 << 32, 0], Some(vec![0, 4]));
+    collect(&node, &mut state, &mut leaf, 0, 0).unwrap();
+    let mut leaf = windowed(vec![6 << 32], None);
+    collect(&node, &mut state, &mut leaf, 0, 0).unwrap();
+    let State::Significant { keys, docs, .. } = state else {
+        panic!("not a significant state")
+    };
+    assert_eq!(keys, vec![(0, 5), (0, 6)]);
+    assert_eq!(docs, vec![1, 2]);
 }

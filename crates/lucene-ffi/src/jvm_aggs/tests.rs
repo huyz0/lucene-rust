@@ -870,7 +870,7 @@ fn significant_terms_decode_and_encode() {
     let tree = decode_tree(&b).unwrap();
     assert!(matches!(
         &tree.nodes[0],
-        AggNode::SignificantTerms { field, numeric: false, terms: true, missing_term: Some(m), missing: None, text: None, subs }
+        AggNode::SignificantTerms { field, numeric: false, terms: true, missing_term: Some(m), missing: None, text: None, cells: None, subs }
             if field == "kw" && m == b"none" && subs.is_empty()
     ));
     // A numeric one behind `missing`.

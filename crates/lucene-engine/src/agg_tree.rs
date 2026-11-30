@@ -475,6 +475,7 @@ pub fn node_of(
                 missing_term,
                 missing: None,
                 text: None,
+                cells: None,
                 subs: nodes(c, depth.saturating_add(1), count)?,
             }
         }
@@ -510,6 +511,7 @@ pub fn node_of(
                         dedup,
                     },
                 )),
+                cells: None,
                 subs: nodes(c, depth.saturating_add(1), count)?,
             }
         }

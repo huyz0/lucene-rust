@@ -200,6 +200,13 @@ pub trait ScriptValues {
     fn mapped(&mut self, doc: i32, inputs: &[f64], out: &mut Vec<i64>) -> Result<()>;
 }
 
+/// The cell of a grid aggregation a `geo_point`'s packed value falls in
+/// (`CellIdSource` of the geohash, geotile and geohex grids).
+pub trait CellKey: Send + Sync + std::fmt::Debug {
+    /// The cell's key, or `None` for a point the grid leaves out.
+    fn key(&self, packed: i64) -> Option<i64>;
+}
+
 /// One aggregation of a request, with its sub-aggregations.
 #[derive(Debug, Clone)]
 pub enum AggNode {
@@ -259,6 +266,10 @@ pub enum AggNode {
         /// document's `_source` analyzes to, answered as terms; `field`,
         /// `numeric` and the missing values are unused.
         text: Option<Arc<crate::significant_text::TextSource>>,
+        /// A geo grid aggregation (`GeoGridAggregator`): a `numeric` node
+        /// over a `geo_point` field whose key is the cell this maps each
+        /// packed point to, and no key where it answers `None`.
+        cells: Option<Arc<dyn CellKey>>,
         subs: Vec<AggNode>,
     },
     /// `nested` (`NestedAggregator`): each document collected in a bucket
@@ -3489,7 +3500,7 @@ fn collect(
             }
         }
         (
-            AggNode::SignificantTerms { numeric, .. },
+            AggNode::SignificantTerms { numeric, cells, .. },
             State::Significant {
                 ords,
                 keys,
@@ -3520,7 +3531,13 @@ fn collect(
             let mut previous = None;
             let mut out = Ok(());
             for &v in &values {
-                let key = if *numeric {
+                let key = if let Some(cells) = cells {
+                    // A point outside the grid's bounds has no cell.
+                    let Some(key) = cells.key(v) else {
+                        continue;
+                    };
+                    key
+                } else if *numeric {
                     v
                 } else {
                     match global_ord(map, v) {
@@ -4067,59 +4084,6 @@ enum PointCounts {
 /// counted from the points in one segment's walk; past it the segment is
 /// read document by document.
 const MAX_POINT_BUCKETS: usize = 1 << 16;
-
-/// What [`count_from_points`] needs of a segment to count `node` from its
-/// points: a top-level `date_histogram` or `range` without sub-aggregations
-/// over a one-dimensional points field with one point per document (so the
-/// points hold each document's one value), of a type the node reads -- its
-/// reader, field number, field and decoding, and the kind it reads. `None`
-/// when it cannot.
-#[allow(clippy::type_complexity)]
-fn countable_points<'s>(
-    node: &AggNode,
-    seg: &OpenSegment<'s>,
-) -> Option<(
-    &'s lucene_codecs::points::PointsReader<'s>,
-    i32,
-    &'s lucene_codecs::points::PointsField,
-    PointDecode,
-    ValueKind,
-)> {
-    let (field, kind) = match node {
-        // A `missing` value counts documents the points do not hold.
-        AggNode::DateHistogram {
-            field,
-            subs,
-            missing: None,
-            script: None,
-            ..
-        } if subs.is_empty() => (field, ValueKind::Long),
-        AggNode::Range {
-            field,
-            kind,
-            subs,
-            ranges,
-            missing: None,
-            script: None,
-        } if subs.is_empty() && ranges.iter().all(|r| !r.0.is_nan() && !r.1.is_nan()) => {
-            (field, *kind)
-        }
-        _ => return None,
-    };
-    let points = seg.points?;
-    let num = points.field_number(field)?;
-    let pf = points.reader.field(num)?;
-    if pf.num_dims != 1 || i64::from(pf.doc_count) != pf.point_count {
-        return None;
-    }
-    Some((
-        &points.reader,
-        num,
-        pf,
-        PointDecode::of(kind, pf.bytes_per_dim)?,
-        kind,
-    ))
-}
 
 /// A top-level `date_histogram` or `range` without sub-aggregations, counted
 /// from a segment's points -- valid when every document of the segment is a
