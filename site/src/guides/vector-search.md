@@ -25,7 +25,7 @@ The plugin does not provide the `nmslib` engine or product quantization in a map
 
 ## The faiss engine
 
-The `faiss` engine is a compatible implementation of stock's engine of that name. It implements the same engine behaviour and Lucene's sandbox Faiss file format (`.faissm`, `.faissd`) natively; it does not use or load the Faiss library. Name it explicitly, in an index with `index.engine.accelerated: true` and `index.knn: true`; a mapping that names no engine keeps getting `lucene`.
+The `faiss` engine is a compatible implementation of stock's engine of that name. It implements the same engine behaviour and Lucene's sandbox Faiss file format (`.faissm`, `.faissd`) natively; it does not use or load the Faiss library. As in stock, it is the default: a mapping that names no engine gets `faiss` (`hnsw`, or `ivf` when the mapping asks for it) in an index with `index.engine.accelerated: true`. Where it cannot serve the mapping (byte, binary or half-float vectors, `mode`, `compression_level`, unsupported space types or encoders) or the index is not on the accelerated engine, the mapping gets `lucene`. Name `engine: lucene` for the Lucene HNSW format. A mapping already stored keeps its engine.
 
 ```json
 PUT /docs

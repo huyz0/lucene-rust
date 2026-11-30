@@ -26,8 +26,9 @@ import java.util.Map;
  *
  * <p>The {@code faiss} engine is a compatible implementation of the stock engine's behaviour and of
  * Lucene's sandbox Faiss file format ({@code .faissm}, {@code .faissd}); it does not use the Faiss
- * library. It is opt-in ({@code engine: faiss}, never chosen for a mapping that names no engine), for
- * float fields in an index on the accelerated engine. {@code method: hnsw} ({@code m}, {@code
+ * library. It is stock's default: a mapping that names no engine gets it where it can serve the mapping
+ * (otherwise {@code lucene}), and {@code engine: faiss} names it. It is for float fields in an index on
+ * the accelerated engine. {@code method: hnsw} ({@code m}, {@code
  * ef_construction}) builds Faiss's {@code HNSW<m>} per segment; {@code method: ivf} ({@code nlist},
  * default 4) builds {@code IVF<nlist>,Flat} per segment with no training step, so no model is needed.
  * {@code l2}, {@code cosinesimil} and {@code innerproduct} are served; {@code ef_search} and {@code
@@ -89,7 +90,8 @@ public record KnnFieldConfig(
     public static final String EXTENDED = "extended";
     /** Faiss's default {@code nlist} (stock's {@code METHOD_PARAMETER_NLIST_DEFAULT}). */
     public static final int DEFAULT_NLIST = 4;
-    static final int MAX_NLIST = 65_536;
+    /** Stock's {@code METHOD_PARAMETER_NLIST_LIMIT}: training time grows with {@code nlist} and the centroids stay in memory. */
+    static final int MAX_NLIST = 20_000;
     public static final String IVF = "ivf";
     public static final String DISK_HNSW = "disk_hnsw";
     public static final int DEFAULT_CLUSTER_SIZE = 384;
@@ -194,6 +196,25 @@ public record KnnFieldConfig(
         String compression,
         String indexSpace
     ) {
+        return resolve(field, dimension, dataType, topSpace, topEngine, method, mode, compression, indexSpace, true);
+    }
+
+    /**
+     * As {@link #resolve(String, int, String, String, String, Map, String, String, String)}; {@code
+     * acceleratedIndex} says the index is on the accelerated engine, which the {@code faiss} engine needs.
+     */
+    static KnnFieldConfig resolve(
+        String field,
+        int dimension,
+        String dataType,
+        String topSpace,
+        String topEngine,
+        Map<String, Object> method,
+        String mode,
+        String compression,
+        String indexSpace,
+        boolean acceleratedIndex
+    ) {
         if (dimension == -1) {
             throw new MapperParsingException(String.format(Locale.ROOT, "Dimension value missing for vector: %s", field));
         }
@@ -264,10 +285,18 @@ public record KnnFieldConfig(
             level = encodingType == VectorEncoding.BYTE ? "1x" : halfFloat ? "16x" : "32x";
         }
 
-        // Stock parses engine names in any case; a mapping that names no engine uses lucene here.
-        // faiss is chosen only by naming it.
+        // Stock parses engine names in any case; a mapping that names no engine uses stock's default, faiss.
+        // Where this node's faiss engine cannot serve the mapping (another data type or space type, a mode or
+        // compression level, an index off the accelerated engine, a parameter it leaves out), lucene serves it.
         String engine = pick(lower(topEngine), lower(methodEngine), "Engine", "undefined");
         if (engine == null) {
+            if (acceleratedIndex) {
+                try {
+                    return faiss(dimension, dataType, spaceType, methodName, params, resolvedMode, level);
+                } catch (MapperParsingException e) {
+                    // served by lucene below
+                }
+            }
             engine = LUCENE;
         }
         switch (engine) {

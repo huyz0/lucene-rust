@@ -150,3 +150,20 @@ again); `faiss` `ivf` 5.8 s, 327.0 MB. At equal `ef` the Faiss graph reaches 0.0
 the latency of Lucene's, so it is not a faster path; use it for compatibility with stock's `faiss` engine. The
 default `nprobes` of 1 (Faiss's, and stock's) gives 0.50 recall at `nlist` 512; set `nprobes` in the
 query or a larger `nlist` ratio.
+
+## Limit of `nlist`
+
+Stock caps `nlist` at 20000, and so does this engine. Training takes 25 iterations over a sample of up to 256
+points a centroid, so its cost grows with the sample size times `nlist`, and the centroids (`nlist` times the
+dimension, 4 bytes each, plus a double-precision sum while training) are held in memory for every segment and
+scanned for every query. Synthetic clustered data, 60000 vectors of 64 dimensions, 4 cores, one segment:
+
+| `nlist` | Build | Peak RSS | Latency at nprobes 4 | Recall@10 at nprobes 1, 4, 16 |
+| --- | --- | --- | --- | --- |
+| 1000 | 2.9 s | 82 MB | 21 us | 0.996, 1.000, 1.000 |
+| 4000 | 12.5 s | 109 MB | 37 us | 0.766, 0.998, 1.000 |
+| 16000 | 53.4 s | 178 MB | 212 us | 0.088, 0.841, 1.000 |
+
+Build time grows linearly with `nlist`, the centroid scan makes every query slower, and a larger `nlist` needs a
+larger `nprobes` for the same recall. At 65536 lists and 768 dimensions the centroids alone are 200 MB a segment
+(61 MB at 20000), and a merge trains them again.
