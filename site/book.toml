@@ -1,7 +1,7 @@
 [book]
-title = "lucene-rust"
+title = "Lucene-RS"
 description = "A native reimplementation of Apache Lucene with features beyond it, SQL and Arrow access, and an OpenSearch plugin to run it."
-authors = ["lucene-rust contributors"]
+authors = ["Lucene-RS contributors"]
 language = "en"
 src = "src"
 
