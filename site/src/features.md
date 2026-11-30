@@ -30,7 +30,7 @@ stock OpenSearch would, and the fallback is counted by reason.
 - **Neural and sparse search** ([guide](guides/neural-and-sparse.md)): the neural-search queries and ingest processors, hybrid search,
   semantic fields, Seismic sparse retrieval.
 - **ml-commons** ([what is ported](guides/native-ports.md#ml-commons)): local ONNX and TorchScript models, remote connectors, agents, memory and MCP.
-- **Storage** ([settings](settings.md#memory-and-storage)): a demand pager with one memory budget, an object-store reader with an NVMe cache,
+- **Storage** ([disk-based text search](guides/disk-based-search.md), [settings](settings.md#memory-and-storage)): a demand pager with one memory budget, an object-store reader with an NVMe cache,
   per-file AES-256-GCM encryption with a FIPS 140-3 build.
 - **Logs** ([Logs preset](reference/logs-preset.md)): a preset of component templates for log indices, columnar doc values, trace-id and
   substring field types.

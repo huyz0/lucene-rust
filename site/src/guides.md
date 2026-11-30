@@ -20,6 +20,7 @@ entries in the [settings reference](settings.md), and the settings reference lin
 | [Partitions and sorted indices](guides/partitions.md) | keeping a tenant or time bucket together on disk, and what each layout costs | [Partitions](settings.md#partitions-and-index-sorting) |
 | [Hot rows](guides/hot-rows.md) | coalescing updates of rows that change often | [Hot rows](settings.md#hot-rows) |
 | [Columnar doc values](guides/doc-values.md) | the automatic adaptive format, and how to keep indices stock-readable | [Doc values](settings.md#doc-values-codecs-and-merges) |
+| [Disk-based text search](guides/disk-based-search.md) | searching a text index larger than memory: what stays in memory, read modes, memory bounds, smaller files, what is not provided | [Memory and storage](settings.md#memory-and-storage) |
 | [SQL](guides/sql.md) | the read-only SQL endpoint: what it accepts, limits, security | [SQL](settings.md#sql) |
 | [Scripts and field security](guides/scripts-and-security.md) | native Painless, JavaScript, field level security and masking | [Scripts](settings.md#scripts) |
 

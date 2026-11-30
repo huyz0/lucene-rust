@@ -20,6 +20,7 @@
   - [Partitions and sorted indices](guides/partitions.md)
   - [Hot rows](guides/hot-rows.md)
   - [Columnar doc values](guides/doc-values.md)
+  - [Disk-based text search](guides/disk-based-search.md)
   - [SQL](guides/sql.md)
   - [Scripts and field security](guides/scripts-and-security.md)
   - [Which searches run natively](reference/accelerated-queries.md)

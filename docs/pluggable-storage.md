@@ -6,6 +6,9 @@ an object store, behind an encrypting wrapper, or behind anything else that
 implements `lucene_store::Directory`. The codecs, `IndexWriter`,
 `DirectoryReader` and `CheckIndex` never know which.
 
+For what this means when searching a text index larger than memory, with the settings to tune it, see
+[Disk-based text search](https://huyz0.github.io/lucene-rust/guides/disk-based-search.html).
+
 ## The extension points
 
 | You want | Implement or use | Where |
