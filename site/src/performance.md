@@ -222,4 +222,6 @@ Where the plugin is level with or slower than OpenSearch, measured on the runs a
 
 The plugin allocates with mimalloc and bounds aggregation state, fetch buffers, the page cache and
 indexing buffers explicitly. In the 1M-document run above the node's resident set after load and
-search was within a few hundred MiB of stock's (2.7 GiB against 2.5 GiB).
+search was 2.9 GiB against 2.6 GiB for stock on 2026-11-30, of which the extra 0.3 GiB is mapped index files (page cache, reclaimable). Private (anonymous) memory was level, about
+2.4 GiB on both sides with a 2 GB heap. The plugin does not use less memory than stock; what the bounds add is that an oversized request, a burst of heavy aggregations or a 100 MB document is
+refused with a 429 where stock can exhaust the heap or the node.

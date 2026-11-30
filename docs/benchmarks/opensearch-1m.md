@@ -21,7 +21,31 @@ requests of 5,000 documents by 4 parallel clients, refresh off until the end.
 | Bulk indexing and the final refresh | 27.46 s | 26.55 s |
 | Store after refresh | 484 MiB, 12 segments | 534 MiB, 17 segments |
 | Force-merge to one segment | 10.14 s | 7.57 s |
-| Node RSS idle / after load / after search | 2.286GiB / 2.393GiB / 2.475GiB | 2.279GiB / 2.793GiB / 2.699GiB |
+| Node RSS idle / after load / after search (2026-11-05) | 2.286 GiB / 2.393 GiB / 2.475 GiB | 2.279 GiB / 2.793 GiB / 2.699 GiB |
+
+### Memory, measured again on 2026-11-30
+
+The RSS row above predates the allocator and indexing-memory work (mimalloc purge
+delay that follows writer calls, bounded writer buffers, the concurrent writer's
+flat term arrays). The same corpus, 2 GB heap, 4-core box, one shard, stock and plugin
+node one after the other (`bench_nodes.py run ... --rounds 15`, with `/proc/PID/smaps_rollup`
+sampled every 5 s):
+
+| | Stock | Plugin |
+|---|---:|---:|
+| Bulk indexing | 33.2 s (30,100 docs/s) | 20.8 s (48,100 docs/s) |
+| Node RSS idle / after load / after search | 2.42 GiB / 2.46 GiB / 2.57 GiB | 2.30 GiB / 2.49 GiB / 2.89 GiB |
+| Anonymous (private) memory, idle / after search / peak | 2.38 / 2.45 / 2.47 GiB | 2.30 / 2.35 / 2.51 GiB |
+| File-backed memory (mapped index files), after search | about 0.1 GiB | about 0.45 GiB |
+
+Resident size is the same order for both. The plugin's extra 0.3-0.4 GiB after search is
+file-backed: the node maps the 9-segment index files and the kernel counts the touched pages in
+the process's RSS. It is page cache, shared and reclaimable, and it disappears after the force
+merge (2.5 GiB). Private (anonymous) memory is level with stock (lower except for a short peak during the force merge), about 2.4 GiB of which is the
+2 GB heap and the JVM itself. Two runs agree to within 0.1 GiB. This is a single-shard,
+single-index run: it shows no memory saving, only that the plugin's native allocator and writer
+buffers add nothing over the Java ones. Where memory is bounded rather than lower (large
+documents, concurrent heavy aggregations, merges) see the memory sweeps in the performance page.
 
 The Rust engine acknowledges bulk requests at about stock's rate (a single
 run; load runs vary by about ±10%) and is searchable sooner, because its final
