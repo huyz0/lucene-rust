@@ -1,28 +1,41 @@
-# accelerated-search
+# lucene-rust
 
-**A native search and indexing engine for OpenSearch, compatible with stock Lucene indices.**
+**A native reimplementation of Apache Lucene with features beyond it, readable with SQL and Arrow, and runnable inside OpenSearch.**
 
 [Documentation](https://huyz0.github.io/lucene-rust/) ·
-[Get started](https://huyz0.github.io/lucene-rust/get-started.html) ·
-[Performance](https://huyz0.github.io/lucene-rust/performance.html) ·
-[Architecture](https://huyz0.github.io/lucene-rust/architecture.html)
+[The engine](https://huyz0.github.io/lucene-rust/engine.html) ·
+[Features beyond Lucene](https://huyz0.github.io/lucene-rust/guides.html) ·
+[Integrations](https://huyz0.github.io/lucene-rust/integrations.html) ·
+[Performance](https://huyz0.github.io/lucene-rust/performance.html)
 
-accelerated-search is an OpenSearch 3.9.0 plugin that runs a shard's query phase, aggregations,
-stored-field reads, indexing and merging in native code, loaded through Java's Foreign Function &
-Memory API. Whatever it does not handle runs on OpenSearch as usual, and the index files are ordinary
-Lucene segments, so removing the plugin leaves a normal index. The native code is a port of Apache
-Lucene (pinned at 10.6.0) written in Rust.
+lucene-rust is a port of Apache Lucene (pinned at 10.6.0) to native code, ported by on-disk format: the
+files it writes are ordinary Lucene segments, and it reads the ones Lucene wrote. On top of the port it adds
+what Lucene does not have: realtime search, IVF and disk HNSW vector indexes, columnar doc values, Seismic
+sparse retrieval, a demand pager with encrypted storage, an aggregation segment cache, SQL and an Arrow
+source. It is a Cargo workspace with one crate per Lucene module boundary.
 
-- **Faster**: native search beats stock on most request shapes; log dashboards that bucket and
-  summarise numbers run several times faster; indexing CPU drops by about 40% on log-shaped documents.
-- **Leaner**: optional columnar doc values, zstd stored fields and leaner sequence numbers cut disk size;
-  one page cache and explicit memory budgets bound the node's memory.
-- **Drop-in**: serves the k-NN, neural-search, sparse-search and ml-commons APIs under their stock
-  names, with opt-in IVF and disk HNSW vector indexes, and optional AES-256-GCM encrypted storage
-  with a FIPS 140-3 build.
-- **Reversible**: one node setting returns a node to OpenSearch's own engine, with no reindex.
+Ways to run it:
 
-## Quick start
+- **OpenSearch plugin** (`accelerated-search`): runs a shard's query phase, aggregations, stored-field reads, indexing and
+  merging on the engine, loaded through Java's Foreign Function & Memory API, for OpenSearch 3.9.0. It is a drop-in
+  for the stock k-NN, neural-search, sparse-search and ml-commons APIs, falls back to OpenSearch for whatever it
+  does not handle, and removing it leaves a normal index.
+- **SQL**: read-only SQL over an index, as `POST /_plugins/accelerated/sql` in OpenSearch and as `Table.sql` from Python.
+- **Arrow, Python and Spark**: an index as Arrow record batches for pyarrow, Polars, DuckDB and Spark 4.0, with filters
+  and projections pushed into the index scan.
+- **The crates** as a library with no JVM.
+
+Highlights, measured against stock (details and caveats on the [performance page](https://huyz0.github.io/lucene-rust/performance.html)):
+
+- **Faster**: native search beats stock on most request shapes; log dashboards that bucket and summarise numbers run
+  several times faster; indexing CPU drops by about 40% on log-shaped documents.
+- **Leaner**: optional columnar doc values, zstd stored fields and leaner sequence numbers cut disk size; one page cache
+  and explicit memory budgets bound memory.
+- **Drop-in**: the k-NN, neural-search, sparse-search and ml-commons APIs under their stock names, with opt-in IVF and
+  disk HNSW vector indexes, and optional AES-256-GCM encrypted storage with a FIPS 140-3 build.
+- **Reversible**: in OpenSearch, one node setting returns a node to OpenSearch's own engine, with no reindex.
+
+## Quick start: the OpenSearch plugin
 
 Requirements: OpenSearch **3.9.0**, Linux x86_64 or aarch64 (glibc 2.34+), the JDK bundled with
 OpenSearch (25).
@@ -33,7 +46,7 @@ bin/opensearch-plugin install file:///path/to/accelerated-search-0.1.0.zip
 echo '--enable-native-access=ALL-UNNAMED' > config/jvm.options.d/accelerated-search.options
 ```
 
-Restart the node, then `GET /_plugins/accelerated/stats` shows how many searches ran natively and,
+Settings: [plugin settings](https://huyz0.github.io/lucene-rust/settings.html) in OpenSearch, [engine settings](https://huyz0.github.io/lucene-rust/engine-settings.html) for the library on its own. Restart the node, then `GET /_plugins/accelerated/stats` shows how many searches ran natively and,
 per reason, how many fell back. The [documentation](https://huyz0.github.io/lucene-rust/) covers
 the feature matrix, settings, compatibility with stock, operations, upgrades and rollback.
 

@@ -1,6 +1,6 @@
 # Architecture
 
-The plugin is a Java OpenSearch plugin in front of one native library. Java decides *whether* a
+The engine is a Rust workspace behind one native library (`liblucene_ffi`). Inside OpenSearch, a Java plugin sits in front of that library; other hosts (Python through Arrow, Spark, benchmark programs) call the same library or the crates directly. In the plugin, Java decides *whether* a
 request can run natively and encodes it; the library decides what it means and runs it; anything
 the library cannot do goes back to OpenSearch unchanged.
 

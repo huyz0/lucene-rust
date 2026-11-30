@@ -1,4 +1,4 @@
-# What it does
+# What the plugin runs natively
 
 The plugin has two independent halves. Each is on by default and each falls back to OpenSearch's
 own code for whatever it does not handle. A fallback is never an error: the request is answered as

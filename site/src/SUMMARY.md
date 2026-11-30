@@ -1,41 +1,55 @@
 # Summary
 
-- [Overview](introduction.md)
+[Overview](introduction.md)
 
-- [Using the plugin](using.md)
-  - [Get started](get-started.md)
-  - [What it does](features.md)
-  - [Feature matrix](reference/feature-matrix.md)
-  - [Compatibility with stock OpenSearch](reference/compatibility.md)
-  - [Settings](settings.md)
-  - [Operating it](reference/operations.md)
-  - [Performance](performance.md)
+# The engine
 
-- [Guides](guides.md)
-  - [What replaces which stock plugin](guides/native-ports.md)
-  - [Vector search](guides/vector-search.md)
-  - [Neural, sparse and hybrid search](guides/neural-and-sparse.md)
-  - [Realtime search](guides/realtime.md)
-  - [Direct search](guides/direct-search.md)
-  - [Partitions and sorted indices](guides/partitions.md)
-  - [Hot rows](guides/hot-rows.md)
-  - [Columnar doc values](guides/doc-values.md)
-  - [Disk-based text search](guides/disk-based-search.md)
-  - [SQL](guides/sql.md)
-  - [Scripts and field security](guides/scripts-and-security.md)
-  - [Which searches run natively](reference/accelerated-queries.md)
-  - [The accelerated engine](reference/opensearch-engine.md)
-  - [Realtime search internals](reference/realtime-search.md)
-  - [Storage and encryption](reference/pluggable-storage.md)
-  - [Logs preset](reference/logs-preset.md)
-  - [The index as an Arrow source](reference/arrow-source.md)
-  - [ml-commons models and connectors](reference/ml-commons-remote.md)
-
-- [How it works](how-it-works.md)
+- [The engine](engine.md)
   - [Architecture](architecture.md)
+  - [Storage and encryption](reference/pluggable-storage.md)
   - [Forked code and its upstream](reference/upstream-forks.md)
   - [Licences and attribution](reference/licences.md)
 
+# Features beyond Lucene
+
+- [Features beyond Lucene](guides.md)
+  - [Vector search](guides/vector-search.md)
+  - [Neural, sparse and hybrid search](guides/neural-and-sparse.md)
+  - [Realtime search](guides/realtime.md)
+  - [Realtime search internals](reference/realtime-search.md)
+  - [Columnar doc values](guides/doc-values.md)
+  - [Partitions and sorted indices](guides/partitions.md)
+  - [Hot rows](guides/hot-rows.md)
+  - [Disk-based text search](guides/disk-based-search.md)
+  - [SQL](guides/sql.md)
+  - [Scripts and field security](guides/scripts-and-security.md)
+  - [Logs preset](reference/logs-preset.md)
+
+# Integrations
+
+- [Integrations](integrations.md)
+  - [Arrow, Python and Spark](guides/arrow.md)
+    - [The index as an Arrow source](reference/arrow-source.md)
+  - [OpenSearch plugin](using.md)
+    - [Get started](get-started.md)
+    - [What the plugin runs natively](features.md)
+    - [Operating it](reference/operations.md)
+    - [Direct search](guides/direct-search.md)
+    - [What replaces which stock plugin](guides/native-ports.md)
+    - [Which searches run natively](reference/accelerated-queries.md)
+    - [The accelerated engine](reference/opensearch-engine.md)
+    - [ml-commons models and connectors](reference/ml-commons-remote.md)
+
+# Reference
+
+- [Plugin settings](settings.md)
+- [Engine settings](engine-settings.md)
+- [Feature matrix](reference/feature-matrix.md)
+- [Compatibility with stock OpenSearch](reference/compatibility.md)
+
+# Benchmarks
+
+- [Performance](performance.md)
 - [Benchmark reports](benchmarks.md)
   - [How to read these reports](benchmarks/how-to-read.md)
     - [Environment](reference/benchmarks/environment.md)
@@ -69,6 +83,8 @@
     - [Arrow source](reference/benchmarks/arrow-source.md)
   - [Defaults](benchmarks/defaults.md)
     - [Settings defaults review](reference/benchmarks/settings-defaults.md)
+
+# Build and contribute
 
 - [Build and contribute](develop.md)
   - [Build from source](building.md)

@@ -125,7 +125,7 @@ update-heavy indices until a force merge (refresh is a commit, so deletes are re
 
 | API | Status |
 |---|---|
-| k-NN: mapping, `knn` query, `lucene` engine with `m`, `ef_construction`, `ef_search`, encoders, `mode`, `compression_level`, `derived_source` | **same** names and DSL (settings equal `KNNSettings`). Faiss and nmslib engines are not provided |
+| k-NN: mapping, `knn` query, `lucene` engine with `m`, `ef_construction`, `ef_search`, encoders, `mode`, `compression_level`, `derived_source` | **same** names and DSL (settings equal `KNNSettings`). The plugin does not provide the faiss and nmslib engines in a mapping |
 | k-NN `extended` engine (IVF, disk IVF, disk HNSW, RaBitQ, ERQ2-8, OSQ), `target_recall` | **opt-in**, never a silent remap of an engine name |
 | ml-commons: models, connectors (HTTP, AWS SigV4, Google), agents (conversational, plan-execute-reflect, AG-UI), memory, MCP, remote and local ONNX/TorchScript inference | a port of ml-commons ([`ml-commons-remote.md`](ml-commons-remote.md), `parity/ml-commons.md`); same API names and setting keys. Not part of the 2026-11-15 differential sweep |
 | neural search, neural sparse, seismic | served by this plugin itself (`scripts/check-neural-plugin.py`, `check-sparse-plugin.py`); the bundled `neural-search` plugin registers a `QueryPhaseSearcher` of its own and OpenSearch allows one per node, so it is removed from a node that runs this plugin |
