@@ -136,7 +136,9 @@ done
 # blocktree_index. That is why --only runs the appenders too: they are
 # idempotent (each strips its own prefix before re-appending), so re-running
 # them over an index this invocation did not touch rewrites the same bytes.
-mapfile -t GENERATORS < <(cd "$FIXTURES/src" && ls Gen*.java | sed 's/\.java$//' | sort)
+# GenMovingFunctions needs OpenSearch's jars, which this script does not fetch: its
+# output (painless-moving/) is kept by hand, as OPENSEARCH_OWNED below says.
+mapfile -t GENERATORS < <(cd "$FIXTURES/src" && grep -L '^import org\.opensearch\.' Gen*.java | sed 's/\.java$//' | sort)
 mapfile -t APPENDERS  < <(cd "$FIXTURES/src" && ls Append*.java | sed 's/\.java$//' | sort)
 
 if [ "$LIST" -eq 1 ]; then
@@ -241,7 +243,7 @@ trap 'rm -rf "$CLASSES" ${TMP_A:-} ${TMP_B:-}' EXIT
 # Verifiers built on lucene-test-framework classes (VerifyRandomCodec,
 # VerifyCompressingCodecs) compile and run in verify-write-path.sh, whose
 # classpath has that jar; no generator needs them.
-mapfile -t SOURCES < <(grep -L '^import org\.apache\.lucene\.tests\.' "$FIXTURES"/src/*.java)
+mapfile -t SOURCES < <(grep -L -e '^import org\.apache\.lucene\.tests\.' -e '^import org\.opensearch\.' "$FIXTURES"/src/*.java)
 javac -nowarn -cp "$CP:$LANGUAGE_MODULES_COMPILE_CP" -d "$CLASSES" "${SOURCES[@]}"
 
 # JVM flags one generator needs on top of LUCENE_FIXTURE_JVM_OPTS. The geo3d
@@ -410,7 +412,7 @@ JDK25_OWNED='^analysis_date_locales/(dates_jdk25\.txt|numbers_jdk25\.tsv)$'
 # --fixture; and by OpenSearch's own Painless engine through
 # opensearch-plugin/tools/painless-corpus/ScoreCorpus.java (an index and the
 # scores OpenSearch gives it, verified by painless_score.rs).
-OPENSEARCH_OWNED='^(seismic|opensearch_zstd|painless-score)/'
+OPENSEARCH_OWNED='^(seismic|opensearch_zstd|painless-score|painless-moving)/'
 # Written by the real Faiss library (python faiss-cpu, not linked into any
 # build) through scripts/gen-faiss-fixtures.py, with the results Faiss itself
 # returns; crates/lucene-faiss reads them.
