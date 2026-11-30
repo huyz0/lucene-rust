@@ -3,6 +3,7 @@
 // own index arithmetic is not one (see `docs/arithmetic-gate.md`).
 #![allow(clippy::arithmetic_side_effects)]
 
+use super::min_version::fold_min_version;
 use super::*;
 use crate::index_writer::{per_field_codec_suffix, per_field_segment, PER_FIELD_SUFFIX};
 use crate::index_writer::{DOC_VALUES_FORMAT_NAME, POSTINGS_FORMAT_NAME};

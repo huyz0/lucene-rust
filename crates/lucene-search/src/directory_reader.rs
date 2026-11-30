@@ -80,6 +80,7 @@ use std::sync::{Arc, OnceLock};
 
 use crate::multi_segment::OpenSegment;
 
+mod disk_hnsw_files;
 mod open_segment;
 mod simpletext;
 mod simpletext_search;
@@ -138,6 +139,7 @@ pub(crate) use crate::sparse_docs_cache::DocsWithFieldCache;
 mod open_postings;
 use open_postings::open_per_field_postings;
 mod vector_files;
+use disk_hnsw_files::{DiskHnswFiles, FaissFiles};
 
 /// By field, `(sumTotalTermFreq, sumDocFreq, docCount)`.
 type FieldStats = HashMap<String, (i64, i64, i32)>;
@@ -552,25 +554,6 @@ struct HnswCodesFiles {
     meta: Arc<Input>,
     data: Arc<Input>,
     reader: OnceLock<Arc<lucene_index::hnsw_quant_vectors::HnswCodesReader>>,
-}
-
-/// A disk HNSW instance's `.dhm`, `.dhc` and `.dhn`, and the reader over
-/// them, opened on first search and shared by every search after it.
-#[derive(Debug)]
-struct DiskHnswFiles {
-    meta: Arc<Input>,
-    codes: Arc<Input>,
-    nodes: Arc<Input>,
-    reader: OnceLock<Arc<lucene_disk_hnsw::DiskHnswReader>>,
-}
-
-/// A Faiss instance's `.faissm` and `.faissd`, and the reader over them,
-/// opened on first search and shared by every search after it.
-#[derive(Debug)]
-struct FaissFiles {
-    meta: Arc<Input>,
-    data: Arc<Input>,
-    reader: OnceLock<Arc<lucene_index::faiss_vectors::FaissReader>>,
 }
 
 /// An IVF index's `.ivm`, `.ivp` and `.ivv`, and the reader over them,
@@ -1422,100 +1405,6 @@ impl SegmentReader {
                         &f.suffix,
                     )?);
                     codes.reader.get_or_init(|| opened).clone()
-                }
-            };
-            if reader.field(field_number).is_some() {
-                return Ok(Some(reader));
-            }
-        }
-        Ok(None)
-    }
-
-    /// The disk HNSW layout of the instance field `field_number` was
-    /// written with (`DiskHnswVectorsFormat`), opened once per segment;
-    /// `None` when that instance has none or holds no layout for the field
-    /// (a byte field, or a segment too small for a graph).
-    ///
-    /// # Errors
-    /// Disk HNSW files that do not decode.
-    pub fn disk_hnsw_for(
-        &self,
-        field_number: i32,
-    ) -> crate::Result<Option<Arc<lucene_disk_hnsw::DiskHnswReader>>> {
-        if self.hides_index(field_number) {
-            return Ok(None);
-        }
-        let named = self.vectors_instance_of(field_number);
-        for f in self
-            .vectors
-            .iter()
-            .filter(|f| named.as_deref().is_none_or(|n| n == f.suffix))
-        {
-            let Some(disk) = &f.disk_hnsw else {
-                continue;
-            };
-            let reader = match disk.reader.get() {
-                Some(reader) => reader.clone(),
-                // A failed open is not kept: the next search tries again.
-                None => {
-                    let opened = Arc::new(lucene_index::disk_hnsw_vectors::open(
-                        &disk.meta,
-                        disk.codes.clone(),
-                        disk.nodes.clone(),
-                        &self.segment_id,
-                        &f.suffix,
-                    )?);
-                    disk.reader.get_or_init(|| opened).clone()
-                }
-            };
-            if reader.field(field_number).is_some() {
-                return Ok(Some(reader));
-            }
-        }
-        Ok(None)
-    }
-
-    /// The Faiss indexes of the instance field `field_number` was written
-    /// with (`FaissEngineVectorsFormat`), opened once per segment; `None`
-    /// when that instance has none or holds no index for the field (a byte
-    /// field, or a segment too small for an index).
-    ///
-    /// # Errors
-    /// Faiss files that do not decode.
-    pub fn faiss_for(
-        &self,
-        field_number: i32,
-    ) -> crate::Result<Option<Arc<lucene_index::faiss_vectors::FaissReader>>> {
-        if self.hides_index(field_number) {
-            return Ok(None);
-        }
-        let named = self.vectors_instance_of(field_number);
-        for f in self
-            .vectors
-            .iter()
-            .filter(|f| named.as_deref().is_none_or(|n| n == f.suffix))
-        {
-            let Some(faiss) = &f.faiss else {
-                continue;
-            };
-            let reader = match faiss.reader.get() {
-                Some(reader) => reader.clone(),
-                // A failed open is not kept: the next search tries again.
-                None => {
-                    let infos = &self.field_infos.fields;
-                    let opened = Arc::new(lucene_index::faiss_vectors::FaissReader::open(
-                        &faiss.meta,
-                        &faiss.data,
-                        &self.segment_id,
-                        &f.suffix,
-                        &|number| {
-                            infos
-                                .iter()
-                                .find(|i| i.number == number)
-                                .map(|i| i.vector_similarity_function)
-                        },
-                    )?);
-                    faiss.reader.get_or_init(|| opened).clone()
                 }
             };
             if reader.field(field_number).is_some() {
