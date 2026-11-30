@@ -3394,6 +3394,8 @@ fn write_term_metadata(
             // position block, so real Lucene would decode a `PForUtil` block as
             // if it were the vint tail; the skip-driven walk reads it too
             // (`postings_skip_pointers.rs`).
+            // SENTINEL-OK: `-1` (no frequencies) is not above `BLOCK_SIZE`, so
+            // a docs-only field writes no tail offset, as Java does.
             if total_term_freq(i) > BLOCK_SIZE as i64 {
                 out.write_vlong(last_pos_block_offset[i]);
             }
