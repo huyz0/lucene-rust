@@ -1,0 +1,435 @@
+//! Float vectors in `FaissEngineVectorsFormat`: flushed and merged segments
+//! carry Faiss indexes (`.faissm`/`.faissd`) beside the raw vectors, and KNN
+//! searches ask them and return Lucene's scores, with filters, deletions and
+//! a forced merge, checked against an exhaustive scan.
+
+#![allow(clippy::arithmetic_side_effects)]
+
+use lucene_codecs::field_infos::{
+    FieldInfo, IndexOptions, VectorEncoding, VectorSimilarityFunction,
+};
+use lucene_codecs::per_field_knn_vectors::KnnVectorsFormat;
+use lucene_codecs::stored_fields::{FieldValue, StoredField};
+use lucene_index::buffered_updates::Term;
+use lucene_index::concurrent_writer::ConcurrentIndexWriter;
+use lucene_index::index_writer::{
+    DocumentVector, ExplicitDocument, IndexWriter, InvertedField, InvertedTerms,
+};
+use lucene_index::segment_info::LuceneVersion;
+use lucene_search::directory_reader::DirectoryReader;
+use lucene_search::knn_search::{knn_top_hits, KnnTarget};
+use lucene_search::query::{Clause, TermQuery};
+use lucene_store::FsDirectory;
+use lucene_util::test_support::TempDir;
+
+const DIM: usize = 24;
+const PER_SEGMENT: usize = 1500;
+const SEGMENTS: usize = 3;
+const DOCS: usize = PER_SEGMENT * SEGMENTS;
+const K: usize = 10;
+const CANDIDATES: usize = 60;
+const VERSION: LuceneVersion = LuceneVersion {
+    major: 10,
+    minor: 5,
+    bugfix: 0,
+};
+
+fn noise(seed: u64) -> impl FnMut() -> f32 {
+    let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ 0xD1B5_4A32_D192_ED03;
+    move || {
+        x ^= x >> 29;
+        x = x.wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        ((x >> 40) as f32 / (1u64 << 24) as f32) * 2.0 - 1.0
+    }
+}
+
+/// The field's similarity, and whether some documents have no vector.
+#[derive(Clone, Copy)]
+struct Case {
+    similarity: VectorSimilarityFunction,
+    /// Every fifth document has no vector, so ordinals and doc ids differ.
+    sparse: bool,
+}
+
+const L2: Case = Case {
+    similarity: VectorSimilarityFunction::Euclidean,
+    sparse: false,
+};
+
+impl Case {
+    fn has_vector(self, id: usize) -> bool {
+        !(self.sparse && id % 5 == 3)
+    }
+
+    /// [`vector`], unit length for dot product (which requires it).
+    fn vector(self, id: usize) -> Vec<f32> {
+        let mut v = vector(id);
+        if self.similarity == VectorSimilarityFunction::DotProduct {
+            let norm = v.iter().map(|x| x * x).sum::<f32>().sqrt();
+            v.iter_mut().for_each(|x| *x /= norm);
+        }
+        v
+    }
+
+    fn score(self, a: &[f32], b: &[f32]) -> f32 {
+        self.similarity.score(a, b)
+    }
+}
+
+/// Points around 20 centres.
+fn vector(id: usize) -> Vec<f32> {
+    let mut centre = noise((id % 20) as u64 + 1_000_000);
+    let mut jitter = noise(id as u64);
+    (0..DIM).map(|_| centre() * 4.0 + jitter()).collect()
+}
+
+/// `id` stored, the `parity` term (`even`/`odd`) and the `rare` term
+/// (`yes` for one document in 64).
+fn doc(case: Case, id: usize) -> (ExplicitDocument, Vec<DocumentVector>) {
+    let mut d = ExplicitDocument::default();
+    d.stored.push(StoredField {
+        field_number: 0,
+        value: FieldValue::String(id.to_string()),
+    });
+    for (field_number, term) in [
+        (
+            1,
+            if id.is_multiple_of(2) {
+                &b"even"[..]
+            } else {
+                b"odd"
+            },
+        ),
+        (
+            2,
+            if id.is_multiple_of(64) {
+                &b"yes"[..]
+            } else {
+                b"no"
+            },
+        ),
+    ] {
+        let mut terms = InvertedTerms::default();
+        terms.push::<Vec<u8>>(term, 1, &[], &[], &[]);
+        d.fields.inverted.push(InvertedField {
+            field_number,
+            terms,
+            norm: None,
+        });
+    }
+    let vectors = if case.has_vector(id) {
+        vec![DocumentVector::float32("v", case.vector(id))]
+    } else {
+        Vec::new()
+    };
+    (d, vectors)
+}
+
+fn writer(dir: &FsDirectory, format: KnnVectorsFormat, case: Case) -> IndexWriter<'_> {
+    let mut w = IndexWriter::open(dir, Vec::new(), "Lucene104", VERSION).unwrap();
+    w.enable_explicit_documents().unwrap();
+    w.register_field(FieldInfo::new("id", 0)).unwrap();
+    for name in ["parity", "rare"] {
+        w.register_field(
+            FieldInfo::new(name, 0)
+                .with_index_options(IndexOptions::Docs)
+                .with_omit_norms(true),
+        )
+        .unwrap();
+    }
+    w.register_field(FieldInfo::new("v", 0).with_vectors(
+        DIM as i32,
+        VectorEncoding::Float32,
+        case.similarity,
+    ))
+    .unwrap();
+    w.set_knn_vectors_format_for_field("v", format);
+    w.set_ram_buffer_size_mb(256.0).unwrap();
+    w.set_merge_policy(None);
+    w
+}
+
+fn build(dir: &FsDirectory, format: KnnVectorsFormat) {
+    build_case(dir, format, L2);
+}
+
+fn build_case(dir: &FsDirectory, format: KnnVectorsFormat, case: Case) {
+    let w = ConcurrentIndexWriter::new(writer(dir, format, case), 1).unwrap();
+    for start in (0..DOCS).step_by(PER_SEGMENT) {
+        let (docs, vectors): (Vec<_>, Vec<_>) =
+            (start..start + PER_SEGMENT).map(|id| doc(case, id)).unzip();
+        w.add_explicit_documents_with_vectors_in(None, docs, vectors)
+            .unwrap();
+        w.flush().unwrap();
+    }
+    w.commit().unwrap();
+    w.into_writer().unwrap().close().unwrap();
+}
+
+fn exact_top(case: Case, target: &[f32], k: usize, keep: impl Fn(usize) -> bool) -> Vec<usize> {
+    let mut all: Vec<(usize, f32)> = (0..DOCS)
+        .filter(|&id| keep(id) && case.has_vector(id))
+        .map(|id| (id, case.score(target, &case.vector(id))))
+        .collect();
+    all.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+    all.into_iter().take(k).map(|(id, _)| id).collect()
+}
+
+/// Recall@[`K`] of searches for [`CANDIDATES`] candidates against the
+/// exhaustive top [`K`] of the documents `keep` passes; every hit's score is
+/// checked to be Lucene's for that pair. `id_of` maps a global doc id to its id.
+fn recall(
+    dir: &FsDirectory,
+    filter: Option<&Clause>,
+    keep: impl Fn(usize) -> bool,
+    id_of: impl Fn(i32) -> usize,
+) -> f64 {
+    recall_case(dir, L2, filter, keep, id_of)
+}
+
+fn recall_case(
+    dir: &FsDirectory,
+    case: Case,
+    filter: Option<&Clause>,
+    keep: impl Fn(usize) -> bool,
+    id_of: impl Fn(i32) -> usize,
+) -> f64 {
+    let reader = DirectoryReader::open(dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let queries = 30;
+    let mut found = 0;
+    for q in 0..queries {
+        let target = case.vector(1_000_000 + q);
+        let hits = knn_top_hits(
+            &segments,
+            "v",
+            &KnnTarget::Float(target.clone()),
+            K,
+            CANDIDATES,
+            filter,
+        )
+        .unwrap();
+        assert_eq!(hits.len(), K);
+        for h in &hits {
+            let id = id_of(h.doc_id);
+            assert!(keep(id) && case.has_vector(id), "doc {id} should not match");
+            let exact = case.score(&target, &case.vector(id));
+            assert!(
+                (h.score - exact).abs() <= 1e-4 * exact.abs().max(1.0),
+                "doc {id} score {} vs {exact}",
+                h.score
+            );
+        }
+        let want = exact_top(case, &target, K, &keep);
+        found += hits
+            .iter()
+            .filter(|h| want.contains(&id_of(h.doc_id)))
+            .count();
+    }
+    found as f64 / (queries * K) as f64
+}
+
+fn hnsw() -> KnnVectorsFormat {
+    KnnVectorsFormat::faiss(false, 16, 100).unwrap()
+}
+
+fn ivf(nlist: i32) -> KnnVectorsFormat {
+    KnnVectorsFormat::faiss(true, nlist, 0).unwrap()
+}
+
+/// Files of the directory with `ext`, sorted by name.
+fn files_with(dir: &std::path::Path, ext: &str) -> Vec<std::path::PathBuf> {
+    let mut out: Vec<_> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .filter(|p| p.extension().is_some_and(|e| e == ext))
+        .collect();
+    out.sort();
+    out
+}
+
+fn field_number(seg: &lucene_search::directory_reader::SegmentReader) -> i32 {
+    seg.field_infos()
+        .fields
+        .iter()
+        .find(|f| f.name == "v")
+        .unwrap()
+        .number
+}
+
+#[test]
+fn flush_writes_faiss_indexes_and_searches_find_the_neighbours() {
+    for (name, format, min_recall) in [("hnsw", hnsw(), 0.9), ("ivf", ivf(4), 0.5)] {
+        let tmp = TempDir::new(&format!("knn-faiss-{name}"));
+        let dir = FsDirectory::open(&tmp);
+        build(&dir, format);
+        let reader = DirectoryReader::open(&dir).unwrap();
+        assert_eq!(reader.segment_readers().len(), SEGMENTS);
+        for seg in reader.segment_readers() {
+            let number = field_number(seg);
+            let field = seg
+                .field_infos()
+                .fields
+                .iter()
+                .find(|f| f.number == number)
+                .unwrap();
+            assert!(field.attributes.iter().any(|(k, v)| {
+                k == "PerFieldKnnVectorsFormat.format" && v == "FaissEngineVectorsFormat"
+            }));
+            let faiss = seg.faiss_for(number).unwrap().expect("faiss index");
+            assert_eq!(faiss.field(number).unwrap().index().ntotal(), PER_SEGMENT);
+            seg.check_integrity().unwrap();
+        }
+        assert_eq!(files_with(&tmp, "faissm").len(), SEGMENTS);
+        assert_eq!(files_with(&tmp, "faissd").len(), SEGMENTS);
+        let r = recall(&dir, None, |_| true, |d| d as usize);
+        assert!(r >= min_recall, "{name} recall {r}");
+    }
+}
+
+#[test]
+fn filters_and_deletions_hold() {
+    let tmp = TempDir::new("knn-faiss-filter");
+    let dir = FsDirectory::open(&tmp);
+    build(&dir, hnsw());
+    let even = Clause::Term(TermQuery::new("parity", b"even".to_vec()));
+    let r = recall(&dir, Some(&even), |id| id.is_multiple_of(2), |d| d as usize);
+    assert!(r >= 0.9, "filtered recall {r}");
+    // One in 64: below the leaf's top k, scanned exactly on the raw vectors.
+    let rare = Clause::Term(TermQuery::new("rare", b"yes".to_vec()));
+    assert_eq!(
+        recall(
+            &dir,
+            Some(&rare),
+            |id| id.is_multiple_of(64),
+            |d| d as usize
+        ),
+        1.0
+    );
+    let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", VERSION).unwrap();
+    w.delete_documents_by_term(&[Term {
+        field: "parity".into(),
+        bytes: b"odd".to_vec(),
+    }])
+    .unwrap();
+    w.commit().unwrap();
+    w.close().unwrap();
+    let r = recall(&dir, None, |id| id.is_multiple_of(2), |d| d as usize);
+    assert!(r >= 0.9, "recall after deletes {r}");
+}
+
+#[test]
+fn a_merge_rebuilds_the_index_over_the_merged_vectors() {
+    let tmp = TempDir::new("knn-faiss-merge");
+    let dir = FsDirectory::open(&tmp);
+    build(&dir, hnsw());
+    let mut w = writer(&dir, hnsw(), L2);
+    w.delete_documents_by_term(&[Term {
+        field: "rare".into(),
+        bytes: b"yes".to_vec(),
+    }])
+    .unwrap();
+    w.commit().unwrap();
+    w.force_merge(1).unwrap();
+    w.commit().unwrap();
+    w.close().unwrap();
+    let reader = DirectoryReader::open(&dir).unwrap();
+    assert_eq!(reader.segment_readers().len(), 1);
+    let seg = &reader.segment_readers()[0];
+    let number = field_number(seg);
+    let faiss = seg.faiss_for(number).unwrap().expect("merged index");
+    assert_eq!(
+        faiss.field(number).unwrap().index().ntotal(),
+        DOCS - DOCS.div_ceil(64)
+    );
+    let ids: Vec<usize> = (0..seg.max_doc)
+        .map(
+            |doc| match &seg.stored_document(doc).unwrap().unwrap().fields[0].value {
+                FieldValue::String(s) => s.parse().unwrap(),
+                other => panic!("id {other:?}"),
+            },
+        )
+        .collect();
+    let r = recall(&dir, None, |id| !id.is_multiple_of(64), |d| ids[d as usize]);
+    assert!(r >= 0.9, "merged recall {r}");
+}
+
+#[test]
+fn bad_parameters_are_refused() {
+    assert!(KnnVectorsFormat::faiss(false, 0, 100).is_err());
+    assert!(KnnVectorsFormat::faiss(false, 16, 0).is_err());
+    assert!(KnnVectorsFormat::faiss(true, 0, 0).is_err());
+    assert!(KnnVectorsFormat::faiss(true, 65_537, 0).is_err());
+    assert!(KnnVectorsFormat::faiss(true, 128, 0).is_ok());
+}
+
+#[test]
+fn every_similarity_and_sparse_fields_score_as_lucene_does() {
+    for (similarity, sparse) in [
+        (VectorSimilarityFunction::Cosine, false),
+        (VectorSimilarityFunction::DotProduct, false),
+        (VectorSimilarityFunction::MaximumInnerProduct, false),
+        (VectorSimilarityFunction::Euclidean, true),
+        (VectorSimilarityFunction::Cosine, true),
+    ] {
+        let case = Case { similarity, sparse };
+        let tmp = TempDir::new(&format!("knn-faiss-{similarity:?}-{sparse}"));
+        let dir = FsDirectory::open(&tmp);
+        build_case(&dir, hnsw(), case);
+        let r = recall_case(&dir, case, None, |_| true, |d| d as usize);
+        assert!(r >= 0.9, "{similarity:?} sparse {sparse}: recall {r}");
+        let even = Clause::Term(TermQuery::new("parity", b"even".to_vec()));
+        let r = recall_case(
+            &dir,
+            case,
+            Some(&even),
+            |id| id.is_multiple_of(2),
+            |d| d as usize,
+        );
+        assert!(
+            r >= 0.9,
+            "{similarity:?} sparse {sparse}: filtered recall {r}"
+        );
+    }
+}
+
+/// `check_integrity` checksums the index files: a flipped byte inside
+/// `.faissd` fails it.
+#[test]
+fn damaged_indexes_are_reported() {
+    let tmp = TempDir::new("knn-faiss-damaged");
+    let dir = FsDirectory::open(&tmp);
+    build(&dir, hnsw());
+    let data = files_with(&tmp, "faissd").remove(0);
+    let mut bytes = std::fs::read(&data).unwrap();
+    let middle = bytes.len() / 2;
+    bytes[middle] ^= 0x40;
+    std::fs::write(&data, &bytes).unwrap();
+    let reader = DirectoryReader::open(&dir).unwrap();
+    assert!(reader
+        .segment_readers()
+        .iter()
+        .any(|seg| seg.check_integrity().is_err()));
+}
+
+/// A segment below [`lucene_index::faiss_vectors::MIN_VECTORS`] has no index
+/// and is searched exhaustively.
+#[test]
+fn a_tiny_segment_is_scanned() {
+    let tmp = TempDir::new("knn-faiss-tiny");
+    let dir = FsDirectory::open(&tmp);
+    let w = ConcurrentIndexWriter::new(writer(&dir, hnsw(), L2), 1).unwrap();
+    let (docs, vectors): (Vec<_>, Vec<_>) = (0..8).map(|id| doc(L2, id)).unzip();
+    w.add_explicit_documents_with_vectors_in(None, docs, vectors)
+        .unwrap();
+    w.commit().unwrap();
+    w.into_writer().unwrap().close().unwrap();
+    assert!(files_with(&tmp, "faissd").is_empty());
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let target = L2.vector(3);
+    let hits = knn_top_hits(&segments, "v", &KnnTarget::Float(target), 3, 3, None).unwrap();
+    assert_eq!(hits[0].doc_id, 3);
+}

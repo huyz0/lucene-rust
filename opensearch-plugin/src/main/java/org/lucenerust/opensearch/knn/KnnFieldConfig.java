@@ -21,9 +21,18 @@ import java.util.Map;
  * {@code hamming} space), or its {@code KNN1040HnswHalfFloatVectorsFormat} graph over half floats
  * ({@code data_type: half_float}).
  *
- * <p>A mapping without an engine uses {@code lucene}; {@code faiss} is refused. The search reads the
- * raw vectors through the graph, so a quantized field's scores are the exact ones the stock plugin
- * rescores to.
+ * <p>A mapping without an engine uses {@code lucene}. The search reads the raw vectors through the
+ * graph, so a quantized field's scores are the exact ones the stock plugin rescores to.
+ *
+ * <p>The {@code faiss} engine is a compatible implementation of the stock engine's behaviour and of
+ * Lucene's sandbox Faiss file format ({@code .faissm}, {@code .faissd}); it does not use the Faiss
+ * library. It is opt-in ({@code engine: faiss}, never chosen for a mapping that names no engine), for
+ * float fields in an index on the accelerated engine. {@code method: hnsw} ({@code m}, {@code
+ * ef_construction}) builds Faiss's {@code HNSW<m>} per segment; {@code method: ivf} ({@code nlist},
+ * default 4) builds {@code IVF<nlist>,Flat} per segment with no training step, so no model is needed.
+ * {@code l2}, {@code cosinesimil} and {@code innerproduct} are served; {@code ef_search} and {@code
+ * nprobes} are query parameters (a mapping that sets them is refused) and the encoders other than
+ * {@code flat} (stock's {@code sq} and {@code pq}) are refused.
  *
  * <p>The {@code extended} engine is this node's own, opt-in: {@code method: ivf} is an IVF index
  * with quantized codes beside the raw vectors ({@code IvfVectorsFormat}), no training
@@ -78,6 +87,9 @@ public record KnnFieldConfig(
     public static final String FAISS = "faiss";
     public static final String LUCENE = "lucene";
     public static final String EXTENDED = "extended";
+    /** Faiss's default {@code nlist} (stock's {@code METHOD_PARAMETER_NLIST_DEFAULT}). */
+    public static final int DEFAULT_NLIST = 4;
+    static final int MAX_NLIST = 65_536;
     public static final String IVF = "ivf";
     public static final String DISK_HNSW = "disk_hnsw";
     public static final int DEFAULT_CLUSTER_SIZE = 384;
@@ -124,9 +136,19 @@ public record KnnFieldConfig(
         return binary ? "binary" : halfFloat ? "half_float" : dataType == VectorEncoding.BYTE ? "byte" : "float";
     }
 
-    /** An IVF field ({@code extended} engine, {@code ivf} method). */
+    /** An IVF field ({@code extended} engine's {@code ivf} method, or the {@code faiss} engine's). */
     public boolean ivf() {
-        return EXTENDED.equals(engine) && clusterSize > 0;
+        return (EXTENDED.equals(engine) || FAISS.equals(engine)) && clusterSize > 0;
+    }
+
+    /** A field of the {@code faiss} engine, which {@link #clusterSize} makes {@code nlist} for {@code ivf}. */
+    public boolean faiss() {
+        return FAISS.equals(engine);
+    }
+
+    /** A field only the accelerated engine can index: {@code extended} or {@code faiss}. */
+    public boolean acceleratedOnly() {
+        return EXTENDED.equals(engine) || FAISS.equals(engine);
     }
 
     /** A field of the Rust engine's own: {@code extended} engine, {@code ivf}, {@code hnsw} or {@code disk_hnsw}. */
@@ -136,6 +158,9 @@ public record KnnFieldConfig(
 
     /** The format the Rust writer builds the field with. */
     public VectorsFormatSpec format() {
+        if (faiss()) {
+            return ivf() ? VectorsFormatSpec.faissIvf(clusterSize) : VectorsFormatSpec.faissHnsw(m, efConstruction);
+        }
         if (ivf()) {
             return VectorsFormatSpec.ivf(clusterSize, rerankEncoding, quantizer);
         }
@@ -239,8 +264,8 @@ public record KnnFieldConfig(
             level = encodingType == VectorEncoding.BYTE ? "1x" : halfFloat ? "16x" : "32x";
         }
 
-        // Stock parses engine names in any case; the lucene engine is the default here, and faiss
-        // (whose .faiss files this plugin neither reads nor writes) is refused.
+        // Stock parses engine names in any case; a mapping that names no engine uses lucene here.
+        // faiss is chosen only by naming it.
         String engine = pick(lower(topEngine), lower(methodEngine), "Engine", "undefined");
         if (engine == null) {
             engine = LUCENE;
@@ -250,9 +275,9 @@ public record KnnFieldConfig(
             case EXTENDED -> {
                 return rust(dimension, encodingType, dataType, spaceType, methodName, params, resolvedMode, level);
             }
-            case FAISS -> throw new MapperParsingException(
-                "Engine [faiss] is not supported: this node's knn_vector fields use the [lucene] engine"
-            );
+            case FAISS -> {
+                return faiss(dimension, dataType, spaceType, methodName, params, resolvedMode, level);
+            }
             case "nmslib" -> throw new MapperParsingException(
                 "nmslib engine is deprecated in OpenSearch and cannot be used for new index creation starting from version 3.0.0."
             );
@@ -328,6 +353,107 @@ public record KnnFieldConfig(
             throw new MapperParsingException("Quantization is only supported for [data_type] [float]");
         }
         return new KnnFieldConfig(dimension, encodingType, binary, false, spaceType, engine, m, efConstruction, encoding, resolvedMode, level, 0, 0, 0, false);
+    }
+
+    /** A {@code faiss} engine mapping: {@code method: hnsw} or {@code ivf} over float vectors. */
+    private static KnnFieldConfig faiss(
+        int dimension,
+        String dataType,
+        SpaceType spaceType,
+        String methodName,
+        Map<String, Object> params,
+        String mode,
+        String level
+    ) {
+        if (methodName.equals("hnsw") == false && methodName.equals(IVF) == false) {
+            throw new MapperParsingException(
+                String.format(Locale.ROOT, "Invalid method name for the [faiss] engine: %s; supported: [hnsw, ivf]", methodName)
+            );
+        }
+        if (dataType.equalsIgnoreCase("float") == false) {
+            throw new MapperParsingException(
+                String.format(
+                    Locale.ROOT,
+                    "[data_type] [%s] is not supported by the [faiss] engine; use [float]",
+                    dataType.toLowerCase(Locale.ROOT)
+                )
+            );
+        }
+        if (spaceType != SpaceType.L2 && spaceType != SpaceType.COSINESIMIL && spaceType != SpaceType.INNER_PRODUCT) {
+            throw new MapperParsingException(
+                String.format(
+                    Locale.ROOT,
+                    "Space type [%s] is not supported by the [faiss] engine; supported: [l2, cosinesimil, innerproduct]",
+                    spaceType.value()
+                )
+            );
+        }
+        if (mode != null || level != null) {
+            throw new MapperParsingException("[mode] and [compression_level] are not supported by the [faiss] engine");
+        }
+        boolean ivf = methodName.equals(IVF);
+        int m = DEFAULT_M;
+        int efConstruction = DEFAULT_EF_CONSTRUCTION;
+        int nlist = DEFAULT_NLIST;
+        for (Map.Entry<String, Object> p : params.entrySet()) {
+            switch (p.getKey()) {
+                case "m" -> {
+                    if (ivf) {
+                        throw new MapperParsingException("Invalid parameter for ivf: m");
+                    }
+                    m = positiveInt(p.getValue(), "m", MAX_M);
+                }
+                case "ef_construction" -> {
+                    if (ivf) {
+                        throw new MapperParsingException("Invalid parameter for ivf: ef_construction");
+                    }
+                    efConstruction = positiveInt(p.getValue(), "ef_construction", MAX_EF_CONSTRUCTION);
+                }
+                case "nlist" -> {
+                    if (ivf == false) {
+                        throw new MapperParsingException("Invalid parameter for hnsw: nlist");
+                    }
+                    nlist = positiveInt(p.getValue(), "nlist", MAX_NLIST);
+                }
+                case "ef_search", "nprobes" -> throw new MapperParsingException(
+                    "Invalid parameter: " + p.getKey() + " for the faiss engine; set it in the query's method_parameters"
+                );
+                case "encoder" -> {
+                    Map<String, Object> encoder = map(p.getValue(), "encoder");
+                    Object name = encoder.get("name");
+                    boolean flat = name != null && "flat".equals(name.toString());
+                    boolean noParameters = map(encoder.get("parameters"), "encoder parameters").isEmpty();
+                    if (flat == false || noParameters == false) {
+                        throw new MapperParsingException(
+                            "Encoder [" + name + "] is not supported by the [faiss] engine; only [flat] without parameters is"
+                        );
+                    }
+                }
+                case "training_dataset_size_limit" -> throw new MapperParsingException(
+                    "Invalid parameter for the faiss engine: training_dataset_size_limit; the index is built per segment with no training step"
+                );
+                default -> throw new MapperParsingException(
+                    String.format(Locale.ROOT, "Invalid parameter for %s: %s", methodName, p.getKey())
+                );
+            }
+        }
+        return new KnnFieldConfig(
+            dimension,
+            VectorEncoding.FLOAT32,
+            false,
+            false,
+            spaceType,
+            FAISS,
+            ivf ? 0 : m,
+            ivf ? 0 : efConstruction,
+            -1,
+            null,
+            null,
+            ivf ? nlist : 0,
+            0,
+            0,
+            false
+        );
     }
 
     /** A {@code extended} engine mapping: {@code method: ivf} or {@code hnsw} over float vectors. */

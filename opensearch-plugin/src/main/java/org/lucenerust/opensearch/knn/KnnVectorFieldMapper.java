@@ -195,12 +195,14 @@ public final class KnnVectorFieldMapper extends ParametrizedFieldMapper {
             builder.parse(name, parserContext, node);
             KnnFieldConfig config = builder.config();
             Settings settings = parserContext.getSettings();
-            if (config.rustEngine() && AcceleratedEngineSupport.servedByRust(settings) == false) {
-                // OpenSearch's own engine would write the raw vectors (and graph) alone, never the IVF index or the codes.
+            if (config.acceleratedOnly() && AcceleratedEngineSupport.servedByRust(settings) == false) {
+                // OpenSearch's own engine would write the raw vectors (and graph) alone, never the IVF index, the Faiss index or the codes.
                 throw new MapperParsingException(
                     "["
                         + CONTENT_TYPE
-                        + "] the [extended] engine's ["
+                        + "] the ["
+                        + config.engine()
+                        + "] engine's ["
                         + (config.ivf() ? "ivf" : config.disk() ? "disk_hnsw" : "hnsw")
                         + "] needs an index on the accelerated engine ([index.engine.accelerated: true])"
                 );

@@ -301,6 +301,9 @@ pub enum Error {
     /// The disk files of a `DiskHnswVectorsFormat` instance.
     #[error(transparent)]
     DiskHnsw(#[from] lucene_disk_hnsw::Error),
+    /// The Faiss index files of a `FaissEngineVectorsFormat` instance.
+    #[error(transparent)]
+    Faiss(#[from] lucene_faiss::Error),
     /// A KNN query this segment cannot answer as asked -- Java's
     /// `IllegalArgumentException` from `AbstractKnnVectorQuery`'s constructor
     /// and its two subclasses' `approximateSearch`, carrying Java's own

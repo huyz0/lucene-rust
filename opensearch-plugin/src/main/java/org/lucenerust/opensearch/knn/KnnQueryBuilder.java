@@ -704,7 +704,14 @@ public final class KnnQueryBuilder extends AbstractQueryBuilder<KnnQueryBuilder>
             KnnTopVectorQuery.Grouping grouping = grouping(context, parents);
             KnnTopVectorQuery.RecallTarget recall = recallTarget(context);
             KnnTopVectorQuery top;
-            if (config.ivf()) {
+            if (config.faiss()) {
+                // Faiss's own defaults: an HNSW walk of the index's ef_search, an IVF scan of one list.
+                // index.knn.target_recall tunes this node's own indexes, not the faiss engine's.
+                int candidates = Math.max(k, efSearch == null ? defaultEfSearch(context) : efSearch);
+                top = new KnnTopVectorQuery(fieldName, target, k, candidates, filterQuery, parents, expand).withNprobes(
+                    nprobes == null ? 0 : nprobes
+                );
+            } else if (config.ivf()) {
                 // IVF sizes its own rerank from k; ef_search widens it only when asked for.
                 int candidates = efSearch == null ? k : Math.max(k, efSearch);
                 top = new KnnTopVectorQuery(fieldName, target, k, candidates, filterQuery, parents, expand).withNprobes(

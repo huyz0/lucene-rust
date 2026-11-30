@@ -101,7 +101,7 @@ fn filter_and_ivf_and_cosine() {
 fn refusals() {
     let v = data(10, 4);
     let docs: Vec<i32> = (0..10).collect();
-    assert!(FaissField::build(
+    let mip = FaissField::build(
         Similarity::MaximumInnerProduct,
         4,
         &v,
@@ -109,9 +109,14 @@ fn refusals() {
         None,
         None,
         16,
-        100
+        100,
     )
-    .is_err());
+    .unwrap();
+    let hits = mip
+        .search(&v[..4], 3, &SearchParams::default(), None)
+        .unwrap();
+    assert_eq!(hits.len(), 3);
+    assert!(hits.windows(2).all(|w| w[0].1 >= w[1].1));
     let e = FaissField::build(
         Similarity::Euclidean,
         4,

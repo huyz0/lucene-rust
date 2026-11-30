@@ -1,0 +1,143 @@
+//! The Faiss index files of a [`KnnVectorsFormat::Faiss`] instance
+//! (`.faissm`, `.faissd`; `lucene-faiss`), written beside the instance's raw
+//! vectors at flush and rebuilt over the merged vectors at a merge. The files
+//! are Lucene's sandbox `FaissKnnVectorsFormat` ones, so a field's raw
+//! vectors stay readable as `Lucene99FlatVectorsFormat`'s.
+//!
+//! Only `FLOAT32` fields get an index. A field with no vectors, or with
+//! fewer than [`MIN_VECTORS`], is searched exhaustively like a graph format's
+//! field below its graph threshold.
+
+use std::collections::HashMap;
+
+use lucene_codecs::field_infos::VectorSimilarityFunction;
+use lucene_codecs::per_field_knn_vectors::KnnVectorsFormat;
+use lucene_faiss::codec::{read_segment, FaissFilesWriter};
+use lucene_faiss::{FaissField, Similarity};
+use lucene_store::codec_util::ID_LENGTH;
+
+type Result<T> = std::result::Result<T, lucene_faiss::Error>;
+
+/// The files' extensions: metadata, data.
+pub const EXTENSIONS: [&str; 2] = [
+    lucene_faiss::codec::META_EXTENSION,
+    lucene_faiss::codec::DATA_EXTENSION,
+];
+
+/// Fewer vectors than this are searched exhaustively: an index over a handful
+/// of vectors is slower than the scan and Faiss trains `IVF` on at least as
+/// many vectors as lists.
+pub const MIN_VECTORS: usize = 16;
+
+/// An instance's files by extension.
+pub(crate) type Files = Vec<(&'static str, Vec<u8>)>;
+
+/// One float field of a Faiss instance.
+pub(crate) struct FaissBuildField<'a> {
+    pub number: i32,
+    pub similarity: VectorSimilarityFunction,
+    pub dimension: usize,
+    pub docs: &'a [i32],
+    pub vectors: &'a [f32],
+}
+
+/// The similarity Faiss answers for Lucene's.
+pub fn similarity(function: VectorSimilarityFunction) -> Similarity {
+    match function {
+        VectorSimilarityFunction::Euclidean => Similarity::Euclidean,
+        VectorSimilarityFunction::DotProduct => Similarity::DotProduct,
+        VectorSimilarityFunction::Cosine => Similarity::Cosine,
+        VectorSimilarityFunction::MaximumInnerProduct => Similarity::MaximumInnerProduct,
+    }
+}
+
+/// The factory string and index parameters of a format.
+fn description(ivf: bool, param: i32, beam_width: i32) -> (String, String) {
+    if ivf {
+        (format!("IDMap,IVF{param},Flat"), String::new())
+    } else {
+        (
+            format!("IDMap,HNSW{param}"),
+            format!("efConstruction={beam_width}"),
+        )
+    }
+}
+
+/// Builds and writes the files of a [`KnnVectorsFormat::Faiss`] instance's
+/// fields: `None` for another format, or when no field is large enough for an
+/// index.
+///
+/// # Errors
+/// Vectors Faiss refuses (a dimension of 0, a count that does not match the
+/// documents).
+pub(crate) fn write(
+    format: KnnVectorsFormat,
+    fields: &[FaissBuildField<'_>],
+    segment_id: &[u8; ID_LENGTH],
+    suffix: &str,
+) -> Result<Option<Files>> {
+    let Some((ivf, param, beam_width)) = format.faiss_params() else {
+        return Ok(None);
+    };
+    let (factory, params) = description(ivf, param, beam_width);
+    let mut writer = FaissFilesWriter::new(*segment_id, suffix);
+    let mut any = false;
+    for field in fields
+        .iter()
+        .filter(|f| f.dimension > 0 && f.docs.len() >= MIN_VECTORS)
+    {
+        let built = FaissField::build(
+            similarity(field.similarity),
+            field.dimension,
+            field.vectors,
+            field.docs,
+            Some(&factory),
+            Some(&params),
+            usize::try_from(param).unwrap_or(0),
+            usize::try_from(beam_width).unwrap_or(0),
+        )?;
+        writer.add_field(field.number, built.index());
+        any = true;
+    }
+    if !any {
+        return Ok(None);
+    }
+    let (meta, data) = writer.finish();
+    Ok(Some(vec![(EXTENSIONS[0], meta), (EXTENSIONS[1], data)]))
+}
+
+/// An instance's fields, read from its `.faissm` and `.faissd`.
+#[derive(Debug)]
+pub struct FaissReader {
+    fields: HashMap<i32, FaissField>,
+}
+
+impl FaissReader {
+    /// Reads and checks both files.
+    ///
+    /// # Errors
+    /// A header, footer or checksum mismatch, or an index that does not
+    /// decode.
+    pub fn open(
+        meta: &[u8],
+        data: &[u8],
+        segment_id: &[u8; ID_LENGTH],
+        suffix: &str,
+        similarities: &dyn Fn(i32) -> Option<VectorSimilarityFunction>,
+    ) -> Result<Self> {
+        let segment = read_segment(meta, data, segment_id, suffix)?;
+        let mut fields = HashMap::new();
+        for (number, index) in segment.fields {
+            let Some(function) = similarities(number) else {
+                continue;
+            };
+            fields.insert(number, FaissField::from_index(similarity(function), index)?);
+        }
+        Ok(FaissReader { fields })
+    }
+
+    /// The field `number`'s index, `None` when the instance holds none.
+    pub fn field(&self, number: i32) -> Option<&FaissField> {
+        self.fields.get(&number)
+    }
+}

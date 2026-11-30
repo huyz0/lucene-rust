@@ -11,6 +11,8 @@ named here is in the [settings reference](../settings.md#vectors).
 | Engine | Method | Use it when | Memory and disk |
 |---|---|---|---|
 | `lucene` (stock's) | `hnsw`, optionally with `encoder: sq` or `compression_level` | You want stock behaviour and stock files, in both directions | Graph and vectors are memory-mapped |
+| `faiss` | `hnsw` | You moved from stock's `faiss` engine and want its `HNSW<m>` behaviour and defaults | Faiss's own HNSW index, held in memory, plus the raw vectors |
+| `faiss` | `ivf` | As above, for `IVF<nlist>,Flat`, with no training step | Inverted lists held in memory, plus the raw vectors |
 | `extended` | `ivf` | Latency and build time matter most, or the index is larger than memory | Clusters are read by range; reranking vectors are a second copy |
 | `extended` | `hnsw` | You want a graph but a smaller memory footprint through 1 to 8 bit codes | Graph walked on quantized codes, candidates reranked on the full vectors |
 | `extended` | `disk_hnsw` | The graph must run from disk or an object store behind a cache | Page-aligned graph records plus a second copy of the vectors |
@@ -19,8 +21,30 @@ The `extended` engine is opt-in and needs `index.engine.accelerated: true` and `
 It is never selected for you: a mapping that names `lucene` stays `lucene`. It accepts `float`
 vectors only, and `mode` and `compression_level` are replaced by the parameters below.
 
-The plugin does not provide the `faiss` and `nmslib` engines or product quantization in a mapping; use the `lucene` engine
-or the `extended` engine instead. (The engine library has a port of Lucene's sandbox Faiss codec and a product quantizer, but neither is connected to the plugin's mapping; see [What replaces which stock plugin](native-ports.md#k-nn).)
+The plugin does not provide the `nmslib` engine or product quantization in a mapping. (The engine library has a product quantizer that is not connected to the plugin's mapping; see [What replaces which stock plugin](native-ports.md#k-nn).)
+
+## The faiss engine
+
+The `faiss` engine is a compatible implementation of stock's engine of that name. It implements the same engine behaviour and Lucene's sandbox Faiss file format (`.faissm`, `.faissd`) natively; it does not use or load the Faiss library. Name it explicitly, in an index with `index.engine.accelerated: true` and `index.knn: true`; a mapping that names no engine keeps getting `lucene`.
+
+```json
+PUT /docs
+{
+  "settings": { "index.knn": true, "index.engine.accelerated": true },
+  "mappings": { "properties": { "emb": {
+    "type": "knn_vector", "dimension": 768,
+    "method": { "name": "hnsw", "engine": "faiss", "space_type": "l2",
+      "parameters": { "m": 16, "ef_construction": 100 } }
+  } } }
+}
+```
+
+- `hnsw` takes `m` (default 16) and `ef_construction` (default 100) and builds `HNSW<m>` for each segment. `ivf` takes `nlist` (default 4, as stock) and builds `IVF<nlist>,Flat` for each segment, so it needs no training request and no model. A segment with fewer than 16 vectors has no index and is scanned exactly.
+- `ef_search` and `nprobes` are query parameters: `method_parameters` in the `knn` query, or `index.knn.algo_param.ef_search` for the default. A query without `nprobes` scans one list, which is Faiss's default. A mapping that sets either is refused.
+- Scores equal the `lucene` engine's for the same space type. Filters and deleted documents are applied during the search; a filter that passes few documents is answered by an exact scan.
+- Not provided: product quantization, the `sq` and `pq` encoders, `mode`, `compression_level`, byte, binary and half-float vectors, trained models and `target_recall` (which tunes this node's own indexes).
+- A merge builds the index again over the merged vectors, so merges of a large `faiss` field take longer than the `lucene` engine's, which reuses its graph.
+- Segments that the stock k-NN plugin wrote with its own `.faiss` files are not read by this engine; reindex such an index into a `faiss` field here.
 
 ## IVF
 

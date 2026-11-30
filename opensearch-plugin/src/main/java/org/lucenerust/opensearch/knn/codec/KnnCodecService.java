@@ -86,6 +86,7 @@ public final class KnnCodecService extends CodecService {
             case 6 -> new IvfVectorsFormat();
             case 7 -> new HnswQuantizedVectorsFormat(spec.maxConn(), spec.beamWidth());
             case 8 -> new DiskHnswVectorsFormat(spec.maxConn(), spec.beamWidth());
+            case 9 -> new FaissEngineVectorsFormat();
             default -> new Lucene99HnswVectorsFormat();
         };
     }

@@ -317,6 +317,38 @@ pub(super) fn merge_vector_group(
         }
     }
 
+    if format.faiss_params().is_some() {
+        // The merged vectors are indexed afresh.
+        let mut merged_fields = Vec::new();
+        for merged_field in plan.iter().map(|p| &p.0) {
+            if merged_field.vector_encoding != VectorEncoding::Float32 {
+                continue;
+            }
+            let values = flat.float_vector_values(merged_field.number)?;
+            let docs = (0..values.size())
+                .map(|ord| values.ord_to_doc(ord))
+                .collect::<std::result::Result<Vec<i32>, _>>()?;
+            merged_fields.push((merged_field, docs, values.all_vectors()?));
+        }
+        let fields: Vec<crate::faiss_vectors::FaissBuildField<'_>> = merged_fields
+            .iter()
+            .map(
+                |(field, docs, vectors)| crate::faiss_vectors::FaissBuildField {
+                    number: field.number,
+                    similarity: field.vector_similarity_function,
+                    dimension: usize::try_from(field.vector_dimension).unwrap_or(0),
+                    docs,
+                    vectors,
+                },
+            )
+            .collect();
+        if let Some(written) =
+            crate::faiss_vectors::write(format, &fields, merged_segment_id, suffix)?
+        {
+            files.extend(written);
+        }
+    }
+
     if format.hnsw_quantizer().is_some() {
         // The merged vectors are encoded afresh, against their own mean.
         let mut merged_fields = Vec::new();

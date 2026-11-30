@@ -282,6 +282,14 @@ fn every_value_kind_decodes() {
         Some(KnnVectorsFormat::hnsw_disk(0, 16, 100).unwrap())
     );
     assert_eq!(
+        parse_vectors_format("faiss:hnsw:16:100"),
+        Some(KnnVectorsFormat::faiss(false, 16, 100).unwrap())
+    );
+    assert_eq!(
+        parse_vectors_format("faiss:ivf:128:0"),
+        Some(KnnVectorsFormat::faiss(true, 128, 0).unwrap())
+    );
+    assert_eq!(
         parse_vectors_format("sq:1"),
         Some(KnnVectorsFormat::scalar_quantized(
             ScalarEncoding::PackedNibble
@@ -305,6 +313,10 @@ fn every_value_kind_decodes() {
         "hnsw_disk:12:16:100",
         "hnsw_disk:0:0:100",
         "hnsw_disk:0:16",
+        "faiss:hnsw:0:100",
+        "faiss:ivf:0:0",
+        "faiss:ivf:70000:0",
+        "faiss:flat:16:100",
     ] {
         assert_eq!(parse_vectors_format(bad), None, "{bad}");
     }

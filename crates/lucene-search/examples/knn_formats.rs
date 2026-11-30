@@ -9,7 +9,9 @@
 //!                 any `IVF_QUANTIZERS` codes: hnsw-erq2, hnsw-rabitq, ...),
 //!                 disk-<quantizer> (the disk HNSW layout ranking on those
 //!                 codes: disk-bbq, disk-erq4, ...), ivf,
-//!                 ivf-f16 and ivf-<quantizer> (f16 rerank, ivf-erq4, ivf-osq2, ...)
+//!                 ivf-f16 and ivf-<quantizer> (f16 rerank, ivf-erq4, ivf-osq2, ...),
+//!                 faiss-hnsw and faiss-ivf-<nlist> (the `faiss` engine's
+//!                 `HNSW16` and `IVF<nlist>,Flat`; --nprobes sets the probes)
 //!                 (default hnsw, hnsw-int7, ivf, ivf-f16)
 //!   --queries N   measured queries (default 1000), after 200 warm-up ones
 //!   --segments N  flushed segments, force-merged to one when --merge is set (default 1)
@@ -97,6 +99,13 @@ fn format(name: &str) -> KnnVectorsFormat {
                 .position(|&n| Some(n) == other.strip_prefix("hnsw-"))
                 .unwrap_or_else(|| panic!("unknown format {other}"));
             KnnVectorsFormat::hnsw_quantized(quantizer as u8, 16, 100).unwrap()
+        }
+        "faiss-hnsw" => KnnVectorsFormat::faiss(false, 16, 100).unwrap(),
+        other if other.starts_with("faiss-ivf-") => {
+            let nlist = other["faiss-ivf-".len()..]
+                .parse()
+                .unwrap_or_else(|_| panic!("unknown format {other}"));
+            KnnVectorsFormat::faiss(true, nlist, 0).unwrap()
         }
         other if other.starts_with("disk-") => {
             let quantizer = IVF_QUANTIZERS
@@ -294,11 +303,12 @@ fn main() {
             }
         }
         // IVF sweeps probes and sizes its own rerank; HNSW sweeps its beam.
-        let settings: Vec<(usize, usize)> = if name.starts_with("ivf") {
-            nprobes.iter().map(|&p| (p, K)).collect()
-        } else {
-            efs.iter().map(|&ef| (0, ef)).collect()
-        };
+        let settings: Vec<(usize, usize)> =
+            if name.starts_with("ivf") || name.starts_with("faiss-ivf") {
+                nprobes.iter().map(|&p| (p, K)).collect()
+            } else {
+                efs.iter().map(|&ef| (0, ef)).collect()
+            };
         let pool = |q: usize| KnnTarget::Float(queries[q * dim..(q + 1) * dim].to_vec());
         let recall_of = |q: usize, hits: &[lucene_search::ScoreDoc]| {
             let truth = &gt[q * gt_k..q * gt_k + K];
@@ -323,7 +333,11 @@ fn main() {
         }
         // Recall-targeted rows: tuned (sampling) and fixed at the tuned effort.
         for &target in &targets {
-            let candidates = if name.starts_with("ivf") { K } else { efs[0] };
+            let candidates = if name.starts_with("ivf") || name.starts_with("faiss-ivf") {
+                K
+            } else {
+                efs[0]
+            };
             let tuner = RecallTuner::new(
                 RecallTarget::new(target, sample_rate)
                     .unwrap()
@@ -448,7 +462,7 @@ fn main() {
             times.sort_by(f64::total_cmp);
             let mean = times.iter().sum::<f64>() / nq as f64;
             let p99 = times[(nq * 99 / 100).min(nq - 1)];
-            let setting = if name.starts_with("ivf") {
+            let setting = if name.starts_with("ivf") || name.starts_with("faiss-ivf") {
                 format!("nprobes={nprobe}")
             } else {
                 format!("ef={candidates}")

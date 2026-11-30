@@ -19,6 +19,7 @@ pub mod deletes;
 pub mod deletion_policy;
 pub mod disk_hnsw_vectors;
 pub mod document;
+pub mod faiss_vectors;
 pub mod field_updates;
 pub mod file_deleter;
 pub mod flush_policy;

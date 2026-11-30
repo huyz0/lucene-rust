@@ -29,7 +29,7 @@ pager, object stores and encrypted files.
 
 ## What it adds to Lucene
 
-Realtime search, IVF and disk HNSW (the `lucene-faiss` crate also ports Lucene's sandbox Faiss codec; it is not yet exposed through the plugin), columnar doc values, an aggregation segment cache, Seismic sparse
+Realtime search, IVF and disk HNSW (the `lucene-faiss` crate is a compatible port of Lucene's sandbox Faiss codec, exposed as the plugin's `faiss` engine), columnar doc values, an aggregation segment cache, Seismic sparse
 retrieval, hot rows, partitions, SQL and an Arrow source, among others. Each has a guide and a
 measured gain on [Features beyond Lucene](guides.md); the measurements against stock Lucene are in
 [Performance](performance.md).

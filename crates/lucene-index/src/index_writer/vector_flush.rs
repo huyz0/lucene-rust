@@ -403,6 +403,28 @@ impl IndexWriter<'_> {
             }
         }
 
+        if indexes && format.faiss_params().is_some() {
+            let fields: Vec<crate::faiss_vectors::FaissBuildField<'_>> = flat_fields
+                .iter()
+                .filter_map(|field| match &field.values {
+                    FieldVectorData::Float32(values) => {
+                        Some(crate::faiss_vectors::FaissBuildField {
+                            number: field.field_number,
+                            similarity: field.similarity,
+                            dimension: usize::try_from(field.dimension).unwrap_or(0),
+                            docs: &field.docs,
+                            vectors: values,
+                        })
+                    }
+                    _ => None,
+                })
+                .collect();
+            if let Some(written) = crate::faiss_vectors::write(format, &fields, segment_id, suffix)?
+            {
+                files.extend(written);
+            }
+        }
+
         if indexes && format.hnsw_quantizer().is_some() {
             let fields: Vec<crate::hnsw_quant_vectors::CodesField<'_>> = flat_fields
                 .iter()
