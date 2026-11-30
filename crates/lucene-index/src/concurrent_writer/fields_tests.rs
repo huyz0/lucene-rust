@@ -251,6 +251,20 @@ fn a_blocks_terms_read_back_as_each_document_alone() {
     }
 }
 
+/// The pool a block was inverted in goes back once its terms are read out:
+/// the wrapped writer holds none of a large document while the slot buffers
+/// its copy.
+#[test]
+fn the_pool_a_block_was_inverted_in_is_released() {
+    let tmp = TempDir::new("fields-release");
+    let dir = leaked(&tmp);
+    let docs: Vec<FieldsDocument> = (0..200).map(texty).collect();
+    let mut block = writer(dir);
+    let (explicit, _) = block.invert_fields_documents_detached(&docs).unwrap();
+    assert!(!explicit.is_empty());
+    assert_eq!(block.pending_postings.bytes(), 0);
+}
+
 /// A block whose last document fails during inversion leaves nothing in the
 /// wrapped writer: a later block reads back as on a fresh writer.
 #[test]

@@ -1398,6 +1398,7 @@ impl FieldRuns {
 
     /// Term `id`'s occurrence in the `i`th document of `cols`, as
     /// [`InvertedField`] holds it.
+    #[cfg(test)]
     fn term_at(&self, id: u32, cols: &Columns, i: usize) -> super::explicit::InvertedTerm {
         let freq = cols.docs[i].1;
         let (from, to) = if self.positions {
@@ -1435,27 +1436,75 @@ impl FieldRuns {
     }
 
     /// Every term of the documents `base..base + out.len()`, each decoded once
-    /// and pushed onto its document's list in `out` (`out[d - base]`).
-    fn block_terms(&self, base: i32, out: &mut [Vec<super::explicit::InvertedTerm>]) -> Result<()> {
+    /// and pushed onto its document's flat [`InvertedTerms`](super::inverted_terms::InvertedTerms)
+    /// (`out[d - base]`), each reserved for what the block holds so a large
+    /// document's arrays are allocated once, not grown by doubling next to
+    /// the buffer they are read from.
+    fn block_terms_flat(
+        &self,
+        base: i32,
+        out: &mut [super::inverted_terms::InvertedTerms],
+    ) -> Result<()> {
         let end = base.saturating_add(i32::try_from(out.len()).unwrap_or(i32::MAX));
-        let mut cols = Columns::default();
+        if out.len() == 1 {
+            // one document holds every posting of the field
+            let occurrences = if self.positions {
+                usize::try_from(self.sum_total_term_freq).unwrap_or(0)
+            } else {
+                0
+            };
+            let terms = self.runs.len();
+            let (bytes, offsets) = (
+                self.terms.bytes_len(),
+                if self.offsets { occurrences } else { 0 },
+            );
+            out[0] = super::inverted_terms::InvertedTerms::with_capacity(terms, bytes, occurrences);
+            out[0].reserve_offsets_and_payloads(offsets, 0);
+        }
         for id in 0..self.runs.len() as u32 {
-            cols = Columns::default();
+            let mut cols = Columns::default();
+            let mut payloads: Vec<&[u8]> = Vec::new();
             self.decode(id, &mut cols)?;
             for i in 0..cols.docs.len() {
                 let doc = cols.docs[i].0;
-                if doc >= base && doc < end {
-                    let term = self.term_at(id, &cols, i);
-                    if let Some(list) = usize::try_from(doc.saturating_sub(base))
-                        .ok()
-                        .and_then(|at| out.get_mut(at))
-                    {
-                        list.push(term);
+                if doc < base || doc >= end {
+                    continue;
+                }
+                let Some(list) = usize::try_from(doc.saturating_sub(base))
+                    .ok()
+                    .and_then(|at| out.get_mut(at))
+                else {
+                    continue;
+                };
+                let (from, to) = if self.positions {
+                    (
+                        i.checked_sub(1).map_or(0, |p| cols.ends[p] as usize),
+                        cols.ends[i] as usize,
+                    )
+                } else {
+                    (0, 0)
+                };
+                payloads.clear();
+                if self.payloads {
+                    let mut at: usize = cols.payload_lengths[..from]
+                        .iter()
+                        .map(|&l| l as usize)
+                        .sum();
+                    for &l in &cols.payload_lengths[from..to] {
+                        let stop = at.saturating_add(l as usize);
+                        payloads.push(&cols.payload_bytes[at..stop]);
+                        at = stop;
                     }
                 }
+                list.push(
+                    self.terms.term(id),
+                    cols.docs[i].1,
+                    &cols.positions[from..to],
+                    cols.offsets.get(from..to).unwrap_or_default(),
+                    &payloads,
+                );
             }
         }
-        drop(cols);
         Ok(())
     }
 
@@ -1771,11 +1820,11 @@ impl PendingPostings {
         &self,
         number: i32,
         base: i32,
-        out: &mut [Vec<super::explicit::InvertedTerm>],
+        out: &mut [super::inverted_terms::InvertedTerms],
     ) -> Result<()> {
         self.fields
             .get(&number)
-            .map_or(Ok(()), |f| f.block_terms(base, out))
+            .map_or(Ok(()), |f| f.block_terms_flat(base, out))
     }
 
     /// Field `number`'s terms of document `doc`, in no particular order.

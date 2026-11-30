@@ -1,4 +1,6 @@
-//! Peak resident memory of indexing one huge text field, owned versus shared:
+//! Peak resident memory of indexing one huge text field, owned versus shared
+//! (set `CONC=1` to add it through a `ConcurrentIndexWriter` and flush, and
+//! `VOCAB=n` for the number of distinct terms, 5000 by default):
 //! `cargo run --release -p lucene-index --example shared_text_mem -- 200 shared`
 //! (`owned` for the `String` path, `string` for a `String` shared as it is,
 //! with no copy); the text is handed over after the baseline is read, so the
@@ -34,7 +36,12 @@ fn main() {
     let mut text = String::with_capacity(mb << 20);
     let mut i = 0u64;
     while text.len() < mb << 20 {
-        text.push_str(&format!("w{} ", i % 5000));
+        let v: u64 = std::env::var("VOCAB")
+            .ok()
+            .and_then(|x| x.parse().ok())
+            .unwrap_or(5000);
+        let h = i.wrapping_mul(0x9E3779B97F4A7C15) >> 20;
+        text.push_str(&format!("w{} ", h % v));
         i += 1;
     }
     let tmp = std::env::temp_dir().join(format!("stm-{}", std::process::id()));
@@ -65,6 +72,18 @@ fn main() {
         }
         "string" => d.add(TextField::new_shared("body", text, store)),
         _ => d.add(TextField::new("body", text, store)),
+    }
+    if std::env::var("CONC").is_ok() {
+        let cw = lucene_index::concurrent_writer::ConcurrentIndexWriter::new(w, 2).unwrap();
+        cw.add_fields_documents(&[d]).unwrap();
+        let after_add = status("VmHWM:");
+        cw.flush().unwrap();
+        println!(
+            "{mb} MiB conc: base {base}, after add {after_add}, after flush {}",
+            status("VmHWM:")
+        );
+        std::fs::remove_dir_all(&tmp).ok();
+        return;
     }
     w.add_fields_document(&d).unwrap();
     let after_add = status("VmHWM:");
