@@ -1037,7 +1037,7 @@ impl IndexWriter<'_> {
         Ok((explicit, vectors))
     }
 
-    /// [`Self::invert_fields_documents_detached`], except that a block whose
+    /// `invert_fields_documents_detached`, except that a block whose
     /// buffered postings take `adopt_bytes` or more comes back without its
     /// terms (its fields' `terms` are empty), and with the pool it was
     /// inverted in: the caller buffers that pool instead of copying the
