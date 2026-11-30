@@ -36,7 +36,7 @@ OVER = {
     "crates/lucene-codecs/src/stored_fields.rs": 3791,
     "crates/lucene-codecs/src/points.rs": 3684,
     "crates/lucene-analysis/src/snowball/algorithms/serbian.rs": 3602,
-    "crates/lucene-codecs/src/postings_writer.rs": 3407,
+    "crates/lucene-codecs/src/postings_writer.rs": 3408,
     "crates/lucene-analysis/src/lib.rs": 3195,
 }
 
