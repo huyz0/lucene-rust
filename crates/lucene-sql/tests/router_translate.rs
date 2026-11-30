@@ -287,7 +287,7 @@ fn what_stays_with_the_standard_path_still_answers() {
         "SELECT count(*) FROM t WHERE cat LIKE 'c_1'",
         "SELECT count(*) FROM t WHERE id <> 'doc-00000001'",
         "SELECT count(*) FROM t WHERE id IS NULL",
-        "SELECT id FROM t ORDER BY price + 1 LIMIT 3",
+        "SELECT id FROM t ORDER BY price + 1, id LIMIT 3",
         "SELECT id FROM t ORDER BY price LIMIT 20000",
         "SELECT id FROM t ORDER BY price OFFSET 3",
         "SELECT id FROM t WHERE price > 5",
