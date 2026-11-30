@@ -1,7 +1,7 @@
 # Benchmark reports
 
 Every report states the machine, the data and the method, and names the script that reproduces it.
-Ratios above 1 mean the plugin is faster than the baseline named in the report. Start with the
+Ratios above 1 mean the engine or plugin is faster than the baseline named in the report. Start with the
 overview if you want the headline numbers, or go straight to the area you care about.
 
 | Area | Questions it answers | Reports |

@@ -40,8 +40,8 @@ Guide: [Vector search](vector-search.md). Settings: [Vectors](../settings.md#vec
 | k-NN stats, warmup and clear-cache | same endpoints | |
 | MMR re-ranking (`ext.mmr`) and the default `_source` excludes | same | |
 | Filtered search | cost-based planner chooses exact scan or graph search | Same results as stock; the choice is faster on selective filters. |
-| `faiss` and `nmslib` engines | not provided | `engine: faiss` is rejected at mapping time. A mapping that names no engine gets `lucene`, so stock's default of `faiss` is stored as `lucene`. Segments the stock k-NN plugin wrote in those engines are served by OpenSearch's own path, not read here. |
-| Product quantization, training models (`_plugins/_knn/models`) | not provided | The `lucene` engine's `ivf` needs a trained model and is refused with a pointer to the `extended` engine. |
+| `faiss` and `nmslib` engines | not provided by the plugin | `engine: faiss` is rejected at mapping time. A mapping that names no engine gets `lucene`, so stock's default of `faiss` is stored as `lucene`. Segments the stock k-NN plugin wrote in those engines are served by OpenSearch's own path, not read here. The engine library does implement Lucene's sandbox Faiss codec (`.faissm` and `.faissd` files holding Faiss's own index serialization, with a native builder and search and no Faiss library linked; crate `lucene-faiss`, opt-in, tracking Lucene `main`), but it is not connected to the plugin's mapping. |
+| Product quantization, training models (`_plugins/_knn/models`) | not provided by the plugin | The engine has a product quantizer and shared IVF models, not yet reachable from a mapping. The `lucene` engine's `ivf` needs a trained model and is refused with a pointer to the `extended` engine. |
 | `extended` engine: `ivf`, `hnsw` over quantized codes, `disk_hnsw` | **added, opt-in** | Chosen per field, never by remapping an engine name. Own file formats; they read and can write stock Lucene's vector files only for the `lucene` engine. |
 | Recall targeting, `group_by` and `group_size`, multi-vector `max_sim` | **added** | See the guide. |
 

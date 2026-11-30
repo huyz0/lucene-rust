@@ -19,8 +19,8 @@ The `extended` engine is opt-in and needs `index.engine.accelerated: true` and `
 It is never selected for you: a mapping that names `lucene` stays `lucene`. It accepts `float`
 vectors only, and `mode` and `compression_level` are replaced by the parameters below.
 
-The `faiss` and `nmslib` engines and product quantization are not provided; use the `lucene` engine
-or the `extended` engine instead.
+The plugin does not provide the `faiss` and `nmslib` engines or product quantization in a mapping; use the `lucene` engine
+or the `extended` engine instead. (The engine library has a port of Lucene's sandbox Faiss codec and a product quantizer, but neither is connected to the plugin's mapping; see [What replaces which stock plugin](native-ports.md#k-nn).)
 
 ## IVF
 

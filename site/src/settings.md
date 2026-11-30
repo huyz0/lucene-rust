@@ -1,4 +1,6 @@
-# Settings
+# Plugin settings
+
+The settings of the OpenSearch plugin (`accelerated-search`), set in `opensearch.yml`, with the cluster settings API or on an index. Settings that configure the engine library outside OpenSearch (environment variables, Arrow and SQL options, build features) are on [Engine settings](engine-settings.md).
 
 Every setting the plugin adds, grouped by the feature it belongs to. Each group names its feature
 guide (the guide links back here), says how the setting differs from stock OpenSearch, and says
@@ -11,6 +13,7 @@ How to read the tables:
   also be changed with the cluster settings API.
 - **Default.** What you get when you set nothing. Defaults are chosen so an upgrade changes no
   result and no on-disk format a stock node cannot read, unless the group says otherwise.
+- **Engine behaviour.** Where a plugin setting turns an engine behaviour on or off, the group links to the guide of that behaviour; the engine's own knobs are on [Engine settings](engine-settings.md).
 - **Opt-in** marks a setting whose default is off because turning it on changes a trade-off.
 
 Settings stock OpenSearch plugins already define (`index.knn.*`, `knn.*`, the neural-search and
@@ -23,7 +26,7 @@ To see what the node is doing with them, use `GET /_plugins/accelerated/stats`
 
 ## Switches
 
-Feature guides: [What it does](features.md), [The accelerated engine](reference/opensearch-engine.md),
+Feature guides: [What the plugin runs natively](features.md), [The accelerated engine](reference/opensearch-engine.md),
 [Which searches run natively](reference/accelerated-queries.md).
 Stock has none of these: the plugin replaces the query phase and the engine, and these turn each half
 on or off.
@@ -101,7 +104,7 @@ never selected silently.
 
 ## SQL
 
-Feature guide: [SQL](guides/sql.md). Not in stock (stock's SQL plugin keeps `/_plugins/_sql`).
+Feature guide: [SQL](guides/sql.md). The SQL engine's library defaults are on [Engine settings](engine-settings.md#sql-engine). Not in stock (stock's SQL plugin keeps `/_plugins/_sql`).
 
 | Setting | Scope | Default | What it does and when to change it |
 |---|---|---|---|

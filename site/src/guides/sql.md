@@ -51,6 +51,15 @@ checked as for a search, and the statement reads through the user's document and
 the security plugin, `plugins.accelerated.sql.direct` (default `true`) answers from the REST layer when
 the node holds the index, skipping the task manager, as [direct search](direct-search.md) does.
 
+## SQL outside OpenSearch
+
+The engine behind the endpoint is the `lucene-sql` crate: a router that answers the hot shapes from the
+native searches, and DataFusion for the rest, over a table read from one index snapshot. It is also
+available from the library: `Table.sql(...)` in the [Arrow source](arrow.md) returns the result as an
+Arrow stream for pyarrow, Polars or DuckDB (build feature `arrow-sql`). There the engine runs with its
+default limits, the ones in [Engine settings](../engine-settings.md#sql-engine); the timeout, security
+and REST options above exist only in the plugin.
+
 ## How fast
 
 Against the stock `/_plugins/_sql`, point, text and group-by statements measured 4 to 15 times faster

@@ -1,0 +1,58 @@
+# Arrow, Python and Spark
+
+An index can be read as a table by pyarrow, Polars, DuckDB and Spark without a server and without
+OpenSearch: the library hands them Arrow record batches over the Arrow C stream interface, so a batch
+crosses from the index into the tool without a copy or a serialisation step. Column pruning,
+comparisons and a row limit run inside the index scan, over the doc values, so the tool decodes only
+what it asked for. SQL runs over the same table ([SQL](sql.md)).
+
+This is a feature of the library build, not of the OpenSearch plugin: the plugin's copy of the library does not include it. Build
+`liblucene_ffi` with the `arrow` feature (`arrow-sql` adds SQL, `spark` adds the Spark connector); see
+[Engine settings](../engine-settings.md#build-features).
+
+## Reading an index
+
+The table is declared once, because an index does not say which of its fields are keys, keywords or
+text, and is read as of the commit it was opened at.
+
+```python
+import lucene_arrow as la
+
+t = la.Table("/data/index", "logs", {"id": "key", "ts": "long", "status": "long",
+                                     "host": "keyword", "level": "keyword"})
+reader = t.scan(columns=["ts", "host"],
+                filters=[("status", ">=", 500), ("host", "in", ["web-1", "web-2"])],
+                limit=1000)
+table = reader.read_all()                 # a pyarrow.Table
+lf = t.polars()                           # a Polars LazyFrame; filters and projections reach the scan
+rows = t.sql("SELECT level, count(*) FROM logs GROUP BY level").read_all()
+```
+
+Column kinds, filter operators, the `dictionary`, `threads` and `partition` options and the types each
+column kind maps to are in [The index as an Arrow source](../reference/arrow-source.md); the options are
+listed with their defaults under [Engine settings](../engine-settings.md#arrow-source-options). There are no OpenSearch settings
+for it.
+
+## Spark
+
+`connectors/spark` is a Spark 4.0 DataSource V2 source (Java 17+) that reads the same streams through
+Arrow Java's C data interface. Required columns, comparisons, `IN`, `IS [NOT] NULL` and `LIMIT` are
+pushed into the scan; Spark applies the rest.
+
+```python
+df = (spark.read.format("lucene").option("path", "/data/index").option("table", "logs")
+      .option("columns", "id:key,ts:long,status:long,host:keyword").load())
+```
+
+## How fast
+
+On ten million log rows against the same data as one zstd Parquet file, filtered reads are 4 to 13
+times faster than Parquet's, because the comparison runs on doc values and a window no row survives is
+not decoded for the other columns. Plain column scans are level or better except keyword columns in
+Polars and DuckDB. Report: [Arrow source](../reference/benchmarks/arrow-source.md).
+
+## Over the network: Flight SQL
+
+Not built. The in-process library form needs no port to secure. A Flight SQL service for a reader
+on another machine is designed (one endpoint per segment group, batches as Arrow IPC) and waits for the
+engine's own authentication and TLS; see [the design](../reference/arrow-source.md#over-the-network-flight-sql-design).
