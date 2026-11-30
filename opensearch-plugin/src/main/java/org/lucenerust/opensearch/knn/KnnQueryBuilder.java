@@ -630,31 +630,6 @@ public final class KnnQueryBuilder extends AbstractQueryBuilder<KnnQueryBuilder>
         return c;
     }
 
-    private KnnTopVectorQuery topKQuery(QueryShardContext context, KnnFieldConfig config, KnnTarget target, Query filterQuery, KnnTopVectorQuery.RecallTarget recall) {
-        KnnTopVectorQuery top;
-        if (config.faiss()) {
-            // Faiss's own defaults: an HNSW walk of the index's ef_search, an IVF scan of one list.
-            // index.knn.target_recall tunes this node's own indexes, not the faiss engine's.
-            int candidates = Math.max(k, efSearch == null ? defaultEfSearch(context) : efSearch);
-            top = new KnnTopVectorQuery(fieldName, target, k, candidates, filterQuery, parents, expand).withNprobes(
-                nprobes == null ? 0 : nprobes
-            );
-        } else if (config.ivf()) {
-            // IVF sizes its own rerank from k; ef_search widens it only when asked for.
-            int candidates = efSearch == null ? k : Math.max(k, efSearch);
-            top = new KnnTopVectorQuery(fieldName, target, k, candidates, filterQuery, parents, expand).withNprobes(
-                nprobes == null ? 0 : nprobes
-            ).withRecallTarget(recall);
-        } else {
-            int candidates = Math.max(k, efSearch == null ? defaultEfSearch(context) : efSearch);
-            top = new KnnTopVectorQuery(fieldName, target, k, candidates, filterQuery, parents, expand).withRecallTarget(recall);
-            if (explorationSlack != null) {
-                top = top.withExplorationSlack(explorationSlack);
-            }
-        }
-        return top;
-    }
-
     @Override
     protected Query doToQuery(QueryShardContext context) throws IOException {
         MappedFieldType ft = context.fieldMapper(fieldName);
@@ -713,7 +688,27 @@ public final class KnnQueryBuilder extends AbstractQueryBuilder<KnnQueryBuilder>
         if (k != null) {
             KnnTopVectorQuery.Grouping grouping = grouping(context, parents);
             KnnTopVectorQuery.RecallTarget recall = recallTarget(context);
-            KnnTopVectorQuery top = topKQuery(context, config, target, filterQuery, recall);
+            KnnTopVectorQuery top;
+            if (config.faiss()) {
+                // Faiss's own defaults: an HNSW walk of the index's ef_search, an IVF scan of one list.
+                // index.knn.target_recall tunes this node's own indexes, not the faiss engine's.
+                int candidates = Math.max(k, efSearch == null ? defaultEfSearch(context) : efSearch);
+                top = new KnnTopVectorQuery(fieldName, target, k, candidates, filterQuery, parents, expand).withNprobes(
+                    nprobes == null ? 0 : nprobes
+                );
+            } else if (config.ivf()) {
+                // IVF sizes its own rerank from k; ef_search widens it only when asked for.
+                int candidates = efSearch == null ? k : Math.max(k, efSearch);
+                top = new KnnTopVectorQuery(fieldName, target, k, candidates, filterQuery, parents, expand).withNprobes(
+                    nprobes == null ? 0 : nprobes
+                ).withRecallTarget(recall);
+            } else {
+                int candidates = Math.max(k, efSearch == null ? defaultEfSearch(context) : efSearch);
+                top = new KnnTopVectorQuery(fieldName, target, k, candidates, filterQuery, parents, expand).withRecallTarget(recall);
+                if (explorationSlack != null) {
+                    top = top.withExplorationSlack(explorationSlack);
+                }
+            }
             return grouping == null ? top : top.withGrouping(grouping);
         }
         float threshold = radialThreshold(space);
