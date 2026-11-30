@@ -1,0 +1,46 @@
+# Scripts and field security
+
+## Painless runs natively, checked first
+
+Painless is OpenSearch's default scripting language. The plugin runs Painless's own front end in the
+node and executes the program in the library with Painless's semantics (`def` dispatch, casts, the
+allow-listed classes). Scripts are used in `script_score`, `function_score`, script sorts and fields,
+aggregation scripts, `terms_set`, intervals filters, scripted similarities and more
+([Which searches run natively](../reference/accelerated-queries.md)).
+
+- **Checked before it runs.** A script runs natively throughout or not at all. A static check, once per
+  script (7 to 79 µs, then cached), decides whether every call, `def` access and cast resolves as
+  Painless would, every `doc` read is a mapped field with a native reading, and only served methods are
+  used. A refused script runs on OpenSearch's own classes and is counted by reason in the stats
+  (`script_*` fallbacks).
+- **No second run.** Once a native script has started, an error is reported as Painless would report it
+  (the plugin re-executes only the failing document's script in Java to raise the exact exception) and
+  the search is not rerun.
+- **Opt-in extras.** `index.script.accelerated_extended: true` also runs natively the shapes that
+  measured slower than OpenSearch's classes: Painless over `date` values, `random_score` seeded by
+  `_id`, and Lucene expressions that score, sort or filter.
+
+## JavaScript (opt-in)
+
+`script.js.enabled: true` (default `false`) lets `"lang": "js"` scripts run in an embedded engine.
+`script.js.timeout` (`10s`) bounds one search's script run over all its documents and
+`script.js.max_heap` (`128mb`, 16 mb to 2 gb) caps each search thread's isolate, held outside the JVM
+heap and its circuit breakers. Review who can send scripts before enabling it.
+
+## Security plugin: document level, field level and masking
+
+With the OpenSearch security plugin installed, native searches and fetches honour a user's document and
+field level security:
+
+- Each user's view hides the fields and documents their role hides, and two users never share a native
+  reader.
+- **Field masking runs natively.** A masked field shows masked values wherever a value is emitted
+  (bucket keys, sort values, top hits, collapse keys, script results, cardinality input), using the
+  security plugin's exact hash, salt and regex. Queries and ordering use the raw values, as the plugin's
+  own wrapper does, so a masked field still matches and sorts as it would without masking.
+  A compressed substring field refuses when masked.
+- Stored fields are read natively beneath the security plugin's wrapper, which still filters and masks
+  what is returned (`indices.fetch.accelerated_reader`).
+- The aggregation segment cache is off for masked views.
+- [Direct search](direct-search.md) and the [SQL](sql.md) direct mode are never used with the
+  security plugin; SQL goes through a security-checked transport action instead.

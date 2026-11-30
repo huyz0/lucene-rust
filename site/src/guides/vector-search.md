@@ -1,0 +1,133 @@
+# Vector search
+
+The plugin serves OpenSearch's k-NN API itself: the same `knn_vector` mapping, the same `knn` query
+and the same settings, so an existing mapping and its queries work unchanged. This guide covers
+choosing a method, the options the plugin adds beyond stock, and how to tune them. What replaces
+which stock feature is in [What replaces which stock plugin](native-ports.md#k-nn); every setting
+named here is in the [settings reference](../settings.md#vectors).
+
+## Choose an engine and method
+
+| Engine | Method | Use it when | Memory and disk |
+|---|---|---|---|
+| `lucene` (stock's) | `hnsw`, optionally with `encoder: sq` or `compression_level` | You want stock behaviour and stock files, in both directions | Graph and vectors are memory-mapped |
+| `extended` | `ivf` | Latency and build time matter most, or the index is larger than memory | Clusters are read by range; reranking vectors are a second copy |
+| `extended` | `hnsw` | You want a graph but a smaller memory footprint through 1 to 8 bit codes | Graph walked on quantized codes, candidates reranked on the full vectors |
+| `extended` | `disk_hnsw` | The graph must run from disk or an object store behind a cache | Page-aligned graph records plus a second copy of the vectors |
+
+The `extended` engine is opt-in and needs `index.engine.accelerated: true` and `index.knn: true`.
+It is never selected for you: a mapping that names `lucene` stays `lucene`. It accepts `float`
+vectors only, and `mode` and `compression_level` are replaced by the parameters below.
+
+The `faiss` and `nmslib` engines and product quantization are not provided; use the `lucene` engine
+or the `extended` engine instead.
+
+## IVF
+
+```json
+PUT /docs
+{
+  "settings": { "index.knn": true, "index.engine.accelerated": true },
+  "mappings": { "properties": { "emb": {
+    "type": "knn_vector", "dimension": 768,
+    "method": { "name": "ivf", "engine": "extended", "space_type": "innerproduct",
+      "parameters": { "target_cluster_size": 384, "quantizer": "bbq", "rerank_encoding": "half_float" } }
+  } } }
+}
+```
+
+IVF needs no training step: clusters are built at flush and reused by merges, so there is no model to
+create or retire. Parameters:
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `target_cluster_size` | `384` (16 to 65,536) | Vectors per cluster. Larger clusters mean fewer, longer reads. |
+| `quantizer` | `bbq` | The code used to rank candidates: `bbq` (1 bit), `osq2`, `osq4`, `osq7`, `erq2` to `erq8` (Extended RaBitQ, 2 to 8 bits), `rabitq` (1 bit), or `auto`, which picks among `bbq`, `osq2` and `erq2` to `erq4` per segment at each flush and merge by measuring them. More bits give higher recall at the same probe count and cost more memory. |
+| `rerank_encoding` | `half_float` | How the copy used for reranking is stored: `float`, `half_float`, `bfloat16` or `int8`. `half_float` measured no recall loss against `float` and about a quarter less disk. |
+
+Search with `method_parameters.nprobes` (clusters visited). Leave it out to use the calibrated
+default, or set `index.knn.target_recall` to let the shard choose it ([below](#target-a-recall)).
+
+```json
+{ "query": { "knn": { "emb": { "vector": [0.1, 0.2], "k": 10,
+    "method_parameters": { "nprobes": 64 },
+    "rescore": { "oversample_factor": 3.0 } } } } }
+```
+
+Measured on GloVe-100 (390,000 vectors, 4 vCPU, one thread, recall at 10; full tables in the
+[IVF report](../reference/benchmarks/ivf.md)): IVF with 2-bit codes reached 0.951 recall at 213 µs
+and built in 5.4 s. On one segment, HNSW at `ef` 100 reached 0.889 at 997 µs after a 174 s build,
+and IVF reached 0.947 at 222 µs after 5.8 s. The price is disk: the rerank copy of the vectors is
+stored next to the stock vectors, so the IVF index took 331 MB (253 MB with `half_float`) against
+175 MB for HNSW.
+
+## HNSW on quantized codes
+
+`"name": "hnsw", "engine": "extended"` takes `m` (default 16), `ef_construction` (default 100) and
+`quantizer` (`rabitq` or `erq2` to `erq8`, default `erq2`). `ef_search` is set in the query, not the
+mapping. See the [quantized HNSW report](../reference/benchmarks/hnsw-quantized.md).
+
+## Disk HNSW
+
+`"name": "disk_hnsw", "engine": "extended"` takes the same `m` and `ef_construction`, and a
+`quantizer` from the IVF list except `auto` (default `bbq`). The graph and its vectors are laid out in
+page-aligned records so a search reads far fewer pages than a plain graph. It costs a second copy of
+the vectors on disk. Pair it with `index.store.read_mode: page_cache` to bound resident memory
+([Storage and encryption](../reference/pluggable-storage.md)). In the [disk HNSW report](../reference/benchmarks/disk-hnsw.md),
+under an 8 MiB budget on GloVe-100 with 500 µs reads, IVF needed 2 round trips (1.1 ms) where stock's
+quantized HNSW needed 637 (321 ms), so for storage that is not local, prefer IVF.
+
+## Filtering and partitions
+
+A filter on a `knn` query is applied during the search, not after it. A cost-based planner chooses
+between an exact scan of the filtered documents and a graph or cluster search, so a selective filter
+does not cost recall. With a [partitioned index](partitions.md) sorted by tenant, set
+`index.knn.ivf.partition_min_vectors` so each tenant's vectors are clustered on their own: on 8
+million vectors with 20,000 as the threshold, tenants of 400,000 and 1.5 million vectors searched
+about 4 and 1.5 times faster at the same or higher recall, while unfiltered searches took 2.3 times
+as long. It is fixed at creation and applies only to `ivf` fields of a sorted index.
+
+## Target a recall
+
+`index.knn.target_recall` (a value in `(0, 1]`, default `0` = off, dynamic) makes each shard tune a
+field's search depth (HNSW candidates, IVF probes and rerank depth) to the shallowest that reaches
+the target, by checking sampled queries against an exact scan on a thread of their own. On GloVe-100 a
+0.95 target ran IVF 1.9 times faster than its calibrated default, and HNSW needed twice the default
+candidates to reach it. Every target was met on held-out queries.
+
+- A query that sets `ef_search` or `nprobes` is never tuned.
+- The checks scan every vector of the field (about 20 ms for 390,000 vectors), so they are capped:
+  `index.knn.target_recall_sample_rate` (default `0.01`) and `index.knn.target_recall_check_budget`
+  (default `0.05` of the searches' time). On a large shard the budget decides how often one runs.
+- Read what each tuner measured under `knn_recall` in `GET /_plugins/accelerated/stats`.
+- It is useful when you know the recall you need and want the lowest latency at it. When you tune by
+  hand, set `nprobes` or `ef_search` instead.
+
+## Group results
+
+`group_by` (a keyword or number field with doc values) and `group_size` on a `knn` query return the
+best `group_size` documents of each of the best `k` groups, which is what a document-chunk index
+wants. Compared with a collapsed search or an oversampled search grouped by the client, it finds all
+`k` groups at higher recall; see the [grouped k-NN report](../reference/benchmarks/knn-grouped.md).
+
+## Multi-vector (late interaction)
+
+A `multi_vector` field holds a document's token vectors, such as ColBERT's. The `max_sim` query scores
+each document by the sum, over query tokens, of the best match among the document's tokens.
+
+```json
+"colbert": { "type": "multi_vector", "dimension": 96, "encoding": "float16", "pooled": true }
+```
+
+`encoding` is `float16` (default), `float` or `int8`. With `pooled: true` each document's mean token
+is also indexed in a hidden HNSW field, so `max_sim`'s `candidates` can select the nearest documents
+first instead of scoring every document. `query_vectors`, `filter` and `boost` work as in a `knn`
+query.
+
+## Realtime and replication
+
+With [realtime search](realtime.md) a vector written after the last refresh is found by `hnsw`,
+`ivf` and `hnsw` over codes. On GloVe-100, a write became visible after 4 to 5 ms instead of about
+540 ms with a 1 s refresh, at the same indexing CPU and 0.1 to 0.7 ms more per search.
+A cross-cluster replication follower can follow `lucene`-engine fields unchanged; `extended` fields
+need the [follower patch](native-ports.md#cross-cluster-replication).
