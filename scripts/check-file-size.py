@@ -21,16 +21,16 @@ LIMIT = 3000
 
 # Files over LIMIT production lines, with their size when listed.
 OVER = {
-    "crates/lucene-index/src/index_writer.rs": 12192,
+    "crates/lucene-index/src/index_writer.rs": 12129,
     "crates/lucene-aggs/src/bucket_aggs.rs": 5665,
     "crates/lucene-codecs/src/postings.rs": 6840,
-    "crates/lucene-index/src/merge.rs": 4363,
+    "crates/lucene-index/src/merge.rs": 4289,
     "crates/lucene-index/src/check_index.rs": 5677,
     "crates/lucene-codecs/src/doc_values.rs": 6117,
     "crates/lucene-search/src/top_field.rs": 5754,
     "crates/lucene-codecs/src/blocktree.rs": 5698,
-    "crates/lucene-search/src/directory_reader.rs": 4058,
-    "crates/lucene-search/src/vector_query.rs": 4014,
+    "crates/lucene-search/src/directory_reader.rs": 4011,
+    "crates/lucene-search/src/vector_query.rs": 3918,
     "crates/lucene-codecs/src/fst.rs": 3907,
     "crates/lucene-analysis/src/en/kstem_data.rs": 3791,
     "crates/lucene-codecs/src/stored_fields.rs": 3791,
