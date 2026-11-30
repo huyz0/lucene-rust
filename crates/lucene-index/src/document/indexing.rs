@@ -1037,12 +1037,12 @@ impl IndexWriter<'_> {
         Ok((explicit, vectors))
     }
 
-    /// [`Self::invert_fields_documents_detached`], except that one document
-    /// whose buffered postings take `adopt_bytes` or more comes back without
-    /// its terms (its fields' `terms` are empty), and with the pool it was
+    /// [`Self::invert_fields_documents_detached`], except that a block whose
+    /// buffered postings take `adopt_bytes` or more comes back without its
+    /// terms (its fields' `terms` are empty), and with the pool it was
     /// inverted in: the caller buffers that pool instead of copying the
-    /// document's terms out of it and back in, which holds a large
-    /// document's postings twice over.
+    /// block's terms out of it and back in, which holds a large block's
+    /// postings twice over.
     pub(crate) fn invert_fields_documents_adoptable(
         &mut self,
         docs: &[Document],
@@ -1055,8 +1055,7 @@ impl IndexWriter<'_> {
         let mut adopted = None;
         let out = inverted.and_then(|(mut explicit, vectors)| {
             if base == 0
-                && explicit.len() == 1
-                && explicit[0].fields.term_vectors.is_empty()
+                && explicit.iter().all(|e| e.fields.term_vectors.is_empty())
                 && self.pending_postings.bytes() >= adopt_bytes
             {
                 // The terms stay in the pool, which leaves with the document.

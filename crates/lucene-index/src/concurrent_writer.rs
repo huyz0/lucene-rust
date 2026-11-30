@@ -1593,6 +1593,22 @@ impl<'d> ConcurrentIndexWriter<'d> {
         }
         let streamed = cfg.streamed_stored_mode();
         let count = docs.len();
+        // every field of the block with terms in the adopted pool
+        let adopted = adopt.is_some();
+        let adopt_fields: Option<Vec<(i32, lucene_codecs::field_infos::IndexOptions)>> = adopted
+            .then(|| {
+                let mut fields: Vec<(i32, lucene_codecs::field_infos::IndexOptions)> = Vec::new();
+                for (doc, options) in docs.iter().zip(&options) {
+                    for (inv, o) in doc.fields.inverted.iter().zip(options) {
+                        if let Some(o) = o {
+                            if !fields.iter().any(|&(n, _)| n == inv.field_number) {
+                                fields.push((inv.field_number, *o));
+                            }
+                        }
+                    }
+                }
+                fields
+            });
         let live = self
             .live()
             .then(|| cfg.soft_deletes_field().map(|f| f.number));
@@ -1643,20 +1659,15 @@ impl<'d> ConcurrentIndexWriter<'d> {
                             crate::index_writer::explicit_error("too many buffered documents")
                         })?;
                     if let Some(pool) = adopt.take() {
-                        // the document's postings were inverted in `pool`
+                        // the block's postings were inverted in `pool`; this
+                        // is its first document
                         if doc_id == 0 && dwpt.postings.is_empty() {
                             dwpt.postings = pool;
                         } else {
-                            let fields: Vec<_> = doc
-                                .fields
-                                .inverted
-                                .iter()
-                                .zip(options)
-                                .filter_map(|(inv, o)| o.map(|o| (inv.field_number, o)))
-                                .collect();
-                            dwpt.postings.absorb_doc(&pool, doc_id, &fields)?;
+                            let fields = adopt_fields.as_deref().unwrap_or_default();
+                            dwpt.postings.absorb_block(&pool, doc_id, fields)?;
                         }
-                    } else {
+                    } else if !adopted {
                         for (inv, options) in doc.fields.inverted.iter_mut().zip(options) {
                             let Some(options) = options else {
                                 continue;
