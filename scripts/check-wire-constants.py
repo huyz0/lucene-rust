@@ -159,6 +159,7 @@ JAVA_ONLY = {
     ("NeuralSparseTwoPhaseProcessor.java", "MAX_WINDOWS_SIZE_LOWER_BOUND"): "two-phase search request rewrite parameter, applied in Java before the query reaches Rust",
     ("KnnFieldConfig.java", "DEFAULT_M"): "k-NN's mapping default, resolved into the field's format attribute",
     ("KnnFieldConfig.java", "DEFAULT_EF_CONSTRUCTION"): "k-NN's mapping default, resolved into the field's format attribute",
+    ("KnnFieldConfig.java", "DEFAULT_NLIST"): "k-NN faiss ivf mapping default, resolved into the field's format attribute",
     ("KnnFieldConfig.java", "DEFAULT_CLUSTER_SIZE"): "the ivf mapping's default, resolved into the field's format attribute",
     ("KnnFieldConfig.java", "MIN_CLUSTER_SIZE"): "the ivf mapping's validation, at KnnVectorsFormat::ivf's limit",
     ("KnnFieldConfig.java", "MAX_M"): "the mapping's validation, at Lucene's HnswGraphBuilder limit",
