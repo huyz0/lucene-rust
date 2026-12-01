@@ -23,6 +23,9 @@ as a dependency. `import lucene_arrow` then works from any directory. Polars and
 `pip install './crates/lucene-ffi/python[polars,duckdb]'`. The wheel is tagged for the platform it was built
 on, so build it where you will run it.
 
+The tests in `test_lucene_arrow.py` use both optional packages, so run `pip install duckdb polars` before
+`python3 -m unittest -v test_lucene_arrow` (the header of that file lists the build steps).
+
 To bundle a library you already built, set `LUCENE_ARROW_PREBUILT` to its path while you install. To use a
 library without installing the package, build it and point the module at it:
 
