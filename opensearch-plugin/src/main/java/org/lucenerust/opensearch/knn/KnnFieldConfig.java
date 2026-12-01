@@ -215,25 +215,9 @@ public record KnnFieldConfig(
         String indexSpace,
         boolean acceleratedIndex
     ) {
-        if (dimension == -1) {
-            throw new MapperParsingException(String.format(Locale.ROOT, "Dimension value missing for vector: %s", field));
-        }
-        if (dimension <= 0) {
-            throw new MapperParsingException(String.format(Locale.ROOT, "Dimension value must be greater than 0 for vector: %s", field));
-        }
-        if (dimension > MAX_DIMENSION) {
-            throw new MapperParsingException(
-                String.format(Locale.ROOT, "Dimension value cannot be greater than %d for vector: %s", MAX_DIMENSION, field)
-            );
-        }
+        checkDimension(field, dimension);
         // Stock parses data_type and engine names in any case, and persists data_type upper case.
-        VectorEncoding encodingType = switch (dataType.toLowerCase(Locale.ROOT)) {
-            case "float", "half_float" -> VectorEncoding.FLOAT32;
-            case "byte", "binary" -> VectorEncoding.BYTE;
-            default -> throw new MapperParsingException(
-                String.format(Locale.ROOT, "Invalid value provided for [data_type] field: [%s]. Supported values are [float, half_float, byte, binary]", dataType)
-            );
-        };
+        VectorEncoding encodingType = encodingOf(dataType);
         boolean binary = dataType.equalsIgnoreCase("binary");
         boolean halfFloat = dataType.equalsIgnoreCase("half_float");
 
@@ -315,6 +299,23 @@ public record KnnFieldConfig(
             );
         }
 
+        return luceneHnsw(dimension, encodingType, dataType, spaceType, engine, methodName, params, resolvedMode, level);
+    }
+
+    /** A {@code lucene} engine mapping: {@code method: hnsw} with its parameters, encoder and compression. */
+    private static KnnFieldConfig luceneHnsw(
+        int dimension,
+        VectorEncoding encodingType,
+        String dataType,
+        SpaceType spaceType,
+        String engine,
+        String methodName,
+        Map<String, Object> params,
+        String resolvedMode,
+        String level
+    ) {
+        boolean binary = dataType.equalsIgnoreCase("binary");
+        boolean halfFloat = dataType.equalsIgnoreCase("half_float");
         if (methodName.equals("hnsw") == false) {
             throw new MapperParsingException(
                 methodName.equals(IVF)
@@ -382,6 +383,32 @@ public record KnnFieldConfig(
             throw new MapperParsingException("Quantization is only supported for [data_type] [float]");
         }
         return new KnnFieldConfig(dimension, encodingType, binary, false, spaceType, engine, m, efConstruction, encoding, resolvedMode, level, 0, 0, 0, false);
+    }
+
+    /** The vector encoding a {@code data_type} stores. */
+    private static VectorEncoding encodingOf(String dataType) {
+        return switch (dataType.toLowerCase(Locale.ROOT)) {
+            case "float", "half_float" -> VectorEncoding.FLOAT32;
+            case "byte", "binary" -> VectorEncoding.BYTE;
+            default -> throw new MapperParsingException(
+                String.format(Locale.ROOT, "Invalid value provided for [data_type] field: [%s]. Supported values are [float, half_float, byte, binary]", dataType)
+            );
+        };
+    }
+
+    /** Rejects a missing, non-positive or too large dimension. */
+    private static void checkDimension(String field, int dimension) {
+        if (dimension == -1) {
+            throw new MapperParsingException(String.format(Locale.ROOT, "Dimension value missing for vector: %s", field));
+        }
+        if (dimension <= 0) {
+            throw new MapperParsingException(String.format(Locale.ROOT, "Dimension value must be greater than 0 for vector: %s", field));
+        }
+        if (dimension > MAX_DIMENSION) {
+            throw new MapperParsingException(
+                String.format(Locale.ROOT, "Dimension value cannot be greater than %d for vector: %s", MAX_DIMENSION, field)
+            );
+        }
     }
 
     /** A {@code faiss} engine mapping: {@code method: hnsw} or {@code ivf} over float vectors. */
