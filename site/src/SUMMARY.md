@@ -85,6 +85,7 @@
     - [Seismic sparse search](reference/benchmarks/seismic.md)
   - [Arrow and SQL](benchmarks/arrow-sql.md)
     - [Arrow source](reference/benchmarks/arrow-source.md)
+    - [SQL against stock](reference/benchmarks/sql.md)
   - [Defaults](benchmarks/defaults.md)
     - [Settings defaults review](reference/benchmarks/settings-defaults.md)
 
