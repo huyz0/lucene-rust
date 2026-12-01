@@ -1,5 +1,7 @@
 # Get started
 
+Install the plugin on every node of an OpenSearch 3.9.0 cluster, then check that searches are served natively.
+
 ## Requirements
 
 | | |
@@ -34,9 +36,9 @@ Restart the node (a rolling restart for a running cluster). At startup the node 
 library and checks its version; a missing library or a platform mismatch stops the node with one
 line naming the file.
 
-Installing changes nothing about existing indices' data. Native search starts serving eligible
-searches on every index at once, and every index that does not opt out is written by the accelerated
-engine from its shard's next start. It reads and writes stock Lucene segments.
+Existing data is untouched. From the next start, native search serves eligible searches on every index,
+and every index that doesn't opt out is written by the accelerated engine. Both read and write ordinary
+Lucene segments.
 
 ## 3. Check that it works
 
@@ -44,9 +46,9 @@ engine from its shard's next start. It reads and writes stock Lucene segments.
 GET /_plugins/accelerated/stats
 ```
 
-Every search is counted as either served natively (`accelerated_queries`) or sent back to
-OpenSearch under a named reason. Run your real traffic for an hour and take two readings; the
-difference is your workload's mix. `scripts/fallback-report.py` turns every node's counters into
+Each search is counted as served natively (`accelerated_queries`) or as sent back to OpenSearch
+under a named reason. Run your real traffic for an hour and take two readings. The difference is your
+workload's mix. `scripts/fallback-report.py` turns every node's counters into
 shares by reason.
 
 ## Switching things off

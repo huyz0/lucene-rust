@@ -1,22 +1,22 @@
 # Lucene-RS
 
-**Lucene-RS is a reimplementation of Apache Lucene in native code, extended with features Lucene
-does not have, and several ways to run it.** The engine reads and writes Lucene's own index formats
-(pinned at Lucene 10.6.0; it writes the 10.5 format by default, which OpenSearch 3.9.0 reads, and
-10.6's on request), so an index it writes opens in stock Lucene and an index stock Lucene wrote opens in
-it. What it adds on top is documented in [Features beyond Lucene](guides.md).
+**Lucene-RS is Apache Lucene reimplemented in native code, with features Lucene does not have and several ways to run it.**
+Indexes are interchangeable with stock Lucene in both directions. By default Lucene-RS writes Lucene 10.5's
+format, which OpenSearch 3.9.0 reads. It writes 10.6's format if you ask. The features it adds are in
+[Features beyond Lucene](guides.md).
 
 ## Why use it
 
-Inside OpenSearch 3.9.0 the plugin answers searches faster and indexes with less CPU, and it falls back
-to stock for anything it does not handle. On a 1M-document index on one 4-core machine, 195 search request
-shapes ran at a geometric mean of **1.76x** stock's speed, with 1.83x less CPU per request. Bulk indexing
-ran **1.3x to 1.5x** faster on log, text and nested documents. On a 4.6M-document log index with columnar
-doc values, aggregations over numeric fields ran **3.6x to 9x** faster, with matching answers. Some shapes
-are slower than stock (a `composite` aggregation on two keywords ran at about 0.8x), and 20 of the 195 shapes
-are handed back to OpenSearch. Ratios within about 10% of 1.0 are noise. The machines, data and method are
-in [Performance](performance.md) and the [benchmark reports](benchmarks.md); rerun them on your hardware
-before you rely on a ratio.
+Inside OpenSearch 3.9.0, the plugin answers searches faster and indexes with less CPU. On a 1M-document index on
+one 4-core machine, 195 search request shapes ran at a geometric mean of **1.76x** stock's speed, with 1.83x
+less CPU per request. Bulk indexing was **1.3x to 1.5x** faster on log, text and nested documents. On a
+4.6M-document log index with columnar doc values, aggregations over numeric fields ran **3.6x to 9x** faster
+with matching answers.
+
+Some shapes are slower than stock: a `composite` aggregation on two keywords ran at about 0.8x, and 20 of
+the 195 shapes are handed back to OpenSearch. A ratio within about 10% of 1.0 is noise. The machines, data and
+method are in [Performance](performance.md) and the [benchmark reports](benchmarks.md). Rerun them on your
+hardware before you rely on a ratio.
 
 ## Try it in 60 seconds
 
@@ -61,13 +61,14 @@ The engine is the project. Everything else is a way to use it:
 
 ## What the engine covers
 
-- **Lucene, ported by on-disk format**: codecs, index writing and merging, searching, aggregations,
-  facets, grouping, highlighting, query parsing, spatial, suggesters and the analysis modules. What of
-  Lucene is ported, file by file, is the [parity ledger](https://github.com/huyz0/lucene-rust/blob/main/docs/parity.md); the port is verified against real Lucene on the same bytes.
-  See [The engine](engine.md).
-- **Beyond Lucene**: realtime search, IVF and disk HNSW vector indexes, columnar doc values, native
-  aggregations with a per-segment cache, Seismic sparse retrieval, a demand pager with encrypted storage, hot rows,
-  partitions, SQL and an Arrow source. See [Features beyond Lucene](guides.md) for each one with its measured gain.
+- **Lucene, ported by on-disk format.** Codecs, index writing and merging, searching, aggregations, facets,
+  grouping, highlighting, query parsing, spatial, suggesters and the analysis modules. The
+  [parity ledger](https://github.com/huyz0/lucene-rust/blob/main/docs/parity.md) lists what is ported, file by
+  file, and each port is checked against real Lucene on the same bytes. See [The engine](engine.md).
+- **Beyond Lucene.** Realtime search, IVF and disk HNSW vector indexes, columnar doc values, native
+  aggregations with a per-segment cache, Seismic sparse retrieval, a demand pager with encrypted storage,
+  hot rows, partitions, SQL and an Arrow source. [Features beyond Lucene](guides.md) shows each with its
+  measured gain.
 
 ## Where to go next
 
@@ -85,9 +86,8 @@ The engine is the project. Everything else is a way to use it:
 
 ## What it is not
 
-It is not a different query language or file format: queries, mappings and index files are Lucene's,
-and inside OpenSearch they are OpenSearch's. Where behaviour differs from stock Lucene or OpenSearch, the
-difference is listed in [Compatibility](reference/compatibility.md) with its reason and measured cost.
-There is no standalone server yet.
+It does not add a query language or a file format. Queries, mappings and index files are Lucene's, and inside
+OpenSearch they are OpenSearch's. Where behaviour differs from stock, [Compatibility](reference/compatibility.md)
+lists the difference with its reason and measured cost. There is no standalone server yet.
 
 Source code and issues: <https://github.com/huyz0/lucene-rust>. Licensed under Apache-2.0.

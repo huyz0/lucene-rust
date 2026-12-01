@@ -60,7 +60,7 @@
     - [Against stock OpenSearch, 1M documents](reference/benchmarks/opensearch-1m.md)
     - [Stock Lucene, OpenSearch, plugin and core engine](reference/benchmarks/stock-comparison.md)
   - [Search](benchmarks/search.md)
-    - [Aggregation sweep](reference/benchmarks/agg-sweep.md)
+    - [Aggregations, sort and fetch](reference/benchmarks/agg-sweep.md)
     - [Aggregation segment cache](reference/benchmarks/agg-segment-cache.md)
     - [Filtered sort](reference/benchmarks/filtered-sort.md)
     - [Newest-N queries](reference/benchmarks/newest-n.md)

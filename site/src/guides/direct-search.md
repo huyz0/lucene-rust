@@ -6,7 +6,7 @@ off to the search pool, the fetch phase, the response objects). Direct search an
 requests in the REST layer: OpenSearch's own code parses and builds the query, the native engine runs it
 and reads the hits' `_id` and `_source`, and the response is written as JSON.
 
-On the sweep's cheap shapes (term, keyword, range, ids, wildcard, prefix, exists, filters) it takes the
+On cheap shapes (term, keyword, range, ids, wildcard, prefix, exists, filters) it takes the
 plugin from 1.0 to 1.4 times stock's speed to 2 to 3 times; on 1M documents a frequent term went from
 6.7 ms (stock) to 1.6-1.9 ms and a range on a long from 1.9 to 0.5 ms. Ids, scores, totals and sources
 are the same. It is on by default.

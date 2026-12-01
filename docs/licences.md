@@ -1,6 +1,6 @@
 # Licences and attribution
 
-The M6 audit (T6.5), 2026-09-29. `scripts/check-licences.py` keeps the
+The licence audit of 2026-09-29. `scripts/check-licences.py` keeps the
 dependency half of it true: it runs in `scripts/gate.sh` and CI and fails when
 a dependency the shipped library links is not under a licence listed here.
 
@@ -18,8 +18,7 @@ a dependency the shipped library links is not under a licence listed here.
     `ByteRunAutomaton`.
   - the University of Massachusetts' KStem stemmer and dictionary
     (BSD-style): `lucene-analysis`' `en/kstem.rs` ports `KStemmer`, and
-    `en/kstem_data.rs` is its dictionary, generated from Lucene's sources
-    (M11).
+    `en/kstem_data.rs` is its dictionary, generated from Lucene's sources.
   - the Snowball stemmers (BSD-3-Clause, Dr Martin Porter, Richard Boulton
     and contributors): `lucene-analysis`' `snowball/algorithms/` is the
     Snowball compiler's Rust output over the `.sbl` sources Lucene 10.5.0's
@@ -60,7 +59,7 @@ a dependency the shipped library links is not under a licence listed here.
 - **Distribution:** the plugin zip (`gradle -p opensearch-plugin bundlePlugin`)
   ships `LICENSE` and `NOTICE` beside the jar and the native library.
 
-- **Ported third-party Java code** (M9 T9.5). Lucene's `lucene-spatial-extras`
+- **Ported third-party Java code**. Lucene's `lucene-spatial-extras`
   is built on two libraries outside Lucene; the subsets it exercises are
   ported, file by file, like Lucene itself:
   - **Spatial4j 0.8** (`org.locationtech.spatial4j:spatial4j:0.8`,
@@ -77,7 +76,7 @@ a dependency the shipped library links is not under a licence listed here.
     container image, never redistributed. Neither jar carries a `NOTICE`
     file of its own.
 
-- **Ported third-party Java code** (M12 T12.3). Lucene's
+- **Ported third-party Java code**. Lucene's
   `lucene-analysis-phonetic` runs **Apache Commons Codec 1.17.2**
   (`commons-codec:commons-codec:1.17.2`, the version its 10.5.0 pom names;
   Apache-2.0, ASF): its `language` and `language.bm` encoders are
@@ -88,7 +87,7 @@ a dependency the shipped library links is not under a licence listed here.
   (`PHONETIC_DEPS` in `scripts/lib-lucene-jars.sh`) and the container image,
   never redistributed.
 
-- **The test framework** (M14.h). `crates/lucene-test-framework/` ports
+- **The test framework**. `crates/lucene-test-framework/` ports
   Lucene 10.5.0's `lucene-test-framework` (Apache-2.0); it is a
   dev-dependency only, so nothing of it reaches the native library.
   - `geo/shape_test_util.rs` and `geo/geo_test_util.rs` port
@@ -109,7 +108,7 @@ a dependency the shipped library links is not under a licence listed here.
     (`TEST_FRAMEWORK_DEPS` in `scripts/lib-lucene-jars.sh`) and the container
     image, run only to generate fixtures, and never copied or redistributed.
 
-- **Ported third-party code and data** (M12 T12.2, T12.3).
+- **Ported third-party code and data**.
   - **Egothor** (`org.egothor.stemmer`, inside Lucene's
     `lucene-analysis-stempel`; Egothor Software License 1.00, BSD-style:
     redistribution keeps the notice, binaries reproduce it, the
@@ -151,7 +150,7 @@ a dependency the shipped library links is not under a licence listed here.
   before. The licences below apply to the files as built and shipped. A rebuild
   matches the files that were tracked byte for byte (`scripts/fetch-data.py --check`).
 
-- **Dictionaries of the M12 morphological analyzers** (T12.1).
+- **Dictionaries of the morphological analyzers.**
   `crates/lucene-analysis-kuromoji/src/resources/` carries the nine binary
   files of Lucene 10.5.0's `analysis-kuromoji` jar -- mecab-ipadic-2.7.0-20070801
   compiled by Lucene's `DictionaryBuilder` -- zlib-compressed (9.2 MB ->
@@ -186,7 +185,7 @@ a dependency the shipped library links is not under a licence listed here.
   which `NOTICE` names as Lucene's does. The Chinese fixture corpus
   (`fixtures/corpus/analysis-chinese.txt`) is written for this project.
 
-- **ICU** (M12 T12.4). Lucene's `analysis-icu` runs on **ICU4J 77.1**
+- **ICU**. Lucene's `analysis-icu` runs on **ICU4J 77.1**
   (`com.ibm.icu:icu4j:77.1`, the version its 10.5.0 pom names; Unicode
   License v3, with ICU 57.1-and-earlier code under the ICU licence and the
   third-party terms of the dictionaries ICU carries -- all permissive).
@@ -229,7 +228,7 @@ a dependency the shipped library links is not under a licence listed here.
     factory's tests use; Apache-2.0, as this project), plus `Bad.rbbi`,
     written here: test inputs of the rule compiler, never shipped.
 
-- **OpenNLP** (M12 T12.5). Lucene's `analysis-opennlp` runs on **Apache
+- **OpenNLP**. Lucene's `analysis-opennlp` runs on **Apache
   OpenNLP 2.5.3** (`org.apache.opennlp:opennlp-tools:2.5.3`, the version its
   10.5.0 pom names; Apache-2.0, as this project).
   - `crates/lucene-analysis-opennlp/src/tools/` ports the inference classes
@@ -246,7 +245,7 @@ a dependency the shipped library links is not under a licence listed here.
     used: `fixtures/data/analysis_opennlp/*.bin` are trained by
     `GenAnalysisOpenNLP.java` on a grammar it generates.
 
-- **Test data from third parties** (M9). `fixtures/corpus/real_polygons.z`,
+- **Test data from third parties**. `fixtures/corpus/real_polygons.z`,
   the Tessellator's real-world polygon corpus (`scripts/gen-tessellator-corpus.py`),
   holds:
   - polygons from **Apache Lucene 10.5.0**'s own tests (Apache-2.0):
@@ -259,7 +258,7 @@ a dependency the shipped library links is not under a licence listed here.
   - Test data only: nothing under `fixtures/` ships in the plugin zip or the
     native library. `NOTICE` names both anyway.
 
-- **Unicode data** (M11). `crates/lucene-analysis/src/java_character_tables.rs`
+- **Unicode data**. `crates/lucene-analysis/src/java_character_tables.rs`
   (the general category of every code point, the decimal digits, `White_Space`)
   is generated from the **Unicode Character Database 16.0.0** by
   `crates/lucene-analysis/tools/gen_java_character_tables.py`, reading it
@@ -275,7 +274,7 @@ a dependency the shipped library links is not under a licence listed here.
   `Character.toLowerCase`, transcribed from Lucene's generated
   `SimpleCaseFolding.java` (Apache-2.0; Lucene derived it with ICU4J 77.1):
   Unicode data under Unicode-3.0, as above.
-- **Hunspell charset tables** (M11),
+- **Hunspell charset tables**,
   `crates/lucene-analysis/src/hunspell/charsets.rs`: the byte-to-character
   mapping of seven single-byte charsets (ISO/IEC 8859-2, -7, -13, -15, KOI8-R
   of RFC 1489, windows-1251, TIS 620) and the list of charset names the JDK
@@ -283,12 +282,11 @@ a dependency the shipped library links is not under a licence listed here.
   by `crates/lucene-analysis/tools/GenHunspellCharsets.java` (written for
   this project) only so that the port decodes exactly as Lucene does on the
   JDK, including which bytes the JDK refuses. No JDK code is copied. Ships in
-  the native library. `crates/lucene-analysis/src/factory/xml_charsets.rs`
-  (M12 T12.7) is the same for every single-byte charset the JDK has (104:
+  the native library. `crates/lucene-analysis/src/factory/xml_charsets.rs` is the same for every single-byte charset the JDK has (104:
   the ISO, Windows, KOI8, IBM/EBCDIC and Mac code pages, each fixed by its
   vendor's or standard's published table), printed by
   `tools/GenXmlCharsets.java`.
-- **JDK text services, re-specified** (M11, M12 T12.6, T12.7).
+- **JDK text services, re-specified**.
   `lang/final_sigma.rs` (the word `BreakIterator`), `util/sentence_break.rs`
   (the sentence `BreakIterator`, with the exception table
   `tools/GenSentenceBreakClasses.java` prints) and `util/java_backtrack.rs`
@@ -320,7 +318,7 @@ a dependency the shipped library links is not under a licence listed here.
   - **not allowed**: data whose only source is the JDK. The Thai word
     dictionary behind `BreakIterator.getWordInstance(th)` (`ThaiTokenizer`)
     has no known permissive upstream; Thai is segmented with ICU's
-    Unicode-licensed dictionary instead, through `ICUTokenizer` (M12 T12.4)
+    Unicode-licensed dictionary instead, through `ICUTokenizer`
     and through `ThaiTokenizer`'s pluggable word iterator, which
     `lucene-analysis-icu` installs (its Thai runs split by ICU's words, not
     the JDK's: `docs/parity/analysis-lang.md`).
@@ -334,15 +332,15 @@ a dependency the shipped library links is not under a licence listed here.
     generated source must be listed with its data's licence, and `NOTICE`
     must name each third-party one. It cannot judge which side of the
     criterion a source is on; review does.
-- **The analysis-common corpus** (M11), `fixtures/corpus/analysis-common.txt`
+- **The analysis-common corpus**, `fixtures/corpus/analysis-common.txt`
   (and its frozen copy `snowball-seed.txt`, which seeds `GenSnowball`),
   is written for this project (Apache-2.0); the few well-known pangrams in it
   are short phrases in common use. Test data only.
-- **The synonym, classic, language and compound fixtures' inputs** (M11), `fixtures/corpus/analysis-classic.txt`, `analysis-compound.txt`, `hyphenation-test.xml` (a toy grammar, not a real language's patterns), `analysis-lang.txt`, `analysis-synonym.txt`,
+- **The synonym, classic, language and compound fixtures' inputs**, `fixtures/corpus/analysis-classic.txt`, `analysis-compound.txt`, `hyphenation-test.xml` (a toy grammar, not a real language's patterns), `analysis-lang.txt`, `analysis-synonym.txt`,
   `synonyms-solr.txt` and `synonyms-wordnet.txt`, are written for this project
   (Apache-2.0); the WordNet file uses only WordNet's `wn_s.pl` line *format*,
   none of its synsets. Test data only.
-- **The factory fixtures' inputs** (M11 T11.7), `fixtures/corpus/analysis-factories.txt`,
+- **The factory fixtures' inputs**, `fixtures/corpus/analysis-factories.txt`,
   `analysis-factories.conf` and the word, rule and mapping files under
   `analysis-factories/`, are written for this project (Apache-2.0). Test data only.
 
@@ -375,7 +373,7 @@ a dependency the shipped library links is not under a licence listed here.
 | Crate | Version | Licence (declared) | Taken as |
 |---|---|---|---|
 | adler2 | 2.0.1 | 0BSD OR MIT OR Apache-2.0 | 0BSD |
-| aho-corasick | 1.1.5 | Unlicense OR MIT | Unlicense (via `regex`, M11) |
+| aho-corasick | 1.1.5 | Unlicense OR MIT | Unlicense (via `regex`) |
 | cfg-if | 1.0.5 | MIT OR Apache-2.0 | MIT |
 | crc32fast | 1.5.2 | MIT OR Apache-2.0 | MIT |
 | crossbeam-deque | 0.8.8 | MIT OR Apache-2.0 | MIT |
@@ -388,17 +386,17 @@ a dependency the shipped library links is not under a licence listed here.
 | cc, find-msvc-tools, jobserver, pkg-config, shlex | (build time) | MIT OR Apache-2.0 | MIT (build time only: `zstd-sys` compiles libzstd) |
 | datafusion, arrow and their sub-crates, sqlparser | 56.0.0 / 60.2.0 / 0.63.0 | Apache-2.0 | Apache-2.0 (`lucene-sql`: read-only SQL; built without DataFusion's default features, so no Parquet or compression codecs besides Arrow IPC's zstd) |
 | tiny-keccak | 2.0.2 | CC0-1.0 | CC0-1.0, a public-domain dedication (build time only: a proc-macro `const-random` runs for `ahash`, which Arrow uses; nothing of it is linked) |
-| memchr | 2.8.3 | Unlicense OR MIT | Unlicense (via `regex`, M11) |
+| memchr | 2.8.3 | Unlicense OR MIT | Unlicense (via `regex`) |
 | memmap2 | 0.9.11 | MIT OR Apache-2.0 | MIT |
 | miniz_oxide | 0.9.1 | MIT OR Zlib OR Apache-2.0 | MIT |
 | proc-macro2 | 1.0.107 | MIT OR Apache-2.0 | MIT (build time only) |
-| quick-xml | 0.41.0 | MIT | MIT (M13: reads the XML query parser's documents) |
+| quick-xml | 0.41.0 | MIT | MIT (reads the XML query parser's documents) |
 | quote | 1.0.47 | MIT OR Apache-2.0 | MIT (build time only) |
 | rayon | 1.12.0 | MIT OR Apache-2.0 | MIT |
 | rayon-core | 1.13.0 | MIT OR Apache-2.0 | MIT |
-| regex | 1.13.1 | MIT OR Apache-2.0 | MIT (M11: `java.util.regex` for analysis-common's `pattern` package) |
+| regex | 1.13.1 | MIT OR Apache-2.0 | MIT (`java.util.regex` for analysis-common's `pattern` package) |
 | regex-automata | 0.4.18 | MIT OR Apache-2.0 | MIT |
-| regex-syntax | 0.8.11 | MIT OR Apache-2.0 | MIT (also direct, M11: parses the `java.util.regex` patterns) |
+| regex-syntax | 0.8.11 | MIT OR Apache-2.0 | MIT (also direct: parses the `java.util.regex` patterns) |
 | syn | 2.0.119 | MIT OR Apache-2.0 | MIT (build time only) |
 | thiserror | 1.0.69 | MIT OR Apache-2.0 | MIT |
 | thiserror-impl | 1.0.69 | MIT OR Apache-2.0 | MIT (build time only) |
@@ -419,7 +417,7 @@ library: `onig_sys` builds Oniguruma (BSD-2-Clause, its text in
 [`LICENSE`](../LICENSE)) and `esaxx-rs` its own suffix array code
 (Apache-2.0).
 
-The list M6's work order named has drifted since it was written:
+The list the audit started from has drifted since:
 - **no longer used:** `jni` (the bridge moved to Panama FFM); `zstd` came back as `zstd-safe` for
   OpenSearch custom-codecs' zstd stored fields;
 - **test and benchmark only:** `proptest` and `criterion`.
@@ -445,7 +443,7 @@ The list M6's work order named has drifted since it was written:
   compiled pattern across queries; the code there is this port's own.
 - The port's reference is Lucene's Java source, file by file, as
   the parity ledger (`docs/parity.md` and `docs/parity/`) records.
-- **Hunspell test dictionaries** (M11 T11.4). Lucene's own Hunspell test
+- **Hunspell test dictionaries**. Lucene's own Hunspell test
   dictionaries (`lucene/analysis/common/src/test/.../hunspell/*.aff`, `.dic`)
   are not redistributed: most are copied from Hunspell's test suite
   (MPL-1.1/GPL-2.0/LGPL-2.1 tri-licence) with no per-file licence to rely on.
