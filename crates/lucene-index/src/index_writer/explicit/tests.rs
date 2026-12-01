@@ -2445,3 +2445,36 @@ fn explicit_documents_index_from_several_threads() {
         .count();
     assert_eq!(late, 1, "one segment holds the late field");
 }
+
+/// A trusted add takes a valid document as an ordinary add does, and a debug
+/// build still refuses an invalid one (the release build trusts the caller).
+#[test]
+fn trusted_adds_check_only_in_debug_builds() {
+    let tmp = TempDir::new("explicit-trusted");
+    let dir = FsDirectory::open(tmp.path());
+    let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", VERSION).unwrap();
+    let f = register(&mut w);
+    w.add_explicit_documents_trusted(vec![doc(&f, 1)]).unwrap();
+    let term = Term {
+        field: "_id".to_string(),
+        bytes: b"d1".to_vec(),
+    };
+    let soft = [DocValuesUpdate::Numeric {
+        term: term.clone(),
+        field: "__soft_deletes".to_string(),
+        value: Some(1),
+    }];
+    w.soft_update_explicit_documents_trusted(term, vec![doc(&f, 1)], &soft)
+        .unwrap();
+    let mut bad = doc(&f, 2);
+    bad.fields.inverted[1].terms.edit(|t| t.push(t[0].clone()));
+    let refused = w.add_explicit_documents_trusted(vec![bad]).is_err();
+    assert_eq!(refused, cfg!(debug_assertions));
+    // Without explicit documents enabled, a trusted add is refused in every build.
+    let tmp2 = TempDir::new("explicit-trusted-off");
+    let dir2 = FsDirectory::open(tmp2.path());
+    let mut off = IndexWriter::open(&dir2, Vec::new(), "Lucene104", VERSION).unwrap();
+    assert!(off
+        .add_explicit_documents_trusted(vec![doc(&f, 3)])
+        .is_err());
+}
