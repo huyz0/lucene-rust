@@ -75,6 +75,16 @@ impl WindowBits {
         self.0[i >> 6] |= 1u64 << (i & 63);
     }
 
+    /// Sets bit `i`; whether it was already set.
+    #[inline]
+    fn test_and_set(&mut self, i: usize) -> bool {
+        let i = i & (INNER_WINDOW_SIZE as usize - 1);
+        let (word, bit) = (i >> 6, 1u64 << (i & 63));
+        let was = self.0[word] & bit != 0;
+        self.0[word] |= bit;
+        was
+    }
+
     /// The words a window of `len` documents covers.
     #[inline]
     fn words(&self, len: usize) -> &[u64] {
@@ -96,6 +106,63 @@ impl WindowBits {
                 f((w << 6) | bits.trailing_zeros() as usize);
                 bits &= bits.wrapping_sub(1);
             }
+        }
+    }
+}
+
+type WindowScores = Box<[f64; INNER_WINDOW_SIZE as usize]>;
+
+thread_local! {
+    /// Score buffers of finished [`MaxScore`]s. A slot's content is only read
+    /// after the window's first write to it (see [`WindowBits::test_and_set`]),
+    /// so a reused buffer needs no clearing, and a segment's scorer costs no
+    /// 32 KiB zero fill.
+    static SCORE_BUFFERS: std::cell::RefCell<Vec<WindowScores>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// How many score buffers a thread keeps.
+const KEPT_SCORE_BUFFERS: usize = 4;
+
+/// A window's scores, from and back to the thread's kept buffers.
+struct PooledScores(Option<WindowScores>);
+
+impl PooledScores {
+    fn new() -> Self {
+        let kept = SCORE_BUFFERS
+            .try_with(|b| b.borrow_mut().pop())
+            .ok()
+            .flatten();
+        Self(Some(kept.unwrap_or_else(|| {
+            Box::new([0.0; INNER_WINDOW_SIZE as usize])
+        })))
+    }
+}
+
+impl std::ops::Deref for PooledScores {
+    type Target = [f64; INNER_WINDOW_SIZE as usize];
+    #[inline]
+    fn deref(&self) -> &Self::Target {
+        self.0.as_deref().expect("held until drop")
+    }
+}
+
+impl std::ops::DerefMut for PooledScores {
+    #[inline]
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.0.as_deref_mut().expect("held until drop")
+    }
+}
+
+impl Drop for PooledScores {
+    fn drop(&mut self) {
+        if let Some(buffer) = self.0.take() {
+            let _ = SCORE_BUFFERS.try_with(|b| {
+                let mut kept = b.borrow_mut();
+                if kept.len() < KEPT_SCORE_BUFFERS {
+                    kept.push(buffer);
+                }
+            });
         }
     }
 }
@@ -2229,7 +2296,7 @@ pub(crate) struct MaxScore {
     window_matches: WindowBits,
     /// Indexed by window position masked to the window, so never
     /// bounds-checked.
-    window_scores: Box<[f64; INNER_WINDOW_SIZE as usize]>,
+    window_scores: PooledScores,
     num_outer_windows: i64,
     num_candidates: i64,
     min_window_size: i32,
@@ -2275,7 +2342,7 @@ impl MaxScore {
             next_min_competitive: f32::INFINITY,
             max_score_sums: vec![0.0; n],
             window_matches: WindowBits::new(),
-            window_scores: Box::new([0.0; INNER_WINDOW_SIZE as usize]),
+            window_scores: PooledScores::new(),
             num_outer_windows: 0,
             num_candidates: 0,
             min_window_size: 1,
@@ -2613,8 +2680,12 @@ impl MaxScore {
                     // FBS: `next_docs_and_scores_masked(inner_max, ..)` only returns docs
                     // in `inner_min..inner_max`, at most `INNER_WINDOW_SIZE` apart, and
                     // both bit sets are that long.
-                    self.window_matches.set(i);
-                    self.window_scores[i & (INNER_WINDOW_SIZE as usize - 1)] += score as f64;
+                    let slot = i & (INNER_WINDOW_SIZE as usize - 1);
+                    if self.window_matches.test_and_set(i) {
+                        self.window_scores[slot] += score as f64;
+                    } else {
+                        self.window_scores[slot] = score as f64;
+                    }
                 }
             }
             legs[top].set_cur(legs[top].doc_id());
@@ -2631,7 +2702,6 @@ impl MaxScore {
             let i = i & (INNER_WINDOW_SIZE as usize - 1);
             acc.docs.push(inner_min + i as i32);
             acc.scores.push(window_scores[i]);
-            window_scores[i] = 0.0;
         });
         self.score_non_essential(legs, collector)
     }
@@ -2896,8 +2966,12 @@ impl MaxScore {
                     // `next_docs_and_scores(inner_max, ..)` only returns docs in
                     // `inner_min..inner_max`, a span of at most `INNER_WINDOW_SIZE`
                     // (`inner_max = min(max, inner_min + INNER_WINDOW_SIZE)`).
-                    self.window_matches.set(i);
-                    self.window_scores[i & (INNER_WINDOW_SIZE as usize - 1)] += score as f64;
+                    let slot = i & (INNER_WINDOW_SIZE as usize - 1);
+                    if self.window_matches.test_and_set(i) {
+                        self.window_scores[slot] += score as f64;
+                    } else {
+                        self.window_scores[slot] = score as f64;
+                    }
                 }
             }
             legs[top].set_cur(legs[top].doc_id());
@@ -2915,7 +2989,6 @@ impl MaxScore {
             let i = i & (INNER_WINDOW_SIZE as usize - 1);
             acc.docs.push(inner_min + i as i32);
             acc.scores.push(window_scores[i]);
-            window_scores[i] = 0.0;
         });
         self.score_non_essential(legs, collector)
     }
