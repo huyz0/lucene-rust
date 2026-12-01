@@ -54,7 +54,7 @@ Guide: [Neural, sparse and hybrid search](neural-and-sparse.md).
 |---|---|---|
 | `neural` query (dense), `neural_sparse` by `query_text` or `query_tokens` | same | A `neural` query runs as the `knn` query it wraps, natively. |
 | Hybrid query and its normalization and combination processors | same | The whole shard phase runs natively, including aggregations, sorting, `post_filter`, `terminate_after` and collapse. |
-| `semantic` field and its ingest and search processors | same | A `dense_embedding_config` with no `engine` is stored with `lucene`, where stock stores `faiss`. |
+| `semantic` field and its ingest and search processors | same | A `dense_embedding_config` with no `engine` is stored with `faiss`, as in stock, where the compatible `faiss` engine can serve the field, and with `lucene` where it cannot. |
 | `sparse_vector` field, Seismic approximate retrieval (`method`, `method_parameters`) | same, needs `index.sparse: true` | Seismic parameters keep stock's names: `n_postings`, `cluster_ratio`, `summary_prune_ratio`, `top_n`, `heap_factor`. Only the `lucene` sparse engine is served; `native` is refused. |
 | Rerank (`ml_opensearch`, `by_field`), two-phase processor, and the text embedding and sparse encoding ingest processors | same | |
 | `neural_search` circuit breaker | not registered | An OpenSearch plugin may register one breaker, and the plugin's slot is used by the engine's own accounting. |

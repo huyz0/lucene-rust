@@ -12,13 +12,21 @@
 
 ## 1. Get the plugin zip
 
-There is no published release yet; [build the zip from source](building.md). It is named
-`accelerated-search-<version>.zip` and carries the native library for the platforms it was built on.
+There is no published release yet, so there is no zip to download. Build it from a checkout of the
+repository ([Build from source](building.md) lists the tools):
+
+```sh
+scripts/lr build
+ls opensearch-plugin/build/distributions/accelerated-search-*.zip
+```
+
+The zip is named `accelerated-search-<version>.zip` and carries the native library for the platform it
+was built on, so build it on the platform your nodes run.
 
 ## 2. Install it on every node
 
 ```sh
-bin/opensearch-plugin install file:///path/to/accelerated-search-0.1.0.zip
+bin/opensearch-plugin install file:///path/to/lucene-rust/opensearch-plugin/build/distributions/accelerated-search-<version>.zip
 echo '--enable-native-access=ALL-UNNAMED' > config/jvm.options.d/accelerated-search.options
 ```
 

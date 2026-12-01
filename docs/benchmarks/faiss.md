@@ -35,8 +35,9 @@ differ slightly because the build order is not threaded) and is 1.0-1.5x its
 latency per query; index files are within 1.5% of Faiss's. Against our own
 engines the Faiss-format indexes cost 4-5x the pinned memory and 2-3x the
 latency at equal recall, because they scan full-precision vectors. Faiss
-stays an explicit, opt-in engine for stock-Lucene format compatibility; it
-is not a default and does not replace IVF/HNSW.
+is the engine a mapping gets when it names none, as in stock, so existing
+mappings behave the same; it does not replace IVF/HNSW, which are opt-in
+through the `extended` engine.
 
 ## After optimisation (2026-11-18)
 
