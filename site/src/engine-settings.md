@@ -40,7 +40,7 @@ writer's buffer.
 | Host | How the library is found |
 |---|---|
 | OpenSearch plugin | the copy bundled in the plugin zip, or the file named by `-Daccelerated.library.path` (for a custom build); see [Operating it](reference/operations.md) |
-| Python (`lucene_arrow`) | the `LUCENE_ARROW_LIB` environment variable, else `liblucene_ffi.so` on the loader path |
+| Python (`lucene_arrow`) | the `LUCENE_ARROW_LIB` environment variable, else the copy `pip install` bundled with the module, else `liblucene_ffi.so` on the loader path |
 | Spark connector | the `lucene.native.library` JVM property, else the `LUCENE_NATIVE_LIBRARY` environment variable |
 
 ## Arrow source options
