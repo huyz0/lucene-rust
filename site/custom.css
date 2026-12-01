@@ -118,3 +118,89 @@
     .content table td:first-child { min-width: 8em; }
     .content table td:first-child code { white-space: normal; }
 }
+
+/* Reading column: running text stays 800px wide. mdBook sets the root
+   font size to 62.5%, so a rem here would be 10px; the width is in pixels on purpose. Tables,
+   code blocks and images keep the full width of the content area. */
+.content main > p,
+.content main > ul,
+.content main > ol,
+.content main > dl,
+.content main > blockquote,
+.content main > h1,
+.content main > h2,
+.content main > h3,
+.content main > h4,
+.content main > h5,
+.content main > h6 {
+    max-width: 800px;
+}
+
+/* A table wider than its column scrolls sideways. Shadows on the scrolling edges and a hint
+   line (added by custom.js) show that there is more to see. */
+.table-wrap {
+    background:
+        linear-gradient(to right, var(--bg), var(--bg)) left center / 24px 100% local no-repeat,
+        linear-gradient(to left, var(--bg), var(--bg)) right center / 24px 100% local no-repeat,
+        radial-gradient(farthest-side at 0 50%, rgba(0, 0, 0, 0.28), rgba(0, 0, 0, 0)) left center / 12px 100% scroll no-repeat,
+        radial-gradient(farthest-side at 100% 50%, rgba(0, 0, 0, 0.28), rgba(0, 0, 0, 0)) right center / 12px 100% scroll no-repeat;
+}
+.table-scroll-hint {
+    display: none;
+    margin: 0.8em 0 -0.6em;
+    font-size: 0.85em;
+    opacity: 0.75;
+}
+.table-scroll-hint.is-visible {
+    display: block;
+}
+
+/* On a phone, a table with three or more columns becomes one card per row; the column
+   name comes from the data-label that custom.js copies from the header. */
+@media only screen and (max-width: 700px) {
+    .content table.stack,
+    .content table.stack tbody,
+    .content table.stack tr,
+    .content table.stack td {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+    }
+    .content table.stack thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+    }
+    .content table.stack tr {
+        margin: 0 0 0.9em;
+        padding: 0.3em 0;
+        border: 1px solid var(--table-border-color, rgba(128, 128, 128, 0.35));
+        border-radius: 6px;
+    }
+    .content table.stack td,
+    .content table.stack td:first-child {
+        min-width: 0;
+        padding: 0.3em 0.8em;
+        border: 0;
+    }
+    .content table.stack td::before {
+        content: attr(data-label);
+        display: block;
+        font-size: 0.75em;
+        font-weight: 700;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+        opacity: 0.7;
+    }
+    .content table.stack td:first-child {
+        font-weight: 600;
+    }
+    .content table.stack td:first-child::before {
+        display: none;
+    }
+    .content table.stack td:empty {
+        display: none;
+    }
+}

@@ -11,7 +11,7 @@ named here is in the [settings reference](../settings.md#vectors).
 | Engine | Method | Use it when | Memory and disk |
 |---|---|---|---|
 | `lucene` (stock's) | `hnsw`, optionally with `encoder: sq` or `compression_level` | You want stock behaviour and stock files, in both directions | Graph and vectors are memory-mapped |
-| `faiss` | `hnsw` | You moved from stock's `faiss` engine and want its `HNSW<m>` behaviour and defaults | Faiss's own HNSW index, held in memory, plus the raw vectors |
+| `faiss` | `hnsw` | The mapping names no engine, or you moved from stock's `faiss` engine and want its `HNSW<m>` behaviour and defaults | Faiss's own HNSW index, held in memory, plus the raw vectors |
 | `faiss` | `ivf` | As above, for `IVF<nlist>,Flat`, with no training step | Inverted lists held in memory, plus the raw vectors |
 | `extended` | `ivf` | Latency and build time matter most, or the index is larger than memory | Clusters are read by range; reranking vectors are a second copy |
 | `extended` | `hnsw` | You want a graph but a smaller memory footprint through 1 to 8 bit codes | Graph walked on quantized codes, candidates reranked on the full vectors |
@@ -39,7 +39,7 @@ PUT /docs
 }
 ```
 
-- `hnsw` takes `m` (default 16) and `ef_construction` (default 100) and builds `HNSW<m>` for each segment. `ivf` takes `nlist` (default 4, as stock) and builds `IVF<nlist>,Flat` for each segment, so it needs no training request and no model. A segment with fewer than 16 vectors has no index and is scanned exactly.
+- `hnsw` takes `m` (default 16) and `ef_construction` (default 100) and builds `HNSW<m>` for each segment. `ivf` takes `nlist` (default 4, as stock; a mapping above 20000 is refused, as in stock) and builds `IVF<nlist>,Flat` for each segment, so it needs no training request and no model. A segment with fewer than 16 vectors has no index and is scanned exactly.
 - `ef_search` and `nprobes` are query parameters: `method_parameters` in the `knn` query, or `index.knn.algo_param.ef_search` for the default. A query without `nprobes` scans one list, which is Faiss's default. A mapping that sets either is refused.
 - Defaults are stock's, from k-NN 3.9 (`KNNConstants`, `KNNSettings`): `space_type` `l2`, `hnsw` `m` 16, `ef_construction` 100, `ef_search` 100, `ivf` `nlist` 4, `nprobes` 1, encoder `flat`. They are kept even where they give poor recall: `ivf` with the default `nprobes` of 1 scans one list and reached 0.50 recall@10 on glove100 at `nlist` 512 (0.92 at `nprobes` 16, 0.99 at 64). Pass a larger `nprobes` in the query's `method_parameters` (and set a larger `nlist` in the mapping for a big field) to reach your recall target; see [`docs/benchmarks/faiss.md`](https://github.com/huyz0/lucene-rust/blob/main/docs/benchmarks/faiss.md).
 - Scores equal the `lucene` engine's for the same space type. Filters and deleted documents are applied during the search; a filter that passes few documents is answered by an exact scan.

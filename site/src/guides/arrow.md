@@ -10,6 +10,22 @@ This is a feature of the library build, not of the OpenSearch plugin: the plugin
 `liblucene_ffi` with the `arrow` feature (`arrow-sql` adds SQL, `spark` adds the Spark connector); see
 [Engine settings](../engine-settings.md#build-features).
 
+## Set up Python
+
+There is no release and no package on PyPI yet. `lucene_arrow` is one Python file in the repository,
+`crates/lucene-ffi/python/lucene_arrow.py`, that loads the library you build. From a checkout, on Linux:
+
+```sh
+cargo build --release -p lucene-ffi --no-default-features --features crypto,arrow-sql
+pip install pyarrow                      # Polars and DuckDB are optional
+export LUCENE_ARROW_LIB=$PWD/target/release/liblucene_ffi.so
+export PYTHONPATH=$PWD/crates/lucene-ffi/python
+```
+
+`import lucene_arrow` then works from any directory. Without `LUCENE_ARROW_LIB` the module looks for
+`liblucene_ffi.so` on the loader path. Use `--features crypto,arrow` for a build without SQL;
+[Build from source](../building.md) lists what the build needs.
+
 ## Reading an index
 
 The table is declared once, because an index does not say which of its fields are keys, keywords or
