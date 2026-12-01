@@ -52,53 +52,11 @@ mod postings;
 pub(crate) use postings::{PhrasePostings, TermPostings};
 mod req_opt;
 pub(crate) use req_opt::ReqOptBulk;
+mod window;
+use window::{PooledScores, WindowBits};
 
 /// `MaxScoreBulkScorer.INNER_WINDOW_SIZE`.
 const INNER_WINDOW_SIZE: i32 = 1 << 12;
-
-/// `INNER_WINDOW_SIZE` in 64-bit words.
-const WINDOW_WORDS: usize = INNER_WINDOW_SIZE as usize / 64;
-
-/// An inner window's documents (bit `i` is the window's `i`-th): only the
-/// words a window of a given length covers are read and cleared, and an
-/// index is masked to the window, so it is never bounds-checked.
-struct WindowBits(Box<[u64; WINDOW_WORDS]>);
-
-impl WindowBits {
-    fn new() -> Self {
-        Self(Box::new([0; WINDOW_WORDS]))
-    }
-
-    #[inline]
-    fn set(&mut self, i: usize) {
-        let i = i & (INNER_WINDOW_SIZE as usize - 1);
-        self.0[i >> 6] |= 1u64 << (i & 63);
-    }
-
-    /// The words a window of `len` documents covers.
-    #[inline]
-    fn words(&self, len: usize) -> &[u64] {
-        &self.0[..len.div_ceil(64).min(WINDOW_WORDS)]
-    }
-
-    #[inline]
-    fn words_mut(&mut self, len: usize) -> &mut [u64] {
-        let n = len.div_ceil(64).min(WINDOW_WORDS);
-        &mut self.0[..n]
-    }
-
-    /// Calls `f` for each set bit below `len`, in order, clearing them.
-    #[inline]
-    fn drain(&mut self, len: usize, mut f: impl FnMut(usize)) {
-        for (w, word) in self.words_mut(len).iter_mut().enumerate() {
-            let mut bits = std::mem::take(word);
-            while bits != 0 {
-                f((w << 6) | bits.trailing_zeros() as usize);
-                bits &= bits.wrapping_sub(1);
-            }
-        }
-    }
-}
 
 /// The 64 bits of `live` from document `from` on (bit `i` is document
 /// `from + i`); bits past its end are clear.
@@ -2229,7 +2187,7 @@ pub(crate) struct MaxScore {
     window_matches: WindowBits,
     /// Indexed by window position masked to the window, so never
     /// bounds-checked.
-    window_scores: Box<[f64; INNER_WINDOW_SIZE as usize]>,
+    window_scores: PooledScores,
     num_outer_windows: i64,
     num_candidates: i64,
     min_window_size: i32,
@@ -2275,7 +2233,7 @@ impl MaxScore {
             next_min_competitive: f32::INFINITY,
             max_score_sums: vec![0.0; n],
             window_matches: WindowBits::new(),
-            window_scores: Box::new([0.0; INNER_WINDOW_SIZE as usize]),
+            window_scores: PooledScores::new(),
             num_outer_windows: 0,
             num_candidates: 0,
             min_window_size: 1,
@@ -2613,8 +2571,12 @@ impl MaxScore {
                     // FBS: `next_docs_and_scores_masked(inner_max, ..)` only returns docs
                     // in `inner_min..inner_max`, at most `INNER_WINDOW_SIZE` apart, and
                     // both bit sets are that long.
-                    self.window_matches.set(i);
-                    self.window_scores[i & (INNER_WINDOW_SIZE as usize - 1)] += score as f64;
+                    let slot = i & (INNER_WINDOW_SIZE as usize - 1);
+                    if self.window_matches.test_and_set(i) {
+                        self.window_scores[slot] += score as f64;
+                    } else {
+                        self.window_scores[slot] = score as f64;
+                    }
                 }
             }
             legs[top].set_cur(legs[top].doc_id());
@@ -2631,7 +2593,6 @@ impl MaxScore {
             let i = i & (INNER_WINDOW_SIZE as usize - 1);
             acc.docs.push(inner_min + i as i32);
             acc.scores.push(window_scores[i]);
-            window_scores[i] = 0.0;
         });
         self.score_non_essential(legs, collector)
     }
@@ -2896,8 +2857,12 @@ impl MaxScore {
                     // `next_docs_and_scores(inner_max, ..)` only returns docs in
                     // `inner_min..inner_max`, a span of at most `INNER_WINDOW_SIZE`
                     // (`inner_max = min(max, inner_min + INNER_WINDOW_SIZE)`).
-                    self.window_matches.set(i);
-                    self.window_scores[i & (INNER_WINDOW_SIZE as usize - 1)] += score as f64;
+                    let slot = i & (INNER_WINDOW_SIZE as usize - 1);
+                    if self.window_matches.test_and_set(i) {
+                        self.window_scores[slot] += score as f64;
+                    } else {
+                        self.window_scores[slot] = score as f64;
+                    }
                 }
             }
             legs[top].set_cur(legs[top].doc_id());
@@ -2915,7 +2880,6 @@ impl MaxScore {
             let i = i & (INNER_WINDOW_SIZE as usize - 1);
             acc.docs.push(inner_min + i as i32);
             acc.scores.push(window_scores[i]);
-            window_scores[i] = 0.0;
         });
         self.score_non_essential(legs, collector)
     }
