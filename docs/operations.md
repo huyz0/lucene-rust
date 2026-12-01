@@ -191,6 +191,17 @@ beyond `-Xmx` for it:
   do, so they count as page cache, not process memory. A compound (`.cfs`)
   segment is read into memory instead, while a native reader holds it.
   OpenSearch's small, freshly flushed segments are usually compound.
+  The plugin also maps the positions (`.pos`) and stored fields (`.fdt`,
+  `.fdx`) that stock's `hybridfs` reads with ordinary reads, so after phrase
+  queries and fetches its file-backed resident size (`RssFile` in
+  `/proc/PID/status`) is higher than a stock node's. On a 40M-document
+  index after a search pass of phrase, span, `multi_match`, sort and
+  size-100 shapes, the plugin node held 854 MiB of mapped index pages
+  (550 MiB of them `.pos`) against 331 MiB on stock, with anonymous memory
+  level (2.4 GiB on the plugin, 2.5 GiB on stock). The pages are the kernel's
+  page cache, shared and reclaimable under pressure, and a stock node's
+  reads leave the same bytes in the cache; so compare nodes by anonymous
+  memory (`RssAnon`) or by the cgroup's total, not by RSS.
 
 ### Heap size
 
