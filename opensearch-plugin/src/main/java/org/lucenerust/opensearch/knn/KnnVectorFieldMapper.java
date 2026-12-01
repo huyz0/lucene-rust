@@ -66,10 +66,6 @@ public final class KnnVectorFieldMapper extends ParametrizedFieldMapper {
         return (KnnVectorFieldMapper) in;
     }
 
-    private static String engineOrDefault(String engine) {
-        return engine.equals("undefined") ? KnnFieldConfig.LUCENE : engine;
-    }
-
     /**
      * A method as persisted (engine, space type and parameters filled in) and as a request repeats
      * it are the same method: keys only one names are the resolved defaults.
@@ -107,7 +103,7 @@ public final class KnnVectorFieldMapper extends ParametrizedFieldMapper {
         ).setSerializer((b, n, v) -> b.field(n, v.toUpperCase(Locale.ROOT)), v -> v);
         final Parameter<String> spaceType = Parameter.stringParam(SPACE_TYPE, false, m -> toType(m).spaceType, SpaceType.UNDEFINED);
         final Parameter<String> engine = Parameter.stringParam("engine", false, m -> toType(m).engine, "undefined")
-            .setMergeValidator((a, b) -> engineOrDefault(a).equalsIgnoreCase(engineOrDefault(b)));
+            .setMergeValidator((a, b) -> a.equals("undefined") || b.equals("undefined") || a.equalsIgnoreCase(b));
         final Parameter<Map<String, Object>> method = new Parameter<Map<String, Object>>(
             "method",
             false,
@@ -154,7 +150,8 @@ public final class KnnVectorFieldMapper extends ParametrizedFieldMapper {
                 mode.getValue(),
                 compression.getValue(),
                 // An index created with the removed index.knn.space_type keeps the space its segments hold.
-                indexSettings.get("archived.index.knn.space_type")
+                indexSettings.get("archived.index.knn.space_type"),
+                AcceleratedEngineSupport.servedByRust(indexSettings)
             );
         }
 

@@ -40,7 +40,7 @@ public class KnnEngineDefaultsTest {
 
     @Test
     public void luceneHnswWithNoParameters() {
-        KnnFieldConfig c = KnnFieldConfig.resolve("f", 8, "float", null, null, Map.of("name", "hnsw"), null, null, null);
+        KnnFieldConfig c = KnnFieldConfig.resolve("f", 8, "float", null, null, Map.of("name", "hnsw", "engine", "lucene"), null, null, null);
         assertEquals(KnnFieldConfig.LUCENE, c.engine());
         assertEquals(SpaceType.L2, c.spaceType());
         assertEquals(16, c.m());
@@ -49,5 +49,57 @@ public class KnnEngineDefaultsTest {
 
     private static KnnFieldConfig faiss(String method) {
         return KnnFieldConfig.resolve("f", 8, "float", null, null, Map.of("name", method, "engine", "faiss"), null, null, null);
+    }
+
+    @Test
+    public void noEngineIsFaissLikeStock() {
+        KnnFieldConfig c = resolve("float", Map.of("name", "hnsw"), null, null, true);
+        assertEquals(KnnFieldConfig.FAISS, c.engine());
+        assertEquals(16, c.m());
+        assertEquals(KnnFieldConfig.FAISS, resolve("float", null, null, null, true).engine());
+    }
+
+    @Test
+    public void noEngineWithIvfIsFaissIvf() {
+        KnnFieldConfig c = resolve("float", Map.of("name", "ivf"), null, null, true);
+        assertEquals(KnnFieldConfig.FAISS, c.engine());
+        assertEquals(4, c.clusterSize());
+    }
+
+    @Test
+    public void noEngineKeepsLuceneWhereFaissCannotServe() {
+        assertEquals(KnnFieldConfig.LUCENE, resolve("float", null, null, null, false).engine());
+        assertEquals(KnnFieldConfig.LUCENE, resolve("byte", null, null, null, true).engine());
+        assertEquals(KnnFieldConfig.LUCENE, resolve("half_float", null, null, null, true).engine());
+        assertEquals(KnnFieldConfig.LUCENE, resolve("float", null, "on_disk", null, true).engine());
+        assertEquals(KnnFieldConfig.LUCENE, resolve("float", null, null, "4x", true).engine());
+    }
+
+    @Test
+    public void namedLuceneStaysLucene() {
+        assertEquals(KnnFieldConfig.LUCENE, resolve("float", Map.of("name", "hnsw", "engine", "lucene"), null, null, true).engine());
+    }
+
+    private static KnnFieldConfig resolve(String dataType, Map<String, Object> method, String mode, String level, boolean accelerated) {
+        return KnnFieldConfig.resolve("f", 8, dataType, null, null, method, mode, level, null, accelerated);
+    }
+
+    @Test
+    public void nlistLimitIsStocks() {
+        assertEquals(20_000, faissIvf(20_000).clusterSize());
+        try {
+            faissIvf(20_001);
+            org.junit.Assert.fail("nlist above stock's limit");
+        } catch (org.opensearch.index.mapper.MapperParsingException e) {
+            assertEquals("[nlist] must be in (0, 20000]; got 20001", e.getMessage().replaceFirst("^.*?\\[nlist\\]", "[nlist]"));
+        }
+    }
+
+    private static KnnFieldConfig faissIvf(int nlist) {
+        return KnnFieldConfig.resolve(
+            "f", 8, "float", null, null,
+            Map.of("name", "ivf", "engine", "faiss", "parameters", Map.of("nlist", nlist)),
+            null, null, null
+        );
     }
 }
