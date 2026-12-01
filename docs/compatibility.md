@@ -45,7 +45,7 @@ asked), **deviates** (differs from stock, listed with its effect) and **refused*
 
 Rollback: segments written with the default settings are ordinary Lucene 10.5
 and the stock distribution opens them (copy-and-open test in
-`opensearch-plugin/e2e/verify_rollback.py`, rerun in the 2026-11-15 sweep: counts,
+`opensearch-plugin/e2e/verify_rollback.py`, rerun on 2026-11-15: counts,
 aggregations, sort and nested hits identical). Indices that carry
 `index.engine.accelerated: true` need the reindex step of
 [`operations.md`](operations.md#rolling-back) before the plugin is removed.
@@ -112,10 +112,10 @@ stock's keys (`opensearch/ml/MlSettings.java`).
 
 Every query, aggregation and request feature in [`feature-matrix.md`](feature-matrix.md) is native or falls back to
 OpenSearch's own code with a counted reason; a fallback is never an error. Differential evidence against a stock 3.9.0
-node (2026-11-15 sweep, [`correctness-sweep`](#6-evidence)): random queries, sorts and aggregations, 94 analyzers,
+node (2026-11-15; scripts in [Evidence](#6-evidence)): random queries, sorts and aggregations, 94 analyzers,
 typed Painless programs, every field type with `search_after` walks, 83 API scenarios (82 identical, 1
 cosmetic: the order of two sub-details in a `dis_max` explanation), nested and join queries, edge cases, and the
-operation-stream and crash fuzzers. Two bugs found and fixed (#358, #362).
+operation-stream and crash fuzzers. The comparison found two bugs, both fixed.
 
 **deviates**: tie order among documents with equal sort keys after a force merge (document order differs from stock's;
 stock itself varies across shards), t-digest and floating-point sums that depend on document order, and scores on
@@ -127,7 +127,7 @@ update-heavy indices until a force merge (refresh is a commit, so deletes are re
 |---|---|
 | k-NN: mapping, `knn` query, `lucene` engine with `m`, `ef_construction`, `ef_search`, encoders, `mode`, `compression_level`, `derived_source` | **same** names and DSL (settings equal `KNNSettings`). The `faiss` engine is a compatible implementation (`hnsw`, `ivf`; the default for a mapping that names no engine, as in stock, where it can serve the mapping, else `lucene`; native, the Faiss library is not used; no PQ, no `sq`/`pq` encoders, no trained models, `ef_search`/`nprobes` only in the query). The plugin does not provide the nmslib engine |
 | k-NN `extended` engine (IVF, disk IVF, disk HNSW, RaBitQ, ERQ2-8, OSQ), `target_recall` | **opt-in**, never a silent remap of an engine name |
-| ml-commons: models, connectors (HTTP, AWS SigV4, Google), agents (conversational, plan-execute-reflect, AG-UI), memory, MCP, remote and local ONNX/TorchScript inference | a port of ml-commons ([`ml-commons-remote.md`](ml-commons-remote.md), `parity/ml-commons.md`); same API names and setting keys. Not part of the 2026-11-15 differential sweep |
+| ml-commons: models, connectors (HTTP, AWS SigV4, Google), agents (conversational, plan-execute-reflect, AG-UI), memory, MCP, remote and local ONNX/TorchScript inference | a port of ml-commons ([`ml-commons-remote.md`](ml-commons-remote.md), `parity/ml-commons.md`); same API names and setting keys. Not covered by the 2026-11-15 differential comparison |
 | neural search, neural sparse, seismic | served by this plugin itself (`scripts/check-neural-plugin.py`, `check-sparse-plugin.py`); the bundled `neural-search` plugin registers a `QueryPhaseSearcher` of its own and OpenSearch allows one per node, so it is removed from a node that runs this plugin |
 | cross-cluster replication | leader: **same**. Follower: needs `opensearch-plugin/ccr/0001-configurable-follower-engine.patch` for `plugins.replication.follower.engine: delegate`; unpatched, a follower's index writes stock segments (an `extended` k-NN field cannot be followed) |
 | `GET /_plugins/accelerated/stats`, `_plugins/accelerated/*` | new endpoints; stock tools ignore them |

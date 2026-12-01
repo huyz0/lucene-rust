@@ -1,9 +1,9 @@
 # The engine
 
-The engine is a reimplementation of Apache Lucene in Rust, plus the features in
-[Features beyond Lucene](guides.md). It is a Cargo workspace with one crate per Lucene module
-boundary (`ls crates/`), and it is the same code whether it runs inside OpenSearch, behind
-[SQL](guides/sql.md), under [Arrow and Spark](guides/arrow.md) or in a benchmark program.
+Read this page to see what the engine is compatible with and how that is checked. The engine is Apache
+Lucene reimplemented in Rust, plus the features in [Features beyond Lucene](guides.md). It is a Cargo
+workspace with one crate per Lucene module boundary (`ls crates/`). The same code runs inside OpenSearch,
+behind [SQL](guides/sql.md), under [Arrow and Spark](guides/arrow.md) and in the benchmark programs.
 
 ## Compatible with Lucene by construction
 
@@ -29,10 +29,11 @@ pager, object stores and encrypted files.
 
 ## What it adds to Lucene
 
-Realtime search, IVF and disk HNSW (the `lucene-faiss` crate is a compatible port of Lucene's sandbox Faiss codec, exposed as the plugin's `faiss` engine), columnar doc values, an aggregation segment cache, Seismic sparse
+Realtime search, IVF and disk HNSW, columnar doc values, an aggregation segment cache, Seismic sparse
 retrieval, hot rows, partitions, SQL and an Arrow source, among others. Each has a guide and a
-measured gain on [Features beyond Lucene](guides.md); the measurements against stock Lucene are in
-[Performance](performance.md).
+measured gain on [Features beyond Lucene](guides.md), and [Performance](performance.md) compares the engine
+with stock Lucene. The `lucene-faiss` crate is a compatible implementation of Lucene's sandbox Faiss codec,
+exposed as the plugin's `faiss` engine.
 
 ## Ways to run it
 

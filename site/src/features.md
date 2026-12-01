@@ -1,8 +1,7 @@
 # What the plugin runs natively
 
-The plugin has two independent halves. Each is on by default and each falls back to OpenSearch's
-own code for whatever it does not handle. A fallback is never an error: the request is answered as
-stock OpenSearch would, and the fallback is counted by reason.
+The plugin has two independent halves, and each is on by default. What a half does not handle goes back to
+OpenSearch's own code, as [About the plugin](using.md) describes.
 
 | Half | What it replaces |
 |---|---|
@@ -20,7 +19,7 @@ stock OpenSearch would, and the fallback is counted by reason.
   that makes a repeated dashboard collect only the segments added since
   ([settings](settings.md#aggregation-cache)). Plain searches on a single-shard index can skip
   OpenSearch's request path: [Direct search](guides/direct-search.md).
-- **Indexing** ([settings](settings.md#doc-values-codecs-and-merges)): bulk indexing at stock's rate, refresh that does not stop writers, merges on the
+- **Indexing** ([settings](settings.md#doc-values-codecs-and-merges)): bulk indexing 1.3x to 1.5x faster than stock on warm log, text and nested documents ([Performance](performance.md#indexing)), refresh that does not stop writers, merges on the
   engine's own threads, document and segment replication, peer recovery, mixed clusters.
   Rows updated often are coalesced ([Hot rows](guides/hot-rows.md)), numeric columns are stored
   adaptively ([Columnar doc values](guides/doc-values.md)), and a tenant's documents can be kept
@@ -37,9 +36,9 @@ stock OpenSearch would, and the fallback is counted by reason.
 - **Realtime search** (opt-in; [guide](guides/realtime.md), [settings](settings.md#realtime-search)): documents searchable right after the acknowledgement, without a
   refresh.
 
-The complete tables — every query, request feature, aggregation and indexing feature, with what
-falls back and why — are in the [feature matrix](reference/feature-matrix.md). Which exact shapes
-run natively is in [Which searches run natively](reference/accelerated-queries.md).
+The [feature matrix](reference/feature-matrix.md) lists every query, request feature, aggregation and
+indexing feature, with what falls back and why. [Which searches run natively](reference/accelerated-queries.md)
+names the exact shapes.
 
 - **SQL** ([guide](guides/sql.md)): a read-only SQL endpoint next to the stock one.
 - **Scripts and security** ([guide](guides/scripts-and-security.md)): Painless that runs natively after a

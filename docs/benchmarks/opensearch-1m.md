@@ -21,11 +21,11 @@ requests of 5,000 documents by 4 parallel clients, refresh off until the end.
 | Bulk indexing and the final refresh | 27.46 s | 26.55 s |
 | Store after refresh | 484 MiB, 12 segments | 534 MiB, 17 segments |
 | Force-merge to one segment | 10.14 s | 7.57 s |
-| Node RSS idle / after load / after search (2026-11-05) | 2.286 GiB / 2.393 GiB / 2.475 GiB | 2.279 GiB / 2.793 GiB / 2.699 GiB |
 
 ### Memory, measured again on 2026-11-30
 
-The RSS row above predates the allocator and indexing-memory work (mimalloc purge
+These figures replace the node RSS the 2026-11-05 run recorded (plugin 2.70 GiB after search,
+stock 2.48 GiB), which predates the allocator and indexing-memory work (mimalloc purge
 delay that follows writer calls, bounded writer buffers, the concurrent writer's
 flat term arrays). The same corpus, 2 GB heap, 4-core box, one shard, stock and plugin
 node one after the other (`bench_nodes.py run ... --rounds 15`, with `/proc/PID/smaps_rollup`
@@ -47,9 +47,11 @@ single-index run: it shows no memory saving, only that the plugin's native alloc
 buffers add nothing over the Java ones. Where memory is bounded rather than lower (large
 documents, concurrent heavy aggregations, merges) see the memory sweeps in the performance page.
 
-The Rust engine acknowledges bulk requests at about stock's rate (a single
-run; load runs vary by about ±10%) and is searchable sooner, because its final
-refresh is short. Each shard writer keeps one buffer per indexing thread
+In the first run (2026-11-05) the plugin acknowledged bulk requests at about stock's rate
+and was searchable sooner, because its final refresh is short. In the second (2026-11-30) it
+indexed 1.6x as fast (48,100 against 30,100 docs/s): stock took longer than in the first run and the
+plugin less. Single runs vary by about ±10%; the warm-node comparison with more passes, 1.3x to 1.5x,
+is in [the four-baseline report](stock-comparison.md). Each shard writer keeps one buffer per indexing thread
 (`ConcurrentIndexWriter`), as Lucene keeps one
 `DocumentsWriterPerThread` per thread. A refresh commits without stopping
 indexing, and merges run on the writer's own merge threads.

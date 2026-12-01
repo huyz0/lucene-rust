@@ -60,7 +60,7 @@
     - [Against stock OpenSearch, 1M documents](reference/benchmarks/opensearch-1m.md)
     - [Stock Lucene, OpenSearch, plugin and core engine](reference/benchmarks/stock-comparison.md)
   - [Search](benchmarks/search.md)
-    - [Aggregation sweep](reference/benchmarks/agg-sweep.md)
+    - [Aggregations, sort and fetch](reference/benchmarks/agg-sweep.md)
     - [Aggregation segment cache](reference/benchmarks/agg-segment-cache.md)
     - [Filtered sort](reference/benchmarks/filtered-sort.md)
     - [Newest-N queries](reference/benchmarks/newest-n.md)
@@ -85,6 +85,7 @@
     - [Seismic sparse search](reference/benchmarks/seismic.md)
   - [Arrow and SQL](benchmarks/arrow-sql.md)
     - [Arrow source](reference/benchmarks/arrow-source.md)
+    - [SQL against stock](reference/benchmarks/sql.md)
   - [Defaults](benchmarks/defaults.md)
     - [Settings defaults review](reference/benchmarks/settings-defaults.md)
 

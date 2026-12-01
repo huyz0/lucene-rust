@@ -78,8 +78,9 @@ has every row.
 
 Guide: [SQL](sql.md). The stock SQL plugin keeps `/_plugins/_sql` and can run beside this one; the
 accelerated endpoint is a separate path with the same response format (`jdbc`, `json`). It covers
-a read-only subset, measured 4 to 15 times faster than the stock endpoint on point, text and
-group-by statements at 2 to 5 times less CPU.
+a read-only subset, measured 2.4x to 7x faster than the stock endpoint on text, point and group-by
+statements at 3x to 10x less CPU, and no faster on a filtered group-by or a range count
+([SQL report](../reference/benchmarks/sql.md)).
 
 ## Painless and scripting
 

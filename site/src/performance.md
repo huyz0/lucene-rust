@@ -1,9 +1,8 @@
 # Performance
 
-The engine measured on its own and inside the OpenSearch plugin, against stock Lucene and stock OpenSearch. Every number here comes from a script in the repository, run against a real OpenSearch 3.9.0 node
-with and without the plugin, with the response compared to stock's. The reports linked under
-**Benchmark reports** state the machine, the data and the method; rerun them on your hardware
-before relying on a ratio. A ratio above 1 means the plugin is faster.
+This page shows how much faster the engine and the plugin are than stock Lucene and stock OpenSearch, and where they are not. Every number comes from a script in the repository. The plugin runs were made against a real OpenSearch 3.9.0 node with and without the plugin, and each response was compared with stock's.
+
+A ratio above 1 means the plugin is faster. The reports under **Benchmark reports** state the machine, the data and the method. Rerun them on your hardware before you rely on a ratio.
 
 ## Four baselines, and what the gap between them means
 
@@ -37,17 +36,19 @@ so read core numbers as the engine's share of a request, not as a promise for a 
 
 ## What was measured for this page, and what was reused
 
-| Section | Status |
+Rows measured on 2026-11-20 are fresh runs. The others were not re-run for this page, and the table says how old they are.
+
+| Section | Status as of 2026-11-20 |
 |---|---|
-| Search sweep, 195 shapes, OpenSearch / plugin / plugin with direct search off / core in plugin | measured 2026-11-20 on the current main |
+| Search, 195 shapes, OpenSearch / plugin / plugin with direct search off / core in plugin | measured 2026-11-20 on the current main |
 | Lucene against core engine, 87 shapes | measured 2026-11-20 |
 | Indexing: OpenSearch against plugin (logs, text, nested) | measured 2026-11-20 |
 | Indexing: Lucene writer against core engine writer, 1M log documents | measured 2026-11-20 |
 | k-NN (`lucene` engine), neural, sparse, semantic, hybrid, MMR, rerank | measured 2026-11-20 with small local models |
-| Confluence-style and PDF-style text search, highlight, big5 | reused from the 2026-11-19 run on the same harness; not re-run |
-| Log analytics (BGL), columnar doc values | reused, earlier reports |
-| HNSW, IVF, disk HNSW against Lucene and hnswlib | reused, earlier reports (Lucene 10.5) |
-| Memory and garbage collection | reused, earlier reports |
+| Confluence-style and PDF-style text search, highlight, big5 | reused, one day old (2026-11-19, same harness) |
+| Log analytics (BGL), columnar doc values | reused; the repository records no measurement date |
+| HNSW, IVF, disk HNSW against Lucene and hnswlib | reused, on Lucene 10.5; the reports were last revised 2026-11-11 (HNSW), 2026-11-13 (disk HNSW) and 2026-11-17 (IVF) |
+| Memory and garbage collection | reused; the garbage-collection report was last revised 2026-11-19, the 1M-document memory figures were re-measured 2026-11-30 |
 
 All fresh runs: one 4-core 15 GB cloud machine, one run per cell for the heavy shapes and the median of 100 requests for
 search shapes, node on 3 cores and client on 1, one shard. Spread between repeats of the same run is 5-10%; a ratio
@@ -208,7 +209,7 @@ Where the plugin is level with or slower than OpenSearch, measured on the runs a
   the engine does at about the speed of the Java code.
 - **Cheap bucket aggregations over REST** (`date_histogram` by month 0.97x, `composite` on two keywords 0.83x, `range` 0.89x): the engine answers in 0.2-1.4 ms but
   OpenSearch's conversion of the result into its own aggregation objects costs as much as the whole stock request.
-- **`date_histogram` with an hourly fixed interval and a time zone, and `date_histogram_hourly_with_filter` in big5**: 1.03x in the sweep and 0.63x in big5 (reused); the hourly bucketing with a filter is not
+- **`date_histogram` with an hourly fixed interval and a time zone, and `date_histogram_hourly_with_filter` in big5**: 1.03x in the 195-shape run and 0.63x in big5 (reused); the hourly bucketing with a filter is not
   faster natively yet.
 - **Plain highlighter** 0.63x (the unified highlighter is 1.4-19x); **`has_child`, `has_parent` and `significant_terms`** 0.6-0.8x.
 - **Scripts**: sorting by a Painless script 0.61x; script queries run an interpreter per document on both sides.

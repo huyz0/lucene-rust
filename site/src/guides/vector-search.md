@@ -21,11 +21,13 @@ The `extended` engine is opt-in and needs `index.engine.accelerated: true` and `
 It is never selected for you: a mapping that names `lucene` stays `lucene`. It accepts `float`
 vectors only, and `mode` and `compression_level` are replaced by the parameters below.
 
-The plugin does not provide the `nmslib` engine or product quantization in a mapping. (The engine library has a product quantizer that is not connected to the plugin's mapping; see [What replaces which stock plugin](native-ports.md#k-nn).)
+The plugin does not provide the `nmslib` engine or product quantization in a mapping. The engine library has a product quantizer, but no mapping reaches it yet; see [What replaces which stock plugin](native-ports.md#k-nn).
 
 ## The faiss engine
 
-The `faiss` engine is a compatible implementation of stock's engine of that name. It implements the same engine behaviour and Lucene's sandbox Faiss file format (`.faissm`, `.faissd`) natively; it does not use or load the Faiss library. As in stock, it is the default: a mapping that names no engine gets `faiss` (`hnsw`, or `ivf` when the mapping asks for it) in an index with `index.engine.accelerated: true`. Where it cannot serve the mapping (byte, binary or half-float vectors, `mode`, `compression_level`, unsupported space types or encoders) or the index is not on the accelerated engine, the mapping gets `lucene`. Name `engine: lucene` for the Lucene HNSW format. A mapping already stored keeps its engine.
+The `faiss` engine is a compatible implementation of stock's engine of that name. It has the same behaviour and writes Lucene's sandbox Faiss file format (`.faissm`, `.faissd`) natively. It does not use or load the Faiss library.
+
+As in stock, it is the default. A mapping that names no engine gets `faiss` (`hnsw`, or `ivf` if the mapping asks for it) in an index with `index.engine.accelerated: true`. The mapping gets `lucene` instead if the faiss engine can't serve it, or if the index is not on the accelerated engine. It can't serve byte, binary or half-float vectors, `mode`, `compression_level`, or unsupported space types and encoders. Name `engine: lucene` to get the Lucene HNSW format. A mapping that is already stored keeps its engine.
 
 ```json
 PUT /docs
@@ -41,7 +43,7 @@ PUT /docs
 
 - `hnsw` takes `m` (default 16) and `ef_construction` (default 100) and builds `HNSW<m>` for each segment. `ivf` takes `nlist` (default 4, as stock; a mapping above 20000 is refused, as in stock) and builds `IVF<nlist>,Flat` for each segment, so it needs no training request and no model. A segment with fewer than 16 vectors has no index and is scanned exactly.
 - `ef_search` and `nprobes` are query parameters: `method_parameters` in the `knn` query, or `index.knn.algo_param.ef_search` for the default. A query without `nprobes` scans one list, which is Faiss's default. A mapping that sets either is refused.
-- Defaults are stock's, from k-NN 3.9 (`KNNConstants`, `KNNSettings`): `space_type` `l2`, `hnsw` `m` 16, `ef_construction` 100, `ef_search` 100, `ivf` `nlist` 4, `nprobes` 1, encoder `flat`. They are kept even where they give poor recall: `ivf` with the default `nprobes` of 1 scans one list and reached 0.50 recall@10 on glove100 at `nlist` 512 (0.92 at `nprobes` 16, 0.99 at 64). Pass a larger `nprobes` in the query's `method_parameters` (and set a larger `nlist` in the mapping for a big field) to reach your recall target; see [`docs/benchmarks/faiss.md`](https://github.com/huyz0/lucene-rust/blob/main/docs/benchmarks/faiss.md).
+- Defaults are stock's, from k-NN 3.9: `space_type` `l2`, `hnsw` `m` 16, `ef_construction` 100, `ef_search` 100, `ivf` `nlist` 4, `nprobes` 1, encoder `flat`. They are kept even where recall is poor. `ivf` with the default `nprobes` of 1 scans one list and reached 0.50 recall@10 on glove100 at `nlist` 512, against 0.92 at `nprobes` 16 and 0.99 at 64. To reach your recall target, pass a larger `nprobes` in the query's `method_parameters`, and set a larger `nlist` in the mapping for a big field. The measurements are in the [faiss report](../reference/benchmarks/faiss.md).
 - Scores equal the `lucene` engine's for the same space type. Filters and deleted documents are applied during the search; a filter that passes few documents is answered by an exact scan.
 - Not provided: product quantization, the `sq` and `pq` encoders, `mode`, `compression_level`, byte, binary and half-float vectors, trained models and `target_recall` (which tunes this node's own indexes).
 - A merge builds the index again over the merged vectors, so merges of a large `faiss` field take longer than the `lucene` engine's, which reuses its graph.

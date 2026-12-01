@@ -1,10 +1,8 @@
 # Plugin settings
 
-The settings of the OpenSearch plugin (`accelerated-search`), set in `opensearch.yml`, with the cluster settings API or on an index. Settings that configure the engine library outside OpenSearch (environment variables, Arrow and SQL options, build features) are on [Engine settings](engine-settings.md).
+These are the settings the plugin adds, grouped by feature. Each group links to its guide and notes where it differs from stock OpenSearch.
 
-Every setting the plugin adds, grouped by the feature it belongs to. Each group names its feature
-guide (the guide links back here), says how the setting differs from stock OpenSearch, and says
-when to change it.
+Set them in `opensearch.yml`, with the cluster settings API, or on an index. Settings for the engine library outside OpenSearch (environment variables, Arrow and SQL options, build features) are on [Engine settings](engine-settings.md).
 
 How to read the tables:
 
@@ -18,8 +16,7 @@ How to read the tables:
 
 Settings stock OpenSearch plugins already define (`index.knn.*`, `knn.*`, the neural-search and
 ml-commons settings) keep their stock names and defaults; [Compatibility](reference/compatibility.md#3-index-and-node-settings)
-lists them. A repository check fails when a setting the plugin adds is not named in the
-documentation.
+lists them.
 
 To see what the node is doing with them, use `GET /_plugins/accelerated/stats`
 ([Operating it](reference/operations.md#stats)).

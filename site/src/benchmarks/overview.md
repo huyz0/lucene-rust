@@ -1,6 +1,6 @@
 # Overview against stock
 
-The headline comparisons: the whole plugin against stock OpenSearch, and the four baselines side by side.
+Start here for the headline comparisons: the whole plugin against stock OpenSearch, then the four baselines side by side.
 
 | Report | What it measures |
 |---|---|
