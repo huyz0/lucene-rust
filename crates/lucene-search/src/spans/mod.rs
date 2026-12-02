@@ -2175,6 +2175,21 @@ impl SpanNode {
         }
     }
 
+    /// `IndexSearcher.rewrite` of a span query: [`SpanNode::rewrite`], then
+    /// the clause count its visitor checks (`getNumClausesCheckVisitor`):
+    /// past [`crate::extended_query::MAX_CLAUSE_COUNT`] terms the query is
+    /// refused with `TooManyNestedClauses`' message.
+    ///
+    /// # Errors
+    /// The rewrite's, and the clause count's.
+    pub fn rewrite_checked(&self, searcher: &IndexSearcher<'_, '_>) -> Result<SpanNode> {
+        let rewritten = self.rewrite(searcher)?;
+        if rewritten.term_count() > crate::extended_query::MAX_CLAUSE_COUNT {
+            return Err(Error::InvalidQuery(TOO_MANY_NESTED_CLAUSES.into()));
+        }
+        Ok(rewritten)
+    }
+
     /// `rewrite(indexSearcher)`, to the fixed point: each
     /// [`SpanNode::MultiTerm`] becomes the span disjunction of the terms it
     /// matches (`SCORING_SPAN_QUERY_REWRITE`, every term; or
@@ -2291,6 +2306,10 @@ fn contain_fields(big: &SpanNode, little: &SpanNode) -> Result<()> {
 
 /// `SpanMultiTermQueryWrapper.rewrite`: the terms of every segment, in
 /// term order, as a `SpanOrQuery` of `SpanTermQuery`s.
+/// `IndexSearcher.TooManyNestedClauses`' message.
+pub const TOO_MANY_NESTED_CLAUSES: &str =
+    "Query contains too many nested clauses; maxClauseCount is set to 1024";
+
 fn rewrite_multi_term(searcher: &IndexSearcher<'_, '_>, m: &MultiTermQuery) -> Result<SpanNode> {
     use crate::extended_query::RewriteMethod;
     // `selectRewriteMethod`: a top-terms method keeps its size.
@@ -2304,6 +2323,10 @@ fn rewrite_multi_term(searcher: &IndexSearcher<'_, '_>, m: &MultiTermQuery) -> R
     for seg in searcher.segments() {
         for (t, _) in crate::exec::extended::expand_terms(seg.fields, &m.source, limit)? {
             terms.insert(t);
+            if limit.is_none() && terms.len() > crate::extended_query::MAX_CLAUSE_COUNT {
+                // `ScoringRewrite.checkMaxClauseCount`, before every term is held.
+                return Err(Error::InvalidQuery("too many clauses".into()));
+            }
         }
     }
     let field = m.field().to_string();

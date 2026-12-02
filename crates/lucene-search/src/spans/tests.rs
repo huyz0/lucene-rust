@@ -605,3 +605,40 @@ fn a_gap_spans_every_position_and_skips() {
     weight_terms(&near, &mut terms);
     assert_eq!(terms.len(), 2);
 }
+
+/// The searcher's rewrite counts the rewritten tree's terms as Java's
+/// clause-count visitor does: wrappers that each fit can still expand past
+/// the limit together.
+#[test]
+fn a_rewritten_tree_past_the_clause_limit_is_refused() {
+    use crate::query::{BooleanQuery, Clause};
+    let reader = fixture();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let norms = vec![None; segments.len()];
+    let searcher = IndexSearcher::new(&segments, &norms).unwrap();
+    let prefix = SpanNode::multi_term(MultiTermQuery::new(
+        MultiTermSource::Prefix(PrefixQuery::new("body", "ap")),
+        RewriteMethod::TopTermsBoostOnlyBoolean(MAX_CLAUSE),
+    ));
+    let per = prefix.rewrite(&searcher).unwrap().term_count();
+    assert!(per >= 2, "the prefix expands to {per} terms");
+    let copies = |n: usize| SpanNode::Or {
+        clauses: vec![prefix.clone(); n],
+    };
+    let fits = MAX_CLAUSE / per;
+    assert!(copies(fits).rewrite_checked(&searcher).is_ok());
+    match copies(fits + 1).rewrite_checked(&searcher) {
+        Err(Error::InvalidQuery(m)) => assert_eq!(m, TOO_MANY_NESTED_CLAUSES),
+        other => panic!("{other:?}"),
+    }
+    // Through a search, the same refusal.
+    let bq = BooleanQuery {
+        must: vec![Clause::from(copies(fits + 1))],
+        ..Default::default()
+    };
+    let e = searcher.search(&bq, 5).expect_err("refused");
+    assert_eq!(e.to_string(), TOO_MANY_NESTED_CLAUSES);
+}
+
+const MAX_CLAUSE: usize = crate::extended_query::MAX_CLAUSE_COUNT;
