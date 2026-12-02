@@ -71,6 +71,9 @@ pub enum ExtendedQuery {
     /// `lucene-queries`' `MoreLikeThisQuery` ([`crate::mlt`]), rewritten by
     /// the searcher before it is searched.
     MoreLikeThis(crate::mlt::MoreLikeThisQuery),
+    /// OpenSearch's `MoreLikeThisQuery` ([`crate::mlt_search`]), rewritten
+    /// by the searcher before it is searched.
+    MoreLikeThisSearch(crate::mlt_search::MoreLikeThisSearch),
     /// `lucene-sandbox`'s `FuzzyLikeThisQuery` ([`crate::fuzzy_like_this`]),
     /// rewritten by the searcher before it is searched.
     FuzzyLikeThis(crate::fuzzy_like_this::FuzzyLikeThisQuery),
@@ -229,6 +232,7 @@ impl ExtendedQuery {
             ExtendedQuery::Interval(_) => "IntervalQuery",
             ExtendedQuery::CommonTerms(_) => "CommonTermsQuery",
             ExtendedQuery::MoreLikeThis(_) => "MoreLikeThisQuery",
+            ExtendedQuery::MoreLikeThisSearch(_) => "MoreLikeThisQuery",
             ExtendedQuery::FuzzyLikeThis(_) => "FuzzyLikeThisQuery",
             ExtendedQuery::Span(_) => "SpanQuery",
             ExtendedQuery::FunctionScore(_) => "FunctionScoreQuery",
@@ -1458,19 +1462,21 @@ pub struct MoreLikeThisHighlight {
     pub boost_factor: f32,
 }
 
-struct ScoreTerm<'a> {
-    word: &'a [u8],
-    score: f32,
+/// An entry of a [`Heap`]: what is ranked, and its score.
+pub(crate) struct ScoreTerm<T> {
+    pub(crate) word: T,
+    pub(crate) score: f32,
 }
 
-/// `org.apache.lucene.util.PriorityQueue` over scores, least on top.
-struct Heap<'a> {
-    heap: Vec<Option<ScoreTerm<'a>>>,
-    size: usize,
+/// `org.apache.lucene.util.PriorityQueue` over scores, least on top: the
+/// `FreqQ` of `XMoreLikeThis`.
+pub(crate) struct Heap<T> {
+    heap: Vec<Option<ScoreTerm<T>>>,
+    pub(crate) size: usize,
 }
 
-impl<'a> Heap<'a> {
-    fn new(max: usize) -> Self {
+impl<T> Heap<T> {
+    pub(crate) fn new(max: usize) -> Self {
         let mut heap = Vec::new();
         heap.resize_with(max.max(1) + 1, || None);
         Heap { heap, size: 0 }
@@ -1483,7 +1489,7 @@ impl<'a> Heap<'a> {
         }
     }
 
-    fn add(&mut self, e: ScoreTerm<'a>) {
+    pub(crate) fn add(&mut self, e: ScoreTerm<T>) {
         self.size += 1;
         self.heap[self.size] = Some(e);
         self.up_heap(self.size);
@@ -1539,7 +1545,7 @@ impl<'a> Heap<'a> {
 
     /// `top()` and `updateTop()` with the replacement: the least term is
     /// overwritten by `e` when it scores less.
-    fn replace_top_if_less(&mut self, e: ScoreTerm<'a>) {
+    pub(crate) fn replace_top_if_less(&mut self, e: ScoreTerm<T>) {
         let replace = matches!(&self.heap[1], Some(t) if t.score < e.score);
         if replace {
             self.heap[1] = Some(e);
@@ -1547,7 +1553,7 @@ impl<'a> Heap<'a> {
         }
     }
 
-    fn pop(&mut self) -> Option<ScoreTerm<'a>> {
+    pub(crate) fn pop(&mut self) -> Option<ScoreTerm<T>> {
         if self.size == 0 {
             return None;
         }

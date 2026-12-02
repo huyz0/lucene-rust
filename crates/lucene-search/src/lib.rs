@@ -81,6 +81,7 @@ pub mod live_segment;
 pub mod matches;
 pub mod memory;
 pub mod mlt;
+pub mod mlt_search;
 pub mod multi_bits;
 pub mod multi_segment;
 pub mod multi_terms;

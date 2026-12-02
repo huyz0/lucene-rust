@@ -828,6 +828,7 @@ pub fn rewrite_rescore_clauses(
                 // the reader's term statistics.
                 ExtendedQuery::CommonTerms(q) => Some(q.rewrite(ctx.searcher()?)?),
                 ExtendedQuery::MoreLikeThis(q) => Some(q.rewrite(ctx.searcher()?)?),
+                ExtendedQuery::MoreLikeThisSearch(q) => Some(q.rewrite(ctx.searcher()?)?),
                 // `IndexSearcher.rewrite` rewrites the boolean it returns in
                 // turn: duplicate variants (one token in two field values)
                 // merge, their boosts summed
@@ -917,6 +918,7 @@ pub(crate) fn has_rescore_clauses(query: &BooleanQuery) -> bool {
                     ExtendedQuery::RescoreTopN(_)
                         | ExtendedQuery::CommonTerms(_)
                         | ExtendedQuery::MoreLikeThis(_)
+                        | ExtendedQuery::MoreLikeThisSearch(_)
                         | ExtendedQuery::FuzzyLikeThis(_)
                         | ExtendedQuery::PhraseWildcard(_)
                         | ExtendedQuery::MultiPhrasePrefix(_)

@@ -283,11 +283,13 @@ pub(crate) fn build<'a>(
         )),
         // So has `MoreLikeThisQuery`: its rewrite finds the text's
         // interesting terms.
-        ExtendedQuery::MoreLikeThis(_) => Err(crate::Error::IllegalState(
-            "MoreLikeThisQuery must be rewritten against the searcher \
-             (rescorer::rewrite_rescore_clauses) before it is searched"
-                .into(),
-        )),
+        ExtendedQuery::MoreLikeThis(_) | ExtendedQuery::MoreLikeThisSearch(_) => {
+            Err(crate::Error::IllegalState(
+                "MoreLikeThisQuery must be rewritten against the searcher \
+                 (rescorer::rewrite_rescore_clauses) before it is searched"
+                    .into(),
+            ))
+        }
         // And `FuzzyLikeThisQuery`: its rewrite finds the tokens' variants.
         ExtendedQuery::FuzzyLikeThis(_) => Err(crate::Error::IllegalState(
             "FuzzyLikeThisQuery must be rewritten against the searcher \
