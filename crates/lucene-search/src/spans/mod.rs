@@ -2199,7 +2199,21 @@ impl SpanNode {
     /// # Errors
     /// What reading the term dictionaries reports.
     pub fn rewrite(&self, searcher: &IndexSearcher<'_, '_>) -> Result<SpanNode> {
-        let b = |n: &SpanNode| -> Result<Box<SpanNode>> { Ok(Box::new(n.rewrite(searcher)?)) };
+        self.rewrite_holding(searcher, &std::cell::Cell::new(0))
+    }
+
+    /// [`SpanNode::rewrite`], with `held` the terms the tree's multi-term
+    /// wrappers have expanded to so far: past the searcher's clause count
+    /// (see [`crate::extended_query::check_nested_clauses`]) the tree is
+    /// refused, as Java's visitor refuses it, before more terms are held.
+    fn rewrite_holding(
+        &self,
+        searcher: &IndexSearcher<'_, '_>,
+        held: &std::cell::Cell<usize>,
+    ) -> Result<SpanNode> {
+        let b = |n: &SpanNode| -> Result<Box<SpanNode>> {
+            Ok(Box::new(n.rewrite_holding(searcher, held)?))
+        };
         Ok(match self {
             SpanNode::Term { .. } => self.clone(),
             SpanNode::Near {
@@ -2209,7 +2223,7 @@ impl SpanNode {
             } => SpanNode::Near {
                 clauses: clauses
                     .iter()
-                    .map(|c| c.rewrite(searcher))
+                    .map(|c| c.rewrite_holding(searcher, held))
                     .collect::<Result<_>>()?,
                 slop: *slop,
                 in_order: *in_order,
@@ -2217,7 +2231,7 @@ impl SpanNode {
             SpanNode::Or { clauses } => SpanNode::Or {
                 clauses: clauses
                     .iter()
-                    .map(|c| c.rewrite(searcher))
+                    .map(|c| c.rewrite_holding(searcher, held))
                     .collect::<Result<_>>()?,
             },
             SpanNode::First { inner, end } => SpanNode::First {
@@ -2259,15 +2273,15 @@ impl SpanNode {
             SpanNode::NoMatch { field } => SpanNode::NoMatch {
                 field: field.clone(),
             },
-            SpanNode::MultiTerm(m) => rewrite_multi_term(searcher, m)?,
+            SpanNode::MultiTerm(m) => rewrite_multi_term(searcher, m, held)?,
             SpanNode::PayloadCheck(p) => {
                 let mut p = (**p).clone();
-                p.inner = p.inner.rewrite(searcher)?;
+                p.inner = p.inner.rewrite_holding(searcher, held)?;
                 SpanNode::PayloadCheck(Box::new(p))
             }
             SpanNode::PayloadScore(p) => {
                 let mut p = (**p).clone();
-                p.inner = p.inner.rewrite(searcher)?;
+                p.inner = p.inner.rewrite_holding(searcher, held)?;
                 SpanNode::PayloadScore(Box::new(p))
             }
         })
@@ -2306,8 +2320,13 @@ fn contain_fields(big: &SpanNode, little: &SpanNode) -> Result<()> {
 
 /// `SpanMultiTermQueryWrapper.rewrite`: the terms of every segment, in
 /// term order, as a `SpanOrQuery` of `SpanTermQuery`s.
-fn rewrite_multi_term(searcher: &IndexSearcher<'_, '_>, m: &MultiTermQuery) -> Result<SpanNode> {
+fn rewrite_multi_term(
+    searcher: &IndexSearcher<'_, '_>,
+    m: &MultiTermQuery,
+    held: &std::cell::Cell<usize>,
+) -> Result<SpanNode> {
     use crate::extended_query::RewriteMethod;
+    use std::ops::ControlFlow;
     // `selectRewriteMethod`: a top-terms method keeps its size.
     let limit = match m.rewrite {
         RewriteMethod::TopTermsScoringBoolean(n)
@@ -2315,19 +2334,20 @@ fn rewrite_multi_term(searcher: &IndexSearcher<'_, '_>, m: &MultiTermQuery) -> R
         | RewriteMethod::TopTermsBlendedFreqScoring(n) => Some(n),
         _ => None,
     };
+    let before = held.get();
     let mut terms: std::collections::BTreeSet<Vec<u8>> = std::collections::BTreeSet::new();
     for seg in searcher.segments() {
-        for (t, _) in crate::exec::extended::expand_terms(seg.fields, &m.source, limit)? {
-            terms.insert(t);
-            if limit.is_none() {
+        crate::exec::extended::visit_terms(seg.fields, &m.source, limit, &mut |t, _| {
+            if terms.insert(t) && limit.is_none() {
                 // Java's `SCORING_SPAN_QUERY_REWRITE` holds every term and
                 // leaves the refusal to the searcher's clause-count visitor.
                 // A tree holding more terms than that visitor allows is
-                // refused there anyway, so stop at the same count and with
-                // the same message rather than hold the rest in memory.
-                crate::extended_query::check_nested_clauses(terms.len())?;
+                // refused there anyway, so stop at the same count, over the
+                // whole tree, as each term arrives, rather than hold the rest.
+                crate::extended_query::check_nested_clauses(before.saturating_add(terms.len()))?;
             }
-        }
+            Ok(ControlFlow::Continue(()))
+        })?;
     }
     let field = m.field().to_string();
     let mut clauses: Vec<SpanNode> = terms
@@ -2337,6 +2357,7 @@ fn rewrite_multi_term(searcher: &IndexSearcher<'_, '_>, m: &MultiTermQuery) -> R
     if let Some(n) = limit {
         clauses.truncate(n);
     }
+    held.set(before.saturating_add(clauses.len()));
     Ok(SpanNode::Or { clauses })
 }
 

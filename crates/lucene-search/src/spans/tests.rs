@@ -755,3 +755,76 @@ fn an_unbounded_wrapper_stops_at_the_visitor_count() {
         }
     }
 }
+
+/// The count runs over the whole tree as wrappers expand: two that fit
+/// alone are refused together before the second holds every term.
+#[test]
+fn the_expansion_count_runs_over_the_whole_tree() {
+    let wrapper = |prefix: &str| {
+        SpanNode::multi_term(MultiTermQuery::new(
+            MultiTermSource::Prefix(PrefixQuery::new("body", prefix)),
+            RewriteMethod::ScoringBoolean,
+        ))
+    };
+    // `p0` matches p0000..p0999 and `p10` p1000..p1099.
+    let (_dir, reader) = many_terms(1100);
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let norms = vec![None; segments.len()];
+    let searcher = IndexSearcher::new(&segments, &norms).unwrap();
+    assert_eq!(wrapper("p0").rewrite(&searcher).unwrap().term_count(), 1000);
+    assert_eq!(wrapper("p10").rewrite(&searcher).unwrap().term_count(), 100);
+    let both = SpanNode::Or {
+        clauses: vec![wrapper("p0"), wrapper("p10")],
+    };
+    match both.rewrite(&searcher) {
+        Err(Error::InvalidQuery(m)) => assert_eq!(m, TOO_MANY_NESTED_CLAUSES),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// The searcher rewrites a span wrapper held by a `FunctionScoreQuery` or
+/// a `ToParentBlockJoinQuery`, as their `rewrite` rewrites what they wrap.
+#[test]
+fn a_wrapped_span_wrapper_is_rewritten_by_the_searcher() {
+    use crate::join::{QueryBitSetProducer, ScoreMode, ToParentBlockJoinQuery};
+    use crate::query::{BooleanQuery, Clause, TermQuery};
+    let reader = fixture();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let norms = vec![None; segments.len()];
+    let searcher = IndexSearcher::new(&segments, &norms).unwrap();
+    let prefix = || {
+        Clause::from(SpanNode::multi_term(MultiTermQuery::new(
+            MultiTermSource::Prefix(PrefixQuery::new("body", "ap")),
+            RewriteMethod::ScoringBoolean,
+        )))
+    };
+    let alone = BooleanQuery {
+        must: vec![prefix()],
+        ..Default::default()
+    };
+    let hits = searcher.search(&alone, 100).unwrap().total_hits.value;
+    assert!(hits > 0);
+    let scored = BooleanQuery {
+        must: vec![Clause::from(crate::function::FunctionScoreQuery::new(
+            prefix(),
+            crate::values_source::constant(1.0),
+        ))],
+        ..Default::default()
+    };
+    assert_eq!(
+        searcher.search(&scored, 100).unwrap().total_hits.value,
+        hits
+    );
+    // No parents: nothing to join to, but the child is rewritten.
+    let parents = std::sync::Arc::new(QueryBitSetProducer::new(BooleanQuery {
+        must: vec![Clause::Term(TermQuery::new("no_such_field", "x"))],
+        ..Default::default()
+    }));
+    let joined = BooleanQuery {
+        must: vec![ToParentBlockJoinQuery::new(prefix(), parents, ScoreMode::Max).into()],
+        ..Default::default()
+    };
+    assert_eq!(searcher.search(&joined, 100).unwrap().total_hits.value, 0);
+}
