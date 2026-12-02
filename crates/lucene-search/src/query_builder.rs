@@ -699,6 +699,7 @@ fn clause_string(q: &Clause, field: &str) -> String {
             }
             // `MoreLikeThisQuery.toString(field)`
             crate::extended_query::ExtendedQuery::MoreLikeThis(q) => q.to_string(),
+            crate::extended_query::ExtendedQuery::MoreLikeThisSearch(q) => q.to_string(),
             // `FuzzyLikeThisQuery.toString(field)` is `null`
             crate::extended_query::ExtendedQuery::FuzzyLikeThis(q) => q.to_string(),
             other => format!("{other:?}"),
