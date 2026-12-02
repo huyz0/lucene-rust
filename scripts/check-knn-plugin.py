@@ -1444,8 +1444,20 @@ def main():
         r = req(OURS[1], "PUT", "/no-engine", {"settings": {"index.knn": True},
                                                 "mappings": {"properties": {"v": {"type": "knn_vector", "dimension": 4}}}})
         persisted = req(OURS[1], "GET", "/no-engine/_mapping")["no-engine"]["mappings"]["properties"]["v"]
-        if persisted.get("engine") != "lucene":
+        # stock's default engine, where faiss serves the mapping (a float field on the accelerated engine)
+        if persisted.get("engine") != "faiss":
             failures.append(f"a mapping without an engine persisted as {persisted}")
+        req(OURS[1], "DELETE", "/no-engine")
+        # a mapping faiss cannot serve (a byte field) keeps the lucene engine
+        req(OURS[1], "PUT", "/no-engine", {"settings": {"index.knn": True},
+                                           "mappings": {"properties": {"v": {"type": "knn_vector", "dimension": 4,
+                                                                             "data_type": "byte"}}}})
+        persisted = req(OURS[1], "GET", "/no-engine/_mapping")["no-engine"]["mappings"]["properties"]["v"]
+        if persisted.get("engine") != "lucene":
+            failures.append(f"a byte mapping without an engine persisted as {persisted}")
+        req(OURS[1], "DELETE", "/no-engine")
+        req(OURS[1], "PUT", "/no-engine", {"settings": {"index.knn": True},
+                                           "mappings": {"properties": {"v": {"type": "knn_vector", "dimension": 4}}}})
         r = req(OURS[1], "PUT", "/no-engine/_mapping", {"properties": {"v": {"type": "knn_vector", "dimension": 4}}},
                 ok_errors=True)
         if "error" in r:
