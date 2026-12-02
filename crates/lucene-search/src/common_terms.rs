@@ -26,6 +26,14 @@ pub struct CommonTermsQuery {
     pub high_freq_boost: f32,
     pub low_freq_min_nr_should_match: f32,
     pub high_freq_min_nr_should_match: f32,
+    /// `calcLowFreqMinimumNumberShouldMatch` as a subclass overrides it
+    /// (OpenSearch's `ExtendedCommonTermsQuery`): the minimum for each
+    /// count of optional rare clauses, by index. `None`, or a count past
+    /// the table, keeps Lucene's from `low_freq_min_nr_should_match`.
+    pub low_freq_min_should_match_by_count: Option<Vec<usize>>,
+    /// `calcHighFreqMinimumNumberShouldMatch` as a subclass overrides it,
+    /// as [`Self::low_freq_min_should_match_by_count`].
+    pub high_freq_min_should_match_by_count: Option<Vec<usize>>,
 }
 
 impl CommonTermsQuery {
@@ -58,6 +66,8 @@ impl CommonTermsQuery {
             high_freq_boost: 1.0,
             low_freq_min_nr_should_match: 0.0,
             high_freq_min_nr_should_match: 0.0,
+            low_freq_min_should_match_by_count: None,
+            high_freq_min_should_match_by_count: None,
         })
     }
 
@@ -75,6 +85,15 @@ impl CommonTermsQuery {
         let v = min * num_optional as f32;
         // `Math.round(float)`: `floor(v + 0.5)`, as an `int`.
         (v + 0.5).floor().max(0.0) as usize
+    }
+
+    /// `calcLowFreqMinimumNumberShouldMatch` or its high-frequency twin:
+    /// the overriding table's entry for `num_optional`, else Lucene's.
+    fn calc_min_should_match(table: Option<&[usize]>, min: f32, num_optional: usize) -> usize {
+        match table.and_then(|t| t.get(num_optional)) {
+            Some(n) => *n,
+            None => Self::min_nr_should_match(min, num_optional),
+        }
     }
 
     /// `rewrite(indexSearcher)`.
@@ -136,10 +155,18 @@ impl CommonTermsQuery {
         let mut low_msm = 0;
         let mut high_msm = 0;
         if low_occur == Occur::Should && !low.is_empty() {
-            low_msm = Self::min_nr_should_match(self.low_freq_min_nr_should_match, low.len());
+            low_msm = Self::calc_min_should_match(
+                self.low_freq_min_should_match_by_count.as_deref(),
+                self.low_freq_min_nr_should_match,
+                low.len(),
+            );
         }
         if high_occur == Occur::Should && !high.is_empty() {
-            high_msm = Self::min_nr_should_match(self.high_freq_min_nr_should_match, high.len());
+            high_msm = Self::calc_min_should_match(
+                self.high_freq_min_should_match_by_count.as_deref(),
+                self.high_freq_min_nr_should_match,
+                high.len(),
+            );
         }
         // Only frequent terms: they are what the document must have.
         if low.is_empty() && high_msm == 0 && high_occur != Occur::Must {
@@ -236,6 +263,53 @@ mod tests {
         q.low_freq_min_nr_should_match = 0.5;
         q.high_freq_min_nr_should_match = 2.0;
         assert_eq!(q.to_string(), "(f:a, f:b)~(0.52.0)");
+    }
+
+    #[test]
+    fn an_overriding_table_gives_the_minimum_for_each_count() {
+        let table = [0, 1, 1, 2];
+        assert_eq!(
+            CommonTermsQuery::calc_min_should_match(Some(&table), 0.5, 3),
+            2
+        );
+        assert_eq!(
+            CommonTermsQuery::calc_min_should_match(Some(&table), 0.5, 1),
+            1
+        );
+        // Past the table, and with none, Lucene's own.
+        assert_eq!(
+            CommonTermsQuery::calc_min_should_match(Some(&table), 0.5, 5),
+            3
+        );
+        assert_eq!(CommonTermsQuery::calc_min_should_match(None, 0.5, 3), 2);
+        // Each group reads its own table.
+        let mut q = CommonTermsQuery::new(Occur::Should, Occur::Should, 0.25).unwrap();
+        for t in ["r1", "r2", "r3", "c1", "c2", "c3", "c4"] {
+            q.add("f", t);
+        }
+        q.low_freq_min_should_match_by_count = Some(vec![0, 0, 0, 2, 0]);
+        q.high_freq_min_should_match_by_count = Some(vec![0, 0, 0, 1, 3]);
+        let dfs = [
+            Some(1),
+            Some(2),
+            Some(3),
+            Some(50),
+            Some(60),
+            Some(70),
+            Some(80),
+        ];
+        let Clause::Boolean(b) = q.build_query(100, &dfs) else {
+            panic!()
+        };
+        let msm = |c: &Clause| {
+            let Clause::Boost(inner) = c else { panic!() };
+            let Clause::Boolean(g) = inner.inner.as_ref() else {
+                panic!()
+            };
+            (g.should.len(), g.minimum_should_match)
+        };
+        assert_eq!(msm(&b.must[0]), (3, 2));
+        assert_eq!(msm(&b.should[0]), (4, 3));
     }
 
     /// The split: absent terms are rare, a count or a fraction of `maxDoc`
