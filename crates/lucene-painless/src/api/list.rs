@@ -122,6 +122,7 @@ pub fn call(vm: &mut Vm, recv: &Value, name: &str, args: &[Value]) -> Option<Res
                     .filter(|&u| u <= len)
                     .ok_or_else(|| oob(i, len))?;
                 l.items.insert(at, args[1].clone());
+                crate::value::list_grew(1, l.items.len());
                 Ok(Value::Null)
             })(),
             ("addAll", 2) => (|| {
@@ -135,7 +136,9 @@ pub fn call(vm: &mut Vm, recv: &Value, name: &str, args: &[Value]) -> Option<Res
                     .filter(|&u| u <= len)
                     .ok_or_else(|| oob(i, len))?;
                 let changed = !items.is_empty();
+                let added = items.len();
                 l.items.splice(at..at, items);
+                crate::value::list_grew(added, l.items.len());
                 Ok(Value::Bool(changed))
             })(),
             ("remove", 1) => (|| {
@@ -214,7 +217,9 @@ pub fn call(vm: &mut Vm, recv: &Value, name: &str, args: &[Value]) -> Option<Res
             // Deque and Queue, for a LinkedList.
             ("addFirst", 1) | ("offerFirst", 1) | ("push", 1) => (|| {
                 collection::check_mutable(recv)?;
-                l.borrow_mut().items.insert(0, args[0].clone());
+                let mut l = l.borrow_mut();
+                l.items.insert(0, args[0].clone());
+                crate::value::list_grew(1, l.items.len());
                 Ok(if name == "offerFirst" {
                     Value::Bool(true)
                 } else {
@@ -223,7 +228,9 @@ pub fn call(vm: &mut Vm, recv: &Value, name: &str, args: &[Value]) -> Option<Res
             })(),
             ("addLast", 1) | ("offerLast", 1) | ("offer", 1) => (|| {
                 collection::check_mutable(recv)?;
-                l.borrow_mut().items.push(args[0].clone());
+                let mut l = l.borrow_mut();
+                l.items.push(args[0].clone());
+                crate::value::list_grew(1, l.items.len());
                 Ok(if name == "addLast" {
                     Value::Null
                 } else {

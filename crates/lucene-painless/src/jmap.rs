@@ -142,6 +142,8 @@ impl JMap {
             live: true,
         });
         self.live += 1;
+        let size = std::mem::size_of::<Entry>();
+        crate::arena::grow(size, self.entries.len().saturating_mul(size));
         // `++size > threshold` with `threshold = capacity * 0.75`.
         if self.live > self.capacity / 4 * 3 && self.capacity < (1 << 30) {
             self.capacity *= 2;

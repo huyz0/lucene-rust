@@ -1094,10 +1094,17 @@ impl JObject for JStringBuilder {
         name: &str,
         args: &[Value],
     ) -> Option<Result<Value, Throw>> {
+        let before = self.buf.borrow().len();
         let r = (|| -> Result<Value, Throw> {
             Ok(match (name, args.len()) {
                 ("append", 1) => {
-                    args[0].write_java(&mut self.buf.borrow_mut(), 0);
+                    if let Value::Object(_) = &args[0] {
+                        // Its text first: it may be this builder.
+                        let s = args[0].java_to_string();
+                        self.buf.borrow_mut().push_str(&s);
+                    } else {
+                        args[0].write_java(&mut self.buf.borrow_mut(), 0);
+                    }
                     this.clone()
                 }
                 ("append", 3) => {
@@ -1179,6 +1186,9 @@ impl JObject for JStringBuilder {
                     let n = int_arg(&args[0])?;
                     let s = self.buf.borrow().clone();
                     let len = len16(&s) as i32;
+                    if n > len {
+                        crate::arena::admit(s.len().saturating_add((n - len) as usize))?;
+                    }
                     let new = if n <= len {
                         substring(&s, 0, n)?
                     } else {
@@ -1249,6 +1259,10 @@ impl JObject for JStringBuilder {
                 _ => return Err(Throw::new(api::UNSUPPORTED, "")),
             })
         })();
+        let after = self.buf.borrow().len();
+        if after > before {
+            crate::arena::grow(after - before, after);
+        }
         match r {
             Err(t) if t.class() == api::UNSUPPORTED && t.message().as_deref() == Some("") => None,
             r => Some(r),

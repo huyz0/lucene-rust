@@ -104,6 +104,7 @@ pub fn new_dims(component: &str, dims: &[Value]) -> Result<Value, Throw> {
         ));
     }
     let n = n as usize;
+    crate::arena::admit(n.saturating_mul(std::mem::size_of::<Value>()))?;
     if n > 1 << 28 {
         return Err(Throw::new(
             "java.lang.OutOfMemoryError",

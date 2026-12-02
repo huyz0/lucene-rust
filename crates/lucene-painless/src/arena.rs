@@ -82,6 +82,52 @@ pub(crate) fn charge(bytes: usize) {
     }
 }
 
+/// Charges `added` bytes to a value that grew to `total` bytes: a builder,
+/// a list, a map or a set. Marks the run like [`charge`] when the value is
+/// now over the per-value limit or the invocation over its own.
+pub(crate) fn grow(added: usize, total: usize) {
+    let (invocation, value) = limits();
+    let used = USED.with(|u| {
+        let n = u.get().saturating_add(added);
+        u.set(n);
+        n
+    });
+    if total > value {
+        EXCEEDED.with(|e| e.set(Some(value)));
+    } else if used > invocation {
+        EXCEEDED.with(|e| {
+            if e.get().is_none() {
+                e.set(Some(invocation));
+            }
+        });
+    }
+}
+
+/// Fails now, before anything is allocated, when a value of `bytes` would
+/// be over the per-value limit or take the invocation over its own: for a
+/// size a script asks for up front (`new int[n]`, `nCopies`, `setLength`).
+///
+/// # Errors
+/// A `PainlessError` naming the limit.
+pub(crate) fn admit(bytes: usize) -> Result<(), Throw> {
+    let (invocation, value) = limits();
+    let limit = if bytes > value {
+        value
+    } else if used().saturating_add(bytes) > invocation {
+        invocation
+    } else {
+        return Ok(());
+    };
+    EXCEEDED.with(|e| e.set(Some(limit)));
+    check()
+}
+
+/// Whether a string of `len` bytes is over the per-value limit: a printer
+/// stops there, as the value it builds would fail anyway.
+pub(crate) fn over_value(len: usize) -> bool {
+    len > limits().1
+}
+
 /// Bytes charged on this thread since the invocation began.
 pub fn used() -> usize {
     USED.with(Cell::get)
