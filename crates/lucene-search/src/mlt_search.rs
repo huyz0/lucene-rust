@@ -38,7 +38,8 @@ pub struct MoreLikeThisPart {
     /// Its groups, their terms appended to one disjunction.
     pub groups: Vec<MoreLikeThisWords>,
     /// `Queries.applyMinimumShouldMatch`: the minimum for a disjunction of
-    /// `n` clauses is entry `n`; past the end, or `0`, there is none.
+    /// `n` clauses is entry `n`; past the end, or `0`, there is none. The
+    /// caller gives an entry for every count the part can reach.
     pub minimum_should_match: Vec<i32>,
 }
 
@@ -56,8 +57,8 @@ pub struct MoreLikeThisSearch {
     pub max_doc_freq: i32,
     /// `maxQueryTerms`: the most words a group keeps.
     pub max_query_terms: usize,
-    /// `boost`: each term boosted by its score over the group's best,
-    /// times `boost_factor`.
+    /// `boost`: each term boosted by its score over the score of the first
+    /// popped (the group's lowest kept), times `boost_factor`.
     pub boost: bool,
     /// `boostFactor`.
     pub boost_factor: f32,
@@ -175,7 +176,7 @@ fn live_docs(searcher: &IndexSearcher<'_, '_>) -> i64 {
 
 impl std::fmt::Display for MoreLikeThisSearch {
     /// `toString(field)`: `like:` and the like texts, which the caller
-    /// analysed; the words of the first part stand in for them.
+    /// analysed; the words of every part stand in for them.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "like:[")?;
         let words = self
