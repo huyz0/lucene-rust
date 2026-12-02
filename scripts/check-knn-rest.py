@@ -104,13 +104,26 @@ def values():
     return {k: [-3, 120] if v.get("data_type") == "binary" else [1, 2, 3, 4] for k, v in MAPPINGS.items()}
 
 
-def stock_engine_to_lucene(spec, persisted):
-    """The stock mapping as the plugin persists it: lucene where stock resolved faiss."""
+def faiss_serves(spec):
+    """Whether the plugin's faiss engine can serve a mapping that names no engine: float vectors, an
+    l2, cosinesimil or innerproduct space, hnsw or ivf, no mode, compression level or encoder."""
+    method = spec.get("method", {})
+    space = method.get("space_type", spec.get("space_type", "l2"))
+    return (spec.get("data_type", "float").lower() == "float" and "mode" not in spec
+            and "compression_level" not in spec and space in ("l2", "cosinesimil", "innerproduct")
+            and method.get("name", "hnsw") in ("hnsw", "ivf") and "encoder" not in method.get("parameters", {}))
+
+
+def stock_engine_to_ours(spec, persisted):
+    """The stock mapping as the plugin persists it: stock's default, faiss, where the plugin's faiss
+    serves a mapping that names no engine, and lucene where it does not."""
     out = dict(persisted)
+    named = "engine" in spec or "engine" in spec.get("method", {})
+    engine = "lucene" if named or not faiss_serves(spec) else "faiss"
     if "method" in out:
-        out["method"] = {**out["method"], "engine": "lucene"}
-    elif "engine" not in spec:
-        out["engine"] = "lucene"
+        out["method"] = {**out["method"], "engine": engine if not named else out["method"].get("engine", engine)}
+    elif not named or "engine" not in spec:
+        out["engine"] = engine
     return out
 
 
@@ -124,7 +137,7 @@ def compare_mappings(failures):
         # The persisted mapping must parse again: an update repeating the request's mapping is no conflict.
         ck.req(port, "PUT", "/mappings/_mapping", {"properties": MAPPINGS})
     for name, spec in MAPPINGS.items():
-        want = stock_engine_to_lucene(spec, got[STOCK[1]][name])
+        want = stock_engine_to_ours(spec, got[STOCK[1]][name])
         if got[OURS[1]][name] != want:
             failures.append(f"mapping {name}: ours {got[OURS[1]][name]}, stock {got[STOCK[1]][name]}")
     return len(MAPPINGS)
