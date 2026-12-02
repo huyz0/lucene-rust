@@ -308,7 +308,9 @@ impl KeyOrds {
             return;
         }
         let bytes = keys.saturating_mul(std::mem::size_of::<u32>());
-        if lucene_util::memory::reserve(bytes).is_ok() {
+        // Only a faster lookup: a request that may not grow by it keeps the
+        // table rather than stopping.
+        if lucene_util::memory::try_reserve(bytes) {
             self.dense = vec![Self::EMPTY; keys];
         }
     }

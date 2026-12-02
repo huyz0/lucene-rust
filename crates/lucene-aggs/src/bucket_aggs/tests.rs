@@ -232,6 +232,15 @@ fn numeric_terms_go_dense_when_the_columns_bound_their_values() {
             _ => panic!(),
         }
     };
+    // A request that may not grow by the array keeps the table and runs on.
+    {
+        let scope = lucene_util::memory::Scope::new("t", 1 << 20, None);
+        let _e = lucene_util::memory::enter(scope);
+        let mut ords = KeyOrds::default();
+        ords.densify(NUMERIC_DENSE_KEYS);
+        assert!(ords.dense.is_empty());
+        assert!(lucene_util::memory::checkpoint().is_ok());
+    }
     let limit = NUMERIC_DENSE_KEYS as i64;
     assert!(matches!(wide(limit - 1), n if n > 0 && n <= NUMERIC_DENSE_KEYS));
     assert_eq!(wide(limit * 4), 0);
