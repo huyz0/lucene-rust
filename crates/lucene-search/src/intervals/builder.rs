@@ -450,6 +450,13 @@ mod tests {
         assert!(can_combine_sources(&ten).unwrap());
         let eleven: Vec<_> = (0..11).map(|_| pair()).collect();
         assert!(!can_combine_sources(&eleven).unwrap());
+        // A nested source counts its own pulled-up product: 4 each.
+        let quad =
+            || Intervals::ordered(vec![pair(), Intervals::or(vec![t("c"), t("d")]).unwrap()]);
+        let five: Vec<_> = (0..5).map(|_| quad()).collect();
+        assert!(can_combine_sources(&five).unwrap());
+        let six: Vec<_> = (0..6).map(|_| quad()).collect();
+        assert!(!can_combine_sources(&six).unwrap());
     }
 
     /// The fold doubles with every source, so past its bound it is refused
