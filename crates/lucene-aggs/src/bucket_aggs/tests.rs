@@ -82,6 +82,200 @@ fn dense_key_ords_number_keys_as_a_map_does() {
     assert!(!KeyOrds::dense_pays(0, 1_000));
 }
 
+/// A segment's column metadata bounds every value it holds
+/// ([`metric_aggs::value_bounds`]: plain, GCD-encoded, table-encoded,
+/// constant and multi-valued columns), and a top-level long `terms` looks
+/// its buckets up densely only when every segment's values are
+/// non-negative and the matches reach one key in eight -- not for a
+/// negative column, a double, or too few matches -- counting what a scan
+/// counts either way.
+#[test]
+fn numeric_terms_go_dense_when_the_columns_bound_their_values() {
+    use lucene_index::document::{Document, SortedNumericDocValuesField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    let fields = ["id", "neg", "gcd", "few", "same", "multi"];
+    {
+        let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+        for i in 0..3000i64 {
+            let mut d = Document::new();
+            for (f, v) in [
+                ("id", (i * 7919) % 3000),
+                ("neg", i - 100),
+                ("gcd", (i * 7) % 1500 * 1000),
+                ("few", [5, 900, 70_000][i as usize % 3]),
+                ("same", 42),
+                ("multi", i % 400),
+                ("multi", i % 400 + 7),
+            ] {
+                d.add(SortedNumericDocValuesField::new(f, v));
+            }
+            w.add_fields_document(&d).unwrap();
+            if i == 1499 {
+                w.commit().unwrap();
+            }
+        }
+        w.commit().unwrap();
+    }
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let readers = reader.segment_readers();
+    assert_eq!(readers.len(), 2);
+    let mut maxes = HashMap::new();
+    for field in fields.into_iter().chain(["nope"]) {
+        let rows = scan(&reader, &all(), field);
+        let mut max = None::<i64>;
+        for (seg, r) in readers.iter().enumerate() {
+            let values: Vec<i64> = rows
+                .iter()
+                .filter(|row| row.0 == seg)
+                .flat_map(|row| row.2.iter().copied())
+                .collect();
+            match metric_aggs::value_bounds(r, field) {
+                Some(Some((lo, hi))) => {
+                    assert!(
+                        values.iter().all(|v| (lo..=hi).contains(v)),
+                        "{field} {seg}"
+                    );
+                    max = Some(max.map_or(hi, |m| m.max(hi)));
+                }
+                Some(None) => assert!(values.is_empty(), "{field} {seg}"),
+                None => panic!("{field}: no bound"),
+            }
+        }
+        maxes.insert(field, max);
+    }
+    assert_eq!(maxes["same"], Some(42));
+    assert_eq!(maxes["nope"], None);
+    let node = |field: &str, kind| AggNode::NumericTerms {
+        script: None,
+        missing: None,
+        field: field.to_string(),
+        kind,
+        shard_size: 10,
+        order: TermsOrder::CountDesc,
+        subs: Vec::new(),
+    };
+    let dense = |n: AggNode, matches| {
+        let nodes = [n];
+        let mut states = new_states(&nodes, usize::MAX);
+        densify_top_numeric_terms(&nodes, &mut states, readers.iter(), matches);
+        match &states[0] {
+            State::Keyed { ords, .. } => ords.dense.len(),
+            _ => panic!(),
+        }
+    };
+    for field in ["id", "gcd", "few", "same", "multi"] {
+        let keys = usize::try_from(maxes[field].unwrap()).unwrap() + 1;
+        let want = |m| {
+            if keys <= NUMERIC_DENSE_KEYS && KeyOrds::dense_pays(keys, m) {
+                keys
+            } else {
+                0
+            }
+        };
+        for m in [u64::MAX, 3000, keys as u64 / 8 - 1] {
+            assert_eq!(
+                dense(node(field, ValueKind::Long), m),
+                want(m),
+                "{field} {m}"
+            );
+        }
+        assert_eq!(
+            dense(node(field, ValueKind::Double), u64::MAX),
+            0,
+            "{field}"
+        );
+    }
+    // The plain, table and GCD encodings each reached.
+    let entry = |field: &str| {
+        let r = &readers[0];
+        let info = r
+            .field_infos()
+            .fields
+            .iter()
+            .find(|i| i.name == field)
+            .unwrap();
+        let (meta, _) = r.doc_values_for_field(info.number).unwrap();
+        meta.sorted_numeric_entry(info.number)
+            .unwrap()
+            .numeric
+            .clone()
+    };
+    assert!(entry("few").table.is_some());
+    assert!(entry("gcd").table.is_none() && entry("gcd").gcd == 1000);
+    assert!(entry("id").table.is_none() && entry("id").gcd == 1);
+    assert_eq!(dense(node("neg", ValueKind::Long), u64::MAX), 0);
+    // A bound past the array's limit keeps the table, however many matches.
+    let wide = |max: i64| {
+        let dir = lucene_store::ByteBuffersDirectory::new();
+        let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+        for v in [3, max] {
+            let mut d = Document::new();
+            d.add(SortedNumericDocValuesField::new("w", v));
+            w.add_fields_document(&d).unwrap();
+        }
+        w.commit().unwrap();
+        drop(w);
+        let reader = DirectoryReader::open(&dir).unwrap();
+        let nodes = [node("w", ValueKind::Long)];
+        let mut states = new_states(&nodes, usize::MAX);
+        densify_top_numeric_terms(
+            &nodes,
+            &mut states,
+            reader.segment_readers().iter(),
+            u64::MAX,
+        );
+        match &states[0] {
+            State::Keyed { ords, .. } => ords.dense.len(),
+            _ => panic!(),
+        }
+    };
+    // A request that may not grow by the array keeps the table and runs on.
+    {
+        let scope = lucene_util::memory::Scope::new("t", 1 << 20, None);
+        let _e = lucene_util::memory::enter(scope);
+        let mut ords = KeyOrds::default();
+        ords.densify(NUMERIC_DENSE_KEYS);
+        assert!(ords.dense.is_empty());
+        assert!(lucene_util::memory::checkpoint().is_ok());
+    }
+    let limit = NUMERIC_DENSE_KEYS as i64;
+    assert!(matches!(wide(limit - 1), n if n > 0 && n <= NUMERIC_DENSE_KEYS));
+    assert_eq!(wide(limit * 4), 0);
+    assert_eq!(dense(node("nope", ValueKind::Long), u64::MAX), 0);
+    // Dense or not, the buckets a scan counts.
+    for field in fields {
+        let mut counts: HashMap<i64, u64> = HashMap::new();
+        for (_, _, values) in scan(&reader, &all(), field) {
+            let keys: HashSet<i64> = values.into_iter().collect();
+            for k in keys {
+                *counts.entry(k).or_default() += 1;
+            }
+        }
+        let mut ranked: Vec<(i64, u64)> = counts.into_iter().collect();
+        ranked.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+        let total: u64 = ranked.iter().map(|k| k.1).sum();
+        ranked.truncate(10);
+        let other = total - ranked.iter().map(|k| k.1).sum::<u64>();
+        ranked.sort_by_key(|k| k.0);
+        let got = run(
+            &reader,
+            &all(),
+            &[node(field, ValueKind::Long)],
+            &whole(&reader),
+        )
+        .unwrap()
+        .remove(0)
+        .remove(0);
+        assert!(
+            matches!(&got, AggResult::NumericTerms { buckets, .. } if *buckets == vec![(other, ranked.clone())]),
+            "{field}: {got:?}"
+        );
+    }
+}
+
 fn key_ords_match_a_map(dense: Option<usize>) {
     let mut ords = KeyOrds::default();
     if let Some(n) = dense {

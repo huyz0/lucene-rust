@@ -442,12 +442,24 @@ impl Scope {
     /// Makes sure `more` bytes beyond what is used now are granted, asking
     /// the host when they are not.
     fn ensure(&self, more: i64) -> Result<(), Exceeded> {
+        self.ensure_or(more, true)
+    }
+
+    /// [`Self::ensure`]; a refusal stops the request only when `stop`.
+    fn ensure_or(&self, more: i64, stop: bool) -> Result<(), Exceeded> {
+        let refuse = |reason, message| {
+            if stop {
+                self.stopped(reason, message)
+            } else {
+                Exceeded { reason, message }
+            }
+        };
         let want = self.used().saturating_add(more.max(0));
         if want <= self.granted() {
             return Ok(());
         }
         if self.hard_limit > 0 && want > self.hard_limit {
-            return Err(self.stopped(
+            return Err(refuse(
                 Reason::Request,
                 format!(
                     "[{}] would use {want} bytes, over its limit of {} bytes",
@@ -474,7 +486,7 @@ impl Scope {
             None => true,
         };
         if !ok {
-            return Err(self.stopped(
+            return Err(refuse(
                 Reason::Request,
                 format!(
                     "[{}] refused {ask} more bytes (using {}, granted {granted})",
@@ -640,6 +652,28 @@ pub fn reserve(bytes: usize) -> Result<(), Exceeded> {
     .unwrap_or(Ok(()))
 }
 
+/// [`reserve`] for an allocation that only speeds the request up: `false`,
+/// with the request left running, when it may not grow by `bytes` (the
+/// caller then does without); `true`, granted as `reserve` grants, when it
+/// may, and always outside a scope.
+pub fn try_reserve(bytes: usize) -> bool {
+    let bytes = i64::try_from(bytes).unwrap_or(i64::MAX);
+    with_scope(|s| {
+        s.check_stop()?;
+        let over_process = OVER_PROCESS.load(Relaxed)
+            || (PROCESS_LIMIT.load(Relaxed) > 0
+                && LIVE.load(Relaxed).saturating_add(bytes) > PROCESS_LIMIT.load(Relaxed));
+        if over_process {
+            return Err(Exceeded {
+                reason: Reason::Process,
+                message: String::new(),
+            });
+        }
+        s.ensure_or(bytes, false)
+    })
+    .is_none_or(|r| r.is_ok())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -687,6 +721,27 @@ mod tests {
         assert_eq!(s.used(), 0);
         assert_eq!(asked.load(Relaxed), s.granted());
         assert_eq!(s.peak(), 3 << 20);
+    }
+
+    #[test]
+    fn a_tried_reservation_that_does_not_fit_leaves_the_request_running() {
+        assert!(try_reserve(usize::MAX), "outside a scope");
+        let s = Scope::new("agg", 4 << 20, None);
+        let _e = enter(Arc::clone(&s));
+        assert!(!try_reserve(8 << 20), "over the hard limit");
+        assert!(
+            checkpoint().is_ok() && reserve(1 << 20).is_ok(),
+            "still running"
+        );
+        assert!(try_reserve(2 << 20));
+        let refused = Scope::new("agg", 0, Some(Box::new(|_| false)));
+        let _r = enter(Arc::clone(&refused));
+        assert!(!try_reserve(8 << 20), "the host refuses");
+        assert!(checkpoint().is_ok(), "still running");
+        assert!(
+            reserve(8 << 20).is_err() && checkpoint().is_err(),
+            "a reserve still stops it"
+        );
     }
 
     #[test]

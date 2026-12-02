@@ -1,4 +1,4 @@
-//! Bucket-ordinal tables for the keyed bucket aggregations: the date grid, the key cache, the key-to-ordinal map, growable slots, and a top-level histogram's keys a window at a time.
+//! Bucket-ordinal tables for the keyed bucket aggregations: the date grid, the key cache, the key-to-ordinal map and which top-level `terms` look keys up densely, growable slots, and a top-level histogram's keys a window at a time.
 
 use super::*;
 
@@ -308,7 +308,9 @@ impl KeyOrds {
             return;
         }
         let bytes = keys.saturating_mul(std::mem::size_of::<u32>());
-        if lucene_util::memory::reserve(bytes).is_ok() {
+        // Only a faster lookup: a request that may not grow by it keeps the
+        // table rather than stopping.
+        if lucene_util::memory::try_reserve(bytes) {
             self.dense = vec![Self::EMPTY; keys];
         }
     }
@@ -555,6 +557,80 @@ const HISTOGRAM_CHUNK: usize = 256;
 const KEY_SKIP: u32 = u32::MAX;
 /// A document whose key is not a small one: placed through the map.
 const KEY_BIG: u32 = u32::MAX - 1;
+
+/// Top-level keyword `terms` states whose matches will reach about one
+/// global ordinal in eight or more look their buckets up by ordinal
+/// ([`KeyOrds::densify`]); a top-level node's buckets all have owner 0.
+pub(super) fn densify_top_terms(
+    nodes: &[AggNode],
+    states: &mut [State],
+    globals: &Globals<'_>,
+    matches: u64,
+) {
+    for (node, state) in nodes.iter().zip(states) {
+        let (AggNode::Terms { field, .. }, State::Keyed { ords, .. }) = (node, state) else {
+            continue;
+        };
+        let Some(global) = globals.ords.get(field) else {
+            continue;
+        };
+        let keys = global.value_count();
+        if KeyOrds::dense_pays(keys, matches) {
+            ords.densify(keys);
+        }
+    }
+}
+
+/// Top-level long `terms` states whose values, by the column metadata of
+/// every segment of the slice, lie in `0..keys`, with `keys` at most
+/// [`NUMERIC_DENSE_KEYS`] and the matches reaching about one key in eight or
+/// more, look their buckets up by value
+/// ([`KeyOrds::densify`]). A value outside the range (a `missing` one, say)
+/// still finds its bucket in the table.
+pub(super) fn densify_top_numeric_terms<'r>(
+    nodes: &[AggNode],
+    states: &mut [State],
+    readers: impl Iterator<Item = &'r SegmentReader> + Clone,
+    matches: u64,
+) {
+    for (node, state) in nodes.iter().zip(states) {
+        let (
+            AggNode::NumericTerms {
+                field,
+                kind: ValueKind::Long,
+                script: None,
+                ..
+            },
+            State::Keyed { ords, .. },
+        ) = (node, state)
+        else {
+            continue;
+        };
+        let max =
+            readers.clone().try_fold(None::<i64>, |max, r| {
+                match metric_aggs::value_bounds(r, field)? {
+                    None => Some(max),
+                    Some((lo, hi)) => (lo >= 0).then(|| Some(max.map_or(hi, |m| m.max(hi)))),
+                }
+            });
+        let Some(keys) = max
+            .flatten()
+            .and_then(|max| usize::try_from(max).ok()?.checked_add(1))
+        else {
+            continue;
+        };
+        // `keys` is the largest value, not the distinct ones: a few values
+        // spread wide would leave the array mostly empty, so it is held to
+        // `NUMERIC_DENSE_KEYS` as well.
+        if keys <= NUMERIC_DENSE_KEYS && KeyOrds::dense_pays(keys, matches) {
+            ords.densify(keys);
+        }
+    }
+}
+
+/// The most keys a long `terms`' dense array holds (4 MiB): past it the
+/// table, sized by the buckets made, is the safer bet.
+pub(super) const NUMERIC_DENSE_KEYS: usize = 1 << 20;
 
 #[cfg(test)]
 thread_local! {

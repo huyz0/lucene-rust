@@ -4688,6 +4688,12 @@ pub fn aggregate_tree_cached(
                     .unwrap_or(u64::MAX)
             };
             densify_top_terms(nodes, &mut states, globals, slice_matches);
+            densify_top_numeric_terms(
+                nodes,
+                &mut states,
+                slice.iter().filter_map(|&i| readers.get(i)),
+                slice_matches,
+            );
             let mut docs_buf = Vec::new();
             let mut match_bits: Vec<u64> = Vec::new();
             let mut window_docs: Vec<i32> = Vec::with_capacity(WINDOW as usize);
@@ -4808,24 +4814,6 @@ pub fn aggregate_tree_cached(
         }
     }
     Ok(out)
-}
-
-/// Top-level keyword `terms` states whose matches will reach about one
-/// global ordinal in eight or more look their buckets up by ordinal
-/// ([`KeyOrds::densify`]); a top-level node's buckets all have owner 0.
-fn densify_top_terms(nodes: &[AggNode], states: &mut [State], globals: &Globals<'_>, matches: u64) {
-    for (node, state) in nodes.iter().zip(states) {
-        let (AggNode::Terms { field, .. }, State::Keyed { ords, .. }) = (node, state) else {
-            continue;
-        };
-        let Some(global) = globals.ords.get(field) else {
-            continue;
-        };
-        let keys = global.value_count();
-        if KeyOrds::dense_pays(keys, matches) {
-            ords.densify(keys);
-        }
-    }
 }
 
 /// A global ordinal's term, read from the first segment holding it.
