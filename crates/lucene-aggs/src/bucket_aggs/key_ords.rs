@@ -580,8 +580,9 @@ pub(super) fn densify_top_terms(
 }
 
 /// Top-level long `terms` states whose values, by the column metadata of
-/// every segment of the slice, lie in `0..keys` with the matches reaching
-/// about one key in eight or more look their buckets up by value
+/// every segment of the slice, lie in `0..keys`, with `keys` at most
+/// [`NUMERIC_DENSE_KEYS`] and the matches reaching about one key in eight or
+/// more, look their buckets up by value
 /// ([`KeyOrds::densify`]). A value outside the range (a `missing` one, say)
 /// still finds its bucket in the table.
 pub(super) fn densify_top_numeric_terms<'r>(
@@ -616,11 +617,18 @@ pub(super) fn densify_top_numeric_terms<'r>(
         else {
             continue;
         };
-        if KeyOrds::dense_pays(keys, matches) {
+        // `keys` is the largest value, not the distinct ones: a few values
+        // spread wide would leave the array mostly empty, so it is held to
+        // `NUMERIC_DENSE_KEYS` as well.
+        if keys <= NUMERIC_DENSE_KEYS && KeyOrds::dense_pays(keys, matches) {
             ords.densify(keys);
         }
     }
 }
+
+/// The most keys a long `terms`' dense array holds (4 MiB): past it the
+/// table, sized by the buckets made, is the safer bet.
+pub(super) const NUMERIC_DENSE_KEYS: usize = 1 << 20;
 
 #[cfg(test)]
 thread_local! {

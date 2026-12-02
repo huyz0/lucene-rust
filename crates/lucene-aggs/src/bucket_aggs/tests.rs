@@ -104,7 +104,7 @@ fn numeric_terms_go_dense_when_the_columns_bound_their_values() {
             for (f, v) in [
                 ("id", (i * 7919) % 3000),
                 ("neg", i - 100),
-                ("gcd", (i % 50) * 1000),
+                ("gcd", (i * 7) % 1500 * 1000),
                 ("few", [5, 900, 70_000][i as usize % 3]),
                 ("same", 42),
                 ("multi", i % 400),
@@ -168,30 +168,73 @@ fn numeric_terms_go_dense_when_the_columns_bound_their_values() {
     };
     for field in ["id", "gcd", "few", "same", "multi"] {
         let keys = usize::try_from(maxes[field].unwrap()).unwrap() + 1;
-        assert_eq!(
-            dense(node(field, ValueKind::Long), u64::MAX),
-            keys,
-            "{field}"
-        );
-        let pays = ["id", "same", "multi"].contains(&field);
-        assert_eq!(KeyOrds::dense_pays(keys, 3000), pays, "{field}");
-        assert_eq!(
-            dense(node(field, ValueKind::Long), 3000),
-            if pays { keys } else { 0 },
-            "{field}"
-        );
-        assert_eq!(
-            dense(node(field, ValueKind::Long), keys as u64 / 8 - 1),
-            0,
-            "{field}"
-        );
+        let want = |m| {
+            if keys <= NUMERIC_DENSE_KEYS && KeyOrds::dense_pays(keys, m) {
+                keys
+            } else {
+                0
+            }
+        };
+        for m in [u64::MAX, 3000, keys as u64 / 8 - 1] {
+            assert_eq!(
+                dense(node(field, ValueKind::Long), m),
+                want(m),
+                "{field} {m}"
+            );
+        }
         assert_eq!(
             dense(node(field, ValueKind::Double), u64::MAX),
             0,
             "{field}"
         );
     }
+    // The plain, table and GCD encodings each reached.
+    let entry = |field: &str| {
+        let r = &readers[0];
+        let info = r
+            .field_infos()
+            .fields
+            .iter()
+            .find(|i| i.name == field)
+            .unwrap();
+        let (meta, _) = r.doc_values_for_field(info.number).unwrap();
+        meta.sorted_numeric_entry(info.number)
+            .unwrap()
+            .numeric
+            .clone()
+    };
+    assert!(entry("few").table.is_some());
+    assert!(entry("gcd").table.is_none() && entry("gcd").gcd == 1000);
+    assert!(entry("id").table.is_none() && entry("id").gcd == 1);
     assert_eq!(dense(node("neg", ValueKind::Long), u64::MAX), 0);
+    // A bound past the array's limit keeps the table, however many matches.
+    let wide = |max: i64| {
+        let dir = lucene_store::ByteBuffersDirectory::new();
+        let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+        for v in [3, max] {
+            let mut d = Document::new();
+            d.add(SortedNumericDocValuesField::new("w", v));
+            w.add_fields_document(&d).unwrap();
+        }
+        w.commit().unwrap();
+        drop(w);
+        let reader = DirectoryReader::open(&dir).unwrap();
+        let nodes = [node("w", ValueKind::Long)];
+        let mut states = new_states(&nodes, usize::MAX);
+        densify_top_numeric_terms(
+            &nodes,
+            &mut states,
+            reader.segment_readers().iter(),
+            u64::MAX,
+        );
+        match &states[0] {
+            State::Keyed { ords, .. } => ords.dense.len(),
+            _ => panic!(),
+        }
+    };
+    let limit = NUMERIC_DENSE_KEYS as i64;
+    assert!(matches!(wide(limit - 1), n if n > 0 && n <= NUMERIC_DENSE_KEYS));
+    assert_eq!(wide(limit * 4), 0);
     assert_eq!(dense(node("nope", ValueKind::Long), u64::MAX), 0);
     // Dense or not, the buckets a scan counts.
     for field in fields {
