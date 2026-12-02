@@ -113,12 +113,30 @@ pub fn analyzed_tokens_in_mode(
 /// [`MAX_CLAUSE_COUNT`] times, so the build is refused.
 const MAX_NO_OVERLAP_SOURCES: usize = 11;
 
-/// `combineSources`, OpenSearch's with its third mode.
+/// OpenSearch's `IntervalBuilder.canCombineSources`: whether the product of
+/// the sources' pulled-up disjunction counts stays within the clause limit,
+/// which its `all_of` checks before an ordered phrase with no gaps.
+///
+/// # Errors
+/// The sources' own, from pulling up their disjunctions.
+pub fn can_combine_sources(sources: &[IntervalsSource]) -> Result<bool> {
+    let mut count: usize = 1;
+    for source in sources {
+        count = count.saturating_mul(source.pull_up_disjunctions()?.len());
+        if count > MAX_CLAUSE_COUNT {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// `combineSources`, OpenSearch's with its third mode; OpenSearch's
+/// `all_of` combines its rules' sources with it.
 ///
 /// # Errors
 /// An expansion past the clause limit, and an `UnorderedNoOverlap` fold of
 /// more than [`MAX_NO_OVERLAP_SOURCES`] sources.
-pub(crate) fn combine_sources(
+pub fn combine_sources(
     sources: Vec<IntervalsSource>,
     max_gaps: i32,
     mode: IntervalMode,
@@ -417,6 +435,21 @@ mod tests {
             built_in(&ny, -1, m),
             "or(ORDERED(city,or(BLOCK(new,york),ny)),ORDERED(or(BLOCK(new,york),ny),city))"
         );
+    }
+
+    /// OpenSearch's `canCombineSources`: the product of the pulled-up
+    /// disjunction counts, against the clause limit.
+    #[test]
+    fn can_combine_sources_multiplies_the_disjunctions() {
+        let t = |s: &str| Intervals::term(s);
+        let pair = || Intervals::or(vec![t("a"), t("b")]).unwrap();
+        assert!(can_combine_sources(&[]).unwrap());
+        assert!(can_combine_sources(&[t("x"), pair()]).unwrap());
+        // 2^10 = 1024 is at the limit; 2^11 is past it.
+        let ten: Vec<_> = (0..10).map(|_| pair()).collect();
+        assert!(can_combine_sources(&ten).unwrap());
+        let eleven: Vec<_> = (0..11).map(|_| pair()).collect();
+        assert!(!can_combine_sources(&eleven).unwrap());
     }
 
     /// The fold doubles with every source, so past its bound it is refused
