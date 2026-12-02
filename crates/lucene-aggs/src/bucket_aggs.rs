@@ -1296,14 +1296,6 @@ impl CompositeState {
     }
 }
 
-/// A slot of `v`, grown with `fill` to hold it.
-fn slot_or<T: Clone>(v: &mut Vec<T>, i: usize, fill: T) -> &mut T {
-    if v.len() <= i {
-        v.resize(i + 1, fill);
-    }
-    &mut v[i]
-}
-
 /// [`CompositeState::direct`]'s slot for `key`: one past its global
 /// ordinal, 0 for the missing value; `None` unless a lone keyword source.
 fn direct_slot(sources: &[CompositeSource], key: &[KeyPart]) -> Option<usize> {
@@ -1317,22 +1309,6 @@ fn direct_slot(sources: &[CompositeSource], key: &[KeyPart]) -> Option<usize> {
         ) => Some(part.map_or(0, |g| g as usize + 1)),
         _ => None,
     }
-}
-
-/// A slot of `v`, grown to hold it.
-#[inline(always)]
-fn slot<T: Default>(v: &mut Vec<T>, i: usize) -> &mut T {
-    if v.len() <= i {
-        grow_to(v, i);
-    }
-    &mut v[i]
-}
-
-/// [`slot`]'s growth, out of its callers' loops.
-#[cold]
-#[inline(never)]
-fn grow_to<T: Default>(v: &mut Vec<T>, i: usize) {
-    v.resize_with(i + 1, T::default);
 }
 
 /// The documents an aggregation reads its columns ahead for at a time.
@@ -2941,36 +2917,56 @@ fn collect_window(
                 win_docs.resize(docs.len(), 0);
                 win_ords.resize(docs.len(), 0);
             }
-            with_to_double!(*kind, to_double => leaf.each_prefetched(docs, #[inline(always)] |i, v| {
-                // As `collect`'s case for one value: its `previous` starts at
-                // negative infinity, so a key of negative infinity is skipped.
-                let key = ((to_double(v) - offset) / interval).floor();
-                if key == f64::NEG_INFINITY {
-                    return;
-                }
-                let bound = key * interval;
-                let contained = !hard_bounds.1.is_some_and(|max| bound > max)
-                    && !hard_bounds.0.is_some_and(|min| bound < min);
-                if contained {
-                    // A whole key from +0.0 up is its own small index (the bits
-                    // of a non-negative double order as its value; -0.0 and
-                    // NaN have larger ones).
-                    let index = if key.to_bits() < SMALL_KEYS_F64_BITS {
-                        key as u64
-                    } else {
-                        u64::MAX
-                    };
-                    let owning = owners.get(i).copied().unwrap_or(0);
-                    let ord =
-                        small_key_ord::<true>(&mut cache, ords, keys, owning, index, java_double_bits(key));
-                    *slot(counts, ord as usize) += 1;
-                    if let (Some(d), Some(w)) = (win_docs.get_mut(kept), win_ords.get_mut(kept)) {
-                        *d = docs.get(i).copied().unwrap_or(0);
-                        *w = ord;
-                        kept += 1;
+            let whole = leaf
+                .whole_window(docs)
+                .filter(|_| owners.iter().all(|&o| o == 0));
+            if let Some(vals) = whole {
+                let h = HistogramWindow {
+                    interval: *interval,
+                    offset: *offset,
+                    hard_bounds,
+                };
+                let subs = !node.subs().is_empty();
+                let mut out = HistogramOut {
+                    cache: &mut cache,
+                    ords,
+                    keys,
+                    counts,
+                    win: subs.then_some((&mut win_docs[..], &mut win_ords[..])),
+                };
+                kept = with_to_double!(*kind, to_double => histogram_whole_window(&h, to_double, vals, docs, &mut out));
+            } else {
+                with_to_double!(*kind, to_double => leaf.each_prefetched(docs, #[inline(always)] |i, v| {
+                    // As `collect`'s case for one value: its `previous` starts at
+                    // negative infinity, so a key of negative infinity is skipped.
+                    let key = ((to_double(v) - offset) / interval).floor();
+                    if key == f64::NEG_INFINITY {
+                        return;
                     }
-                }
-            }));
+                    let bound = key * interval;
+                    let contained = !hard_bounds.1.is_some_and(|max| bound > max)
+                        && !hard_bounds.0.is_some_and(|min| bound < min);
+                    if contained {
+                        // A whole key from +0.0 up is its own small index (the bits
+                        // of a non-negative double order as its value; -0.0 and
+                        // NaN have larger ones).
+                        let index = if key.to_bits() < SMALL_KEYS_F64_BITS {
+                            key as u64
+                        } else {
+                            u64::MAX
+                        };
+                        let owning = owners.get(i).copied().unwrap_or(0);
+                        let ord =
+                            small_key_ord::<true>(&mut cache, ords, keys, owning, index, java_double_bits(key));
+                        *slot(counts, ord as usize) += 1;
+                        if let (Some(d), Some(w)) = (win_docs.get_mut(kept), win_ords.get_mut(kept)) {
+                            *d = docs.get(i).copied().unwrap_or(0);
+                            *w = ord;
+                            kept += 1;
+                        }
+                    }
+                }));
+            }
             leaf.key_cache = cache;
             win_docs.truncate(kept);
             win_ords.truncate(kept);

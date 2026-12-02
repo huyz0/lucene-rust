@@ -1773,6 +1773,40 @@ fn windows_answer_what_documents_one_at_a_time_answer() {
             both(&reader, &q, tree);
         }
     }
+    // A top-level histogram over whole windows takes its keys a window at a
+    // time (`histogram_whole_window`): small keys, keys past the table, negative
+    // keys and bounds, with and without sub-aggregations.
+    let runs = HISTOGRAM_WINDOW_RUNS.with(std::cell::Cell::get);
+    for (interval, offset, hard_bounds) in [
+        (1e9, 0.0, (None, None)),
+        (0.25, -3.0, (None, None)),
+        (3.5, 1.25, (Some(-1e12), Some(1e12))),
+        (7.0, 0.5, (Some(0.0), Some(1e18))),
+    ] {
+        for (field, kind) in [
+            ("l", ValueKind::Long),
+            ("d", ValueKind::Double),
+            ("i", ValueKind::Long),
+        ] {
+            for subs in [vec![], vec![metric("d", ValueKind::Double)]] {
+                let tree = AggNode::Histogram {
+                    script: None,
+                    missing: None,
+                    field: field.to_string(),
+                    kind,
+                    interval,
+                    offset,
+                    hard_bounds,
+                    subs,
+                };
+                both(&reader, &all(), &tree);
+            }
+        }
+    }
+    assert!(
+        HISTOGRAM_WINDOW_RUNS.with(std::cell::Cell::get) > runs,
+        "never taken"
+    );
     // Keyword columns: single- and multi-valued ordinals, as terms and as
     // cardinalities, with and without a precision.
     let reader = fixture("terms_aggs_index");
