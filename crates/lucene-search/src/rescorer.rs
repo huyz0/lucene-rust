@@ -856,6 +856,19 @@ pub fn rewrite_rescore_clauses(
                         Clause::from(q)
                     })
                 }
+                // `FunctionScoreQuery.rewrite` and
+                // `ToParentBlockJoinQuery.rewrite`: the wrapped query,
+                // rewritten.
+                ExtendedQuery::FunctionScore(q) => clause(&q.in_query, ctx)?.map(|inner| {
+                    let mut q = q.clone();
+                    q.in_query = Box::new(inner);
+                    Clause::from(q)
+                }),
+                ExtendedQuery::ToParentBlockJoin(q) => clause(&q.child, ctx)?.map(|child| {
+                    let mut q = q.clone();
+                    q.child = Box::new(child);
+                    Clause::Extended(Box::new(ExtendedQuery::ToParentBlockJoin(q)))
+                }),
                 _ => None,
             },
             Clause::Boolean(b) => boolean(b, ctx)?.map(|b| Clause::Boolean(Box::new(b))),
