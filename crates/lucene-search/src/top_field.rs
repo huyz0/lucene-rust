@@ -811,7 +811,7 @@ impl SortField {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FieldDoc {
     pub doc: i32,
-    pub values: Vec<i64>,
+    pub values: crate::sort_keys::SortKeys,
     /// A keyword key's value, parallel to `values` (whose entry is then
     /// `0`): the term, or `None` for a document without one. Empty when the
     /// sort has no keyword key.

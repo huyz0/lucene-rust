@@ -446,7 +446,7 @@ fn consistent_top_docs() {
     let tf = |values: Vec<i64>| TopFieldDocs {
         hits: vec![FieldDoc {
             doc: 4,
-            values,
+            values: values.into(),
             terms: vec![],
         }],
         total: hits(1, Rel::EqualTo),

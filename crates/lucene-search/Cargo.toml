@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+smallvec = "1.13"
 thiserror.workspace = true
 lucene-util = { path = "../lucene-util" }
 lucene-spatial3d = { path = "../lucene-spatial3d" }

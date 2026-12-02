@@ -207,7 +207,11 @@ fn field_doc(s: &str, keyword: bool) -> FieldDoc {
     if !keyword {
         terms.clear();
     }
-    FieldDoc { doc, values, terms }
+    FieldDoc {
+        doc,
+        values: values.into(),
+        terms,
+    }
 }
 
 fn parse(toks: &[String], at: &mut usize) -> Clause {

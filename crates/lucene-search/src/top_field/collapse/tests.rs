@@ -509,7 +509,7 @@ fn refusals_are_javas() {
     let two = vec![sort[0].clone(), SortField::doc()];
     let after = FieldDoc {
         doc: 0,
-        values: vec![0, 0],
+        values: vec![0, 0].into(),
         terms: Vec::new(),
     };
     assert!(collapsed(

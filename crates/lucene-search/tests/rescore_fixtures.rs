@@ -782,7 +782,7 @@ fn rescorers_refuse_documents_and_keys_they_cannot_read() {
     let mut absent = SortField::numeric("nosuch", SortType::Long, false);
     absent.missing = 7;
     let got = sorted(absent).unwrap();
-    assert!(got.hits.iter().all(|h| h.fields.values == [7]));
+    assert!(got.hits.iter().all(|h| h.fields.values.as_slice() == [7]));
     for sort in [
         SortField::string_val("nosuch", false),
         SortField::string("nosuch", false),

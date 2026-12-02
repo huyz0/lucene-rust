@@ -197,7 +197,7 @@ fn shard_doc_sorts_by_the_global_document() {
     assert_eq!(docs(&asc), docs(&by_doc));
     assert!(asc
         .iter()
-        .all(|h| h.values == vec![prefix | i64::from(h.doc)]));
+        .all(|h| h.values.as_slice() == [prefix | i64::from(h.doc)]));
     let desc = sorted(&reader, &q, &[key(true)], 40, None);
     let mut want = docs(&by_doc);
     want.reverse();
@@ -208,7 +208,7 @@ fn shard_doc_sorts_by_the_global_document() {
     // Another shard's key: everything or nothing is after it.
     let other = FieldDoc {
         doc: 0,
-        values: vec![4i64 << 32],
+        values: vec![4i64 << 32].into(),
         terms: Vec::new(),
     };
     assert_eq!(

@@ -345,7 +345,11 @@ pub fn decode_sort(blob: &[u8]) -> Result<DecodedSort, Status> {
             if keys.iter().all(|k| k.ty != SortType::String) {
                 terms.clear();
             }
-            Some(FieldDoc { doc, values, terms })
+            Some(FieldDoc {
+                doc,
+                values: values.into(),
+                terms,
+            })
         }
         other => return Err(bad(format!("sort blob: has_after is {other}"))),
     };
