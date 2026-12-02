@@ -138,7 +138,6 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub(crate) use crate::sparse_docs_cache::DocsWithFieldCache;
 mod open_postings;
 use open_postings::open_per_field_postings;
-mod postings_prefetch;
 mod vector_files;
 use disk_hnsw_files::{DiskHnswFiles, FaissFiles};
 
