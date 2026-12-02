@@ -20,6 +20,7 @@ from __future__ import annotations
 import ctypes
 import json
 import os
+import sys
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 import pyarrow as pa
@@ -34,12 +35,27 @@ _STATUS = {
 }
 
 
+_LIB_NAMES = {"win32": "lucene_ffi.dll", "darwin": "liblucene_ffi.dylib"}
+_LIB_NAME = _LIB_NAMES.get(sys.platform, "liblucene_ffi.so")
+
+
+def library_path(path: Optional[str] = None) -> str:
+    """The library `_load` opens: `path`, else `LUCENE_ARROW_LIB`, else the copy that
+    `pip install` bundles next to this module, else the bare name for the loader to find."""
+    if path:
+        return path
+    env = os.environ.get("LUCENE_ARROW_LIB")
+    if env:
+        return env
+    bundled = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lucene_arrow_lib", _LIB_NAME)
+    return bundled if os.path.isfile(bundled) else _LIB_NAME
+
+
 def _load(path: Optional[str] = None) -> ctypes.CDLL:
     global _LIB
     if _LIB is not None and path is None:
         return _LIB
-    path = path or os.environ.get("LUCENE_ARROW_LIB") or "liblucene_ffi.so"
-    lib = ctypes.CDLL(path)
+    lib = ctypes.CDLL(library_path(path))
     u8p = ctypes.POINTER(ctypes.c_ubyte)
     lib.ffi_arrow_table_open.argtypes = [
         ctypes.c_char_p, ctypes.c_size_t, ctypes.c_char_p, ctypes.c_size_t,

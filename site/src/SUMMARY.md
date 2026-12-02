@@ -4,15 +4,12 @@
 
 # The engine
 
-- [The engine](engine.md)
+- [What the engine is](engine.md)
   - [Architecture](architecture.md)
-  - [Storage and encryption](reference/pluggable-storage.md)
-  - [Forked code and its upstream](reference/upstream-forks.md)
-  - [Licences and attribution](reference/licences.md)
 
 # Features beyond Lucene
 
-- [Features beyond Lucene](guides.md)
+- [All features](guides.md)
   - [Vector search](guides/vector-search.md)
   - [Neural, sparse and hybrid search](guides/neural-and-sparse.md)
   - [Realtime search](guides/realtime.md)
@@ -27,25 +24,31 @@
 
 # Integrations
 
-- [Integrations](integrations.md)
+- [Choosing an integration](integrations.md)
   - [Arrow, Python and Spark](guides/arrow.md)
     - [The index as an Arrow source](reference/arrow-source.md)
-  - [OpenSearch plugin](using.md)
-    - [Get started](get-started.md)
-    - [What the plugin runs natively](features.md)
-    - [Operating it](reference/operations.md)
-    - [Direct search](guides/direct-search.md)
-    - [What replaces which stock plugin](guides/native-ports.md)
-    - [Which searches run natively](reference/accelerated-queries.md)
-    - [The accelerated engine](reference/opensearch-engine.md)
-    - [ml-commons models and connectors](reference/ml-commons-remote.md)
+
+# OpenSearch plugin
+
+- [About the plugin](using.md)
+  - [Get started](get-started.md)
+  - [What the plugin runs natively](features.md)
+  - [Plugin settings](settings.md)
+  - [Operating it](reference/operations.md)
+  - [Feature matrix](reference/feature-matrix.md)
+  - [Compatibility with stock OpenSearch](reference/compatibility.md)
+  - [Which searches run natively](reference/accelerated-queries.md)
+  - [Direct search](guides/direct-search.md)
+  - [What replaces which stock plugin](guides/native-ports.md)
+  - [The accelerated engine](reference/opensearch-engine.md)
+  - [ml-commons models and connectors](reference/ml-commons-remote.md)
 
 # Reference
 
-- [Plugin settings](settings.md)
 - [Engine settings](engine-settings.md)
-- [Feature matrix](reference/feature-matrix.md)
-- [Compatibility with stock OpenSearch](reference/compatibility.md)
+- [Storage and encryption](reference/pluggable-storage.md)
+- [Forked code and its upstream](reference/upstream-forks.md)
+- [Licences and attribution](reference/licences.md)
 
 # Benchmarks
 
@@ -57,7 +60,7 @@
     - [Against stock OpenSearch, 1M documents](reference/benchmarks/opensearch-1m.md)
     - [Stock Lucene, OpenSearch, plugin and core engine](reference/benchmarks/stock-comparison.md)
   - [Search](benchmarks/search.md)
-    - [Aggregation sweep](reference/benchmarks/agg-sweep.md)
+    - [Aggregations, sort and fetch](reference/benchmarks/agg-sweep.md)
     - [Aggregation segment cache](reference/benchmarks/agg-segment-cache.md)
     - [Filtered sort](reference/benchmarks/filtered-sort.md)
     - [Newest-N queries](reference/benchmarks/newest-n.md)
@@ -76,17 +79,19 @@
     - [HNSW refresh time](reference/benchmarks/hnsw-refresh.md)
     - [IVF](reference/benchmarks/ivf.md)
     - [Disk HNSW](reference/benchmarks/disk-hnsw.md)
+    - [Faiss-compatible indexes](reference/benchmarks/faiss.md)
     - [Recall targeting](reference/benchmarks/recall-target.md)
     - [Grouped k-NN](reference/benchmarks/knn-grouped.md)
     - [Seismic sparse search](reference/benchmarks/seismic.md)
   - [Arrow and SQL](benchmarks/arrow-sql.md)
     - [Arrow source](reference/benchmarks/arrow-source.md)
+    - [SQL against stock](reference/benchmarks/sql.md)
   - [Defaults](benchmarks/defaults.md)
     - [Settings defaults review](reference/benchmarks/settings-defaults.md)
 
 # Build and contribute
 
-- [Build and contribute](develop.md)
+- [Start here](develop.md)
   - [Build from source](building.md)
   - [Contributing](contributing.md)
   - [Testing without Docker](contributing/gates/testing-without-docker.md)

@@ -1,4 +1,4 @@
-# Aggregations, sort and fetch sweep (2026-11-12)
+# Aggregations, sort and fetch (2026-11-12)
 
 A pass over the native aggregation, sort, doc-values and stored-field fetch
 paths for CPU, allocations, copies and peak memory. Two benches:

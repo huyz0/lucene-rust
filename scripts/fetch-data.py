@@ -21,7 +21,8 @@ written atomically, so concurrent runs (cargo builds several crates at once)
 are safe.
 
 The ICU packs `coll.pack.z`, `uprops.bin.z` and `unames.bin.z` need a JDK
-(`java` 11+ on PATH); everything else needs only Python 3.
+(`java` on PATH); every jar download goes through `deps/gradlew`, which runs on
+JDK 17 to 24 (not 25). Everything else needs only Python 3.
 """
 
 import argparse

@@ -496,7 +496,7 @@ fn decode_geo_sort_keys() {
         let b = geo_sort_blob(flags, 1, &[(95.0, 0.0), (1.0, 1.0)], 1609.344, Some(42));
         let (keys, after, ..) = decode_sort(&b).unwrap();
         assert_eq!(keys[0].reverse, flags & SORT_REVERSE != 0);
-        assert_eq!(after.unwrap().values, vec![42]);
+        assert_eq!(after.unwrap().values.as_slice(), [42]);
     }
     assert_eq!(
         status(&geo_sort_blob(SORT_MAX | SORT_MODE_SUM, 1, &o, 1.0, None)),
@@ -1078,7 +1078,7 @@ fn decode_sort_reads_every_key_kind_and_rejects_malformed_blobs() {
         after,
         Some(FieldDoc {
             doc: 9,
-            values: vec![1, 2, 3, 4, 5, 6],
+            values: vec![1, 2, 3, 4, 5, 6].into(),
             terms: Vec::new(),
         })
     );
@@ -1598,7 +1598,7 @@ fn keyword_keys_take_a_term_after_and_hand_back_terms() {
     assert_eq!((keys[1].missing, keys[1].reverse), (0, false));
     let after = after.unwrap();
     assert_eq!(after.terms, [Some(b"abc".to_vec()), None, None]);
-    assert_eq!(after.values, [0, 0, 9]);
+    assert_eq!(after.values.as_slice(), [0, 0, 9]);
     // A missing value is first or last, nothing else; a term is present
     // or not.
     assert_eq!(
@@ -1623,12 +1623,12 @@ fn keyword_keys_take_a_term_after_and_hand_back_terms() {
     let hits = [
         FieldDoc {
             doc: 1,
-            values: vec![0, 0, 7],
+            values: vec![0, 0, 7].into(),
             terms: vec![Some(b"xy".to_vec()), None, None],
         },
         FieldDoc {
             doc: 2,
-            values: vec![0, 0, 8],
+            values: vec![0, 0, 8].into(),
             terms: vec![None, Some(Vec::new()), None],
         },
     ];

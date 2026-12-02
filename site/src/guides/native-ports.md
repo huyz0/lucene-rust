@@ -40,7 +40,7 @@ Guide: [Vector search](vector-search.md). Settings: [Vectors](../settings.md#vec
 | k-NN stats, warmup and clear-cache | same endpoints | |
 | MMR re-ranking (`ext.mmr`) and the default `_source` excludes | same | |
 | Filtered search | cost-based planner chooses exact scan or graph search | Same results as stock; the choice is faster on selective filters. |
-| `faiss` engine | **compatible implementation**, opt-in | `engine: faiss` with `method` `hnsw` or `ivf`, space types `l2`, `cosinesimil` and `innerproduct`, float vectors, in an index with `index.engine.accelerated: true`. It is a native implementation of the stock engine's behaviour and of Lucene's sandbox Faiss file format (`.faissm` and `.faissd`); the Faiss library is not used or loaded. Chosen only by naming it: a mapping that names no engine still gets `lucene`, so stock's default of `faiss` is stored as `lucene`. `ivf` needs no training step and no model: its `nlist` lists are built per segment. Not provided: product quantization and the `sq` and `pq` encoders, `ef_search` and `nprobes` in a mapping (set them in the query's `method_parameters` or `index.knn.algo_param.ef_search`), `mode`, `compression_level`, byte, binary and half-float vectors, trained models. Segments the stock k-NN plugin wrote with its own `.faiss` files are not read here; they are served by OpenSearch's own path, so such an index is reindexed to use this engine. |
+| `faiss` engine | **compatible implementation**, stock's default engine | `engine: faiss` with `method` `hnsw` or `ivf`, space types `l2`, `cosinesimil` and `innerproduct`, float vectors, in an index with `index.engine.accelerated: true`. It is a native implementation of the stock engine's behaviour and of Lucene's sandbox Faiss file format (`.faissm` and `.faissd`); the Faiss library is not used or loaded. As in stock, a mapping that names no engine gets `faiss`, with `hnsw` unless the mapping asks for `ivf`. Where this engine cannot serve the mapping (byte, binary or half-float vectors, `mode`, `compression_level`, other space types or encoders, an index not on the accelerated engine) the mapping gets `lucene`, as it did before; name `engine: lucene` to keep it explicitly. Indexes whose mapping was already stored keep the engine stored in it. `ivf` needs no training step and no model: its `nlist` lists (at most 20000, as in stock) are built per segment. Not provided: product quantization and the `sq` and `pq` encoders, `ef_search` and `nprobes` in a mapping (set them in the query's `method_parameters` or `index.knn.algo_param.ef_search`), `mode`, `compression_level`, byte, binary and half-float vectors, trained models. Segments the stock k-NN plugin wrote with its own `.faiss` files are not read here; they are served by OpenSearch's own path, so such an index is reindexed to use this engine. |
 | `nmslib` engine | not provided by the plugin | Deprecated in stock; rejected at mapping time as stock rejects it for new indexes. |
 | Product quantization, training models (`_plugins/_knn/models`) | not provided by the plugin | The engine has a product quantizer and shared IVF models, not yet reachable from a mapping. The `lucene` engine's `ivf` needs a trained model and is refused with a pointer to the `extended` and `faiss` engines, whose `ivf` needs none. |
 | `extended` engine: `ivf`, `hnsw` over quantized codes, `disk_hnsw` | **added, opt-in** | Chosen per field, never by remapping an engine name. Own file formats; they read and can write stock Lucene's vector files only for the `lucene` engine. |
@@ -54,7 +54,7 @@ Guide: [Neural, sparse and hybrid search](neural-and-sparse.md).
 |---|---|---|
 | `neural` query (dense), `neural_sparse` by `query_text` or `query_tokens` | same | A `neural` query runs as the `knn` query it wraps, natively. |
 | Hybrid query and its normalization and combination processors | same | The whole shard phase runs natively, including aggregations, sorting, `post_filter`, `terminate_after` and collapse. |
-| `semantic` field and its ingest and search processors | same | A `dense_embedding_config` with no `engine` is stored with `lucene`, where stock stores `faiss`. |
+| `semantic` field and its ingest and search processors | same | A `dense_embedding_config` with no `engine` is stored with `faiss`, as in stock, where the compatible `faiss` engine can serve the field, and with `lucene` where it cannot. |
 | `sparse_vector` field, Seismic approximate retrieval (`method`, `method_parameters`) | same, needs `index.sparse: true` | Seismic parameters keep stock's names: `n_postings`, `cluster_ratio`, `summary_prune_ratio`, `top_n`, `heap_factor`. Only the `lucene` sparse engine is served; `native` is refused. |
 | Rerank (`ml_opensearch`, `by_field`), two-phase processor, and the text embedding and sparse encoding ingest processors | same | |
 | `neural_search` circuit breaker | not registered | An OpenSearch plugin may register one breaker, and the plugin's slot is used by the engine's own accounting. |
@@ -78,8 +78,9 @@ has every row.
 
 Guide: [SQL](sql.md). The stock SQL plugin keeps `/_plugins/_sql` and can run beside this one; the
 accelerated endpoint is a separate path with the same response format (`jdbc`, `json`). It covers
-a read-only subset, measured 4 to 15 times faster than the stock endpoint on point, text and
-group-by statements at 2 to 5 times less CPU.
+a read-only subset, measured 2.4x to 7x faster than the stock endpoint on text, point and group-by
+statements at 3x to 10x less CPU, and no faster on a filtered group-by or a range count
+([SQL report](../reference/benchmarks/sql.md)).
 
 ## Painless and scripting
 

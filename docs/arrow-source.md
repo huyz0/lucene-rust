@@ -48,8 +48,8 @@ arrive in document order). `partition`/`partitions` read a share of the
 segments, for a consumer that reads several streams at once.
 
 The library is `liblucene_ffi` built with `--features arrow-sql` (or `arrow`
-without SQL); `lucene_arrow.py` (in `crates/lucene-ffi/python`) finds it through
-`LUCENE_ARROW_LIB`. The entry points are `ffi_arrow_table_open`,
+without SQL); `lucene_arrow.py` (in `crates/lucene-ffi/python`, installable with `pip install`
+from that directory, which bundles the library) finds it through `LUCENE_ARROW_LIB`, else the bundled copy. The entry points are `ffi_arrow_table_open`,
 `ffi_arrow_scan` and `ffi_arrow_sql`; the scan is described by a JSON request,
 documented in `crates/lucene-ffi/src/arrow_source.rs`.
 

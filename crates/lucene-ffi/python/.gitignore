@@ -1,0 +1,5 @@
+build/
+*.egg-info/
+lucene_arrow_lib/*.so
+lucene_arrow_lib/*.dylib
+lucene_arrow_lib/*.dll

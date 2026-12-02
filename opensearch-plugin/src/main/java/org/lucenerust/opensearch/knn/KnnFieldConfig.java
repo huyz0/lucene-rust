@@ -26,8 +26,9 @@ import java.util.Map;
  *
  * <p>The {@code faiss} engine is a compatible implementation of the stock engine's behaviour and of
  * Lucene's sandbox Faiss file format ({@code .faissm}, {@code .faissd}); it does not use the Faiss
- * library. It is opt-in ({@code engine: faiss}, never chosen for a mapping that names no engine), for
- * float fields in an index on the accelerated engine. {@code method: hnsw} ({@code m}, {@code
+ * library. It is stock's default: a mapping that names no engine gets it where it can serve the mapping
+ * (otherwise {@code lucene}), and {@code engine: faiss} names it. It is for float fields in an index on
+ * the accelerated engine. {@code method: hnsw} ({@code m}, {@code
  * ef_construction}) builds Faiss's {@code HNSW<m>} per segment; {@code method: ivf} ({@code nlist},
  * default 4) builds {@code IVF<nlist>,Flat} per segment with no training step, so no model is needed.
  * {@code l2}, {@code cosinesimil} and {@code innerproduct} are served; {@code ef_search} and {@code
@@ -89,7 +90,8 @@ public record KnnFieldConfig(
     public static final String EXTENDED = "extended";
     /** Faiss's default {@code nlist} (stock's {@code METHOD_PARAMETER_NLIST_DEFAULT}). */
     public static final int DEFAULT_NLIST = 4;
-    static final int MAX_NLIST = 65_536;
+    /** Stock's {@code METHOD_PARAMETER_NLIST_LIMIT}: training time grows with {@code nlist} and the centroids stay in memory. */
+    static final int MAX_NLIST = 20_000;
     public static final String IVF = "ivf";
     public static final String DISK_HNSW = "disk_hnsw";
     public static final int DEFAULT_CLUSTER_SIZE = 384;
@@ -194,25 +196,28 @@ public record KnnFieldConfig(
         String compression,
         String indexSpace
     ) {
-        if (dimension == -1) {
-            throw new MapperParsingException(String.format(Locale.ROOT, "Dimension value missing for vector: %s", field));
-        }
-        if (dimension <= 0) {
-            throw new MapperParsingException(String.format(Locale.ROOT, "Dimension value must be greater than 0 for vector: %s", field));
-        }
-        if (dimension > MAX_DIMENSION) {
-            throw new MapperParsingException(
-                String.format(Locale.ROOT, "Dimension value cannot be greater than %d for vector: %s", MAX_DIMENSION, field)
-            );
-        }
+        return resolve(field, dimension, dataType, topSpace, topEngine, method, mode, compression, indexSpace, true);
+    }
+
+    /**
+     * As {@link #resolve(String, int, String, String, String, Map, String, String, String)}; {@code
+     * acceleratedIndex} says the index is on the accelerated engine, which the {@code faiss} engine needs.
+     */
+    static KnnFieldConfig resolve(
+        String field,
+        int dimension,
+        String dataType,
+        String topSpace,
+        String topEngine,
+        Map<String, Object> method,
+        String mode,
+        String compression,
+        String indexSpace,
+        boolean acceleratedIndex
+    ) {
+        checkDimension(field, dimension);
         // Stock parses data_type and engine names in any case, and persists data_type upper case.
-        VectorEncoding encodingType = switch (dataType.toLowerCase(Locale.ROOT)) {
-            case "float", "half_float" -> VectorEncoding.FLOAT32;
-            case "byte", "binary" -> VectorEncoding.BYTE;
-            default -> throw new MapperParsingException(
-                String.format(Locale.ROOT, "Invalid value provided for [data_type] field: [%s]. Supported values are [float, half_float, byte, binary]", dataType)
-            );
-        };
+        VectorEncoding encodingType = encodingOf(dataType);
         boolean binary = dataType.equalsIgnoreCase("binary");
         boolean halfFloat = dataType.equalsIgnoreCase("half_float");
 
@@ -264,10 +269,18 @@ public record KnnFieldConfig(
             level = encodingType == VectorEncoding.BYTE ? "1x" : halfFloat ? "16x" : "32x";
         }
 
-        // Stock parses engine names in any case; a mapping that names no engine uses lucene here.
-        // faiss is chosen only by naming it.
+        // Stock parses engine names in any case; a mapping that names no engine uses stock's default, faiss.
+        // Where this node's faiss engine cannot serve the mapping (another data type or space type, a mode or
+        // compression level, an index off the accelerated engine, a parameter it leaves out), lucene serves it.
         String engine = pick(lower(topEngine), lower(methodEngine), "Engine", "undefined");
         if (engine == null) {
+            if (acceleratedIndex) {
+                try {
+                    return faiss(dimension, dataType, spaceType, methodName, params, resolvedMode, level);
+                } catch (MapperParsingException e) {
+                    // served by lucene below
+                }
+            }
             engine = LUCENE;
         }
         switch (engine) {
@@ -286,6 +299,23 @@ public record KnnFieldConfig(
             );
         }
 
+        return luceneHnsw(dimension, encodingType, dataType, spaceType, engine, methodName, params, resolvedMode, level);
+    }
+
+    /** A {@code lucene} engine mapping: {@code method: hnsw} with its parameters, encoder and compression. */
+    private static KnnFieldConfig luceneHnsw(
+        int dimension,
+        VectorEncoding encodingType,
+        String dataType,
+        SpaceType spaceType,
+        String engine,
+        String methodName,
+        Map<String, Object> params,
+        String resolvedMode,
+        String level
+    ) {
+        boolean binary = dataType.equalsIgnoreCase("binary");
+        boolean halfFloat = dataType.equalsIgnoreCase("half_float");
         if (methodName.equals("hnsw") == false) {
             throw new MapperParsingException(
                 methodName.equals(IVF)
@@ -353,6 +383,32 @@ public record KnnFieldConfig(
             throw new MapperParsingException("Quantization is only supported for [data_type] [float]");
         }
         return new KnnFieldConfig(dimension, encodingType, binary, false, spaceType, engine, m, efConstruction, encoding, resolvedMode, level, 0, 0, 0, false);
+    }
+
+    /** The vector encoding a {@code data_type} stores. */
+    private static VectorEncoding encodingOf(String dataType) {
+        return switch (dataType.toLowerCase(Locale.ROOT)) {
+            case "float", "half_float" -> VectorEncoding.FLOAT32;
+            case "byte", "binary" -> VectorEncoding.BYTE;
+            default -> throw new MapperParsingException(
+                String.format(Locale.ROOT, "Invalid value provided for [data_type] field: [%s]. Supported values are [float, half_float, byte, binary]", dataType)
+            );
+        };
+    }
+
+    /** Rejects a missing, non-positive or too large dimension. */
+    private static void checkDimension(String field, int dimension) {
+        if (dimension == -1) {
+            throw new MapperParsingException(String.format(Locale.ROOT, "Dimension value missing for vector: %s", field));
+        }
+        if (dimension <= 0) {
+            throw new MapperParsingException(String.format(Locale.ROOT, "Dimension value must be greater than 0 for vector: %s", field));
+        }
+        if (dimension > MAX_DIMENSION) {
+            throw new MapperParsingException(
+                String.format(Locale.ROOT, "Dimension value cannot be greater than %d for vector: %s", MAX_DIMENSION, field)
+            );
+        }
     }
 
     /** A {@code faiss} engine mapping: {@code method: hnsw} or {@code ivf} over float vectors. */

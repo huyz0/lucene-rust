@@ -19,7 +19,7 @@ scripts/fetch-data.py          # every pack; --list shows them, --pack NAME fetc
 ```
 
 The crates' build scripts run it for any file that is missing, so a plain `cargo build` fetches what
-it needs. The ICU packs also need a JDK on `PATH`. Downloads are cached in `fixtures/.jars/`.
+it needs. Every jar is fetched through `deps/gradlew` (Gradle 8.14.3), which runs on JDK 17 to 24 and not on JDK 25, so a JDK in that range must be on `PATH`. Downloads are cached in `fixtures/.jars/`.
 
 ## Build the plugin
 

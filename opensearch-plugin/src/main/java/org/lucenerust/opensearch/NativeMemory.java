@@ -153,11 +153,20 @@ public final class NativeMemory {
     }
 
     /** The machine's memory, or the container's limit when there is one (the JDK reads the cgroup). */
+    @SuppressWarnings("removal")
     static long totalMemory() {
-        if (ManagementFactory.getOperatingSystemMXBean() instanceof com.sun.management.OperatingSystemMXBean os) {
-            return os.getTotalMemorySize();
+        try {
+            // The JDK reads the cgroup's memory.max (and /proc files) for this; the plugin's own domain is on the stack
+            // under the security manager, so the read runs privileged, with the grants in plugin-security.policy.
+            return java.security.AccessController.doPrivileged((java.security.PrivilegedAction<Long>) () -> {
+                if (ManagementFactory.getOperatingSystemMXBean() instanceof com.sun.management.OperatingSystemMXBean os) {
+                    return os.getTotalMemorySize();
+                }
+                return Runtime.getRuntime().maxMemory() * 2;
+            });
+        } catch (SecurityException e) {
+            return Runtime.getRuntime().maxMemory() * 2;
         }
-        return Runtime.getRuntime().maxMemory() * 2;
     }
 
     /** The node's bound in bytes, 0 when there is none. */

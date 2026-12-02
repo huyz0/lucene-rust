@@ -2032,6 +2032,25 @@ impl<'d> IndexWriter<'d> {
         self.add_explicit_with_delete(None, docs, None)
     }
 
+    /// [`Self::add_explicit_documents`] for documents the caller builds
+    /// itself from fields it registered: they hold by construction what the
+    /// schema check asks of a caller's, so the check runs only in debug
+    /// builds, as the document API's (`add_explicit_documents_with_vectors`)
+    /// does. A caller must show its builder never emits what the check would
+    /// refuse (a differential test over its inputs, run in a debug build).
+    pub fn add_explicit_documents_trusted(
+        &mut self,
+        docs: Vec<ExplicitDocument>,
+    ) -> Result<super::SeqNo> {
+        self.write_pending_try_changes()?;
+        if cfg!(debug_assertions) {
+            self.explicit_documents_check(&docs)?;
+        } else if !self.cfg.explicit {
+            return Err(explicit_error("explicit documents are not enabled"));
+        }
+        self.add_explicit_with_delete(None, docs, None)
+    }
+
     /// `IndexWriter.updateDocuments(term, docs)` for explicit documents.
     pub fn update_explicit_documents(
         &mut self,
@@ -2056,11 +2075,36 @@ impl<'d> IndexWriter<'d> {
         docs: Vec<ExplicitDocument>,
         soft_deletes: &[super::DocValuesUpdate],
     ) -> Result<super::SeqNo> {
+        self.soft_update_explicit_checked(term, docs, soft_deletes, false)
+    }
+
+    /// [`Self::soft_update_explicit_documents`] for documents the caller
+    /// builds itself; see [`Self::add_explicit_documents_trusted`].
+    pub fn soft_update_explicit_documents_trusted(
+        &mut self,
+        term: super::Term,
+        docs: Vec<ExplicitDocument>,
+        soft_deletes: &[super::DocValuesUpdate],
+    ) -> Result<super::SeqNo> {
+        self.soft_update_explicit_checked(term, docs, soft_deletes, true)
+    }
+
+    fn soft_update_explicit_checked(
+        &mut self,
+        term: super::Term,
+        docs: Vec<ExplicitDocument>,
+        soft_deletes: &[super::DocValuesUpdate],
+        trusted: bool,
+    ) -> Result<super::SeqNo> {
         self.write_pending_try_changes()?;
         if soft_deletes.is_empty() {
             return Err(Error::NoSoftDeletesSupplied);
         }
-        self.explicit_documents_check(&docs)?;
+        if !trusted || cfg!(debug_assertions) {
+            self.explicit_documents_check(&docs)?;
+        } else if !self.cfg.explicit {
+            return Err(explicit_error("explicit documents are not enabled"));
+        }
         // `verifyOrCreateDvOnlyField`: an update to a field this writer has
         // never registered would resolve against nothing and vanish.
         for update in soft_deletes {

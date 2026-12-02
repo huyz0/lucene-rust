@@ -1,8 +1,10 @@
 # OpenSearch plugin
 
-`accelerated-search` is one way to run the [engine](engine.md): an OpenSearch 3.9.0 plugin that runs the hot paths of a shard (search, aggregations, stored-field reads, indexing and merging) on it, loaded by the node through Java's Foreign Function & Memory API. Anything it does not handle runs on OpenSearch exactly as before, so installing it never makes a request fail that worked without it, and the index files stay ordinary Lucene segments: remove the plugin and OpenSearch opens the same data.
+If the plugin can't handle a request, OpenSearch handles it as usual, and the plugin counts it with a reason. Your data stays in ordinary Lucene segments, so removing the plugin leaves OpenSearch able to open it.
 
-Everything an operator needs, in the order most people read it. The plugin's settings are on [Plugin settings](settings.md); the engine's own, outside OpenSearch, on [Engine settings](engine-settings.md).
+`accelerated-search` is an OpenSearch 3.9.0 plugin that runs the hot paths of a shard on the [engine](engine.md): search, aggregations, stored-field reads, indexing and merging. The node loads the native library through Java's Foreign Function & Memory API.
+
+Start with [Get started](get-started.md). The plugin's settings are on [Plugin settings](settings.md). The engine's own settings, outside OpenSearch, are on [Engine settings](engine-settings.md).
 
 | Page | What you will find |
 |---|---|

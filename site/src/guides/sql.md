@@ -62,6 +62,4 @@ and REST options above exist only in the plugin.
 
 ## How fast
 
-Against the stock `/_plugins/_sql`, point, text and group-by statements measured 4 to 15 times faster
-at 2 to 5 times less CPU. The weak spots are a filtered group-by (about twice the time of the equivalent
-`_search`) and a range count, which has no count shortcut yet.
+Against the stock `/_plugins/_sql` on 1M documents, a group-by on a keyword ran 7x faster, a point read by id 4x to 6x faster and a text top-10 2.4x faster. CPU per request was 3x to 10x lower. A filtered group-by and a range count were no faster than stock (1.0x to 1.3x), and both are slower than the same query as `_search`, because they take the general SQL engine. Use `_search` for them today. The tables and method are in the [SQL report](../reference/benchmarks/sql.md).

@@ -395,10 +395,13 @@ pub(super) fn merge_binary_doc_values(
 /// source with no column (`None`) contributes nothing and gets an empty map.
 pub(super) struct OrdinalMap {
     dict: Vec<Vec<u8>>,
-    /// `segment_to_global[source][ord]`; `None` for a term no live document
-    /// of the source uses.
-    segment_to_global: Vec<Vec<Option<i64>>>,
+    /// `segment_to_global[source][ord]`; [`NO_GLOBAL_ORD`] for a term no live
+    /// document of the source uses.
+    segment_to_global: Vec<Vec<i64>>,
 }
+
+/// The `segment_to_global` entry of a term the merged dictionary leaves out.
+const NO_GLOBAL_ORD: i64 = -1;
 
 impl OrdinalMap {
     /// `OrdinalMap.build` over `source_dicts`, each restricted to its
@@ -407,23 +410,25 @@ impl OrdinalMap {
     /// ordinals its live documents use, so a term only deleted documents
     /// carried leaves the merged dictionary (Java's `CheckIndex` refuses a
     /// dictionary with a term no document uses).
+    ///
+    /// The merged dictionary takes each term from its source's dictionary
+    /// rather than copying it, so the terms are held once.
     fn build(source_dicts: Vec<Option<Vec<Vec<u8>>>>, live_ords: Vec<Option<FixedBitSet>>) -> Self {
         use std::cmp::Reverse;
         use std::collections::BinaryHeap;
-        let mut segment_to_global: Vec<Vec<Option<i64>>> = source_dicts
+        let mut segment_to_global: Vec<Vec<i64>> = source_dicts
             .iter()
             .map(|d| Vec::with_capacity(d.as_ref().map_or(0, Vec::len)))
             .collect();
-        let dicts: Vec<Vec<Vec<u8>>> = source_dicts
+        let mut iters: Vec<std::vec::IntoIter<Vec<u8>>> = source_dicts
             .into_iter()
-            .map(Option::unwrap_or_default)
+            .map(|d| d.unwrap_or_default().into_iter())
             .collect();
         // (current term, source, ord within source), smallest term first.
-        let mut queue: BinaryHeap<Reverse<(&[u8], usize, usize)>> = dicts
-            .iter()
+        let mut queue: BinaryHeap<Reverse<(Vec<u8>, usize, usize)>> = iters
+            .iter_mut()
             .enumerate()
-            .filter(|(_, d)| !d.is_empty())
-            .map(|(src, d)| Reverse((d[0].as_slice(), src, 0)))
+            .filter_map(|(src, it)| it.next().map(|t| Reverse((t, src, 0))))
             .collect();
         let mut dict: Vec<Vec<u8>> = Vec::new();
         while let Some(Reverse((term, src, ord))) = queue.pop() {
@@ -432,20 +437,20 @@ impl OrdinalMap {
                 .and_then(Option::as_ref)
                 .is_none_or(|live| live.get_doc(i32::try_from(ord).unwrap_or(i32::MAX)));
             if !live {
-                segment_to_global[src].push(None);
+                segment_to_global[src].push(NO_GLOBAL_ORD);
             } else {
-                if dict.last().map(Vec::as_slice) != Some(term) {
-                    dict.push(term.to_vec());
+                if dict.last() != Some(&term) {
+                    dict.push(term);
                 }
                 // ARITH: `dict` is non-empty after the push above.
                 #[allow(clippy::arithmetic_side_effects)]
-                segment_to_global[src].push(Some((dict.len() - 1) as i64));
+                segment_to_global[src].push((dict.len() - 1) as i64);
             }
-            // ARITH: `ord` indexes `dicts[src]`, so `ord + 1 <= len`.
+            // ARITH: `ord` counts terms taken from `iters[src]`.
             #[allow(clippy::arithmetic_side_effects)]
             let next = ord + 1;
-            if let Some(t) = dicts[src].get(next) {
-                queue.push(Reverse((t.as_slice(), src, next)));
+            if let Some(t) = iters[src].next() {
+                queue.push(Reverse((t, src, next)));
             }
         }
         Self {
@@ -460,7 +465,7 @@ impl OrdinalMap {
         usize::try_from(ord)
             .ok()
             .and_then(|o| self.segment_to_global[source].get(o).copied())
-            .flatten()
+            .filter(|&g| g != NO_GLOBAL_ORD)
     }
 }
 

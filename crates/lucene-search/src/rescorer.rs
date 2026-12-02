@@ -642,7 +642,7 @@ impl SortRescorer {
         let mut collected: Vec<ShardFieldDoc> = Vec::with_capacity(hits.len());
         for hit in &hits {
             let (leaf, local) = leaf_of(searcher, hit.doc)?;
-            let mut values = Vec::with_capacity(self.sort.len());
+            let mut values = crate::sort_keys::SortKeys::new();
             let mut terms = Vec::with_capacity(self.sort.len());
             for key in &self.sort {
                 let (v, t) = key_value(searcher, leaf, local, key, hit.score)?;

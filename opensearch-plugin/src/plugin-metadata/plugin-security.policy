@@ -1,4 +1,9 @@
 grant {
     // ml-commons: registering a model downloads it from its URL.
     permission java.net.SocketPermission "*", "connect,resolve";
+    // NativeMemory.totalMemory: the JDK reads the cgroup limit (v1 and v2) and /proc to size the node's memory.
+    permission java.io.FilePermission "/sys/fs/cgroup/-", "read";
+    permission java.io.FilePermission "/proc/self/cgroup", "read";
+    permission java.io.FilePermission "/proc/self/mountinfo", "read";
+    permission java.io.FilePermission "/proc/meminfo", "read";
 };

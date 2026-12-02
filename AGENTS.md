@@ -29,7 +29,7 @@ Crates are listed by `ls crates/`; the Java plugin lives in
 Dictionaries, ICU packs, the tessellator corpus and the ml-commons tokenizer
 data are built by `scripts/fetch-data.py` from pinned upstream sources (jars on
 Maven Central, ml-commons) into git-ignored paths; the crates' `build.rs` runs it
-when a file is missing (Python 3 and a JDK 17+). Every Maven jar is downloaded by
+when a file is missing (Python 3 and a JDK from 17 to 24: Gradle 8.14.3 cannot run on JDK 25). Every Maven jar is downloaded by
 the `deps/` Gradle project (`deps/gradlew`: the Maven Central mirror, then
 Central, checked against `deps/gradle/verification-metadata.xml`); a new jar is
 added to a group in `deps/build.gradle`, then

@@ -114,6 +114,7 @@ pub mod simpletext_writer;
 pub mod slices;
 pub mod sloppy_phrase;
 pub mod soft_deletes;
+pub mod sort_keys;
 pub mod spans;
 mod sparse_docs_cache;
 pub mod term_vectors_query;

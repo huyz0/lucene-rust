@@ -576,7 +576,7 @@ fn rest(run: &Run<'_, '_>) -> Result<Vec<FieldDoc>> {
         .into_iter()
         .map(|(_, doc, v)| FieldDoc {
             doc,
-            values: vec![v],
+            values: smallvec::smallvec![v],
             terms: Vec::new(),
         })
         .collect())
@@ -603,7 +603,7 @@ fn finish(run: &Run<'_, '_>, hits: Vec<FieldDoc>, n: u64) -> Result<TopFieldDocs
 fn slice_after(key: &SortField, after: Option<&FieldDoc>, prev: Option<i64>) -> Option<FieldDoc> {
     let bound = prev.map(|p| FieldDoc {
         doc: i32::MAX,
-        values: vec![p],
+        values: smallvec::smallvec![p],
         terms: Vec::new(),
     });
     match (after, bound) {

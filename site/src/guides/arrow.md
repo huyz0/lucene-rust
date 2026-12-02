@@ -10,6 +10,36 @@ This is a feature of the library build, not of the OpenSearch plugin: the plugin
 `liblucene_ffi` with the `arrow` feature (`arrow-sql` adds SQL, `spark` adds the Spark connector); see
 [Engine settings](../engine-settings.md#build-features).
 
+## Set up Python
+
+There is no published release and no package on PyPI yet. From a checkout, with a Rust toolchain on the path:
+
+```sh
+pip install ./crates/lucene-ffi/python
+```
+
+pip compiles `liblucene_ffi` with the `arrow-sql` feature and installs it next to the module, with `pyarrow`
+as a dependency. `import lucene_arrow` then works from any directory. Polars and DuckDB are optional:
+`pip install './crates/lucene-ffi/python[polars,duckdb]'`. The wheel is tagged for the platform it was built
+on, so build it where you will run it.
+
+The tests in `test_lucene_arrow.py` use both optional packages, so run `pip install duckdb polars` before
+`python3 -m unittest -v test_lucene_arrow` (the header of that file lists the build steps).
+
+To bundle a library you already built, set `LUCENE_ARROW_PREBUILT` to its path while you install. To use a
+library without installing the package, build it and point the module at it:
+
+```sh
+cargo build --release -p lucene-ffi --no-default-features --features crypto,arrow-sql
+pip install pyarrow                      # Polars and DuckDB are optional
+export LUCENE_ARROW_LIB=$PWD/target/release/liblucene_ffi.so
+export PYTHONPATH=$PWD/crates/lucene-ffi/python
+```
+
+`LUCENE_ARROW_LIB` also overrides the bundled copy. Without it and without a bundled copy, the module looks for
+`liblucene_ffi.so` on the loader path. Use `--features crypto,arrow` for a build without SQL;
+[Build from source](../building.md) lists what the build needs.
+
 ## Reading an index
 
 The table is declared once, because an index does not say which of its fields are keys, keywords or

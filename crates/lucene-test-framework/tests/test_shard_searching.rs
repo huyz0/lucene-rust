@@ -133,7 +133,7 @@ fn assert_same(
                 let hits = td
                     .hits
                     .into_iter()
-                    .map(|h| (h.doc, None, h.values, h.terms))
+                    .map(|h| (h.doc, None, h.values.into_vec(), h.terms))
                     .collect();
                 (td.total, hits)
             }
@@ -171,7 +171,7 @@ fn assert_same(
                     (
                         h.fields.doc + bases[h.shard_index as usize],
                         None,
-                        h.fields.values,
+                        h.fields.values.into_vec(),
                         h.fields.terms,
                     )
                 })

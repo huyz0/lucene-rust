@@ -766,12 +766,12 @@ fn sorted_top_hits_decode_and_encode() {
             hits: vec![
                 FieldDoc {
                     doc: 4,
-                    values: vec![0, 9],
+                    values: vec![0, 9].into(),
                     terms: vec![Some(b"a".to_vec()), None],
                 },
                 FieldDoc {
                     doc: 1,
-                    values: vec![0, -2],
+                    values: vec![0, -2].into(),
                     terms: vec![None, None],
                 },
             ],

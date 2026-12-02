@@ -191,6 +191,17 @@ beyond `-Xmx` for it:
   do, so they count as page cache, not process memory. A compound (`.cfs`)
   segment is read into memory instead, while a native reader holds it.
   OpenSearch's small, freshly flushed segments are usually compound.
+  The plugin also maps the positions (`.pos`) and stored fields (`.fdt`,
+  `.fdx`) that stock's `hybridfs` reads with ordinary reads, so after phrase
+  queries and fetches its file-backed resident size (`RssFile` in
+  `/proc/PID/status`) is higher than a stock node's. On a 40M-document
+  index after a search pass of phrase, span, `multi_match`, sort and
+  size-100 shapes, the plugin node held 854 MiB of mapped index pages
+  (550 MiB of them `.pos`) against 331 MiB on stock, with anonymous memory
+  level (2.4 GiB on the plugin, 2.5 GiB on stock). The pages are the kernel's
+  page cache, shared and reclaimable under pressure, and a stock node's
+  reads leave the same bytes in the cache; so compare nodes by anonymous
+  memory (`RssAnon`) or by the cgroup's total, not by RSS.
 
 ### Heap size
 
@@ -457,8 +468,8 @@ Before rolling a new build out, run the proofs a release is held to:
 A cheap search spends most of its time in OpenSearch's request path: about 0.3 ms of REST and netty and 0.6 ms of the
 search action (index resolution, shard iterators, the query phase's hand-off to the search pool, the fetch phase, the
 response objects), on every engine. `search.accelerated.direct.enabled` (node setting, read at start, default `true`; `false` turns it off) answers eligible searches in the REST layer instead: OpenSearch's own code parses and builds the query, the
-native engine runs it and reads the hits' `_id` and `_source`, and the response is written as JSON. On the sweep's
-cheap shapes (term, keyword, range, ids, wildcard, prefix, exists, filters) that takes the plugin from 1.0-1.4x to 2-3x
+native engine runs it and reads the hits' `_id` and `_source`, and the response is written as JSON. On cheap
+shapes (term, keyword, range, ids, wildcard, prefix, exists, filters) that takes the plugin from 1.0-1.4x to 2-3x
 of OpenSearch's time; results are the same ids, scores, totals and sources.
 
 A request is answered directly when all of these hold, and otherwise goes to OpenSearch unchanged:
