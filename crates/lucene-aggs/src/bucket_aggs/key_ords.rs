@@ -1,4 +1,4 @@
-//! Bucket-ordinal tables for the keyed bucket aggregations: the date grid, the key cache and the key-to-ordinal map.
+//! Bucket-ordinal tables for the keyed bucket aggregations: the date grid, the key cache, the key-to-ordinal map, growable slots, and a top-level histogram's keys a window at a time.
 
 use super::*;
 
@@ -516,4 +516,196 @@ pub(super) fn keyword_cardinality_all_ords(
         }
     }
     Ok(())
+}
+
+/// A slot of `v`, grown with `fill` to hold it.
+pub(super) fn slot_or<T: Clone>(v: &mut Vec<T>, i: usize, fill: T) -> &mut T {
+    if v.len() <= i {
+        v.resize(i + 1, fill);
+    }
+    &mut v[i]
+}
+
+/// A slot of `v`, grown to hold it.
+#[inline(always)]
+pub(super) fn slot<T: Default>(v: &mut Vec<T>, i: usize) -> &mut T {
+    if v.len() <= i {
+        grow_to(v, i);
+    }
+    &mut v[i]
+}
+
+/// [`slot`]'s growth, out of its callers' loops.
+#[cold]
+#[inline(never)]
+pub(super) fn grow_to<T: Default>(v: &mut Vec<T>, i: usize) {
+    v.resize_with(i + 1, T::default);
+}
+
+// A `histogram` over a whole window read ahead with one owning bucket (a
+// top-level `histogram`): every key worked out first in a loop of
+// arithmetic and compares alone, which the compiler vectorizes, then the
+// counts. `collect_window`'s per-document closure computed each key and
+// placed it in one dependent chain.
+
+/// Keys computed per pass: a stack buffer of indexes.
+const HISTOGRAM_CHUNK: usize = 256;
+/// A document whose key is outside the hard bounds, or negative infinity:
+/// not collected.
+const KEY_SKIP: u32 = u32::MAX;
+/// A document whose key is not a small one: placed through the map.
+const KEY_BIG: u32 = u32::MAX - 1;
+
+#[cfg(test)]
+thread_local! {
+    /// Tests: windows this path collected.
+    pub(super) static HISTOGRAM_WINDOW_RUNS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// The histogram's parameters.
+pub(super) struct HistogramWindow<'a> {
+    pub(super) interval: f64,
+    pub(super) offset: f64,
+    pub(super) hard_bounds: &'a (Option<f64>, Option<f64>),
+}
+
+/// Where the window's documents go.
+pub(super) struct HistogramOut<'a> {
+    pub(super) cache: &'a mut KeyCache,
+    pub(super) ords: &'a mut KeyOrds,
+    pub(super) keys: &'a mut Vec<(u32, i64)>,
+    pub(super) counts: &'a mut Vec<u64>,
+    /// With sub-aggregations, the (document, bucket) pairs, sized to the
+    /// window; `None` without.
+    pub(super) win: Option<(&'a mut [i32], &'a mut [u32])>,
+}
+
+/// Collects `vals[i]`, document `docs[i]`'s value, under owner 0 exactly as
+/// `collect_window`'s per-document `histogram` loop does; how many pairs it
+/// wrote to `out.win`.
+#[inline(always)]
+pub(super) fn histogram_whole_window(
+    h: &HistogramWindow<'_>,
+    to_double: impl Fn(i64) -> f64 + Copy,
+    vals: &[i64],
+    docs: &[i32],
+    out: &mut HistogramOut<'_>,
+) -> usize {
+    #[cfg(test)]
+    HISTOGRAM_WINDOW_RUNS.with(|r| r.set(r.get() + 1));
+    let mut idx = [0u32; HISTOGRAM_CHUNK];
+    let mut kept = 0usize;
+    let mut at = 0usize;
+    for chunk in vals.chunks(HISTOGRAM_CHUNK) {
+        let idx = &mut idx[..chunk.len()];
+        for (slot, &v) in idx.iter_mut().zip(chunk) {
+            *slot = index_of(h, to_double(v));
+        }
+        for (j, &ix) in idx.iter().enumerate() {
+            let i = at + j;
+            let ord = match ix {
+                KEY_SKIP => continue,
+                KEY_BIG => {
+                    let key = key_of(h, to_double(vals[i]));
+                    small_key_ord::<true>(
+                        out.cache,
+                        out.ords,
+                        out.keys,
+                        0,
+                        u64::MAX,
+                        java_double_bits(key),
+                    )
+                }
+                small => match out.cache.small.get(small as usize) {
+                    Some(&s) if s != u32::MAX => s,
+                    _ => small_key_ord::<true>(
+                        out.cache,
+                        out.ords,
+                        out.keys,
+                        0,
+                        u64::from(small),
+                        java_double_bits(f64::from(small)),
+                    ),
+                },
+            };
+            *slot(out.counts, ord as usize) += 1;
+            if let Some((win_docs, win_ords)) = &mut out.win {
+                if let (Some(d), Some(w)) = (win_docs.get_mut(kept), win_ords.get_mut(kept)) {
+                    *d = docs.get(i).copied().unwrap_or(0);
+                    *w = ord;
+                    kept += 1;
+                }
+            }
+        }
+        at += chunk.len();
+    }
+    kept
+}
+
+/// `Math.floor((value - offset) / interval)`.
+#[inline(always)]
+fn key_of(h: &HistogramWindow<'_>, value: f64) -> f64 {
+    ((value - h.offset) / h.interval).floor()
+}
+
+/// The key's index for the table of small keys, [`KEY_BIG`] for any other key,
+/// or [`KEY_SKIP`] when the document is not collected: the per-document loop's
+/// tests, branch-free.
+#[inline(always)]
+fn index_of(h: &HistogramWindow<'_>, value: f64) -> u32 {
+    let key = key_of(h, value);
+    let bound = key * h.interval;
+    let contained = key != f64::NEG_INFINITY
+        && !h.hard_bounds.1.is_some_and(|max| bound > max)
+        && !h.hard_bounds.0.is_some_and(|min| bound < min);
+    // A whole key from +0.0 up is its own small index (the bits of a
+    // non-negative double order as its value; -0.0 and NaN have larger ones).
+    let small = key.to_bits() < SMALL_KEYS_F64_BITS;
+    // In range the conversion is exact; out of it the value is not used.
+    let index = key as i32 as u32;
+    if !contained {
+        KEY_SKIP
+    } else if small {
+        index
+    } else {
+        KEY_BIG
+    }
+}
+
+#[cfg(test)]
+mod histogram_window_tests {
+    use super::*;
+
+    #[test]
+    fn a_key_s_index_is_small_big_or_skipped_as_the_document_loop_decides() {
+        let open = (None, None);
+        let h = HistogramWindow {
+            interval: 1.0,
+            offset: 0.0,
+            hard_bounds: &open,
+        };
+        assert_eq!(index_of(&h, 0.0), 0);
+        assert_eq!(index_of(&h, 0.5), 0);
+        assert_eq!(index_of(&h, 4095.9), 4095);
+        assert_eq!(index_of(&h, 4096.0), KEY_BIG);
+        assert_eq!(index_of(&h, -0.5), KEY_BIG);
+        // -0.0 is a key of its own, not 0's slot.
+        assert_eq!(index_of(&h, -0.0), KEY_BIG);
+        assert_eq!(index_of(&h, f64::NAN), KEY_BIG);
+        assert_eq!(index_of(&h, f64::INFINITY), KEY_BIG);
+        assert_eq!(index_of(&h, f64::NEG_INFINITY), KEY_SKIP);
+        assert_eq!(index_of(&h, 1e300), KEY_BIG);
+        let bounded = (Some(2.0), Some(10.0));
+        let h = HistogramWindow {
+            interval: 2.0,
+            offset: 1.0,
+            hard_bounds: &bounded,
+        };
+        // Keys of 0 (bound 0) and 5 (bound 10) at the edges.
+        assert_eq!(index_of(&h, 2.0), KEY_SKIP);
+        assert_eq!(index_of(&h, 3.0), 1);
+        assert_eq!(index_of(&h, 11.0), 5);
+        assert_eq!(index_of(&h, 13.0), KEY_SKIP);
+        assert_eq!(index_of(&h, f64::NAN), KEY_BIG);
+    }
 }
