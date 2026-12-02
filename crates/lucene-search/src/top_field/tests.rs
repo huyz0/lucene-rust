@@ -1427,8 +1427,10 @@ fn the_empty_queue_pops_nothing() {
 /// document's global number (rising across segments), `i` an int column
 /// cycling with a negative value, `ts` and `ns` sparse copies of `tag` and
 /// `n` (every fifth and seventh document without), `tl` a copy of `tag`
-/// every tenth document of the last two segments lacks, and `neg` a column
-/// falling across segments.
+/// every tenth document of the last two segments lacks, `neg` a column
+/// falling across segments, `gc` a GCD-encoded and `tb` a table-encoded
+/// column (`-5` only in the first segment), `big` past the `INT` range, `dbl`
+/// a rising double, and `early` only in the first segment.
 fn bounded_index(tmp: &lucene_util::test_support::TempDir) -> DirectoryReader {
     use lucene_index::document::{self as d, Document, IndexableField, Store};
     use lucene_index::index_writer::IndexWriter;
@@ -1455,9 +1457,26 @@ fn bounded_index(tmp: &lucene_util::test_support::TempDir) -> DirectoryReader {
                 Box::new(d::NumericDocValuesField::new("n", g)),
                 Box::new(d::NumericDocValuesField::new("i", (g % 50) - 20)),
                 Box::new(d::NumericDocValuesField::new("neg", 100_000 - g)),
+                Box::new(d::NumericDocValuesField::new("gc", g * 1000)),
+                Box::new(d::NumericDocValuesField::new("big", g * 1_000_000_000)),
+                Box::new(d::NumericDocValuesField::new(
+                    "dbl",
+                    double_to_sortable_long(g as f64 * 0.5 - 100.0),
+                )),
+                Box::new(d::NumericDocValuesField::new(
+                    "tb",
+                    if seg == 0 {
+                        [-5, 3, 1_000_000][(g % 3) as usize]
+                    } else {
+                        [3, 1_000_000][(g % 2) as usize]
+                    },
+                )),
             ];
             for f in fields {
                 doc.add_boxed(f);
+            }
+            if seg == 0 {
+                doc.add_boxed(Box::new(d::NumericDocValuesField::new("early", g + 1)));
             }
             if seg < 3 || g % 10 != 0 {
                 doc.add_boxed(Box::new(d::SortedDocValuesField::new("tl", tag.clone())));
@@ -1520,6 +1539,21 @@ fn a_segment_that_cannot_beat_the_bottom_is_skipped_with_the_same_hits() {
         (vec![keyword("ts", false, false), long("n", false)], true),
         (vec![keyword("tl", false, false), long("n", false)], true),
         (vec![keyword("tl", true, true), long("neg", true)], true),
+        (vec![keyword("tag", false, false), long("gc", false)], true),
+        (vec![keyword("tag", false, false), long("tb", false)], true),
+        (vec![keyword("tag", false, false), long("tb", true)], false),
+        (vec![keyword("tag", false, false), int("big", false)], false),
+        (
+            vec![
+                keyword("tag", false, false),
+                SortField::numeric("dbl", SortType::Double, false),
+            ],
+            true,
+        ),
+        (
+            vec![keyword("tag", false, false), long("early", false)],
+            false,
+        ),
         (vec![keyword("ts", false, true), long("ns", false)], false),
         (
             vec![keyword("tag", false, false), missing(long("ns", false), -1)],
