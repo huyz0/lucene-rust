@@ -1006,7 +1006,7 @@ fn comparator(reverse: bool, pruning: Pruning) -> Comparator {
     Comparator {
         field: f,
         mul: if reverse { -1 } else { 1 },
-        values: vec![0; 4].into(),
+        values: vec![0; 4],
         bottom: 10,
         top: 3,
         top_set: false,

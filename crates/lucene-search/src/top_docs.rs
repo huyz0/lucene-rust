@@ -518,7 +518,7 @@ mod tests {
             hits: vec![ShardFieldDoc {
                 fields: FieldDoc {
                     doc: 1,
-                    values: crate::top_field::SortKeys::new(),
+                    values: crate::sort_keys::SortKeys::new(),
                     terms: vec![],
                 },
                 score: 1.0,
