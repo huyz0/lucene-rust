@@ -103,13 +103,14 @@ pub(super) fn open_per_field_postings(
     ))
 }
 
-// `DirectoryReader::open_segments`, and a cold reader's first search
-// fetching every segment's postings ends at once.
+// `DirectoryReader::open_segments`: a cold reader's first search fetches
+// every segment's postings ends at once, then validates them.
 
 impl DirectoryReader {
     /// Opens the per-segment `DocInput`/`PosInput`/`PayInput` values needed
-    /// to build `OpenSegment`s -- see this module's doc comment for why this
-    /// is a separate call from [`OpenedSegments::as_open_segments`].
+    /// to build `OpenSegment`s. It is a separate call from
+    /// [`OpenedSegments::as_open_segments`] because the inputs it returns
+    /// own the validated postings that the borrowed segments point into.
     pub fn open_segments(&self) -> Result<OpenedSegments<'_>> {
         let mut doc_ins = Vec::with_capacity(self.segments.len());
         let mut pos_ins = Vec::with_capacity(self.segments.len());

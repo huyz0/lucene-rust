@@ -110,7 +110,9 @@ fn a_cold_first_search_checks_every_segment_s_postings_in_one_round() {
         store.reads.load(Ordering::SeqCst),
         store.peak.load(Ordering::SeqCst),
     );
-    assert!(reads >= SEGMENTS, "{reads} ranged reads");
+    // The batch fetches the pages validation would fault, no more: one
+    // ranged read a segment, as one segment after another costs.
+    assert_eq!(reads, SEGMENTS, "{reads} ranged reads");
     // One segment after another would never have two reads in flight.
     assert!(
         peak >= SEGMENTS / 2,
