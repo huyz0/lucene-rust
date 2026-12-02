@@ -677,6 +677,10 @@ impl<'a> Vm<'a> {
         };
         if self.depth == 0 {
             crate::arena::begin();
+        } else {
+            // A call is a statement, so recursion with no loop is counted.
+            crate::arena::step(1)?;
+            crate::arena::check()?;
         }
         self.depth += 1;
         let r = self.run(&mut frame, &f.body);
@@ -718,6 +722,8 @@ impl<'a> Vm<'a> {
                 Op::Api { dst, f, args, .. } => {
                     let a = Self::args(frame, args);
                     frame.regs[*dst as usize] = f(self, &a)?;
+                    // A value over a limit fails where it was made.
+                    crate::arena::check()?;
                 }
                 Op::Doc {
                     dst,
@@ -736,6 +742,7 @@ impl<'a> Vm<'a> {
                 Op::Native { dst, f, args, .. } => {
                     let a = Self::args(frame, args);
                     frame.regs[*dst as usize] = f(self, &a)?;
+                    crate::arena::check()?;
                 }
                 Op::Local { dst, func, args } => {
                     let a = Self::args(frame, args);
@@ -748,6 +755,9 @@ impl<'a> Vm<'a> {
                         &frame.regs[*a as usize],
                         &frame.regs[*b as usize],
                     )?;
+                    if let Value::Str(_) = v {
+                        crate::arena::check()?;
+                    }
                     frame.regs[*dst as usize] = v;
                 }
                 Op::DefArith {
@@ -766,6 +776,9 @@ impl<'a> Vm<'a> {
                         *flags,
                         ret.as_deref(),
                     )?;
+                    if let Value::Str(_) = v {
+                        crate::arena::check()?;
+                    }
                     frame.regs[*dst as usize] = v;
                 }
                 Op::Cmp {
@@ -816,6 +829,7 @@ impl<'a> Vm<'a> {
                         frame.regs[r as usize].write_java(&mut s, 0);
                     }
                     frame.regs[*dst as usize] = Value::string(s);
+                    crate::arena::check()?;
                 }
                 Op::If {
                     cond,
@@ -905,6 +919,7 @@ impl<'a> Vm<'a> {
                 Op::At(o) => self.loc = *o,
                 Op::Count => {
                     crate::arena::check()?;
+                    crate::arena::step(1)?;
                     if frame.counting {
                         frame.counter -= 1;
                         if frame.counter <= 0 {

@@ -1,14 +1,18 @@
-//! The bytes a script may allocate in one invocation.
+//! The bytes and the statements a script may use in one invocation.
 //!
 //! Every string, array and collection a script makes is charged here, on the
-//! thread that runs it. Past the limit the run is marked, and the next loop
-//! iteration or the end of the invocation fails it with an exception; so
-//! the peak is the limit plus one operation, and nothing accumulates across
-//! invocations because each one begins at zero. A single value over the
-//! per-value limit marks the run as well.
+//! thread that runs it. Past the limit the run is marked, and the operation
+//! that made the value (a call, a concatenation, a loop turn, a function
+//! call) fails it with an exception; so the peak is the limit plus one
+//! operation, and nothing accumulates across invocations because each one
+//! begins at zero. A single value over the per-value limit marks the run as
+//! well. Loop turns and function calls, across every call of an invocation,
+//! count against a statement limit, so recursion with no loop is bounded
+//! too; a caller adds an invocation's statements up against a budget of its
+//! own across documents ([`steps`]).
 
 use std::cell::Cell;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use crate::vm::Throw;
 
@@ -26,8 +30,20 @@ pub const DEFAULT_IR_NODES: usize = 20_000;
 static INVOCATION: AtomicUsize = AtomicUsize::new(usize::MAX);
 static VALUE: AtomicUsize = AtomicUsize::new(usize::MAX);
 static IR_NODES: AtomicUsize = AtomicUsize::new(usize::MAX);
+static STEPS: AtomicU64 = AtomicU64::new(u64::MAX);
+static SEARCH_STEPS: AtomicU64 = AtomicU64::new(u64::MAX);
+
+/// Statements the invocations of one search's script may execute on one
+/// segment, added up, under the limits a node sets: the bound on a search's
+/// script work however many documents it scores.
+pub const DEFAULT_SEARCH_STEPS: u64 = 1_000_000_000;
+
+/// Statements (loop turns and function calls, across every call) one
+/// invocation may execute under the limits a node sets.
+pub const DEFAULT_STEPS: u64 = 10_000_000;
 
 thread_local! {
+    static STEPPED: Cell<u64> = const { Cell::new(0) };
     static USED: Cell<usize> = const { Cell::new(0) };
     static EXCEEDED: Cell<Option<usize>> = const { Cell::new(None) };
 }
@@ -59,6 +75,7 @@ pub fn limits() -> (usize, usize) {
 
 /// Starts an invocation on this thread with nothing charged.
 pub(crate) fn begin() {
+    STEPPED.with(|s| s.set(0));
     USED.with(|u| u.set(0));
     EXCEEDED.with(|e| e.set(None));
 }
@@ -126,6 +143,59 @@ pub(crate) fn admit(bytes: usize) -> Result<(), Throw> {
 /// stops there, as the value it builds would fail anyway.
 pub(crate) fn over_value(len: usize) -> bool {
     len > limits().1
+}
+
+/// Sets the most statements an invocation may execute. Process-wide.
+pub fn set_steps_limit(steps: u64) {
+    STEPS.store(steps, Ordering::Relaxed);
+}
+
+/// Sets the most statements one search's script may execute on a segment,
+/// across its invocations. Process-wide.
+pub fn set_search_steps_limit(steps: u64) {
+    SEARCH_STEPS.store(steps, Ordering::Relaxed);
+}
+
+/// The most statements one search's script may execute on a segment now.
+pub fn search_steps_limit() -> u64 {
+    SEARCH_STEPS.load(Ordering::Relaxed)
+}
+
+/// The most statements an invocation may execute now.
+pub fn steps_limit() -> u64 {
+    STEPS.load(Ordering::Relaxed)
+}
+
+/// Statements executed on this thread since the invocation began: a caller
+/// running many invocations adds them up against a budget of its own.
+pub fn steps() -> u64 {
+    STEPPED.with(Cell::get)
+}
+
+/// Starts counting an invocation's statements from zero, for a machine
+/// that does not go through [`begin`].
+pub(crate) fn begin_steps() {
+    STEPPED.with(|s| s.set(0));
+}
+
+/// Counts `n` statements, failing the run past the limit.
+///
+/// # Errors
+/// A `PainlessError` naming the limit.
+pub(crate) fn step(n: u64) -> Result<(), Throw> {
+    let done = STEPPED.with(|s| {
+        let v = s.get().saturating_add(n);
+        s.set(v);
+        v
+    });
+    let limit = steps_limit();
+    if done > limit {
+        return Err(Throw::new(
+            "org.opensearch.painless.PainlessError",
+            format!("script executed more than the limit of {limit} statements"),
+        ));
+    }
+    Ok(())
 }
 
 /// Bytes charged on this thread since the invocation began.

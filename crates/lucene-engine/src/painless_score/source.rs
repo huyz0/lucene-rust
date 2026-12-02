@@ -209,4 +209,48 @@ mod tests {
             "{refused:?}"
         );
     }
+
+    #[test]
+    fn a_search_whose_script_spends_its_segment_budget_fails() {
+        use super::super::{scripts, Leaf};
+        let tmp = lucene_util::test_support::TempDir::new("source-steps");
+        let fixture = format!(
+            "{}/../../fixtures/data/painless-score/index",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        for e in std::fs::read_dir(fixture).unwrap() {
+            let e = e.unwrap();
+            std::fs::copy(e.path(), tmp.path().join(e.file_name())).unwrap();
+        }
+        let dir = lucene_store::FsDirectory::open(tmp.path());
+        let reader = lucene_search::directory_reader::DirectoryReader::open(&dir).unwrap();
+        let seg = &reader.segment_readers()[0];
+        let loops = "double s = 0; for (int i = 0; i < 1000; i++) { s += i; } return s;";
+        let spec = std::sync::Arc::new(
+            super::super::decode_spec(&mut Cursor::new(&blob(0, loops))).expect("decodes"),
+        );
+        let mut s = scripts(&spec, seg, Leaf::Ord(0), None).expect("scripts");
+        // Room for about ten documents' loops.
+        s.steps_left = 10_500;
+        let mut served = 0;
+        let failed = (0..100).find_map(|doc| {
+            s.env.doc = doc;
+            match s.run_value() {
+                Ok(_) => {
+                    served += 1;
+                    None
+                }
+                Err(e) => Some(e.to_string()),
+            }
+        });
+        let e = failed.expect("the budget runs out");
+        assert!(e.contains("statements on a segment"), "{e}");
+        assert!((9..=11).contains(&served), "{served}");
+        // A script inside its budget runs every document.
+        let mut s = scripts(&spec, seg, Leaf::Ord(0), None).expect("scripts");
+        for doc in 0..100 {
+            s.env.doc = doc;
+            assert!(s.run_value().is_ok(), "doc {doc}");
+        }
+    }
 }
