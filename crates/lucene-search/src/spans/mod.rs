@@ -2175,18 +2175,18 @@ impl SpanNode {
         }
     }
 
-    /// `IndexSearcher.rewrite` of a span query: [`SpanNode::rewrite`], then
-    /// the clause count its visitor checks (`getNumClausesCheckVisitor`):
-    /// past [`crate::extended_query::MAX_CLAUSE_COUNT`] terms the query is
-    /// refused with `TooManyNestedClauses`' message.
+    /// [`SpanNode::rewrite`], then the clause count of
+    /// `IndexSearcher.rewrite`'s visitor (`getNumClausesCheckVisitor`) over
+    /// this span tree alone: see
+    /// [`crate::extended_query::check_nested_clauses`]. Java counts the whole
+    /// rewritten query, so span trees and other clauses that pass one by one
+    /// can still pass here together.
     ///
     /// # Errors
     /// The rewrite's, and the clause count's.
     pub fn rewrite_checked(&self, searcher: &IndexSearcher<'_, '_>) -> Result<SpanNode> {
         let rewritten = self.rewrite(searcher)?;
-        if rewritten.term_count() > crate::extended_query::MAX_CLAUSE_COUNT {
-            return Err(Error::InvalidQuery(TOO_MANY_NESTED_CLAUSES.into()));
-        }
+        crate::extended_query::check_nested_clauses(rewritten.term_count())?;
         Ok(rewritten)
     }
 
@@ -2306,10 +2306,6 @@ fn contain_fields(big: &SpanNode, little: &SpanNode) -> Result<()> {
 
 /// `SpanMultiTermQueryWrapper.rewrite`: the terms of every segment, in
 /// term order, as a `SpanOrQuery` of `SpanTermQuery`s.
-/// `IndexSearcher.TooManyNestedClauses`' message.
-pub const TOO_MANY_NESTED_CLAUSES: &str =
-    "Query contains too many nested clauses; maxClauseCount is set to 1024";
-
 fn rewrite_multi_term(searcher: &IndexSearcher<'_, '_>, m: &MultiTermQuery) -> Result<SpanNode> {
     use crate::extended_query::RewriteMethod;
     // `selectRewriteMethod`: a top-terms method keeps its size.
@@ -2323,9 +2319,13 @@ fn rewrite_multi_term(searcher: &IndexSearcher<'_, '_>, m: &MultiTermQuery) -> R
     for seg in searcher.segments() {
         for (t, _) in crate::exec::extended::expand_terms(seg.fields, &m.source, limit)? {
             terms.insert(t);
-            if limit.is_none() && terms.len() > crate::extended_query::MAX_CLAUSE_COUNT {
-                // `ScoringRewrite.checkMaxClauseCount`, before every term is held.
-                return Err(Error::InvalidQuery("too many clauses".into()));
+            if limit.is_none() {
+                // Java's `SCORING_SPAN_QUERY_REWRITE` holds every term and
+                // leaves the refusal to the searcher's clause-count visitor.
+                // A tree holding more terms than that visitor allows is
+                // refused there anyway, so stop at the same count and with
+                // the same message rather than hold the rest in memory.
+                crate::extended_query::check_nested_clauses(terms.len())?;
             }
         }
     }
