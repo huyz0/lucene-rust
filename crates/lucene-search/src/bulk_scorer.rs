@@ -2575,7 +2575,8 @@ impl MaxScore {
                     if self.window_matches.test_and_set(i) {
                         self.window_scores[slot] += score as f64;
                     } else {
-                        self.window_scores[slot] = score as f64;
+                        // Lucene adds into a zeroed slot, so `-0.0` scores as `0.0`.
+                        self.window_scores[slot] = score as f64 + 0.0;
                     }
                 }
             }
@@ -2861,7 +2862,8 @@ impl MaxScore {
                     if self.window_matches.test_and_set(i) {
                         self.window_scores[slot] += score as f64;
                     } else {
-                        self.window_scores[slot] = score as f64;
+                        // Lucene adds into a zeroed slot, so `-0.0` scores as `0.0`.
+                        self.window_scores[slot] = score as f64 + 0.0;
                     }
                 }
             }
