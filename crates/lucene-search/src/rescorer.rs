@@ -843,6 +843,17 @@ pub fn rewrite_rescore_clauses(
                 // `PhraseWildcardQuery.createWeight`: its multi-terms'
                 // expansions over the reader's segments.
                 ExtendedQuery::PhraseWildcard(q) => Some(q.resolve(ctx.searcher()?.segments())?),
+                // `IndexSearcher.rewrite` of a document query that reads the
+                // reader (a saturation `FeatureQuery`'s mean pivot); its key
+                // names the rewritten query, which the reader determines.
+                ExtendedQuery::Document(d) if d.query.needs_rewrite() => {
+                    crate::document::rewrite(&*d.query, ctx.searcher()?.segments())?.map(|q| {
+                        let mut d = d.clone();
+                        d.key = format!("{}={q:?}", d.key);
+                        d.query = Arc::from(q);
+                        Clause::from(d)
+                    })
+                }
                 // `MultiPhrasePrefixQuery.rewrite(searcher)`: the last
                 // position's prefixes expanded over the reader's leaves.
                 ExtendedQuery::MultiPhrasePrefix(q) => Some(q.resolve(ctx.searcher()?.segments())?),
@@ -936,6 +947,7 @@ pub(crate) fn has_rescore_clauses(query: &BooleanQuery) -> bool {
                         | ExtendedQuery::PhraseWildcard(_)
                         | ExtendedQuery::MultiPhrasePrefix(_)
                 ) || matches!(e.as_ref(), ExtendedQuery::Span(q) if q.needs_rewrite())
+                    || matches!(e.as_ref(), ExtendedQuery::Document(d) if d.query.needs_rewrite())
                     || e.children().into_iter().any(clause)
             }
             Clause::Boolean(b) => has_rescore_clauses(b),

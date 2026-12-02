@@ -114,6 +114,14 @@ pub trait DocumentQuery: AsAnyQuery + fmt::Debug + Send + Sync {
         Ok(None)
     }
 
+    /// Whether [`Self::rewrite`] may change the query: a query that must be
+    /// rewritten against the reader before it scores (a saturation
+    /// `FeatureQuery` without a pivot), which the searcher's rewrite
+    /// ([`crate::rescorer::rewrite_rescore_clauses`]) then rewrites.
+    fn needs_rewrite(&self) -> bool {
+        false
+    }
+
     /// Every live match of `leaf`, ascending by (leaf-local) doc id, with its
     /// score -- `boost` is the `boost` `createWeight` receives.
     fn score_leaf(
@@ -317,6 +325,10 @@ impl DocumentQuery for Boosted {
 
     fn sim_term(&self, boost: f32) -> Option<SimTerm<'_>> {
         self.query.sim_term(boost * self.boost)
+    }
+
+    fn needs_rewrite(&self) -> bool {
+        self.query.needs_rewrite()
     }
 
     /// `BoostQuery.rewrite`: the inner query rewritten, the boost kept.
