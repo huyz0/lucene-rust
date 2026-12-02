@@ -1303,6 +1303,9 @@ pub struct ScriptScores<'c> {
     pub args: Vec<Value>,
     pub scores: Option<BoxDoubleValues<'c>>,
     pub value: f32,
+    /// Statements the script may still execute on this segment, across its
+    /// documents ([`lucene_painless::arena::search_steps_limit`] at the start).
+    pub steps_left: u64,
     /// A JavaScript script's run on this segment.
     #[cfg(feature = "js")]
     js: Option<js::JsLeaf>,
@@ -1337,7 +1340,7 @@ impl ScriptScores<'_> {
             doc: self.env.doc,
             score: self.env.score as f32,
         };
-        match &mut self.typed {
+        let r = match &mut self.typed {
             Some((t, regs)) => t
                 .run(&mut self.env, regs)
                 .map_err(|e| script_error(id, at, t.thrown_at(regs), &e)),
@@ -1351,7 +1354,27 @@ impl ScriptScores<'_> {
                 self.pool = std::mem::take(&mut vm.pool);
                 r.map_err(|e| script_error(id, at, loc, &e))
             }
+        };
+        self.spend(id, at)?;
+        r
+    }
+
+    /// Takes what the last invocation executed from the segment's budget,
+    /// failing the search once it is spent.
+    fn spend(&mut self, id: i32, at: At) -> Result<()> {
+        let used = lucene_painless::arena::steps().max(1);
+        self.steps_left = self.steps_left.saturating_sub(used);
+        if self.steps_left == 0 {
+            let limit = lucene_painless::arena::search_steps_limit();
+            let t = Throw::new(
+                "org.opensearch.painless.PainlessError",
+                format!(
+                    "the search's script executed more than the limit of {limit} statements on a segment"
+                ),
+            );
+            return Err(script_error(id, at, -1, &t));
         }
+        Ok(())
     }
 
     /// What the script returns for the current document, as a `double`.
@@ -1371,7 +1394,10 @@ impl ScriptScores<'_> {
         };
         let r = match &mut self.typed {
             Some((t, regs)) => match t.run_double(&mut self.env, regs) {
-                Ok(Ok(v)) => return Ok(v),
+                Ok(Ok(v)) => {
+                    self.spend(id, at)?;
+                    return Ok(v);
+                }
                 Ok(Err(v)) => Ok(v),
                 Err(e) => Err(script_error(id, at, t.thrown_at(regs), &e)),
             },
@@ -1386,6 +1412,7 @@ impl ScriptScores<'_> {
                 r.map_err(|e| script_error(id, at, loc, &e))
             }
         };
+        self.spend(id, at)?;
         let r = r?;
         let v = match r {
             Value::Double(v) => v,
@@ -1610,6 +1637,7 @@ pub fn scripts<'c>(
         args: vec![Value::Null; arity], // alloc-ok: execute's own arity
         scores,
         value: 0.0,
+        steps_left: lucene_painless::arena::search_steps_limit(),
         #[cfg(feature = "js")]
         js: None,
         expr: None,
@@ -1634,6 +1662,7 @@ fn expr_scripts<'c>(
         args: Vec::new(),
         scores,
         value: 0.0,
+        steps_left: lucene_painless::arena::search_steps_limit(),
         #[cfg(feature = "js")]
         js: None,
         expr: Some(expr::ExprLeaf::new(spec)),
@@ -1668,6 +1697,7 @@ fn js_scripts<'c>(
             args: Vec::new(),
             scores,
             value: 0.0,
+            steps_left: lucene_painless::arena::search_steps_limit(),
             js: Some(js::JsLeaf::new(spec, next_scorer_id())),
             expr: None,
         })

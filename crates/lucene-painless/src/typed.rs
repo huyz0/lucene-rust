@@ -1612,6 +1612,7 @@ impl Typed {
         );
         let mut counter = self.max_loop_counter;
         let counting = counter > 0;
+        crate::arena::begin_steps();
         let idx = |r: &[u64], x: Reg| if x == FIRST { 0 } else { i(reg(r, x)) };
         *pc = 0;
         loop {
@@ -1733,6 +1734,7 @@ impl Typed {
                     }
                 }
                 I::Count => {
+                    crate::arena::step(1)?;
                     if counting {
                         counter -= 1;
                         if counter <= 0 {
