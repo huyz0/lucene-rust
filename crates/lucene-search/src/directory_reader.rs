@@ -138,6 +138,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub(crate) use crate::sparse_docs_cache::DocsWithFieldCache;
 mod open_postings;
 use open_postings::open_per_field_postings;
+mod postings_prefetch;
 mod vector_files;
 use disk_hnsw_files::{DiskHnswFiles, FaissFiles};
 
@@ -3830,39 +3831,6 @@ impl DirectoryReader {
             })
             .collect::<Result<_>>()?;
         Ok((per_segment, averages))
-    }
-
-    /// Opens the per-segment `DocInput`/`PosInput`/`PayInput` values needed
-    /// to build `OpenSegment`s -- see this module's doc comment for why this
-    /// is a separate call from [`OpenedSegments::as_open_segments`].
-    pub fn open_segments(&self) -> Result<OpenedSegments<'_>> {
-        let mut doc_ins = Vec::with_capacity(self.segments.len());
-        let mut pos_ins = Vec::with_capacity(self.segments.len());
-        let mut pay_ins = Vec::with_capacity(self.segments.len());
-        for seg in &self.segments {
-            if let Some(core) = &seg.simpletext {
-                core.search_doc_values(&seg.segment_id)?;
-                let forms = core.search_postings(&seg.segment_id)?;
-                doc_ins.push(forms.doc.as_deref().map(DocInput::validated));
-                pos_ins.push(forms.pos.as_deref().map(PosInput::validated));
-                pay_ins.push(forms.pay.as_deref().map(PayInput::validated));
-                continue;
-            }
-            // Validated the first time; each search after touches neither end
-            // of the files (six cache lines a segment a search, all misses on
-            // a busy node).
-            let (doc_in, pos_in, pay_in) = seg.postings_inputs()?;
-            doc_ins.push(doc_in);
-            pos_ins.push(pos_in);
-            pay_ins.push(pay_in);
-        }
-        Ok(OpenedSegments {
-            readers: &self.segments,
-            doc_ins,
-            pos_ins,
-            pay_ins,
-            points_ins: Vec::new(),
-        })
     }
 }
 
