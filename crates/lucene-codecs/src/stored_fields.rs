@@ -17,7 +17,7 @@
 //!   a `token` (vint: `chunkDocs = token >>> 2`, `sliced = token & 1`,
 //!   `dirty = token & 2` -- the last only matters to a writer's merge
 //!   heuristics, ignored here), each doc's field count and length (via
-//!   [`read_bulk_ints`]), then the compressed payload -- one
+//!   `read_bulk_ints`), then the compressed payload -- one
 //!   [`compression::decompress`] if `!sliced`, or several `chunk_size`-decompressed
 //!   units back to back if `sliced` (only large chunks get split this way;
 //!   `chunk_size` is read from `.fdm`, not hardcoded, since it differs
@@ -3279,7 +3279,7 @@ pub fn write_best_compression(
 }
 
 /// Port of `StoredFieldsInts`'s bulk per-doc array encode, the exact inverse
-/// of [`read_bulk_ints`]: an all-equal constant shape, else a fixed 8/16/32-bit
+/// of `read_bulk_ints`: an all-equal constant shape, else a fixed 8/16/32-bit
 /// width in which every whole 128-value block is bit-transposed across i64
 /// words and only the remainder is written value-by-value.
 fn write_bulk_ints(out: &mut Vec<u8>, values: &[i64]) {
@@ -3730,7 +3730,7 @@ fn read_bulk_ints(input: &mut SliceInput, count: usize) -> Result<Vec<i64>> {
     Ok(out)
 }
 
-/// [`read_bulk_ints`], appending the `count` values to `out` -- which lets
+/// `read_bulk_ints`, appending the `count` values to `out` -- which lets
 /// `read_chunk_header` decode the lengths straight into the `offsets` array
 /// it turns them into, rather than through a second array.
 fn read_bulk_ints_into(input: &mut SliceInput, count: usize, out: &mut Vec<i64>) -> Result<()> {
