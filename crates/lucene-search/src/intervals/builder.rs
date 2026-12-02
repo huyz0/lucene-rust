@@ -28,6 +28,7 @@ fn no_intervals() -> IntervalsSource {
 /// (`IntervalBuilder.combineSources`), of which Lucene's
 /// `Intervals.analyzedText` has the first two.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum IntervalMode {
     /// `Intervals.ordered`, or a phrase when no gap is allowed.
     Ordered,
@@ -105,11 +106,19 @@ pub fn analyzed_tokens_in_mode(
     }
 }
 
+/// The most sources `UnorderedNoOverlap` folds. Each step copies the fold
+/// so far into both orders, so the tree doubles with every source; Java
+/// shares the references and pays the same doubling when it builds the
+/// iterators. Past this many the first source would be copied more than
+/// [`MAX_CLAUSE_COUNT`] times, so the build is refused.
+const MAX_NO_OVERLAP_SOURCES: usize = 11;
+
 /// `combineSources`, OpenSearch's with its third mode.
 ///
 /// # Errors
-/// An expansion past the clause limit.
-pub fn combine_sources(
+/// An expansion past the clause limit, and an `UnorderedNoOverlap` fold of
+/// more than [`MAX_NO_OVERLAP_SOURCES`] sources.
+pub(crate) fn combine_sources(
     sources: Vec<IntervalsSource>,
     max_gaps: i32,
     mode: IntervalMode,
@@ -127,6 +136,13 @@ pub fn combine_sources(
         IntervalMode::Ordered => Intervals::ordered(sources),
         IntervalMode::Unordered => Intervals::unordered(sources),
         IntervalMode::UnorderedNoOverlap => {
+            if sources.len() > MAX_NO_OVERLAP_SOURCES {
+                return Err(Error::InvalidQuery(format!(
+                    "an unordered_no_overlap interval over {} sources expands past \
+                     maxClauseCount, which is set to {MAX_CLAUSE_COUNT}",
+                    sources.len()
+                )));
+            }
             let mut rest = sources.into_iter();
             let (Some(a), Some(b)) = (rest.next(), rest.next()) else {
                 return Ok(no_intervals());
@@ -359,50 +375,78 @@ mod tests {
     }
 
     /// OpenSearch's `IntervalBuilder.combineSources` in `UNORDERED_NO_OVERLAP`:
-    /// `unorderedNoOverlaps` folded left, each partial fold under `maxgaps`
-    /// when gaps are limited, and the whole under it too; the other modes
-    /// are Lucene's.
+    /// `unorderedNoOverlaps` (an `or` of both orders) folded left, each
+    /// partial fold under `maxgaps` when gaps are limited, and the whole
+    /// under it too. The strings are Lucene's `toString` of the Java tree, an
+    /// `or`'s sources in this port's order (Java's is hash order, per JVM),
+    /// and `maxgaps` pushed under each `or` as `Intervals.maxgaps` does.
     #[test]
     fn unordered_no_overlap_folds_left_with_its_gaps() {
+        let m = IntervalMode::UnorderedNoOverlap;
         let abc = [("a", 1, 1), ("b", 1, 1), ("c", 1, 1)];
-        let t = |s: &str| Intervals::term(s);
-        let ab = || Intervals::unordered_no_overlaps(t("a"), t("b")).unwrap();
-        let open = Intervals::unordered_no_overlaps(ab(), t("c")).unwrap();
         assert_eq!(
-            built_in(&abc, -1, IntervalMode::UnorderedNoOverlap),
-            open.to_string()
+            built_in(&abc, -1, m),
+            "or(ORDERED(c,or(ORDERED(a,b),ORDERED(b,a))),ORDERED(or(ORDERED(a,b),ORDERED(b,a)),c))"
         );
-        let gapped = Intervals::maxgaps(
-            2,
-            Intervals::unordered_no_overlaps(Intervals::maxgaps(2, ab()).unwrap(), t("c")).unwrap(),
-        )
-        .unwrap();
         assert_eq!(
-            built_in(&abc, 2, IntervalMode::UnorderedNoOverlap),
-            gapped.to_string()
+            built_in(&abc, 2, m),
+            "or(MAXGAPS/2(ORDERED(c,or(MAXGAPS/2(ORDERED(a,b)),MAXGAPS/2(ORDERED(b,a))))),\
+             MAXGAPS/2(ORDERED(or(MAXGAPS/2(ORDERED(a,b)),MAXGAPS/2(ORDERED(b,a))),c)))"
         );
-        // Two sources are one `unorderedNoOverlaps`, whatever the gaps.
         let two = [("a", 1, 1), ("b", 1, 1)];
+        assert_eq!(built_in(&two, -1, m), "or(ORDERED(a,b),ORDERED(b,a))");
         assert_eq!(
-            built_in(&two, -1, IntervalMode::UnorderedNoOverlap),
-            ab().to_string()
+            built_in(&two, 0, m),
+            "or(MAXGAPS/0(ORDERED(a,b)),MAXGAPS/0(ORDERED(b,a)))"
         );
+        assert_eq!(built_in(&[("solo", 1, 1)], 0, m), "solo");
+    }
+
+    /// The synonym and graph paths carry the mode through, as Java's
+    /// `analyzeSynonyms` and `analyzeGraph` do.
+    #[test]
+    fn unordered_no_overlap_reaches_synonyms_and_graphs() {
+        let m = IntervalMode::UnorderedNoOverlap;
+        let syn = [("a", 1, 1), ("b", 0, 1), ("c", 1, 1)];
         assert_eq!(
-            built_in(&two, 0, IntervalMode::UnorderedNoOverlap),
-            Intervals::maxgaps(0, ab()).unwrap().to_string()
+            built_in(&syn, -1, m),
+            "or(ORDERED(c,or(a,b)),ORDERED(or(a,b),c))"
         );
-        // The first two modes are `analyzed_tokens`' own.
+        let ny = [("ny", 1, 2), ("new", 0, 1), ("york", 1, 1), ("city", 1, 1)];
         assert_eq!(
-            built_in(&abc, 0, IntervalMode::Ordered),
-            built(&abc, 0, true)
+            built_in(&ny, -1, m),
+            "or(ORDERED(city,or(BLOCK(new,york),ny)),ORDERED(or(BLOCK(new,york),ny),city))"
         );
-        assert_eq!(
-            built_in(&abc, 1, IntervalMode::Unordered),
-            built(&abc, 1, false)
-        );
-        assert_eq!(
-            built_in(&[("solo", 1, 1)], 0, IntervalMode::UnorderedNoOverlap),
-            "solo"
+    }
+
+    /// The fold doubles with every source, so past its bound it is refused
+    /// rather than built.
+    #[test]
+    fn unordered_no_overlap_refuses_past_its_bound() {
+        let words: Vec<String> = (0..=MAX_NO_OVERLAP_SOURCES)
+            .map(|i| format!("w{i}"))
+            .collect();
+        let spec: Vec<(&str, i32, i32)> = words.iter().map(|w| (w.as_str(), 1, 1)).collect();
+        let toks = tokens(&spec);
+        let err = analyzed_tokens_in_mode(
+            &mut Replay::new(&toks),
+            -1,
+            IntervalMode::UnorderedNoOverlap,
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("maxClauseCount"), "{err}");
+        let at_bound = &spec[..MAX_NO_OVERLAP_SOURCES];
+        let toks = tokens(at_bound);
+        assert!(analyzed_tokens_in_mode(
+            &mut Replay::new(&toks),
+            -1,
+            IntervalMode::UnorderedNoOverlap
+        )
+        .is_ok());
+        // The other modes keep Lucene's unbounded behaviour.
+        let toks = tokens(&spec);
+        assert!(
+            analyzed_tokens_in_mode(&mut Replay::new(&toks), -1, IntervalMode::Unordered).is_ok()
         );
     }
 }
