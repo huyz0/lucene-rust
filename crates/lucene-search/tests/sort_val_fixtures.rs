@@ -217,7 +217,7 @@ fn field_doc(s: &str, kinds: &[String]) -> FieldDoc {
     }
     FieldDoc {
         doc: p[0].parse().unwrap(),
-        values,
+        values: values.into(),
         terms,
     }
 }

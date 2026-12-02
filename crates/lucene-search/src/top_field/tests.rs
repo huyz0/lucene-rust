@@ -664,7 +664,7 @@ fn skipping_by_term_never_changes_the_keyword_hits() {
     assert_eq!(got.total.relation, TotalHitsRelation::GreaterThanOrEqualTo);
     let after = FieldDoc {
         doc: 5,
-        values: vec![0],
+        values: vec![0].into(),
         terms: vec![Some(b"m".to_vec())],
     };
     // Missing sorts last, so every document is after the term.
@@ -681,7 +681,7 @@ fn a_keyword_key_needs_a_sorted_column_and_a_numeric_key_a_numeric_one() {
     // A search-after page by a keyword key carries its term slot.
     let after = FieldDoc {
         doc: 1,
-        values: vec![0],
+        values: vec![0].into(),
         terms: Vec::new(),
     };
     let err = run(
@@ -727,7 +727,7 @@ fn a_sort_needs_keys_and_an_after_of_its_arity() {
     ));
     let after = FieldDoc {
         doc: 3,
-        values: vec![1, 2],
+        values: vec![1, 2].into(),
         terms: Vec::new(),
     };
     assert!(matches!(
@@ -1006,7 +1006,7 @@ fn comparator(reverse: bool, pruning: Pruning) -> Comparator {
     Comparator {
         field: f,
         mul: if reverse { -1 } else { 1 },
-        values: vec![0; 4],
+        values: vec![0; 4].into(),
         bottom: 10,
         top: 3,
         top_set: false,

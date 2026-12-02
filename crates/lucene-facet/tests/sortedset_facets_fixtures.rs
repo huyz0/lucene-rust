@@ -749,7 +749,7 @@ fn sorted_searches_match_lucene() {
         assert_eq!(attempt(nullsort), want_errors["fcm:nullsort"]);
         let past = FieldDoc {
             doc: reader.max_doc(),
-            values: vec![0],
+            values: vec![0].into(),
             terms: Vec::new(),
         };
         let past = FacetsCollectorManager::search_after_sorted(

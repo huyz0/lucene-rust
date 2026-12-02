@@ -147,7 +147,7 @@ fn field_docs(s: &str, types: &[String]) -> ShardTopFieldDocs {
             ShardFieldDoc {
                 fields: FieldDoc {
                     doc: f[0].parse().unwrap(),
-                    values,
+                    values: values.into(),
                     terms,
                 },
                 score: f32::from_bits(f[1].parse::<i32>().unwrap() as u32),
