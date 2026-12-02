@@ -781,6 +781,30 @@ fn the_expansion_count_runs_over_the_whole_tree() {
         Err(Error::InvalidQuery(m)) => assert_eq!(m, TOO_MANY_NESTED_CLAUSES),
         other => panic!("{other:?}"),
     }
+    // The boundary across wrappers: 1,000 + 10 + 10 + five single terms is
+    // 1,025 and passes; one more single term is refused.
+    let tree = |last: usize| SpanNode::Or {
+        clauses: ["p0", "p100", "p101"]
+            .into_iter()
+            .map(String::from)
+            .chain((1020..last).map(|i| format!("p{i}")))
+            .map(|p| wrapper(&p))
+            .collect(),
+    };
+    assert_eq!(tree(1025).rewrite(&searcher).unwrap().term_count(), 1025);
+    match tree(1026).rewrite(&searcher) {
+        Err(Error::InvalidQuery(m)) => assert_eq!(m, TOO_MANY_NESTED_CLAUSES),
+        other => panic!("{other:?}"),
+    }
+    // A top-terms wrapper counts only the terms it keeps.
+    let top = SpanNode::multi_term(MultiTermQuery::new(
+        MultiTermSource::Prefix(PrefixQuery::new("body", "p")),
+        RewriteMethod::TopTermsBoostOnlyBoolean(5),
+    ));
+    let mixed = SpanNode::Or {
+        clauses: vec![top, wrapper("p0"), wrapper("p100"), wrapper("p101")],
+    };
+    assert_eq!(mixed.rewrite(&searcher).unwrap().term_count(), 1025);
 }
 
 /// The searcher rewrites a span wrapper held by a `FunctionScoreQuery` or
