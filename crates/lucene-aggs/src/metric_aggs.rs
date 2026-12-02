@@ -769,6 +769,36 @@ pub(crate) fn open_values<'a>(reader: &'a SegmentReader, field: &str) -> Result<
     })
 }
 
+/// The smallest and largest value a segment's column for `field` can
+/// hold, read from its metadata alone (no values read): the table's ends,
+/// or `min + gcd * (2^bits - 1)` above `min`. `Some(None)` for a segment
+/// without values; `None` when unknown (values in blocks of their own
+/// widths, or a bound past `i64`).
+pub(crate) fn value_bounds(reader: &SegmentReader, field: &str) -> Option<Option<(i64, i64)>> {
+    let Some(info) = reader.field_infos().fields.iter().find(|i| i.name == field) else {
+        return Some(None);
+    };
+    let Some((meta, _)) = reader.doc_values_for_field(info.number) else {
+        return Some(None);
+    };
+    let e = match meta.sorted_numeric_entry(info.number) {
+        Some(e) => &e.numeric,
+        None => meta.numeric_entry(info.number)?,
+    };
+    if e.num_values == 0 {
+        return Some(None);
+    }
+    if let Some(table) = &e.table {
+        return Some(Some((*table.iter().min()?, *table.iter().max()?)));
+    }
+    if e.block_shift.is_some() || e.bits_per_value > 63 {
+        return None;
+    }
+    let steps = (1i64 << e.bits_per_value) - 1;
+    let max = e.gcd.max(1).checked_mul(steps)?.checked_add(e.min_value)?;
+    Some(Some((e.min_value, max)))
+}
+
 /// The metrics of `specs` over `query`'s live matches.
 pub fn metric_states(
     segments: &[OpenSegment<'_>],
