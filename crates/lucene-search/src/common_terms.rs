@@ -27,9 +27,12 @@ pub struct CommonTermsQuery {
     pub low_freq_min_nr_should_match: f32,
     pub high_freq_min_nr_should_match: f32,
     /// `calcLowFreqMinimumNumberShouldMatch` as a subclass overrides it
-    /// (OpenSearch's `ExtendedCommonTermsQuery`): the minimum for each
-    /// count of optional rare clauses, by index. `None`, or a count past
-    /// the table, keeps Lucene's from `low_freq_min_nr_should_match`.
+    /// (OpenSearch's `ExtendedCommonTermsQuery`, which reads a spec and
+    /// never the float minimums): the minimum for each count of optional
+    /// rare clauses, by index. A caller standing in for the subclass fills
+    /// every count `0..=terms.len()` after the last [`Self::add`] and leaves
+    /// the floats at 0. `None`, or a count past the table, keeps Lucene's
+    /// from `low_freq_min_nr_should_match`.
     pub low_freq_min_should_match_by_count: Option<Vec<usize>>,
     /// `calcHighFreqMinimumNumberShouldMatch` as a subclass overrides it,
     /// as [`Self::low_freq_min_should_match_by_count`].
@@ -310,6 +313,48 @@ mod tests {
         };
         assert_eq!(msm(&b.must[0]), (3, 2));
         assert_eq!(msm(&b.should[0]), (4, 3));
+        // Only frequent terms: a table minimum above 0 keeps them optional,
+        // a 0 makes them required.
+        let mut high_only = CommonTermsQuery::new(Occur::Should, Occur::Should, 0.25).unwrap();
+        for t in ["c1", "c2", "c3"] {
+            high_only.add("f", t);
+        }
+        high_only.high_freq_min_should_match_by_count = Some(vec![0, 0, 0, 2]);
+        let Clause::Boolean(b) = high_only.build_query(100, &[Some(50), Some(60), Some(70)]) else {
+            panic!()
+        };
+        assert_eq!(msm(&b.should[0]), (3, 2));
+        high_only.high_freq_min_should_match_by_count = Some(vec![0, 0, 0, 0]);
+        let Clause::Boolean(b) = high_only.build_query(100, &[Some(50), Some(60), Some(70)]) else {
+            panic!()
+        };
+        let Clause::Boost(inner) = &b.should[0] else {
+            panic!()
+        };
+        let Clause::Boolean(g) = inner.inner.as_ref() else {
+            panic!()
+        };
+        assert_eq!(
+            g.must.len(),
+            3,
+            "a 0 minimum makes the frequent terms required"
+        );
+        // A required group reads no table.
+        let mut must = CommonTermsQuery::new(Occur::Should, Occur::Must, 0.25).unwrap();
+        for t in ["r1", "r2", "c1"] {
+            must.add("f", t);
+        }
+        must.low_freq_min_should_match_by_count = Some(vec![0, 0, 2]);
+        let Clause::Boolean(b) = must.build_query(100, &[Some(1), Some(2), Some(50)]) else {
+            panic!()
+        };
+        let Clause::Boost(inner) = &b.must[0] else {
+            panic!()
+        };
+        let Clause::Boolean(g) = inner.inner.as_ref() else {
+            panic!()
+        };
+        assert_eq!((g.must.len(), g.minimum_should_match), (2, 0));
     }
 
     /// The split: absent terms are rare, a count or a fraction of `maxDoc`
