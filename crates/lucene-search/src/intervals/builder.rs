@@ -450,9 +450,22 @@ mod tests {
         assert!(can_combine_sources(&ten).unwrap());
         let eleven: Vec<_> = (0..11).map(|_| pair()).collect();
         assert!(!can_combine_sources(&eleven).unwrap());
-        // A nested source counts its own pulled-up product: 4 each.
-        let quad =
-            || Intervals::ordered(vec![pair(), Intervals::or(vec![t("c"), t("d")]).unwrap()]);
+        // A nested source counts its own pulled-up product: 4 each. Only
+        // disjuncts wider than one position are expanded, as in Java.
+        let two_wide = |x: &str, y: &str| Intervals::ordered(vec![t(x), t(y)]);
+        let wide_pair = |a: &str, b: &str, c: &str, d: &str| {
+            Intervals::or(vec![two_wide(a, b), two_wide(c, d)]).unwrap()
+        };
+        let quad = || {
+            Intervals::ordered(vec![
+                wide_pair("a", "b", "c", "d"),
+                wide_pair("e", "f", "g", "h"),
+            ])
+        };
+        assert_eq!(quad().pull_up_disjunctions().unwrap().len(), 4);
+        // Single-position disjuncts are kept together: one source.
+        let narrow = Intervals::ordered(vec![pair(), Intervals::or(vec![t("c"), t("d")]).unwrap()]);
+        assert_eq!(narrow.pull_up_disjunctions().unwrap().len(), 1);
         let five: Vec<_> = (0..5).map(|_| quad()).collect();
         assert!(can_combine_sources(&five).unwrap());
         let six: Vec<_> = (0..6).map(|_| quad()).collect();
