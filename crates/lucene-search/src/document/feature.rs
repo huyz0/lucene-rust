@@ -159,6 +159,10 @@ impl DocumentQuery for FeatureQuery {
         Ok(None)
     }
 
+    fn needs_rewrite(&self) -> bool {
+        matches!(self.function, FeatureFunction::Saturation { pivot: None })
+    }
+
     fn constant_score(&self) -> bool {
         false
     }

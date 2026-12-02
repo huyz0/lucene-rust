@@ -1291,3 +1291,52 @@ fn feature_queries_prune_by_impacts() {
     let unrewritten = FeatureQuery::new("f", "x", FeatureFunction::Saturation { pivot: None });
     assert!(unrewritten.sim_term(1.0).is_none());
 }
+
+/// A saturation feature query without a pivot is rewritten by the searcher's
+/// search against the whole reader: its pivot the feature's mean value over
+/// every segment, wherever the clause sits.
+#[test]
+fn a_saturation_query_without_a_pivot_is_rewritten_by_the_search() {
+    use crate::extended_query::DocumentClause;
+    use crate::index_searcher::{IndexSearcher, SegmentNorms};
+    use crate::query::{BooleanQuery, Clause};
+    use std::sync::Arc;
+
+    let tmp = TempDir::new("feature-auto-pivot");
+    let doc = |x: f32| vec![b(d::FeatureField::new("f", "x", x).unwrap())];
+    let r = index(&tmp, vec![vec![doc(2.0), doc(4.0)], vec![doc(8.0)]]);
+    let opened = r.open_segments().unwrap();
+    let leaves = opened.as_open_segments();
+    let norms: Vec<SegmentNorms<'_, '_>> = leaves.iter().map(|_| None).collect();
+    let searcher = IndexSearcher::new(&leaves, &norms).unwrap();
+    let auto = feature_field::new_saturation_query_auto("f", "x").unwrap();
+    assert!(auto.needs_rewrite());
+    let freq = |x: f32| (x.to_bits() >> 15) as f32;
+    let mean = (freq(2.0) + freq(4.0) + freq(8.0)) / 3.0;
+    let pivot = d::FeatureField::decode_feature_value(mean);
+    assert_eq!(
+        feature::compute_pivot_feature_value(&leaves, "f", "x").unwrap(),
+        pivot
+    );
+    let value = |x: f32| d::FeatureField::decode_feature_value(freq(x));
+    let want: Vec<(i32, f32)> = [(2, 8.0f32), (1, 4.0), (0, 2.0)]
+        .iter()
+        .map(|&(doc, x)| (doc, 1.0 - pivot / (value(x) + pivot)))
+        .collect();
+    let clause = Clause::from(DocumentClause::new("auto", Arc::from(auto)));
+    let mut top = BooleanQuery::new();
+    top.must.push(clause.clone());
+    let got = searcher.search(&top, 10).unwrap();
+    let got: Vec<(i32, f32)> = got.score_docs.iter().map(|h| (h.doc, h.score)).collect();
+    assert_eq!(got, want);
+    // Inside a nested boolean too.
+    let mut inner = BooleanQuery::new();
+    inner.should.push(clause);
+    let mut outer = BooleanQuery::new();
+    outer.must.push(Clause::Boolean(Box::new(inner)));
+    let got = searcher.search(&outer, 10).unwrap();
+    let got: Vec<(i32, f32)> = got.score_docs.iter().map(|h| (h.doc, h.score)).collect();
+    assert_eq!(got, want);
+    let with = feature_field::new_saturation_query("f", "x", 1.0, 3.0).unwrap();
+    assert!(!with.needs_rewrite());
+}
