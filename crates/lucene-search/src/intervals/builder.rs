@@ -24,6 +24,29 @@ fn no_intervals() -> IntervalsSource {
     Intervals::no_intervals("No terms in analyzed text")
 }
 
+/// How an analysed text's sources combine: OpenSearch's `IntervalMode`
+/// (`IntervalBuilder.combineSources`), of which Lucene's
+/// `Intervals.analyzedText` has the first two.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IntervalMode {
+    /// `Intervals.ordered`, or a phrase when no gap is allowed.
+    Ordered,
+    /// `Intervals.unordered`.
+    Unordered,
+    /// `Intervals.unorderedNoOverlaps`, folded left over the sources.
+    UnorderedNoOverlap,
+}
+
+impl IntervalMode {
+    fn of(ordered: bool) -> Self {
+        if ordered {
+            Self::Ordered
+        } else {
+            Self::Unordered
+        }
+    }
+}
+
 /// `Intervals.analyzedText(text, analyzer, field, maxGaps, ordered)`.
 ///
 /// # Errors
@@ -49,6 +72,19 @@ pub fn analyzed_tokens(
     max_gaps: i32,
     ordered: bool,
 ) -> Result<IntervalsSource> {
+    analyzed_tokens_in_mode(stream, max_gaps, IntervalMode::of(ordered))
+}
+
+/// OpenSearch's `IntervalBuilder.analyzeText(stream, maxGaps, mode)`: as
+/// [`analyzed_tokens`], the sources combined in `mode`.
+///
+/// # Errors
+/// The stream's, and an expansion past the clause limit.
+pub fn analyzed_tokens_in_mode(
+    stream: &mut dyn TokenStream,
+    max_gaps: i32,
+    mode: IntervalMode,
+) -> Result<IntervalsSource> {
     let tokens = read_tokens(stream).map_err(analysis)?;
     // Phase 1: count the tokens, and whether any is a synonym or spans
     // several positions.
@@ -61,19 +97,22 @@ pub fn analyzed_tokens(
     } else if num_tokens == 1 {
         Ok(Intervals::term(tokens[0].term_bytes().to_vec()))
     } else if is_graph {
-        combine_sources(analyze_graph(&tokens)?, max_gaps, ordered)
+        combine_sources(analyze_graph(&tokens)?, max_gaps, mode)
     } else if has_synonyms {
-        analyze_synonyms(&tokens, max_gaps, ordered)
+        analyze_synonyms(&tokens, max_gaps, mode)
     } else {
-        combine_sources(analyze_terms(&tokens), max_gaps, ordered)
+        combine_sources(analyze_terms(&tokens), max_gaps, mode)
     }
 }
 
-/// `combineSources`.
-fn combine_sources(
+/// `combineSources`, OpenSearch's with its third mode.
+///
+/// # Errors
+/// An expansion past the clause limit.
+pub fn combine_sources(
     sources: Vec<IntervalsSource>,
     max_gaps: i32,
-    ordered: bool,
+    mode: IntervalMode,
 ) -> Result<IntervalsSource> {
     if sources.is_empty() {
         return Ok(no_intervals());
@@ -81,13 +120,28 @@ fn combine_sources(
     if sources.len() == 1 {
         return Ok(sources.into_iter().next().unwrap_or_else(no_intervals));
     }
-    if max_gaps == 0 && ordered {
+    if max_gaps == 0 && mode == IntervalMode::Ordered {
         return Intervals::phrase(sources);
     }
-    let inner = if ordered {
-        Intervals::ordered(sources)
-    } else {
-        Intervals::unordered(sources)
+    let inner = match mode {
+        IntervalMode::Ordered => Intervals::ordered(sources),
+        IntervalMode::Unordered => Intervals::unordered(sources),
+        IntervalMode::UnorderedNoOverlap => {
+            let mut rest = sources.into_iter();
+            let (Some(a), Some(b)) = (rest.next(), rest.next()) else {
+                return Ok(no_intervals());
+            };
+            let mut inner = Intervals::unordered_no_overlaps(a, b)?;
+            for source in rest {
+                let left = if max_gaps == -1 {
+                    inner
+                } else {
+                    Intervals::maxgaps(max_gaps, inner)?
+                };
+                inner = Intervals::unordered_no_overlaps(left, source)?;
+            }
+            inner
+        }
     };
     if max_gaps == -1 {
         return Ok(inner);
@@ -119,7 +173,7 @@ fn extend(source: IntervalsSource, preceding_spaces: i32) -> IntervalsSource {
 fn analyze_synonyms(
     tokens: &[AttributeSource],
     max_gaps: i32,
-    ordered: bool,
+    mode: IntervalMode,
 ) -> Result<IntervalsSource> {
     let mut terms = Vec::new();
     let mut synonyms: Vec<IntervalsSource> = Vec::new();
@@ -145,7 +199,7 @@ fn analyze_synonyms(
     } else {
         terms.push(extend(Intervals::or(synonyms)?, spaces));
     }
-    combine_sources(terms, max_gaps, ordered)
+    combine_sources(terms, max_gaps, mode)
 }
 
 /// `analyzeGraph`: the graph cut at its articulation points; a segment
@@ -163,7 +217,8 @@ fn analyze_graph(tokens: &[AttributeSource]) -> Result<Vec<IntervalsSource>> {
         if graph.has_side_path(start) {
             let mut paths = Vec::new();
             for path in graph.finite_strings_between(start, end).map_err(analysis)? {
-                let phrase = combine_sources(analyze_terms(path.tokens()), 0, true)?;
+                let phrase =
+                    combine_sources(analyze_terms(path.tokens()), 0, IntervalMode::Ordered)?;
                 if paths.len() >= MAX_CLAUSE_COUNT {
                     return Err(Error::InvalidQuery(format!(
                         "maxClauseCount is set to {MAX_CLAUSE_COUNT}"
@@ -294,5 +349,60 @@ mod tests {
         assert_eq!(built(&tail, 3, true), "MAXGAPS/3(ORDERED(a,or(b,c)))");
         assert_eq!(built(&[], 0, true), "NOMATCH(No terms in analyzed text)");
         assert_eq!(built(&[("solo", 1, 1)], 0, true), "solo");
+    }
+
+    fn built_in(spec: &[(&str, i32, i32)], max_gaps: i32, mode: IntervalMode) -> String {
+        let toks = tokens(spec);
+        analyzed_tokens_in_mode(&mut Replay::new(&toks), max_gaps, mode)
+            .unwrap()
+            .to_string()
+    }
+
+    /// OpenSearch's `IntervalBuilder.combineSources` in `UNORDERED_NO_OVERLAP`:
+    /// `unorderedNoOverlaps` folded left, each partial fold under `maxgaps`
+    /// when gaps are limited, and the whole under it too; the other modes
+    /// are Lucene's.
+    #[test]
+    fn unordered_no_overlap_folds_left_with_its_gaps() {
+        let abc = [("a", 1, 1), ("b", 1, 1), ("c", 1, 1)];
+        let t = |s: &str| Intervals::term(s);
+        let ab = || Intervals::unordered_no_overlaps(t("a"), t("b")).unwrap();
+        let open = Intervals::unordered_no_overlaps(ab(), t("c")).unwrap();
+        assert_eq!(
+            built_in(&abc, -1, IntervalMode::UnorderedNoOverlap),
+            open.to_string()
+        );
+        let gapped = Intervals::maxgaps(
+            2,
+            Intervals::unordered_no_overlaps(Intervals::maxgaps(2, ab()).unwrap(), t("c")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            built_in(&abc, 2, IntervalMode::UnorderedNoOverlap),
+            gapped.to_string()
+        );
+        // Two sources are one `unorderedNoOverlaps`, whatever the gaps.
+        let two = [("a", 1, 1), ("b", 1, 1)];
+        assert_eq!(
+            built_in(&two, -1, IntervalMode::UnorderedNoOverlap),
+            ab().to_string()
+        );
+        assert_eq!(
+            built_in(&two, 0, IntervalMode::UnorderedNoOverlap),
+            Intervals::maxgaps(0, ab()).unwrap().to_string()
+        );
+        // The first two modes are `analyzed_tokens`' own.
+        assert_eq!(
+            built_in(&abc, 0, IntervalMode::Ordered),
+            built(&abc, 0, true)
+        );
+        assert_eq!(
+            built_in(&abc, 1, IntervalMode::Unordered),
+            built(&abc, 1, false)
+        );
+        assert_eq!(
+            built_in(&[("solo", 1, 1)], 0, IntervalMode::UnorderedNoOverlap),
+            "solo"
+        );
     }
 }
