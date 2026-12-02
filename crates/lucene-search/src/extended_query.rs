@@ -23,6 +23,23 @@ use crate::{Error, Result};
 /// `IndexSearcher.getMaxClauseCount()`'s default.
 pub const MAX_CLAUSE_COUNT: usize = 1024;
 
+/// `IndexSearcher.TooManyNestedClauses`' message.
+pub const TOO_MANY_NESTED_CLAUSES: &str =
+    "Query contains too many nested clauses; maxClauseCount is set to 1024";
+
+/// `IndexSearcher.getNumClausesCheckVisitor`'s count: the visitor checks
+/// the count before adding each leaf, so `MAX_CLAUSE_COUNT + 1` leaves pass
+/// and one more is refused with `TooManyNestedClauses`' message.
+///
+/// # Errors
+/// [`Error::InvalidQuery`] past that count.
+pub fn check_nested_clauses(leaves: usize) -> Result<()> {
+    if leaves > MAX_CLAUSE_COUNT.saturating_add(1) {
+        return Err(Error::InvalidQuery(TOO_MANY_NESTED_CLAUSES.into()));
+    }
+    Ok(())
+}
+
 /// One of the queries [`Clause::Extended`] carries.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ExtendedQuery {

@@ -838,7 +838,7 @@ pub fn rewrite_rescore_clauses(
                 // `SpanMultiTermQueryWrapper.rewrite`: a span disjunction of
                 // the terms the reader holds.
                 ExtendedQuery::Span(q) if q.needs_rewrite() => {
-                    Some(Clause::from(q.rewrite(ctx.searcher()?)?))
+                    Some(Clause::from(q.rewrite_checked(ctx.searcher()?)?))
                 }
                 // `PhraseWildcardQuery.createWeight`: its multi-terms'
                 // expansions over the reader's segments.

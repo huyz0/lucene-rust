@@ -2175,6 +2175,21 @@ impl SpanNode {
         }
     }
 
+    /// [`SpanNode::rewrite`], then the clause count of
+    /// `IndexSearcher.rewrite`'s visitor (`getNumClausesCheckVisitor`) over
+    /// this span tree alone: see
+    /// [`crate::extended_query::check_nested_clauses`]. Java counts the whole
+    /// rewritten query, so span trees and other clauses that pass one by one
+    /// can still pass here together.
+    ///
+    /// # Errors
+    /// The rewrite's, and the clause count's.
+    pub fn rewrite_checked(&self, searcher: &IndexSearcher<'_, '_>) -> Result<SpanNode> {
+        let rewritten = self.rewrite(searcher)?;
+        crate::extended_query::check_nested_clauses(rewritten.term_count())?;
+        Ok(rewritten)
+    }
+
     /// `rewrite(indexSearcher)`, to the fixed point: each
     /// [`SpanNode::MultiTerm`] becomes the span disjunction of the terms it
     /// matches (`SCORING_SPAN_QUERY_REWRITE`, every term; or
@@ -2304,6 +2319,14 @@ fn rewrite_multi_term(searcher: &IndexSearcher<'_, '_>, m: &MultiTermQuery) -> R
     for seg in searcher.segments() {
         for (t, _) in crate::exec::extended::expand_terms(seg.fields, &m.source, limit)? {
             terms.insert(t);
+            if limit.is_none() {
+                // Java's `SCORING_SPAN_QUERY_REWRITE` holds every term and
+                // leaves the refusal to the searcher's clause-count visitor.
+                // A tree holding more terms than that visitor allows is
+                // refused there anyway, so stop at the same count and with
+                // the same message rather than hold the rest in memory.
+                crate::extended_query::check_nested_clauses(terms.len())?;
+            }
         }
     }
     let field = m.field().to_string();

@@ -1,5 +1,5 @@
 use super::*;
-use crate::extended_query::{MultiTermSource, RewriteMethod};
+use crate::extended_query::{MultiTermSource, RewriteMethod, TOO_MANY_NESTED_CLAUSES};
 use crate::query::{PrefixQuery, SpanQuery};
 
 fn t(w: &str) -> SpanNode {
@@ -604,4 +604,154 @@ fn a_gap_spans_every_position_and_skips() {
     let mut terms = Vec::new();
     weight_terms(&near, &mut terms);
     assert_eq!(terms.len(), 2);
+}
+
+/// The searcher's rewrite counts the rewritten tree's terms as Java's
+/// clause-count visitor does: wrappers that each fit can still expand past
+/// the limit together.
+#[test]
+fn a_rewritten_tree_past_the_clause_limit_is_refused() {
+    use crate::query::{BooleanQuery, Clause};
+    let reader = fixture();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let norms = vec![None; segments.len()];
+    let searcher = IndexSearcher::new(&segments, &norms).unwrap();
+    let prefix = SpanNode::multi_term(MultiTermQuery::new(
+        MultiTermSource::Prefix(PrefixQuery::new("body", "ap")),
+        RewriteMethod::TopTermsBoostOnlyBoolean(MAX_CLAUSE),
+    ));
+    let per = prefix.rewrite(&searcher).unwrap().term_count();
+    assert!(per >= 2, "the prefix expands to {per} terms");
+    let copies = |n: usize| SpanNode::Or {
+        clauses: vec![prefix.clone(); n],
+    };
+    let fits = MAX_CLAUSE / per;
+    assert!(copies(fits).rewrite_checked(&searcher).is_ok());
+    match copies(fits + 1).rewrite_checked(&searcher) {
+        Err(Error::InvalidQuery(m)) => assert_eq!(m, TOO_MANY_NESTED_CLAUSES),
+        other => panic!("{other:?}"),
+    }
+    // Through a search, the same refusal.
+    let bq = BooleanQuery {
+        must: vec![Clause::from(copies(fits + 1))],
+        ..Default::default()
+    };
+    let e = searcher.search(&bq, 5).expect_err("refused");
+    assert_eq!(e.to_string(), TOO_MANY_NESTED_CLAUSES);
+}
+
+const MAX_CLAUSE: usize = crate::extended_query::MAX_CLAUSE_COUNT;
+
+/// Java's visitor checks the count before adding each leaf: one more than
+/// the limit passes, two more are refused.
+#[test]
+fn a_span_tree_of_one_more_leaf_than_the_limit_passes_and_two_more_do_not() {
+    let reader = fixture();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let norms = vec![None; segments.len()];
+    let searcher = IndexSearcher::new(&segments, &norms).unwrap();
+    let or = |n: usize| SpanNode::Or {
+        clauses: (0..n).map(|i| t(&format!("x{i}"))).collect(),
+    };
+    assert!(or(MAX_CLAUSE + 1).rewrite_checked(&searcher).is_ok());
+    match or(MAX_CLAUSE + 2).rewrite_checked(&searcher) {
+        Err(Error::InvalidQuery(m)) => assert_eq!(m, TOO_MANY_NESTED_CLAUSES),
+        other => panic!("{other:?}"),
+    }
+    // The plain rewrite holds no count of its own for terms it was given.
+    assert!(or(MAX_CLAUSE + 2).rewrite(&searcher).is_ok());
+}
+
+/// One document holding `n` distinct terms `p0000`, `p0001`, ... in `body`.
+fn many_terms(
+    n: usize,
+) -> (
+    lucene_store::byte_buffers_directory::ByteBuffersDirectory,
+    crate::directory_reader::DirectoryReader,
+) {
+    use lucene_codecs::field_infos::{FieldInfo, IndexOptions};
+    use lucene_index::index_writer::{
+        ExplicitDocument, ExplicitFields, IndexWriter, InvertedField, InvertedTerm,
+    };
+    let dir = lucene_store::byte_buffers_directory::ByteBuffersDirectory::new();
+    {
+        let mut w = IndexWriter::open(
+            &dir,
+            Vec::new(),
+            "Lucene104",
+            lucene_index::merge_policy::upgrade::LATEST,
+        )
+        .unwrap();
+        w.set_use_compound_file(false);
+        w.enable_explicit_documents().unwrap();
+        w.register_field(
+            FieldInfo::new("body", 0).with_index_options(IndexOptions::DocsAndFreqsAndPositions),
+        )
+        .unwrap();
+        let terms = (0..n)
+            .map(|i| InvertedTerm {
+                term: format!("p{i:04}").into_bytes(),
+                freq: 1,
+                // ARITH: i < n, a few thousand at most.
+                positions: vec![i32::try_from(i).unwrap()],
+                offsets: Vec::new(),
+                payloads: Vec::new(),
+            })
+            .collect();
+        let doc = ExplicitDocument {
+            stored: Vec::new(),
+            fields: ExplicitFields {
+                inverted: vec![InvertedField {
+                    field_number: 0,
+                    terms,
+                    norm: Some(1),
+                }],
+                ..ExplicitFields::default()
+            },
+        };
+        w.add_explicit_documents(vec![doc]).unwrap();
+        w.commit().unwrap();
+    }
+    let reader = crate::directory_reader::DirectoryReader::open(&dir).unwrap();
+    (dir, reader)
+}
+
+/// A wrapper with no top-terms size stops expanding at the visitor's count,
+/// with its message, for every caller of `rewrite`, and a search reports the
+/// same refusal.
+#[test]
+fn an_unbounded_wrapper_stops_at_the_visitor_count() {
+    use crate::query::{BooleanQuery, Clause};
+    let prefix = SpanNode::multi_term(MultiTermQuery::new(
+        MultiTermSource::Prefix(PrefixQuery::new("body", "p")),
+        RewriteMethod::ScoringBoolean,
+    ));
+    for (n, passes) in [(MAX_CLAUSE + 1, true), (MAX_CLAUSE + 2, false)] {
+        let (_dir, reader) = many_terms(n);
+        let opened = reader.open_segments().unwrap();
+        let segments = opened.as_open_segments();
+        let norms = vec![None; segments.len()];
+        let searcher = IndexSearcher::new(&segments, &norms).unwrap();
+        let rewritten = prefix.rewrite(&searcher);
+        let bq = BooleanQuery {
+            must: vec![Clause::from(prefix.clone())],
+            ..Default::default()
+        };
+        let searched = searcher.search(&bq, 5);
+        if passes {
+            assert_eq!(rewritten.unwrap().term_count(), n);
+            assert_eq!(searched.unwrap().total_hits.value, 1);
+        } else {
+            match rewritten {
+                Err(Error::InvalidQuery(m)) => assert_eq!(m, TOO_MANY_NESTED_CLAUSES),
+                other => panic!("{other:?}"),
+            }
+            assert_eq!(
+                searched.expect_err("refused").to_string(),
+                TOO_MANY_NESTED_CLAUSES
+            );
+        }
+    }
 }
