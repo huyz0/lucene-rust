@@ -781,6 +781,22 @@ fn default_score<S: super::Scorer + ?Sized, C: ScoringCollector + ?Sized>(
             return constant_runs_score(scorer, collector, score, doc, max);
         }
     }
+    // The same dense run under a collector that prunes (a `match_all` page):
+    // the queue fills from the run's first documents, and every later one
+    // ties on score and loses on doc id, so the run up to the `totalHits`
+    // threshold is counted rather than collected one by one.
+    if !two_phase
+        && prune
+        && needs_scores
+        && live_docs.is_none()
+        && doc < max
+        && scorer.doc_id_run_end().min(max).saturating_sub(doc) >= DENSE_RUN_MIN
+        && super::batches_on()
+    {
+        if let Some(score) = scorer.constant_score() {
+            return constant_runs_top(scorer, published, collector, score, doc, max);
+        }
+    }
     if needs_scores && doc < max && scorer.prefers_batches() && super::batches_on() {
         return batch_score(scorer, published, prune, live_docs, collector, doc, max);
     }
@@ -899,6 +915,67 @@ fn constant_runs_score<S: super::Scorer + ?Sized, C: ScoringCollector + ?Sized>(
     while doc < max {
         collector.collect(doc, score);
         doc = scorer.next_doc()?;
+    }
+    Ok(doc)
+}
+
+/// [`default_score`]'s loop over a constant-score scorer's runs of
+/// consecutive matches (no deleted documents) for a collector that prunes:
+/// each document is collected, with the threshold published after it, as
+/// the loop would, until the collector's queue is full; from there each
+/// later document of the run would only bump the count, so the next
+/// [`ScoringCollector::constant_score_hits_needed`] of them are counted at
+/// once, and the threshold is published where the loop would have
+/// published it. `doc` is the scorer's current document, below `max`.
+/// Returns the next document to score.
+fn constant_runs_top<S: super::Scorer + ?Sized, C: ScoringCollector + ?Sized>(
+    scorer: &mut S,
+    published: &mut f32,
+    collector: &mut C,
+    score: f32,
+    mut doc: i32,
+    max: i32,
+) -> Result<i32> {
+    while doc < max {
+        let end = scorer.doc_id_run_end().min(max);
+        while doc < end {
+            collector.collect(doc, score);
+            publish(scorer, published, collector)?;
+            if *published > score {
+                // The scorer has seen the threshold (a `ConstantScoreScorer`
+                // empties itself): ask it for the next match rather than
+                // walking on through the run.
+                doc = doc.saturating_add(1);
+                break;
+            }
+            // ARITH: `doc < end <= max`, an `i32`.
+            #[allow(clippy::arithmetic_side_effects)]
+            let next = doc + 1;
+            let need = collector.constant_score_hits_needed().unwrap_or(0);
+            if need > 0 && next < end && collector.count_losing_hits(0, score) {
+                let left = u64::try_from(end - next).unwrap_or(0);
+                let n = need.min(left);
+                if collector.count_losing_hits(n, score) {
+                    // ARITH: `n <= end - next`, so the sum is at most `end`.
+                    #[allow(clippy::arithmetic_side_effects)]
+                    {
+                        doc = next + n as i32;
+                    }
+                    if n == need {
+                        // The last one counted is where the loop publishes.
+                        publish(scorer, published, collector)?;
+                        if *published > score {
+                            break;
+                        }
+                    }
+                    continue;
+                }
+            }
+            doc = next;
+        }
+        // The scorer still sits on the run's first document: on to the next
+        // match at or after where the run (or the window) ended.
+        doc = scorer.advance(doc)?;
     }
     Ok(doc)
 }

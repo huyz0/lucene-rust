@@ -3830,3 +3830,124 @@ fn a_lone_scoring_clause_with_filters_builds_each_filter_once() {
         assert_eq!(top.total_hits.value, want);
     }
 }
+
+/// A constant-score scorer over runs of consecutive documents, which reports
+/// each run's end (`docIDRunEnd`) as a cached bit set or a match-all does.
+/// With `empties`, a competitive threshold above its score empties it, as
+/// `ConstantScoreScorer.setMinCompetitiveScore` does; without, it walks on.
+struct Runs {
+    runs: Vec<(i32, i32)>,
+    doc: i32,
+    score: f32,
+    empties: bool,
+    emptied: bool,
+}
+
+impl Runs {
+    fn new(runs: Vec<(i32, i32)>, score: f32, empties: bool) -> Self {
+        Self {
+            runs,
+            doc: -1,
+            score,
+            empties,
+            emptied: false,
+        }
+    }
+}
+
+impl Scorer for Runs {
+    fn doc_id(&self) -> i32 {
+        self.doc
+    }
+    fn next_doc(&mut self) -> crate::Result<i32> {
+        self.advance(self.doc.saturating_add(1))
+    }
+    fn advance(&mut self, target: i32) -> crate::Result<i32> {
+        if self.emptied {
+            self.doc = NO_MORE_DOCS;
+            return Ok(self.doc);
+        }
+        self.doc = self
+            .runs
+            .iter()
+            .find(|&&(_, end)| end > target)
+            .map_or(NO_MORE_DOCS, |&(start, _)| start.max(target));
+        Ok(self.doc)
+    }
+    fn cost(&self) -> i64 {
+        self.runs.iter().map(|&(s, e)| i64::from(e - s)).sum()
+    }
+    fn score(&mut self) -> crate::Result<f32> {
+        Ok(self.score)
+    }
+    fn max_score(&mut self, _: i32) -> crate::Result<f32> {
+        Ok(self.score)
+    }
+    fn constant_score(&self) -> Option<f32> {
+        Some(self.score)
+    }
+    fn set_min_competitive_score(&mut self, min: f32) -> crate::Result<()> {
+        self.emptied |= self.empties && min > self.score;
+        Ok(())
+    }
+    fn doc_id_run_end(&self) -> i32 {
+        self.runs
+            .iter()
+            .find(|&&(start, end)| start <= self.doc && self.doc < end)
+            .map_or(self.doc.saturating_add(1), |&(_, end)| end)
+    }
+}
+
+/// A constant-score page over long runs of documents (a `match_all`, a cached
+/// filter) counts the losing part of each run instead of collecting it one
+/// document at a time, and gives the same top hits and total, exact or a
+/// lower bound, as the per-document walk -- over one or several segments,
+/// runs that end mid-segment, and every page size against the `totalHits`
+/// threshold.
+#[test]
+fn a_constant_score_page_over_runs_counts_like_the_per_document_walk() {
+    use crate::collector::LeafCollector;
+    let layouts: Vec<Vec<Vec<(i32, i32)>>> = vec![
+        vec![vec![(0, 5000)]],
+        vec![vec![(0, 2048)]],
+        vec![vec![(0, 3000)], vec![(0, 7000)]],
+        vec![vec![(0, 100)], vec![(0, 5000)], vec![(0, 2047)]],
+        vec![vec![(0, 2500), (2600, 2601), (2700, 9000), (9100, 9200)]],
+        vec![vec![(10, 4000), (4001, 8000)], vec![(5, 2100)]],
+    ];
+    let run = |segments: &[Vec<(i32, i32)>], n: usize, threshold: u64, empties: bool, off: bool| {
+        BATCHES_OFF.with(|c| c.set(off));
+        let mut top = TopDocsCollector::with_total_hits_threshold(n, threshold);
+        let mut base = 0;
+        for runs in segments {
+            let max_doc = runs.last().map_or(0, |r| r.1) + 7;
+            let s: BoxScorer<'static> = Box::new(Runs::new(runs.clone(), 1.5, empties));
+            let mut leaf = LeafCollector::new(&mut top, base);
+            score_segment(
+                &mut Bulk::scorer(s),
+                Mode::TopScores,
+                None,
+                &mut leaf,
+                Some(max_doc),
+            )
+            .unwrap();
+            base += max_doc;
+        }
+        BATCHES_OFF.with(|c| c.set(false));
+        (pairs(top.top_docs()), top.total_hits())
+    };
+    for segments in &layouts {
+        for n in [1, 10, 100, 2100, 6000] {
+            for threshold in [0, 1, 9, 10, 11, 999, 1000, 2047, 2048, 4999, 5000, 20_000] {
+                for empties in [true, false] {
+                    let want = run(segments, n, threshold, empties, true);
+                    let got = run(segments, n, threshold, empties, false);
+                    assert_eq!(
+                        got, want,
+                        "{segments:?} n={n} threshold={threshold} empties={empties}"
+                    );
+                }
+            }
+        }
+    }
+}
