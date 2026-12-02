@@ -95,14 +95,18 @@ use crate::Result;
 use std::sync::Arc;
 
 mod collapse;
+mod leaf_bound;
 mod newest_n;
 mod opensearch;
+mod skip_iter;
 pub(crate) use collapse::GroupColumn;
 pub use collapse::{
     search_collapsed, search_collapsed_until, CollapseKind, CollapseTopDocs, CollapseValue,
     HybridGroup, MULTI_VALUED,
 };
+pub use leaf_bound::numeric_bounds;
 pub use opensearch::{HalfFloatSort, ScaledFloatSort, ShardDocSort, UnsignedLongSort};
+use skip_iter::{AdaptiveSkip, SkipIter, SkipState};
 
 /// `SortField.Type`, for the keys this collector sorts by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2008,85 +2012,6 @@ enum Iter<'a> {
     Union(Box<Union<'a>>),
 }
 
-/// `SkipBlockRangeIterator` as a competitive iterator (its block match state
-/// is not needed: a competitive iterator only has to be a superset).
-struct SkipIter<'a> {
-    skipper: lucene_codecs::doc_values::DocValuesSkipper<'a>,
-    min: i64,
-    max: i64,
-    doc: i32,
-}
-
-/// `SkipperBasedCompetitiveState.State`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum SkipState {
-    Warming,
-    Active,
-    Disabled,
-}
-
-/// `SkipperBasedCompetitiveState.WARMUP_BOUNDARY_CROSSINGS`.
-const WARMUP_BOUNDARY_CROSSINGS: u32 = 16;
-
-/// `AdaptiveSkipIterator`: a [`SkipIter`] that watches whether it skips.
-/// After [`WARMUP_BOUNDARY_CROSSINGS`] skip-block boundaries crossed without
-/// skipping it disables itself (every document from then on); one effective
-/// skip makes it permanent. The state outlives the iterator: the competitive
-/// state's next update carries it over (Java's field of the enclosing
-/// state).
-struct AdaptiveSkip<'a> {
-    inner: SkipIter<'a>,
-    state: SkipState,
-    block_end_doc: i32,
-    boundary_crossings: u32,
-    max_doc: i32,
-    doc: i32,
-}
-
-impl AdaptiveSkip<'_> {
-    fn advance(&mut self, target: i32) -> i32 {
-        self.doc = match self.state {
-            // `iterator.update(DocIdSetIterator.all(maxDoc))`.
-            SkipState::Disabled if target >= self.max_doc => NO_MORE_DOCS,
-            SkipState::Disabled => target,
-            SkipState::Active => self.inner.advance(target),
-            SkipState::Warming => {
-                let result = self.inner.advance(target);
-                if target > self.block_end_doc {
-                    self.block_end_doc = self.inner.skipper.max_doc_id(0);
-                    self.boundary_crossings += 1;
-                    if result > target {
-                        // Skipping happened: stay on permanently.
-                        self.state = SkipState::Active;
-                    } else if self.boundary_crossings >= WARMUP_BOUNDARY_CROSSINGS {
-                        // Not helping: stop paying for it.
-                        self.state = SkipState::Disabled;
-                    }
-                }
-                result
-            }
-        };
-        self.doc
-    }
-}
-
-impl SkipIter<'_> {
-    /// `SkipBlockRangeIterator.advance`.
-    fn advance(&mut self, target: i32) -> i32 {
-        if target <= self.skipper.max_doc_id(0) {
-            if self.doc > -1 {
-                self.doc = target;
-                return target;
-            }
-        } else {
-            self.skipper.advance(target);
-        }
-        self.skipper.advance_range(self.min, self.max);
-        self.doc = target.max(self.skipper.min_doc_id(0));
-        self.doc
-    }
-}
-
 impl Iter<'_> {
     fn doc_id(&self) -> i32 {
         match self {
@@ -3170,13 +3095,22 @@ impl<'a> LeafStr<'a> {
         if o == -1 {
             o = self.missing_ord;
         }
-        Ok(if self.bottom_same_reader {
+        Ok(self.vs_bottom(o))
+    }
+
+    /// `compareBottom`'s comparison of the bottom with ordinal `o` (the
+    /// missing ordinal already substituted).
+    //
+    // SENTINEL: none -- `-1` is a comparison result, in the domain.
+    #[inline]
+    fn vs_bottom(&self, o: i32) -> i32 {
+        if self.bottom_same_reader {
             self.bottom_ord.wrapping_sub(o).signum()
         } else if self.bottom_ord >= o {
             1
         } else {
             -1
-        })
+        }
     }
 
     /// [`Self::compare_bottom`] for the fast reject: a dense column's
@@ -3199,13 +3133,7 @@ impl<'a> LeafStr<'a> {
                 o => o,
             },
         };
-        Some(if self.bottom_same_reader {
-            self.bottom_ord.wrapping_sub(o).signum()
-        } else if self.bottom_ord >= o {
-            1
-        } else {
-            -1
-        })
+        Some(self.vs_bottom(o))
     }
 
     /// `compareTop`.
@@ -5452,6 +5380,10 @@ fn search_segments(run: &Run<'_, '_>, order: &[usize]) -> Result<TopFieldDocs> {
             None
         };
         let mut leaf = open_leaf(&mut tf, reader, seg, scorer.cost())?;
+        if leaf.cannot_compete(&tf) {
+            leaf.finish(&mut tf)?;
+            continue;
+        }
         score_competitive(
             &mut *scorer,
             scores.as_mut(),

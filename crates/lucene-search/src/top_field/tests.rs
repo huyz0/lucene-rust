@@ -1421,3 +1421,148 @@ fn the_empty_queue_pops_nothing() {
     assert!(q.top().is_none());
     assert!(q.pop(&[]).is_none());
 }
+
+/// Five segments of 3,000 documents written by this port: `tag` a keyword
+/// cycling through 16 values (indexed, and a `SORTED` column), `n` the
+/// document's global number (rising across segments), `i` an int column
+/// cycling with a negative value, `ts` and `ns` sparse copies of `tag` and
+/// `n` (every fifth and seventh document without), `tl` a copy of `tag`
+/// every tenth document of the last two segments lacks, and `neg` a column
+/// falling across segments.
+fn bounded_index(tmp: &lucene_util::test_support::TempDir) -> DirectoryReader {
+    use lucene_index::document::{self as d, Document, IndexableField, Store};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::segment_info::LuceneVersion;
+    let version = LuceneVersion {
+        major: 10,
+        minor: 5,
+        bugfix: 0,
+    };
+    let dir = FsDirectory::open(tmp.path());
+    let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", version).unwrap();
+    for seg in 0..5i64 {
+        for j in 0..3000i64 {
+            let g = seg * 3000 + j;
+            let tag = format!("t{:02}", g % 16).into_bytes();
+            let mut doc = Document::new();
+            let fields: Vec<Box<dyn IndexableField>> = vec![
+                Box::new(d::StringField::new(
+                    "tag",
+                    String::from_utf8(tag.clone()).unwrap(),
+                    Store::No,
+                )),
+                Box::new(d::SortedDocValuesField::new("tag", tag.clone())),
+                Box::new(d::NumericDocValuesField::new("n", g)),
+                Box::new(d::NumericDocValuesField::new("i", (g % 50) - 20)),
+                Box::new(d::NumericDocValuesField::new("neg", 100_000 - g)),
+            ];
+            for f in fields {
+                doc.add_boxed(f);
+            }
+            if seg < 3 || g % 10 != 0 {
+                doc.add_boxed(Box::new(d::SortedDocValuesField::new("tl", tag.clone())));
+            }
+            if g % 5 != 0 {
+                doc.add_boxed(Box::new(d::SortedDocValuesField::new("ts", tag)));
+            }
+            if g % 7 != 0 {
+                doc.add_boxed(Box::new(d::NumericDocValuesField::new("ns", g)));
+            }
+            w.add_fields_document(&doc).unwrap();
+        }
+        w.commit().unwrap();
+    }
+    drop(w);
+    DirectoryReader::open(&dir).unwrap()
+}
+
+/// A segment none of whose documents can beat the bottom is skipped unread
+/// (`Leaf::cannot_compete`): every sort gives the same hits with the skip on
+/// and off, ascending and descending, with missing values first and last,
+/// int and long keys, at several page sizes and thresholds -- and the sorts
+/// whose first key ties the bottom in every segment skip segments.
+#[test]
+fn a_segment_that_cannot_beat_the_bottom_is_skipped_with_the_same_hits() {
+    use leaf_bound::tests::{DISABLED, SKIPPED};
+    let tmp = lucene_util::test_support::TempDir::new("leaf-bound");
+    let reader = bounded_index(&tmp);
+    assert!(reader.segment_readers().len() >= 3);
+    let long = |f: &str, rev: bool| SortField::numeric(f, SortType::Long, rev);
+    let int = |f: &str, rev: bool| SortField::numeric(f, SortType::Int, rev);
+    let missing = |f: SortField, m: i64| SortField { missing: m, ..f };
+    let sorts: Vec<(Vec<SortField>, bool)> = vec![
+        (vec![keyword("tag", false, false), long("n", false)], true),
+        (vec![keyword("tag", true, false), long("neg", true)], true),
+        (vec![keyword("tag", true, false), long("n", true)], false),
+        (vec![keyword("tag", false, false), long("neg", true)], true),
+        (vec![keyword("tag", false, false), long("n", true)], false),
+        (
+            vec![keyword("tag", false, false), long("neg", false)],
+            false,
+        ),
+        (vec![long("n", false), keyword("tag", false, false)], true),
+        (vec![long("neg", false)], false),
+        (
+            vec![
+                keyword("tag", false, false),
+                int("i", false),
+                long("n", false),
+            ],
+            true,
+        ),
+        (
+            vec![
+                keyword("ts", false, true),
+                missing(long("ns", false), i64::MAX),
+            ],
+            true,
+        ),
+        (vec![keyword("ts", false, false), long("n", false)], true),
+        (vec![keyword("tl", false, false), long("n", false)], true),
+        (vec![keyword("tl", true, true), long("neg", true)], true),
+        (vec![keyword("ts", false, true), long("ns", false)], false),
+        (
+            vec![keyword("tag", false, false), missing(long("ns", false), -1)],
+            false,
+        ),
+        (
+            vec![
+                keyword("tag", false, false),
+                missing(long("ns", false), i64::MAX),
+            ],
+            true,
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (sort, must_skip) in &sorts {
+        let mut skipped = 0;
+        for top_n in [1, 10, 100] {
+            for threshold in [0, 10, 1000, u64::MAX] {
+                let with = |off: bool| {
+                    DISABLED.with(|d| d.set(off));
+                    SKIPPED.with(|c| c.set(0));
+                    let r = run_t(&reader, &all(), sort, top_n, threshold, None).unwrap();
+                    DISABLED.with(|d| d.set(false));
+                    (r, SKIPPED.with(std::cell::Cell::get))
+                };
+                let (on, n) = with(false);
+                let (off, _) = with(true);
+                assert_eq!(
+                    on.hits, off.hits,
+                    "{sort:?} top {top_n} threshold {threshold}"
+                );
+                assert_eq!(on.total.relation, off.total.relation, "{sort:?}");
+                assert!(on.total.value <= off.total.value, "{sort:?}");
+                if threshold == u64::MAX {
+                    assert_eq!(n, 0, "an exact count skips nothing: {sort:?}");
+                    assert_eq!(on.total, off.total);
+                }
+                skipped += n;
+            }
+        }
+        if (skipped > 0) != *must_skip {
+            wrong.push(format!("{sort:?} skipped {skipped}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

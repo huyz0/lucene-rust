@@ -788,15 +788,7 @@ pub(crate) fn value_bounds(reader: &SegmentReader, field: &str) -> Option<Option
     if e.num_values == 0 {
         return Some(None);
     }
-    if let Some(table) = &e.table {
-        return Some(Some((*table.iter().min()?, *table.iter().max()?)));
-    }
-    if e.block_shift.is_some() || e.adaptive.is_some() || e.bits_per_value > 62 {
-        return None;
-    }
-    let steps = (1i64 << e.bits_per_value) - 1;
-    let max = e.gcd.max(1).checked_mul(steps)?.checked_add(e.min_value)?;
-    Some(Some((e.min_value, max)))
+    lucene_search::top_field::numeric_bounds(e).map(Some)
 }
 
 /// The metrics of `specs` over `query`'s live matches.
