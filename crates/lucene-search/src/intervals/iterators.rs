@@ -2534,7 +2534,13 @@ pub(crate) fn intervals<'a>(
                 return Ok(None);
             }
             let source = pattern.source(field);
-            let terms = crate::exec::extended::expand_terms(ctx.fields, &source, None)?;
+            // One term past the limit is enough to refuse; the rest of the
+            // dictionary is never held.
+            let terms = crate::exec::extended::expand_terms(
+                ctx.fields,
+                &source,
+                Some(max_expansions.saturating_add(1)),
+            )?;
             let mut subs = Vec::new();
             for (term, seeked) in terms {
                 subs.push(term_iterator(ctx, field, &term, seeked.stats, None)?);

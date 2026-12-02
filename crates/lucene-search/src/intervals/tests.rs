@@ -409,3 +409,86 @@ fn remaining_equalities_and_pull_ups() {
     )
     .is_err());
 }
+
+/// One document holding `n` distinct terms `p0000`, `p0001`, ... in `body`.
+fn many_terms(
+    n: usize,
+) -> (
+    lucene_store::byte_buffers_directory::ByteBuffersDirectory,
+    crate::directory_reader::DirectoryReader,
+) {
+    use lucene_codecs::field_infos::{FieldInfo, IndexOptions};
+    use lucene_index::index_writer::{
+        ExplicitDocument, ExplicitFields, IndexWriter, InvertedField, InvertedTerm,
+    };
+    let dir = lucene_store::byte_buffers_directory::ByteBuffersDirectory::new();
+    {
+        let mut w = IndexWriter::open(
+            &dir,
+            Vec::new(),
+            "Lucene104",
+            lucene_index::merge_policy::upgrade::LATEST,
+        )
+        .unwrap();
+        w.set_use_compound_file(false);
+        w.enable_explicit_documents().unwrap();
+        w.register_field(
+            FieldInfo::new("body", 0).with_index_options(IndexOptions::DocsAndFreqsAndPositions),
+        )
+        .unwrap();
+        let terms = (0..n)
+            .map(|i| InvertedTerm {
+                term: format!("p{i:04}").into_bytes(),
+                freq: 1,
+                positions: vec![i32::try_from(i).unwrap()],
+                offsets: Vec::new(),
+                payloads: Vec::new(),
+            })
+            .collect();
+        let doc = ExplicitDocument {
+            stored: Vec::new(),
+            fields: ExplicitFields {
+                inverted: vec![InvertedField {
+                    field_number: 0,
+                    terms,
+                    norm: Some(1),
+                }],
+                ..ExplicitFields::default()
+            },
+        };
+        w.add_explicit_documents(vec![doc]).unwrap();
+        w.commit().unwrap();
+    }
+    let reader = crate::directory_reader::DirectoryReader::open(&dir).unwrap();
+    (dir, reader)
+}
+
+/// A multi-term source refuses one term past its `maxExpansions` and
+/// matches up to it.
+#[test]
+fn a_multi_term_source_is_held_to_its_expansions() {
+    use crate::index_searcher::IndexSearcher;
+    use crate::query::{BooleanQuery, Clause};
+    let (_dir, reader) = many_terms(300);
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let norms = vec![None; segments.len()];
+    let searcher = IndexSearcher::new(&segments, &norms).unwrap();
+    let search = |max: usize| {
+        let q = IntervalQuery::new("body", Intervals::prefix(b"p0".to_vec(), max).unwrap());
+        let bq = BooleanQuery {
+            must: vec![Clause::Extended(Box::new(
+                crate::extended_query::ExtendedQuery::Interval(q),
+            ))],
+            ..Default::default()
+        };
+        searcher.search(&bq, 5)
+    };
+    // `p0` matches p0000..p0299: 300 terms.
+    assert_eq!(search(300).unwrap().total_hits.value, 1);
+    let e = search(299).expect_err("refused");
+    assert_eq!(
+        e.to_string(),
+        "Automaton [p0*] expanded to too many terms (limit 299)"
+    );
+}

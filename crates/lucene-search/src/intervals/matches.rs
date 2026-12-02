@@ -897,13 +897,13 @@ fn gather(
             let mut found = Vec::new();
             if let (Some(ft), Some(pos_in)) = (seg.fields.field(field), seg.pos_in) {
                 let src = pattern.source(field);
-                let terms = crate::exec::extended::expand_terms(seg.fields, &src, None)?;
+                // The terms stream past: only those in the document are held,
+                // at most one past the limit.
                 let mut count = 0usize;
-                for (term, _) in terms {
+                crate::exec::extended::visit_terms(seg.fields, &src, None, &mut |term, _| {
                     if let Some(occ) =
                         ft.occurrences_for_doc(&term, seg.doc_in, pos_in, seg.pay_in, doc)?
                     {
-                        found.push((term.clone(), occ.into()));
                         // `count++ > maxExpansions`.
                         let before = count;
                         count += 1;
@@ -913,8 +913,10 @@ fn gather(
                                 String::from_utf8_lossy(&term)
                             )));
                         }
+                        found.push((term, occ.into()));
                     }
-                }
+                    Ok(std::ops::ControlFlow::Continue(()))
+                })?;
             }
             out.multi.insert(key, found);
         }
