@@ -57,10 +57,14 @@ pub(super) fn script(source: &str, kind: u8) -> Result<(ir::Script, bool), Sourc
 }
 
 /// The script of a blob's source bytes, and whether it reads `_score`.
+/// Compiled once a source and kind ([`super::compile_cache`]), not once a
+/// segment.
 pub(super) fn decode(bytes: &[u8], kind: u8) -> Result<(ir::Script, bool), Status> {
     let source = std::str::from_utf8(bytes)
         .map_err(|_| invalid("query tree: painless source is not UTF-8"))?;
-    script(source, kind).map_err(|e| invalid(format!("query tree: painless source: {e}")))
+    super::compile_cache::shared()
+        .get_or_compile(kind, source, || script(source, kind))
+        .map_err(|e| invalid(format!("query tree: painless source: {e}")))
 }
 
 /// A spec of `source` as a script of `kind`, ready to run, or why it

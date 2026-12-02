@@ -39,7 +39,9 @@ pub fn add(v: &Value, x: Value) -> Result<bool, Throw> {
     check_mutable(v)?;
     match v {
         Value::List(l) => {
-            l.borrow_mut().items.push(x);
+            let mut l = l.borrow_mut();
+            l.items.push(x);
+            crate::value::list_grew(1, l.items.len());
             Ok(true)
         }
         Value::Set(s) => {
@@ -617,6 +619,7 @@ pub fn collections_lookup(name: &str, arity: usize) -> Option<ApiFn> {
             if n < 0 {
                 return Err(Throw::illegal_arg(format!("List length = {n}")));
             }
+            crate::arena::admit((n as usize).saturating_mul(std::mem::size_of::<Value>()))?;
             Ok(Value::list(
                 ListKind::Immutable,
                 vec![a[1].clone(); n as usize],

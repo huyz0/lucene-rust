@@ -90,6 +90,12 @@ pub struct JMapValue {
     pub map: JMap,
 }
 
+/// Charges a list or array that grew by `added` elements to `len`.
+pub(crate) fn list_grew(added: usize, len: usize) {
+    let size = std::mem::size_of::<Value>();
+    crate::arena::grow(added.saturating_mul(size), len.saturating_mul(size));
+}
+
 impl Value {
     pub fn str(s: &str) -> Value {
         crate::arena::charge(s.len());
@@ -264,6 +270,11 @@ impl Value {
     }
 
     pub(crate) fn write_java(&self, out: &mut String, depth: usize) {
+        if crate::arena::over_value(out.len()) {
+            // The string is over its limit: the run fails, so stop printing.
+            crate::arena::grow(0, out.len());
+            return;
+        }
         if depth > 64 {
             out.push_str("(this Collection)");
             return;

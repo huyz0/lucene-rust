@@ -158,6 +158,7 @@ mod expr;
 pub use expr::{ExprBinding, ExprSource, Mode};
 mod metric_map;
 pub use metric_map::PainlessMetricMap;
+mod compile_cache;
 mod source;
 pub use source::{fields_of, spec as source_spec, SourceError};
 
