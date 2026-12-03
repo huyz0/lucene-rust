@@ -416,6 +416,7 @@ fn windowed(vals: Vec<i64>, multi: Option<Vec<u32>>) -> Leaf<'static> {
         missing_key: None,
         filter: None,
         composite: None,
+        weight: None,
         fed: None,
         nested: None,
         text: None,
@@ -4166,4 +4167,132 @@ fn a_node_with_cells_counts_the_cell_of_each_point_once_a_run() {
     };
     assert_eq!(keys, vec![(0, 5), (0, 6)]);
     assert_eq!(docs, vec![1, 2]);
+}
+
+fn weighted_node() -> AggNode {
+    AggNode::WeightedAvg {
+        field: "v".into(),
+        missing: None,
+        kind: ValueKind::Long,
+        weight: "w".into(),
+        weight_missing: None,
+        weight_kind: ValueKind::Long,
+    }
+}
+
+/// A `weighted_avg` leaf over `values` (each document's values at
+/// `offsets`) and one weight a document, `None` for none.
+fn weighted_leaf(values: Vec<i64>, offsets: Vec<u32>, weights: Vec<Option<i64>>) -> Leaf<'static> {
+    let mut leaf = windowed(values, Some(offsets));
+    let mut w = windowed(weights.iter().map(|w| w.unwrap_or(0)).collect(), None);
+    w.pre_bits = vec![0; weights.len().div_ceil(64)];
+    for (i, has) in weights.iter().enumerate() {
+        if has.is_some() {
+            w.pre_bits[i >> 6] |= 1 << (i & 63);
+        }
+    }
+    leaf.weight = Some(Box::new(w));
+    leaf
+}
+
+/// Each value counts its document's weight once; a document without a
+/// value or a weight is skipped; each owning bucket keeps its own sums.
+#[test]
+fn a_weighted_avg_sums_each_value_times_its_documents_weight() {
+    let node = weighted_node();
+    let mut state = State::new(&node);
+    // Doc 0: values 1, 3, weight 2. Doc 1: no value. Doc 2: value 10, no
+    // weight. Doc 3: value 4, weight 5.
+    let mut leaf = weighted_leaf(
+        vec![1, 3, 10, 4],
+        vec![0, 2, 2, 3, 4],
+        vec![Some(2), Some(9), None, Some(5)],
+    );
+    for doc in 0..4 {
+        collect(&node, &mut state, &mut leaf, doc, 0).unwrap();
+    }
+    collect(&node, &mut state, &mut leaf, 3, 1).unwrap();
+    let State::Weighted(states) = state else {
+        panic!("not a weighted state")
+    };
+    assert_eq!((states[0].sum, states[0].weight), (2.0 + 6.0 + 20.0, 9.0));
+    assert_eq!((states[1].sum, states[1].weight), (20.0, 5.0));
+}
+
+/// A weight's `missing` stands in for a document without one.
+#[test]
+fn a_weighted_avg_reads_the_weights_missing() {
+    let node = weighted_node();
+    let mut state = State::new(&node);
+    // A weight read from its column, not a window: a window holds `missing`
+    // already where a document has no value.
+    let mut leaf = windowed(vec![10], Some(vec![0, 1]));
+    let mut w = windowed(Vec::new(), None);
+    w.missing = Some(3);
+    leaf.weight = Some(Box::new(w));
+    collect(&node, &mut state, &mut leaf, 0, 0).unwrap();
+    let State::Weighted(states) = state else {
+        panic!("not a weighted state")
+    };
+    assert_eq!((states[0].sum, states[0].weight), (30.0, 3.0));
+}
+
+/// A document with two weights fails the pass as Java's aggregator does.
+#[test]
+fn a_document_with_several_weights_fails_the_weighted_avg() {
+    let node = weighted_node();
+    let mut state = State::new(&node);
+    let mut leaf = windowed(vec![1], Some(vec![0, 1]));
+    leaf.weight = Some(Box::new(windowed(vec![2, 3], Some(vec![0, 2]))));
+    let err = collect(&node, &mut state, &mut leaf, 0, 0).unwrap_err();
+    assert!(
+        matches!(&err, lucene_search::Error::AggregationExecution(m) if m.contains("more than one weight")),
+        "{err:?}"
+    );
+}
+
+/// Over a whole index, `weighted_avg` opens the weight field's column
+/// beside the value's and sums each value times its document's weight,
+/// skipping documents without a value: held to a scan of both fields.
+#[test]
+fn a_weighted_avg_over_an_index_matches_a_scan_of_both_fields() {
+    let reader = fixture("metric_aggs_index");
+    let node = AggNode::WeightedAvg {
+        field: "ml".into(),
+        missing: None,
+        kind: ValueKind::Long,
+        weight: "i".into(),
+        weight_missing: None,
+        weight_kind: ValueKind::Long,
+    };
+    let weights: HashMap<(usize, i32), Vec<i64>> = scan(&reader, &all(), "i")
+        .into_iter()
+        .map(|(s, d, v)| ((s, d), v))
+        .collect();
+    let (mut sum, mut weight) = (0.0f64, 0.0f64);
+    let mut skipped = 0;
+    for (s, d, values) in scan(&reader, &all(), "ml") {
+        let w = &weights[&(s, d)];
+        assert_eq!(w.len(), 1, "one weight a document");
+        if values.is_empty() {
+            skipped += 1;
+            continue;
+        }
+        for v in values {
+            sum += v as f64 * w[0] as f64;
+            weight += w[0] as f64;
+        }
+    }
+    assert!(skipped > 0, "the fixture holds documents without a value");
+    let results = run(&reader, &all(), &[node], &whole(&reader)).unwrap();
+    let AggResult::Weighted(owners) = &results[0][0] else {
+        panic!("not a weighted result")
+    };
+    assert_eq!(owners.len(), 1);
+    let (got_sum, got_weight) = owners[0];
+    assert_eq!(got_weight, weight);
+    assert!(
+        (got_sum - sum).abs() <= sum.abs() * 1e-12,
+        "{got_sum} vs {sum}"
+    );
 }

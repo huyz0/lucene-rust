@@ -212,6 +212,10 @@ pub enum Error {
     /// (`search.max_buckets`): at least the first number, over the second.
     #[error("too many buckets: at least {0}, over the limit of {1}")]
     TooManyBuckets(usize, usize),
+    /// An aggregation failed on a document as OpenSearch's
+    /// `AggregationExecutionException` does: its message.
+    #[error("{0}")]
+    AggregationExecution(String),
     #[error(transparent)]
     BlockTree(#[from] blocktree::Error),
     /// A multi-term [`PhraseQuery`] needs an opened `.pos` file to check
