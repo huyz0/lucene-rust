@@ -836,3 +836,52 @@ fn opening_a_large_file_fetches_its_header_and_footer_pages_without_the_window()
         "only the two end pages, not a window: {held}"
     );
 }
+
+#[test]
+fn staged_ranges_serve_the_opening_reads_without_a_ranged_request() {
+    let (d, store, _tmp) = dir("cached-blob-staged", 64 * 1024);
+    let big = data(1_000_000, 3);
+    put(&d, "_0.doc", &big);
+    put(&d, "_0.si", &data(100, 5));
+    let ranges_before = store.ranges.load(Ordering::Relaxed);
+    // The writer sent the head and the tail of the large file and the
+    // small one whole.
+    let head = 256 * 1024;
+    assert!(d.stage_range("_0.doc", 1_000_000, 0, &big[..head]));
+    assert!(d.stage_range(
+        "_0.doc",
+        1_000_000,
+        1_000_000 - head as u64,
+        &big[1_000_000 - head..]
+    ));
+    assert!(d.stage_range("_0.si", 100, 0, &data(100, 5)));
+    let names = ["_0.doc", "_0.si"].map(String::from);
+    d.prefetch_files(&names).unwrap();
+    let doc = d.open("_0.doc").unwrap();
+    assert_eq!(doc[..16], big[..16]);
+    assert_eq!(doc[big.len() - 16..], big[big.len() - 16..]);
+    assert_eq!(d.open("_0.si").unwrap()[..], data(100, 5)[..]);
+    assert_eq!(
+        store.ranges.load(Ordering::Relaxed),
+        ranges_before,
+        "the opening pages came from the staged ranges"
+    );
+    // A page the ranges do not cover still comes from the store.
+    assert_eq!(doc[500_005], big[500_005]);
+    assert!(store.ranges.load(Ordering::Relaxed) > ranges_before);
+}
+
+#[test]
+fn a_staged_range_for_another_length_is_ignored_and_forgetting_drops_it() {
+    let (d, store, _tmp) = dir("cached-blob-staged-stale", 64 * 1024);
+    let one = data(1_000, 6);
+    put(&d, "_1.si", &one);
+    let before = store.ranges.load(Ordering::Relaxed);
+    assert!(d.stage_range("_1.si", 999, 0, &[9; 999]));
+    d.prefetch_files(&["_1.si".to_string()]).unwrap();
+    assert!(
+        store.ranges.load(Ordering::Relaxed) > before,
+        "stale length ignored"
+    );
+    assert_eq!(d.open("_1.si").unwrap()[..], one[..]);
+}
