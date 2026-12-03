@@ -778,3 +778,74 @@ pub(super) fn place(
     }
     Ok(())
 }
+
+/// A `composite`'s sources opened over the segment, and its `after`
+/// resolved.
+pub(super) fn composite_leaf<'a>(
+    node: &AggNode,
+    view: &SegmentView<'a, 'a>,
+    globals: &Globals<'a>,
+) -> Result<Option<Box<CompositeLeaf<'a>>>> {
+    let AggNode::Composite {
+        sources,
+        after,
+        sorted_lead,
+        ..
+    } = node
+    else {
+        return Ok(None);
+    };
+    let mut leaves = Vec::with_capacity(sources.len());
+    for s in sources {
+        // Each source read as a `terms` on its field would read it.
+        let as_terms = match s.values {
+            CompositeValues::Keyword => AggNode::Terms {
+                field: s.field.clone(),
+                missing: None,
+                accepted: None,
+                shard_size: 0,
+                order: TermsOrder::CountDesc,
+                zero_buckets: false,
+                subs: Vec::new(),
+            },
+            _ => AggNode::NumericTerms {
+                script: None,
+                field: s.field.clone(),
+                missing: None,
+                kind: ValueKind::Long,
+                shard_size: 0,
+                order: TermsOrder::CountDesc,
+                subs: Vec::new(),
+            },
+        };
+        let mut state = State::new(&as_terms);
+        leaves.push(open_leaf(&as_terms, view, globals, &mut state)?);
+    }
+    let after = match after {
+        Some(values) => {
+            let mut parts = Vec::with_capacity(values.len());
+            for (s, a) in sources.iter().zip(values) {
+                parts.push(match a {
+                    CompositeAfter::Missing => AfterPart::Missing,
+                    CompositeAfter::Value(v) => AfterPart::Exact(*v),
+                    CompositeAfter::Term(t) => match globals.missing(&s.field, t)? {
+                        MissingTerm::Ord(o) => AfterPart::Exact(o),
+                        MissingTerm::Insert(at) => AfterPart::Before(at),
+                    },
+                });
+            }
+            Some(parts)
+        }
+        None => None,
+    };
+    Ok(Some(Box::new(CompositeLeaf {
+        values: vec![Vec::new(); sources.len()],
+        key: Vec::with_capacity(sources.len()),
+        at: Vec::with_capacity(sources.len()),
+        dead0: Vec::new(),
+        dead_epoch: u64::MAX,
+        sources: leaves,
+        after,
+        sorted_lead: sorted_lead.get(view.index).copied().unwrap_or(false),
+    })))
+}

@@ -949,8 +949,12 @@ pub fn encode_result(r: &AggResult, out: &mut Vec<u8>) -> Result<(), Status> {
                 }
             }
         }
-        // Java reads a count of -1 as its aggregator's refusal.
-        AggResult::Refused(_) => out.extend_from_slice(&(-1i32).to_le_bytes()),
+        // Java reads a count of -1 as its aggregator's refusal. No node this
+        // module decodes is a `weighted_avg`, so its result is never asked
+        // of the codec: refused alike.
+        AggResult::Refused(_) | AggResult::Weighted(_) => {
+            out.extend_from_slice(&(-1i32).to_le_bytes())
+        }
         AggResult::Significant { buckets, subs } => {
             put_i32(out, buckets.len())?;
             for (subset, listed) in buckets {
@@ -1348,5 +1352,14 @@ mod geo_tests {
         assert_eq!(&out[4..12], &3i64.to_le_bytes());
         assert_eq!(&out[12..20], &1.5f64.to_bits().to_le_bytes());
         assert_eq!(&out[44..52], &40.0f64.to_bits().to_le_bytes());
+    }
+
+    /// A `weighted_avg` result, which no decoded node asks for, encodes as
+    /// the refusal Java reads.
+    #[test]
+    fn a_weighted_result_encodes_as_a_refusal() {
+        let mut out = Vec::new();
+        encode_result(&AggResult::Weighted(vec![(1.0, 2.0)]), &mut out).unwrap();
+        assert_eq!(out, (-1i32).to_le_bytes());
     }
 }

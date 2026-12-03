@@ -243,6 +243,19 @@ pub enum AggNode {
     /// (`GeoCentroidAggregator`, `GeoBoundsAggregator`): each owning bucket's
     /// [`crate::geo_aggs::GeoState`].
     GeoPoints { field: String },
+    /// `weighted_avg` (`WeightedAvgAggregator`): each owning bucket's
+    /// [`weighted::WeightedState`] over `field`'s values, each
+    /// times the document's one value of `weight` (its `missing` too); a
+    /// document with no value of either is skipped, and one with several
+    /// weights fails the pass.
+    WeightedAvg {
+        field: String,
+        missing: Option<i64>,
+        kind: ValueKind,
+        weight: String,
+        weight_missing: Option<i64>,
+        weight_kind: ValueKind,
+    },
     /// `significant_terms`' collection (`GlobalOrdinalsStringTermsAggregator`,
     /// `MapStringTermsAggregator` or `NumericTermsAggregator` with their
     /// significant-terms results): each owning bucket's document count
@@ -573,6 +586,7 @@ impl AggNode {
     fn missing(&self) -> Option<i64> {
         match self {
             AggNode::Metric { missing, .. }
+            | AggNode::WeightedAvg { missing, .. }
             | AggNode::SignificantTerms { missing, .. }
             | AggNode::Percentiles { missing, .. }
             | AggNode::NumericTerms { missing, .. }
@@ -594,6 +608,7 @@ impl AggNode {
             AggNode::Metric { .. }
             | AggNode::Percentiles { .. }
             | AggNode::GeoPoints { .. }
+            | AggNode::WeightedAvg { .. }
             | AggNode::TopHits { .. }
             | AggNode::SortedTopHits { .. }
             | AggNode::Cardinality { .. } => &[],
@@ -755,6 +770,9 @@ pub enum AggResult {
     Cardinality(Vec<Vec<CardinalityValue>>),
     /// Per owning bucket, its geo state (`geo_centroid`, `geo_bounds`).
     Geo(Vec<crate::geo_aggs::GeoState>),
+    /// Per owning bucket, its `weighted_avg` sums `(sum, weight)`, as
+    /// `InternalWeightedAvg` takes them (the compensations dropped).
+    Weighted(Vec<(f64, f64)>),
     /// Per owning bucket, its `HyperLogLogPlusPlus` as `writeTo` writes it
     /// (`crate::cardinality_sketch`); empty for a bucket that saw nothing.
     CardinalitySketch(Vec<Vec<u8>>),
@@ -1119,6 +1137,7 @@ fn buckets_made(nodes: &[AggNode], states: &[State]) -> usize {
 enum State {
     Metric(MetricCol),
     Geo(Vec<crate::geo_aggs::GeoState>),
+    Weighted(Vec<weighted::WeightedState>),
     /// Each owning bucket's t-digest, made when the bucket collects its
     /// first document (`getExistingOrNewHistogram`), whether or not it has
     /// a value; `nan` once a value was NaN, which Java refuses.
@@ -1190,6 +1209,7 @@ impl State {
                 nan: false,
             },
             AggNode::GeoPoints { .. } => State::Geo(Vec::new()),
+            AggNode::WeightedAvg { .. } => State::Weighted(Vec::new()),
             AggNode::TopHits { .. } => State::TopHits(Vec::new()),
             AggNode::SortedTopHits { .. } => State::SortedHits(Vec::new()),
             AggNode::SignificantTerms { text, .. } => State::Significant {
@@ -1397,6 +1417,8 @@ struct Leaf<'a> {
     filter: Option<LeafFilter>,
     /// A `composite`'s per-segment reading.
     composite: Option<Box<CompositeLeaf<'a>>>,
+    /// A `weighted_avg`'s weights, read as a metric's values.
+    weight: Option<Box<Leaf<'a>>>,
     /// A sorted `top_hits`' segment, and each owning bucket's leaf of it.
     fed: Option<Box<FedSegment<'a>>>,
     /// A `nested` or `reverse_nested`'s block join over the segment.
@@ -1593,6 +1615,9 @@ impl Leaf<'_> {
                 s.prefetch(base, len)?;
             }
         }
+        if let Some(w) = &mut self.weight {
+            w.prefetch(base, len)?;
+        }
         Ok(())
     }
 
@@ -1669,6 +1694,9 @@ impl Leaf<'_> {
                 s.prefetch_docs(base, len, docs)?;
             }
         }
+        if let Some(w) = &mut self.weight {
+            w.prefetch_docs(base, len, docs)?;
+        }
         Ok(())
     }
 
@@ -1740,6 +1768,9 @@ impl Leaf<'_> {
         self.pre_len = 0;
         for s in &mut self.subs {
             s.drop_prefetch();
+        }
+        if let Some(w) = &mut self.weight {
+            w.drop_prefetch();
         }
         if let Some(c) = &mut self.composite {
             for s in &mut c.sources {
@@ -1960,6 +1991,7 @@ fn open_leaf<'a>(
             }
             AggNode::Cardinality { field, .. }
             | AggNode::GeoPoints { field }
+            | AggNode::WeightedAvg { field, .. }
             | AggNode::Percentiles { field, .. }
             | AggNode::SignificantTerms { field, .. }
             | AggNode::NumericTerms { field, .. }
@@ -2031,7 +2063,8 @@ fn open_leaf<'a>(
         missing: node.missing(),
         missing_key: globals.missing_key(node)?,
         filter: globals.leaf_filter(node)?,
-        composite: composite_leaf(node, view, globals)?,
+        composite: composite::composite_leaf(node, view, globals)?,
+        weight: weighted::weight_leaf(node, view, globals)?,
         fed: matches!(node, AggNode::SortedTopHits { .. }).then(|| {
             Box::new(FedSegment {
                 reader: view.reader,
@@ -2090,77 +2123,6 @@ fn end_segment(node: &AggNode, state: &mut State, leaf: &mut Leaf<'_>) -> Result
         end_segment(n, s, l)?;
     }
     Ok(())
-}
-
-/// A `composite`'s sources opened over the segment, and its `after`
-/// resolved.
-fn composite_leaf<'a>(
-    node: &AggNode,
-    view: &SegmentView<'a, 'a>,
-    globals: &Globals<'a>,
-) -> Result<Option<Box<CompositeLeaf<'a>>>> {
-    let AggNode::Composite {
-        sources,
-        after,
-        sorted_lead,
-        ..
-    } = node
-    else {
-        return Ok(None);
-    };
-    let mut leaves = Vec::with_capacity(sources.len());
-    for s in sources {
-        // Each source read as a `terms` on its field would read it.
-        let as_terms = match s.values {
-            CompositeValues::Keyword => AggNode::Terms {
-                field: s.field.clone(),
-                missing: None,
-                accepted: None,
-                shard_size: 0,
-                order: TermsOrder::CountDesc,
-                zero_buckets: false,
-                subs: Vec::new(),
-            },
-            _ => AggNode::NumericTerms {
-                script: None,
-                field: s.field.clone(),
-                missing: None,
-                kind: ValueKind::Long,
-                shard_size: 0,
-                order: TermsOrder::CountDesc,
-                subs: Vec::new(),
-            },
-        };
-        let mut state = State::new(&as_terms);
-        leaves.push(open_leaf(&as_terms, view, globals, &mut state)?);
-    }
-    let after = match after {
-        Some(values) => {
-            let mut parts = Vec::with_capacity(values.len());
-            for (s, a) in sources.iter().zip(values) {
-                parts.push(match a {
-                    CompositeAfter::Missing => AfterPart::Missing,
-                    CompositeAfter::Value(v) => AfterPart::Exact(*v),
-                    CompositeAfter::Term(t) => match globals.missing(&s.field, t)? {
-                        MissingTerm::Ord(o) => AfterPart::Exact(o),
-                        MissingTerm::Insert(at) => AfterPart::Before(at),
-                    },
-                });
-            }
-            Some(parts)
-        }
-        None => None,
-    };
-    Ok(Some(Box::new(CompositeLeaf {
-        values: vec![Vec::new(); sources.len()],
-        key: Vec::with_capacity(sources.len()),
-        at: Vec::with_capacity(sources.len()),
-        dead0: Vec::new(),
-        dead_epoch: u64::MAX,
-        sources: leaves,
-        after,
-        sorted_lead: sorted_lead.get(view.index).copied().unwrap_or(false),
-    })))
 }
 
 /// The reader-wide preparation of the function queries of every filter in
@@ -3054,6 +3016,7 @@ fn collect_window(
 }
 
 mod composite;
+pub mod weighted;
 use composite::*;
 
 /// A bucket aggregation's sub-aggregations over the documents it placed in
@@ -3403,6 +3366,32 @@ fn collect(
                 return Ok(());
             }
             slot(states, owning as usize).collect(&leaf.buf);
+        }
+        (
+            AggNode::WeightedAvg {
+                kind, weight_kind, ..
+            },
+            State::Weighted(states),
+        ) => {
+            if !leaf.read(doc)? {
+                return Ok(());
+            }
+            let Some(weights) = leaf.weight.as_deref_mut() else {
+                return Err(lucene_search::Error::TermsAggType(
+                    "weighted_avg without its weights".to_string(),
+                ));
+            };
+            if !weights.read(doc)? {
+                return Ok(());
+            }
+            let [w] = weights.buf[..] else {
+                return Err(lucene_search::Error::AggregationExecution(
+                    weighted::MANY_WEIGHTS.to_string(),
+                ));
+            };
+            let w = metric_aggs::to_double(*weight_kind, w);
+            let values = leaf.buf.iter().map(|&v| metric_aggs::to_double(*kind, v));
+            slot(states, owning as usize).collect(values, w);
         }
         (AggNode::Percentiles { kind, .. }, State::Recorded(values)) => {
             let bucket = slot(values, owning as usize).get_or_insert_with(Vec::new);
@@ -5019,6 +5008,16 @@ fn finish(
             let subs = finish_subs(subs, st.subs, &kept, globals, terms)?;
             Ok(AggResult::Composite { buckets, subs })
         }
+        (AggNode::WeightedAvg { .. }, State::Weighted(states)) => Ok(AggResult::Weighted(
+            owners
+                .iter()
+                .map(|&o| {
+                    states
+                        .get(o as usize)
+                        .map_or((0.0, 0.0), |s| (s.sum, s.weight))
+                })
+                .collect(),
+        )),
         (AggNode::GeoPoints { .. }, State::Geo(mut states)) => Ok(AggResult::Geo(
             owners
                 .iter()
