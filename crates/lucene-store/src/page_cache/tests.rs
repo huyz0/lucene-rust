@@ -519,3 +519,20 @@ fn a_cache_lists_what_it_holds_and_takes_a_page_it_was_handed() {
     bare.insert_page("f/1", 0, &[7; 100]);
     assert!(bare.peek_page("f/1", 0).is_none() && bare.resident_pages(&["f"], 10)[0].is_empty());
 }
+
+#[test]
+fn the_eviction_ceiling_defaults_to_plain_clock_and_reaches_the_disk_tier() {
+    assert_eq!(PageCacheConfig::default().eviction_chances, 1);
+    let tmp = lucene_util::test_support::TempDir::new("page-cache-chances");
+    let with = |chances| {
+        PageCache::new(PageCacheConfig {
+            page_size: 100,
+            disk_dir: Some(tmp.path().join(format!("c{chances}"))),
+            eviction_chances: chances,
+            ..PageCacheConfig::default()
+        })
+        .unwrap()
+    };
+    assert_eq!(with(1).disk.as_ref().unwrap().chances(), 1);
+    assert_eq!(with(5).disk.as_ref().unwrap().chances(), 5);
+}

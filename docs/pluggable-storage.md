@@ -65,7 +65,10 @@ let dir = CachedBlobDirectory::new(MyS3Store::new("bucket", "idx/"), cache, "buc
   of name and length. The store must read the version it names (pin ranged
   reads to it); the cache cannot know a read returned a newer object.
 - The disk tier keeps pages in slots of a few large slab files, evicted by
-  CLOCK. Slots come in size classes from 4 KiB doubling up to a full page,
+  CLOCK (`PageCacheConfig::eviction_chances`, default 1: a read spares a page
+  one pass of the hand; up to 7 lets a page read often outlast one read once,
+  at more hand steps per eviction under the tier's lock, unmeasured on real
+  workloads). Slots come in size classes from 4 KiB doubling up to a full page,
   so a small file or a file's short last page takes the smallest class that
   holds it; the budget counts the slots in use, and an evicted slot's space
   is given back to the file system (hole punching on Linux). It holds about
