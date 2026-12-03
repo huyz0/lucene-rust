@@ -64,6 +64,12 @@ let dir = CachedBlobDirectory::new(MyS3Store::new("bucket", "idx/"), cache, "buc
   object together. The default (`None`) keeps the key
   of name and length. The store must read the version it names (pin ranged
   reads to it); the cache cannot know a read returned a newer object.
+- `CachedBlobDirectory::stage_range(name, stored_len, offset, bytes)` keeps
+  bytes a writer pushed before any read (16 MiB at most, oldest file first).
+  A page fetch of a file read without a decoder is served from them when one
+  kept range covers all of it, and a range kept for another length is never
+  served. The open's head and tail pages, when the ranges cover them, skip the
+  read-ahead past them; an uncovered fetch goes to the store as before.
 - The disk tier keeps pages in slots of a few large slab files, evicted by
   CLOCK (`PageCacheConfig::eviction_chances`, default 1: a read spares a page
   one pass of the hand; up to 7 lets a page read often outlast one read once,

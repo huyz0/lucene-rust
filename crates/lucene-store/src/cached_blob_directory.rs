@@ -75,6 +75,8 @@ pub struct CachedBlobDirectory<S: BlobStore + 'static> {
     open_bundle: bool,
     /// The commit generation the cache was last primed for.
     primed_generation: Mutex<Option<u64>>,
+    /// Ranges a writer pushed ahead of any read ([`Self::stage_range`]).
+    staged: Arc<crate::staged_ranges::StagedRanges>,
 }
 
 /// A codec and the stored length it was built for.
@@ -128,7 +130,21 @@ impl<S: BlobStore + 'static> CachedBlobDirectory<S> {
             forgets: AtomicU64::new(0),
             open_bundle: true,
             primed_generation: Mutex::new(None),
+            staged: Arc::new(crate::staged_ranges::StagedRanges::new(
+                crate::staged_ranges::DEFAULT_STAGED_BYTES,
+            )),
         }
+    }
+
+    /// Keeps `bytes` as the stored bytes of `name` from `offset`, the file
+    /// being `stored_len` long, for a page fetch to take instead of asking
+    /// the store. Served only for a file read without a decoder, and only
+    /// when one kept range covers the whole fetch; the total kept is
+    /// bounded ([`crate::staged_ranges::DEFAULT_STAGED_BYTES`]), oldest
+    /// file first. False when the range cannot belong to the file or does
+    /// not fit the bound.
+    pub fn stage_range(&self, name: &str, stored_len: u64, offset: u64, bytes: &[u8]) -> bool {
+        self.staged.stage(name, stored_len, offset, bytes)
     }
 
     /// Switches the open bundle on or off (on by default). On, the directory
@@ -246,6 +262,7 @@ impl<S: BlobStore + 'static> CachedBlobDirectory<S> {
         lock_ignoring_poison(&self.sizes).remove(name);
         lock_ignoring_poison(&self.versions).remove(name);
         lock_ignoring_poison(&self.codecs).remove(name);
+        self.staged.forget(name);
         self.cache.forget_prefix(&self.key_prefix(name));
     }
 
@@ -410,6 +427,7 @@ impl<S: BlobStore + 'static> CachedBlobDirectory<S> {
             geom,
             codec,
             name: name.to_string(),
+            staged: Arc::clone(&self.staged),
         });
         Ok((file, pinned))
     }
@@ -438,7 +456,15 @@ impl<S: BlobStore + 'static> CachedBlobDirectory<S> {
         } else {
             vec![0, file.geom.pages.saturating_sub(1)]
         };
-        file.pages(&pages).map(|_| ())
+        // Pages the pushed ranges cover are taken from them alone: the
+        // read-ahead past them would be a request for nothing the open needs.
+        let staged = file.codec.is_none()
+            && pages.iter().all(|&p| {
+                let (a, b) = file.geom.plain_range(p);
+                let len = usize::try_from(b.saturating_sub(a)).unwrap_or(usize::MAX);
+                file.staged.covers(name, stored_len, a, len)
+            });
+        file.pages_with(&pages, !staged).map(|_| ())
     }
 
     /// [`Self::prefetch_file`] of every name at once, `concurrency` files at
@@ -522,6 +548,7 @@ struct CachedFile<S: BlobStore + 'static> {
     geom: Geometry,
     codec: Option<Arc<dyn PageCodec>>,
     name: String,
+    staged: Arc<crate::staged_ranges::StagedRanges>,
 }
 
 impl<S: BlobStore + 'static> CachedFile<S> {
@@ -537,6 +564,17 @@ impl<S: BlobStore + 'static> CachedFile<S> {
         // into it, so fetching holds no heap the bound does not count.
         let fetch = |offset: u64, len: usize| {
             let mut buf = vec![0u8; len];
+            // Bytes a writer pushed cover the fetch: no request. Only for
+            // plain files, whose stored bytes are the pushed ones.
+            let end = offset.saturating_add(u64::try_from(len).unwrap_or(u64::MAX));
+            if self.codec.is_none()
+                && end <= self.geom.stored_len
+                && self
+                    .staged
+                    .read(&self.name, self.geom.stored_len, offset, &mut buf)
+            {
+                return Ok(buf);
+            }
             let n = self.store.get_range_into(&self.name, offset, &mut buf)?;
             buf.truncate(n);
             Ok(buf)

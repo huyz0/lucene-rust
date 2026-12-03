@@ -31,6 +31,7 @@ pub mod paged_input;
 pub mod rate_limiter;
 pub mod read_advice;
 pub mod read_failures;
+pub mod staged_ranges;
 pub mod store_registry;
 
 pub use blob_directory::{BlobDirectory, BlobStore, InMemoryBlobStore};
