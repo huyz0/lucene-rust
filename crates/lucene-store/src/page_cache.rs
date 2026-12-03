@@ -103,6 +103,12 @@ pub struct PageCacheConfig {
     /// The disk tier's budget in bytes; unpinned pages past it are evicted,
     /// least recently used first.
     pub disk_budget: u64,
+    /// How many sweeps of the eviction hand a page's reads can buy it, from
+    /// 1 to 7. 1 (the default) is plain CLOCK: any read spares a page one
+    /// sweep. More makes a page read often outlast one read once, such as
+    /// a page a scan or a merge passed through, at the cost of more steps of
+    /// the hand per eviction.
+    pub eviction_chances: u8,
     /// The aligned window a miss fetches the missing pages of (read-ahead,
     /// with a disk tier), in bytes. `None` (the default) tunes it from the
     /// store's measured latency and throughput: the bytes one request
@@ -211,6 +217,7 @@ impl Default for PageCacheConfig {
             page_size: DEFAULT_PAGE_SIZE,
             disk_dir: None,
             disk_budget: u64::MAX,
+            eviction_chances: 1,
             download_window: None,
             max_request: DEFAULT_MAX_REQUEST,
             concurrency: DEFAULT_CONCURRENCY,
@@ -575,7 +582,12 @@ impl PageCache {
             )));
         }
         let disk = match &config.disk_dir {
-            Some(dir) => Some(DiskTier::open(dir, config.disk_budget, config.page_size)?),
+            Some(dir) => Some(DiskTier::open(
+                dir,
+                config.disk_budget,
+                config.page_size,
+                config.eviction_chances,
+            )?),
             None => None,
         };
         Ok(PageCache {

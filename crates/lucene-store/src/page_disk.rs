@@ -47,13 +47,20 @@ struct Slot {
     len: u32,
     /// Bumped on every reuse.
     generation: u16,
-    /// CLOCK's reference bit (bit 0), pinned (bit 1), being written (bit 2).
+    /// Pinned (bit 1), being written (bit 2), and CLOCK's chance counter
+    /// (bits 3 to 5): each read adds one up to the tier's ceiling, each pass
+    /// of the hand takes one, and a page with none left is evicted.
     flags: u8,
     /// Reads since the page was stored, up to `u8::MAX`.
     hits: u8,
 }
 
-const REFERENCED: u8 = 1;
+/// The CLOCK counter lives in bits 3 to 5 of `flags`.
+const CHANCE_SHIFT: u32 = 3;
+const CHANCE_ONE: u8 = 1 << CHANCE_SHIFT;
+const CHANCE_MASK: u8 = 0b111 << CHANCE_SHIFT;
+/// The largest number of chances a page can hold.
+const MAX_CHANCES: u8 = 7;
 const PINNED: u8 = 2;
 const WRITING: u8 = 4;
 
@@ -133,6 +140,8 @@ pub(crate) struct DiskTier {
     /// Each class's slot length, ascending; the last holds a whole page.
     class_len: Vec<u32>,
     budget: u64,
+    /// Most sweeps of the CLOCK hand a page's reads can buy it.
+    max_chances: u8,
     state: Mutex<State>,
     slabs: Mutex<Vec<Vec<Arc<File>>>>,
 }
@@ -141,7 +150,14 @@ impl DiskTier {
     /// A tier under `root` (emptied) of at most `budget` bytes, its largest
     /// slots big enough for pages of `page_size` plus a decoder's per-unit
     /// overhead.
-    pub(crate) fn open(root: &Path, budget: u64, page_size: usize) -> Result<DiskTier> {
+    /// Eviction gives a page up to `chances` sweeps of the CLOCK hand (1 is
+    /// plain CLOCK; clamped to 1..=7).
+    pub(crate) fn open(
+        root: &Path,
+        budget: u64,
+        page_size: usize,
+        chances: u8,
+    ) -> Result<DiskTier> {
         match std::fs::remove_dir_all(root) {
             Ok(()) => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -176,6 +192,7 @@ impl DiskTier {
             slabs: Mutex::new(vec![Vec::new(); class_len.len()]),
             class_len,
             budget,
+            max_chances: chances.clamp(1, MAX_CHANCES),
             state: Mutex::new(State {
                 classes,
                 ..State::default()
@@ -339,7 +356,10 @@ impl DiskTier {
             let slot = Self::slot_of(&st, key, page)?;
             let rec = st.slot_mut(slot)?;
             if count {
-                rec.flags |= REFERENCED;
+                let chances = (rec.flags & CHANCE_MASK) >> CHANCE_SHIFT;
+                if chances < self.max_chances {
+                    rec.flags = rec.flags.saturating_add(CHANCE_ONE);
+                }
                 rec.hits = rec.hits.saturating_add(1);
             }
             (slot, rec.generation, rec.len)
@@ -480,8 +500,10 @@ impl DiskTier {
     /// space not yet released; `false` when they cannot be made to fit.
     fn evict(&self, st: &mut State, need: u64, evicted: &mut Vec<u32>) -> bool {
         let total = st.ring.len();
-        // Two sweeps: the first may only clear reference bits.
-        for _ in 0..total.saturating_mul(2) {
+        // The first sweeps may only take chances away: one more than a
+        // page can hold.
+        let sweeps = usize::from(self.max_chances).saturating_add(1);
+        for _ in 0..total.saturating_mul(sweeps) {
             if st.footprint.saturating_add(need) <= self.budget {
                 return true;
             }
@@ -496,8 +518,8 @@ impl DiskTier {
             if rec.file == NONE || rec.flags & (PINNED | WRITING) != 0 {
                 continue;
             }
-            if rec.flags & REFERENCED != 0 {
-                rec.flags &= !REFERENCED;
+            if rec.flags & CHANCE_MASK != 0 {
+                rec.flags = rec.flags.saturating_sub(CHANCE_ONE);
                 continue;
             }
             self.unmap(st, slot);

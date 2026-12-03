@@ -12,7 +12,7 @@ fn pages_round_trip_through_slots_and_clock_spares_referenced_and_pinned_ones() 
     let tmp = lucene_util::test_support::TempDir::new("page-disk-clock");
     // Pages of 4 KiB: slots of 4 KiB and 8 KiB (a page plus overhead),
     // under a budget of 16 KiB.
-    let d = DiskTier::open(&tmp.path().join("t"), 4 * 4096, 4096).unwrap();
+    let d = DiskTier::open(&tmp.path().join("t"), 4 * 4096, 4096, 1).unwrap();
     assert_eq!(d.class_len, [4096, 8192]);
     let (a, b) = (key("a"), key("b"));
     d.put(&a, 0, &[1; 100]);
@@ -58,11 +58,11 @@ fn small_pages_take_small_slots_and_freed_space_is_released() {
     let root = tmp.path().join("t");
     // 256 KiB pages: classes 4 KiB to 256 KiB, then 260 KiB (a page
     // plus a decoder's overhead).
-    let d = DiskTier::open(&root, 1 << 30, 256 << 10).unwrap();
+    let d = DiskTier::open(&root, 1 << 30, 256 << 10, 1).unwrap();
     assert_eq!(d.class_len.len(), 8);
     assert_eq!(*d.class_len.last().unwrap(), (256 + 4) << 10);
     // More classes than a slot id has bits for are refused.
-    assert!(DiskTier::open(&tmp.path().join("big"), 1 << 30, 128 << 20).is_err());
+    assert!(DiskTier::open(&tmp.path().join("big"), 1 << 30, 128 << 20, 1).is_err());
     let k = key("f");
     d.put(&k, 0, &[1; 100]);
     d.put(&k, 1, &[2; 20_000]);
@@ -93,7 +93,7 @@ fn small_pages_take_small_slots_and_freed_space_is_released() {
 fn a_page_that_cannot_fit_evicts_nothing() {
     let tmp = lucene_util::test_support::TempDir::new("page-disk-nofit");
     // 4 KiB pages under a 16 KiB budget: 8 KiB pinned, two small pages.
-    let d = DiskTier::open(&tmp.path().join("t"), 4 * 4096, 4096).unwrap();
+    let d = DiskTier::open(&tmp.path().join("t"), 4 * 4096, 4096, 1).unwrap();
     let (a, b) = (key("a"), key("b"));
     d.pin("a");
     d.put(&a, 0, &[1; 4097]);
@@ -116,7 +116,7 @@ fn a_page_that_cannot_fit_evicts_nothing() {
 #[test]
 fn many_pages_cost_a_few_bytes_each_and_few_files() {
     let tmp = lucene_util::test_support::TempDir::new("page-disk-many");
-    let d = DiskTier::open(&tmp.path().join("t"), 20_000 * 8192, 4096).unwrap();
+    let d = DiskTier::open(&tmp.path().join("t"), 20_000 * 8192, 4096, 1).unwrap();
     let k = key("f");
     for p in 0..10_000u64 {
         d.put(&k, p, &[p as u8; 16]);
@@ -132,7 +132,7 @@ fn many_pages_cost_a_few_bytes_each_and_few_files() {
 fn a_failed_write_frees_its_slot_and_a_forgotten_file_is_not_published() {
     let tmp = lucene_util::test_support::TempDir::new("page-disk-fail");
     let root = tmp.path().join("t");
-    let d = DiskTier::open(&root, 8 * 4096, 4096).unwrap();
+    let d = DiskTier::open(&root, 8 * 4096, 4096, 1).unwrap();
     let k = key("f");
     d.put(&k, 0, &[1; 10]);
     // Slab files gone and their directory replaced by a file: new slabs
@@ -147,14 +147,14 @@ fn a_failed_write_frees_its_slot_and_a_forgotten_file_is_not_published() {
     assert!(d.get(&k, 0).is_none(), "unreadable slab is a miss");
     assert!(!d.contains(&k, 0), "and dropped, so it is cached again");
     assert_eq!(d.used(), 0);
-    assert!(DiskTier::open(&root.join("sub"), 1, 4096).is_err());
-    assert!(DiskTier::open(&tmp.path().join("u"), 1, usize::MAX).is_err());
+    assert!(DiskTier::open(&root.join("sub"), 1, 4096, 1).is_err());
+    assert!(DiskTier::open(&tmp.path().join("u"), 1, usize::MAX, 1).is_err());
 }
 
 #[test]
 fn a_page_counts_its_reads_and_a_peek_counts_none() {
     let tmp = lucene_util::test_support::TempDir::new("page-disk-hits");
-    let d = DiskTier::open(&tmp.path().join("t"), 8 * 4096, 4096).unwrap();
+    let d = DiskTier::open(&tmp.path().join("t"), 8 * 4096, 4096, 1).unwrap();
     let (a, b) = (key("a/1"), key("b/1"));
     d.put(&a, 0, &[1; 10]);
     d.put(&a, 1, &[2; 20]);
@@ -181,7 +181,7 @@ fn a_page_counts_its_reads_and_a_peek_counts_none() {
 #[test]
 fn reads_count_up_to_a_ceiling_and_a_reused_slot_starts_over() {
     let tmp = lucene_util::test_support::TempDir::new("page-disk-ceiling");
-    let d = DiskTier::open(&tmp.path().join("t"), 4096, 4096).unwrap();
+    let d = DiskTier::open(&tmp.path().join("t"), 4096, 4096, 1).unwrap();
     let (a, b) = (key("a"), key("b"));
     d.put(&a, 0, &[1; 10]);
     for _ in 0..300 {
@@ -200,7 +200,7 @@ fn reads_count_up_to_a_ceiling_and_a_reused_slot_starts_over() {
 #[test]
 fn several_prefixes_are_listed_in_one_pass_each_with_its_own_limit() {
     let tmp = lucene_util::test_support::TempDir::new("page-disk-prefixes");
-    let d = DiskTier::open(&tmp.path().join("t"), 8 * 4096, 4096).unwrap();
+    let d = DiskTier::open(&tmp.path().join("t"), 8 * 4096, 4096, 1).unwrap();
     for (k, pages) in [("a/1", 3), ("b/1", 2), ("c/1", 1)] {
         for p in 0..pages {
             d.put(&key(k), p, &[1; 10]);
@@ -217,7 +217,7 @@ fn several_prefixes_are_listed_in_one_pass_each_with_its_own_limit() {
 #[test]
 fn a_file_matching_nested_or_repeated_prefixes_is_listed_under_the_first_asked() {
     let tmp = lucene_util::test_support::TempDir::new("page-disk-nested");
-    let d = DiskTier::open(&tmp.path().join("t"), 16 * 4096, 4096).unwrap();
+    let d = DiskTier::open(&tmp.path().join("t"), 16 * 4096, 4096, 1).unwrap();
     for k in ["ab/1", "a/2", "b/3", "é/4"] {
         d.put(&key(k), 0, &[1; 10]);
     }
@@ -241,7 +241,7 @@ fn a_file_matching_nested_or_repeated_prefixes_is_listed_under_the_first_asked()
 #[test]
 fn listing_many_shards_prefixes_over_many_files_is_not_files_times_prefixes() {
     let tmp = lucene_util::test_support::TempDir::new("page-disk-many");
-    let d = DiskTier::open(&tmp.path().join("t"), u64::MAX / 2, 4096).unwrap();
+    let d = DiskTier::open(&tmp.path().join("t"), u64::MAX / 2, 4096, 1).unwrap();
     let shards = 8000;
     let prefixes: Vec<String> = (0..shards).map(|s| format!("base/logs/{s}/t=")).collect();
     for p in &prefixes {
@@ -260,4 +260,63 @@ fn listing_many_shards_prefixes_over_many_files_is_not_files_times_prefixes() {
         took < std::time::Duration::from_millis(150),
         "took {took:?}"
     );
+}
+
+/// How many of `hot` pages survive a one-pass scan through a full tier whose
+/// eviction gives a page up to `chances` sweeps of the CLOCK hand.
+fn hot_pages_left_after_a_scan(chances: u8) -> usize {
+    let tmp = lucene_util::test_support::TempDir::new("page-disk-scan");
+    // Pages of one 4 KiB slot each, room for 16.
+    let d = DiskTier::open(&tmp.path().join("t"), 16 * 4096, 4096, chances).unwrap();
+    let hot = key("hot");
+    let scan = key("scan");
+    for p in 0..6 {
+        d.put(&hot, p, &[1; 4096]);
+        for _ in 0..4 {
+            assert!(d.get(&hot, p).is_some());
+        }
+    }
+    // Rounds of 8 scan pages, each read once; the hot pages are read every
+    // other round, so the hand passes them more often than they are read.
+    let mut next = 0;
+    for round in 0..20 {
+        if round % 2 == 0 {
+            for p in 0..6 {
+                for _ in 0..3 {
+                    let _ = d.get(&hot, p);
+                }
+            }
+        }
+        for _ in 0..8 {
+            d.put(&scan, next, &[2; 4096]);
+            assert!(d.get(&scan, next).is_some());
+            next += 1;
+        }
+    }
+    (0..6).filter(|p| d.contains(&hot, *p)).count()
+}
+
+#[test]
+fn pages_read_often_outlast_a_scan_when_eviction_counts_their_reads() {
+    let one_bit = hot_pages_left_after_a_scan(1);
+    let counted = hot_pages_left_after_a_scan(3);
+    eprintln!("hot pages left of 6: chances 1 -> {one_bit}, chances 3 -> {counted}");
+    assert!(
+        counted > one_bit,
+        "one-bit CLOCK kept {one_bit} of 6 hot pages, counted kept {counted}"
+    );
+}
+
+#[test]
+fn one_chance_is_the_plain_clock() {
+    // The default keeps the old behaviour: a page read once is spared one
+    // sweep, and the second finds it gone.
+    let tmp = lucene_util::test_support::TempDir::new("page-disk-one");
+    let d = DiskTier::open(&tmp.path().join("t"), 2 * 4096, 4096, 1).unwrap();
+    let k = key("k");
+    d.put(&k, 0, &[1; 10]);
+    d.put(&k, 1, &[1; 10]);
+    assert!(d.get(&k, 0).is_some());
+    d.put(&k, 2, &[1; 10]);
+    assert!(d.contains(&k, 0) && !d.contains(&k, 1) && d.contains(&k, 2));
 }
