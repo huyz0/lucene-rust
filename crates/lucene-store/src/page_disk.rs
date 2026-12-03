@@ -200,6 +200,12 @@ impl DiskTier {
         })
     }
 
+    /// The ceiling of chances a page's reads can buy it.
+    #[cfg(test)]
+    pub(crate) fn chances(&self) -> u8 {
+        self.max_chances
+    }
+
     /// Bytes of pages held.
     pub(crate) fn used(&self) -> u64 {
         lock_ignoring_poison(&self.state).used
@@ -503,9 +509,19 @@ impl DiskTier {
         // The first sweeps may only take chances away: one more than a
         // page can hold.
         let sweeps = usize::from(self.max_chances).saturating_add(1);
-        for _ in 0..total.saturating_mul(sweeps) {
+        // Whether the current pass of the hand took a chance away or
+        // evicted a page: a whole pass that did neither can never free
+        // anything, so the walk stops there, not after every sweep.
+        let mut moved = false;
+        for step in 0..total.saturating_mul(sweeps) {
             if st.footprint.saturating_add(need) <= self.budget {
                 return true;
+            }
+            if step > 0 && step.checked_rem(total) == Some(0) {
+                if !moved {
+                    break;
+                }
+                moved = false;
             }
             let slot = st.ring[st.hand];
             st.hand = st.hand.saturating_add(1);
@@ -518,6 +534,7 @@ impl DiskTier {
             if rec.file == NONE || rec.flags & (PINNED | WRITING) != 0 {
                 continue;
             }
+            moved = true;
             if rec.flags & CHANCE_MASK != 0 {
                 rec.flags = rec.flags.saturating_sub(CHANCE_ONE);
                 continue;

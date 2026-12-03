@@ -320,3 +320,62 @@ fn one_chance_is_the_plain_clock() {
     d.put(&k, 2, &[1; 10]);
     assert!(d.contains(&k, 0) && !d.contains(&k, 1) && d.contains(&k, 2));
 }
+
+/// How many new pages are put into a two-slot tier before page `a`, read
+/// `reads` times, is evicted; the tier's chance ceiling is `chances`.
+fn puts_before_eviction(reads: u32, chances: u8) -> u32 {
+    let tmp = lucene_util::test_support::TempDir::new("page-disk-ceiling");
+    let d = DiskTier::open(&tmp.path().join("t"), 2 * 4096, 4096, chances).unwrap();
+    let (a, n) = (key("a"), key("n"));
+    d.put(&a, 0, &[1; 10]);
+    for _ in 0..reads {
+        assert!(d.get(&a, 0).is_some());
+    }
+    for i in 0..100 {
+        d.put(&n, i, &[2; 10]);
+        if !d.contains(&a, 0) {
+            return i as u32;
+        }
+    }
+    panic!("never evicted");
+}
+
+#[test]
+fn a_page_survives_as_many_sweeps_as_its_reads_up_to_the_ceiling() {
+    let by_ceiling: Vec<u32> = (1..=7).map(|c| puts_before_eviction(100, c)).collect();
+    eprintln!("puts before eviction, ceilings 1..=7: {by_ceiling:?}");
+    // A higher ceiling keeps a much-read page longer, each step more.
+    assert!(by_ceiling.windows(2).all(|w| w[0] < w[1]), "{by_ceiling:?}");
+    // Reads past the ceiling add nothing.
+    for c in 1..=7u8 {
+        assert_eq!(
+            puts_before_eviction(100, c),
+            puts_before_eviction(u32::from(c), c),
+            "ceiling {c}"
+        );
+    }
+    // Fewer reads than the ceiling buy fewer sweeps; none buy none.
+    assert!(puts_before_eviction(2, 7) < puts_before_eviction(7, 7));
+    assert!(puts_before_eviction(0, 7) < puts_before_eviction(1, 7));
+    // Out-of-range ceilings are clamped to 1..=7.
+    assert_eq!(puts_before_eviction(100, 0), puts_before_eviction(100, 1));
+    assert_eq!(puts_before_eviction(100, 200), puts_before_eviction(100, 7));
+}
+
+#[test]
+fn a_pinned_page_keeps_its_slot_whatever_its_chances_and_a_hand_with_nothing_to_take_stops() {
+    let tmp = lucene_util::test_support::TempDir::new("page-disk-pinned-chances");
+    let d = DiskTier::open(&tmp.path().join("t"), 2 * 4096, 4096, 7).unwrap();
+    let (p, n) = (key("p"), key("n"));
+    d.put(&p, 0, &[1; 10]);
+    d.put(&p, 1, &[1; 10]);
+    d.pin("p");
+    for _ in 0..3 {
+        assert!(d.get(&p, 0).is_some());
+    }
+    // Every slot is pinned: an unpinned page is refused and the pinned
+    // pages and their chances are untouched.
+    d.put(&n, 0, &[2; 10]);
+    assert!(!d.contains(&n, 0));
+    assert!(d.contains(&p, 0) && d.contains(&p, 1));
+}
