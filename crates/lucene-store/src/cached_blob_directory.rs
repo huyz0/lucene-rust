@@ -395,6 +395,38 @@ impl<S: BlobStore + 'static> CachedBlobDirectory<S> {
         Input::slice_of(&shared, 0, shared.len())
     }
 
+    /// The cache key of `name` at `stored_len` bytes, `tag` `p` for plain
+    /// pages and `d` for decoded ones. The version is length-prefixed so no
+    /// version text can run into the tag; a store without versions keeps the
+    /// key it always had.
+    fn file_key(&self, name: &str, stored_len: u64, tag: char, version: Option<&str>) -> Arc<str> {
+        let prefix = self.key_prefix(name);
+        Arc::from(match version {
+            None => format!("{prefix}{stored_len}\u{0}{tag}"),
+            Some(v) => format!("{prefix}{stored_len}\u{0}{tag}\u{0}v{}:{v}", v.len()),
+        })
+    }
+
+    /// Whether the disk tier holds every page of `name`, read without a
+    /// decoder, as the store has it now: a read of the file would make no
+    /// request. Not a read: it neither counts toward the pages' hits nor
+    /// fetches. False without a disk tier, for a file only read through a
+    /// decoder (its pages are not kept decoded), and for one not yet read.
+    ///
+    /// # Errors
+    ///
+    /// The store's version or length of `name` cannot be had (no such file).
+    pub fn is_resident(&self, name: &str) -> Result<bool> {
+        if !self.cache.has_disk() {
+            return Ok(false);
+        }
+        let version = self.current_version(name)?;
+        let stored_len = self.stored_len(name)?;
+        let key = self.file_key(name, stored_len, 'p', version.as_deref());
+        let geom = Geometry::plain(Arc::clone(&key), stored_len, self.cache.config().page_size);
+        Ok((0..geom.pages).all(|page| self.cache.peek_page(&key, page).is_some()))
+    }
+
     /// `name`'s pages as stored at `stored_len` bytes, decoded by `codec`
     /// when there is one, and whether the file is pinned (pinning it).
     fn cached_file(
@@ -405,13 +437,7 @@ impl<S: BlobStore + 'static> CachedBlobDirectory<S> {
         version: Option<&str>,
     ) -> Result<(Arc<CachedFile<S>>, bool)> {
         let tag = if codec.is_some() { 'd' } else { 'p' };
-        let prefix = self.key_prefix(name);
-        // The version is length-prefixed so no version text can run into
-        // the tag; a store without versions keeps the key it always had.
-        let key: Arc<str> = Arc::from(match version {
-            None => format!("{prefix}{stored_len}\u{0}{tag}"),
-            Some(v) => format!("{prefix}{stored_len}\u{0}{tag}\u{0}v{}:{v}", v.len()),
-        });
+        let key = self.file_key(name, stored_len, tag, version);
         let page_size = self.cache.config().page_size;
         let geom = match &codec {
             None => Geometry::plain(Arc::clone(&key), stored_len, page_size),

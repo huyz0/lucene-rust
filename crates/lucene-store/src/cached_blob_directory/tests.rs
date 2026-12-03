@@ -885,3 +885,21 @@ fn a_staged_range_for_another_length_is_ignored_and_forgetting_drops_it() {
     );
     assert_eq!(d.open("_1.si").unwrap()[..], one[..]);
 }
+
+#[test]
+fn a_file_is_resident_when_the_disk_tier_holds_all_its_pages() {
+    let (d, _store, _tmp) = dir("cached-blob-resident", 64 * 1024);
+    put(&d, "_0.si", &data(100, 5));
+    put(&d, "_0.doc", &data(300_000, 3));
+    put(&d, "_1.si", &data(100, 6));
+    assert!(!d.is_resident("_0.si").unwrap(), "nothing read yet");
+    d.prefetch_files(&["_0.si".to_string()]).unwrap();
+    assert!(d.is_resident("_0.si").unwrap());
+    assert!(!d.is_resident("_1.si").unwrap(), "another file");
+    assert!(!d.is_resident("_0.doc").unwrap(), "a large file not read");
+    // A file read whole is resident.
+    assert_eq!(d.open("_0.doc").unwrap()[..], data(300_000, 3)[..]);
+    assert!(d.is_resident("_0.doc").unwrap());
+    // A name that does not exist is an error, as for any open.
+    assert!(d.is_resident("nope").is_err());
+}

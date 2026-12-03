@@ -70,6 +70,10 @@ let dir = CachedBlobDirectory::new(MyS3Store::new("bucket", "idx/"), cache, "buc
   kept range covers all of it, and a range kept for another length is never
   served. The open's head and tail pages, when the ranges cover them, skip the
   read-ahead past them; an uncovered fetch goes to the store as before.
+- `CachedBlobDirectory::is_resident(name)` says whether the disk tier holds
+  every page of a file read without a decoder, as the store has it now (key
+  and length included), without reading or counting a hit; a reopen uses it to
+  skip files a read would find locally.
 - The disk tier keeps pages in slots of a few large slab files, evicted by
   CLOCK (`PageCacheConfig::eviction_chances`, default 1: a read spares a page
   one pass of the hand; up to 7 lets a page read often outlast one read once,
