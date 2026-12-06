@@ -13,6 +13,7 @@ use lucene_disk_hnsw::{
     build_graph, DiskHnswFiles, DiskHnswParams, DiskHnswReader, DiskHnswWriter, Error,
     FieldVectors, GraphParams, OpenOptions, RangeSource, SearchParams, Similarity, VectorEncoding,
 };
+use lucene_store::Input;
 use lucene_util::quantization::ScalarEncoding;
 use lucene_vector_quant::osq::OsqFactory;
 use lucene_vector_quant::rabitq::ExRabitqFactory;
@@ -255,6 +256,77 @@ fn fields_report_their_geometry() {
     assert_eq!(f.layout().max_neighbors(), 32);
     assert!(f.resident_codes());
     assert!(format!("{reader:?}").contains("DiskHnswReader"));
+}
+
+#[test]
+fn shared_codes_keep_the_same_hits_without_a_heap_copy() {
+    let dim = 16;
+    let sim = Similarity::Euclidean;
+    let vectors = dataset(300, dim, 8, sim, 57);
+    let files = write(
+        sim,
+        dim,
+        &vectors,
+        &OsqFactory::bbq(),
+        &DiskHnswParams::default(),
+    );
+    let copied = open(&files);
+    let shared = DiskHnswReader::open_shared_codes(
+        &files.meta,
+        Arc::new(Input::Owned(files.codes)),
+        Arc::new(Input::Owned(files.nodes)),
+        &ID,
+        "",
+        &QuantizerRegistry::with_builtins(),
+        OpenOptions::default(),
+    )
+    .unwrap();
+    let field = shared.field(7).unwrap();
+    assert!(field.resident_codes());
+    assert_eq!(
+        copied.resident_bytes() - shared.resident_bytes(),
+        field.count() * field.quantizer().code_len(),
+    );
+    let query = &vectors[..dim];
+    let params = SearchParams::default();
+    assert_eq!(
+        shared.search(7, query, &params, None).unwrap(),
+        copied.search(7, query, &params, None).unwrap(),
+    );
+    shared.check_integrity().unwrap();
+}
+
+#[test]
+fn exact_fallback_matches_live_float_vectors_even_with_few_live_docs() {
+    let dim = 16;
+    let sim = Similarity::Euclidean;
+    let count = 300;
+    let vectors = dataset(count, dim, 8, sim, 57);
+    let files = write(
+        sim,
+        dim,
+        &vectors,
+        &OsqFactory::bbq(),
+        &DiskHnswParams::default(),
+    );
+    let reader = open(&files);
+    let query = &vectors[..dim];
+    let live = |doc| doc % 13 == 0;
+    let mut expected: Vec<_> = vectors
+        .chunks_exact(dim)
+        .zip(docs(count))
+        .filter(|&(_, doc)| live(doc))
+        .map(|(vector, doc)| (doc, sim.score(query, vector)))
+        .collect();
+    expected.sort_unstable_by(|(a, x), (b, y)| y.total_cmp(x).then(a.cmp(b)));
+    assert!(expected.len() < 40);
+    for k in [0, 1, 7, 40] {
+        let result = reader.search_exact(7, query, k, Some(&live)).unwrap();
+        let actual: Vec<_> = result.iter().map(|h| (h.doc, h.score)).collect();
+        assert_eq!(actual, expected[..expected.len().min(k)]);
+    }
+    assert!(reader.search_exact(8, query, 1, None).is_err());
+    assert!(reader.search_exact(7, &[0.0], 1, None).is_err());
 }
 
 #[test]

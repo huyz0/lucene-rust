@@ -33,8 +33,8 @@ impl SegmentReader {
             if let Some(ivf) = &files.ivf {
                 add(&mut ranges, &ivf.vectors);
             }
-            if let Some(disk) = &files.disk_hnsw {
-                add(&mut ranges, &disk.nodes);
+            if let Some(nodes) = files.disk_hnsw.as_ref().and_then(|disk| disk.nodes.eager()) {
+                add(&mut ranges, nodes);
             }
         }
         ranges

@@ -256,6 +256,116 @@ fn field_number(seg: &lucene_search::directory_reader::SegmentReader) -> i32 {
         .number
 }
 
+#[cfg(unix)]
+#[test]
+fn cold_disk_graph_stages_once_and_warm_search_uses_local_files() {
+    use lucene_store::{
+        BlobStore, CachedBlobDirectory, InMemoryBlobStore, PageCache, PageCacheConfig,
+    };
+    use std::sync::{Arc, Barrier};
+
+    let index = TempDir::new("knn-disk-stage-source");
+    let dir = FsDirectory::open(&index);
+    let mut writer = writer(&dir, disk("bbq"), L2);
+    writer.set_use_compound_file(false);
+    let writer = ConcurrentIndexWriter::new(writer, 1).unwrap();
+    let (docs, vectors) = (0..PER_SEGMENT).map(|id| doc(L2, id)).unzip();
+    writer
+        .add_explicit_documents_with_vectors_in(None, docs, vectors)
+        .unwrap();
+    writer.commit().unwrap();
+    writer.into_writer().unwrap().close().unwrap();
+
+    let store = InMemoryBlobStore::new();
+    let mut staged_bytes = 0;
+    for entry in std::fs::read_dir(&index).unwrap() {
+        let entry = entry.unwrap();
+        if !entry.file_type().unwrap().is_file() {
+            continue;
+        }
+        let data = std::fs::read(entry.path()).unwrap();
+        let name = entry.file_name().into_string().unwrap();
+        if name.ends_with(".dhc") || name.ends_with(".dhn") {
+            staged_bytes += data.len() as u64;
+        }
+        store.put(&name, data).unwrap();
+    }
+    let disk_budget = 8192;
+    assert!(staged_bytes > disk_budget);
+    let low_tier = TempDir::new("knn-disk-stage-quota");
+    let low_cache = Arc::new(
+        PageCache::new(PageCacheConfig {
+            disk_dir: Some(low_tier.to_path_buf()),
+            disk_budget: 1024 * 1024,
+            page_size: 4096,
+            local_input_budget: staged_bytes - 1,
+            ..PageCacheConfig::default()
+        })
+        .unwrap(),
+    );
+    let low_directory = CachedBlobDirectory::new(store.clone(), low_cache.clone(), "index")
+        .with_deferred_local_inputs();
+    let low_reader = DirectoryReader::open(&low_directory).unwrap();
+    let low_segment = &low_reader.segment_readers()[0];
+    let requests_before_refusal = low_cache.stats().requests;
+    assert!(low_segment
+        .disk_hnsw_for(field_number(low_segment))
+        .unwrap_err()
+        .to_string()
+        .contains("spill budget exhausted"));
+    assert_eq!(low_cache.stats().local_input_bytes, 0);
+    assert_eq!(
+        low_cache.stats().requests,
+        requests_before_refusal,
+        "a graph that cannot fit must be refused before reading either payload"
+    );
+
+    let tier = TempDir::new("knn-disk-stage-tier");
+    let cache = Arc::new(
+        PageCache::new(PageCacheConfig {
+            disk_dir: Some(tier.to_path_buf()),
+            disk_budget,
+            page_size: 4096,
+            local_input_budget: staged_bytes,
+            ..PageCacheConfig::default()
+        })
+        .unwrap(),
+    );
+    let directory =
+        CachedBlobDirectory::new(store, cache.clone(), "index").with_deferred_local_inputs();
+    let reader = DirectoryReader::open(&directory).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    assert_eq!(cache.stats().local_input_bytes, 0);
+    let requests_before = cache.stats().requests;
+    let target = KnnTarget::Float(L2.vector(37));
+    let search = || knn_top_hits(&segments, "v", &target, K, CANDIDATES, None).unwrap();
+    let start = Barrier::new(2);
+    std::thread::scope(|scope| {
+        let first = scope.spawn(|| {
+            start.wait();
+            search()
+        });
+        start.wait();
+        let hits = search();
+        assert_eq!(hits.len(), K);
+        assert_eq!(hits[0].doc_id, 37);
+        assert_eq!(first.join().unwrap()[0].doc_id, 37);
+    });
+    let cold = cache.stats();
+    assert!(cold.requests > requests_before);
+    assert_eq!(cold.local_input_bytes, staged_bytes);
+    assert_eq!(cold.spill_opens, 2);
+    let segment = &reader.segment_readers()[0];
+    assert!(segment
+        .disk_hnsw_for(field_number(segment))
+        .unwrap()
+        .unwrap()
+        .has_local_nodes());
+    assert_eq!(search()[0].doc_id, 37);
+    assert_eq!(cache.stats().requests, cold.requests);
+}
+
 #[test]
 fn quantizers_write_the_disk_layout_and_return_exact_scores() {
     for name in ["bbq", "osq4", "erq2", "rabitq"] {

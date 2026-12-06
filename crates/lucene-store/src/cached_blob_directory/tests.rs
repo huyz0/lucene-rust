@@ -525,6 +525,117 @@ fn spill_dir(
 
 #[cfg(unix)]
 #[test]
+fn spilling_a_compound_member_bounds_disk_space_and_reads() {
+    let page = 4096;
+    let start = page + 17;
+    let end = 3 * page - 7;
+    let config = PageCacheConfig {
+        page_size: page,
+        download_window: Some(16 * page),
+        max_request: page,
+        local_input_budget: (end - start) as u64,
+        ..PageCacheConfig::default()
+    };
+    let (dir, store, _tmp) = spill_dir("cached-blob-spill-member", config);
+    let archive = data(16 * page, 11);
+    put(&dir, "_0.cfs", &archive);
+    let spill = |start, end| dir.stage_local("_0.cfs", start as u64..end as u64);
+    assert!(spill(start, archive.len() + 1).is_err());
+    assert!(spill(start, end + 1).is_err());
+    assert_eq!(store.ranges.load(Ordering::Relaxed), 0);
+    let local = spill(start, end).unwrap();
+    assert_eq!(&local[..], &archive[start..end]);
+    assert_eq!(store.ranges.load(Ordering::Relaxed), 2);
+    assert_eq!(store.wholes.load(Ordering::Relaxed), 0);
+    assert_eq!(dir.cache().stats().local_input_bytes, (end - start) as u64);
+    assert!(spill(end, end).unwrap().is_empty());
+    drop(local);
+    assert_eq!(dir.cache().stats().local_input_bytes, 0);
+}
+
+#[test]
+fn explicit_local_staging_requires_a_disk_tier() {
+    let cache = Arc::new(PageCache::new(PageCacheConfig::default()).unwrap());
+    let d = CachedBlobDirectory::new(Counting::default(), cache, "idx");
+    let error = d.stage_local("_0.dhn", 0..1).unwrap_err();
+    assert!(matches!(error, Error::Io(e) if e.kind() == std::io::ErrorKind::Unsupported));
+}
+
+#[cfg(unix)]
+#[test]
+fn local_staging_checks_page_bounds_and_pinning_before_reading() {
+    let config = PageCacheConfig {
+        page_size: 64 * 1024,
+        max_request: 4096,
+        ..PageCacheConfig::default()
+    };
+    let (d, store, _tmp) = spill_dir("cached-blob-spill-page-bound", config);
+    let pinned = d.stage_local("_0.nvd", 0..1).unwrap_err();
+    assert!(pinned.to_string().contains("requires an unpinned file"));
+    let page = d.stage_local("_0.dhn", 0..1).unwrap_err();
+    assert!(page.to_string().contains("cannot fit a 65536-byte page"));
+    assert_eq!(store.sizes.load(Ordering::Relaxed), 0);
+    assert_eq!(store.ranges.load(Ordering::Relaxed), 0);
+}
+
+#[cfg(unix)]
+#[test]
+fn deferred_input_keeps_an_immutable_blob_until_the_reader_closes() {
+    let config = PageCacheConfig {
+        page_size: 4096,
+        local_input_budget: 8192,
+        demand_paging: false,
+        spill_min_bytes: Some(4096),
+        ..PageCacheConfig::default()
+    };
+    let (dir, store, _tmp) = spill_dir("cached-blob-deferred-delete", config);
+    let dir = dir.with_deferred_local_inputs();
+    let bytes = data(8192, 17);
+    put(&dir, "_0.dhn", &bytes);
+    put(&dir, "_1.doc", &bytes);
+    let loader = dir.defer_local("_0.dhn", None).unwrap().unwrap();
+    assert_eq!(store.ranges.load(Ordering::Relaxed), 0);
+    dir.delete_file("_0.dhn").unwrap();
+    assert!(dir.pending_deletions().unwrap().contains("_0.dhn"));
+    let input = loader.load().unwrap();
+    assert_eq!(&input[..], bytes.as_slice());
+    assert_eq!(dir.cache().stats().local_input_bytes, 8192);
+    assert_eq!(dir.cache().stats().spill_open_bytes, 0);
+    let ordinary = dir.open("_1.doc").unwrap();
+    assert_eq!(dir.cache().stats().spill_open_bytes, 8192);
+    assert_eq!(&ordinary[..], bytes.as_slice());
+    drop(loader);
+    assert!(dir.pending_deletions().unwrap().is_empty());
+    assert_eq!(&input[..], bytes.as_slice());
+    drop(input);
+    assert_eq!(dir.cache().stats().local_input_bytes, 0);
+}
+
+#[cfg(unix)]
+#[test]
+fn paired_staging_refunds_both_reservations_after_a_failed_read() {
+    let config = PageCacheConfig {
+        page_size: 4096,
+        local_input_budget: 16_384,
+        ..PageCacheConfig::default()
+    };
+    let (dir, store, _tmp) = spill_dir("cached-blob-deferred-pair", config);
+    let dir = dir.with_deferred_local_inputs();
+    let bytes = data(8192, 17);
+    put(&dir, "_0.dhc", &bytes);
+    put(&dir, "_0.dhn", &bytes);
+    let codes = dir.defer_local("_0.dhc", None).unwrap().unwrap();
+    let nodes = dir.defer_local("_0.dhn", None).unwrap().unwrap();
+    // Simulate a backend failure after both lengths have been resolved.
+    store.delete("_0.dhn").unwrap();
+    assert!(codes.load_pair(&nodes).is_err());
+    assert!(store.ranges.load(Ordering::Relaxed) > 0);
+    assert_eq!(dir.cache().stats().spill_opens, 1);
+    assert_eq!(dir.cache().stats().local_input_bytes, 0);
+}
+
+#[cfg(unix)]
+#[test]
 fn without_demand_paging_large_files_are_mapped_from_a_spill_file_not_held_whole() {
     let config = PageCacheConfig {
         page_size: 64 * 1024,

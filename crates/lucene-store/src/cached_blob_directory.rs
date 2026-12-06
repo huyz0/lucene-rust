@@ -36,7 +36,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 
 use crate::blob_directory::{BlobDirectory, BlobStore};
-use crate::directory::{Directory, Input};
+use crate::directory::{DeferredLocalInput, Directory, Input};
 use crate::error::{Error, Result};
 use crate::index_output::FsIndexOutput;
 use crate::lock::{lock_ignoring_poison, Lock, LockFactory, SingleInstanceLockFactory};
@@ -52,6 +52,7 @@ pub struct CachedBlobDirectory<S: BlobStore + 'static> {
     blob: BlobDirectory<S>,
     cache: Arc<PageCache>,
     namespace: Arc<str>,
+    defer_local: bool,
     open: Mutex<HashMap<String, Vec<Opened>>>,
     /// Files deleted while open: removed from the store once no input
     /// over them is left, since an open file's pages are fetched from it.
@@ -83,11 +84,25 @@ pub struct CachedBlobDirectory<S: BlobStore + 'static> {
 type Built = (u64, Arc<dyn PageCodec>);
 
 /// A file open now: shared by later opens of the same bytes.
-struct Opened {
-    stored_len: u64,
-    version: Option<Arc<str>>,
-    decoded: bool,
-    input: Weak<Input>,
+enum Opened {
+    Input {
+        stored_len: u64,
+        version: Option<Arc<str>>,
+        decoded: bool,
+        input: Weak<Input>,
+    },
+    #[cfg(unix)]
+    Deferred(Weak<()>),
+}
+
+impl Opened {
+    fn live(&self) -> bool {
+        match self {
+            Self::Input { input, .. } => input.strong_count() > 0,
+            #[cfg(unix)]
+            Self::Deferred(file) => file.strong_count() > 0,
+        }
+    }
 }
 
 impl<S: BlobStore + 'static> std::fmt::Debug for CachedBlobDirectory<S> {
@@ -122,6 +137,7 @@ impl<S: BlobStore + 'static> CachedBlobDirectory<S> {
             store,
             cache,
             namespace: Arc::from(namespace),
+            defer_local: false,
             open: Mutex::new(HashMap::new()),
             pending: Mutex::new(BTreeSet::new()),
             sizes: Mutex::new(HashMap::new()),
@@ -166,6 +182,90 @@ impl<S: BlobStore + 'static> CachedBlobDirectory<S> {
     /// The page cache.
     pub fn cache(&self) -> &Arc<PageCache> {
         &self.cache
+    }
+
+    /// Enables deferred staging of immutable files selected by readers.
+    /// Requires a positive finite `local_input_budget` and a Unix disk tier.
+    /// A blob removed outside this directory must be retained by the store
+    /// while any reader may still load it.
+    #[must_use]
+    pub fn with_deferred_local_inputs(mut self) -> Self {
+        self.defer_local = cfg!(unix)
+            && self.cache.has_disk()
+            && (1..u64::MAX).contains(&self.cache.config().local_input_budget);
+        self
+    }
+
+    /// Stages a byte span of an immutable file into a read-only local input.
+    /// Use a compound file's name and member offsets to keep only that member.
+    /// Remote reads use cache-page boundaries. The local input contains only
+    /// the requested bytes. Their length is reserved under
+    /// [`PageCacheConfig::local_input_budget`] before payload reads and returned
+    /// when the input drops. Share the returned input between concurrent
+    /// searches to reuse its local file and reservation.
+    ///
+    /// # Errors
+    ///
+    /// The range is out of bounds, the file is pinned in the disk tier,
+    /// the cache's page size exceeds the staging buffers, the disk tier is
+    /// unavailable or its spill budget is exhausted, or an I/O operation fails.
+    pub fn stage_local(&self, name: &str, span: std::ops::Range<u64>) -> Result<Input> {
+        self.local_loader(name, Some(span))?.load()
+    }
+
+    fn local_loader(
+        &self,
+        name: &str,
+        span: Option<std::ops::Range<u64>>,
+    ) -> Result<DeferredLocalInput> {
+        #[cfg(unix)]
+        {
+            let config = self.cache.config();
+            let Some(dir) = config.disk_dir.as_deref() else {
+                return Err(no_local_input());
+            };
+            if self.cache.is_pinned_name(name) {
+                return Err(Error::IllegalArgument(format!(
+                    "{name}: local staging requires an unpinned file"
+                )));
+            }
+            let max_page = config
+                .max_request
+                .min(config.max_inflight_bytes)
+                .min(crate::page_cache::SPILL_CHUNK_BYTES);
+            if config.page_size > max_page {
+                return Err(Error::IllegalArgument(format!(
+                    "local staging cannot fit a {}-byte page in {max_page} bytes",
+                    config.page_size
+                )));
+            }
+            self.refuse_pending(name)?;
+            let version = self.current_version(name)?;
+            let len = self.stored_len(name)?;
+            let span = span.unwrap_or(0..len);
+            if span.start > span.end || span.end > len {
+                return Err(Error::Corrupted(format!(
+                    "{name}: invalid spill span {span:?}"
+                )));
+            }
+            let (file, _) = self.cached_file(name, len, None, version.as_deref())?;
+            let lease = Arc::new(());
+            self.remember_open(name, Opened::Deferred(Arc::downgrade(&lease)));
+            let dir = dir.to_path_buf();
+            Ok(DeferredLocalInput::spilling(
+                Arc::clone(&self.cache),
+                span.end.saturating_sub(span.start),
+                move |reservation| {
+                    let _lease = &lease;
+                    file.spill_reserved(&dir, span.clone(), true, reservation)
+                },
+            ))
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = (name, span);
+            Err(no_local_input())
+        }
     }
 
     /// Fills the cache from the store's open bundle
@@ -305,7 +405,16 @@ impl<S: BlobStore + 'static> CachedBlobDirectory<S> {
     fn is_open(&self, name: &str) -> bool {
         lock_ignoring_poison(&self.open)
             .get(name)
-            .is_some_and(|all| all.iter().any(|o| o.input.strong_count() > 0))
+            .is_some_and(|all| all.iter().any(Opened::live))
+    }
+
+    fn remember_open(&self, name: &str, opened: Opened) {
+        let mut open = lock_ignoring_poison(&self.open);
+        open.retain(|_, all| {
+            all.retain(Opened::live);
+            !all.is_empty()
+        });
+        open.entry(name.to_string()).or_default().push(opened);
     }
 
     fn is_pending(&self, name: &str) -> bool {
@@ -353,11 +462,15 @@ impl<S: BlobStore + 'static> CachedBlobDirectory<S> {
         let stored_len = self.stored_len(name)?;
         let decoded = codec.is_some();
         let sharing = lock_ignoring_poison(&self.open).get(name).and_then(|all| {
-            all.iter()
-                .filter(|o| {
-                    o.stored_len == stored_len && o.decoded == decoded && o.version == version
-                })
-                .find_map(|o| o.input.upgrade())
+            all.iter().find_map(|opened| match opened {
+                Opened::Input {
+                    stored_len: len,
+                    version: v,
+                    decoded: d,
+                    input,
+                } if *len == stored_len && *d == decoded && *v == version => input.upgrade(),
+                _ => None,
+            })
         });
         if let Some(shared) = sharing {
             return Input::slice_of(&shared, 0, shared.len());
@@ -378,20 +491,17 @@ impl<S: BlobStore + 'static> CachedBlobDirectory<S> {
             self.demand_filled(file, len)?
         };
         let shared = Arc::new(input);
-        let mut open = lock_ignoring_poison(&self.open);
         // Every live input of a name stays tracked, whatever its version:
         // a delete is deferred while any of them is open.
-        open.retain(|_, all| {
-            all.retain(|o| o.input.strong_count() > 0);
-            !all.is_empty()
-        });
-        open.entry(name.to_string()).or_default().push(Opened {
-            stored_len,
-            version,
-            decoded,
-            input: Arc::downgrade(&shared),
-        });
-        drop(open);
+        self.remember_open(
+            name,
+            Opened::Input {
+                stored_len,
+                version,
+                decoded,
+                input: Arc::downgrade(&shared),
+            },
+        );
         Input::slice_of(&shared, 0, shared.len())
     }
 
@@ -567,6 +677,13 @@ impl<S: BlobStore + 'static> CachedBlobDirectory<S> {
     }
 }
 
+fn no_local_input() -> Error {
+    Error::Io(std::io::Error::new(
+        std::io::ErrorKind::Unsupported,
+        "local input staging requires a disk tier with read-only mappings",
+    ))
+}
+
 /// One open file's pages: where they come from and how they decode.
 struct CachedFile<S: BlobStore + 'static> {
     store: Arc<S>,
@@ -645,7 +762,7 @@ impl<S: BlobStore + 'static> CachedFile<S> {
             &self.codec,
         ) {
             if len as u64 >= min {
-                return self.spill(dir, len);
+                return self.spill(dir, 0..len as u64, false);
             }
         }
         let _ = (config, len);
@@ -671,15 +788,43 @@ impl<S: BlobStore + 'static> CachedFile<S> {
         }))
     }
 
-    /// Streams the file, a bounded chunk of pages at a time, into an unlinked
+    /// Streams a file span, a bounded chunk of pages at a time, into an unlinked
     /// file under `dir` and maps it read-only: heap use is one chunk, not
     /// the file, and the bytes live in kernel page cache. The space returns
     /// when the input drops.
     #[cfg(unix)]
-    fn spill(&self, dir: &std::path::Path, len: usize) -> Result<Input> {
+    fn spill(
+        &self,
+        dir: &std::path::Path,
+        span: std::ops::Range<u64>,
+        explicit: bool,
+    ) -> Result<Input> {
+        let reservation = self
+            .cache
+            .reserve_spill(span.end.saturating_sub(span.start), explicit)?;
+        self.spill_reserved(dir, span, explicit, reservation)
+    }
+
+    #[cfg(unix)]
+    fn spill_reserved(
+        &self,
+        dir: &std::path::Path,
+        span: std::ops::Range<u64>,
+        explicit: bool,
+        reservation: SpillReservation,
+    ) -> Result<Input> {
         use std::os::unix::fs::FileExt;
+        let len = span
+            .end
+            .checked_sub(span.start)
+            .filter(|_| span.end <= self.geom.plain_len)
+            .ok_or_else(|| {
+                Error::Corrupted(format!("{}: invalid spill span {span:?}", self.name))
+            })?;
+        if len == 0 {
+            return Ok(Input::Owned(Vec::new()));
+        }
         static NEXT: AtomicU64 = AtomicU64::new(0);
-        let reservation = self.cache.reserve_spill(len as u64)?;
         // A stale file of a crashed process with this pid and counter is
         // skipped, not an error.
         let (path, file) = loop {
@@ -702,7 +847,7 @@ impl<S: BlobStore + 'static> CachedFile<S> {
         // Unlinked at once: a crash leaves nothing behind, and the space is
         // the mapping's until it drops.
         std::fs::remove_file(&path)?;
-        file.set_len(len as u64)?;
+        file.set_len(len)?;
         let config = self.cache.config();
         let chunk_bytes = config
             .max_request
@@ -712,12 +857,24 @@ impl<S: BlobStore + 'static> CachedFile<S> {
             .checked_div(self.geom.plain_page)
             .unwrap_or(1)
             .max(1);
-        let mut page = 0u64;
-        while page < self.geom.pages {
-            let end = page.saturating_add(per_chunk).min(self.geom.pages);
+        let first = span.start.checked_div(self.geom.plain_page).unwrap_or(0);
+        let last = span.end.div_ceil(self.geom.plain_page);
+        let read_ahead = !explicit && span.start == 0 && span.end == self.geom.plain_len;
+        let mut page = first;
+        while page < last {
+            let _chunk = explicit.then(|| self.cache.local_input_chunk());
+            let end = page.saturating_add(per_chunk).min(last);
             let ids: Vec<u64> = (page..end).collect();
-            for (&id, bytes) in ids.iter().zip(self.pages(&ids)?) {
-                file.write_all_at(&bytes, id.saturating_mul(self.geom.plain_page))?;
+            for (&id, bytes) in ids.iter().zip(self.pages_with(&ids, read_ahead)?) {
+                let (start, stop) = self.geom.plain_range(id);
+                let from = start.max(span.start);
+                let through = stop.min(span.end);
+                let lo = from.saturating_sub(start) as usize;
+                let hi = through.saturating_sub(start) as usize;
+                let selected = bytes.get(lo..hi).ok_or_else(|| {
+                    Error::Corrupted(format!("{}: incomplete spill page {id}", self.name))
+                })?;
+                file.write_all_at(selected, from.saturating_sub(span.start))?;
             }
             page = end;
         }
@@ -814,6 +971,20 @@ impl<S: BlobStore + 'static> Directory for CachedBlobDirectory<S> {
 
     fn open(&self, name: &str) -> Result<Input> {
         self.open_paged(name, None)
+    }
+
+    fn supports_deferred_local(&self) -> bool {
+        self.defer_local
+    }
+
+    fn defer_local(
+        &self,
+        name: &str,
+        span: Option<std::ops::Range<u64>>,
+    ) -> Result<Option<DeferredLocalInput>> {
+        self.defer_local
+            .then(|| self.local_loader(name, span))
+            .transpose()
     }
 
     fn open_decoded(&self, name: &str, decoder: &dyn PageDecoder) -> Option<Result<Input>> {

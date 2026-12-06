@@ -70,6 +70,13 @@ let dir = CachedBlobDirectory::new(MyS3Store::new("bucket", "idx/"), cache, "buc
   kept range covers all of it, and a range kept for another length is never
   served. The open's head and tail pages, when the ranges cover them, skip the
   read-ahead past them; an uncovered fetch goes to the store as before.
+- `CachedBlobDirectory::with_deferred_local_inputs()` defers loose Disk HNSW
+  code and node files until the first graph search. Set a Unix disk tier and
+  a positive finite `PageCacheConfig::local_input_budget`. The reader
+  reserves both files together before fetching either payload. It stages
+  the immutable files in bounded chunks, then shares the
+  read-only mappings until the segment closes. Keep the source blobs
+  available while the segment can still open them.
 - `CachedBlobDirectory::is_resident(name)` says whether the disk tier holds
   every page of a file read without a decoder, as the store has it now (key
   and length included), without reading or counting a hit; a reopen uses it to

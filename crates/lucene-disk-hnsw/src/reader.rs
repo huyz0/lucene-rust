@@ -1,9 +1,11 @@
 //! Reading a segment's disk HNSW files and searching them.
 
+use std::cmp::Ordering;
+use std::collections::BinaryHeap;
 use std::sync::Arc;
 
 use lucene_store::codec_util::{self, FOOTER_LENGTH, ID_LENGTH};
-use lucene_store::{DataInput, SliceInput};
+use lucene_store::{DataInput, Input, SliceInput};
 use lucene_util::{simd, vector_util};
 use lucene_vector_quant::{Quantizer, QuantizerRegistry, QueryScorer};
 
@@ -20,6 +22,67 @@ pub struct ScoredDoc {
     pub doc: i32,
     /// Its exact score against the query.
     pub score: f32,
+}
+
+/// A hit ordered with the weakest hit at the top of the heap.
+#[derive(Clone, Copy)]
+struct WeakestFirst(ScoredDoc);
+
+impl PartialEq for WeakestFirst {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other) == Ordering::Equal
+    }
+}
+
+impl Eq for WeakestFirst {}
+
+impl PartialOrd for WeakestFirst {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for WeakestFirst {
+    fn cmp(&self, other: &Self) -> Ordering {
+        other
+            .0
+            .score
+            .total_cmp(&self.0.score)
+            .then_with(|| self.0.doc.cmp(&other.0.doc))
+    }
+}
+
+struct TopHits {
+    limit: usize,
+    heap: BinaryHeap<WeakestFirst>,
+}
+
+impl TopHits {
+    fn new(limit: usize) -> Self {
+        Self {
+            limit,
+            heap: BinaryHeap::with_capacity(limit),
+        }
+    }
+
+    fn offer(&mut self, hit: ScoredDoc) {
+        let hit = WeakestFirst(hit);
+        if self.heap.len() < self.limit {
+            self.heap.push(hit);
+        } else if let Some(mut weakest) = self.heap.peek_mut() {
+            if hit < *weakest {
+                *weakest = hit;
+            }
+        }
+    }
+
+    fn into_hits(self) -> Vec<ScoredDoc> {
+        self.heap
+            .into_sorted_vec()
+            .into_iter()
+            .map(|h| h.0)
+            .collect()
+    }
 }
 
 /// How deep a search goes.
@@ -84,6 +147,34 @@ impl Default for OpenOptions {
     }
 }
 
+enum CodeFile {
+    Ranges(Arc<dyn RangeSource>),
+    Input(Arc<Input>),
+}
+
+impl CodeFile {
+    fn source(&self) -> &dyn RangeSource {
+        match self {
+            Self::Ranges(source) => source.as_ref(),
+            Self::Input(input) => input.as_ref(),
+        }
+    }
+
+    fn into_source(self) -> Arc<dyn RangeSource> {
+        match self {
+            Self::Ranges(source) => source,
+            Self::Input(input) => input,
+        }
+    }
+
+    fn retain(&self, offset: usize, len: usize) -> Result<Input> {
+        Ok(match self {
+            Self::Ranges(source) => Input::Owned(source.read(offset, len)?.into_owned()),
+            Self::Input(input) => Input::slice_of(input, offset, len)?,
+        })
+    }
+}
+
 /// An upper level: its nodes, ascending, and their neighbours.
 #[derive(Debug, Clone)]
 struct UpperLevel {
@@ -121,7 +212,7 @@ pub struct DiskHnswField {
     levels: Vec<UpperLevel>,
     upper_nodes: Vec<u32>,
     upper_codes: Vec<u8>,
-    codes: Option<Vec<u8>>,
+    codes: Option<Input>,
 }
 
 impl DiskHnswField {
@@ -175,13 +266,17 @@ impl DiskHnswField {
         self.nodes_offset
     }
 
-    /// Whether the per-node codes are in memory.
+    /// Whether searches read separate per-node codes instead of inline codes.
     pub fn resident_codes(&self) -> bool {
         self.codes.is_some()
     }
 
-    /// Bytes this field keeps in memory: codes, upper levels and the mean.
+    /// Bytes this field keeps on the heap: owned codes, upper levels and the mean.
     pub fn resident_bytes(&self) -> usize {
+        let owned_codes = match &self.codes {
+            Some(Input::Owned(bytes)) => bytes.len(),
+            _ => 0,
+        };
         let levels: usize = self
             .levels
             .iter()
@@ -196,7 +291,7 @@ impl DiskHnswField {
         levels
             .saturating_add(self.upper_nodes.len().saturating_mul(4))
             .saturating_add(self.upper_codes.len())
-            .saturating_add(self.codes.as_ref().map_or(0, Vec::len))
+            .saturating_add(owned_codes)
             .saturating_add(
                 self.centroid
                     .len()
@@ -228,6 +323,19 @@ impl DiskHnswField {
         let len = self.quantizer.code_len();
         self.upper_codes.get(i.checked_mul(len)?..)?.get(..len)
     }
+
+    fn score_record(&self, record: &[u8], query: &[f32], scratch: &mut [f32]) -> Result<f32> {
+        let vector = record
+            .get(self.layout.vector_start()..self.layout.neighbors_start())
+            .map_or_else(|| corrupt("truncated node vector".into()), Ok)?;
+        Ok(match (self.encoding, vector_util::le_f32s(vector)) {
+            (VectorEncoding::F32, Some(v)) => self.similarity.score(query, v),
+            _ => {
+                self.encoding.decode(vector, &self.centroid, scratch);
+                self.similarity.score(query, scratch)
+            }
+        })
+    }
 }
 
 /// An open segment.
@@ -235,6 +343,7 @@ pub struct DiskHnswReader {
     fields: Vec<DiskHnswField>,
     codes: Arc<dyn RangeSource>,
     nodes: Arc<dyn RangeSource>,
+    local_nodes: bool,
 }
 
 impl std::fmt::Debug for DiskHnswReader {
@@ -367,7 +476,7 @@ fn read_field(
     input: &mut SliceInput<'_>,
     registry: &QuantizerRegistry,
     bounds: &Bounds,
-    codes: &dyn RangeSource,
+    codes: &CodeFile,
     options: &OpenOptions,
 ) -> Result<DiskHnswField> {
     let number = input.read_vint()?;
@@ -470,7 +579,7 @@ fn read_field(
     let codes = if !inline || options.resident_codes {
         // `codes_len` was checked to fit the file just above.
         let len = codes_len.unwrap_or(0);
-        Some(codes.read(codes_offset, len)?.into_owned())
+        Some(codes.retain(codes_offset, len)?)
     } else {
         None
     };
@@ -550,8 +659,89 @@ impl DiskHnswReader {
         registry: &QuantizerRegistry,
         options: OpenOptions,
     ) -> Result<Self> {
+        Self::open_over(
+            meta,
+            CodeFile::Ranges(codes),
+            nodes,
+            segment_id,
+            suffix,
+            registry,
+            options,
+        )
+    }
+
+    /// Opens over a shared codes input, retaining each field's range via
+    /// [`Input::slice_of`]. The input stays alive with the reader. Account
+    /// for its backing storage separately from [`Self::resident_bytes`].
+    /// Traversal reads code slices directly. Keep the backing locally
+    /// readable before search so those accesses need no remote fetches.
+    ///
+    /// # Errors
+    ///
+    /// As in [`Self::open`].
+    pub fn open_shared_codes(
+        meta: &[u8],
+        codes: Arc<Input>,
+        nodes: Arc<dyn RangeSource>,
+        segment_id: &[u8; ID_LENGTH],
+        suffix: &str,
+        registry: &QuantizerRegistry,
+        options: OpenOptions,
+    ) -> Result<Self> {
+        Self::open_over(
+            meta,
+            CodeFile::Input(codes),
+            nodes,
+            segment_id,
+            suffix,
+            registry,
+            options,
+        )
+    }
+
+    /// Opens inputs already staged locally. Callers may use the sequential
+    /// fallback without performing remote reads.
+    ///
+    /// # Errors
+    ///
+    /// As in [`Self::open`].
+    pub fn open_local(
+        meta: &[u8],
+        codes: Arc<Input>,
+        nodes: Arc<Input>,
+        segment_id: &[u8; ID_LENGTH],
+        suffix: &str,
+        registry: &QuantizerRegistry,
+    ) -> Result<Self> {
+        let mut reader = Self::open_shared_codes(
+            meta,
+            codes,
+            nodes,
+            segment_id,
+            suffix,
+            registry,
+            OpenOptions::default(),
+        )?;
+        reader.local_nodes = true;
+        Ok(reader)
+    }
+
+    /// Whether the caller supplied staged node records.
+    pub fn has_local_nodes(&self) -> bool {
+        self.local_nodes
+    }
+
+    fn open_over(
+        meta: &[u8],
+        codes: CodeFile,
+        nodes: Arc<dyn RangeSource>,
+        segment_id: &[u8; ID_LENGTH],
+        suffix: &str,
+        registry: &QuantizerRegistry,
+        options: OpenOptions,
+    ) -> Result<Self> {
         let (codes_version, codes_end) =
-            check_source(codes.as_ref(), CODES_CODEC, segment_id, suffix)?;
+            check_source(codes.source(), CODES_CODEC, segment_id, suffix)?;
         let (nodes_version, nodes_end) =
             check_source(nodes.as_ref(), NODES_CODEC, segment_id, suffix)?;
         codec_util::check_whole_file_footer(meta, meta.len().saturating_sub(FOOTER_LENGTH))?;
@@ -578,7 +768,7 @@ impl DiskHnswReader {
         let field_count = read_count(&mut input, "field count")?;
         let mut fields: Vec<DiskHnswField> = Vec::new();
         for _ in 0..field_count {
-            let field = read_field(&mut input, registry, &bounds, codes.as_ref(), &options)?;
+            let field = read_field(&mut input, registry, &bounds, &codes, &options)?;
             if fields.iter().any(|f| f.number == field.number) {
                 return corrupt(format!("field {} recorded twice", field.number));
             }
@@ -592,8 +782,9 @@ impl DiskHnswReader {
         }
         Ok(DiskHnswReader {
             fields,
-            codes,
+            codes: codes.into_source(),
             nodes,
+            local_nodes: false,
         })
     }
 
@@ -622,12 +813,66 @@ impl DiskHnswReader {
         self.fields.iter().find(|f| f.number == number)
     }
 
-    /// Bytes every field keeps in memory.
+    /// Heap bytes owned by the fields, excluding any shared input backing.
     pub fn resident_bytes(&self) -> usize {
         self.fields
             .iter()
             .map(DiskHnswField::resident_bytes)
             .fold(0, usize::saturating_add)
+    }
+
+    fn search_field(&self, field: i32, query: &[f32]) -> Result<&DiskHnswField> {
+        let f = self
+            .field(field)
+            .ok_or_else(|| Error::IllegalArgument(format!("no disk HNSW field {field}")))?;
+        if query.len() != f.dimension {
+            return Err(Error::IllegalArgument(format!(
+                "query of dimension {} for a field of dimension {}",
+                query.len(),
+                f.dimension
+            )));
+        }
+        if query.iter().any(|x| !x.is_finite()) {
+            return Err(Error::IllegalArgument("query must be finite".into()));
+        }
+        Ok(f)
+    }
+
+    /// Scores every accepted node's decoded vector and retains up to `k`
+    /// hits. Use locally backed node records for this fallback to keep
+    /// sequential scanning independent of remote reads.
+    ///
+    /// # Errors
+    ///
+    /// An unknown field, invalid query vector, truncated record or read failure.
+    pub fn search_exact(
+        &self,
+        field: i32,
+        query: &[f32],
+        k: usize,
+        accept: Option<&dyn Fn(i32) -> bool>,
+    ) -> Result<Vec<ScoredDoc>> {
+        let f = self.search_field(field, query)?;
+        let limit = k.min(f.count);
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
+        let mut hits = TopHits::new(limit);
+        let mut scratch = vec![0.0; f.dimension];
+        for node in 0..f.count as u32 {
+            let (at, len) = f.record_range(node);
+            let record = self.nodes.read(at, len)?;
+            let doc = record
+                .first_chunk::<4>()
+                .copied()
+                .map(i32::from_le_bytes)
+                .map_or_else(|| corrupt("truncated node document".into()), Ok)?;
+            if accept.is_none_or(|a| a(doc)) {
+                let score = f.score_record(&record, query, &mut scratch)?;
+                hits.offer(ScoredDoc { doc, score });
+            }
+        }
+        Ok(hits.into_hits())
     }
 
     /// The `params.k` documents of field `field` whose vectors score best
@@ -646,19 +891,7 @@ impl DiskHnswReader {
         params: &SearchParams,
         accept: Option<&dyn Fn(i32) -> bool>,
     ) -> Result<SearchOutput> {
-        let f = self
-            .field(field)
-            .ok_or_else(|| Error::IllegalArgument(format!("no disk HNSW field {field}")))?;
-        if query.len() != f.dimension {
-            return Err(Error::IllegalArgument(format!(
-                "query of dimension {} for a field of dimension {}",
-                query.len(),
-                f.dimension
-            )));
-        }
-        if query.iter().any(|x| !x.is_finite()) {
-            return Err(Error::IllegalArgument("query must be finite".into()));
-        }
+        let f = self.search_field(field, query)?;
         let mut stats = SearchStats::default();
         let Some(entry) = f.entry else {
             return Ok(SearchOutput {
@@ -715,7 +948,7 @@ impl DiskHnswReader {
             node: best,
             expanded: false,
         });
-        let mut hits: Vec<ScoredDoc> = Vec::new();
+        let mut hits = TopHits::new(params.k.min(f.count));
         let mut batch: Vec<u32> = Vec::with_capacity(beam);
         let mut exact: Vec<(u32, f32)> = Vec::with_capacity(beam);
         let mut fresh: Vec<(usize, u32)> = Vec::with_capacity(f.layout.max_neighbors());
@@ -753,16 +986,9 @@ impl DiskHnswReader {
                 if degree > layout.max_neighbors() {
                     return corrupt(format!("node {node} has {degree} neighbours"));
                 }
-                let vector = &record[layout.vector_start()..layout.neighbors_start()];
-                let score = match (f.encoding, vector_util::le_f32s(vector)) {
-                    (VectorEncoding::F32, Some(v)) => f.similarity.score(query, v),
-                    _ => {
-                        f.encoding.decode(vector, &f.centroid, &mut scratch);
-                        f.similarity.score(query, &scratch)
-                    }
-                };
+                let score = f.score_record(&record, query, &mut scratch)?;
                 if accept.is_none_or(|a| a(doc)) {
-                    hits.push(ScoredDoc { doc, score });
+                    hits.offer(ScoredDoc { doc, score });
                 } else {
                     cap = cap.saturating_add(1).min(f.count.max(1));
                 }
@@ -778,7 +1004,8 @@ impl DiskHnswReader {
                         fresh.push((i, nb));
                     }
                 }
-                if let Some(codes) = &f.codes {
+                let codes = f.codes.as_deref();
+                if let Some(codes) = codes {
                     // Resident codes are scattered; start loading them all
                     // before the first is scored.
                     let len = f.quantizer.code_len();
@@ -789,7 +1016,7 @@ impl DiskHnswReader {
                     }
                 }
                 for &(i, nb) in &fresh {
-                    let code = match &f.codes {
+                    let code = match codes {
                         Some(codes) => f.resident_code(codes, nb),
                         None => {
                             let len = layout.inline_code_len();
@@ -821,15 +1048,35 @@ impl DiskHnswReader {
                 }
             }
         }
-        hits.sort_unstable_by(|a, b| b.score.total_cmp(&a.score).then(a.doc.cmp(&b.doc)));
-        hits.truncate(params.k);
-        Ok(SearchOutput { hits, stats })
+        Ok(SearchOutput {
+            hits: hits.into_hits(),
+            stats,
+        })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hit_heap_retains_only_the_requested_hits() {
+        let mut hits = TopHits::new(3);
+        for doc in (0..2_000).rev() {
+            hits.offer(ScoredDoc {
+                doc,
+                score: if doc == 42 { 2.0 } else { 1.0 },
+            });
+            assert!(hits.heap.len() <= 3);
+        }
+        assert_eq!(
+            hits.into_hits().iter().map(|h| h.doc).collect::<Vec<_>>(),
+            [42, 0, 1],
+        );
+        let mut empty = TopHits::new(0);
+        empty.offer(ScoredDoc { doc: 0, score: 1.0 });
+        assert!(empty.into_hits().is_empty());
+    }
 
     #[test]
     fn list_keeps_the_best() {

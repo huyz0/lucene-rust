@@ -1517,14 +1517,11 @@ impl SegmentReader {
         &self.reader_cache
     }
 
-    /// `SegmentReader.checkIntegrity()`: `CodecUtil.checksumEntireFile` over
-    /// every data file this reader holds -- the term dictionary
-    /// (`.tim`/`.tip`), postings (`.doc`/`.pos`/`.pay`), stored fields, term
-    /// vectors, doc values (every generation) and their skip index (`.dvs`),
-    /// norms, points and vectors.
+    /// `SegmentReader.checkIntegrity()`: verifies the checksum of each
+    /// held file, including doc-values updates and deferred vector files.
     ///
     /// # Errors
-    /// The first file whose footer or checksum does not verify.
+    /// The first failed read or invalid checksum.
     pub fn check_integrity(&self) -> crate::Result<()> {
         if let Some(core) = &self.simpletext {
             return core.check_integrity();
@@ -1561,20 +1558,22 @@ impl SegmentReader {
         for codes in self.vectors.iter().filter_map(|c| c.hnsw_codes.as_ref()) {
             files.extend([&**codes.meta, &**codes.data]);
         }
+        let check = |f: &[u8]| {
+            use lucene_store::codec_util::{check_whole_file_footer, FOOTER_LENGTH};
+            check_whole_file_footer(f, f.len().saturating_sub(FOOTER_LENGTH))
+        };
+        for f in files {
+            check(f)?;
+        }
         for disk in self.vectors.iter().filter_map(|c| c.disk_hnsw.as_ref()) {
-            files.extend([&**disk.meta, &**disk.codes, &**disk.nodes]);
+            disk.check_integrity()?;
         }
         for faiss in self.vectors.iter().filter_map(|c| c.faiss.as_ref()) {
-            files.extend([&**faiss.meta, &**faiss.data]);
+            check(&faiss.meta)?;
+            check(&faiss.data)?;
         }
         for g in &self.dv_generations {
-            files.push(&g.data);
-        }
-        for f in files {
-            let end = f
-                .len()
-                .saturating_sub(lucene_store::codec_util::FOOTER_LENGTH);
-            lucene_store::codec_util::check_whole_file_footer(f, end)?;
+            check(&g.data)?;
         }
         Ok(())
     }

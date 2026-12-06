@@ -1,4 +1,4 @@
-//! The disk HNSW layout's leaf search, moved out of `vector_query` unchanged.
+//! Leaf search over the disk HNSW layout.
 
 use super::*;
 
@@ -6,7 +6,7 @@ use super::*;
 /// live documents the filter passes, scored exactly from the node records
 /// the walk expanded. `None` leaves the leaf to the graph on the raw
 /// vectors: a deadline, patience or exploration slack to honor, a filter
-/// cheaper to scan exactly, or a walk that found too few documents.
+/// cheaper to scan exactly, or too few hits without local float L2 nodes.
 pub(super) fn disk_hnsw_leaf_results(
     disk: &lucene_disk_hnsw::DiskHnswReader,
     input: &VectorsInput<'_>,
@@ -68,17 +68,19 @@ pub(super) fn disk_hnsw_leaf_results(
         list_len,
         beam_width: DISK_HNSW_BEAM_WIDTH,
     };
-    let out = disk.search(
-        resolved.field_number,
-        target,
-        &params,
-        restricted.then_some(&accept as &dyn Fn(i32) -> bool),
-    )?;
-    if out.hits.len() < wanted {
+    let accept = restricted.then_some(&accept as &dyn Fn(i32) -> bool);
+    let out = disk.search(resolved.field_number, target, &params, accept)?;
+    let scored = if out.hits.len() >= wanted {
+        out.hits
+    } else if disk.has_local_nodes()
+        && resolved.entry.similarity == VectorSimilarityFunction::Euclidean
+        && field.encoding() == lucene_disk_hnsw::VectorEncoding::F32
+    {
+        disk.search_exact(resolved.field_number, target, params.k, accept)?
+    } else {
         return Ok(None);
-    }
-    let mut hits: Vec<ScoreDoc> = out
-        .hits
+    };
+    let mut hits: Vec<ScoreDoc> = scored
         .into_iter()
         .map(|h| ScoreDoc {
             doc_id: h.doc,

@@ -165,6 +165,8 @@ pub struct PageCacheConfig {
     /// that would exceed it fails to open rather than fill the disk (an I/O error; a caller may retry once other
     /// files close).
     pub spill_budget: u64,
+    /// Additional bytes of explicitly staged local inputs. Zero disables staging.
+    pub local_input_budget: u64,
     /// The most bytes of files held whole on the heap at once: pinned files,
     /// files of one page, and (without demand paging) files below
     /// [`Self::spill_min_bytes`] or read without a disk tier. A file that
@@ -236,6 +238,7 @@ impl Default for PageCacheConfig {
             demand_paging: true,
             spill_min_bytes: Some(DEFAULT_SPILL_MIN_BYTES),
             spill_budget: u64::MAX,
+            local_input_budget: 0,
             heap_budget: u64::MAX,
         }
     }
@@ -284,6 +287,8 @@ pub struct PageCacheStats {
     pub disk_footprint_bytes: u64,
     /// Bytes of mapped spill files open now ([`PageCacheConfig::spill_min_bytes`]).
     pub spill_open_bytes: u64,
+    /// Bytes currently reserved by explicitly staged local inputs.
+    pub local_input_bytes: u64,
     /// Files opened through the spill fallback since the cache was created.
     pub spill_opens: u64,
     /// Ranged requests that waited before being sent, the cache's
@@ -476,6 +481,9 @@ pub struct PageCache {
     tuner: Tuner,
     /// Bytes of spill-mapped files open now.
     spill_open: Arc<AtomicU64>,
+    local_input_open: Arc<AtomicU64>,
+    #[cfg(unix)]
+    local_input_chunk: Mutex<()>,
     /// Bytes of files held whole on the heap now.
     heap_open: Arc<AtomicU64>,
     /// Requests and bytes in flight over every reader.
@@ -601,6 +609,9 @@ impl PageCache {
             counters: Counters::default(),
             tuner: Tuner::default(),
             spill_open: Arc::new(AtomicU64::new(0)),
+            local_input_open: Arc::new(AtomicU64::new(0)),
+            #[cfg(unix)]
+            local_input_chunk: Mutex::new(()),
             heap_open: Arc::new(AtomicU64::new(0)),
             budget: FetchBudget::new(
                 config.max_inflight_requests,
@@ -629,6 +640,7 @@ impl PageCache {
             disk_metadata_bytes: self.disk.as_ref().map_or(0, |d| d.metadata_bytes() as u64),
             disk_footprint_bytes: self.disk.as_ref().map_or(0, DiskTier::footprint),
             spill_open_bytes: self.spill_open.load(Ordering::Relaxed),
+            local_input_bytes: self.local_input_open.load(Ordering::Relaxed),
             spill_opens: c.spill_opens.load(Ordering::Relaxed),
             fetch_waits: self.budget.waits(),
             heap_open_bytes: self.heap_open.load(Ordering::Relaxed),
@@ -841,11 +853,14 @@ impl PageCache {
         })
     }
 
-    /// Reserves `bytes` of the spill budget until the guard drops, or
-    /// fails when that would pass [`PageCacheConfig::spill_budget`].
-    pub(crate) fn reserve_spill(&self, bytes: u64) -> Result<SpillReservation> {
-        let budget = self.config.spill_budget;
-        self.spill_open
+    /// Reserves disk bytes until the mapping closes.
+    pub(crate) fn reserve_spill(&self, bytes: u64, explicit: bool) -> Result<SpillReservation> {
+        let (counter, budget) = if explicit {
+            (&self.local_input_open, self.config.local_input_budget)
+        } else {
+            (&self.spill_open, self.config.spill_budget)
+        };
+        counter
             .fetch_update(Ordering::AcqRel, Ordering::Acquire, |open| {
                 open.checked_add(bytes).filter(|total| *total <= budget)
             })
@@ -855,9 +870,34 @@ impl PageCache {
                 )))
             })?;
         Ok(SpillReservation {
-            open: Arc::clone(&self.spill_open),
+            open: Arc::clone(counter),
             bytes,
         })
+    }
+
+    /// Makes one admission decision for two ranges from the same local quota.
+    #[cfg(unix)]
+    pub(crate) fn reserve_spill_pair(
+        &self,
+        first: u64,
+        second: u64,
+    ) -> Result<(SpillReservation, SpillReservation)> {
+        let total = first
+            .checked_add(second)
+            .ok_or_else(|| Error::IllegalArgument("combined spill size overflows".into()))?;
+        let mut right = self.reserve_spill(total, true)?;
+        let left = SpillReservation {
+            open: Arc::clone(&right.open),
+            bytes: first,
+        };
+        right.bytes = second;
+        Ok((left, right))
+    }
+
+    /// Bounds retained staging buffers across all explicit inputs on a node.
+    #[cfg(unix)]
+    pub(crate) fn local_input_chunk(&self) -> std::sync::MutexGuard<'_, ()> {
+        lock_ignoring_poison(&self.local_input_chunk)
     }
 
     /// Adds to `mine` (kept sorted by page) the missing, unclaimed pages of

@@ -40,7 +40,8 @@ pub use cached_blob_directory::CachedBlobDirectory;
 pub use data_input::{DataInput, SliceInput};
 pub use data_output::{DataOutput, VecDataOutput};
 pub use directory::{
-    BaseDirectory, Directory, EstimatedWrites, ExternalBytes, FsDirectory, Input, MmapDirectory,
+    BaseDirectory, DeferredLocalInput, Directory, EstimatedWrites, ExternalBytes, FsDirectory,
+    Input, MmapDirectory,
 };
 pub use error::{Error, Result};
 pub use file_switch_directory::FileSwitchDirectory;
