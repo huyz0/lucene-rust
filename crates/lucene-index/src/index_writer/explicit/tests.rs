@@ -941,6 +941,32 @@ fn invalid_vectors_are_refused_at_add_time() {
 }
 
 #[test]
+fn buffered_bytes_matches_explicit_enqueue_with_vectors() {
+    use crate::index_writer::DocumentVector;
+    use lucene_codecs::field_infos::{VectorEncoding, VectorSimilarityFunction};
+
+    let tmp = TempDir::new("explicit-buffer-estimate");
+    let dir = FsDirectory::open(tmp.path());
+    let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", VERSION).unwrap();
+    let fields = register(&mut w);
+    w.register_field(FieldInfo::new("v", 0).with_vectors(
+        2,
+        VectorEncoding::Float32,
+        VectorSimilarityFunction::Euclidean,
+    ))
+    .unwrap();
+
+    let document = doc(&fields, 1);
+    let vectors = vec![DocumentVector::float32("v", vec![1.0, 2.0])];
+    let additional = document.buffered_bytes(&vectors);
+    assert!(additional > document.buffered_bytes(&[]));
+    let before = w.ram_bytes_used();
+    w.add_explicit_documents_with_vectors(None, vec![document], vec![vectors])
+        .unwrap();
+    assert_eq!(w.ram_bytes_used().saturating_sub(before), additional);
+}
+
+#[test]
 fn stored_only_adds_mark_their_parent() {
     // Java's `addDocument`/`addDocuments` mark the last document of
     // every add once a parent field is configured; the stored-only

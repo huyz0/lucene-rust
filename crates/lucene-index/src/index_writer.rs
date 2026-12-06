@@ -249,6 +249,9 @@ pub enum Error {
     /// ran; its output is discarded.
     #[error("merge aborted")]
     MergeAborted,
+    /// The caller requested guarded tiered merges with a pluggable policy installed.
+    #[error("merge admission requires the built-in tiered merge policy")]
+    MergeAdmissionPolicy,
     /// `MergeRateLimiter.setMBPerSec`'s `IllegalArgumentException("mbPerSec
     /// must be positive")`.
     #[error("mbPerSec must be positive; got: {0}")]
@@ -10364,23 +10367,7 @@ impl IndexWriter<'_> {
         if let Some(policy) = self.pluggable_merge_policy.clone() {
             return self.auto_merge_pluggable(&policy);
         }
-        let config = self
-            .merge_policy
-            .clone()
-            .expect("auto_merge only called when merge_policy is Some");
-
-        loop {
-            let stats = self.segment_stats()?;
-            let groups =
-                self.per_partition_stats(&stats, |s| merge_policy::find_merges(s, &config))?;
-            if groups.is_empty() {
-                break;
-            }
-            for group in groups {
-                self.execute_merge(&group)?;
-            }
-        }
-        Ok(())
+        self.auto_merge_tiered(|_, _| Ok(Some(())))
     }
 
     /// Builds the [`crate::merge_policy::SegmentStat`] list
@@ -11940,24 +11927,8 @@ fn to_segment_infos_version(v: LuceneVersion) -> segment_infos::LuceneVersion {
 /// structure this port actually holds at `add_document` time (see
 /// [`IndexWriter::ram_bytes_used`] for why those are different structures).
 /// `capacity()`, not `len()`: an over-allocated `String` occupies its capacity.
-/// ARITH: as [`VectorValue::ram_bytes`] -- a sum of live allocation sizes.
-#[allow(clippy::arithmetic_side_effects)]
 pub(crate) fn document_ram_bytes(doc: &Document) -> usize {
-    std::mem::size_of::<Document>()
-        + doc.fields.capacity() * std::mem::size_of::<stored_fields::StoredField>()
-        + doc
-            .fields
-            .iter()
-            .map(|f| match &f.value {
-                FieldValue::String(s) => s.capacity(),
-                FieldValue::Shared(s) => s.len(),
-                FieldValue::Binary(b) => b.capacity(),
-                FieldValue::Int(_)
-                | FieldValue::Long(_)
-                | FieldValue::Float(_)
-                | FieldValue::Double(_) => 0,
-            })
-            .sum::<usize>()
+    explicit::stored_document_ram_bytes(&doc.fields, doc.fields.capacity())
 }
 
 /// One document's field length so far plus one term's frequency -- Java's

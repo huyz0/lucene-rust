@@ -108,6 +108,39 @@ pub struct ExplicitDocument {
     pub fields: ExplicitFields,
 }
 
+impl ExplicitDocument {
+    /// The document and vectors' contribution to the writer's RAM estimate
+    /// before buffering. An external flush controller can combine this with
+    /// [`IndexWriter::ram_bytes_used`] without copying the document.
+    pub fn buffered_bytes(&self, vectors: &[super::DocumentVector]) -> usize {
+        let stored = stored_document_ram_bytes(&self.stored, self.stored.capacity());
+        let fields = self.fields.ram_bytes();
+        vectors
+            .iter()
+            .map(super::DocumentVector::ram_bytes)
+            .fold(stored.saturating_add(fields), usize::saturating_add)
+    }
+}
+
+pub(super) fn stored_document_ram_bytes(fields: &[StoredField], capacity: usize) -> usize {
+    fields
+        .iter()
+        .map(|f| match &f.value {
+            FieldValue::String(s) => s.capacity(),
+            FieldValue::Shared(s) => s.len(),
+            FieldValue::Binary(b) => b.capacity(),
+            FieldValue::Int(_)
+            | FieldValue::Long(_)
+            | FieldValue::Float(_)
+            | FieldValue::Double(_) => 0,
+        })
+        .fold(
+            std::mem::size_of::<super::Document>()
+                .saturating_add(capacity.saturating_mul(std::mem::size_of::<StoredField>())),
+            usize::saturating_add,
+        )
+}
+
 /// The non-stored half of an [`ExplicitDocument`].
 #[derive(Debug, Clone, Default)]
 pub struct ExplicitFields {
