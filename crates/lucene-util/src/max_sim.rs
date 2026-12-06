@@ -499,7 +499,8 @@ mod neon {
         }
     }
 
-    #[inline(always)]
+    #[inline]
+    #[target_feature(enable = "neon")]
     unsafe fn pass<const R: usize>(
         query: &[f32],
         qi: usize,
