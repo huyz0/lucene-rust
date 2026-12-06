@@ -243,6 +243,44 @@ fn a_clause_is_cached_after_the_policy_threshold_and_served_from_then_on() {
 }
 
 #[test]
+fn disabling_query_results_leaves_column_caching_intact() {
+    let cache = SegmentQueryCache::default();
+    let phrase = Clause::Phrase(PhraseQuery::new("f", ["a", "b"]));
+    for _ in 0..5 {
+        cache.scorer(&phrase, 20_000, || list(vec![3])).unwrap();
+    }
+    assert_eq!(cache.stats().0, 1);
+    cache.disable_query_results();
+    for _ in 0..6 {
+        assert!(cache
+            .scorer(&phrase, 20_000, || panic!("bypassed"))
+            .unwrap()
+            .is_none());
+    }
+    let view = cache.empty_view();
+    for _ in 0..6 {
+        assert!(view
+            .scorer(&phrase, 20_000, || panic!("view bypasses caching"))
+            .unwrap()
+            .is_none());
+    }
+    let ordinary = SegmentQueryCache::default().empty_view();
+    for _ in 0..5 {
+        ordinary.scorer(&phrase, 20_000, || list(vec![3])).unwrap();
+    }
+    assert_eq!(ordinary.stats().0, 1);
+    let mut build = || Ok(SortColumn::Ords(vec![7; 20_000]));
+    assert!(cache
+        .sort_column("f", 20_000, &mut build)
+        .unwrap()
+        .is_none());
+    assert!(cache
+        .sort_column("f", 20_000, &mut build)
+        .unwrap()
+        .is_some());
+}
+
+#[test]
 fn an_uncacheable_clause_is_counted_but_never_cached() {
     // `CachingWrapperWeight`: `onUse` first, then the `isCacheable`
     // short-circuit, so the uses still count once it becomes cacheable

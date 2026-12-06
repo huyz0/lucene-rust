@@ -985,7 +985,7 @@ impl SegmentReader {
             reader.masked = Some(Arc::new(all));
         }
         reader.attachments = Arc::default();
-        reader.query_cache = Arc::default();
+        reader.query_cache = Arc::new(self.query_cache.empty_view());
         reader.skip_indexes = Arc::default();
         reader.points_meta = Arc::default();
         reader.core_cache = crate::reader::CacheHelper::new();
@@ -2348,7 +2348,7 @@ impl SegmentReader {
         reader.pay_buf = owned(parts.pay);
         reader.postings_files = Vec::new();
         reader.postings_validated = Arc::new(std::sync::atomic::AtomicBool::new(true));
-        reader.query_cache = Arc::default();
+        reader.query_cache = Arc::new(self.query_cache.empty_view());
         reader.postings_stats = Some(Arc::new(parts.field_stats));
         Ok(reader)
     }
