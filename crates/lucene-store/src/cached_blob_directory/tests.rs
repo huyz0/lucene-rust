@@ -553,6 +553,82 @@ fn spilling_a_compound_member_bounds_disk_space_and_reads() {
     assert_eq!(dir.cache().stats().local_input_bytes, 0);
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn diskless_local_ranges_reserve_only_the_selected_bytes_and_release_them() {
+    let page = 4096;
+    let start = page + 5;
+    let end = 3 * page - 19;
+    let len = end - start;
+    let config = PageCacheConfig {
+        page_size: page,
+        max_request: page,
+        heap_budget: len as u64,
+        ..PageCacheConfig::default()
+    };
+    let cache = Arc::new(PageCache::new(config).unwrap());
+    let store = Counting::default();
+    let dir = CachedBlobDirectory::new(store.clone(), cache, "diskless");
+    let all = data(8 * page, 13);
+    put(&dir, "_0.dvd", &all);
+    let file = dir
+        .cached_file("_0.dvd", all.len() as u64, None, None)
+        .unwrap()
+        .0;
+    let refusal = file.heap_range(start as u64..(end + 1) as u64).unwrap_err();
+    assert!(refusal.is_local_input_capacity());
+    assert_eq!(store.ranges.load(Ordering::Relaxed), 0);
+
+    let local = file.heap_range(start as u64..end as u64).unwrap();
+    assert_eq!(&local[..], &all[start..end]);
+    assert_eq!(dir.cache().stats().heap_open_bytes, len as u64);
+    assert_eq!(store.ranges.load(Ordering::Relaxed), 2);
+    assert_eq!(store.wholes.load(Ordering::Relaxed), 0);
+    drop(local);
+    assert_eq!(dir.cache().stats().heap_open_bytes, 0);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn local_heap_staging_holds_the_callers_shared_reservation() {
+    struct Charge(Arc<AtomicUsize>);
+    impl Drop for Charge {
+        fn drop(&mut self) {
+            self.0.fetch_sub(1, Ordering::Relaxed);
+        }
+    }
+
+    let reserved = Arc::new(AtomicUsize::new(0));
+    let counter = reserved.clone();
+    let mut cache = PageCache::new(PageCacheConfig::default()).unwrap();
+    cache.set_local_heap_admission(move |_| {
+        counter.fetch_add(1, Ordering::Relaxed);
+        Ok(Box::new(Charge(counter.clone())))
+    });
+    let store = Counting::default();
+    let dir = CachedBlobDirectory::new(store, Arc::new(cache), "budgeted");
+    let bytes = data(64, 3);
+    put(&dir, "_0.dvd", &bytes);
+    let file = dir.cached_file("_0.dvd", 64, None, None).unwrap().0;
+    let local = file.heap_range(12..32).unwrap();
+    assert_eq!(&local[..], &bytes[12..32]);
+    assert_eq!(reserved.load(Ordering::Relaxed), 1);
+    drop(local);
+    assert_eq!(reserved.load(Ordering::Relaxed), 0);
+}
+
+#[test]
+fn local_slice_resolves_nested_offsets_and_checks_member_bounds() {
+    let bytes = Arc::new(Input::Owned(data(128, 7)));
+    let compound = Arc::new(Input::slice_of(&bytes, 35, 75).unwrap());
+    let member = Arc::new(Input::slice_of(&compound, 19, 40).unwrap());
+    let range = Input::local_slice(&member, 6, 23).unwrap();
+    assert_eq!(&*range, &bytes[60..83]);
+    assert!(Input::local_slice(&member, 39, 2).is_err());
+    assert!(Input::local_slice(&member, usize::MAX, 2).is_err());
+    assert!(Input::local_slice(&member, 40, 0).unwrap().is_empty());
+}
+
 #[test]
 fn explicit_local_staging_requires_a_disk_tier() {
     let cache = Arc::new(PageCache::new(PageCacheConfig::default()).unwrap());
@@ -744,6 +820,38 @@ fn a_decoded_file_is_never_spilled_as_plaintext() {
     let input = d.open_decoded("_0.fdt", &XorDecoder).unwrap().unwrap();
     assert!(input[..] == plain[..]);
     assert_eq!(d.cache().stats().spill_opens, 0);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_demand_filled_decoded_slice_uses_heap_even_with_a_disk_quota() {
+    let page = 16 * 1024;
+    if !crate::paged_input::Pager::global().is_some_and(|pager| pager.supports(page)) {
+        eprintln!("demand paging is unavailable");
+        return;
+    }
+    let start = page + 13;
+    let len = page * 2;
+    let config = PageCacheConfig {
+        page_size: page,
+        local_input_budget: 1 << 20,
+        heap_budget: len as u64,
+        ..PageCacheConfig::default()
+    };
+    let (dir, _, _tmp) = spill_dir("cached-decoded-range-no-spill", config);
+    let plain = data(150_000, 9);
+    put(&dir, "_0.fdt", &encode(&plain));
+    let input = Arc::new(dir.open_decoded("_0.fdt", &XorDecoder).unwrap().unwrap());
+    assert!(crate::paged_input::is_paged(&input));
+    let local = Input::local_slice(&input, start, len).unwrap();
+    assert_eq!(&*local, &plain[start..start + len]);
+    assert_eq!(dir.cache().stats().heap_open_bytes, len as u64);
+    assert_eq!(dir.cache().stats().local_input_bytes, 0);
+    assert!(!dir.cache().evict_idle_local_heap_inputs());
+    assert_eq!(&*local, &plain[start..start + len]);
+    drop(local);
+    assert!(dir.cache().evict_idle_local_heap_inputs());
+    assert_eq!(dir.cache().stats().heap_open_bytes, 0);
 }
 
 #[test]

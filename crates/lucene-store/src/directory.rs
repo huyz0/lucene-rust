@@ -229,6 +229,12 @@ pub trait ExternalBytes: Send + Sync {
         let _ = (offset, len);
         Ok(())
     }
+
+    /// Returns local backing for a range of a remote input. The default
+    /// declines staging. The input can still be borrowed if it is local.
+    fn local_range(&self, _range: std::ops::Range<usize>) -> Result<Option<Input>> {
+        Ok(None)
+    }
 }
 
 /// [`Input::external`]'s plain bytes: nothing to fetch.
@@ -281,6 +287,48 @@ impl Input {
             #[cfg(any(test, feature = "test-util"))]
             Input::Tracked(t) => t.input.will_need(offset, len),
         }
+    }
+
+    /// An immutable slice backed by local memory or a local file. For a
+    /// demand-filled input, stream the requested bytes into a bounded
+    /// local input before the caller starts any random reads.
+    ///
+    /// Returns an error for an invalid range, an unavailable local tier,
+    /// an exhausted quota or a failed read.
+    pub fn local_slice(base: &Arc<Self>, start: usize, len: usize) -> Result<Self> {
+        let end = start
+            .checked_add(len)
+            .filter(|&end| end <= base.len())
+            .ok_or_else(|| Error::Corrupted("local slice is outside the input".to_string()))?;
+        if len == 0 {
+            return Ok(Self::Owned(Vec::new()));
+        }
+        match base.as_ref() {
+            Self::Slice {
+                base,
+                start: parent_start,
+                ..
+            } => {
+                let start = parent_start
+                    .checked_add(start)
+                    .ok_or_else(|| Error::Corrupted("local slice offset overflow".to_string()))?;
+                return Self::local_slice(base, start, len);
+            }
+            Self::External(bytes) => {
+                if let Some(local) = bytes.local_range(start..end)? {
+                    return Ok(local);
+                }
+            }
+            _ => {}
+        }
+        #[cfg(target_os = "linux")]
+        if crate::paged_input::is_paged(&base[start..end]) {
+            return Err(Error::Io(std::io::Error::new(
+                std::io::ErrorKind::Unsupported,
+                "the demand-filled input cannot stage a local slice",
+            )));
+        }
+        Self::slice_of(base, start, len)
     }
 
     /// Whether the kernel's page cache holds `offset..offset + len` (clamped

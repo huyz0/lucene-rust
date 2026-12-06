@@ -31,6 +31,9 @@ use crate::lock::lock_ignoring_poison;
 use crate::page_disk::DiskTier;
 pub use crate::page_disk::Resident as ResidentPage;
 
+#[cfg(target_os = "linux")]
+pub(crate) mod local_slices;
+
 /// How a stored file maps onto decoded bytes, unit by unit: stored unit `i`
 /// is `stored_unit` bytes at `origin + i * stored_unit` (the last one
 /// shorter) and decodes to `plain_unit` bytes at `i * plain_unit`.
@@ -471,6 +474,11 @@ impl Slot {
 
 type PageKey = (Arc<str>, u64);
 
+#[cfg(target_os = "linux")]
+type LocalHeapCharge = Box<dyn Send + Sync>;
+#[cfg(target_os = "linux")]
+type LocalHeapAdmission = Box<dyn Fn(u64) -> Result<LocalHeapCharge> + Send + Sync>;
+
 /// The fixed-page cache shared by every [`crate::CachedBlobDirectory`]
 /// given it.
 pub struct PageCache {
@@ -484,6 +492,10 @@ pub struct PageCache {
     local_input_open: Arc<AtomicU64>,
     #[cfg(unix)]
     local_input_chunk: Mutex<()>,
+    #[cfg(target_os = "linux")]
+    local_heap_admission: Option<LocalHeapAdmission>,
+    #[cfg(target_os = "linux")]
+    pub(crate) local_slices: local_slices::LocalSlices,
     /// Bytes of files held whole on the heap now.
     heap_open: Arc<AtomicU64>,
     /// Requests and bytes in flight over every reader.
@@ -612,6 +624,10 @@ impl PageCache {
             local_input_open: Arc::new(AtomicU64::new(0)),
             #[cfg(unix)]
             local_input_chunk: Mutex::new(()),
+            #[cfg(target_os = "linux")]
+            local_heap_admission: None,
+            #[cfg(target_os = "linux")]
+            local_slices: local_slices::LocalSlices::default(),
             heap_open: Arc::new(AtomicU64::new(0)),
             budget: FetchBudget::new(
                 config.max_inflight_requests,
@@ -837,20 +853,74 @@ impl PageCache {
     /// Reserves `bytes` of [`PageCacheConfig::heap_budget`] until the guard
     /// drops, or fails when that would pass it.
     pub(crate) fn reserve_heap(&self, bytes: u64) -> Result<SpillReservation> {
+        self.reserve_heap_bytes(bytes, false)
+    }
+
+    fn reserve_heap_bytes(&self, bytes: u64, explicit: bool) -> Result<SpillReservation> {
         let budget = self.config.heap_budget;
         self.heap_open
             .fetch_update(Ordering::AcqRel, Ordering::Acquire, |open| {
                 open.checked_add(bytes).filter(|total| *total <= budget)
             })
             .map_err(|open| {
-                Error::Io(std::io::Error::other(format!(
+                let message = format!(
                     "heap budget exhausted: {open} bytes open, {bytes} more asked, budget {budget}"
-                )))
+                );
+                if explicit {
+                    Error::local_input_shortfall(message, open, bytes, budget)
+                } else {
+                    Error::Io(std::io::Error::other(message))
+                }
             })?;
         Ok(SpillReservation {
             open: Arc::clone(&self.heap_open),
             bytes,
         })
+    }
+
+    /// Uses the caller's shared memory budget for local slices backed by
+    /// heap. Install it before sharing the page cache. The returned
+    /// reservation is held until the slice is released.
+    #[cfg(target_os = "linux")]
+    pub fn set_local_heap_admission(
+        &mut self,
+        admit: impl Fn(u64) -> Result<Box<dyn Send + Sync>> + Send + Sync + 'static,
+    ) {
+        self.local_heap_admission = Some(Box::new(admit));
+    }
+
+    /// Releases staged heap ranges that no active reader holds. Call this
+    /// before trying to reclaim a shard when they share a memory budget.
+    /// Returns whether any ranges were evicted.
+    pub fn evict_idle_local_heap_inputs(&self) -> bool {
+        #[cfg(target_os = "linux")]
+        {
+            self.local_slices.evict_idle_heap()
+        }
+        #[cfg(not(target_os = "linux"))]
+        {
+            false
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn reserve_local_heap(
+        &self,
+        bytes: u64,
+    ) -> Result<(SpillReservation, Option<LocalHeapCharge>)> {
+        let admission = self
+            .local_heap_admission
+            .as_ref()
+            .map(|admit| admit(bytes))
+            .transpose()?;
+        if admission.is_none() && self.config.heap_budget == u64::MAX {
+            return Err(Error::Io(std::io::Error::new(
+                std::io::ErrorKind::Unsupported,
+                "local input staging needs a finite heap or disk quota",
+            )));
+        }
+        let reservation = self.reserve_heap_bytes(bytes, true)?;
+        Ok((reservation, admission))
     }
 
     /// Reserves disk bytes until the mapping closes.
@@ -865,9 +935,14 @@ impl PageCache {
                 open.checked_add(bytes).filter(|total| *total <= budget)
             })
             .map_err(|open| {
-                Error::Io(std::io::Error::other(format!(
+                let message = format!(
                     "spill budget exhausted: {open} bytes open, {bytes} more asked, budget {budget}"
-                )))
+                );
+                if explicit {
+                    Error::local_input_shortfall(message, open, bytes, budget)
+                } else {
+                    Error::Io(std::io::Error::other(message))
+                }
             })?;
         Ok(SpillReservation {
             open: Arc::clone(counter),

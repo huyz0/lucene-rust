@@ -442,7 +442,7 @@ fn open_doc_values(
             if doc_values::has_disi_file(version) {
                 let dvp = open_segment_file(dir, compound.as_ref(), &si.files, &dv_ext(".dvp"))?
                     .ok_or_else(|| missing_dvp(segment_name))?;
-                meta.attach_disi(doc_values::DisiBytes::new(dvp));
+                meta.attach_disi(doc_values::DisiBytes::from_input(dvp));
             }
             let meta = Arc::new(meta);
             if let Some(bytes) =
@@ -485,7 +485,7 @@ fn open_doc_values(
             doc_values::parse_meta(&meta_bytes, &segment_id, suffix, field_infos)?;
         if doc_values::has_disi_file(version) {
             let dvp = open(".dvp")?.ok_or_else(|| missing_dvp(segment_name))?;
-            meta.attach_disi(doc_values::DisiBytes::new(dvp));
+            meta.attach_disi(doc_values::DisiBytes::from_input(dvp));
         }
         let meta = Arc::new(meta);
         if let Some(bytes) = open(".dvs")? {
@@ -525,7 +525,9 @@ fn open_doc_values(
         if doc_values::has_disi_file(version) {
             let disi_name =
                 field_updates::generation_file_name(segment_name, gen, &per_field, "dvp");
-            meta.attach_disi(doc_values::DisiBytes::new(Arc::new(dir.open(&disi_name)?)));
+            meta.attach_disi(doc_values::DisiBytes::from_input(Arc::new(
+                dir.open(&disi_name)?,
+            )));
         }
         dv_generations.push(DocValuesGeneration {
             field_number: field.number,

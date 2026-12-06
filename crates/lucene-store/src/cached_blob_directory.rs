@@ -36,10 +36,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 
 use crate::blob_directory::{BlobDirectory, BlobStore};
+#[cfg(target_os = "linux")]
+use crate::directory::ExternalBytes;
 use crate::directory::{DeferredLocalInput, Directory, Input};
 use crate::error::{Error, Result};
 use crate::index_output::FsIndexOutput;
 use crate::lock::{lock_ignoring_poison, Lock, LockFactory, SingleInstanceLockFactory};
+#[cfg(target_os = "linux")]
+use crate::page_cache::local_slices::{Backing, LocalRange};
 use crate::page_cache::SpillReservation;
 use crate::page_cache::{Geometry, PageCache, PageCacheConfig, PageCodec, PageDecoder};
 #[cfg(target_os = "linux")]
@@ -645,7 +649,7 @@ impl<S: BlobStore + 'static> CachedBlobDirectory<S> {
                 let name = file.name.clone();
                 let file_pages = file.geom.pages;
                 let head_tail = Arc::clone(&file);
-                let filler: Arc<dyn PageFiller> = file;
+                let filler: Arc<dyn PageFiller> = file.clone();
                 // The header and footer pages first, without the window's
                 // read-ahead: the open checks only those bytes, and a window
                 // of megabytes around each, for every file of every segment,
@@ -665,7 +669,11 @@ impl<S: BlobStore + 'static> CachedBlobDirectory<S> {
                     bytes.get(..1).unwrap_or(&[]),
                     &bytes[footer..],
                 ]);
-                Ok(Input::external_bytes(paged))
+                Ok(Input::external_bytes(CachedDemand {
+                    paged,
+                    file,
+                    local_id: std::sync::OnceLock::new(),
+                }))
             }
             None => file.read_through(len),
         }
@@ -682,6 +690,64 @@ fn no_local_input() -> Error {
         std::io::ErrorKind::Unsupported,
         "local input staging requires a disk tier with read-only mappings",
     ))
+}
+
+/// Keeps the source of a demand-filled file so a reader can stage its
+/// exact byte range without moving through the pager and faulting pages.
+#[cfg(target_os = "linux")]
+struct CachedDemand<S: BlobStore + 'static> {
+    paged: crate::paged_input::PagedBytes,
+    file: Arc<CachedFile<S>>,
+    local_id: std::sync::OnceLock<u64>,
+}
+
+#[cfg(target_os = "linux")]
+impl<S: BlobStore + 'static> Drop for CachedDemand<S> {
+    fn drop(&mut self) {
+        if let Some(&file) = self.local_id.get() {
+            self.file.cache.local_slices.forget_file(file);
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+impl<S: BlobStore + 'static> ExternalBytes for CachedDemand<S> {
+    fn bytes(&self) -> &[u8] {
+        self.paged.bytes()
+    }
+
+    fn will_need(&self, offset: usize, len: usize) -> Result<()> {
+        self.paged.will_need(offset, len)
+    }
+
+    fn local_range(&self, range: std::ops::Range<usize>) -> Result<Option<Input>> {
+        static NEXT_LOCAL_ID: AtomicU64 = AtomicU64::new(0);
+        let config = self.file.cache.config();
+        let span = range.start as u64..range.end as u64;
+        let disk = config.disk_dir.as_deref().filter(|_| {
+            self.file.codec.is_none() && (1..u64::MAX).contains(&config.local_input_budget)
+        });
+        let key = LocalRange {
+            file: *self
+                .local_id
+                .get_or_init(|| NEXT_LOCAL_ID.fetch_add(1, Ordering::Relaxed)),
+            start: range.start,
+            end: range.end,
+            backing: if disk.is_some() {
+                Backing::Disk
+            } else {
+                Backing::Heap
+            },
+        };
+        self.file
+            .cache
+            .local_slices
+            .get_or_load(key, || match disk {
+                Some(dir) => self.file.spill(dir, span.clone(), true),
+                None => self.file.heap_range(span.clone()),
+            })
+            .map(Some)
+    }
 }
 
 /// One open file's pages: where they come from and how they decode.
@@ -848,11 +914,67 @@ impl<S: BlobStore + 'static> CachedFile<S> {
         // the mapping's until it drops.
         std::fs::remove_file(&path)?;
         file.set_len(len)?;
+        self.visit_local_range(span, explicit, |offset, bytes| {
+            file.write_all_at(bytes, offset).map_err(Error::from)
+        })?;
+        // SAFETY: the file was created by this call, is unlinked, and is
+        // never written after this mapping is made, so nothing can truncate
+        // or change it underneath the mapping.
+        let mmap = unsafe { memmap2::Mmap::map(&file)? };
+        self.cache.note_spill_open();
+        Ok(Input::external_bytes(SpillBytes {
+            mmap,
+            _reservation: reservation,
+        }))
+    }
+
+    #[cfg(target_os = "linux")]
+    fn heap_range(&self, span: std::ops::Range<u64>) -> Result<Input> {
+        let len = span.end.saturating_sub(span.start);
+        let (reservation, admission) = self.cache.reserve_local_heap(len)?;
+        let len = usize::try_from(len)
+            .map_err(|_| Error::IllegalArgument("local input length exceeds usize".into()))?;
+        let mut bytes = Vec::new();
+        bytes.try_reserve_exact(len).map_err(|err| {
+            Error::Io(std::io::Error::other(format!("reserve local input: {err}")))
+        })?;
+        self.visit_local_range(span, true, |_, selected| {
+            bytes.extend_from_slice(selected);
+            Ok(())
+        })?;
+        self.cache.note_heap_open();
+        Ok(Input::external_bytes(LocalHeapBytes {
+            bytes,
+            _reservation: reservation,
+            _admission: admission,
+        }))
+    }
+
+    /// Visits bounded chunks of cache pages, emitting only the requested
+    /// bytes in order and surfacing any fetch or decode failure.
+    #[cfg(unix)]
+    fn visit_local_range(
+        &self,
+        span: std::ops::Range<u64>,
+        explicit: bool,
+        mut visit: impl FnMut(u64, &[u8]) -> Result<()>,
+    ) -> Result<()> {
+        if span.start > span.end || span.end > self.geom.plain_len {
+            return Err(Error::Corrupted(format!(
+                "{}: invalid local span {span:?}",
+                self.name
+            )));
+        }
         let config = self.cache.config();
         let chunk_bytes = config
             .max_request
             .saturating_mul(config.concurrency.max(1))
             .min(crate::page_cache::SPILL_CHUNK_BYTES);
+        if explicit && self.geom.plain_page > chunk_bytes.min(config.max_inflight_bytes) as u64 {
+            return Err(Error::IllegalArgument(
+                "local staging page exceeds read budget".into(),
+            ));
+        }
         let per_chunk = (chunk_bytes as u64)
             .checked_div(self.geom.plain_page)
             .unwrap_or(1)
@@ -872,21 +994,13 @@ impl<S: BlobStore + 'static> CachedFile<S> {
                 let lo = from.saturating_sub(start) as usize;
                 let hi = through.saturating_sub(start) as usize;
                 let selected = bytes.get(lo..hi).ok_or_else(|| {
-                    Error::Corrupted(format!("{}: incomplete spill page {id}", self.name))
+                    Error::Corrupted(format!("{}: incomplete local page {id}", self.name))
                 })?;
-                file.write_all_at(selected, from.saturating_sub(span.start))?;
+                visit(from.saturating_sub(span.start), selected)?;
             }
             page = end;
         }
-        // SAFETY: the file was created by this call, is unlinked, and is
-        // never written after this mapping is made, so nothing can truncate
-        // or change it underneath the mapping.
-        let mmap = unsafe { memmap2::Mmap::map(&file)? };
-        self.cache.note_spill_open();
-        Ok(Input::external_bytes(SpillBytes {
-            mmap,
-            _reservation: reservation,
-        }))
+        Ok(())
     }
 
     /// Every decoded byte.
@@ -916,6 +1030,21 @@ struct HeapBytes {
 }
 
 impl crate::directory::ExternalBytes for HeapBytes {
+    fn bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+}
+
+/// A local heap slice with its node's reservation and the cache meter.
+#[cfg(target_os = "linux")]
+struct LocalHeapBytes {
+    bytes: Vec<u8>,
+    _reservation: SpillReservation,
+    _admission: Option<Box<dyn Send + Sync>>,
+}
+
+#[cfg(target_os = "linux")]
+impl ExternalBytes for LocalHeapBytes {
     fn bytes(&self) -> &[u8] {
         &self.bytes
     }

@@ -565,6 +565,9 @@ macro_rules! dv_iterator {
     };
 }
 
+mod fixed_binary;
+pub use fixed_binary::{LocalFixedBinaryColumn, LocalFixedBinaryCursor};
+
 struct SegNumeric<'a> {
     cur: DvCursor<'a>,
     reader: NumericReader<'a>,
