@@ -181,6 +181,7 @@ impl Inner {
 /// which evicts the least recently used sets of any segment.
 #[derive(Default)]
 pub struct SegmentQueryCache {
+    query_results_disabled: std::sync::atomic::AtomicBool,
     inner: Arc<Mutex<Inner>>,
     columns: Mutex<Columns>,
 }
@@ -492,6 +493,10 @@ fn shape(clause: &Clause) -> (bool, bool, bool) {
 }
 
 impl SegmentQueryCache {
+    pub(crate) fn disable_query_results(&self) {
+        self.query_results_disabled.store(true, Relaxed);
+    }
+
     /// The cached scorer for `clause` on a segment of `max_doc` documents:
     /// from the cache, or built by `uncached` and stored when the policy
     /// says so. `None` means run `uncached`'s scorer as is.
@@ -520,6 +525,9 @@ impl SegmentQueryCache {
         skip: impl FnOnce() -> Result<bool>,
         uncached: impl FnOnce() -> Result<Option<BoxScorer<'a>>>,
     ) -> Result<Option<CacheResult>> {
+        if self.query_results_disabled.load(Relaxed) {
+            return Ok(None);
+        }
         let (costly, composite, never) = shape(clause);
         if never || max_doc < MIN_SEGMENT_SIZE {
             return Ok(None);

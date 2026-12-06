@@ -3476,6 +3476,18 @@ impl DirectoryReader {
         &self.segments
     }
 
+    /// Disables query-result caching for every segment core held by this
+    /// reader. Sort columns, fielddata, and collapse caches still apply.
+    ///
+    /// Call at open for an index that opted out, before sharing its reader.
+    /// Views and reopens sharing those segment cores inherit the opt-out.
+    /// A new core must receive the policy when it is opened.
+    pub fn disable_query_caching(&self) {
+        for segment in &self.segments {
+            segment.query_cache.disable_query_results();
+        }
+    }
+
     /// A view of this reader with its segments in `order` (a permutation of
     /// `0..segment_readers().len()`) and doc bases recomputed to match --
     /// `BaseCompositeReader(subReaders, subReadersSorter)`, which
