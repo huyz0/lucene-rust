@@ -27,6 +27,36 @@ impl IndexWriter<'_> {
     /// them, and become durable with the next commit. A no-op without a
     /// merge policy.
     pub fn maybe_merge(&mut self) -> Result<()> {
+        self.run_serial_merge(Self::auto_merge)
+    }
+
+    /// Runs the built-in tiered policy's serial merges under caller admission.
+    ///
+    /// `admit` receives the selected group's full physical input bytes and
+    /// max document count, including deletions. The guard stays alive until that
+    /// merge finishes. Returning `None` leaves the inputs eligible for a later
+    /// call. The policy reselects from current segments after a round of merges.
+    ///
+    /// # Errors
+    /// Propagates the failures of [`Self::maybe_merge`]. A pluggable merge
+    /// policy is refused because it may supply custom merge sources. A file
+    /// length that cannot be verified stops the round before admission.
+    pub fn maybe_merge_with_admission<G>(
+        &mut self,
+        mut admit: impl FnMut(u64, u64) -> Option<G>,
+    ) -> Result<()> {
+        if self.pluggable_merge_policy.is_some() {
+            return Err(Error::MergeAdmissionPolicy);
+        }
+        self.run_serial_merge(|writer| {
+            writer.auto_merge_tiered(|writer, group| {
+                let (bytes, docs) = writer.admitted_merge_size(group)?;
+                Ok(admit(bytes, docs))
+            })
+        })
+    }
+
+    fn run_serial_merge(&mut self, run: impl FnOnce(&mut Self) -> Result<()>) -> Result<()> {
         self.write_pending_try_changes()?;
         if self.merge_policy.is_none() && self.pluggable_merge_policy.is_none() {
             return Ok(());
@@ -35,9 +65,60 @@ impl IndexWriter<'_> {
             return Err(Error::PreparedCommitPending("maybe_merge"));
         }
         let by_caller = std::mem::replace(&mut self.merges_by_caller, true);
-        let result = self.auto_merge();
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(self)));
         self.merges_by_caller = by_caller;
-        result
+        match result {
+            Ok(merged) => merged,
+            Err(panic) => std::panic::resume_unwind(panic),
+        }
+    }
+
+    pub(super) fn auto_merge_tiered<G>(
+        &mut self,
+        mut admit: impl FnMut(&Self, &[String]) -> Result<Option<G>>,
+    ) -> Result<()> {
+        let config = self
+            .merge_policy
+            .clone()
+            .expect("auto_merge only called when merge_policy is Some");
+        loop {
+            let stats = self.segment_stats()?;
+            let groups =
+                self.per_partition_stats(&stats, |s| crate::merge_policy::find_merges(s, &config))?;
+            let mut executed = false;
+            for group in groups {
+                let Some(_held) = admit(self, &group)? else {
+                    continue;
+                };
+                self.execute_merge(&group)?;
+                executed = true;
+            }
+            if !executed {
+                return Ok(());
+            }
+        }
+    }
+
+    fn admitted_merge_size(&self, group: &[String]) -> Result<(u64, u64)> {
+        use crate::index_file_deleter::IndexFileDeleter;
+
+        let mut bytes = 0u64;
+        let mut docs = 0u64;
+        for commit in &self.segment_infos.segments {
+            if !group.contains(&commit.segment_name) {
+                continue;
+            }
+            let info = self.cfg.reader_pool.segment_info(self.dir, commit)?;
+            docs = docs.saturating_add(u64::try_from(info.doc_count).unwrap_or(0));
+            let files = IndexFileDeleter::with_self_listing(
+                &commit.segment_name,
+                commit.files(&info.files),
+            );
+            for file in files {
+                bytes = bytes.saturating_add(self.dir.file_length(&file)?);
+            }
+        }
+        Ok((bytes, docs))
     }
 
     /// `IndexWriter.flushNextBuffer()`: flushes the buffered documents into a

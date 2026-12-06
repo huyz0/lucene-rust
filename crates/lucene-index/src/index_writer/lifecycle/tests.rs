@@ -110,6 +110,124 @@ fn maybe_merge_publishes_in_memory_and_warms() {
     w.rollback();
 }
 
+#[test]
+fn serial_admission_sees_physical_merge_inputs_before_they_are_opened() {
+    let tmp = TempDir::new("guarded-serial-merge");
+    let dir = FsDirectory::open(&tmp);
+    let mut w = writer(&dir);
+    for i in 0..6 {
+        w.add_document(doc(i)).unwrap();
+        w.commit().unwrap();
+    }
+    w.set_merge_policy(Some(MergePolicyConfig {
+        max_merge_at_once: 10,
+        segments_per_tier: 2.0,
+        floor_segment_size: 1 << 30,
+        ..MergePolicyConfig::default()
+    }));
+    let warmer = Arc::new(Recorder::default());
+    w.set_merged_segment_warmer(Some(warmer.clone()));
+    let mut denied = Vec::new();
+    w.maybe_merge_with_admission::<()>(|bytes, docs| {
+        denied.push((bytes, docs));
+        None
+    })
+    .unwrap();
+    assert!(!denied.is_empty());
+    assert!(denied.iter().all(|&(bytes, docs)| bytes > 0 && docs > 1));
+    assert_eq!(w.segment_count(), 6);
+    assert_eq!(committed_segments(&dir), 6);
+    assert!(warmer.0.lock().unwrap().is_empty());
+    let mut first = None;
+    w.maybe_merge_with_admission(|bytes, docs| {
+        first.get_or_insert((bytes, docs));
+        Some(())
+    })
+    .unwrap();
+    assert_eq!(first, denied.first().copied());
+    assert!(w.segment_count() < 6);
+    assert_eq!(committed_segments(&dir), 6);
+    assert!(!warmer.0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn serial_admission_runs_only_for_a_group_from_the_tiered_policy() {
+    let tmp = TempDir::new("guarded-policy");
+    let dir = FsDirectory::open(&tmp);
+    let mut w = writer(&dir);
+    w.maybe_merge_with_admission::<()>(|_, _| panic!("no policy"))
+        .unwrap();
+    w.set_pluggable_merge_policy(Some(
+        Arc::new(crate::merge_policy::NoMergePolicy::default()),
+    ));
+    assert!(matches!(
+        w.maybe_merge_with_admission::<()>(|_, _| panic!("pluggable policy")),
+        Err(Error::MergeAdmissionPolicy)
+    ));
+}
+
+#[test]
+fn serial_admission_refuses_a_group_with_an_unverified_file_length() {
+    let tmp = TempDir::new("guarded-size-error");
+    let dir = FsDirectory::open(&tmp);
+    let mut w = writer(&dir);
+    for i in 0..6 {
+        w.add_document(doc(i)).unwrap();
+        w.commit().unwrap();
+    }
+    w.set_merge_policy(Some(MergePolicyConfig {
+        max_merge_at_once: 10,
+        segments_per_tier: 2.0,
+        floor_segment_size: 1 << 30,
+        ..MergePolicyConfig::default()
+    }));
+    let stored: Vec<_> = dir
+        .list_all()
+        .unwrap()
+        .into_iter()
+        .filter(|name| name.ends_with(".fdt"))
+        .collect();
+    assert_eq!(stored.len(), 6);
+    for file in &stored {
+        dir.rename(file, &format!("{file}.hidden")).unwrap();
+    }
+    let result = w.maybe_merge_with_admission::<()>(|_, _| panic!("unverified input admitted"));
+    for file in &stored {
+        dir.rename(&format!("{file}.hidden"), file).unwrap();
+    }
+    assert!(matches!(result, Err(Error::Store(_))));
+    assert_eq!(w.segment_count(), 6);
+}
+
+#[test]
+fn serial_admission_restores_the_write_mode_if_the_caller_unwinds() {
+    let tmp = TempDir::new("guarded-admission-unwind");
+    let dir = FsDirectory::open(&tmp);
+    let mut w = writer(&dir);
+    for i in 0..6 {
+        w.add_document(doc(i)).unwrap();
+        w.commit().unwrap();
+    }
+    w.set_merge_policy(Some(MergePolicyConfig {
+        max_merge_at_once: 10,
+        segments_per_tier: 2.0,
+        floor_segment_size: 1 << 30,
+        ..MergePolicyConfig::default()
+    }));
+    let before = w.merges_by_caller;
+    let mut called = false;
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        w.maybe_merge_with_admission::<()>(|_, _| {
+            called = true;
+            panic!("caller unwound")
+        })
+    }));
+    assert!(called);
+    assert!(result.is_err());
+    assert_eq!(w.merges_by_caller, before);
+    assert_eq!(w.segment_count(), 6);
+}
+
 /// Records whether each merged segment was compound when warmed.
 #[derive(Default)]
 struct CompoundRecorder(Mutex<Vec<bool>>);
