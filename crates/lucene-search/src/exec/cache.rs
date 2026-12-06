@@ -497,6 +497,13 @@ impl SegmentQueryCache {
         self.query_results_disabled.store(true, Relaxed);
     }
 
+    pub(crate) fn empty_view(&self) -> Self {
+        Self {
+            query_results_disabled: self.query_results_disabled.load(Relaxed).into(),
+            ..Self::default()
+        }
+    }
+
     /// The cached scorer for `clause` on a segment of `max_doc` documents:
     /// from the cache, or built by `uncached` and stored when the policy
     /// says so. `None` means run `uncached`'s scorer as is.

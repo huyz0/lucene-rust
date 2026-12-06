@@ -257,6 +257,18 @@ fn disabling_query_results_leaves_column_caching_intact() {
             .unwrap()
             .is_none());
     }
+    let view = cache.empty_view();
+    for _ in 0..6 {
+        assert!(view
+            .scorer(&phrase, 20_000, || panic!("view bypasses caching"))
+            .unwrap()
+            .is_none());
+    }
+    let ordinary = SegmentQueryCache::default().empty_view();
+    for _ in 0..5 {
+        ordinary.scorer(&phrase, 20_000, || list(vec![3])).unwrap();
+    }
+    assert_eq!(ordinary.stats().0, 1);
     let mut build = || Ok(SortColumn::Ords(vec![7; 20_000]));
     assert!(cache
         .sort_column("f", 20_000, &mut build)
