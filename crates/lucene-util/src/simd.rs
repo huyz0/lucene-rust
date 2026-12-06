@@ -1197,10 +1197,9 @@ unsafe fn dot_f32_neon(a: &[f32], b: &[f32]) -> f32 {
     let (pa, pb) = (a.as_ptr(), b.as_ptr());
     let mut acc = [vdupq_n_f32(0.0); 8];
     let mut i = 0;
-    // SAFETY (every load below): the loop guards keep `i + 4 * k + 4 <= n`,
-    // and `n` is at most either slice's length.
     while i + 32 <= n {
         for (k, slot) in acc.iter_mut().enumerate() {
+            // SAFETY: the guard and k < 8 keep both loads within the slices.
             let (x, y) = unsafe { (vld1q_f32(pa.add(i + 4 * k)), vld1q_f32(pb.add(i + 4 * k))) };
             *slot = vfmaq_f32(*slot, x, y);
         }
@@ -1208,6 +1207,7 @@ unsafe fn dot_f32_neon(a: &[f32], b: &[f32]) -> f32 {
     }
     while i + 8 <= n {
         for (k, slot) in acc[..2].iter_mut().enumerate() {
+            // SAFETY: the guard and k < 2 keep both loads within the slices.
             let (x, y) = unsafe { (vld1q_f32(pa.add(i + 4 * k)), vld1q_f32(pb.add(i + 4 * k))) };
             *slot = vfmaq_f32(*slot, x, y);
         }
@@ -1231,9 +1231,9 @@ unsafe fn square_distance_f32_neon(a: &[f32], b: &[f32]) -> f32 {
     let (pa, pb) = (a.as_ptr(), b.as_ptr());
     let mut acc = [vdupq_n_f32(0.0); 8];
     let mut i = 0;
-    // SAFETY (every load below): as in `dot_f32_neon`.
     while i + 32 <= n {
         for (k, slot) in acc.iter_mut().enumerate() {
+            // SAFETY: the guard and k < 8 keep both loads within the slices.
             let d =
                 unsafe { vsubq_f32(vld1q_f32(pa.add(i + 4 * k)), vld1q_f32(pb.add(i + 4 * k))) };
             *slot = vfmaq_f32(*slot, d, d);
@@ -1242,6 +1242,7 @@ unsafe fn square_distance_f32_neon(a: &[f32], b: &[f32]) -> f32 {
     }
     while i + 8 <= n {
         for (k, slot) in acc[..2].iter_mut().enumerate() {
+            // SAFETY: the guard and k < 2 keep both loads within the slices.
             let d =
                 unsafe { vsubq_f32(vld1q_f32(pa.add(i + 4 * k)), vld1q_f32(pb.add(i + 4 * k))) };
             *slot = vfmaq_f32(*slot, d, d);
@@ -1271,9 +1272,9 @@ unsafe fn cosine_parts_f32_neon(a: &[f32], b: &[f32]) -> (f32, f32, f32) {
         [vdupq_n_f32(0.0); 4],
     );
     let mut i = 0;
-    // SAFETY (every load below): the guard keeps `i + 16 <= n`.
     while i + 16 <= n {
         for k in 0..4 {
+            // SAFETY: the guard and k < 4 keep both loads within the slices.
             let (x, y) = unsafe { (vld1q_f32(pa.add(i + 4 * k)), vld1q_f32(pb.add(i + 4 * k))) };
             s[k] = vfmaq_f32(s[k], x, y);
             n1[k] = vfmaq_f32(n1[k], x, x);
@@ -1306,9 +1307,9 @@ unsafe fn dot_and_norm_f32_neon(a: &[f32], b: &[f32]) -> (f32, f32) {
     let (pa, pb) = (a.as_ptr(), b.as_ptr());
     let (mut s, mut n2) = ([vdupq_n_f32(0.0); 4], [vdupq_n_f32(0.0); 4]);
     let mut i = 0;
-    // SAFETY (every load below): the guard keeps `i + 16 <= n`.
     while i + 16 <= n {
         for k in 0..4 {
+            // SAFETY: the guard and k < 4 keep both loads within the slices.
             let (x, y) = unsafe { (vld1q_f32(pa.add(i + 4 * k)), vld1q_f32(pb.add(i + 4 * k))) };
             s[k] = vfmaq_f32(s[k], x, y);
             n2[k] = vfmaq_f32(n2[k], y, y);
@@ -2185,17 +2186,17 @@ unsafe fn dot_u7_i8_avx2(q: &[u8], c: &[u8]) -> i32 {
 
 /// # Safety
 ///
-/// `q.len() == c.len()`.
+/// NEON must be available, and `q.len() == c.len()`.
 #[cfg(target_arch = "aarch64")]
+#[target_feature(enable = "neon")]
 unsafe fn dot_u7_i8_neon(q: &[u8], c: &[u8]) -> i32 {
     use std::arch::aarch64::*;
     let n = q.len();
     let (pq, pc) = (q.as_ptr(), c.as_ptr());
     let (mut a0, mut a1) = (vdupq_n_s32(0), vdupq_n_s32(0));
     let mut i = 0;
-    // SAFETY (every load): `i + 32 <= n` (or `i + 16 <= n`) keeps the loads
-    // inside both slices.
     while i + 32 <= n {
+        // SAFETY: the guard ensures 32 readable bytes in each slice at i.
         let (x0, y0, x1, y1) = unsafe {
             (
                 vreinterpretq_s8_u8(vld1q_u8(pq.add(i))),
@@ -2213,6 +2214,7 @@ unsafe fn dot_u7_i8_neon(q: &[u8], c: &[u8]) -> i32 {
         i += 32;
     }
     if i + 16 <= n {
+        // SAFETY: the guard ensures 16 readable bytes in each slice at i.
         let (x, y) = unsafe {
             (
                 vreinterpretq_s8_u8(vld1q_u8(pq.add(i))),
@@ -2293,8 +2295,9 @@ unsafe fn dot_u7_i8_x4_avx2(q: &[u8], c: [&[u8]; 4], n: usize) -> [i32; 4] {
 
 /// # Safety
 ///
-/// `q` and every row at least `n` bytes long.
+/// NEON must be available, and `q` and every row at least `n` bytes long.
 #[cfg(target_arch = "aarch64")]
+#[target_feature(enable = "neon")]
 unsafe fn dot_u7_i8_x4_neon(q: &[u8], c: [&[u8]; 4], n: usize) -> [i32; 4] {
     use std::arch::aarch64::*;
     let pq = q.as_ptr();
