@@ -107,6 +107,18 @@ pub(super) fn open_per_field_postings(
 // every segment's postings ends at once, then validates them.
 
 impl DirectoryReader {
+    /// Disables query-result caching for every segment core held by this
+    /// reader. Sort columns, fielddata, and collapse caches still apply.
+    ///
+    /// Call at open for an index that opted out, before sharing its reader.
+    /// Views and reopens sharing those segment cores inherit the opt-out.
+    /// A new core must receive the policy when it is opened.
+    pub fn disable_query_caching(&self) {
+        for segment in &self.segments {
+            segment.query_cache.disable_query_results();
+        }
+    }
+
     /// Opens the per-segment `DocInput`/`PosInput`/`PayInput` values needed
     /// to build `OpenSegment`s. It is a separate call from
     /// [`OpenedSegments::as_open_segments`] because the inputs it returns
