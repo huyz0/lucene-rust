@@ -277,6 +277,10 @@ pub struct Pager {
     os_page: usize,
     files: RwLock<BTreeMap<usize, Weak<File>>>,
     resident: Mutex<Queues>,
+    /// Held across victim selection and the physical page drop. A new hold
+    /// must wait for already-selected victims before starting its prefetch.
+    holds: RwLock<residency::Holds>,
+    page_sizes: Mutex<BTreeMap<u64, usize>>,
     /// Bytes released so far, in [`STAMP_UNIT`]s: the clock refault
     /// distances are measured on.
     evicted_units: AtomicU64,
@@ -314,6 +318,8 @@ struct Queues {
     probation: VecDeque<Entry>,
     protected: VecDeque<Entry>,
     protected_bytes: u64,
+    /// Victims already selected by eviction passes doing their physical drops.
+    pending_bytes: u64,
 }
 
 impl Queues {
@@ -351,6 +357,7 @@ struct File {
     map_len: usize,
     len: usize,
     page: usize,
+    page_size_tracked: bool,
     pages: usize,
     filler: Arc<dyn PageFiller>,
     name: String,
@@ -587,6 +594,10 @@ pub fn prefetch(ranges: &[&[u8]]) -> Result<()> {
     let Some(pager) = Pager::started() else {
         return Ok(());
     };
+    prefetch_on(pager, ranges)
+}
+
+fn prefetch_on(pager: &Pager, ranges: &[&[u8]]) -> Result<()> {
     // Each file touched, with its ranges as (offset, len).
     type Spans = Vec<(usize, usize)>;
     let mut wanted: Vec<(Arc<File>, Spans)> = Vec::new();
@@ -824,6 +835,9 @@ impl Drop for File {
             libc::ioctl(self.pager.uffd.as_raw_fd(), UFFDIO_UNREGISTER, &mut range);
             libc::munmap(self.base as *mut libc::c_void, self.map_len);
         }
+        if self.page_size_tracked {
+            self.pager.untrack_page_size(self.page as u64);
+        }
         let live = self
             .live
             .iter()
@@ -955,6 +969,8 @@ impl Pager {
             os_page,
             files: RwLock::new(BTreeMap::new()),
             resident: Mutex::new(Queues::default()),
+            holds: RwLock::new(residency::Holds::default()),
+            page_sizes: Mutex::new(BTreeMap::new()),
             evicted_units: AtomicU64::new(0),
             resident_bytes: AtomicU64::new(0),
             budget: AtomicU64::new(DEFAULT_BUDGET),
@@ -1074,11 +1090,12 @@ impl Pager {
                 return Err(Error::Io(e));
             }
         }
-        let file = Arc::new(File {
+        let mut file = File {
             base,
             map_len,
             len,
             page: page_len,
+            page_size_tracked: false,
             pages,
             filler,
             name: name.to_string(),
@@ -1096,7 +1113,12 @@ impl Pager {
             unreadable: (0..pages).map(|_| AtomicBool::new(false)).collect(),
             unreadable_count: AtomicUsize::new(0),
             unreadable_lock: Mutex::new(()),
-        });
+        };
+        if map_len > 0 {
+            self.track_page_size(page_len as u64)?;
+            file.page_size_tracked = true;
+        }
+        let file = Arc::new(file);
         if map_len > 0 {
             self.files
                 .write()
@@ -1361,6 +1383,10 @@ impl Pager {
     /// `hold` ago, so their next touch reads the disk again, and clears a
     /// file's failure once none of its pages is served as zeros.
     fn drop_unreadable(&self, hold: Duration) {
+        let holds = self
+            .holds
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let due: Vec<(Weak<File>, usize)> = {
             let mut held = lock_ignoring_poison(&self.unreadable);
             if held.is_empty() {
@@ -1368,7 +1394,9 @@ impl Pager {
             }
             let mut due = Vec::new();
             held.retain(|(file, index, at)| {
-                if at.elapsed() >= hold {
+                if at.elapsed() >= hold
+                    && file.upgrade().is_none_or(|file| !holds.contains(file.base))
+                {
                     due.push((file.clone(), *index));
                     false
                 } else {
@@ -1677,16 +1705,69 @@ impl Pager {
         while self.evict_batch() {}
     }
 
+    fn largest_page(&self) -> u64 {
+        lock_ignoring_poison(&self.page_sizes)
+            .last_key_value()
+            .map_or(self.os_page as u64, |(&page, _)| page)
+    }
+
+    fn track_page_size(&self, page: u64) -> Result<()> {
+        let holds = self
+            .holds
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut sizes = lock_ignoring_poison(&self.page_sizes);
+        let largest = sizes
+            .last_key_value()
+            .map_or(self.os_page as u64, |(&bytes, _)| bytes);
+        if page > largest && holds.required_resident_bytes(page) > self.budget() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::WouldBlock,
+                "pager holds leave no room for faulting the new page size",
+            )
+            .into());
+        }
+        let count = sizes.entry(page).or_default();
+        *count = count.saturating_add(1);
+        Ok(())
+    }
+
+    fn untrack_page_size(&self, page: u64) {
+        let mut sizes = lock_ignoring_poison(&self.page_sizes);
+        if let std::collections::btree_map::Entry::Occupied(mut entry) = sizes.entry(page) {
+            let count = entry.get_mut();
+            *count = count.saturating_sub(1);
+            if *count == 0 {
+                entry.remove();
+            }
+        }
+    }
+
     /// One pass of [`Self::evict`], dropping at most [`EVICT_BATCH`]
     /// pages: whether it dropped any.
     fn evict_batch(&self) -> bool {
-        let limit = self.budget.load(Ordering::Relaxed);
-        if self.resident_bytes.load(Ordering::Relaxed) <= limit {
+        self.evict_batch_with(|drops| self.drop_pages(drops))
+    }
+
+    fn evict_batch_with(&self, drop_pages: impl FnOnce(&[(Arc<File>, usize, usize)])) -> bool {
+        let configured = self.budget.load(Ordering::Relaxed);
+        let resident = self.resident_bytes.load(Ordering::Relaxed);
+        if resident <= configured {
             return false;
         }
-        // Past the budget, a pass goes a little below it, so pages are
-        // dropped in batches rather than one per fault.
-        let budget = limit.saturating_sub(limit / EVICT_SLACK);
+        let holds = self
+            .holds
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let reserved = holds.required_resident_bytes(self.largest_page());
+        // A lower configured budget applies once existing holds release.
+        let limit = configured.max(reserved);
+        if resident <= limit {
+            return false;
+        }
+        // Past the budget, a pass goes a little below it, but leaves enough
+        // room for an unheld page to survive a fill while holds are active.
+        let budget = limit.saturating_sub(limit / EVICT_SLACK).max(reserved);
         let cap = (limit / 4).saturating_mul(PROTECTED_SHARE);
         // Victims are chosen under the queue lock and dropped after it is
         // released: each drop is a syscall that flushes every CPU's TLB
@@ -1697,9 +1778,11 @@ impl Pager {
         let mut q = lock_ignoring_poison(&self.resident);
         // Each page can be passed over once per call, so the loop ends.
         let mut second_chances = q.probation.len().saturating_add(q.protected.len());
+        let mut held_skips = second_chances;
         while self
             .resident_bytes
             .load(Ordering::Relaxed)
+            .saturating_sub(q.pending_bytes)
             .saturating_sub(pending)
             > budget
             && drops.len() < EVICT_BATCH
@@ -1718,6 +1801,14 @@ impl Pager {
             };
             let index = entry.1;
             if !file.live[index].load(Ordering::Acquire) {
+                continue;
+            }
+            if holds.contains(file.base) {
+                q.probation.push_back(entry);
+                if held_skips == 0 {
+                    break;
+                }
+                held_skips = held_skips.saturating_sub(1);
                 continue;
             }
             if second_chances > 0 && file.referenced[index].swap(false, Ordering::Relaxed) {
@@ -1743,17 +1834,23 @@ impl Pager {
             pending = pending.saturating_add(file.page as u64);
             drops.push((file, start, len));
         }
+        if drops.is_empty() {
+            return false;
+        }
+        q.pending_bytes = q.pending_bytes.saturating_add(pending);
         drop(q);
-        let dropped = !drops.is_empty();
-        self.drop_pages(&drops);
-        for (file, _, _) in &drops {
+        drop_pages(&drops);
+        {
+            let mut q = lock_ignoring_poison(&self.resident);
             let _ = self
                 .resident_bytes
                 .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |r| {
-                    Some(r.saturating_sub(file.page as u64))
+                    Some(r.saturating_sub(pending))
                 });
+            q.pending_bytes = q.pending_bytes.saturating_sub(pending);
         }
-        dropped
+        drop(holds);
+        true
     }
 
     /// Releases the pages of `drops` (each a page of a registered mapping
@@ -1984,6 +2081,9 @@ mod sigbus {
         }
     }
 }
+
+mod residency;
+pub use residency::{prefetch_pinned, PrefetchHold};
 
 #[cfg(test)]
 mod tests;

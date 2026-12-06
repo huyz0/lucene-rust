@@ -1470,17 +1470,8 @@ impl SegmentReader {
             .fields
             .iter()
             .find(|f| f.number == field_number)?;
-        let attr = |key: &str| {
-            f.attributes
-                .iter()
-                .find(|(k, _)| k == key)
-                .map(|(_, v)| v.clone())
-        };
-        Some(format!(
-            "{}_{}",
-            attr("PerFieldKnnVectorsFormat.format")?,
-            attr("PerFieldKnnVectorsFormat.suffix")?
-        ))
+        let (format, suffix) = vector_files::vector_format_attributes(f)?;
+        Some(format!("{format}_{suffix}"))
     }
 
     /// `getVectorReader().getVectorCount(fieldInfo)` (Lucene 10.6,

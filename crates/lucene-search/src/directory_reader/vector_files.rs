@@ -1,5 +1,63 @@
 use super::*;
 
+pub(super) fn vector_format_attributes(info: &field_infos::FieldInfo) -> Option<(&str, &str)> {
+    let attribute = |key: &str| {
+        info.attributes
+            .iter()
+            .find(|(name, _)| name == key)
+            .map(|(_, value)| value.as_str())
+    };
+    Some((
+        attribute("PerFieldKnnVectorsFormat.format")?,
+        attribute("PerFieldKnnVectorsFormat.suffix")?,
+    ))
+}
+
+fn matches_vector_format(files: &CodecFiles, format: &str, suffix: &str) -> bool {
+    files
+        .suffix
+        .strip_prefix(format)
+        .and_then(|rest| rest.strip_prefix('_'))
+        == Some(suffix)
+}
+
+fn visit_vector_instance<'s>(files: &'s CodecFiles, mut visit: impl FnMut(&'s [u8])) {
+    visit(&files.meta);
+    visit(&files.data);
+    if let Some(meta) = &files.graph_meta {
+        visit(meta);
+    }
+    if let Some(index) = &files.index {
+        visit(index);
+    }
+    if let Some(scalar) = &files.scalar_quantized {
+        visit(&scalar.meta);
+        visit(&scalar.data);
+    }
+    if let Some(codes) = &files.hnsw_codes {
+        visit(&codes.meta);
+        visit(&codes.data);
+    }
+    if let Some(ivf) = &files.ivf {
+        visit(&ivf.meta);
+        visit(&ivf.postings);
+        visit(&ivf.vectors);
+    }
+    if let Some(disk) = &files.disk_hnsw {
+        visit(&disk.meta);
+        if let Some(codes) = disk.codes.eager() {
+            visit(codes);
+        }
+        if let Some(nodes) = disk.nodes.eager() {
+            visit(nodes);
+        }
+    }
+    if let Some(faiss) = &files.faiss {
+        visit(&faiss.meta);
+        visit(&faiss.data);
+    }
+}
+
 impl SegmentReader {
     /// The bytes of this segment's vector files that a search reads at
     /// random (`.vec`, `.vex`, scalar-quantized and HNSW codes, IVF
@@ -38,6 +96,76 @@ impl SegmentReader {
             }
         }
         ranges
+    }
+
+    /// Visits all ANN search ranges, including unnamed vector instances
+    /// reached by the fallback scan. Deferred Disk HNSW payloads keep their
+    /// own local staging admission.
+    pub fn visit_vector_search_ranges<'s>(&'s self, mut visit: impl FnMut(&'s [u8])) {
+        for files in &self.vectors {
+            visit_vector_instance(files, &mut visit);
+        }
+    }
+
+    /// Visits the input ranges ANN can read for the fields selected by `includes`, including
+    /// lazy-open metadata, postings, and large files omitted from
+    /// [`Self::vector_warm_ranges`]. A caller can hold these ranges through
+    /// traversal with [`lucene_store::prefetch_pinned`].
+    ///
+    /// Older field records can omit the instance attributes. In that case
+    /// the search reader tries each vectors instance, so all are visited.
+    /// Deferred Disk HNSW payloads use their own local staging admission.
+    pub fn visit_vector_search_ranges_for<'s>(
+        &'s self,
+        mut includes: impl FnMut(&str) -> bool,
+        mut visit: impl FnMut(&'s [u8]),
+    ) {
+        for files in &self.vectors {
+            let selected = self.field_infos.fields.iter().any(|info| {
+                info.vector_dimension > 0
+                    && !self.hides_index(info.number)
+                    && includes(&info.name)
+                    && vector_format_attributes(info)
+                        .is_none_or(|(format, suffix)| matches_vector_format(files, format, suffix))
+            });
+            if !selected {
+                continue;
+            }
+            visit_vector_instance(files, &mut visit);
+        }
+    }
+
+    /// Whether a selected field needs the reader's fallback scan across
+    /// other vector instances. Call after holding the ranges of
+    /// [`Self::visit_vector_search_ranges_for`], so metadata opens remain local.
+    ///
+    /// # Errors
+    /// The selected instance's flat vector files do not decode.
+    pub fn vector_search_needs_fallback(
+        &self,
+        mut includes: impl FnMut(&str) -> bool,
+    ) -> crate::Result<bool> {
+        for info in &self.field_infos.fields {
+            if info.vector_dimension == 0 || self.hides_index(info.number) || !includes(&info.name)
+            {
+                continue;
+            }
+            let Some((format, suffix)) = vector_format_attributes(info) else {
+                // The held ranges already cover every instance for this field.
+                continue;
+            };
+            let Some(files) = self
+                .vectors
+                .iter()
+                .find(|files| matches_vector_format(files, format, suffix))
+            else {
+                return Ok(true);
+            };
+            if self.open_flat_vectors(files)?.field(info.number).is_none() {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// One instance's flat vectors, each field's similarity taken from this
@@ -83,5 +211,74 @@ impl SegmentReader {
             _ => None,
         };
         Ok(f.graph_reader.get_or_init(|| graph).as_ref())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lucene_codecs::field_infos::{FieldInfo, VectorEncoding, VectorSimilarityFunction};
+    use lucene_codecs::per_field_knn_vectors::KnnVectorsFormat;
+    use lucene_index::index_writer::{DocumentVector, ExplicitDocument, IndexWriter};
+    use lucene_index::segment_info::LuceneVersion;
+    use lucene_store::FsDirectory;
+    use lucene_util::test_support::TempDir;
+
+    #[test]
+    fn stale_vector_suffix_keeps_the_fallback_instance_reachable() {
+        let tmp = TempDir::new("ann-prefetch-fallback");
+        let dir = FsDirectory::open(&tmp);
+        let mut writer = IndexWriter::open(
+            &dir,
+            Vec::new(),
+            "Lucene104",
+            LuceneVersion {
+                major: 10,
+                minor: 5,
+                bugfix: 0,
+            },
+        )
+        .unwrap();
+        writer.enable_explicit_documents().unwrap();
+        writer
+            .register_field(FieldInfo::new("v", 0).with_vectors(
+                3,
+                VectorEncoding::Float32,
+                VectorSimilarityFunction::Euclidean,
+            ))
+            .unwrap();
+        writer.set_knn_vectors_format_for_field("v", KnnVectorsFormat::hnsw(16, 100).unwrap());
+        writer
+            .add_explicit_documents_with_vectors(
+                None,
+                vec![ExplicitDocument::default()],
+                vec![vec![DocumentVector::float32("v", vec![0.1, 0.2, 0.3])]],
+            )
+            .unwrap();
+        writer.commit().unwrap();
+        writer.close().unwrap();
+        let reader = DirectoryReader::open(&dir).unwrap();
+        let mut segment = reader.segment_readers()[0].clone();
+        let field = Arc::make_mut(&mut segment.field_infos)
+            .fields
+            .iter_mut()
+            .find(|field| field.name == "v")
+            .unwrap();
+        let number = field.number;
+        let suffix = field
+            .attributes
+            .iter_mut()
+            .find(|(key, _)| key == "PerFieldKnnVectorsFormat.suffix")
+            .unwrap();
+        suffix.1 = "42".to_owned();
+
+        segment.visit_vector_search_ranges_for(|name| name == "v", |_| panic!("missing instance"));
+        assert!(segment
+            .vector_search_needs_fallback(|name| name == "v")
+            .unwrap());
+        let mut has_fallback_ranges = false;
+        segment.visit_vector_search_ranges(|_| has_fallback_ranges = true);
+        assert!(has_fallback_ranges);
+        assert!(segment.knn_vectors_for(number).unwrap().is_some());
     }
 }

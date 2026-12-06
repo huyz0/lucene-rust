@@ -184,6 +184,16 @@ mappings filled page by page (Linux `userfaultfd`), within the pager's
 process-wide budget, instead of `mmap`. The files are `MmapDirectory`'s, so
 either directory opens the same index.
 
+A caller that needs random reads to stay local can use
+`lucene_store::prefetch_pinned`. It admits the underlying demand-filled
+mappings against the pager's existing resident budget before fetching the
+requested ranges. Overlapping holds share their charge. The pager preserves
+their resident pages until the last hold drops. Admission leaves room to
+service an unheld fault at the largest mapped page size. An oversized working
+set is refused before any fetch. A failed prefetch or a still-nonresident
+range releases its hold and fails before the caller begins its read. The
+caller supplies every range it needs and retains the guard across the reads.
+
 ```rust
 use lucene_store::{PagedFsConfig, PagedFsDirectory};
 
