@@ -511,7 +511,7 @@ fn cgroup_memory_limit() -> Option<u64> {
 /// Whether every page holding `bytes`, a part of a mapping, is in the page
 /// cache: see [`Input::is_resident`].
 #[cfg(target_os = "linux")]
-fn pages_resident(bytes: &[u8]) -> bool {
+pub(crate) fn pages_resident(bytes: &[u8]) -> bool {
     const MAX: usize = 256;
     // SAFETY: `sysconf` has no preconditions.
     let page = usize::try_from(unsafe { libc::sysconf(libc::_SC_PAGESIZE) })

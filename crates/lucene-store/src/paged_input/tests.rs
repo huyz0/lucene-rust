@@ -567,3 +567,162 @@ fn a_user_mode_only_pager_serves_user_reads() {
     let input = pager.open(200_000, page, p, "f").unwrap();
     assert!(input.bytes().iter().enumerate().all(|(i, b)| *b == byte(i)));
 }
+
+#[test]
+fn prefetched_holds_share_budget_and_survive_eviction() {
+    let Some(pager) = Pager::spawn_serving(false, Faults::OnThread) else {
+        assert!(
+            std::env::var_os("LUCENE_REQUIRE_USERFAULTFD").is_none(),
+            "on-thread pager unavailable"
+        );
+        return;
+    };
+    if !pager.serves_on_thread() {
+        assert!(
+            std::env::var_os("LUCENE_REQUIRE_USERFAULTFD").is_none(),
+            "on-thread pager unavailable"
+        );
+        return;
+    }
+    let page = pager.os_page.max(16 * 1024);
+    let len = 3 * page;
+    let a = pattern(len, page);
+    let b = pattern(len, page);
+    let x = pager.open(len, page, a.clone(), "held").unwrap();
+    let y = pager.open(len, page, b.clone(), "other").unwrap();
+    pager.set_budget((len + page) as u64);
+    let hold = residency::prefetch_pinned_on(pager, &[x.bytes(), &x.bytes()[1..]]).unwrap();
+    let second = residency::prefetch_pinned_on(pager, &[&x.bytes()[..1], &y.bytes()[..0]]).unwrap();
+    assert_eq!(b.calls.load(Ordering::Relaxed), 0);
+    assert_eq!(a.fills.load(Ordering::Relaxed), 3);
+    assert!(matches!(
+        pager.open(2 * page, 2 * page, pattern(2 * page, 2 * page), "larger page"),
+        Err(Error::Io(e)) if e.kind() == std::io::ErrorKind::WouldBlock
+    ));
+    let refused = residency::prefetch_pinned_on(pager, &[y.bytes()]);
+    assert!(matches!(refused, Err(Error::Io(e)) if e.kind() == std::io::ErrorKind::WouldBlock));
+    assert_eq!(b.calls.load(Ordering::Relaxed), 0);
+    // An unrelated synchronous fault makes progress with the held pages
+    // occupying all but one page of the budget.
+    assert_eq!(y.bytes()[100], byte(100));
+    // Even an independent prefetch that tries to fill the cache cannot drop
+    // any of the three held pages.
+    prefetch_on(pager, &[y.bytes()]).unwrap();
+    assert!(pager.stats().evictions > 0);
+    assert!(x.file.all_resident());
+    drop(hold);
+    assert!(matches!(
+        residency::prefetch_pinned_on(pager, &[y.bytes()]),
+        Err(Error::Io(e)) if e.kind() == std::io::ErrorKind::WouldBlock
+    ));
+    drop(second);
+    let hold = residency::prefetch_pinned_on(pager, &[y.bytes()]).unwrap();
+    assert!(y.file.all_resident());
+    assert!(!x.file.all_resident());
+    drop(hold);
+}
+
+#[test]
+fn a_failed_pinned_prefetch_releases_its_admission() {
+    let Some(pager) = Pager::spawn(false) else {
+        assert!(
+            std::env::var_os("LUCENE_REQUIRE_USERFAULTFD").is_none(),
+            "pager unavailable"
+        );
+        return;
+    };
+    let page = pager.os_page.max(16 * 1024);
+    let broken = pattern(page, page);
+    broken.fail_first.store(1, Ordering::Relaxed);
+    let a = pager.open(page, page, broken, "broken").unwrap();
+    let b = pager.open(page, page, pattern(page, page), "new").unwrap();
+    pager.set_budget((2 * page) as u64);
+    assert!(residency::prefetch_pinned_on(pager, &[a.bytes()]).is_err());
+    let hold = residency::prefetch_pinned_on(pager, &[b.bytes()]).unwrap();
+    assert!(b.file.all_resident());
+    drop(hold);
+}
+
+#[test]
+fn a_pinned_prefetch_refuses_pending_pages_and_repairs_stale_residency() {
+    let Some(pager) = Pager::spawn(false) else {
+        assert!(
+            std::env::var_os("LUCENE_REQUIRE_USERFAULTFD").is_none(),
+            "pager unavailable"
+        );
+        return;
+    };
+    let page = pager.os_page.max(16 * 1024);
+    let data = pager
+        .open(page, page, pattern(page, page), "pending")
+        .unwrap();
+    pager.set_budget((2 * page) as u64);
+    data.file.inflight[0].store(true, Ordering::Release);
+    assert!(matches!(
+        residency::prefetch_pinned_on(pager, &[data.bytes()]),
+        Err(Error::Io(e)) if e.kind() == std::io::ErrorKind::WouldBlock
+    ));
+    data.file.inflight[0].store(false, Ordering::Release);
+    let hold = residency::prefetch_pinned_on(pager, &[data.bytes()]).unwrap();
+    drop(hold);
+    // A pending failure can leave a physically resident placeholder.
+    data.file.unreadable[0].store(true, Ordering::Release);
+    assert!(matches!(
+        residency::prefetch_pinned_on(pager, &[data.bytes()]),
+        Err(Error::Io(e)) if e.kind() == std::io::ErrorKind::WouldBlock
+    ));
+    data.file.unreadable[0].store(false, Ordering::Release);
+
+    // Model an install that set the logical bit before an older eviction
+    // dropped the page. Ordinary prefetch trusts the stale logical bit.
+    // SAFETY: the input keeps the entire mapping live and owns its pages.
+    let rc = unsafe {
+        libc::madvise(
+            data.file.base as *mut libc::c_void,
+            page,
+            libc::MADV_DONTNEED,
+        )
+    };
+    assert_eq!(rc, 0);
+    assert!(data.file.live[0].load(Ordering::Acquire));
+    let charged = pager.resident_bytes();
+    let hold = residency::prefetch_pinned_on(pager, &[&data.bytes()[1..]]).unwrap();
+    assert!(crate::directory::pages_resident(data.bytes()));
+    assert_eq!(pager.resident_bytes(), charged);
+    assert_eq!(data.bytes()[100], byte(100));
+    drop(hold);
+}
+
+#[test]
+fn simultaneous_evictions_keep_the_unheld_fault_page() {
+    let Some(pager) = Pager::spawn(false) else {
+        assert!(
+            std::env::var_os("LUCENE_REQUIRE_USERFAULTFD").is_none(),
+            "pager unavailable"
+        );
+        return;
+    };
+    let page = pager.os_page.max(16 * 1024);
+    let held = pager.open(page, page, pattern(page, page), "held").unwrap();
+    let other = pager
+        .open(2 * page, page, pattern(2 * page, page), "other")
+        .unwrap();
+    pager.set_budget((3 * page) as u64);
+    let hold = residency::prefetch_pinned_on(pager, &[held.bytes()]).unwrap();
+    prefetch_on(pager, &[other.bytes()]).unwrap();
+    assert_eq!(pager.resident_bytes(), (3 * page) as u64);
+    // Publish the lower limit without evicting yet. Interleave another
+    // eviction after selection and before the first physical drop.
+    pager.budget.store((2 * page) as u64, Ordering::Relaxed);
+    assert!(pager.evict_batch_with(|drops| {
+        assert_eq!(drops.len(), 1);
+        std::thread::scope(|scope| {
+            assert!(!scope.spawn(|| pager.evict_batch()).join().unwrap());
+        });
+        pager.drop_pages(drops);
+    }));
+    assert_eq!(pager.resident_bytes(), (2 * page) as u64);
+    assert_eq!(other.file.live_count.load(Ordering::Acquire), 1);
+    assert!(held.file.all_resident());
+    drop(hold);
+}

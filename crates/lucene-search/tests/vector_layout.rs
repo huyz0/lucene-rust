@@ -274,3 +274,53 @@ fn a_compound_segment_pages_its_vector_files_and_searches_the_same() {
         "the compound segment's vectors were not read through the pager"
     );
 }
+
+#[test]
+fn ann_prefetch_visits_only_selected_vector_instances() {
+    let tmp = TempDir::new("ann-prefetch-fields");
+    let dir = FsDirectory::open(&tmp);
+    let mut w = writer(&dir, KnnVectorsFormat::hnsw(16, 100).unwrap(), false);
+    w.register_field(FieldInfo::new("other", 0).with_vectors(
+        DIM as i32,
+        VectorEncoding::Float32,
+        VectorSimilarityFunction::Euclidean,
+    ))
+    .unwrap();
+    w.set_knn_vectors_format_for_field("other", KnnVectorsFormat::ivf(16, 0).unwrap());
+    let w = ConcurrentIndexWriter::new(w, 1).unwrap();
+    let (docs, vectors): (Vec<_>, Vec<_>) = (0..64)
+        .map(|id| {
+            (
+                ExplicitDocument::default(),
+                vec![
+                    DocumentVector::float32("v", vector(id)),
+                    DocumentVector::float32("other", vector(id + 64)),
+                ],
+            )
+        })
+        .unzip();
+    w.add_explicit_documents_with_vectors_in(None, docs, vectors)
+        .unwrap();
+    w.commit().unwrap();
+    w.into_writer().unwrap().close().unwrap();
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let segment = &reader.segment_readers()[0];
+    let ranges = |field: Option<&str>| {
+        let mut names = Vec::new();
+        segment.visit_vector_search_ranges_for(
+            |name| field.is_none_or(|field| name == field),
+            |bytes| names.push((bytes.as_ptr(), bytes.len())),
+        );
+        names
+    };
+    let hnsw = ranges(Some("v"));
+    let ivf = ranges(Some("other"));
+    assert!(!hnsw.is_empty() && !ivf.is_empty());
+    assert!(hnsw.iter().all(|range| !ivf.contains(range)));
+    assert_eq!(ranges(None).len(), hnsw.len() + ivf.len());
+    assert!(ranges(Some("absent")).is_empty());
+    assert!(!segment
+        .vector_search_needs_fallback(|name| name == "v")
+        .unwrap());
+    assert!(!segment.vector_search_needs_fallback(|_| true).unwrap());
+}

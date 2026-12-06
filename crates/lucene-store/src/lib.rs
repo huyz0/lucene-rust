@@ -77,6 +77,20 @@ pub fn prefetch(ranges: &[&[u8]]) -> Result<()> {
     }
 }
 
+#[cfg(target_os = "linux")]
+pub use paged_input::{prefetch_pinned, PrefetchHold};
+
+/// A no-op residency guard on platforms without demand-filled mappings.
+#[cfg(not(target_os = "linux"))]
+#[must_use]
+pub struct PrefetchHold;
+
+/// Returns a no-op hold on platforms without demand-filled mappings.
+#[cfg(not(target_os = "linux"))]
+pub fn prefetch_pinned(_: &[&[u8]]) -> Result<PrefetchHold> {
+    Ok(PrefetchHold)
+}
+
 /// Starts reading `bytes` in ahead of a scan through them. A file read by
 /// range fetches its pages as [`prefetch`] does; a mapped file is advised
 /// `MADV_WILLNEED`, which reads the range in even where the mapping was
