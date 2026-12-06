@@ -77,6 +77,12 @@ let dir = CachedBlobDirectory::new(MyS3Store::new("bucket", "idx/"), cache, "buc
   the immutable files in bounded chunks, then shares the
   read-only mappings until the segment closes. Keep the source blobs
   available while the segment can still open them.
+- `Input::local_slice` prepares an exact byte range for a consumer that
+  needs local random access, such as scoring a fixed-width binary doc-values
+  column. A Linux demand-filled input stages the range through the existing
+  page cache. Decoded ranges stay on the heap. A cursor retains its range
+  reservation while it reads. Quota pressure can evict unused ranges,
+  and closing the source input drops its cached ranges.
 - `CachedBlobDirectory::is_resident(name)` says whether the disk tier holds
   every page of a file read without a decoder, as the store has it now (key
   and length included), without reading or counting a hit; a reopen uses it to

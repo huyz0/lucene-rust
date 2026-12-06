@@ -31,7 +31,53 @@ pub enum Error {
     IllegalArgument(String),
 }
 
+#[derive(Debug, Error)]
+#[error("{message}")]
+struct LocalInputCapacity {
+    message: String,
+    shortfall: Option<u64>,
+}
+
 impl Error {
+    /// A local input could not reserve capacity for this request.
+    pub fn local_input_capacity(message: String) -> Self {
+        Self::local_input_refusal(message, None)
+    }
+
+    /// An admission refusal with the budget state at the time it failed.
+    /// A request larger than the entire quota cannot be helped by eviction.
+    pub fn local_input_shortfall(message: String, in_use: u64, requested: u64, limit: u64) -> Self {
+        let shortfall =
+            (requested <= limit).then(|| requested.saturating_sub(limit.saturating_sub(in_use)));
+        Self::local_input_refusal(message, shortfall)
+    }
+
+    fn local_input_refusal(message: String, shortfall: Option<u64>) -> Self {
+        Self::Io(std::io::Error::new(
+            std::io::ErrorKind::WouldBlock,
+            LocalInputCapacity { message, shortfall },
+        ))
+    }
+
+    /// Whether a local input explicitly failed capacity admission.
+    pub fn is_local_input_capacity(&self) -> bool {
+        matches!(
+            self,
+            Self::Io(error) if error.get_ref().is_some_and(|cause| cause.is::<LocalInputCapacity>())
+        )
+    }
+
+    /// The bytes this local input needed freed when admission failed.
+    /// Unknown refusals and requests too large for their quota return `None`.
+    pub fn local_input_shortfall_bytes(&self) -> Option<u64> {
+        let Self::Io(error) = self else {
+            return None;
+        };
+        error
+            .get_ref()?
+            .downcast_ref::<LocalInputCapacity>()?
+            .shortfall
+    }
     /// `NoSuchFileException`/`FileNotFoundException`: the `catch` clauses
     /// `FileSwitchDirectory.listAll` and `NRTCachingDirectory.slowFileExists`
     /// narrow on.
