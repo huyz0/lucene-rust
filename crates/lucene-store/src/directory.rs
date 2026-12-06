@@ -74,6 +74,84 @@ pub enum Input {
     Tracked(TrackedInput),
 }
 
+/// A file range that can be staged locally when a reader first needs it.
+pub struct DeferredLocalInput(DeferredLoader);
+
+enum DeferredLoader {
+    Plain(Box<dyn Fn() -> Result<Input> + Send + Sync>),
+    #[cfg(unix)]
+    Spill {
+        cache: Arc<crate::page_cache::PageCache>,
+        bytes: u64,
+        load: Box<dyn Fn(crate::page_cache::SpillReservation) -> Result<Input> + Send + Sync>,
+    },
+}
+
+impl DeferredLocalInput {
+    /// Builds a deferred input. The loader's result must be locally backed.
+    pub fn new(load: impl Fn() -> Result<Input> + Send + Sync + 'static) -> Self {
+        Self(DeferredLoader::Plain(Box::new(load)))
+    }
+
+    #[cfg(unix)]
+    pub(crate) fn spilling(
+        cache: Arc<crate::page_cache::PageCache>,
+        bytes: u64,
+        load: impl Fn(crate::page_cache::SpillReservation) -> Result<Input> + Send + Sync + 'static,
+    ) -> Self {
+        Self(DeferredLoader::Spill {
+            cache,
+            bytes,
+            load: Box::new(load),
+        })
+    }
+
+    /// Loads the file range into a local input.
+    ///
+    /// # Errors
+    ///
+    /// The loader cannot reserve space or complete its reads.
+    pub fn load(&self) -> Result<Input> {
+        match &self.0 {
+            DeferredLoader::Plain(load) => load(),
+            #[cfg(unix)]
+            DeferredLoader::Spill { cache, bytes, load } => {
+                load(cache.reserve_spill(*bytes, true)?)
+            }
+        }
+    }
+
+    /// Loads two inputs used together. When both use the same spill quota,
+    /// reserves their combined size before reading either range.
+    ///
+    /// # Errors
+    ///
+    /// The quota cannot hold both ranges, or a loader fails.
+    pub fn load_pair(&self, other: &Self) -> Result<(Input, Input)> {
+        match (&self.0, &other.0) {
+            #[cfg(unix)]
+            (
+                DeferredLoader::Spill { cache, bytes, load },
+                DeferredLoader::Spill {
+                    cache: other_cache,
+                    bytes: other_bytes,
+                    load: other_load,
+                },
+            ) if Arc::ptr_eq(cache, other_cache) => {
+                let (first, second) = cache.reserve_spill_pair(*bytes, *other_bytes)?;
+                Ok((load(first)?, other_load(second)?))
+            }
+            _ => Ok((self.load()?, other.load()?)),
+        }
+    }
+}
+
+impl std::fmt::Debug for DeferredLocalInput {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DeferredLocalInput").finish_non_exhaustive()
+    }
+}
+
 /// An [`Input`] with a guard whose `Drop` marks it closed (feature
 /// `test-util`): the test framework's `MockIndexInputWrapper`, reduced to
 /// the open/close bookkeeping, since an input here is a byte buffer and has
@@ -527,6 +605,28 @@ pub trait Directory: Send + Sync {
         Ok(None)
     }
 
+    /// Whether callers may defer local loading. A capability check only,
+    /// with no file lookup or I/O.
+    fn supports_deferred_local(&self) -> bool {
+        false
+    }
+
+    /// Prepares a local loader for an immutable file or one of its spans.
+    /// A directory may decline and let the caller use its ordinary input
+    /// path. Resolving the loader does not fetch the file's payload.
+    ///
+    /// # Errors
+    ///
+    /// An invalid range or a failure looking up its file.
+    fn defer_local(
+        &self,
+        name: &str,
+        span: Option<std::ops::Range<u64>>,
+    ) -> Result<Option<DeferredLocalInput>> {
+        let _ = (name, span);
+        Ok(None)
+    }
+
     /// Port of `Directory.fileLength(name)`. The default reads the file,
     /// which is correct for any implementation; the real ones override it.
     fn file_length(&self, name: &str) -> Result<u64> {
@@ -737,6 +837,16 @@ macro_rules! forward_directory {
                 member: &str,
             ) -> Result<Option<Input>> {
                 (**self).open_member(container, offset, len, member)
+            }
+            fn supports_deferred_local(&self) -> bool {
+                (**self).supports_deferred_local()
+            }
+            fn defer_local(
+                &self,
+                name: &str,
+                span: Option<std::ops::Range<u64>>,
+            ) -> Result<Option<DeferredLocalInput>> {
+                (**self).defer_local(name, span)
             }
             fn file_length(&self, name: &str) -> Result<u64> {
                 (**self).file_length(name)

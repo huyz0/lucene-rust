@@ -146,3 +146,25 @@ pub fn open(
         OpenOptions::default(),
     )
 }
+
+/// Opens an instance over codes and nodes already staged locally.
+///
+/// # Errors
+///
+/// As in [`open`].
+pub fn open_local(
+    meta: &Input,
+    codes: Arc<Input>,
+    nodes: Arc<Input>,
+    segment_id: &[u8; ID_LENGTH],
+    suffix: &str,
+) -> Result<DiskHnswReader> {
+    DiskHnswReader::open_local(
+        meta,
+        codes,
+        nodes,
+        segment_id,
+        suffix,
+        &QuantizerRegistry::with_builtins(),
+    )
+}

@@ -49,7 +49,7 @@
 //! | file | holds | access |
 //! |---|---|---|
 //! | `.dhm` meta | per field: similarity, dimension, vector encoding, the quantizer's name and state, the field's mean vector, the record layout, the entry node, the upper levels' adjacency and codes | read whole at open |
-//! | `.dhc` codes | per field, one quantized code per node in node order | read whole at open, unless the field has inline codes and the reader leaves them out ([`OpenOptions::resident_codes`]) |
+//! | `.dhc` codes | per field, one quantized code per node in node order | copied at the ordinary open, held as shared input slices with [`DiskHnswReader::open_shared_codes`], or left out for inline codes ([`OpenOptions::resident_codes`]) |
 //! | `.dhn` nodes | per field, page-aligned: the level-0 records ([`layout::NodeLayout`]) | one record read per expanded node |
 //!
 //! Readers take the nodes file as a [`RangeSource`], which a page cache over

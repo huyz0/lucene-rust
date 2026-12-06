@@ -58,7 +58,13 @@ impl SegmentReader {
 
         // Every file the open below reads, fetched at once from a directory
         // that reads by range. Only a hint: each open reports its own error.
-        let _ = dir.prefetch_files(&commit.files(&si.files));
+        let mut opening = commit.files(&si.files);
+        if !si.is_compound_file && dir.supports_deferred_local() {
+            // These payloads use deferred inputs below. Prefetching them
+            // here would download the graph on a lexical-only open.
+            opening.retain(|name| !name.ends_with(".dhc") && !name.ends_with(".dhn"));
+        }
+        let _ = dir.prefetch_files(&opening);
 
         // Compound-file segments (`.cfs`/`.cfe`) pack every other codec file
         // into one archive -- see `open_segment_file`'s doc comment for how
@@ -693,13 +699,18 @@ fn open_vector_groups(files: &SegmentFiles<'_>) -> Result<Vec<Arc<CodecFiles>>> 
                     ))))
                 }
             };
-            let disk_hnsw = match (open(".dhm")?, open(".dhc")?, open(".dhn")?) {
-                (Some(meta), Some(codes), Some(nodes)) => Some(DiskHnswFiles {
-                    meta,
-                    codes,
-                    nodes,
-                    reader: OnceLock::new(),
-                }),
+            let disk_input = |ext| {
+                super::disk_hnsw_files::open_disk_input(
+                    dir,
+                    compound.as_ref(),
+                    &si.files,
+                    &suffixed_ext(&suffix, ext),
+                )
+            };
+            let disk_hnsw = match (open(".dhm")?, disk_input(".dhc")?, disk_input(".dhn")?) {
+                (Some(meta), Some(codes), Some(nodes)) => {
+                    Some(DiskHnswFiles::new(meta, codes, nodes))
+                }
                 (None, None, None) => None,
                 _ => {
                     return Err(Error::Store(lucene_store::Error::Corrupted(format!(

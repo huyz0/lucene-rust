@@ -1,15 +1,143 @@
 //! The disk HNSW and Faiss instances' files of a segment and their readers, moved out of `directory_reader` unchanged.
 
 use super::*;
+use std::sync::Mutex;
+
+#[derive(Debug)]
+pub(super) enum DiskInput {
+    Eager(Arc<Input>),
+    Deferred(lucene_store::DeferredLocalInput),
+}
+
+impl DiskInput {
+    /// An input available without staging any files.
+    pub(super) fn eager(&self) -> Option<&Input> {
+        match self {
+            Self::Eager(input) => Some(input),
+            Self::Deferred(_) => None,
+        }
+    }
+
+    fn load(&self) -> Result<Arc<Input>> {
+        match self {
+            Self::Eager(input) => Ok(input.clone()),
+            Self::Deferred(loader) => Ok(Arc::new(loader.load()?)),
+        }
+    }
+}
+
+pub(super) fn open_disk_input(
+    dir: &dyn Directory,
+    compound: Option<&CompoundArchive>,
+    files: &[String],
+    ext: &str,
+) -> Result<Option<DiskInput>> {
+    // A compound archive may already have been opened as a whole local input.
+    // Use its ordinary member slices instead of staging a second copy.
+    if compound.is_none() {
+        if let Some(name) = find_file_ending(files, ext) {
+            if let Some(loader) = dir.defer_local(&name, None)? {
+                return Ok(Some(DiskInput::Deferred(loader)));
+            }
+        }
+    }
+    Ok(open_segment_file(dir, compound, files, ext)?.map(DiskInput::Eager))
+}
 
 /// A disk HNSW instance's `.dhm`, `.dhc` and `.dhn`, and the reader over
 /// them, opened on first search and shared by every search after it.
 #[derive(Debug)]
 pub(super) struct DiskHnswFiles {
     pub(super) meta: Arc<Input>,
-    pub(super) codes: Arc<Input>,
-    pub(super) nodes: Arc<Input>,
-    pub(super) reader: OnceLock<Arc<lucene_disk_hnsw::DiskHnswReader>>,
+    pub(super) codes: DiskInput,
+    pub(super) nodes: DiskInput,
+    opened: OnceLock<OpenedDiskHnsw>,
+    opening: Mutex<()>,
+}
+
+#[derive(Debug)]
+struct OpenedDiskHnsw {
+    codes: Arc<Input>,
+    nodes: Arc<Input>,
+    reader: Arc<lucene_disk_hnsw::DiskHnswReader>,
+}
+
+impl DiskHnswFiles {
+    pub(super) fn new(meta: Arc<Input>, codes: DiskInput, nodes: DiskInput) -> Self {
+        Self {
+            meta,
+            codes,
+            nodes,
+            opened: OnceLock::new(),
+            opening: Mutex::new(()),
+        }
+    }
+
+    fn load_graph(&self) -> Result<(Arc<Input>, Arc<Input>)> {
+        if let (DiskInput::Deferred(codes), DiskInput::Deferred(nodes)) = (&self.codes, &self.nodes)
+        {
+            let (codes, nodes) = codes.load_pair(nodes)?;
+            return Ok((Arc::new(codes), Arc::new(nodes)));
+        }
+        Ok((self.codes.load()?, self.nodes.load()?))
+    }
+
+    fn reader(
+        &self,
+        segment_id: &[u8; ID_LENGTH],
+        suffix: &str,
+    ) -> crate::Result<Arc<lucene_disk_hnsw::DiskHnswReader>> {
+        if let Some(opened) = self.opened.get() {
+            return Ok(opened.reader.clone());
+        }
+        let _opening = self
+            .opening
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(opened) = self.opened.get() {
+            return Ok(opened.reader.clone());
+        }
+        let open = if self.codes.eager().is_none() && self.nodes.eager().is_none() {
+            lucene_index::disk_hnsw_vectors::open_local
+        } else {
+            lucene_index::disk_hnsw_vectors::open
+        };
+        let (codes, nodes) = self.load_graph()?;
+        let reader = Arc::new(open(
+            &self.meta,
+            codes.clone(),
+            nodes.clone(),
+            segment_id,
+            suffix,
+        )?);
+        Ok(self
+            .opened
+            .get_or_init(|| OpenedDiskHnsw {
+                codes,
+                nodes,
+                reader,
+            })
+            .reader
+            .clone())
+    }
+
+    pub(super) fn check_integrity(&self) -> Result<()> {
+        let _opening = self
+            .opening
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let (codes, nodes) = match self.opened.get() {
+            Some(opened) => (opened.codes.clone(), opened.nodes.clone()),
+            None => self.load_graph()?,
+        };
+        for input in [self.meta.clone(), codes, nodes] {
+            let end = input
+                .len()
+                .saturating_sub(lucene_store::codec_util::FOOTER_LENGTH);
+            lucene_store::codec_util::check_whole_file_footer(&input, end)?;
+        }
+        Ok(())
+    }
 }
 
 /// A Faiss instance's `.faissm` and `.faissd`, and the reader over them,
@@ -45,20 +173,7 @@ impl SegmentReader {
             let Some(disk) = &f.disk_hnsw else {
                 continue;
             };
-            let reader = match disk.reader.get() {
-                Some(reader) => reader.clone(),
-                // A failed open is not kept: the next search tries again.
-                None => {
-                    let opened = Arc::new(lucene_index::disk_hnsw_vectors::open(
-                        &disk.meta,
-                        disk.codes.clone(),
-                        disk.nodes.clone(),
-                        &self.segment_id,
-                        &f.suffix,
-                    )?);
-                    disk.reader.get_or_init(|| opened).clone()
-                }
-            };
+            let reader = disk.reader(&self.segment_id, &f.suffix)?;
             if reader.field(field_number).is_some() {
                 return Ok(Some(reader));
             }
