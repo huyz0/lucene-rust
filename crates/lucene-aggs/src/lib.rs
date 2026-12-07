@@ -11,6 +11,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod agg_reduce;
 pub mod bucket_aggs;
 pub mod cardinality_sketch;
 pub mod geo_aggs;
