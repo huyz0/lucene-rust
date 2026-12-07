@@ -78,6 +78,23 @@ pub trait StatisticsSource: Send + Sync {
     ) -> Result<Option<CollectionStatistics>>;
 }
 
+/// When [`IndexSearcher::search_manager_escalating`] hands the rest of a
+/// search to other threads.
+#[derive(Debug, Clone, Copy)]
+pub struct Escalation {
+    /// The least time a search runs alone before it may be handed on.
+    pub after: std::time::Duration,
+    /// The least time a search must still have to go, by the share of the
+    /// documents it has covered, for a hand-off to repay its cost.
+    pub min_left: std::time::Duration,
+    /// How many collectors the rest may be dealt to, asked at the moment of
+    /// the hand-off (so it can follow the load then); 1 keeps the search
+    /// on its thread.
+    pub slices: fn() -> usize,
+    /// Segments searched between looks at the clock; at least 1.
+    pub step: usize,
+}
+
 /// `IndexSearcher` over already-opened segments.
 pub struct IndexSearcher<'s, 'a> {
     segments: &'s [OpenSegment<'a>],
@@ -642,6 +659,97 @@ impl<'s, 'a> IndexSearcher<'s, 'a> {
                 .into_iter()
                 .collect::<Result<Vec<_>>>()?
         };
+        manager.reduce(collectors)
+    }
+
+    /// [`Self::search_manager`] that stays on the calling thread until it
+    /// knows the search is long, then hands the segments it has not yet
+    /// searched to other threads.
+    ///
+    /// The search is long when it has run for `escalation.after` and, going
+    /// by the share of the documents it has covered in that time, still
+    /// has `escalation.min_left` to go. A query that finishes first pays
+    /// nothing for the others: no pool thread is woken and the one
+    /// collector sees every segment, as in [`Self::search_collector`]. At
+    /// the moment of the hand-off `escalation.slices` says how many
+    /// collectors the rest may be dealt to (1 or none keeps the search on
+    /// its thread, and it asks again a few segments on).
+    ///
+    /// The rest is not split in advance. Each collector claims the next
+    /// segment, in document order, until none is left, so the calling
+    /// thread also drains it: threads of a busy pool that start late claim
+    /// less or nothing, and the search never waits on a thread that has not
+    /// started. The collectors are reduced in the order: the one that ran
+    /// first, then the claiming ones.
+    ///
+    /// # Errors
+    /// As [`Self::search_manager`].
+    pub fn search_manager_escalating<M: CollectorManager>(
+        &self,
+        query: &BooleanQuery,
+        manager: &M,
+        escalation: Escalation,
+    ) -> Result<M::Output> {
+        let (rewritten, global) = self.prepare(query)?;
+        let query = rewritten.as_ref().unwrap_or(query);
+        let mut order: Vec<usize> = (0..self.segments.len()).collect();
+        order.sort_by_key(|&i| self.segments[i].doc_base);
+        // The documents of every segment, when each says how many it has:
+        // without that the share covered says nothing about the time left.
+        let sizes: Option<Vec<u64>> = order
+            .iter()
+            .map(|&i| {
+                self.segments[i]
+                    .max_doc
+                    .map(|d| u64::try_from(d).unwrap_or(0))
+            })
+            .collect();
+        let total: u64 = sizes.iter().flatten().sum();
+        let mut first = manager.new_collector()?;
+        let started = std::time::Instant::now();
+        let (mut done, mut covered) = (0, 0u64);
+        let mut slices = 1;
+        while done < order.len() {
+            let end = (done + escalation.step.max(1)).min(order.len());
+            self.search_prepared(query, &global, &order[done..end], &mut first)?;
+            if let Some(sizes) = &sizes {
+                covered += sizes[done..end].iter().sum::<u64>();
+            }
+            done = end;
+            if sizes.is_some() && order.len() - done > 1 && covered > 0 {
+                let spent = started.elapsed();
+                if spent >= escalation.after {
+                    let left = spent.as_nanos() * u128::from(total - covered) / u128::from(covered);
+                    if left >= escalation.min_left.as_nanos() {
+                        slices = (escalation.slices)();
+                        if slices > 1 {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        let mut collectors = vec![first];
+        let rest = &order[done..];
+        if !rest.is_empty() {
+            let n = slices.min(rest.len()).max(1);
+            let next = std::sync::atomic::AtomicUsize::new(0);
+            // One lane a collector; each claims its segments from `next`.
+            let lanes: Vec<Vec<usize>> = vec![Vec::new(); n];
+            let run = |_: &[usize]| -> Result<M::Collector> {
+                let mut c = manager.new_collector()?;
+                loop {
+                    let at = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(&segment) = rest.get(at) else {
+                        return Ok(c);
+                    };
+                    self.search_prepared(query, &global, &[segment], &mut c)?;
+                }
+            };
+            for c in crate::slices::run_slices_if(n > 1, &lanes, run) {
+                collectors.push(c?);
+            }
+        }
         manager.reduce(collectors)
     }
 
