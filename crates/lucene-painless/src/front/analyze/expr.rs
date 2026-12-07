@@ -374,7 +374,9 @@ impl Cx<'_> {
                         b.ty,
                     )
                 }
-                None => return unsupported(format!("variable [{name}]")),
+                None => {
+                    return compile_error(e.pos, format!("cannot resolve symbol [{name}]"));
+                }
             },
             ExprKind::Unary(UnOp::Minus, inner) => match &inner.kind {
                 ExprKind::Num(kind, text) => {
@@ -733,6 +735,9 @@ impl Cx<'_> {
     fn math(&mut self, pos: u32, op: &str, p: &str, l: Typed, r: Typed, flags: i32) -> Res<Typed> {
         let l = self.coerce(pos, l, p, false)?;
         let r = self.coerce(pos, r, p, false)?;
+        if super::constant_divide::divides_by_zero(op, p, &l.node, &r.node) {
+            return compile_error(pos, "/ by zero");
+        }
         Ok(typed(
             Node::BinaryMath {
                 ty: p.into(),
@@ -888,7 +893,7 @@ impl Cx<'_> {
         match &unparen(target).kind {
             ExprKind::Var(name) => match self.lookup(name) {
                 Some(ty) => Ok((name.clone(), ty.clone())),
-                None => unsupported(format!("variable [{name}]")),
+                None => compile_error(target.pos, format!("cannot resolve symbol [{name}]")),
             },
             ExprKind::Paren(_) => {
                 compile_error(target.pos, "cannot assign to a parenthesised expression")

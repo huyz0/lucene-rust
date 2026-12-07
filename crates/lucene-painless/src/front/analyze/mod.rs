@@ -9,6 +9,7 @@
 //! refused as [`Refusal::Unsupported`] naming it, never mis-lowered.
 
 mod call;
+mod constant_divide;
 mod expr;
 mod init;
 mod lambda;
@@ -494,7 +495,7 @@ impl<'a> Cx<'a> {
                 })
             })?,
             K::Break | K::Continue if self.loops == 0 => {
-                return compile_error(s.pos, "break or continue outside of a loop")
+                return compile_error(s.pos, "break or continue outside of a loop");
             }
             K::Break => ir::Node::Break,
             K::Continue => ir::Node::Continue,
