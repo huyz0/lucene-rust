@@ -45,6 +45,9 @@ use lucene_store::data_output::DataOutput;
 
 use crate::bkd_writer;
 
+mod metadata;
+pub use metadata::parse_meta;
+
 /// Default `BKDConfig`/`Lucene90PointsWriter` leaf size.
 pub const DEFAULT_MAX_POINTS_IN_LEAF_NODE: i32 = 512;
 
@@ -465,33 +468,7 @@ pub fn open_meta(
         segment_suffix,
     )?;
     codec_util::retrieve_checksum(kdd)?;
-
-    let mut meta_input = SliceInput::new(kdm);
-    codec_util::check_index_header(
-        &mut meta_input,
-        META_CODEC_NAME,
-        VERSION_START,
-        VERSION_CURRENT,
-        segment_id,
-        segment_suffix,
-    )?;
-
-    let mut fields = Vec::new();
-    loop {
-        let field_number = meta_input.read_i32()?;
-        if field_number == -1 {
-            break;
-        }
-        if field_number < 0 {
-            return Err(Error::IllegalFieldNumber(field_number));
-        }
-        fields.push((field_number, read_field_meta(&mut meta_input)?));
-    }
-    let _index_length = meta_input.read_i64()?;
-    let _data_length = meta_input.read_i64()?;
-    codec_util::check_footer(&mut meta_input, kdm.len())?;
-
-    Ok(fields)
+    parse_meta(kdm, segment_id, segment_suffix)
 }
 
 fn read_field_meta(meta_input: &mut SliceInput) -> Result<PointsField> {
@@ -1985,7 +1962,7 @@ fn add_all<V: IntersectVisitor>(
         match input_doc_ids_shape(&mut kdd_input, count, &mut ctx.leaf.words)? {
             DocIdsShape::Range(start) if visitor.visit_range(start, count) => return Ok(()),
             DocIdsShape::Bits(base) if visitor.visit_bitset(&ctx.leaf.words, base, count) => {
-                return Ok(())
+                return Ok(());
             }
             _ => kdd_input.seek(at)?,
         }
