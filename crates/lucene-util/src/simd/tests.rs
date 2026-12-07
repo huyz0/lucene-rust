@@ -453,3 +453,28 @@ fn dot_u7_i8_matches_scalar() {
     let short = [1u8, 0xff];
     assert_eq!(dot_u7_i8_x4(&[2, 3, 5], [&short; 4]), [-1; 4]);
 }
+
+#[test]
+fn f16_widening_matches_scalar_for_every_half() {
+    // All 65,536 half floats, in chunks that exercise the 8-lane body and a
+    // scalar tail of every length.
+    let all: Vec<u8> = (0..=u16::MAX).flat_map(u16::to_le_bytes).collect();
+    for n in [0usize, 1, 7, 8, 9, 15, 16, 17, 1000, 65_536] {
+        let bytes = &all[..2 * n];
+        let mut got = vec![0.0f32; n];
+        let mut want = vec![0.0f32; n];
+        f16_le_to_f32(bytes, &mut got);
+        f16_le_to_f32_scalar(bytes, &mut want);
+        for (i, (g, w)) in got.iter().zip(&want).enumerate() {
+            assert!(
+                g.to_bits() == w.to_bits() || (g.is_nan() && w.is_nan()),
+                "half {i:#06x}: {g} vs {w}"
+            );
+        }
+    }
+    // A short output uses the common prefix: 0x3c00 is 1.0, and each next
+    // half adds 2^-10.
+    let mut out = [7.0f32; 3];
+    f16_le_to_f32(&all[2 * 0x3c00..2 * 0x3c00 + 20], &mut out);
+    assert_eq!(out, [1.0, 1.0 + 1.0 / 1024.0, 1.0 + 2.0 / 1024.0]);
+}

@@ -737,6 +737,67 @@ unsafe fn nibble_luts_avx2(query: &[u8], out: &mut [u8]) {
     }
 }
 
+/// Widens little-endian IEEE half floats to `f32`: `out[i]` is the half at
+/// `bytes[2 * i..2 * i + 2]`, for the common prefix of the two slices.
+///
+/// Exact, as `vcvtph2ps` is: every half value, subnormals and infinities
+/// included, converts to the same `f32` as [`crate::max_sim::f16_to_f32`];
+/// a NaN stays a NaN with its payload shifted up and its quiet bit set.
+#[inline]
+pub fn f16_le_to_f32(bytes: &[u8], out: &mut [f32]) {
+    #[cfg(all(
+        target_arch = "x86_64",
+        target_feature = "avx2",
+        target_feature = "f16c"
+    ))]
+    {
+        // SAFETY: F16C is enabled for this whole build; the kernel reads and
+        // writes only whole 8-lane chunks inside both slices.
+        unsafe { f16_le_to_f32_f16c(bytes, out) }
+    }
+    #[cfg(not(all(
+        target_arch = "x86_64",
+        target_feature = "avx2",
+        target_feature = "f16c"
+    )))]
+    f16_le_to_f32_scalar(bytes, out);
+}
+
+/// The specification [`f16_le_to_f32`] must match.
+pub fn f16_le_to_f32_scalar(bytes: &[u8], out: &mut [f32]) {
+    for (slot, h) in out.iter_mut().zip(bytes.chunks_exact(2)) {
+        *slot = crate::max_sim::f16_to_f32(u16::from_le_bytes([h[0], h[1]]));
+    }
+}
+
+/// # Safety
+/// F16C (and AVX) must be enabled. Every access is inside `bytes` and `out`.
+#[cfg(all(
+    target_arch = "x86_64",
+    target_feature = "avx2",
+    target_feature = "f16c"
+))]
+#[allow(unsafe_code)]
+#[target_feature(enable = "avx2,f16c")]
+unsafe fn f16_le_to_f32_f16c(bytes: &[u8], out: &mut [f32]) {
+    use std::arch::x86_64::{__m128i, _mm256_cvtph_ps, _mm256_storeu_ps, _mm_loadu_si128};
+    let n = out.len().min(bytes.len() / 2);
+    let chunks = n / 8;
+    for c in 0..chunks {
+        debug_assert!(16 * c + 16 <= bytes.len() && 8 * c + 8 <= out.len());
+        // SAFETY: `c < n / 8`, so the 16 bytes at `16 * c` lie within the
+        // first `2 * n <= bytes.len()` bytes and the 8 floats at `8 * c`
+        // within the first `n <= out.len()`; the loads and stores are
+        // unaligned.
+        unsafe {
+            let h = _mm_loadu_si128(bytes.as_ptr().add(16 * c) as *const __m128i);
+            _mm256_storeu_ps(out.as_mut_ptr().add(8 * c), _mm256_cvtph_ps(h));
+        }
+    }
+    let done = chunks * 8;
+    f16_le_to_f32_scalar(&bytes[2 * done..2 * n], &mut out[done..n]);
+}
+
 /// Dot product of the common prefix of `a` and `b`.
 #[inline]
 pub fn dot_f32(a: &[f32], b: &[f32]) -> f32 {
