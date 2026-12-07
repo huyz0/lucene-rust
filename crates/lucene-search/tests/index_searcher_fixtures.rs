@@ -156,6 +156,25 @@ fn index_searcher_and_collectors_match_real_lucene() {
         let (hits, t) = searcher.search_manager(&q, &top).unwrap();
         assert_eq!(bits(&hits), want, "{text}: manager");
         assert_eq!(t, total);
+        // The escalating search: one collector for the first segment, then
+        // the rest in slices (at once with a zero wait), or never.
+        for (after, min_left, slices) in [
+            (std::time::Duration::ZERO, std::time::Duration::ZERO, 2),
+            (std::time::Duration::ZERO, std::time::Duration::ZERO, 3),
+            (std::time::Duration::MAX, std::time::Duration::MAX, 4),
+        ] {
+            let escalation = lucene_search::index_searcher::Escalation {
+                after,
+                min_left,
+                slices,
+                step: 1,
+            };
+            let (hits, t) = searcher
+                .search_manager_escalating(&q, &top, escalation)
+                .unwrap();
+            assert_eq!(bits(&hits), want, "{text}: escalating {slices}");
+            assert_eq!(t, total, "{text}: escalating {slices}");
+        }
         let mm = MultiCollectorManager::new(vec![&top, &top2]).unwrap();
         let out = searcher.search_manager(&q, &mm).unwrap();
         for o in &out {

@@ -78,6 +78,21 @@ pub trait StatisticsSource: Send + Sync {
     ) -> Result<Option<CollectionStatistics>>;
 }
 
+/// When [`IndexSearcher::search_manager_escalating`] hands the rest of a
+/// search to other threads.
+#[derive(Debug, Clone, Copy)]
+pub struct Escalation {
+    /// The least time a search runs alone before it may be handed on.
+    pub after: std::time::Duration,
+    /// The least time a search must still have to go, by the share of the
+    /// documents it has covered, for a hand-off to repay its cost.
+    pub min_left: std::time::Duration,
+    /// The most collectors the rest is dealt to; 1 never escalates.
+    pub slices: usize,
+    /// Segments searched between looks at the clock; at least 1.
+    pub step: usize,
+}
+
 /// `IndexSearcher` over already-opened segments.
 pub struct IndexSearcher<'s, 'a> {
     segments: &'s [OpenSegment<'a>],
@@ -642,6 +657,77 @@ impl<'s, 'a> IndexSearcher<'s, 'a> {
                 .into_iter()
                 .collect::<Result<Vec<_>>>()?
         };
+        manager.reduce(collectors)
+    }
+
+    /// [`Self::search_manager`] that stays on the calling thread until it
+    /// knows the search is long, then deals the segments it has not yet
+    /// searched to up to `escalation.slices` collectors that run at the same
+    /// time.
+    ///
+    /// The search is long when it has run for `escalation.after` and, going
+    /// by the share of the documents it has covered in that time, still
+    /// has `escalation.min_left` to go. A query that finishes first pays
+    /// nothing for the others: no pool thread is woken and the one
+    /// collector sees every segment, as in [`Self::search_collector`]. A
+    /// long one is cut where it stands, the work left split by segment
+    /// size. The collectors are reduced in the order: the one that ran
+    /// first, then the slices.
+    ///
+    /// # Errors
+    /// As [`Self::search_manager`].
+    pub fn search_manager_escalating<M: CollectorManager>(
+        &self,
+        query: &BooleanQuery,
+        manager: &M,
+        escalation: Escalation,
+    ) -> Result<M::Output> {
+        let (rewritten, global) = self.prepare(query)?;
+        let query = rewritten.as_ref().unwrap_or(query);
+        let mut order: Vec<usize> = (0..self.segments.len()).collect();
+        order.sort_by_key(|&i| self.segments[i].doc_base);
+        let size = |i: usize| u64::try_from(self.segments[i].max_doc.unwrap_or(0)).unwrap_or(0);
+        let total: u64 = order.iter().map(|&i| size(i)).sum();
+        let mut first = manager.new_collector()?;
+        let started = std::time::Instant::now();
+        let (mut done, mut covered) = (0, 0u64);
+        while done < order.len() {
+            let end = (done + escalation.step.max(1)).min(order.len());
+            self.search_prepared(query, &global, &order[done..end], &mut first)?;
+            covered += order[done..end].iter().map(|&i| size(i)).sum::<u64>();
+            done = end;
+            if escalation.slices > 1 && order.len() - done > 1 && covered > 0 {
+                let spent = started.elapsed();
+                if spent >= escalation.after {
+                    let left = spent.as_nanos() * u128::from(total - covered) / u128::from(covered);
+                    if left >= escalation.min_left.as_nanos() {
+                        break;
+                    }
+                }
+            }
+        }
+        let mut collectors = vec![first];
+        let rest = &order[done..];
+        if !rest.is_empty() {
+            let n = escalation.slices.min(rest.len()).max(1);
+            let mut by_size = rest.to_vec();
+            by_size.sort_by_key(|&i| std::cmp::Reverse(size(i)));
+            let mut dealt: Vec<Vec<usize>> = vec![Vec::new(); n];
+            let mut load = vec![0u64; n];
+            for i in by_size {
+                let lightest = (0..n).min_by_key(|&s| load[s]).unwrap_or(0);
+                dealt[lightest].push(i);
+                load[lightest] = load[lightest].saturating_add(size(i));
+            }
+            let run = |slice: &[usize]| -> Result<M::Collector> {
+                let mut c = manager.new_collector()?;
+                self.search_prepared(query, &global, slice, &mut c)?;
+                Ok(c)
+            };
+            for c in crate::slices::run_slices_if(n > 1, &dealt, run) {
+                collectors.push(c?);
+            }
+        }
         manager.reduce(collectors)
     }
 
