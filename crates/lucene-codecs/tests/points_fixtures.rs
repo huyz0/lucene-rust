@@ -117,6 +117,30 @@ fn parses_real_points_and_matches_lucene_values() {
     assert_eq!(got, want);
 }
 
+#[test]
+fn metadata_alone_recovers_the_java_point_bounds() {
+    let manifest = Manifest::load();
+    let id = id_from_hex(manifest.get("id_hex"));
+    let kdm = std::fs::read(format!("{}{}.raw", dir(), manifest.get("kdm_file_name"))).unwrap();
+    let fields = points::parse_meta(&kdm, &id, "").unwrap();
+    let number: i32 = manifest.get("field_number").parse().unwrap();
+    let (_, field) = fields.iter().find(|(found, _)| *found == number).unwrap();
+    let expected = manifest
+        .get("points")
+        .split(';')
+        .map(|entry| entry.split_once(':').unwrap().1.parse::<i64>().unwrap());
+    assert_eq!(
+        sortable_bytes_to_long(&field.min_packed_value),
+        expected.clone().min().unwrap()
+    );
+    assert_eq!(
+        sortable_bytes_to_long(&field.max_packed_value),
+        expected.max().unwrap()
+    );
+    assert!(points::parse_meta(&kdm, &id, "wrong").is_err());
+    assert!(points::parse_meta(&kdm[..kdm.len() - 1], &id, "").is_err());
+}
+
 /// Undoes `NumericUtils.sortableBytesToInt`'s bias, mirroring
 /// `sortable_bytes_to_long` above but for 4-byte dimensions.
 fn sortable_bytes_to_int(bytes: &[u8]) -> i32 {
