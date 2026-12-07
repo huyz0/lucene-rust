@@ -594,12 +594,11 @@ fn write_impacts(impacts: &[Impact], out: &mut Vec<u8>) {
 /// -- respectively Java's `fieldHasNorms == false` and its
 /// `norms.advanceExact(docID) == false` branch, both of which use `1L`.
 ///
-/// Level-1 spans call this over the whole 8192-document span rather than
-/// merging the 32 level-0 accumulators as Java does. The two are the same
-/// set: the frontier of a union is the frontier of the union of the
-/// frontiers, and `CompetitiveImpactAccumulator::add` is what computes it
-/// either way.
-fn competitive_impacts(docs: &[(i32, i32)], norms: Option<&[i64]>) -> Vec<Impact> {
+/// Returns the accumulator, not its pairs: a level-1 span folds its 32
+/// level-0 blocks' accumulators with `add_all`, as Java does, instead of
+/// adding its 8192 documents again. The frontier of a union is the frontier
+/// of the union of the frontiers, so the pairs are the same either way.
+fn accumulate_impacts(docs: &[(i32, i32)], norms: Option<&[i64]>) -> CompetitiveImpactAccumulator {
     let mut acc = CompetitiveImpactAccumulator::default();
     for &(doc_id, freq) in docs {
         let norm = norm_of(norms, doc_id);
@@ -613,11 +612,17 @@ fn competitive_impacts(docs: &[(i32, i32)], norms: Option<&[i64]>) -> Vec<Impact
         debug_assert!(norm != 0, "doc {doc_id} has a posting but a norm of 0");
         acc.add(freq, norm);
     }
-    acc.get_competitive_freq_norm_pairs()
+    acc
+}
+
+/// [`accumulate_impacts`]'s frontier, as the pairs a block writes.
+#[cfg(test)]
+fn competitive_impacts(docs: &[(i32, i32)], norms: Option<&[i64]>) -> Vec<Impact> {
+    accumulate_impacts(docs, norms).get_competitive_freq_norm_pairs()
 }
 
 /// One document's norm, with both of Java's fallbacks folded in -- see
-/// [`competitive_impacts`].
+/// [`accumulate_impacts`].
 fn norm_of(norms: Option<&[i64]>, doc_id: i32) -> i64 {
     let Some(values) = norms else { return 1 };
     if doc_id < 0 {
@@ -2658,6 +2663,10 @@ struct BlockScratch {
     rest: Vec<u8>,
     impacts: Vec<u8>,
     header: Vec<u8>,
+    /// The level-1 span being written: its blocks' accumulators, folded in
+    /// by [`write_full_block`] while `fold_span` is set.
+    span: CompetitiveImpactAccumulator,
+    fold_span: bool,
 }
 
 /// Writes one full 256-doc `.doc` block — a level-0 skip header
@@ -2712,6 +2721,8 @@ fn write_full_block(
         rest,
         impacts,
         header,
+        span,
+        fold_span,
     } = &mut **scratch;
     rest.clear();
     impacts.clear();
@@ -2745,7 +2756,11 @@ fn write_full_block(
         // An *empty* region is not the conservative choice it looks like:
         // Lucene rejects the segment outright with "Got empty list of impacts
         // on level 0".
-        let block_impacts = competitive_impacts(block, norms);
+        let block_acc = accumulate_impacts(block, norms);
+        if *fold_span {
+            span.add_all(&block_acc);
+        }
+        let block_impacts = block_acc.get_competitive_freq_norm_pairs();
         // `validate_field` rejects `freq < 1`, so every block has at least one
         // document and its frontier at least one pair. Asserted here rather
         // than inferred from a validator several hundred lines up: an empty
@@ -2948,7 +2963,7 @@ fn write_level1_span(
     level1_last_doc_id: &mut i32,
     ctx: &mut BlockWriteCtx<'_, '_>,
 ) -> i32 {
-    let (index_has_freq, norms) = (ctx.index_has_freq, ctx.norms);
+    let index_has_freq = ctx.index_has_freq;
     debug_assert_eq!(span.len(), LEVEL1_NUM_DOCS as usize);
 
     // Build the span's 32 full blocks into a scratch buffer first so the
@@ -2957,9 +2972,12 @@ fn write_level1_span(
     // `write_full_block` uses for `blockLength`).
     let mut span_bytes = Vec::new();
     let mut prev = prev_doc_id;
+    ctx.scratch.span.clear();
+    ctx.scratch.fold_span = index_has_freq;
     for block in span.chunks(BLOCK_SIZE as usize) {
         prev = write_full_block(&mut span_bytes, block, prev, ctx);
     }
+    ctx.scratch.fold_span = false;
     let last_doc_id = prev;
 
     // This span's own impacts, on the same basis as [`write_full_block`]'s --
@@ -2971,7 +2989,7 @@ fn write_level1_span(
     // 507-521`), so it counts the impact bytes only.
     let mut level1_scratch = Vec::new();
     if index_has_freq {
-        let span_impacts = competitive_impacts(span, norms);
+        let span_impacts = ctx.scratch.span.get_competitive_freq_norm_pairs();
         // See `write_full_block`'s identical assertion.
         debug_assert!(!span_impacts.is_empty());
         write_impacts(&span_impacts, &mut level1_impacts);
