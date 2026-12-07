@@ -26,7 +26,8 @@
 //! it uncached. None of these changes a hit or a score.
 
 use std::cell::Cell;
-use std::collections::HashMap;
+use std::cmp::Reverse;
+use std::collections::{BinaryHeap, HashMap};
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex};
 
@@ -87,7 +88,7 @@ impl CachedSet {
     pub(crate) fn live_count(&self, live_docs: Option<&FixedBitSet>) -> u64 {
         let n = match (self, live_docs) {
             (CachedSet::Bits { cardinality, .. }, None) => {
-                return u64::try_from(*cardinality).unwrap_or(0)
+                return u64::try_from(*cardinality).unwrap_or(0);
             }
             (CachedSet::Bits { bits, .. }, Some(live)) => {
                 FixedBitSet::intersection_count(bits, live)
@@ -111,7 +112,7 @@ impl CachedSet {
     fn ram_bytes(&self) -> usize {
         match self {
             CachedSet::Bits { bits, .. } => bits.words().len() * 8,
-            CachedSet::Docs(docs) => docs.len() * 4,
+            CachedSet::Docs(docs) => docs.capacity() * size_of::<i32>(),
         }
     }
 }
@@ -119,6 +120,20 @@ impl CachedSet {
 struct Entry {
     set: Arc<CachedSet>,
     last_used: u64,
+    bytes: usize,
+}
+
+impl Entry {
+    fn charge(key: &str, set: &CachedSet) -> usize {
+        // Include the key and value allocations and an allowance for the
+        // hash table's bucket, control byte and spare capacity.
+        const OVERHEAD: usize = size_of::<CachedSet>()
+            + 4 * size_of::<usize>()
+            + 2 * (size_of::<(Arc<str>, Entry)>() + 1);
+        set.ram_bytes()
+            .saturating_add(key.len())
+            .saturating_add(OVERHEAD)
+    }
 }
 
 struct Inner {
@@ -130,14 +145,14 @@ struct Inner {
     node: &'static Node,
 }
 
-impl Default for Inner {
-    fn default() -> Self {
+impl Inner {
+    fn new(node: &'static Node) -> Self {
         Inner {
             policy: UsageTrackingPolicy::default(),
             entries: HashMap::new(),
             bytes: 0,
             registered: false,
-            node: &NODE,
+            node,
         }
     }
 }
@@ -163,7 +178,12 @@ impl Inner {
         let Some(e) = self.entries.remove(&oldest) else {
             return 0;
         };
-        let freed = e.set.ram_bytes();
+        if self.entries.is_empty() {
+            self.entries = HashMap::new();
+        } else if self.entries.capacity() > self.entries.len().saturating_mul(4) {
+            self.entries.shrink_to(self.entries.len().saturating_mul(2));
+        }
+        let freed = e.bytes;
         self.bytes -= freed;
         self.node.bytes.fetch_sub(freed, Relaxed);
         self.node.evictions.fetch_add(1, Relaxed);
@@ -179,11 +199,17 @@ impl Inner {
 /// the lock; held only to look up or insert, never while a set is built.
 /// Its sets also count against the node's budget ([`set_node_budget`]),
 /// which evicts the least recently used sets of any segment.
-#[derive(Default)]
 pub struct SegmentQueryCache {
     query_results_disabled: std::sync::atomic::AtomicBool,
+    node: &'static Node,
     inner: Arc<Mutex<Inner>>,
     columns: Mutex<Columns>,
+}
+
+impl Default for SegmentQueryCache {
+    fn default() -> Self {
+        Self::new(&NODE)
+    }
 }
 
 use std::sync::atomic::Ordering::Relaxed;
@@ -221,6 +247,7 @@ static CLOCK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0
 
 /// Sets the bytes the query caches of every segment may hold together; past
 /// them the least recently used sets go, whichever segment holds them.
+/// A zero budget also skips building cached scorers.
 pub fn set_node_budget(bytes: usize) {
     NODE.budget.store(bytes, Relaxed);
     evict_node(&NODE);
@@ -247,23 +274,23 @@ fn evict_node(node: &Node) {
         all.retain(|w| w.strong_count() > 0);
         all.iter().filter_map(std::sync::Weak::upgrade).collect()
     };
-    // Each cache's oldest entry, oldest first; a cache gives up entries
-    // until its oldest is newer than the next cache's.
-    let mut order: Vec<(u64, &Arc<Mutex<Inner>>)> = live
+    // Put a segment back in the order after evicting from it. Its next
+    // oldest entry may still precede another segment's entry.
+    let mut order: BinaryHeap<_> = live
         .iter()
-        .filter_map(|c| lock(c).oldest().map(|o| (o, c)))
+        .enumerate()
+        .filter_map(|(i, cache)| lock(cache).oldest().map(|tick| Reverse((tick, i))))
         .collect();
-    order.sort_by_key(|(o, _)| *o);
-    for (i, (_, c)) in order.iter().enumerate() {
-        let next = order.get(i + 1).map_or(u64::MAX, |(o, _)| *o);
-        let mut inner = lock(c);
-        while node.bytes.load(Relaxed) > budget && inner.oldest().is_some_and(|o| o <= next) {
-            if inner.evict_oldest() == 0 && inner.entries.is_empty() {
-                break;
-            }
+    while node.bytes.load(Relaxed) > budget {
+        let Some(Reverse((tick, i))) = order.pop() else {
+            break;
+        };
+        let mut inner = lock(&live[i]);
+        if inner.oldest() == Some(tick) {
+            inner.evict_oldest();
         }
-        if node.bytes.load(Relaxed) <= budget {
-            return;
+        if let Some(next) = inner.oldest() {
+            order.push(Reverse((next, i)));
         }
     }
 }
@@ -493,6 +520,15 @@ fn shape(clause: &Clause) -> (bool, bool, bool) {
 }
 
 impl SegmentQueryCache {
+    fn new(node: &'static Node) -> Self {
+        Self {
+            query_results_disabled: false.into(),
+            node,
+            inner: Arc::new(Mutex::new(Inner::new(node))),
+            columns: Mutex::default(),
+        }
+    }
+
     pub(crate) fn disable_query_results(&self) {
         self.query_results_disabled.store(true, Relaxed);
     }
@@ -500,7 +536,7 @@ impl SegmentQueryCache {
     pub(crate) fn empty_view(&self) -> Self {
         Self {
             query_results_disabled: self.query_results_disabled.load(Relaxed).into(),
-            ..Self::default()
+            ..Self::new(self.node)
         }
     }
 
@@ -532,7 +568,7 @@ impl SegmentQueryCache {
         skip: impl FnOnce() -> Result<bool>,
         uncached: impl FnOnce() -> Result<Option<BoxScorer<'a>>>,
     ) -> Result<Option<CacheResult>> {
-        if self.query_results_disabled.load(Relaxed) {
+        if self.query_results_disabled.load(Relaxed) || self.node.budget.load(Relaxed) == 0 {
             return Ok(None);
         }
         let (costly, composite, never) = shape(clause);
@@ -669,16 +705,16 @@ impl SegmentQueryCache {
     }
 
     fn insert(&self, key: Arc<str>, set: Arc<CachedSet>) {
-        let bytes = set.ram_bytes();
+        let bytes = Entry::charge(&key, &set);
         // A set the node's budget cannot hold beside a few others is not
         // kept at all (`LRUQueryCache`'s maxRamBytesUsed / 1000 rule, on the
         // node's budget).
-        let node = lock(&self.inner).node;
-        if bytes.saturating_mul(16) > node.budget.load(Relaxed) {
-            return;
-        }
+        let node = self.node;
         {
             let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+            if bytes.saturating_mul(16) > node.budget.load(Relaxed) {
+                return;
+            }
             let now = CLOCK.fetch_add(1, Relaxed);
             inner.bytes += bytes;
             node.bytes.fetch_add(bytes, Relaxed);
@@ -687,9 +723,10 @@ impl SegmentQueryCache {
                 Entry {
                     set,
                     last_used: now,
+                    bytes,
                 },
             ) {
-                let freed = old.set.ram_bytes();
+                let freed = old.bytes;
                 inner.bytes -= freed;
                 node.bytes.fetch_sub(freed, Relaxed);
             }
@@ -701,7 +738,11 @@ impl SegmentQueryCache {
             }
             if !inner.registered {
                 inner.registered = true;
-                lock(&node.caches).push(Arc::downgrade(&self.inner));
+                let mut caches = lock(&node.caches);
+                if caches.len() == caches.capacity() {
+                    caches.retain(|cache| cache.strong_count() != 0);
+                }
+                caches.push(Arc::downgrade(&self.inner));
             }
         }
         evict_node(node);
@@ -711,9 +752,7 @@ impl SegmentQueryCache {
     /// (tests).
     #[cfg(test)]
     pub(crate) fn in_node(node: &'static Node) -> Self {
-        let cache = SegmentQueryCache::default();
-        lock(&cache.inner).node = node;
-        cache
+        Self::new(node)
     }
 
     /// Cached queries and their bytes, for tests.
