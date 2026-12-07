@@ -160,7 +160,9 @@ beyond `-Xmx` for it:
 - **Search**, per segment of 10,000 documents or more: the query cache (at most
   1,000 entries and 16 MB per segment, and `indices.queries.cache.size`
   across every segment of the node, least recently used sets evicted first,
-  whichever segment holds them), and for sorted searches decoded sort columns
+  whichever segment holds them). The query-cache charge includes stored keys,
+  cache entries, and match-set payloads. A zero budget bypasses cache
+  materialization. Sorted searches use decoded sort columns
   (at most 32 MB per segment and 512 MB per process). Both are freed with the
   segment.
 - **Each native search, aggregation and rescore** is charged to OpenSearch's

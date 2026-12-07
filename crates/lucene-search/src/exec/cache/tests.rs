@@ -7,27 +7,27 @@ use super::*;
 /// too large for the budget is not kept.
 #[test]
 fn the_node_budget_evicts_the_oldest_set_of_any_segment() {
-    // 32 sets of 1 KiB fit (each a 32nd of the budget).
-    let node: &'static Node = Box::leak(Box::new(Node::new(32 * 1024)));
+    let set = |n: usize| Arc::new(CachedSet::Docs(vec![0; n]));
+    let budget = 32 * Entry::charge("s00", &set(256));
+    let node: &'static Node = Box::leak(Box::new(Node::new(budget)));
     let (a, b) = (
         SegmentQueryCache::in_node(node),
         SegmentQueryCache::in_node(node),
     );
-    let set = |n: usize| Arc::new(CachedSet::Docs(vec![0; n]));
     for i in 0..32 {
         let c = if i % 2 == 0 { &a } else { &b };
-        c.insert(format!("s{i}").into(), set(256));
+        c.insert(format!("s{i:02}").into(), set(256));
     }
-    assert_eq!(node.bytes.load(Relaxed), 32 * 1024);
+    assert_eq!(node.bytes.load(Relaxed), budget);
     assert_eq!(node.evictions.load(Relaxed), 0);
     // One more evicts the oldest, which is a's first, though b inserted.
     b.insert("new".into(), set(256));
-    assert_eq!(node.bytes.load(Relaxed), 32 * 1024);
+    assert_eq!(node.bytes.load(Relaxed), budget);
     assert!(
-        !lock(&a.inner).entries.contains_key("s0"),
+        !lock(&a.inner).entries.contains_key("s00"),
         "the oldest set went"
     );
-    assert!(lock(&a.inner).entries.contains_key("s2"));
+    assert!(lock(&a.inner).entries.contains_key("s02"));
     assert!(lock(&b.inner).entries.contains_key("new"));
     assert_eq!(node.evictions.load(Relaxed), 1);
     // Past a sixteenth of the budget: not kept at all.
@@ -36,7 +36,44 @@ fn the_node_budget_evicts_the_oldest_set_of_any_segment() {
     // A segment's cache going away gives its bytes back.
     let held = lock(&a.inner).bytes;
     drop(a);
-    assert_eq!(node.bytes.load(Relaxed), 32 * 1024 - held);
+    assert_eq!(node.bytes.load(Relaxed), budget - held);
+}
+
+#[test]
+fn zero_budget_evicts_empty_sets_and_bypasses_cache_materialization() {
+    let node: &'static Node = Box::leak(Box::new(Node::new(4096)));
+    let cache = SegmentQueryCache::in_node(node);
+    let other = SegmentQueryCache::in_node(node);
+    cache.insert("empty".into(), Arc::new(CachedSet::Docs(Vec::new())));
+    assert_eq!(
+        cache.stats(),
+        (1, Entry::charge("empty", &CachedSet::Docs(Vec::new())))
+    );
+    other.insert("empty".into(), Arc::new(CachedSet::Docs(Vec::new())));
+    cache.insert("later".into(), Arc::new(CachedSet::Docs(Vec::new())));
+    node.budget.store(0, Relaxed);
+    evict_node(node);
+    let query = Clause::Prefix(PrefixQuery::new("f", "q"));
+    for _ in 0..5 {
+        let result = cache.scorer(&query, 20_000, || panic!("cache must be bypassed"));
+        assert!(result.unwrap().is_none());
+    }
+    cache.insert("empty".into(), Arc::new(CachedSet::Docs(Vec::new())));
+    assert_eq!(cache.stats(), (0, 0));
+    assert_eq!(other.stats(), (0, 0));
+    assert_eq!(lock(&cache.inner).entries.capacity(), 0);
+}
+
+#[test]
+fn closed_segment_registrations_do_not_grow_under_budget() {
+    let node: &'static Node = Box::leak(Box::new(Node::new(4096)));
+    for _ in 0..256 {
+        let cache = SegmentQueryCache::in_node(node);
+        cache.insert("empty".into(), Arc::new(CachedSet::Docs(Vec::new())));
+        assert_eq!(cache.stats().0, 1);
+    }
+    assert_eq!(node.bytes.load(Relaxed), 0);
+    assert!(lock(&node.caches).len() <= 4);
 }
 
 fn bits_scorer(bits: FixedBitSet) -> CachedScorer {
@@ -364,7 +401,7 @@ fn a_racing_second_insert_replaces_the_first() {
     let set = || Arc::new(CachedSet::Docs(vec![1, 2, 3]));
     cache.insert("q".into(), set());
     cache.insert("q".into(), set());
-    assert_eq!(cache.stats(), (1, 12));
+    assert_eq!(cache.stats(), (1, Entry::charge("q", &set())));
 }
 
 #[test]
@@ -380,7 +417,7 @@ fn the_least_recently_used_entries_are_evicted_past_the_bounds() {
     }
     let (entries, bytes) = cache.stats();
     assert_eq!(entries, MAX_ENTRIES);
-    assert_eq!(bytes, MAX_ENTRIES * 8);
+    assert!(bytes > MAX_ENTRIES * 8 && bytes <= MAX_BYTES);
     // The first ones went; the last is still served.
     let last = Clause::Prefix(PrefixQuery::new("f", format!("p{}", MAX_ENTRIES + 5)));
     hit(cache.scorer(&last, 20_000, || panic!("cached")).unwrap());
