@@ -95,6 +95,7 @@ use crate::Result;
 use std::sync::Arc;
 
 mod collapse;
+mod escalating;
 mod leaf_bound;
 mod newest_n;
 mod opensearch;
@@ -104,6 +105,8 @@ pub use collapse::{
     search_collapsed, search_collapsed_until, CollapseKind, CollapseTopDocs, CollapseValue,
     HybridGroup, MULTI_VALUED,
 };
+use escalating::merge_top_docs;
+pub use escalating::search_sorted_escalating;
 pub use leaf_bound::numeric_bounds;
 pub use opensearch::{HalfFloatSort, ScaledFloatSort, ShardDocSort, UnsignedLongSort};
 use skip_iter::{AdaptiveSkip, SkipIter, SkipState};
@@ -5074,31 +5077,6 @@ pub fn search_sorted_min_score(
     Ok(merge_top_docs(sort, top_n, parts))
 }
 
-/// `TopDocs.merge(sort, topN, shardHits)` for slices of one index: the hits
-/// ordered by the sort's keys, ties by document; totals summed.
-fn merge_top_docs(sort: &[SortField], top_n: usize, parts: Vec<TopFieldDocs>) -> TopFieldDocs {
-    let mut total = TotalHits {
-        value: 0,
-        relation: TotalHitsRelation::EqualTo,
-    };
-    let mut hits = Vec::new();
-    for p in parts {
-        total.value = total.value.saturating_add(p.total.value);
-        if p.total.relation == TotalHitsRelation::GreaterThanOrEqualTo {
-            total.relation = TotalHitsRelation::GreaterThanOrEqualTo;
-        }
-        hits.extend(p.hits);
-    }
-    let order = KeyOrder::new(sort);
-    hits.sort_by(|a, b| compare_hits(&order, a, b));
-    hits.truncate(top_n);
-    TopFieldDocs {
-        hits,
-        total,
-        max_score: f32::NAN,
-    }
-}
-
 /// Two hits in the sort's order (`FieldComparator.compareValues` times
 /// `reverseMul`, key by key), then by document.
 fn compare_hits(order: &KeyOrder<'_>, a: &FieldDoc, b: &FieldDoc) -> std::cmp::Ordering {
@@ -5267,24 +5245,32 @@ fn leaf_context<'r>(run: &Run<'r, '_>, seg: &OpenSegment<'r>, i: usize) -> exec:
 
 /// One collector over the segments at `order`, in that order.
 fn search_segments(run: &Run<'_, '_>, order: &[usize]) -> Result<TopFieldDocs> {
+    let mut state = escalating::SegmentsState::new(run);
+    search_segments_into(run, order, &mut state)?;
+    Ok(state.finish(run))
+}
+
+/// Searches the segments at `order`, in that order, into `state`: the
+/// collector keeps what the segments before them taught it.
+fn search_segments_into(
+    run: &Run<'_, '_>,
+    order: &[usize],
+    state: &mut escalating::SegmentsState,
+) -> Result<()> {
     let Run {
         segments,
         readers,
         query,
         sort,
-        top_n,
-        total_hits_threshold,
-        after,
         track,
         until,
         min_score,
         scorer_only,
         ..
     } = *run;
-    let mut tf = TopField::new(sort, top_n, total_hits_threshold, after);
+    let escalating::SegmentsState { tf, max_score } = state;
     let want_scores = tf.needs_scores || track || min_score.is_some();
     let reads_unscored = sort.iter().any(key_reads_unscored_scorer);
-    let mut max_score = f32::NEG_INFINITY;
     let clause = rewritten_clause(query);
     let mode = match tf.score_mode() {
         ScoreMode::TopScores => Mode::TopScores,
@@ -5308,9 +5294,9 @@ fn search_segments(run: &Run<'_, '_>, order: &[usize]) -> Result<TopFieldDocs> {
             let Some(mut bulk) = leaf_bulk(&ctx, query, mode, scorer_only)? else {
                 continue;
             };
-            let mut leaf = open_leaf(&mut tf, reader, seg, i64::from(reader.max_doc))?;
+            let mut leaf = open_leaf(tf, reader, seg, i64::from(reader.max_doc))?;
             let mut c = BulkLeaf {
-                tf: &mut tf,
+                tf,
                 leaf: &mut leaf,
                 min_score,
                 error: None,
@@ -5319,7 +5305,7 @@ fn search_segments(run: &Run<'_, '_>, order: &[usize]) -> Result<TopFieldDocs> {
             if let Some(e) = c.error {
                 return Err(e);
             }
-            leaf.finish(&mut tf)?;
+            leaf.finish(tf)?;
             continue;
         }
         if track || min_score.is_some() {
@@ -5333,9 +5319,9 @@ fn search_segments(run: &Run<'_, '_>, order: &[usize]) -> Result<TopFieldDocs> {
             let Some(mut bulk) = leaf_bulk(&ctx, query, Mode::Complete, scorer_only)? else {
                 continue;
             };
-            let mut leaf = open_leaf(&mut tf, reader, seg, i64::from(reader.max_doc))?;
+            let mut leaf = open_leaf(tf, reader, seg, i64::from(reader.max_doc))?;
             let mut c = TrackingBulkLeaf {
-                tf: &mut tf,
+                tf,
                 leaf: &mut leaf,
                 max: f32::NEG_INFINITY,
                 min_score,
@@ -5345,8 +5331,8 @@ fn search_segments(run: &Run<'_, '_>, order: &[usize]) -> Result<TopFieldDocs> {
             if let Some(e) = c.error {
                 return Err(e);
             }
-            max_score = max_score.max(c.max);
-            leaf.finish(&mut tf)?;
+            *max_score = max_score.max(c.max);
+            leaf.finish(tf)?;
             continue;
         }
         // The score is not the first key, so it only breaks ties: the
@@ -5379,26 +5365,22 @@ fn search_segments(run: &Run<'_, '_>, order: &[usize]) -> Result<TopFieldDocs> {
         } else {
             None
         };
-        let mut leaf = open_leaf(&mut tf, reader, seg, scorer.cost())?;
-        if leaf.cannot_compete(&tf) {
-            leaf.finish(&mut tf)?;
+        let mut leaf = open_leaf(tf, reader, seg, scorer.cost())?;
+        if leaf.cannot_compete(tf) {
+            leaf.finish(tf)?;
             continue;
         }
         score_competitive(
             &mut *scorer,
             scores.as_mut(),
             self_scores,
-            &mut tf,
+            tf,
             &mut leaf,
             seg.live_docs,
         )?;
-        leaf.finish(&mut tf)?;
+        leaf.finish(tf)?;
     }
-    let mut out = tf.top_docs();
-    if track && max_score.is_finite() {
-        out.max_score = max_score;
-    }
-    Ok(out)
+    Ok(())
 }
 
 /// `DefaultBulkScorer.score` for a collector that may have a competitive
