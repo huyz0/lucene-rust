@@ -1451,9 +1451,7 @@ impl FloatVectorValues<'_> {
         }
         let bytes = self.values.bytes(ord)?;
         if self.values.half {
-            for (slot, chunk) in out.iter_mut().zip(bytes.chunks_exact(2)) {
-                *slot = f16_to_f32(u16::from_le_bytes([chunk[0], chunk[1]]));
-            }
+            lucene_util::simd::f16_le_to_f32(bytes, out);
         } else {
             for (slot, chunk) in out.iter_mut().zip(bytes.chunks_exact(4)) {
                 *slot = f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
