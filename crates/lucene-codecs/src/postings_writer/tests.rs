@@ -3780,3 +3780,35 @@ fn streaming_a_big_field_releases_written_terms() {
         }
     }
 }
+
+/// A level-1 span's frontier is the same whether its 8192 documents are
+/// added one by one or its 32 blocks' accumulators are folded: norms inside
+/// and outside a byte, ties and descending freqs included.
+#[test]
+fn a_span_folded_from_its_blocks_has_the_frontier_of_its_documents() {
+    let n = LEVEL1_NUM_DOCS as usize;
+    let docs: Vec<(i32, i32)> = (0..n as i32)
+        .map(|d| {
+            (
+                d,
+                1 + (d.wrapping_mul(2_654_435_761u32 as i32) as u32 >> 27) as i32,
+            )
+        })
+        .collect();
+    let norms: Vec<i64> = (0..n as i64)
+        .map(|d| match d % 7 {
+            0 => 1 + (d * 31) % 127,
+            1 => -((d * 17) % 128) - 1,
+            2 => 200 + d % 900,
+            _ => 1 + (d * 13) % 60,
+        })
+        .collect();
+    for norms in [None, Some(norms.as_slice())] {
+        let whole = competitive_impacts(&docs, norms);
+        let mut folded = CompetitiveImpactAccumulator::default();
+        for block in docs.chunks(BLOCK_SIZE as usize) {
+            folded.add_all(&accumulate_impacts(block, norms));
+        }
+        assert_eq!(folded.get_competitive_freq_norm_pairs(), whole);
+    }
+}

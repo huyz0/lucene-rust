@@ -498,6 +498,52 @@ pub(crate) fn numeric_range<'a>(
             return Ok(constant(all, boost, mode));
         }
         // `DocValuesRangeIterator.forRange` with a skipper.
+        let dense = match &values {
+            Values::Numeric(data, e) => Some((*data, *e)),
+            Values::Sorted(data, e) if e.addresses.is_none() => Some((*data, &e.numeric)),
+            Values::Sorted(..) => None,
+        }
+        .filter(|&(_, e)| e.is_dense() && e.num_values == i64::from(reader.max_doc));
+        if let Some((data, entry)) = dense {
+            // Every document has one value: a block that may match is read a
+            // window at a time, not one document per call.
+            let mut values = NumericReader::new(data, entry);
+            let mut window: Vec<i64> = Vec::with_capacity(1 << ZONE_SHIFT);
+            let mut window_start = -1i32;
+            // Documents asked about in the window `probe_start`: a window is
+            // decoded once a quarter of it has been, so a filter that asks
+            // about a few documents of each keeps its one read per document.
+            let mut probe_start = -1i32;
+            let mut probes = 0u32;
+            let max_doc = reader.max_doc;
+            let check = move |doc: i32, presence: bool| -> Result<bool> {
+                if presence {
+                    return Ok(true);
+                }
+                let start = (doc >> ZONE_SHIFT) << ZONE_SHIFT;
+                if window_start != start {
+                    if probe_start != start {
+                        probe_start = start;
+                        probes = 0;
+                    }
+                    probes = probes.saturating_add(1);
+                    if probes < (1 << ZONE_SHIFT) / 4 {
+                        return Ok(values.value(doc)?.is_some_and(|v| v >= lower && v <= upper));
+                    }
+                    let end = start.saturating_add(1 << ZONE_SHIFT).min(max_doc);
+                    window.clear();
+                    values.for_each_value(start, end, |_, v| window.push(v))?;
+                    window_start = start;
+                }
+                let at = usize::try_from(doc.saturating_sub(start)).unwrap_or(0);
+                Ok(window.get(at).is_some_and(|&v| v >= lower && v <= upper))
+            };
+            return Ok(constant(
+                Box::new(SkipBlockRange::new(skipper, lower, upper, check)),
+                boost,
+                mode,
+            ));
+        }
         let mut column = values.column();
         let mut buf = Vec::new();
         let check = move |doc: i32, presence: bool| -> Result<bool> {

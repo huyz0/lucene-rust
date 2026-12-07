@@ -74,6 +74,8 @@ use crate::postings::{
     BLOCK_SIZE, DOC_CODEC, LEVEL1_NUM_DOCS, META_CODEC, PAY_CODEC, POS_CODEC,
     VERSION_CURRENT as DOC_VERSION_CURRENT,
 };
+pub(crate) use impacts::CompetitiveImpactAccumulator;
+use impacts::Impact;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -401,149 +403,6 @@ pub fn permute_payload_run(
     (bytes, lengths)
 }
 
-/// Port of `org.apache.lucene.codecs.CompetitiveImpactAccumulator`: the set
-/// of `(freq, norm)` pairs from a block (or a level-1 span) of documents that
-/// can possibly produce a competitive score.
-///
-/// The set is the **Pareto frontier** of the block's `(freq, norm)` pairs
-/// under "higher freq scores higher, higher norm scores lower": an entry is
-/// kept only if no other entry has both a higher-or-equal freq and a
-/// lower-or-equal norm. `get_competitive_freq_norm_pairs` returns it ordered
-/// by strictly increasing freq *and* strictly increasing (unsigned) norm,
-/// which is the invariant both [`write_impacts`] and
-/// `crate::postings::decode_impacts` rely on.
-///
-/// Why the frontier and not just `(maxFreq, minNorm)`: the pair
-/// `(maxFreq, minNorm)` need not occur in any single document. Emitting it
-/// would still be *sound* (it out-scores every real document), but it is
-/// looser than what Lucene writes, and the point of this type is to make the
-/// bound tight enough to prune with.
-///
-/// Structure follows Java's exactly: a 256-entry `max_freqs` table for norms
-/// in `-128..=127` (every norm the default similarity produces, since
-/// `Lucene90NormsConsumer` writes those as a single byte), plus a sorted
-/// overflow list for anything wider. The overflow list is a sorted `Vec`
-/// rather than Java's `TreeSet` because it holds at most a handful of
-/// entries in the only case that reaches it -- a segment whose `.nvd` stores
-/// more than one byte per norm -- and a `Vec` keeps the ordering invariant
-/// visible at the one place that maintains it.
-#[derive(Debug, Clone)]
-pub(crate) struct CompetitiveImpactAccumulator {
-    /// `maxFreqs[Byte.toUnsignedInt((byte) norm)]`: the highest freq seen for
-    /// each byte-valued norm. Index `i` stands for norm `i as u8 as i8`.
-    max_freqs: [i32; 256],
-    /// `otherFreqNormPairs`, kept sorted by Java's comparator: increasing
-    /// freq, and for equal freqs *decreasing* unsigned norm.
-    other: Vec<Impact>,
-}
-
-/// One competitive `(freq, norm)` pair -- Java's
-/// `org.apache.lucene.codecs.Impact`.
-///
-/// The read side's [`crate::postings::Impact`] *is* that type, so this is a
-/// local name for it rather than a second definition: the write side has to
-/// produce exactly what `decode_impacts` reads back, and two structs would be
-/// two chances to disagree.
-type Impact = crate::postings::Impact;
-
-impl Default for CompetitiveImpactAccumulator {
-    fn default() -> Self {
-        Self {
-            max_freqs: [0i32; 256],
-            other: Vec::new(),
-        }
-    }
-}
-
-impl CompetitiveImpactAccumulator {
-    /// `CompetitiveImpactAccumulator.clear()`.
-    pub(crate) fn clear(&mut self) {
-        self.max_freqs = [0i32; 256];
-        self.other.clear();
-    }
-
-    /// `CompetitiveImpactAccumulator.addAll(acc)`: the frontier of the union.
-    pub(crate) fn add_all(&mut self, acc: &CompetitiveImpactAccumulator) {
-        for (mine, &theirs) in self.max_freqs.iter_mut().zip(acc.max_freqs.iter()) {
-            *mine = (*mine).max(theirs);
-        }
-        for &entry in &acc.other {
-            Self::add_to_set(entry, &mut self.other);
-        }
-    }
-
-    /// `CompetitiveImpactAccumulator.add(int freq, long norm)`.
-    pub(crate) fn add(&mut self, freq: i32, norm: i64) {
-        if (i64::from(i8::MIN)..=i64::from(i8::MAX)).contains(&norm) {
-            let index = (norm as i8) as u8 as usize;
-            self.max_freqs[index] = self.max_freqs[index].max(freq);
-        } else {
-            let entry = Impact { freq, norm };
-            let mut other = std::mem::take(&mut self.other);
-            Self::add_to_set(entry, &mut other);
-            self.other = other;
-        }
-    }
-
-    /// Java's `getCompetitiveFreqNormPairs()`.
-    pub(crate) fn get_competitive_freq_norm_pairs(&self) -> Vec<Impact> {
-        let mut impacts: Vec<Impact> = Vec::new();
-        let mut max_freq_for_lower_norms = 0i32;
-        for (i, &max_freq) in self.max_freqs.iter().enumerate() {
-            if max_freq > max_freq_for_lower_norms {
-                impacts.push(Impact {
-                    freq: max_freq,
-                    norm: i64::from(i as u8 as i8),
-                });
-                max_freq_for_lower_norms = max_freq;
-            }
-        }
-        if self.other.is_empty() {
-            // Common case: every norm is a byte.
-            return impacts;
-        }
-        let mut merged = self.other.clone();
-        for impact in impacts {
-            Self::add_to_set(impact, &mut merged);
-        }
-        merged
-    }
-
-    /// Java's private `add(Impact, TreeSet<Impact>)`: insert unless something
-    /// already dominates `new_entry`, then drop everything `new_entry`
-    /// dominates.
-    ///
-    /// `set` is kept in the order Java's comparator defines -- increasing
-    /// freq, ties broken by *decreasing* unsigned norm -- so `ceiling` is a
-    /// binary search and `headSet(newEntry, false).descendingIterator()` is a
-    /// backwards walk from the insertion point.
-    fn add_to_set(new_entry: Impact, set: &mut Vec<Impact>) {
-        let key = |i: &Impact| (i.freq, std::cmp::Reverse(i.norm as u64));
-        let at = set.partition_point(|i| key(i) < key(&new_entry));
-        match set.get(at) {
-            // `ceiling` found an entry with at least this freq and a norm at
-            // least as competitive: nothing to do.
-            Some(next) if (next.norm as u64) <= (new_entry.norm as u64) => return,
-            _ => set.insert(at, new_entry),
-        }
-        // `headSet(newEntry, false).descendingIterator()`: walk back over the
-        // strictly-lesser entries, dropping the ones this entry dominates and
-        // stopping at the first that is not comparable.
-        let mut i = at;
-        while i > 0 {
-            // ARITH: guarded by `i > 0`.
-            #[allow(clippy::arithmetic_side_effects)]
-            let prev = i - 1;
-            if (set[prev].norm as u64) >= (new_entry.norm as u64) {
-                set.remove(prev);
-                i = prev;
-            } else {
-                break;
-            }
-        }
-    }
-}
-
 /// `Lucene104PostingsWriter.writeImpacts(Collection<Impact>, DataOutput)`.
 ///
 /// Each entry is written as a delta against the previous one, starting from
@@ -594,12 +453,11 @@ fn write_impacts(impacts: &[Impact], out: &mut Vec<u8>) {
 /// -- respectively Java's `fieldHasNorms == false` and its
 /// `norms.advanceExact(docID) == false` branch, both of which use `1L`.
 ///
-/// Level-1 spans call this over the whole 8192-document span rather than
-/// merging the 32 level-0 accumulators as Java does. The two are the same
-/// set: the frontier of a union is the frontier of the union of the
-/// frontiers, and `CompetitiveImpactAccumulator::add` is what computes it
-/// either way.
-fn competitive_impacts(docs: &[(i32, i32)], norms: Option<&[i64]>) -> Vec<Impact> {
+/// Returns the accumulator, not its pairs: a level-1 span folds its 32
+/// level-0 blocks' accumulators with `add_all`, as Java does, instead of
+/// adding its 8192 documents again. The frontier of a union is the frontier
+/// of the union of the frontiers, so the pairs are the same either way.
+fn accumulate_impacts(docs: &[(i32, i32)], norms: Option<&[i64]>) -> CompetitiveImpactAccumulator {
     let mut acc = CompetitiveImpactAccumulator::default();
     for &(doc_id, freq) in docs {
         let norm = norm_of(norms, doc_id);
@@ -613,11 +471,17 @@ fn competitive_impacts(docs: &[(i32, i32)], norms: Option<&[i64]>) -> Vec<Impact
         debug_assert!(norm != 0, "doc {doc_id} has a posting but a norm of 0");
         acc.add(freq, norm);
     }
-    acc.get_competitive_freq_norm_pairs()
+    acc
+}
+
+/// [`accumulate_impacts`]'s frontier, as the pairs a block writes.
+#[cfg(test)]
+fn competitive_impacts(docs: &[(i32, i32)], norms: Option<&[i64]>) -> Vec<Impact> {
+    accumulate_impacts(docs, norms).get_competitive_freq_norm_pairs()
 }
 
 /// One document's norm, with both of Java's fallbacks folded in -- see
-/// [`competitive_impacts`].
+/// [`accumulate_impacts`].
 fn norm_of(norms: Option<&[i64]>, doc_id: i32) -> i64 {
     let Some(values) = norms else { return 1 };
     if doc_id < 0 {
@@ -2658,6 +2522,10 @@ struct BlockScratch {
     rest: Vec<u8>,
     impacts: Vec<u8>,
     header: Vec<u8>,
+    /// The level-1 span being written: its blocks' accumulators, folded in
+    /// by [`write_full_block`] while `fold_span` is set.
+    span: CompetitiveImpactAccumulator,
+    fold_span: bool,
 }
 
 /// Writes one full 256-doc `.doc` block — a level-0 skip header
@@ -2712,6 +2580,8 @@ fn write_full_block(
         rest,
         impacts,
         header,
+        span,
+        fold_span,
     } = &mut **scratch;
     rest.clear();
     impacts.clear();
@@ -2745,7 +2615,11 @@ fn write_full_block(
         // An *empty* region is not the conservative choice it looks like:
         // Lucene rejects the segment outright with "Got empty list of impacts
         // on level 0".
-        let block_impacts = competitive_impacts(block, norms);
+        let block_acc = accumulate_impacts(block, norms);
+        if *fold_span {
+            span.add_all(&block_acc);
+        }
+        let block_impacts = block_acc.get_competitive_freq_norm_pairs();
         // `validate_field` rejects `freq < 1`, so every block has at least one
         // document and its frontier at least one pair. Asserted here rather
         // than inferred from a validator several hundred lines up: an empty
@@ -2948,7 +2822,7 @@ fn write_level1_span(
     level1_last_doc_id: &mut i32,
     ctx: &mut BlockWriteCtx<'_, '_>,
 ) -> i32 {
-    let (index_has_freq, norms) = (ctx.index_has_freq, ctx.norms);
+    let index_has_freq = ctx.index_has_freq;
     debug_assert_eq!(span.len(), LEVEL1_NUM_DOCS as usize);
 
     // Build the span's 32 full blocks into a scratch buffer first so the
@@ -2957,9 +2831,12 @@ fn write_level1_span(
     // `write_full_block` uses for `blockLength`).
     let mut span_bytes = Vec::new();
     let mut prev = prev_doc_id;
+    ctx.scratch.span.clear();
+    ctx.scratch.fold_span = index_has_freq;
     for block in span.chunks(BLOCK_SIZE as usize) {
         prev = write_full_block(&mut span_bytes, block, prev, ctx);
     }
+    ctx.scratch.fold_span = false;
     let last_doc_id = prev;
 
     // This span's own impacts, on the same basis as [`write_full_block`]'s --
@@ -2971,7 +2848,7 @@ fn write_level1_span(
     // 507-521`), so it counts the impact bytes only.
     let mut level1_scratch = Vec::new();
     if index_has_freq {
-        let span_impacts = competitive_impacts(span, norms);
+        let span_impacts = ctx.scratch.span.get_competitive_freq_norm_pairs();
         // See `write_full_block`'s identical assertion.
         debug_assert!(!span_impacts.is_empty());
         write_impacts(&span_impacts, &mut level1_impacts);
@@ -3402,6 +3279,7 @@ fn write_term_metadata(
     }
 }
 
+mod impacts;
 mod position_skip;
 use position_skip::*;
 
