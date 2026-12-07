@@ -28,7 +28,7 @@
 use std::cell::Cell;
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
-use std::hash::{Hash, Hasher};
+use std::hash::{BuildHasherDefault, Hash, Hasher};
 use std::sync::{Arc, Mutex};
 
 use lucene_util::fixed_bit_set::FixedBitSet;
@@ -124,21 +124,21 @@ struct Entry {
 }
 
 impl Entry {
-    fn charge(key: &str, set: &CachedSet) -> usize {
+    fn charge(key: &CacheKey, set: &CachedSet) -> usize {
         // Include the key and value allocations and an allowance for the
         // hash table's bucket, control byte and spare capacity.
         const OVERHEAD: usize = size_of::<CachedSet>()
             + 4 * size_of::<usize>()
-            + 2 * (size_of::<(Arc<str>, Entry)>() + 1);
+            + 2 * (size_of::<(CacheKey, Entry)>() + 1);
         set.ram_bytes()
-            .saturating_add(key.len())
+            .saturating_add(key.text.len())
             .saturating_add(OVERHEAD)
     }
 }
 
 struct Inner {
     policy: UsageTrackingPolicy,
-    entries: HashMap<Arc<str>, Entry>,
+    entries: HashMap<CacheKey, Entry, BuildHasherDefault<PassThrough>>,
     bytes: usize,
     /// Whether this cache is in its node's list (once it first held a set).
     registered: bool,
@@ -149,7 +149,7 @@ impl Inner {
     fn new(node: &'static Node) -> Self {
         Inner {
             policy: UsageTrackingPolicy::default(),
-            entries: HashMap::new(),
+            entries: HashMap::default(),
             bytes: 0,
             registered: false,
             node,
@@ -179,7 +179,7 @@ impl Inner {
             return 0;
         };
         if self.entries.is_empty() {
-            self.entries = HashMap::new();
+            self.entries = HashMap::default();
         } else if self.entries.capacity() > self.entries.len().saturating_mul(4) {
             self.entries.shrink_to(self.entries.len().saturating_mul(2));
         }
@@ -420,13 +420,88 @@ impl std::fmt::Debug for SegmentQueryCache {
     }
 }
 
+/// A clause's cache key: its formatted text and that text's hash, taken
+/// once when the key is made. Every segment's cache and the usage policy
+/// take the stored hash, so a search hashes each clause once, not once a
+/// segment (twice in the policy and once in the map).
+#[derive(Clone, Debug)]
+struct CacheKey {
+    text: Arc<str>,
+    hash: u64,
+}
+
+impl CacheKey {
+    fn new(text: Arc<str>) -> Self {
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        text.hash(&mut h);
+        CacheKey {
+            text,
+            hash: h.finish(),
+        }
+    }
+}
+
+impl From<&str> for CacheKey {
+    fn from(text: &str) -> Self {
+        CacheKey::new(text.into())
+    }
+}
+
+impl From<String> for CacheKey {
+    fn from(text: String) -> Self {
+        CacheKey::new(text.into())
+    }
+}
+
+impl std::ops::Deref for CacheKey {
+    type Target = str;
+    fn deref(&self) -> &str {
+        &self.text
+    }
+}
+
+impl PartialEq for CacheKey {
+    fn eq(&self, other: &Self) -> bool {
+        self.hash == other.hash && self.text == other.text
+    }
+}
+
+impl Eq for CacheKey {}
+
+impl Hash for CacheKey {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        state.write_u64(self.hash);
+    }
+}
+
+/// A hasher for keys that already carry their hash: it keeps the one
+/// `u64` it is given.
+#[derive(Default)]
+struct PassThrough(u64);
+
+impl Hasher for PassThrough {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        // Only `write_u64` is used; anything else folds in so the hasher
+        // stays correct for any input.
+        for b in bytes {
+            self.0 = self.0.rotate_left(8) ^ u64::from(*b);
+        }
+    }
+    fn write_u64(&mut self, n: u64) {
+        self.0 = n;
+    }
+}
+
 /// Formatted clause keys a thread keeps ([`clause_key`]).
 const KEY_MEMO: usize = 8;
 
 thread_local! {
     /// The last clauses a thread keyed, by address, with their keys: a
     /// search asks every segment's cache about the same clauses.
-    static KEYS: std::cell::RefCell<Vec<(usize, Clause, Arc<str>)>> =
+    static KEYS: std::cell::RefCell<Vec<(usize, Clause, CacheKey)>> =
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
@@ -436,31 +511,31 @@ thread_local! {
 /// keyed before takes that key. Equal clauses format alike but for a float
 /// `0.0` against `-0.0`, which only boosts, tie breakers and constant
 /// scores carry: none changes what an unscored clause matches.
-fn clause_key(clause: &Clause) -> Arc<str> {
+fn clause_key(clause: &Clause) -> CacheKey {
     let addr = std::ptr::from_ref(clause).addr();
     let found = KEYS.with(|k| {
         k.borrow()
             .iter()
             .find(|(a, c, _)| *a == addr && c == clause)
-            .map(|(_, _, key)| Arc::clone(key))
+            .map(|(_, _, key)| key.clone())
     });
     if let Some(key) = found {
         return key;
     }
-    let key: Arc<str> = format!("{clause:?}").into();
+    let key = CacheKey::new(format!("{clause:?}").into());
     KEYS.with(|k| {
         let mut k = k.borrow_mut();
         if k.len() >= KEY_MEMO {
             k.remove(0);
         }
-        k.push((addr, clause.clone(), Arc::clone(&key)));
+        k.push((addr, clause.clone(), key.clone()));
     });
     key
 }
 
 /// What the policy is asked about: the clause's identity and shape.
 struct PolicyKey<'k> {
-    key: &'k str,
+    key: &'k CacheKey,
     costly: bool,
     composite: bool,
     never: bool,
@@ -589,7 +664,7 @@ impl SegmentQueryCache {
             if !cacheable {
                 return Ok(None);
             }
-            if let Some(entry) = inner.entries.get_mut(&*key) {
+            if let Some(entry) = inner.entries.get_mut(&key) {
                 entry.last_used = now;
                 if entry.set.is_empty() {
                     return Ok(Some(CacheResult::Empty));
@@ -704,7 +779,7 @@ impl SegmentQueryCache {
         Ok(Some(col))
     }
 
-    fn insert(&self, key: Arc<str>, set: Arc<CachedSet>) {
+    fn insert(&self, key: CacheKey, set: Arc<CachedSet>) {
         let bytes = Entry::charge(&key, &set);
         // A set the node's budget cannot hold beside a few others is not
         // kept at all (`LRUQueryCache`'s maxRamBytesUsed / 1000 rule, on the

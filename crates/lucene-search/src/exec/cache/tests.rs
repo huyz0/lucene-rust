@@ -8,7 +8,7 @@ use super::*;
 #[test]
 fn the_node_budget_evicts_the_oldest_set_of_any_segment() {
     let set = |n: usize| Arc::new(CachedSet::Docs(vec![0; n]));
-    let budget = 32 * Entry::charge("s00", &set(256));
+    let budget = 32 * Entry::charge(&CacheKey::from("s00"), &set(256));
     let node: &'static Node = Box::leak(Box::new(Node::new(budget)));
     let (a, b) = (
         SegmentQueryCache::in_node(node),
@@ -24,15 +24,15 @@ fn the_node_budget_evicts_the_oldest_set_of_any_segment() {
     b.insert("new".into(), set(256));
     assert_eq!(node.bytes.load(Relaxed), budget);
     assert!(
-        !lock(&a.inner).entries.contains_key("s00"),
+        !lock(&a.inner).entries.contains_key(&CacheKey::from("s00")),
         "the oldest set went"
     );
-    assert!(lock(&a.inner).entries.contains_key("s02"));
-    assert!(lock(&b.inner).entries.contains_key("new"));
+    assert!(lock(&a.inner).entries.contains_key(&CacheKey::from("s02")));
+    assert!(lock(&b.inner).entries.contains_key(&CacheKey::from("new")));
     assert_eq!(node.evictions.load(Relaxed), 1);
     // Past a sixteenth of the budget: not kept at all.
     b.insert("huge".into(), set(1024));
-    assert!(!lock(&b.inner).entries.contains_key("huge"));
+    assert!(!lock(&b.inner).entries.contains_key(&CacheKey::from("huge")));
     // A segment's cache going away gives its bytes back.
     let held = lock(&a.inner).bytes;
     drop(a);
@@ -47,7 +47,10 @@ fn zero_budget_evicts_empty_sets_and_bypasses_cache_materialization() {
     cache.insert("empty".into(), Arc::new(CachedSet::Docs(Vec::new())));
     assert_eq!(
         cache.stats(),
-        (1, Entry::charge("empty", &CachedSet::Docs(Vec::new())))
+        (
+            1,
+            Entry::charge(&CacheKey::from("empty"), &CachedSet::Docs(Vec::new()))
+        )
     );
     other.insert("empty".into(), Arc::new(CachedSet::Docs(Vec::new())));
     cache.insert("later".into(), Arc::new(CachedSet::Docs(Vec::new())));
@@ -401,7 +404,10 @@ fn a_racing_second_insert_replaces_the_first() {
     let set = || Arc::new(CachedSet::Docs(vec![1, 2, 3]));
     cache.insert("q".into(), set());
     cache.insert("q".into(), set());
-    assert_eq!(cache.stats(), (1, Entry::charge("q", &set())));
+    assert_eq!(
+        cache.stats(),
+        (1, Entry::charge(&CacheKey::from("q"), &set()))
+    );
 }
 
 #[test]
@@ -497,7 +503,7 @@ fn a_sort_column_is_decoded_on_its_second_use_within_the_budget() {
 fn a_clause_is_formatted_once_per_search() {
     let mut c = Clause::Prefix(PrefixQuery::new("f", "a"));
     let first = clause_key(&c);
-    assert!(Arc::ptr_eq(&first, &clause_key(&c)));
+    assert!(Arc::ptr_eq(&first.text, &clause_key(&c).text));
     assert_eq!(&*first, format!("{c:?}"));
     c = Clause::Prefix(PrefixQuery::new("f", "b"));
     let other = clause_key(&c);
@@ -513,4 +519,70 @@ fn a_clause_is_formatted_once_per_search() {
         assert_eq!(&*clause_key(m), format!("{m:?}"));
     }
     assert_eq!(&*clause_key(&many[0]), format!("{:?}", many[0]));
+}
+
+/// A key carries its text's hash, taken once: equal text gives an equal
+/// key and hash, different text a different key, and a map that keeps the
+/// hash as is finds both.
+#[test]
+fn a_key_carries_its_hash_and_the_map_keeps_it() {
+    let a = CacheKey::from("same");
+    let b = CacheKey::from(String::from("same"));
+    let c = CacheKey::from("other");
+    assert_eq!(a, b);
+    assert_eq!(a.hash, b.hash);
+    assert_ne!(a, c);
+    let mut map: HashMap<CacheKey, u32, BuildHasherDefault<PassThrough>> = HashMap::default();
+    map.insert(a, 1);
+    map.insert(c.clone(), 2);
+    assert_eq!(map.get(&b), Some(&1));
+    assert_eq!(map.get(&c), Some(&2));
+    assert_eq!(map.get(&CacheKey::from("absent")), None);
+}
+
+/// A timing run, not a check: 100 segments' caches each asked for three
+/// cached filters, the lookups a search of 100 segments makes.
+/// `cargo test -p lucene-search --release --lib cache_lookup_timing -- --ignored --nocapture`
+#[test]
+#[ignore = "a timing run; prints its numbers"]
+fn cache_lookup_timing() {
+    let clauses: Vec<Clause> = ["alpha", "beta", "gamma"]
+        .iter()
+        .map(|p| {
+            Clause::Prefix(PrefixQuery::new(
+                "a_long_field_name_for_a_realistic_key",
+                *p,
+            ))
+        })
+        .collect();
+    let caches: Vec<SegmentQueryCache> = (0..100).map(|_| SegmentQueryCache::default()).collect();
+    for c in &caches {
+        for cl in &clauses {
+            for _ in 0..6 {
+                let _ = c
+                    .scorer_if_cacheable(cl, 20_000, true, || Ok(false), || list(vec![5]))
+                    .unwrap();
+            }
+        }
+    }
+    let rounds = 2_000;
+    let mut best = std::time::Duration::MAX;
+    for _ in 0..7 {
+        let t = std::time::Instant::now();
+        for _ in 0..rounds {
+            for c in &caches {
+                for cl in &clauses {
+                    let r = c
+                        .scorer_if_cacheable(cl, 20_000, true, || Ok(false), || panic!("hit"))
+                        .unwrap();
+                    std::hint::black_box(r);
+                }
+            }
+        }
+        best = best.min(t.elapsed());
+    }
+    println!(
+        "300 lookups: {:.1} us",
+        best.as_secs_f64() * 1e6 / f64::from(rounds)
+    );
 }
