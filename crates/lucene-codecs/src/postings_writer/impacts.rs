@@ -9,7 +9,7 @@
 /// kept only if no other entry has both a higher-or-equal freq and a
 /// lower-or-equal norm. `get_competitive_freq_norm_pairs` returns it ordered
 /// by strictly increasing freq *and* strictly increasing (unsigned) norm,
-/// which is the invariant both [`write_impacts`] and
+/// which is the invariant both `super::write_impacts` and
 /// `crate::postings::decode_impacts` rely on.
 ///
 /// Why the frontier and not just `(maxFreq, minNorm)`: the pair
