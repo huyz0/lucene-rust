@@ -213,42 +213,77 @@ pub(super) fn merge_segments_mapped_inner(
                 .map(move |&n| (n, g.format.name(), g.suffix))
         })
         .collect();
-    if !installed_segment_writer {
-        writer.write_stored(&stored, &mut files)?;
-    }
-
-    if postings_factory.is_some() {
-        writer.write_postings(
-            &postings_plans,
-            &postings_field_names,
-            &merged_norms,
-            postings_factory,
-            &mut files,
-        )?;
-    }
-
-    writer.write_doc_values(&doc_values_groups, &mut files)?;
-
-    if !installed_segment_writer && norms_factory.is_none() && !merged_norms.is_empty() {
-        writer.write_native_norms(&norms_fields, &mut files)?;
-    }
-
-    if let Some((tvd, tvx, tvm)) = tv_files {
-        for (ext, bytes) in [("tvd", &tvd), ("tvx", &tvx), ("tvm", &tvm)] {
-            let name = writer.format_file(&stored, ext);
-            write_file(dir, &name, bytes)?;
-            files.push(name);
+    if installed_segment_writer {
+        if postings_factory.is_some() {
+            writer.write_postings(
+                &postings_plans,
+                &postings_field_names,
+                &merged_norms,
+                postings_factory,
+                &mut files,
+            )?;
         }
-    }
 
-    if postings_factory.is_none() {
-        writer.write_postings(
-            &postings_plans,
-            &postings_field_names,
-            &merged_norms,
-            postings_factory,
-            &mut files,
-        )?;
+        writer.write_doc_values(&doc_values_groups, &mut files)?;
+
+        if !installed_segment_writer && norms_factory.is_none() && !merged_norms.is_empty() {
+            writer.write_native_norms(&norms_fields, &mut files)?;
+        }
+
+        if let Some((tvd, tvx, tvm)) = tv_files {
+            for (ext, bytes) in [("tvd", &tvd), ("tvx", &tvx), ("tvm", &tvm)] {
+                let name = writer.format_file(&stored, ext);
+                write_file(dir, &name, bytes)?;
+                files.push(name);
+            }
+        }
+
+        if postings_factory.is_none() {
+            writer.write_postings(
+                &postings_plans,
+                &postings_field_names,
+                &merged_norms,
+                postings_factory,
+                &mut files,
+            )?;
+        }
+    } else {
+        // The default codec: stored fields, doc values, norms and term
+        // vectors read only the sources and write files of their own, as
+        // does the postings merge, so the postings (the longest stage, most
+        // of it one thread encoding) run beside the others. The file names
+        // are listed in the order the stages used to run.
+        let (mut beside, mut postings_files) = (Vec::new(), Vec::new());
+        let (others, postings) = rayon::join(
+            || -> Result<()> {
+                writer.write_stored(&stored, &mut beside)?;
+                writer.write_doc_values(&doc_values_groups, &mut beside)?;
+                if !merged_norms.is_empty() {
+                    writer.write_native_norms(&norms_fields, &mut beside)?;
+                }
+                if let Some((tvd, tvx, tvm)) = &tv_files {
+                    for (ext, bytes) in [("tvd", tvd), ("tvx", tvx), ("tvm", tvm)] {
+                        let name = writer.format_file(&stored, ext);
+                        write_file(dir, &name, bytes)?;
+                        beside.push(name);
+                    }
+                }
+                Ok(())
+            },
+            || {
+                writer.write_postings(
+                    &postings_plans,
+                    &postings_field_names,
+                    &merged_norms,
+                    None,
+                    &mut postings_files,
+                )
+            },
+        );
+        others?;
+        postings?;
+        files.extend(beside);
+        files.extend(postings_files);
     }
 
     writer.write_points(points_factory, &mut files)?;
