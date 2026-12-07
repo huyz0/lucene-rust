@@ -57,6 +57,16 @@ pub trait JObject: Debug + Any {
         None
     }
 
+    /// Writes this object while a request's text budget is in force. A
+    /// wrapper containing other values must write them through `out`.
+    fn write_request_text(&self, out: &mut crate::arena::RequestText<'_>) -> std::fmt::Result {
+        std::fmt::Write::write_str(out, &self.java_to_string())
+    }
+
+    /// Releases mutable edges to other values when a request ends. An object
+    /// with mutable fields that can hold script values must clear those fields.
+    fn clear_request_links(&self) {}
+
     /// Reads a public field or a getter shortcut (`doc.value`).
     fn field(&self, _vm: &mut Vm, _name: &str) -> Option<Result<Value, Throw>> {
         None

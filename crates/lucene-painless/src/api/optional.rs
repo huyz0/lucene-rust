@@ -43,6 +43,16 @@ pub fn static_lookup(name: &str, arity: usize) -> Option<ApiFn> {
 }
 
 impl JObject for Optional {
+    fn write_request_text(&self, out: &mut crate::arena::RequestText<'_>) -> std::fmt::Result {
+        if let Some(value) = &self.0 {
+            std::fmt::Write::write_str(out, "Optional[")?;
+            out.write_value(value)?;
+            std::fmt::Write::write_char(out, ']')
+        } else {
+            std::fmt::Write::write_str(out, "Optional.empty")
+        }
+    }
+
     fn class_name(&self) -> &str {
         CLASS
     }

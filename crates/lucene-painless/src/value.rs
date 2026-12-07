@@ -9,6 +9,8 @@ use std::cell::RefCell;
 use std::fmt::Write as _;
 use std::rc::Rc;
 
+use crate::arena::request::{record, Owned};
+
 use crate::jmap::JMap;
 use crate::number;
 
@@ -109,27 +111,45 @@ impl Value {
 
     pub fn list(kind: ListKind, items: Vec<Value>) -> Value {
         crate::arena::charge(items.len().saturating_mul(std::mem::size_of::<Value>()));
-        Value::List(Rc::new(RefCell::new(JList { kind, items })))
+        let list = Rc::new(RefCell::new(JList { kind, items }));
+        record(std::mem::size_of::<RefCell<JList>>(), || {
+            Owned::List(Rc::clone(&list))
+        });
+        Value::List(list)
     }
 
     pub fn map(kind: MapKind, map: JMap) -> Value {
-        Value::Map(Rc::new(RefCell::new(JMapValue { kind, map })))
+        let map = Rc::new(RefCell::new(JMapValue { kind, map }));
+        record(std::mem::size_of::<RefCell<JMapValue>>(), || {
+            Owned::Map(Rc::clone(&map))
+        });
+        Value::Map(map)
     }
 
     pub fn set(kind: SetKind, map: JMap) -> Value {
-        Value::Set(Rc::new(RefCell::new(JSet { kind, map })))
+        let set = Rc::new(RefCell::new(JSet { kind, map }));
+        record(std::mem::size_of::<RefCell<JSet>>(), || {
+            Owned::Set(Rc::clone(&set))
+        });
+        Value::Set(set)
     }
 
     pub fn array(component: &str, items: Vec<Value>) -> Value {
         crate::arena::charge(items.len().saturating_mul(std::mem::size_of::<Value>()));
-        Value::Array(Rc::new(RefCell::new(JArray {
+        let array = Rc::new(RefCell::new(JArray {
             component: Rc::from(component),
             items,
-        })))
+        }));
+        let bytes = std::mem::size_of::<RefCell<JArray>>().saturating_add(component.len());
+        record(bytes, || Owned::Array(Rc::clone(&array)));
+        Value::Array(array)
     }
 
     pub fn object(o: impl crate::object::JObject) -> Value {
-        Value::Object(Rc::new(o))
+        let bytes = std::mem::size_of_val(&o);
+        let object: Rc<dyn crate::object::JObject> = Rc::new(o);
+        record(bytes, || Owned::Object(Rc::clone(&object)));
+        Value::Object(object)
     }
 
     pub fn is_null(&self) -> bool {
@@ -174,6 +194,14 @@ impl Value {
 
     /// `Object.equals`: Java's, so `Integer(1)` does not equal `Long(1)`.
     pub fn java_equals(&self, other: &Value) -> bool {
+        let _visit = if crate::arena::request::active_limits().is_some() {
+            let Some(visit) = crate::arena::render::Visit::enter() else {
+                return false;
+            };
+            Some(visit)
+        } else {
+            None
+        };
         match (self, other) {
             (Value::Null, Value::Null) => true,
             (Value::Null, _) | (_, Value::Null) => false,
@@ -224,6 +252,14 @@ impl Value {
 
     /// `Object.hashCode`.
     pub fn java_hash(&self) -> i32 {
+        let _visit = if crate::arena::request::active_limits().is_some() {
+            let Some(visit) = crate::arena::render::Visit::enter() else {
+                return 0;
+            };
+            Some(visit)
+        } else {
+            None
+        };
         match self {
             Value::Null => 0,
             Value::Bool(b) => {
@@ -270,6 +306,10 @@ impl Value {
     }
 
     pub(crate) fn write_java(&self, out: &mut String, depth: usize) {
+        if crate::arena::request::active_limits().is_some() {
+            crate::arena::render::write(out, self);
+            return;
+        }
         if crate::arena::over_value(out.len()) {
             // The string is over its limit: the run fails, so stop printing.
             crate::arena::grow(0, out.len());

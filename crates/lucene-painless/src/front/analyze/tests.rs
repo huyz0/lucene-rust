@@ -100,12 +100,17 @@ fn a_call_checks_its_arity_and_functions_are_unique() {
 }
 
 #[test]
-fn what_is_not_lowered_yet_is_named() {
-    for (src, what) in [("return doc", "variable")] {
-        match refusal(src) {
-            Refusal::Unsupported(w) => assert!(w.contains(what), "{src}: {w}"),
-            other => panic!("{src}: {other}"),
-        }
+fn an_unresolved_symbol_is_rejected_at_its_source_offset() {
+    for (src, name, offset) in [
+        ("return doc", "doc", 7),
+        ("missingVar + 1", "missingVar", 0),
+        ("missingVar = 1; 2", "missingVar", 0),
+    ] {
+        let expected = Refusal::Compile {
+            offset,
+            message: format!("cannot resolve symbol [{name}]"),
+        };
+        assert_eq!(refusal(src), expected, "{src}");
     }
 }
 
@@ -113,9 +118,9 @@ fn what_is_not_lowered_yet_is_named() {
 fn a_refusal_names_its_cause() {
     let r = refusal("break;");
     assert!(r.to_string().contains(" at "), "{r}");
-    assert!(refusal("return doc")
-        .to_string()
-        .starts_with("unsupported:"));
+    let r = refusal("return undefinedFunction()");
+    assert!(matches!(&r, Refusal::Unsupported(what) if what.contains("undefinedFunction")));
+    assert!(r.to_string().starts_with("unsupported:"), "{r}");
 }
 
 #[test]
@@ -438,7 +443,9 @@ fn lambdas_and_method_references_implement_the_parameter_interface() {
         Value::Int(2)
     ));
     assert!(matches!(
-        eval("int mycompare(int i, int j) { j - i } List l = new ArrayList(); l.add(1); l.add(2); l.sort(this::mycompare); l.get(0)"),
+        eval(
+            "int mycompare(int i, int j) { j - i } List l = new ArrayList(); l.add(1); l.add(2); l.sort(this::mycompare); l.get(0)"
+        ),
         Value::Int(2)
     ));
     assert!(matches!(
@@ -572,7 +579,9 @@ fn an_optional_holds_a_value_or_none() {
         Value::Int(1)
     ));
     assert!(matches!(
-        eval("def o = Optional.empty(); try { o.get() } catch (NoSuchElementException e) { return 1 } 0"),
+        eval(
+            "def o = Optional.empty(); try { o.get() } catch (NoSuchElementException e) { return 1 } 0"
+        ),
         Value::Int(1)
     ));
     assert!(matches!(
@@ -640,7 +649,13 @@ fn a_context_supplies_its_variables_as_the_script_classs_getters() {
     use super::{analyze_in, SCORE};
     let ast = parse("_score + doc['f'].value + params.x", &Limits::default()).expect("parses");
     // Without the score context, none of them exists.
-    assert!(matches!(analyze(&ast), Err(Refusal::Unsupported(_))));
+    assert_eq!(
+        analyze(&ast).expect_err("the test context has no score"),
+        Refusal::Compile {
+            offset: 0,
+            message: "cannot resolve symbol [_score]".into(),
+        },
+    );
     let script = analyze_in(&ast, SCORE).expect("lowers in the score context");
     let body = format!("{:?}", script.functions[0].body);
     for getter in ["get_score", "getDoc", "getParams"] {
@@ -651,4 +666,21 @@ fn a_context_supplies_its_variables_as_the_script_classs_getters() {
         .sites
         .iter()
         .any(|s| s.name == "value" && s.kind == crate::ir::SiteKind::Getter));
+}
+
+#[test]
+fn division_of_integral_literals_by_zero_is_a_compile_error() {
+    for source in ["1/0", "1L % 0", "1/(3-3)", "5L / (long) 0"] {
+        assert_eq!(
+            refusal(source),
+            Refusal::Compile {
+                offset: 0,
+                message: "/ by zero".into(),
+            },
+            "{source}"
+        );
+    }
+    assert!(matches!(eval("1.0/0.0"), Value::Double(v) if v.is_infinite()));
+    let source = parse("int divisor = 0; 1 / divisor", &Limits::default()).expect("parses");
+    assert!(analyze(&source).is_ok());
 }

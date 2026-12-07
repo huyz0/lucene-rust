@@ -64,7 +64,7 @@ pub fn put(_vm: &mut Vm, recv: &Value, k: &Value, v: &Value) -> Result<Value, Th
     let mut m = m.borrow_mut();
     match m.kind {
         MapKind::Immutable => {
-            return Err(Throw::no_message("java.lang.UnsupportedOperationException"))
+            return Err(Throw::no_message("java.lang.UnsupportedOperationException"));
         }
         MapKind::TreeMap => collection::tree_key_check(&m.map, k)?,
         _ => {}
@@ -159,6 +159,16 @@ pub struct MapEntry {
 }
 
 impl JObject for MapEntry {
+    fn write_request_text(&self, out: &mut crate::arena::RequestText<'_>) -> std::fmt::Result {
+        out.write_value(&self.key)?;
+        std::fmt::Write::write_char(out, '=')?;
+        out.write_value(&self.value.borrow())
+    }
+
+    fn clear_request_links(&self) {
+        self.value.replace(Value::Null);
+    }
+
     fn class_name(&self) -> &str {
         "java.util.HashMap$Node"
     }
@@ -618,7 +628,7 @@ pub fn get_by_path(_vm: &mut Vm, recv: &Value, args: &[Value]) -> Result<Value, 
                 return Err(Throw::illegal_arg(format!(
                     "Non-container [{}] at [{el}], index [{i}] in path [{joined}]",
                     other.class_name()
-                )))
+                )));
             }
         };
         match next {

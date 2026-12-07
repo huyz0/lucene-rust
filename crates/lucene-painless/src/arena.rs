@@ -16,6 +16,11 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use crate::vm::Throw;
 
+pub(crate) mod render;
+pub(crate) mod request;
+pub use render::RequestText;
+pub use request::{with_request, RequestLimits};
+
 /// Bytes one invocation may allocate under the limits a node sets: 4 MiB.
 pub const DEFAULT_INVOCATION: usize = 4 << 20;
 
@@ -62,22 +67,32 @@ pub fn set_ir_nodes(nodes: usize) {
 
 /// The most IR nodes a script may lower to now.
 pub fn ir_nodes() -> usize {
-    IR_NODES.load(Ordering::Relaxed)
+    request::active_limits().map_or_else(
+        || IR_NODES.load(Ordering::Relaxed),
+        |limits| limits.ir_nodes,
+    )
 }
 
 /// The limits now: bytes an invocation and bytes a value.
 pub fn limits() -> (usize, usize) {
-    (
-        INVOCATION.load(Ordering::Relaxed),
-        VALUE.load(Ordering::Relaxed),
+    request::active_limits().map_or_else(
+        || {
+            (
+                INVOCATION.load(Ordering::Relaxed),
+                VALUE.load(Ordering::Relaxed),
+            )
+        },
+        |limits| (limits.invocation_bytes, limits.value_bytes),
     )
 }
 
 /// Starts an invocation on this thread with nothing charged.
 pub(crate) fn begin() {
-    STEPPED.with(|s| s.set(0));
-    USED.with(|u| u.set(0));
-    EXCEEDED.with(|e| e.set(None));
+    if request::active_limits().is_none() {
+        STEPPED.with(|s| s.set(0));
+        USED.with(|u| u.set(0));
+        EXCEEDED.with(|e| e.set(None));
+    }
 }
 
 /// Charges `bytes` for one new value.
@@ -158,12 +173,16 @@ pub fn set_search_steps_limit(steps: u64) {
 
 /// The most statements one search's script may execute on a segment now.
 pub fn search_steps_limit() -> u64 {
-    SEARCH_STEPS.load(Ordering::Relaxed)
+    request::active_limits().map_or_else(
+        || SEARCH_STEPS.load(Ordering::Relaxed),
+        |limits| limits.search_statements,
+    )
 }
 
 /// The most statements an invocation may execute now.
 pub fn steps_limit() -> u64 {
-    STEPS.load(Ordering::Relaxed)
+    request::active_limits()
+        .map_or_else(|| STEPS.load(Ordering::Relaxed), |limits| limits.statements)
 }
 
 /// Statements executed on this thread since the invocation began: a caller
@@ -175,7 +194,9 @@ pub fn steps() -> u64 {
 /// Starts counting an invocation's statements from zero, for a machine
 /// that does not go through [`begin`].
 pub(crate) fn begin_steps() {
-    STEPPED.with(|s| s.set(0));
+    if request::active_limits().is_none() {
+        STEPPED.with(|s| s.set(0));
+    }
 }
 
 /// Counts `n` statements, failing the run past the limit.
@@ -207,7 +228,7 @@ pub fn used() -> usize {
 ///
 /// # Errors
 /// A `PainlessError` naming the limit.
-pub(crate) fn check() -> Result<(), Throw> {
+pub fn check() -> Result<(), Throw> {
     match EXCEEDED.with(Cell::get) {
         None => Ok(()),
         Some(limit) => Err(Throw::new(

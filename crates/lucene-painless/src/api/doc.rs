@@ -214,6 +214,10 @@ impl JObject for DocValues {
         self.as_list().java_to_string()
     }
 
+    fn write_request_text(&self, out: &mut crate::arena::RequestText<'_>) -> std::fmt::Result {
+        out.write_list(&self.items)
+    }
+
     fn call(
         &self,
         vm: &mut Vm,

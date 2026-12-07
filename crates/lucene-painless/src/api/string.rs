@@ -266,7 +266,7 @@ pub fn call(vm: &mut Vm, s: &Rc<str>, name: &str, args: &[Value]) -> Option<Resu
                     &args[0],
                     &args[1],
                     name == "replaceAll",
-                )
+                );
             }
             ("matches", 1) => return Err(crate::compile::missing("String.matches")),
             _ => return Err(Throw::new(api::UNSUPPORTED, "")),
@@ -801,7 +801,7 @@ fn format_one(spec: &Spec, arg: &Value) -> Result<String, Throw> {
             return Err(format_throw(
                 "UnknownFormatConversionException",
                 format!("Conversion = '{conv}'"),
-            ))
+            ));
         }
     };
     Ok(body)
@@ -1050,7 +1050,7 @@ pub fn builder_constructor(arity: usize) -> Option<ApiFn> {
                     return Err(Throw::new(
                         "java.lang.NegativeArraySizeException",
                         n.to_string(),
-                    ))
+                    ));
                 }
                 Value::Int(_) => String::new(),
                 Value::Null => return Err(npe()),
@@ -1065,6 +1065,10 @@ pub fn builder_constructor(arity: usize) -> Option<ApiFn> {
 }
 
 impl JObject for JStringBuilder {
+    fn write_request_text(&self, out: &mut crate::arena::RequestText<'_>) -> std::fmt::Result {
+        std::fmt::Write::write_str(out, &self.buf.borrow())
+    }
+
     fn class_name(&self) -> &str {
         "java.lang.StringBuilder"
     }
@@ -1221,13 +1225,13 @@ impl JObject for JStringBuilder {
                     Value::Null => {
                         return Err(Throw::npe(
                             "Cannot read field \"value\" because \"another\" is null",
-                        ))
+                        ));
                     }
                     other => {
                         return Err(Throw::cast_failure(
                             &other.class_name(),
                             "java.lang.StringBuilder",
-                        ))
+                        ));
                     }
                 },
                 // `AbstractStringBuilder`'s reads, as `String`'s.
