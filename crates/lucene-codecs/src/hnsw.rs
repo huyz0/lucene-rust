@@ -1478,18 +1478,25 @@ impl HnswGraphSearcher {
                     }
                 }
             }
-            let n = to_score.len();
+            // Score no more than the visit limit leaves, so a block never
+            // overshoots it.
+            let room = results
+                .visit_limit()
+                .saturating_sub(results.visited_count());
+            let n = to_score
+                .len()
+                .min(usize::try_from(room).unwrap_or(usize::MAX));
             if self.bulk_scores.len() < n {
                 self.bulk_scores.resize(n, 0.0);
             }
             let max_score = if n > 0 {
-                scorer.bulk_score(&to_score, &mut self.bulk_scores[..n])?
+                scorer.bulk_score(&to_score[..n], &mut self.bulk_scores[..n])?
             } else {
                 f32::NEG_INFINITY
             };
             results.inc_visited_count(n);
             if max_score > min_accepted {
-                for (&ord, &sim) in to_score.iter().zip(&self.bulk_scores[..n]) {
+                for (&ord, &sim) in to_score[..n].iter().zip(&self.bulk_scores[..n]) {
                     if sim > min_accepted {
                         self.candidates.add(ord, sim);
                         if results.collect(ord, sim) {

@@ -75,8 +75,9 @@ fn names_and_parameters() {
         (
             0,
             10,
-            "maxConn must be positive and less than or equal to 512; maxConn=0",
+            "maxConn must be greater than 1 and less than or equal to 512; maxConn=0",
         ),
+        (1, 10, "maxConn=1"),
         (513, 10, "maxConn=513"),
         (
             16,

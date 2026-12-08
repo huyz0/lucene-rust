@@ -36,13 +36,13 @@ pub enum ContainsResult {
     No,
 }
 
-/// `FuzzySet.usableBitSetSizes`: `2^(i + 6) - 1` for `i` in `0..26`, the
-/// last one `Integer.MAX_VALUE` (Java's `1 << 31` wraps to
-/// `Integer.MIN_VALUE`, and minus one wraps back).
-pub const USABLE_BIT_SET_SIZES: [i32; 26] = {
-    let mut sizes = [0i32; 26];
+/// `FuzzySet.usableBitSetSizes`: `2^(i + 6) - 1` for `i` in `0..25`. The
+/// sizes stop at `2^30 - 1`: a size is an all-ones mask, so the backing bit
+/// set needs `size + 1` bits, and a bit set addresses its bits with an int.
+pub const USABLE_BIT_SET_SIZES: [i32; 25] = {
+    let mut sizes = [0i32; 25];
     let mut i = 0;
-    while i < 26 {
+    while i < 25 {
         // ARITH: `i + 6 <= 31`, so the shift and the subtraction stay in u64.
         #[allow(clippy::arithmetic_side_effects)]
         {
@@ -86,9 +86,15 @@ fn java_round(d: f64) -> i64 {
 /// `FuzzySet.getNearestSetSize(maxNumberOfBits)`: the largest usable size
 /// not above `max_number_of_bits`, the smallest when none is.
 pub fn get_nearest_set_size(max_number_of_bits: i32) -> i32 {
+    nearest_set_size(i64::from(max_number_of_bits))
+}
+
+/// [`get_nearest_set_size`] for a request that may not fit an int; requests
+/// above the largest usable size are clamped to it.
+fn nearest_set_size(max_number_of_bits: i64) -> i32 {
     let mut result = USABLE_BIT_SET_SIZES[0];
     for &size in &USABLE_BIT_SET_SIZES {
-        if size <= max_number_of_bits {
+        if i64::from(size) <= max_number_of_bits {
             result = size;
         }
     }
@@ -149,7 +155,7 @@ impl FuzzySet {
     /// # Errors
     /// `IllegalArgument` where Java's bit set constructor throws.
     pub fn create_set_based_on_max_memory(max_num_bytes: i32) -> Result<Self, Error> {
-        let set_size = get_nearest_set_size(max_num_bytes.wrapping_mul(8));
+        let set_size = nearest_set_size(i64::from(max_num_bytes).saturating_mul(8));
         Ok(FuzzySet {
             filter: bits_for(set_size)?,
             bloom_size: set_size,
@@ -195,12 +201,14 @@ impl FuzzySet {
     ) -> Result<Self, Error> {
         let n = f64::from(max_num_unique_values);
         let ln2 = strict_math::log(2.0);
-        let set_size = d2i(((n * strict_math::log(f64::from(target_max_fpp)))
+        let optimal_num_bits = ((n * strict_math::log(f64::from(target_max_fpp)))
             / strict_math::log(1.0 / strict_math::pow(2.0, ln2)))
-        .ceil());
-        let set_size = get_nearest_set_size(set_size.wrapping_mul(2));
-        // `(int) Math.round(...)`: a long narrowed to its low 32 bits.
-        let optimal_k = java_round((f64::from(set_size) / n) * ln2) as i32;
+        .ceil();
+        // `(long) (2 * optimalNumBits)`: saturating, so a huge request clamps
+        // to the largest usable size.
+        let set_size = nearest_set_size((2.0 * optimal_num_bits) as i64);
+        // A set with no hash functions can never answer NO, so keep at least one.
+        let optimal_k = (java_round((f64::from(set_size) / n) * ln2) as i32).max(1);
         Ok(FuzzySet {
             filter: bits_for(set_size)?,
             bloom_size: set_size,
@@ -405,10 +413,10 @@ mod tests {
     use lucene_store::data_input::SliceInput;
 
     #[test]
-    fn usable_sizes_are_all_ones_up_to_int_max() {
+    fn usable_sizes_are_all_ones_up_to_two_to_the_30th() {
         assert_eq!(USABLE_BIT_SET_SIZES[0], 63);
         assert_eq!(USABLE_BIT_SET_SIZES[1], 127);
-        assert_eq!(USABLE_BIT_SET_SIZES[25], i32::MAX);
+        assert_eq!(USABLE_BIT_SET_SIZES[24], (1 << 30) - 1);
         for s in USABLE_BIT_SET_SIZES {
             assert_eq!(s & s.wrapping_add(1), 0, "{s} is 2^n - 1");
         }

@@ -70,6 +70,11 @@ fn fuzzy_set_math_matches_java() {
         let int = |i: usize| row[i].parse::<i32>().unwrap();
         let float = |i: usize| f32::from_bits(row[i].parse::<i32>().unwrap() as u32);
         match row[0].as_str() {
+            // 10.6.0 returns `Integer.MAX_VALUE` for a request that large, a size whose
+            // bit set cannot be allocated; the port clamps to 2^30 - 1 as Lucene main does.
+            "nearest" if int(1) == i32::MAX => {
+                assert_eq!(get_nearest_set_size(int(1)), (1 << 30) - 1, "{row:?}")
+            }
             "nearest" => assert_eq!(get_nearest_set_size(int(1)), int(2), "{row:?}"),
             "nearest_sat" => assert_eq!(
                 get_nearest_set_size_for_saturation(int(1), float(2)),

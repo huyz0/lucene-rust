@@ -20,16 +20,23 @@
 //! and `doubleToSortableLong` for `DOUBLE` -- what the field stores, as
 //! `ToParentBlockJoinSortField` requires -- and the term for `STRING`.
 //!
-//! # A Lucene quirk kept
+//! # Lucene 10.6.0 and earlier
 //!
-//! For `STRING`, a parent with a child missing a value takes the child
-//! missing *ordinal* -- `-1`, or `Integer.MAX_VALUE` for `STRING_LAST` --
-//! into its selection. `-1` reads as no value; `Integer.MAX_VALUE` is not an
-//! ordinal, and Lucene's `TermOrdValComparator.copy` throws
-//! `IndexOutOfBoundsException` looking it up: this comparator reports
-//! [`Error::IllegalState`] at the same point (a competitive document's value
-//! being read), and compares such a parent after every term as Lucene's
-//! `compareBottom` does.
+//! When the node's Lucene is older than 10.6.1 (`Version::host`), two things
+//! differ from the above, as in those releases. Every document between the
+//! previous parent and this one that has no value counts as a child with a
+//! missing value, siblings the child filter excludes included. And for
+//! `STRING`, a parent with a child missing a value takes the child missing
+//! *ordinal* -- `-1`, or `Integer.MAX_VALUE` for `STRING_LAST` -- into its
+//! selection. `-1` reads as no value; `Integer.MAX_VALUE` is not an ordinal,
+//! and `TermOrdValComparator.copy` throws `IndexOutOfBoundsException` looking
+//! it up: this comparator reports [`Error::IllegalState`] at the same point
+//! (a competitive document's value being read), and compares such a parent
+//! after every term as `compareBottom` does.
+//!
+//! From 10.6.1 only the children the filter names count, and a `STRING`
+//! parent whose missing child wins the selection has no value, so the parent
+//! missing value places it.
 
 use std::cmp::Ordering;
 use std::sync::Arc;
@@ -37,6 +44,7 @@ use std::sync::Arc;
 use lucene_codecs::doc_values::{self, SortedSetKind};
 use lucene_codecs::terms_dict::TermsDict;
 use lucene_util::fixed_bit_set::FixedBitSet;
+use lucene_util::version::Version;
 
 use super::BitSetProducer;
 use crate::directory_reader::SegmentReader;
@@ -220,21 +228,41 @@ impl FieldComparator for Comparator {
         let (parents, children) = ctx.reader.with_open_segment(ctx.doc_base, |seg| {
             Ok((s.parents.bit_set(seg)?, s.children.bit_set(seg)?))
         })?;
+        let selector = s.selector();
+        let fixed = Version::host().on_or_after(Version::LUCENE_10_6_1);
         let column = match s.ty {
             JoinSortType::String => {
-                let missing_ord = if s.child_missing == Some(JoinMissing::StringLast) {
-                    i64::from(i32::MAX)
+                let missing = if fixed {
+                    // There is no ordinal for a missing value: when a missing
+                    // child would win the selection the parent has no value.
+                    // A null child missing value never wins (last for `MIN`,
+                    // first for `MAX`).
+                    let missing_last = match s.child_missing {
+                        None => selector == BlockJoinSelector::Min,
+                        Some(m) => m == JoinMissing::StringLast,
+                    };
+                    let wins = if selector == BlockJoinSelector::Max {
+                        missing_last
+                    } else {
+                        !missing_last
+                    };
+                    if wins {
+                        ChildMissing::Absent
+                    } else {
+                        ChildMissing::Skip
+                    }
+                } else if s.child_missing == Some(JoinMissing::StringLast) {
+                    ChildMissing::Value(i64::from(i32::MAX))
                 } else {
-                    -1
+                    ChildMissing::Value(-1)
                 };
-                Column::Ords(
-                    Box::new(OrdColumn::open(ctx.reader, &s.field)?),
-                    missing_ord,
-                )
+                Column::Ords(Box::new(OrdColumn::open(ctx.reader, &s.field)?), missing)
             }
             _ => Column::Longs(
                 Box::new(numeric_column(ctx.reader, &s.field)?),
-                s.child_missing.and_then(JoinMissing::comparable),
+                s.child_missing
+                    .and_then(JoinMissing::comparable)
+                    .map_or(ChildMissing::Skip, ChildMissing::Value),
             ),
         };
         let parent_missing = s
@@ -245,7 +273,8 @@ impl FieldComparator for Comparator {
             blocks: Blocks {
                 parents,
                 children,
-                selector: s.selector(),
+                selector,
+                filtered_missing: fixed,
             },
             column,
             buf: Vec::new(),
@@ -295,20 +324,40 @@ struct Blocks {
     parents: Option<Arc<FixedBitSet>>,
     children: Option<Arc<FixedBitSet>>,
     selector: BlockJoinSelector,
+    /// Lucene 10.6.1: a child lacking a value is one the child filter names.
+    filtered_missing: bool,
+}
+
+/// What a block with a child lacking a value does to the selection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ChildMissing {
+    /// No child missing value: children without a value are skipped.
+    Skip,
+    /// The child missing value (a comparable long, or for `STRING` an
+    /// ordinal) joins the selection.
+    Value(i64),
+    /// A missing child wins the selection, so the parent has no value and
+    /// the parent missing value decides where it sorts.
+    Absent,
 }
 
 impl Blocks {
     /// `ToParentDocValues.advanceExact(parent)` and the selector's value, for
     /// a value per child: the selection over the parent's children that have
-    /// a value, the child missing value taken into it when some document of
-    /// the block has none, and `None` when no child has one -- or when `doc`
-    /// is not a parent (`advanceExact` returns `false`). A missing child or
-    /// parent filter is `DocValues.emptyNumeric()`: no value.
+    /// a value, the child missing value taken into it when some child has
+    /// none, and `None` when no child has one -- or when `doc` is not a
+    /// parent (`advanceExact` returns `false`). A missing child or parent
+    /// filter is `DocValues.emptyNumeric()`: no value.
+    ///
+    /// Which documents count as a child lacking a value is the one change of
+    /// 10.6.1 (#17096): the children the child filter names, where earlier
+    /// releases counted every document between the previous parent and this
+    /// one, siblings the filter excludes included.
     fn fold(
         &self,
         doc: i32,
         mut child_value: impl FnMut(i32) -> Result<Option<i64>>,
-        child_missing: Option<i64>,
+        child_missing: ChildMissing,
     ) -> Result<Option<i64>> {
         let (Some(parents), Some(children)) = (self.parents.as_deref(), self.children.as_deref())
         else {
@@ -327,11 +376,13 @@ impl Blocks {
             .map_or(0, |q| q.saturating_add(1));
         let mut acc: Option<i64> = None;
         let mut with_values = 0usize;
+        let mut filtered = 0usize;
         for child in start..p {
             // FBS: `child < p`, checked against the child set's own length.
             if child >= children.len() || !children.get(child) {
                 continue;
             }
+            filtered = filtered.saturating_add(1);
             let Some(v) = child_value(i32::try_from(child).unwrap_or(i32::MAX))? else {
                 continue;
             };
@@ -341,20 +392,28 @@ impl Blocks {
             });
             with_values += 1;
         }
-        Ok(acc.map(|v| match child_missing {
-            Some(m) if with_values < p - start => self.selector.pick(v, m),
-            _ => v,
-        }))
+        let total = if self.filtered_missing {
+            filtered
+        } else {
+            p - start
+        };
+        let has_missing = with_values < total;
+        Ok(match (acc, child_missing) {
+            (Some(_), ChildMissing::Absent) if has_missing => None,
+            (Some(v), ChildMissing::Value(m)) if has_missing => Some(self.selector.pick(v, m)),
+            (acc, _) => acc,
+        })
     }
 }
 
 /// The column a segment's parents are sorted by.
 enum Column<'a> {
     /// `getSortedNumeric`, with the comparable child missing value.
-    Longs(Box<NumericColumn<'a>>, Option<i64>),
-    /// `getSortedSet`, with the child missing ordinal (`-1`, or
-    /// `Integer.MAX_VALUE` for `STRING_LAST`).
-    Ords(Box<OrdColumn<'a>>, i64),
+    Longs(Box<NumericColumn<'a>>, ChildMissing),
+    /// `getSortedSet`, with what a child lacking a value does: before
+    /// 10.6.1 the child missing ordinal (`-1`, or `Integer.MAX_VALUE` for
+    /// `STRING_LAST`) joins the selection.
+    Ords(Box<OrdColumn<'a>>, ChildMissing),
 }
 
 struct Leaf<'a> {
@@ -394,11 +453,10 @@ impl Leaf<'_> {
                 |child| child_long(column, child, selector, buf),
                 *missing,
             )?,
-            Column::Ords(column, missing_ord) => self.blocks.fold(
-                doc,
-                |child| column.ord(child, selector, buf),
-                Some(*missing_ord),
-            )?,
+            Column::Ords(column, missing) => {
+                self.blocks
+                    .fold(doc, |child| column.ord(child, selector, buf), *missing)?
+            }
         };
         self.last = Some((doc, v));
         Ok(v)
@@ -651,6 +709,7 @@ mod tests {
             parents: Some(bits(6, &[2, 4, 5])),
             children: Some(bits(6, &[0, 1])),
             selector,
+            filtered_missing: false,
         }
     }
 
@@ -659,36 +718,75 @@ mod tests {
         let value = |doc: i32| Ok(Some(i64::from(10 - doc)));
         let min = blocks(BlockJoinSelector::Min);
         let max = blocks(BlockJoinSelector::Max);
-        assert_eq!(min.fold(2, value, None).unwrap(), Some(9));
-        assert_eq!(max.fold(2, value, None).unwrap(), Some(10));
+        assert_eq!(min.fold(2, value, ChildMissing::Skip).unwrap(), Some(9));
+        assert_eq!(max.fold(2, value, ChildMissing::Skip).unwrap(), Some(10));
         // A child missing value joins the selection only when some document
         // of the block has no value -- doc 3 is not even a child.
-        assert_eq!(min.fold(2, value, Some(-1)).unwrap(), Some(9));
-        assert_eq!(min.fold(4, value, Some(-1)).unwrap(), None);
+        assert_eq!(
+            min.fold(2, value, ChildMissing::Value(-1)).unwrap(),
+            Some(9)
+        );
+        assert_eq!(min.fold(4, value, ChildMissing::Value(-1)).unwrap(), None);
         let some = |doc: i32| Ok((doc == 1).then_some(7));
-        assert_eq!(min.fold(2, some, Some(3)).unwrap(), Some(3));
-        assert_eq!(max.fold(2, some, Some(3)).unwrap(), Some(7));
+        assert_eq!(min.fold(2, some, ChildMissing::Value(3)).unwrap(), Some(3));
+        assert_eq!(max.fold(2, some, ChildMissing::Value(3)).unwrap(), Some(7));
         // No children, not a parent, outside the set: no value.
         for doc in [5, 1, -1, 6, 99] {
-            assert_eq!(min.fold(doc, value, Some(0)).unwrap(), None, "{doc}");
+            assert_eq!(
+                min.fold(doc, value, ChildMissing::Value(0)).unwrap(),
+                None,
+                "{doc}"
+            );
         }
         // Either filter missing is `emptyNumeric()`.
         let none = Blocks {
             parents: None,
             children: Some(bits(6, &[0])),
             selector: BlockJoinSelector::Min,
+            filtered_missing: false,
         };
-        assert_eq!(none.fold(2, value, None).unwrap(), None);
+        assert_eq!(none.fold(2, value, ChildMissing::Skip).unwrap(), None);
         // A child set shorter than the block reads as no child there.
         let short = Blocks {
             parents: Some(bits(6, &[2])),
             children: Some(bits(1, &[0])),
             selector: BlockJoinSelector::Max,
+            filtered_missing: false,
         };
-        assert_eq!(short.fold(2, value, None).unwrap(), Some(10));
+        assert_eq!(short.fold(2, value, ChildMissing::Skip).unwrap(), Some(10));
         // A failing read is the sort's error.
         let broken = |_: i32| Err(Error::IllegalState("read".into()));
-        assert!(min.fold(2, broken, None).is_err());
+        assert!(min.fold(2, broken, ChildMissing::Skip).is_err());
+    }
+
+    #[test]
+    fn only_filtered_children_count_as_missing_from_10_6_1() {
+        // Doc 3 is a sibling the child filter excludes, and has no value.
+        let block = |filtered_missing| Blocks {
+            parents: Some(bits(5, &[3])),
+            children: Some(bits(5, &[0, 1])),
+            selector: BlockJoinSelector::Min,
+            filtered_missing,
+        };
+        let value = |doc: i32| Ok(Some(i64::from(10 - doc)));
+        let m = ChildMissing::Value(-5);
+        // Parent 3 has children 0, 1 with values and one more doc (2) the
+        // filter excludes: earlier releases count 2 as a missing child.
+        assert_eq!(block(false).fold(3, value, m).unwrap(), Some(-5));
+        assert_eq!(block(true).fold(3, value, m).unwrap(), Some(9));
+        // A child that is named and lacks a value counts in both.
+        let some = |doc: i32| Ok((doc == 0).then_some(4));
+        assert_eq!(block(true).fold(3, some, m).unwrap(), Some(-5));
+        // A missing child that wins the selection leaves the parent without
+        // a value; one with a value only is untouched.
+        assert_eq!(
+            block(true).fold(3, some, ChildMissing::Absent).unwrap(),
+            None
+        );
+        assert_eq!(
+            block(true).fold(3, value, ChildMissing::Absent).unwrap(),
+            Some(9)
+        );
     }
 
     fn leaf(column: Column<'static>) -> Leaf<'static> {
@@ -705,7 +803,10 @@ mod tests {
 
     #[test]
     fn a_field_without_values_sorts_every_parent_as_missing() {
-        let mut longs = leaf(Column::Longs(Box::new(NumericColumn::Absent), Some(1)));
+        let mut longs = leaf(Column::Longs(
+            Box::new(NumericColumn::Absent),
+            ChildMissing::Value(1),
+        ));
         assert_eq!(longs.value(2, 0.0).unwrap(), SortValue::Long(42));
         // Read twice: the second answer comes from the memo.
         assert_eq!(longs.value(2, 0.0).unwrap(), SortValue::Long(42));
@@ -715,7 +816,10 @@ mod tests {
         );
         assert_eq!(longs.term(0).unwrap(), b"");
 
-        let mut ords = leaf(Column::Ords(Box::new(OrdColumn::Absent), -1));
+        let mut ords = leaf(Column::Ords(
+            Box::new(OrdColumn::Absent),
+            ChildMissing::Value(-1),
+        ));
         assert_eq!(ords.value(2, 0.0).unwrap(), SortValue::Bytes(None));
         assert_eq!(
             ords.compare_bottom(&SortValue::Long(0), 2, 0.0).unwrap(),
@@ -738,7 +842,7 @@ mod tests {
         // is past every term.
         let mut last = leaf(Column::Ords(
             Box::new(OrdColumn::Absent),
-            i64::from(i32::MAX),
+            ChildMissing::Value(i64::from(i32::MAX)),
         ));
         assert_eq!(last.value(2, 0.0).unwrap(), SortValue::Bytes(None));
         let e = last.term(i64::from(i32::MAX)).unwrap_err();

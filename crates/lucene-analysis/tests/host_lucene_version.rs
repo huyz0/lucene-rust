@@ -106,7 +106,7 @@ fn defaults_follow_the_host_lucene() {
     );
     // A release newer than the library knows counts as the newest known
     Version::set_host(Version::from_bits(11, 0, 0).unwrap());
-    assert_eq!(Version::host(), Version::LATEST);
+    assert_eq!(Version::host(), Version::NEWEST_KNOWN_HOST);
     Version::set_host(Version::LUCENE_10_6_0);
     let v = types(&compound(None), "rindfleischwurst");
     assert_eq!(v[1].1, "subword");

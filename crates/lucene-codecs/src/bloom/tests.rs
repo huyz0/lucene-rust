@@ -297,3 +297,16 @@ fn corrupt_blm_files_are_refused() {
     let p = open(&out, &reframed("Lucene104", |b| b.write_i32(0))).unwrap();
     assert!(p.terms("id").unwrap().filter().is_none());
 }
+
+#[test]
+fn sizing_clamps_to_the_largest_usable_size_instead_of_overflowing() {
+    let largest = USABLE_BIT_SET_SIZES[USABLE_BIT_SET_SIZES.len() - 1];
+    assert_eq!(largest, (1 << 30) - 1);
+    // A request past an int's worth of bits is clamped, not wrapped.
+    assert_eq!(get_nearest_set_size(i32::MAX), largest);
+    let set = FuzzySet::create_set_based_on_max_memory(i32::MAX).unwrap();
+    assert_eq!(set.bloom_size(), largest);
+    // Few values at a loose probability still get a usable hash count.
+    let tiny = FuzzySet::create_optimal_set(1_000_000, 0.99).unwrap();
+    assert!(tiny.hash_count() >= 1);
+}
