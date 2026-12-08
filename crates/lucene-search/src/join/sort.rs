@@ -232,30 +232,7 @@ impl FieldComparator for Comparator {
         let fixed = Version::host().on_or_after(Version::LUCENE_10_6_1);
         let column = match s.ty {
             JoinSortType::String => {
-                let missing = if fixed {
-                    // There is no ordinal for a missing value: when a missing
-                    // child would win the selection the parent has no value.
-                    // A null child missing value never wins (last for `MIN`,
-                    // first for `MAX`).
-                    let missing_last = match s.child_missing {
-                        None => selector == BlockJoinSelector::Min,
-                        Some(m) => m == JoinMissing::StringLast,
-                    };
-                    let wins = if selector == BlockJoinSelector::Max {
-                        missing_last
-                    } else {
-                        !missing_last
-                    };
-                    if wins {
-                        ChildMissing::Absent
-                    } else {
-                        ChildMissing::Skip
-                    }
-                } else if s.child_missing == Some(JoinMissing::StringLast) {
-                    ChildMissing::Value(i64::from(i32::MAX))
-                } else {
-                    ChildMissing::Value(-1)
-                };
+                let missing = string_child_missing(fixed, selector, s.child_missing);
                 Column::Ords(Box::new(OrdColumn::open(ctx.reader, &s.field)?), missing)
             }
             _ => Column::Longs(
@@ -326,6 +303,35 @@ struct Blocks {
     selector: BlockJoinSelector,
     /// Lucene 10.6.1: a child lacking a value is one the child filter names.
     filtered_missing: bool,
+}
+
+/// What a child lacking a value does to a `STRING` selection.
+///
+/// From 10.6.1 (`fixed`) there is no ordinal for a missing value: when a
+/// missing child would win the selection the parent has no value. A null
+/// child missing value never wins (last for `MIN`, first for `MAX`). Before,
+/// the child missing ordinal (`-1`, or `Integer.MAX_VALUE` for
+/// `STRING_LAST`) joined the selection.
+fn string_child_missing(
+    fixed: bool,
+    selector: BlockJoinSelector,
+    child_missing: Option<JoinMissing>,
+) -> ChildMissing {
+    let last = child_missing == Some(JoinMissing::StringLast);
+    if !fixed {
+        return ChildMissing::Value(if last { i64::from(i32::MAX) } else { -1 });
+    }
+    let missing_last = child_missing.map_or(selector == BlockJoinSelector::Min, |_| last);
+    let wins = if selector == BlockJoinSelector::Max {
+        missing_last
+    } else {
+        !missing_last
+    };
+    if wins {
+        ChildMissing::Absent
+    } else {
+        ChildMissing::Skip
+    }
 }
 
 /// What a block with a child lacking a value does to the selection.
@@ -787,6 +793,35 @@ mod tests {
             block(true).fold(3, value, ChildMissing::Absent).unwrap(),
             Some(9)
         );
+    }
+
+    #[test]
+    fn string_child_missing_follows_the_release() {
+        use BlockJoinSelector::{Max, Min};
+        let first = Some(JoinMissing::StringFirst);
+        let last = Some(JoinMissing::StringLast);
+        // Before 10.6.1 the child missing ordinal joins the selection.
+        assert_eq!(
+            string_child_missing(false, Min, None),
+            ChildMissing::Value(-1)
+        );
+        assert_eq!(
+            string_child_missing(false, Min, first),
+            ChildMissing::Value(-1)
+        );
+        assert_eq!(
+            string_child_missing(false, Max, last),
+            ChildMissing::Value(i64::from(i32::MAX))
+        );
+        // From 10.6.1 a missing child wins when it sorts where the selection
+        // looks first: first for `MIN`, last for `MAX`.
+        assert_eq!(string_child_missing(true, Min, first), ChildMissing::Absent);
+        assert_eq!(string_child_missing(true, Min, last), ChildMissing::Skip);
+        assert_eq!(string_child_missing(true, Max, last), ChildMissing::Absent);
+        assert_eq!(string_child_missing(true, Max, first), ChildMissing::Skip);
+        // No child missing value never wins.
+        assert_eq!(string_child_missing(true, Min, None), ChildMissing::Skip);
+        assert_eq!(string_child_missing(true, Max, None), ChildMissing::Skip);
     }
 
     fn leaf(column: Column<'static>) -> Leaf<'static> {
