@@ -345,3 +345,58 @@ fn many_interleaved_partitions_each_keep_one_buffer() {
     assert_eq!(per.len(), 40);
     assert!(per.values().all(|&n| n == 1), "{per:?}");
 }
+
+/// A plain writer with partitioning, its buffer holding one partition at a
+/// time: the documents of the partition last named
+/// ([`IndexWriter::set_buffer_partition`]).
+fn open_plain(dir: &FsDirectory, partitioning: Option<SegmentPartitioning>) -> IndexWriter<'_> {
+    let mut w = IndexWriter::open(dir, Vec::new(), "Lucene104", VERSION).unwrap();
+    w.set_ram_buffer_size_mb(16.0).unwrap();
+    w.enable_explicit_documents().unwrap();
+    w.register_field(
+        FieldInfo::new("_id", 0)
+            .with_index_options(IndexOptions::Docs)
+            .with_omit_norms(true),
+    )
+    .unwrap();
+    w.set_segment_partitioning(partitioning);
+    w
+}
+
+#[test]
+fn a_plain_writers_buffer_flushes_when_the_partition_changes() {
+    let tmp = TempDir::new("partitions-plain");
+    let dir = FsDirectory::open(&tmp);
+    let mut w = open_plain(&dir, Some(SegmentPartitioning::opensearch()));
+    // p0 p0 p1 p1 p0: three runs, so three segments.
+    for (i, p) in [0usize, 0, 1, 1, 0].into_iter().enumerate() {
+        w.set_buffer_partition(Some(&format!("p{p}"))).unwrap();
+        w.add_explicit_documents(vec![doc(p, i)]).unwrap();
+    }
+    w.commit().unwrap();
+    let seen = segments(&dir);
+    assert_eq!(seen.len(), 3);
+    assert_eq!(
+        seen.iter()
+            .map(|s| s.bucket.clone().unwrap())
+            .collect::<Vec<_>>(),
+        ["p0", "p1", "p0"]
+    );
+    assert_one_partition_each(&dir);
+}
+
+#[test]
+fn a_plain_writer_that_partitions_nothing_ignores_the_buffer_partition() {
+    let tmp = TempDir::new("partitions-plain-off");
+    let dir = FsDirectory::open(&tmp);
+    let mut w = open_plain(&dir, None);
+    for i in 0..4 {
+        w.set_buffer_partition(Some(&format!("p{}", i % 2)))
+            .unwrap();
+        w.add_explicit_documents(vec![doc(i % 2, i)]).unwrap();
+    }
+    w.commit().unwrap();
+    let seen = segments(&dir);
+    assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0].bucket, None);
+}

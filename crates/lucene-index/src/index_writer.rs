@@ -4151,6 +4151,9 @@ pub struct IndexWriter<'d> {
     /// [`IndexWriter::update_documents`] call that buffers more than one
     /// document, cleared with the buffer at flush.
     pending_has_blocks: bool,
+    /// The partition the buffered documents were added under
+    /// ([`IndexWriter::set_buffer_partition`]); `None` before any was named.
+    pending_partition: Option<String>,
     /// Each segment's own Lucene version (its `.si`'s), by segment name, read
     /// once -- what [`IndexWriter::stamp_min_segment_version`] takes the
     /// minimum of.
@@ -5499,7 +5502,7 @@ impl<'d> IndexWriter<'d> {
             has_blocks: self.pending_has_blocks,
             stored: None,
             limit: None,
-            partition: None,
+            partition: self.pending_partition.as_deref(),
             graphs: &[],
         }
     }
@@ -5717,6 +5720,7 @@ impl<'d> IndexWriter<'d> {
             segment_max_docs: std::collections::HashMap::new(),
             segment_docs_total: None,
             pending_has_blocks: false,
+            pending_partition: None,
             segment_versions: std::collections::HashMap::new(),
             write_lock,
         })

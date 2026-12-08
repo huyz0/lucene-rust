@@ -117,6 +117,28 @@ impl IndexWriter<'_> {
         self.cfg_mut().segment_partitioning = partitioning;
     }
 
+    /// Names the partition the documents added from now on belong to. A
+    /// buffer holding another partition is flushed first, so each segment
+    /// holds one partition; a run of documents of one partition shares a
+    /// segment, and a stream that alternates partitions flushes a segment
+    /// at each change. `None` is the partitioning's default partition. A
+    /// writer that partitions nothing ignores the call.
+    ///
+    /// # Errors
+    ///
+    /// The flush of the buffer holding the earlier partition.
+    pub fn set_buffer_partition(&mut self, partition: Option<&str>) -> Result<()> {
+        if self.cfg.segment_partitioning.is_none() || self.pending_partition.as_deref() == partition
+        {
+            return Ok(());
+        }
+        if !self.pending_docs.is_empty() {
+            self.flush()?;
+        }
+        self.pending_partition = partition.map(str::to_owned);
+        Ok(())
+    }
+
     /// See [`Self::set_segment_partitioning`].
     pub fn segment_partitioning(&self) -> Option<&SegmentPartitioning> {
         self.cfg.segment_partitioning.as_ref()
