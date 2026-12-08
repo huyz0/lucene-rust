@@ -47,11 +47,15 @@
     16732,
     16739,
     16764,
+    16771,
     16788,
     16849,
     16855,
+    16882,
     16893,
-    16771
+    17019,
+    17054,
+    17096
   ],
   "skipped_prs": {
     "16669": "measured 2-17x slower in the port",
@@ -92,7 +96,22 @@
     "16970": "no analogue: Java shared-arena grouping and arena closing; the port maps each file once",
     "16619": "no analogue: no direct-IO directory",
     "16898": "no analogue: Java IOContext hint API",
-    "16932": "no analogue: no dedup vector format (the flat format took #16771)"
+    "16932": "no analogue: no dedup vector format (the flat format took #16771)",
+    "17107": "no result change: only drops SortedSetSelector intoBitSet overrides",
+    "16896": "no analogue: range matches compare decoded values, there is no packed-bounds transform to overflow",
+    "16988": "no analogue: doc-values update overlays are refused (off in 10.6.0, OpenSearch does not enable them)",
+    "17053": "no analogue: doc-values update overlays are refused",
+    "16989": "no analogue: doc-values update overlays are refused",
+    "17017": "no analogue: no Patience or TimeLimiting k-NN collector manager is reachable",
+    "17018": "not reachable: span queries on a field with no indexed docs are not exposed by the plugin",
+    "17021": "no analogue: the dense conjunction window loop has no per-clause cardinality call",
+    "17047": "already in: the flat-vector merge copies each run of consecutive vectors as one memcpy, deletions included",
+    "16564": "measured: the port walks terms from the literal prefix; the automaton step costs at most ~75 ns per matched term of 14677 (112 vs 37 ns/term plain walk), against microseconds of postings work per term",
+    "17070": "changes Nori user dictionary tokenization against stock (main only, not in 10.6.1)",
+    "17090": "perf only, Hunspell dictionary load; not on the plugin path",
+    "17092": "perf only, Hunspell dictionary load; not on the plugin path",
+    "14397": "already in: the stored-fields reader keeps its decompressed block, the preset dictionary is not re-read per document",
+    "17077": "not taken: changes the triangles of real-world polygons against the 10.6.0 fixtures (main only, not in 10.6.1)"
   },
-  "notes": "ported_prs lists upstream PR numbers from 10.5.2..10.6.0 that the port took by hand before the pin moved, plus the ReqExclBulkScorer window rewrite (#16715) taken with it; skipped_prs have a measured reason. scripts/lucene-upstream-diff.py reads both and also treats a PR number mentioned anywhere in the repo as 'referenced'. Update this file in the same PR that ports or rejects a change; bump base when the pin moves."
+  "notes": "ported_prs lists upstream PR numbers from 10.5.2..10.6.0 that the port took by hand before the pin moved, plus the ReqExclBulkScorer window rewrite (#16715) taken with it; skipped_prs have a measured reason. scripts/lucene-upstream-diff.py reads both and also treats a PR number mentioned anywhere in the repo as 'referenced'. Update this file in the same PR that ports or rejects a change; bump base when the pin moves. 2026-12-08: the 10.6.1 fixes are carried without moving the pin (10.6.1 jars are not on Maven Central yet): #17096 is gated on Version::host() >= 10.6.1; Version::NEWEST_KNOWN_HOST is 10.6.1 while Version::LATEST, the jars and the fixtures stay at 10.6.0."
 }

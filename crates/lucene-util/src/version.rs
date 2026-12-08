@@ -97,11 +97,23 @@ impl Version {
     }
 
     /// Records the Lucene release of the host process (the plugin calls it once at
-    /// start). A release newer than [`Version::LATEST`] counts as `LATEST`: its
-    /// behaviour is not known here.
+    /// start). A release newer than [`Version::NEWEST_KNOWN_HOST`] counts as
+    /// that release: its behaviour is not known here.
     pub fn set_host(host: Version) {
-        HOST.store(host.min(Version::LATEST).encoded, Ordering::Relaxed);
+        HOST.store(
+            host.min(Version::NEWEST_KNOWN_HOST).encoded,
+            Ordering::Relaxed,
+        );
     }
+
+    /// The newest Lucene release whose behaviour a host-gated component knows:
+    /// 10.6.1, whose fixes the port carries behind `Version::host()` although
+    /// its index files are still those of [`Version::LATEST`].
+    pub const NEWEST_KNOWN_HOST: Version = Version::LUCENE_10_6_1;
+
+    /// `Version.LUCENE_10_6_1`: not in [`Version::ALL`], which lists the constants of
+    /// the pinned 10.6.0 jars.
+    pub const LUCENE_10_6_1: Version = Version::constant(10, 6, 1);
 
     /// `Version.LATEST`.
     pub const LATEST: Version = Version::LUCENE_10_6_0;

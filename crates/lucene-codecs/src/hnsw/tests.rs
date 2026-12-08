@@ -594,6 +594,28 @@ fn search_honours_accepted_ordinals_and_the_visit_limit() {
 }
 
 #[test]
+fn filtered_search_never_visits_past_the_visit_limit() {
+    let (graph, mut scorer) = build_line_graph(200, 8, 40);
+    scorer.query = 100.0;
+    let mut accept = FixedBitSet::new(200);
+    for n in (0..200).step_by(2) {
+        accept.set(n);
+    }
+    for limit in 5u64..60 {
+        let mut collector = KnnCollector::new(5, limit);
+        let mut searcher = HnswGraphSearcher::new(5, graph.size());
+        searcher
+            .search_filtered(&mut collector, &mut scorer, &graph, &accept, 100, None)
+            .unwrap();
+        assert!(
+            collector.visited_count() <= limit,
+            "visited {} past a limit of {limit}",
+            collector.visited_count()
+        );
+    }
+}
+
+#[test]
 fn find_best_entry_point_reports_no_entry_for_an_empty_graph() {
     let graph = OnHeapHnswGraph::new(4);
     let mut scorer = Line::new(vec![0.0]);

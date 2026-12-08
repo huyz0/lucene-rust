@@ -217,12 +217,12 @@ impl HnswBitVectorsFormat {
     /// `new HnswBitVectorsFormat(maxConn, beamWidth)`.
     ///
     /// # Errors
-    /// `maxConn` outside `1..=512` or `beamWidth` outside `1..=3200`, with
+    /// `maxConn` outside `2..=512` or `beamWidth` outside `1..=3200`, with
     /// Java's messages.
     pub fn new(max_conn: i32, beam_width: i32) -> Result<Self> {
-        if max_conn <= 0 || max_conn > hnsw::MAXIMUM_MAX_CONN {
+        if !(2..=hnsw::MAXIMUM_MAX_CONN).contains(&max_conn) {
             return Err(vectors::Error::InvalidGraphParameter(format!(
-                "maxConn must be positive and less than or equal to {}; maxConn={max_conn}",
+                "maxConn must be greater than 1 and less than or equal to {}; maxConn={max_conn}",
                 hnsw::MAXIMUM_MAX_CONN
             ))
             .into());
