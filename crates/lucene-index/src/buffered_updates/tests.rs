@@ -263,3 +263,24 @@ fn an_empty_buffer_freezes_to_a_packet_that_reports_nothing() {
     let packet = FrozenBufferedUpdates::new(&b, None);
     assert!(!packet.any());
 }
+
+#[test]
+fn a_parked_buffer_counts_its_copy_of_every_delete() {
+    let mut q = DeleteQueue::new();
+    q.add_global_bytes(10);
+    assert_eq!(q.global_ram_bytes(), 10);
+    q.park_private(5);
+    q.park_private(7);
+    q.add_global_bytes(10);
+    assert_eq!(
+        q.global_ram_bytes(),
+        40,
+        "the buffer itself and two parked copies"
+    );
+    q.add_term_deletes(&[t("id", "a")], 3);
+    assert!(q.any_changes());
+    q.unpark_private(0);
+    q.unpark_private(0);
+    q.add_global_bytes(10);
+    assert_eq!(q.global_ram_bytes(), 50, "no parked copies left");
+}

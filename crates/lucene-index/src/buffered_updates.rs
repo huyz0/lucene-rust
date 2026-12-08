@@ -700,9 +700,14 @@ impl DeleteQueue {
         }
     }
 
-    /// Counts `bytes` more held by the global buffer.
+    /// Counts `bytes` more held by the global buffer, and by the private
+    /// buffer of each set-aside partition's buffer, which every delete is
+    /// copied into: the flush policy weighs all of them.
     pub(crate) fn add_global_bytes(&mut self, bytes: usize) {
-        self.global_bytes = self.global_bytes.saturating_add(bytes);
+        let copies = self.parked.len().saturating_add(1);
+        self.global_bytes = self
+            .global_bytes
+            .saturating_add(bytes.saturating_mul(copies));
     }
 
     /// `DocumentsWriterDeleteQueue.ramBytesUsed()`: what the global buffer

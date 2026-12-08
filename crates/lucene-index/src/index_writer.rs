@@ -7337,7 +7337,7 @@ impl IndexWriter<'_> {
             }
         }
         // `hardMaxBytesPerDWPT`, whatever the RAM setting.
-        if self.ram_bytes_used > crate::concurrent_writer::HARD_MAX_BYTES_PER_SLOT {
+        if self.buffered_ram_bytes() > crate::concurrent_writer::HARD_MAX_BYTES_PER_SLOT {
             return self.flush();
         }
         Ok(())
