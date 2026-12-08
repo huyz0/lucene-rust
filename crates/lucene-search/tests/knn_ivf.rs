@@ -18,7 +18,8 @@ use lucene_index::index_writer::{
 };
 use lucene_index::segment_info::{IndexSortField, LuceneVersion};
 use lucene_search::directory_reader::DirectoryReader;
-use lucene_search::knn_search::{knn_top_hits, KnnTarget};
+use lucene_search::document::search_all;
+use lucene_search::knn_search::{knn_top_hits, KnnLeafKind, KnnLeafQuery, KnnTarget};
 use lucene_search::query::{BooleanQuery, Clause, TermQuery};
 use lucene_store::FsDirectory;
 use lucene_util::test_support::TempDir;
@@ -662,5 +663,85 @@ fn partitions_are_clustered_on_their_own_at_flush_and_merge() {
     for p in [0, 1, 5] {
         let r = partition_recall(&dir, p);
         assert!(r >= 0.95, "partition {p}: recall {r} after merge");
+    }
+}
+
+/// Radial search over a native index grows a top-k search until a hit falls
+/// under the threshold, so what it finds is bounded by the hits it returns
+/// and not by the documents. It keeps the recall of the top-k search, scores
+/// every hit exactly, and fails, rather than truncating, past its hit cap.
+#[test]
+fn radial_search_over_native_indexes_is_bounded_by_its_hits() {
+    for (name, format) in [
+        ("ivf", ivf()),
+        ("disk", KnnVectorsFormat::hnsw_disk(0, 16, 100).unwrap()),
+    ] {
+        let tmp = TempDir::new(&format!("knn-native-radial-{name}"));
+        let dir = FsDirectory::open(&tmp);
+        build(&dir, format);
+        let reader = DirectoryReader::open(&dir).unwrap();
+        let opened = reader.open_segments().unwrap();
+        let segments = opened.as_open_segments();
+        let target = vector(1_000_001);
+        let mut ranked: Vec<(usize, f32)> = (0..DOCS)
+            .map(|id| (id, score(&target, &vector(id))))
+            .collect();
+        ranked.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+        for want in [5usize, 40, 300, 1200] {
+            let min_score = ranked[want - 1].1;
+            let truth: Vec<usize> = ranked
+                .iter()
+                .filter(|r| r.1 >= min_score)
+                .map(|r| r.0)
+                .collect();
+            let query = KnnLeafQuery::new(
+                "v",
+                KnnTarget::Float(target.clone()),
+                KnnLeafKind::Radial { min_score },
+            )
+            .unwrap();
+            let hits = search_all(&segments, &query).unwrap();
+            for h in &hits {
+                assert_eq!(
+                    h.score,
+                    score(&target, &vector(h.doc_id as usize)),
+                    "{name}"
+                );
+                assert!(h.score >= min_score, "{name}");
+            }
+            let found = hits
+                .iter()
+                .filter(|h| truth.contains(&(h.doc_id as usize)))
+                .count();
+            assert!(
+                found as f64 >= 0.95 * truth.len() as f64,
+                "{name}: found {found} of {} at {want}",
+                truth.len()
+            );
+        }
+        // Past the cap the search fails: a truncated answer would be wrong.
+        let capped = KnnLeafQuery::new(
+            "v",
+            KnnTarget::Float(target.clone()),
+            KnnLeafKind::Radial {
+                min_score: ranked[DOCS - 1].1,
+            },
+        )
+        .unwrap()
+        .with_radial_cap(100);
+        assert!(search_all(&segments, &capped).is_err(), "{name}");
+        let within = KnnLeafQuery::new(
+            "v",
+            KnnTarget::Float(target.clone()),
+            KnnLeafKind::Radial {
+                min_score: ranked[29].1,
+            },
+        )
+        .unwrap()
+        .with_radial_cap(100);
+        assert!(
+            !search_all(&segments, &within).unwrap().is_empty(),
+            "{name}"
+        );
     }
 }

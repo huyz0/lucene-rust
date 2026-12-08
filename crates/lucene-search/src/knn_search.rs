@@ -58,7 +58,23 @@ pub struct KnnLeafQuery {
     pub field: String,
     pub target: KnnTarget,
     pub kind: KnnLeafKind,
+    /// The most hits a radial search of one segment may return over an IVF or
+    /// disk HNSW index before it fails; see [`DEFAULT_RADIAL_CAP`].
+    pub radial_cap: usize,
 }
+
+/// The hits a radial search of one IVF or disk HNSW segment may return before
+/// it fails. Those indexes have no walk that stops at a threshold, so a radial
+/// search grows a top-k search until a hit falls under the threshold; this
+/// bounds that growth (and the hits kept) instead of letting a loose threshold
+/// read the whole segment.
+pub const DEFAULT_RADIAL_CAP: usize = 100_000;
+
+/// The `k` a native radial search starts from, and the factor it grows by.
+const RADIAL_START: usize = 64;
+const RADIAL_GROWTH: usize = 4;
+/// The least beam of a native radial search's graph walk (the plugin's `ef_search` default).
+const RADIAL_MIN_BEAM: usize = 100;
 
 impl KnnLeafQuery {
     /// The query, checked as Java's constructors check it: `k >= 1`, a
@@ -79,7 +95,66 @@ impl KnnLeafQuery {
             field: field.into(),
             target,
             kind,
+            radial_cap: DEFAULT_RADIAL_CAP,
         })
+    }
+
+    /// This query failing, as a radial search over an IVF or disk HNSW index,
+    /// past `cap` hits in one segment (at least 1).
+    pub fn with_radial_cap(mut self, cap: usize) -> Self {
+        self.radial_cap = cap.max(1);
+        self
+    }
+
+    /// A radial search over a native index: top-k searches of growing `k`
+    /// (and, over IVF, growing probes) until one returns a hit under
+    /// `min_score`, so the work follows the hits returned and not the
+    /// documents of the segment.
+    fn native_radial(
+        &self,
+        input: &VectorsInput<'_>,
+        target: &[f32],
+        min_score: f32,
+        max_doc: i32,
+        field_number: i32,
+    ) -> Result<Vec<ScoreDoc>> {
+        let docs = usize::try_from(max_doc).unwrap_or(0).max(1);
+        // The probes the index would use for this field, and how many clusters
+        // it has; 0 for an index without clusters.
+        let (base_probes, clusters) = match &input.hnsw {
+            Some(GraphReader::Ivf(ivf)) => ivf
+                .field(field_number)
+                .map_or((0, 0), |f| (f.auto_nprobe(), f.clusters())),
+            _ => (0, 0),
+        };
+        let mut k = RADIAL_START.min(docs);
+        let mut probes = base_probes;
+        loop {
+            let mut q = KnnFloatVectorQuery::new(self.field.clone(), target.to_vec(), k)?
+                .with_ef_search(k.max(RADIAL_MIN_BEAM).min(docs));
+            if probes > 0 {
+                q = q.with_ivf_nprobes(probes);
+            }
+            let mut hits = vector_query::search_knn_float_vector_query(input, &q)?;
+            let found = hits.len();
+            hits.retain(|h| h.score >= min_score);
+            if hits.len() > self.radial_cap {
+                return Err(Error::InvalidKnnQuery(format!(
+                    "radial search matched more than {} documents in one segment",
+                    self.radial_cap
+                )));
+            }
+            // A hit under the threshold ends the growth, as does a search
+            // that already reaches the whole segment.
+            let reaches_all = k >= docs && (clusters == 0 || probes >= clusters);
+            if hits.len() < found || reaches_all {
+                return Ok(hits);
+            }
+            k = k.saturating_mul(RADIAL_GROWTH).min(docs);
+            if probes > 0 {
+                probes = probes.saturating_mul(RADIAL_GROWTH).min(clusters);
+            }
+        }
     }
 
     /// This segment's hits, local doc ids, in no particular order.
@@ -93,6 +168,12 @@ impl KnnLeafQuery {
             return Ok(Vec::new());
         };
         let input = owned.input(reader, live_docs, filter);
+        let field_number = reader
+            .field_infos()
+            .fields
+            .iter()
+            .find(|f| f.name == self.field)
+            .map_or(-1, |f| f.number);
         // A beam wider than the segment finds what one of its size does; the
         // bound keeps a request's `k` or `ef_search` from sizing the heaps.
         let kind = match self.kind {
@@ -115,6 +196,14 @@ impl KnnLeafQuery {
                 let q = KnnByteVectorQuery::new(self.field.clone(), t.clone(), k)?
                     .with_ef_search(ef_search);
                 vector_query::search_knn_byte_vector_query(&input, &q)
+            }
+            (KnnLeafKind::Radial { min_score }, KnnTarget::Float(t))
+                if matches!(
+                    input.hnsw,
+                    Some(GraphReader::Ivf(_) | GraphReader::HnswDisk { .. })
+                ) =>
+            {
+                self.native_radial(&input, t, min_score, reader.max_doc, field_number)
             }
             (KnnLeafKind::Radial { min_score }, KnnTarget::Float(t)) => {
                 let q = FloatVectorSimilarityQuery::new(
