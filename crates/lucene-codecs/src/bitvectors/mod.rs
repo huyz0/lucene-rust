@@ -217,15 +217,11 @@ impl HnswBitVectorsFormat {
     /// `new HnswBitVectorsFormat(maxConn, beamWidth)`.
     ///
     /// # Errors
-    /// `maxConn` outside `2..=512` or `beamWidth` outside `1..=3200`, with
+    /// `maxConn` outside `1..=512` (`2..=512` from Lucene 10.6.1) or `beamWidth` outside `1..=3200`, with
     /// Java's messages.
     pub fn new(max_conn: i32, beam_width: i32) -> Result<Self> {
-        if !(2..=hnsw::MAXIMUM_MAX_CONN).contains(&max_conn) {
-            return Err(vectors::Error::InvalidGraphParameter(format!(
-                "maxConn must be greater than 1 and less than or equal to {}; maxConn={max_conn}",
-                hnsw::MAXIMUM_MAX_CONN
-            ))
-            .into());
+        if let Some(message) = hnsw::invalid_max_conn(max_conn) {
+            return Err(vectors::Error::InvalidGraphParameter(message).into());
         }
         if beam_width <= 0 || beam_width > hnsw::MAXIMUM_BEAM_WIDTH {
             return Err(vectors::Error::InvalidGraphParameter(format!(
