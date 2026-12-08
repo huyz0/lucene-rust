@@ -1,0 +1,203 @@
+//! Measurements, not checks: recall of a disk HNSW field by candidate list
+//! length and quantizer, beside Lucene's own HNSW search over the same graph
+//! at the same `ef`. Run with `--ignored --nocapture`; sizes come from
+//! `DISK_HNSW_N`, `DISK_HNSW_DIM` and `DISK_HNSW_CENTERS` (1 centre is
+//! structureless data).
+#![allow(clippy::arithmetic_side_effects)]
+
+use std::sync::Arc;
+
+use lucene_codecs::hnsw::{HnswGraphView, OnHeapHnswGraph, VectorScorer};
+use lucene_disk_hnsw::{
+    build_graph, DiskHnswParams, DiskHnswReader, DiskHnswWriter, FieldVectors, GraphParams,
+    OpenOptions, SearchParams, Similarity,
+};
+use lucene_util::quantization::ScalarEncoding;
+use lucene_vector_quant::osq::OsqFactory;
+use lucene_vector_quant::rabitq::ExRabitqFactory;
+use lucene_vector_quant::rotation::RotatedFactory;
+use lucene_vector_quant::scalar::ScalarFactory;
+use lucene_vector_quant::{QuantizerFactory, QuantizerRegistry};
+
+const ID: [u8; 16] = *b"disk-hnsw-tests!";
+const SIM: Similarity = Similarity::Euclidean;
+
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> f32 {
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^= z >> 31;
+        (z >> 40) as f32 / (1u64 << 24) as f32 - 0.5
+    }
+}
+
+fn dataset(n: usize, dim: usize, centers: usize, seed: u64) -> Vec<f32> {
+    let mut rng = Rng(seed);
+    let cs: Vec<Vec<f32>> = (0..centers)
+        .map(|_| (0..dim).map(|_| rng.next() * 4.0).collect())
+        .collect();
+    let mut out = Vec::with_capacity(n * dim);
+    for i in 0..n {
+        out.extend(cs[i % centers].iter().map(|x| x + rng.next()));
+    }
+    out
+}
+
+fn env(key: &str, default: usize) -> usize {
+    std::env::var(key)
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(default)
+}
+
+fn exact_top(dim: usize, vectors: &[f32], q: &[f32], k: usize) -> Vec<i32> {
+    let mut all: Vec<(f32, i32)> = vectors
+        .chunks_exact(dim)
+        .enumerate()
+        .map(|(i, v)| (SIM.score(q, v), i as i32))
+        .collect();
+    all.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+    all.into_iter().take(k).map(|(_, d)| d).collect()
+}
+
+struct Flat<'a> {
+    v: &'a [f32],
+    dim: usize,
+    q: &'a [f32],
+}
+
+impl VectorScorer for Flat<'_> {
+    fn score(&mut self, node: i32) -> lucene_codecs::vectors::Result<f32> {
+        Ok(SIM.score(self.q, &self.v[node as usize * self.dim..][..self.dim]))
+    }
+
+    fn max_ord(&self) -> i32 {
+        (self.v.len() / self.dim) as i32
+    }
+}
+
+fn reader(vectors: &[f32], dim: usize, factory: &dyn QuantizerFactory) -> DiskHnswReader {
+    let docs: Vec<i32> = (0..(vectors.len() / dim) as i32).collect();
+    let mut w = DiskHnswWriter::new(&ID, "");
+    w.add_field(
+        &FieldVectors {
+            number: 7,
+            similarity: SIM,
+            dimension: dim,
+            docs: &docs,
+            vectors,
+        },
+        factory,
+        &DiskHnswParams::default(),
+    )
+    .unwrap();
+    let files = w.finish();
+    DiskHnswReader::open(
+        &files.meta,
+        Arc::new(files.codes.clone()),
+        Arc::new(files.nodes.clone()),
+        &ID,
+        "",
+        &QuantizerRegistry::with_builtins(),
+        OpenOptions::default(),
+    )
+    .unwrap()
+}
+
+#[test]
+#[ignore = "measurement"]
+fn recall_by_list_length_and_quantizer() {
+    let (n, dim, centers) = (
+        env("DISK_HNSW_N", 30_000),
+        env("DISK_HNSW_DIM", 32),
+        env("DISK_HNSW_CENTERS", 1),
+    );
+    let vectors = dataset(n, dim, centers, 5);
+    let queries = dataset(50, dim, centers, 77);
+    let truth: Vec<Vec<i32>> = queries
+        .chunks_exact(dim)
+        .map(|q| exact_top(dim, &vectors, q, 10))
+        .collect();
+    let factories: Vec<(&str, Box<dyn QuantizerFactory>)> = vec![
+        ("bbq", Box::new(OsqFactory::bbq())),
+        (
+            "nibble",
+            Box::new(OsqFactory::new(ScalarEncoding::PackedNibble)),
+        ),
+        ("int7", Box::new(ScalarFactory::int7())),
+        (
+            "rotated-bbq",
+            Box::new(RotatedFactory::new(Arc::new(OsqFactory::bbq()))),
+        ),
+        ("exrabitq4", Box::new(ExRabitqFactory::new(4))),
+    ];
+    for (name, factory) in &factories {
+        let reader = reader(&vectors, dim, factory.as_ref());
+        for list_len in [10, 40, 100, 400, 1600] {
+            let params = SearchParams {
+                k: 10,
+                list_len,
+                beam_width: 4,
+            };
+            let found: usize = queries
+                .chunks_exact(dim)
+                .zip(&truth)
+                .map(|(q, t)| {
+                    let out = reader.search(7, q, &params, None).unwrap();
+                    out.hits.iter().filter(|h| t.contains(&h.doc)).count()
+                })
+                .sum();
+            println!(
+                "{name} n={n} dim={dim} centers={centers} list={list_len} recall={:.3}",
+                found as f64 / (truth.len() * 10) as f64
+            );
+        }
+    }
+}
+
+#[test]
+#[ignore = "measurement"]
+fn lucene_hnsw_recall_by_ef() {
+    let (n, dim, centers) = (
+        env("DISK_HNSW_N", 30_000),
+        env("DISK_HNSW_DIM", 32),
+        env("DISK_HNSW_CENTERS", 1),
+    );
+    let vectors = dataset(n, dim, centers, 5);
+    let queries = dataset(50, dim, centers, 77);
+    let graph: OnHeapHnswGraph = build_graph(&vectors, dim, SIM, &GraphParams::default()).unwrap();
+    assert!(graph.max_node_id() >= 0);
+    for ef in [10usize, 40, 100, 400] {
+        let (mut found, mut total) = (0, 0);
+        for q in queries.chunks_exact(dim) {
+            let truth = exact_top(dim, &vectors, q, 10);
+            let mut scorer = Flat {
+                v: &vectors,
+                dim,
+                q,
+            };
+            let (hits, _) = lucene_codecs::hnsw_vectors::search(
+                &mut scorer,
+                Some(&graph),
+                ef,
+                u64::MAX,
+                Default::default(),
+            )
+            .unwrap();
+            found += hits
+                .iter()
+                .take(10)
+                .filter(|h| truth.contains(&h.0))
+                .count();
+            total += truth.len();
+        }
+        println!(
+            "lucene n={n} dim={dim} centers={centers} ef={ef} recall={:.3}",
+            found as f64 / total as f64
+        );
+    }
+}
