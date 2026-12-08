@@ -201,3 +201,64 @@ fn lucene_hnsw_recall_by_ef() {
         );
     }
 }
+
+/// The same vectors split over `DISK_HNSW_SEGMENTS` segments, each searched
+/// with the candidate list and the hits merged, as a multi-segment shard is.
+#[test]
+#[ignore = "measurement"]
+fn recall_over_several_segments() {
+    let (n, dim, centers, segments) = (
+        env("DISK_HNSW_N", 60_000),
+        env("DISK_HNSW_DIM", 32),
+        env("DISK_HNSW_CENTERS", 30),
+        env("DISK_HNSW_SEGMENTS", 4),
+    );
+    let vectors = dataset(n, dim, centers, 5);
+    let queries = dataset(50, dim, centers, 77);
+    let truth: Vec<Vec<i32>> = queries
+        .chunks_exact(dim)
+        .map(|q| exact_top(dim, &vectors, q, 10))
+        .collect();
+    let per = n / segments;
+    for (name, factory) in [
+        (
+            "bbq",
+            Box::new(OsqFactory::bbq()) as Box<dyn QuantizerFactory>,
+        ),
+        (
+            "nibble",
+            Box::new(OsqFactory::new(ScalarEncoding::PackedNibble)),
+        ),
+    ] {
+        let readers: Vec<DiskHnswReader> = (0..segments)
+            .map(|s| {
+                reader(
+                    &vectors[s * per * dim..(s + 1) * per * dim],
+                    dim,
+                    factory.as_ref(),
+                )
+            })
+            .collect();
+        for list_len in [10, 40, 100] {
+            let params = SearchParams {
+                k: 10,
+                list_len,
+                beam_width: 4,
+            };
+            let mut found = 0;
+            for (q, t) in queries.chunks_exact(dim).zip(&truth) {
+                let mut hits: Vec<(f32, i32)> = Vec::new();
+                for (s, r) in readers.iter().enumerate() {
+                    let out = r.search(7, q, &params, None).unwrap();
+                    hits.extend(out.hits.iter().map(|h| (h.score, h.doc + (s * per) as i32)));
+                }
+                hits.sort_by(|a, b| b.0.total_cmp(&a.0));
+                found += hits.iter().take(10).filter(|h| t.contains(&h.1)).count();
+            }
+            println!(
+                "{name} n={n} dim={dim} segments={segments} list={list_len} recall={:.3}",
+                found as f64 / (truth.len() * 10) as f64
+            );
+        }
+    }
+}
