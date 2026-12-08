@@ -5486,27 +5486,6 @@ impl<'d> IndexWriter<'d> {
         std::sync::Arc::clone(&self.cfg)
     }
 
-    /// This writer's pending documents, as the buffer a segment is built
-    /// from, with their buffered postings.
-    fn document_buffer<'a>(
-        &'a self,
-        postings: &'a pending_postings::PendingPostings,
-    ) -> DocumentBuffer<'a> {
-        DocumentBuffer {
-            docs: &self.pending_docs,
-            custom_freq_terms: &self.pending_custom_freq_terms,
-            vectors: &self.pending_vectors,
-            explicit: ExplicitDocs::Fields(&self.pending_explicit),
-            postings: Some(postings),
-            old_to_new: None,
-            has_blocks: self.pending_has_blocks,
-            stored: None,
-            limit: None,
-            partition: self.pending_partition.as_deref(),
-            graphs: &[],
-        }
-    }
-
     /// Opens a writer over `dir`: resumes the latest existing commit if one is
     /// present, or starts a brand-new, empty index otherwise. `fields`
     /// describes every field [`IndexWriter::add_document`]/
