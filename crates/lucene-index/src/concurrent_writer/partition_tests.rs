@@ -363,26 +363,82 @@ fn open_plain(dir: &FsDirectory, partitioning: Option<SegmentPartitioning>) -> I
     w
 }
 
+/// The live documents of the latest commit: each segment's `maxDoc` less its
+/// deletes.
+fn live_docs(dir: &FsDirectory) -> usize {
+    let infos = segment_infos::read_latest(dir).unwrap();
+    infos
+        .segments
+        .iter()
+        .map(|sci| {
+            let name = &sci.segment_name;
+            let si =
+                segment_info::parse(&dir.open(&format!("{name}.si")).unwrap(), &sci.segment_id)
+                    .unwrap();
+            usize::try_from(si.doc_count - sci.del_count).unwrap()
+        })
+        .sum()
+}
+
 #[test]
-fn a_plain_writers_buffer_flushes_when_the_partition_changes() {
+fn a_plain_writer_keeps_one_buffer_per_partition() {
     let tmp = TempDir::new("partitions-plain");
     let dir = FsDirectory::open(&tmp);
     let mut w = open_plain(&dir, Some(SegmentPartitioning::opensearch()));
-    // p0 p0 p1 p1 p0: three runs, so three segments.
+    // p0 p0 p1 p1 p0: three runs, but two partitions, so two segments.
     for (i, p) in [0usize, 0, 1, 1, 0].into_iter().enumerate() {
         w.set_buffer_partition(Some(&format!("p{p}"))).unwrap();
         w.add_explicit_documents(vec![doc(p, i)]).unwrap();
     }
+    assert_eq!(w.pending_doc_count(), 5);
     w.commit().unwrap();
     let seen = segments(&dir);
-    assert_eq!(seen.len(), 3);
-    assert_eq!(
-        seen.iter()
-            .map(|s| s.bucket.clone().unwrap())
-            .collect::<Vec<_>>(),
-        ["p0", "p1", "p0"]
-    );
+    assert_eq!(seen.len(), 2);
+    let mut buckets: Vec<_> = seen.iter().map(|s| s.bucket.clone().unwrap()).collect();
+    buckets.sort();
+    assert_eq!(buckets, ["p0", "p1"]);
     assert_one_partition_each(&dir);
+    assert_eq!(live_docs(&dir), 5);
+}
+
+#[test]
+fn a_delete_reaches_the_buffers_of_every_partition_but_not_later_documents() {
+    let tmp = TempDir::new("partitions-plain-delete");
+    let dir = FsDirectory::open(&tmp);
+    let mut w = open_plain(&dir, Some(SegmentPartitioning::opensearch()));
+    for (p, i) in [(0usize, 0usize), (1, 1), (0, 2), (1, 3)] {
+        w.set_buffer_partition(Some(&format!("p{p}"))).unwrap();
+        w.add_explicit_documents(vec![doc(p, i)]).unwrap();
+    }
+    // p1 is active: the delete reaches p0's buffered "p0-0" and p1's own
+    // "p1-3", though "p1-1" is not touched.
+    for id in ["p0-0", "p1-3"] {
+        w.delete_documents_by_term(&[Term::new("_id", id.as_bytes().to_vec())])
+            .unwrap();
+    }
+    // A document added to p0 after the delete lives, even under a deleted id.
+    w.set_buffer_partition(Some("p0")).unwrap();
+    w.add_explicit_documents(vec![doc(0, 0)]).unwrap();
+    w.commit().unwrap();
+    assert_one_partition_each(&dir);
+    assert_eq!(segments(&dir).len(), 2);
+    // Five documents were added, two were deleted, the re-added one lives.
+    assert_eq!(live_docs(&dir), 3);
+}
+
+#[test]
+fn a_delete_issued_while_the_active_buffer_is_empty_reaches_the_parked_ones() {
+    let tmp = TempDir::new("partitions-plain-empty");
+    let dir = FsDirectory::open(&tmp);
+    let mut w = open_plain(&dir, Some(SegmentPartitioning::opensearch()));
+    w.set_buffer_partition(Some("p0")).unwrap();
+    w.add_explicit_documents(vec![doc(0, 0), doc(0, 1)])
+        .unwrap();
+    w.set_buffer_partition(Some("p1")).unwrap();
+    w.delete_documents_by_term(&[Term::new("_id", b"p0-1".to_vec())])
+        .unwrap();
+    w.commit().unwrap();
+    assert_eq!(live_docs(&dir), 1);
 }
 
 #[test]

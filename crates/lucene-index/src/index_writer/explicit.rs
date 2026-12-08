@@ -1711,7 +1711,7 @@ impl<'d> IndexWriter<'d> {
         if self.cfg.explicit {
             return Ok(());
         }
-        if !self.pending_docs.is_empty() {
+        if self.buffered_docs() > 0 {
             return Err(explicit_error(
                 "explicit documents must be enabled before any document is buffered",
             ));
@@ -1929,7 +1929,7 @@ impl<'d> IndexWriter<'d> {
     /// another field as its parent (`FieldNumbers.verifyParentFieldName`).
     /// `None` removes it, for a writer that has buffered nothing.
     pub fn set_parent_field(&mut self, name: Option<&str>) -> Result<()> {
-        if !self.pending_docs.is_empty() {
+        if self.buffered_docs() > 0 {
             return Err(explicit_error(
                 "the parent field must be set before any document is buffered",
             ));

@@ -672,6 +672,11 @@ pub struct DeleteQueue {
     /// currently being buffered must have applied to it, each entry limited
     /// to the buffer position the delete was issued at.
     private: BufferedUpdates,
+    /// The private deletes of the buffers a partitioning writer has set aside
+    /// (see `IndexWriter::set_buffer_partition`), each with how many
+    /// documents its buffer holds: every delete reaches those documents and
+    /// not the ones added after it, as it does the active buffer's.
+    parked: Vec<(i32, BufferedUpdates)>,
     /// The RAM `global` holds, as the writer counted it when buffering
     /// ([`Self::add_global_bytes`]) -- `ramBytesUsed()`, what the flush
     /// policy weighs as `getDeleteBytesUsed()`.
@@ -690,6 +695,7 @@ impl DeleteQueue {
             next_seq_no: FIRST_SEQ_NO,
             global: BufferedUpdates::default(),
             private: BufferedUpdates::default(),
+            parked: Vec::new(),
             global_bytes: 0,
         }
     }
@@ -755,6 +761,9 @@ impl DeleteQueue {
             let term = Arc::new(term.clone());
             self.global.add_shared_term(&term, MAX_DOC_ID_UPTO);
             self.private.add_shared_term(&term, doc_id_upto);
+            for (docs, parked) in &mut self.parked {
+                parked.add_shared_term(&term, *docs);
+            }
         }
         self.next_sequence_number()
     }
@@ -768,6 +777,9 @@ impl DeleteQueue {
         for term in terms {
             self.global.add_shared_term(term, MAX_DOC_ID_UPTO);
             self.private.add_shared_term(term, doc_id_upto);
+            for (docs, parked) in &mut self.parked {
+                parked.add_shared_term(term, *docs);
+            }
         }
         self.next_sequence_number()
     }
@@ -777,6 +789,9 @@ impl DeleteQueue {
         for query in queries {
             self.global.add_query(query.clone(), MAX_DOC_ID_UPTO);
             self.private.add_query(query.clone(), doc_id_upto);
+            for (docs, parked) in &mut self.parked {
+                parked.add_query(query.clone(), *docs);
+            }
         }
         self.next_sequence_number()
     }
@@ -790,13 +805,30 @@ impl DeleteQueue {
         for update in updates {
             self.global.add_doc_values_update(update, MAX_DOC_ID_UPTO);
             self.private.add_doc_values_update(update, doc_id_upto);
+            for (docs, parked) in &mut self.parked {
+                parked.add_doc_values_update(update, *docs);
+            }
         }
         self.next_sequence_number()
     }
 
     /// `DocumentsWriterDeleteQueue.anyChanges()`.
     pub fn any_changes(&self) -> bool {
-        self.global.any() || self.private.any()
+        self.global.any() || self.private.any() || self.parked.iter().any(|(_, p)| p.any())
+    }
+
+    /// Sets the private deletes aside for a buffer of `docs` documents that
+    /// leaves the active place: later deletes reach it, limited to `docs`.
+    pub(crate) fn park_private(&mut self, docs: i32) {
+        let private = std::mem::take(&mut self.private);
+        self.parked.push((docs, private));
+    }
+
+    /// Makes the oldest parked deletes the active private ones again, for the
+    /// buffer they belong to. The active private deletes must be empty.
+    pub(crate) fn unpark_private(&mut self, index: usize) {
+        let (_, private) = self.parked.remove(index);
+        self.private = private;
     }
 
     /// The private buffer, for the segment currently being built.
@@ -865,6 +897,7 @@ impl DeleteQueue {
     pub fn clear(&mut self) {
         self.global.clear();
         self.private.clear();
+        self.parked.clear();
         self.global_bytes = 0;
     }
 }

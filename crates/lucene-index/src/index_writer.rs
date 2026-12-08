@@ -4154,6 +4154,8 @@ pub struct IndexWriter<'d> {
     /// The partition the buffered documents were added under
     /// ([`IndexWriter::set_buffer_partition`]); `None` before any was named.
     pending_partition: Option<String>,
+    /// The other partitions' buffers: see [`IndexWriter::set_buffer_partition`].
+    parked: Vec<segment_partitions::ParkedBuffer>,
     /// Each segment's own Lucene version (its `.si`'s), by segment name, read
     /// once -- what [`IndexWriter::stamp_min_segment_version`] takes the
     /// minimum of.
@@ -5699,6 +5701,7 @@ impl<'d> IndexWriter<'d> {
             segment_max_docs: std::collections::HashMap::new(),
             segment_docs_total: None,
             pending_has_blocks: false,
+            parked: Vec::new(),
             pending_partition: None,
             segment_versions: std::collections::HashMap::new(),
             write_lock,
@@ -6269,8 +6272,8 @@ impl<'d> IndexWriter<'d> {
     /// sort, and a later `set_index_sort(Some(..))` must still be congruent
     /// with them.
     pub fn set_index_sort(&mut self, sort: Option<&[segment_info::IndexSortField]>) -> Result<()> {
-        if !self.pending_docs.is_empty() {
-            return Err(Error::IndexSortChangedMidBuffer(self.pending_docs.len()));
+        if self.buffered_docs() > 0 {
+            return Err(Error::IndexSortChangedMidBuffer(self.buffered_docs()));
         }
         let Some(sort) = sort else {
             self.cfg_mut().index_sort = None;
@@ -6693,7 +6696,7 @@ impl<'d> IndexWriter<'d> {
     pub(crate) fn reserve_docs(&mut self, added: usize) -> Result<()> {
         self.write_pending_try_changes()?;
         let segments = self.segment_doc_total()?;
-        let total = segments.saturating_add(self.pending_docs.len());
+        let total = segments.saturating_add(self.buffered_docs());
         if total.saturating_add(added) > self.max_docs {
             return Err(Error::TooManyDocs(self.max_docs));
         }
@@ -7062,16 +7065,6 @@ impl IndexWriter<'_> {
     /// The `docIDUpto` a delete issued right now must carry: the number of
     /// documents already buffered for the next segment. Java's
     /// `docsInRamBefore`.
-    /// Counts `bytes` toward (`true`) or back out of the RAM buffer: the
-    /// buffered postings a block of the document API grew.
-    pub(crate) fn charge_ram_bytes(&mut self, bytes: usize, charge: bool) {
-        self.ram_bytes_used = if charge {
-            self.ram_bytes_used.saturating_add(bytes)
-        } else {
-            self.ram_bytes_used.saturating_sub(bytes)
-        };
-    }
-
     pub(crate) fn pending_doc_id_upto(&self) -> i32 {
         self.pending_docs.len() as i32
     }
@@ -7327,12 +7320,12 @@ impl IndexWriter<'_> {
             return Ok(());
         }
         if self.max_buffered_docs != DISABLE_AUTO_FLUSH
-            && self.pending_docs.len() >= self.max_buffered_docs as usize
+            && self.buffered_docs() >= self.max_buffered_docs as usize
         {
             return self.flush();
         }
         if let Some(limit) = self.ram_buffer_bytes() {
-            let active = self.ram_bytes_used;
+            let active = self.buffered_ram_bytes();
             let deletes = self.delete_queue.global_ram_bytes();
             // Both over: Java applies the deletes and flushes the buffer; the
             // flush freezes and applies them itself.
@@ -8196,6 +8189,9 @@ impl IndexWriter<'_> {
     /// before the error is returned (Java's `DocumentsWriterPerThread.abort()` +
     /// `IndexFileDeleter.deleteNewFiles`), so a failed flush does not leak.
     pub fn flush(&mut self) -> Result<()> {
+        if !self.parked.is_empty() {
+            return self.flush_parked();
+        }
         self.write_pending_try_changes()?;
         // See `maybe_flush`: a flush between `prepare_commit` and
         // `finish_commit` would have its segment and its resolved deletes
@@ -11370,14 +11366,14 @@ impl IndexWriter<'_> {
     /// Number of documents buffered by [`IndexWriter::add_document`] but not
     /// yet written to disk by a [`IndexWriter::commit`] call.
     pub fn pending_doc_count(&self) -> usize {
-        self.pending_docs.len()
+        self.buffered_docs()
     }
 
     /// Documents or deletes buffered and not yet in a segment's files --
     /// what `IndexWriter.nrtIsCurrent` checks beside the segment list
     /// (`docWriter.anyChanges()`, `bufferedUpdatesStream.any()`).
     pub(crate) fn has_buffered_changes(&self) -> bool {
-        !self.pending_docs.is_empty()
+        self.buffered_docs() > 0
             || !self.pending_try_deletes.is_empty()
             || !self.pending_try_updates.is_empty()
             || self.delete_queue.any_changes()
@@ -11399,7 +11395,7 @@ impl IndexWriter<'_> {
     /// segment flushed since the last commit, or deletes already applied to a
     /// committed segment.
     pub fn has_uncommitted_changes(&self) -> bool {
-        !self.pending_docs.is_empty()
+        self.buffered_docs() > 0
             || !self.pending_try_deletes.is_empty()
             || !self.pending_try_updates.is_empty()
             || self.delete_queue.any_changes()
@@ -11536,7 +11532,7 @@ impl IndexWriter<'_> {
         // `ReaderPool.dropAll()`: nothing opened for the discarded changes
         // survives the rollback.
         self.cfg.reader_pool.clear();
-        self.pending_docs.clear();
+        self.clear_pending_docs();
         self.pending_custom_freq_terms.clear();
         self.pending_vectors.clear();
         self.pending_explicit.clear();
@@ -11607,7 +11603,7 @@ impl IndexWriter<'_> {
             return Err(Error::PreparedCommitPending("delete_all"));
         }
         self.discard_pending_try_changes();
-        self.pending_docs.clear();
+        self.clear_pending_docs();
         self.pending_custom_freq_terms.clear();
         self.pending_vectors.clear();
         self.pending_explicit.clear();
