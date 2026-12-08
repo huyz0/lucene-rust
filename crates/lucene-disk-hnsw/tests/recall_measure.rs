@@ -1,4 +1,4 @@
-//! Measurements, not checks: recall of a disk HNSW field by candidate list
+//! Measurements (ignored) and one mixed-quantizer check: recall of a disk HNSW field by candidate list
 //! length and quantizer, beside Lucene's own HNSW search over the same graph
 //! at the same `ef`. Run with `--ignored --nocapture`; sizes come from
 //! `DISK_HNSW_N`, `DISK_HNSW_DIM` and `DISK_HNSW_CENTERS` (1 centre is
@@ -261,4 +261,56 @@ fn recall_over_several_segments() {
             );
         }
     }
+}
+
+/// A shard whose segments were written with different quantizers (older
+/// 1-bit ones beside newer 4-bit ones) answers like one written with a
+/// single quantizer: every hit scored exactly and the merged top 10 as
+/// good as the weaker of the two uniform shards.
+#[test]
+fn segments_written_with_different_quantizers_merge_like_uniform_ones() {
+    let (n, dim, segments) = (4_000, 32, 4);
+    let vectors = dataset(n, dim, 8, 5);
+    let queries = dataset(30, dim, 8, 77);
+    let per = n / segments;
+    let search = SearchParams {
+        k: 10,
+        list_len: 200,
+        beam_width: 4,
+    };
+    let recall_of = |factories: [&dyn QuantizerFactory; 4]| {
+        let readers: Vec<DiskHnswReader> = factories
+            .iter()
+            .enumerate()
+            .map(|(s, f)| reader(&vectors[s * per * dim..(s + 1) * per * dim], dim, *f))
+            .collect();
+        let mut found = 0;
+        for q in queries.chunks_exact(dim) {
+            let truth = exact_top(dim, &vectors, q, 10);
+            let mut hits: Vec<(f32, i32)> = Vec::new();
+            for (s, r) in readers.iter().enumerate() {
+                for h in r.search(7, q, &search, None).unwrap().hits {
+                    let doc = h.doc + (s * per) as i32;
+                    let exact = SIM.score(q, &vectors[doc as usize * dim..][..dim]);
+                    assert!((exact - h.score).abs() <= 1e-3 * exact.abs().max(1.0));
+                    hits.push((h.score, doc));
+                }
+            }
+            hits.sort_by(|a, b| b.0.total_cmp(&a.0));
+            found += hits
+                .iter()
+                .take(10)
+                .filter(|h| truth.contains(&h.1))
+                .count();
+        }
+        found as f64 / (queries.len() / dim * 10) as f64
+    };
+    let one = OsqFactory::bbq();
+    let four = OsqFactory::new(ScalarEncoding::PackedNibble);
+    let low = recall_of([&one; 4]);
+    let high = recall_of([&four; 4]);
+    let mixed = recall_of([&one, &four, &one, &four]);
+    assert!(high >= low - 0.02, "{high} {low}");
+    assert!(mixed >= low - 0.02, "mixed {mixed} against 1-bit {low}");
+    assert!(mixed >= 0.8, "mixed {mixed}");
 }
