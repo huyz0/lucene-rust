@@ -47,6 +47,20 @@ fn dataset(n: usize, dim: usize, centers: usize, seed: u64) -> Vec<f32> {
     out
 }
 
+/// The server's cost test vectors: every coordinate is one 16-bit value of
+/// the id xor a per-coordinate constant, so the data is one-dimensional.
+fn hash_vectors(ids: impl Iterator<Item = usize>, dim: usize) -> Vec<f32> {
+    let mut out = Vec::new();
+    for id in ids {
+        for d in 0..dim {
+            let mixed =
+                (id as u32).wrapping_mul(2_654_435_761) ^ (d as u32).wrapping_mul(2_246_822_519);
+            out.push(f32::from((mixed >> 16) as u16) / 65_536.0);
+        }
+    }
+    out
+}
+
 fn env(key: &str, default: usize) -> usize {
     std::env::var(key)
         .ok()
@@ -116,8 +130,17 @@ fn recall_by_list_length_and_quantizer() {
         env("DISK_HNSW_DIM", 32),
         env("DISK_HNSW_CENTERS", 1),
     );
-    let vectors = dataset(n, dim, centers, 5);
-    let queries = dataset(50, dim, centers, 77);
+    let hash = std::env::var("DISK_HNSW_DATA").is_ok_and(|v| v == "hash");
+    let vectors = if hash {
+        hash_vectors(0..n, dim)
+    } else {
+        dataset(n, dim, centers, 5)
+    };
+    let queries = if hash {
+        hash_vectors((0..50).map(|i| i * 997 + 7), dim)
+    } else {
+        dataset(50, dim, centers, 77)
+    };
     let truth: Vec<Vec<i32>> = queries
         .chunks_exact(dim)
         .map(|q| exact_top(dim, &vectors, q, 10))
@@ -129,6 +152,7 @@ fn recall_by_list_length_and_quantizer() {
             Box::new(OsqFactory::new(ScalarEncoding::PackedNibble)),
         ),
         ("int7", Box::new(ScalarFactory::int7())),
+        ("osq7", Box::new(OsqFactory::new(ScalarEncoding::SevenBit))),
         (
             "rotated-bbq",
             Box::new(RotatedFactory::new(Arc::new(OsqFactory::bbq()))),
@@ -167,8 +191,17 @@ fn lucene_hnsw_recall_by_ef() {
         env("DISK_HNSW_DIM", 32),
         env("DISK_HNSW_CENTERS", 1),
     );
-    let vectors = dataset(n, dim, centers, 5);
-    let queries = dataset(50, dim, centers, 77);
+    let hash = std::env::var("DISK_HNSW_DATA").is_ok_and(|v| v == "hash");
+    let vectors = if hash {
+        hash_vectors(0..n, dim)
+    } else {
+        dataset(n, dim, centers, 5)
+    };
+    let queries = if hash {
+        hash_vectors((0..50).map(|i| i * 997 + 7), dim)
+    } else {
+        dataset(50, dim, centers, 77)
+    };
     let graph: OnHeapHnswGraph = build_graph(&vectors, dim, SIM, &GraphParams::default()).unwrap();
     assert!(graph.max_node_id() >= 0);
     for ef in [10usize, 40, 100, 400] {
@@ -213,8 +246,17 @@ fn recall_over_several_segments() {
         env("DISK_HNSW_CENTERS", 30),
         env("DISK_HNSW_SEGMENTS", 4),
     );
-    let vectors = dataset(n, dim, centers, 5);
-    let queries = dataset(50, dim, centers, 77);
+    let hash = std::env::var("DISK_HNSW_DATA").is_ok_and(|v| v == "hash");
+    let vectors = if hash {
+        hash_vectors(0..n, dim)
+    } else {
+        dataset(n, dim, centers, 5)
+    };
+    let queries = if hash {
+        hash_vectors((0..50).map(|i| i * 997 + 7), dim)
+    } else {
+        dataset(50, dim, centers, 77)
+    };
     let truth: Vec<Vec<i32>> = queries
         .chunks_exact(dim)
         .map(|q| exact_top(dim, &vectors, q, 10))
