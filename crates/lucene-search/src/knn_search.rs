@@ -129,6 +129,10 @@ impl KnnLeafQuery {
         };
         let mut k = RADIAL_START.min(docs);
         let mut probes = base_probes;
+        // The hits of the round before: a graph walk can miss documents a
+        // wider one finds, so growth stops only once a round finds nothing
+        // new, not at the first result under the threshold.
+        let mut previous = 0;
         loop {
             let mut q = KnnFloatVectorQuery::new(self.field.clone(), target.to_vec(), k)?
                 .with_ef_search(k.max(RADIAL_MIN_BEAM).min(docs));
@@ -144,12 +148,11 @@ impl KnnLeafQuery {
                     self.radial_cap
                 )));
             }
-            // A hit under the threshold ends the growth, as does a search
-            // that already reaches the whole segment.
             let reaches_all = k >= docs && (clusters == 0 || probes >= clusters);
-            if hits.len() < found || reaches_all {
+            if reaches_all || (hits.len() < found && hits.len() <= previous) {
                 return Ok(hits);
             }
+            previous = hits.len();
             k = k.saturating_mul(RADIAL_GROWTH).min(docs);
             if probes > 0 {
                 probes = probes.saturating_mul(RADIAL_GROWTH).min(clusters);
