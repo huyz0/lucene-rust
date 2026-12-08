@@ -20,7 +20,13 @@ use std::collections::{BTreeMap, HashMap};
 
 use lucene_codecs::field_infos::FieldInfo;
 
-use super::{IndexWriter, IndexingConfig, Result};
+use super::pending_postings;
+use lucene_codecs::stored_fields::Document;
+
+use super::{
+    DocumentBuffer, DocumentVector, ExplicitDocs, ExplicitFields, IndexWriter, IndexingConfig,
+    Result,
+};
 use crate::merge_policy::api::{MergeSegment, MergeSpecification};
 use crate::merge_policy::SegmentStat;
 use crate::segment_infos::SegmentCommitInfo;
@@ -107,6 +113,20 @@ pub(crate) fn set_attribute(attributes: &mut Vec<(String, String)>, key: &str, v
     }
 }
 
+/// A partition's buffer of documents, set aside while another partition's is
+/// the active one: the writer's `pending_*` state, whole.
+#[derive(Default)]
+pub(super) struct ParkedBuffer {
+    partition: Option<String>,
+    docs: Vec<Document>,
+    custom_freq_terms: Vec<Vec<(String, i32)>>,
+    vectors: Vec<Vec<DocumentVector>>,
+    explicit: Vec<ExplicitFields>,
+    postings: pending_postings::PendingPostings,
+    has_blocks: bool,
+    ram_bytes: usize,
+}
+
 impl IndexWriter<'_> {
     /// Keeps partitions apart: each flushed segment records the partition its
     /// documents were added under, and a merge only ever takes segments of
@@ -115,6 +135,142 @@ impl IndexWriter<'_> {
     /// no partition are merged among themselves.
     pub fn set_segment_partitioning(&mut self, partitioning: Option<SegmentPartitioning>) {
         self.cfg_mut().segment_partitioning = partitioning;
+    }
+
+    /// Names the partition the documents added from now on belong to. Each
+    /// partition has its own buffer, so a stream that alternates partitions
+    /// still flushes one segment per partition: the buffer holding another
+    /// partition is set aside, with the deletes issued against it, and
+    /// [`Self::flush`] writes them all. `None` is the partitioning's default
+    /// partition. A writer that partitions nothing ignores the call.
+    ///
+    /// # Errors
+    ///
+    /// None today; the signature leaves room for a bound on the buffers.
+    pub fn set_buffer_partition(&mut self, partition: Option<&str>) -> Result<()> {
+        if self.cfg.segment_partitioning.is_none() || self.pending_partition.as_deref() == partition
+        {
+            return Ok(());
+        }
+        if !self.pending_docs.is_empty() {
+            let docs = i32::try_from(self.pending_docs.len()).unwrap_or(i32::MAX);
+            self.delete_queue.park_private(docs);
+            let parked = self.take_active_buffer();
+            self.parked.push(parked);
+        }
+        match self
+            .parked
+            .iter()
+            .position(|p| p.partition.as_deref() == partition)
+        {
+            Some(i) => {
+                self.delete_queue.unpark_private(i);
+                let parked = self.parked.remove(i);
+                self.restore_active_buffer(parked);
+            }
+            None => self.pending_partition = partition.map(str::to_owned),
+        }
+        Ok(())
+    }
+
+    /// Moves the active buffer out, leaving an empty one.
+    fn take_active_buffer(&mut self) -> ParkedBuffer {
+        ParkedBuffer {
+            partition: self.pending_partition.take(),
+            docs: std::mem::take(&mut self.pending_docs),
+            custom_freq_terms: std::mem::take(&mut self.pending_custom_freq_terms),
+            vectors: std::mem::take(&mut self.pending_vectors),
+            explicit: std::mem::take(&mut self.pending_explicit),
+            postings: std::mem::take(&mut self.pending_postings),
+            has_blocks: std::mem::take(&mut self.pending_has_blocks),
+            ram_bytes: std::mem::take(&mut self.ram_bytes_used),
+        }
+    }
+
+    /// Makes `parked` the active buffer; the one it replaces holds nothing.
+    fn restore_active_buffer(&mut self, parked: ParkedBuffer) {
+        self.pending_partition = parked.partition;
+        self.pending_docs = parked.docs;
+        self.pending_custom_freq_terms = parked.custom_freq_terms;
+        self.pending_vectors = parked.vectors;
+        self.pending_explicit = parked.explicit;
+        self.pending_postings = parked.postings;
+        self.pending_has_blocks = parked.has_blocks;
+        self.ram_bytes_used = parked.ram_bytes;
+    }
+
+    /// [`Self::flush`] for a writer holding buffers of other partitions: the
+    /// active one first, then each set aside, each to its own segment with
+    /// its own deletes. A failure leaves the buffer that failed active and
+    /// the rest set aside.
+    pub(super) fn flush_parked(&mut self) -> Result<()> {
+        let mut rest = std::mem::take(&mut self.parked);
+        let result = self.flush_buffers(&mut rest);
+        self.parked = rest;
+        result
+    }
+
+    fn flush_buffers(&mut self, rest: &mut Vec<ParkedBuffer>) -> Result<()> {
+        self.flush()?;
+        while !rest.is_empty() {
+            self.delete_queue.unpark_private(0);
+            let next = rest.remove(0);
+            self.restore_active_buffer(next);
+            self.flush()?;
+        }
+        Ok(())
+    }
+
+    /// Counts `bytes` toward (`true`) or back out of the RAM buffer: the
+    /// buffered postings a block of the document API grew.
+    pub(crate) fn charge_ram_bytes(&mut self, bytes: usize, charge: bool) {
+        self.ram_bytes_used = if charge {
+            self.ram_bytes_used.saturating_add(bytes)
+        } else {
+            self.ram_bytes_used.saturating_sub(bytes)
+        };
+    }
+
+    /// Drops every partition's buffered documents (the rest of the buffer
+    /// state is the caller's).
+    pub(super) fn clear_pending_docs(&mut self) {
+        self.pending_docs.clear();
+        self.parked.clear();
+    }
+
+    /// How many documents are buffered, in every partition's buffer.
+    pub(super) fn buffered_docs(&self) -> usize {
+        self.parked.iter().fold(self.pending_docs.len(), |n, p| {
+            n.saturating_add(p.docs.len())
+        })
+    }
+
+    /// The heap the buffers hold, in every partition's buffer.
+    pub(super) fn buffered_ram_bytes(&self) -> usize {
+        self.parked
+            .iter()
+            .fold(self.ram_bytes_used, |n, p| n.saturating_add(p.ram_bytes))
+    }
+
+    /// This writer's pending documents, as the buffer a segment is built
+    /// from, with their buffered postings.
+    pub(super) fn document_buffer<'a>(
+        &'a self,
+        postings: &'a pending_postings::PendingPostings,
+    ) -> DocumentBuffer<'a> {
+        DocumentBuffer {
+            docs: &self.pending_docs,
+            custom_freq_terms: &self.pending_custom_freq_terms,
+            vectors: &self.pending_vectors,
+            explicit: ExplicitDocs::Fields(&self.pending_explicit),
+            postings: Some(postings),
+            old_to_new: None,
+            has_blocks: self.pending_has_blocks,
+            stored: None,
+            limit: None,
+            partition: self.pending_partition.as_deref(),
+            graphs: &[],
+        }
     }
 
     /// See [`Self::set_segment_partitioning`].
