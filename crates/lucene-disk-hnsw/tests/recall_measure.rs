@@ -61,6 +61,24 @@ fn hash_vectors(ids: impl Iterator<Item = usize>, dim: usize) -> Vec<f32> {
     out
 }
 
+/// Vectors of `latent` independent coordinates mapped into `dim` by a fixed
+/// random matrix, plus a little noise: low intrinsic dimension, as embeddings
+/// of a narrow domain have.
+fn low_rank(n: usize, dim: usize, latent: usize, seed: u64) -> Vec<f32> {
+    let mut basis = Rng(99);
+    let matrix: Vec<f32> = (0..latent * dim).map(|_| basis.next() * 2.0).collect();
+    let mut rng = Rng(seed);
+    let mut out = Vec::with_capacity(n * dim);
+    for _ in 0..n {
+        let z: Vec<f32> = (0..latent).map(|_| rng.next() * 4.0).collect();
+        for d in 0..dim {
+            let x: f32 = (0..latent).map(|l| z[l] * matrix[l * dim + d]).sum();
+            out.push(x + rng.next() * 0.02);
+        }
+    }
+    out
+}
+
 fn env(key: &str, default: usize) -> usize {
     std::env::var(key)
         .ok()
@@ -130,16 +148,17 @@ fn recall_by_list_length_and_quantizer() {
         env("DISK_HNSW_DIM", 32),
         env("DISK_HNSW_CENTERS", 1),
     );
-    let hash = std::env::var("DISK_HNSW_DATA").is_ok_and(|v| v == "hash");
-    let vectors = if hash {
-        hash_vectors(0..n, dim)
-    } else {
-        dataset(n, dim, centers, 5)
-    };
-    let queries = if hash {
-        hash_vectors((0..50).map(|i| i * 997 + 7), dim)
-    } else {
-        dataset(50, dim, centers, 77)
+    let kind = std::env::var("DISK_HNSW_DATA").unwrap_or_default();
+    let (vectors, queries) = match kind.as_str() {
+        "hash" => (
+            hash_vectors(0..n, dim),
+            hash_vectors((0..50).map(|i| i * 997 + 7), dim),
+        ),
+        "lowrank" => (
+            low_rank(n, dim, env("DISK_HNSW_LATENT", 4), 5),
+            low_rank(50, dim, env("DISK_HNSW_LATENT", 4), 77),
+        ),
+        _ => (dataset(n, dim, centers, 5), dataset(50, dim, centers, 77)),
     };
     let truth: Vec<Vec<i32>> = queries
         .chunks_exact(dim)
@@ -191,16 +210,17 @@ fn lucene_hnsw_recall_by_ef() {
         env("DISK_HNSW_DIM", 32),
         env("DISK_HNSW_CENTERS", 1),
     );
-    let hash = std::env::var("DISK_HNSW_DATA").is_ok_and(|v| v == "hash");
-    let vectors = if hash {
-        hash_vectors(0..n, dim)
-    } else {
-        dataset(n, dim, centers, 5)
-    };
-    let queries = if hash {
-        hash_vectors((0..50).map(|i| i * 997 + 7), dim)
-    } else {
-        dataset(50, dim, centers, 77)
+    let kind = std::env::var("DISK_HNSW_DATA").unwrap_or_default();
+    let (vectors, queries) = match kind.as_str() {
+        "hash" => (
+            hash_vectors(0..n, dim),
+            hash_vectors((0..50).map(|i| i * 997 + 7), dim),
+        ),
+        "lowrank" => (
+            low_rank(n, dim, env("DISK_HNSW_LATENT", 4), 5),
+            low_rank(50, dim, env("DISK_HNSW_LATENT", 4), 77),
+        ),
+        _ => (dataset(n, dim, centers, 5), dataset(50, dim, centers, 77)),
     };
     let graph: OnHeapHnswGraph = build_graph(&vectors, dim, SIM, &GraphParams::default()).unwrap();
     assert!(graph.max_node_id() >= 0);
@@ -246,16 +266,17 @@ fn recall_over_several_segments() {
         env("DISK_HNSW_CENTERS", 30),
         env("DISK_HNSW_SEGMENTS", 4),
     );
-    let hash = std::env::var("DISK_HNSW_DATA").is_ok_and(|v| v == "hash");
-    let vectors = if hash {
-        hash_vectors(0..n, dim)
-    } else {
-        dataset(n, dim, centers, 5)
-    };
-    let queries = if hash {
-        hash_vectors((0..50).map(|i| i * 997 + 7), dim)
-    } else {
-        dataset(50, dim, centers, 77)
+    let kind = std::env::var("DISK_HNSW_DATA").unwrap_or_default();
+    let (vectors, queries) = match kind.as_str() {
+        "hash" => (
+            hash_vectors(0..n, dim),
+            hash_vectors((0..50).map(|i| i * 997 + 7), dim),
+        ),
+        "lowrank" => (
+            low_rank(n, dim, env("DISK_HNSW_LATENT", 4), 5),
+            low_rank(50, dim, env("DISK_HNSW_LATENT", 4), 77),
+        ),
+        _ => (dataset(n, dim, centers, 5), dataset(50, dim, centers, 77)),
     };
     let truth: Vec<Vec<i32>> = queries
         .chunks_exact(dim)
