@@ -189,11 +189,8 @@ impl Default for KnnVectorsFormat {
 pub struct InvalidFormat(pub String);
 
 fn check_graph(max_conn: i32, beam_width: i32) -> Result<(), InvalidFormat> {
-    if !(2..=hnsw::MAXIMUM_MAX_CONN).contains(&max_conn) {
-        return Err(InvalidFormat(format!(
-            "maxConn must be greater than 1 and less than or equal to {}; maxConn={max_conn}",
-            hnsw::MAXIMUM_MAX_CONN
-        )));
+    if let Some(message) = hnsw::invalid_max_conn(max_conn) {
+        return Err(InvalidFormat(message));
     }
     if beam_width <= 0 || beam_width > hnsw::MAXIMUM_BEAM_WIDTH {
         return Err(InvalidFormat(format!(
@@ -720,7 +717,7 @@ mod tests {
     #[test]
     fn formats_validate_and_describe_themselves_as_java_does() {
         assert!(KnnVectorsFormat::hnsw(0, 100).is_err());
-        assert!(KnnVectorsFormat::hnsw(1, 100).is_err());
+        assert!(KnnVectorsFormat::hnsw(1, 100).is_ok());
         assert!(KnnVectorsFormat::hnsw(2, 100).is_ok());
         assert!(KnnVectorsFormat::hnsw(513, 100).is_err());
         assert!(KnnVectorsFormat::hnsw(16, 0).is_err());
