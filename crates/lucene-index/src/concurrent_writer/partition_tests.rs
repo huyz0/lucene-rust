@@ -456,3 +456,21 @@ fn a_plain_writer_that_partitions_nothing_ignores_the_buffer_partition() {
     assert_eq!(seen.len(), 1);
     assert_eq!(seen[0].bucket, None);
 }
+
+#[test]
+fn the_ram_a_plain_writer_reports_counts_every_partitions_buffer() {
+    let tmp = TempDir::new("partitions-plain-ram");
+    let dir = FsDirectory::open(&tmp);
+    let mut w = open_plain(&dir, Some(SegmentPartitioning::opensearch()));
+    w.set_buffer_partition(Some("p0")).unwrap();
+    w.add_explicit_documents(vec![doc(0, 0)]).unwrap();
+    let one = w.ram_bytes_used();
+    assert!(one > 0);
+    // p0's buffer is set aside, and still counts.
+    w.set_buffer_partition(Some("p1")).unwrap();
+    assert_eq!(w.ram_bytes_used(), one);
+    w.add_explicit_documents(vec![doc(1, 1)]).unwrap();
+    assert!(w.ram_bytes_used() > one);
+    w.commit().unwrap();
+    assert_eq!(w.ram_bytes_used(), 0);
+}
