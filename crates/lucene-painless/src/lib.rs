@@ -11,6 +11,7 @@ pub mod compare;
 pub mod compile;
 pub mod def;
 pub mod front;
+pub mod grouping;
 pub mod ingest;
 pub mod ir;
 pub mod jmap;
