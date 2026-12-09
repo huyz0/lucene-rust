@@ -56,6 +56,10 @@ use crate::wildcard::WildcardPattern;
 
 use std::sync::Arc;
 
+mod reserve;
+pub(crate) use reserve::write_reserve;
+pub use reserve::{with_write_reserve, Permit, Reserve};
+
 use crate::automaton::{CompiledDfa, DEAD};
 
 /// The `minLength` a BINARY entry of this format records, where Lucene90

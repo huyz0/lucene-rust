@@ -75,7 +75,9 @@ mod disi_backing;
 pub use disi_backing::{DisiBytes, DisiLoc};
 
 mod numeric_body;
+mod substring_body;
 use numeric_body::write_numeric_values_body;
+use substring_body::write_substring_entry_body;
 mod write_terms;
 use write_terms::write_terms_dict;
 
@@ -3493,6 +3495,10 @@ pub enum WriteError {
         "write_dense_fields requires distinct field numbers; field {0} appears more than once"
     )]
     DuplicateFieldNumber(i32),
+    /// The write reserve ([`crate::substring::with_write_reserve`]) refused
+    /// the memory building a substring field's gram map takes.
+    #[error("substring doc values: out of memory reserving {0} bytes to build a field")]
+    OutOfMemory(u64),
 }
 
 pub type WriteResult<T> = std::result::Result<T, WriteError>;
@@ -4279,14 +4285,14 @@ fn write_field_entry(
             DenseField::Binary(_, values) => {
                 let docs: Vec<i32> = (0..values.len() as i32).collect();
                 meta.push(DOC_VALUES_TYPE_BINARY);
-                write_substring_entry_body(meta, data, &docs, |i| &values[i], max_doc, shift);
+                write_substring_entry_body(meta, data, &docs, |i| &values[i], max_doc, shift)?;
                 return Ok(());
             }
             DenseField::SparseBinary(_, pairs) => {
                 let sorted = sort_sparse_pairs(pairs, max_doc)?;
                 let docs: Vec<i32> = sorted.iter().map(|(doc, _)| *doc).collect();
                 meta.push(DOC_VALUES_TYPE_BINARY);
-                write_substring_entry_body(meta, data, &docs, |i| &sorted[i].1, max_doc, shift);
+                write_substring_entry_body(meta, data, &docs, |i| &sorted[i].1, max_doc, shift)?;
                 return Ok(());
             }
             DenseField::BinaryColumn(_, column) => {
@@ -4306,7 +4312,7 @@ fn write_field_entry(
                     |i| &column.bytes[starts[i]..starts[i + 1]],
                     max_doc,
                     shift,
-                );
+                )?;
                 return Ok(());
             }
             _ => {}
@@ -4861,35 +4867,6 @@ fn write_numeric_values_body_with(
     if let Some(z) = zone_bytes {
         data.extend_from_slice(&z);
     }
-}
-
-/// A BINARY entry body in the `Substring90` layout: Lucene90's prefix
-/// (data region, docs with a value, value count) with
-/// [`crate::substring::MIN_LENGTH_MARKER`] as `minLength`, then the
-/// substring metadata.
-// ARITH: lengths and offsets of in-memory, append-only buffers.
-#[allow(clippy::arithmetic_side_effects)]
-fn write_substring_entry_body<'v>(
-    meta: &mut Vec<u8>,
-    data: &mut DvData,
-    doc_ids: &[i32],
-    value: impl Fn(usize) -> &'v [u8],
-    max_doc: i32,
-    block_shift: u8,
-) {
-    let max_length = (0..doc_ids.len())
-        .map(|i| value(i).len())
-        .max()
-        .unwrap_or(0) as i32;
-    let data_offset = data.len() as i64;
-    let substring_meta = crate::substring::write_data(data, doc_ids, value, max_doc, block_shift);
-    meta.write_i64(data_offset);
-    meta.write_i64(data.len() as i64 - data_offset);
-    write_docs_with_field(meta, data, doc_ids, max_doc);
-    meta.write_i32(doc_ids.len() as i32);
-    meta.write_i32(crate::substring::MIN_LENGTH_MARKER);
-    meta.write_i32(max_length);
-    meta.extend_from_slice(&substring_meta);
 }
 
 /// A BINARY entry body for a column that may be sparse -- the sparse

@@ -1113,6 +1113,8 @@ pub struct SubstringQuery {
     pub pattern: String,
     pub case_insensitive: bool,
     matcher: Arc<lucene_codecs::substring::SubstringMatcher>,
+    /// Asked for each block a scan decompresses; `None` asks nothing.
+    reserve: Option<lucene_codecs::substring::Reserve>,
 }
 
 impl PartialEq for SubstringQuery {
@@ -1147,7 +1149,22 @@ impl SubstringQuery {
             pattern,
             case_insensitive,
             matcher: Arc::new(matcher),
+            reserve: None,
         })
+    }
+
+    /// This query reserving each decompressed block through `reserve`: a
+    /// refusal fails the search, and the bytes return when the next block
+    /// replaces the last or the scan ends.
+    #[must_use]
+    pub fn with_reserve(mut self, reserve: lucene_codecs::substring::Reserve) -> Self {
+        self.reserve = Some(reserve);
+        self
+    }
+
+    /// The reserve each decompressed block asks, if any.
+    pub fn reserve(&self) -> Option<&lucene_codecs::substring::Reserve> {
+        self.reserve.as_ref()
     }
 
     /// The compiled pattern.

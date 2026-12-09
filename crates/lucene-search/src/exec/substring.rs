@@ -5,7 +5,9 @@
 
 use std::sync::Arc;
 
-use lucene_codecs::substring::{Block, Candidates, SubstringIndex, SubstringMatcher};
+use lucene_codecs::substring::{
+    Block, Candidates, Permit, Reserve, SubstringIndex, SubstringMatcher,
+};
 
 use super::build::LeafContext;
 use super::leaf::{ConstantScorer, DocList};
@@ -34,7 +36,12 @@ pub(crate) fn substring<'a>(
                 Candidates::Blocks(b) if b.is_empty() => return Ok(None),
                 Candidates::Blocks(b) => Some(b),
             };
-            Box::new(BlockScorer::new(index, Arc::clone(q.matcher()), blocks))
+            Box::new(BlockScorer::new(
+                index,
+                Arc::clone(q.matcher()),
+                blocks,
+                q.reserve().cloned(),
+            ))
         }
         None => {
             let Some(mut values) = reader.binary_doc_values(&q.field)? else {
@@ -75,6 +82,9 @@ struct BlockScorer<'a> {
     hit: usize,
     scratch: Vec<u8>,
     doc: i32,
+    reserve: Option<Reserve>,
+    /// The bytes of the block in `block`, returned when it is replaced.
+    permit: Option<Permit>,
 }
 
 impl<'a> BlockScorer<'a> {
@@ -82,6 +92,7 @@ impl<'a> BlockScorer<'a> {
         index: SubstringIndex<'a>,
         matcher: Arc<SubstringMatcher>,
         blocks: Option<Vec<u32>>,
+        reserve: Option<Reserve>,
     ) -> Self {
         BlockScorer {
             index,
@@ -94,6 +105,8 @@ impl<'a> BlockScorer<'a> {
             hit: 0,
             scratch: Vec::new(),
             doc: -1,
+            reserve,
+            permit: None,
         }
     }
 
@@ -164,7 +177,20 @@ impl<'a> BlockScorer<'a> {
             self.announce();
             let b = self.candidate(self.next);
             self.next = self.next.saturating_add(1);
-            self.index.read_block(b, &mut self.block)?;
+            match &self.reserve {
+                None => self.index.read_block(b, &mut self.block)?,
+                Some(reserve) => {
+                    let permit = &mut self.permit;
+                    self.index
+                        .read_block_reserving(b, &mut self.block, &mut |n| {
+                            // The last block is freed before this one is
+                            // decompressed, so its bytes come back first.
+                            *permit = None;
+                            *permit = reserve.acquire(n as u64);
+                            permit.is_some()
+                        })?;
+                }
+            }
             self.hits.clear();
             self.hit = 0;
             self.matcher
