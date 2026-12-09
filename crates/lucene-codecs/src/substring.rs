@@ -93,6 +93,9 @@ const ANNOUNCE_POSTINGS_ALL: usize = 8 << 20;
 /// The most compressed block bytes announced in one window.
 pub const ANNOUNCE_BLOCKS_WINDOW: usize = 8 << 20;
 
+/// The most block ranges announced in one batch.
+const ANNOUNCE_BLOCK_RANGES: usize = 8192;
+
 /// The most decompressed bytes one block of `block_shift` can hold: every
 /// document at the longest value, plus its two header counts.
 #[must_use]
@@ -320,7 +323,9 @@ fn encode_postings(
 /// Writes a substring field's data: blocks, block addresses, gram table and
 /// postings, appended to `data`. `docs` ascend; `value(i)` is `docs[i]`'s
 /// value. Returns the field's `.dvm` part, which follows the BINARY prefix
-/// ([`read_meta`] reads it back).
+/// ([`read_meta`] reads it back). Every value must be at most
+/// [`MAX_VALUE_BYTES`] (the caller refuses a longer one as an immense term):
+/// the reader treats a block that could not hold such values as corrupt.
 // ARITH: offsets into in-memory buffers, doc ids below `max_doc` (an
 // `i32`) shifted right, and per-block counts no larger than the block size.
 #[allow(clippy::arithmetic_side_effects)]
@@ -764,7 +769,7 @@ impl<'a> SubstringIndex<'a> {
     pub fn announce_postings(&self, rows: &[usize]) {
         let mut ranges: Vec<&[u8]> = Vec::with_capacity(rows.len());
         let mut total = 0usize;
-        for &i in rows {
+        for &i in rows.iter().filter(|&&i| (i as i64) < self.entry.gram_count) {
             let Ok(start) = usize::try_from(self.row(i).2) else {
                 continue;
             };
@@ -808,7 +813,10 @@ impl<'a> SubstringIndex<'a> {
                 at += 1;
                 continue;
             };
-            if total > 0 && total + range.len() > ANNOUNCE_BLOCKS_WINDOW {
+            if total > 0
+                && (total + range.len() > ANNOUNCE_BLOCKS_WINDOW
+                    || ranges.len() >= ANNOUNCE_BLOCK_RANGES)
+            {
                 break;
             }
             total += range.len();
@@ -869,7 +877,7 @@ impl<'a> SubstringIndex<'a> {
             if !reserve(len) {
                 return Err(Error::Store(lucene_store::Error::Io(std::io::Error::new(
                     std::io::ErrorKind::OutOfMemory,
-                    "substring doc values: no memory for a block",
+                    "substring doc values: out of memory reserving a block",
                 ))));
             }
             buf.raw.resize(len, 0);
