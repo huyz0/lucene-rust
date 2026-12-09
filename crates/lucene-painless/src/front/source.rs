@@ -27,13 +27,13 @@ impl std::fmt::Display for Refused {
 
 /// The variables a script of engine context `context` reads (`0` and `1`
 /// score, `2` filter, `3` and `4` number sort, `5` aggregation, `6`
-/// `terms_set`, `10` an ingest script processor, `11` to `14` a `scripted_metric`'s map, init, combine and reduce); `None` for a context the front end does not serve.
+/// `terms_set`, `10` an ingest script processor, `15` a context-aware grouping script, `11` to `14` a `scripted_metric`'s map, init, combine and reduce); `None` for a context the front end does not serve.
 pub fn bindings(context: u8) -> Option<&'static [Binding]> {
     Some(match context {
         0 | 1 | 4 => SCORE,
         2 | 3 | 6 => DOC,
         5 => AGG,
-        10 => INGEST,
+        10 | 15 => INGEST,
         11 => METRIC_MAP,
         12 | 13 => METRIC_STATE,
         14 => METRIC_REDUCE,
@@ -59,6 +59,7 @@ pub fn compile(source: &str, context: u8) -> Result<Script, Refused> {
         0 | 1 | 3 | 4 => "double",
         2 => "boolean",
         10..=12 => "void",
+        15 => "java.lang.String",
         _ => crate::types::DEF,
     };
     let script = analyze_returning(&ast, bindings, ret).map_err(|r| match r {
