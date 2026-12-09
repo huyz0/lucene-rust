@@ -14,6 +14,9 @@ use crate::extended_query::SubstringQuery;
 use crate::reader::LeafReader;
 use crate::Result;
 
+/// The most block ids one announce window of a whole-field scan considers.
+const ANNOUNCE_IDS: usize = 4096;
+
 /// `Weight.scorer` for a [`SubstringQuery`].
 pub(crate) fn substring<'a>(
     ctx: &LeafContext<'a>,
@@ -65,6 +68,8 @@ struct BlockScorer<'a> {
     blocks: Option<Vec<u32>>,
     /// The next candidate to read.
     next: usize,
+    /// The candidates before this one have been announced to the store.
+    announced: usize,
     block: Block,
     hits: Vec<i32>,
     hit: usize,
@@ -83,6 +88,7 @@ impl<'a> BlockScorer<'a> {
             matcher,
             blocks,
             next: 0,
+            announced: 0,
             block: Block::new(),
             hits: Vec::new(),
             hit: 0,
@@ -119,6 +125,27 @@ impl<'a> BlockScorer<'a> {
         }
     }
 
+    /// Announces the next window of candidate blocks to the store when the
+    /// scan reaches the end of the last one, so a cold file's pages arrive
+    /// in one batch a window, not one fault a block.
+    fn announce(&mut self) {
+        if self.next < self.announced {
+            return;
+        }
+        let from = self.next;
+        self.announced = match &self.blocks {
+            Some(b) => self.index.announce_blocks(b, from),
+            None => {
+                let n = self.candidates();
+                let ids: Vec<u32> = (from..n.min(from.saturating_add(ANNOUNCE_IDS)))
+                    .filter_map(|i| u32::try_from(i).ok())
+                    .collect();
+                from.saturating_add(self.index.announce_blocks(&ids, 0))
+            }
+        }
+        .max(from.saturating_add(1));
+    }
+
     /// The next matching document at or after `target`.
     fn next_at_or_after(&mut self, target: i32) -> Result<i32> {
         loop {
@@ -134,6 +161,7 @@ impl<'a> BlockScorer<'a> {
                 self.doc = NO_MORE_DOCS;
                 return Ok(NO_MORE_DOCS);
             }
+            self.announce();
             let b = self.candidate(self.next);
             self.next = self.next.saturating_add(1);
             self.index.read_block(b, &mut self.block)?;
