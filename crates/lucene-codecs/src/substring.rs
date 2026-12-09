@@ -77,6 +77,41 @@ const CHUNK: usize = 128;
 /// postings offset (`u64`).
 const GRAM_ROW: usize = 16;
 
+/// The longest value a substring field holds, in bytes (a keyword's
+/// immense-term limit).
+pub const MAX_VALUE_BYTES: usize = 32_766;
+
+/// The most bytes of gram table announced to the store at once.
+const ANNOUNCE_GRAM_TABLE: usize = 4 << 20;
+
+/// The most bytes of one gram's postings announced.
+const ANNOUNCE_POSTINGS_EACH: usize = 1 << 20;
+
+/// The most bytes of postings announced for one query.
+const ANNOUNCE_POSTINGS_ALL: usize = 8 << 20;
+
+/// The most compressed block bytes announced in one window.
+pub const ANNOUNCE_BLOCKS_WINDOW: usize = 8 << 20;
+
+/// The most decompressed bytes one block of `block_shift` can hold: every
+/// document at the longest value, plus its two header counts.
+#[must_use]
+pub fn max_block_bytes(block_shift: u8) -> usize {
+    let docs = 1usize << block_shift.min(MAX_BLOCK_SHIFT);
+    docs.saturating_mul(MAX_VALUE_BYTES.saturating_add(10))
+        .saturating_add(10)
+}
+
+/// An upper bound on the memory [`write_data`] holds besides its output,
+/// for a field whose values total `value_bytes`: the gram map has at most
+/// one entry per value byte (and at most the 2^27 the reader accepts), each
+/// about 48 bytes with its block list. A node reserves this before a flush
+/// or merge builds the field.
+#[must_use]
+pub fn write_footprint(value_bytes: u64) -> u64 {
+    value_bytes.min(1 << 27).saturating_mul(48)
+}
+
 /// A substring entry's `.dvm` metadata.
 #[derive(Debug, Clone)]
 pub struct SubstringEntry {
@@ -671,6 +706,7 @@ impl<'a> SubstringIndex<'a> {
         if grams.is_empty() {
             return Ok(Candidates::All);
         }
+        self.announce_gram_table();
         let mut rows = Vec::with_capacity(grams.len());
         for &g in grams {
             match self.find_gram(g) {
@@ -680,6 +716,8 @@ impl<'a> SubstringIndex<'a> {
         }
         rows.sort_unstable_by_key(|&(_, df)| df);
         rows.dedup_by_key(|r| r.0);
+        let announced: Vec<usize> = rows.iter().map(|r| r.0).collect();
+        self.announce_postings(&announced);
         let mut cands = Vec::new();
         self.decode(rows[0].0, &mut cands)?;
         let mut other = Vec::new();
@@ -709,12 +747,96 @@ impl<'a> SubstringIndex<'a> {
         Ok(Candidates::Blocks(cands))
     }
 
+    /// Announces the gram table to the store when it is small enough to
+    /// read whole, so the lookups of a query fault once, not once a probe.
+    pub fn announce_gram_table(&self) {
+        if self.grams.len() <= ANNOUNCE_GRAM_TABLE {
+            let _ = lucene_store::prefetch(&[self.grams]);
+        }
+    }
+
+    /// Announces the postings of the grams in `rows` (table indexes), each
+    /// to the next gram's start and within the per-gram and per-query
+    /// bounds.
+    // ARITH: offsets are checked against the postings' length, sums are
+    // bounded by the announce caps.
+    #[allow(clippy::arithmetic_side_effects)]
+    pub fn announce_postings(&self, rows: &[usize]) {
+        let mut ranges: Vec<&[u8]> = Vec::with_capacity(rows.len());
+        let mut total = 0usize;
+        for &i in rows {
+            let Ok(start) = usize::try_from(self.row(i).2) else {
+                continue;
+            };
+            let end = if i + 1 < self.entry.gram_count as usize {
+                usize::try_from(self.row(i + 1).2).unwrap_or(usize::MAX)
+            } else {
+                self.postings.len()
+            };
+            let end = end
+                .min(self.postings.len())
+                .min(start.saturating_add(ANNOUNCE_POSTINGS_EACH));
+            if let Some(range) = self.postings.get(start..end).filter(|r| !r.is_empty()) {
+                total += range.len();
+                if total > ANNOUNCE_POSTINGS_ALL {
+                    break;
+                }
+                ranges.push(range);
+            }
+        }
+        let _ = lucene_store::prefetch(&ranges);
+    }
+
+    /// Announces the compressed bytes of `blocks[from..]`, ascending, up to
+    /// [`ANNOUNCE_BLOCKS_WINDOW`] bytes (at least one block), as one batch.
+    /// Returns the index of the first block not announced.
+    // ARITH: addresses are checked ascending and inside the blocks region.
+    #[allow(clippy::arithmetic_side_effects)]
+    pub fn announce_blocks(&self, blocks: &[u32], from: usize) -> usize {
+        let mut ranges: Vec<&[u8]> = Vec::new();
+        let mut total = 0usize;
+        let mut at = from;
+        while at < blocks.len() {
+            let b = i64::from(blocks[at]);
+            let (Ok(start), Ok(end)) = (self.addresses.get(b), self.addresses.get(b + 1)) else {
+                break;
+            };
+            let Some(range) = (end > start)
+                .then(|| region(self.blocks, start, end - start).ok())
+                .flatten()
+            else {
+                at += 1;
+                continue;
+            };
+            if total > 0 && total + range.len() > ANNOUNCE_BLOCKS_WINDOW {
+                break;
+            }
+            total += range.len();
+            ranges.push(range);
+            at += 1;
+        }
+        let _ = lucene_store::prefetch(&ranges);
+        at
+    }
+
     /// Decompresses block `block` into `buf` (kept when it already holds
     /// it).
+    pub fn read_block(&self, block: i64, buf: &mut Block) -> Result<()> {
+        self.read_block_reserving(block, buf, &mut |_| true)
+    }
+
+    /// [`Self::read_block`], asking `reserve` for the decompressed bytes
+    /// before allocating them; a refusal is an error and nothing is
+    /// allocated. A block over [`max_block_bytes`] is corrupt.
     // ARITH: header counts and lengths are checked against the
     // decompressed block's length before use.
     #[allow(clippy::arithmetic_side_effects)]
-    pub fn read_block(&self, block: i64, buf: &mut Block) -> Result<()> {
+    pub fn read_block_reserving(
+        &self,
+        block: i64,
+        buf: &mut Block,
+        reserve: &mut dyn FnMut(usize) -> bool,
+    ) -> Result<()> {
         if buf.id == block {
             return Ok(());
         }
@@ -740,6 +862,15 @@ impl<'a> SubstringIndex<'a> {
             // LZ4 expands a byte to at most 255.
             if len > bytes.len().saturating_mul(255).saturating_add(16) {
                 return Err(corrupt("block length past what its bytes can hold"));
+            }
+            if len > max_block_bytes(self.entry.block_shift) {
+                return Err(corrupt("block longer than its documents can hold"));
+            }
+            if !reserve(len) {
+                return Err(Error::Store(lucene_store::Error::Io(std::io::Error::new(
+                    std::io::ErrorKind::OutOfMemory,
+                    "substring doc values: no memory for a block",
+                ))));
             }
             buf.raw.resize(len, 0);
             lz4::decompress_slice(&mut input, len, &mut buf.raw, 0)?;

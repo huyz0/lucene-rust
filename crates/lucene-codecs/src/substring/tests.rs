@@ -288,3 +288,61 @@ fn corrupt_meta_is_refused() {
     meta.extend_from_slice(&[0; 64]);
     assert!(read_meta(&mut SliceInput::new(&meta)).is_err());
 }
+
+#[test]
+fn a_refused_reservation_allocates_nothing_and_errors() {
+    let (data, entry) = build(&[Some("alpha"), Some("beta"), None, Some("gamma")], 2);
+    let index = SubstringIndex::new(&data, &entry).unwrap();
+    let mut buf = Block::new();
+    let mut asked = Vec::new();
+    let err = index.read_block_reserving(0, &mut buf, &mut |n| {
+        asked.push(n);
+        false
+    });
+    assert!(err.is_err());
+    assert_eq!(asked.len(), 1);
+    assert!(buf.docs().is_empty());
+    // A grant reads it, and the reservation named the decompressed length.
+    index
+        .read_block_reserving(0, &mut buf, &mut |n| n == asked[0])
+        .unwrap();
+    assert_eq!(buf.docs(), &[0, 1, 3]);
+}
+
+#[test]
+fn a_block_longer_than_its_documents_can_hold_is_corrupt() {
+    assert_eq!(max_block_bytes(0), MAX_VALUE_BYTES + 20);
+    assert_eq!(max_block_bytes(5), 32 * (MAX_VALUE_BYTES + 10) + 10);
+    // Past the longest shift the cap stops growing.
+    assert_eq!(max_block_bytes(200), max_block_bytes(MAX_BLOCK_SHIFT));
+    let (data, entry) = build(&[Some("x")], 0);
+    let index = SubstringIndex::new(&data, &entry).unwrap();
+    let mut buf = Block::new();
+    index.read_block(0, &mut buf).unwrap();
+    assert!(buf.value(0).len() <= max_block_bytes(0));
+}
+
+#[test]
+fn announcing_blocks_advances_in_windows_and_skips_empty_ones() {
+    let values: Vec<Option<String>> = (0..512)
+        .map(|i| (i % 7 != 0).then(|| format!("value-{i}-{}", "z".repeat(i % 40))))
+        .collect();
+    let refs: Vec<Option<&str>> = values.iter().map(|v| v.as_deref()).collect();
+    let (data, entry) = build(&refs, 0);
+    let index = SubstringIndex::new(&data, &entry).unwrap();
+    let all: Vec<u32> = (0..index.num_blocks() as u32).collect();
+    // Heap memory ignores the hint, but the window bookkeeping still runs:
+    // the whole field is under one window, so one call announces it all.
+    assert_eq!(index.announce_blocks(&all, 0), all.len());
+    assert_eq!(index.announce_blocks(&all, 10), all.len());
+    assert_eq!(index.announce_blocks(&all, all.len()), all.len());
+    index.announce_gram_table();
+    index.announce_postings(&(0..index.gram_count() as usize).collect::<Vec<_>>());
+}
+
+#[test]
+fn the_write_footprint_is_bounded_by_the_value_bytes_and_the_gram_limit() {
+    assert_eq!(write_footprint(0), 0);
+    assert_eq!(write_footprint(1000), 48_000);
+    assert_eq!(write_footprint(u64::MAX), (1u64 << 27) * 48);
+}
