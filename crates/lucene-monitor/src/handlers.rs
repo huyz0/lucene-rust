@@ -233,10 +233,7 @@ mod tests {
     use lucene_search::query::RegexpQuery;
 
     fn regexp(pattern: &str) -> Clause {
-        Clause::Regexp(RegexpQuery {
-            field: "f".into(),
-            pattern: pattern.into(),
-        })
+        Clause::Regexp(RegexpQuery::new("f", pattern))
     }
 
     #[test]

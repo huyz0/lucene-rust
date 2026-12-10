@@ -92,10 +92,14 @@ fn open_segment() -> (blocktree::BlockTreeFields, Vec<u8>, [u8; 16], String) {
 /// Runs `search_boolean_query` with a single `Clause::Regexp` `must` clause
 /// and returns the matched, ascending doc-ID list.
 fn regexp_docs(field: &str, pattern: &str) -> Vec<i32> {
+    regexp_docs_with(RegexpQuery::new(field, pattern))
+}
+
+fn regexp_docs_with(regexp: RegexpQuery) -> Vec<i32> {
     let (fields, doc, id, suffix) = open_segment();
     let doc_in = DocInput::open(&doc, &id, &suffix).expect("open .doc");
 
-    let query = BooleanQuery::new().with_must([Clause::from(RegexpQuery::new(field, pattern))]);
+    let query = BooleanQuery::new().with_must([Clause::from(regexp)]);
     let mut c = VecCollector::default();
     search_boolean_query(
         &fields,
@@ -109,6 +113,17 @@ fn regexp_docs(field: &str, pattern: &str) -> Vec<i32> {
     )
     .unwrap();
     c.docs
+}
+
+/// The syntax flags reach the term walk: `@` is any string under `ALL` and a
+/// literal `@` with the flag off.
+#[test]
+fn regexp_syntax_flags_change_what_a_pattern_means() {
+    use lucene_codecs::regexp::{ALL, ANYSTRING};
+    let q = |flags| RegexpQuery::new("body", "cat@").with_flags(flags);
+    assert_eq!(regexp_docs_with(q(ALL)), vec![0, 2]);
+    assert_eq!(regexp_docs_with(q(ANYSTRING)), vec![0, 2]);
+    assert_eq!(regexp_docs_with(q(0)), Vec::<i32>::new());
 }
 
 /// Every `regexp.<case>.*` manifest entry `AppendRegexpManifest.java`

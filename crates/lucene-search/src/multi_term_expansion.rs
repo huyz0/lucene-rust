@@ -783,7 +783,7 @@ pub(super) fn regexp_doc_ids(
     let Some(field_terms) = fields.field(&query.field) else {
         return Ok(Vec::new());
     };
-    let pattern = RegexpPattern::new(query.pattern.as_bytes())?;
+    let pattern = query.compile()?;
     let matching_terms: Vec<Vec<u8>> = field_terms
         .regexp_intersect(&pattern)
         .map(|r| r.map(|(term, _stats)| term))

@@ -122,6 +122,19 @@ use std::fmt;
 /// `TooComplexToDeterminizeException` instead of reporting "no match".
 const MATCH_STEP_BUDGET: u64 = 1_000_000;
 
+/// `RegExp.INTERSECTION`: the `&` operator.
+pub const INTERSECTION: u32 = 0x1;
+/// `RegExp.EMPTY`: `#`, the empty language.
+pub const EMPTY: u32 = 0x4;
+/// `RegExp.ANYSTRING`: `@`, any string.
+pub const ANYSTRING: u32 = 0x8;
+/// `RegExp.AUTOMATON`: `<name>`, a named automaton.
+pub const AUTOMATON: u32 = 0x10;
+/// `RegExp.INTERVAL`: `<n-m>`, a numeric interval.
+pub const INTERVAL: u32 = 0x20;
+/// `RegExp.ALL`: every optional operator, what `RegexpQuery` defaults to.
+pub const ALL: u32 = 0xff;
+
 /// The largest legal Unicode codepoint -- `Character.MAX_CODE_POINT`, the
 /// upper bound of `Automata.makeAnyChar()`'s single transition.
 const MAX_CODE_POINT: u32 = 0x10_FFFF;
@@ -325,6 +338,20 @@ impl RegexpPattern {
     /// implemented in terms of it, so `"cat.*".parse::<RegexpPattern>()`
     /// works too.
     pub fn parse(pattern: &str) -> Result<Self, RegexpError> {
+        Self::parse_with_flags(pattern, ALL)
+    }
+
+    /// [`Self::new`] with an explicit set of `RegExp` syntax flags
+    /// ([`INTERSECTION`], [`EMPTY`], [`ANYSTRING`], [`AUTOMATON`],
+    /// [`INTERVAL`], or [`ALL`]): an operator whose flag is off is an
+    /// ordinary codepoint, and `<...>` fails as Lucene does with its flag
+    /// off. `~` (the deprecated complement flag) is not supported and reads
+    /// as a literal here, so a caller refuses that flag itself.
+    pub fn with_flags(pattern: &[u8], flags: u32) -> Result<Self, RegexpError> {
+        Self::parse_with_flags(&String::from_utf8_lossy(pattern), flags)
+    }
+
+    fn parse_with_flags(pattern: &str, flags: u32) -> Result<Self, RegexpError> {
         // `RegExp`'s constructor short-circuits the empty pattern to
         // `makeString("")` rather than running the parser over it.
         if pattern.is_empty() {
@@ -337,6 +364,7 @@ impl RegexpPattern {
         let mut p = Parser {
             chars: &chars,
             pos: 0,
+            flags,
         };
         let root = p.parse_union()?;
         if p.pos < p.chars.len() {
@@ -346,7 +374,11 @@ impl RegexpPattern {
         Ok(Self {
             root,
             compiled: CompileCache {
-                source: pattern.to_string(),
+                source: if flags == ALL {
+                    pattern.to_string()
+                } else {
+                    format!("\u{0}flags{flags}\u{0}{pattern}")
+                },
                 cell: std::sync::OnceLock::new(),
             },
         })
@@ -1388,6 +1420,9 @@ fn concat_match(
 struct Parser<'a> {
     chars: &'a [char],
     pos: usize,
+    /// The `RegExp` syntax flags that are on: an operator whose flag is off
+    /// is an ordinary codepoint.
+    flags: u32,
 }
 
 impl Parser<'_> {
@@ -1444,7 +1479,7 @@ impl Parser<'_> {
     /// always on here, since `RegexpQuery` uses `RegExp.ALL`).
     fn parse_inter(&mut self) -> Result<Node, RegexpError> {
         let mut node = self.parse_concat()?;
-        while self.eat('&') {
+        while self.flags & INTERSECTION != 0 && self.eat('&') {
             let rhs = self.parse_concat()?;
             node = Node::Intersect(Box::new(node), Box::new(rhs));
         }
@@ -1459,7 +1494,12 @@ impl Parser<'_> {
     /// empty left-hand side.
     fn parse_concat(&mut self) -> Result<Node, RegexpError> {
         let mut nodes = vec![self.parse_repeat()?];
-        while self.more() && !self.peek_is(")|&") {
+        let stops = if self.flags & INTERSECTION != 0 {
+            ")|&"
+        } else {
+            ")|"
+        };
+        while self.more() && !self.peek_is(stops) {
             nodes.push(self.parse_repeat()?);
         }
         Ok(if nodes.len() == 1 {
@@ -1689,10 +1729,10 @@ impl Parser<'_> {
         if self.eat('.') {
             return Ok(Node::AnyChar);
         }
-        if self.eat('#') {
+        if self.flags & EMPTY != 0 && self.eat('#') {
             return Ok(Node::Empty);
         }
-        if self.eat('@') {
+        if self.flags & ANYSTRING != 0 && self.eat('@') {
             // `makeAnyString()` -- any sequence of codepoints.
             return Ok(Node::Repeat {
                 inner: Box::new(Node::AnyChar),
@@ -1726,7 +1766,7 @@ impl Parser<'_> {
             }
             return Ok(inner);
         }
-        if self.eat('<') {
+        if self.flags & (AUTOMATON | INTERVAL) != 0 && self.eat('<') {
             return self.parse_angle();
         }
         if let Some(node) = self.match_predefined()? {
@@ -1759,10 +1799,16 @@ impl Parser<'_> {
         }
         let s: String = self.chars[start..self.pos - 1].iter().collect();
         let Some(i) = s.find('-') else {
+            if self.flags & AUTOMATON == 0 {
+                return Err(RegexpError::IntervalSyntax { pos: self.pos - 1 });
+            }
             // AUTOMATON: no provider here, so this is Lucene's
             // `RegexpQuery.DEFAULT_PROVIDER` path, which always fails.
             return Err(RegexpError::NamedAutomatonNotFound(s));
         };
+        if self.flags & INTERVAL == 0 {
+            return Err(RegexpError::IllegalIdentifier { pos: self.pos - 1 });
+        }
         let err = RegexpError::IntervalSyntax { pos: self.pos - 1 };
         if i == 0 || i == s.len() - 1 || Some(i) != s.rfind('-') {
             return Err(err);

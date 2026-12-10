@@ -181,7 +181,6 @@ use docid_set::{BoxDocIter, Conjunction, Disjunction, Excluding, WindowedDisjunc
 use lucene_codecs::blocktree::{self, BlockTreeFields};
 use lucene_codecs::fuzzy::FuzzyMatch;
 use lucene_codecs::postings::{DocInput, PayInput, PosInput};
-use lucene_codecs::regexp::RegexpPattern;
 use lucene_codecs::wildcard::WildcardPattern;
 use lucene_util::fixed_bit_set::FixedBitSet;
 
@@ -567,7 +566,7 @@ pub(crate) fn expanded_terms(
             let Some(ft) = fields.field(&q.field) else {
                 return Ok(None);
             };
-            let pattern = RegexpPattern::new(q.pattern.as_bytes())?;
+            let pattern = q.compile()?;
             let mut df = 0i64;
             let terms: Vec<(Vec<u8>, blocktree::SeekedTerm)> = ft
                 .regexp_intersect_states(&pattern)
