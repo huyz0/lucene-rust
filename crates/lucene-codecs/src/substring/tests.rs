@@ -346,3 +346,85 @@ fn the_write_footprint_is_bounded_by_the_value_bytes_and_the_gram_limit() {
     assert_eq!(write_footprint(1000), 48_000);
     assert_eq!(write_footprint(u64::MAX), (1u64 << 27) * 48);
 }
+
+fn joined(list: &[&str]) -> Vec<u8> {
+    list.join("\u{1}")
+        .bytes()
+        .map(|b| if b == 1 { VALUE_SEPARATOR } else { b })
+        .collect()
+}
+
+/// Documents holding several values match when any one value does, and a
+/// pattern never straddles two values.
+#[test]
+fn a_document_with_several_values_matches_on_each_value_alone() {
+    let docs: Vec<Vec<&str>> = vec![
+        vec!["GET /api 200", "post /admin 404"],
+        vec!["abc"],
+        vec!["ab", "c"],
+        vec!["", "x"],
+        vec!["ERROR boom", "İstanbul"],
+        vec!["tail", "ab"],
+        vec!["zzz"],
+    ];
+    let packed: Vec<Vec<u8>> = docs.iter().map(|d| joined(d)).collect();
+    let ids: Vec<i32> = (0..packed.len() as i32).collect();
+    let patterns: Vec<SubstringMatcher> = vec![
+        SubstringMatcher::exact("abc", false),
+        SubstringMatcher::exact("c", false),
+        SubstringMatcher::exact("", false),
+        SubstringMatcher::exact("ABC", true),
+        SubstringMatcher::contains("api", false),
+        SubstringMatcher::contains("ab", false),
+        SubstringMatcher::contains("bc", false),
+        SubstringMatcher::contains("istanbul", true),
+        SubstringMatcher::wildcard("*/admin*", false),
+        SubstringMatcher::wildcard("post*", true),
+        SubstringMatcher::wildcard("*404", false),
+        SubstringMatcher::wildcard("ab?c", false),
+        SubstringMatcher::wildcard("c*", false),
+        SubstringMatcher::regexp("a.*", false).unwrap(),
+        SubstringMatcher::regexp(".*b", false).unwrap(),
+        SubstringMatcher::regexp("abc", true).unwrap(),
+    ];
+    for shift in [0u8, 1, 3] {
+        let mut data = vec![0u8; 3];
+        let meta = write_data(&mut data, &ids, |i| &packed[i], packed.len() as i32, shift);
+        let entry = read_meta(&mut SliceInput::new(&meta)).unwrap();
+        let index = SubstringIndex::new(&data, &entry).unwrap();
+        for (n, m) in patterns.iter().enumerate() {
+            let blocks: Vec<u32> = match index.candidate_blocks(m.grams()).unwrap() {
+                Candidates::All => (0..index.num_blocks() as u32).collect(),
+                Candidates::Blocks(b) => b,
+            };
+            let (mut got, mut buf, mut scratch) = (Vec::new(), Block::new(), Vec::new());
+            for b in blocks {
+                index.read_block(i64::from(b), &mut buf).unwrap();
+                m.collect(&buf, &mut got, &mut scratch);
+            }
+            let want: Vec<i32> = docs
+                .iter()
+                .enumerate()
+                .filter(|(_, d)| d.iter().any(|v| m.matches(v.as_bytes(), &mut scratch)))
+                .map(|(i, _)| i as i32)
+                .collect();
+            assert_eq!(got, want, "pattern {n} at shift {shift}");
+        }
+    }
+    // A needle holding the separator cannot come from text, but a test can
+    // build one from bytes: even so a pattern is tried on each value alone.
+    let mut scratch = Vec::new();
+    let m = SubstringMatcher::contains("bc", false);
+    assert!(
+        !m.matches(&joined(&["ab", "cd"]), &mut scratch),
+        "no straddle"
+    );
+    assert!(m.matches(&joined(&["xbc", "cd"]), &mut scratch));
+    let m = SubstringMatcher::exact("c", false);
+    assert!(m.matches(&joined(&["ab", "c"]), &mut scratch));
+    assert!(!m.matches(&joined(&["ab", "cd"]), &mut scratch));
+    // A trailing empty value and a later value are values too.
+    assert!(SubstringMatcher::exact("", false).matches(&joined(&["a", ""]), &mut scratch));
+    assert!(SubstringMatcher::contains("istanbul", true)
+        .matches(&joined(&["a", "ISTANBUL"]), &mut scratch));
+}
