@@ -115,24 +115,24 @@ public final class AcceleratedEngineSupport {
 
     /**
      * What {@link #ADAPTIVE_DOC_VALUES} an accelerated-engine index uses when it does not set it:
-     * {@code auto} (the default), {@code true} or {@code false}. Dynamic. Only {@code true} is stored
+     * {@code false} (the default), {@code true} or {@code auto}. Dynamic. Only {@code true} is stored
      * into a new index (an unknown setting would make a node without the plugin refuse its
      * replicas); for {@code auto} and {@code false} an index follows the current value, and a shard
-     * that already chose {@code Adaptive90} keeps it in its commit. {@code auto} by default: on 1M-document indices end to end it chose {@code Adaptive90}
+     * that already chose {@code Adaptive90} keeps it in its commit. {@code false} by default, because
+     * stock cannot read {@code Adaptive90}. {@code auto} is the recommended opt-in: on 1M-document indices end to end it chose {@code Adaptive90}
      * for time-ordered logs and taxi trips in file order (aggregations 0.54x and 0.61x of stock
      * OpenSearch's time, stores 27% and 38% smaller) and stock doc values for the same trips
      * shuffled, where {@code true} makes filtered metrics up to 1.5x slower; no response differed.
-     * {@code false} keeps every new index stock-readable.
      */
     public static final Setting<String> ADAPTIVE_DOC_VALUES_DEFAULT = new Setting<>(
         "indices.codec.adaptive_doc_values.default",
-        ADAPTIVE_AUTO,
+        "false",
         v -> adaptiveDocValues("indices.codec.adaptive_doc_values.default", v),
         Setting.Property.NodeScope,
         Setting.Property.Dynamic
     );
 
-    private static volatile String adaptiveDefault = ADAPTIVE_AUTO;
+    private static volatile String adaptiveDefault = "false";
 
     /** Follows {@link #ADAPTIVE_DOC_VALUES_DEFAULT}, which an index that does not store its own setting uses. */
     public static void setAdaptiveDocValuesDefault(String value) {

@@ -9,18 +9,33 @@ import org.opensearch.action.search.SearchRequest;
 import org.opensearch.action.support.ActionFilter;
 import org.opensearch.action.support.ActionFilterChain;
 import org.opensearch.action.support.ActionRequestMetadata;
+import org.opensearch.cluster.node.DiscoveryNode;
+import org.opensearch.cluster.node.DiscoveryNodes;
+import org.opensearch.cluster.service.ClusterService;
 import org.opensearch.core.action.ActionListener;
 import org.opensearch.core.action.ActionResponse;
 import org.opensearch.search.builder.SearchSourceBuilder;
 import org.opensearch.tasks.Task;
 
+import java.util.function.Supplier;
+
 /**
  * Wraps the {@code has_child} and {@code has_parent} queries of a search request in {@link
  * NativeJoinQueryBuilder}s, so the shards searched natively run the joins natively. A request
  * that names a remote cluster's index is left alone: that cluster may not have this plugin to read
- * the wrapper.
+ * the wrapper. So is every request while a data node of this cluster lacks the plugin ({@link
+ * #NODE_ATTRIBUTE}): a stock node cannot read the wrapper, and OpenSearch's own join runs instead.
  */
 public final class JoinRequestFilter implements ActionFilter {
+    /** The node attribute every node running this plugin carries. */
+    public static final String NODE_ATTRIBUTE = "accelerated_search";
+
+    private final Supplier<ClusterService> clusterService;
+
+    public JoinRequestFilter(Supplier<ClusterService> clusterService) {
+        this.clusterService = clusterService;
+    }
+
     @Override
     public int order() {
         return 0;
@@ -36,9 +51,25 @@ public final class JoinRequestFilter implements ActionFilter {
         ActionFilterChain<Request, Response> chain
     ) {
         if (SearchAction.NAME.equals(action) && request instanceof SearchRequest s) {
-            wrap(s);
+            if (everyDataNodeRuns(clusterService.get())) {
+                wrap(s);
+            }
         }
         chain.proceed(task, action, request, listener);
+    }
+
+    /** Whether every data node of the cluster carries the plugin, so each can read a wrapped query. */
+    static boolean everyDataNodeRuns(ClusterService cluster) {
+        return cluster != null && everyDataNodeRuns(cluster.state().nodes());
+    }
+
+    static boolean everyDataNodeRuns(DiscoveryNodes nodes) {
+        for (DiscoveryNode node : nodes.getDataNodes().values()) {
+            if (node.getAttributes().containsKey(NODE_ATTRIBUTE) == false) {
+                return false;
+            }
+        }
+        return true;
     }
 
     static void wrap(SearchRequest s) {

@@ -119,8 +119,8 @@ Feature guides: [Columnar doc values](guides/doc-values.md),
 
 | Setting | Scope | Default | What it does and when to change it |
 |---|---|---|---|
-| `index.codec.adaptive_doc_values` | index | node default `auto` | Columnar numeric doc values (`Adaptive90`). `auto` chooses per shard from its first 65,536 documents; `true` always; `false` keeps stock's. Only this plugin reads `Adaptive90` segments. |
-| `indices.codec.adaptive_doc_values.default` | node, dynamic | `auto` | What an index uses when it does not set the setting above. `false` keeps every new index readable by a stock node. |
+| `index.codec.adaptive_doc_values` | index | node default `false` | Columnar numeric doc values (`Adaptive90`). `auto` chooses per shard from its first 65,536 documents; `true` always; `false` keeps stock's. Only this plugin reads `Adaptive90` segments. |
+| `indices.codec.adaptive_doc_values.default` | node, dynamic | `false` | What an index uses when it does not set the setting above. `auto` is the recommended opt-in; `false` keeps every new index readable by a stock node. |
 | `index.codec.stored_fields.page_aligned` | index, final | `false` | Paged zstd stored fields (16 KiB chunks that never cross a page). Own format: stock cannot read it. Part of the logs preset. |
 | `index.codec.stored_fields.recompress_on_merge` | index | `off` | `on` or `non_force`: merged stored fields 9 to 28% smaller, for about 14% of logs indexing throughput. Same LZ4 format, so stock reads it. |
 | `index.codec.terms_compression` | index | `none` | `zstd`: zstd-compressed term blocks. Own format; wildcard walks up to 2 times slower, merges 2 times slower. |

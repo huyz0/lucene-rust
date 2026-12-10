@@ -31,7 +31,7 @@ that is so, the last column says so.
 | [Vector search](guides/vector-search.md) | choosing HNSW, IVF, disk IVF or disk HNSW, quantizers, filtering, recall targeting, grouping, multi-vector | [Vectors](settings.md#vectors) |
 | [Neural, sparse and hybrid search](guides/neural-and-sparse.md) | `neural`, `semantic`, Seismic sparse retrieval, hybrid, rerank | [Vectors](settings.md#vectors) |
 | [Realtime search](guides/realtime.md) | documents searchable at their acknowledgement: setting, staleness, cost, limits | [Realtime](settings.md#realtime-search), [engine variables](engine-settings.md#environment-variables) |
-| [Columnar doc values](guides/doc-values.md) | the automatic adaptive format, and how to keep indices stock-readable | [Doc values](settings.md#doc-values-codecs-and-merges) |
+| [Columnar doc values](guides/doc-values.md) | the opt-in adaptive format (`auto`), and how to keep indices stock-readable | [Doc values](settings.md#doc-values-codecs-and-merges) |
 | [Partitions and sorted indices](guides/partitions.md) | keeping a tenant or time bucket together on disk, and what each layout costs | [Partitions](settings.md#partitions-and-index-sorting) |
 | [Hot rows](guides/hot-rows.md) | coalescing updates of rows that change often | [Hot rows](settings.md#hot-rows) |
 | [Disk-based text search](guides/disk-based-search.md) | searching a text index larger than memory: what stays in memory, read modes, memory bounds, smaller files | [Memory and storage](settings.md#memory-and-storage) |
