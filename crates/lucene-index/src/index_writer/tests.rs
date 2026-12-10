@@ -8829,6 +8829,54 @@ fn check_index_counts_soft_deletes_applied_as_doc_values_updates() {
     assert!(checked.all_passed(), "{:?}", checked.failures());
 }
 
+/// **An NRT snapshot names the soft-delete counts a commit would.** A
+/// segment-replication replica promoted to primary opens the list it was
+/// sent through a writer of its own, which trusts `softDelCount`: left at the
+/// value the segment was flushed with, the promoted shard's count shortcut
+/// still counted the soft-deleted documents.
+#[test]
+fn nrt_snapshot_carries_the_soft_delete_counts() {
+    let tmp = tempdir("soft-deletes-nrt");
+    let dir = FsDirectory::open(&tmp);
+    let fields = vec![
+        stored_only_field("id", 0),
+        body_field(1),
+        FieldInfo {
+            soft_deletes_field: true,
+            ..numeric_dv_field("soft", 2)
+        },
+    ];
+    let mut writer = IndexWriter::open(&dir, fields, "Lucene104", version()).unwrap();
+    writer.set_postings_field(Some("body")).unwrap();
+    for id in ["a", "b", "c"] {
+        writer
+            .add_document(doc_with_body(id, &format!("k{id}")))
+            .unwrap();
+    }
+    writer.commit().unwrap();
+    let mark = |term: &str| {
+        [DocValuesUpdate::Numeric {
+            term: body_term(term),
+            field: "soft".into(),
+            value: Some(1),
+        }]
+    };
+    writer
+        .soft_update_document(body_term("ka"), doc_with_body("a2", "ka2"), &mark("ka"))
+        .unwrap();
+    writer
+        .soft_update_document(body_term("kb"), doc_with_body("b2", "kb2"), &mark("kb"))
+        .unwrap();
+    let snapshot = writer.nrt_snapshot(true, false).unwrap();
+    let counts: Vec<i32> = snapshot
+        .segment_infos
+        .segments
+        .iter()
+        .map(|s| s.soft_del_count)
+        .collect();
+    assert_eq!(counts.iter().sum::<i32>(), 2, "{counts:?}");
+}
+
 #[test]
 fn soft_update_document_adds_the_new_doc_and_marks_the_old_one_without_deleting_it() {
     // The whole point of a soft delete: the previous version keeps its

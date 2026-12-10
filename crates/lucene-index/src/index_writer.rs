@@ -7901,7 +7901,7 @@ impl IndexWriter<'_> {
     /// last count (cached by generation). A count loaded from an existing
     /// commit is trusted until the segment changes. A writer with no
     /// soft-deletes field writes `0`, as before.
-    fn stamp_soft_delete_counts(&mut self, infos: &mut SegmentInfos) -> Result<()> {
+    pub(crate) fn stamp_soft_delete_counts(&mut self, infos: &mut SegmentInfos) -> Result<()> {
         let Some(soft) = self.cfg.fields.iter().find(|f| f.soft_deletes_field) else {
             return Ok(());
         };

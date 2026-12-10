@@ -175,6 +175,9 @@ impl IndexWriter<'_> {
         self.write_pending_try_changes()?;
         self.release_nrt_holds()?;
         let mut infos = self.live_infos();
+        // A reader of this list that opens the segments through a writer of its own (a promoted
+        // segment-replication replica) takes `softDelCount` from here, as it would from a commit.
+        self.stamp_soft_delete_counts(&mut infos)?;
         let keys = segment_keys(&infos.segments);
         let committed = self.segment_infos().version;
         let version = match &self.nrt.last {
