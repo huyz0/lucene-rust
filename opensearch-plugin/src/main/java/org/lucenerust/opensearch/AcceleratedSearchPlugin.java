@@ -387,16 +387,6 @@ public class AcceleratedSearchPlugin extends Plugin implements
     }
 
     /**
-     * A node attribute that tells the other nodes of a cluster which nodes run this plugin: its own
-     * node-to-node ml actions are only sent to those, and a prediction for a model held by a stock
-     * ml-commons node goes out in stock's stream layout.
-     */
-    @Override
-    public Settings additionalSettings() {
-        return Settings.builder().put("node.attr." + org.lucenerust.opensearch.ml.MlCommons.NODE_ATTRIBUTE, "true").build();
-    }
-
-    /**
      * The {@code encrypted} store type: encryption at rest with keys from a KMS, which Lucene
      * and the Rust engine both read and write ({@link AcceleratedEncryptedDirectoryFactory}).
      */

@@ -507,7 +507,7 @@ public final class MlActions {
             super(PREDICT, t, f, in -> new Request(in, true));
             MlCommons ml = MlCommons.get();
             if (ml != null) {
-                ml.useTransport(t);
+                ml.stockNodes.use(t);
             }
         }
 
