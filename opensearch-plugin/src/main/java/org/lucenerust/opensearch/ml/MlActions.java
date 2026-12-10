@@ -47,7 +47,7 @@ public final class MlActions {
     public static final Type REGISTER_MODEL = new Type(ML + "register_model");
     public static final Type DEPLOY_MODEL = new Type(ML + "deploy_model");
     public static final Type UNDEPLOY_MODEL = new Type(ML + "undeploy_models");
-    public static final Type PREDICT = new Type(ML + "predict");
+    public static final Type PREDICT = new Type(ML + "predict", Response::stockPredict);
     public static final Type GET_MODEL = new Type(ML + "models/get");
     public static final Type DELETE_MODEL = new Type(ML + "models/delete");
     public static final Type SEARCH_MODELS = new Type(ML + "models/search");
@@ -172,29 +172,70 @@ public final class MlActions {
         Type(String name) {
             super(name, Response::new);
         }
+
+        Type(String name, org.opensearch.core.common.io.stream.Writeable.Reader<Response> reader) {
+            super(name, reader);
+        }
     }
 
     /** A REST call's path and query parameters, and its body (empty when it has none). */
     public static final class Request extends ActionRequest {
         final Map<String, String> params;
         final byte[] body;
+        /** The algorithm to send a prediction as, when this request goes to a node in stock's stream layout. */
+        private final String stockFunction;
+        private final boolean stockPredict;
 
         public Request(Map<String, String> params, byte[] body) {
             this.params = params;
             this.body = body;
+            this.stockFunction = null;
+            this.stockPredict = false;
+        }
+
+        /** A prediction for a node that reads {@code MLPredictionTaskRequest}: {@code function} is the model's algorithm. */
+        Request(Map<String, String> params, byte[] body, String function) {
+            this.params = params;
+            this.body = body;
+            this.stockFunction = function;
+            this.stockPredict = true;
         }
 
         public Request(StreamInput in) throws IOException {
+            this(in, false);
+        }
+
+        /** {@code stockPredict}: the request is a stock {@code MLPredictionTaskRequest}. */
+        Request(StreamInput in, boolean stockPredict) throws IOException {
             super(in);
-            params = in.readMap(StreamInput::readString, StreamInput::readString);
-            body = in.readByteArray();
+            this.stockFunction = null;
+            this.stockPredict = stockPredict;
+            if (stockPredict) {
+                MlStockWire.Predict p = MlStockWire.readRequest(in);
+                Map<String, String> read = new java.util.LinkedHashMap<>();
+                if (p.modelId() != null) {
+                    read.put("model_id", p.modelId());
+                }
+                if (p.function() != null) {
+                    read.put("algorithm", p.function());
+                }
+                params = read;
+                body = MlActions.Response.of(p.body()).json;
+            } else {
+                params = in.readMap(StreamInput::readString, StreamInput::readString);
+                body = in.readByteArray();
+            }
         }
 
         @Override
         public void writeTo(StreamOutput out) throws IOException {
             super.writeTo(out);
-            out.writeMap(params, StreamOutput::writeString, StreamOutput::writeString);
-            out.writeByteArray(body);
+            if (stockPredict) {
+                MlStockWire.writeRequest(out, params.get("model_id"), stockFunction, json());
+            } else {
+                out.writeMap(params, StreamOutput::writeString, StreamOutput::writeString);
+                out.writeByteArray(body);
+            }
         }
 
         @Override
@@ -214,19 +255,42 @@ public final class MlActions {
     /** The JSON answer. */
     public static final class Response extends ActionResponse implements ToXContentObject {
         public final byte[] json;
+        /** The answer travels as stock's {@code MLTaskResponse}. */
+        private final boolean stockPredict;
 
         Response(byte[] json) {
             this.json = json;
+            this.stockPredict = false;
+        }
+
+        private Response(byte[] json, boolean stockPredict) {
+            this.json = json;
+            this.stockPredict = stockPredict;
         }
 
         public Response(StreamInput in) throws IOException {
             super(in);
             json = in.readByteArray();
+            stockPredict = false;
+        }
+
+        /** Reads stock's {@code MLTaskResponse}. */
+        static Response stockPredict(StreamInput in) throws IOException {
+            return new Response(jsonBytes(MlStockWire.readResponse(in)), true);
+        }
+
+        /** This answer, written as stock's {@code MLTaskResponse}. */
+        Response asStockPredict() {
+            return new Response(json, true);
         }
 
         @Override
         public void writeTo(StreamOutput out) throws IOException {
-            out.writeByteArray(json);
+            if (stockPredict) {
+                MlStockWire.writeResponse(out, MlCommons.parse(json));
+            } else {
+                out.writeByteArray(json);
+            }
         }
 
         @Override
@@ -271,7 +335,11 @@ public final class MlActions {
     /** Runs one action on this node with the ml-commons service. */
     abstract static class Base extends HandledTransportAction<Request, Response> {
         Base(Type type, TransportService transportService, ActionFilters filters) {
-            super(type.name(), transportService, filters, Request::new);
+            this(type, transportService, filters, Request::new);
+        }
+
+        Base(Type type, TransportService transportService, ActionFilters filters, org.opensearch.core.common.io.stream.Writeable.Reader<Request> reader) {
+            super(type.name(), transportService, filters, reader);
         }
 
         @Override
@@ -436,12 +504,16 @@ public final class MlActions {
     public static final class Predict extends Base {
         @Inject
         public Predict(TransportService t, ActionFilters f) {
-            super(PREDICT, t, f);
+            super(PREDICT, t, f, in -> new Request(in, true));
+            MlCommons ml = MlCommons.get();
+            if (ml != null) {
+                ml.useTransport(t);
+            }
         }
 
         @Override
         void run(MlCommons ml, Request r, ActionListener<Response> l) {
-            ml.predict(r.param("algorithm"), r.param("model_id"), r.json(), map(l));
+            ml.predict(r.param("algorithm"), r.param("model_id"), r.json(), ActionListener.wrap(m -> l.onResponse(Response.of(m).asStockPredict()), l::onFailure));
         }
     }
 

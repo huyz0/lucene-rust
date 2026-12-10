@@ -36,6 +36,7 @@ import java.util.ArrayList;
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Deque;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -109,19 +110,51 @@ public final class KnnQueryBuilder extends AbstractQueryBuilder<KnnQueryBuilder>
         fieldName = in.readString();
         vector = in.readFloatArray();
         k = in.readOptionalInt();
+        filter = in.readOptionalNamedWriteable(QueryBuilder.class);
+        ignoreUnmapped = Boolean.TRUE.equals(in.readOptionalBoolean());
         maxDistance = in.readOptionalFloat();
         minScore = in.readOptionalFloat();
-        efSearch = in.readOptionalInt();
-        nprobes = in.readOptionalInt();
-        filter = in.readOptionalNamedWriteable(QueryBuilder.class);
-        rescore = in.readOptionalBoolean();
-        oversample = in.readOptionalFloat();
+        readMethodParameters(in);
+        RescoreContext rescoreContext = KnnQueryParsers.rescoreStreamInput(in);
+        if (rescoreContext != null) {
+            rescore = rescoreContext.isRescoreEnabled();
+            oversample = rescoreContext.isRescoreEnabled() ? rescoreContext.getOversampleFactor() : null;
+        }
         expandNested = in.readOptionalBoolean();
-        ignoreUnmapped = in.readBoolean();
-        explorationSlack = in.readOptionalFloat();
-        groupBy = in.readOptionalString();
-        groupSize = in.readOptionalInt();
+        in.readOptionalVInt();
     }
+
+    /**
+     * {@code MethodParametersParser.streamInput}: {@code ef_search} and {@code nprobes} in stock's
+     * fixed order, then the generic map that carries what an engine contributes.
+     */
+    private void readMethodParameters(StreamInput in) throws IOException {
+        if (in.readBoolean() == false) {
+            return;
+        }
+        for (String name : STOCK_METHOD_PARAMETERS) {
+            String written = in.readString();
+            Object value = in.readGenericValue();
+            if (value != null && name.equals(written)) {
+                int v = ((Number) value).intValue();
+                if (name.equals("ef_search")) {
+                    efSearch = v;
+                } else {
+                    nprobes = v;
+                }
+            }
+        }
+        Map<String, Object> extra = in.readMap(StreamInput::readString, StreamInput::readGenericValue);
+        Object slack = extra.get("exploration_slack");
+        explorationSlack = slack == null ? null : ((Number) slack).floatValue();
+        Object by = extra.get("group_by");
+        groupBy = by == null ? null : by.toString();
+        Object size = extra.get("group_size");
+        groupSize = size == null ? null : ((Number) size).intValue();
+    }
+
+    /** Stock's {@code MethodParameter.values()} order, which its stream layout fixes. */
+    private static final List<String> STOCK_METHOD_PARAMETERS = List.of("ef_search", "nprobes");
 
     /**
      * This query's own fields without the boost and name, as {@code KNNQueryBuilderParser.streamOutput}
@@ -132,23 +165,49 @@ public final class KnnQueryBuilder extends AbstractQueryBuilder<KnnQueryBuilder>
         doWriteTo(out);
     }
 
+    /**
+     * Stock's {@code KNNQueryBuilderParser.streamOutput} layout, so a stock node reads this query and
+     * this node reads stock's. What stock has no slot for ({@code exploration_slack}, {@code group_by},
+     * {@code group_size}) rides in the generic method-parameter map and is written only when set, so
+     * a stock node refuses it by name instead of misreading the stream.
+     */
     @Override
     protected void doWriteTo(StreamOutput out) throws IOException {
         out.writeString(fieldName);
         out.writeFloatArray(vector);
         out.writeOptionalInt(k);
+        out.writeOptionalNamedWriteable(filter);
+        out.writeOptionalBoolean(ignoreUnmapped);
         out.writeOptionalFloat(maxDistance);
         out.writeOptionalFloat(minScore);
-        out.writeOptionalInt(efSearch);
-        out.writeOptionalInt(nprobes);
-        out.writeOptionalNamedWriteable(filter);
-        out.writeOptionalBoolean(rescore);
-        out.writeOptionalFloat(oversample);
+        Map<String, Object> extra = new LinkedHashMap<>();
+        if (explorationSlack != null) {
+            extra.put("exploration_slack", explorationSlack);
+        }
+        if (groupBy != null) {
+            extra.put("group_by", groupBy);
+        }
+        if (groupSize != null) {
+            extra.put("group_size", groupSize);
+        }
+        if (efSearch == null && nprobes == null && extra.isEmpty()) {
+            out.writeBoolean(false);
+        } else {
+            out.writeBoolean(true);
+            out.writeString("ef_search");
+            out.writeGenericValue(efSearch);
+            out.writeString("nprobes");
+            out.writeGenericValue(nprobes);
+            out.writeMap(extra, StreamOutput::writeString, StreamOutput::writeGenericValue);
+        }
+        RescoreContext rescoreContext = null;
+        if (rescore != null) {
+            rescoreContext = new RescoreContext(
+                rescore && oversample != null ? oversample : RescoreContext.DEFAULT_OVERSAMPLE_FACTOR, rescore);
+        }
+        KnnQueryParsers.rescoreStreamOutput(out, rescoreContext);
         out.writeOptionalBoolean(expandNested);
-        out.writeBoolean(ignoreUnmapped);
-        out.writeOptionalFloat(explorationSlack);
-        out.writeOptionalString(groupBy);
-        out.writeOptionalInt(groupSize);
+        out.writeOptionalVInt(null);
     }
 
     /**

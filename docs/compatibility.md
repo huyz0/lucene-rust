@@ -159,6 +159,21 @@ metadata, and when it reaches a stock node:
 7. Opt-in own formats are not readable by stock; the default configuration writes none. Set `indices.codec.adaptive_doc_values.default: auto` once stock-readability no longer matters.
 8. Indices carrying `index.engine.accelerated: true` cannot be opened by a node without the plugin: reindex first.
 
+## 5a. Mixed clusters (stock nodes and plugin nodes together)
+
+Measured on three nodes (two stock with k-NN, neural-search and ml-commons, one with this plugin), OpenSearch 3.9.0, script `opensearch-plugin/e2e/mixed_cluster.py`.
+
+Works in both directions: peer recovery and failover with three copies, force merge, snapshot and restore, k-NN (`lucene` engine) searches that cross node types, neural, neural_sparse (`rank_features` and `sparse_vector`) and hybrid queries, and remote-model predict across node types.
+
+- The k-NN query and the ml-commons predict action use the stock wire layout. Plugin-only options (`exploration_slack`, `group_by`, `group_size`) travel in the method-parameter map and are only written when set.
+- The plugin sets the node attribute `node.attr.accelerated_search: true`; ml-commons routing on a plugin node only picks plugin nodes for models it runs itself and forwards to stock nodes in the stock layout.
+- Stock ml-commons plans remote-model deploys on every node whose role is in `plugins.ml_commons.task_dispatcher.eligible_node_role.remote_model` (default `data`, `ml`). A plugin node cannot answer the stock deploy fan-out, so the model stays `PARTIALLY_DEPLOYED`. Exclude the plugin nodes: `plugins.ml_commons.exclude_nodes._name: <plugin node names>` (or set that role list to `["ml"]` and give plugin nodes no `ml` role).
+- A plugin node as cluster manager accepts index creation with plugin-only settings or mappings (`index.engine.accelerated`, `hex_id`, `index.search.accelerated`); stock data nodes then refuse the shard (`unknown setting`) and the index stays red. Keep a stock node as cluster manager, and create such indices only with allocation filtered to plugin nodes.
+- Plugin-only settings and mappings are refused by a stock cluster manager at index creation (400).
+- Segment replication with a plugin primary and a stock replica works. After a stock replica is promoted over plugin-written segments, a `size: 0` search with `track_total_hits: true` (the count shortcut) counts soft-deleted documents the shard still retains; hits, aggregations and `_source` are correct. The same run with only stock nodes is exact. Use document replication in mixed clusters until this is fixed.
+
+Does not work across node types: `faiss` k-NN indices (a replica on the other node type fails to open the segments), and `Adaptive90` doc values (the default under `auto`) written by a plugin node, which a stock replica cannot read (set `indices.codec.adaptive_doc_values.default: false`).
+
 ## 6. Evidence
 
 Differential and fuzz scripts live in `opensearch-plugin/e2e/` (`fuzz_diff.py`, `fuzz_analysis.py`, `fuzz_painless.py`, `fuzz_types.py`,
