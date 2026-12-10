@@ -825,3 +825,39 @@ fn new_accepts_raw_bytes_and_decodes_them_leniently() {
     // Ill-formed pattern bytes decode to U+FFFD rather than failing.
     assert!(RegexpPattern::new(&[0xFF]).is_ok());
 }
+
+#[test]
+fn an_operator_whose_flag_is_off_is_an_ordinary_codepoint() {
+    use super::{ALL, ANYSTRING, EMPTY, INTERSECTION, INTERVAL};
+    let with = |p: &str, f: u32| RegexpPattern::with_flags(p.as_bytes(), f).unwrap();
+    // `&` intersects under ALL and is a literal with the flag off.
+    assert!(!with("a&b", ALL).matches(b"a&b"));
+    assert!(with("a&b", 0).matches(b"a&b"));
+    assert!(with("a&b", ANYSTRING).matches(b"a&b"));
+    assert!(!with("a&b", INTERSECTION).matches(b""));
+    // `@` is any string only with ANYSTRING, `#` the empty language only with EMPTY.
+    assert!(with("x@", ANYSTRING).matches(b"xyz"));
+    assert!(!with("x@", 0).matches(b"xyz"));
+    assert!(with("x@", 0).matches(b"x@"));
+    assert!(!with("x#", EMPTY).matches(b"x"));
+    assert!(with("x#", 0).matches(b"x#"));
+    // `<n-m>` needs INTERVAL; `<name>` needs AUTOMATON; both fail as Lucene's do.
+    assert!(with("<1-3>", INTERVAL).matches(b"2"));
+    // With neither flag `<` is a literal.
+    assert!(with("<1-3>", 0).matches(b"<1-3>"));
+    assert!(matches!(
+        RegexpPattern::with_flags(b"<1-3>", super::AUTOMATON),
+        Err(RegexpError::IllegalIdentifier { .. })
+    ));
+    assert!(matches!(
+        RegexpPattern::with_flags(b"<x>", INTERVAL),
+        Err(RegexpError::IntervalSyntax { .. })
+    ));
+    assert!(matches!(
+        RegexpPattern::with_flags(b"<x>", ALL),
+        Err(RegexpError::NamedAutomatonNotFound(_))
+    ));
+    // The compiled-pattern cache keeps flagged and unflagged apart.
+    assert_eq!(with("a&b", ALL).dfa_matches(b"a&b"), Some(false));
+    assert_eq!(with("a&b", 0).dfa_matches(b"a&b"), Some(true));
+}

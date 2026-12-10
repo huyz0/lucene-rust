@@ -428,3 +428,18 @@ fn a_document_with_several_values_matches_on_each_value_alone() {
     assert!(SubstringMatcher::contains("istanbul", true)
         .matches(&joined(&["a", "ISTANBUL"]), &mut scratch));
 }
+
+#[test]
+fn a_regexp_reads_its_operators_under_the_syntax_flags_it_is_given() {
+    use crate::regexp::{ALL, ANYSTRING};
+    let m = |p: &str, f: u32| SubstringMatcher::regexp_with_flags(p, false, f).unwrap();
+    // `@` is any string under ALL and a literal `@` with the flag off.
+    assert!(m("ab@", ALL).matches(b"abxyz", &mut Vec::new()));
+    assert!(m("ab@", ANYSTRING).matches(b"abxyz", &mut Vec::new()));
+    assert!(!m("ab@", 0).matches(b"abxyz", &mut Vec::new()));
+    assert!(m("ab@", 0).matches(b"ab@", &mut Vec::new()));
+    // The plain constructor is ALL.
+    assert!(SubstringMatcher::regexp("ab@", false)
+        .unwrap()
+        .matches(b"abxyz", &mut Vec::new()));
+}

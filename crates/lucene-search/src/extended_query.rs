@@ -1112,6 +1112,8 @@ pub struct SubstringQuery {
     pub kind: SubstringKind,
     pub pattern: String,
     pub case_insensitive: bool,
+    /// The `RegExp` syntax flags of a [`SubstringKind::Regexp`] query.
+    pub regexp_flags: u32,
     matcher: Arc<lucene_codecs::substring::SubstringMatcher>,
     /// Asked for each block a scan decompresses; `None` asks nothing.
     reserve: Option<lucene_codecs::substring::Reserve>,
@@ -1123,6 +1125,7 @@ impl PartialEq for SubstringQuery {
             && self.kind == o.kind
             && self.pattern == o.pattern
             && self.case_insensitive == o.case_insensitive
+            && self.regexp_flags == o.regexp_flags
     }
 }
 
@@ -1134,20 +1137,41 @@ impl SubstringQuery {
         pattern: impl Into<String>,
         case_insensitive: bool,
     ) -> Result<Self> {
+        Self::with_regexp_flags(
+            field,
+            kind,
+            pattern,
+            case_insensitive,
+            lucene_codecs::regexp::ALL,
+        )
+    }
+
+    /// [`Self::new`] with the `RegExp` syntax flags a regexp query reads
+    /// its pattern under; other kinds ignore them.
+    pub fn with_regexp_flags(
+        field: impl Into<String>,
+        kind: SubstringKind,
+        pattern: impl Into<String>,
+        case_insensitive: bool,
+        regexp_flags: u32,
+    ) -> Result<Self> {
         use lucene_codecs::substring::SubstringMatcher;
         let pattern = pattern.into();
         let matcher = match kind {
             SubstringKind::Wildcard => SubstringMatcher::wildcard(&pattern, case_insensitive),
             SubstringKind::Contains => SubstringMatcher::contains(&pattern, case_insensitive),
             SubstringKind::Exact => SubstringMatcher::exact(&pattern, case_insensitive),
-            SubstringKind::Regexp => SubstringMatcher::regexp(&pattern, case_insensitive)
-                .map_err(|e| Error::InvalidQuery(format!("regexp [{pattern}]: {e}")))?,
+            SubstringKind::Regexp => {
+                SubstringMatcher::regexp_with_flags(&pattern, case_insensitive, regexp_flags)
+                    .map_err(|e| Error::InvalidQuery(format!("regexp [{pattern}]: {e}")))?
+            }
         };
         Ok(SubstringQuery {
             field: field.into(),
             kind,
             pattern,
             case_insensitive,
+            regexp_flags,
             matcher: Arc::new(matcher),
             reserve: None,
         })

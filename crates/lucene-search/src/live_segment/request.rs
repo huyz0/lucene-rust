@@ -181,7 +181,7 @@ fn collect<'a>(clause: &'a Clause, fields: &mut Fields<'a>, lean: bool) -> Optio
         Clause::Regexp(q) if lean => {
             // Only one the dictionaries expand with a compiled automaton:
             // the buffers' terms are picked by the same one.
-            let p = lucene_codecs::regexp::RegexpPattern::new(q.pattern.as_bytes()).ok()?;
+            let p = q.compile().ok()?;
             p.dfa_matches(b"")?;
             add_pattern(fields, &q.field, LivePattern::Regexp(p));
         }
