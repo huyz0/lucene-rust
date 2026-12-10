@@ -771,7 +771,7 @@ pub(super) fn fuzzy_doc_scores(
 /// doesn't exist in this segment, same "missing field means no matches"
 /// convention every other clause follows; a malformed `query.pattern`
 /// (unsupported regexp syntax) instead surfaces as [`Error::Regexp`],
-/// propagated via `?` from [`RegexpPattern::new`] -- distinct from the
+/// propagated via `?` from [`lucene_codecs::regexp::RegexpPattern::new`] -- distinct from the
 /// missing-field/missing-term case because a bad pattern is a caller
 /// mistake, not a legitimate "matches nothing" outcome.
 pub(super) fn regexp_doc_ids(
