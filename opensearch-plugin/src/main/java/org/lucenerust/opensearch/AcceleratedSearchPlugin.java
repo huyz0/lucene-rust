@@ -1046,8 +1046,10 @@ public class AcceleratedSearchPlugin extends Plugin implements
                     NativeStore.storePageCacheAvailable() ? NODE_PAGE_CACHE_SIZE.get(environment.settings()).getBytes() : 0
                 )
             );
-        KnnSettings.setFaissStockLayout(clusterService.getClusterSettings().get(KnnSettings.FAISS_STOCK_LAYOUT));
-        clusterService.getClusterSettings().addSettingsUpdateConsumer(KnnSettings.FAISS_STOCK_LAYOUT, KnnSettings::setFaissStockLayout);
+        if (stockKnn == false) {
+            KnnSettings.setFaissStockLayout(clusterService.getClusterSettings().get(KnnSettings.FAISS_STOCK_LAYOUT));
+            clusterService.getClusterSettings().addSettingsUpdateConsumer(KnnSettings.FAISS_STOCK_LAYOUT, KnnSettings::setFaissStockLayout);
+        }
         HybridSearch.initialize(threadPool);
         if (directSearch != null) {
             directSearch.executor(threadPool.executor(org.opensearch.threadpool.ThreadPool.Names.SEARCH));
