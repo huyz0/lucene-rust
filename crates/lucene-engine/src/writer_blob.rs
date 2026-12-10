@@ -635,6 +635,12 @@ pub fn parse_vectors_format(value: &str) -> Option<KnnVectorsFormat> {
         ["faiss", "ivf", nlist, beam] => {
             KnnVectorsFormat::faiss(true, int(nlist)?, int(beam)?).ok()
         }
+        ["faiss_stock", "hnsw", m, beam] => {
+            KnnVectorsFormat::faiss_stock(false, int(m)?, int(beam)?).ok()
+        }
+        ["faiss_stock", "ivf", nlist, beam] => {
+            KnnVectorsFormat::faiss_stock(true, int(nlist)?, int(beam)?).ok()
+        }
         ["ivf", size, e] => KnnVectorsFormat::ivf(size.parse().ok()?, e.parse().ok()?).ok(),
         ["ivf", size, e, q] => {
             KnnVectorsFormat::ivf_quantized(size.parse().ok()?, e.parse().ok()?, q.parse().ok()?)
@@ -825,6 +831,11 @@ fn decode_vector_schema(
             let (param, beam) = graph(c)?;
             let ivf = c.u8("faiss index kind")? != 0;
             Some(KnnVectorsFormat::faiss(ivf, param, beam).map_err(invalid)?)
+        }
+        10 => {
+            let (param, beam) = graph(c)?;
+            let ivf = c.u8("faiss index kind")? != 0;
+            Some(KnnVectorsFormat::faiss_stock(ivf, param, beam).map_err(invalid)?)
         }
         _ => return Err(decode_error("vectors format")),
     };

@@ -110,6 +110,7 @@ pub(super) fn merge_vector_group(
     })?;
     let mut files: Vec<(&'static str, Vec<u8>)> = Vec::new();
     let mut ivv_name: Option<String> = None;
+    let mut stock_faiss: Vec<String> = Vec::new();
 
     if let Some(encoding) = format.quantization() {
         let mut writer = scalar_quantized_vectors::ScalarQuantizedVectorsWriter::new(
@@ -335,6 +336,7 @@ pub(super) fn merge_vector_group(
             .map(
                 |(field, docs, vectors)| crate::faiss_vectors::FaissBuildField {
                     number: field.number,
+                    name: &field.name,
                     similarity: field.vector_similarity_function,
                     dimension: usize::try_from(field.vector_dimension).unwrap_or(0),
                     docs,
@@ -347,6 +349,12 @@ pub(super) fn merge_vector_group(
         {
             files.extend(written);
         }
+        stock_faiss.extend(crate::faiss_vectors::write_stock(
+            dir,
+            merged_segment_name,
+            format,
+            &fields,
+        )?);
     }
 
     if format.hnsw_quantizer().is_some() {
@@ -561,6 +569,7 @@ pub(super) fn merge_vector_group(
     files.insert(0, ("vemf", vemf_bytes));
     let mut early = vec![vec_name];
     early.extend(ivv_name);
+    early.extend(stock_faiss);
     Ok((files, early))
 }
 

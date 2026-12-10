@@ -45,6 +45,13 @@ pub const HNSW_DISK_NAME: &str = "DiskHnswVectorsFormat";
 /// Lucene's sandbox `FaissKnnVectorsFormat` ones (`.faissm`, `.faissd`); the
 /// name is this engine's own because that class needs the Faiss library.
 pub const FAISS_NAME: &str = "FaissEngineVectorsFormat";
+/// The stock k-NN plugin's `NativeEngines990KnnVectorsFormat`: the name a
+/// [`KnnVectorsFormat::Faiss`] with `stock` set records, whose Faiss indexes are
+/// per-field `<segment>_<version>_<field>.faiss` files as stock writes them.
+pub const STOCK_FAISS_NAME: &str = "NativeEngines990KnnVectorsFormat";
+/// The Faiss build version stock names its index files with
+/// (`<segment>_<version>_<field>.faiss`).
+pub const STOCK_FAISS_VERSION: &str = "165";
 
 /// [`KnnVectorsFormat::Ivf`]'s rerank vector encodings, by wire number:
 /// `f32`, `f16`, `bf16` and 8-bit residuals (`lucene_ivf::VectorEncoding`).
@@ -162,6 +169,10 @@ pub enum KnnVectorsFormat {
         ivf: bool,
         param: i32,
         beam_width: i32,
+        /// The index files are the stock k-NN plugin's (one `.faiss` per
+        /// field, under [`STOCK_FAISS_NAME`]) and not Lucene's sandbox
+        /// `.faissm`/`.faissd`.
+        stock: bool,
     },
     /// A format that wraps `format` without changing its files
     /// (`AssertingKnnVectorsFormat`'s `Asserting`): fields record `name` and
@@ -359,7 +370,35 @@ impl KnnVectorsFormat {
             ivf,
             param,
             beam_width,
+            stock: false,
         })
+    }
+
+    /// [`Self::faiss`] writing the stock k-NN plugin's index files.
+    pub fn faiss_stock(ivf: bool, param: i32, beam_width: i32) -> Result<Self, InvalidFormat> {
+        match Self::faiss(ivf, param, beam_width)? {
+            KnnVectorsFormat::Faiss {
+                ivf,
+                param,
+                beam_width,
+                ..
+            } => Ok(KnnVectorsFormat::Faiss {
+                ivf,
+                param,
+                beam_width,
+                stock: true,
+            }),
+            other => Ok(other),
+        }
+    }
+
+    /// Whether a [`KnnVectorsFormat::Faiss`] writes the stock k-NN plugin's
+    /// per-field index files.
+    pub fn faiss_is_stock(&self) -> bool {
+        matches!(
+            *self.files_format(),
+            KnnVectorsFormat::Faiss { stock: true, .. }
+        )
     }
 
     /// `(ivf, m or nlist, beam_width)` of a [`KnnVectorsFormat::Faiss`]
@@ -370,6 +409,7 @@ impl KnnVectorsFormat {
                 ivf,
                 param,
                 beam_width,
+                ..
             } => Some((ivf, param, beam_width)),
             _ => None,
         }
@@ -451,6 +491,7 @@ impl KnnVectorsFormat {
             KnnVectorsFormat::IvfModel { .. } => IVF_MODEL_NAME,
             KnnVectorsFormat::HnswQuantized { .. } => HNSW_QUANTIZED_NAME,
             KnnVectorsFormat::HnswDisk { .. } => HNSW_DISK_NAME,
+            KnnVectorsFormat::Faiss { stock: true, .. } => STOCK_FAISS_NAME,
             KnnVectorsFormat::Faiss { .. } => FAISS_NAME,
         }
     }
@@ -593,6 +634,13 @@ pub fn for_name(name: &str) -> Option<KnnVectorsFormat> {
             ivf: false,
             param: hnsw::DEFAULT_MAX_CONN,
             beam_width: hnsw::DEFAULT_BEAM_WIDTH,
+            stock: false,
+        },
+        KnnVectorsFormat::Faiss {
+            ivf: false,
+            param: hnsw::DEFAULT_MAX_CONN,
+            beam_width: hnsw::DEFAULT_BEAM_WIDTH,
+            stock: true,
         },
     ];
     if let Some(format) = builtin.into_iter().find(|f| f.name() == name) {
