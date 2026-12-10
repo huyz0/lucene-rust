@@ -33,7 +33,7 @@ pub fn bindings(context: u8) -> Option<&'static [Binding]> {
         0 | 1 | 4 => SCORE,
         2 | 3 | 6 => DOC,
         5 => AGG,
-        10 | 16 => INGEST,
+        10 | 15 | 16 => INGEST,
         11 => METRIC_MAP,
         12 | 13 => METRIC_STATE,
         14 => METRIC_REDUCE,
