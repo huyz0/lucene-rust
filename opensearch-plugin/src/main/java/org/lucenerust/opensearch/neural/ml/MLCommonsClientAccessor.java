@@ -194,7 +194,7 @@ public class MLCommonsClientAccessor {
 
     private void fetchModel(String modelId, ActionListener<MLModel> listener) {
         try {
-            ml.get().getModel(modelId, ActionListener.wrap(source -> listener.onResponse(new MLModel(modelId, source)), listener::onFailure));
+            org.lucenerust.opensearch.ml.MlActions.getModelAsCaller(ml.get(), modelId, ActionListener.wrap(source -> listener.onResponse(new MLModel(modelId, source)), listener::onFailure));
         } catch (Exception e) {
             listener.onFailure(e);
         }
@@ -227,7 +227,7 @@ public class MLCommonsClientAccessor {
             )
         );
         try {
-            ml.get().predict(input.algorithm(), inferenceRequest.getModelId(), input.body(), onOutput);
+            org.lucenerust.opensearch.ml.MlActions.predictAsCaller(ml.get(), input.algorithm(), inferenceRequest.getModelId(), input.body(), onOutput);
         } catch (Exception e) {
             onOutput.onFailure(e);
         }

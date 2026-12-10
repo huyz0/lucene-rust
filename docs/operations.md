@@ -13,7 +13,7 @@ search) and [`opensearch-engine.md`](opensearch-engine.md) (the accelerated engi
 | OpenSearch | **3.9.0** exactly (a plugin must match its node's version). Lucene 10.5.1, as that release bundles |
 | JDK | the one OpenSearch 3.9.0 bundles (25); the plugin uses the Foreign Function & Memory API |
 | Platform | Linux x86_64 or aarch64, glibc ≥ 2.34 (the `opensearchproject/opensearch:3.9.0` image has 2.34). No Windows or macOS |
-| Other plugins | none that registers a `QueryPhaseSearcher` (`neural-search` does; OpenSearch accepts one per node). The security plugin works, with native stored-field reads off (below) |
+| Other plugins | none that registers a `QueryPhaseSearcher` (`neural-search` does; OpenSearch accepts one per node). The security plugin works: native search, fetch and SQL run under each user's document-level, field-level and masking rules ([Security](../site/src/guides/scripts-and-security.md)) |
 | Storage | a local file system. Remote-backed storage and searchable snapshots are not supported: native search falls back and the accelerated engine refuses them |
 
 ## Install

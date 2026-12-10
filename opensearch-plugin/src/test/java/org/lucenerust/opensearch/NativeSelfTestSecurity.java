@@ -384,6 +384,21 @@ final class NativeSelfTestSecurity {
             check.accept(a.handle() != b.handle() && b.handle() != c.handle() && a.handle() != c.handle(), "security: views do not share a handle");
             check.accept(again.handle() == c.handle(), "security: an equal wrapper reuses its view");
             compared += queries.size() * 3;
+            // OpenSearch puts a cancellation check over the security plugin's wrapper: a layer that shows what is
+            // under it takes nothing from the view, and shares its handle.
+            DirectoryReader cancellable = org.apache.lucene.index.ExitableDirectoryReader.wrap(
+                hiding,
+                new org.apache.lucene.index.QueryTimeout() {
+                    @Override
+                    public boolean shouldExit() {
+                        return false;
+                    }
+                }
+            );
+            compare.run("security: a pass-through wrapper over fields hidden", cancellable, readers, queries);
+            NativeReaders.Acquired over = readers.acquire(cancellable);
+            check.accept(over.handle() == b.handle(), "security: a pass-through wrapper uses the view's handle, was " + over.fallbackReason());
+            compared += queries.size();
             // A masked field with no sorted values reads as null everywhere: hidden, native.
             DirectoryReader maskedPoints = new HidingReader(base, Set.of(), Set.of("n"), 0);
             compare.run("security: masked field without values", maskedPoints, readers, queries);

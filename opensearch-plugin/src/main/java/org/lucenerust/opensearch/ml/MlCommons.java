@@ -281,7 +281,7 @@ public final class MlCommons {
         }
     }
 
-    Client client() {
+    public Client client() {
         return client;
     }
 
