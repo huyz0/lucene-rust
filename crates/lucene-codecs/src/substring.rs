@@ -85,6 +85,19 @@ const GRAM_ROW: usize = 16;
 /// immense-term limit).
 pub const MAX_VALUE_BYTES: usize = 32_766;
 
+/// Separates the values of a document that holds several: a byte UTF-8
+/// never contains, so a single value (text) is never mistaken for a list.
+/// Each value is indexed and matched on its own, as a sorted set's values are.
+/// A segment that predates this reads a joined value as one; a writer must
+/// not hand a value holding the byte that is not a list (the caller's values
+/// are UTF-8 text), and [`MAX_VALUE_BYTES`] bounds the whole joined value.
+pub const VALUE_SEPARATOR: u8 = 0xFF;
+
+/// The values `value` holds: itself, or the parts between separators.
+fn elements(value: &[u8]) -> impl Iterator<Item = &[u8]> {
+    value.split(|&b| b == VALUE_SEPARATOR)
+}
+
 /// The most bytes of gram table announced to the store at once.
 const ANNOUNCE_GRAM_TABLE: usize = 4 << 20;
 
@@ -152,6 +165,12 @@ fn fold(b: u8) -> u32 {
 
 /// Pushes the gram keys of `value` (folded, bounded) to `out`.
 fn value_grams(value: &[u8], symbols: &mut Vec<u32>, out: &mut Vec<u32>) {
+    if value.contains(&VALUE_SEPARATOR) {
+        for element in elements(value) {
+            value_grams(element, symbols, out);
+        }
+        return;
+    }
     symbols.clear();
     symbols.push(BOUNDARY);
     symbols.extend(value.iter().map(|&b| fold(b)));
@@ -1317,6 +1336,9 @@ impl SubstringMatcher {
 
     /// Whether `value` matches. `scratch` holds a lower-cased copy.
     pub fn matches(&self, value: &[u8], scratch: &mut Vec<u8>) -> bool {
+        if value.contains(&VALUE_SEPARATOR) {
+            return elements(value).any(|e| self.matches(e, scratch));
+        }
         if self.lowercase {
             lowercase_bytes(value, scratch);
             self.test(scratch)
@@ -1354,7 +1376,7 @@ impl SubstringMatcher {
         let values = block.values();
         let hay: &[u8] = if self.lowercase || self.fold_prefilter {
             // A case-insensitive wildcard lower cases values beyond ASCII.
-            if self.lowercase && !values.is_ascii() {
+            if self.lowercase && !values.iter().all(|&b| b.is_ascii() || b == VALUE_SEPARATOR) {
                 return self.collect_each(block, out, scratch);
             }
             scratch.clear();
@@ -1386,11 +1408,21 @@ impl SubstringMatcher {
             let (s, e) = (block.starts[k] - base, block.ends[k] - base);
             // A hit straddling into the next value is looked for again
             // from there: any later one in this value straddles too.
-            if at >= s && at + needle <= e && (!verify || self.test(&tested[s..e])) {
+            if at >= s && at + needle <= e && (!verify || self.test_elements(&tested[s..e])) {
                 out.push(block.docs[k]);
             }
             pos = e;
             k += 1;
+        }
+    }
+
+    /// Whether any value of `v` (already lower cased for a case-insensitive
+    /// wildcard) passes the test.
+    fn test_elements(&self, v: &[u8]) -> bool {
+        if v.contains(&VALUE_SEPARATOR) {
+            elements(v).any(|e| self.test(e))
+        } else {
+            self.test(v)
         }
     }
 
