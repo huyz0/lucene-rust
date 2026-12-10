@@ -35,7 +35,7 @@ asked), **deviates** (differs from stock, listed with its effect) and **refused*
 | Lucene 9.0 to 10.4 formats (`backward-codecs`) | yes | no | **same**: read and merged as they are; a force merge or `_upgrade` rewrites them into 10.5 |
 | OpenSearch custom-codecs `zstd`, `zstd_no_dict`, `best_compression` stored fields | yes | yes | **same** codec names and bytes as OpenSearch's engine (`ZSTD104`, `ZSTDNODICT104`); `zstd` needs the bundled custom-codecs plugin installed |
 | stock k-NN formats (`KNN9120Codec`, faiss/nmslib files) | no | no | **deviates**: segments the stock k-NN plugin wrote are served by OpenSearch's path (`accelerated_open_failed`); the plugin serves `knn_vector` itself with the `lucene` engine formats, the `faiss` engine, stock's default (a compatible implementation writing Lucene's sandbox `.faissm`/`.faissd` files) and the opt-in `extended` engine |
-| `Adaptive90` doc values (`index.codec.adaptive_doc_values`, `auto` by default per index) | yes | yes | **opt-in** by sampling: written only for a shard whose first 64K documents have a column clustered in document order. Stock Lucene refuses the format name, so such an index is not stock-readable until force merged with the setting off and the segments rewritten |
+| `Adaptive90` doc values (`index.codec.adaptive_doc_values`, `false` by default) | yes | yes | **opt-in**: `true` always, `auto` for a shard whose first 64K documents have a column clustered in document order. Stock Lucene refuses the format name, so such an index is not stock-readable until force merged with the setting off and the segments rewritten. Off by default because stock cannot read it; `auto` costs nothing to turn on (below) |
 | `ZstdTerms104` terms (`index.codec.terms_compression: zstd`), paged zstd stored fields (`PagedZstd104`, `index.codec.stored_fields.page_aligned`) | yes | yes | **opt-in**, own formats, not stock-readable |
 | `index.codec.stored_fields.recompress_on_merge` (`off` by default) | yes | yes | **same format** (plain LZ4 blocks); `on` / `non_force` make merged `.fdt` 9-28% smaller for about 14% of logs indexing throughput on a warmed node |
 | lean `_seq_no` (`index.seq_no.index_options`, `disable_sequence_numbers`) | yes | yes | **opt-in**: segments stay Lucene-readable but OpenSearch's engine refuses such an index |
@@ -86,7 +86,7 @@ for the accelerated engine refuses those documents one by one.
 | `index.script.accelerated_extended` | `false` | **opt-in**: also runs natively the script shapes that measured slower than OpenSearch's own classes on a whole-index scan of 300k documents: Painless over `date` values (`java.time` through `def`, 2-5x slower), `random_score` seeded by `_id` (about 2x slower, every scored document's stored `_id` is decompressed), and Lucene expressions that score, sort or filter (1.5-2x slower). Off, those run on OpenSearch's script and function score classes; every other script and function score shape, and expression aggregations, stay native either way |
 | `index.search.approximation.exact` | `true` | **deviates, bounded**: a sorted `match_all` or `range` that stock answers with its approximation returns the exact top hits, 4-5x faster. Only which documents of the last hit's value survive a BKD-leaf tie can differ from stock's |
 | `index.codec.stored_fields.recompress_on_merge` | `off` | see section 2 |
-| `index.codec.adaptive_doc_values` | `auto` | see section 2. Only `true` is stored in a new index; `auto` and `false` leave the index without the setting (it follows `indices.codec.adaptive_doc_values.default`), so a node without the plugin still opens it. Verified by soak `plugin_swap` with the default config: rolling removal and re-adding kept every acknowledged write |
+| `index.codec.adaptive_doc_values` | `false` | see section 2. Opt-in with `indices.codec.adaptive_doc_values.default: auto` (or per index). Only `true` is stored in a new index; `auto` and `false` leave the index without the setting (it follows `indices.codec.adaptive_doc_values.default`), so a node without the plugin still opens it. Verified by soak `plugin_swap`: rolling removal and re-adding kept every acknowledged write. Measured cost of leaving it off versus `auto` (1M documents, force merged): time-ordered logs aggregations 0.78x instead of 0.54x of stock's time, store 41.9 instead of 36.9 MiB; taxi trips in file order 0.66x instead of 0.61x, store 88.4 instead of 62.0 MiB; shuffled data no change |
 | `index.search.aggregation_segment_cache.enabled` | `false` | **opt-in**, same results |
 | `index.engine.accelerated_source_parsing` | `true` | same documents: mappings of keyword, text, numbers, boolean, date, geo_point, nested, objects, multi-fields and `copy_to` (and dynamically mapped fields) are read in the library, everything else goes to the document mapper; `false` leaves every document to the mapper |
 | `index.search.realtime.enabled`, `max_staleness` | `false`, `20ms` | **opt-in** |
@@ -135,6 +135,19 @@ update-heavy indices until a force merge (refresh is a commit, so deletes are re
 | segment replication | Rust primary, replicas run `NRTReplicationEngine`; the plugin needs one reflective write into `IndexModule` unless OpenSearch exposes `Engine#lastRefreshedCheckpoint` (upstream change prepared) |
 | remote-backed storage, searchable snapshots | **refused** by the engine |
 
+### 3.4 Mixed clusters (stock and plugin nodes together)
+
+Rule: a default sends a stock node only what stock reads. What the plugin adds to the wire or to cluster
+metadata, and when it reaches a stock node:
+
+| Item | Default | Reaches a stock node |
+|---|---|---|
+| index settings the plugin stores | none (`index.engine.accelerated`, `index.codec.adaptive_doc_values: true` are stored only when set explicitly) | an explicit one makes a stock node refuse the index's shard, so set them only when every data node has the plugin |
+| `accelerated_join` query wrapper around `has_child`/`has_parent` | on, but only while every data node carries the node attribute `accelerated_search` (set by the plugin); otherwise the join runs in OpenSearch's own code | never by default |
+| mapping types `hex_id`, `sparse_vector`, `semantic`; query types `neural_sparse`, `hybrid`, `neural`, `max_sim`; `knn` script; `_plugins/accelerated/*` and ml-commons transport actions | used only by a request or mapping that names them | a stock node rejects the mapping or action: use them only on a cluster of plugin nodes |
+| `DocValueFormat` named writeables (`hex_id`, `knn_vector`) | carried only by responses for those fields | same |
+| node role `ml` and the node attribute `accelerated_search` | registered on plugin nodes | harmless: stock nodes accept unknown roles and attributes |
+
 ## 5. Known deviations, in one place
 
 1. Refresh is a commit; recovery replays only the unrefreshed tail, history retention releases sooner.
@@ -143,7 +156,7 @@ update-heavy indices until a force merge (refresh is a commit, so deletes are re
 4. Document order after a force merge can differ from stock's, and sort ties across shards, t-digest results and floating-point sums depend on it (stock varies run to run on ties).
 5. No `infoStream`.
 6. One plugin per node may register a `QueryPhaseSearcher`: `neural-search` cannot run beside this plugin.
-7. Opt-in own formats are not readable by stock; the default configuration writes none except `Adaptive90` where `auto` selects it. Set `indices.codec.adaptive_doc_values.default: false` before an adoption that must stay stock-readable.
+7. Opt-in own formats are not readable by stock; the default configuration writes none. Set `indices.codec.adaptive_doc_values.default: auto` once stock-readability no longer matters.
 8. Indices carrying `index.engine.accelerated: true` cannot be opened by a node without the plugin: reindex first.
 
 ## 6. Evidence

@@ -8,10 +8,11 @@ which is the shape of log and metric data.
 
 Settings: [Doc values, codecs and merges](../settings.md#doc-values-codecs-and-merges).
 
-## Automatic by default
+## Opt in with `auto`
 
 `index.codec.adaptive_doc_values` defaults to what `indices.codec.adaptive_doc_values.default` says,
-and that defaults to `auto`:
+and that defaults to `false`, because stock OpenSearch cannot read the adaptive format. Set it to `auto` (the
+recommended opt-in) and:
 
 - A shard decides once, from its first 65,536 documents. If any single-valued numeric column is clustered
   in document order (a timestamp in arrival order, an index sort key), it writes the adaptive format;
@@ -20,14 +21,16 @@ and that defaults to `auto`:
 - On 1M-document indices, `auto` chose the adaptive format for time-ordered logs and for taxi trips in
   file order (aggregations 0.54 and 0.61 times stock's time; stores 27% and 38% smaller) and kept
   stock doc values for the same trips shuffled. Forcing `true` on the shuffled data made filtered
-  metrics up to 1.5 times slower, which is why it is not the default. No response differed.
+  metrics up to 1.5 times slower, which is why `auto` is the recommended opt-in rather than `true`. No response differed.
+- Leaving it off costs, on the same 1M-document runs: aggregations 0.78 instead of 0.54 times stock's time on logs,
+  0.66 instead of 0.61 on taxi trips; stores 14% and 43% larger.
 - Set the index setting to `true` to always write it, or `false` to keep stock's.
 
 ## The compatibility trade-off
 
 Only nodes running this plugin read adaptive segments. If you need an index a stock node can open:
 
-- Set `indices.codec.adaptive_doc_values.default: false` for new indices (dynamic), or set the index
+- Leave `indices.codec.adaptive_doc_values.default` at `false` (the default; dynamic), or set the index
   setting to `false`.
 - To go back on an existing index, close it, set `false`, reopen it and force-merge. That rewrites every
   segment stock-readable.

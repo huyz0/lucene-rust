@@ -1102,12 +1102,21 @@ public class AcceleratedSearchPlugin extends Plugin implements
         };
     }
 
+    /**
+     * Marks the node as running this plugin, so a coordinating node sends the plugin's own query
+     * wrappers ({@code accelerated_join}) only where every data node can read them.
+     */
+    @Override
+    public Settings additionalSettings() {
+        return Settings.builder().put("node.attr." + org.lucenerust.opensearch.join.JoinRequestFilter.NODE_ATTRIBUTE, "true").build();
+    }
+
     @Override
     public List<org.opensearch.action.support.ActionFilter> getActionFilters() {
         return List.of(
             new RealtimePrimaryFilter(clusterService::get, resolver::get),
             HybridSearch.requestFilter(),
-            new org.lucenerust.opensearch.join.JoinRequestFilter()
+            new org.lucenerust.opensearch.join.JoinRequestFilter(clusterService::get)
         );
     }
 
