@@ -724,6 +724,16 @@ pub enum Clause {
 }
 
 impl Clause {
+    /// Rewrites a clause whose score is not used (`FILTER`, `MUST_NOT`):
+    /// `new ConstantScoreQuery(clause).rewrite(..)` with the wrapper removed
+    /// again, a `MatchNoDocsQuery` staying itself.
+    fn rewrite_unscored(self) -> Clause {
+        match Clause::ConstantScore(Box::new(ConstantScoreQuery::new(self, 1.0))).rewrite() {
+            Clause::ConstantScore(c) => *c.inner,
+            other => other,
+        }
+    }
+
     /// Recursively rewrites this clause, applying [`BooleanQuery::rewrite`]'s
     /// simplifications wherever a `Clause::Boolean` occurs, and rewriting the
     /// contents of every other nesting variant (`DisjunctionMax`/
@@ -752,10 +762,38 @@ impl Clause {
                     tie_breaker,
                 }))
             }
+            // `ConstantScoreQuery.rewrite`: scores are not needed on the
+            // wrapped query, so its boost, a nested constant score and the
+            // scoring of a nested boolean are dropped, and a
+            // `MatchNoDocsQuery` bubbles up. Java reaches the rest on later
+            // `IndexSearcher.rewrite` passes; this runs to the same fixpoint.
             Clause::ConstantScore(boxed) => {
                 let ConstantScoreQuery { inner, score } = *boxed;
+                let mut inner = inner.rewrite();
+                loop {
+                    let next = match inner {
+                        Clause::Boost(b) => b.inner.rewrite(),
+                        Clause::ConstantScore(c) => c.inner.rewrite(),
+                        Clause::Boolean(b) => {
+                            let simplified = b.rewrite_no_scoring();
+                            if *b == simplified {
+                                inner = Clause::Boolean(b);
+                                break;
+                            }
+                            Clause::Boolean(Box::new(simplified)).rewrite()
+                        }
+                        other => {
+                            inner = other;
+                            break;
+                        }
+                    };
+                    inner = next;
+                }
+                if matches!(inner, Clause::MatchNoDocs(_)) {
+                    return inner;
+                }
                 Clause::ConstantScore(Box::new(ConstantScoreQuery {
-                    inner: Box::new(inner.rewrite()),
+                    inner: Box::new(inner),
                     score,
                 }))
             }
@@ -1238,9 +1276,20 @@ impl BooleanQuery {
             && self.should.is_empty()
             && self.must_not.is_empty();
         let mut must: Vec<Clause> = self.must.into_iter().map(Clause::rewrite).collect();
-        let mut filter: Vec<Clause> = self.filter.into_iter().map(Clause::rewrite).collect();
+        // FILTER and MUST_NOT clauses take no part in scoring, so Java rewrites
+        // them as `new ConstantScoreQuery(query).rewrite(..)` and unwraps the
+        // result.
+        let mut filter: Vec<Clause> = self
+            .filter
+            .into_iter()
+            .map(Clause::rewrite_unscored)
+            .collect();
         let mut should: Vec<Clause> = self.should.into_iter().map(Clause::rewrite).collect();
-        let mut must_not: Vec<Clause> = self.must_not.into_iter().map(Clause::rewrite).collect();
+        let mut must_not: Vec<Clause> = self
+            .must_not
+            .into_iter()
+            .map(Clause::rewrite_unscored)
+            .collect();
         let mut minimum_should_match = self.minimum_should_match;
 
         // Rule 5: a `MatchNoDocsQuery` clause. Real `BooleanQuery.rewrite()`
@@ -1513,6 +1562,8 @@ impl BooleanQuery {
                     // does.
                     1.0,
                 )));
+                // Java's next pass simplifies the constant score of the filters.
+                rewritten = rewritten.rewrite();
                 if boost != 1.0 {
                     rewritten = Clause::Boost(Box::new(BoostQuery::new(rewritten, boost)));
                 }
@@ -1997,3 +2048,42 @@ impl BoostQuery {
 
 #[cfg(test)]
 mod tests;
+
+impl BooleanQuery {
+    /// `BooleanQuery.rewriteNoScoring`: the query when scores are not needed.
+    /// `SHOULD` clauses go unless they are needed to match, `MUST` becomes
+    /// `FILTER`, and every clause loses its boost and constant score wrapper.
+    /// Does not call `rewrite`, so cost stays linear in the query's depth.
+    fn rewrite_no_scoring(&self) -> BooleanQuery {
+        let keep_should = self.minimum_should_match > 0 || self.must.len() + self.filter.len() == 0;
+        let strip = |c: &Clause| -> Clause {
+            let mut c = c;
+            if let Clause::Boost(b) = c {
+                c = &b.inner;
+            }
+            if let Clause::ConstantScore(cs) = c {
+                c = &cs.inner;
+            }
+            match c {
+                Clause::Boolean(b) => Clause::Boolean(Box::new(b.rewrite_no_scoring())),
+                other => other.clone(),
+            }
+        };
+        BooleanQuery {
+            must: Vec::new(),
+            filter: self
+                .must
+                .iter()
+                .chain(self.filter.iter())
+                .map(strip)
+                .collect(),
+            should: if keep_should {
+                self.should.iter().map(strip).collect()
+            } else {
+                Vec::new()
+            },
+            must_not: self.must_not.iter().map(strip).collect(),
+            minimum_should_match: self.minimum_should_match,
+        }
+    }
+}
