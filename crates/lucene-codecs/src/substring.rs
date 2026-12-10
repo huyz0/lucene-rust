@@ -1275,7 +1275,18 @@ impl SubstringMatcher {
     /// `RegExp.ASCII_CASE_INSENSITIVE`, which Lucene 10.5 folds like
     /// `CASE_INSENSITIVE` (see [`RegexpPattern::ascii_case_insensitive`]).
     pub fn regexp(pattern: &str, case_insensitive: bool) -> std::result::Result<Self, RegexpError> {
-        let parsed = RegexpPattern::parse(pattern)?;
+        Self::regexp_with_flags(pattern, case_insensitive, crate::regexp::ALL)
+    }
+
+    /// [`Self::regexp`] under `RegExp` syntax flags ([`crate::regexp::ALL`]
+    /// is [`Self::regexp`]'s): an operator whose flag is off is a literal,
+    /// and the required grams are taken from the pattern so read.
+    pub fn regexp_with_flags(
+        pattern: &str,
+        case_insensitive: bool,
+        flags: u32,
+    ) -> std::result::Result<Self, RegexpError> {
+        let parsed = RegexpPattern::with_flags(pattern.as_bytes(), flags)?;
         // Case insensitive, a non-ASCII byte or an `s` (long s, U+017F, is
         // its equivalent and indexed as itself) may stand for another
         // character in the value: such grams are not required.
