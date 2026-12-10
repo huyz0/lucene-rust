@@ -1790,9 +1790,7 @@ fn term_range(source: &MultiTermSource) -> Result<(Option<Vec<u8>>, TermPredicat
         MultiTermSource::Wildcard(w) => {
             prefix(lucene_codecs::wildcard::WildcardPattern::new(&w.pattern).literal_prefix())
         }
-        MultiTermSource::Regexp(r) => prefix(
-            lucene_codecs::regexp::RegexpPattern::new(r.pattern.as_bytes())?.literal_prefix(),
-        ),
+        MultiTermSource::Regexp(r) => prefix(r.compile()?.literal_prefix()),
         MultiTermSource::TermRange(r) => {
             let upper = r.upper.clone();
             let include_upper = r.include_upper;

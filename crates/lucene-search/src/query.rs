@@ -300,6 +300,8 @@ impl FuzzyQuery {
 pub struct RegexpQuery {
     pub field: String,
     pub pattern: String,
+    /// The `RegExp` syntax flags ([`lucene_codecs::regexp::ALL`] by default).
+    pub flags: u32,
 }
 
 impl RegexpQuery {
@@ -307,7 +309,22 @@ impl RegexpQuery {
         Self {
             field: field.into(),
             pattern: pattern.into(),
+            flags: lucene_codecs::regexp::ALL,
         }
+    }
+
+    /// The same query with `flags` as its `RegExp` syntax flags.
+    #[must_use]
+    pub fn with_flags(mut self, flags: u32) -> Self {
+        self.flags = flags;
+        self
+    }
+
+    /// The compiled pattern under this query's syntax flags.
+    pub fn compile(
+        &self,
+    ) -> Result<lucene_codecs::regexp::RegexpPattern, lucene_codecs::regexp::RegexpError> {
+        lucene_codecs::regexp::RegexpPattern::with_flags(self.pattern.as_bytes(), self.flags)
     }
 }
 

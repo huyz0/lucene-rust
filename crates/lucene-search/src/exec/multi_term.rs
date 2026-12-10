@@ -60,7 +60,7 @@ pub(crate) fn multi_term<'a>(
         }),
         Clause::Regexp(q) => match ctx.fields.field(&q.field) {
             Some(ft) => {
-                let pattern = lucene_codecs::regexp::RegexpPattern::new(q.pattern.as_bytes())?;
+                let pattern = q.compile()?;
                 Some(blended_stream(
                     ctx,
                     &q.field,

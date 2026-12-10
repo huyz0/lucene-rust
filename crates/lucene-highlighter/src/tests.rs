@@ -242,10 +242,9 @@ fn multi_term_clauses_are_read_through_the_documents_terms() {
         .collect();
     keys.sort();
     assert_eq!(keys, ["quack", "quark"]);
-    let got = f(Clause::Regexp(lucene_search::query::RegexpQuery {
-        field: "f".into(),
-        pattern: "qu.ck".into(),
-    }));
+    let got = f(Clause::Regexp(lucene_search::query::RegexpQuery::new(
+        "f", "qu.ck",
+    )));
     assert_eq!(got.len(), 2);
     // a fuzzy term carries its similarity as its weight
     let fuzzy = f(Clause::Fuzzy(lucene_search::query::FuzzyQuery::new(
@@ -259,10 +258,7 @@ fn multi_term_clauses_are_read_through_the_documents_terms() {
     let mut qse = WeightedSpanTermExtractor::new(None);
     qse.set_expand_multi_term_query(true);
     qse.set_max_doc_chars_to_analyze(100);
-    let bad = Clause::Regexp(lucene_search::query::RegexpQuery {
-        field: "f".into(),
-        pattern: "(".into(),
-    });
+    let bad = Clause::Regexp(lucene_search::query::RegexpQuery::new("f", "("));
     assert!(qse
         .get_weighted_span_terms(&bad, 1.0, stream(&analyzer, text), Some("f"))
         .is_err());
