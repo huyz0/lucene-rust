@@ -36,6 +36,7 @@
   - [Plugin settings](settings.md)
   - [Operating it](reference/operations.md)
   - [Feature matrix](reference/feature-matrix.md)
+  - [Running beside stock OpenSearch](guides/stock-compatibility.md)
   - [Compatibility with stock OpenSearch](reference/compatibility.md)
   - [Which searches run natively](reference/accelerated-queries.md)
   - [Direct search](guides/direct-search.md)
