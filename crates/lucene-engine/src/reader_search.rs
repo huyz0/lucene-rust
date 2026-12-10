@@ -39,8 +39,8 @@ use lucene_search::top_field::{
 };
 use lucene_search::weight_count::count_term_query;
 use lucene_search::{
-    count_boolean_query_segment_with, search_boolean_query_multi_segment_maxscore_counting,
-    search_term_query_multi_segment_counting, ScoreDoc, TotalHits, TotalHitsRelation,
+    count_boolean_query_segment_with, search_boolean_query_multi_segment_maxscore_counting_split,
+    search_term_query_multi_segment_counting_split, ScoreDoc, TotalHits, TotalHitsRelation,
 };
 use std::sync::Arc;
 
@@ -1702,8 +1702,10 @@ pub fn search(
                     .map_err(|error| map_search_error(error.into()))?;
                 let norms: Vec<Option<&FieldNorms<'_>>> =
                     owned.iter().map(Option::as_ref).collect();
-                search_term_query_multi_segment_counting(&segments, q, &norms, top_n, threshold)
-                    .map_err(map_search_error)?
+                search_term_query_multi_segment_counting_split(
+                    &segments, q, &norms, top_n, threshold,
+                )
+                .map_err(map_search_error)?
             }
             JvmQuery::Boolean(q) => {
                 let fields: Vec<String> = crate::clauses::norm_field_names(q);
@@ -1713,7 +1715,7 @@ pub fn search(
                     .map_err(|error| map_search_error(error.into()))?;
                 let norms: Vec<Option<&std::collections::HashMap<String, FieldNorms<'_>>>> =
                     owned.iter().map(|m| (!m.is_empty()).then_some(m)).collect();
-                search_boolean_query_multi_segment_maxscore_counting(
+                search_boolean_query_multi_segment_maxscore_counting_split(
                     &segments, q, &norms, top_n, threshold,
                 )
                 .map_err(map_search_error)?

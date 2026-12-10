@@ -236,6 +236,36 @@ fn main() {
                     })
                     .collect()
                 }
+                "and_exact" | "or_exact" | "and_split" | "or_split" => {
+                    let clauses: Vec<Clause> = q
+                        .args
+                        .iter()
+                        .map(|t| {
+                            Clause::Term(TermQuery {
+                                field: q.field.clone(),
+                                term: t.clone().into_bytes(),
+                                doc_freq: None,
+                            })
+                        })
+                        .collect();
+                    let bq = if q.kind.starts_with("and") {
+                        BooleanQuery { must: clauses, ..Default::default() }
+                    } else {
+                        BooleanQuery { should: clauses, ..Default::default() }
+                    };
+                    if q.kind.ends_with("_exact") {
+                        let (h, t) = lucene_search::multi_segment::search_boolean_query_multi_segment_maxscore_counting(
+                            &segments, &bq, &bool_norms, TOP_N, u64::MAX).expect("exact");
+                        if std::env::var("CHK").is_ok() { eprintln!("{} exact total {:?}", q.id, t); }
+                        std::hint::black_box(&t);
+                        h
+                    } else {
+                        let (h, t) = lucene_search::search_boolean_query_multi_segment_maxscore_counting_split(
+                            &segments, &bq, &bool_norms, TOP_N, u64::MAX).expect("split");
+                        if std::env::var("CHK").is_ok() { eprintln!("{} split total {:?}", q.id, t); }
+                        h
+                    }
+                }
                 "and" | "or" | "or_maxscore" => {
                     let clauses: Vec<Clause> = q
                         .args

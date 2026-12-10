@@ -395,6 +395,68 @@ fn search_boolean_query_multi_segment_maxscore_matches_exhaustive_and_skips_bloc
     }
 }
 
+/// An exact total (`u64::MAX` threshold) over a big-enough match set counts
+/// apart from the ranking: the hits are the exhaustive ones, the total is the
+/// unscored count of both segments, and the ranking skipped blocks, which one
+/// exhaustive scored pass never does.
+#[test]
+fn an_exact_total_counts_apart_from_a_pruned_ranking() {
+    let (fields0, doc0, id0, suffix0, max_doc0) = open_real_segment();
+    let (fields1, doc1, id1, suffix1, _) = open_real_segment();
+    let doc_in0 = lucene_codecs::postings::DocInput::open(&doc0, &id0, &suffix0).unwrap();
+    let doc_in1 = lucene_codecs::postings::DocInput::open(&doc1, &id1, &suffix1).unwrap();
+    let query = BooleanQuery::new().with_should([
+        TQ::new("big", b"everywhere".as_slice()),
+        TQ::new("body", "cat"),
+        TQ::new("body", "dog"),
+    ]);
+    let seg = |fields, doc_in, doc_base| OpenSegment {
+        fields,
+        doc_in: Some(doc_in),
+        pos_in: None,
+        pay_in: None,
+        live_docs: None,
+        doc_base,
+        max_doc: None,
+        cache: None,
+        reader: None,
+        index_sort_prefix: false,
+        termless: None,
+        similarity: None,
+        points: None,
+    };
+    let segments = [
+        seg(&fields0, &doc_in0, 0),
+        seg(&fields1, &doc_in1, max_doc0),
+    ];
+    let norms = [None, None];
+    // The fixture is small: take the split from the first match.
+    const SPLIT_FROM: u64 = 1;
+    let counted: u64 = segments
+        .iter()
+        .map(|s| crate::count_boolean_query_segment(s, &query).unwrap())
+        .sum();
+    for &top_n in &[1usize, 10, 50] {
+        let exhaustive =
+            search_boolean_query_multi_segment(&segments, &query, &norms, top_n).unwrap();
+        crate::test_only_maxscore_block_skip_counter::reset();
+        let (hits, total) =
+            maxscore_counting_split_at(&segments, &query, &norms, top_n, u64::MAX, SPLIT_FROM)
+                .unwrap();
+        let skips = crate::test_only_maxscore_block_skip_counter::count();
+        assert_eq!(
+            hits, exhaustive,
+            "top_{top_n}: same hits as the exhaustive pass"
+        );
+        assert_eq!(total.value, counted, "top_{top_n}: the exact count");
+        assert_eq!(total.relation, crate::collector::TotalHitsRelation::EqualTo);
+        assert!(
+            skips > 0,
+            "top_{top_n}: the ranking pass pruned ({skips} skips)"
+        );
+    }
+}
+
 /// Concurrent sibling of the test above:
 /// [`search_boolean_query_multi_segment_maxscore_concurrent`] must
 /// produce byte-for-byte identical output to the sequential
