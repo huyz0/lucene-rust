@@ -1019,7 +1019,7 @@ pub const EXACT_COUNT_THRESHOLD: u64 = i32::MAX as u64;
 /// Fewest estimated matches ([`crate::slices::estimated_matches`]) for which
 /// an exact count is taken apart from the ranking. Below it, scoring every
 /// match costs about what the extra counting pass does.
-pub const SPLIT_EXACT_COUNT_MIN_MATCHES: u64 = 16_384;
+pub const SPLIT_EXACT_COUNT_MIN_MATCHES: u64 = 8_192;
 
 /// The exact number of live matches of `query`, counted without scoring, when
 /// the search for an exact total should count apart from ranking; `None` when

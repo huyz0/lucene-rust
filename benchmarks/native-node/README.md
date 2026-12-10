@@ -43,6 +43,8 @@ OUT_DIR=/data/marco PROF_EVENT=cpu AP=/path/asprof PROF_SHAPES="term frequent|re
 
 The node runs as `osbench`, so the path to the node home and the libraries must be traversable by it (`chmod o+x /root`), and async-profiler writes through `/tmp/prof` (mode 777). The `itimer` event crashed JDK 25 here; `cpu` works.
 
+`check_exact_total.py dump|compare` runs a shape with `track_total_hits: true` on each node (one at a time) and checks that `hits.total` agrees with stock and that two plugin builds return the same top 10; use it after touching the exact-count path.
+
 ## Long documents, several shards, concurrent clients
 
 `wiki_bench.py` + `wiki-ab.sh`: English Wikipedia (HF `wikimedia/wikipedia` parquet; needs `pyarrow`), `title` + `text`, `SHARDS` shards (default 4), 25 query shapes built from the corpus (term bands, phrases, 6-word fragments, titles, multi_match, filters, size 100, exact totals). `wiki-ab.sh` alternates stock and plugin builds; per node it runs the serial timing and then closed-loop concurrent load (`SHAPES_CC="a|b"`, `CLIENTS="1 8 32"`) printing qps, p50, p99 and node CPU per request. `NOMERGE=1 SETTINGS='{"refresh_interval":"1s"}'` keeps the merge policy's segments instead of force-merging. `wiki_bench.py dump` writes top-10 ids/scores/totals for comparing engines.
