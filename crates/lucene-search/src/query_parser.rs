@@ -108,7 +108,7 @@
 //! a [`crate::query::RegexpQuery`] from the text between the slashes
 //! verbatim; a `\/` inside a regexp escapes a literal slash without ending
 //! the pattern (this is the only escape this module's regexp lexing
-//! recognizes -- `RegexpPattern::new`'s own `\`-escaping of its operators
+//! recognizes -- the regexp pattern constructor's own `\`-escaping of its operators
 //! happens later, when the clause is resolved against a segment, and is
 //! untouched by this module).
 //!
