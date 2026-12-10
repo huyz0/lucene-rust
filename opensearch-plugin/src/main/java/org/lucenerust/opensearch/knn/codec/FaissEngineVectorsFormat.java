@@ -34,13 +34,17 @@ import org.lucenerust.opensearch.knn.KnnFieldConfig;
  * Lucene's own paths (and a segment this side wrote, which has the raw vectors alone) still return
  * exact results.
  */
-public final class FaissEngineVectorsFormat extends KnnVectorsFormat {
+public class FaissEngineVectorsFormat extends KnnVectorsFormat {
     public static final String NAME = "FaissEngineVectorsFormat";
 
     private static final FlatVectorsFormat FLAT = new Lucene99FlatVectorsFormat(DefaultFlatVectorScorer.INSTANCE);
 
     public FaissEngineVectorsFormat() {
         super(NAME);
+    }
+
+    FaissEngineVectorsFormat(String name) {
+        super(name);
     }
 
     @Override
@@ -60,7 +64,7 @@ public final class FaissEngineVectorsFormat extends KnnVectorsFormat {
 
     @Override
     public String toString() {
-        return NAME + "(flat=" + FLAT + ")";
+        return getName() + "(flat=" + FLAT + ")";
     }
 
     /** The flat vectors, searched exhaustively. */

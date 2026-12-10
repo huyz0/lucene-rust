@@ -172,7 +172,9 @@ Works in both directions: peer recovery and failover with three copies, force me
 - Plugin-only settings and mappings are refused by a stock cluster manager at index creation (400).
 - Segment replication works with either node type as primary, including a stock replica promoted over plugin-written segments (`mixed_cluster.py h`, with `k` as the stock-only control; the script exits non-zero on any difference).
 
-Does not work across node types: `faiss` k-NN indices (a replica on the other node type fails to open the segments), and `Adaptive90` doc values (the default under `auto`) written by a plugin node, which a stock replica cannot read (set `indices.codec.adaptive_doc_values.default: false`).
+`faiss` k-NN indices: a plugin node opens the per-field `.faiss` files a stock node wrote (a stock-first index can have a replica on a plugin node and is searched there). The other direction, a plugin-written `faiss` index with a copy on a stock node, does not work yet: the replica fails to open the segments.
+
+`Adaptive90` doc values written by a plugin node cannot be read by a stock replica; the default is off (`indices.codec.adaptive_doc_values.default: false`).
 
 ## 6. Evidence
 

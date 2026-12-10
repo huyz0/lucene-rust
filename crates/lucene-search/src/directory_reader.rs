@@ -1561,8 +1561,7 @@ impl SegmentReader {
             disk.check_integrity()?;
         }
         for faiss in self.vectors.iter().filter_map(|c| c.faiss.as_ref()) {
-            check(&faiss.meta)?;
-            check(&faiss.data)?;
+            faiss.inputs().try_for_each(|file| check(file).map(drop))?;
         }
         for g in &self.dv_generations {
             check(&g.data)?;

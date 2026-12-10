@@ -140,13 +140,38 @@ impl DiskHnswFiles {
     }
 }
 
-/// A Faiss instance's `.faissm` and `.faissd`, and the reader over them,
-/// opened on first search and shared by every search after it.
+/// A Faiss instance's `.faissm` and `.faissd`, or the stock k-NN plugin's per-field `.faiss` files,
+/// and the reader over them, opened on first search and shared by every search after it.
 #[derive(Debug)]
 pub(super) struct FaissFiles {
-    pub(super) meta: Arc<Input>,
-    pub(super) data: Arc<Input>,
+    /// The sandbox format's metadata and data files.
+    pub(super) sandbox: Option<(Arc<Input>, Arc<Input>)>,
+    /// `(field name, file)` of each `<segment>_<version>_<field>.faiss[c]` file stock wrote.
+    pub(super) stock: Vec<(String, Arc<Input>)>,
     pub(super) reader: OnceLock<Arc<lucene_index::faiss_vectors::FaissReader>>,
+}
+
+impl FaissFiles {
+    /// Every file, for integrity checks and prefetch.
+    pub(super) fn inputs(&self) -> impl Iterator<Item = &Arc<Input>> {
+        self.sandbox
+            .iter()
+            .flat_map(|(meta, data)| [meta, data])
+            .chain(self.stock.iter().map(|(_, file)| file))
+    }
+}
+
+/// The field a stock k-NN index file belongs to: `file` is `<segment>_<version>_<field>.faiss` or
+/// `.faissc` (the compound-segment variant).
+pub(super) fn stock_field_name<'a>(file: &'a str, segment_name: &str) -> Option<&'a str> {
+    let rest = file.strip_prefix(segment_name)?.strip_prefix('_')?;
+    let (version, rest) = rest.split_once('_')?;
+    if version.is_empty() || !version.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    rest.strip_suffix(".faissc")
+        .or_else(|| rest.strip_suffix(".faiss"))
+        .filter(|name| !name.is_empty())
 }
 
 impl SegmentReader {
@@ -209,19 +234,36 @@ impl SegmentReader {
                 // A failed open is not kept: the next search tries again.
                 None => {
                     let infos = &self.field_infos.fields;
-                    let opened = Arc::new(lucene_index::faiss_vectors::FaissReader::open(
-                        &faiss.meta,
-                        &faiss.data,
-                        &self.segment_id,
-                        &f.suffix,
-                        &|number| {
-                            infos
+                    let similarity = |number: i32| {
+                        infos
+                            .iter()
+                            .find(|i| i.number == number)
+                            .map(|i| i.vector_similarity_function)
+                    };
+                    let opened = match &faiss.sandbox {
+                        Some((meta, data)) => lucene_index::faiss_vectors::FaissReader::open(
+                            meta,
+                            data,
+                            &self.segment_id,
+                            &f.suffix,
+                            &similarity,
+                        )?,
+                        None => {
+                            let numbered: Vec<(i32, &[u8])> = faiss
+                                .stock
                                 .iter()
-                                .find(|i| i.number == number)
-                                .map(|i| i.vector_similarity_function)
-                        },
-                    )?);
-                    faiss.reader.get_or_init(|| opened).clone()
+                                .filter_map(|(name, file)| {
+                                    let number = infos.iter().find(|i| &i.name == name)?.number;
+                                    Some((number, &file[..]))
+                                })
+                                .collect();
+                            lucene_index::faiss_vectors::FaissReader::from_stock_files(
+                                &numbered,
+                                &similarity,
+                            )?
+                        }
+                    };
+                    faiss.reader.get_or_init(|| Arc::new(opened)).clone()
                 }
             };
             if reader.field(field_number).is_some() {
@@ -229,5 +271,26 @@ impl SegmentReader {
             }
         }
         Ok(None)
+    }
+}
+
+#[cfg(test)]
+mod stock_name_tests {
+    use super::stock_field_name;
+
+    #[test]
+    fn a_stock_index_file_names_its_field() {
+        assert_eq!(stock_field_name("_0_165_v.faissc", "_0"), Some("v"));
+        assert_eq!(
+            stock_field_name("_1a_2_my_field.faiss", "_1a"),
+            Some("my_field")
+        );
+        assert_eq!(stock_field_name("_0_165_v.faissm", "_0"), None);
+        assert_eq!(
+            stock_field_name("_0_NativeEngines990KnnVectorsFormat_0.vec", "_0"),
+            None
+        );
+        assert_eq!(stock_field_name("_01_165_v.faiss", "_0"), None);
+        assert_eq!(stock_field_name("_0_x_v.faiss", "_0"), None);
     }
 }

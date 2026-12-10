@@ -136,8 +136,95 @@ impl FaissReader {
         Ok(FaissReader { fields })
     }
 
+    /// Reads the per-field index files the stock k-NN plugin writes (`NativeEngines990KnnVectorsFormat`:
+    /// one `<segment>_<version>_<field>.faiss` file per field, the bytes `faiss::write_index` wrote
+    /// followed by a Lucene footer). `files` pairs each field's number with its file's bytes.
+    ///
+    /// # Errors
+    /// A footer or checksum mismatch, or an index that does not decode.
+    pub fn from_stock_files(
+        files: &[(i32, &[u8])],
+        similarities: &dyn Fn(i32) -> Option<VectorSimilarityFunction>,
+    ) -> Result<Self> {
+        let mut fields = HashMap::new();
+        for (number, bytes) in files {
+            let Some(function) = similarities(*number) else {
+                continue;
+            };
+            let payload_end = bytes
+                .len()
+                .saturating_sub(lucene_store::codec_util::FOOTER_LENGTH);
+            lucene_store::codec_util::check_whole_file_footer(bytes, payload_end)
+                .map_err(lucene_faiss::Error::from)?;
+            let index = lucene_faiss::read_index(&bytes[..payload_end])?;
+            fields.insert(
+                *number,
+                FaissField::from_index(similarity(function), index)?,
+            );
+        }
+        Ok(FaissReader { fields })
+    }
+
     /// The field `number`'s index, `None` when the instance holds none.
     pub fn field(&self, number: i32) -> Option<&FaissField> {
         self.fields.get(&number)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lucene_faiss::SearchParams;
+
+    fn fixture(name: &str) -> Vec<u8> {
+        let root =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/data/faiss");
+        std::fs::read(root.join(name)).unwrap()
+    }
+
+    /// A `.faiss` file the stock k-NN plugin wrote (HNSW, L2, 300 four-dimensional vectors, ids the doc
+    /// ids): read through the stock-file path, every vector finds itself.
+    #[test]
+    fn a_stock_written_index_is_read_and_searched() {
+        let file = fixture("stock_knn_hnsw_l2.faissc");
+        let vectors: Vec<f32> = fixture("stock_knn_hnsw_l2.vectors")
+            .chunks_exact(4)
+            .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
+            .collect();
+        let reader = FaissReader::from_stock_files(&[(3, &file[..])], &|n| {
+            (n == 3).then_some(VectorSimilarityFunction::Euclidean)
+        })
+        .unwrap();
+        assert!(reader.field(7).is_none());
+        let field = reader.field(3).unwrap();
+        let params = SearchParams {
+            ef_search: Some(64),
+            nprobe: None,
+        };
+        for doc in [0usize, 17, 150, 299] {
+            let hits = field
+                .search(&vectors[doc * 4..doc * 4 + 4], 1, &params, None)
+                .unwrap();
+            assert_eq!(hits[0].0, i32::try_from(doc).unwrap());
+        }
+    }
+
+    #[test]
+    fn a_stock_file_with_a_damaged_byte_is_refused() {
+        let mut file = fixture("stock_knn_hnsw_l2.faissc");
+        file[100] ^= 1;
+        let result = FaissReader::from_stock_files(&[(0, &file[..])], &|_| {
+            Some(VectorSimilarityFunction::Euclidean)
+        });
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn a_stock_index_of_the_other_metric_is_refused() {
+        let file = fixture("stock_knn_hnsw_l2.faissc");
+        let result = FaissReader::from_stock_files(&[(0, &file[..])], &|_| {
+            Some(VectorSimilarityFunction::DotProduct)
+        });
+        assert!(result.is_err());
     }
 }
