@@ -458,6 +458,27 @@ final class NativeHits {
             scores[i] = top.scoreDocs[i].score;
         }
         for (NativeRescore r : rescores) {
+            if (r.java()) {
+                // Another plugin's rescorer, as RescoreProcessor runs it: over the hits so far, which it sorts.
+                ScoreDoc[] before = new ScoreDoc[n];
+                for (int i = 0; i < n; i++) {
+                    before[i] = new ScoreDoc(docs[i], scores[i]);
+                }
+                TopDocs after;
+                try {
+                    after = r.context().rescorer().rescore(new TopDocs(top.totalHits, before), ctx.searcher(), r.context());
+                } catch (java.io.IOException e) {
+                    throw new java.io.UncheckedIOException(e);
+                }
+                n = after.scoreDocs.length;
+                docs = new int[n];
+                scores = new float[n];
+                for (int i = 0; i < n; i++) {
+                    docs[i] = after.scoreDocs[i].doc;
+                    scores[i] = after.scoreDocs[i].score;
+                }
+                continue;
+            }
             // QueryRescorer.rescore: the window's documents, for explain.
             java.util.Set<Integer> window = new java.util.HashSet<>();
             for (int i = 0; i < Math.min(n, r.window()); i++) {
@@ -470,7 +491,7 @@ final class NativeHits {
                 logger.warn("accelerated-search: native rescore failed ({}), re-running on Lucene: {}", rc, NativeBridge.lastError());
                 return FallbackReason.ACCELERATED_ERROR.key();
             }
-            r.context().setRescoredDocs(java.util.Collections.unmodifiableSet(window));
+            r.rescored(java.util.Collections.unmodifiableSet(window));
         }
         ScoreDoc[] hits = new ScoreDoc[n];
         for (int i = 0; i < n; i++) {

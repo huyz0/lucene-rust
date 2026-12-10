@@ -151,7 +151,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
     IngestPlugin,
     ScriptPlugin,
     SearchPipelinePlugin,
-    SystemIndexPlugin {
+    SystemIndexPlugin, org.opensearch.plugins.ClusterPlugin {
     /**
      * Whether this node serves Rust-engine indices with the Rust writer; {@code false} serves them
      * with OpenSearch's own engine -- a mixed cluster, one index.
@@ -1111,6 +1111,12 @@ public class AcceleratedSearchPlugin extends Plugin implements
     @Override
     public Settings additionalSettings() {
         return Settings.builder().put("node.attr." + org.lucenerust.opensearch.join.JoinRequestFilter.NODE_ATTRIBUTE, "true").build();
+    }
+
+    /** Shards of an index with plugin-only settings or field types stay off nodes without the plugin. */
+    @Override
+    public java.util.Collection<org.opensearch.cluster.routing.allocation.decider.AllocationDecider> createAllocationDeciders(Settings settings, ClusterSettings clusterSettings) {
+        return List.of(new org.lucenerust.opensearch.join.PluginOnlyIndexDecider());
     }
 
     @Override

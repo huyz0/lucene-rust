@@ -656,6 +656,15 @@ final class RemoteModels {
         return predict(handle, route, "predict", body);
     }
 
+    /** The function a call runs as; a stock node sends the text documents of a remote model under the function {@code REMOTE}. */
+    static String algorithm(String route, Map<String, Object> body) {
+        String algorithm = route == null ? "REMOTE" : route;
+        if (algorithm.equals("REMOTE") && body.containsKey("parameters") == false && body.get("text_docs") != null) {
+            return body.containsKey("query_text") ? "TEXT_SIMILARITY" : "TEXT_EMBEDDING";
+        }
+        return algorithm;
+    }
+
     /** {@link #predict(long, String, Map)} for the connector action named {@code action}. */
     @SuppressWarnings("unchecked")
     Map<String, Object> predict(long handle, String route, String action, Map<String, Object> body) throws Exception {
@@ -663,7 +672,7 @@ final class RemoteModels {
         if (connection == null) {
             throw new IllegalStateException("the remote model is not deployed here");
         }
-        String algorithm = route == null ? "REMOTE" : route;
+        String algorithm = algorithm(route, body);
         Map<String, Object> input = switch (algorithm) {
             case "REMOTE" -> Map.of("parameters", body.get("parameters") instanceof Map<?, ?> p ? p : Map.of());
             case "TEXT_SIMILARITY" -> {
