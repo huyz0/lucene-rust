@@ -1011,6 +1011,47 @@ pub fn search_term_query_multi_segment(
     search_term_query_multi_segment_counting(segments, query, norms, top_n, 0).map(|(h, _)| h)
 }
 
+/// A `total_hits_threshold` at or above this asks for an exact count
+/// (`track_total_hits: true`; Lucene's `Integer.MAX_VALUE`): the search then
+/// scores every match unless the count is taken apart from the ranking.
+pub const EXACT_COUNT_THRESHOLD: u64 = i32::MAX as u64;
+
+/// Fewest estimated matches ([`crate::slices::estimated_matches`]) for which
+/// an exact count is taken apart from the ranking. Below it, scoring every
+/// match costs about what the extra counting pass does.
+pub const SPLIT_EXACT_COUNT_MIN_MATCHES: u64 = 8_192;
+
+/// The exact number of live matches of `query`, counted without scoring, when
+/// the search for an exact total should count apart from ranking; `None` when
+/// it should stay one exhaustive scored pass.
+///
+/// A scored exhaustive pass decodes every match's frequency, reads its norm
+/// and scores it. The count reads documents only (bit windows for dense
+/// postings, `docFreq` for a lone term without deletes), and the ranking that
+/// follows runs under the block-max bound with no count to keep, which skips
+/// most of the matches. Same total, same top hits. A query holding a function
+/// query keeps the single pass: its count needs reader-wide preparation.
+fn split_exact_count(
+    segments: &[OpenSegment<'_>],
+    query: &BooleanQuery,
+    top_n: usize,
+    total_hits_threshold: u64,
+    min_matches: u64,
+) -> Result<Option<u64>> {
+    if top_n == 0
+        || total_hits_threshold < EXACT_COUNT_THRESHOLD
+        || crate::slices::estimated_matches(segments, query) < min_matches
+        || crate::count_preparation(segments, query)?.is_some()
+    {
+        return Ok(None);
+    }
+    let mut count = 0u64;
+    for seg in segments {
+        count = count.saturating_add(crate::count_boolean_query_segment(seg, query)?);
+    }
+    Ok(Some(count))
+}
+
 /// [`search_term_query_multi_segment`] that also counts total hits, under
 /// Lucene's `totalHitsThreshold` -- see [`search_leaves_shared_counting`]. This
 /// is `IndexSearcher.search(query, new TopScoreDocCollectorManager(n,
@@ -1022,6 +1063,46 @@ pub fn search_term_query_multi_segment_counting(
     norms: &[Option<&FieldNorms<'_>>],
     top_n: usize,
     total_hits_threshold: u64,
+) -> Result<(Vec<ScoreDoc>, TotalHits)> {
+    term_counting_split_at(
+        segments,
+        query,
+        norms,
+        top_n,
+        total_hits_threshold,
+        u64::MAX,
+    )
+}
+
+/// [`search_term_query_multi_segment_counting`] that, for an exact total
+/// (`track_total_hits: true`) over a big match set, counts apart from the
+/// ranking: see [`split_exact_count`]. Same hits and total; what differs from
+/// Lucene is the work, so callers that replay Lucene's own pass (query cache
+/// use, counters) keep the plain function.
+pub fn search_term_query_multi_segment_counting_split(
+    segments: &[OpenSegment<'_>],
+    query: &TermQuery,
+    norms: &[Option<&FieldNorms<'_>>],
+    top_n: usize,
+    total_hits_threshold: u64,
+) -> Result<(Vec<ScoreDoc>, TotalHits)> {
+    term_counting_split_at(
+        segments,
+        query,
+        norms,
+        top_n,
+        total_hits_threshold,
+        SPLIT_EXACT_COUNT_MIN_MATCHES,
+    )
+}
+
+fn term_counting_split_at(
+    segments: &[OpenSegment<'_>],
+    query: &TermQuery,
+    norms: &[Option<&FieldNorms<'_>>],
+    top_n: usize,
+    total_hits_threshold: u64,
+    split_min_matches: u64,
 ) -> Result<(Vec<ScoreDoc>, TotalHits)> {
     debug_assert_eq!(
         segments.len(),
@@ -1045,24 +1126,49 @@ pub fn search_term_query_multi_segment_counting(
     }
     let (global, states) = found.map(|(g, s)| (Some(g), s)).unwrap_or_default();
     let doc_bases: Vec<i32> = segments.iter().map(|s| s.doc_base).collect();
-    search_leaves_shared_counting(&doc_bases, top_n, total_hits_threshold, |i, local| {
-        let seg = &segments[i];
-        // The statistics pass found the term absent here: nothing to read.
-        let addr = std::ptr::from_ref(seg.fields).addr();
-        if states.iter().any(|(a, s)| *a == addr && s.is_none()) {
-            return Ok(());
-        }
-        let seg_norms = norms.get(i).copied().flatten();
-        crate::search_term_query_scored_maxscore_with_stats(
-            seg.fields,
-            seg.doc_in,
-            seg.live_docs,
-            query,
-            seg_norms,
-            global,
-            local,
-        )
-    })
+    let split = split_exact_count(
+        segments,
+        &BooleanQuery {
+            must: vec![Clause::Term(query.clone())],
+            ..Default::default()
+        },
+        top_n,
+        total_hits_threshold,
+        split_min_matches,
+    )?;
+    let ranked_threshold = if split.is_some() {
+        0
+    } else {
+        total_hits_threshold
+    };
+    let (hits, total) =
+        search_leaves_shared_counting(&doc_bases, top_n, ranked_threshold, |i, local| {
+            let seg = &segments[i];
+            // The statistics pass found the term absent here: nothing to read.
+            let addr = std::ptr::from_ref(seg.fields).addr();
+            if states.iter().any(|(a, s)| *a == addr && s.is_none()) {
+                return Ok(());
+            }
+            let seg_norms = norms.get(i).copied().flatten();
+            crate::search_term_query_scored_maxscore_with_stats(
+                seg.fields,
+                seg.doc_in,
+                seg.live_docs,
+                query,
+                seg_norms,
+                global,
+                local,
+            )
+        })?;
+    Ok((hits, split.map_or(total, exact_total)))
+}
+
+/// The total of a search whose count ran apart from its ranking.
+fn exact_total(value: u64) -> TotalHits {
+    TotalHits {
+        value,
+        relation: crate::collector::TotalHitsRelation::EqualTo,
+    }
 }
 
 /// `IndexSearcher.searchAfter(after, new TermQuery(...), n)` across segments:
@@ -1247,6 +1353,46 @@ pub fn search_boolean_query_multi_segment_maxscore_counting(
     top_n: usize,
     total_hits_threshold: u64,
 ) -> Result<(Vec<ScoreDoc>, TotalHits)> {
+    maxscore_counting_split_at(
+        segments,
+        query,
+        norms,
+        top_n,
+        total_hits_threshold,
+        u64::MAX,
+    )
+}
+
+/// [`search_boolean_query_multi_segment_maxscore_counting`] that, for an exact
+/// total over a big match set, counts apart from the ranking: see
+/// [`split_exact_count`]. Same hits and total; the work differs from Lucene's.
+pub fn search_boolean_query_multi_segment_maxscore_counting_split(
+    segments: &[OpenSegment<'_>],
+    query: &BooleanQuery,
+    norms: &[Option<&HashMap<String, FieldNorms<'_>>>],
+    top_n: usize,
+    total_hits_threshold: u64,
+) -> Result<(Vec<ScoreDoc>, TotalHits)> {
+    maxscore_counting_split_at(
+        segments,
+        query,
+        norms,
+        top_n,
+        total_hits_threshold,
+        SPLIT_EXACT_COUNT_MIN_MATCHES,
+    )
+}
+
+/// [`search_boolean_query_multi_segment_maxscore_counting`] with the fewest
+/// estimated matches that count apart from the ranking under an exact total.
+pub(crate) fn maxscore_counting_split_at(
+    segments: &[OpenSegment<'_>],
+    query: &BooleanQuery,
+    norms: &[Option<&HashMap<String, FieldNorms<'_>>>],
+    top_n: usize,
+    total_hits_threshold: u64,
+    split_min_matches: u64,
+) -> Result<(Vec<ScoreDoc>, TotalHits)> {
     debug_assert_eq!(
         segments.len(),
         norms.len(),
@@ -1263,23 +1409,38 @@ pub fn search_boolean_query_multi_segment_maxscore_counting(
             .iter()
             .map(|m| m.and_then(|m| m.get(&term.field)))
             .collect();
-        return search_term_query_multi_segment_counting(
+        return term_counting_split_at(
             segments,
             term,
             &term_norms,
             top_n,
             total_hits_threshold,
+            split_min_matches,
         );
     }
     let rewritten = rewrite_points_ranges(query, segments);
     let query = rewritten.as_ref().unwrap_or(query);
     let global = global_boolean_stats(segments, query)?;
     let doc_bases: Vec<i32> = segments.iter().map(|s| s.doc_base).collect();
-    search_leaves_shared_counting(&doc_bases, top_n, total_hits_threshold, |i, local| {
-        let seg = &segments[i];
-        let seg_norms = norms.get(i).copied().flatten();
-        crate::search_boolean_query_scored_segment(seg, query, seg_norms, Some(&global), local)
-    })
+    let split = split_exact_count(
+        segments,
+        query,
+        top_n,
+        total_hits_threshold,
+        split_min_matches,
+    )?;
+    let ranked_threshold = if split.is_some() {
+        0
+    } else {
+        total_hits_threshold
+    };
+    let (hits, total) =
+        search_leaves_shared_counting(&doc_bases, top_n, ranked_threshold, |i, local| {
+            let seg = &segments[i];
+            let seg_norms = norms.get(i).copied().flatten();
+            crate::search_boolean_query_scored_segment(seg, query, seg_norms, Some(&global), local)
+        })?;
+    Ok((hits, split.map_or(total, exact_total)))
 }
 
 /// A boolean query made ready to score leaf by leaf: rewritten as the

@@ -58,8 +58,8 @@ use crate::reader_handle::{CommitLive, Masks};
 use crate::registry::lookup_jvm_reader;
 use lucene_search::similarities::Similarity;
 use lucene_search::{
-    search_boolean_query_multi_segment_maxscore_counting, search_term_query_multi_segment_counting,
-    TotalHitsRelation,
+    search_boolean_query_multi_segment_maxscore_counting_split,
+    search_term_query_multi_segment_counting_split, TotalHitsRelation,
 };
 
 /// An open view and the writer it reads.
@@ -2649,7 +2649,7 @@ pub fn search_live(
                 .iter()
                 .map(|m| m.and_then(|m| m.get(&t.field)))
                 .collect();
-            search_term_query_multi_segment_counting(
+            search_term_query_multi_segment_counting_split(
                 &segments,
                 t,
                 &term_norms,
@@ -2657,7 +2657,7 @@ pub fn search_live(
                 threshold,
             )
         }
-        JvmQuery::Boolean(_) => search_boolean_query_multi_segment_maxscore_counting(
+        JvmQuery::Boolean(_) => search_boolean_query_multi_segment_maxscore_counting_split(
             &segments,
             &q,
             &norms,
