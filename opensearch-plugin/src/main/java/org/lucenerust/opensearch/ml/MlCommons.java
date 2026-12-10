@@ -163,19 +163,7 @@ public final class MlCommons {
         return ml;
     }
 
-    /** The node attribute every node running this plugin carries; stock ml-commons nodes do not have it. */
-    public static final String NODE_ATTRIBUTE = "accelerated_search";
-
-    private volatile org.opensearch.transport.TransportService transport;
-
-    void useTransport(org.opensearch.transport.TransportService transportService) {
-        this.transport = transportService;
-    }
-
-    /** Whether {@code node} runs this plugin, and so reads this plugin's own node-to-node actions. */
-    static boolean ours(DiscoveryNode node) {
-        return "true".equals(node.getAttributes().get(NODE_ATTRIBUTE));
-    }
+    final MlStockNodes stockNodes = new MlStockNodes();
 
     /** The node's instance. */
     public static MlCommons get() {
@@ -1161,7 +1149,7 @@ public final class MlCommons {
                         rate.putAll((Map<String, Object>) given);
                         doc.put("rate_limiter", rate);
                     }
-                    List<String> nodes = workers(doc);
+                    List<String> nodes = MlStockNodes.workers(clusterService.state().nodes(), doc);
                     if (nodes.isEmpty()) {
                         listener.onResponse(u);
                         return;
@@ -1477,7 +1465,7 @@ public final class MlCommons {
         List<DiscoveryNode> nodes = new ArrayList<>();
         for (DiscoveryNode n : clusterService.state().nodes()) {
             boolean ml = n.getRoles().stream().anyMatch(r -> r.roleName().equals("ml"));
-            if (ours(n) && (onlyMl ? ml : n.getRoles().stream().anyMatch(r -> roles.contains(r.roleName())))) {
+            if (MlStockNodes.ours(n) && (onlyMl ? ml : n.getRoles().stream().anyMatch(r -> roles.contains(r.roleName())))) {
                 nodes.add(n);
             }
         }
@@ -1658,7 +1646,7 @@ public final class MlCommons {
                 if (function == null) {
                     validateInput(String.valueOf(model.get("algorithm")), body);
                 }
-                List<String> workers = workers(model);
+                List<String> workers = MlStockNodes.workers(clusterService.state().nodes(), model);
                 if (workers.isEmpty() && mayDeploy && "REMOTE".equals(model.get("algorithm")) && remote.enabled()) {
                     deployModel(modelId, null, ActionListener.wrap(d -> predict(algorithm, modelId, body, false, listener), listener::onFailure));
                     return;
@@ -1668,8 +1656,8 @@ public final class MlCommons {
                 }
                 String node = workers.get(Math.floorMod(roundRobin.getAndIncrement(), workers.size()));
                 DiscoveryNode target = clusterService.state().nodes().get(node);
-                if (target != null && ours(target) == false) {
-                    predictOnStockNode(target, modelId, route != null ? route : String.valueOf(model.get("algorithm")), body, listener);
+                if (target != null && MlStockNodes.ours(target) == false) {
+                    stockNodes.predict(target, modelId, route != null ? route : String.valueOf(model.get("algorithm")), json(body), ActionListener.wrap(r -> listener.onResponse(parse(r.json)), listener::onFailure));
                     return;
                 }
                 Map<String, Object> call = new LinkedHashMap<>();
@@ -1703,44 +1691,6 @@ public final class MlCommons {
         } catch (Exception e) {
             listener.onFailure(e);
         }
-    }
-
-    /**
-     * Runs the prediction on a node that does not run this plugin (a stock ml-commons node that holds the
-     * model), over stock's own prediction action and stream layout.
-     */
-    private void predictOnStockNode(DiscoveryNode node, String modelId, String function, Map<String, Object> body, ActionListener<Map<String, Object>> listener) {
-        org.opensearch.transport.TransportService t = transport;
-        if (t == null) {
-            listener.onFailure(new IllegalStateException("the transport service is not available"));
-            return;
-        }
-        byte[] payload = json(body).getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        MlActions.Request request = new MlActions.Request(Map.of("model_id", modelId), payload, function);
-        t.sendRequest(
-            node,
-            MlActions.PREDICT.name(),
-            request,
-            org.opensearch.transport.TransportRequestOptions.EMPTY,
-            new org.opensearch.action.ActionListenerResponseHandler<>(
-                ActionListener.wrap(r -> listener.onResponse(parse(r.json)), listener::onFailure),
-                MlActions.PREDICT.getResponseReader()
-            )
-        );
-    }
-
-    @SuppressWarnings("unchecked")
-    private List<String> workers(Map<String, Object> model) {
-        Object state = model.get("model_state");
-        List<String> live = new ArrayList<>();
-        if (model.get("planning_worker_nodes") instanceof List<?> nodes && ("DEPLOYED".equals(state) || "PARTIALLY_DEPLOYED".equals(state))) {
-            for (String id : (List<String>) nodes) {
-                if (clusterService.state().nodes().nodeExists(id)) {
-                    live.add(id);
-                }
-            }
-        }
-        return live;
     }
 
     /** Parses {@code body} as the input of {@code function}, as stock's REST layer does before running anything. */

@@ -51,7 +51,7 @@ DOWN = set()
 
 
 def start(name, variant, roles=None):
-    nodectl.run(name, variant, PORTS[name], transport=TP[name], heap="768m", wait=False,
+    nodectl.run(name, variant, PORTS[name], transport=TP[name], heap="768m", wait=False, lib=(os.environ.get("PLUGIN_LIB") if variant == "plugin" else None),
                 settings=["cluster.name=mixed",
                           "discovery.seed_hosts=127.0.0.1:9301,127.0.0.1:9302,127.0.0.1:9303",
                           "cluster.initial_cluster_manager_nodes=" + os.environ.get("MASTERS", "s2"),
@@ -150,6 +150,12 @@ def check_copies(idx, model, label, nodes):
             say(f"    id/source check {n}: hits {len(ids)} id!=source {len(bad)} not-in-model {len(extra)} sample {extra[:5]}")
         except Exception as e:
             say("    id check failed", e)
+    if not ok and os.environ.get("SNAP") and "after failover" in label:
+        coord = next(x for x in PORTS if x not in DOWN)
+        st, o = req(coord, "GET", f"/{idx}/_settings")
+        uid = o[idx]["settings"]["index"]["uuid"]
+        for n in nodes:
+            subprocess.call(f"rm -rf /tmp/snap_{n}; cp -r ~/os-native/nodes/{n}/data/nodes/0/indices/{uid}/0/index /tmp/snap_{n}", shell=True)
     say(f"  [{'OK' if ok else 'DIFF'}] {label}: expected {exp}; per-copy {res}")
     return ok
 
@@ -634,6 +640,7 @@ def main():
     if "g" in only:
         part_g()
     open(os.environ.get("MIXED_WORK", "/tmp/mixed") + "/result.txt", "w").write("\n".join(OUT))
+    sys.exit(1 if any("[DIFF]" in line for line in OUT) else 0)
 
 
 if __name__ == "__main__":
