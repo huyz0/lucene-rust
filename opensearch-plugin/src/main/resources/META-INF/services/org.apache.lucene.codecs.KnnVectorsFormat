@@ -6,3 +6,4 @@ org.lucenerust.opensearch.knn.codec.IvfVectorsFormat
 org.lucenerust.opensearch.knn.codec.HnswQuantizedVectorsFormat
 org.lucenerust.opensearch.knn.codec.DiskHnswVectorsFormat
 org.lucenerust.opensearch.knn.codec.FaissEngineVectorsFormat
+org.lucenerust.opensearch.knn.codec.StockFaissVectorsFormat

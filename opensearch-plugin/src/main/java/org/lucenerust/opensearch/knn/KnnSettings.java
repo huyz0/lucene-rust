@@ -92,6 +92,29 @@ public final class KnnSettings {
         Property.Dynamic
     );
 
+    /**
+     * {@code plugins.accelerated.knn.faiss.stock_layout}: write a {@code faiss} engine field's index as the stock
+     * k-NN plugin does (one {@code .faiss} file per field, format {@code NativeEngines990KnnVectorsFormat}), so a
+     * stock node can open the segments. A node setting: a stock cluster manager refuses unknown index settings.
+     */
+    public static final Setting<Boolean> FAISS_STOCK_LAYOUT = Setting.boolSetting(
+        "plugins.accelerated.knn.faiss.stock_layout",
+        true,
+        Property.NodeScope,
+        Property.Dynamic
+    );
+
+    private static volatile boolean faissStockLayout = true;
+
+    /** The current value of {@link #FAISS_STOCK_LAYOUT}. */
+    public static boolean faissStockLayout() {
+        return faissStockLayout;
+    }
+
+    public static void setFaissStockLayout(boolean stock) {
+        faissStockLayout = stock;
+    }
+
     private static Setting<Integer> nodeInt(String key, int def) {
         return Setting.intSetting(key, def, 0, Property.NodeScope, Property.Dynamic);
     }
@@ -169,6 +192,7 @@ public final class KnnSettings {
             SHARD_LEVEL_RESCORING_DISABLED,
             FAISS_FILTER_DISABLE_EXACT_SEARCH,
             INDEX_REMOTE_BUILD,
+            FAISS_STOCK_LAYOUT,
             new Setting<>(
                 "knn.algo_param.index_thread_qty",
                 settings -> Integer.toString(org.opensearch.common.util.concurrent.OpenSearchExecutors.allocatedProcessors(settings) >= 32 ? 4 : 1),

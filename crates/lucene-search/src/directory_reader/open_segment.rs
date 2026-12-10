@@ -721,12 +721,8 @@ fn open_vector_groups(files: &SegmentFiles<'_>) -> Result<Vec<Arc<CodecFiles>>> 
                     ))))
                 }
             };
-            let faiss = match (open(".faissm")?, open(".faissd")?) {
-                (Some(meta), Some(data)) => Some(FaissFiles {
-                    meta,
-                    data,
-                    reader: OnceLock::new(),
-                }),
+            let sandbox = match (open(".faissm")?, open(".faissd")?) {
+                (Some(meta), Some(data)) => Some((meta, data)),
                 (None, None) => None,
                 _ => {
                     return Err(Error::Store(lucene_store::Error::Corrupted(format!(
@@ -735,6 +731,17 @@ fn open_vector_groups(files: &SegmentFiles<'_>) -> Result<Vec<Arc<CodecFiles>>> 
                     ))))
                 }
             };
+            let mut stock = Vec::new();
+            for file in &si.files {
+                if let Some(field) = super::disk_hnsw_files::stock_field_name(file, segment_name) {
+                    stock.push((field.to_string(), Arc::new(dir.open(file)?)));
+                }
+            }
+            let faiss = (sandbox.is_some() || !stock.is_empty()).then(|| FaissFiles {
+                sandbox,
+                stock,
+                reader: OnceLock::new(),
+            });
             vectors.push(Arc::new(CodecFiles {
                 data,
                 index: open(".vex")?,

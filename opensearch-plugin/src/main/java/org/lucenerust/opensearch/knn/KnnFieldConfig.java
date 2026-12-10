@@ -161,6 +161,9 @@ public record KnnFieldConfig(
     /** The format the Rust writer builds the field with. */
     public VectorsFormatSpec format() {
         if (faiss()) {
+            if (KnnSettings.faissStockLayout()) {
+                return VectorsFormatSpec.faissStock(ivf(), ivf() ? clusterSize : m, efConstruction);
+            }
             return ivf() ? VectorsFormatSpec.faissIvf(clusterSize) : VectorsFormatSpec.faissHnsw(m, efConstruction);
         }
         if (ivf()) {

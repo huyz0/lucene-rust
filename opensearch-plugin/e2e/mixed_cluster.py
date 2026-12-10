@@ -57,6 +57,7 @@ def start(name, variant, roles=None):
                           "cluster.initial_cluster_manager_nodes=" + os.environ.get("MASTERS", "s2"),
                           f"path.repo={REPO}",
                           ]
+                         + (os.environ.get("PLUGIN_SETTINGS", "").split(",") if variant == "plugin" and os.environ.get("PLUGIN_SETTINGS") else [])
                          + ([f"node.roles={roles}"] if roles else []))
 
 
@@ -342,6 +343,8 @@ def part_d():
             ok = wait_state(idx, 2, 120)
             rows = [(r["node"], r["prirep"], r["state"], r.get("unassigned.reason")) for r in shards(idx)]
             say(f"    replica on {second}: started={ok} {rows}")
+            if not ok:
+                say(f"  [DIFF] {idx}: the replica on {second} did not start")
             if ok:
                 for n in ("s1", "p1"):
                     say(f"    knn answered by {n}'s copy (coordinator s2): {knn_query('s2', idx, V[0], n)}")

@@ -288,6 +288,74 @@ fn flush_writes_faiss_indexes_and_searches_find_the_neighbours() {
     }
 }
 
+/// The stock layout: one `<segment>_<version>_<field>.faiss[c]` per field and
+/// the stock vectors format name, searched through the same reader.
+#[test]
+fn the_stock_layout_writes_one_index_file_per_field_and_searches_it() {
+    let tmp = TempDir::new("knn-faiss-stock");
+    let dir = FsDirectory::open(&tmp);
+    build(&dir, KnnVectorsFormat::faiss_stock(false, 16, 100).unwrap());
+    let reader = DirectoryReader::open(&dir).unwrap();
+    assert_eq!(reader.segment_readers().len(), SEGMENTS);
+    for seg in reader.segment_readers() {
+        let number = field_number(seg);
+        let field = seg
+            .field_infos()
+            .fields
+            .iter()
+            .find(|f| f.number == number)
+            .unwrap();
+        assert!(field.attributes.iter().any(|(k, v)| {
+            k == "PerFieldKnnVectorsFormat.format" && v == "NativeEngines990KnnVectorsFormat"
+        }));
+        let faiss = seg.faiss_for(number).unwrap().expect("faiss index");
+        assert_eq!(faiss.field(number).unwrap().index().ntotal(), PER_SEGMENT);
+        seg.check_integrity().unwrap();
+    }
+    assert!(files_with(&tmp, "faissm").is_empty());
+    assert!(files_with(&tmp, "faissd").is_empty());
+    let stock = files_with(&tmp, "faiss").len() + files_with(&tmp, "faissc").len();
+    assert_eq!(stock, SEGMENTS);
+    let r = recall(&dir, None, |_| true, |d| d as usize);
+    assert!(r >= 0.9, "stock layout recall {r}");
+}
+
+/// A compound segment lists the stock index beside its `.cfs`, as `.faissc`,
+/// and reads it from there.
+#[test]
+fn a_compound_segment_keeps_the_stock_index_outside_the_archive() {
+    let tmp = TempDir::new("knn-faiss-stock-compound");
+    let dir = FsDirectory::open(&tmp);
+    let mut inner = writer(
+        &dir,
+        KnnVectorsFormat::faiss_stock(false, 16, 100).unwrap(),
+        L2,
+    );
+    inner.set_use_compound_file(true);
+    let w = ConcurrentIndexWriter::new(inner, 1).unwrap();
+    for start in (0..DOCS).step_by(PER_SEGMENT) {
+        let (docs, vectors): (Vec<_>, Vec<_>) =
+            (start..start + PER_SEGMENT).map(|id| doc(L2, id)).unzip();
+        w.add_explicit_documents_with_vectors_in(None, docs, vectors)
+            .unwrap();
+        w.flush().unwrap();
+    }
+    w.commit().unwrap();
+    w.into_writer().unwrap().close().unwrap();
+    assert_eq!(files_with(&tmp, "faissc").len(), SEGMENTS);
+    assert!(files_with(&tmp, "faiss").is_empty());
+    assert_eq!(files_with(&tmp, "cfs").len(), SEGMENTS);
+    let reader = DirectoryReader::open(&dir).unwrap();
+    for seg in reader.segment_readers() {
+        let number = field_number(seg);
+        let faiss = seg.faiss_for(number).unwrap().expect("faiss index");
+        assert_eq!(faiss.field(number).unwrap().index().ntotal(), PER_SEGMENT);
+        seg.check_integrity().unwrap();
+    }
+    let r = recall(&dir, None, |_| true, |d| d as usize);
+    assert!(r >= 0.9, "compound stock layout recall {r}");
+}
+
 #[test]
 fn filters_and_deletions_hold() {
     let tmp = TempDir::new("knn-faiss-filter");

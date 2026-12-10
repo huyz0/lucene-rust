@@ -196,6 +196,7 @@ pub(crate) use explicit::explicit_error;
 pub use explicit::{ExplicitDocument, ExplicitFields, InvertedField, InvertedTerm, LeanParts};
 pub use inverted_terms::{InvertedTerms, InvertedTermsIter, Payloads, TermBuilder, TermRef};
 pub use lifecycle::MergedSegmentWarmer;
+use vector_flush::VectorGroupFiles;
 
 pub use crate::merge_policy::MergePolicyConfig;
 pub use crate::update_document::SegmentDeleteSource as DeleteSource;
@@ -4557,19 +4558,6 @@ struct VectorsOutput {
     groups: Vec<VectorGroupFiles>,
     /// Every field that got vectors, with the instance it went to.
     written: Vec<WrittenVectorField>,
-}
-
-/// A flushed vector group's files, and the extensions of those already written.
-type GroupBuilt = (Vec<(&'static str, Vec<u8>)>, Vec<&'static str>);
-
-/// One KNN format instance's files for a flushed segment.
-struct VectorGroupFiles {
-    /// `<formatName>_<n>`.
-    suffix: String,
-    files: Vec<(&'static str, Vec<u8>)>,
-    /// Extensions in `files` that were streamed to the directory while the
-    /// group was built: they keep their place and name with no bytes.
-    early: Vec<&'static str>,
 }
 
 /// A field a flush wrote vectors for, and the `PerFieldKnnVectorsFormat`
@@ -10237,6 +10225,7 @@ impl IndexWriter<'_> {
                 }
                 names.push(name);
             }
+            names.extend(group.named.iter().cloned());
         }
         Ok(names)
     }

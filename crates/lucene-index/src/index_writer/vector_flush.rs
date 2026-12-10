@@ -4,6 +4,23 @@
 
 use super::*;
 
+/// A flushed vector group's files, the extensions of those already written, and
+/// the names of the whole-named files it wrote to the directory itself (the
+/// stock k-NN plugin's per-field Faiss indexes).
+pub(super) type GroupBuilt = (Vec<(&'static str, Vec<u8>)>, Vec<&'static str>, Vec<String>);
+
+/// One KNN format instance's files for a flushed segment.
+pub(super) struct VectorGroupFiles {
+    /// `<formatName>_<n>`.
+    pub(super) suffix: String,
+    pub(super) files: Vec<(&'static str, Vec<u8>)>,
+    /// Extensions in `files` that were streamed to the directory while the
+    /// group was built: they keep their place and name with no bytes.
+    pub(super) early: Vec<&'static str>,
+    /// Files the group wrote under their own full names.
+    pub(super) named: Vec<String>,
+}
+
 impl IndexWriter<'_> {
     /// Clusters the vectors of `field` by the shared `model` (its centroids
     /// and quantizer), for a field routed to
@@ -180,7 +197,7 @@ impl IndexWriter<'_> {
                         .and_then(Option::take)
                 })
                 .collect();
-            let (files, early) = Self::build_vector_group(
+            let (files, early, named) = Self::build_vector_group(
                 dir,
                 segment_name,
                 &mut fields,
@@ -197,6 +214,7 @@ impl IndexWriter<'_> {
                 segment_id,
                 &suffix,
                 partitions,
+                &names,
             )?;
             for (number, name) in &names {
                 if group.field_numbers.contains(number) {
@@ -212,6 +230,7 @@ impl IndexWriter<'_> {
                 suffix,
                 files,
                 early,
+                named,
             });
         }
         Ok(Some(output))
@@ -304,6 +323,7 @@ impl IndexWriter<'_> {
         segment_id: &[u8; ID_LENGTH],
         suffix: &str,
         partitions: Option<crate::ivf_vectors::Partitions<'_>>,
+        field_names: &[(i32, String)],
     ) -> Result<GroupBuilt> {
         // `.vec` is written as it is encoded: the graph below reads it back
         // mapped, so the flush never holds the file besides the vectors.
@@ -323,6 +343,7 @@ impl IndexWriter<'_> {
         };
         let vec_bytes: Vec<u8> = Vec::new();
         let mut files: Vec<(&'static str, Vec<u8>)> = Vec::new();
+        let mut named: Vec<String> = Vec::new();
 
         if let Some(encoding) = format.quantization() {
             let mut writer =
@@ -410,6 +431,10 @@ impl IndexWriter<'_> {
                     FieldVectorData::Float32(values) => {
                         Some(crate::faiss_vectors::FaissBuildField {
                             number: field.field_number,
+                            name: field_names
+                                .iter()
+                                .find(|(n, _)| *n == field.field_number)
+                                .map_or("", |(_, name)| name.as_str()),
                             similarity: field.similarity,
                             dimension: usize::try_from(field.dimension).unwrap_or(0),
                             docs: &field.docs,
@@ -423,6 +448,12 @@ impl IndexWriter<'_> {
             {
                 files.extend(written);
             }
+            named.extend(crate::faiss_vectors::write_stock(
+                dir,
+                segment_name,
+                format,
+                &fields,
+            )?);
         }
 
         if indexes && format.hnsw_quantizer().is_some() {
@@ -570,6 +601,6 @@ impl IndexWriter<'_> {
         }
         files.insert(0, ("vemf", vemf_bytes));
         files.insert(0, ("vec", vec_bytes));
-        Ok((files, early))
+        Ok((files, early, named))
     }
 }

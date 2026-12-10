@@ -731,7 +731,10 @@ pub fn permute_in_place<T>(items: &mut [T], new_to_old: &[usize]) {
 /// take before the `.si` is written.
 ///
 /// `.liv` and doc-values/field-infos update files are never packed: they are
-/// written after the `.si`, per generation, outside `info.files`.
+/// written after the `.si`, per generation, outside `info.files`. Nor are the
+/// stock k-NN plugin's per-field Faiss indexes (`<segment>_<version>_<field>.faiss`):
+/// a compound segment lists them beside its `.cfs` as `.faissc`, the name that
+/// plugin's reader looks for in a compound segment.
 pub fn create_compound_file(
     dir: &dyn Directory,
     segment_name: &str,
@@ -740,8 +743,15 @@ pub fn create_compound_file(
     let si_name = format!("{segment_name}.si");
     let mut sub_files = Vec::with_capacity(info.files.len());
     let mut packed = Vec::with_capacity(info.files.len());
+    let mut stock_faiss = Vec::new();
     for file in &info.files {
         if *file == si_name {
+            continue;
+        }
+        if is_stock_faiss_file(file, segment_name) {
+            let compound_name = format!("{file}c");
+            dir.rename(file, &compound_name)?;
+            stock_faiss.push(compound_name);
             continue;
         }
         let bytes = dir.open(file)?.to_vec();
@@ -759,11 +769,28 @@ pub fn create_compound_file(
     }
     let lists_si = info.files.contains(&si_name);
     info.files = vec![cfs_name.clone(), cfe_name.clone()];
+    info.files.extend(stock_faiss);
     if lists_si {
         info.files.push(si_name);
     }
     info.is_compound_file = true;
     Ok(())
+}
+
+/// Whether `file` is one of the stock k-NN plugin's per-field Faiss indexes of
+/// `segment_name`: `<segment>_<digits>_<field>.faiss`.
+fn is_stock_faiss_file(file: &str, segment_name: &str) -> bool {
+    let Some(rest) = file
+        .strip_prefix(segment_name)
+        .and_then(|r| r.strip_prefix('_'))
+    else {
+        return false;
+    };
+    rest.strip_suffix(".faiss")
+        .and_then(|r| r.split_once('_'))
+        .is_some_and(|(version, field)| {
+            !version.is_empty() && version.bytes().all(|b| b.is_ascii_digit()) && !field.is_empty()
+        })
 }
 
 /// [`create_compound_file`] for a segment whose `.si` is already on disk (a

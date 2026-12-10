@@ -10,6 +10,8 @@
 
 use std::collections::HashMap;
 
+use lucene_store::data_output::DataOutput;
+
 use lucene_codecs::field_infos::VectorSimilarityFunction;
 use lucene_codecs::per_field_knn_vectors::KnnVectorsFormat;
 use lucene_faiss::codec::{read_segment, FaissFilesWriter};
@@ -35,6 +37,7 @@ pub(crate) type Files = Vec<(&'static str, Vec<u8>)>;
 /// One float field of a Faiss instance.
 pub(crate) struct FaissBuildField<'a> {
     pub number: i32,
+    pub name: &'a str,
     pub similarity: VectorSimilarityFunction,
     pub dimension: usize,
     pub docs: &'a [i32],
@@ -76,27 +79,13 @@ pub(crate) fn write(
     segment_id: &[u8; ID_LENGTH],
     suffix: &str,
 ) -> Result<Option<Files>> {
-    let Some((ivf, param, beam_width)) = format.faiss_params() else {
+    if format.faiss_params().is_none() || format.faiss_is_stock() {
         return Ok(None);
-    };
-    let (factory, params) = description(ivf, param, beam_width);
+    }
     let mut writer = FaissFilesWriter::new(*segment_id, suffix);
     let mut any = false;
-    for field in fields
-        .iter()
-        .filter(|f| f.dimension > 0 && f.docs.len() >= MIN_VECTORS)
-    {
-        let built = FaissField::build(
-            similarity(field.similarity),
-            field.dimension,
-            field.vectors,
-            field.docs,
-            Some(&factory),
-            Some(&params),
-            usize::try_from(param).unwrap_or(0),
-            usize::try_from(beam_width).unwrap_or(0),
-        )?;
-        writer.add_field(field.number, built.index());
+    for field in fields.iter().filter(|f| indexed(f)) {
+        writer.add_field(field.number, build(format, field)?.index());
         any = true;
     }
     if !any {
@@ -104,6 +93,67 @@ pub(crate) fn write(
     }
     let (meta, data) = writer.finish();
     Ok(Some(vec![(EXTENSIONS[0], meta), (EXTENSIONS[1], data)]))
+}
+
+/// Whether `field` gets an index.
+fn indexed(field: &FaissBuildField<'_>) -> bool {
+    field.dimension > 0 && field.docs.len() >= MIN_VECTORS
+}
+
+/// The Faiss index over `field`'s vectors.
+fn build(format: KnnVectorsFormat, field: &FaissBuildField<'_>) -> Result<FaissField> {
+    let Some((ivf, param, beam_width)) = format.faiss_params() else {
+        return Err(lucene_faiss::Error::Invalid(
+            "not a faiss format".to_string(),
+        ));
+    };
+    let (factory, params) = description(ivf, param, beam_width);
+    FaissField::build(
+        similarity(field.similarity),
+        field.dimension,
+        field.vectors,
+        field.docs,
+        Some(&factory),
+        Some(&params),
+        usize::try_from(param).unwrap_or(0),
+        usize::try_from(beam_width).unwrap_or(0),
+    )
+}
+
+/// Writes the stock k-NN plugin's index files of a stock-layout
+/// [`KnnVectorsFormat::Faiss`] instance into `dir`: for each indexed field,
+/// `<segment>_<version>_<field>.faiss`, the bytes `faiss::write_index`
+/// produces followed by a Lucene footer. Returns the files' names; none for
+/// another format.
+///
+/// # Errors
+/// Vectors Faiss refuses, or a directory that cannot be written.
+pub(crate) fn write_stock(
+    dir: &dyn lucene_store::Directory,
+    segment_name: &str,
+    format: KnnVectorsFormat,
+    fields: &[FaissBuildField<'_>],
+) -> Result<Vec<String>> {
+    if !format.faiss_is_stock() {
+        return Ok(Vec::new());
+    }
+    let mut names = Vec::new();
+    for field in fields.iter().filter(|f| indexed(f)) {
+        let mut bytes = lucene_faiss::write_index(build(format, field)?.index());
+        lucene_store::codec_util::write_footer(&mut bytes);
+        let name = format!(
+            "{segment_name}_{}_{}.faiss",
+            lucene_codecs::per_field_knn_vectors::STOCK_FAISS_VERSION,
+            field.name
+        );
+        let mut out = dir
+            .create_output(&name)
+            .map_err(lucene_faiss::Error::from)?;
+        out.write_bytes(&bytes);
+        out.close().map_err(lucene_faiss::Error::from)?;
+        names.push(name);
+    }
+    Ok(names)
 }
 
 /// An instance's fields, read from its `.faissm` and `.faissd`.
@@ -136,8 +186,95 @@ impl FaissReader {
         Ok(FaissReader { fields })
     }
 
+    /// Reads the per-field index files the stock k-NN plugin writes (`NativeEngines990KnnVectorsFormat`:
+    /// one `<segment>_<version>_<field>.faiss` file per field, the bytes `faiss::write_index` wrote
+    /// followed by a Lucene footer). `files` pairs each field's number with its file's bytes.
+    ///
+    /// # Errors
+    /// A footer or checksum mismatch, or an index that does not decode.
+    pub fn from_stock_files(
+        files: &[(i32, &[u8])],
+        similarities: &dyn Fn(i32) -> Option<VectorSimilarityFunction>,
+    ) -> Result<Self> {
+        let mut fields = HashMap::new();
+        for (number, bytes) in files {
+            let Some(function) = similarities(*number) else {
+                continue;
+            };
+            let payload_end = bytes
+                .len()
+                .saturating_sub(lucene_store::codec_util::FOOTER_LENGTH);
+            lucene_store::codec_util::check_whole_file_footer(bytes, payload_end)
+                .map_err(lucene_faiss::Error::from)?;
+            let index = lucene_faiss::read_index(&bytes[..payload_end])?;
+            fields.insert(
+                *number,
+                FaissField::from_index(similarity(function), index)?,
+            );
+        }
+        Ok(FaissReader { fields })
+    }
+
     /// The field `number`'s index, `None` when the instance holds none.
     pub fn field(&self, number: i32) -> Option<&FaissField> {
         self.fields.get(&number)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lucene_faiss::SearchParams;
+
+    fn fixture(name: &str) -> Vec<u8> {
+        let root =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/data/faiss");
+        std::fs::read(root.join(name)).unwrap()
+    }
+
+    /// A `.faiss` file the stock k-NN plugin wrote (HNSW, L2, 300 four-dimensional vectors, ids the doc
+    /// ids): read through the stock-file path, every vector finds itself.
+    #[test]
+    fn a_stock_written_index_is_read_and_searched() {
+        let file = fixture("stock_knn_hnsw_l2.faissc");
+        let vectors: Vec<f32> = fixture("stock_knn_hnsw_l2.vectors")
+            .chunks_exact(4)
+            .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
+            .collect();
+        let reader = FaissReader::from_stock_files(&[(3, &file[..])], &|n| {
+            (n == 3).then_some(VectorSimilarityFunction::Euclidean)
+        })
+        .unwrap();
+        assert!(reader.field(7).is_none());
+        let field = reader.field(3).unwrap();
+        let params = SearchParams {
+            ef_search: Some(64),
+            nprobe: None,
+        };
+        for doc in [0usize, 17, 150, 299] {
+            let hits = field
+                .search(&vectors[doc * 4..doc * 4 + 4], 1, &params, None)
+                .unwrap();
+            assert_eq!(hits[0].0, i32::try_from(doc).unwrap());
+        }
+    }
+
+    #[test]
+    fn a_stock_file_with_a_damaged_byte_is_refused() {
+        let mut file = fixture("stock_knn_hnsw_l2.faissc");
+        file[100] ^= 1;
+        let result = FaissReader::from_stock_files(&[(0, &file[..])], &|_| {
+            Some(VectorSimilarityFunction::Euclidean)
+        });
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn a_stock_index_of_the_other_metric_is_refused() {
+        let file = fixture("stock_knn_hnsw_l2.faissc");
+        let result = FaissReader::from_stock_files(&[(0, &file[..])], &|_| {
+            Some(VectorSimilarityFunction::DotProduct)
+        });
+        assert!(result.is_err());
     }
 }

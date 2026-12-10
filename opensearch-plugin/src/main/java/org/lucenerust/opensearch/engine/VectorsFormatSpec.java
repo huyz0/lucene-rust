@@ -83,6 +83,16 @@ public record VectorsFormatSpec(int kind, int maxConn, int beamWidth, int encodi
         return new VectorsFormatSpec(9, nlist, 0, 1);
     }
 
+    /** A {@code faiss} engine field written as the stock k-NN plugin writes it: one {@code .faiss} file per field. */
+    public static VectorsFormatSpec faissStock(boolean ivf, int param, int beam) {
+        return new VectorsFormatSpec(10, param, ivf ? 0 : beam, ivf ? 1 : 0);
+    }
+
+    /** Whether this is a {@code faiss} field in either file layout. */
+    public boolean isFaiss() {
+        return kind == 9 || kind == 10;
+    }
+
     /** The attribute value. */
     public String attribute() {
         return switch (kind) {
@@ -95,6 +105,7 @@ public record VectorsFormatSpec(int kind, int maxConn, int beamWidth, int encodi
             case 7 -> "hnsw_rq:" + encoding + ":" + maxConn + ":" + beamWidth;
             case 8 -> "hnsw_disk:" + encoding + ":" + maxConn + ":" + beamWidth;
             case 9 -> "faiss:" + (encoding == 1 ? "ivf" : "hnsw") + ":" + maxConn + ":" + beamWidth;
+            case 10 -> "faiss_stock:" + (encoding == 1 ? "ivf" : "hnsw") + ":" + maxConn + ":" + beamWidth;
             default -> "default";
         };
     }
@@ -136,6 +147,16 @@ public record VectorsFormatSpec(int kind, int maxConn, int beamWidth, int encodi
                         default -> DEFAULT;
                     };
                 }
+                case "faiss_stock" -> {
+                    if (p.length != 4) {
+                        yield DEFAULT;
+                    }
+                    yield switch (p[1]) {
+                        case "hnsw" -> faissStock(false, Integer.parseInt(p[2]), Integer.parseInt(p[3]));
+                        case "ivf" -> faissStock(true, Integer.parseInt(p[2]), 0);
+                        default -> DEFAULT;
+                    };
+                }
                 case "ivf" -> {
                     int quantizer = p.length == 4 ? Integer.parseInt(p[3]) : 0;
                     yield (p.length == 3 || p.length == 4) && quantizer >= 0 && quantizer < IVF_QUANTIZERS
@@ -161,7 +182,7 @@ public record VectorsFormatSpec(int kind, int maxConn, int beamWidth, int encodi
         if (kind == 6) {
             b.i32(maxConn).u8(encoding).u8(beamWidth);
         }
-        if (kind == 7 || kind == 8 || kind == 9) {
+        if (kind == 7 || kind == 8 || kind == 9 || kind == 10) {
             b.i32(maxConn).i32(beamWidth).u8(encoding);
         }
     }

@@ -53,8 +53,9 @@ fn visit_vector_instance<'s>(files: &'s CodecFiles, mut visit: impl FnMut(&'s [u
         }
     }
     if let Some(faiss) = &files.faiss {
-        visit(&faiss.meta);
-        visit(&faiss.data);
+        for file in faiss.inputs() {
+            visit(file);
+        }
     }
 }
 
