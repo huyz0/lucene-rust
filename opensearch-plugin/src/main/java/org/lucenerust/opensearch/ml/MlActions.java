@@ -102,6 +102,39 @@ public final class MlActions {
     public static final Type UPDATE_MESSAGE = new Type(ML + "memory/message/update");
     public static final Type GET_TRACES = new Type(ML + "memory/message/traces");
 
+    /**
+     * Runs {@code type} for the request on this thread, through its transport action: the security plugin
+     * checks the caller's permission for it, as it does when stock's neural search calls ml-commons.
+     */
+    static void call(
+        org.opensearch.transport.client.Client client,
+        Type type,
+        Map<String, String> params,
+        Map<String, Object> body,
+        ActionListener<Map<String, Object>> listener
+    ) {
+        byte[] json = body == null ? new byte[0] : Response.jsonBytes(body);
+        client.execute(type, new Request(params, json), ActionListener.wrap(r -> listener.onResponse(MlCommons.parse(r.json)), listener::onFailure));
+    }
+
+    /**
+     * A prediction for a caller's request (a neural query, an ingest processor, a rerank): through the predict
+     * action, so the security plugin checks the caller's ml permission as it does stock's client call.
+     */
+    public static void predictAsCaller(MlCommons ml, String algorithm, String modelId, Map<String, Object> body, ActionListener<Map<String, Object>> listener) {
+        Map<String, String> params = new java.util.LinkedHashMap<>();
+        params.put("model_id", modelId);
+        if (algorithm != null) {
+            params.put("algorithm", algorithm);
+        }
+        call(ml.client(), PREDICT, params, body, listener);
+    }
+
+    /** The model of {@code id} for a caller's request, through the get-model action (see {@link #predictAsCaller}). */
+    public static void getModelAsCaller(MlCommons ml, String id, ActionListener<Map<String, Object>> listener) {
+        call(ml.client(), GET_MODEL, Map.of("model_id", id), null, listener);
+    }
+
     /** The action handlers to register, with the node-to-node actions. */
     public static List<ActionHandler<?, ?>> handlers() {
         return List.of(

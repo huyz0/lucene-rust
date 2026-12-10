@@ -379,6 +379,12 @@ public final class NativeReaders {
             Set<String> shownMasked = new java.util.HashSet<>();
             for (LeafReader layer = top; layer != bottom;) {
                 if (viewLeaves.contains(layer.getClass().getName()) == false) {
+                    // A wrapper that shows what is under it (the cancellation check OpenSearch puts over the
+                    // security plugin's) adds nothing to the view.
+                    if (layer instanceof FilterLeafReader passThrough && engine(layer.getClass())) {
+                        layer = passThrough.getDelegate();
+                        continue;
+                    }
                     return FallbackReason.READER_NOT_STANDARD.key();
                 }
                 Masking masking = maskedFields(layer, bottom);

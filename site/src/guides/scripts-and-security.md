@@ -44,3 +44,14 @@ field level security:
 - The aggregation segment cache is off for masked views.
 - [Direct search](direct-search.md) and the [SQL](sql.md) direct mode are never used with the
   security plugin; SQL goes through a security-checked transport action instead.
+- **Wrappers over the security plugin's reader.** OpenSearch puts a cancellation check over the reader the
+  security plugin returns; the native side looks through such layers, so searches under security stay
+  native rather than falling back.
+- **Permissions of the plugin's own endpoints.** `GET /_plugins/accelerated/stats` needs the cluster monitor
+  permission. A neural query, a neural ingest processor and the rerank processor call the ML predict and
+  get-model actions as the user, so `cluster:admin/opensearch/ml/predict` and `.../models/get` are
+  checked as they are on stock. The ML nodes' internal actions are `internal:` actions, so `ml_full_access`
+  is enough to deploy and predict.
+- **Not enforced yet:** ml-commons model-group access control (owner, `access_mode`, backend roles) and
+  connector access control. Model groups are public, so any user holding the ML action permissions can use
+  any model; `plugins.ml_commons.model_access_control_enabled` has no effect.

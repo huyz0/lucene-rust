@@ -14,6 +14,8 @@ import org.opensearch.core.xcontent.XContentParser;
 import org.opensearch.rest.BaseRestHandler;
 import org.opensearch.rest.BytesRestResponse;
 import org.opensearch.rest.RestRequest;
+import org.opensearch.action.admin.cluster.health.ClusterHealthRequest;
+import org.opensearch.core.action.ActionListener;
 import org.opensearch.transport.client.node.NodeClient;
 
 import java.util.List;
@@ -67,6 +69,21 @@ public final class RestStatsAction extends BaseRestHandler {
 
     @Override
     protected RestChannelConsumer prepareRequest(RestRequest request, NodeClient client) {
+        // The page is not behind a transport action of its own, so the security plugin sees only the login: a
+        // local health call makes the caller hold the cluster monitor permission, as for the node stats pages.
+        RestChannelConsumer page = page();
+        return channel -> client.admin().cluster().health(new ClusterHealthRequest().local(true), ActionListener.wrap(health -> {
+            page.accept(channel);
+        }, e -> {
+            try {
+                channel.sendResponse(new BytesRestResponse(channel, e));
+            } catch (java.io.IOException io) {
+                e.addSuppressed(io);
+            }
+        }));
+    }
+
+    private RestChannelConsumer page() {
         return channel -> {
             XContentBuilder b = channel.newBuilder();
             b.startObject();
