@@ -163,6 +163,20 @@ public final class MlCommons {
         return ml;
     }
 
+    /** The node attribute every node running this plugin carries; stock ml-commons nodes do not have it. */
+    public static final String NODE_ATTRIBUTE = "accelerated_search";
+
+    private volatile org.opensearch.transport.TransportService transport;
+
+    void useTransport(org.opensearch.transport.TransportService transportService) {
+        this.transport = transportService;
+    }
+
+    /** Whether {@code node} runs this plugin, and so reads this plugin's own node-to-node actions. */
+    static boolean ours(DiscoveryNode node) {
+        return "true".equals(node.getAttributes().get(NODE_ATTRIBUTE));
+    }
+
     /** The node's instance. */
     public static MlCommons get() {
         MlCommons ml = instance;
@@ -1463,7 +1477,7 @@ public final class MlCommons {
         List<DiscoveryNode> nodes = new ArrayList<>();
         for (DiscoveryNode n : clusterService.state().nodes()) {
             boolean ml = n.getRoles().stream().anyMatch(r -> r.roleName().equals("ml"));
-            if (onlyMl ? ml : n.getRoles().stream().anyMatch(r -> roles.contains(r.roleName()))) {
+            if (ours(n) && (onlyMl ? ml : n.getRoles().stream().anyMatch(r -> roles.contains(r.roleName())))) {
                 nodes.add(n);
             }
         }
@@ -1653,6 +1667,11 @@ public final class MlCommons {
                     throw new IllegalArgumentException("Model not ready yet. Please deploy the model first.");
                 }
                 String node = workers.get(Math.floorMod(roundRobin.getAndIncrement(), workers.size()));
+                DiscoveryNode target = clusterService.state().nodes().get(node);
+                if (target != null && ours(target) == false) {
+                    predictOnStockNode(target, modelId, route != null ? route : String.valueOf(model.get("algorithm")), body, listener);
+                    return;
+                }
                 Map<String, Object> call = new LinkedHashMap<>();
                 call.put("route", route);
                 call.put("body", body);
@@ -1684,6 +1703,30 @@ public final class MlCommons {
         } catch (Exception e) {
             listener.onFailure(e);
         }
+    }
+
+    /**
+     * Runs the prediction on a node that does not run this plugin (a stock ml-commons node that holds the
+     * model), over stock's own prediction action and stream layout.
+     */
+    private void predictOnStockNode(DiscoveryNode node, String modelId, String function, Map<String, Object> body, ActionListener<Map<String, Object>> listener) {
+        org.opensearch.transport.TransportService t = transport;
+        if (t == null) {
+            listener.onFailure(new IllegalStateException("the transport service is not available"));
+            return;
+        }
+        byte[] payload = json(body).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        MlActions.Request request = new MlActions.Request(Map.of("model_id", modelId), payload, function);
+        t.sendRequest(
+            node,
+            MlActions.PREDICT.name(),
+            request,
+            org.opensearch.transport.TransportRequestOptions.EMPTY,
+            new org.opensearch.action.ActionListenerResponseHandler<>(
+                ActionListener.wrap(r -> listener.onResponse(parse(r.json)), listener::onFailure),
+                MlActions.PREDICT.getResponseReader()
+            )
+        );
     }
 
     @SuppressWarnings("unchecked")
