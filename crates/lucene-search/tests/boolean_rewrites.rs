@@ -68,9 +68,17 @@ fn test_single_filter_clause() {
 #[test]
 fn test_single_must_match_all() {
     let bar = t("bar");
-    assert_eq!(rw(bq(&[all()], &[bar.clone()], &[], &[])), csq(bar.clone()));
     assert_eq!(
-        rw(bq(&[boost(all(), 42.0)], &[bar.clone()], &[], &[])),
+        rw(bq(&[all()], std::slice::from_ref(&bar), &[], &[])),
+        csq(bar.clone())
+    );
+    assert_eq!(
+        rw(bq(
+            &[boost(all(), 42.0)],
+            std::slice::from_ref(&bar),
+            &[],
+            &[]
+        )),
         boost(csq(bar.clone()), 42.0)
     );
     assert_eq!(rw(bq(&[all()], &[all()], &[], &[])), all());
@@ -78,17 +86,17 @@ fn test_single_must_match_all() {
         rw(bq(&[boost(all(), 42.0)], &[all()], &[], &[])),
         boost(all(), 42.0)
     );
-    let q = bq(&[all()], &[], &[], &[bar.clone()]);
+    let q = bq(&[all()], &[], &[], std::slice::from_ref(&bar));
     assert_eq!(rw(q.clone()), b(q));
     assert_eq!(
         rw(bq(&[all()], &[bar.clone(), t("baz")], &[], &[])),
         csq(b(bq(&[], &[bar.clone(), t("baz")], &[], &[])))
     );
     assert_eq!(
-        rw(bq(&[all()], &[bar.clone()], &[], &[t("baz")])),
-        csq(b(bq(&[], &[bar.clone()], &[], &[t("baz")])))
+        rw(bq(&[all()], std::slice::from_ref(&bar), &[], &[t("baz")])),
+        csq(b(bq(&[], std::slice::from_ref(&bar), &[], &[t("baz")])))
     );
-    let q = bq(&[all()], &[], &[bar.clone()], &[]);
+    let q = bq(&[all()], &[], std::slice::from_ref(&bar), &[]);
     assert_eq!(rw(q.clone()), b(q));
 }
 
@@ -127,7 +135,12 @@ fn test_duplicate_must_or_filter_with_must_not() {
         (vec![t("baz")], vec![wrapped.clone()]),
         (vec![wrapped.clone(), t("baz")], vec![]),
     ] {
-        assert_no_docs(&rw(bq(&must, &filter, &[t("bad")], &[bar.clone()])));
+        assert_no_docs(&rw(bq(
+            &must,
+            &filter,
+            &[t("bad")],
+            std::slice::from_ref(&bar),
+        )));
     }
 }
 
@@ -193,11 +206,11 @@ fn test_flatten_inner_disjunctions() {
         b(bq(&[], &[], &[t("bar"), t("quux"), t("baz")], &[]))
     );
     for n in [0, 1] {
-        let q = msm(bq(&[t("baz")], &[], &[inner.clone()], &[]), n);
+        let q = msm(bq(&[t("baz")], &[], std::slice::from_ref(&inner), &[]), n);
         let expected = msm(bq(&[t("baz")], &[], &[t("bar"), t("quux")], &[]), n);
         assert_eq!(rw(q), b(expected), "msm {n}");
     }
-    let q = msm(bq(&[t("baz")], &[], &[inner.clone()], &[]), 2);
+    let q = msm(bq(&[t("baz")], &[], std::slice::from_ref(&inner), &[]), 2);
     assert_no_docs(&rw(q));
     let inner = b(msm(bq(&[], &[], &[t("bar"), t("quux"), t("baz")], &[]), 2));
     let q = bq(&[], &[], &[inner, t("baz")], &[]);
@@ -207,11 +220,11 @@ fn test_flatten_inner_disjunctions() {
 #[test]
 fn test_flatten_inner_conjunctions() {
     let inner = b(bq(&[t("bar"), t("quux")], &[], &[], &[]));
-    let q = bq(&[inner.clone()], &[t("baz")], &[], &[]);
+    let q = bq(std::slice::from_ref(&inner), &[t("baz")], &[], &[]);
     assert_eq!(rw(q), b(bq(&[t("bar"), t("quux")], &[t("baz")], &[], &[])));
-    let q = bq(&[inner.clone()], &[], &[t("baz")], &[]);
+    let q = bq(std::slice::from_ref(&inner), &[], &[t("baz")], &[]);
     assert_eq!(rw(q), b(bq(&[t("bar"), t("quux")], &[], &[t("baz")], &[])));
-    let q = bq(&[inner.clone()], &[], &[], &[t("baz")]);
+    let q = bq(std::slice::from_ref(&inner), &[], &[], &[t("baz")]);
     assert_eq!(rw(q), b(bq(&[t("bar"), t("quux")], &[], &[], &[t("baz")])));
     let inner = b(bq(&[t("bar")], &[t("quux")], &[], &[]));
     let q = bq(&[inner.clone(), t("baz")], &[], &[], &[]);
