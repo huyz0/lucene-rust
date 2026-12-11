@@ -24,6 +24,9 @@ keeps CCR's Java engine. The stock integration uses OpenSearch 3.9.0's
 segment replication. The accelerated follower keeps the leader's sequence
 numbers and leaves gaps for the leader to resolve. Replay accounts for its
 buffer usage without refusing writes through the local indexing-buffer breaker.
+Followers with `index.seq_no.index_options: doc_values_only` require the
+accelerated follower engine on reopen because Java needs sequence-number points
+for history queries.
 
 Run `e2e/verify_ccr_follower.py` against a leader on :9200/:9300 and a follower
 on :9201. It checks that the follower used the expected engine, caught up with

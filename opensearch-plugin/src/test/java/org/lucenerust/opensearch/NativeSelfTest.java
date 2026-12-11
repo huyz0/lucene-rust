@@ -429,8 +429,18 @@ public final class NativeSelfTest {
         var enabled = org.opensearch.common.settings.Settings.builder()
             .put("indices.engine.accelerated.ccr_followers", true).build();
         check(org.lucenerust.opensearch.engine.AcceleratedEngineSupport.usesStockFollowerFactory(requested) == false, "stock CCR off by default");
+        check(org.lucenerust.opensearch.engine.AcceleratedEngineSupport.useOpenSearchEngineForIndex(requested), "stock CCR uses Java by default");
+        var lean = org.opensearch.common.settings.Settings.builder().put(requested)
+            .put("index.seq_no.index_options", "doc_values_only").build();
+        try {
+            org.lucenerust.opensearch.engine.AcceleratedEngineSupport.useOpenSearchEngineForIndex(lean);
+            throw new AssertionError("stock CCR may not fall back to Java with doc-values-only sequence numbers");
+        } catch (IllegalArgumentException expected) {
+            check(expected.getMessage().contains("requires the accelerated follower engine"), "stock CCR rejects incompatible Java fallback");
+        }
         org.lucenerust.opensearch.engine.AcceleratedEngineSupport.readFollowerEngine(enabled);
         try {
+            check(org.lucenerust.opensearch.engine.AcceleratedEngineSupport.useOpenSearchEngineForIndex(lean) == false, "stock CCR opts lean sequence numbers into acceleration");
             check(org.lucenerust.opensearch.engine.AcceleratedEngineSupport.usesStockFollowerFactory(requested), "stock CCR opted-in factory");
             check(org.lucenerust.opensearch.engine.AcceleratedEngineSupport.servedByRust(requested), "stock CCR opted-in mapping");
             check(org.lucenerust.opensearch.engine.AcceleratedEngineSupport.servesFollower(requested) == false, "stock CCR keeps engine SPI slot");

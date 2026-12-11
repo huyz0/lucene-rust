@@ -658,7 +658,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
         Optional<EngineFactory> openSearch = AcceleratedEngineSupport.servesFollower(indexSettings.getSettings())
             ? Optional.of(AcceleratedEngineFactory.standardFollower())
             : Optional.empty();
-        if (AcceleratedEngineSupport.openSearchEngine(indexSettings.getSettings())) {
+        if (AcceleratedEngineSupport.useOpenSearchEngineForIndex(indexSettings.getSettings())) {
             return openSearch;
         }
         // An index that asks for the Rust engine gets it, or a creation error saying why not; one

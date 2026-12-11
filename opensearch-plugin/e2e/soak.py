@@ -1219,6 +1219,24 @@ def sc_ccr(a):
         promoted = fl.ok("GET", "/_cat/shards/main?format=json&h=shard,prirep,state,node")
         check(any(s["shard"] == primary["shard"] and s["prirep"] == "p" and s["state"] == "STARTED"
                   and s["node"] != old_primary.name for s in promoted), "ccr: follower replica was promoted")
+        routing = next(
+            f"ccr-promotion-{i}" for i in range(32)
+            if cl.ok("GET", f"/main/_search_shards?routing=ccr-promotion-{i}")["shards"][0][0]["shard"] == int(primary["shard"])
+        )
+        marker = f"/main/_doc/ccr-promotion-proof?routing={routing}"
+        written = cl.ok("PUT", marker, make_doc(100201, 1, True))
+        try:
+            deadline = time.monotonic() + 90
+            replayed = False
+            while time.monotonic() < deadline:
+                code, doc = fl.req("GET", marker)
+                replayed = code == 200 and doc["_seq_no"] == written["_seq_no"]
+                if replayed:
+                    break
+                time.sleep(1)
+            check(replayed, "ccr: the promoted primary replayed a new leader write while the old primary was down")
+        finally:
+            cl.ok("DELETE", marker)
         old_primary.start("plugin")
         old_primary.wait_http()
         fl.wait_status("green", 420)

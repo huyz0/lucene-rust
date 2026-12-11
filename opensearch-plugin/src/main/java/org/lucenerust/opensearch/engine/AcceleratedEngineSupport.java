@@ -479,6 +479,19 @@ public final class AcceleratedEngineSupport {
             || (follower(settings) && followersDelegated == false && usesStockFollowerFactory(settings) == false);
     }
 
+    /** Select Java for this index, rejecting sequence numbers a Java follower cannot replay. */
+    public static boolean useOpenSearchEngineForIndex(org.opensearch.common.settings.Settings settings) {
+        boolean useOpenSearch = openSearchEngine(settings);
+        if (useOpenSearch && follower(settings) && SeqNoSettings.docValuesOnly(settings)) {
+            throw new IllegalArgumentException(
+                "[index.seq_no.index_options: doc_values_only] requires the accelerated follower engine"
+                    + ". For stock CCR, enable [" + STOCK_CCR_FOLLOWERS.getKey() + "] on the follower nodes"
+                    + " and set [index.engine.accelerated: true] on the leader index"
+            );
+        }
+        return useOpenSearch;
+    }
+
     /** Whether {@code settings} are a cross-cluster replication follower index's. */
     public static boolean follower(org.opensearch.common.settings.Settings settings) {
         return settings.get(CCR_FOLLOWER) != null;
