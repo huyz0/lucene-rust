@@ -915,6 +915,7 @@ public class AcceleratedEngine extends Engine {
 
     @Override
     public IndexResult index(Index index) throws IOException {
+        final boolean failOnDocumentError = AcceleratedEngineSupport.failShardOnDocumentError(index);
         assert Objects.equals(index.uid().field(), IdFieldMapper.NAME) : index.uid().field();
         final boolean doThrottle = index.origin().isRecovery() == false;
         try (ReleasableLock releasableLock = readLock.acquire()) {
@@ -989,33 +990,13 @@ public class AcceleratedEngine extends Engine {
                     assert index.seqNo() >= 0 : "ops should have an assigned seq no.; origin: " + index.origin();
 
                     if (plan.executeOpOnEngine || plan.addStaleOpToEngine) {
-                        indexResult = indexIntoLucene(index, plan);
+                        indexResult = indexIntoLucene(index, plan, failOnDocumentError);
                     } else {
                         indexResult = new IndexResult(plan.version, index.primaryTerm(), index.seqNo(), plan.currentNotFoundOrDeleted);
                     }
 
                 }
-                if (index.origin().isFromTranslog() == false) {
-                    final Translog.Location location;
-                    if (indexResult.getResultType() == Result.Type.SUCCESS) {
-                        location = translogManager.add(new Translog.Index(index, indexResult));
-                    } else if (indexResult.getSeqNo() != SequenceNumbers.UNASSIGNED_SEQ_NO
-                        && indexResult.getFailure() != null
-                        && !(indexResult.getFailure() instanceof AppendOnlyIndexOperationRetryException)) {
-                            // if we have document failure, record it as a no-op in the translog and Lucene with the generated seq_no
-                            final NoOp noOp = new NoOp(
-                                indexResult.getSeqNo(),
-                                index.primaryTerm(),
-                                index.origin(),
-                                index.startTime(),
-                                indexResult.getFailure().toString()
-                            );
-                            location = innerNoOp(noOp).getTranslogLocation();
-                        } else {
-                            location = null;
-                        }
-                    indexResult.setTranslogLocation(location);
-                }
+                recordIndexOperation(index, indexResult);
                 if (plan.executeOpOnEngine && indexResult.getResultType() == Result.Type.SUCCESS) {
                     final Translog.Location translogLocation = trackTranslogLocation.get() ? indexResult.getTranslogLocation() : null;
                     versionMap.maybePutIndexUnderLock(
@@ -1039,7 +1020,7 @@ public class AcceleratedEngine extends Engine {
             }
         } catch (RuntimeException | IOException e) {
             try {
-                if (e instanceof AlreadyClosedException == false && treatDocumentFailureAsTragicError(index)) {
+                if (e instanceof AlreadyClosedException == false && failOnDocumentError) {
                     failEngine("index id[" + index.id() + "] origin[" + index.origin() + "] seq#[" + index.seqNo() + "]", e);
                 } else {
                     maybeFailEngine("index id[" + index.id() + "] origin[" + index.origin() + "] seq#[" + index.seqNo() + "]", e);
@@ -1049,6 +1030,31 @@ public class AcceleratedEngine extends Engine {
             }
             throw e;
         }
+    }
+
+    private void recordIndexOperation(Index index, IndexResult result) throws IOException {
+        if (index.origin().isFromTranslog()) {
+            return;
+        }
+        final Translog.Location location;
+        if (result.getResultType() == Result.Type.SUCCESS) {
+            location = translogManager.add(new Translog.Index(index, result));
+        } else if (result.getSeqNo() != SequenceNumbers.UNASSIGNED_SEQ_NO
+            && result.getFailure() != null
+            && !(result.getFailure() instanceof AppendOnlyIndexOperationRetryException)) {
+            // Record a failed local write as a no-op at its assigned sequence number.
+            final NoOp noOp = new NoOp(
+                result.getSeqNo(),
+                index.primaryTerm(),
+                index.origin(),
+                index.startTime(),
+                result.getFailure().toString()
+            );
+            location = innerNoOp(noOp).getTranslogLocation();
+        } else {
+            location = null;
+        }
+        result.setTranslogLocation(location);
     }
 
     protected final IndexingStrategy planIndexingAsNonPrimary(Index index) throws IOException {
@@ -1069,7 +1075,7 @@ public class AcceleratedEngine extends Engine {
         }
     }
 
-    private IndexResult indexIntoLucene(Index index, IndexingStrategy plan) throws IOException {
+    private IndexResult indexIntoLucene(Index index, IndexingStrategy plan, boolean failOnDocumentError) throws IOException {
         assert index.seqNo() >= 0 : "ops should have an assigned seq no.; origin: " + index.origin();
         assert plan.version >= 0 : "version must be set. got " + plan.version;
         assert plan.executeOpOnEngine || plan.addStaleOpToEngine;
@@ -1079,7 +1085,7 @@ public class AcceleratedEngine extends Engine {
          */
         index.parsedDoc().updateSeqID(index.seqNo(), index.primaryTerm());
         index.parsedDoc().version().setLongValue(plan.version);
-        try (Releasable refusable = AcceleratedIndexWriter.refusableIf(index.origin() == Operation.Origin.PRIMARY)) {
+        try (Releasable refusable = AcceleratedIndexWriter.refusableIf(index.origin() == Operation.Origin.PRIMARY && failOnDocumentError == false)) {
             if (plan.addStaleOpToEngine) {
                 addStaleDocs(index.docs(), documentIndexWriter, index.uid());
             } else if (plan.useUpdateDocument) {
@@ -1096,7 +1102,7 @@ public class AcceleratedEngine extends Engine {
             if (ex instanceof AlreadyClosedException == false
                 // TODO: Check if isClose check in getTragicException will cause any issue here
                 && documentIndexWriter.getTragicException() == null
-                && treatDocumentFailureAsTragicError(index) == false) {
+                && failOnDocumentError == false) {
                 /* There is no tragic event recorded so this must be a document failure.
                  *
                  * The handling inside IW doesn't guarantee that an tragic / aborting exception
@@ -1115,18 +1121,6 @@ public class AcceleratedEngine extends Engine {
                 throw ex;
             }
         }
-    }
-
-    /**
-     * Whether we should treat any document failure as tragic error.
-     * If we hit any failure while processing an indexing on a replica, we should treat that error as tragic and fail the engine.
-     * However, we prefer to fail a request individually (instead of a shard) if we hit a document failure on the primary.
-     */
-    private boolean treatDocumentFailureAsTragicError(Index index) {
-        // TODO: can we enable this check for all origins except primary on the leader?
-        return index.origin() == Operation.Origin.REPLICA
-            || index.origin() == Operation.Origin.PEER_RECOVERY
-            || index.origin() == Operation.Origin.LOCAL_RESET;
     }
 
     private void addDocs(final List<ParseContext.Document> docs, final DocumentIndexWriter indexWriter, Term uid) throws IOException {

@@ -26,7 +26,7 @@ neural-search cannot run beside it
 | [Painless and scripting](#painless-and-scripting) | Painless runs natively where a static check passes | script semantics | `lang: js` is opt-in | falls back to OpenSearch for what the check refuses |
 | [Parent-join and nested](#joins-and-nested) | `has_child`, `has_parent`, `nested`, `inner_hits` | request shapes | a join under some wrappers still runs in Java | |
 | [Security plugin](#security-plugin) | document and field level security, field masking in native search | what a user sees | native fetch reads beneath the plugin's wrapper | direct search and direct SQL are off |
-| [Cross-cluster replication](#cross-cluster-replication) | leader side | | follower needs a one-file patch | `extended` k-NN fields cannot be followed unpatched |
+| [Cross-cluster replication](#cross-cluster-replication) | leader side | | opt-in accelerated follower | requires an explicitly accelerated leader index |
 
 ## k-NN
 
@@ -108,10 +108,11 @@ SQL are never used with the security plugin installed.
 
 ## Cross-cluster replication
 
-A leader index replicates as with stock. A follower needs
-`opensearch-plugin/ccr/0001-configurable-follower-engine.patch` and
-`plugins.replication.follower.engine: delegate` to write accelerated segments; unpatched it writes
-stock segments and an `extended` k-NN field cannot be followed.
+On OpenSearch 3.9.0, stock CCR can replicate an accelerated leader to a Java
+follower with compatible mappings. To write accelerated segments on the follower
+and replicate `extended` k-NN fields, set `index.engine.accelerated: true` on
+the leader index and `indices.engine.accelerated.ccr_followers: true` on every
+follower node. Both clusters use the official CCR plugin.
 
 ## Disk-based search
 

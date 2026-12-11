@@ -10,8 +10,7 @@ import org.opensearch.index.engine.InternalEngine;
 import org.opensearch.index.seqno.SequenceNumbers;
 
 /**
- * Engines for a cross-cluster replication follower index, when the replication plugin leaves the
- * follower's engine to this plugin ({@code plugins.replication.follower.engine: delegate}).
+ * Engines for a cross-cluster replication follower index served by accelerated-search.
  *
  * <p>Both behave as the replication plugin's {@code ReplicationEngine}: the follower's primary
  * receives the leader's operations with origin {@code PRIMARY} and their leader sequence numbers,
@@ -26,6 +25,31 @@ public final class FollowerEngines {
     public static final class Accelerated extends AcceleratedEngine {
         public Accelerated(EngineConfig config) {
             super(config);
+        }
+
+        @Override
+        public IndexResult index(Index index) throws IOException {
+            long seqNo = leaderSeqNo(index);
+            return checkReplayResult(seqNo, super.index(index));
+        }
+
+        @Override
+        public DeleteResult delete(Delete delete) throws IOException {
+            long seqNo = leaderSeqNo(delete);
+            return checkReplayResult(seqNo, super.delete(delete));
+        }
+
+        @Override
+        public NoOpResult noOp(NoOp noOp) throws IOException {
+            long seqNo = leaderSeqNo(noOp);
+            return checkReplayResult(seqNo, super.noOp(noOp));
+        }
+
+        private static <R extends Result> R checkReplayResult(long seqNo, R result) {
+            if (result.getResultType() == Result.Type.SUCCESS && result.getSeqNo() != seqNo) {
+                throw new IllegalStateException("follower applied leader sequence number [" + seqNo + "] at [" + result.getSeqNo() + "]");
+            }
+            return result;
         }
 
         @Override
@@ -101,7 +125,7 @@ public final class FollowerEngines {
     }
 
     static long leaderSeqNo(org.opensearch.index.engine.Engine.Operation operation) {
-        if (operation.seqNo() == SequenceNumbers.UNASSIGNED_SEQ_NO) {
+        if (operation.seqNo() < 0) {
             throw new IllegalStateException("a follower index takes operations with their leader's sequence numbers, and this one has none");
         }
         return operation.seqNo();

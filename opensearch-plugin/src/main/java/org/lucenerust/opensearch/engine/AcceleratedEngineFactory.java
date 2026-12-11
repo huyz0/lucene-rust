@@ -24,6 +24,7 @@ import java.util.concurrent.atomic.AtomicLong;
 public final class AcceleratedEngineFactory implements EngineFactory {
     /** Engines created on this node, by kind, for the stats endpoint. */
     public static final AtomicLong RUST = new AtomicLong();
+    public static final AtomicLong ACCELERATED_FOLLOWERS = new AtomicLong();
 
     /** Text field values the Rust engine's writer analyzed in Rust, and in Java, since startup. */
     public static long[] analyzedValues() {
@@ -71,8 +72,12 @@ public final class AcceleratedEngineFactory implements EngineFactory {
         // default gets OpenSearch's engine, one that asked for the Rust engine its refusal.
         boolean asked = AcceleratedEngineSupport.ENGINE_ENABLED.exists(config.getIndexSettings().getSettings());
         if (nodeEnabled && (asked || AcceleratedEngineSupport.unsupportedPolicy(config) == null)) {
+            AcceleratedEngine engine = follower ? new FollowerEngines.Accelerated(config) : new AcceleratedEngine(config);
             RUST.incrementAndGet();
-            return follower ? new FollowerEngines.Accelerated(config) : new AcceleratedEngine(config);
+            if (follower) {
+                ACCELERATED_FOLLOWERS.incrementAndGet();
+            }
+            return engine;
         }
         if (seqNoDocValuesOnly) {
             // OpenSearch's engine would run its history and retention ranges on points these segments lack.

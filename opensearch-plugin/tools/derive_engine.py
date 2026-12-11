@@ -238,12 +238,84 @@ def derive_engine(src: str) -> str:
         "        return documentIndexWriter.hasUncommittedChanges() || super.refreshNeeded();",
     )
 
-    # Only a primary's index operation may be refused by the writer's breaker (a document failure);
-    # anywhere else a refusal would fail the shard.
+    # Decide before the primary path assigns a sequence number. A CCR replay arrives as PRIMARY
+    # but the leader has already assigned its number. Only the leader can turn that number into a no-op.
+    p.sub(
+        "    public IndexResult index(Index index) throws IOException {\n",
+        "    public IndexResult index(Index index) throws IOException {\n"
+        "        final boolean failOnDocumentError = AcceleratedEngineSupport.failShardOnDocumentError(index);\n",
+    )
+    p.sub("indexIntoLucene(index, plan)", "indexIntoLucene(index, plan, failOnDocumentError)")
+    p.sub(
+        "private IndexResult indexIntoLucene(Index index, IndexingStrategy plan) throws IOException {",
+        "private IndexResult indexIntoLucene(Index index, IndexingStrategy plan, boolean failOnDocumentError) throws IOException {",
+    )
+    p.regex(
+        r"    /\*\*\n     \* Whether we should treat any document failure as tragic error\.[^}]*?"
+        r"    private boolean treatDocumentFailureAsTragicError\(Index index\) \{.*?\n    \}\n\n",
+        "",
+    )
+    p.sub("treatDocumentFailureAsTragicError(index)", "failOnDocumentError", count=2)
     p.sub(
         "        index.parsedDoc().version().setLongValue(plan.version);\n        try {\n",
         "        index.parsedDoc().version().setLongValue(plan.version);\n"
-        "        try (Releasable refusable = AcceleratedIndexWriter.refusableIf(index.origin() == Operation.Origin.PRIMARY)) {\n",
+        "        try (Releasable refusable = AcceleratedIndexWriter.refusableIf(index.origin() == Operation.Origin.PRIMARY"
+        " && failOnDocumentError == false)) {\n",
+    )
+
+    # Keep the decision to persist a local document failure separate from the indexing path.
+    p.sub(
+        "                if (index.origin().isFromTranslog() == false) {\n"
+        "                    final Translog.Location location;\n"
+        "                    if (indexResult.getResultType() == Result.Type.SUCCESS) {\n"
+        "                        location = translogManager.add(new Translog.Index(index, indexResult));\n"
+        "                    } else if (indexResult.getSeqNo() != SequenceNumbers.UNASSIGNED_SEQ_NO\n"
+        "                        && indexResult.getFailure() != null\n"
+        "                        && !(indexResult.getFailure() instanceof AppendOnlyIndexOperationRetryException)) {\n"
+        "                            // if we have document failure, record it as a no-op in the translog and Lucene with the generated seq_no\n"
+        "                            final NoOp noOp = new NoOp(\n"
+        "                                indexResult.getSeqNo(),\n"
+        "                                index.primaryTerm(),\n"
+        "                                index.origin(),\n"
+        "                                index.startTime(),\n"
+        "                                indexResult.getFailure().toString()\n"
+        "                            );\n"
+        "                            location = innerNoOp(noOp).getTranslogLocation();\n"
+        "                        } else {\n"
+        "                            location = null;\n"
+        "                        }\n"
+        "                    indexResult.setTranslogLocation(location);\n"
+        "                }\n",
+        "                recordIndexOperation(index, indexResult);\n",
+    )
+    p.sub(
+        "    protected final IndexingStrategy planIndexingAsNonPrimary(Index index) throws IOException {\n",
+        "    private void recordIndexOperation(Index index, IndexResult result) throws IOException {\n"
+        "        if (index.origin().isFromTranslog()) {\n"
+        "            return;\n"
+        "        }\n"
+        "        final Translog.Location location;\n"
+        "        if (result.getResultType() == Result.Type.SUCCESS) {\n"
+        "            location = translogManager.add(new Translog.Index(index, result));\n"
+        "        } else if (result.getSeqNo() != SequenceNumbers.UNASSIGNED_SEQ_NO\n"
+        "            && result.getFailure() != null\n"
+        "            && !(result.getFailure() instanceof AppendOnlyIndexOperationRetryException)) {\n"
+        "            // Record a failed local write as a no-op at its assigned sequence number.\n"
+        "            final NoOp noOp = new NoOp(\n"
+        "                result.getSeqNo(),\n"
+        "                index.primaryTerm(),\n"
+        "                index.origin(),\n"
+        "                index.startTime(),\n"
+        "                result.getFailure().toString()\n"
+        "            );\n"
+        "            location = innerNoOp(noOp).getTranslogLocation();\n"
+        "        } else {\n"
+        "            location = null;\n"
+        "        }\n"
+        "        result.setTranslogLocation(location);\n"
+        "    }\n"
+        "\n"
+        "    protected final IndexingStrategy planIndexingAsNonPrimary(Index index) throws IOException {\n",
     )
 
     # A no-op's tombstone goes to the writer like any other document.

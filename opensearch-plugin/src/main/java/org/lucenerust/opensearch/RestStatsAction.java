@@ -4,6 +4,7 @@
 package org.lucenerust.opensearch;
 
 import org.lucenerust.opensearch.engine.AcceleratedEngineFactory;
+import org.lucenerust.opensearch.engine.AcceleratedIndexerFactory;
 
 import org.opensearch.core.rest.RestStatus;
 import org.opensearch.common.xcontent.json.JsonXContent;
@@ -135,14 +136,7 @@ public final class RestStatsAction extends BaseRestHandler {
             b.field("fallback", stats.fetchLuceneNanos());
             b.field("fallback_count", stats.fetchLuceneCount());
             b.endObject();
-            // Engines this node has created for accelerated-engine indices, by kind.
-            b.startObject("engines");
-            b.field("accelerated", AcceleratedEngineFactory.RUST.get());
-            b.field("standard", AcceleratedEngineFactory.JAVA.get());
-            b.field("nrt_replica", AcceleratedEngineFactory.NRT_REPLICA.get());
-            b.field("accelerated_indexer", org.lucenerust.opensearch.engine.AcceleratedIndexerFactory.INDEXERS.get());
-            b.field("segrep_primary", org.lucenerust.opensearch.engine.AcceleratedIndexerFactory.NATIVE ? "accelerated" : "indexer_factory");
-            b.endObject();
+            writeEngineStats(b);
             // Text field values the accelerated writer analyzed on its own path and on the fallback.
             long[] analyzed = AcceleratedEngineFactory.analyzedValues();
             b.startObject("analyzed_values");
@@ -203,5 +197,17 @@ public final class RestStatsAction extends BaseRestHandler {
             b.endObject();
             channel.sendResponse(new BytesRestResponse(RestStatus.OK, b));
         };
+    }
+
+    /** Engines this node has created for accelerated-engine indices, by kind. */
+    private static void writeEngineStats(XContentBuilder b) throws java.io.IOException {
+        b.startObject("engines");
+        b.field("accelerated", AcceleratedEngineFactory.RUST.get());
+        b.field("accelerated_follower", AcceleratedEngineFactory.ACCELERATED_FOLLOWERS.get());
+        b.field("standard", AcceleratedEngineFactory.JAVA.get());
+        b.field("nrt_replica", AcceleratedEngineFactory.NRT_REPLICA.get());
+        b.field("accelerated_indexer", AcceleratedIndexerFactory.INDEXERS.get());
+        b.field("segrep_primary", AcceleratedIndexerFactory.NATIVE ? "accelerated" : "indexer_factory");
+        b.endObject();
     }
 }

@@ -172,6 +172,7 @@ public final class NativeSelfTest {
     public void realtimeAndCcr() throws Exception {
         realtimePrimary();
         ccrFollower();
+        stockCcrFollower();
         sparseCodec();
         jsNames();
     }
@@ -414,6 +415,28 @@ public final class NativeSelfTest {
                 check(org.lucenerust.opensearch.engine.AcceleratedEngineSupport.servedByRust(settings) == rust, "ccr follower delegated: served: " + c);
                 check(org.lucenerust.opensearch.engine.AcceleratedEngineSupport.servesFollower(settings) == c.follows(), "ccr follower delegated: engine: " + c);
             }
+        } finally {
+            org.lucenerust.opensearch.engine.AcceleratedEngineSupport.readFollowerEngine(org.opensearch.common.settings.Settings.EMPTY);
+        }
+    }
+
+    private static void stockCcrFollower() {
+        var follower = org.opensearch.common.settings.Settings.builder()
+            .put("index.plugins.replication.follower.leader_index", "leader-cluster:docs")
+            .build();
+        var requested = org.opensearch.common.settings.Settings.builder().put(follower)
+            .put("index.engine.accelerated", true).build();
+        var enabled = org.opensearch.common.settings.Settings.builder()
+            .put("indices.engine.accelerated.ccr_followers", true).build();
+        check(org.lucenerust.opensearch.engine.AcceleratedEngineSupport.usesStockFollowerFactory(requested) == false, "stock CCR off by default");
+        org.lucenerust.opensearch.engine.AcceleratedEngineSupport.readFollowerEngine(enabled);
+        try {
+            check(org.lucenerust.opensearch.engine.AcceleratedEngineSupport.usesStockFollowerFactory(requested), "stock CCR opted-in factory");
+            check(org.lucenerust.opensearch.engine.AcceleratedEngineSupport.servedByRust(requested), "stock CCR opted-in mapping");
+            check(org.lucenerust.opensearch.engine.AcceleratedEngineSupport.servesFollower(requested) == false, "stock CCR keeps engine SPI slot");
+            check(org.lucenerust.opensearch.engine.AcceleratedEngineSupport.servedByRust(follower) == false, "stock CCR implicit engine stays Java");
+            var disabled = org.opensearch.common.settings.Settings.builder().put(follower).put("index.engine.accelerated", false).build();
+            check(org.lucenerust.opensearch.engine.AcceleratedEngineSupport.servedByRust(disabled) == false, "stock CCR explicit Java stays Java");
         } finally {
             org.lucenerust.opensearch.engine.AcceleratedEngineSupport.readFollowerEngine(org.opensearch.common.settings.Settings.EMPTY);
         }

@@ -1,25 +1,37 @@
 # Cross-cluster replication with followers on the accelerated engine
 
-OpenSearch takes one engine factory per index. The stock replication plugin offers its
-`ReplicationEngine` for every follower index, so this plugin steps aside there: a follower runs on
-OpenSearch's Java engine, and an `extended` k-NN field cannot be followed.
+Both clusters need the official CCR plugin. A fully stock OpenSearch 3.9.0
+follower can follow an accelerated leader whose index inherits the node default
+and uses stock-compatible mappings, settings, and segments. Leave
+`index.engine.accelerated` unset for this setup. Stock CCR 3.9.0.0 can replay
+documents for an index with that explicit setting, but metadata sync on a fully
+stock follower fails when it encounters the unknown setting.
 
-`0001-configurable-follower-engine.patch` (against cross-cluster-replication 3.9.0.0; also on the `3.9` branch of huyz0/cross-cluster-replication) adds a
-static node setting to the replication plugin:
+To write accelerated segments on a follower, install accelerated-search on both
+clusters. For `extended` k-NN fields, accelerated-search must own the vector
+mapping on both sides, so remove the bundled stock k-NN plugin from those nodes.
 
-| `plugins.replication.follower.engine` | follower index engine |
-|---|---|
-| `replication` (default, stock behaviour) | replication's `ReplicationEngine` |
-| `delegate` | replication offers none; this plugin serves the follower |
+1. Set `index.engine.accelerated: true` explicitly when creating the leader index.
+2. Set `indices.engine.accelerated.ccr_followers: true` in `opensearch.yml` on
+   every follower node and restart those nodes.
+3. Start replication through the normal CCR API.
 
-With `delegate`, this plugin gives a follower `FollowerEngines.Accelerated` (the accelerated
-engine, replaying at the leader's sequence numbers as `ReplicationEngine` does) or, for an index
-the accelerated engine does not serve, `FollowerEngines.Standard`. `extended` fields, derived
-source and native reads then work on followers as on any accelerated index. Set it on every
-follower-cluster node; the leader needs nothing.
+The setting defaults to `false`. With stock CCR and the setting off, CCR
+serves every follower with its Java engine. Even with the setting on, an index
+whose leader inherits the engine default or explicitly disables acceleration
+keeps CCR's Java engine. The stock integration uses OpenSearch 3.9.0's
+`IndexModule.indexerFactory` field, the same field accelerated-search uses for
+segment replication. The accelerated follower keeps the leader's sequence
+numbers and leaves gaps for the leader to resolve. Replay accounts for its
+buffer usage without refusing writes through the local indexing-buffer breaker.
 
-The patch also fails a replay whose engine applied an operation at a sequence number other than
-the leader's (a `delegate` node with no plugin serving followers).
+Run `e2e/verify_ccr_follower.py` against a leader on :9200/:9300 and a follower
+on :9201. It checks that the follower used the expected engine, caught up with
+the leader, and took a write after stopping replication. Run it with
+`MODE=replication` and the follower opt-in off to check Java followers.
+`scripts/soak.sh run ccr` exercises the official plugin across follower
+promotion, restarts, and pause/resume.
 
-Build: `opensearch-plugin/ccr/build.sh`. Check: `e2e/verify_ccr_follower.py` against a
-leader on :9200/:9300 and a follower on :9201.
+The earlier delegate mode is still available. Build the custom CCR plugin with
+`build.sh` and set `plugins.replication.follower.engine: delegate` on the
+follower nodes to use it. Choose one follower mode per node.

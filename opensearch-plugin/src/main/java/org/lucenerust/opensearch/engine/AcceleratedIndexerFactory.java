@@ -3,7 +3,9 @@
  */
 package org.lucenerust.opensearch.engine;
 
+import org.opensearch.cluster.metadata.IndexMetadata;
 import org.opensearch.index.IndexModule;
+import org.opensearch.index.IndexSettings;
 import org.opensearch.index.engine.Engine;
 import org.opensearch.index.engine.EngineBackedIndexer;
 import org.opensearch.index.engine.EngineConfig;
@@ -16,7 +18,7 @@ import java.lang.reflect.Field;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * What lets a {@link AcceleratedEngine} be a segment-replication primary on OpenSearch 3.8.
+ * Installs the accelerated indexer for segment-replication primaries and stock CCR followers.
  *
  * <p>A primary's {@code CopyState} asks the shard's {@code Indexer} for its last refreshed
  * checkpoint, and {@code EngineBackedIndexer} answers only for an {@code InternalEngine} (whose
@@ -37,24 +39,26 @@ public final class AcceleratedIndexerFactory extends EngineBackedIndexerFactory 
     /**
      * Whether this OpenSearch asks the engine itself -- an overridable {@code
      * Engine#lastRefreshedCheckpoint()}, which {@link AcceleratedEngine}'s public method then overrides --
-     * rather than checking for {@code InternalEngine}. Then nothing here is needed: no field is
-     * written, and every Rust engine may be a segment-replication primary.
+     * rather than checking for {@code InternalEngine}. Then every accelerated engine can be a
+     * segment-replication primary without changing the factory.
      */
     public static final boolean NATIVE = engineDeclaresRefreshCheckpoint();
 
-    /** {@code IndexModule.indexerFactory}; null when {@link #NATIVE}. */
-    private static final Field INDEX_MODULE_FACTORY;
+    private static final class IndexModuleFactory {
+        private static final Field FIELD = indexModuleField("indexerFactory");
+    }
 
-    static {
-        if (NATIVE) {
-            INDEX_MODULE_FACTORY = null;
-        } else {
-            try {
-                INDEX_MODULE_FACTORY = IndexModule.class.getDeclaredField("indexerFactory");
-                INDEX_MODULE_FACTORY.setAccessible(true);
-            } catch (ReflectiveOperationException e) {
-                throw new ExceptionInInitializerError(e);
-            }
+    private static final class IndexModuleSettings {
+        private static final Field FIELD = indexModuleField("indexSettings");
+    }
+
+    private static Field indexModuleField(String name) {
+        try {
+            Field field = IndexModule.class.getDeclaredField(name);
+            field.setAccessible(true);
+            return field;
+        } catch (ReflectiveOperationException e) {
+            throw new ExceptionInInitializerError(e);
         }
     }
 
@@ -99,24 +103,55 @@ public final class AcceleratedIndexerFactory extends EngineBackedIndexerFactory 
         return NATIVE || BUILDING.get();
     }
 
-    /** Resolves the field; called at node start so a missing one fails there. */
-    public static void verify() {}
+    /** Resolves the required fields at node start. */
+    public static void verify(boolean stockCcrFollowers) {
+        if (NATIVE == false || stockCcrFollowers) {
+            IndexModuleFactory.FIELD.getType();
+        }
+        if (stockCcrFollowers) {
+            IndexModuleSettings.FIELD.getType();
+        }
+    }
 
-    /** Installs this factory into an index whose engines are {@link AcceleratedEngineFactory}'s. */
+    /** Adapts the engine factory already selected by OpenSearch, before any shard opens. */
     public static void install(IndexModule module) {
-        if (NATIVE) {
+        boolean stockFollower = AcceleratedEngineSupport.usesStockFollowerFactory(module.getSettings());
+        if (NATIVE && stockFollower == false) {
             return;
         }
         try {
-            IndexerFactory current = (IndexerFactory) INDEX_MODULE_FACTORY.get(module);
-            if (current instanceof EngineBackedIndexerFactory f
-                && f.getEngineFactory() instanceof AcceleratedEngineFactory
-                && (current instanceof AcceleratedIndexerFactory) == false) {
-                INDEX_MODULE_FACTORY.set(module, new AcceleratedIndexerFactory(f.getEngineFactory()));
+            IndexerFactory current = (IndexerFactory) IndexModuleFactory.FIELD.get(module);
+            if (current instanceof AcceleratedIndexerFactory) {
+                return;
+            }
+            if (stockFollower) {
+                IndexSettings index = (IndexSettings) IndexModuleSettings.FIELD.get(module);
+                if (index.getIndexMetadata().getState() != IndexMetadata.State.CLOSE) {
+                    IndexModuleFactory.FIELD.set(module, new AcceleratedIndexerFactory(stockFollowerFactory(index, current)));
+                }
+            } else if (current instanceof EngineBackedIndexerFactory f && f.getEngineFactory() instanceof AcceleratedEngineFactory) {
+                IndexModuleFactory.FIELD.set(module, new AcceleratedIndexerFactory(f.getEngineFactory()));
             }
         } catch (IllegalAccessException e) {
             throw new IllegalStateException("cannot install the accelerated engine's indexer", e);
         }
+    }
+
+    private static EngineFactory stockFollowerFactory(IndexSettings index, IndexerFactory current) {
+        // CCR's Kotlin SAM implementation is generated inside ReplicationPlugin. Reject any other
+        // factory so a mapper admitted for accelerated writes can never land on an unrelated engine.
+        if ((current instanceof EngineBackedIndexerFactory engineBacked)
+            && engineBacked.getEngineFactory().getClass().getName().startsWith("org.opensearch.replication.ReplicationPlugin$")) {
+            EngineFactory stock = engineBacked.getEngineFactory();
+            EngineFactory accelerated = new AcceleratedEngineFactory(true, true);
+            return config -> config.isReadOnlyReplica() && SeqNoSettings.docValuesOnly(config.getIndexSettings().getSettings()) == false
+                ? stock.newReadWriteEngine(config)
+                : accelerated.newReadWriteEngine(config);
+        }
+        throw new IllegalStateException(
+            "stock CCR did not supply the engine factory for " + index.getIndex()
+                + " (required by [" + AcceleratedEngineSupport.STOCK_CCR_FOLLOWERS.getKey() + "])"
+        );
     }
 
     /** An {@code EngineBackedIndexer} over a {@link AcceleratedEngine}, answering its refresh checkpoints. */
