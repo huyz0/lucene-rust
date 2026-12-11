@@ -6,7 +6,7 @@ The `accelerated-search` plugin is built to drop into an OpenSearch 3.9.0 cluste
 
 - **Same API and data.** REST endpoints, query DSL, mapping parameters, setting names and defaults and error messages match stock. Shards stay in ordinary Lucene segments, so a stock node can open them and removing the plugin leaves the data readable.
 - **Nothing is switched on silently.** Features that change what is written (an own index format, the `extended` k-NN engine, `index.engine.accelerated`) stay off until you set them. A request the plugin cannot serve natively is handled by OpenSearch as usual.
-- **Other plugins.** The plugin serves k-NN, neural-search and ml-commons itself, so it replaces those three on a node. Plugins it does not replace, such as the learning-to-rank plugin, the security plugin, SQL and alerting, keep working as they do on stock. The stock learning-to-rank plugin (`opensearch-ltr`) runs unchanged beside it: in a measured run (100,000 documents, a three-feature set, a LambdaMART model) it returned the same top 100 ids and scores as stock, and feature logging and model upload worked. A search with a rescore that contains `sltr` is handed to OpenSearch's own search code, counted under the fallback reason `rescore_clause_RankerQuery`, so it gets no native speed-up (median 9.9 ms against 10.7 ms on stock). Larger models, more features and concurrent clients were not measured.
+- **Other plugins.** The plugin serves k-NN, neural-search and ml-commons itself, so it replaces those three on a node. Plugins it does not replace, such as the learning-to-rank plugin, the security plugin, SQL and alerting, keep working as they do on stock. The stock learning-to-rank plugin (`opensearch-ltr`) runs unchanged beside it: in a measured run (100,000 documents, a three-feature set, a LambdaMART model) it returned the same top 100 ids and scores as stock, and feature logging and model upload worked. A search with an `sltr` rescore runs its first phase natively and the learning-to-rank rescorer in Java over those hits, with no fallback; in a measured run the ids and scores were identical to stock. No speed-up is claimed. Larger models, more features and concurrent clients were not measured.
 - **Security plugin.** Document-level and field-level security and field masking apply to native searches and fetches; direct search and direct SQL are never used when the security plugin is installed. See [Scripts and field security](scripts-and-security.md).
 - **Cross-cluster replication.** A leader index replicates as with stock. A follower needs the small patch for the replication plugin to write accelerated segments; unpatched, it writes stock segments and an `extended` k-NN field cannot be followed. The fork is [huyz0/cross-cluster-replication](https://github.com/huyz0/cross-cluster-replication), and it is listed in [Forked code and its upstream](../reference/upstream-forks.md).
 
@@ -33,13 +33,12 @@ An explicit plugin setting or mapping makes a stock node refuse the shard, so us
 - mapping types `hex_id`, `sparse_vector` and `semantic`, and the query types `neural_sparse`, `hybrid`, `neural` and `max_sim`
 - the `_plugins/accelerated/*` endpoints
 
-Keep a stock node as cluster manager. A stock cluster manager refuses plugin-only settings and mappings at index creation with a 400, which is the safe outcome; a plugin cluster manager accepts them, and stock data nodes then fail those shards.
+A stock cluster manager refuses plugin-only settings and mappings at index creation with a 400. A plugin cluster manager accepts them and keeps the index on plugin nodes (a replica stays unassigned until a second plugin node exists), so the index is yellow, not red. A plugin-only setting added later to an index that already has a stock copy is ignored by that copy. Stock-started remote-model deploys, undeploys and sync-ups work on plugin nodes, so no `exclude_nodes` setting is needed.
 
 ## Known gaps
 
 | Gap | What to do |
 |---|---|
-| A stock node starting a remote-model deploy fans out to every eligible node, and a plugin node cannot answer that, so the model stays `PARTIALLY_DEPLOYED`. | Exclude plugin nodes: `plugins.ml_commons.exclude_nodes._name: <plugin node names>`. |
 | Indices with `index.engine.accelerated: true` cannot be opened by a node without the plugin. | Reindex before removing the plugin. |
 | The `adaptive` doc-value format written by a plugin node cannot be read by stock. | Off by default (`indices.codec.adaptive_doc_values.default: false`); turn it on only when no stock node holds a copy. |
 | `_segments` and `_cat/segments` count hard deletes only. | Use index-level `docs.count` and `docs.deleted`, which are exact. |

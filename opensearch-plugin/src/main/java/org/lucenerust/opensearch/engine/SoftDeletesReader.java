@@ -5,7 +5,6 @@ package org.lucenerust.opensearch.engine;
 
 import org.apache.lucene.index.CodecReader;
 import org.apache.lucene.index.DirectoryReader;
-import org.apache.lucene.index.DocValues;
 import org.apache.lucene.index.FilterCodecReader;
 import org.apache.lucene.index.FilterDirectoryReader;
 import org.apache.lucene.index.FilterLeafReader;
@@ -46,8 +45,10 @@ final class SoftDeletesReader extends FilterDirectoryReader {
     }
 
     private static LeafReader applySoftDeletes(LeafReader reader, String field) throws IOException {
-        NumericDocValues soft = DocValues.getNumeric(reader, field);
-        if (soft.nextDoc() == DocIdSetIterator.NO_MORE_DOCS) {
+        // A segment may list the field without doc values (a stock segment, whose writer merged the field's
+        // info from segments that had them): no soft deletes there, as in Lucene's own wrapper.
+        NumericDocValues soft = reader.getNumericDocValues(field);
+        if (soft == null || soft.nextDoc() == DocIdSetIterator.NO_MORE_DOCS) {
             return reader;
         }
         Bits hard = reader.getLiveDocs();

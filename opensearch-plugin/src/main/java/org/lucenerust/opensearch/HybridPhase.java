@@ -87,9 +87,9 @@ final class HybridPhase {
         // before anything runs.
         List<NativeRescore> rescores = null;
         if (ctx.rescore() != null && ctx.rescore().isEmpty() == false) {
-            if (NativeRescore.supported(ctx) == false) return FallbackReason.RESCORE.key();
+            if (NativeRescore.nativeOnly(ctx) == false) return FallbackReason.RESCORE.key();
             rescores = new ArrayList<>();
-            reason = NativeRescore.encode(ctx, searcher, new SimilarityEncoder(searcher.getSimilarity()), rescores);
+            reason = NativeRescore.encodeNativeOnly(ctx, searcher, new SimilarityEncoder(searcher.getSimilarity()), rescores);
             if (reason != null) return reason;
         }
         NativeReaders.Acquired acquired = readers.acquire(searcher.getIndexReader());

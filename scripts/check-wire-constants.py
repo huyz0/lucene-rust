@@ -128,6 +128,7 @@ RENAMES = {
 
 # Constants with no Rust counterpart, and why.
 JAVA_ONLY = {
+    ("MlStockNodeActions.java", "DEPLOY_MODEL_DONE"): "the ordinal of MLForwardRequestType.DEPLOY_MODEL_DONE in stock ml-commons' forward request, used only by the Java wire codec",
     ("AcceleratedSql.java", "MAX_REMEMBERED_STATEMENT"): "the longest statement the plugin remembers a table name for, so its map stays small; Java only",
     ("NativeIngest.java", "MAX_CHILDREN"): "how many nested children's object indices the per-thread prepare buffer has room for; a source with more is left to the document mapper",
     ("DirectSearch.java", "MAX_SIZE"): "the most hits (from + size) the REST-layer direct search collects, checked in Java before the search is built",

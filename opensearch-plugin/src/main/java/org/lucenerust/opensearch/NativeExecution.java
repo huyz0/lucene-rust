@@ -118,6 +118,10 @@ final class NativeExecution {
         // the request is one the buffers answer; otherwise the reader's documents alone.
         LiveDirectoryReader live = LiveDirectoryReader.find(searcher.getIndexReader());
         p.searchedHandle = acquired.handle();
+        if (live != null && rescores != null && rescores.stream().anyMatch(NativeRescore::java)) {
+            // Another plugin's rescorer reads the Lucene view, which holds none of the buffered documents.
+            return FallbackReason.REALTIME_VIEW.key();
+        }
         boolean plain = blob == hitsBlob && aggs == null && tree == null && sortBlob == null && collapseBlob == null
             && rescores == null && sort == null && terminateAfter == 0;
         if (live == null) {

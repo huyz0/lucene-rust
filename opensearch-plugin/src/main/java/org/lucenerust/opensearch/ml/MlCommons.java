@@ -1456,16 +1456,19 @@ public final class MlCommons {
         }
     }
 
-    /** The nodes a local model may run on ({@code MLTaskDispatcher}). */
+    /**
+     * The nodes of this plugin a model may run on, as stock's {@code DiscoveryNodeHelper} picks them:
+     * remote models, agents and tools by the remote role list, local models by {@code only_run_on_ml_node}
+     * or the local role list; {@code data} means a hot data node; {@code exclude_nodes._name} drops nodes.
+     */
     private List<DiscoveryNode> eligibleNodes(String function) {
-        boolean onlyMl = setting(MlSettings.ML_COMMONS_ONLY_RUN_ON_ML_NODE);
+        boolean onlyMl = MlStockNodes.nonLocal(function) == false && setting(MlSettings.ML_COMMONS_ONLY_RUN_ON_ML_NODE);
         List<String> roles = setting(
-            "REMOTE".equals(function) ? MlSettings.ML_COMMONS_REMOTE_MODEL_ELIGIBLE_NODE_ROLES : MlSettings.ML_COMMONS_LOCAL_MODEL_ELIGIBLE_NODE_ROLES
+            MlStockNodes.nonLocal(function) ? MlSettings.ML_COMMONS_REMOTE_MODEL_ELIGIBLE_NODE_ROLES : MlSettings.ML_COMMONS_LOCAL_MODEL_ELIGIBLE_NODE_ROLES
         );
         List<DiscoveryNode> nodes = new ArrayList<>();
         for (DiscoveryNode n : clusterService.state().nodes()) {
-            boolean ml = n.getRoles().stream().anyMatch(r -> r.roleName().equals("ml"));
-            if (MlStockNodes.ours(n) && (onlyMl ? ml : n.getRoles().stream().anyMatch(r -> roles.contains(r.roleName())))) {
+            if (MlStockNodes.eligible(n, onlyMl, roles, setting(MlSettings.ML_COMMONS_EXCLUDE_NODE_NAMES))) {
                 nodes.add(n);
             }
         }

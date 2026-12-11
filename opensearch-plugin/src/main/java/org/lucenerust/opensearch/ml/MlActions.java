@@ -197,7 +197,10 @@ public final class MlActions {
             new ActionHandler<>(GET_TRACES, GetTraces.class),
             new ActionHandler<>(MlNodes.Action.INSTANCE, MlNodes.TransportAction.class),
             new ActionHandler<>(MlNodes.PredictAction.INSTANCE, MlNodes.PredictTransportAction.class),
-            new ActionHandler<>(MlNodes.RemotePredictAction.INSTANCE, MlNodes.RemotePredictTransportAction.class)
+            new ActionHandler<>(MlNodes.RemotePredictAction.INSTANCE, MlNodes.RemotePredictTransportAction.class),
+            new ActionHandler<>(MlStockNodeActions.DeployAction.INSTANCE, MlStockNodeActions.DeployTransport.class),
+            new ActionHandler<>(MlStockNodeActions.UndeployAction.INSTANCE, MlStockNodeActions.UndeployTransport.class),
+            new ActionHandler<>(MlStockNodeActions.SyncUpAction.INSTANCE, MlStockNodeActions.SyncUpTransport.class)
         );
     }
 

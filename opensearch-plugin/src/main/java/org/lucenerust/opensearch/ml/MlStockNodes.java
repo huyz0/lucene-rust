@@ -28,6 +28,19 @@ final class MlStockNodes {
         return node.getAttributes().containsKey(JoinRequestFilter.NODE_ATTRIBUTE);
     }
 
+    /** Remote models, agents and tools use the remote role list and ignore {@code only_run_on_ml_node}. */
+    static boolean nonLocal(String function) {
+        return "REMOTE".equals(function) || "AGENT".equals(function) || "TOOL".equals(function);
+    }
+
+    /** Whether a plugin {@code node} may run a model: it has one of {@code roles}; {@code data} means a hot data node, as in stock's {@code DiscoveryNodeHelper}. */
+    static boolean eligible(DiscoveryNode node, boolean onlyMl, java.util.List<String> roles, String excludedNames) {
+        if (ours(node) == false || org.opensearch.core.common.Strings.commaDelimitedListToSet(excludedNames).contains(node.getName())) return false;
+        if (onlyMl) return node.getRoles().stream().anyMatch(r -> r.roleName().equals("ml"));
+        boolean hotData = node.isDataNode() && "hot".equals(node.getAttributes().getOrDefault("box_type", "hot"));
+        return roles.stream().anyMatch(r -> r.equals("data") ? hotData : node.getRoles().stream().anyMatch(nr -> nr.roleName().equals(r)));
+    }
+
     /** Runs the prediction on {@code node}, answering with the JSON of the result. */
     void predict(DiscoveryNode node, String modelId, String function, String bodyJson, ActionListener<MlActions.Response> listener) {
         TransportService t = transport;

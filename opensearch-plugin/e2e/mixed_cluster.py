@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Mixed cluster: stock 3.9.0 nodes (s1 data, s2 cluster manager+data, bundled k-NN/neural/ml-commons) and
-one node with accelerated-search (p1: data+ingest). Parts a-h, k pick checks (python3 mixed_cluster.py abcdefgh). Prints measured facts."""
+one node with accelerated-search (p1: data+ingest). Parts a-i, k pick checks (python3 mixed_cluster.py abcdefghi). Prints measured facts."""
 import json, os, random, sys, time, urllib.request, urllib.error, subprocess, threading, http.server
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import nodectl
@@ -525,7 +525,7 @@ def part_f():
     # semantic field
     if mid:
         idx = "f_semantic"
-        st, o = req("s1", "PUT", f"/{idx}", {"settings": {"number_of_shards": 1, "number_of_replicas": 1, "index.routing.allocation.include._name": "s1,p1"},
+        st, o = req("s1", "PUT", f"/{idx}", {"settings": {"index.knn": True, "number_of_shards": 1, "number_of_replicas": 1, "index.routing.allocation.include._name": "s1,p1"},
                                               "mappings": {"properties": {"body": {"type": "semantic", "model_id": mid}}}})
         say("  semantic index:", st, json.dumps(o)[:160] if st != 200 else "")
         if st == 200:
@@ -537,6 +537,44 @@ def part_f():
                 for copy in ("s1", "p1"):
                     st, o = req(coord, "POST", f"/{idx}/_search?preference=_only_nodes:{copy}", {"query": {"match": {"body": "hello"}}, "_source": False})
                     say(f"    semantic match coordinator {coord} -> {copy}: {st} " + (str([h['_id'] for h in o['hits']['hits']]) if st == 200 else json.dumps(o)[:200]))
+
+
+def part_i():
+    say("\n== I. a stock node deploys, runs and undeploys a remote model on every node, the plugin node included")
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 8767), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    req("s1", "PUT", "/_cluster/settings", {"persistent": {"plugins.ml_commons.trusted_connector_endpoints_regex": [".*"],
+                                                           "plugins.ml_commons.connector.private_ip_enabled": True,
+                                                           "plugins.ml_commons.exclude_nodes._name": None}})
+    mid, msg = register_deploy("s1", "i")
+    say("  registered and deployed via s1:", mid, msg)
+    time.sleep(25)
+    st, o = req("s1", "GET", f"/_plugins/_ml/models/{mid}")
+    say(f"  model state after the sync-up job ran: {o.get('model_state')} on {o.get('current_worker_node_count')} of {o.get('planning_worker_node_count')} nodes")
+    if o.get("model_state") != "DEPLOYED" or o.get("current_worker_node_count") != 3:
+        say("  [DIFF] a stock deploy must end DEPLOYED on all three nodes")
+    for n in ("s1", "s2", "p1"):
+        res = []
+        for _ in range(9):
+            st, o = req(n, "POST", f"/_plugins/_ml/_predict/text_embedding/{mid}", {"text_docs": ["hello world"], "return_number": True, "target_response": ["sentence_embedding"]})
+            res.append("ok" if st == 200 else f"{st} {json.dumps(o)[:120]}")
+        say(f"  text_embedding predict via {n}, nine calls over the three workers: {sorted(set(res))}")
+        if set(res) != {"ok"}:
+            say(f"  [DIFF] predict via {n} failed on a worker")
+    st, o = req("s1", "POST", f"/_plugins/_ml/models/{mid}/_undeploy")
+    time.sleep(15)
+    st, o2 = req("p1", "GET", f"/_plugins/_ml/models/{mid}")
+    say(f"  undeploy via s1 -> {st}, state {o2.get('model_state')}")
+    if o2.get("model_state") != "UNDEPLOYED":
+        say("  [DIFF] a stock undeploy must end UNDEPLOYED")
+    st, o = req("s1", "POST", f"/_plugins/_ml/models/{mid}/_deploy")
+    time.sleep(15)
+    st, o2 = req("p1", "GET", f"/_plugins/_ml/models/{mid}")
+    say(f"  redeploy via s1 -> {st}, state {o2.get('model_state')} on {o2.get('current_worker_node_count')} nodes")
+    if o2.get("model_state") != "DEPLOYED":
+        say("  [DIFF] a stock redeploy must end DEPLOYED")
+    st, h = any_up("GET", "/_cluster/health?timeout=3s")
+    say(f"  cluster status {h.get('status')}")
 
 
 def part_h(pair=("s1", "p1")):
@@ -595,8 +633,25 @@ def part_g():
         time.sleep(8)
         rows = shards(name) if st == 200 else []
         say(f"  create [{label}] via plugin master -> {st} {json.dumps(o)[:120] if st != 200 else ''} | shards {[(r['node'], r['prirep'], r['state'], r.get('unassigned.reason')) for r in rows]}")
+        if label != "plain index":
+            on_stock = [r for r in rows if r["node"] in ("s1", "s2")]
+            primary = [r for r in rows if r["prirep"] == "p"]
+            if on_stock or not primary or primary[0]["state"] != "STARTED" or primary[0]["node"] != "p1":
+                say(f"  [DIFF] [{label}]: a plugin-only index must keep every copy on the plugin node (primary on p1, no copy on a stock node)")
         st, h = any_up("GET", "/_cluster/health?timeout=3s")
         say(f"    cluster status {h.get('status')} nodes {h.get('number_of_nodes')}")
+    st, o = req("p1", "PUT", "/g_live", {"settings": {"number_of_replicas": 1}})
+    wait_state("g_live", 2, 60)
+    st, o = req("p1", "PUT", "/g_live/_settings", {"index.search.aggregation_segment_cache.enabled": True})
+    time.sleep(10)
+    rows = shards("g_live")
+    say(f"  plain index with copies on stock nodes, then a plugin-only setting arrives -> {st} | shards {[(r['node'], r['prirep'], r['state']) for r in rows]}")
+    st, h = any_up("GET", "/_cluster/health?timeout=3s")
+    say(f"  cluster status {h.get('status')} (the stock copy keeps serving and ignores the setting)")
+    if h.get("status") == "red" or any(r["state"] != "STARTED" for r in rows if r["prirep"] == "p"):
+        say("  [DIFF] a plugin-only setting added to a live index must not fail a shard")
+    st, ex = any_up("GET", "/_cluster/allocation/explain", {"index": "g_live", "shard": 0, "primary": False})
+    say("  allocation explain:", json.dumps(ex)[:300])
     for n in ("s1", "s2"):
         log = open(os.path.expanduser(f"~/os-native/nodes/{n}/logs/mixed.log")).read()
         bad = [l for l in log.splitlines() if "unknown setting" in l or "No handler for type" in l or "failed to apply cluster state" in l.lower()]
@@ -611,7 +666,7 @@ def main():
             nodectl.rm(n)
         ml = "ml" if os.environ.get("P1_ML") else None
         start("s1", "stock", roles="data,ingest,ml,remote_cluster_client")
-        start("s2", "stock", roles="cluster_manager,data,ingest,ml,remote_cluster_client")
+        start("s2", "stock", roles=("" if os.environ.get("P1_MASTER") else "cluster_manager,") + "data,ingest,ml,remote_cluster_client")
         start("p1", "plugin", roles="data,ingest" + ("," + ml if ml else "")
               + (",cluster_manager" if os.environ.get("P1_MASTER") else ""))
     ok = wait_nodes(3, 300)
@@ -632,6 +687,8 @@ def main():
         part_e()
     if "f" in only:
         part_f()
+    if "i" in only:
+        part_i()
     if "h" in only:
         part_h()
     if "c" in only and False:

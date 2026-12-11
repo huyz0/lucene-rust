@@ -288,7 +288,7 @@ final class NativeHybrid {
                         NativeMemory.check(rc);
                         return FallbackReason.ACCELERATED_ERROR.key();
                     }
-                    r.context().setRescoredDocs(java.util.Collections.unmodifiableSet(window));
+                    r.rescored(java.util.Collections.unmodifiableSet(window));
                 }
                 ScoreDoc[] hits = new ScoreDoc[n];
                 for (int i = 0; i < n; i++) {
