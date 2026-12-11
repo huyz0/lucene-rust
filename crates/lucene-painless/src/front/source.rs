@@ -3,7 +3,7 @@
 
 use crate::front::{
     analyze_returning, parse, Binding, Limits, Refusal, AGG, DOC, INGEST, METRIC_MAP,
-    METRIC_REDUCE, METRIC_STATE, SCORE,
+    METRIC_REDUCE, METRIC_STATE, PARAMS, SCORE,
 };
 use crate::ir::{Member, Node, Script};
 
@@ -27,7 +27,7 @@ impl std::fmt::Display for Refused {
 
 /// The variables a script of engine context `context` reads (`0` and `1`
 /// score, `2` filter, `3` and `4` number sort, `5` aggregation, `6`
-/// `terms_set`, `10` an ingest script processor, `16` an ingest condition (`if`, read as a boolean), `15` a context-aware grouping script, `11` to `14` a `scripted_metric`'s map, init, combine and reduce); `None` for a context the front end does not serve.
+/// `terms_set`, `10` an ingest script processor, `16` an ingest condition (`if`, read as a boolean), `15` a context-aware grouping script, `11` to `14` a `scripted_metric`'s map, init, combine and reduce, `17` the `_scripts/painless/_execute` default context, `params` only and any value returned); `None` for a context the front end does not serve.
 pub fn bindings(context: u8) -> Option<&'static [Binding]> {
     Some(match context {
         0 | 1 | 4 => SCORE,
@@ -37,6 +37,7 @@ pub fn bindings(context: u8) -> Option<&'static [Binding]> {
         11 => METRIC_MAP,
         12 | 13 => METRIC_STATE,
         14 => METRIC_REDUCE,
+        17 => PARAMS,
         _ => return None,
     })
 }

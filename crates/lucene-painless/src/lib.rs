@@ -18,6 +18,7 @@ pub mod jmap;
 pub mod lambda;
 pub mod number;
 pub mod object;
+pub mod painless_test;
 pub mod scripted_metric;
 pub mod specialize;
 pub mod typed;
