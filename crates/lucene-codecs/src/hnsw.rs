@@ -2407,7 +2407,7 @@ impl<S: UpdateableVectorScorer> HnswGraphBuilder<S> {
         Ok(())
     }
 
-    /// `InitializedHnswGraphBuilder.copyGraphStructure`. Returns the
+    /// `InitializedHnswGraphBuilder.copyAndPruneGraphStructure`. Returns the
     /// per-level lists of nodes that need repairing, the per-level node lists
     /// (which the rebalance phase promotes from), and whether anything was
     /// dropped at all.
