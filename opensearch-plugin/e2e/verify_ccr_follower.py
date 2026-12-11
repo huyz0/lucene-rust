@@ -138,18 +138,15 @@ def verify_breaker_replay(index, doc_id, rng):
         req(LEADER, "PUT", path, source)
         leader_doc = req(LEADER, "GET", path)
 
-        def replayed():
-            doc = req(FOLLOWER, "GET", path, ok=(200, 404))
-            return (
-                doc.get("found")
-                and doc["_seq_no"] == leader_doc["_seq_no"]
-                and doc["_source"] == leader_doc["_source"]
-            )
-
-        wait_until("follower replay with a low breaker limit", replayed, 60)
+        seq_no = leader_doc["_seq_no"]
+        # A realtime GET can refresh the follower and release its writer buffer.
+        wait_until("follower replay with a low breaker limit",
+                   lambda: shard_seq_no(FOLLOWER, index)["local_checkpoint"] >= seq_no, 60)
         after = breaker_stats()
         assert after["tripped"] == before["tripped"], (before, after)
         assert after["estimated_size_in_bytes"] > before["estimated_size_in_bytes"], (before, after)
+        follower_doc = req(FOLLOWER, "GET", path)
+        assert follower_doc["_seq_no"] == seq_no and follower_doc["_source"] == leader_doc["_source"], follower_doc
     finally:
         req(FOLLOWER, "PUT", "/_cluster/settings", {"transient": {key: previous}})
         req(FOLLOWER, "DELETE", f"/{control}")
