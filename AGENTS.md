@@ -12,7 +12,7 @@ A Rust port of Apache Lucene, exposed over an FFI (C ABI, reached from the JVM t
 so OpenSearch (JVM) can use it as a native search and indexing engine. It ships as the OpenSearch 3.9.0
 plugin `accelerated-search` (`opensearch-plugin/`); user-facing names say *accelerated* (our path),
 *standard* or *fallback* (OpenSearch's), and the k-NN engine name is `extended` — never "rust". Pinned Lucene
-version: **10.6.0** (OpenSearch `main`'s `gradle/libs.versions.toml`; the writer
+version: **10.6.1** (OpenSearch `main`'s `gradle/libs.versions.toml`; the writer
 defaults to the 10.5 index format and writes 10.6's on request -- see
 `docs/parity.md` and `docs/lucene-port-anchor.md`). Scripts that read Lucene's Java source take a checkout path
 (`LUCENE_CHECKOUT` or an argument); the OpenSearch distribution the end-to-end proofs use is a tarball that

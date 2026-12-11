@@ -75,7 +75,6 @@ use lucene_util::fx_hash::FxHashSet;
 use lucene_util::numeric_utils::{float_to_sortable_int, sortable_int_to_float};
 use lucene_util::splittable_random::SplittableRandom;
 use lucene_util::ternary_long_heap::TernaryLongHeap;
-use lucene_util::version::Version;
 
 use crate::vectors::{Error, Result};
 
@@ -89,26 +88,14 @@ pub const DEFAULT_RAND_SEED: u64 = 42;
 pub const MAXIMUM_MAX_CONN: i32 = 512;
 
 /// Java's refusal of a `maxConn` its format constructors refuse, or `None`.
-/// Lucene 10.6.1 refuses 1 (it must be greater than 1); before it, 1 was
-/// accepted and the message said "positive". Read from [`Version::host`],
-/// so the port matches the Lucene the node runs.
 pub(crate) fn invalid_max_conn(max_conn: i32) -> Option<String> {
-    let least = if Version::host() >= Version::LUCENE_10_6_1 {
-        2
-    } else {
-        1
-    };
-    (!(least..=MAXIMUM_MAX_CONN).contains(&max_conn)).then(|| {
-        let bound = if least == 2 {
-            "greater than 1"
-        } else {
-            "positive"
-        };
+    (!(1..=MAXIMUM_MAX_CONN).contains(&max_conn)).then(|| {
         format!(
-            "maxConn must be {bound} and less than or equal to {MAXIMUM_MAX_CONN}; maxConn={max_conn}"
+            "maxConn must be positive and less than or equal to {MAXIMUM_MAX_CONN}; maxConn={max_conn}"
         )
     })
 }
+
 /// `Lucene99HnswVectorsFormat.MAXIMUM_BEAM_WIDTH`.
 pub const MAXIMUM_BEAM_WIDTH: i32 = 3200;
 /// `Lucene99HnswVectorsFormat.HNSW_GRAPH_THRESHOLD`.

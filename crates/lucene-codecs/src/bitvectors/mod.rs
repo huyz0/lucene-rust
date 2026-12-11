@@ -217,7 +217,7 @@ impl HnswBitVectorsFormat {
     /// `new HnswBitVectorsFormat(maxConn, beamWidth)`.
     ///
     /// # Errors
-    /// `maxConn` outside `1..=512` (`2..=512` from Lucene 10.6.1) or `beamWidth` outside `1..=3200`, with
+    /// `maxConn` outside `1..=512` or `beamWidth` outside `1..=3200`, with
     /// Java's messages.
     pub fn new(max_conn: i32, beam_width: i32) -> Result<Self> {
         if let Some(message) = hnsw::invalid_max_conn(max_conn) {

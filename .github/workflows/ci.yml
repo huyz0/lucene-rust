@@ -586,7 +586,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: fixtures/.jars
-          key: lucene-jars-10.6.0
+          key: lucene-jars-10.6.1
       - name: Regenerate and verify
         run: ./scripts/gen-fixtures.sh --check
       # Hunspell's charset tables are read off the JDK; a hand edit, or a JDK
@@ -671,7 +671,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: fixtures/.jars
-          key: lucene-jars-10.6.0
+          key: lucene-jars-10.6.1
       - name: Verify write path
         run: ./scripts/verify-write-path.sh
       # One index written, appended to, merged and deleted from by

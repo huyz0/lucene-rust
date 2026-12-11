@@ -12,7 +12,7 @@ are the files Lucene reads, and the other way round.
 
 | | |
 |---|---|
-| **Pinned Lucene** | 10.6.0. The index format written is 10.5's by default and 10.6's on request, so a node whose Lucene is older can still open new segments. |
+| **Pinned Lucene** | 10.6.1. The index format written is 10.5's by default and 10.6's on request, so a node whose Lucene is older can still open new segments. |
 | **What is ported** | Codecs, index writing and merging, searching, aggregations, facets, grouping, highlighting, query parsing, spatial, suggesters, the join, misc and sandbox modules, and the analysis modules with their language dictionaries. Every class of every 10.6.0 module is `ported` or `not-needed` with a reason in the [parity ledger](https://github.com/huyz0/lucene-rust/blob/main/docs/parity.md); rows marked partial name their gaps. |
 | **Old segments** | Segments written by older Lucene majors are read and can be rewritten; Lucene 8 and earlier are not supported. |
 | **Upstream** | [Lucene port anchor](contributing/gates/lucene-port-anchor.md) says which Lucene state the port is based on and how to list what landed upstream since. |

@@ -80,6 +80,7 @@ versions! {
     LUCENE_10_5_1 = 10, 5, 1;
     LUCENE_10_5_2 = 10, 5, 2;
     LUCENE_10_6_0 = 10, 6, 0;
+    LUCENE_10_6_1 = 10, 6, 1;
 }
 
 /// The Lucene release of the process this library runs in; see [`Version::host`].
@@ -87,7 +88,7 @@ static HOST: AtomicI32 = AtomicI32::new(Version::LATEST.encoded);
 
 impl Version {
     /// The Lucene the host node runs (OpenSearch 3.9 bundles 10.5.1, 3.11
-    /// bundles 10.6.0): [`Version::LATEST`] until [`Version::set_host`] says
+    /// bundles 10.6.0, 10.6.1 is the newest known): [`Version::LATEST`] until [`Version::set_host`] says
     /// otherwise. Components whose output changed between Lucene releases read it
     /// once when they are built, so they match the Lucene the node would have used.
     pub fn host() -> Version {
@@ -107,16 +108,12 @@ impl Version {
     }
 
     /// The newest Lucene release whose behaviour a host-gated component knows:
-    /// 10.6.1, whose fixes the port carries behind `Version::host()` although
-    /// its index files are still those of [`Version::LATEST`].
+    /// 10.6.1, the pinned release: fixes of a release carried behind
+    /// `Version::host()` apply from it.
     pub const NEWEST_KNOWN_HOST: Version = Version::LUCENE_10_6_1;
 
-    /// `Version.LUCENE_10_6_1`: not in [`Version::ALL`], which lists the constants of
-    /// the pinned 10.6.0 jars.
-    pub const LUCENE_10_6_1: Version = Version::constant(10, 6, 1);
-
     /// `Version.LATEST`.
-    pub const LATEST: Version = Version::LUCENE_10_6_0;
+    pub const LATEST: Version = Version::LUCENE_10_6_1;
     /// `Version.LUCENE_CURRENT`.
     pub const LUCENE_CURRENT: Version = Version::LATEST;
     /// `Version.MIN_SUPPORTED_MAJOR`.
@@ -323,19 +320,22 @@ mod tests {
 
     #[test]
     fn constants_and_order() {
-        assert_eq!(Version::LATEST.to_string(), "10.6.0");
+        assert_eq!(Version::LATEST.to_string(), "10.6.1");
         assert_eq!(Version::MIN_SUPPORTED_MAJOR, 9);
         assert!(Version::LATEST.on_or_after(Version::LUCENE_9_12_4));
         assert!(!Version::LUCENE_9_0_0.on_or_after(Version::LUCENE_9_1_0));
         assert_eq!(Version::LUCENE_CURRENT, Version::LATEST);
-        assert_eq!(Version::from_bits(10, 6, 0), Ok(Version::LATEST));
-        assert_eq!(Version::LATEST.encoded_value(), (10 << 18) | (6 << 10));
+        assert_eq!(Version::from_bits(10, 6, 1), Ok(Version::LATEST));
+        assert_eq!(
+            Version::LATEST.encoded_value(),
+            (10 << 18) | (6 << 10) | (1 << 2)
+        );
         assert_eq!(Version::LUCENE_9_12_4.prerelease(), 0);
     }
 
     #[test]
     fn parse_accepts_and_rejects_like_java() {
-        assert_eq!(Version::parse("10.6.0"), Ok(Version::LATEST));
+        assert_eq!(Version::parse("10.6.1"), Ok(Version::LATEST));
         assert_eq!(Version::parse("10.5"), Ok(Version::LUCENE_10_5_0));
         assert_eq!(Version::parse("+10.5"), Ok(Version::LUCENE_10_5_0));
         let pre = Version::parse("11.0.0.2").unwrap();
@@ -413,7 +413,8 @@ mod tests {
         assert_eq!(ok("LUCENE_CURRENT"), Version::LATEST);
         assert_eq!(ok("lucene_10_5_0"), Version::LUCENE_10_5_0);
         assert_eq!(ok("LUCENE_10_5"), Version::LUCENE_10_5_0);
-        assert_eq!(ok("lucene_10_6_0"), Version::LATEST);
+        assert_eq!(ok("lucene_10_6_0"), Version::LUCENE_10_6_0);
+        assert_eq!(ok("lucene_10_6_1"), Version::LATEST);
         assert_eq!(ok("lucene_10_5_2"), Version::LUCENE_10_5_2);
         assert_eq!(ok("LUCENE_95").to_string(), "9.5.0");
         assert_eq!(ok("9.12.4"), Version::LUCENE_9_12_4);
