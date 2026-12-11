@@ -54,7 +54,6 @@
     16882,
     16893,
     17019,
-    17054,
     17096
   ],
   "skipped_prs": {
@@ -111,7 +110,8 @@
     "17090": "perf only, Hunspell dictionary load; not on the plugin path",
     "17092": "perf only, Hunspell dictionary load; not on the plugin path",
     "14397": "already in: the stored-fields reader keeps its decompressed block, the preset dictionary is not re-read per document",
-    "17077": "not taken: changes the triangles of real-world polygons against the 10.6.0 fixtures (main only, not in 10.6.1)"
+    "17077": "not taken: changes the triangles of real-world polygons against the 10.6.0 fixtures (main only, not in 10.6.1)",
+    "17054": "maxConn >= 2 is main only: the 10.6.1 jars still accept maxConn 1, so the port does too"
   },
-  "notes": "ported_prs lists upstream PR numbers from 10.5.2..10.6.0 that the port took by hand before the pin moved, plus the ReqExclBulkScorer window rewrite (#16715) taken with it; skipped_prs have a measured reason. scripts/lucene-upstream-diff.py reads both and also treats a PR number mentioned anywhere in the repo as 'referenced'. Update this file in the same PR that ports or rejects a change; bump base when the pin moves. 2026-12-08: the 10.6.1 fixes are carried without moving the pin (10.6.1 jars are not on Maven Central yet): #17096 is gated on Version::host() >= 10.6.1; Version::NEWEST_KNOWN_HOST is 10.6.1 while Version::LATEST, the jars and the fixtures stay at 10.6.0."
+  "notes": "ported_prs lists upstream PR numbers from 10.5.2..10.6.0 that the port took by hand before the pin moved, plus the ReqExclBulkScorer window rewrite (#16715) taken with it; skipped_prs have a measured reason. scripts/lucene-upstream-diff.py reads both and also treats a PR number mentioned anywhere in the repo as 'referenced'. Update this file in the same PR that ports or rejects a change; bump base when the pin moves. 2026-12-11: the pin moved to 10.6.1 (jars, Version::LATEST, fixtures); #17096 is in 10.6.1 and stays gated on Version::host() >= 10.6.1."
 }

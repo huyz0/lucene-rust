@@ -710,7 +710,9 @@ fn sort_edge_cases_follow_java() {
             Arc::clone(&all),
         )
         .unwrap();
-        let err = s
+        // From Lucene 10.6.1 a parent whose missing child wins has no value, so
+        // the search succeeds; earlier releases threw `IndexOutOfBoundsException`.
+        let top = s
             .search_sorted(
                 reader.segment_readers(),
                 &term("id", "p2"),
@@ -718,8 +720,8 @@ fn sort_edge_cases_follow_java() {
                 &[sf.sort_field()],
                 None,
             )
-            .unwrap_err();
-        assert!(err.to_string().contains("out of bounds"), "{err}");
+            .unwrap();
+        assert_eq!(top.hits.len(), 1);
         // `compareValues`.
         let cmp = ToParentBlockJoinSortField::new(
             "color",

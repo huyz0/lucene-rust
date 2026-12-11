@@ -58,7 +58,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: fixtures/.jars
-          key: lucene-jars-10.6.0
+          key: lucene-jars-10.6.1
       # The corpus is a pure function of the generator and its seed.
       - uses: actions/cache@v4
         id: corpus

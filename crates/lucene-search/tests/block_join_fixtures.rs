@@ -316,7 +316,7 @@ fn block_join_queries_match_lucene_bit_for_bit() {
     );
     assert!(cases >= 1000, "{cases} searches");
     assert!(knn >= 120, "{knn} diversifying KNN searches");
-    assert!(errors >= 18, "{errors} expected errors");
+    assert!(errors >= 16, "{errors} expected errors");
 }
 
 /// `doc:scorebits doc:scorebits ..`, or `-` for none.

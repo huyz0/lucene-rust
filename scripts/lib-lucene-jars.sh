@@ -8,7 +8,7 @@
 # Callers set JARS to the cache directory before sourcing, then call
 # `lucene_classpath <module>...` to get a ready `:`-joined classpath.
 
-LUCENE_VERSION="${LUCENE_VERSION:-10.6.0}"
+LUCENE_VERSION="${LUCENE_VERSION:-10.6.1}"
 
 # deps_fetch <group:artifact:version> <dir>: the `deps` Gradle project downloads
 # the jar (Maven Central mirror, then Central) and checks it against its
