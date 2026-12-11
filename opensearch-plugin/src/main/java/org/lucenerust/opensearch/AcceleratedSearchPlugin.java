@@ -605,23 +605,6 @@ public class AcceleratedSearchPlugin extends Plugin implements
         }
     }
 
-    /** {@link #FETCH_ENABLED} for one index, updated by the index's settings consumer. */
-    private static final class FetchFlag {
-        private volatile boolean enabled;
-
-        FetchFlag(boolean enabled) {
-            this.enabled = enabled;
-        }
-
-        void set(boolean enabled) {
-            this.enabled = enabled;
-        }
-
-        boolean enabled() {
-            return enabled;
-        }
-    }
-
     /**
      * Whether a search's {@code unified} highlighting (the default highlighter), {@code plain} and
      * {@code fvh} highlighting run natively ({@code NativeUnifiedHighlighter}, {@code
