@@ -110,7 +110,14 @@ fn nrt_delete_after_prepare_reaches_only_the_next_commit() {
     writer.delete_unused_files().unwrap();
     assert_visible(&dir, 1, 0);
 
-    writer.finish_commit().unwrap();
+    let published = writer.finish_commit().unwrap();
+    let reopened = DirectoryReader::open(&dir).unwrap();
+    assert_eq!(published.id, reopened.segment_infos.id);
+    assert_eq!(published.generation, reopened.segment_infos.generation);
+    assert_eq!(
+        published.segments.len(),
+        reopened.segment_infos.segments.len()
+    );
     assert_visible(&dir, 2, 1);
     writer.commit().unwrap();
     assert_visible(&dir, 1, 0);

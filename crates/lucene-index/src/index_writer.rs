@@ -8529,6 +8529,7 @@ impl IndexWriter<'_> {
 
         if (self.merge_policy.is_some() || self.pluggable_merge_policy.is_some())
             && !self.merges_by_caller
+            && !self.has_pending_try_changes()
         {
             self.auto_merge()?;
         }
@@ -10328,10 +10329,9 @@ impl IndexWriter<'_> {
     /// this writer's current committed segments and, for each proposed
     /// group, executes it via [`crate::merge::merge_stored_only_segments`]
     /// and folds the result in via [`IndexWriter::apply_merge`], until
-    /// `find_merges` proposes nothing further. Apply deferred doc-ID changes
-    /// before selecting merge sources so a fully deleted segment can drop out.
+    /// `find_merges` proposes nothing further. Publication defers this work
+    /// when doc-ID changes are queued so they reach the next commit.
     fn auto_merge(&mut self) -> Result<()> {
-        self.write_pending_try_changes()?;
         if let Some(policy) = self.pluggable_merge_policy.clone() {
             return self.auto_merge_pluggable(&policy);
         }

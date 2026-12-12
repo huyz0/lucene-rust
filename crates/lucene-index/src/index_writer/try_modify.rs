@@ -140,12 +140,14 @@ impl IndexWriter<'_> {
         Ok(true)
     }
 
+    pub(super) fn has_pending_try_changes(&self) -> bool {
+        !self.pending_try_deletes.is_empty() || !self.pending_try_updates.is_empty()
+    }
+
     /// Writes buffered doc-ID changes, one generation per segment, once
     /// there is no prepared commit.
     pub(crate) fn write_pending_try_changes(&mut self) -> Result<()> {
-        if self.prepared_commit.is_some()
-            || (self.pending_try_deletes.is_empty() && self.pending_try_updates.is_empty())
-        {
+        if self.prepared_commit.is_some() || !self.has_pending_try_changes() {
             return Ok(());
         }
         let mut pending = std::mem::take(&mut self.pending_try_deletes);
