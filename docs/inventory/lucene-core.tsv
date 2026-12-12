@@ -337,7 +337,7 @@ index/CompositeReaderContext	ported	crates/lucene-search/src/directory_reader.rs
 index/ConcurrentApproximatePriorityQueue	not-needed	lock-striped variant of ApproximatePriorityQueue inside the DWPT pool; Rust slot selection needs no such queue (no user-visible behaviour).
 index/ConcurrentMergeScheduler	ported	crates/lucene-index/src/merge_scheduler.rs::ConcurrentMergeScheduler
 index/CorruptIndexException	ported	crates/lucene-store/src/error.rs::Corrupted
-index/CorruptSegmentInfoException	ported	crates/lucene-index/src/check_index.rs::is_segment_info_corruption
+index/CorruptSegmentInfoException	ported	crates/lucene-index/src/check_index/retained_commits.rs::is_metadata_corruption
 index/DirectoryReader	ported	crates/lucene-search/src/directory_reader.rs::DirectoryReader
 index/DocIDMerger	ported	crates/lucene-index/src/merge.rs::merge_segments
 index/DocValues	ported	crates/lucene-search/src/directory_reader.rs::doc_values_for_field
