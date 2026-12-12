@@ -8362,6 +8362,128 @@ fn corrupt_segment_info_names_the_segment() {
     }
 }
 
+fn disjoint_retained_commits(dir: &FsDirectory) -> (SegmentInfos, SegmentInfos) {
+    use crate::document::{Document, Store, StringField};
+    use crate::index_file_deleter::DeletionPolicy;
+    use crate::index_writer::IndexWriter;
+
+    let mut writer = IndexWriter::open(dir, Vec::new(), "Lucene104", writer_version()).unwrap();
+    writer.set_deletion_policy(DeletionPolicy::KeepAll).unwrap();
+    let mut old_doc = Document::new();
+    old_doc.add(StringField::new("id", "old", Store::Yes));
+    writer.add_fields_document(&old_doc).unwrap();
+    writer.commit().unwrap();
+    let old = segment_infos::read_latest(dir).unwrap();
+
+    writer.delete_all().unwrap();
+    let mut new_doc = Document::new();
+    new_doc.add(StringField::new("id", "current", Store::Yes));
+    writer.add_fields_document(&new_doc).unwrap();
+    writer.commit().unwrap();
+    writer.close().unwrap();
+    let latest = segment_infos::read_latest(dir).unwrap();
+    assert_eq!((old.segments.len(), latest.segments.len()), (1, 1));
+    assert_ne!(
+        old.segments[0].segment_name,
+        latest.segments[0].segment_name
+    );
+    assert!(old.generation < latest.generation);
+    (old, latest)
+}
+
+/// Lucene's `TestCheckIndex.testPriorBrokenCommitPoint`. A retained commit
+/// can prevent a writer from opening even while the latest segment is clean.
+#[test]
+fn broken_retained_commit_is_reported_with_the_latest_segment_results() {
+    use crate::index_writer::IndexWriter;
+    use lucene_store::directory::segments_file_name;
+
+    let dst = tempdir();
+    let dir = FsDirectory::open(&dst);
+    let (old, latest) = disjoint_retained_commits(&dir);
+    let old_file = segments_file_name(old.generation).unwrap();
+    let old_si = format!("{}.si", old.segments[0].segment_name);
+    let expected_check = format!("commit.retained_commit_readable:{old_file}");
+    let clean = check_directory(&dir).unwrap();
+    assert!(clean.iter().all(CheckResult::all_passed));
+
+    // The retained segment's payload files are outside the metadata check.
+    let si = read_si(&dir, &old.segments[0]).unwrap();
+    let payload = si.files.iter().find(|file| *file != &old_si).unwrap();
+    let payload_path = dst.join(payload);
+    let payload_bytes = std::fs::read(&payload_path).unwrap();
+    dir.delete_file(payload).unwrap();
+    assert!(check_directory(&dir)
+        .unwrap()
+        .iter()
+        .all(CheckResult::all_passed));
+    std::fs::write(payload_path, payload_bytes).unwrap();
+
+    dir.delete_file(&old_si).unwrap();
+    let results = check_directory(&dir).unwrap();
+    assert_eq!(results.len(), 2);
+    assert_eq!(
+        results[0].segment_name,
+        segments_file_name(latest.generation).unwrap()
+    );
+    let failures = results[0].failures();
+    assert_eq!(failures.len(), 1);
+    assert_eq!(failures[0].name, expected_check);
+    assert!(failures[0].message.contains(&old_file), "{failures:?}");
+    assert!(failures[0].message.contains(&old_si), "{failures:?}");
+    assert_eq!(results[1].segment_name, latest.segments[0].segment_name);
+    assert_eq!(results[1].max_doc, Some(1));
+    assert!(results[1].all_passed(), "{:?}", results[1].failures());
+    assert!(IndexWriter::open(&dir, Vec::new(), "Lucene104", writer_version()).is_err());
+}
+
+#[test]
+fn truncated_retained_segments_file_is_flagged() {
+    let dst = tempdir();
+    let dir = FsDirectory::open(&dst);
+    let (old, _) = disjoint_retained_commits(&dir);
+    let old_file = lucene_store::directory::segments_file_name(old.generation).unwrap();
+    let path = dst.join(&old_file);
+    let original = std::fs::read(&path).unwrap();
+    std::fs::write(&path, &original[..4]).unwrap();
+
+    let results = check_directory(&dir).unwrap();
+    let failures = results[0].failures();
+    assert_eq!(failures.len(), 1);
+    assert_eq!(
+        failures[0].name,
+        format!("commit.retained_commit_readable:{old_file}")
+    );
+    assert!(failures[0].message.contains(&old_file));
+    assert!(results[1].all_passed(), "{:?}", results[1].failures());
+}
+
+#[test]
+fn retained_segment_info_is_validated_against_its_commit() {
+    let dst = tempdir();
+    let dir = FsDirectory::open(&dst);
+    let (old, _) = disjoint_retained_commits(&dir);
+    let commit = &old.segments[0];
+    let si_path = dst.join(format!("{}.si", commit.segment_name));
+    let si = read_si(&dir, commit).unwrap();
+    let mut missing_min_version = si.clone();
+    missing_min_version.min_version = None;
+    let mut too_many_docs = si;
+    too_many_docs.doc_count = (MAX_DOCS + 1) as i32;
+
+    for (bad, expected) in [
+        (missing_min_version, "must record minVersion"),
+        (too_many_docs, "too many documents"),
+    ] {
+        std::fs::write(&si_path, segment_info::write(&bad, "")).unwrap();
+        let results = check_directory(&dir).unwrap();
+        let failures = results[0].failures();
+        assert_eq!(failures.len(), 1);
+        assert!(failures[0].message.contains(expected), "{failures:?}");
+        assert!(results[1].all_passed(), "{:?}", results[1].failures());
+    }
+}
+
 /// Lucene 10.6's
 /// `TestCheckIndex.testSegmentInfoIOExceptionDoesNotThrowCorruptionException`
 /// (#16788): an I/O failure opening a `.si` is not blamed on the segment;
@@ -8369,8 +8491,8 @@ fn corrupt_segment_info_names_the_segment() {
 /// case has no twin: [`Directory::open`] hands back the whole file.)
 #[test]
 fn segment_info_io_error_is_not_reported_as_corruption() {
-    struct FailingSi<'a>(&'a FsDirectory, String);
-    impl Directory for FailingSi<'_> {
+    struct FailingMetadata<'a>(&'a FsDirectory, String);
+    impl Directory for FailingMetadata<'_> {
         fn list_all(&self) -> lucene_store::Result<Vec<String>> {
             self.0.list_all()
         }
@@ -8403,16 +8525,23 @@ fn segment_info_io_error_is_not_reported_as_corruption() {
     }
     let dst = tempdir();
     let dir = FsDirectory::open(&dst);
-    let seg = two_segments(&dir);
-    let failing = FailingSi(&dir, format!("{seg}.si"));
-    let err = check_directory(&failing).unwrap_err();
-    assert!(
-        matches!(&err, segment_infos::Error::Store(lucene_store::Error::Io(e))
-                if e.kind() == std::io::ErrorKind::Other),
-        "{err:?}"
-    );
-    assert!(
-        err.to_string().starts_with("simulated I/O failure"),
-        "{err}"
-    );
+    let (old, latest) = disjoint_retained_commits(&dir);
+    let old_file = lucene_store::directory::segments_file_name(old.generation).unwrap();
+    for file in [
+        format!("{}.si", latest.segments[0].segment_name),
+        format!("{}.si", old.segments[0].segment_name),
+        old_file,
+    ] {
+        let failing = FailingMetadata(&dir, file.clone());
+        let err = check_directory(&failing).unwrap_err();
+        assert!(
+            matches!(&err, segment_infos::Error::Store(lucene_store::Error::Io(e))
+                    if e.kind() == std::io::ErrorKind::Other),
+            "{err:?}"
+        );
+        assert_eq!(
+            err.to_string(),
+            format!("simulated I/O failure opening {file}")
+        );
+    }
 }

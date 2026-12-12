@@ -899,6 +899,133 @@ fn open_if_changed_returns_none_when_generation_unchanged() {
     std::fs::remove_dir_all(&dir_path).ok();
 }
 
+/// Publishes `segments_3` when refreshing has reached `_1.si` through an
+/// already-read `segments_2`. The file is gone by then, as it could be after
+/// a concurrent commit replaced that segment.
+struct RefreshRace<'a> {
+    dir: &'a FsDirectory,
+    replacement_missing: bool,
+    opened: std::sync::Mutex<Vec<String>>,
+}
+
+impl Directory for RefreshRace<'_> {
+    fn list_all(&self) -> lucene_store::Result<Vec<String>> {
+        let mut files = self.dir.list_all()?;
+        if !self
+            .opened
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|name| name == "_1.si")
+        {
+            files.retain(|name| name != "segments_3");
+        }
+        Ok(files)
+    }
+
+    fn open(&self, name: &str) -> lucene_store::Result<lucene_store::Input> {
+        if name.starts_with("segments_") || name.ends_with(".si") {
+            self.opened.lock().unwrap().push(name.to_string());
+        }
+        if name == "_1.si" || (self.replacement_missing && name == "_2.si") {
+            return Err(std::io::Error::new(std::io::ErrorKind::NotFound, name.to_string()).into());
+        }
+        self.dir.open(name)
+    }
+
+    fn create_output(&self, name: &str) -> lucene_store::Result<lucene_store::FsIndexOutput> {
+        self.dir.create_output(name)
+    }
+
+    fn sync(&self, names: &[String]) -> lucene_store::Result<()> {
+        self.dir.sync(names)
+    }
+
+    fn rename(&self, source: &str, dest: &str) -> lucene_store::Result<()> {
+        self.dir.rename(source, dest)
+    }
+
+    fn delete_file(&self, name: &str) -> lucene_store::Result<()> {
+        self.dir.delete_file(name)
+    }
+
+    fn sync_meta_data(&self) -> lucene_store::Result<()> {
+        self.dir.sync_meta_data()
+    }
+
+    fn obtain_lock(&self, name: &str) -> lucene_store::Result<Box<dyn lucene_store::Lock>> {
+        self.dir.obtain_lock(name)
+    }
+}
+
+fn refresh_race_fixture(dir: &FsDirectory) -> DirectoryReader {
+    let original = flush_stored_only(dir, "_0", [1; ID_LENGTH], "original");
+    write_commit(dir, 1, vec![original.clone()]);
+    let reader = DirectoryReader::open(dir).unwrap();
+
+    let disappearing = flush_stored_only(dir, "_1", [2; ID_LENGTH], "disappearing");
+    write_commit(dir, 2, vec![original.clone(), disappearing]);
+    let replacement = flush_stored_only(dir, "_2", [3; ID_LENGTH], "replacement");
+    write_commit(dir, 3, vec![original, replacement]);
+    reader
+}
+
+#[test]
+fn open_if_changed_retries_when_a_segments_files_disappear() {
+    let root = tempdir();
+    let dir = FsDirectory::open(&root);
+    let reader = refresh_race_fixture(&dir);
+    let race = RefreshRace {
+        dir: &dir,
+        replacement_missing: false,
+        opened: Default::default(),
+    };
+
+    let reopened = reader.open_if_changed(&race).unwrap().unwrap();
+    assert_eq!(reopened.segment_infos.generation, 3);
+    assert_eq!(reopened.max_doc(), 2);
+    let segments = reopened.segment_readers();
+    assert_eq!(segments.len(), 2);
+    for (segment, (doc_base, title)) in segments.iter().zip([(0, "original"), (1, "replacement")]) {
+        assert_eq!(segment.doc_base, doc_base);
+        let doc = segment.stored_document(0).unwrap().unwrap();
+        assert_eq!(doc.fields.len(), 1);
+        assert_eq!(doc.fields[0].value.as_text(), Some(title));
+    }
+    assert!(Arc::ptr_eq(
+        &reader.segment_readers()[0].fields,
+        &segments[0].fields
+    ));
+    assert!(reopened.open_if_changed(&race).unwrap().is_none());
+    assert_eq!(
+        *race.opened.lock().unwrap(),
+        ["segments_2", "_1.si", "segments_3", "_2.si"]
+    );
+}
+
+#[test]
+fn open_if_changed_reports_the_first_failure_when_the_generation_stalls() {
+    let root = tempdir();
+    let dir = FsDirectory::open(&root);
+    let reader = refresh_race_fixture(&dir);
+    let race = RefreshRace {
+        dir: &dir,
+        replacement_missing: true,
+        opened: Default::default(),
+    };
+
+    let err = reader.open_if_changed(&race).unwrap_err();
+    let Error::Store(e) = err else {
+        panic!("expected a missing file, got {err:?}");
+    };
+    assert!(e.is_no_such_file());
+    assert_eq!(e.to_string(), "_1.si");
+    assert_eq!(
+        *race.opened.lock().unwrap(),
+        ["segments_2", "_1.si", "segments_3", "_2.si"]
+    );
+}
+
 /// Reopening after a genuinely new segment was added returns `Some` with
 /// both segments visible, correct `doc_base`s, and the *first* segment's
 /// reader genuinely reused rather than re-read from disk: proven by

@@ -2941,6 +2941,31 @@ enum NormSource {
     SimpleText,
 }
 
+/// `SegmentInfos.FindSegmentsFile.run`: retry the full commit and segment open
+/// while the latest generation advances, then report the original failure.
+fn find_segments_file<T>(
+    dir: &dyn Directory,
+    open: impl Fn(lucene_store::Result<i64>) -> Result<T>,
+) -> Result<T> {
+    let mut last_gen = -1i64;
+    let mut first_err = None;
+    loop {
+        // Remote directories pay one round trip per listing.
+        let latest = dir
+            .list_all()
+            .and_then(|files| lucene_store::directory::last_commit_generation(&files));
+        let generation = *latest.as_ref().unwrap_or(&-1);
+        if let Some(e) = first_err.take_if(|_| generation <= last_gen) {
+            return Err(e);
+        }
+        match open(latest) {
+            Ok(opened) => return Ok(opened),
+            Err(e) => first_err.get_or_insert(e),
+        };
+        last_gen = generation;
+    }
+}
+
 impl DirectoryReader {
     /// Opens every segment listed in the latest commit found in `dir`.
     ///
@@ -2949,33 +2974,11 @@ impl DirectoryReader {
     /// failure is retried for as long as the latest commit generation keeps
     /// advancing, and the first failure reported once it stops.
     pub fn open(dir: &dyn Directory) -> Result<Self> {
-        let mut last_gen = -1i64;
-        let mut first_err = None;
-        loop {
-            // One listing names the commit to open: a directory over an
-            // object store pays a round trip per listing.
-            let latest = dir
-                .list_all()
-                .and_then(|files| lucene_store::directory::last_commit_generation(&files));
-            let gen = *latest.as_ref().unwrap_or(&-1);
-            if gen <= last_gen {
-                if let Some(e) = first_err {
-                    return Err(e);
-                }
-            }
-            let opened = latest
-                .and_then(|gen| Ok((gen, lucene_store::directory::open_commit_file(dir, gen)?)))
-                .map_err(Error::from)
-                .and_then(|(gen, bytes)| segment_infos::parse(&bytes, gen).map_err(Error::from))
-                .and_then(|segment_infos| Self::open_at(dir, segment_infos));
-            match opened {
-                Ok(reader) => return Ok(reader),
-                Err(e) => {
-                    first_err.get_or_insert(e);
-                }
-            }
-            last_gen = gen;
-        }
+        find_segments_file(dir, |generation| {
+            let generation = generation?;
+            let bytes = lucene_store::directory::open_commit_file(dir, generation)?;
+            Self::open_at(dir, segment_infos::parse(&bytes, generation)?)
+        })
     }
 
     /// `DirectoryReader.listCommits(dir)`: every commit point in `dir`,
@@ -3207,6 +3210,8 @@ impl DirectoryReader {
     /// ones) is what queries see -- getting this backwards would silently
     /// serve deleted documents as live.
     ///
+    /// Refresh retries the full open if a concurrent writer advances the generation.
+    ///
     /// **Deliberately excluded** (see this module's doc comment and
     /// `docs/parity.md`): this is a self-contained reopen, not a
     /// reader-pool-wide one -- real Lucene's `openIfChanged` operates through
@@ -3216,21 +3221,16 @@ impl DirectoryReader {
     /// before they're handed back. Neither exists here; each
     /// `open_if_changed` call only reuses its own receiver's readers.
     pub fn open_if_changed(&self, dir: &dyn Directory) -> Result<Option<Self>> {
-        // The latest generation off the listing first, as `open` takes it: a
-        // poll that finds nothing new reads no `segments_N`. A listing that
-        // fails falls through to `read_latest`, which reports it.
-        let listed = dir
-            .list_all()
-            .and_then(|files| lucene_store::directory::last_commit_generation(&files));
-        if listed.is_ok_and(|gen| gen == self.segment_infos.generation) {
-            return Ok(None);
-        }
-        let latest = segment_infos::read_latest(dir)?;
-        if latest.generation == self.segment_infos.generation {
-            return Ok(None);
-        }
-        Some(Self::open_at_reusing(dir, latest, &self.segments).and_then(|r| self.rewrap(r)))
-            .transpose()
+        find_segments_file(dir, |generation| {
+            let generation = generation.map_err(segment_infos::Error::from)?;
+            if generation == self.segment_infos.generation {
+                return Ok(None);
+            }
+            let bytes = lucene_store::directory::open_commit_file(dir, generation)
+                .map_err(segment_infos::Error::from)?;
+            self.reopen_at(dir, segment_infos::parse(&bytes, generation)?)
+                .map(Some)
+        })
     }
 
     /// `DirectoryReader.openIfChanged(reader, IndexCommit)`: the index as of

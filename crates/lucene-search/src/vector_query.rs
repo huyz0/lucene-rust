@@ -1016,26 +1016,8 @@ fn accept_ords_by_rank(
     Ok(())
 }
 
-fn flush_bulk<S: VectorScorer>(
-    collector: &mut KnnCollector,
-    scorer: &mut S,
-    ords: &[i32],
-    scores: &mut [f32],
-    num_ords: usize,
-) -> Result<()> {
-    collector.inc_visited_count(num_ords);
-    if scorer.bulk_score(&ords[..num_ords], &mut scores[..num_ords])?
-        > collector.min_competitive_similarity()
-    {
-        for j in 0..num_ords {
-            collector.collect(ords[j], scores[j]);
-        }
-    }
-    Ok(())
-}
-
-/// Port of `AbstractKnnVectorQuery.exactSearch`: score every accepted ordinal
-/// and keep the best `min(k, cost)`.
+/// Port of `AbstractKnnVectorQuery.exactSearch`: keep the best `min(k, cost)`
+/// accepted ordinals from the batches collected before the deadline.
 ///
 /// Java's `HitQueue` is prefilled with `(Integer.MAX_VALUE, -Infinity)`
 /// sentinels and drained with `while (queue.top().score < 0) pop()`. That
@@ -1052,15 +1034,15 @@ fn exact_search<S: VectorScorer>(
     accept_ords: &FixedBitSet,
     cost: usize,
     k: usize,
-) -> Result<Vec<(i32, f32)>> {
+    mut timed_out: impl FnMut() -> bool,
+) -> Result<(Vec<(i32, f32)>, bool)> {
     let queue_size = k.min(cost);
     if queue_size == 0 {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), false));
     }
     let mut collector = KnnCollector::new(queue_size, u64::MAX);
     let mut ords = [0i32; EXHAUSTIVE_BULK_SCORE_ORDS];
     let mut scores = [0.0f32; EXHAUSTIVE_BULK_SCORE_ORDS];
-    let mut num_ords = 0usize;
     // `scorer.max_ord()` and `accept_ords` reach this function from two
     // different places (the flat vector store's own count, and whatever
     // `accept_ords` the leaf plan built), so the ordinal loop is bounded
@@ -1074,23 +1056,34 @@ fn exact_search<S: VectorScorer>(
     let span = scorer.read_ahead_span();
     let mut read_until = 0usize;
     let mut next = accept_ords.next_set_bit(0);
-    while let Some(ord_idx) = next.filter(|&o| o < end) {
-        next = accept_ords.next_set_bit(ord_idx + 1);
-        if span > 0 && ord_idx >= read_until {
-            read_until = read_ahead_dense(scorer, accept_ords, ord_idx, span, end);
+    loop {
+        let mut num_ords = 0;
+        for ord in &mut ords {
+            let Some(ord_idx) = next.filter(|&o| o < end) else {
+                break;
+            };
+            next = accept_ords.next_set_bit(ord_idx + 1);
+            if span > 0 && ord_idx >= read_until {
+                read_until = read_ahead_dense(scorer, accept_ords, ord_idx, span, end);
+            }
+            *ord = ord_idx as i32;
+            num_ords += 1;
         }
-        let ord = ord_idx as i32;
-        ords[num_ords] = ord;
-        num_ords += 1;
-        if num_ords == EXHAUSTIVE_BULK_SCORE_ORDS {
-            flush_bulk(&mut collector, scorer, &ords, &mut scores, num_ords)?;
-            num_ords = 0;
+        if num_ords == 0 {
+            return Ok((collector.top_docs(), false));
+        }
+        collector.inc_visited_count(num_ords);
+        let max_score = scorer.bulk_score(&ords[..num_ords], &mut scores[..num_ords])?;
+        // Lucene checks after scoring the batch and before collecting any of it.
+        if timed_out() {
+            return Ok((collector.top_docs(), true));
+        }
+        if max_score > collector.min_competitive_similarity() {
+            for (&ord, &score) in ords[..num_ords].iter().zip(&scores) {
+                collector.collect(ord, score);
+            }
         }
     }
-    if num_ords > 0 {
-        flush_bulk(&mut collector, scorer, &ords, &mut scores, num_ords)?;
-    }
-    Ok(collector.top_docs())
 }
 
 /// The cost of one node a filtered graph walk visits, in vectors an exact
@@ -1385,21 +1378,6 @@ fn leaf_results<S: VectorScorer>(
     )
 }
 
-/// An exhaustive search's hits, scored on `exact` when given (then they need
-/// no rescoring: the flag is `false`), else on `scorer`.
-fn exact_hits<S: VectorScorer>(
-    scorer: &mut S,
-    exact: Option<&mut (dyn VectorScorer + '_)>,
-    bits: &FixedBitSet,
-    cost: usize,
-    k: usize,
-) -> Result<(Vec<(i32, f32)>, bool)> {
-    Ok(match exact {
-        Some(exact) => (exact_search(&mut DynScorer(exact), bits, cost, k)?, false),
-        None => (exact_search(scorer, bits, cost, k)?, true),
-    })
-}
-
 /// A `dyn` scorer as a sized one, for the generic search functions.
 struct DynScorer<'s, 'd>(&'s mut (dyn VectorScorer + 'd));
 
@@ -1563,17 +1541,17 @@ fn leaf_results_rescored<S: VectorScorer>(
                 // Seeding does not reach here, exactly as in Java: the
                 // search strategy is read by `HnswGraphSearcher.search`, and
                 // this branch never calls it.
-                let (hits, rescore) = exact_hits(
-                    scorer,
-                    rescore
-                        .as_deref_mut()
-                        .filter(|_| exact_on_rescore || planned_scan),
-                    bits,
-                    cost,
-                    plan.k,
-                )?;
-                needs_rescore = rescore;
-                (hits, false, false)
+                let timed_out = || plan.extras.timed_out();
+                let exact = rescore
+                    .as_deref_mut()
+                    .filter(|_| exact_on_rescore || planned_scan);
+                let (hits, early) = if let Some(exact) = exact {
+                    needs_rescore = false;
+                    exact_search(&mut DynScorer(exact), bits, cost, plan.k, timed_out)?
+                } else {
+                    exact_search(scorer, bits, cost, plan.k, timed_out)?
+                };
+                (hits, early, false)
             }
         }
     };
@@ -2752,9 +2730,8 @@ pub fn knn_hits_to_clause(segments: &[KnnSegment<'_>], hits: &[ScoreDoc]) -> cra
     .into()
 }
 
-/// `IndexSearcher.setTimeout`: the KNN search of `query` with each leaf's
-/// collector wrapped by `TimeLimitingKnnCollectorManager` -- past
-/// `deadline`, walks stop and what they found stands.
+/// `IndexSearcher.setTimeout`: stop Lucene-style graph walks and exact scans
+/// at `deadline`, keeping hits already collected.
 pub fn search_knn_float_vector_query_multi_segment_with_deadline(
     segments: &[KnnSegment<'_>],
     query: &KnnFloatVectorQuery,

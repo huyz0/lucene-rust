@@ -430,6 +430,36 @@ fn bits(len: usize, set: &[usize]) -> FixedBitSet {
     b
 }
 
+#[test]
+fn exact_search_keeps_only_batches_collected_before_timeout() {
+    let batch = EXHAUSTIVE_BULK_SCORE_ORDS;
+    let count = 2 * batch + 1;
+    let mut scores = vec![0.3; count];
+    scores[1] = 0.7;
+    scores[batch] = 0.8;
+    scores[count - 1] = 0.9;
+    let mut scorer = Table(scores);
+    let accept = bits(count, &(0..count).collect::<Vec<_>>());
+    let first = vec![(1, 0.7), (0, 0.3), (2, 0.3)];
+    let second = vec![(batch as i32, 0.8), (1, 0.7), (0, 0.3)];
+    let last = vec![((count - 1) as i32, 0.9), (batch as i32, 0.8), (1, 0.7)];
+
+    for (budget, expected, early) in [
+        (0, vec![], true),
+        (1, first, true),
+        (2, second, true),
+        (3, last, false),
+    ] {
+        let mut checks = 0;
+        let actual = exact_search(&mut scorer, &accept, count, 3, || {
+            checks += 1;
+            checks > budget
+        })
+        .unwrap();
+        assert_eq!(actual, (expected, early), "batch budget {budget}");
+    }
+}
+
 fn doc_of(ord: i32) -> Result<i32> {
     Ok(ord * 2)
 }

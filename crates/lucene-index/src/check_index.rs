@@ -4,8 +4,8 @@
 //! It is not built on `lucene-search`'s `DirectoryReader`/`SegmentReader`:
 //! those expose only what a query needs and hide what a self-check must
 //! compare (`SegmentInfo.files`, per-field flags, raw `.si`/`.fnm`/stored
-//! fields bytes). It reuses [`crate::segment_infos::read_latest`] to find the
-//! commit and opens each segment's files through the same decoders the
+//! fields bytes). It checks the metadata of every retained commit and
+//! opens the latest commit's segment files through the same decoders the
 //! reader calls (`segment_info::parse`, `field_infos::parse`,
 //! `live_docs::parse`, `stored_fields::open`).
 //!
@@ -118,9 +118,10 @@ use lucene_codecs::stored_fields;
 use lucene_codecs::term_vectors;
 use lucene_codecs::vectors;
 use lucene_store::codec_util;
-use lucene_store::directory::Directory;
+use lucene_store::directory::{last_commit_generation, open_commit_file, Directory};
 mod exorcise;
 pub use exorcise::exorcise;
+mod retained_commits;
 
 /// `IndexWriter.MAX_DOCS`/`getActualMaxDocs()`: the hard ceiling on the total
 /// number of documents across a commit (`Integer.MAX_VALUE - 128`).
@@ -675,22 +676,24 @@ fn check_segment_vs_commit_header(
     }
 }
 
-/// Checks every segment in the latest commit found in `dir`, **plus** the
-/// commit-level invariants no single segment can see.
+/// Checks the latest commit's segments and validates retained commit metadata.
+/// Keep published commits stable for the duration of the check.
 ///
 /// The returned vector's first entry is the commit itself (its
 /// `segment_name` is the `segments_N` file name, which is not a segment
-/// name and so can never collide with one); the rest are the segments, in
-/// commit order.
+/// name and so can never collide with one), including any failures reading
+/// older commits and their segment infos. The rest describe the latest
+/// commit's segments, in commit order.
 ///
 /// # Errors
-/// The commit cannot be read: `segments_N` fails, or a segment's `.si`
-/// fails with an I/O error that is not evidence of corruption (Java's
-/// `readCommit` propagates it as-is, so `CheckIndex` blames no segment for
-/// it; Lucene 10.6, #16788). A missing, truncated or corrupt `.si` is that
-/// segment's `si.open` failure instead.
+/// The latest `segments_N` cannot be read, the directory cannot be listed,
+/// or opening retained commit metadata encounters an I/O error unrelated to
+/// corruption (Lucene 10.6, #16788). A missing, truncated or corrupt `.si`
+/// in the latest commit is that segment's `si.open` failure.
 pub fn check_directory(dir: &dyn Directory) -> segment_infos::Result<Vec<CheckResult>> {
-    let infos = segment_infos::read_latest(dir)?;
+    let files = dir.list_all()?;
+    let generation = last_commit_generation(&files)?;
+    let infos = segment_infos::parse(&open_commit_file(dir, generation)?, generation)?;
     let mut results = vec![check_commit(&infos)];
     // Segments are checked in parallel, as Java's CheckIndex does with
     // `-threadCount`; each check reads only its own segment's files, and the
@@ -701,7 +704,11 @@ pub fn check_directory(dir: &dyn Directory) -> segment_infos::Result<Vec<CheckRe
             .segments
             .par_iter()
             .map(|commit| match read_si(dir, commit) {
-                Err(segment_info::Error::Store(e)) if !is_segment_info_corruption(&e) => Err(e),
+                Err(segment_info::Error::Store(e))
+                    if !retained_commits::is_metadata_corruption(&e) =>
+                {
+                    Err(e)
+                }
                 si => Ok(check_segment_with_si(dir, Some(&infos), commit, si)),
             })
             .collect::<Result<Vec<CheckResult>, lucene_store::Error>>()?;
@@ -728,6 +735,7 @@ pub fn check_directory(dir: &dyn Directory) -> segment_infos::Result<Vec<CheckRe
             .checks
             .push(Check::pass("commit.total_max_doc_within_bounds"));
     }
+    retained_commits::check(dir, &files, generation, &mut commit_result.checks)?;
     Ok(results)
 }
 
@@ -808,23 +816,6 @@ fn open_si(dir: &dyn Directory, commit: &SegmentCommitInfo) -> Result<SegmentInf
 fn read_si(dir: &dyn Directory, commit: &SegmentCommitInfo) -> segment_info::Result<SegmentInfo> {
     let bytes = dir.open(&format!("{}.si", commit.segment_name))?;
     segment_info::parse_for_commit(&bytes, commit)
-}
-
-/// The `.si` failures `SegmentInfos.readCommit` wraps in a
-/// `CorruptSegmentInfoException` (Lucene 10.6, branch_10_6, #16476 + #16788):
-/// `CorruptIndexException | EOFException | NoSuchFileException |
-/// FileNotFoundException`. Every other [`segment_info::Error`] is a decode
-/// error (`CorruptIndexException`); a store error of any other kind (a
-/// transient I/O failure, a closed directory, ...) "is no evidence of
-/// corruption and must propagate as-is".
-fn is_segment_info_corruption(e: &lucene_store::Error) -> bool {
-    match e {
-        lucene_store::Error::Eof { .. }
-        | lucene_store::Error::MalformedVarint
-        | lucene_store::Error::Corrupted(_) => true,
-        lucene_store::Error::Io(_) => e.is_no_such_file(),
-        _ => false,
-    }
 }
 
 fn open_fnm(
