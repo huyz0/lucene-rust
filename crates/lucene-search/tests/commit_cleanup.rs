@@ -7,7 +7,7 @@ use lucene_util::test_support::TempDir;
 
 const ACTIVE_PENDING: &str = "pending_segments_2";
 
-fn prepare(dir: &dyn Directory) -> IndexWriter<'_> {
+fn writer_with_buffered_document(dir: &dyn Directory) -> IndexWriter<'_> {
     let mut writer = IndexWriter::open(
         dir,
         Vec::new(),
@@ -27,7 +27,6 @@ fn prepare(dir: &dyn Directory) -> IndexWriter<'_> {
     writer.add_fields_document(&document("old")).unwrap();
     writer.commit().unwrap();
     writer.add_fields_document(&document("new")).unwrap();
-    writer.prepare_commit().unwrap();
     writer
 }
 
@@ -39,7 +38,8 @@ fn assert_visible(dir: &dyn Directory, docs: i32, new_frequency: i64) {
 }
 
 fn assert_publish_after_cleanup(dir: &dyn Directory) {
-    let mut writer = prepare(dir);
+    let mut writer = writer_with_buffered_document(dir);
+    writer.prepare_commit().unwrap();
     let orphans = ["pending_segments_1", "_ff.fdt"];
     for name in orphans {
         dir.create_output(name).unwrap().close().unwrap();
@@ -70,7 +70,8 @@ fn cleanup_preserves_the_prepared_commit_for_publication() {
 #[test]
 fn rollback_reclaims_the_prepared_commit_after_cleanup() {
     let dir = ByteBuffersDirectory::new();
-    let mut writer = prepare(&dir);
+    let mut writer = writer_with_buffered_document(&dir);
+    writer.prepare_commit().unwrap();
     writer.delete_unused_files().unwrap();
     assert!(dir
         .list_all()
@@ -84,5 +85,26 @@ fn rollback_reclaims_the_prepared_commit_after_cleanup() {
         .unwrap()
         .iter()
         .any(|file| file == ACTIVE_PENDING));
+    assert_visible(&dir, 1, 0);
+}
+
+#[test]
+fn nrt_delete_after_prepare_reaches_only_the_next_commit() {
+    let dir = ByteBuffersDirectory::new();
+    let mut writer = writer_with_buffered_document(&dir);
+    let snapshot = writer.nrt_snapshot(true, true).unwrap();
+    writer.prepare_commit().unwrap();
+
+    assert!(writer
+        .try_delete_document(&snapshot.segment_infos, 1)
+        .unwrap()
+        .is_some());
+    drop(snapshot);
+    writer.delete_unused_files().unwrap();
+    assert_visible(&dir, 1, 0);
+
+    writer.finish_commit().unwrap();
+    assert_visible(&dir, 2, 1);
+    writer.commit().unwrap();
     assert_visible(&dir, 1, 0);
 }
