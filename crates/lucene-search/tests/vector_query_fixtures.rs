@@ -1105,8 +1105,10 @@ fn a_deadline_bounds_the_multi_segment_walks() {
         search_knn_float_vector_query_multi_segment_with_deadline(&leaves, &fq, later).unwrap(),
         plain
     );
-    ordered(
-        &search_knn_float_vector_query_multi_segment_with_deadline(&leaves, &fq, past).unwrap(),
+    assert!(
+        search_knn_float_vector_query_multi_segment_with_deadline(&leaves, &fq, past)
+            .unwrap()
+            .is_empty()
     );
     let bq =
         KnnByteVectorQuery::new(f.m.get("f3.name"), byte_vec(f.m.get("q.f3.0.vec")), k).unwrap();
@@ -1115,7 +1117,11 @@ fn a_deadline_bounds_the_multi_segment_walks() {
         search_knn_byte_vector_query_multi_segment_with_deadline(&leaves, &bq, later).unwrap(),
         plain
     );
-    ordered(&search_knn_byte_vector_query_multi_segment_with_deadline(&leaves, &bq, past).unwrap());
+    assert!(
+        search_knn_byte_vector_query_multi_segment_with_deadline(&leaves, &bq, past)
+            .unwrap()
+            .is_empty()
+    );
 
     // The byte twins of the patience and seeded queries: patience with
     // Java's defaults (`max(7, k * 0.3)`), and seeds that are the plain
@@ -1137,6 +1143,48 @@ fn a_deadline_bounds_the_multi_segment_walks() {
     )
     .unwrap();
     assert_eq!(unseeded, plain, "no seeds is the plain walk");
+}
+
+/// Lucene's `testTimeout`, with a selective filter that forces exact search.
+#[test]
+fn a_deadline_bounds_exact_filtered_knn() {
+    let f = MultiFixture::load();
+    let infos = f.infos();
+    let filters = f.filter_bitsets("selective_docs");
+    let leaves = f.leaves(&infos, Some(&filters));
+    let k = f.m.int("k") as usize;
+    let past = std::time::Instant::now();
+    let later = past + std::time::Duration::from_secs(3600);
+    let fq =
+        KnnFloatVectorQuery::new(f.m.get("f0.name"), float_vec(f.m.get("q.f0.0.vec")), k).unwrap();
+    let float_hits =
+        search_knn_float_vector_query_multi_segment_with_deadline(&leaves, &fq, later).unwrap();
+    assert_hits_match(
+        &float_hits,
+        &parse_hits(f.m.get("q.f0.0.selective")),
+        "exact filtered float search with time remaining",
+    );
+    assert!(
+        search_knn_float_vector_query_multi_segment_with_deadline(&leaves, &fq, past)
+            .unwrap()
+            .is_empty(),
+        "expired exact float search"
+    );
+
+    let bq =
+        KnnByteVectorQuery::new(f.m.get("f3.name"), byte_vec(f.m.get("q.f3.0.vec")), k).unwrap();
+    let byte_hits = search_knn_byte_vector_query_multi_segment(&leaves, &bq).unwrap();
+    assert_eq!(byte_hits.len(), k);
+    assert_eq!(
+        search_knn_byte_vector_query_multi_segment_with_deadline(&leaves, &bq, later).unwrap(),
+        byte_hits
+    );
+    assert!(
+        search_knn_byte_vector_query_multi_segment_with_deadline(&leaves, &bq, past)
+            .unwrap()
+            .is_empty(),
+        "expired exact byte search"
+    );
 }
 
 /// `AbstractKnnVectorQuery`'s preflight refusals, per leaf: an unknown
