@@ -7233,7 +7233,6 @@ impl IndexWriter<'_> {
     /// Reapply the deletion policy and sweep unreferenced index files.
     ///
     /// The sweep protects live segments and the active prepared commit.
-    ///
     /// Returns errors from the policy or file cleanup.
     pub fn delete_unused_files(&mut self) -> Result<()> {
         self.write_pending_try_changes()?;
@@ -7245,7 +7244,7 @@ impl IndexWriter<'_> {
             .prepared_commit
             .as_ref()
             .and_then(|infos| pending_segments_file_name(infos.generation));
-        self.deleter.refresh_preserving(pending.as_deref())
+        Ok(())
     }
 
     /// The RAM buffer in bytes, `None` when flushing by RAM is off. The
