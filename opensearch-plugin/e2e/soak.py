@@ -44,7 +44,6 @@ DIST = {
     "2x": os.path.join(SOAK, "dist2"),
     "stock": os.path.join(SOAK, "dist39"),
     "plugin": os.path.join(SOAK, "dist39p"),
-    "ccr": os.path.join(SOAK, "dist39c"),  # plugin + the patched replication plugin
 }
 USER = "osk"
 HEAP = os.environ.get("SOAK_HEAP", "1g")
@@ -1179,16 +1178,13 @@ def sc_snapshot(a):
 
 
 def sc_ccr(a):
-    """Cross-cluster replication with followers served by this plugin's engine
-    (`plugins.replication.follower.engine: delegate`), under load, with follower restarts, a
-    leader restart, a pause/resume, and the same checks on the follower."""
-    ccr_plugin = DIST["ccr"]
-    cl = Cluster("leader", 3, 9200, extra={"plugins.replication.follower.engine": "delegate"})
-    fl = Cluster("follower", 3, 9700, extra={"plugins.replication.follower.engine": "delegate"})
+    """Stock CCR under load, with follower promotion, restarts, and pause/resume."""
+    cl = Cluster("leader", 3, 9200)
+    fl = Cluster("follower", 3, 9700, extra={"indices.engine.accelerated.ccr_followers": True})
     ref = new_ref()
     try:
-        cl.start("ccr")
-        fl.start("ccr")
+        cl.start("plugin")
+        fl.start("plugin")
         fl.settings({"cluster.remote.leader.seeds": [f"127.0.0.1:{cl.nodes[0].transport_port}"]})
         cl.ok("PUT", "/main", index_body(2, 1, vec=True))
         cl.wait_status("green")
@@ -1213,20 +1209,45 @@ def sc_ccr(a):
 
         time.sleep(40)
         log("status", json.dumps(lag())[:400])
-        log("== follower node restart (kill -9)")
-        fl.nodes[1].stop(kill=True)
-        time.sleep(10)
-        fl.nodes[1].start("ccr")
-        fl.nodes[1].wait_http()
+        shards = fl.ok("GET", "/_cat/shards/main?format=json&h=shard,prirep,state,node")
+        primary = next(s for s in shards if s["prirep"] == "p" and s["state"] == "STARTED")
+        old_primary = next(n for n in fl.nodes if n.name == primary["node"])
+        log("== promote a follower replica after primary kill -9", old_primary.name)
+        old_primary.stop(kill=True)
+        health = fl.ok("GET", "/_cluster/health/main?wait_for_nodes=2&wait_for_status=yellow&timeout=120s", timeout=130)
+        check(not health["timed_out"], "ccr: follower recovered its primaries with one node down")
+        promoted = fl.ok("GET", "/_cat/shards/main?format=json&h=shard,prirep,state,node")
+        check(any(s["shard"] == primary["shard"] and s["prirep"] == "p" and s["state"] == "STARTED"
+                  and s["node"] != old_primary.name for s in promoted), "ccr: follower replica was promoted")
+        routing = next(
+            f"ccr-promotion-{i}" for i in range(32)
+            if cl.ok("GET", f"/main/_search_shards?routing=ccr-promotion-{i}")["shards"][0][0]["shard"] == int(primary["shard"])
+        )
+        marker = f"/main/_doc/ccr-promotion-proof?routing={routing}"
+        written = cl.ok("PUT", marker, make_doc(100201, 1, True))
+        try:
+            deadline = time.monotonic() + 90
+            replayed = False
+            while time.monotonic() < deadline:
+                code, doc = fl.req("GET", marker)
+                replayed = code == 200 and doc["_seq_no"] == written["_seq_no"]
+                if replayed:
+                    break
+                time.sleep(1)
+            check(replayed, "ccr: the promoted primary replayed a new leader write while the old primary was down")
+        finally:
+            cl.ok("DELETE", marker)
+        old_primary.start("plugin")
+        old_primary.wait_http()
         fl.wait_status("green", 420)
         time.sleep(20)
         log("== follower graceful rolling restart")
-        fl.rolling(fl.nodes, "ccr")
+        fl.rolling(fl.nodes, "plugin")
         time.sleep(20)
         log("== leader node kill -9")
         cl.nodes[1].stop(kill=True)
         time.sleep(10)
-        cl.nodes[1].start("ccr")
+        cl.nodes[1].start("plugin")
         cl.nodes[1].wait_http()
         cl.wait_status("green", 420)
         time.sleep(20)
@@ -1256,7 +1277,10 @@ def sc_ccr(a):
         fl.ok("POST", "/_plugins/_replication/main/_stop", {})
         fl.wait_status("green", 300)
         compare_with_stock(fl, ref, "main", fd, 2, "ccr follower (stopped) ", vec=True)
-        log("follower plugin stats", json.dumps(plugin_stats(fl))[:600])
+        engine_stats = plugin_stats(fl)
+        check(any(s.get("engines", {}).get("accelerated_follower", 0) > 0 for s in engine_stats.values()),
+              "ccr: stock plugin followed with the accelerated engine")
+        log("follower plugin stats", json.dumps(engine_stats)[:600])
         # The stopped follower takes writes on the accelerated engine.
         out = fl.ok("POST", "/_bulk", "\n".join(
             x for i in range(100000, 100200)

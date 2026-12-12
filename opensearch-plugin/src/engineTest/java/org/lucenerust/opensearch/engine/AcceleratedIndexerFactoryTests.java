@@ -8,6 +8,7 @@ import org.opensearch.cluster.metadata.IndexMetadata;
 import org.opensearch.common.settings.Settings;
 import org.opensearch.core.common.bytes.BytesArray;
 import org.opensearch.index.IndexSettings;
+import org.opensearch.index.VersionType;
 import org.opensearch.index.engine.Engine;
 import org.opensearch.index.engine.EngineBackedIndexer;
 import org.opensearch.index.engine.DeletionStrategy;
@@ -85,6 +86,31 @@ public class AcceleratedIndexerFactoryTests extends AcceleratedEngineTestCase {
             } finally {
                 indexer.close();
             }
+        }
+    }
+
+    public void testFollowerReplaysAtLeaderSequenceNumbersWithoutFillingGaps() throws IOException {
+        try (Store store = createStore(newFSDirectory(createTempDir()));
+             Indexer indexer = new AcceleratedIndexerFactory(new AcceleratedEngineFactory(true, true)).createIndexer(segrepConfig(store))) {
+            Engine engine = ((EngineBackedIndexer) indexer).getEngine();
+            assertThat(engine, instanceOf(FollowerEngines.Accelerated.class));
+            var origin = Engine.Operation.Origin.PRIMARY;
+            long term = primaryTerm.get();
+            ParsedDocument doc = testParsedDocument("doc", null, testDocument(), new BytesArray("{}"), null);
+            IllegalStateException invalid = expectThrows(IllegalStateException.class, () -> engine.index(indexForDoc(doc)));
+            assertThat(invalid.getMessage(), containsString("leader's sequence numbers"));
+            assertEquals(2L, engine.noOp(new Engine.NoOp(2, term, origin, System.nanoTime(), "leader no-op")).getSeqNo());
+            assertEquals(0L, engine.index(new Engine.Index(
+                newUid(doc), doc, 0, term, 1, VersionType.EXTERNAL, origin, System.nanoTime(), -1, false,
+                SequenceNumbers.UNASSIGNED_SEQ_NO, 0
+            )).getSeqNo());
+            assertEquals(0, engine.fillSeqNoGaps(term));
+            assertEquals(0L, engine.getProcessedLocalCheckpoint());
+            assertEquals(1L, engine.delete(new Engine.Delete(
+                "doc", newUid(doc), 1, term, 2, VersionType.EXTERNAL, origin, System.nanoTime(),
+                SequenceNumbers.UNASSIGNED_SEQ_NO, 0
+            )).getSeqNo());
+            assertEquals(2L, engine.getProcessedLocalCheckpoint());
         }
     }
 

@@ -327,10 +327,10 @@ final class AcceleratedIndexWriter implements DocumentIndexWriter {
 
     /**
      * Marks the operations this thread applies until the returned scope closes as ones the breaker
-     * may refuse, when {@code refusable}. Only an index operation on the primary can be refused: a
-     * refusal there becomes a document failure (a 429) recorded as a no-op, while a failure of that
-     * no-op, of a delete, or of any operation on a replica or in recovery fails the shard. Those
-     * are accounted without breaking, as Lucene's {@code IndexWriter} never refuses a document for
+     * may refuse, when {@code refusable}. A primary can refuse a document whose sequence number it
+     * assigns itself (a 429 recorded as a no-op). A follower's primary replays the leader's sequence
+     * numbers and accounts for those writes without breaking, as it does for deletes, replicas and
+     * recovery. Lucene's {@code IndexWriter} never refuses a document for
      * memory; the writer's stall control (indexing waits once buffered and flushing bytes pass
      * twice the RAM buffer) still bounds them.
      */

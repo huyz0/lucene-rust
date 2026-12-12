@@ -5,7 +5,7 @@
 # stock OpenSearch. Scenarios: restarts, upgrade (2.19.6 -> 3.9.0 rolling), plugin_swap
 # (remove and re-add the plugin), snapshot, ccr (follower on this plugin's engine).
 #
-#   scripts/soak.sh prepare          # download tarballs, build plugin + patched CCR, lay out $SOAK_DIR
+#   scripts/soak.sh prepare          # download tarballs, build accelerated-search, lay out $SOAK_DIR
 #   scripts/soak.sh run [scenario]   # scenario or `all` (default); each takes 5-14 minutes
 #
 # Needs root (nodes run as user `osk`, created if missing), 4 cores and 12 GB free, cargo,
@@ -42,11 +42,7 @@ prepare() {
     cp -r "$SOAK_DIR/dist39" "$SOAK_DIR/dist39p"
     rm -rf "$SOAK_DIR/dist39p/plugins/opensearch-knn"   # the plugin serves k-NN itself (engine `extended`)
     JAVA_HOME="$SOAK_DIR/dist39p/jdk" "$SOAK_DIR/dist39p/bin/opensearch-plugin" install --batch "file://$PWD/$ZIP"
-    JAVA_HOME_25_X64="$SOAK_DIR/dist39/jdk" JAVA_HOME="$SOAK_DIR/dist39/jdk" opensearch-plugin/ccr/build.sh "$SOAK_DIR/ccrbuild"
-    cp -r "$SOAK_DIR/dist39p" "$SOAK_DIR/dist39c"
-    rm -rf "$SOAK_DIR/dist39c/plugins/opensearch-cross-cluster-replication"
-    JAVA_HOME="$SOAK_DIR/dist39c/jdk" "$SOAK_DIR/dist39c/bin/opensearch-plugin" install --batch \
-        "file://$SOAK_DIR/ccrbuild/opensearch-cross-cluster-replication-3.9.0.0.zip"
+    # The bundled cross-cluster-replication plugin stays installed on both clusters.
     chmod -R go+rX "$SOAK_DIR"/dist*
 }
 

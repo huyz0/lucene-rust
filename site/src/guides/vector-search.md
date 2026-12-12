@@ -156,5 +156,5 @@ query.
 With [realtime search](realtime.md) a vector written after the last refresh is found by `hnsw`,
 `ivf` and `hnsw` over codes. On GloVe-100, a write became visible after 4 to 5 ms instead of about
 540 ms with a 1 s refresh, at the same indexing CPU and 0.1 to 0.7 ms more per search.
-A cross-cluster replication follower can follow `lucene`-engine fields unchanged; `extended` fields
-need the [follower patch](native-ports.md#cross-cluster-replication).
+A cross-cluster replication follower can follow `lucene`-engine fields unchanged.
+To follow `extended` fields with stock CCR, [enable accelerated writes on the follower](native-ports.md#cross-cluster-replication).

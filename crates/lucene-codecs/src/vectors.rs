@@ -2063,7 +2063,7 @@ impl FlatVectorsWriter {
     ) {
         self.meta.write_i32(field_number);
         self.meta.write_i32(encoding_ordinal(encoding));
-        // `KNN1040HalfFloatFlatVectorsWriter.writeMeta` writes none.
+        // The half-float format has no similarity ordinal.
         if !self.half {
             self.meta.write_i32(similarity_ordinal(similarity));
         }

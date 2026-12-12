@@ -312,7 +312,13 @@ public class AcceleratedSearchPlugin extends Plugin implements
         }
         addDataPackDirs(configPath);
         this.nodeEngineEnabled = NODE_ENGINE_ENABLED.get(settings);
-        org.lucenerust.opensearch.engine.AcceleratedEngineSupport.readFollowerEngine(settings);
+        final boolean stockCcrFollowers = AcceleratedEngineSupport.STOCK_CCR_FOLLOWERS.get(settings);
+        if (stockCcrFollowers && nodeEngineEnabled == false) {
+            throw new IllegalArgumentException(
+                "[" + AcceleratedEngineSupport.STOCK_CCR_FOLLOWERS.getKey() + "] requires [" + NODE_ENGINE_ENABLED.getKey() + ": true]"
+            );
+        }
+        AcceleratedEngineSupport.readFollowerEngine(settings);
         org.lucenerust.opensearch.engine.IndexFormatSettings.readNodeDefault(settings);
         boolean security = Files.isDirectory(pluginDir().resolveSibling("opensearch-security"));
         this.nativeFetch = NODE_FETCH_WRAPPER.exists(settings) ? NODE_FETCH_WRAPPER.get(settings) : true;
@@ -336,7 +342,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
                 )
             );
         }
-        AcceleratedIndexerFactory.verify();
+        AcceleratedIndexerFactory.verify(stockCcrFollowers);
         // The keystore is only open during startup.
         this.localKey = LocalKeySource.Config.fromNode(settings);
         // The FIPS build checks its crypto now: a node that cannot encrypt with validated modules
@@ -493,7 +499,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
         return "true".equals(value) ? value : null;
     }
 
-    /** Every shard of a Rust-engine index gets the indexer that lets it be a segment-replication primary. */
+    /** Installs the indexer for segment-replication primaries and opted-in stock CCR followers. */
     @Override
     public void onIndexModule(IndexModule indexModule) {
         AcceleratedIndexerFactory.install(indexModule);
@@ -646,10 +652,13 @@ public class AcceleratedSearchPlugin extends Plugin implements
 
     @Override
     public Optional<EngineFactory> getEngineFactory(IndexSettings indexSettings) {
+        if (AcceleratedEngineSupport.usesStockFollowerFactory(indexSettings.getSettings())) {
+            return Optional.empty(); // CCR supplies the factory, which onIndexModule adapts.
+        }
         Optional<EngineFactory> openSearch = AcceleratedEngineSupport.servesFollower(indexSettings.getSettings())
             ? Optional.of(AcceleratedEngineFactory.standardFollower())
             : Optional.empty();
-        if (AcceleratedEngineSupport.openSearchEngine(indexSettings.getSettings())) {
+        if (AcceleratedEngineSupport.useOpenSearchEngineForIndex(indexSettings.getSettings())) {
             return openSearch;
         }
         // An index that asks for the Rust engine gets it, or a creation error saying why not; one
@@ -775,6 +784,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
             NODE_AGG_SEGMENT_CACHE_SIZE,
             AcceleratedEngineSupport.ENGINE_ENABLED,
             AcceleratedEngineSupport.ENGINE_DEFAULT,
+            AcceleratedEngineSupport.STOCK_CCR_FOLLOWERS,
             AcceleratedEngineSupport.FAULT_INJECTION,
             AcceleratedEngineSupport.REALTIME_SEARCH,
             AcceleratedEngineSupport.REALTIME_MAX_STALENESS,

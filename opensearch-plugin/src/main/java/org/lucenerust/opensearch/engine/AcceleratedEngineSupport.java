@@ -23,7 +23,9 @@ import org.opensearch.index.IndexSettings;
 import org.opensearch.index.MergeSchedulerConfig;
 import org.opensearch.index.engine.DefaultPrimaryOperationPolicy;
 import org.opensearch.index.engine.DocumentIndexWriter;
+import org.opensearch.index.engine.Engine;
 import org.opensearch.index.engine.EngineConfig;
+import org.opensearch.index.seqno.SequenceNumbers;
 import org.opensearch.index.store.Store;
 import org.lucenerust.opensearch.NativeBridge;
 
@@ -473,7 +475,21 @@ public final class AcceleratedEngineSupport {
      * accelerated engine's included; OpenSearch refuses an index two plugins offer an engine for.
      */
     public static boolean openSearchEngine(org.opensearch.common.settings.Settings settings) {
-        return ENGINE_ENABLED.get(settings) == false || (follower(settings) && followersDelegated == false);
+        return ENGINE_ENABLED.get(settings) == false
+            || (follower(settings) && followersDelegated == false && usesStockFollowerFactory(settings) == false);
+    }
+
+    /** Select Java for this index, rejecting sequence numbers a Java follower cannot replay. */
+    public static boolean useOpenSearchEngineForIndex(org.opensearch.common.settings.Settings settings) {
+        boolean useOpenSearch = openSearchEngine(settings);
+        if (useOpenSearch && follower(settings) && SeqNoSettings.docValuesOnly(settings)) {
+            throw new IllegalArgumentException(
+                "[index.seq_no.index_options: doc_values_only] requires the accelerated follower engine"
+                    + ". For stock CCR, enable [" + STOCK_CCR_FOLLOWERS.getKey() + "] on the follower nodes"
+                    + " and set [index.engine.accelerated: true] on the leader index"
+            );
+        }
+        return useOpenSearch;
     }
 
     /** Whether {@code settings} are a cross-cluster replication follower index's. */
@@ -488,11 +504,30 @@ public final class AcceleratedEngineSupport {
      */
     public static final String CCR_FOLLOWER_ENGINE = "plugins.replication.follower.engine";
 
-    private static volatile boolean followersDelegated;
+    /** Let the accelerated engine serve explicitly accelerated followers with the stock CCR plugin. */
+    public static final Setting<Boolean> STOCK_CCR_FOLLOWERS = Setting.boolSetting(
+        "indices.engine.accelerated.ccr_followers",
+        false,
+        Setting.Property.NodeScope
+    );
 
-    /** Reads {@link #CCR_FOLLOWER_ENGINE} from the node's settings, once at plugin start. */
+    private static volatile boolean followersDelegated;
+    private static volatile boolean stockCcrFollowers;
+
+    /** Reads the follower engine choices from the node's settings, once at plugin start. */
     public static void readFollowerEngine(org.opensearch.common.settings.Settings nodeSettings) {
-        followersDelegated = "delegate".equals(nodeSettings.get(CCR_FOLLOWER_ENGINE));
+        boolean delegated = "delegate".equals(nodeSettings.get(CCR_FOLLOWER_ENGINE));
+        boolean stock = STOCK_CCR_FOLLOWERS.get(nodeSettings);
+        if (delegated && stock) {
+            throw new IllegalArgumentException("[" + STOCK_CCR_FOLLOWERS.getKey() + "] conflicts with [" + CCR_FOLLOWER_ENGINE + ": delegate]");
+        }
+        followersDelegated = delegated;
+        stockCcrFollowers = stock;
+    }
+
+    /** CCR claims the engine factory; the index module installs the accelerated follower engine. */
+    public static boolean usesStockFollowerFactory(org.opensearch.common.settings.Settings settings) {
+        return stockCcrFollowers && follower(settings) && ENGINE_ENABLED.exists(settings) && ENGINE_ENABLED.get(settings);
     }
 
     /**
@@ -518,6 +553,15 @@ public final class AcceleratedEngineSupport {
     /** The breaker the plugin registered, or null before OpenSearch hands it over. */
     public static CircuitBreaker breaker() {
         return breaker;
+    }
+
+    /** Called before a local primary assigns the sequence number. Replayed writes cannot become no-ops. */
+    static boolean failShardOnDocumentError(Engine.Index index) {
+        return switch (index.origin()) {
+            case PRIMARY -> index.seqNo() != SequenceNumbers.UNASSIGNED_SEQ_NO;
+            case REPLICA, PEER_RECOVERY, LOCAL_RESET -> true;
+            default -> false;
+        };
     }
 
     /** Throws when the Rust writer cannot produce what this index is configured for. */

@@ -1,16 +1,16 @@
 """Cross-cluster replication with followers on the accelerated engine.
 
-Needs two running nodes, each with this plugin and a replication plugin that has
-``plugins.replication.follower.engine``: a leader (LEADER, transport LEADER_TRANSPORT)
-and a follower (FOLLOWER). The follower node runs with
-``plugins.replication.follower.engine: delegate`` when MODE=delegate, without it when
-MODE=replication.
+Needs two running nodes, each with accelerated-search and CCR: a leader (LEADER,
+transport LEADER_TRANSPORT) and a follower (FOLLOWER). With the official CCR ZIP
+run MODE=stock (default) and set ``indices.engine.accelerated.ccr_followers: true``
+on the follower. Run MODE=replication with that setting off to check the Java
+follower. MODE=delegate exercises the legacy patched CCR setting.
 
 For each of a plain index and one with an ``extended`` k-NN field it follows the leader,
 indexes, updates and deletes on the leader while following, and checks that the follower
-ends with the leader's documents at the leader's sequence numbers and the same k-NN hits.
-It prints the time the follower takes to catch up with a bulk load, and which engine
-served the follower.
+catches up at the leader's sequence numbers. Accelerated followers also replay a
+write with a low indexing-buffer breaker limit. The script reports k-NN recall,
+catch-up time and the engine that served the follower.
 """
 import json
 import os
@@ -23,7 +23,7 @@ import urllib.request
 LEADER = os.environ.get("LEADER", "http://127.0.0.1:9200")
 FOLLOWER = os.environ.get("FOLLOWER", "http://127.0.0.1:9201")
 LEADER_TRANSPORT = os.environ.get("LEADER_TRANSPORT", "127.0.0.1:9300")
-MODE = os.environ.get("MODE", "delegate")
+MODE = os.environ.get("MODE", "stock")
 DOCS = int(os.environ.get("DOCS", "50000"))
 DIM = 32
 
@@ -104,10 +104,52 @@ def all_vectors(base, index):
 
 
 def stats(base):
+    return req(base, "GET", "/_plugins/accelerated/stats")["engines"]
+
+
+def shard_seq_no(base, index):
+    stats = req(base, "GET", f"/{index}/_stats?level=shards")
+    return stats["indices"][index]["shards"]["0"][0]["seq_no"]
+
+
+def breaker_stats():
+    nodes = req(FOLLOWER, "GET", "/_nodes/_local/stats/breaker")["nodes"]
+    return next(iter(nodes.values()))["breakers"]["indexing_buffers"]
+
+
+def verify_breaker_replay(index, doc_id, rng):
+    # The follower can refuse a local write, but must charge and apply a leader-assigned write.
+    key = "breaker.indexing_buffers.limit"
+    previous = req(FOLLOWER, "GET", "/_cluster/settings?flat_settings=true").get("transient", {}).get(key)
+    control = f"{index}_breaker_control"
+    req(FOLLOWER, "DELETE", f"/{control}", ok=(200, 404))
+    req(FOLLOWER, "PUT", f"/{control}", {"settings": {"index.engine.accelerated": True, "number_of_replicas": 0}})
+    source = {
+        "n": doc_id, "tag": "breaker-replay", "body": "leader-assigned replay " * 1024, "v": vec(rng),
+    }
     try:
-        return req(base, "GET", "/_plugins/accelerated/stats").get("engines", {})
-    except RuntimeError as e:
-        return str(e)
+        req(FOLLOWER, "PUT", "/_cluster/settings", {"transient": {key: "1kb"}})
+        rejected = req(FOLLOWER, "PUT", f"/{control}/_doc/local", source, ok=(429,))
+        assert rejected.get("error", {}).get("type") == "circuit_breaking_exception", rejected
+        req(FOLLOWER, "POST", f"/{control}/_refresh")
+        before = breaker_stats()
+
+        path = f"/{index}/_doc/{doc_id}"
+        req(LEADER, "PUT", path, source)
+        leader_doc = req(LEADER, "GET", path)
+
+        seq_no = leader_doc["_seq_no"]
+        # A realtime GET can refresh the follower and release its writer buffer.
+        wait_until("follower replay with a low breaker limit",
+                   lambda: shard_seq_no(FOLLOWER, index)["local_checkpoint"] >= seq_no, 60)
+        after = breaker_stats()
+        assert after["tripped"] == before["tripped"], (before, after)
+        assert after["estimated_size_in_bytes"] > before["estimated_size_in_bytes"], (before, after)
+        follower_doc = req(FOLLOWER, "GET", path)
+        assert follower_doc["_seq_no"] == seq_no and follower_doc["_source"] == leader_doc["_source"], follower_doc
+    finally:
+        req(FOLLOWER, "PUT", "/_cluster/settings", {"transient": {key: previous}})
+        req(FOLLOWER, "DELETE", f"/{control}")
 
 
 def run(name, method):
@@ -127,7 +169,7 @@ def run(name, method):
     field.update(method)
     req(LEADER, "PUT", f"/{index}", {
         "settings": {"index": {"number_of_shards": 1, "number_of_replicas": 0, "knn": True,
-                               "engine.accelerated": True}},
+                               "engine.accelerated": True, "refresh_interval": "-1"}},
         "mappings": {"properties": {"n": {"type": "long"}, "tag": {"type": "keyword"},
                                     "body": {"type": "text"}, "v": field}}})
     bulk(index, 0, 2000, rng)
@@ -153,12 +195,21 @@ def run(name, method):
         print(f"{name}: not syncing: {status} {health}")
         return {"name": name, "started": False, "error": json.dumps(status)[:300]}
     after_start = stats(FOLLOWER)
+    before_engines = before.get("accelerated_follower", 0)
+    follower_engines = after_start["accelerated_follower"] - before_engines
+    assert (follower_engines > 0) == (MODE != "replication"), (name, MODE, before, after_start)
+
+    next_doc = 2000
+    if MODE != "replication" and DOCS > 0:
+        verify_breaker_replay(index, next_doc, rng)
+        next_doc += 1
 
     # Changes while following: a bulk load, updates, deletes.
     t0 = time.time()
+    end = 2000 + DOCS
     batch = 2000
-    for s in range(2000, 2000 + DOCS, batch):
-        bulk(index, s, batch, rng)
+    for s in range(next_doc, end, batch):
+        bulk(index, s, min(batch, end - s), rng)
     load = time.time() - t0
     req(LEADER, "POST", f"/{index}/_refresh")
     lines = []
@@ -204,18 +255,28 @@ def run(name, method):
            "recall10_leader": round(rl / qs, 3), "recall10_follower": round(rf / qs, 3),
            "leader_follower_overlap": round(overlap / qs, 3), "follower_knn_ms": round(knn_ms, 2),
            "engines_before": before, "engines_after_start": after_start}
-    print(json.dumps(res))
+    last_seq_no = shard_seq_no(LEADER, index)["max_seq_no"]
+    wait_until("follower checkpoint before stop", lambda: shard_seq_no(FOLLOWER, index)["local_checkpoint"] == last_seq_no)
     req(FOLLOWER, "POST", f"/_plugins/_replication/{index}/_stop", {})
+    health = req(FOLLOWER, "GET", f"/_cluster/health/{index}?wait_for_status=yellow&timeout=60s")
+    assert not health["timed_out"], health
+    local_write = req(FOLLOWER, "PUT", f"/{index}/_doc/after-stop", {"n": -1, "tag": "local", "v": vec(qrng)})
+    assert local_write["result"] == "created" and local_write["_seq_no"] == last_seq_no + 1, local_write
+    print(json.dumps(res))
     return res
 
 
 def main():
+    if MODE not in ("stock", "replication", "delegate"):
+        raise ValueError(f"unknown MODE {MODE}")
     req(FOLLOWER, "PUT", "/_cluster/settings",
         {"persistent": {"cluster.remote.leader.seeds": [LEADER_TRANSPORT]}})
-    results = [run("plain", {"method": {"name": "hnsw", "engine": "lucene", "space_type": "l2"}}),
-               run("extended", {"method": {"name": "hnsw", "engine": "extended", "space_type": "l2",
-                                           "parameters": {"quantizer": "rabitq"}}})]
+    results = [run("plain", {"method": {"name": "hnsw", "engine": "lucene", "space_type": "l2"}})]
+    if MODE != "replication":
+        results.append(run("extended", {"method": {"name": "hnsw", "engine": "extended", "space_type": "l2",
+                                                    "parameters": {"quantizer": "rabitq"}}}))
     print("MODE", MODE, json.dumps(results, indent=1))
+    assert all(result["started"] for result in results), results
 
 
 if __name__ == "__main__":

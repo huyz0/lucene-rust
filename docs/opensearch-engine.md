@@ -28,7 +28,7 @@ The writer side works like this:
 | Refresh | A Rust **commit**, carrying the live commit data. Indexing continues while it runs. The writer reads the commit data through an upcall after it has flushed the buffered documents, as `IndexWriter.commit` reads `liveCommitData` after `flushAllThreads`, so the recorded `max_seq_no` covers every flushed operation. The engine's readers are Java `StandardDirectoryReader`s opened on those commits and reuse every unchanged segment reader. `SoftDeletesReader` applies soft deletes the way `IndexWriter`'s NRT readers do, and keeps fully soft-deleted segments for the history they hold. |
 | File lifetime | OpenSearch's `CombinedDeletionPolicy` runs in Java and names the commits to drop, and Rust deletes them. A reader pins its commit's files until it closes (`hold_commit` / `release_files`). |
 | Merges | The Rust writer's `TieredMergePolicy`, run on a `ConcurrentMergeScheduler` configured from `index.merge.scheduler.*`, with `SoftDeletesRetentionMergePolicy`, `PrunePostingsMergePolicy` and `RecoverySourcePruneMergePolicy` ported. The minimum retained sequence number comes from OpenSearch's `SoftDeletesPolicy` at every commit and force merge. The upgrade API (`POST /<index>/_upgrade`, `only_ancient_segments`) rewrites each segment an older Lucene wrote on its own, as `OpenSearchMergePolicy` does. |
-| Memory | The buffered documents' RAM is accounted to the `indexing_buffers` circuit breaker. Its limit, `breaker.indexing_buffers.limit`, defaults to three times `indices.memory.index_buffer_size` (30% of the heap by default) plus `indices.store.page_cache.size`, because the page cache's resident bytes are charged to it too, without ever refusing anything. The writer stalls indexing once its buffered and flushing bytes pass twice its RAM buffer, as Lucene's `DocumentsWriterStallControl` does, so the limit sits above that bound. Only an index operation on the primary can trip it, and the trip is a 429 on that document. The no-op that records the refusal, deletes, and operations on replicas or in recovery are counted without tripping, because a failure there would fail the shard, and Lucene's `IndexWriter` never refuses a document for memory. The parent breaker adds these bytes in only with `indices.breaker.total.use_real_memory: false` (the default real-memory parent measures the heap, and these bytes are native). |
+| Memory | The buffered documents' RAM is accounted to the `indexing_buffers` circuit breaker. Its limit, `breaker.indexing_buffers.limit`, defaults to three times `indices.memory.index_buffer_size` (30% of the heap by default) plus `indices.store.page_cache.size`, because the page cache's resident bytes are charged to it too, without ever refusing anything. The writer stalls indexing once its buffered and flushing bytes pass twice its RAM buffer, as Lucene's `DocumentsWriterStallControl` does, so the limit sits above that bound. Only a primary indexing operation whose sequence number is allocated locally can trip it, and the trip is a 429 on that document. CCR replay, replicas, recovery, deletes, and the no-op that records a refused write are accounted without tripping it. A CCR follower leaves the decision to fill a sequence number with a no-op to the leader. The parent breaker adds these bytes in only with `indices.breaker.total.use_real_memory: false` (the default real-memory parent measures the heap, and these bytes are native). |
 | Failure | A Rust panic is caught at the FFI boundary. The writer records it as tragic, the engine fails that one shard, and OpenSearch recovers the shard from its translog. |
 | `maxDocs` | Enforced by the accelerated writer (`IndexWriter.MAX_DOCS`, or the engine's lower limit), with Lucene's message. |
 
@@ -252,20 +252,23 @@ translog, which honours replication's retention-lease translog deletion policy,
 or from soft-deleted history (`newChangesSnapshot`). With k-NN derived source,
 the translog holds the vectors and the stored `_source` reads them back. A
 follower keeps its leader's settings, `index.engine.accelerated` included, and
-replication serves it with its own `ReplicationEngine`. OpenSearch refuses an
-index for which two plugins offer an engine, so the plugin offers none to an
-index carrying `index.plugins.replication.follower.leader_index`
-(`AcceleratedEngineSupport.openSearchEngine`). It also masks no derived source there,
-and does not route that index's realtime searches. The follower writes stock
-segments, which native reads serve, so an `extended` k-NN field cannot be
-followed. The follower cluster needs this plugin for the settings and the
-mappings. A replication plugin built with
-`opensearch-plugin/ccr/0001-configurable-follower-engine.patch` and run with
-`plugins.replication.follower.engine: delegate` offers no engine for
-followers; this plugin then serves them with `FollowerEngines` (the accelerated
-engine, or OpenSearch's for an index it does not serve), which replay at the
-leader's sequence numbers as replication's engine does, and `extended` fields
-can be followed. See `opensearch-plugin/ccr/README.md`.
+stock CCR normally serves it with its own `ReplicationEngine`, writing Java
+segments that accelerated search can read. Both clusters need the CCR plugin.
+A fully stock follower can follow an index that inherits acceleration from
+the leader's node setting and uses stock-compatible mappings, settings, and
+segments. Leave `index.engine.accelerated` unset for that setup. Stock CCR
+3.9.0.0 can replay documents with the explicit setting, but its metadata sync
+fails when it encounters that unknown setting on the leader.
+
+With stock CCR on OpenSearch 3.9.0, set
+`indices.engine.accelerated.ccr_followers: true` in `opensearch.yml` on every
+follower node. The leader index must explicitly set `index.engine.accelerated: true`.
+CCR still claims the engine slot. The plugin adapts its factory through the
+private `IndexModule.indexerFactory` field so the follower can write accelerated
+segments and follow `extended` k-NN fields. The accelerated follower replays at
+the leader's sequence numbers and leaves gaps for the leader to resolve.
+Followers whose leader does not explicitly request acceleration keep CCR's
+Java engine. See [the CCR setup](../opensearch-plugin/ccr/README.md).
 
 ## Where it behaves differently
 
