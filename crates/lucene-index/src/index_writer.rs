@@ -7244,6 +7244,7 @@ impl IndexWriter<'_> {
             .prepared_commit
             .as_ref()
             .and_then(|infos| pending_segments_file_name(infos.generation));
+        self.deleter.refresh_preserving(pending.as_deref())?;
         Ok(())
     }
 
