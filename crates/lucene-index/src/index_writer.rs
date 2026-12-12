@@ -10328,10 +10328,10 @@ impl IndexWriter<'_> {
     /// this writer's current committed segments and, for each proposed
     /// group, executes it via [`crate::merge::merge_stored_only_segments`]
     /// and folds the result in via [`IndexWriter::apply_merge`], until
-    /// `find_merges` proposes nothing further. Terminates because every
-    /// executed merge strictly reduces this writer's segment count by at
-    /// least one (merging >= 2 segments into exactly 1).
+    /// `find_merges` proposes nothing further. Apply deferred doc-ID changes
+    /// before selecting merge sources so a fully deleted segment can drop out.
     fn auto_merge(&mut self) -> Result<()> {
+        self.write_pending_try_changes()?;
         if let Some(policy) = self.pluggable_merge_policy.clone() {
             return self.auto_merge_pluggable(&policy);
         }

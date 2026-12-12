@@ -1,5 +1,8 @@
+use std::sync::Arc;
+
 use lucene_index::document::{Document, Store, StringField};
 use lucene_index::index_writer::IndexWriter;
+use lucene_index::merge_policy::log::LogDocMergePolicy;
 use lucene_index::segment_info::LuceneVersion;
 use lucene_search::directory_reader::DirectoryReader;
 use lucene_store::{ByteBuffersDirectory, Directory, FsDirectory};
@@ -94,6 +97,10 @@ fn nrt_delete_after_prepare_reaches_only_the_next_commit() {
     let mut writer = writer_with_buffered_document(&dir);
     let snapshot = writer.nrt_snapshot(true, true).unwrap();
     writer.prepare_commit().unwrap();
+    // Without the deferred delete, the two segments are candidates for a merge.
+    let mut merge_policy = LogDocMergePolicy::new();
+    merge_policy.set_merge_factor(2).unwrap();
+    writer.set_pluggable_merge_policy(Some(Arc::new(merge_policy)));
 
     assert!(writer
         .try_delete_document(&snapshot.segment_infos, 1)
