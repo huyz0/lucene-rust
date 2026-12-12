@@ -18,11 +18,11 @@
 //! operation touches its segments ([`IndexWriter::write_pending_try_changes`],
 //! called at the top of every writer operation), so a flush, commit, merge,
 //! near-real-time reader, delete or update by term sees them exactly as if
-//! each had been written at once. A delete that would leave its segment with
-//! no live document is written at once, so the segment is dropped as Java
-//! drops it. A failed write stays buffered for the next operation to retry;
-//! a rollback or `delete_all` discards them like any other uncommitted
-//! change.
+//! each had been written at once. A delete that leaves no live document is
+//! written at once so the segment can be dropped. While a commit is prepared,
+//! both kinds of changes stay buffered until publication so they reach the
+//! next commit without changing the prepared snapshot. Failed writes stay
+//! buffered for retry. Rollback or `delete_all` discards buffered changes.
 
 use super::{DocValuesUpdate, Error, IndexWriter, Result, SegmentInfos, SeqNo};
 use crate::deletes;
@@ -126,7 +126,7 @@ impl IndexWriter<'_> {
         let deleted = usize::try_from(sci.del_count)
             .unwrap_or(0)
             .saturating_add(pending.count);
-        if deleted >= target.max_doc {
+        if deleted >= target.max_doc && self.prepared_commit.is_none() {
             // The segment is left with no live document: write now, so it is
             // dropped as Java drops it.
             let pending = self.pending_try_deletes.swap_remove(position);
@@ -140,11 +140,14 @@ impl IndexWriter<'_> {
         Ok(true)
     }
 
-    /// Writes every buffered [`Self::try_delete_document`], one `.liv`
-    /// generation per segment. Every writer operation calls this first, so
-    /// nothing else ever sees a segment with deletes still in memory.
+    pub(super) fn has_pending_try_changes(&self) -> bool {
+        !self.pending_try_deletes.is_empty() || !self.pending_try_updates.is_empty()
+    }
+
+    /// Writes buffered doc-ID changes, one generation per segment, once
+    /// there is no prepared commit.
     pub(crate) fn write_pending_try_changes(&mut self) -> Result<()> {
-        if self.pending_try_deletes.is_empty() && self.pending_try_updates.is_empty() {
+        if self.prepared_commit.is_some() || !self.has_pending_try_changes() {
             return Ok(());
         }
         let mut pending = std::mem::take(&mut self.pending_try_deletes);

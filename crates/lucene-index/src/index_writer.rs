@@ -166,7 +166,7 @@ use lucene_codecs::term_vectors::{self, TermVectorField, TermVectorTerm, TermVec
 use lucene_codecs::vectors::{self, FieldVectorData, FlatVectorsField};
 use lucene_store::codec_util::ID_LENGTH;
 use lucene_store::data_output::DataOutput;
-use lucene_store::directory::{Directory, Input};
+use lucene_store::directory::{pending_segments_file_name, Directory, Input};
 use lucene_util::fixed_bit_set::FixedBitSet;
 
 mod add_indexes;
@@ -7230,21 +7230,21 @@ impl IndexWriter<'_> {
         Ok(())
     }
 
-    /// `IndexWriter.deleteUnusedFiles()`: re-apply the deletion policy
-    /// (`revisitPolicy`) and
-    /// re-scan `dir` for index files no live commit and no pending flush names,
-    /// deleting them.
+    /// Reapply the deletion policy and sweep unreferenced index files.
     ///
-    /// This is the fallible counterpart of what [`IndexWriter::rollback`] does
-    /// silently -- use it when you want a failure to reclaim disk space to
-    /// surface as an error rather than be ignored.
+    /// The sweep protects live segments and the active prepared commit.
+    /// Returns errors from the policy or file cleanup.
     pub fn delete_unused_files(&mut self) -> Result<()> {
         self.write_pending_try_changes()?;
         self.release_nrt_holds()?;
         self.deleter.revisit_policy()?;
         let live = self.live_infos();
         self.deleter.checkpoint(&live, false)?;
-        self.deleter.refresh()?;
+        let pending = self
+            .prepared_commit
+            .as_ref()
+            .and_then(|infos| pending_segments_file_name(infos.generation));
+        self.deleter.refresh_preserving(pending.as_deref())?;
         Ok(())
     }
 
@@ -8529,6 +8529,7 @@ impl IndexWriter<'_> {
 
         if (self.merge_policy.is_some() || self.pluggable_merge_policy.is_some())
             && !self.merges_by_caller
+            && !self.has_pending_try_changes()
         {
             self.auto_merge()?;
         }
@@ -10328,9 +10329,8 @@ impl IndexWriter<'_> {
     /// this writer's current committed segments and, for each proposed
     /// group, executes it via [`crate::merge::merge_stored_only_segments`]
     /// and folds the result in via [`IndexWriter::apply_merge`], until
-    /// `find_merges` proposes nothing further. Terminates because every
-    /// executed merge strictly reduces this writer's segment count by at
-    /// least one (merging >= 2 segments into exactly 1).
+    /// `find_merges` proposes nothing further. Publication defers this work
+    /// when doc-ID changes are queued so they reach the next commit.
     fn auto_merge(&mut self) -> Result<()> {
         if let Some(policy) = self.pluggable_merge_policy.clone() {
             return self.auto_merge_pluggable(&policy);

@@ -597,14 +597,21 @@ impl<'d> IndexFileDeleter<'d> {
     /// files on disk that no checkpoint ever saw, because they were written by
     /// the very operation that failed.
     ///
-    /// Unlike Java's, this also reclaims a leftover `pending_segments_N`, for the
-    /// same reason Java's does: the pending file is never refcounted, so a
-    /// rollback is the one moment it is provably dead.
+    /// This also reclaims abandoned `pending_segments_N` files after rollback.
     pub fn refresh(&mut self) -> Result<()> {
+        self.refresh_preserving(None)
+    }
+
+    /// Protect the active prepare file, which has no reference count.
+    pub(crate) fn refresh_preserving(&mut self, pending_commit: Option<&str>) -> Result<()> {
         let files = self.dir.list_all()?;
         let to_delete: Vec<String> = files
             .into_iter()
-            .filter(|name| is_index_file_name(name) && !self.exists(name))
+            .filter(|name| {
+                Some(name.as_str()) != pending_commit
+                    && is_index_file_name(name)
+                    && !self.exists(name)
+            })
             .collect();
         self.delete_files(&to_delete)
     }
