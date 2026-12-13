@@ -11,7 +11,7 @@ Follow one segment through the diagram. Its codes stay fixed until it is rewritt
 Here recall@10 measures how many of the ten exact neighbours the search recovers. The writer uses the sample to choose settings. Measure recall again on your own queries before relying on those settings.
 
 1. Count vectors in this field of the output segment. Below 10,000 the default factory uses [ERQ2, a two-bit code](rotation.md). Ten shards with 2,000 vectors each cannot pool their counts.
-2. Train [candidate representations](codes.md) on the same clustered field. Compare ERQ2, BBQ, OSQ2, ERQ3, ERQ4 and the three PQ4 profiles. A library caller disabling training excludes PQ4.
+2. Train [candidate representations](codes.md) on the same clustered field. Compare [BBQ and OSQ2](scalar.md), [ERQ2 through ERQ4](rotation.md#extended-rabitq) and the three [PQ4 profiles](pq4.md#choose-a-profile). A library caller disabling training excludes PQ4.
 3. For the usual eight-way comparison, sample 128 queries from the data. Exclude the query vector itself and compute exact top tens. Double the number of probes until the lists cover enough true neighbours, then test bounded rerank caps.
 4. Among candidates reaching the goal, minimise estimated cost. If all miss it, take the highest sampled recall and use cost to break a tie. The segment records the winner and calibrated depths. Later merges can choose differently.
 

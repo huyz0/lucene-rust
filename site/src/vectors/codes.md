@@ -1,18 +1,46 @@
 # Quantization and reranking
 
-A vector can have three representations. The input field determines what the application sends. A short code helps find candidates. A rerank copy lets the scorer revisit promising candidates at another precision. The code alone rarely predicts the storage bill.
+A search for ten similar pages may compare thousands of embeddings. **Quantization** replaces the original numbers with a smaller set of possible values. The search can scan these short codes to find promising pages, then read more precise vectors for the finalists. That second step is **reranking**.
 
-| Family | How to choose it | What to measure |
+A smaller code lets more candidates fit in memory. If the approximate scores put a good page too far down the list, you may have to read more finalists to find it again. On a cold disk those extra reads can outweigh the saving. Choose a code by measuring how many of the true neighbours you recover (**recall**) and how long the whole query takes.
+
+## Which code should I try first?
+
+For a new field that groups similar vectors into lists ([extended IVF](ivf.md)), try [automatic selection](#when-to-use-auto) if you can afford extra work while building the index. For a graph that follows links between neighbours (HNSW), or when you need the same representation in every segment, choose a fixed code.
+
+| Family | How it represents a vector | When to try it |
 |---|---|---|
-| [Lucene SQ](lucene.md) | `encoder` or `compression_level` | Compatibility, graph recall |
-| [BBQ and OSQ](scalar.md) | `bbq`, `osq2`, `osq4`, `osq7` | Bytes scanned versus shortlist length |
-| [Rotated codes](rotation.md) | `rabitq`, `erq2` through `erq8` | Rotation cost and error on your embeddings |
-| [PQ4](pq4.md) | `pq4_quality`, `pq4`, `pq4_compact` | Training, table setup and rerank reads |
-| [IVF auto](auto.md) | `auto` with optional field `mode` | Per-segment choice and build time |
+| [Lucene scalar quantization](lucene.md#scalar-encoding) | Rounds each coordinate using a Lucene encoding | You need Lucene HNSW files that another compatible reader can open. |
+| [BBQ](scalar.md) | One bit per coordinate plus score corrections | Start here for a small code with no codebook training. This is the default for extended IVF and Disk HNSW. |
+| [Wider optimized scalar codes](scalar.md#when-to-use-more-bits) | Gives each coordinate 4, 16 or 128 levels | BBQ needs a long shortlist. Try `osq2` or `osq4` to see whether more precise scores save rerank reads. |
+| [RaBitQ](rotation.md) | Rotates the vector before applying the one-bit encoder | A few large coordinates dominate. Compare with BBQ at the same code size on IVF or Disk HNSW. |
+| [Extended RaBitQ](rotation.md#extended-rabitq) | Uses several bits to preserve the direction of the rotated vector | Start with `erq2` for extended HNSW. Try `erq3` or `erq4` if the walk misses close neighbours. |
+| [PQ4](pq4.md) | Stores one four-bit label for a group of coordinates | Candidate codes dominate memory. Balanced and compact can average less than one bit per coordinate if you can train on representative data. |
+
+## How much space does a code take?
+
+For a 768-dimensional vector, the original 32-bit floats take 3,072 bytes. The following sizes include the per-vector corrections for the extended codes. They exclude shared tables, IDs, block padding, graph links and the vectors kept for reranking.
+
+| Extended code | Bytes per candidate | Available methods |
+|---|---:|---|
+| `bbq` | 112 | IVF, Disk HNSW |
+| `osq2`, `osq4`, `osq7` | 208, 400, 784 | IVF, Disk HNSW |
+| `rabitq` | 112 | IVF, HNSW, Disk HNSW |
+| `erq2` through `erq6` | 204, 300, 396, 492, 588 | IVF, HNSW, Disk HNSW |
+| `erq7`, `erq8` | 780 each | IVF, HNSW, Disk HNSW |
+| `pq4_quality`, `pq4`, `pq4_compact` | 96, 64, 48 | IVF, HNSW, Disk HNSW |
+
+Set `method.parameters.quantizer` on an `extended` field. The [Faiss methods](support.md) in this plugin use flat vectors. The [mapping builder](builder.md) limits the options to those supported by your method. A Lucene field uses its own `encoder` or `compression_level` settings. The field's [input type](support.md) determines what your application sends in either case.
+
+## When to use Auto
+
+Set `"quantizer":"auto"` on extended IVF to let the writer compare codes on a sample of each segment. It considers BBQ, OSQ2, ERQ2 through ERQ4 and all three PQ4 profiles. Below 10,000 vectors in the field of that segment, it uses ERQ2 directly.
+
+With `mode` omitted or set to `in_memory`, the memory policy favours low estimated scan and rerank cost. Add `"mode":"on_disk"` at field level if fetching scattered vectors is expensive. The writer can then favour a longer sequential scan to avoid random reads. [See how calibration works](auto.md) for the recall targets and fallback rules. [Live recall tuning](tuning.md) can adjust how much to search later while keeping the stored code.
 
 ## Rerank precision
 
-On extended IVF, `method.parameters.rerank_encoding` accepts the following values. For dimension D the payload per vector is:
+On extended IVF, `method.parameters.rerank_encoding` accepts the following values. Here D is the number of coordinates in one vector.
 
 | Value | Bytes | Reason to try it |
 |---|---:|---|
