@@ -46,6 +46,13 @@ admission still need validation. The streaming tests cover the disabled route, d
 SSE text and tool-call deltas, explicit provider errors and stream truncation.
 The experimental streaming HTTP transport still needs a live proof.
 
+**Training access differs on 3.9.** Stock saves newly trained tabular
+models without an owner. With the ML actions granted, a user in another
+backend role could predict by ID in the secured test. Accelerated training
+records the owner's backend roles and requires an overlapping role for
+prediction. The test checks metadata and task reads for all three users.
+Existing unowned stock models do not acquire ownership on restart.
+
 ## Hosted MCP and pipeline mappings
 
 Run `python3 scripts/check-ml-mcp.py` on ports 19257 and 19357. It registers
@@ -162,6 +169,23 @@ plugins, so the RSS difference includes differences in the loaded plugins.
 The first round had higher p99 latency on the accelerated node. With only
 100 requests per round the second slowest request sets p99. Repeat on a
 larger corpus before using these observations to set performance targets.
+
+### Higher-recall local models
+
+In the Linux Docker sandbox, the first of four planned default-budget
+rounds disagreed on the top-ten order for 14 of 400 queries. The benchmark
+stopped at that point. Diagnostic queries showed different vector candidates
+before reranking. Raising the candidate budget changes the workload.
+
+With `--docs 4000 --queries 400 --rounds 4 --ef-search 4000`, all 1,600
+rankings matched. The table gives the median across the four rounds at
+concurrency one. Each JVM saw three CPUs. The accelerated node loaded fewer
+plugins, so the resident memory comparison includes that difference.
+
+| Node | p95 ms | p99 ms | CPU ms per success | Median RSS MiB |
+| --- | ---: | ---: | ---: | ---: |
+| Stock | 43.95 | 53.91 | 165.81 | 1716 |
+| Accelerated | 15.18 | 18.90 | 39.21 | 1438 |
 
 ### Release measurement
 
