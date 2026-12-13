@@ -1,10 +1,10 @@
 # Pluggable storage and encryption
 
-Lucene's `Directory` is the seam between the index and wherever its bytes
-live. This port keeps that seam open: an index can live on a local disk, in
-an object store, behind an encrypting wrapper, or behind anything else that
-implements `lucene_store::Directory`. The codecs, `IndexWriter`,
-`DirectoryReader` and `CheckIndex` never know which.
+An index reader asks for a range of bytes from a named file. In the library,
+the `lucene_store::Directory` interface lets the same request read from local
+disk, fetch from an object store or pass through an encryption layer. The
+codecs, `IndexWriter`, `DirectoryReader` and `CheckIndex` use that interface
+without having to implement each storage option.
 
 For what this means when searching a text index larger than memory, with the settings to tune it, see
 [Disk-based text search](https://huyz0.github.io/lucene-rust/guides/disk-based-search.html).

@@ -1,5 +1,7 @@
 # Grouped k-NN (`group_by`, `group_size`)
 
+If several of the nearest passages come from one page, collapsing the top ten hits can leave you with fewer than ten pages. The experiment compares three ways to return the best passages for each of ten groups.
+
 Run `cargo run --release -p lucene-search --example knn_grouped -- PREFIX
 --groups FILE --format hnsw|ivf --ef 10,20,50,100 --size 1,3 --over 3,10,30,100`.
 The example indexes the vectors once through `IndexWriter` (four segments,

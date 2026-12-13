@@ -1,5 +1,7 @@
 # What partitioning a shard by tenant costs on the write side
 
+Keeping a tenant’s documents together can save [work during search](fts-partition.md). The write side pays for that layout as interleaved documents arrive. Compare runs at the same refresh interval so the cost of publishing new data stays visible.
+
 `scripts/bench-partition-cost.sh` (2026-11-11, 4 vCPU cloud VM, 15 GB).
 One corpus for both engines: `PartitionBench`'s 2M documents, 1000 tenants
 with Zipf sizes, interleaved on arrival, 40-word bodies. Every run indexes

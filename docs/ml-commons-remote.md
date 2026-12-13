@@ -1,6 +1,9 @@
 # ml-commons remote connectors
 
-How the plugin serves ml-commons' remote models and connectors, and what is compared with stock. The parity ledger rows are in [parity/ml-commons.md](parity/ml-commons.md).
+A remote model runs outside the OpenSearch process. Its connector describes
+how to send a prediction request and interpret the response. Follow the
+connector from its definition to execution below. The [ML Commons ledger](parity/ml-commons.md)
+tracks the corresponding comparisons with stock.
 
 ## ml-commons `Connector`, `HttpConnector`, `AwsConnector`, `ConnectorUtils`, `RemoteConnectorExecutor`
 

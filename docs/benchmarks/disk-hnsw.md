@@ -1,9 +1,13 @@
 # Disk HNSW: recall, latency and I/O under a memory budget
 
-`lucene-disk-hnsw` against stock Lucene's HNSW layout and `lucene-ivf`, all
-reading their files through one simulated page cache that holds a memory
-budget. How to reproduce: [`benchmarks/disk-hnsw/README.md`](../../benchmarks/disk-hnsw/README.md).
-Raw CSVs are kept with the project files (`perf/disk-hnsw/`).
+If a graph no longer fits in memory, each step may have to wait for a page.
+This comparison gives `lucene-disk-hnsw`, stock Lucene's HNSW layout and
+`lucene-ivf` the same total memory budget. Pinned data leaves different amounts available
+for the simulated page cache. Use it to compare page misses.
+For measured direct reads, see the [IVF cold trials](ivf.md#cold-rerank-reads).
+
+Follow the [benchmark setup](../../benchmarks/disk-hnsw/README.md) to repeat
+the simulation.
 
 ## Setup
 

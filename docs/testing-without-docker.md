@@ -1,9 +1,9 @@
 # Testing and benchmarking without Docker
 
-Everything that used to start a container now starts a process. A cloud VM, a CI runner and a
-WSL2 shell take the same commands, and nothing in the repository needs a container runtime.
-`scripts/docker-test.sh` stays as an optional way to cap a build on a machine that has Docker; no
-test, e2e proof, bench or CI job calls it.
+On a Linux VM or CI runner, the test scripts can start OpenSearch nodes as
+local processes. Choose a test tier below based on the behaviour you changed.
+On a resource-constrained WSL2 host, use `scripts/docker-test.sh` to cap
+the build and keep heavy jobs from competing for memory.
 
 ```
 scripts/lr doctor                  what this box has and lacks

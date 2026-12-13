@@ -1,8 +1,9 @@
 # Arrow source: scan throughput against Parquet
 
-What reading an index as an Arrow source costs against reading the same rows
-from a Parquet file, in pyarrow, Polars, DuckDB and Spark. The feature is
-described in [the index as an Arrow source](../arrow-source.md).
+If an analysis job already has access to a committed index, is it worth
+exporting the rows to Parquet? The runs below compare scan throughput for
+the same rows in pyarrow, Polars, DuckDB and Spark. Account separately for
+the time needed to create the export. See [how the reader works](../arrow-source.md).
 
 ## Setup
 

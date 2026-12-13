@@ -1,5 +1,7 @@
 # Substring field (`Substring90` doc values)
 
+Finding a fragment inside a log line is different from looking up a complete word. Before comparing query times, check which parts of the original line each field indexes and what it can match.
+
 `scripts/bench-substring-field.sh` (2026-11-11, 4 vCPU Xeon 2.3 GHz cloud
 VM, one thread, query cache off). Corpus: 6,454,808 log lines (856 MB),
 the first 250 MB of each of Loghub's BGL, HDFS, OpenSSH and Thunderbird,

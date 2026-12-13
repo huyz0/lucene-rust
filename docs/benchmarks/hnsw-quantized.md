@@ -1,5 +1,7 @@
 # HNSW walked on RaBitQ and Extended RaBitQ codes
 
+A graph search compares many vectors to find just a few winners. Smaller codes can make those comparisons cheaper. The tradeoff is how many original vectors the search must revisit to recover the desired recall.
+
 The `extended` engine's `hnsw` method (`HnswQuantizedVectorsFormat`)
 builds the Lucene99 graph on the raw vectors and stores the quantized codes
 next to it (`.vqm`/`.vqd`). A search walks the graph on the codes and reranks
