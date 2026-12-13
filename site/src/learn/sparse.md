@@ -2,9 +2,9 @@
 
 ![Query tokens → Cluster summaries → Forward vectors](../img/flow-sparse.svg)
 
-A sparse vector stores token weights. If the query weights wind at 1.2 and turbine at 0.9, a document containing those tokens at 0.5 and 0.8 contributes 1.2 × 0.5 + 0.9 × 0.8 = 1.32 to the dot product. A missing token contributes zero.
+A sparse vector stores token weights. If the query weights wind at 1.2 and turbine at 0.9, a document containing those tokens at 0.5 and 0.8 contributes 1.2 × 0.5 + 0.9 × 0.8 = 1.32 to the dot product before quantization. A missing token contributes zero.
 
-Seismic groups a token's postings into clusters. A compact summary helps decide whether to visit a cluster. The forward index provides the full document weights for scoring visited candidates. The implementation reads cluster metadata in place and prefetches upcoming forward vectors. Skipping a cluster can cost recall.
+Seismic groups a token's postings into clusters. A compact summary helps decide whether to visit a cluster. The forward index provides the stored token weights for visited documents. Seismic scores quantized document and query weights, so the observed score can differ from the floating-point example. The implementation reads cluster metadata in place and prefetches upcoming forward vectors. Skipping a cluster can cost recall.
 
 ## Compare with exact retrieval
 
