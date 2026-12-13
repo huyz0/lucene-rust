@@ -247,6 +247,8 @@ fn every_quantizer_writes_its_codes_and_keeps_exact_scores() {
             // A field this small gets auto's first candidate, erq2.
             let want = if name.starts_with("erq") || *name == "auto" {
                 "erq"
+            } else if name.starts_with("pq4") {
+                "pq4"
             } else if *name == "rabitq" {
                 "rot-osq"
             } else {

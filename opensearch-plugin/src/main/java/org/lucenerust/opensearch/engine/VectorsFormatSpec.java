@@ -34,10 +34,14 @@ public record VectorsFormatSpec(int kind, int maxConn, int beamWidth, int encodi
     public static final int SINGLE_BIT = 3;
     public static final int DIBIT = 4;
 
-    /** How many IVF quantizers there are: {@code KnnFieldConfig.IVF_QUANTIZERS}'s size. */
-    static final int IVF_QUANTIZERS = 13;
+    /** Exclusive upper bound on wire numbers, including model-only slots 13 and 14. */
+    static final int IVF_QUANTIZERS = 18;
     /** The wire number of {@code auto}: IVF only, an HNSW walk has no such codes. */
     static final int IVF_AUTO_QUANTIZER = 12;
+
+    private static boolean isSegmentQuantizer(int q) {
+        return q >= 0 && q < IVF_QUANTIZERS && q != 13 && q != 14;
+    }
 
     public static VectorsFormatSpec hnsw(int m, int beam) {
         return new VectorsFormatSpec(1, m, beam, 0);
@@ -127,13 +131,13 @@ public record VectorsFormatSpec(int kind, int maxConn, int beamWidth, int encodi
                 case "hnsw_half" -> p.length == 3 ? hnswHalfFloat(Integer.parseInt(p[1]), Integer.parseInt(p[2])) : DEFAULT;
                 case "hnsw_rq" -> {
                     int quantizer = p.length == 4 ? Integer.parseInt(p[1]) : -1;
-                    yield quantizer >= 0 && quantizer < IVF_QUANTIZERS && quantizer != IVF_AUTO_QUANTIZER
+                    yield isSegmentQuantizer(quantizer) && quantizer != IVF_AUTO_QUANTIZER
                         ? hnswRq(quantizer, Integer.parseInt(p[2]), Integer.parseInt(p[3]))
                         : DEFAULT;
                 }
                 case "hnsw_disk" -> {
                     int quantizer = p.length == 4 ? Integer.parseInt(p[1]) : -1;
-                    yield quantizer >= 0 && quantizer < IVF_QUANTIZERS && quantizer != IVF_AUTO_QUANTIZER
+                    yield isSegmentQuantizer(quantizer) && quantizer != IVF_AUTO_QUANTIZER
                         ? hnswDisk(quantizer, Integer.parseInt(p[2]), Integer.parseInt(p[3]))
                         : DEFAULT;
                 }
@@ -159,7 +163,7 @@ public record VectorsFormatSpec(int kind, int maxConn, int beamWidth, int encodi
                 }
                 case "ivf" -> {
                     int quantizer = p.length == 4 ? Integer.parseInt(p[3]) : 0;
-                    yield (p.length == 3 || p.length == 4) && quantizer >= 0 && quantizer < IVF_QUANTIZERS
+                    yield (p.length == 3 || p.length == 4) && isSegmentQuantizer(quantizer)
                         ? ivf(Integer.parseInt(p[1]), Integer.parseInt(p[2]), quantizer)
                         : DEFAULT;
                 }
