@@ -13,7 +13,11 @@ import org.apache.logging.log4j.LogManager;
 import org.lucenerust.opensearch.ml.MlStockNodeActions.SyncUpAction;
 import org.lucenerust.opensearch.ml.MlStockNodeActions.SyncUpRequest;
 import org.lucenerust.opensearch.ml.MlStockNodeActions.SyncUpResponse;
+import org.opensearch.action.search.ClearScrollRequest;
+import org.opensearch.action.search.ClearScrollResponse;
 import org.opensearch.action.search.SearchRequest;
+import org.opensearch.action.search.SearchResponse;
+import org.opensearch.action.search.SearchScrollRequest;
 import org.opensearch.cluster.node.DiscoveryNode;
 import org.opensearch.index.query.QueryBuilders;
 import org.opensearch.search.builder.SearchSourceBuilder;
@@ -104,16 +108,43 @@ final class MlRoutingSync implements AutoCloseable {
             running.set(false);
             return;
         }
-        SearchSourceBuilder source = new SearchSourceBuilder().size(10000)
+        var scan = new PlanScan(term, stock, routing, 256);
+        SearchSourceBuilder source = new SearchSourceBuilder().size(scan.pageSize).sort("_doc")
             .query(QueryBuilders.boolQuery()
                 .filter(QueryBuilders.termsQuery("model_state", "DEPLOYED", "PARTIALLY_DEPLOYED"))
                 .mustNot(QueryBuilders.existsQuery("chunk_number")))
             .fetchSource(new String[] { "planning_worker_nodes", "deploy_to_all_nodes", "algorithm", "tenant_id" }, null);
-        ml.searchDocs(new SearchRequest(MlIndices.MODEL).source(source), ActionListener.wrap(response -> {
+        ml.searchDocs(new SearchRequest(MlIndices.MODEL).source(source).scroll(TimeValue.timeValueMinutes(1)), scan.listener());
+    }
+
+    /** Read a consistent set of plans without exceeding the model index's result window. */
+    private final class PlanScan {
+        private final long term;
+        private final int pageSize;
+        private final List<DiscoveryNode> stock;
+        private final Map<String, List<String>> routing;
+        private final java.util.Set<String> pending = new java.util.HashSet<>();
+        private String scrollId;
+
+        PlanScan(long term, List<DiscoveryNode> stock, Map<String, List<String>> routing, int pageSize) {
+            this.pageSize = pageSize;
+            this.term = term;
+            this.stock = stock;
+            this.routing = routing;
+        }
+
+        ActionListener<SearchResponse> listener() {
+            return ActionListener.wrap(this::page, e -> {
+                clear();
+                failed(e);
+            });
+        }
+
+        private void page(SearchResponse response) {
+            scrollId = response.getScrollId();
             var current = cluster.state();
             if (!job.isCancelled() && current.term() == term && current.nodes().isLocalNodeElectedClusterManager()
                 && response.getFailedShards() == 0 && !response.isTimedOut()) {
-                var pending = new java.util.HashSet<String>();
                 for (var hit : response.getHits()) {
                     var model = hit.getSourceAsMap();
                     String id = hit.getId();
@@ -134,10 +165,26 @@ final class MlRoutingSync implements AutoCloseable {
                         }
                     }
                 }
+                if (scrollId != null && response.getHits().getHits().length == pageSize) {
+                    var next = new SearchScrollRequest(scrollId).scroll(TimeValue.timeValueMinutes(1));
+                    MlIndices.system(ml.client(), l -> ml.client().searchScroll(next, l), listener());
+                    return;
+                }
                 attempts.keySet().retainAll(pending);
             }
+            clear();
             running.set(false);
-        }, this::failed));
+        }
+
+        private void clear() {
+            if (scrollId != null) {
+                var clear = new ClearScrollRequest();
+                clear.addScrollId(scrollId);
+                MlIndices.system(ml.client(), l -> ml.client().clearScroll(clear, l),
+                    ActionListener.<ClearScrollResponse>wrap(ignored -> {},
+                        e -> LogManager.getLogger(MlRoutingSync.class).warn("Cannot release model plan scroll", e)));
+            }
+        }
     }
 
     private void restore(String id, DiscoveryNode node, String[] plan) {
