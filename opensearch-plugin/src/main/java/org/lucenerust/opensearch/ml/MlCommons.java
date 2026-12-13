@@ -870,6 +870,7 @@ public final class MlCommons {
                 }
             }
             Set<String> ids = new java.util.TreeSet<>();
+            stockNodes.addStockProfiles(clusterService.state().nodes(), deployed);
             deployed.values().forEach(m -> ids.addAll(m.keySet()));
             SearchSourceBuilder source = new SearchSourceBuilder().size(1000)
                 .query(
@@ -915,15 +916,13 @@ public final class MlCommons {
                                 holders.add(node);
                             }
                         });
-                        if (holders.isEmpty() == false) {
+                        if (!holders.isEmpty()) {
                             entry.put("worker_nodes", holders);
                         }
                         entry.put("nodes", nodes);
                         models.put(id, entry);
                     });
-                    if (models.isEmpty() == false) {
-                        out.put("models", models);
-                    }
+                    if (!models.isEmpty()) out.put("models", models);
                 } else {
                     Map<String, Map<String, Object>> perNode = new LinkedHashMap<>();
                     byModel.forEach((id, nodes) -> nodes.forEach((node, e) -> {
@@ -1537,7 +1536,7 @@ public final class MlCommons {
                 if (function == null) {
                     validateInput(String.valueOf(model.get("algorithm")), body);
                 }
-                List<String> workers = MlStockNodes.workers(clusterService.state().nodes(), model);
+                List<String> workers = stockNodes.predictionWorkers(clusterService.state().nodes(), modelId, model);
                 if (workers.isEmpty() && mayDeploy && "REMOTE".equals(model.get("algorithm")) && remote.enabled()) {
                     deployModel(modelId, null, ActionListener.wrap(d -> predict(algorithm, modelId, body, false, listener), listener::onFailure));
                     return;

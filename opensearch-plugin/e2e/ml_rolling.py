@@ -148,6 +148,17 @@ def check(calls, resources, seen, stage, local):
     print("passed", stage, "on", len(calls), "coordinators", flush=True)
 
 
+def await_workers(call, local):
+    expected = set(call("GET", "_nodes")["nodes"])
+    for _ in range(90):
+        profiles = call("GET", "_plugins/_ml/profile/models?view=model").get("models", {})
+        actual = {mid: set(profiles.get(mid, {}).get("worker_nodes", [])) for mid, _ in local}
+        if all(nodes == expected for nodes in actual.values()):
+            return
+        time.sleep(1)
+    raise AssertionError(("incomplete local deployments", expected, actual))
+
+
 def snapshot(call, stage):
     result = call("PUT", f"_snapshot/migration/stage-{stage}?wait_for_completion=true",
                   {"indices": "records", "include_global_state": False})["snapshot"]
@@ -229,17 +240,12 @@ def run():
                          {"body": "hello"}, status=201)
                 launch(i, stage <= 3)
                 await_cluster(names, calls)
-                # Green shards can precede the first worker report on a returning coordinator.
-                time.sleep(5)
                 if stage == 3:
                     mid, vector = register_local(calls[0], resources[0], archive, "tiny-bert-accelerated")
                     if any(abs(a - b) > 1e-5 for a, b in zip(vector, local[0][1])):
                         raise AssertionError("accelerated upload differs from original stock vector")
                     local.append((mid, local[0][1]))
-                for model, _ in local:
-                    status = calls[0]("GET", "_plugins/_ml/models/" + model)
-                    print(stage, model, status.get("model_state"), status.get("current_worker_node_count"),
-                          status.get("auto_redeploy_retry_times"), flush=True)
+                await_workers(calls[0], local)
                 check(calls, resources, seen, stage, local)
                 if stage == 3:
                     snapshot(calls[0], stage)

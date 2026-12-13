@@ -583,6 +583,9 @@ final class MlStockNodeActions {
 
         @Override
         protected SyncUpNodeResponse nodeOperation(SyncUpNodeRequest node) {
+            if (node.request.routing != null) {
+                MlCommons.get().stockNodes.publish(clusterService.state().nodes(), node.request.routing);
+            }
             List<String> ids = new ArrayList<>(MlCommons.get().local().deployedIds());
             return new SyncUpNodeResponse(clusterService.localNode(), node.request.deployedModels ? ids.toArray(String[]::new) : null);
         }

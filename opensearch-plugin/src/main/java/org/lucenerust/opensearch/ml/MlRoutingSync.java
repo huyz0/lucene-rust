@@ -13,7 +13,10 @@ import org.apache.logging.log4j.LogManager;
 import org.lucenerust.opensearch.ml.MlStockNodeActions.SyncUpAction;
 import org.lucenerust.opensearch.ml.MlStockNodeActions.SyncUpRequest;
 import org.lucenerust.opensearch.ml.MlStockNodeActions.SyncUpResponse;
+import org.opensearch.action.search.SearchRequest;
 import org.opensearch.cluster.node.DiscoveryNode;
+import org.opensearch.index.query.QueryBuilders;
+import org.opensearch.search.builder.SearchSourceBuilder;
 import org.opensearch.cluster.service.ClusterService;
 import org.opensearch.common.unit.TimeValue;
 import org.opensearch.core.action.ActionListener;
@@ -27,7 +30,8 @@ final class MlRoutingSync implements AutoCloseable {
     private final Scheduler.Cancellable job;
     private final AtomicBoolean running = new AtomicBoolean();
     private long lastRun;
-    private final java.util.Set<String> knownStock = new java.util.HashSet<>();
+    private final Map<String, Attempt> attempts = new java.util.concurrent.ConcurrentHashMap<>();
+    private record Attempt(String instance, int count, long next) {}
 
     MlRoutingSync(MlCommons ml, ClusterService cluster, ThreadPool pool) {
         this.ml = ml;
@@ -78,48 +82,82 @@ final class MlRoutingSync implements AutoCloseable {
             }
         }
         send(new SyncUpRequest(ids, routing), ActionListener.wrap(r -> {
-            if (!r.hasFailures()) {
+            if (r.hasFailures()) {
+                running.set(false);
+            } else {
                 restoreNewWorkers(term, routing);
+            }
+        }, this::failed));
+    }
+
+    /** Compare persisted plans with actual deployments, including a sole worker that restarted. */
+    private void restoreNewWorkers(long term, Map<String, List<String>> routing) {
+        var state = cluster.state();
+        boolean onlyMl = ml.setting(MlSettings.ML_COMMONS_ONLY_RUN_ON_ML_NODE);
+        var roles = ml.setting(MlSettings.ML_COMMONS_LOCAL_MODEL_ELIGIBLE_NODE_ROLES);
+        String excluded = ml.setting(MlSettings.ML_COMMONS_EXCLUDE_NODE_NAMES);
+        var stock = state.nodes().getNodes().values().stream().filter(n -> !MlStockNodes.ours(n))
+            .filter(n -> MlStockNodes.eligibleRole(n, onlyMl, roles, excluded)).toList();
+        if (stock.isEmpty() || !ml.setting(MlSettings.ML_COMMONS_MODEL_AUTO_REDEPLOY_ENABLE)
+            || !ml.setting(MlSettings.ML_COMMONS_LOCAL_MODEL_ENABLED)) {
+            attempts.clear();
+            running.set(false);
+            return;
+        }
+        SearchSourceBuilder source = new SearchSourceBuilder().size(10000)
+            .query(QueryBuilders.boolQuery()
+                .filter(QueryBuilders.termsQuery("model_state", "DEPLOYED", "PARTIALLY_DEPLOYED"))
+                .mustNot(QueryBuilders.existsQuery("chunk_number")))
+            .fetchSource(new String[] { "planning_worker_nodes", "deploy_to_all_nodes", "algorithm", "tenant_id" }, null);
+        ml.searchDocs(new SearchRequest(MlIndices.MODEL).source(source), ActionListener.wrap(response -> {
+            var current = cluster.state();
+            if (!job.isCancelled() && current.term() == term && current.nodes().isLocalNodeElectedClusterManager()
+                && response.getFailedShards() == 0 && !response.isTimedOut()) {
+                var pending = new java.util.HashSet<String>();
+                for (var hit : response.getHits()) {
+                    var model = hit.getSourceAsMap();
+                    String id = hit.getId();
+                    if (model.get("tenant_id") != null || MlStockNodes.nonLocal(String.valueOf(model.get("algorithm")))) {
+                        continue;
+                    }
+                    boolean all = Boolean.TRUE.equals(model.get("deploy_to_all_nodes"));
+                    List<?> plan = model.get("planning_worker_nodes") instanceof List<?> list ? list : List.of();
+                    if (!all && !ml.setting(MlSettings.ML_COMMONS_ALLOW_CUSTOM_DEPLOYMENT_PLAN)) {
+                        continue;
+                    }
+                    for (var node : stock) {
+                        if (node.equals(current.nodes().get(node.getId())) && (all || plan.contains(node.getId()))
+                            && !routing.getOrDefault(id, List.of()).contains(node.getId())) {
+                            pending.add(id);
+                            restore(id, node, all ? new String[0] : plan.toArray(String[]::new));
+                            break;
+                        }
+                    }
+                }
+                attempts.keySet().retainAll(pending);
             }
             running.set(false);
         }, this::failed));
     }
 
-    /** Returning stock workers do not initiate a reload themselves when this node is manager. */
-    private void restoreNewWorkers(long term, Map<String, List<String>> routing) {
-        var state = cluster.state();
-        if (state.term() != term || !state.nodes().isLocalNodeElectedClusterManager()
-            || !ml.setting(MlSettings.ML_COMMONS_MODEL_AUTO_REDEPLOY_ENABLE)) {
+    private void restore(String id, DiscoveryNode node, String[] plan) {
+        long now = MlCommons.now();
+        Attempt previous = attempts.get(id);
+        if (previous != null && !previous.instance().equals(node.getEphemeralId())) {
+            previous = null;
+        }
+        int count = previous == null ? 0 : previous.count();
+        if (count >= ml.setting(MlSettings.ML_COMMONS_MODEL_AUTO_REDEPLOY_LIFETIME_RETRY_TIMES)
+            || previous != null && previous.next() > now) {
             return;
         }
-        var stock = state.nodes().getNodes().values().stream().filter(n -> !MlStockNodes.ours(n)).toList();
-        knownStock.retainAll(stock.stream().map(DiscoveryNode::getEphemeralId).toList());
-        var joined = stock.stream().filter(n -> knownStock.add(n.getEphemeralId())).toList();
-        if (joined.isEmpty()) {
-            return;
-        }
-        routing.forEach((id, workers) -> {
-            if (workers.stream().noneMatch(worker -> state.nodes().nodeExists(worker) && MlStockNodes.ours(state.nodes().get(worker)))) {
-                return;
-            }
-            ml.getModel(id, ActionListener.wrap(model -> {
-                if (cluster.state().term() != term || !cluster.state().nodes().isLocalNodeElectedClusterManager()
-                    || MlStockNodes.nonLocal(String.valueOf(model.get("algorithm")))
-                    || !List.of("DEPLOYED", "PARTIALLY_DEPLOYED").contains(String.valueOf(model.get("model_state")))) {
-                    return;
-                }
-                boolean all = Boolean.TRUE.equals(model.get("deploy_to_all_nodes"))
-                    || !ml.setting(MlSettings.ML_COMMONS_ALLOW_CUSTOM_DEPLOYMENT_PLAN);
-                List<?> plan = model.get("planning_worker_nodes") instanceof List<?> list ? list : List.of();
-                for (var node : joined) {
-                    if (!workers.contains(node.getId()) && (all || plan.contains(node.getId()))) {
-                        ml.stockNodes.restore(node, id, all ? new String[0] : plan.toArray(String[]::new),
-                            ActionListener.wrap(ignored -> {}, e -> restoreFailed(id, e)));
-                        break;
-                    }
-                }
-            }, e -> restoreFailed(id, e)));
-        });
+        // Acknowledging a task is not proof of deployment. Wait for the next worker reports.
+        Attempt attempt = new Attempt(node.getEphemeralId(), count + 1, now + 30000L);
+        attempts.put(id, attempt);
+        ml.stockNodes.restore(node, id, plan, ActionListener.wrap(ignored -> {}, e -> {
+            attempts.replace(id, attempt, new Attempt(attempt.instance(), attempt.count(), now + 5000L));
+            restoreFailed(id, e);
+        }));
     }
 
     private void restoreFailed(String id, Exception e) {

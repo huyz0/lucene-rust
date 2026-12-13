@@ -10,12 +10,39 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import org.junit.Test;
+import org.opensearch.cluster.node.DiscoveryNode;
+import org.opensearch.cluster.node.DiscoveryNodes;
+import org.opensearch.core.common.transport.TransportAddress;
 import org.opensearch.common.io.stream.BytesStreamOutput;
 import org.opensearch.core.common.bytes.BytesReference;
 import org.opensearch.core.common.io.stream.BytesStreamInput;
 
 /** Stock ml-commons' prediction request and response layout ({@code MLPredictionTaskRequest}, {@code MLTaskResponse}, 3.9.0). */
 public class MlStockWireTest {
+    private static DiscoveryNode worker(String id, int port) {
+        return new DiscoveryNode(id, id, new TransportAddress(java.net.InetAddress.getLoopbackAddress(), port),
+            Map.of(), java.util.Set.of(), org.opensearch.Version.CURRENT);
+    }
+
+    @Test
+    public void workerReportsExcludeUnloadedAndRestartedNodes() {
+        var local = worker("local", 9300);
+        var remote = worker("remote", 9301);
+        var nodes = DiscoveryNodes.builder().add(local).add(remote).localNodeId("local").build();
+        var routes = new MlStockNodes();
+        var model = Map.<String, Object>of("model_state", "DEPLOYED", "planning_worker_nodes", List.of("remote", "local"));
+        assertEquals(List.of("remote"), routes.predictionWorkers(nodes, "m", model));
+        routes.publish(nodes, Map.of());
+        assertEquals(List.of(), routes.predictionWorkers(nodes, "m", model));
+        routes.publish(nodes, Map.of("m", List.of("local", "remote")));
+        assertEquals(List.of("remote"), routes.predictionWorkers(nodes, "m", model));
+        var restarted = DiscoveryNodes.builder().add(local).add(worker("remote", 9301)).localNodeId("local").build();
+        assertEquals(List.of(), routes.predictionWorkers(restarted, "m", model));
+        routes.publish(restarted, Map.of("m", List.of("remote")));
+        assertEquals(List.of("remote"), routes.predictionWorkers(restarted, "m", model));
+        assertEquals(List.of(), routes.predictionWorkers(restarted, "m", Map.of("model_state", "UNDEPLOYED")));
+    }
+
     @Test
     public void managerRestoresWithoutChangingCustomTargets() throws IOException {
         BytesStreamOutput out = new BytesStreamOutput();

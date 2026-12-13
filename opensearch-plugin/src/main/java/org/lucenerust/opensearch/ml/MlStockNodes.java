@@ -18,6 +18,49 @@ import org.lucenerust.opensearch.join.JoinRequestFilter;
  */
 final class MlStockNodes {
     private volatile TransportService transport;
+    private volatile Report report;
+
+    private record Report(long received, Map<String, String> instances, Map<String, List<String>> routing) {
+        boolean live(DiscoveryNodes nodes, String id) {
+            return nodes.nodeExists(id) && nodes.get(id).getEphemeralId().equals(instances.get(id));
+        }
+    }
+
+    void publish(DiscoveryNodes nodes, Map<String, List<String>> routing) {
+        Map<String, String> instances = new java.util.HashMap<>();
+        for (DiscoveryNode node : nodes) {
+            instances.put(node.getId(), node.getEphemeralId());
+        }
+        report = new Report(MlCommons.now(), instances, routing);
+    }
+
+    List<String> predictionWorkers(DiscoveryNodes nodes, String id, Map<String, Object> model) {
+        Report snapshot = report;
+        List<String> planned = workers(nodes, model);
+        if (snapshot == null || model.get("last_deployed_time") instanceof Number time && time.longValue() >= snapshot.received()) {
+            return planned.stream().filter(n -> !n.equals(nodes.getLocalNodeId())).toList();
+        }
+        boolean all = Boolean.TRUE.equals(model.get("deploy_to_all_nodes"));
+        if (!"DEPLOYED".equals(model.get("model_state")) && !"PARTIALLY_DEPLOYED".equals(model.get("model_state"))) {
+            return List.of();
+        }
+        return snapshot.routing().getOrDefault(id, List.of()).stream()
+            .filter(n -> !n.equals(nodes.getLocalNodeId()) && snapshot.live(nodes, n) && (all || planned.contains(n))).toList();
+    }
+
+    void addStockProfiles(DiscoveryNodes nodes, Map<String, Map<String, Object>> deployed) {
+        Report snapshot = report;
+        if (snapshot == null) {
+            return;
+        }
+        snapshot.routing().forEach((model, workers) -> {
+            for (String id : workers) {
+                if (snapshot.live(nodes, id) && !ours(nodes.get(id))) {
+                    deployed.computeIfAbsent(id, ignored -> new java.util.LinkedHashMap<>()).put(model, Map.of("model_state", "DEPLOYED"));
+                }
+            }
+        });
+    }
 
     void use(TransportService transportService) {
         this.transport = transportService;
@@ -96,7 +139,11 @@ final class MlStockNodes {
 
     /** Whether a plugin {@code node} may run a model: it has one of {@code roles}; {@code data} means a hot data node, as in stock's {@code DiscoveryNodeHelper}. */
     static boolean eligible(DiscoveryNode node, boolean onlyMl, java.util.List<String> roles, String excludedNames) {
-        if (ours(node) == false || org.opensearch.core.common.Strings.commaDelimitedListToSet(excludedNames).contains(node.getName())) return false;
+        return ours(node) && eligibleRole(node, onlyMl, roles, excludedNames);
+    }
+
+    static boolean eligibleRole(DiscoveryNode node, boolean onlyMl, List<String> roles, String excludedNames) {
+        if (org.opensearch.core.common.Strings.commaDelimitedListToSet(excludedNames).contains(node.getName())) return false;
         if (onlyMl) return node.getRoles().stream().anyMatch(r -> r.roleName().equals("ml"));
         boolean hotData = node.isDataNode() && "hot".equals(node.getAttributes().getOrDefault("box_type", "hot"));
         return roles.stream().anyMatch(r -> r.equals("data") ? hotData : node.getRoles().stream().anyMatch(nr -> nr.roleName().equals(r)));
