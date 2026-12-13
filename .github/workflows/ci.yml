@@ -960,6 +960,10 @@ jobs:
         run: |
           torch=$(scripts/fetch-libtorch.sh "$RUNNER_TEMP/libtorch")
           python3 scripts/check-ml-plugin.py --libtorch "$torch" --our-libtorch "$torch"
+      - name: ML resource permissions with Security enabled
+        run: python3 opensearch-plugin/e2e/ml_access.py
+      - name: Secure ML rolling replacement and rollback
+        run: python3 opensearch-plugin/e2e/ml_rolling.py
       - name: Neural Search through both coordinator types with a single worker per model
         run: |
           python3 opensearch-plugin/e2e/test_mixed_cluster.py

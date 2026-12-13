@@ -42,7 +42,7 @@ import java.util.Map;
 public final class MlActions {
     private MlActions() {}
 
-    private static final String ML = "cluster:admin/opensearch/ml/";
+    static final String ML = "cluster:admin/opensearch/ml/";
 
     public static final Type REGISTER_MODEL = new Type(ML + "register_model");
     public static final Type DEPLOY_MODEL = new Type(ML + "deploy_model");
@@ -150,6 +150,10 @@ public final class MlActions {
             new ActionHandler<>(UPLOAD_MODEL_CHUNK, UploadModelChunk.class),
             new ActionHandler<>(STATS, Stats.class),
             new ActionHandler<>(PROFILE, Profile.class),
+            new ActionHandler<>(MlControllers.CREATE_CONTROLLER, MlControllers.Create.class),
+            new ActionHandler<>(MlControllers.GET_CONTROLLER, MlControllers.Get.class),
+            new ActionHandler<>(MlControllers.UPDATE_CONTROLLER, MlControllers.Update.class),
+            new ActionHandler<>(MlControllers.DELETE_CONTROLLER, MlControllers.Delete.class),
             new ActionHandler<>(REGISTER_MODEL_GROUP, RegisterModelGroup.class),
             new ActionHandler<>(UPDATE_MODEL_GROUP, UpdateModelGroup.class),
             new ActionHandler<>(GET_MODEL_GROUP, GetModelGroup.class),
@@ -221,16 +225,19 @@ public final class MlActions {
         /** The algorithm to send a prediction as, when this request goes to a node in stock's stream layout. */
         private final String stockFunction;
         private final boolean stockPredict;
+        private final org.opensearch.commons.authuser.User stockUser;
 
         public Request(Map<String, String> params, byte[] body) {
             this.params = params;
             this.body = body;
             this.stockFunction = null;
+            this.stockUser = null;
             this.stockPredict = false;
         }
 
         /** A prediction for a node that reads {@code MLPredictionTaskRequest}: {@code function} is the model's algorithm. */
-        Request(Map<String, String> params, byte[] body, String function) {
+        Request(Map<String, String> params, byte[] body, String function, org.opensearch.commons.authuser.User user) {
+            this.stockUser = user;
             this.params = params;
             this.body = body;
             this.stockFunction = function;
@@ -244,10 +251,11 @@ public final class MlActions {
         /** {@code stockPredict}: the request is a stock {@code MLPredictionTaskRequest}. */
         Request(StreamInput in, boolean stockPredict) throws IOException {
             super(in);
-            this.stockFunction = null;
             this.stockPredict = stockPredict;
             if (stockPredict) {
                 MlStockWire.Predict p = MlStockWire.readRequest(in);
+                this.stockFunction = p.function();
+                this.stockUser = p.user();
                 Map<String, String> read = new java.util.LinkedHashMap<>();
                 if (p.modelId() != null) {
                     read.put("model_id", p.modelId());
@@ -258,6 +266,8 @@ public final class MlActions {
                 params = read;
                 body = MlActions.Response.of(p.body()).json;
             } else {
+                this.stockFunction = null;
+                this.stockUser = null;
                 params = in.readMap(StreamInput::readString, StreamInput::readString);
                 body = in.readByteArray();
             }
@@ -267,7 +277,7 @@ public final class MlActions {
         public void writeTo(StreamOutput out) throws IOException {
             super.writeTo(out);
             if (stockPredict) {
-                MlStockWire.writeRequest(out, params.get("model_id"), stockFunction, json());
+                MlStockWire.writeRequest(out, params.get("model_id"), stockFunction, json(), stockUser);
             } else {
                 out.writeMap(params, StreamOutput::writeString, StreamOutput::writeString);
                 out.writeByteArray(body);
@@ -549,6 +559,11 @@ public final class MlActions {
 
         @Override
         void run(MlCommons ml, Request r, ActionListener<Response> l) {
+            // The authenticated transport context is authoritative for role and ownership checks.
+            if (r.stockUser != null && !r.stockUser.getName().equals(MlResourceAccess.username(ml.client()))) {
+                throw new org.opensearch.OpenSearchStatusException("Prediction caller does not match the authenticated user",
+                    org.opensearch.core.rest.RestStatus.FORBIDDEN);
+            }
             ml.predict(r.param("algorithm"), r.param("model_id"), r.json(), ActionListener.wrap(m -> l.onResponse(Response.of(m).asStockPredict()), l::onFailure));
         }
     }
@@ -605,7 +620,7 @@ public final class MlActions {
 
         @Override
         void run(MlCommons ml, Request r, ActionListener<Response> l) {
-            ml.registerModelGroup(r.json(), ActionListener.wrap(id -> {
+            ml.groups.registerModelGroup(r.json(), ActionListener.wrap(id -> {
                 Map<String, Object> response = new LinkedHashMap<>();
                 response.put("model_group_id", id);
                 response.put("status", "CREATED");
@@ -622,7 +637,7 @@ public final class MlActions {
 
         @Override
         void run(MlCommons ml, Request r, ActionListener<Response> l) {
-            ml.updateModelGroup(
+            ml.groups.updateModelGroup(
                 r.param("model_group_id"),
                 r.json(),
                 ActionListener.wrap(u -> l.onResponse(Response.of(Map.of("status", "Updated"))), l::onFailure)
@@ -638,7 +653,7 @@ public final class MlActions {
 
         @Override
         void run(MlCommons ml, Request r, ActionListener<Response> l) {
-            ml.getModelGroup(r.param("model_group_id"), map(l));
+            ml.groups.getModelGroup(r.param("model_group_id"), map(l));
         }
     }
 
@@ -650,7 +665,7 @@ public final class MlActions {
 
         @Override
         void run(MlCommons ml, Request r, ActionListener<Response> l) {
-            ml.deleteModelGroup(r.param("model_group_id"), written(l));
+            ml.groups.deleteModelGroup(r.param("model_group_id"), written(l));
         }
     }
 
@@ -1091,7 +1106,12 @@ public final class MlActions {
 
         @Override
         void run(MlCommons ml, Request r, ActionListener<Response> l) {
-            ml.memory().messages(r.param("memory_id"), r.param("max_results"), r.param("next_token"), map(l));
+            if ("true".equals(r.param("recent"))) {
+                ml.memory().recent(r.param("memory_id"), Integer.parseInt(r.param("max_results")),
+                    ActionListener.wrap(rows -> l.onResponse(Response.of(Map.of("messages", rows))), l::onFailure));
+            } else {
+                ml.memory().messages(r.param("memory_id"), r.param("max_results"), r.param("next_token"), map(l));
+            }
         }
     }
 

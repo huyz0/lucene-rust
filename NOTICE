@@ -16,6 +16,36 @@ spatial-extras module depends on, both under the Apache License, Version 2.0
  - The S2 Geometry Library for Java, as published in
    io.sgr:s2-geometry-library-java 1.0.0, Copyright 2005 Google Inc.
 
+Parts of the plugin's agentic query, search processors and generative
+question answering code are adapted from OpenSearch Neural Search and
+ML Commons 3.9.0.0, Copyright OpenSearch Contributors and Copyright 2023
+Aryn, under the Apache License, Version 2.0. The plugin bundles OpenSearch
+common-utils, Jayway JsonPath, json-smart and accessors-smart from the
+OpenSearch 3.9.0 distribution.
+
+slf4j-api LICENSE
+Copyright (c) 2004-2022 QOS.ch Sarl (Switzerland)
+All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
 The OpenSearch plugin bundles ml-commons 3.9.0's bert-uncased and
 mbert-uncased analysis data (opensearch-plugin/src/main/resources/analysis:
 Hugging Face tokenizer.json vocabularies and idf.json weights), Copyright

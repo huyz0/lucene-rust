@@ -16,6 +16,41 @@ import org.opensearch.core.common.io.stream.BytesStreamInput;
 
 /** Stock ml-commons' prediction request and response layout ({@code MLPredictionTaskRequest}, {@code MLTaskResponse}, 3.9.0). */
 public class MlStockWireTest {
+    @Test
+    public void managerRestoresWithoutChangingCustomTargets() throws IOException {
+        BytesStreamOutput out = new BytesStreamOutput();
+        new MlStockNodes.RestoreRequest("m", new String[] { "n" }).writeTo(out);
+        var in = new BytesStreamInput(BytesReference.toBytes(out.bytes()));
+        // ActionRequest parent task, request ID, dispatch, model, targets, async, user initiated, tenant.
+        assertEquals("", in.readString());
+        java.util.UUID.fromString(in.readString());
+        assertEquals(true, in.readBoolean());
+        assertEquals("m", in.readString());
+        assertArrayEquals(new String[] { "n" }, in.readOptionalStringArray());
+        assertEquals(false, in.readBoolean());
+        assertEquals(false, in.readBoolean());
+        assertEquals(null, in.readOptionalString());
+        assertEquals(0, in.available());
+    }
+
+    @Test
+    public void routingGatherPublishAndClearAreDistinct() throws IOException {
+        routingRoundTrip(null);
+        routingRoundTrip(Map.of("model", List.of("worker-1", "worker-2")));
+        routingRoundTrip(Map.of());
+    }
+
+    private static void routingRoundTrip(Map<String, List<String>> table) throws IOException {
+        var request = new MlStockNodeActions.SyncUpRequest(new String[] { "worker-1", "worker-2" }, table);
+        BytesStreamOutput out = new BytesStreamOutput();
+        new MlStockNodeActions.SyncUpNodeRequest(request).writeTo(out);
+        var in = new BytesStreamInput(BytesReference.toBytes(out.bytes()));
+        var parsed = new MlStockNodeActions.SyncUpNodeRequest(in).request;
+        assertEquals(table == null, parsed.deployedModels);
+        assertEquals(table, parsed.routing);
+        assertEquals(0, in.available());
+    }
+
     private static byte[] request(String model, String function, Map<String, Object> body) throws IOException {
         BytesStreamOutput out = new BytesStreamOutput();
         MlStockWire.writeRequest(out, model, function, body);
@@ -45,6 +80,19 @@ public class MlStockWireTest {
         assertEquals(false, in.readBoolean());
         assertEquals(false, in.readBoolean());
         assertEquals(null, in.readOptionalString());
+        assertEquals(0, in.available());
+    }
+
+    @Test
+    public void stockUserSurvivesPredictionTransport() throws IOException {
+        BytesStreamOutput out = new BytesStreamOutput();
+        var user = org.opensearch.commons.authuser.User.parse("owner|team1,team2|ml_test|");
+        MlStockWire.writeRequest(out, "m", "TEXT_EMBEDDING", Map.of("text_docs", List.of("hello")), user);
+        var in = new BytesStreamInput(BytesReference.toBytes(out.bytes()));
+        var decoded = MlStockWire.readRequest(in);
+        assertEquals("owner", decoded.user().getName());
+        assertEquals(List.of("team1", "team2"), decoded.user().getBackendRoles());
+        assertEquals(List.of("ml_test"), decoded.user().getRoles());
         assertEquals(0, in.available());
     }
 

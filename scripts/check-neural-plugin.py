@@ -7,7 +7,7 @@ with k-NN, neural-search and ml-commons. Both deploy the same fixtures/ml
 models, which this script serves over HTTP, run the same calls and the answers
 are compared:
 
-  processors  stock processor registrations on every node and the outstanding gaps
+  processors  all 17 stock processor registrations on every node
   analyze    the bert-uncased and mbert-uncased analyzers and tokenizers and a
              custom hf_model_tokenizer analyzer: tokens, offsets, payloads
   ingest     text_embedding, sparse_encoding and text_chunking pipelines,
@@ -941,18 +941,13 @@ def settings(c, ours, stock):
             compare(c, f"set {key}={v}", *both(ours, stock, lambda n: answer(n.call("PUT", "/_cluster/settings", body))))
 
 
-def processors(c, ours, stock, require_all):
+def processors(c, ours, stock):
     """Check registrations separately from the behavioral tests for each processor."""
     required = {
-        "ingest": {"text_embedding", "text_image_embedding", "sparse_encoding", "text_chunking"},
-        "request_processors": {"neural_query_enricher", "neural_sparse_two_phase_processor"},
+        "ingest": {"ml_inference", "text_embedding", "text_image_embedding", "sparse_encoding", "text_chunking"},
+        "request_processors": {"ml_inference", "neural_query_enricher", "neural_sparse_two_phase_processor", "agentic_query_translator", "question_rewrite"},
         "phase_results_processors": {"normalization-processor", "score-ranker-processor"},
-        "response_processors": {"rerank", "hybrid_score_explanation"},
-    }
-    pending = {
-        "ingest": {"ml_inference"},
-        "request_processors": {"ml_inference", "agentic_query_translator", "question_rewrite"},
-        "response_processors": {"ml_inference", "agentic_context", "retrieval_augmented_generation"},
+        "response_processors": {"ml_inference", "rerank", "hybrid_score_explanation", "agentic_context", "retrieval_augmented_generation"},
     }
     for label, client in (("stock", stock), ("accelerated", ours)):
         nodes = client.ok("GET", "/_nodes/ingest,search_pipelines")
@@ -962,12 +957,10 @@ def processors(c, ours, stock, require_all):
             for stage, covered in required.items():
                 entries = info["ingest"]["processors"] if stage == "ingest" else info["search_pipelines"][stage]
                 actual = {entry["type"] for entry in entries}
-                expected = covered | pending.get(stage, set())
-                missing = expected - actual
+                missing = covered - actual
                 if missing:
                     print(f"{label} {node} missing {stage}: {sorted(missing)}")
-                needed = expected if label == "stock" or require_all else covered
-                c.true(f"{label} {node} {stage}", needed <= actual, f"missing {sorted(needed - actual)}")
+                c.true(f"{label} {node} {stage}", covered <= actual, f"missing {sorted(missing)}")
 
 
 def main():
@@ -976,7 +969,7 @@ def main():
     ap.add_argument("--keep", action="store_true")
     ap.add_argument("--only", help="comma-separated sections to run (default: all)")
     ap.add_argument("--require-all-processors", action="store_true",
-                    help="also fail on known missing processor registrations")
+                    help="retained for compatibility, all 17 registrations are always required")
     a = ap.parse_args()
     if a.require_all_processors and a.only and "processors" not in a.only.split(","):
         ap.error("--require-all-processors requires the processors section")
@@ -999,7 +992,7 @@ def main():
             ml.wait(n)
             n.ok("PUT", "/_cluster/settings", ml.SETTINGS)
         sections = {
-            "processors": lambda: processors(c, ours, stock, a.require_all_processors),
+            "processors": lambda: processors(c, ours, stock),
             "analyze": lambda: analyze(c, ours, stock),
             "neural": lambda: neural(c, ours, stock, zips["tiny-bert"]),
             "sparse": lambda: sparse(c, ours, stock, zips[golden.SPARSE]),

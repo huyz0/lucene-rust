@@ -71,7 +71,8 @@ has every row.
 | Pretrained models, register, update, deploy, profile, stats, model groups | same API | Memory protection: register, deploy and predict fail with a 429 and stock's message when the heap is over `jvm_heap_memory_threshold`, and `max_model_on_node` applies. The disk breaker is not ported. |
 | Remote models and connectors | HTTP, AWS SigV4 and Google (Vertex) connectors; provider blueprints for OpenAI, Azure OpenAI, Bedrock, Anthropic, Cohere, Gemini, DeepSeek and Mistral | Credentials are stored as stock stores them. Not yet: `skip_ssl_verification`, mutual TLS and `max_connection`. |
 | Agents and tools | `flow`, `conversational_flow`, `conversational` (ReAct), `plan_execute_and_reflect`, AG-UI; list-index, index-mapping, search-index, model, connector, agent and scratchpad tools | Conversational agents cover the OpenAI, Bedrock Claude and Gemini function-calling interfaces. Not yet: the query-planning, index-insight and visualization tools (they answer 501), other `_llm_interface` values, token tracking. |
-| Conversation memory | memory, messages and traces REST API | Not yet: per-user ownership checks on memories and memory containers with a model. |
+| Model controllers | Create, read, update and delete per-user prediction limits | Distributed throttling during worker changes still needs validation. |
+| Conversation memory | memory, messages and traces REST API with per-user ownership checks | Memory containers with a model still need verification. |
 | MCP | connectors to MCP servers | `mcp_sse` and `mcp_streamable_http` connectors are accepted at create and refused at deploy; the MCP server OpenSearch hosts is not ported. |
 
 ## SQL

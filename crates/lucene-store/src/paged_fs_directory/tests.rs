@@ -563,3 +563,225 @@ fn a_member_gets_the_page_size_and_residency_of_its_kind() {
         .unwrap();
     assert_eq!(&vex[..], &vectors[..]);
 }
+
+/// The local reader must preserve compound member boundaries even when
+/// adjacent and scattered pages are batched by different I/O threads.
+#[cfg(target_os = "linux")]
+#[test]
+fn local_reader_bounds_plain_pages_to_the_member() {
+    use crate::paged_input::PageFiller;
+
+    let tmp = TempDir::new("local-member-pages");
+    let path = tmp.path().join("_0.cfs");
+    let contents = pattern(6 * UNIT + 37);
+    std::fs::write(&path, &contents).unwrap();
+    let member = &contents[UNIT..];
+
+    for direct in [false, true] {
+        let mut file = local::LocalFile::open(&path, direct).unwrap();
+        assert!(file.view(1, UNIT as u64).is_err());
+        assert!(file.view(UNIT as u64, contents.len() as u64).is_err());
+        file.view(UNIT as u64, member.len() as u64).unwrap();
+        file.set_page(UNIT);
+        assert_eq!(file.read_whole().unwrap(), member);
+
+        let pages = file.fill(&[0, 1, 3, 5]).unwrap();
+        let expected = [
+            &member[..UNIT],
+            &member[UNIT..2 * UNIT],
+            &member[3 * UNIT..4 * UNIT],
+            &member[5 * UNIT..],
+        ];
+        assert_eq!(
+            pages.iter().map(AsRef::as_ref).collect::<Vec<&[u8]>>(),
+            expected
+        );
+        assert!(file
+            .fill(&[6])
+            .unwrap_err()
+            .to_string()
+            .contains("past the end"));
+    }
+}
+
+/// Opening a decoded file reuses the stored header and any full first page.
+/// Pages that were not read at open still decode at the correct unit offset.
+#[cfg(target_os = "linux")]
+#[test]
+fn local_reader_decodes_the_opening_bytes_and_later_pages() {
+    use crate::paged_input::PageFiller;
+
+    let tmp = TempDir::new("local-decoded-pages");
+    let dir = PagedFsDirectory::open(tmp.path());
+    let name = "_0.fdt";
+    let path = tmp.path().join(name);
+    let plain = pattern(8 * UNIT + 17);
+    let stored = encode(&plain);
+    std::fs::write(&path, &stored).unwrap();
+
+    let mut file = local::LocalFile::open(&path, true).unwrap();
+    let head = file.read_head(HEADER + 2 * (UNIT + 4)).unwrap();
+    let codec = local::with_stash(name, &head, || {
+        assert_eq!(local::stashed(name, 0, HEADER).unwrap(), stored[..HEADER]);
+        assert!(local::stashed("_1.fdt", 0, HEADER).is_none());
+        let tail = stored.len() - 4;
+        assert!(local::stashed(name, tail as u64, 4).is_none());
+        assert_eq!(dir.read_at(name, tail as u64, 4).unwrap(), stored[tail..]);
+        SumDecoder.codec(name, stored.len() as u64, &dir).unwrap()
+    });
+    assert!(local::stashed(name, 0, HEADER).is_none());
+    let layout = codec.layout();
+    file.set_page(2 * UNIT);
+    file.set_decode(codec, layout, 2);
+
+    assert_eq!(
+        file.decode_first_page(&head).unwrap().unwrap(),
+        plain[..2 * UNIT]
+    );
+    assert!(file.decode_head(&head, plain.len()).unwrap().is_none());
+    let full_head = file.read_head(stored.len() + 10).unwrap();
+    assert_eq!(
+        file.decode_head(&full_head, plain.len()).unwrap().unwrap(),
+        plain
+    );
+    assert_eq!(file.read_whole_decoded(plain.len()).unwrap(), plain);
+    let pages = file.fill(&[1, 4]).unwrap();
+    assert_eq!(pages[0].as_ref(), &plain[2 * UNIT..4 * UNIT]);
+    assert_eq!(pages[1].as_ref(), &plain[8 * UNIT..]);
+}
+
+/// A failed checksum or a truncated unit must surface as a decode error,
+/// including on the reads done before the pager is registered.
+#[cfg(target_os = "linux")]
+#[test]
+fn local_reader_reports_a_bad_decoded_unit_at_open() {
+    use std::sync::Arc;
+
+    let tmp = TempDir::new("local-decoded-error");
+    let path = tmp.path().join("_0.fdt");
+    let plain = pattern(3 * UNIT + 13);
+    let mut stored = encode(&plain);
+    stored[HEADER + 27] ^= 1;
+    std::fs::write(&path, &stored).unwrap();
+
+    let mut file = local::LocalFile::open(&path, false).unwrap();
+    let codec: Arc<dyn crate::page_cache::PageCodec> = Arc::new(SumCodec {
+        plain_len: plain.len() as u64,
+    });
+    let layout = codec.layout();
+    file.set_decode(codec, layout, 1);
+
+    let head = file.read_head(stored.len()).unwrap();
+    assert!(file.decode_first_page(&head).unwrap().is_none());
+    for err in [
+        file.decode_head(&head, plain.len()).unwrap_err(),
+        file.read_whole_decoded(plain.len()).unwrap_err(),
+    ] {
+        assert!(matches!(err, crate::Error::Corrupted(_)));
+        assert!(err.to_string().contains("unit 0 failed its check"));
+    }
+
+    // Truncate under the open descriptor, after restoring the first unit.
+    let good = encode(&plain);
+    std::fs::write(&path, &good[..HEADER + UNIT + 4]).unwrap();
+    let err = file.read_whole_decoded(plain.len()).unwrap_err();
+    assert!(matches!(err, crate::Error::Corrupted(_)));
+    assert!(err.to_string().contains("short read"));
+}
+
+/// Completion of a scattered background read reports a failed run even
+/// when another run already delivered valid pages.
+#[cfg(target_os = "linux")]
+#[test]
+fn local_background_reads_report_each_batch() {
+    use crate::paged_input::{PageFiller, PageSink};
+    use std::sync::{mpsc, Arc, Mutex};
+    use std::time::Duration;
+
+    let tmp = TempDir::new("local-background-pages");
+    let path = tmp.path().join("_0.doc");
+    let contents = pattern(4 * UNIT + 37);
+    std::fs::write(&path, &contents).unwrap();
+    let file = local::LocalFile::open(&path, false).unwrap();
+    for last in [4, 5] {
+        let received = Arc::new(Mutex::new(Vec::new()));
+        let into = Arc::clone(&received);
+        let sink: PageSink = Arc::new(move |page, bytes| {
+            into.lock().unwrap().push((page, bytes.to_vec()));
+        });
+        let (tx, rx) = mpsc::channel();
+        assert!(file.fill_background(
+            vec![0, 1, last],
+            sink,
+            Box::new(move |result| tx.send(result).unwrap())
+        ));
+        let result = rx.recv_timeout(Duration::from_secs(10)).unwrap();
+        let mut received = received.lock().unwrap();
+        received.sort_unstable_by_key(|&(page, _)| page);
+        assert_eq!(received[0], (0, contents[..UNIT].to_vec()));
+        assert_eq!(received[1], (1, contents[UNIT..2 * UNIT].to_vec()));
+        if last == 4 {
+            result.unwrap();
+            assert_eq!(received[2], (4, contents[4 * UNIT..].to_vec()));
+        } else {
+            assert!(result.unwrap_err().to_string().contains("past the end"));
+            assert_eq!(received.len(), 2);
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn shared_whole_inputs_keep_the_same_view_alive() {
+    let tmp = TempDir::new("local-shared-whole");
+    let path = tmp.path().join("_0.cfs");
+    let contents = pattern(3 * UNIT);
+    std::fs::write(&path, &contents).unwrap();
+
+    let mut file = local::LocalFile::open(&path, false).unwrap();
+    file.view(UNIT as u64, UNIT as u64).unwrap();
+    let member = shared::Key::of(&file, &path, UNIT, false, true).unwrap();
+    let decoded = shared::Key::of(&file, &path, UNIT, true, true).unwrap();
+    assert!(shared::reuse(&member).is_none());
+    let input = shared::share_whole(member.clone(), file.read_whole().unwrap());
+    let reopened = shared::reuse(&member).unwrap();
+    let concurrent = shared::share_whole(member.clone(), file.read_whole().unwrap());
+    assert_eq!(&input[..], &contents[UNIT..2 * UNIT]);
+    assert_eq!(reopened.as_ptr(), input.as_ptr());
+    assert_eq!(concurrent.as_ptr(), input.as_ptr());
+    assert!(shared::reuse(&decoded).is_none());
+    drop((input, reopened, concurrent));
+    assert!(shared::reuse(&member).is_none());
+}
+
+#[test]
+fn filesystem_operations_remain_available_through_the_paged_directory() {
+    use crate::index_output::IndexOutput;
+
+    let tmp = TempDir::new("paged-fs-directory-operations");
+    let dir = PagedFsDirectory::open(tmp.path());
+    let mut out = dir.create_output_with_estimate("_0.tip", Some(3)).unwrap();
+    out.write_bytes(b"tip");
+    out.close().unwrap();
+    let mut out = dir
+        .create_temp_output_with_estimate("segment", "meta", Some(4))
+        .unwrap();
+    let temp_name = out.name().to_string();
+    out.write_bytes(b"meta");
+    out.close().unwrap();
+
+    dir.sync(&dir.list_all().unwrap()).unwrap();
+    dir.rename(&temp_name, "_0.si").unwrap();
+    dir.sync_meta_data().unwrap();
+    assert_eq!(&dir.open_aligned("_0.tip", UNIT).unwrap()[..], b"tip");
+    assert_eq!(dir.read_at("_0.si", 1, 10).unwrap(), b"eta");
+    assert_eq!(dir.fs_directory_path(), Some(tmp.path()));
+    let lock = dir.obtain_lock("write.lock").unwrap();
+    assert!(dir.obtain_lock("write.lock").is_err());
+    drop(lock);
+    assert!(dir.obtain_lock("write.lock").is_ok());
+
+    dir.delete_file("_0.si").unwrap();
+    assert!(dir.open("_0.si").is_err());
+    assert!(dir.pending_deletions().unwrap().is_empty());
+}

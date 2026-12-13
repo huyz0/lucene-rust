@@ -23,6 +23,53 @@ final class MlStockNodes {
         this.transport = transportService;
     }
 
+    /** Ask a returning stock coordinator to run the stock auto-deployment task. */
+    void restore(DiscoveryNode coordinator, String id, String[] nodes, ActionListener<RestoreResponse> listener) {
+        transport.sendRequest(coordinator, MlActions.DEPLOY_MODEL.name(), new RestoreRequest(id, nodes),
+            TransportRequestOptions.EMPTY, new ActionListenerResponseHandler<>(listener, RestoreResponse::new));
+    }
+
+    static final class RestoreRequest extends org.opensearch.action.ActionRequest {
+        private final String model;
+        private final String[] targets;
+        private final String requestId = java.util.UUID.randomUUID().toString();
+
+        RestoreRequest(String model, String[] targets) {
+            this.model = model;
+            this.targets = targets;
+        }
+
+        @Override
+        public org.opensearch.action.ActionRequestValidationException validate() {
+            return null;
+        }
+
+        @Override
+        public void writeTo(org.opensearch.core.common.io.stream.StreamOutput out) throws java.io.IOException {
+            super.writeTo(out);
+            out.writeString(requestId);
+            out.writeBoolean(true); // dispatch task
+            out.writeString(model);
+            out.writeOptionalStringArray(targets);
+            out.writeBoolean(false); // async
+            out.writeBoolean(false); // user initiated
+            out.writeOptionalString(null); // tenant
+        }
+    }
+
+    static final class RestoreResponse extends org.opensearch.core.action.ActionResponse {
+        RestoreResponse(org.opensearch.core.common.io.stream.StreamInput in) throws java.io.IOException {
+            in.readString();
+            in.readVInt();
+            in.readString();
+        }
+
+        @Override
+        public void writeTo(org.opensearch.core.common.io.stream.StreamOutput out) {
+            throw new UnsupportedOperationException("only a stock coordinator sends this response");
+        }
+    }
+
     /** Whether {@code node} runs this plugin, and so reads this plugin's own node-to-node actions. */
     static boolean ours(DiscoveryNode node) {
         return node.getAttributes().containsKey(JoinRequestFilter.NODE_ATTRIBUTE);
@@ -62,7 +109,8 @@ final class MlStockNodes {
             listener.onFailure(new IllegalStateException("the transport service is not available"));
             return;
         }
-        MlActions.Request request = new MlActions.Request(Map.of("model_id", modelId), bodyJson.getBytes(StandardCharsets.UTF_8), function);
+        MlActions.Request request = new MlActions.Request(Map.of("model_id", modelId), bodyJson.getBytes(StandardCharsets.UTF_8), function,
+            MlResourceAccess.caller(MlCommons.get().client()));
         t.sendRequest(
             node,
             MlActions.PREDICT.name(),

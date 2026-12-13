@@ -7,6 +7,7 @@ import org.opensearch.core.common.io.stream.StreamInput;
 import org.opensearch.core.common.io.stream.StreamOutput;
 
 import java.io.IOException;
+import org.opensearch.commons.authuser.User;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -70,7 +71,7 @@ final class MlStockWire {
     // ---- request ---------------------------------------------------------------------------
 
     /** What a stock prediction request holds, as this plugin's predict action takes it: the model and the input JSON. */
-    record Predict(String modelId, String function, Map<String, Object> body) {}
+    record Predict(String modelId, String function, Map<String, Object> body, User user) {}
 
     /** {@code MLPredictionTaskRequest(StreamInput)} after the parent task id: {@code MLTaskRequest}'s request id and dispatch flag, then the request's own fields. */
     static Predict readRequest(StreamInput in) throws IOException {
@@ -151,19 +152,24 @@ final class MlStockWire {
         if (in.readBoolean()) {
             name(FUNCTIONS, in, "function");
         }
-        if (in.readBoolean()) {
-            throw new IOException("a user on a prediction request is not supported across nodes");
+        User user = in.readBoolean() ? new User(in) : null;
+        String tenant = in.readOptionalString();
+        if (tenant != null && !tenant.isEmpty()) {
+            throw new IOException("tenant-scoped predictions are not supported across nodes");
         }
-        in.readOptionalString();
         if (parameters != null) {
             body.put("parameters", parameters);
         }
-        return new Predict(modelId, function, body);
+        return new Predict(modelId, function, body, user);
     }
 
     /** {@code MLPredictionTaskRequest.writeTo} after the parent task id: {@code body} is the predict input as JSON. */
-    @SuppressWarnings("unchecked")
     static void writeRequest(StreamOutput out, String modelId, String function, Map<String, Object> body) throws IOException {
+        writeRequest(out, modelId, function, body, null);
+    }
+
+    @SuppressWarnings("unchecked")
+    static void writeRequest(StreamOutput out, String modelId, String function, Map<String, Object> body, User user) throws IOException {
         out.writeString(java.util.UUID.randomUUID().toString());
         out.writeBoolean(false);
         out.writeOptionalString(modelId);
@@ -231,7 +237,10 @@ final class MlStockWire {
         }
         out.writeInt(1);
         out.writeBoolean(false);
-        out.writeBoolean(false);
+        out.writeBoolean(user != null);
+        if (user != null) {
+            user.writeTo(out);
+        }
         out.writeOptionalString(null);
     }
 

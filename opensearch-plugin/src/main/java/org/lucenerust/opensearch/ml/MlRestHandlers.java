@@ -37,12 +37,12 @@ public final class MlRestHandlers {
     /** Every handler. */
     public static List<RestHandler> all() {
         return List.of(
-            new Handler(
-                "ml_register_model_action",
-                MlActions.REGISTER_MODEL,
-                Set.of("deploy"),
-                List.of(new Route(POST, BASE + "/models/_register"))
-            ),
+            new Handler("ml_create_controller_action", MlControllers.CREATE_CONTROLLER, Set.of(), List.of(new Route(POST, BASE + "/controllers/{model_id}"))),
+            new Handler("ml_get_controller_action", MlControllers.GET_CONTROLLER, Set.of(), List.of(new Route(GET, BASE + "/controllers/{model_id}"))),
+            new Handler("ml_update_controller_action", MlControllers.UPDATE_CONTROLLER, Set.of(), List.of(new Route(PUT, BASE + "/controllers/{model_id}"))),
+            new Handler("ml_delete_controller_action", MlControllers.DELETE_CONTROLLER, Set.of(), List.of(new Route(DELETE, BASE + "/controllers/{model_id}"))),
+            new Handler("ml_register_model_action", MlActions.REGISTER_MODEL, Set.of("deploy"), List.of(new Route(POST, BASE + "/models/_register"))),
+
             new Handler(
                 "ml_deploy_model_action",
                 MlActions.DEPLOY_MODEL,

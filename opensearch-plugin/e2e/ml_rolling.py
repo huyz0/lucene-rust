@@ -1,0 +1,266 @@
+"""Security-enabled rolling ML comparison using disposable, loopback-only nodes."""
+import hashlib
+import http.server
+import io
+import math
+import os
+from pathlib import Path
+import secrets
+import shutil
+import tempfile
+import threading
+import time
+import urllib.error
+import zipfile
+
+import nodectl
+from mixed_cluster import H
+from ml_access import client, configure, create_users
+
+
+def await_cluster(names, calls, count=3):
+    last = None
+    for _ in range(240):
+        for name in names:
+            if not nodectl.pid(name):
+                logs = Path(nodectl.NODE_HOME) / "nodes" / name / "logs"
+                details = [line[:500] for log in logs.glob("*.log") for line in log.read_text(errors="replace").splitlines()
+                           if "ERROR" in line or "Exception" in line or "Caused by" in line]
+                raise RuntimeError(nodectl._tail_errors(name) + "\n" + "\n".join(details[-10:]))
+        try:
+            states = [call("GET", "_cluster/health") for call in calls]
+            if all(s["number_of_nodes"] == count and s["status"] == "green" and s["relocating_shards"] == 0
+                   for s in states):
+                return
+            last = [(s["number_of_nodes"], s["status"]) for s in states]
+        except (urllib.error.URLError, AssertionError, TimeoutError) as exc:
+            last = exc
+        time.sleep(1)
+    raise RuntimeError(("cluster did not recover", last))
+
+
+def model_zip():
+    fixtures = Path(__file__).resolve().parents[2] / "fixtures" / "ml"
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name in ("tiny-bert.onnx", "tokenizer.json"):
+            archive.write(fixtures / name, name)
+    return buf.getvalue()
+
+
+def completed(call, task):
+    for _ in range(120):
+        result = call("GET", "_plugins/_ml/tasks/" + task["task_id"])
+        if result["state"] == "COMPLETED":
+            return result
+        if result["state"] in ("FAILED", "COMPLETED_WITH_ERROR", "CANCELLED"):
+            raise AssertionError((task["task_id"], result.get("error")))
+        time.sleep(1)
+    raise AssertionError(("task stalled", task["task_id"]))
+
+
+def embedding(call, mid):
+    path = "_plugins/_ml/_predict/text_embedding/" + mid
+    body = {"text_docs": ["hello"], "return_number": True, "target_response": ["sentence_embedding"]}
+    call("POST", path, body, "other", 403)
+    vector = call("POST", path, body, "peer")["inference_results"][0]["output"][0]["data"]
+    if len(vector) != 32 or not math.isclose(math.sqrt(sum(x*x for x in vector)), 1, abs_tol=1e-5):
+        raise AssertionError(("invalid local embedding", vector))
+    return vector
+
+
+def register_local(call, group, archive, name):
+    spec = {"name": name, "version": "1.0.0", "model_format": "ONNX",
+            "model_group_id": group, "model_content_size_in_bytes": len(archive),
+            "model_content_hash_value": hashlib.sha256(archive).hexdigest(),
+            "total_chunks": 2,
+            "model_config": {"model_type": "bert", "embedding_dimension": 32, "pooling_mode": "MEAN",
+                             "framework_type": "sentence_transformers", "normalize_result": True}}
+    mid = call("POST", "_plugins/_ml/models/meta", spec)["model_id"]
+    split = len(archive) // 2
+    for number, chunk in enumerate((archive[:split], archive[split:])):
+        call("POST", f"_plugins/_ml/models/{mid}/upload_chunk/{number}", chunk)
+    completed(call, call("POST", f"_plugins/_ml/models/{mid}/_deploy", {}))
+    return mid, embedding(call, mid)
+
+
+def populate(call, url, key):
+    call("PUT", "_cluster/settings", {"persistent": {
+        "plugins.ml_commons.trusted_connector_endpoints_regex": [url.replace(".", "[.]")],
+        "plugins.ml_commons.connector.private_ip_enabled": True,
+        "plugins.ml_commons.only_run_on_ml_node": False,
+        "plugins.ml_commons.sync_up_job_interval_in_seconds": 2,
+        "plugins.ml_commons.allow_registering_model_via_local_file": True,
+        "plugins.ml_commons.native_memory_threshold": 100,
+        "plugins.ml_commons.jvm_heap_memory_threshold": 100,
+        "plugins.ml_commons.connector_access_control_enabled": True}})
+    call("PUT", "records", {"settings": {"number_of_shards": 1, "number_of_replicas": 2}})
+    path = "_plugins/_ml/"
+    acl = {"access_mode": "restricted", "backend_roles": ["alpha"]}
+    group = call("POST", path + "model_groups/_register", dict(acl, name="group"), "owner")["model_group_id"]
+    connector = dict(acl, name="mock", description="test", version="1", protocol="http", parameters={"model": "mock"},
+                     credential={"k": key}, actions=[{
+                         "action_type": "predict", "method": "POST", "url": url,
+                         "headers": {"content-type": "application/json", "X-Test": "${credential.k}"},
+                         "request_body": '{"input": ${parameters.input}}',
+                         "pre_process_function": "connector.pre_process.openai.embedding",
+                         "post_process_function": "connector.post_process.openai.embedding"}])
+    cid = call("POST", path + "connectors/_create", connector, "owner")["connector_id"]
+    model = {"name": "remote", "function_name": "remote", "model_group_id": group, "connector_id": cid}
+    mid = call("POST", path + "models/_register?deploy=true", model, "owner")["model_id"]
+    for _ in range(120):
+        if call("GET", path + "models/" + mid)["model_state"] == "DEPLOYED":
+            break
+        time.sleep(1)
+    else:
+        raise AssertionError("initial deployment failed")
+    call("PUT", "_ingest/pipeline/embed", {"processors": [{"text_embedding": {
+        "model_id": mid, "field_map": {"body": "vector"}}}]})
+    return group, cid, mid
+
+
+def check(calls, resources, seen, stage, local):
+    group, cid, mid = resources
+    for i, call in enumerate(calls):
+        for model, expected in local:
+            current = embedding(call, model)
+            if any(abs(a - b) > 1e-5 for a, b in zip(current, expected)):
+                raise AssertionError(("local embedding changed", stage, i, model))
+        for resource in ("model_groups/" + group, "connectors/" + cid, "models/" + mid):
+            for user in ("owner", "peer", "other"):
+                call("GET", "_plugins/_ml/" + resource, user=user, status=403 if user == "other" else 200)
+        path = "_plugins/_ml/_predict/text_embedding/" + mid
+        data = {"text_docs": ["hello"], "return_number": True, "target_response": ["sentence_embedding"]}
+        prior = len(seen)
+        call("POST", path, data, "other", 403)
+        if len(seen) != prior:
+            raise AssertionError("provider called for denied prediction")
+        answer = call("POST", path, data, "peer")
+        vector = answer["inference_results"][0]["output"][0]["data"]
+        if vector != [0.75, -0.5, 0.0, 2.0]:
+            raise AssertionError((stage, i, vector))
+        call("PUT", f"records/_doc/{stage}-{i}?pipeline=embed&refresh=true", {"body": "hello"}, status=201)
+        doc = call("GET", f"records/_doc/{stage}-{i}")["_source"]
+        if doc["vector"] != vector:
+            raise AssertionError(("ingest mismatch", doc))
+        if len(seen) != prior + 2 or not all(seen[prior:]):
+            raise AssertionError("provider did not receive both authorized requests with the original test credential")
+    print("passed", stage, "on", len(calls), "coordinators", flush=True)
+
+
+def snapshot(call, stage):
+    result = call("PUT", f"_snapshot/migration/stage-{stage}?wait_for_completion=true",
+                  {"indices": "records", "include_global_state": False})["snapshot"]
+    if result["state"] != "SUCCESS" or result["shards"]["failed"]:
+        raise AssertionError(result)
+
+
+def verify_records(call, index, stages):
+    if call("GET", index + "/_count")["count"] != 3 + 5 * stages:
+        raise AssertionError(("acknowledged document count changed", index))
+    for stage in range(stages + 1):
+        ids = [f"{stage}-{i}" for i in range(3)]
+        if stage:
+            ids.extend(f"transition-{stage}-{i}" for i in range(2))
+        for doc_id in ids:
+            doc = call("GET", f"{index}/_doc/{doc_id}")["_source"]
+            if doc != {"body": "hello", "vector": [0.75, -0.5, 0.0, 2.0]}:
+                raise AssertionError((index, doc_id, doc))
+
+
+def run():
+    prefix = "ml-roll-" + secrets.token_hex(5)
+    names = [prefix + str(i) for i in range(3)]
+    password = "Ab7!" + secrets.token_hex(20)
+    key = secrets.token_hex(16)
+    seen = []
+    archive = model_zip()
+
+    class Provider(H):
+        def do_POST(self):
+            seen.append(self.headers.get("X-Test") == key)
+            super().do_POST()
+
+    variants = [prefix + "-stock", prefix + "-accelerated"]
+    homes = []
+    os.environ["NODECTL_SECURITY"] = "1"
+    common = ["opensearch-security", "opensearch-custom-codecs"]
+    specs = [dict(keep=common + ["opensearch-job-scheduler", "opensearch-ml", "opensearch-neural-search", "opensearch-knn"], zips=[]),
+             dict(keep=common, zips=[nodectl.latest_zip()], store_key=True)]
+    with tempfile.TemporaryDirectory(dir=nodectl.NODE_HOME) as data, http.server.ThreadingHTTPServer(("127.0.0.1", 0), Provider) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            tls = []
+            for variant, spec in zip(variants, specs):
+                home = Path(nodectl.dist(variant, **spec))
+                homes.append(home)
+                tls.append(configure(home, password))
+            calls = [None] * 3
+
+            def launch(i, accelerated, initial=False):
+                settings = ["cluster.name=" + prefix, "discovery.seed_hosts=" + ",".join(f"127.0.0.1:{19580+j}" for j in range(3))]
+                settings.append("path.repo=" + str(Path(data) / "snapshots"))
+                if initial:
+                    settings.append("cluster.initial_cluster_manager_nodes=" + ",".join(names))
+                nodectl.run(names[i], variants[accelerated], 19480 + i, transport=19580 + i, wait=False, settings=settings,
+                            heap="1g", data=str(Path(data) / names[i]))
+                calls[i] = client(tls[accelerated], password, 19480 + i)
+
+            for i in range(3):
+                launch(i, False, initial=True)
+                # Avoid three simultaneous JVM startup peaks on the 16 GiB test host.
+                time.sleep(12)
+            await_cluster(names, calls)
+            create_users(calls[0], password)
+            resources = populate(calls[0], f"http://127.0.0.1:{server.server_port}/embeddings", key)
+            await_cluster(names, calls)
+            local = [register_local(calls[0], resources[0], archive, "tiny-bert-stock")]
+            check(calls, resources, seen, 0, local)
+            calls[0]("PUT", "_snapshot/migration", {"type": "fs", "settings": {"location": "migration"}})
+            snapshot(calls[0], 0)
+            for stage, i in enumerate((0, 1, 2, 2, 1, 0), 1):
+                nodectl.stop(names[i])
+                survivors = [call for j, call in enumerate(calls) if j != i]
+                for j, call in enumerate(survivors):
+                    health = call("GET", "_cluster/health?wait_for_nodes=2&wait_for_status=yellow&timeout=20s")
+                    if health["timed_out"]:
+                        raise AssertionError(health)
+                    call("PUT", f"records/_doc/transition-{stage}-{j}?pipeline=embed&refresh=true",
+                         {"body": "hello"}, status=201)
+                launch(i, stage <= 3)
+                await_cluster(names, calls)
+                # Green shards can precede the first worker report on a returning coordinator.
+                time.sleep(5)
+                if stage == 3:
+                    mid, vector = register_local(calls[0], resources[0], archive, "tiny-bert-accelerated")
+                    if any(abs(a - b) > 1e-5 for a, b in zip(vector, local[0][1])):
+                        raise AssertionError("accelerated upload differs from original stock vector")
+                    local.append((mid, local[0][1]))
+                for model, _ in local:
+                    status = calls[0]("GET", "_plugins/_ml/models/" + model)
+                    print(stage, model, status.get("model_state"), status.get("current_worker_node_count"),
+                          status.get("auto_redeploy_retry_times"), flush=True)
+                check(calls, resources, seen, stage, local)
+                if stage == 3:
+                    snapshot(calls[0], stage)
+            for call in calls:
+                verify_records(call, "records", 6)
+            for stage in (0, 3):
+                index = f"restored-{stage}"
+                calls[0]("POST", f"_snapshot/migration/stage-{stage}/_restore?wait_for_completion=true",
+                         {"indices": "records", "rename_pattern": "records", "rename_replacement": index,
+                          "include_global_state": False})
+                await_cluster(names, calls)
+                for call in calls:
+                    verify_records(call, index, stage)
+            print("verified 33 documents and both restored snapshots after rollback", flush=True)
+        finally:
+            server.shutdown()
+            for name in names:
+                nodectl.rm(name)
+            for home in homes:
+                shutil.rmtree(home)
+
+
+if __name__ == "__main__":
+    run()

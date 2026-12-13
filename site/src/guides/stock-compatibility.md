@@ -44,7 +44,7 @@ A stock cluster manager refuses plugin-only settings and mappings at index creat
 
 | Gap | What to do |
 |---|---|
-| ml-commons model-group and connector access control (`model_access_control_enabled`) is not enforced; model groups behave as public. | Do not rely on it to restrict who can use a model. Use security-plugin roles on the ml-commons actions. |
+| Model group and connector permissions have [single-node checks](scripts-and-security.md). Mixed-node authorization is unverified. | Keep security-plugin roles on ML actions. Verify resource access before migration. |
 | k-NN model get, search and delete read the model system index as the calling user, and training is refused anyway. | Grant that user read access to the model index, or avoid training models. |
 | A hybrid query with aggregations under the security plugin can return a different top-N window than stock. | Check results if you depend on exact windows. |
 | Not yet tested under the security plugin: `semantic` fields, the hot tier and the Arrow source. | Test before relying on them. |

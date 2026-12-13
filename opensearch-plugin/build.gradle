@@ -91,7 +91,11 @@ configurations {
     onnxRuntime
 }
 
+def sharedLibraries = fileTree(dir: "${opensearchLib}/../shared", include: '*.jar')
 dependencies {
+    implementation sharedLibraries
+    // javac resolves the other User constructor taking a REST response when reading a transport user.
+    compileOnly fileTree(dir: "${opensearchLib}/../compile-only", include: '*.jar')
     compileOnly fileTree(dir: opensearchLib, include: '*.jar')
     testImplementation fileTree(dir: opensearchLib, include: '*.jar')
     // Painless's SPI, which the k-NN allowlist (knn/script/KnnAllowlistExtension) implements.
@@ -214,6 +218,7 @@ tasks.register('bundlePlugin', Zip) {
     archiveFileName = fips ? "accelerated-search-fips-${version}.zip" : "accelerated-search-${version}.zip"
     destinationDirectory = layout.buildDirectory.dir('distributions')
     from(tasks.named('jar'))
+    from(sharedLibraries)
     from('src/plugin-metadata') {
         expand(version: version, opensearchVersion: opensearchVersion)
     }

@@ -12,7 +12,7 @@ the engine: [`docs/opensearch-engine.md`](../docs/opensearch-engine.md).
 ## Build
 
 ```
-scripts/opensearch-dist.sh                 # once: lib/ of the pinned image -> target/opensearch-dist/
+scripts/opensearch-dist.sh                 # extract lib/, Painless and shared identity and JSONPath libraries
 gradle -p opensearch-plugin bundlePlugin   # build/distributions/accelerated-search-0.1.0.zip
 gradle -p opensearch-plugin test           # the JUnit tests, NativeSelfTest (native path against Lucene) among them
 ```

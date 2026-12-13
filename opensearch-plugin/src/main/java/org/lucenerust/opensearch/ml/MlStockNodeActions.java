@@ -444,9 +444,16 @@ final class MlStockNodeActions {
 
     // ---- sync up ---------------------------------------------------------------------------
 
-    /** {@code MLSyncUpNodesRequest}: the nodes, then the {@code MLSyncUpInput}; this node only reports what it holds. */
+    /** {@code MLSyncUpNodesRequest}: the nodes, then the {@code MLSyncUpInput}; the manager collects worker IDs and publishes the routing table. */
     static final class SyncUpRequest extends BaseNodesRequest<SyncUpRequest> {
         final boolean deployedModels;
+        final Map<String, List<String>> routing;
+
+        SyncUpRequest(String[] nodes, Map<String, List<String>> routing) {
+            super(nodes);
+            this.deployedModels = routing == null;
+            this.routing = routing;
+        }
 
         SyncUpRequest(StreamInput in) throws IOException {
             super(in);
@@ -456,26 +463,41 @@ final class MlStockNodeActions {
                     in.readMap(StreamInput::readString, StreamInput::readStringArray);
                 }
             }
-            for (int i = 0; i < 2; i++) {
-                if (in.readBoolean()) {
-                    in.readMap(StreamInput::readString, s -> s.readSet(StreamInput::readString));
-                }
+            Map<String, List<String>> table = in.readBoolean() ? in.readMap(StreamInput::readString, StreamInput::readStringList) : null;
+            if (in.readBoolean()) {
+                in.readMap(StreamInput::readString, s -> s.readSet(StreamInput::readString));
             }
             if (in.readBoolean()) {
                 in.readMap(StreamInput::readString, StreamInput::readOptionalBoolean);
             }
-            in.readBoolean();
+            routing = in.readBoolean() ? Map.of() : table;
             in.readBoolean();
         }
 
         @Override
         public void writeTo(StreamOutput out) throws IOException {
-            throw new UnsupportedOperationException("a stock node sends this request, this node only answers it");
+            super.writeTo(out);
+            out.writeBoolean(deployedModels);
+            out.writeBoolean(false); // added workers
+            out.writeBoolean(false); // removed workers
+            boolean publish = routing != null && !routing.isEmpty();
+            out.writeBoolean(publish);
+            if (publish) {
+                out.writeMap(routing, StreamOutput::writeString, StreamOutput::writeStringCollection);
+            }
+            out.writeBoolean(false); // running tasks
+            out.writeBoolean(false); // deploy to all nodes
+            out.writeBoolean(routing != null && routing.isEmpty());
+            out.writeBoolean(false); // leave running tasks alone
         }
     }
 
     static final class SyncUpNodeRequest extends TransportRequest {
         final SyncUpRequest request;
+
+        SyncUpNodeRequest(SyncUpRequest request) {
+            this.request = request;
+        }
 
         SyncUpNodeRequest(StreamInput in) throws IOException {
             super(in);
@@ -484,13 +506,14 @@ final class MlStockNodeActions {
 
         @Override
         public void writeTo(StreamOutput out) throws IOException {
-            throw new UnsupportedOperationException("a stock node sends this request, this node only answers it");
+            super.writeTo(out);
+            request.writeTo(out);
         }
     }
 
     /** {@code MLSyncUpNodeResponse}: the models deployed here; no deploy tasks run and none expire. */
     static final class SyncUpNodeResponse extends BaseNodeResponse {
-        private final String[] deployed;
+        final String[] deployed;
 
         SyncUpNodeResponse(DiscoveryNode node, String[] deployed) {
             super(node);
@@ -550,7 +573,7 @@ final class MlStockNodeActions {
 
         @Override
         protected SyncUpNodeRequest newNodeRequest(SyncUpRequest request) {
-            throw new UnsupportedOperationException("a stock node coordinates a stock sync-up");
+            return new SyncUpNodeRequest(request);
         }
 
         @Override

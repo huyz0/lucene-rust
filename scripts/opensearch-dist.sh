@@ -20,7 +20,14 @@ OUT="target/opensearch-dist/${VERSION}"
 
 SPI="modules/lang-painless/opensearch-scripting-painless-spi-${VERSION}.jar"
 PAINLESS="modules/lang-painless/lang-painless-${VERSION}.jar"
-if [[ -f "$OUT/lib/opensearch-${VERSION}.jar" && -f "$OUT/$SPI" && -f "$OUT/$PAINLESS" ]]; then
+SHARED=("common-utils-${VERSION}.0.jar" json-path-2.9.0.jar json-smart-2.5.2.jar accessors-smart-2.5.2.jar slf4j-api-1.7.36.jar)
+REST_CLIENT="opensearch-rest-client-${VERSION}.jar"
+complete=true
+[[ -f "$OUT/compile-only/$REST_CLIENT" ]] || complete=false
+for jar in "${SHARED[@]}"; do
+    [[ -f "$OUT/shared/$jar" ]] || complete=false
+done
+if [[ -f "$OUT/lib/opensearch-${VERSION}.jar" && -f "$OUT/$SPI" && -f "$OUT/$PAINLESS" && "$complete" == true ]]; then
     echo "opensearch-dist: $OUT/lib already present"
 else
     src=$(python3 - <<PY
@@ -36,6 +43,13 @@ PY
     # Painless (its SPI, which the k-NN allowlist extension compiles against, and the module itself,
     # whose front end the native Painless runtime takes its IR from).
     cp -r "$src/modules/lang-painless" "$OUT/modules/lang-painless"
+    # Only shared libraries for the identity codec and JSONPath. No stock plugin classes.
+    mkdir -p "$OUT/shared"
+    mkdir -p "$OUT/compile-only"
+    cp "$src/plugins/opensearch-ml/$REST_CLIENT" "$OUT/compile-only/"
+    for jar in "${SHARED[@]}"; do
+        cp "$src/plugins/opensearch-ml/$jar" "$OUT/shared/"
+    done
     echo "opensearch-dist: extracted $(ls "$OUT/lib" | wc -l) jars to $OUT/lib"
 fi
 
