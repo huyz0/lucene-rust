@@ -8,10 +8,10 @@ A segment is an immutable set of files plus associated update and deletion state
 |---|---|---|
 | Index or update | The writer accepts new work | Bulk item status and sequence numbers |
 | Refresh | A searcher can see a newer view | Search by a unique field value |
-| Flush or commit | A durable index point advances under engine control | Commit and recovery state |
+| OpenSearch Flush API | Commits the index and starts a new translog generation | Commit and recovery state |
 | Merge | Live content is rewritten into fewer segments | Segment counts, free disk and merge work |
 | Reader release | Old files can become reclaimable | Open search contexts and retained commits |
 
-A refresh and a durable commit serve different purposes. Avoid forcing a flush to make a single test document visible. Use `refresh=wait_for` where appropriate, or evaluate [realtime visibility](../guides/realtime.md).
+Lucene's `IndexWriter.flush()` writes buffered changes to segment files without committing. A refresh and a durable commit serve different purposes. Avoid forcing a flush to make a single test document visible. Use `refresh=wait_for` where appropriate, or evaluate [realtime visibility](../guides/realtime.md).
 
 After a merge, compare logical IDs and scores rather than segment-local document numbers. Internal numbers can change. Do not delete old files by hand when disk usage temporarily includes both generations.

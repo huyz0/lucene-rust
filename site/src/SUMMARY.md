@@ -44,11 +44,17 @@
 # Neural and hybrid search
 
 - [Neural, sparse and hybrid search](guides/neural-and-sparse.md)
+  - [Model-backed retrieval](learn/dense.md)
+  - [Sparse scores and Seismic](learn/sparse.md)
+  - [Fuse lexical and semantic results](learn/hybrid.md)
+  - [Rerank and assemble context](learn/rag.md)
 
 # Analytics and SQL
 
 - [Aggregation and column reads](learn/analytics.md)
+  - [Cache dashboard aggregations](learn/cache.md)
   - [SQL](guides/sql.md)
+    - [Compare SQL and search](learn/plans.md)
 
 # Vector search
 
@@ -76,9 +82,19 @@
     - [Pages, permissions and groups](vectors/pages.md)
     - [Multi-vector and MaxSim](vectors/tokens.md)
 
+# Storage and memory
+
+- [Choose a storage path](learn/storage.md)
+  - [Tune local page residency](learn/pager.md)
+  - [Size memory and disk](learn/memory.md)
+  - [Read versioned objects](learn/objects.md)
+  - [Operate encrypted shards](learn/encryption.md)
+  - [Storage formats and encryption](reference/pluggable-storage.md)
+
 # Integrations
 
 - [Arrow, Python and Spark](guides/arrow.md)
+  - [Read a committed snapshot](learn/batches.md)
   - [The index as an Arrow source](reference/arrow-source.md)
 
 # OpenSearch plugin
@@ -99,7 +115,6 @@
 # Reference
 
 - [Engine settings](engine-settings.md)
-- [Storage and encryption](reference/pluggable-storage.md)
 - [Forked code and its upstream](reference/upstream-forks.md)
 - [Licences and attribution](reference/licences.md)
 
