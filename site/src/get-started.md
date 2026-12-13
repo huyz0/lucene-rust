@@ -36,9 +36,10 @@ Restart the node (a rolling restart for a running cluster). At startup the node 
 library and checks its version; a missing library or a platform mismatch stops the node with one
 line naming the file.
 
-Existing data is untouched. From the next start, native search serves eligible searches on every index,
-and every index that doesn't opt out is written by the accelerated engine. Both read and write ordinary
-Lucene segments.
+Installing the plugin leaves existing data in place. After restart, eligible searches can run natively.
+By default, a shard uses the accelerated writer when it opens if the configuration and mapping
+allow it. An index that inherits this default can use the standard writer when needed. Check
+[writer settings](settings.md) before explicitly selecting an engine.
 
 ## 3. Check that it works
 
