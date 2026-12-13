@@ -69,7 +69,7 @@ create or retire. Parameters:
 | Parameter | Default | Meaning |
 |---|---|---|
 | `target_cluster_size` | `384` (16 to 65,536) | Vectors per cluster. Larger clusters mean fewer, longer reads. |
-| `quantizer` | `bbq` | The code used to rank candidates: `bbq` (1 bit), `osq2`, `osq4`, `osq7`, `erq2` to `erq8` (Extended RaBitQ, 2 to 8 bits), `rabitq` (1 bit), or `auto`, which picks among `bbq`, `osq2` and `erq2` to `erq4` per segment at each flush and merge by measuring them. More bits give higher recall at the same probe count and cost more memory. |
+| `quantizer` | `bbq` | The code used to rank candidates: `bbq` (1 bit), `osq2`, `osq4`, `osq7`, `erq2` to `erq8` (Extended RaBitQ, 2 to 8 bits), `rabitq` (1 bit), `pq4`, `pq4_quality`, `pq4_compact`, or `auto`, which picks among `bbq`, `osq2` and `erq2` to `erq4` per segment at each flush and merge by measuring them. More bits give higher recall at the same probe count and cost more memory. |
 | `rerank_encoding` | `half_float` | How the copy used for reranking is stored: `float`, `half_float`, `bfloat16` or `int8`. `half_float` measured no recall loss against `float` and about a quarter less disk. |
 
 Search with `method_parameters.nprobes` (clusters visited). Leave it out to use the calibrated
@@ -88,10 +88,31 @@ and IVF reached 0.947 at 222 µs after 5.8 s. The price is disk: the rerank copy
 stored next to the stock vectors, so the IVF index took 331 MB (253 MB with `half_float`) against
 175 MB for HNSW.
 
+## Choosing a PQ4 profile
+
+On an accelerated index set `method.parameters.quantizer` on an `extended`
+field. Use `ivf` for local or disk-backed IVF. The same three profiles work
+with `hnsw` and `disk_hnsw`. Upgrade all readers before creating fields
+with these codes. Reindex to change profiles.
+
+| Profile | Dimensions per four-bit code | Bytes per 768-dimensional vector |
+|---|---:|---:|
+| `pq4_quality` | 4 | 96 |
+| `pq4` | 6 | 64 |
+| `pq4_compact` | 8 | 48 |
+
+Each segment trains codebooks on up to 4,096 sampled vectors. These sizes
+exclude the codebooks (64 bytes per dimension), IVF block padding, graph,
+IDs and rerank vectors. With disk-backed IVF, choose `rerank_encoding`
+separately. For example, try `{"quantizer":"pq4","rerank_encoding":"half_float"}`
+in the IVF parameters. Measure recall and reads on your workload. Compact
+codes can require more candidates and more disk reads. IVF `auto` keeps its
+existing candidate list and does not select PQ4.
+
 ## HNSW on quantized codes
 
 `"name": "hnsw", "engine": "extended"` takes `m` (default 16), `ef_construction` (default 100) and
-`quantizer` (`rabitq` or `erq2` to `erq8`, default `erq2`). `ef_search` is set in the query, not the
+`quantizer` (`rabitq`, `erq2` to `erq8` or a PQ4 profile, default `erq2`). `ef_search` is set in the query, not the
 mapping. See the [quantized HNSW report](../reference/benchmarks/hnsw-quantized.md).
 
 ## Disk HNSW

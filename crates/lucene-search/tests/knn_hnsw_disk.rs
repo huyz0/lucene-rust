@@ -368,7 +368,15 @@ fn cold_disk_graph_stages_once_and_warm_search_uses_local_files() {
 
 #[test]
 fn quantizers_write_the_disk_layout_and_return_exact_scores() {
-    for name in ["bbq", "osq4", "erq2", "rabitq"] {
+    for name in [
+        "bbq",
+        "osq4",
+        "erq2",
+        "rabitq",
+        "pq4",
+        "pq4_quality",
+        "pq4_compact",
+    ] {
         let tmp = TempDir::new(&format!("knn-hnswd-{name}"));
         let dir = FsDirectory::open(&tmp);
         build(&dir, disk(name));

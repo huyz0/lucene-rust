@@ -166,6 +166,9 @@ pub fn quantizer_factory(quantizer: u8) -> Option<Box<dyn QuantizerFactory>> {
         // state, and `flat` has none.
         13 => Some(Box::new(PqFactory::new(1))),
         14 => Some(Box::new(FlatFactory)),
+        15 => Some(Box::new(lucene_vector_quant::pq4::Pq4Factory::Balanced)),
+        16 => Some(Box::new(lucene_vector_quant::pq4::Pq4Factory::Quality)),
+        17 => Some(Box::new(lucene_vector_quant::pq4::Pq4Factory::Compact)),
         _ => None,
     }
 }
@@ -628,6 +631,21 @@ mod tests {
     use lucene_codecs::per_field_knn_vectors::KnnVectorsFormat;
 
     #[test]
+    fn pq4_wire_profiles_preserve_model_slots() {
+        assert_eq!(
+            &IVF_QUANTIZERS[12..],
+            &["auto", "pq", "flat", "pq4", "pq4_quality", "pq4_compact"]
+        );
+        for (wire, len) in [(15, 64), (16, 96), (17, 48)] {
+            let factory = quantizer_factory(wire).unwrap();
+            let q = factory
+                .train(768, lucene_ivf::Similarity::Euclidean, &[0.; 768])
+                .unwrap();
+            assert_eq!(q.code_len(), len);
+        }
+    }
+
+    #[test]
     fn every_ivf_quantizer_number_has_its_factory() {
         for (number, name) in IVF_QUANTIZERS.iter().enumerate() {
             let factory = quantizer_factory(number as u8).expect(name);
@@ -637,6 +655,8 @@ mod tests {
                 "rot-osq"
             } else if *name == "auto" {
                 "auto"
+            } else if name.starts_with("pq4") {
+                "pq4"
             } else if matches!(*name, "pq" | "flat") {
                 name
             } else {
@@ -666,6 +686,9 @@ mod tests {
         for format in [
             KnnVectorsFormat::ivf_quantized(64, 0, 0).unwrap(),
             KnnVectorsFormat::ivf_quantized(64, 1, 0).unwrap(),
+            KnnVectorsFormat::ivf_quantized(64, 1, 15).unwrap(),
+            KnnVectorsFormat::ivf_quantized(64, 2, 16).unwrap(),
+            KnnVectorsFormat::ivf_quantized(64, 3, 17).unwrap(),
         ] {
             let id = [3u8; 16];
             let mut by_copy = IvfGroupWriter::new(format, &id, "").unwrap().unwrap();

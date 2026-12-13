@@ -536,6 +536,7 @@ def ivf_check(failures):
                                  ("ivf_f16", {"rerank_encoding": "half_float"}, {}),
                                  ("ivf_osq2", {"rerank_encoding": "float", "quantizer": "osq2"}, {}),
                                  ("ivf_erq4", {"quantizer": "erq4"}, {}),
+                                 ("ivf_pq4", {"quantizer": "pq4_quality", "rerank_encoding": "half_float"}, {}),
                                  ("ivf_auto", {"quantizer": "auto"}, {}),
                                  ("ivf_tenants", {"rerank_encoding": "float"}, tenants)):
         rng = random.Random(f"{SEED}-{index}")
@@ -736,6 +737,8 @@ def rust_hnsw_check(failures):
     checked = 0
     for index, method, params in (("rq_rabitq", "hnsw", {"quantizer": "rabitq"}), ("rq_erq2", "hnsw", {}),
                                   ("rq_erq4", "hnsw", {"quantizer": "erq4", "m": 8, "ef_construction": 64}),
+                                  ("rq_pq4", "hnsw", {"quantizer": "pq4"}),
+                                  ("disk_pq4", "disk_hnsw", {"quantizer": "pq4_compact"}),
                                   ("disk_bbq", "disk_hnsw", {}),
                                   ("disk_erq4", "disk_hnsw", {"quantizer": "erq4", "m": 8, "ef_construction": 64})):
         rng = random.Random(f"{SEED}-{index}")

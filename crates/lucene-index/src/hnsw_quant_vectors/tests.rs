@@ -62,7 +62,16 @@ fn open(meta: &[u8], data: Vec<u8>) -> super::Result<HnswCodesReader> {
 
 #[test]
 fn codes_round_trip_and_score_like_the_quantizer() {
-    for name in ["rabitq", "erq2", "erq4", "erq7", "osq4"] {
+    for name in [
+        "rabitq",
+        "erq2",
+        "erq4",
+        "erq7",
+        "osq4",
+        "pq4",
+        "pq4_quality",
+        "pq4_compact",
+    ] {
         let (meta, data) = files(name);
         let reader = open(&meta, data).unwrap();
         reader.check_integrity().unwrap();

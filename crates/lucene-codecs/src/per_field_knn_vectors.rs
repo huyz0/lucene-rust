@@ -67,10 +67,27 @@ pub const IVF_RERANK_ENCODINGS: [&str; 4] = ["f32", "f16", "bf16", "int8"];
 /// `lucene_ivf::AutoQuantizer`); `pq` (product quantization of the residual
 /// against the cluster centroid) and `flat` (no codes, exact scores from the
 /// vectors), both only for a field of a shared model
-/// ([`is_model_quantizer`]).
-pub const IVF_QUANTIZERS: [&str; 15] = [
-    "bbq", "osq2", "osq4", "osq7", "erq2", "erq3", "erq4", "erq5", "erq6", "erq7", "erq8",
-    "rabitq", "auto", "pq", "flat",
+/// ([`is_model_quantizer`]). The final three entries use global PQ4
+/// codebooks with six, four and eight dimensions per group respectively.
+pub const IVF_QUANTIZERS: [&str; 18] = [
+    "bbq",
+    "osq2",
+    "osq4",
+    "osq7",
+    "erq2",
+    "erq3",
+    "erq4",
+    "erq5",
+    "erq6",
+    "erq7",
+    "erq8",
+    "rabitq",
+    "auto",
+    "pq",
+    "flat",
+    "pq4",
+    "pq4_quality",
+    "pq4_compact",
 ];
 
 /// The [`IVF_QUANTIZERS`] wire number of `pq`.
