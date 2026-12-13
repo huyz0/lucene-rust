@@ -58,7 +58,7 @@ pub(super) fn assign(x: &[f32], d: usize, centroids: &[f32]) -> Vec<usize> {
 
 /// `k` centroids (row-major, `k * d` floats) over `x` (`n >= k` vectors of
 /// `d` floats), deterministic in `seed`.
-pub(super) fn train(x: &[f32], d: usize, k: usize, seed: u64) -> Vec<f32> {
+pub(crate) fn train(x: &[f32], d: usize, k: usize, seed: u64) -> Vec<f32> {
     let n = x.len() / d;
     let mut rng = Rng(seed);
     let mut order: Vec<usize> = (0..n).collect();
@@ -110,8 +110,10 @@ pub(super) fn train(x: &[f32], d: usize, k: usize, seed: u64) -> Vec<f32> {
                 centroids[c * d + i] = v * (1.0 + f);
                 centroids[donor * d + i] = v * (1.0 - f);
             }
-            counts[donor] /= 2;
-            counts[c] = counts[donor];
+            // Keep the odd row with the donor. With n >= k, preserving
+            // the total guarantees a donor while any cluster is empty.
+            counts[c] = counts[donor] / 2;
+            counts[donor] -= counts[c];
         }
     }
     centroids

@@ -21,7 +21,7 @@
 //! `f32` (LE), sub-quantizer major. The estimates have no error bound, so a
 //! scorer returns `false` from `error_bounds`.
 
-mod kmeans;
+pub(crate) mod kmeans;
 #[cfg(test)]
 mod tests;
 
