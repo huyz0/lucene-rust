@@ -4,6 +4,10 @@ The graph connects nearby vectors. Search descends from sparse upper layers to t
 
 ## Scalar encoding
 
+A scalar encoder rounds each coordinate separately. The [Lucene 10.4 scalar format](https://lucene.apache.org/core/10_5_2/core/org/apache/lucene/codecs/lucene104/Lucene104ScalarQuantizedVectorsFormat.html) supports several levels of precision. A one-bit code offers two levels per coordinate, while four bits offer 16. A wider code can help the graph distinguish close neighbours but takes more space. The [scalar guide](scalar.md) explains how the encoder chooses the levels.
+
+Use the Lucene settings below when file compatibility matters. The `quantizer` names and automatic selection in the [comparison](codes.md) belong to the extended engine.
+
 For float input set `method.parameters.encoder` to `{"name":"sq","parameters":{"bits":4}}`. Supported widths are 1, 2, 4 and 7. Alternatively use field-level `compression_level`. The resolver maps `4x`, `8x`, `16x` and `32x` to 7, 4, 2 and 1 bits. `1x` and `2x` select no scalar encoding by themselves. Avoid combining settings with conflicting widths.
 
 Byte and binary fields do not accept lossy compression levels. For `half_float` leave compression unset or use `1x`. This node rejects the half-float `16x` path, including the implicit choice for `on_disk`. Use [input and score rules](support.md) when choosing an encoding.

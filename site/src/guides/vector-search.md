@@ -92,6 +92,8 @@ stored next to the stock vectors, so the IVF index took 331 MB (253 MB with `hal
 
 ## Choosing a PQ4 profile
 
+[Product quantization (PQ)](../vectors/pq4.md) replaces each group of coordinates with a label. PQ4 uses four bits per label. Balanced PQ4 groups six coordinates together, so its candidate code averages about 0.67 bits per coordinate.
+
 On an accelerated index set `method.parameters.quantizer` on an `extended`
 field. Use `ivf` for local or disk-backed IVF. The same three profiles work
 with `hnsw` and `disk_hnsw`. Upgrade all readers before creating fields

@@ -1,23 +1,78 @@
 # PQ4 codebooks and profiles
 
-Take a 768-dimensional vector. Balanced PQ4 splits it into 128 groups of six numbers. For each position the writer learns 16 typical groups from sample vectors. This table of representatives is a **codebook**. The writer finds the closest entry for each group and stores its number, from 0 to 15.
+To find ten similar pages, a search may score thousands of candidate embeddings. Reading every number in every candidate can make the search expensive. **Product quantization (PQ)**, described by [Jégou, Douze and Schmid](https://doi.org/10.1109/TPAMI.2010.57), gives the search a smaller representation to scan. It replaces each group of numbers in a vector with a reference to a representative pattern learned from the data.
 
-Each number fits in four bits. Two fit in a byte, so the packed code takes 64 bytes per vector. The field shares its codebooks across all IVF clusters in the segment. Follow one group from encoding to scoring below.
+The **4** in **PQ4** means that each group gets a four-bit label. Four bits give us 16 possible labels, numbered 0 to 15. If a label stands for six coordinates, the code uses **4 ÷ 6 ≈ 0.67 bits per coordinate**. This is what *sub-bit* means here. The saving comes from describing several coordinates together.
 
-![Balanced PQ4 indexing and query paths for 768 coordinates](../img/vector-pq.svg)
+## How six numbers become one label
 
-Wider groups shrink the code but leave the same 16 choices to describe more values. The size columns below use 768 dimensions. The recall measurements come from a separate 384-dimensional trial.
+Imagine looking at the first six coordinates of every vector in a collection of pages. Some sets of six numbers are close together. We can represent each such cluster by its centre. The writer keeps 16 of these representative patterns in a table called a **codebook**.
 
-| Profile | Width | Groups at 768D | Packed bytes | 384D recall@10 in one trial |
-|---|---:|---:|---:|---:|
-| `pq4_quality` | 4 | 192 | 96 | 0.9680 |
-| `pq4` | 6 | 128 | 64 | 0.9629 |
-| `pq4_compact` | 8 | 96 | 48 | 0.9445 |
+Suppose entry 5 is the closest pattern to the first six numbers of a new page. The writer stores the label `5` (binary `0101`). It then looks up the next six numbers in a **different** codebook, trained for that position. If the next label is `2`, both labels fit in one byte.
 
-For an uneven dimension the last group is shorter. Bytes equal ceil(D / (2 × width)). Smaller groups give the encoder more independent choices. They require more lookups per candidate.
+Each position can choose any of its 16 entries independently. Combining the choices gives a whole approximate vector. The set of possible combinations is the *product* in product quantization.
+
+For a 768-dimensional embedding, balanced PQ4 makes 128 groups of six. The original 768 single-precision numbers take 3,072 bytes. The 128 labels take **64 bytes**. Follow those labels from the top row of the diagram to the query in the bottom row.
+
+![Balanced PQ4 packs pairs of labels into bytes. A query scores each pattern once and adds the scores selected by the labels.](../img/vector-pq.svg)
 
 ## A query through the scorer
 
-For each group the query computes 16 squared distances for L2 or 16 dot products for the other numeric spaces. The scorer subtracts the row minima and maps the differences to bytes with a shared scale. An index of 5 selects entry 5 from that row. Summing the selected entries and applying the scale and offsets recovers an estimate. The block scorer uses SIMD lookup and accumulation where available.
+The query uses the same groups as the indexed vectors. For each position, the scorer compares the query's group with all 16 patterns once. It records squared distances for L2 or dot products for the other supported numeric spaces.
 
-Errors can enter at both representative selection and table rounding. A smaller code may need more reranking. The [original trial](https://github.com/huyz0/lucene-rust/blob/main/benchmarks/ivf/README.md) describes the dataset and timings. The [mapping builder](builder.md) exposes these profiles for all three extended methods. Faiss's model-backed `pq` encoder is a separate interface.
+Our page starts with labels `5` and `2`. To score it, the search looks up entry `5` in the first row of the query table and entry `2` in the second, then continues through the remaining rows. Within the segment, every candidate reuses the same table. The search can rank pages without reconstructing 768 floats for each one.
+
+The [PQ4 implementation](https://github.com/huyz0/lucene-rust/blob/main/crates/lucene-vector-quant/src/pq4.rs) keeps the table small by subtracting each row's minimum and rounding the differences to bytes with a common scale. It adds the selected bytes, then restores the scale and offsets. IVF arranges codes in blocks of 32 so SIMD instructions can score several candidates together on supported CPUs.
+
+## How to keep the right neighbours
+
+Two pages can receive the same label even though one is closer to the query. Rounding the score table introduces another small error. If a true neighbour slips from tenth place to twelfth, returning the first ten approximate matches loses it. Keeping twenty candidates and scoring them again with more precise vectors gives it another chance.
+
+This second pass is called **reranking**. It can correct the order inside the shortlist. It cannot recover a page in an IVF list the search never visited, or a graph node the search never reached.
+
+Three decisions affect how often the right pages survive.
+
+- **Training data.** The writer takes up to 4,096 vectors spread across the supplied sample. This gives later rows a chance to contribute even when documents are sorted by tenant. For each group position, it uses k-means to alternate between assigning groups to nearby centres and updating those centres. With 16 or fewer training vectors, it fills the table directly from the available examples, repeating them as needed.
+- **Group width.** Narrower groups give the same 16 patterns fewer numbers to approximate. This often improves the ranking, at the cost of more labels and lookups per candidate.
+- **Search depth.** Compare results with [exact neighbours](tuning.md). If a missing page never reached the scan, try more IVF lists (`nprobes`) or a wider graph search (`ef_search`). If it was scanned but missed the shortlist, try reranking more candidates before rebuilding the index.
+
+## Choose a profile
+
+All three profiles use four bits per group. Only the balanced and compact profiles average less than one bit per coordinate for complete groups.
+
+| Profile | Coordinates per group | Bits per coordinate | Groups at 768 dimensions | Packed bytes per vector |
+|---|---:|---:|---:|---:|
+| `pq4_quality` | 4 | 1 | 192 | 96 |
+| `pq4` | 6 | 0.67 | 128 | 64 |
+| `pq4_compact` | 8 | 0.5 | 96 | 48 |
+
+The final group can be shorter. Round the number of groups up, then round the number of label pairs up to get whole bytes. For example, 129 groups need 65 bytes.
+
+Set `method.parameters.quantizer` on an `extended` field using [IVF](ivf.md), [HNSW](graph.md) or [Disk HNSW](disk.md). [IVF auto](auto.md) can compare all three profiles with other codes when it writes a segment. Use the [mapping builder](builder.md) to try a fixed profile. Changing an existing field's profile requires reindexing.
+
+## What fits in memory and what stays on disk
+
+The 64-byte example covers one candidate code. The codebooks are shared across vectors in the field and segment, including across IVF lists. At 768 dimensions their representative values occupy 16 × 768 × 4 bytes, or **48 KiB**. Many small segments repeat that cost. Also budget for IDs, IVF block padding or graph links, and the vectors used for reranking.
+
+For example, extended IVF normally keeps a half-precision rerank copy. At 768 dimensions that adds **1,536 bytes per vector**. Switching from balanced to compact saves 16 bytes on the code while leaving those 1,536 bytes unchanged. If disk capacity is the constraint, compare [rerank encodings](codes.md#rerank-precision) in the [storage calculator](capacity.md). Test the effect on final scores separately.
+
+## What the benchmark found
+
+In [one in-memory IVF trial](https://github.com/huyz0/lucene-rust/blob/main/benchmarks/ivf/README.md#four-bit-product-quantization), 256 queries searched 16,384 vectors of **384 dimensions**. Each query visited 16 of 65 lists and reranked 128 candidates. Recall@10 is the average fraction of the ten exact neighbours returned.
+
+| Code | Recall@10 | Mean latency | Pinned memory |
+|---|---:|---:|---:|
+| BBQ | 96.88% | 47 µs | 1.3 MB |
+| PQ4 quality | 96.80% | 51 µs | 1.0 MB |
+| PQ4 balanced | 96.29% | 47 µs | 0.7 MB |
+| PQ4 compact | 94.45% | 44 µs | 0.6 MB |
+
+For a 95% recall target, balanced used the least pinned memory among the runs that qualified. Compact saved another 0.1 MB but fell below the target. Every row used an additional 12.7 MB for reranking.
+
+With automatic reranking, each code used its own calibrated budget. BBQ can also skip candidates using [score margins](bounds.md). BBQ then read 37 candidates on average and took 29 µs. Balanced PQ4 read 60 and took 34 µs. The two codes had tied at 47 µs with a fixed budget. Allowing the amount of work to vary changed the outcome.
+
+On cold storage, a shorter code can still lead to a slower query if it takes more scattered reads to recover the same neighbours. Compare [cold reads at your target recall](results.md) before choosing a profile for disk.
+
+## How this relates to NanoQuant
+
+[NanoQuant](https://proceedings.mlr.press/v306/chong26a.html) also describes compression below one bit per value. It represents a language model's weight matrices with smaller binary factors and scales. PQ4 compresses indexed embeddings using shared patterns and labels. You can use PQ4 with embeddings from an unchanged model.
