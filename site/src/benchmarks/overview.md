@@ -1,6 +1,6 @@
 # Overview against stock
 
-Start here for the headline comparisons: the whole plugin against stock OpenSearch, then the four baselines side by side.
+Use the million-document comparison to estimate the effect of enabling the plugin on a node. If a query speeds up in isolation but barely changes over REST, the four-way comparison helps locate where the time goes.
 
 | Report | What it measures |
 |---|---|

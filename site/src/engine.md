@@ -1,9 +1,8 @@
 # The engine
 
-Read this page to see what the engine is compatible with and how that is checked. The engine is Apache
-Lucene reimplemented in Rust, plus the features in [Features beyond Lucene](guides.md). It is a Cargo
-workspace with one crate per Lucene module boundary (`ls crates/`). The same code runs inside OpenSearch,
-behind [SQL](guides/sql.md), under [Arrow and Spark](guides/arrow.md) and in the benchmark programs.
+A search through the OpenSearch plugin and a [Python scan](guides/arrow.md) of a stable, committed copy can read the same documents. Both use the same Rust implementation of Lucene. The host decides how a request reaches the engine, while the file formats determine which data it can open.
+
+The implementation is a Cargo workspace organised around Lucene module boundaries. For a tour of one request see [Architecture](architecture.md). For optional formats and capabilities see [Features beyond Lucene](guides.md).
 
 ## Compatible with Lucene by construction
 
