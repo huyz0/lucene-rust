@@ -1,8 +1,16 @@
 # Faiss HNSW
 
+Use this method when your application already targets [Faiss HNSW](https://github.com/facebookresearch/faiss/wiki/Faiss-indexes) and the graph and float vectors fit in memory. The [HNSW walk](graph.md#follow-a-query) is the same idea across engines. Here each step compares full vectors. [Extended HNSW](graph.md) trades some of that precision for smaller codes during the walk.
+
 Each segment builds an in-memory Faiss graph in addition to stored vectors. A segment with fewer than 16 vectors uses exact scanning. Refreshing many tiny batches can therefore produce very different timings from searching a merged index.
 
 Use the default flat encoder. Omit `compression_level` and `mode`. The plugin rejects the Faiss SQ and PQ encoder configurations. Increase `ef_search` to test whether traversal limits recall. A merge builds the graph again over live vectors, so include merge CPU and peak memory in capacity tests.
+
+## Reducing the cost of a walk
+
+The search marks which nodes it has visited to avoid exploring them twice. Clearing a large array before every query can itself cost time. This implementation reuses that array on each search thread and changes the marker for each new search. It also prefetches neighbour vectors and uses SIMD instructions to score several coordinates together.
+
+In the [GloVe codec comparison](../reference/benchmarks/faiss.md), the initial port reached 93.5% recall@10 at depth 128 in 445 µs. Python Faiss reached 90.9% in 411 µs. In the later SIMD comparison, the port reached 93.3% in 233 µs and Python Faiss took 288 µs at that depth. The graphs were built separately. Tune each implementation to your target recall before comparing latency.
 
 Before migration, distinguish the REST mapping from the physical files. Follow the [Faiss compatibility notes](../guides/vector-search.md#the-faiss-engine) for existing stock segments.
 

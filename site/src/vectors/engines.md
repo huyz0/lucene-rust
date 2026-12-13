@@ -1,12 +1,35 @@
 # Choose an engine
 
-A graph search discovers its next read as it follows links. An inverted file (IVF) can choose whole lists of vectors up front. If each read involves a trip to disk, the order of those reads can matter as much as the number of vectors scored.
+Suppose you need the two pages closest to a search query. An exact search compares the query with every eligible page. On a large collection, you can save work by skipping most of those comparisons. The tradeoff is that you might skip a page you wanted.
+
+**HNSW** follows links between nearby vectors. Each step reveals where to look next. **IVF** groups vectors into lists and picks several lists up front. **Disk HNSW** keeps the graph but changes how a search fetches the next group of neighbours when the graph is too large to keep hot in memory.
 
 ![Choose a graph or inverted lists based on the access pattern](../img/vector-choice.svg)
 
-Start with the file compatibility requirement. If standard Lucene must open the index, choose [Lucene HNSW](lucene.md) and verify the specific encoding. If you need Faiss behaviour, compare [Faiss graph](faiss-graph.md) with [Faiss lists](faiss-lists.md).
+## Choose the files before tuning the search
 
-For an accelerated-only workload, compare [compressed graph traversal](graph.md) against [IVF](ivf.md) on your filters. If the graph exceeds memory, benchmark [Disk HNSW](disk.md) with the actual cache budget. On high-latency storage, a handful of large cluster reads can cost less than a sequence of dependent graph reads.
+In a `knn_vector` mapping, `engine` selects an implementation and `name` selects its search method. Two engines can both run HNSW and still write different files. If another node must open the shard, [check compatibility](../guides/vector-search.md#choose-an-engine-and-method) before comparing speed.
+
+| Engine and method | What the query reads | When to start here |
+|---|---|---|
+| [Lucene HNSW](lucene.md) | Graph links and vectors or scalar codes in Lucene files | Another Lucene reader needs the segment, or you need byte or binary input. Check the encoding against the reader version. |
+| [Faiss HNSW](faiss-graph.md) | An in-memory graph with full float vectors | You already use Faiss graph mappings and have room for the graph and vectors. |
+| [Faiss IVF](faiss-lists.md) | Full vectors in the selected in-memory lists | You want to control the number of lists and isolate the effect of skipping lists. |
+| [Extended HNSW](graph.md) | Short codes during the walk, original vectors for the finalists | The graph is hot but scoring scattered float vectors costs too much memory bandwidth. |
+| [Extended Disk HNSW](disk.md) | Codes and upper layers, then records containing links and vectors | Your workload benefits from graph search but the lower layer has frequent page misses. Allow extra disk space. |
+| [Extended IVF](ivf.md) | Contiguous runs of codes, then a shortlist of more precise vectors | You want fewer dependent reads, automatic code selection or separate control of rerank precision. |
+
+The three extended methods take float input. For a fixed memory budget, compare [code sizes](codes.md) separately from graph links, list metadata and the copies kept for accurate scoring.
+
+## What the measurements tell us
+
+The following experiments answer different questions. Each comparison uses its own dataset, search depth and timing method.
+
+**Does the reader matter on identical Lucene files?** In the [Lucene-format graph benchmark](../reference/benchmarks/hnsw.md), Java Lucene 10.5 and the accelerated reader both recovered 95.3% of the exact top ten on GloVe at depth 320. Mean search time was 1,117 µs for Java and 786–818 µs for the accelerated reader. This comparison isolates search on a shared graph.
+
+**What does compression buy over flat lists?** In the [Faiss comparison](../reference/benchmarks/faiss.md), the initial GloVe codec run with Faiss IVF-Flat in this port reached 97.5% recall with 64 probes in 1,111 µs. Python Faiss reached 97.5% in 993 µs. Extended IVF with four-bit scalar codes searched 128 lists and reranked 50 candidates, reaching 98.3% in 529 µs. It kept about 33 MB pinned versus 163 MB for the plugin's flat lists, with an additional 156 MB of vectors available for rescoring. These are single-thread measurements with different search budgets. A later run with [optimised distance kernels](faiss-lists.md) changed the timings for flat lists.
+
+**What if most reads miss the cache?** The [disk simulation](disk.md#when-the-cache-changes-the-choice) shows where the graph layouts trade places as memory grows. For actual cold IVF timings see the [direct-read trials](results.md).
 
 ## What to hold constant
 

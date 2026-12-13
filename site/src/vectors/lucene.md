@@ -1,6 +1,14 @@
 # Lucene HNSW
 
-The graph connects nearby vectors. Search descends from sparse upper layers to the base layer and keeps a frontier of promising nodes. Increasing `m` permits more connections. Increasing `ef_construction` considers more candidates while building those links. Both can increase build work. A larger `ef_search` spends more work at query time without rewriting the graph.
+Choose this method when another compatible Lucene reader needs to open the graph. It uses the [Lucene HNSW format](https://lucene.apache.org/core/10_5_0/core/org/apache/lucene/codecs/lucene99/Lucene99HnswVectorsFormat.html). The [layered walk](graph.md#follow-a-query) follows sparse links first, then explores a local neighbourhood. The choice of reader affects how long each step takes, even when the links are identical.
+
+## Overlap the reads
+
+The graph file (`.vex`) identifies the neighbours to score. Their vectors may be scattered across the vector file. Waiting for each vector to reach the CPU before requesting the next one leaves the processor idle.
+
+The accelerated reader starts loading the cache lines for a batch of candidate vectors before scoring the first one. While it scores the current neighbours, it also requests the next candidate's neighbour list. Both optimisations leave the files unchanged.
+
+In a [single-thread GloVe test](../reference/benchmarks/hnsw.md), both readers searched the same float graph at depth 100 and returned 89.3% recall@10. Mean latency was 518 µs with Java Lucene 10.5 and 271–307 µs with the optimised reader. If the main delays come from disk misses rather than CPU cache misses, compare the [page layout](disk.md) before expecting the same gain.
 
 ## Scalar encoding
 
