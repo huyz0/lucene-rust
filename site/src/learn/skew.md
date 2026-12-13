@@ -1,5 +1,7 @@
 # Choose a tenant layout
 
+A tenant with a few hundred documents can share an index with one that has millions. A query for the smaller tenant may still visit many segments. Keeping related documents close together can reduce that work.
+
 ![Tenant key → Sort within segments → Filtered search. Partition key → Separate buffers → Merge policy](../img/flow-skew.svg)
 
 A tenant filter is a logical constraint. Sorting and partitioning change physical locality. Keep the filter even when every segment currently contains one tenant.

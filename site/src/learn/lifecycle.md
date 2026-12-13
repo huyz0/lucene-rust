@@ -1,5 +1,7 @@
 # Segments and reader lifetimes
 
+If a merge replaces two files while a search is reading them, what keeps the results consistent? Each search holds a view of the index. Follow the old view past the merge in the diagram to see when its files can be released.
+
 ![Writer → Refresh → Search. Merge → Reopen → Last old reader closes](../img/flow-lifecycle.svg)
 
 A segment is an immutable set of files plus associated update and deletion state. A reader sees a particular set of segment generations. A later reader can see added documents and a replacement segment while an older search still holds the previous view.

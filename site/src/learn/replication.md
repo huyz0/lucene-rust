@@ -1,5 +1,7 @@
 # Replication and recovery
 
+Two shard copies can return the same orders even when their files differ. What you should compare after a failover depends on whether the replica receives individual writes or completed segments.
+
 ![Document replication → Replica writer → Replica search. Segment replication → Replica engine → Replica search](../img/flow-replication.svg)
 
 With document replication both the primary and replica apply operations through their writers. Their segment boundaries can differ while the visible documents agree. Compare logical results after refresh instead of comparing file names.

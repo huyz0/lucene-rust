@@ -1,6 +1,6 @@
 # Build a node dashboard
 
-Capture two samples from each node over a known interval. Pin requests to the same node when comparing plugin totals. A restart resets counters. Discard intervals that cross a restart.
+To see how much query work ran on the accelerated path in the last minute, sample the same node twice, a minute apart. Its counters accumulate from startup. Subtract the first reading from the second. If the node restarted between readings, start a new interval.
 
 ```http
 GET /_plugins/accelerated/stats

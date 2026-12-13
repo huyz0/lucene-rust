@@ -1,5 +1,7 @@
 # Cache dashboard aggregations
 
+A dashboard asks for the same totals every few seconds while new orders arrive. Each refresh changes the result, but most of the underlying data may be identical. Which parts of the calculation can the next request reuse?
+
 ![Reader after refresh → Collect → Reduce](../img/flow-cache.svg)
 
 A refresh publishes a new reader. A whole-shard request cache may miss even if most documents are unchanged. The segment cache can reuse partial aggregation results from unchanged segments for eligible requests. The remaining segments still need collection and the partial states still need reduction.

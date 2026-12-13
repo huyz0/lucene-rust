@@ -1,6 +1,6 @@
 # Aggregation and column reads
 
-Use the [sample index](indexing.md) to separate matching from aggregation. This request suppresses hits and groups documents by tenant.
+The [sample index](indexing.md) has two records for `east` and one for `west`. To compare their average latencies, ask for one summary per tenant. Set `size` to zero to omit individual hits.
 
 ```http
 GET /manual-lab/_search

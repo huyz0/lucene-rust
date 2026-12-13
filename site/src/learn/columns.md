@@ -1,5 +1,7 @@
 # How adaptive blocks work
 
+Suppose a dashboard needs the average latency for a million matching requests. Reading the latency column alone avoids loading a million documents. How much of that column the engine must decode depends on the way nearby values are stored.
+
 ![Column → Encoding → Window statistics](../img/flow-columns.svg)
 
 The writer can choose different encodings within one column. A time series with millisecond values near a common baseline needs few bits for deltas. Values such as 1000, 1050 and 1100 also share a step of 50. After subtracting 1000 and dividing by 50, the payload is 0, 1 and 2. The block also needs metadata to invert the transformation.

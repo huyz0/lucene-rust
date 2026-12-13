@@ -1,8 +1,10 @@
 # Read a committed snapshot
 
+To analyse a committed index in Python, open a stable copy your process can read. The scan returns Arrow batches, so you can process the first rows while the remaining rows are still being read.
+
 ![Index snapshot → Scan → Arrow batches](../img/flow-batches.svg)
 
-Use the [Python setup](../guides/arrow.md#set-up-python) with a library build and a committed index at a path your process can read. The plugin distribution alone does not provide the Python module. Use a dedicated data export or a stable copy for offline analysis.
+Follow the [Python setup](../guides/arrow.md#set-up-python) to install the library separately from the plugin. Point the example at a dedicated export or a stable snapshot.
 
 ```python
 import lucene_arrow as la
@@ -19,4 +21,6 @@ The filter reads status even though the result only projects timestamp and host.
 
 Compare the projected result to the same predicate over a full read of a small committed fixture. Fix the commit for both runs. Verify missing values and compare row identities before timing. A limit without an explicit order does not select the newest rows.
 
-Spark 4.0 uses the DataSource V2 connector. Inspect the physical plan for pushed filters and projected columns, then account for any filters Spark applies after the scan. Keep the library and connector available to the executors. Flight SQL remains a design. [Column kinds and options](../reference/arrow-source.md).
+## Run the scan on Spark
+
+When the scan moves to a cluster, each executor needs access to the data. Spark 4.0 uses the DataSource V2 connector. Inspect the physical plan for pushed filters and projected columns, then account for any filters Spark applies after the scan. Keep the library and connector available to the executors. [Column kinds and options](../reference/arrow-source.md).

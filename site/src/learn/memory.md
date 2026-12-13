@@ -1,5 +1,7 @@
 # Size memory and disk
 
+A node can run short of memory even when the JVM heap has plenty of space. Follow a request beyond the heap to account for the buffers the engine allocates and the file pages it touches.
+
 ![Workload → Memory budgets → Observe](../img/flow-memory.svg)
 
 Build a budget for each node role. Heap, native allocations and file-backed pages can all contribute to resident size. A page charge may appear in multiple counters. Adding every reported total double-counts memory.
