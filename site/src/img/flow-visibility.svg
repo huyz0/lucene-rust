@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 106" width="760" role="img" aria-label="Visibility and consistency" font-family="Helvetica,Arial,sans-serif">
+<rect width="100%" height="100%" rx="6" fill="#fff"/>
+<g transform="translate(14 12)">
+<rect width="224" height="68" rx="4" fill="#e6efff" stroke="#3b6fd4"/>
+<text text-anchor="middle" x="112" y="27" font-size="16" font-weight="700" fill="#1b2230">Acknowledgement</text>
+<text text-anchor="middle" x="112" y="49" font-size="14" font-weight="400" fill="#1b2230">Writer buffer</text>
+<path d="M226 34h18m-6 -5 6 5 -6 5" fill="none" stroke="#45536b" stroke-width="2"/>
+</g>
+<g transform="translate(262 12)">
+<rect width="224" height="68" rx="4" fill="#f0f2f7" stroke="#526389"/>
+<text text-anchor="middle" x="112" y="27" font-size="16" font-weight="700" fill="#1b2230">Shared view</text>
+<text text-anchor="middle" x="112" y="49" font-size="14" font-weight="400" fill="#1b2230">Staleness budget</text>
+<path d="M226 34h18m-6 -5 6 5 -6 5" fill="none" stroke="#45536b" stroke-width="2"/>
+</g>
+<g transform="translate(510 12)">
+<rect width="224" height="68" rx="4" fill="#e7f5ee" stroke="#257258"/>
+<text text-anchor="middle" x="112" y="27" font-size="16" font-weight="700" fill="#1b2230">Search</text>
+<text text-anchor="middle" x="112" y="49" font-size="14" font-weight="400" fill="#1b2230">Segments and buffer</text>
+</g>
+</svg>

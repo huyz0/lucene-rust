@@ -2,24 +2,53 @@
 
 [Overview](introduction.md)
 
-# The engine
+# Getting started
+
+- [All features](guides.md)
+  - [Choose an integration](integrations.md)
+  - [Install the plugin](get-started.md)
+
+# Architecture
 
 - [What the engine is](engine.md)
   - [Architecture](architecture.md)
+    - [Follow a shard request](learn/execution.md)
+    - [Parallelism and SIMD](learn/concurrency.md)
+    - [Segments and reader lifetimes](learn/lifecycle.md)
 
-# Features beyond Lucene
+# Indexing
 
-- [All features](guides.md)
-  - [Neural, sparse and hybrid search](guides/neural-and-sparse.md)
-  - [Realtime search](guides/realtime.md)
-  - [Realtime search internals](reference/realtime-search.md)
-  - [Columnar doc values](guides/doc-values.md)
-  - [Partitions and sorted indices](guides/partitions.md)
+- [Index your first documents](learn/indexing.md)
+  - [From input to index files](learn/fields.md)
+  - [Bulk writes and merge pressure](learn/bulk.md)
   - [Hot rows](guides/hot-rows.md)
-  - [Disk-based text search](guides/disk-based-search.md)
-  - [SQL](guides/sql.md)
-  - [Scripts and field security](guides/scripts-and-security.md)
+    - [Trace a repeated update](learn/updates.md)
+  - [Columnar doc values](guides/doc-values.md)
+    - [How adaptive blocks work](learn/columns.md)
   - [Logs preset](reference/logs-preset.md)
+
+# Search and visibility
+
+- [Search the sample index](learn/search.md)
+  - [Postings, phrases and BM25](learn/scoring.md)
+  - [Prefixes, wildcards and ranges](learn/patterns.md)
+  - [Top hits, sorting and highlighting](learn/fetch.md)
+  - [Disk-based text search](guides/disk-based-search.md)
+  - [Scripts and field security](guides/scripts-and-security.md)
+- [Realtime search](guides/realtime.md)
+  - [Visibility and consistency](learn/visibility.md)
+  - [Realtime internals](reference/realtime-search.md)
+- [Partitions and sorted indices](guides/partitions.md)
+  - [Choose a tenant layout](learn/skew.md)
+
+# Neural and hybrid search
+
+- [Neural, sparse and hybrid search](guides/neural-and-sparse.md)
+
+# Analytics and SQL
+
+- [Aggregation and column reads](learn/analytics.md)
+  - [SQL](guides/sql.md)
 
 # Vector search
 
@@ -49,14 +78,12 @@
 
 # Integrations
 
-- [Choosing an integration](integrations.md)
-  - [Arrow, Python and Spark](guides/arrow.md)
-    - [The index as an Arrow source](reference/arrow-source.md)
+- [Arrow, Python and Spark](guides/arrow.md)
+  - [The index as an Arrow source](reference/arrow-source.md)
 
 # OpenSearch plugin
 
 - [About the plugin](using.md)
-  - [Get started](get-started.md)
   - [What the plugin runs natively](features.md)
   - [Plugin settings](settings.md)
   - [Operating it](reference/operations.md)

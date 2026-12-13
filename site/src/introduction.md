@@ -5,6 +5,13 @@ Indexes are interchangeable with stock Lucene in both directions. By default Luc
 format, which OpenSearch 3.9.0 reads. It writes 10.6's format if you ask. The features it adds are in
 [Features beyond Lucene](guides.md).
 
+## Find your starting point
+
+- [Install the plugin](get-started.md), [index three documents](learn/indexing.md) and [run your first query](learn/search.md).
+- [Compare engines](vectors/engines.md) and [try a vector search](vectors/start.md).
+- [Follow a request](learn/execution.md) or [trace a segment](learn/lifecycle.md).
+- [Operate an existing deployment](reference/operations.md) or [check measured performance](performance.md).
+
 ## Why use it
 
 Inside OpenSearch 3.9.0, the plugin answers searches faster and indexes with less CPU. On a 1M-document index on
