@@ -58,7 +58,13 @@ public final class GenerativeSearchResponse extends SearchExtBuilder {
         var extensions = new ArrayList<SearchExtBuilder>();
         var existing = original.getInternalResponse().getSearchExtBuilders();
         if (existing != null) {
-            extensions.addAll(existing);
+            for (SearchExtBuilder item : existing) {
+                if (item instanceof InferenceExtension previous && extra instanceof InferenceExtension next) {
+                    extra = previous.merge(next);
+                } else {
+                    extensions.add(item);
+                }
+            }
         }
         extensions.add(extra);
         var profiles = original.getProfileResults();

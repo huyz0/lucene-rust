@@ -26,11 +26,12 @@ import org.reactivestreams.Subscription;
 
 /** OpenAI-compatible server-sent events. Only the coordinator owns the HTTP channel. */
 public final class MlStreaming extends BaseRestHandler {
+    private static final String NAME = "ml_prediction_stream_action";
     private static final int MAX_EVENT = 1024 * 1024;
 
     @Override
     public String getName() {
-        return "ml_prediction_stream_action";
+        return NAME;
     }
 
     @Override

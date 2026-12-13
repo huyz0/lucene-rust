@@ -148,6 +148,7 @@ public final class MlActions {
             new ActionHandler<>(DEPLOY_MODEL, DeployModel.class),
             new ActionHandler<>(UNDEPLOY_MODEL, UndeployModel.class),
             new ActionHandler<>(PREDICT, Predict.class),
+            new ActionHandler<>(MlTraining.WORKER, MlTraining.Worker.class),
             new ActionHandler<>(GET_MODEL, GetModel.class),
             new ActionHandler<>(DELETE_MODEL, DeleteModel.class),
             new ActionHandler<>(SEARCH_MODELS, SearchModels.class),
@@ -556,19 +557,11 @@ public final class MlActions {
         }
     }
 
-    public static final class Predict extends Base {
-        private final NamedXContentRegistry registry;
-
+    public static final class Predict extends MlTraining.Worker {
         @Inject
         public Predict(TransportService t, ActionFilters f, NamedXContentRegistry registry) {
-            super(PREDICT, t, f, in -> new Request(in, true));
-            this.registry = registry;
+            super(PREDICT, t, f, registry);
             if (MlCommons.get() != null) MlCommons.get().stockNodes.use(t);
-        }
-
-        @Override
-        void run(MlCommons ml, Request r, ActionListener<Response> l) throws Exception {
-            MlTraining.predict(ml, r, registry, l);
         }
     }
 
@@ -580,7 +573,7 @@ public final class MlActions {
 
         @Override
         void run(MlCommons ml, Request r, ActionListener<Response> l) {
-            ml.getModel(r.param("model_id"), ActionListener.wrap(m -> l.onResponse(Response.of(withoutCredential(m))), l::onFailure));
+            ml.getModel(r.param("model_id"), true, ActionListener.wrap(m -> l.onResponse(Response.of(withoutCredential(m))), l::onFailure));
         }
     }
 

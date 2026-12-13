@@ -29,6 +29,12 @@ public final class InferenceExtension extends SearchExtBuilder {
         return new InferenceExtension(parser.mapOrdered());
     }
 
+    InferenceExtension merge(InferenceExtension next) {
+        var merged = new java.util.LinkedHashMap<>(values);
+        merged.putAll(next.values);
+        return new InferenceExtension(merged);
+    }
+
     void publish(PipelineProcessingContext context) {
         values.forEach((k, v) -> context.setAttribute(PREFIX + k, v));
     }

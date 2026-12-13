@@ -14,10 +14,17 @@ def frame(algo, training):
     regression = algo.endswith("regression")
     names = ["x"] if regression and not training else ["x", "y"]
     types = ["DOUBLE", "STRING" if algo == "logistic_regression" else "DOUBLE"]
+    if algo == "fit_rcf":
+        names[1], types[1] = "timestamp", "LONG"
     columns = [{"name": name, "column_type": kind} for name, kind in zip(names, types)]
     rows = []
-    for x in (1., 2., 3., 8., 9., 10.):
+    series = (1., 2., 3., 8., 9., 10.)
+    if algo in ("fit_rcf", "batch_rcf"):
+        series = [float(i % 9) for i in range(95)] + [1000.]
+    for i, x in enumerate(series):
         values = [x, ("small" if x < 5 else "large") if types[1] == "STRING" else x * 2]
+        if algo == "fit_rcf":
+            values[1] = 1700000000000 + (i + (0 if training else 96)) * 1000
         rows.append({"values": [{"column_type": meta["column_type"], "value": value} for meta, value in zip(columns, values)]})
     body = {"input_data": {"column_metas": columns, "rows": rows}}
     if training and regression:
@@ -28,8 +35,12 @@ def frame(algo, training):
 def predict(n, algo, mid):
     result = n.ok("POST", f"{base}_predict/{algo}/{mid}", frame(algo, False))
     rows = result["prediction_result"]["rows"]
-    if len(rows) != 6 or result["status"] != "COMPLETED":
+    if len(rows) != len(frame(algo, False)["input_data"]["rows"]) or result["status"] != "COMPLETED":
         raise AssertionError((algo, result))
+    if algo in ("fit_rcf", "batch_rcf"):
+        index = next(i for i, col in enumerate(result["prediction_result"]["column_metas"]) if col["name"] == "score")
+        if not any(row["values"][index]["value"] > 0 for row in rows):
+            raise AssertionError((algo, "no positive scores"))
     return result
 
 
@@ -37,7 +48,7 @@ def train(n, algo):
     body = frame(algo, True)
     if algo in ("kmeans", "fit_rcf", "batch_rcf", "rcf_summarize"):
         combined = n.ok("POST", base + "_train_predict/" + algo, body)
-        if combined["status"] != "COMPLETED" or len(combined["prediction_result"]["rows"]) != 6:
+        if combined["status"] != "COMPLETED" or len(combined["prediction_result"]["rows"]) != len(body["input_data"]["rows"]):
             raise AssertionError(combined)
     mid = n.ok("POST", base + "_train/" + algo, body)["model_id"]
     model = n.ok("GET", base + "models/" + mid)
@@ -82,10 +93,15 @@ def main():
                     continue
                 for algo in algorithms:
                     current = train(n, algo)
-                    if stage == 1 and algo in ("linear_regression", "logistic_regression", "ad_libsvm", "batch_rcf", "fit_rcf"):
+                    if stage == 1 and algo in ("linear_regression", "logistic_regression", "ad_libsvm"):
                         sample = next(saved for key, _, saved in expected if key == algo)
                         if current[2] != sample:
                             raise AssertionError((algo, "training output differs from stock", current[2], sample))
+                    if stage == 1 and algo == "kmeans":
+                        for action in ("_deploy", "_undeploy"):
+                            status, _ = n.call("POST", f"{base}models/{current[1]}/{action}", {})
+                            if status != 400 or predict(n, algo, current[1]) != current[2]:
+                                raise AssertionError((action, status, "unexpected lifecycle change"))
                     expected.append(current)
                     print(variant, "trained", algo, flush=True)
                 expected.append(from_index(n))

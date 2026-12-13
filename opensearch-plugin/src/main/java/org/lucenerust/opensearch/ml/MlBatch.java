@@ -65,15 +65,28 @@ public final class MlBatch {
 
     static void submit(MlCommons ml, String id, Map<String, Object> body, ActionListener<Response> listener) {
         enabled(ml);
-        ml.controllers.predictionModel(id, true, ActionListener.wrap(model -> ml.count(MlIndices.TASK, QueryBuilders.boolQuery()
+        ml.controllers.predictionModel(id, true, ActionListener.wrap(model -> {
+            // Reserve before starting the search. Even if an earlier submission finishes
+            // before our callback, it is included in this snapshot of pending work.
+            int pending = SUBMITTING.incrementAndGet();
+            ActionListener<Response> done = ActionListener.runAfter(listener, SUBMITTING::decrementAndGet);
+            try {
+                admit(ml, id, body, model, pending, done);
+            } catch (Exception e) {
+                done.onFailure(e);
+            }
+        }, listener::onFailure));
+    }
+
+    private static void admit(MlCommons ml, String id, Map<String, Object> body, Map<String, Object> model,
+                              int pending, ActionListener<Response> done) {
+        ml.count(MlIndices.TASK, QueryBuilders.boolQuery()
             .filter(QueryBuilders.termQuery("task_type", TYPE)).filter(QueryBuilders.termsQuery("state", "CREATED", "RUNNING")),
             ActionListener.wrap(count -> {
                 int limit = ml.setting(MlSettings.ML_COMMONS_MAX_BATCH_INFERENCE_TASKS);
-                if (count + SUBMITTING.incrementAndGet() > limit) {
-                    SUBMITTING.decrementAndGet();
+                if (count + pending > limit) {
                     throw new OpenSearchStatusException("Exceeded maximum limit for BATCH_PREDICTION tasks. To increase the limit, update the plugins.ml_commons.max_batch_inference_tasks setting.", RestStatus.TOO_MANY_REQUESTS);
                 }
-                ActionListener<Response> done = ActionListener.runAfter(listener, SUBMITTING::decrementAndGet);
                 ActionListener<Map<String, Object>> received = ActionListener.wrap(data -> {
                     Map<String, Object> job = new LinkedHashMap<>(data);
                     job.put("dlq", body.get("dlq"));
@@ -93,7 +106,7 @@ public final class MlBatch {
                 } catch (Exception e) {
                     done.onFailure(e);
                 }
-            }, listener::onFailure)), listener::onFailure));
+            }, done::onFailure));
     }
 
     static void task(MlCommons ml, String id, boolean cancel, ActionListener<Response> listener) {
@@ -137,7 +150,13 @@ public final class MlBatch {
                             .setRefreshPolicy(org.opensearch.action.support.WriteRequest.RefreshPolicy.IMMEDIATE);
                         MlIndices.system(ml.client(), l -> ml.client().update(update, l),
                             ActionListener.<org.opensearch.action.update.UpdateResponse>wrap(
-                                updated -> listener.onResponse(Response.of(task)), listener::onFailure));
+                                updated -> listener.onResponse(Response.of(task)), error -> {
+                                    if (org.opensearch.ExceptionsHelper.status(error) == RestStatus.CONFLICT) {
+                                        ml.getTask(id, ActionListener.wrap(latest -> listener.onResponse(Response.of(latest)), listener::onFailure));
+                                    } else {
+                                        listener.onFailure(error);
+                                    }
+                                }));
                     }, listener::onFailure));
             }, listener::onFailure));
         }, e -> listener.onFailure(MlCommons.missingIndex(e, "Failed to find task"))));

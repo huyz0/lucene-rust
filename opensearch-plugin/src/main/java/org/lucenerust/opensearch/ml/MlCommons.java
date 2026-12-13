@@ -309,9 +309,7 @@ public final class MlCommons {
 
     void indexDoc(String index, String id, Map<String, Object> source, ActionListener<IndexResponse> listener) {
         IndexRequest request = new IndexRequest(index).source(source).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
-        if (id != null) {
-            request.id(id);
-        }
+        if (id != null) request.id(id);
         indices.ensure(index, ActionListener.wrap(v -> MlIndices.system(client, l -> client.index(request, l), listener), listener::onFailure));
     }
 
@@ -346,7 +344,7 @@ public final class MlCommons {
         }
         task.put("task_type", type);
         task.put("function_name", function);
-        task.put("state", "CREATED");
+        task.put("state", "TRAINING".equals(type) ? "RUNNING" : "CREATED");
         task.put("worker_node", workers);
         long t = now();
         task.put("create_time", t);
@@ -400,10 +398,8 @@ public final class MlCommons {
     }
 
     static Exception missingIndex(Exception e, String message) {
-        if (e instanceof org.opensearch.index.IndexNotFoundException) {
-            return new OpenSearchStatusException(message, RestStatus.NOT_FOUND);
-        }
-        return e;
+        return e instanceof org.opensearch.index.IndexNotFoundException
+            ? new OpenSearchStatusException(message, RestStatus.NOT_FOUND) : e;
     }
 
     /** A search of {@code index}, run as ml-commons runs it for its search endpoints. */
@@ -437,8 +433,12 @@ public final class MlCommons {
 
     /** {@code GET _plugins/_ml/models/<id>}. */
     public void getModel(String id, ActionListener<Map<String, Object>> listener) {
+        getModel(id, false, listener);
+    }
+
+    void getModel(String id, boolean metadataOnly, ActionListener<Map<String, Object>> listener) {
         String missing = "Failed to find model with the provided model id: " + id;
-        groups.readModel(id, ActionListener.wrap(r -> {
+        groups.readModel(id, metadataOnly, ActionListener.wrap(r -> {
             if (r.isExists() == false) {
                 throw new OpenSearchStatusException(missing, RestStatus.NOT_FOUND);
             }
@@ -742,9 +742,7 @@ public final class MlCommons {
             return;
         }
         SearchSourceBuilder source = new SearchSourceBuilder().size(0).trackTotalHits(true);
-        if (query != null) {
-            source.query(query);
-        }
+        if (query != null) source.query(query);
         searchDocs(new SearchRequest(index).source(source), ActionListener.wrap(r -> listener.onResponse(r.getHits().getTotalHits().value()), listener::onFailure));
     }
 
@@ -1365,6 +1363,7 @@ public final class MlCommons {
     public void deployModel(String modelId, List<String> nodeIds, ActionListener<Map<String, Object>> listener) {
         getModel(modelId, ActionListener.wrap(model -> {
             String function = String.valueOf(model.get("algorithm"));
+            MlTraining.checkDeployment(model);
             boolean isRemote = "REMOTE".equals(function);
             if (isRemote ? remote.enabled() == false : setting(MlSettings.ML_COMMONS_LOCAL_MODEL_ENABLED) == false) {
                 throw new IllegalArgumentException(isRemote ? RemoteModels.DISABLED : LOCAL_MODEL_DISABLED);
@@ -1467,6 +1466,7 @@ public final class MlCommons {
             fields.put("current_worker_node_count", 0);
             getDoc(MlIndices.MODEL, modelId, ActionListener.wrap(g -> {
                 if (g.isExists()) {
+                    MlTraining.checkDeployment(g.getSourceAsMap());
                     updateDoc(MlIndices.MODEL, modelId, fields, ActionListener.wrap(u -> listener.onResponse(response), listener::onFailure));
                 } else {
                     listener.onResponse(response);

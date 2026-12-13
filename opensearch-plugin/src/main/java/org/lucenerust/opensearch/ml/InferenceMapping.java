@@ -71,7 +71,7 @@ final class InferenceMapping {
         ignoreMissing = ConfigurationUtils.readBooleanProperty(TYPE, tag, settings, "ignore_missing", false);
         override = stage == Stage.REQUEST || ConfigurationUtils.readBooleanProperty(TYPE, tag, settings, "override", false);
         oneToOne = stage == Stage.RESPONSE && ConfigurationUtils.readBooleanProperty(TYPE, tag, settings, "one_to_one", false);
-        if (oneToOne && outputs.stream().flatMap(map -> map.keySet().stream()).anyMatch(k -> k.startsWith(InferenceExtension.PREFIX))) {
+        if (oneToOne && java.util.stream.Stream.concat(outputs.stream(), optionalOutputs.stream()).flatMap(map -> map.keySet().stream()).anyMatch(k -> k.startsWith(InferenceExtension.PREFIX))) {
             throw new IllegalArgumentException("Write model response to search extension does not support when one_to_one is true.");
         }
         queryTemplate = stage == Stage.REQUEST ? ConfigurationUtils.readOptionalStringProperty(TYPE, tag, settings, "query_template") : null;

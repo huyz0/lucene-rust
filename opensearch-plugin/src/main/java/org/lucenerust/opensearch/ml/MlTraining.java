@@ -26,7 +26,38 @@ public final class MlTraining {
     static final Set<String> ALGORITHMS = Set.of("KMEANS", "LINEAR_REGRESSION", "LOGISTIC_REGRESSION",
         "AD_LIBSVM", "FIT_RCF", "BATCH_RCF", "RCF_SUMMARIZE");
 
+    static final MlActions.Type WORKER = new MlActions.Type(MlActions.ML + "predict[worker]");
+
     private MlTraining() {}
+
+    static void checkDeployment(Map<String, Object> model) {
+        if ("TRAINED".equals(model.get("model_state")) && ALGORITHMS.contains(String.valueOf(model.get("algorithm")))) {
+            throw new IllegalArgumentException("Trained tabular models are used directly without deployment");
+        }
+    }
+
+    public static class Worker extends MlActions.Base {
+        private final NamedXContentRegistry registry;
+        private final TransportService transport;
+        private final boolean forwarded;
+
+        @Inject
+        public Worker(TransportService t, ActionFilters f, NamedXContentRegistry registry) {
+            this(WORKER, t, f, registry);
+        }
+
+        Worker(MlActions.Type type, TransportService t, ActionFilters f, NamedXContentRegistry registry) {
+            super(type, t, f, in -> new Request(in, type == MlActions.PREDICT));
+            this.registry = registry;
+            this.transport = t;
+            this.forwarded = type == WORKER;
+        }
+
+        @Override
+        void run(MlCommons ml, Request request, ActionListener<Response> listener) throws IOException {
+            predict(ml, request, registry, listener, transport, forwarded);
+        }
+    }
 
     abstract static class Training extends MlActions.Base {
         private final boolean combined;
@@ -56,7 +87,7 @@ public final class MlTraining {
                 return;
             }
             Map<String, Object> body = request.json();
-            String owner = MlResourceAccess.username(ml.client());
+            var owner = MlResourceAccess.caller(ml.client());
             TrainingFrame.load(ml, body, registry, ActionListener.wrap(frame -> {
                 var model = new TabularModels(algorithm, frame, parameters(body));
                 if (!combined && Boolean.parseBoolean(request.param("async"))) {
@@ -75,7 +106,7 @@ public final class MlTraining {
         }
     }
 
-    private static void execute(MlCommons ml, TabularModels model, boolean combined, String owner,
+    private static void execute(MlCommons ml, TabularModels model, boolean combined, org.opensearch.commons.authuser.User owner,
                                 ActionListener<Map<String, Object>> listener) {
         try {
             ml.client().threadPool().executor(MlCommons.GENERAL_THREAD_POOL).execute(() -> {
@@ -90,7 +121,7 @@ public final class MlTraining {
                     doc.put("model_version", "1.0.0");
                     doc.put("model_state", "TRAINED");
                     doc.put("is_hidden", false);
-                    if (owner != null) doc.put("user", Map.of("name", owner));
+                    if (owner != null) doc.put("user", Map.of("name", owner.getName(), "backend_roles", owner.getBackendRoles(), "roles", owner.getRoles()));
                     doc.put("model_content", Base64.getEncoder().encodeToString(model.train()));
                     ml.indexDoc(MlIndices.MODEL, null, doc, ActionListener.wrap(r ->
                         listener.onResponse(Map.of("model_id", r.getId(), "status", "COMPLETED")), listener::onFailure));
@@ -108,28 +139,47 @@ public final class MlTraining {
         return (Map<String, Object>) body.getOrDefault("parameters", Map.of());
     }
 
-    static void predict(MlCommons ml, Request r, NamedXContentRegistry registry, ActionListener<Response> listener) throws IOException {
+    static void predict(MlCommons ml, Request r, NamedXContentRegistry registry, ActionListener<Response> listener, TransportService transport, boolean forwarded) throws IOException {
         if (r.stockUser != null && !r.stockUser.getName().equals(MlResourceAccess.username(ml.client()))) {
             throw new OpenSearchStatusException("Prediction caller does not match the authenticated user", RestStatus.FORBIDDEN);
         }
         String id = r.param("model_id");
         String route = r.param("algorithm");
         Map<String, Object> body = r.json();
-        if ("batch_predict".equals(r.param("action_type"))) {
-            MlBatch.submit(ml, id, body, listener);
-            return;
-        }
-        if (route != null ? !ALGORITHMS.contains(route) : !body.containsKey("input_data") && !body.containsKey("input_index")) {
+        boolean batch = "batch_predict".equals(r.param("action_type"));
+        boolean tabular = route != null ? ALGORITHMS.contains(route) : body.containsKey("input_data") || body.containsKey("input_index");
+        if (!batch && !tabular) {
+            if (forwarded) throw new IllegalArgumentException("Expected batch or tabular prediction");
             ml.predict(route, id, body, ActionListener.wrap(m -> listener.onResponse(Response.of(m).asStockPredict()), listener::onFailure));
             return;
         }
-        ml.groups.readModel(id, ActionListener.wrap(get -> {
+        var workers = ml.eligibleNodes(batch ? "REMOTE" : route);
+        // A stable worker serializes batch admissions across accelerated coordinators.
+        var worker = workers.stream().min(java.util.Comparator.comparing(org.opensearch.cluster.node.DiscoveryNode::getId)).orElseThrow();
+        if (batch ? !worker.getId().equals(ml.localNodeId()) : workers.stream().noneMatch(n -> n.getId().equals(ml.localNodeId()))) {
+            if (forwarded) throw new IllegalArgumentException("Prediction worker is no longer eligible");
+            transport.sendRequest(worker, WORKER.name(), new Request(r.params, r.body),
+                org.opensearch.transport.TransportRequestOptions.EMPTY,
+                new org.opensearch.action.ActionListenerResponseHandler<>(listener, Response::new));
+            return;
+        }
+        if (batch) {
+            MlBatch.submit(ml, id, body, listener);
+            return;
+        }
+        var caller = MlResourceAccess.caller(ml.client());
+        ml.groups.readModel(id, true, ActionListener.wrap(get -> {
             if (!get.isExists()) throw new OpenSearchStatusException("Failed to find model", RestStatus.NOT_FOUND);
             Map<String, Object> doc = get.getSourceAsMap();
             String algorithm = String.valueOf(doc.get("algorithm"));
             if (!ALGORITHMS.contains(algorithm) || !"TRAINED".equals(doc.get("model_state"))
                 || route != null && !algorithm.equals(route)) {
                 throw new IllegalArgumentException("Model algorithm does not match request");
+            }
+            if (caller != null && doc.get("user") instanceof Map<?, ?> owner
+                && (!(owner.get("backend_roles") instanceof List<?> roles) || caller.getBackendRoles() == null
+                || java.util.Collections.disjoint(roles, caller.getBackendRoles()))) {
+                throw new org.opensearch.OpenSearchException("User: " + caller.getName() + " does not have permissions to run predict by model: " + id);
             }
             TrainingFrame.load(ml, body, registry, ActionListener.wrap(frame ->
                 ml.client().threadPool().executor(MlCommons.PREDICT_THREAD_POOL).execute(() -> {

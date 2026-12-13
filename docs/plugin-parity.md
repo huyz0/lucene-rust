@@ -30,9 +30,9 @@ data directory in stock, accelerated and stock order with Security disabled.
 The training test creates seven models per implementation from data frames
 and an eighth with asynchronous K-means over an index. It replays predictions
 by the original model IDs after each restart. It also compares independent
-training outputs for linear and logistic regression, AD_LIBSVM, FIT_RCF and
-BATCH_RCF. Different K-means and RCF_SUMMARIZE runs can choose different
-representatives. The test checks each saved model against its own results.
+training outputs for linear and logistic regression and AD_LIBSVM.
+Randomized algorithms can choose different representatives or trees.
+The forest tests require a positive score after warmup. The test checks each saved model against its own results.
 Training uses the distribution's Tribuo, libsvm and Random Cut Forest
 libraries. The accelerated plugin implements the handlers and storage.
 

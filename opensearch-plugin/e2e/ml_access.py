@@ -84,6 +84,7 @@ def exercise(stock, port):
         ids = groups(call)
         models(call, ids)
         memory(call)
+        training(call)
         print("stock" if stock else "accelerated", "resource and agentic search checks passed", flush=True)
     finally:
         nodectl.rm(name)
@@ -313,6 +314,37 @@ def rag(call, url):
     answer = result["ext"]["retrieval_augmented_generation"]["answer"]
     if "Use labels" not in answer or "SEARCH RESULT 1: red" not in answer or "QUESTION: Which label?" not in answer:
         raise AssertionError(("wrong context sent to provider", answer))
+
+
+def training(call):
+    call("PUT", "_cluster/settings", {"persistent": {"plugins.ml_commons.only_run_on_ml_node": False}})
+    base = "_plugins/_ml/"
+    data = {"input_data": {"column_metas": [{"name": "x", "column_type": "DOUBLE"}],
+                           "rows": [{"values": [{"value": x, "column_type": "DOUBLE"}]} for x in (1., 2., 10., 11.)]}}
+    job = call("POST", base + "_train/kmeans?async=true", dict(data, parameters={"centroids": 2}), "owner")
+    path = base + "tasks/" + job["task_id"]
+    for _ in range(100):
+        task = call("GET", path, user="owner")
+        if task["state"] == "COMPLETED":
+            break
+        if task["state"] == "FAILED":
+            raise AssertionError(task.get("error"))
+        time.sleep(.2)
+    else:
+        raise AssertionError("training timed out")
+    mid = task["model_id"]
+    for user in ("owner", "peer", "other"):
+        if call("GET", path, user=user)["model_id"] != mid:
+            raise AssertionError((user, "training task"))
+        model = call("GET", base + "models/" + mid, user=user)
+        if model["model_state"] != "TRAINED" or "model_content" in model:
+            raise AssertionError((user, "training metadata"))
+        result = call("POST", base + "_predict/kmeans/" + mid, data, user, 500 if user == "other" else 200)
+        if user == "other":
+            if "does not have permissions" not in str(result):
+                raise AssertionError((user, result))
+        elif len(result["prediction_result"]["rows"]) != 4:
+            raise AssertionError((user, "training prediction"))
 
 
 def inference(call, mid):
