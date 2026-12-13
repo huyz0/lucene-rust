@@ -7,8 +7,8 @@
 //! Point codes pack the first group in the low nibble. Posting blocks
 //! transpose 32 codes at a time for the SIMD lookup kernel.
 // ARITH: dimension is bounded below, each group has at most 8 components,
-// and even 65536 tables of 255 fit in a u32. Sample offsets stay in the
-// first 4096 complete rows. Block offsets stay within chunks of 32 codes.
+// and even 65536 tables of 255 fit in a u32. Sample indices use u128 products
+// and stay within complete input rows. Block offsets stay within chunks of 32 codes.
 #![allow(clippy::arithmetic_side_effects)]
 use crate::{
     check_sample, prepare_vector, Error, Quantizer, QuantizerFactory, QueryScorer, Result,
@@ -62,12 +62,13 @@ impl QuantizerFactory for Pq4Factory {
             ));
         }
         let width = self.width();
-        let n = (sample.len() / dim).min(4096);
-        let mut training = sample[..n * dim].to_vec();
-        if similarity == Similarity::Cosine {
-            for (dst, src) in training.chunks_exact_mut(dim).zip(sample.chunks_exact(dim)) {
-                prepare_vector(similarity, src, dst);
-            }
+        // Cover the whole sample even when documents are sorted by tenant.
+        let rows = sample.len() / dim;
+        let n = rows.min(4096);
+        let mut training = vec![0.; n * dim];
+        for (i, dst) in training.chunks_exact_mut(dim).enumerate() {
+            let row = (i as u128 * (rows - 1) as u128 / (n - 1).max(1) as u128) as usize;
+            prepare_vector(similarity, &sample[row * dim..(row + 1) * dim], dst);
         }
         let books: Vec<Vec<f32>> = (0..dim.div_ceil(width))
             .into_par_iter()
@@ -322,6 +323,32 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn duplicate_rows_always_leave_a_donor_for_empty_clusters() {
+        let mut rows = [0.; 17];
+        rows[15] = 1.;
+        rows[16] = 2.;
+        let q = Balanced.train(1, Euclidean, &rows).unwrap();
+        for v in [0., 1., 2.] {
+            let mut code = [0];
+            q.encode(&[v], &[], &mut code);
+            assert_eq!(q.query_scorer(&[v]).score(&code), 1.);
+        }
+    }
+
+    #[test]
+    fn sorted_training_rows_include_late_vectors() {
+        let mut rows = vec![0.; 8192];
+        rows[4096..].fill(3.);
+        let q = Balanced.train(1, Cosine, &rows).unwrap();
+        let mut first = [0];
+        let mut last = [0];
+        q.encode(&[0.], &[], &mut first);
+        q.encode(&[3.], &[], &mut last);
+        let scorer = q.query_scorer(&[1.]);
+        assert!(scorer.score(&last) > scorer.score(&first));
+    }
+
     #[test]
     fn known_scores() {
         for (sim, want) in [
