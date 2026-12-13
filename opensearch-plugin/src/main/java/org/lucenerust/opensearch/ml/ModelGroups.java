@@ -34,6 +34,11 @@ record ModelGroups(MlCommons ml, org.opensearch.cluster.service.ClusterService c
                 return;
             }
             Object groupId = model.getSourceAsMap().get("model_group_id");
+            if (groupId == null && "TRAINED".equals(model.getSourceAsMap().get("model_state"))
+                && model.getSourceAsMap().get("user") instanceof Map<?, ?> owner && access.user().getName().equals(owner.get("name"))) {
+                listener.onResponse(model);
+                return;
+            }
             if (groupId == null) {
                 throw new OpenSearchStatusException("Model has no model group", RestStatus.FORBIDDEN);
             }

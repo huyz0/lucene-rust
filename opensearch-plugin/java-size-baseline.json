@@ -25,7 +25,6 @@
  "org/lucenerust/opensearch/ml/MlAgents.java#parse": 101,
  "org/lucenerust/opensearch/ml/MlCommons.java": 1865,
  "org/lucenerust/opensearch/ml/MlCommons.java#profile": 125,
- "org/lucenerust/opensearch/ml/MlRestHandlers.java#all": 228,
  "org/lucenerust/opensearch/neural/search/collector/HybridCollapsingTopDocsCollector.java#HybridLeafCollector": 152,
  "org/lucenerust/opensearch/neural/search/collector/HybridCollapsingTopDocsCollector.java#getLeafCollector": 157,
  "org/lucenerust/opensearch/painless/PainlessIr.java": 1012,

@@ -281,7 +281,7 @@ public final class MlCommons {
         return remote;
     }
 
-    private void closeConnector(long handle) {
+    void closeConnector(long handle) {
         try {
             NativeMl.mlModelClose(handle);
         } finally {
@@ -736,7 +736,7 @@ public final class MlCommons {
         return new org.opensearch.cluster.health.ClusterStateHealth(state, new String[] { index }).getStatus().name().toLowerCase(Locale.ROOT);
     }
 
-    private void count(String index, org.opensearch.index.query.QueryBuilder query, ActionListener<Long> listener) {
+    void count(String index, org.opensearch.index.query.QueryBuilder query, ActionListener<Long> listener) {
         if (clusterService.state().metadata().hasIndex(index) == false) {
             listener.onResponse(0L);
             return;
@@ -1336,7 +1336,7 @@ public final class MlCommons {
      * remote models, agents and tools by the remote role list, local models by {@code only_run_on_ml_node}
      * or the local role list; {@code data} means a hot data node; {@code exclude_nodes._name} drops nodes.
      */
-    private List<DiscoveryNode> eligibleNodes(String function) {
+    List<DiscoveryNode> eligibleNodes(String function) {
         boolean onlyMl = MlStockNodes.nonLocal(function) == false && setting(MlSettings.ML_COMMONS_ONLY_RUN_ON_ML_NODE);
         List<String> roles = setting(
             MlStockNodes.nonLocal(function) ? MlSettings.ML_COMMONS_REMOTE_MODEL_ELIGIBLE_NODE_ROLES : MlSettings.ML_COMMONS_LOCAL_MODEL_ELIGIBLE_NODE_ROLES

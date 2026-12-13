@@ -85,7 +85,12 @@ public final class InferenceProcessors {
         }
     }
 
-    private static Map<String, Object> source(SearchRequest request) {
+    private static Map<String, Object> source(SearchRequest request, PipelineProcessingContext context) {
+        if (request.source() != null && request.source().ext() != null) {
+            for (var ext : request.source().ext()) {
+                if (ext instanceof InferenceExtension inference) inference.publish(context);
+            }
+        }
         return request.source() == null ? new LinkedHashMap<>()
             : MlCommons.parse(request.source().toString().getBytes(StandardCharsets.UTF_8));
     }
@@ -135,7 +140,7 @@ public final class InferenceProcessors {
                 listener.onResponse(request);
                 return;
             }
-            Map<String, Object> input = source(request);
+            Map<String, Object> input = source(request, context);
             mapping.infer(new Source(input), ActionListener.wrap(result -> {
                 String json;
                 if (mapping.queryTemplate == null) {
@@ -158,6 +163,7 @@ public final class InferenceProcessors {
     private record Hits(List<Map<String, Object>> docs, Map<String, Object> request, boolean individual) implements InferenceMapping.Input {
         @Override
         public Object get(String path, boolean optional) {
+            if (path.startsWith("$._request.")) path = path.substring(2);
             if (path.startsWith("_request.")) {
                 return InferenceMapping.read(request, path.substring("_request.".length()), optional);
             }
@@ -204,7 +210,7 @@ public final class InferenceProcessors {
         @Override
         public void processResponseAsync(SearchRequest request, SearchResponse response, PipelineProcessingContext context,
                                          ActionListener<SearchResponse> listener) {
-            apply(source(request), response, 0, listener);
+            apply(source(request, context), response, 0, listener);
         }
 
         private void apply(Map<String, Object> request, SearchResponse response, int start, ActionListener<SearchResponse> listener) {
@@ -220,7 +226,13 @@ public final class InferenceProcessors {
                 docs.add(data == null ? new LinkedHashMap<>() : new LinkedHashMap<>(data));
             }
             mapping.infer(new Hits(docs, request, mapping.oneToOne), ActionListener.wrap(result -> {
-                for (int i = start; i < end; i++) {
+                Map<String, Object> extras = new LinkedHashMap<>();
+                result.entrySet().removeIf(entry -> {
+                    if (!entry.getKey().startsWith(InferenceExtension.PREFIX)) return false;
+                    extras.put(entry.getKey().substring(InferenceExtension.PREFIX.length()), entry.getValue());
+                    return true;
+                });
+                for (int i = start; !result.isEmpty() && i < end; i++) {
                     Map<String, Object> doc = docs.get(i - start);
                     for (var entry : result.entrySet()) {
                         String key = entry.getKey();
@@ -234,7 +246,8 @@ public final class InferenceProcessors {
                     }
                     hits[i].sourceRef(new BytesArray(MlCommons.json(doc)));
                 }
-                apply(request, response, end, listener);
+                SearchResponse updated = extras.isEmpty() ? response : GenerativeSearchResponse.append(response, new InferenceExtension(extras));
+                apply(request, updated, end, listener);
             }, listener::onFailure));
         }
     }

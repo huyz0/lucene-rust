@@ -37,7 +37,7 @@ final class MlAgents {
     private static final int MAX_NAME = 128;
 
     private final MlCommons ml;
-    private final MlAgentRunner runner;
+    final MlAgentRunner runner;
 
     MlAgents(MlCommons ml) {
         this.ml = ml;
@@ -137,7 +137,7 @@ final class MlAgents {
         }, listener::onFailure));
     }
 
-    private static void refuseStreaming() {
+    static void refuseStreaming() {
         {
             org.opensearch.action.ActionRequestValidationException refused = new org.opensearch.action.ActionRequestValidationException();
             refused.addValidationError("Unable to initiate request / response streaming over non-streaming channel");

@@ -36,19 +36,27 @@ public final class MlRestHandlers {
 
     /** Every handler. */
     public static List<RestHandler> all() {
+        var result = new java.util.ArrayList<>(MlMcpServer.routes());
+        result.addAll(models());
+        result.addAll(groupsTasksAndConnectors());
+        result.addAll(agentsAndMemory());
+        return result;
+    }
+
+    private static List<RestHandler> models() {
         return List.of(
+            new Handler("ml_batch_predict_action", MlActions.PREDICT, Set.of(), Map.of("action_type", "batch_predict"), List.of(new Route(POST, BASE + "/models/{model_id}/_batch_predict"))),
+            new Handler("ml_cancel_batch_job_action", MlBatch.CANCEL, Set.of(), List.of(new Route(POST, BASE + "/tasks/{task_id}/_cancel"))),
+            new MlStreaming(),
+            new Handler("ml_training_action", MlTraining.TRAIN, Set.of("async"), List.of(new Route(POST, BASE + "/_train/{algorithm}"))),
+            new Handler("ml_train_and_predict_action", MlTraining.TRAIN_PREDICT, Set.of("async"), List.of(new Route(POST, BASE + "/_train_predict/{algorithm}"))),
             new Handler("ml_create_controller_action", MlControllers.CREATE_CONTROLLER, Set.of(), List.of(new Route(POST, BASE + "/controllers/{model_id}"))),
             new Handler("ml_get_controller_action", MlControllers.GET_CONTROLLER, Set.of(), List.of(new Route(GET, BASE + "/controllers/{model_id}"))),
             new Handler("ml_update_controller_action", MlControllers.UPDATE_CONTROLLER, Set.of(), List.of(new Route(PUT, BASE + "/controllers/{model_id}"))),
             new Handler("ml_delete_controller_action", MlControllers.DELETE_CONTROLLER, Set.of(), List.of(new Route(DELETE, BASE + "/controllers/{model_id}"))),
             new Handler("ml_register_model_action", MlActions.REGISTER_MODEL, Set.of("deploy"), List.of(new Route(POST, BASE + "/models/_register"))),
 
-            new Handler(
-                "ml_deploy_model_action",
-                MlActions.DEPLOY_MODEL,
-                Set.of(),
-                List.of(new Route(POST, BASE + "/models/{model_id}/_deploy"))
-            ),
+            new Handler("ml_deploy_model_action", MlActions.DEPLOY_MODEL, Set.of(), List.of(new Route(POST, BASE + "/models/{model_id}/_deploy"))),
             new Handler(
                 "ml_undeploy_model_action",
                 MlActions.UNDEPLOY_MODEL,
@@ -102,7 +110,12 @@ public final class MlRestHandlers {
                 Set.of("view"),
                 Map.of("scope", "tasks"),
                 List.of(new Route(GET, BASE + "/profile/tasks"), new Route(GET, BASE + "/profile/tasks/{task_id}"))
-            ),
+            )
+        );
+    }
+
+    private static List<RestHandler> groupsTasksAndConnectors() {
+        return List.of(
             new Handler(
                 "ml_register_model_group_action",
                 MlActions.REGISTER_MODEL_GROUP,
@@ -176,7 +189,12 @@ public final class MlRestHandlers {
                 MlActions.SEARCH_CONNECTORS,
                 Set.of(),
                 List.of(new Route(POST, BASE + "/connectors/_search"), new Route(GET, BASE + "/connectors/_search"))
-            ),
+            )
+        );
+    }
+
+    private static List<RestHandler> agentsAndMemory() {
+        return List.of(
             new Handler("ml_register_agent_action", MlActions.REGISTER_AGENT, Set.of(), List.of(new Route(POST, BASE + "/agents/_register"))),
             new Handler("ml_get_agent_action", MlActions.GET_AGENT, Set.of(), List.of(new Route(GET, BASE + "/agents/{agent_id}"))),
             new Handler("ml_update_agent_action", MlActions.UPDATE_AGENT, Set.of(), List.of(new Route(PUT, BASE + "/agents/{agent_id}"))),
@@ -324,6 +342,14 @@ public final class MlRestHandlers {
             return channel -> client.execute(action, r, new ActionListener<>() {
                 @Override
                 public void onResponse(MlActions.Response response) {
+                    if (action == MlMcpServer.SERVER && fixed.containsKey("get")) {
+                        channel.sendResponse(new BytesRestResponse(RestStatus.METHOD_NOT_ALLOWED, "", response.json));
+                        return;
+                    }
+                    if (action == MlMcpServer.SERVER && response.json.length == 0) {
+                        channel.sendResponse(new BytesRestResponse(RestStatus.ACCEPTED, "", response.json));
+                        return;
+                    }
                     channel.sendResponse(new BytesRestResponse(RestStatus.OK, "application/json; charset=UTF-8", response.json));
                 }
 

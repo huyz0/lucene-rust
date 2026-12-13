@@ -239,6 +239,24 @@ final class MlAgentRunner {
 
     // ---- Tools --------------------------------------------------------------------------------
 
+    static final String NOTES = "_scratchpad_notes";
+
+    static String scratchpad(boolean write, Map<String, String> params) {
+        List<String> notes = new ArrayList<>();
+        if (json(params.getOrDefault(NOTES, "[]")) instanceof List<?> history) {
+            for (Object entry : history) notes.add(String.valueOf(entry));
+        }
+        String note = params.get(write ? "notes" : "persistent_notes");
+        if (write && (note == null || note.isEmpty())) {
+            throw new IllegalArgumentException("Parameter 'notes' is required for WriteToScratchPadTool.");
+        }
+        if (write || note != null && !note.isEmpty() && !notes.contains(note)) notes.add(note);
+        params.put(NOTES, MlCommons.json(notes));
+        if (write && !Boolean.parseBoolean(params.get("return_history"))) return "Wrote to scratchpad: " + note;
+        if (notes.isEmpty()) return "Scratchpad is empty.";
+        return (write ? "Scratchpad updated. Full content:\n- " : "Notes from scratchpad:\n- ") + String.join("\n- ", notes);
+    }
+
     void tool(String type, Map<String, String> params, List<String> chain, ActionListener<Answer> listener) {
         switch (type) {
             case "ListIndexTool" -> listIndices(params, listener);
@@ -247,14 +265,8 @@ final class MlAgentRunner {
             case "MLModelTool" -> model(params, listener);
             case "ConnectorTool" -> connector(params, listener);
             case "AgentTool" -> agent(params, chain, listener);
-            case "WriteToScratchPadTool" -> {
-                String notes = params.get("notes");
-                if (notes == null) {
-                    throw new IllegalArgumentException("Parameter 'notes' is required for WriteToScratchPadTool.");
-                }
-                listener.onResponse(Answer.of("Wrote to scratchpad: " + notes));
-            }
-            case "ReadFromScratchPadTool" -> listener.onResponse(Answer.of("Scratchpad is empty."));
+            case "WriteToScratchPadTool", "ReadFromScratchPadTool" ->
+                listener.onResponse(Answer.of(scratchpad(type.equals("WriteToScratchPadTool"), params)));
             default -> throw new OpenSearchStatusException("Tool " + type + " is not supported", RestStatus.NOT_IMPLEMENTED);
         }
     }
@@ -406,7 +418,7 @@ final class MlAgentRunner {
             throw new IllegalArgumentException("Model ID can't be null or empty");
         }
         String field = params.getOrDefault("response_field", "response");
-        ml.predict(null, id, Map.of("parameters", new LinkedHashMap<String, Object>(params)), ActionListener.wrap(answer -> {
+        MlActions.predictAsCaller(ml, null, id, Map.of("parameters", new LinkedHashMap<String, Object>(params)), ActionListener.wrap(answer -> {
             Map<String, Object> first = (Map<String, Object>) ((List<?>) ((Map<String, Object>) ((List<?>) answer.get("inference_results")).get(0)).get("output")).get(0);
             Object data = first.get("dataAsMap");
             if (data instanceof Map<?, ?> m && m.containsKey(field)) {

@@ -2,7 +2,9 @@
 
 [Index](../parity.md). Like ML Commons 3.9.0.0 (DJL), `lucene-ml` uses
 Hugging Face tokenizers, ONNX Runtime and libtorch. `scripts/check-ml-plugin.py`
-compares the plugin's REST API with stock.
+compares the plugin's REST API with stock. `MlTraining` persists Tribuo,
+libsvm and RCF models. `MlBatch` submits remote jobs and refreshes status
+on GET. Hosted MCP uses the shared tool index. See [restart tests and limits](../plugin-parity.md#training-and-batch-jobs).
 Tests cover `MlCommons.deployModel` (explicit targets require
 `allow_custom_deployment_plan`) and removal of completed remote
 registrations from the active task profile. See [resource checks](../plugin-parity.md#security-enabled-resource-checks).

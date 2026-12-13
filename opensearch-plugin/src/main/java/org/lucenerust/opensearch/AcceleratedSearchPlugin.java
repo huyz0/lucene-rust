@@ -88,6 +88,7 @@ import org.lucenerust.opensearch.neural.query.ext.AgentStepsSearchExtBuilder;
 import org.lucenerust.opensearch.neural.query.AgenticSearchQueryBuilder;
 import org.lucenerust.opensearch.neural.processor.AgenticContextResponseProcessor;
 import org.lucenerust.opensearch.ml.InferenceProcessors;
+import org.lucenerust.opensearch.ml.InferenceExtension;
 import org.lucenerust.opensearch.ml.GenerativeQAParamExtBuilder;
 import org.lucenerust.opensearch.ml.RagProcessors;
 import org.lucenerust.opensearch.neural.query.NeuralKNNQueryBuilder;
@@ -935,6 +936,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
             exts.add(new SearchExtSpec<>(RagProcessors.RESPONSE, org.lucenerust.opensearch.ml.GenerativeSearchResponse::new, parser -> {
                 throw new UnsupportedOperationException("RAG answers are response extensions");
             }));
+            exts.add(new SearchExtSpec<>(InferenceProcessors.TYPE, InferenceExtension::new, InferenceExtension::parse));
             exts.add(new SearchExtSpec<>(GenerativeQAParamExtBuilder.PARAMETER_NAME, GenerativeQAParamExtBuilder::new, GenerativeQAParamExtBuilder::parse));
         }
         exts.add(new SearchExtSpec<>(RerankSearchExtBuilder.PARAM_FIELD_NAME, RerankSearchExtBuilder::new, RerankSearchExtBuilder::parse));

@@ -324,7 +324,15 @@ final class MlChatRunner {
                 }
                 tools.callMcp(run.mcp.get(name), given, done);
             } else {
-                tools.tool(type, params, run.chain, done);
+                if ("WriteToScratchPadTool".equals(type) || "ReadFromScratchPadTool".equals(type)) {
+                    if (run.params.containsKey(MlAgentRunner.NOTES)) params.put(MlAgentRunner.NOTES, run.params.get(MlAgentRunner.NOTES));
+                    tools.tool(type, params, run.chain, ActionListener.wrap(answer -> {
+                        run.params.put(MlAgentRunner.NOTES, params.get(MlAgentRunner.NOTES));
+                        done.onResponse(answer);
+                    }, done::onFailure));
+                } else {
+                    tools.tool(type, params, run.chain, done);
+                }
             }
         } catch (RuntimeException e) {
             done.onFailure(e);

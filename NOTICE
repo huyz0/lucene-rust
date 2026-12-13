@@ -23,6 +23,11 @@ Aryn, under the Apache License, Version 2.0. The plugin bundles OpenSearch
 common-utils, Jayway JsonPath, json-smart and accessors-smart from the
 OpenSearch 3.9.0 distribution.
 
+The training implementation uses Tribuo and OLCUT from Oracle Labs
+(https://tribuo.org/), Amazon Random Cut Forest, Protostuff and LibSVM.
+The Tribuo jars include third-party license texts, including the LibSVM
+copyright notice and permission terms.
+
 slf4j-api LICENSE
 Copyright (c) 2004-2022 QOS.ch Sarl (Switzerland)
 All rights reserved.
