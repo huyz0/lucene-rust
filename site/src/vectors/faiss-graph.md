@@ -1,0 +1,33 @@
+# Faiss HNSW
+
+Each segment builds an in-memory Faiss graph in addition to stored vectors. A segment with fewer than 16 vectors uses exact scanning. Refreshing many tiny batches can therefore produce very different timings from searching a merged index.
+
+Use the default flat encoder. Omit `compression_level` and `mode`. The plugin rejects the Faiss SQ and PQ encoder configurations. Increase `ef_search` to test whether traversal limits recall. A merge builds the graph again over live vectors, so include merge CPU and peak memory in capacity tests.
+
+Before migration, distinguish the REST mapping from the physical files. Follow the [Faiss compatibility notes](../guides/vector-search.md#the-faiss-engine) for existing stock segments.
+
+## Try it
+
+Create a fresh index on the [accelerated installation](../get-started.md). `m` accepts 1 to 512 and defaults to 16. `ef_construction` accepts 1 to 3,200 and defaults to 100. Keep them fixed for the first sweep.
+
+```http
+PUT /lab-faiss-graph
+{
+  "settings": {"index.knn":true,"index.engine.accelerated":true},
+  "mappings":{"properties":{"emb":{
+    "type":"knn_vector","dimension":3,
+    "method":{"engine":"faiss","name":"hnsw","space_type":"l2","parameters":{"m":16,"ef_construction":100}}
+  }}}
+}
+```
+
+Load the [three sample documents](start.md) using `/lab-faiss-graph/_bulk?refresh=true`. Run the following request and look for `a` ahead of `c`. To evaluate ef_search, repeat with a representative corpus and compare the same queries against exact neighbours.
+
+```http
+GET /lab-faiss-graph/_search
+{"size":2,"query":{"knn":{"emb":{
+  "vector":[1,0,0],"k":2,"method_parameters":{"ef_search":100}
+}}}}
+```
+
+[Benchmark and methodology](../reference/benchmarks/faiss.md) · [Compare methods](support.md)

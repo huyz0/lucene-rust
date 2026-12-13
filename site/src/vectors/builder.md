@@ -1,0 +1,17 @@
+# Mapping builder
+
+Generate a float `knn_vector` index body with explicit engine and method. Use the result with `PUT /my-new-index` on an accelerated node. This tool runs locally and sends no requests.
+
+<form class="vector-tool">
+<label>Engine and method <select name="engine"><option>extended/ivf</option><option>extended/hnsw</option><option>extended/disk_hnsw</option><option>lucene/hnsw</option><option>faiss/hnsw</option><option>faiss/ivf</option></select></label>
+<label>Dimensions <input required name="dim" type="number" min="1" max="16000" value="768"></label>
+<label>Space <select name="space"><option>l2</option><option>cosinesimil</option><option>innerproduct</option></select></label>
+<label>Candidate code <select name="code"><option>auto</option></select></label>
+<label>IVF auto mode <select name="policy"><option>in_memory</option><option>on_disk</option></select></label>
+<label>Rerank encoding <select name="encoding"><option>half_float</option><option>float</option><option>bfloat16</option><option>int8</option></select></label>
+<output aria-live="polite"></output>
+</form>
+
+The preset keeps graph construction at 16 connections and a beam of 100. Faiss IVF starts with four lists. Extended IVF starts with 384 vectors per cluster. Changing methods resets the candidate code. Only automatic extended IVF takes a storage policy.
+
+See the [static request](start.md) or [support matrix](support.md) for other input types. After creating the index inspect `GET /my-new-index/_mapping` and verify the engine, dimension and space before ingesting a large corpus.

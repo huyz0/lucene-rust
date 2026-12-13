@@ -249,3 +249,15 @@
 @media (pointer: coarse) {
     .sidebar .chapter li > a.toggle { padding: .8rem 0; flex-basis: 3.4rem; }
 }
+
+.vector-tool { display:flex; gap:1em; flex-wrap:wrap; margin:1em 0; }
+.vector-tool label { display:flex; flex-direction:column; gap:.35em; }
+.vector-tool select, .vector-tool input {
+    font:inherit; padding:.35em; color:var(--fg); background:var(--bg);
+    border:1px solid var(--sidebar-spacer); border-radius:4px;
+}
+.vector-tool :disabled { opacity:.6; }
+.vector-tool output {
+    flex-basis:100%; white-space:pre-wrap; overflow-wrap:anywhere;
+    font-family:var(--mono-font); background:var(--quote-bg); padding:1em;
+}

@@ -1,0 +1,57 @@
+// Small offline examples. Keep the inputs and explanations on their guide pages.
+(function () {
+    const form = document.querySelector('.vector-tool');
+    if (!form || document.querySelectorAll('.vector-tool').length !== 1) return;
+    const f = form.elements;
+    const result = form.querySelector('output');
+    const pq = {pq4_quality:4, pq4:6, pq4_compact:8};
+    const graphs = ['rabitq', 'erq2', 'erq3', 'erq4', 'erq5', 'erq6', 'erq7', 'erq8', ...Object.keys(pq)];
+    const fixed = ['bbq', 'osq2', 'osq4', 'osq7', ...graphs];
+    function render() {
+        if (!form.checkValidity()) {
+            result.textContent = 'Check the range and enter whole numbers.';
+            return;
+        }
+        const dimension = Number(f.dim?.value);
+        if (f.rows) {
+            const count = Number(f.rows.value) * (1 + Number(f.replicas.value));
+            const code = Math.ceil(dimension / (2 * pq[f.profile.value]));
+            const bytes = {float:4*dimension, half_float:2*dimension, bfloat16:2*dimension, int8:dimension+8}[f.encoding.value];
+            const gib = n => (count * n / 1073741824).toLocaleString(undefined, {maximumFractionDigits:4}) + ' GiB';
+            result.textContent = 'Input f32 baseline: ' + gib(4*dimension) + '\nPQ4: ' + code + ' B each, ' + gib(code)
+                + '\nRerank: ' + bytes + ' B each, ' + gib(bytes) + '\nCodes + rerank: ' + gib(code+bytes);
+        } else if (f.engine) {
+            const [engine,name] = f.engine.value.split('/');
+            const ivf = name === 'ivf';
+            const extended = engine === 'extended';
+            if (f.code.dataset.for !== f.engine.value) {
+                const codes = !extended ? ['default'] : ivf ? ['auto', ...fixed] : name === 'disk_hnsw' ? fixed : ['erq2', ...graphs.filter(c => c !== 'erq2')];
+                f.code.replaceChildren(...codes.map(c => new Option(c, c)));
+                f.code.dataset.for = f.engine.value;
+            }
+            f.code.disabled = !extended;
+            f.policy.disabled = f.code.value !== 'auto';
+            f.encoding.disabled = !extended || !ivf;
+            const parameters = ivf ? (extended ? {target_cluster_size:384} : {nlist:4}) : {m:16, ef_construction:100};
+            if (extended) parameters.quantizer = f.code.value;
+            if (extended && ivf) parameters.rerank_encoding = f.encoding.value;
+            const emb = {type:'knn_vector',dimension,method:{engine,name,space_type:f.space.value,parameters}};
+            if (!f.policy.disabled) emb.mode = f.policy.value;
+            result.textContent = JSON.stringify({settings:{'index.knn':true,'index.engine.accelerated':true},mappings:{properties:{emb}}},null,2);
+        } else {
+            const rows = document.querySelectorAll('main table tbody tr');
+            let shown = 0;
+            rows.forEach(row => {
+                const cells = row.cells;
+                const show = (!f.corpus.value || cells[0].textContent === f.corpus.value)
+                    && Number(cells[2].textContent) >= Number(f.recall.value);
+                row.style.display = show ? '' : 'none';
+                if (show) shown++;
+            });
+            result.textContent = shown + ' measured runs meet the filter.';
+        }
+    }
+    form.addEventListener('input', render);
+    form.addEventListener('submit', event => event.preventDefault());
+    render();
+})();
