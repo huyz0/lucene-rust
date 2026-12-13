@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Mixed cluster: stock 3.9.0 nodes (s1 data, s2 cluster manager+data, bundled k-NN/neural/ml-commons) and
-one node with accelerated-search (p1: data+ingest). Parts a-i, k pick checks (python3 mixed_cluster.py abcdefghi). Prints measured facts."""
+one node with accelerated-search (p1: data+ingest). Parts a-i, k pick checks (python3 mixed_cluster.py abcdefghi).
+Part w runs e with a single ML worker per model, one stock and one accelerated."""
 import json, os, random, sys, time, urllib.request, urllib.error, subprocess, threading, http.server
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import nodectl
@@ -367,7 +368,10 @@ class H(http.server.BaseHTTPRequestHandler):
         inp = body.get("input", [])
         if isinstance(inp, str):
             inp = [inp]
-        data = [{"object": "embedding", "index": i, "embedding": [0.125 * (len(t) % 7 + 1), -0.5, 0.01 * i, 2.0]} for i, t in enumerate(inp)]
+        # The two worker fixtures reverse the first coordinate so a query
+        # accidentally routed to the other model selects the wrong document.
+        sign = -1 if body.get("model") == "mock-p1" else 1
+        data = [{"object": "embedding", "index": i, "embedding": [sign * 0.125 * (len(t) % 7 + 1), -0.5, 0.01 * i, 2.0]} for i, t in enumerate(inp)]
         out = json.dumps({"object": "list", "data": data, "model": "m", "usage": {"total_tokens": 3}}).encode()
         self.send_response(200)
         self.send_header("content-type", "application/json")
@@ -386,12 +390,12 @@ def task(node, tid, timeout=120):
     return {"state": "TIMEOUT"}
 
 
-def register_deploy(node, label):
+def register_deploy(node, label, worker=None):
     body = {"name": f"remote-{label}", "function_name": "remote", "description": "mock",
             "model_config": {"model_type": "text_embedding", "embedding_dimension": 4, "framework_type": "SENTENCE_TRANSFORMERS",
                              "additional_config": {"space_type": "l2"}},
             "connector": {"name": "mock", "description": "m", "version": "1", "protocol": "http",
-                          "parameters": {"model": "m"}, "credential": {"k": "v"},
+                          "parameters": {"model": f"mock-{label}"}, "credential": {"k": "v"},
                           "actions": [{"action_type": "predict", "method": "POST",
                                        "url": "http://127.0.0.1:8767/v1/embeddings",
                                        "headers": {"content-type": "application/json"},
@@ -403,8 +407,13 @@ def register_deploy(node, label):
         return None, f"register {st} {json.dumps(o)[:200]}"
     t = task(node, o["task_id"])
     mid = t.get("model_id")
-    st, o = req(node, "POST", f"/_plugins/_ml/models/{mid}/_deploy")
+    if t.get("state") != "COMPLETED" or not mid:
+        return None, f"register={t.get('state')} {t.get('error', '')}"
+    plan = {"node_ids": [worker]} if worker else None
+    st, o = req(node, "POST", f"/_plugins/_ml/models/{mid}/_deploy", plan)
     t2 = task(node, o.get("task_id", "")) if st == 200 else {"state": f"deploy {st} {json.dumps(o)[:150]}"}
+    if t2.get("state") != "COMPLETED":
+        return None, f"deploy={t2.get('state')} {t2.get('error', '')}"
     return mid, f"register={t.get('state')} deploy={t2.get('state')} {t2.get('error','')}"
 
 
@@ -413,30 +422,68 @@ def predict(node, mid):
     if st != 200:
         return f"{st} {json.dumps(o)[:200]}"
     try:
-        return "ok " + json.dumps(o["inference_results"][0]["output"][0]["data"])[:60]
+        return o["inference_results"][0]["output"][0]["data"]
     except Exception:
         return json.dumps(o)[:200]
 
 
-def part_e():
+def check_hits(label, response, expected):
+    status, result = response
+    shards_info = result.get("_shards", {})
+    hits = result.get("hits", {}).get("hits", [])
+    ids = [hit.get("_id") for hit in hits]
+    if (status != 200 or result.get("timed_out") is not False or shards_info.get("failed") != 0
+            or shards_info.get("successful") != 1 or shards_info.get("total") != 1
+            or not all(isinstance(doc, str) for doc in ids) or sorted(ids) != sorted(expected)):
+        say("[DIFF]", label, status, json.dumps(result)[:500])
+    else:
+        say(label, ids)
+
+
+def check_worker(mid, worker):
+    for coord in ("s1", "s2", "p1"):
+        st, model = req(coord, "GET", f"/_plugins/_ml/models/{mid}")
+        if (st != 200 or model.get("model_state") != "DEPLOYED"
+                or model.get("planning_worker_nodes") != [worker]
+                or model.get("current_worker_node_count") != 1):
+            say("[DIFF] unexpected deployment", coord, mid, st, model.get("model_state"),
+                model.get("planning_worker_nodes"), model.get("current_worker_node_count"))
+
+
+def part_e(pinned=False):
     say("\n== E. ml-commons / neural across node types")
-    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 8767), H)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    workers = {}
+    if pinned:
+        st, nodes = req("s1", "GET", "/_nodes?filter_path=nodes.*.name,nodes.*.roles")
+        workers = {node["name"]: key for key, node in nodes.get("nodes", {}).items() if "ml" in node["roles"]}
+        if st != 200 or not {"s1", "p1"} <= workers.keys():
+            raise RuntimeError("worker comparison requires s1 and p1 with the ml role")
     for n in ("s1", "p1"):
         st, o = req(n, "PUT", "/_cluster/settings", {"persistent": {"plugins.ml_commons.trusted_connector_endpoints_regex": [".*"],
                                                                        "plugins.ml_commons.connector.private_ip_enabled": True,
+                                                                       **({"plugins.ml_commons.allow_custom_deployment_plan": True} if pinned else {}),
                                                                        **({"plugins.ml_commons.exclude_nodes._name": "p1"} if os.environ.get("EXCLUDE") else {})}})
         say(f"  cluster settings via {n}:", st, json.dumps(o)[:120])
+        if st != 200 or not o.get("acknowledged"):
+            say("[DIFF] cluster settings", n)
     ml = {}
     for n in ("s1", "p1"):
-        mid, msg = register_deploy(n, n)
+        mid, msg = register_deploy(n, n, workers.get(n))
         ml[n] = mid
         say(f"  model registered via {n}: id={mid} {msg}")
+        if not mid:
+            say("[DIFF] model unavailable via", n)
+        elif pinned:
+            say("  sole model worker", n, workers[n])
+            check_worker(mid, workers[n])
     for mid_owner, mid in ml.items():
         if not mid:
             continue
         for n in ("s1", "s2", "p1"):
-            say(f"  predict on model from {mid_owner} via {n}: {predict(n, mid)}")
+            result = predict(n, mid)
+            say(f"  predict on model from {mid_owner} via {n}: {result}")
+            if result != [-0.625 if mid_owner == "p1" else 0.625, -0.5, 0, 2]:
+                say("[DIFF] wrong prediction", mid_owner, n)
     st, o = req("s1", "GET", "/_cat/plugins?format=json")
     say("  plugins per node:", sorted({(r['name'], r['component']) for r in o if 'ml' in r['component'] or 'neural' in r['component'] or 'knn' in r['component'] or 'accel' in r['component']}) if st == 200 else st)
     st, o = req("s1", "GET", "/_plugins/_ml/stats")
@@ -450,18 +497,31 @@ def part_e():
         for coord in ("s1", "p1"):
             st, o = req(coord, "PUT", f"/_ingest/pipeline/{pipe}", {"processors": [{"text_embedding": {"model_id": mid, "field_map": {"text": "emb"}}}]})
             say(f"  pipeline text_embedding (model from {mid_owner}) created via {coord}: {st} {json.dumps(o)[:120]}")
+            if st != 200 or not o.get("acknowledged"):
+                say("[DIFF] pipeline", pipe, coord)
         st, o = req("s1", "PUT", f"/{idx}", {"settings": {"index.knn": True, "number_of_shards": 1, "number_of_replicas": 1,
                                                           "default_pipeline": pipe, "index.routing.allocation.include._name": "s1,p1"},
                                              "mappings": {"properties": {"text": {"type": "text"}, "emb": {"type": "knn_vector", "dimension": 4,
                                                           "method": {"name": "hnsw", "space_type": "l2", "engine": "lucene"}}}}})
         say(f"  neural index create {idx}: {st} {json.dumps(o)[:100]}")
-        wait_state(idx, 2, 90)
-        for ingest in ("s1", "p1"):
-            st, o = req(ingest, "PUT", f"/{idx}/_doc/{ingest}?refresh=true", {"text": f"hello from {ingest} node"})
+        if st != 200 or not wait_state(idx, 2, 90):
+            say("[DIFF] missing neural index copies", idx)
+            continue
+        # The mock maps lengths 1 and 5 to different coordinates. Probe both
+        # with different words of the same lengths to rule out lexical matches.
+        for ingest, text in (("s1", "a"), ("p1", "hello")):
+            st, o = req(ingest, "PUT", f"/{idx}/_doc/{ingest}?refresh=true", {"text": text})
             say(f"    ingest via {ingest}: {st} {json.dumps(o)[:140]}")
+            if st not in (200, 201) or o.get("_shards", {}).get("failed") != 0:
+                say("[DIFF] ingest", idx, ingest)
         for coord in ("s1", "s2", "p1"):
-            st, o = req(coord, "POST", f"/{idx}/_search", {"query": {"neural": {"emb": {"query_text": "hello", "model_id": mid, "k": 2}}}})
-            say(f"    neural query via {coord}: {st} hits={[h['_id'] for h in o.get('hits',{}).get('hits',[])] if st==200 else json.dumps(o)[:200]}")
+            for copy in ("s1", "p1"):
+                for text, expected in (("z", "s1"), ("world", "p1")):
+                    query = {"size": 1, "query": {"neural": {"emb": {"query_text": text, "model_id": mid, "k": 1}}}}
+                    result = req(coord, "POST", f"/{idx}/_search?preference=_only_nodes:{copy}", query)
+                    check_hits(f"{idx} neural {coord} -> {copy} ({text})", result, [expected])
+        if pinned:
+            check_worker(mid, workers[mid_owner])
 
 
 def part_f():
@@ -498,14 +558,14 @@ def part_f():
                     r = req(coord, "POST", f"/{idx}/_search?preference=_only_nodes:{copy}", q)
                     say(f"    coordinator {coord} -> {copy}'s copy: {ids(r)}")
     # --- hybrid and semantic: a remote dense model (mock server), deployed on stock nodes, p1 excluded
-    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 8767), H)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
     req("s1", "PUT", "/_cluster/settings", {"persistent": {"plugins.ml_commons.trusted_connector_endpoints_regex": [".*"],
                                                            "plugins.ml_commons.connector.private_ip_enabled": True,
                                                            "plugins.ml_commons.exclude_nodes._name": "p1",
                                                            "cluster.search.enabled_system_generated_factories": ["*"]}})
     mid, msg = register_deploy("s1", "f")
     say("  dense model via s1:", mid, msg)
+    if not mid:
+        say("[DIFF] semantic model unavailable")
     idx = "f_hybrid"
     req("s1", "PUT", "/_search/pipeline/norm", {"phase_results_processors": [{"normalization-processor": {
         "normalization": {"technique": "min_max"}, "combination": {"technique": "arithmetic_mean"}}}]})
@@ -528,26 +588,30 @@ def part_f():
         st, o = req("s1", "PUT", f"/{idx}", {"settings": {"index.knn": True, "number_of_shards": 1, "number_of_replicas": 1, "index.routing.allocation.include._name": "s1,p1"},
                                               "mappings": {"properties": {"body": {"type": "semantic", "model_id": mid}}}})
         say("  semantic index:", st, json.dumps(o)[:160] if st != 200 else "")
-        if st == 200:
-            wait_state(idx, 2, 100)
-            for ingest in ("s1", "p1"):
-                st, o = req(ingest, "PUT", f"/{idx}/_doc/{ingest}?refresh=true", {"body": f"hello from {ingest}"})
-                say(f"    semantic ingest via {ingest}: {st} {json.dumps(o)[:150] if st >= 300 else 'ok'}")
-            for coord in ("s2", "p1"):
-                for copy in ("s1", "p1"):
-                    st, o = req(coord, "POST", f"/{idx}/_search?preference=_only_nodes:{copy}", {"query": {"match": {"body": "hello"}}, "_source": False})
-                    say(f"    semantic match coordinator {coord} -> {copy}: {st} " + (str([h['_id'] for h in o['hits']['hits']]) if st == 200 else json.dumps(o)[:200]))
+        if st != 200 or not wait_state(idx, 2, 100):
+            say("[DIFF] semantic index unavailable")
+            return
+        for ingest in ("s1", "p1"):
+            st, o = req(ingest, "PUT", f"/{idx}/_doc/{ingest}?refresh=true", {"body": f"hello from {ingest}"})
+            say(f"    semantic ingest via {ingest}: {st} {json.dumps(o)[:150] if st >= 300 else 'ok'}")
+            if st not in (200, 201) or o.get("_shards", {}).get("failed") != 0:
+                say("[DIFF] semantic ingest", ingest)
+        for coord in ("s1", "s2", "p1"):
+            for copy in ("s1", "p1"):
+                st, o = req(coord, "POST", f"/{idx}/_search?preference=_only_nodes:{copy}", {"query": {"match": {"body": "hello"}}, "_source": False})
+                check_hits(f"semantic {coord} -> {copy}", (st, o), ["s1", "p1"])
 
 
 def part_i():
     say("\n== I. a stock node deploys, runs and undeploys a remote model on every node, the plugin node included")
-    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 8767), H)
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
     req("s1", "PUT", "/_cluster/settings", {"persistent": {"plugins.ml_commons.trusted_connector_endpoints_regex": [".*"],
                                                            "plugins.ml_commons.connector.private_ip_enabled": True,
                                                            "plugins.ml_commons.exclude_nodes._name": None}})
     mid, msg = register_deploy("s1", "i")
     say("  registered and deployed via s1:", mid, msg)
+    if not mid:
+        say("[DIFF] deployment unavailable", msg)
+        return
     time.sleep(25)
     st, o = req("s1", "GET", f"/_plugins/_ml/models/{mid}")
     say(f"  model state after the sync-up job ran: {o.get('model_state')} on {o.get('current_worker_node_count')} of {o.get('planning_worker_node_count')} nodes")
@@ -664,7 +728,7 @@ def main():
     if not os.environ.get("REUSE"):
         for n in PORTS:
             nodectl.rm(n)
-        ml = "ml" if os.environ.get("P1_ML") else None
+        ml = "ml" if os.environ.get("P1_ML") or "w" in only else None
         start("s1", "stock", roles="data,ingest,ml,remote_cluster_client")
         start("s2", "stock", roles=("" if os.environ.get("P1_MASTER") else "cluster_manager,") + "data,ingest,ml,remote_cluster_client")
         start("p1", "plugin", roles="data,ingest" + ("," + ml if ml else "")
@@ -672,7 +736,15 @@ def main():
     ok = wait_nodes(3, 300)
     st, o = any_up("GET", "/_cat/nodes?format=json&h=name,node.role,master,version")
     say("nodes:", json.dumps(o), "ready:", ok)
+    if not ok:
+        sys.exit("mixed cluster did not reach three nodes")
     st, o = any_up("GET", "/_cat/plugins?format=json&h=name,component,version")
+    if "w" in only:
+        installed = {(r["name"], r["component"]) for r in o} if st == 200 else set()
+        expected = {(n, plugin) for n in ("s1", "s2") for plugin in ("opensearch-ml", "opensearch-neural-search")}
+        expected.add(("p1", "accelerated-search"))
+        if not expected <= installed:
+            sys.exit(f"missing mixed-cluster plugins: {expected - installed}")
     say("plugins:", sorted({(r['name'], r['component']) for r in o}))
     m = None
     if "a" in only:
@@ -683,12 +755,17 @@ def main():
         part_c()
     if "d" in only:
         part_d()
-    if "e" in only:
-        part_e()
-    if "f" in only:
-        part_f()
-    if "i" in only:
-        part_i()
+    if any(part in only for part in "ewfi"):
+        with http.server.ThreadingHTTPServer(("127.0.0.1", 8767), H) as server:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                if "w" in only or "e" in only:
+                    part_e(pinned="w" in only)
+                for part, run in (("f", part_f), ("i", part_i)):
+                    if part in only:
+                        run()
+            finally:
+                server.shutdown()
     if "h" in only:
         part_h()
     if "c" in only and False:
@@ -704,4 +781,13 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    cleanup = bool(os.environ.get("MIXED_CLEANUP"))
+    if cleanup:
+        if os.environ.get("REUSE") or any(os.path.exists(os.path.join(nodectl.NODE_HOME, "nodes", n)) for n in PORTS):
+            sys.exit("MIXED_CLEANUP requires unused nodectl names s1, s2, s3 and p1 and no REUSE")
+    try:
+        main()
+    finally:
+        if cleanup:
+            for node in PORTS:
+                nodectl.rm(node)

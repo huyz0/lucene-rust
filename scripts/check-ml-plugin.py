@@ -22,6 +22,7 @@ script serves over HTTP, and the answers are compared:
   torchscript TorchScript models: sentence-transformers and Hugging Face text
              embedding (every pooling mode), sparse encoding, cross-encoder
   modelops   model update, register_meta + upload_chunk, profile and stats
+  placement  default, empty and explicitly enabled deployment plans
   pretrained models registered by name (needs network: --proxy-truststore; not in the default run)
   agents     the agent registry (register, get, update, search, delete) and the tool catalogue
   highlighter the sentence highlighting model: highlights, chunks, refusals (same network need, not in the default run)
@@ -34,7 +35,7 @@ finds or downloads its own the same way, unless --our-libtorch names one
 (scripts/fetch-libtorch.sh fetches it), given as PYTORCH_LIBRARY_PATH.
 
   scripts/check-ml-plugin.py [--stock http://localhost:9200] [--libtorch DIR] [--our-libtorch DIR]
-                             [--keep] [--proxy-truststore P12] [--only groups,sparse,encoding,similarity,asymmetric,torchscript,models,tasks,remote,pretrained,modelops,highlighter,agents]
+                             [--keep] [--proxy-truststore P12] [--only groups,sparse,encoding,similarity,asymmetric,torchscript,models,tasks,remote,pretrained,modelops,placement,highlighter,agents]
 
 Needs the plugin zip in opensearch-plugin/build/distributions
 (`gradle -p opensearch-plugin bundlePlugin`).
@@ -171,6 +172,15 @@ def serve(zips):
 class Check:
     def __init__(self):
         self.rows, self.failed = 0, []
+
+    def section(self, name, run):
+        before = self.rows
+        failures = len(self.failed)
+        run()
+        count = self.rows - before
+        if not count:
+            raise RuntimeError(f"{name} ran no stock comparisons")
+        print(f"{name}: {count} comparisons, {len(self.failed) - failures} mismatches", flush=True)
 
     def same(self, what, ours, stock):
         self.rows += 1
@@ -400,6 +410,36 @@ def groups(c, ours, stock):
         c.same(f"groups {k}", rs["ours"][k], rs["stock"][k])
 
 
+def placement(c, ours, stock, z):
+    key = "plugins.ml_commons.allow_custom_deployment_plan"
+    for side, n in (("ours", ours), ("stock", stock)):
+        node = next(iter(n.ok("GET", "/_nodes")["nodes"]))
+        settings = n.ok("GET", "/_cluster/settings?flat_settings=true")
+        prior = settings["transient"].get(key)
+        try:
+            for enabled, targets in ((False, [node]), (False, []), (True, [node])):
+                n.ok("PUT", "/_cluster/settings", {"transient": {key: enabled}})
+                task = n.task(register(n, "tiny-bert", z, "bert", "mean", True)["task_id"])
+                path = "/_plugins/_ml/models/" + task["model_id"]
+                label = f"{side} deployment enabled={enabled}, targets={len(targets)}"
+                try:
+                    status, response = n.call("POST", path + "/_deploy", {"node_ids": targets})
+                    if status == 200:
+                        state = n.task(response["task_id"])["state"]
+                        model = n.ok("GET", path)
+                        observed = (state, model.get("deploy_to_all_nodes"), model.get("planning_worker_nodes"))
+                    else:
+                        observed = (status, reason(response))
+                    expected = (400, "Don't allow custom deployment plan") if targets and not enabled else (
+                        "COMPLETED", None if targets else True, [node])
+                    c.same(label, observed, expected)
+                finally:
+                    n.call("POST", path + "/_undeploy")
+                    n.call("DELETE", path)
+        finally:
+            n.ok("PUT", "/_cluster/settings", {"transient": {key: prior}})
+
+
 def models(c, ours, stock, zips):
     texts = golden.TEXTS
     for name, model_type in golden.MODELS:
@@ -530,7 +570,8 @@ def main():
     else:
         env, mounts = (), ()
         if a.libtorch:
-            env = ("PYTORCH_LIBRARY_PATH=/opt/libtorch", "PYTORCH_VERSION=2.5.1", "PYTORCH_FLAVOR=cpu")
+            flavor = "cpu-precxx11" if "cpu-precxx11" in os.path.basename(os.path.normpath(a.libtorch)) else "cpu"
+            env = ("PYTORCH_LIBRARY_PATH=/opt/libtorch", "PYTORCH_VERSION=2.5.1", f"PYTORCH_FLAVOR={flavor}")
             mounts = (f"{os.path.abspath(a.libtorch)}:/opt/libtorch",)
         start(STOCK[0], STOCK[1], "stock", env, mounts)
         stock = Node(f"http://localhost:{STOCK[1]}")
@@ -551,6 +592,9 @@ def main():
             wait(n)
             n.ok("PUT", "/_cluster/settings", SETTINGS)
         sections = {
+            # Profile and stats include all live models and cumulative counters.
+            # Compare them on clean nodes before the other sections leave state.
+            "modelops": lambda: modelops_check.modelops(c, ours, stock, zips, register, RUN),
             "groups": lambda: groups(c, ours, stock),
             "sparse": lambda: sparse(c, ours, stock, zips["sparse"]),
             "encoding": lambda: encoding(c, ours, stock, zips[golden.SPARSE]),
@@ -560,13 +604,13 @@ def main():
             "models": lambda: models(c, ours, stock, zips),
             "tasks": lambda: tasks(c, ours, stock),
             "remote": lambda: remote_check.remote(c, ours, stock, RUN),
-            "modelops": lambda: modelops_check.modelops(c, ours, stock, zips, register, RUN),
+            "placement": lambda: placement(c, ours, stock, zips["tiny-bert"]),
             "pretrained": lambda: pretrained_check.pretrained(c, ours, stock, close),
             "agents": lambda: agents_check.agents(c, ours, stock),
             "highlighter": lambda: highlighter_check.highlighter(c, ours, stock, close),
         }
         for name in (a.only.split(",") if a.only else [k for k in sections if k not in ("pretrained", "highlighter")]):
-            sections[name]()
+            c.section(name, sections[name])
     finally:
         for f in c.failed:
             print("MISMATCH", f)

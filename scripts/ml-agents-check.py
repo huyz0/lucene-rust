@@ -1043,7 +1043,14 @@ def chat(c, ours, stock):
         con = {"name": "llm", "description": "d", "version": "1", "protocol": "http", "parameters": {"endpoint": "x", "model": "gpt-x"}, "credential": {"k": "v"},
                "actions": [{"action_type": "predict", "method": "POST", "url": f"http://127.0.0.1:{LLM_PORT}/{scenario}/{style}/{name}/{run}", "headers": {"a": "b"}, "request_body": BODIES[style].replace("parameters.question", "parameters.prompt") if atype not in ("conversational", "ag_ui") else BODIES[style]}]}
         model = n.ok("POST", "/_plugins/_ml/models/_register?deploy=true", {"name": "m", "function_name": "remote", "connector": con})["model_id"]
-        time.sleep(2)
+        deadline = time.monotonic() + 30
+        while True:
+            state = n.ok("GET", f"/_plugins/_ml/models/{model}").get("model_state")
+            if state == "DEPLOYED":
+                break
+            if state not in ("REGISTERED", "DEPLOYING") or time.monotonic() >= deadline:
+                raise RuntimeError(f"{name} {scenario} model {model} failed to deploy, state={state}")
+            time.sleep(0.1)
         agent = {"name": f"chat{run}", "type": atype, "llm": {"model_id": model, "parameters": {"max_iteration": "3", "system_prompt": "You are X"}},
                  "app_type": "chat", "tools": tools if tools is not None else [{"type": "ListIndexTool"}], "parameters": dict({"_llm_interface": STYLES[style]}, **((parameters(name) if callable(parameters) else parameters) or {}))}
         if memory:

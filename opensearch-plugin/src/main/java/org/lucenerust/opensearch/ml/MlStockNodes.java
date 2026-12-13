@@ -33,6 +33,20 @@ final class MlStockNodes {
         return "REMOTE".equals(function) || "AGENT".equals(function) || "TOOL".equals(function);
     }
 
+    /** Intersect a validated deployment plan with eligible workers in cluster order. Null selects all. */
+    static List<String> deploymentTargets(List<DiscoveryNode> eligible, List<String> requested) {
+        List<String> targets = new ArrayList<>();
+        for (DiscoveryNode node : eligible) {
+            if (requested == null || requested.contains(node.getId())) {
+                targets.add(node.getId());
+            }
+        }
+        if (targets.isEmpty()) {
+            throw new IllegalArgumentException("no eligible node found");
+        }
+        return targets;
+    }
+
     /** Whether a plugin {@code node} may run a model: it has one of {@code roles}; {@code data} means a hot data node, as in stock's {@code DiscoveryNodeHelper}. */
     static boolean eligible(DiscoveryNode node, boolean onlyMl, java.util.List<String> roles, String excludedNames) {
         if (ours(node) == false || org.opensearch.core.common.Strings.commaDelimitedListToSet(excludedNames).contains(node.getName())) return false;

@@ -386,6 +386,12 @@ def lifecycle(c, ours, stock, run):
         out.append((s, r.get("result") if s == 200 else answer((s, r))))
         out.append(n.ok("GET", f"/_plugins/_ml/connectors/{cid}").get("description"))
         reg = n.ok("POST", "/_plugins/_ml/models/_register?deploy=true", {"name": f"life-{run}", "function_name": "remote", "connector_id": cid})
+        task_id = reg["task_id"]
+        task = n.task(task_id)
+        profile = n.ok("GET", "/_plugins/_ml/profile/tasks")
+        active = any(task_id in node.get("tasks", {}) for node in profile.get("nodes", {}).values())
+        c.true(f"{side} completed remote registration leaves active tasks",
+               task["state"] == "COMPLETED" and not active, f"state={task['state']}, active={active}")
         mid = reg["model_id"]
         ids.append(mid)
         time.sleep(2)

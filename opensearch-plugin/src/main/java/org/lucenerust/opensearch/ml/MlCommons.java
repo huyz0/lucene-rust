@@ -518,6 +518,9 @@ public final class MlCommons {
             }
             Map<String, Object> model = r.getSourceAsMap();
             model.remove("model_content");
+            // Stock MLModel emits this flag only for an all-node plan. Keep the
+            // explicit false in storage so a new plan can replace an earlier true.
+            model.remove("deploy_to_all_nodes", false);
             listener.onResponse(model);
         }, e -> listener.onFailure(missingIndex(e, missing))));
     }
@@ -744,6 +747,8 @@ public final class MlCommons {
                         updateDoc(MlIndices.TASK, taskId, done, new ActionListener<>() {
                             @Override
                             public void onResponse(UpdateResponse u) {
+                                // Synchronous remote registration persists completion here instead of in finishTask.
+                                activeTasks.remove(taskId);
                                 Map<String, Object> response = new LinkedHashMap<>();
                                 response.put("task_id", taskId);
                                 response.put("status", "CREATED");
@@ -1494,16 +1499,11 @@ public final class MlCommons {
             if (isRemote ? remote.enabled() == false : setting(MlSettings.ML_COMMONS_LOCAL_MODEL_ENABLED) == false) {
                 throw new IllegalArgumentException(isRemote ? RemoteModels.DISABLED : LOCAL_MODEL_DISABLED);
             }
-            List<String> targets = new ArrayList<>();
-            List<DiscoveryNode> eligible = eligibleNodes(function);
-            for (DiscoveryNode n : eligible) {
-                if (nodeIds == null || nodeIds.contains(n.getId())) {
-                    targets.add(n.getId());
-                }
+            boolean allNodes = nodeIds == null || nodeIds.isEmpty();
+            if (allNodes == false && setting(MlSettings.ML_COMMONS_ALLOW_CUSTOM_DEPLOYMENT_PLAN) == false) {
+                throw new IllegalArgumentException("Don't allow custom deployment plan");
             }
-            if (targets.isEmpty()) {
-                throw new IllegalArgumentException("no eligible node found");
-            }
+            List<String> targets = MlStockNodes.deploymentTargets(eligibleNodes(function), allNodes ? null : nodeIds);
             createTask("DEPLOY_MODEL", function, modelId, targets, ActionListener.wrap(taskId -> {
                 Map<String, Object> response = new LinkedHashMap<>();
                 response.put("task_id", taskId);
@@ -1513,7 +1513,7 @@ public final class MlCommons {
                 fields.put("model_state", "DEPLOYING");
                 fields.put("planning_worker_node_count", targets.size());
                 fields.put("planning_worker_nodes", targets);
-                fields.put("deploy_to_all_nodes", nodeIds == null);
+                fields.put("deploy_to_all_nodes", allNodes);
                 fields.put("last_updated_time", now());
                 updateDoc(MlIndices.MODEL, modelId, fields, ActionListener.wrap(u -> {
                     if (isRemote) {
