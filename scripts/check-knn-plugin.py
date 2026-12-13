@@ -530,6 +530,7 @@ def ivf_mapping(**params):
 def ivf_check(failures):
     """The `extended` engine's IVF fields on the plugin node (see the module doc)."""
     checked = 0
+    auto_hits = {}
     # ivf_tenants: sorted by tenant, each tenant's vectors clustered on their own.
     tenants = {"index.sort.field": "tenant", "index.knn.ivf.partition_min_vectors": 50}
     for index, params, extra in (("ivf_f32", {"rerank_encoding": "float"}, {}),
@@ -541,7 +542,10 @@ def ivf_check(failures):
                                  ("ivf_auto_disk", {"quantizer": "auto"}, {}),
                                  ("ivf_auto_memory", {"quantizer": "auto"}, {}),
                                  ("ivf_tenants", {"rerank_encoding": "float"}, tenants)):
-        rng = random.Random(f"{SEED}-{index}")
+        # All three auto mappings must use the same ERQ2 fallback below 10k.
+        # Compare the same vectors and queries across modes at every stage.
+        dataset = "ivf_auto" if params.get("quantizer") == "auto" else index
+        rng = random.Random(f"{SEED}-{dataset}")
         docs = [{"_id": f"d{i}", "tag": "even" if i % 2 == 0 else "odd", "n": i, "tenant": i % 3,
                  "emb": vector(rng, False)} for i in range(DOCS)]
         settings = {"index.knn": True, "index.engine.accelerated": True, "number_of_shards": 1,
@@ -611,7 +615,13 @@ def ivf_check(failures):
                         if len(got) != k or not all(keep_doc({"tag": "even" if int(i[1:]) % 2 == 0 else "odd"}) for i, _ in got):
                             failures.append(f"{index} {stage} {label} query {qi}: {len(got)} hits or unfiltered ones")
                 truth = {i for _, i in exact_top(IVF, live, t, 10)}
-                found += len(truth & {i for i, _ in search(OURS[1], index, {"size": 10, "query": knn(t, k=10)})})
+                calibrated = search(OURS[1], index, {"size": 10, "query": knn(t, k=10)})
+                if dataset == "ivf_auto":
+                    if index == "ivf_auto":
+                        auto_hits[stage, qi] = calibrated
+                    elif not same(calibrated, auto_hits[stage, qi]):
+                        failures.append(f"{index} {stage} query {qi}: differs from default auto on a small field")
+                found += len(truth & {i for i, _ in calibrated})
                 one_probe += len(truth & {i for i, _ in search(
                     OURS[1], index, {"size": 10, "query": knn(t, k=10, method_parameters={"nprobes": 1})})})
                 checked += 2
