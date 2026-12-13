@@ -8,11 +8,11 @@ including optional production features. Track experimental features separately.
 
 | Contract | Existing comparisons in scripts/ | Remaining evidence required |
 | --- | --- | --- |
-| Groups, models and tasks | check-ml-plugin.py groups, models, tasks, modelops | Owners and role restrictions, per-user controllers, training, train and predict, persisted task and chunk compatibility |
+| Groups, models and tasks | check-ml-plugin.py groups, models, tasks, modelops and the secure tests below | Mixed-node controller accounting, training, train and predict, persisted task and chunk compatibility |
 | Local inference | encoding, sparse, similarity, asymmetric, torchscript, models | Local artifacts deployed before and during a rolling update, compatible result filters, worker routing and restart |
-| Connectors and remote inference | remote | Connector authorization, credentials after rollback, online batching, offline batch prediction and streaming |
+| Connectors and remote inference | remote and the secure rolling test | Online batching, offline batch prediction and streaming |
 | Agents and memory | agents | Execution of every supported type, tool and memory operation, ownership, context management and MCP server |
-| Ingest and search processors | check-neural-plugin.py | Positive multimodal cases, generic ml_inference processors, RAG, model-based field and late-interaction workflows |
+| Ingest and search processors | check-neural-plugin.py | Positive multimodal cases, nested and optional inference mappings, RAG history, model-based field and late-interaction workflows |
 | Retrieval and pipelines | check-hybrid.py, check-neural-plugin.py, check-sparse-plugin.py | Ties, DLS aggregation windows, semantic highlighting, native sparse engine and agentic search |
 
 The default ML comparison excludes pretrained downloads and the sentence
@@ -20,26 +20,51 @@ highlighter. Run those explicitly with `python3 scripts/check-ml-plugin.py
 --only pretrained,highlighter` in a network-enabled environment. Sentence
 model output alone does not establish semantic highlighting in search.
 
+## Security-enabled resource checks
+
+Run `python3 opensearch-plugin/e2e/ml_access.py` after building the plugin
+zip. Reserve ports 19340, 19341, 19440 and 19441 on the disposable test
+host. Each run installs demo TLS on two fresh distributions and runs the
+nodes in sequence. Only the reference node has stock ML Commons and Neural
+Search. Both nodes use the same action permissions for three test users.
+
+The checks compare group visibility, role changes, model reads and search,
+deployed remote prediction, standalone connector visibility and conversation ownership. The loopback
+provider must receive exactly one request across an allowed prediction, a
+denial and a revocation. These checks do not exercise mixed-node transport,
+credential migration, task visibility or rollback. The controller comparison
+creates, reads and raises a user limit to two, checks that a third prediction
+returns 429 without contacting the provider, then removes the limit.
+
 ## Processor registrations
 
-The default Neural Search run checks ten shared registrations and prints
-known gaps. For the release check run
+The default Neural Search check now requires all 17 stock processor
+registrations on every node. Run it separately with
 `python3 scripts/check-neural-plugin.py --only processors --require-all-processors`.
-It reads the ingest and search pipeline inventories from every node on
-each side and requires all 17 entries. On OpenSearch 3.9.0 the strict
-check fails in three stages on accelerated-search.
+The explicit flag remains accepted for existing automation.
 
-| Stage | Missing registrations |
-| --- | --- |
-| Ingest | `ml_inference` |
-| Search request | `agentic_query_translator`, `ml_inference`, `question_rewrite` |
-| Search response | `agentic_context`, `ml_inference`, `retrieval_augmented_generation` |
-
-This check cannot detect a registered processor that returns an error,
-produces the wrong document or executes under the wrong user. Each entry
-also needs a behavioral comparison before it counts toward release parity.
+Registration alone cannot establish compatibility. The Security-enabled
+comparison exercises a flow agent, context returned in the response,
+`ml_inference` during ingest and both search stages, and retrieval-augmented
+generation using a loopback connector. The request processor
+`question_rewrite` checks the feature setting and passes the request
+through, matching 3.9.0.0. Conversational agent output formats, every
+inference mapping variant and provider-specific prompt formats still
+require broader comparisons.
 
 ## Mixed nodes
+
+Run `python3 opensearch-plugin/e2e/ml_rolling.py` on a disposable host with
+ports 19480–19482 and 19580–19582 available. It starts three stock nodes
+with Security enabled, changes one distribution at a time with the same
+data paths and rolls back. Each of seven stages exercises all three
+coordinators using the original group, connector, model and ingest pipeline.
+Both surviving coordinators write while each node is stopped. After rollback
+the test reads all 33 documents and restores snapshots of the ordinary index
+from the initial stock and fully accelerated stages under new names.
+The same local ONNX fixture is uploaded in two chunks on stock and again
+on accelerated nodes. Both IDs must produce the original stock vector to
+within 1e-5. This test does not restore system indices.
 
 Run `MIXED_CLEANUP=1 python3 opensearch-plugin/e2e/mixed_cluster.py w` on a
 disposable test host with unused nodectl names s1, s2, s3 and p1. Two

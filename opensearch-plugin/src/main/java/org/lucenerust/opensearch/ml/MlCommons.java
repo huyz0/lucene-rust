@@ -106,6 +106,9 @@ public final class MlCommons {
 
     private static volatile MlCommons instance;
 
+    private MlRoutingSync routingSync;
+    final MlControllers controllers = new MlControllers(this);
+    final ModelGroups groups;
     private final Client client;
     private final ClusterService clusterService;
     private final ThreadPool threadPool;
@@ -134,6 +137,7 @@ public final class MlCommons {
         Path runtimeLibrary
     ) {
         this.client = client;
+        this.groups = new ModelGroups(this, clusterService);
         this.clusterService = clusterService;
         this.threadPool = threadPool;
         this.indices = new MlIndices(client, clusterService);
@@ -160,6 +164,7 @@ public final class MlCommons {
         MlCommons ml = new MlCommons(client, clusterService, threadPool, scripts, dataDir.resolve("ml_cache").resolve("models_cache"), runtimeLibrary);
         instance = ml;
         clusterService.addListener(ml.redeployListener());
+        ml.routingSync = new MlRoutingSync(ml, clusterService, threadPool);
         return ml;
     }
 
@@ -184,6 +189,9 @@ public final class MlCommons {
 
     /** Undeploys every local model, for node shutdown. */
     public void close() {
+        if (routingSync != null) {
+            routingSync.close();
+        }
         local.closeAll();
     }
 
@@ -398,101 +406,15 @@ public final class MlCommons {
         return e;
     }
 
-    // ---- Model groups ----------------------------------------------------------------------
-
-    /** {@code POST _plugins/_ml/model_groups/_register}: {@code model_group_id} of the new group. */
-    public void registerModelGroup(Map<String, Object> body, ActionListener<String> listener) {
-        Object name = body.get("name");
-        if (name == null || String.valueOf(name).isBlank()) {
-            listener.onFailure(new IllegalArgumentException("model group name is null"));
-            return;
-        }
-        findGroupByName(String.valueOf(name), ActionListener.wrap(existing -> {
-            if (existing != null) {
-                throw new IllegalArgumentException(
-                    "The name you provided is already being used by a model group with ID: " + existing.getKey() + "."
-                );
-            }
-            createGroup(String.valueOf(name), (String) body.get("description"), listener);
-        }, listener::onFailure));
-    }
-
-    private void createGroup(String name, String description, ActionListener<String> listener) {
-        Map<String, Object> group = new LinkedHashMap<>();
-        group.put("name", name);
-        if (description != null) {
-            group.put("description", description);
-        }
-        group.put("latest_version", 0);
-        group.put("access", "public");
-        long t = now();
-        group.put("created_time", t);
-        group.put("last_updated_time", t);
-        indexDoc(MlIndices.MODEL_GROUP, null, group, ActionListener.wrap(r -> listener.onResponse(r.getId()), listener::onFailure));
-    }
-
-    private void findGroupByName(String name, ActionListener<Map.Entry<String, Map<String, Object>>> listener) {
-        if (clusterService.state().metadata().hasIndex(MlIndices.MODEL_GROUP) == false) {
-            listener.onResponse(null);
-            return;
-        }
-        SearchRequest request = new SearchRequest(MlIndices.MODEL_GROUP).source(
-            new SearchSourceBuilder().query(QueryBuilders.termQuery("name.keyword", name)).size(1)
-        );
-        searchDocs(request, ActionListener.wrap(r -> {
-            if (r.getHits().getHits().length == 0) {
-                listener.onResponse(null);
-            } else {
-                var hit = r.getHits().getHits()[0];
-                listener.onResponse(Map.entry(hit.getId(), hit.getSourceAsMap()));
-            }
-        }, listener::onFailure));
-    }
-
-    /** {@code GET _plugins/_ml/model_groups/<id>}. */
-    public void getModelGroup(String id, ActionListener<Map<String, Object>> listener) {
-        String missing = "Failed to find model group with the provided model group id: " + id;
-        getDoc(MlIndices.MODEL_GROUP, id, ActionListener.wrap(r -> {
-            if (r.isExists() == false) {
-                throw new OpenSearchStatusException(missing, RestStatus.NOT_FOUND);
-            }
-            listener.onResponse(r.getSourceAsMap());
-        }, e -> listener.onFailure(missingIndex(e, missing))));
-    }
-
-    /** {@code PUT _plugins/_ml/model_groups/<id>}: name and description. */
-    public void updateModelGroup(String id, Map<String, Object> body, ActionListener<UpdateResponse> listener) {
-        getModelGroup(id, ActionListener.wrap(group -> {
-            Map<String, Object> fields = new LinkedHashMap<>();
-            if (body.get("name") != null) {
-                fields.put("name", body.get("name"));
-            }
-            if (body.get("description") != null) {
-                fields.put("description", body.get("description"));
-            }
-            fields.put("last_updated_time", now());
-            updateDoc(MlIndices.MODEL_GROUP, id, fields, listener);
-        }, listener::onFailure));
-    }
-
-    /** {@code DELETE _plugins/_ml/model_groups/<id>}: refused while the group has models. */
-    public void deleteModelGroup(String id, ActionListener<DeleteResponse> listener) {
-        getModelGroup(id, ActionListener.wrap(group -> {
-            SearchRequest models = new SearchRequest(MlIndices.MODEL).source(
-                new SearchSourceBuilder().query(QueryBuilders.termQuery("model_group_id", id)).size(0)
-            );
-            searchDocs(models, ActionListener.wrap(r -> {
-                if (r.getHits().getTotalHits() != null && r.getHits().getTotalHits().value() > 0) {
-                    throw new OpenSearchStatusException("Cannot delete the model group when it has associated model versions", RestStatus.CONFLICT);
-                }
-                DeleteRequest request = new DeleteRequest(MlIndices.MODEL_GROUP, id).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
-                MlIndices.system(client, l -> client.delete(request, l), listener);
-            }, listener::onFailure));
-        }, listener::onFailure));
-    }
-
     /** A search of {@code index}, run as ml-commons runs it for its search endpoints. */
     public void search(String index, SearchSourceBuilder source, ActionListener<SearchResponse> listener) {
+        if (index.equals(MlIndices.MODEL_GROUP)) {
+            MlResourceAccess.current(this).filter(source);
+        } else if (index.equals(MlIndices.CONNECTOR)) {
+            remote.access().filter(source);
+        } else if (index.equals(MlIndices.MEMORY_META)) {
+            memory().filterOwner(source);
+        }
         if (index.equals(MlIndices.MODEL)) {
             BoolQueryBuilder visible = QueryBuilders.boolQuery()
                 .should(QueryBuilders.termQuery("is_hidden", false))
@@ -503,6 +425,10 @@ public final class MlCommons {
                 query.must(source.query());
             }
             source.query(query);
+            if (!MlResourceAccess.current(this).unrestricted()) {
+                groups.searchModels(source, query, listener);
+                return;
+            }
         }
         searchDocs(new SearchRequest(index).source(source), listener);
     }
@@ -512,7 +438,7 @@ public final class MlCommons {
     /** {@code GET _plugins/_ml/models/<id>}. */
     public void getModel(String id, ActionListener<Map<String, Object>> listener) {
         String missing = "Failed to find model with the provided model id: " + id;
-        getDoc(MlIndices.MODEL, id, ActionListener.wrap(r -> {
+        groups.readModel(id, ActionListener.wrap(r -> {
             if (r.isExists() == false) {
                 throw new OpenSearchStatusException(missing, RestStatus.NOT_FOUND);
             }
@@ -676,30 +602,10 @@ public final class MlCommons {
                 return;
             }
         }
-        groupAndVersion(body, ActionListener.wrap(
+        groups.groupAndVersion(body, ActionListener.wrap(
             gv -> writeModel(taskId, function, body, gv.getKey(), gv.getValue(), deploy),
             e -> failTask(taskId, e)
         ));
-    }
-
-    /** The model's group (the one named, else the one named as the model, made if new) and its next version there. */
-    private void groupAndVersion(Map<String, Object> body, ActionListener<Map.Entry<String, String>> listener) {
-        String name = (String) body.get("name");
-        Object groupId = body.get("model_group_id");
-        ActionListener<String> withGroup = ActionListener.wrap(group -> {
-            nextVersion(group, ActionListener.wrap(version -> listener.onResponse(Map.entry(group, version)), listener::onFailure));
-        }, listener::onFailure);
-        if (groupId != null) {
-            withGroup.onResponse(String.valueOf(groupId));
-        } else {
-            findGroupByName(name, ActionListener.wrap(existing -> {
-                if (existing != null) {
-                    withGroup.onResponse(existing.getKey());
-                } else {
-                    createGroup(name, (String) body.get("description"), withGroup);
-                }
-            }, withGroup::onFailure));
-        }
     }
 
     /**
@@ -721,7 +627,7 @@ public final class MlCommons {
                     failTask(taskId, e);
                     listener.onFailure(e);
                 });
-                groupAndVersion(body, ActionListener.wrap(gv -> {
+                groups.groupAndVersion(body, ActionListener.wrap(gv -> {
                     Map<String, Object> model = new LinkedHashMap<>();
                     model.put("name", body.get("name"));
                     model.put("model_group_id", gv.getKey());
@@ -908,7 +814,7 @@ public final class MlCommons {
         for (String name : CLUSTER_STATS) {
             if (wants.test(name) && name.endsWith("_status")) {
                 out.put(name, indexStatus(switch (name) {
-                    case "ml_controller_index_status" -> ".plugins-ml-controller";
+                    case "ml_controller_index_status" -> MlIndices.CONTROLLER;
                     case "ml_config_index_status" -> MlIndices.CONFIG;
                     case "ml_task_index_status" -> MlIndices.TASK;
                     case "ml_model_index_status" -> MlIndices.MODEL;
@@ -964,6 +870,7 @@ public final class MlCommons {
                 }
             }
             Set<String> ids = new java.util.TreeSet<>();
+            stockNodes.addStockProfiles(clusterService.state().nodes(), deployed);
             deployed.values().forEach(m -> ids.addAll(m.keySet()));
             SearchSourceBuilder source = new SearchSourceBuilder().size(1000)
                 .query(
@@ -1009,15 +916,13 @@ public final class MlCommons {
                                 holders.add(node);
                             }
                         });
-                        if (holders.isEmpty() == false) {
+                        if (!holders.isEmpty()) {
                             entry.put("worker_nodes", holders);
                         }
                         entry.put("nodes", nodes);
                         models.put(id, entry);
                     });
-                    if (models.isEmpty() == false) {
-                        out.put("models", models);
-                    }
+                    if (!models.isEmpty()) out.put("models", models);
                 } else {
                     Map<String, Map<String, Object>> perNode = new LinkedHashMap<>();
                     byModel.forEach((id, nodes) -> nodes.forEach((node, e) -> {
@@ -1129,7 +1034,7 @@ public final class MlCommons {
             listener.onFailure(new IllegalArgumentException("model type is null"));
             return;
         }
-        getDoc(MlIndices.MODEL, id, ActionListener.wrap(g -> {
+        groups.readModel(id, ActionListener.wrap(g -> {
             if (g.isExists() == false) {
                 throw new OpenSearchStatusException("Failed to find model", RestStatus.NOT_FOUND);
             }
@@ -1165,16 +1070,10 @@ public final class MlCommons {
             };
             if (body.get("model_group_id") != null) {
                 String group = String.valueOf(body.get("model_group_id"));
-                getDoc(MlIndices.MODEL_GROUP, group, ActionListener.wrap(gg -> {
-                    if (gg.isExists() == false) {
-                        throw new OpenSearchStatusException(
-                            "Failed to find the model group with the provided model group id in the update model input, MODEL_GROUP_ID: " + group,
-                            RestStatus.NOT_FOUND
-                        );
-                    }
+                groups.getModelGroup(group, ActionListener.wrap(ignored -> {
                     fields.put("model_group_id", group);
                     write.run();
-                }, e -> listener.onFailure(e instanceof org.opensearch.index.IndexNotFoundException
+                }, e -> listener.onFailure(e instanceof OpenSearchStatusException ex && ex.status() == RestStatus.NOT_FOUND
                     ? new OpenSearchStatusException("Failed to find the model group with the provided model group id in the update model input, MODEL_GROUP_ID: " + group, RestStatus.NOT_FOUND)
                     : e)));
             } else {
@@ -1218,7 +1117,7 @@ public final class MlCommons {
             return;
         }
         stats.request(function, null, "register");
-        groupAndVersion(body, ActionListener.wrap(gv -> {
+        groups.groupAndVersion(body, ActionListener.wrap(gv -> {
             Map<String, Object> model = new LinkedHashMap<>();
             model.put("name", body.get("name"));
             model.put("model_group_id", gv.getKey());
@@ -1259,7 +1158,7 @@ public final class MlCommons {
             listener.onFailure(e);
             return;
         }
-        getDoc(MlIndices.MODEL, id, ActionListener.wrap(g -> {
+        groups.readModel(id, ActionListener.wrap(g -> {
             if (g.isExists() == false) {
                 throw new MLResourceNotFoundException("Failed to find model");
             }
@@ -1289,35 +1188,6 @@ public final class MlCommons {
                 }
             }, listener::onFailure));
         }, e -> listener.onFailure(e instanceof org.opensearch.index.IndexNotFoundException ? new MLResourceNotFoundException("Failed to find model") : e)));
-    }
-
-    /** Takes the group's next version number, as {@code MLModelGroupManager} does. */
-    private void nextVersion(String groupId, ActionListener<String> listener) {
-        nextVersion(groupId, 10, listener);
-    }
-
-    /** Bumps {@code latest_version} only if the group is unchanged since read, so concurrent registers get distinct versions. */
-    private void nextVersion(String groupId, int attempts, ActionListener<String> listener) {
-        String missing = "Failed to find model group with the provided model group id: " + groupId;
-        getDoc(MlIndices.MODEL_GROUP, groupId, ActionListener.wrap(g -> {
-            if (g.isExists() == false) {
-                throw new OpenSearchStatusException(missing, RestStatus.NOT_FOUND);
-            }
-            int version = ((Number) g.getSourceAsMap().getOrDefault("latest_version", 0)).intValue() + 1;
-            UpdateRequest request = new UpdateRequest(MlIndices.MODEL_GROUP, groupId).doc(
-                Map.of("latest_version", version, "last_updated_time", now())
-            ).setIfSeqNo(g.getSeqNo()).setIfPrimaryTerm(g.getPrimaryTerm()).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
-            MlIndices.system(client, l -> client.update(request, l), ActionListener.<UpdateResponse>wrap(
-                r -> listener.onResponse(Integer.toString(version)),
-                e -> {
-                    if (org.opensearch.ExceptionsHelper.unwrapCause(e) instanceof org.opensearch.index.engine.VersionConflictEngineException && attempts > 1) {
-                        nextVersion(groupId, attempts - 1, listener);
-                    } else {
-                        listener.onFailure(e);
-                    }
-                }
-            ));
-        }, e -> listener.onFailure(missingIndex(e, missing))));
     }
 
     @SuppressWarnings("unchecked")
@@ -1571,6 +1441,14 @@ public final class MlCommons {
 
     /** {@code POST _plugins/_ml/models/<id>/_undeploy}: per node, the model's state there. */
     public void undeployModel(String modelId, ActionListener<Map<String, Object>> listener) {
+        if (MlResourceAccess.current(this).unrestricted()) {
+            undeployAuthorized(modelId, listener);
+        } else {
+            getModel(modelId, ActionListener.wrap(model -> undeployAuthorized(modelId, listener), listener::onFailure));
+        }
+    }
+
+    private void undeployAuthorized(String modelId, ActionListener<Map<String, Object>> listener) {
         String[] nodes = clusterService.state().nodes().getNodes().keySet().toArray(String[]::new);
         MlNodes.Request request = new MlNodes.Request(MlNodes.Op.UNDEPLOY, modelId, new byte[0], nodes);
         client.execute(MlNodes.Action.INSTANCE, request, ActionListener.wrap(r -> {
@@ -1612,7 +1490,8 @@ public final class MlCommons {
             ).setRefresh(true);
             MlIndices.system(client, l -> client.execute(DeleteByQueryAction.INSTANCE, chunks, l), ActionListener.<BulkByScrollResponse>wrap(d -> {
                 DeleteRequest request = new DeleteRequest(MlIndices.MODEL, modelId).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
-                MlIndices.system(client, l -> client.delete(request, l), listener);
+                MlIndices.system(client, l -> client.delete(request, l), ActionListener.<DeleteResponse>wrap(
+                    r -> controllers.modelDeleted(modelId, r, listener), listener::onFailure));
             }, listener::onFailure));
         }, listener::onFailure));
     }
@@ -1627,6 +1506,16 @@ public final class MlCommons {
         predict(algorithm, modelId, body, true, listener);
     }
 
+    private void runLocal(String route, String modelId, Map<String, Object> body, ActionListener<Map<String, Object>> listener) {
+        threadPool.executor("REMOTE".equals(local.function(modelId)) ? REMOTE_PREDICT_THREAD_POOL : PREDICT_THREAD_POOL).execute(() -> {
+            try {
+                listener.onResponse(predictLocal(route, modelId, body));
+            } catch (Exception e) {
+                listener.onFailure(e);
+            }
+        });
+    }
+
     /** {@code mayDeploy}: an undeployed remote model is deployed first, as stock does. */
     private void predict(String algorithm, String modelId, Map<String, Object> body, boolean mayDeploy, ActionListener<Map<String, Object>> listener) {
         try {
@@ -1636,20 +1525,18 @@ public final class MlCommons {
                 validateInput(function, body);
             }
             if (local.isDeployed(modelId)) {
-                threadPool.executor("REMOTE".equals(local.function(modelId)) ? REMOTE_PREDICT_THREAD_POOL : PREDICT_THREAD_POOL).execute(() -> {
-                    try {
-                        listener.onResponse(predictLocal(route, modelId, body));
-                    } catch (Exception e) {
-                        listener.onFailure(e);
-                    }
-                });
+                if (MlResourceAccess.current(this).unrestricted() && controllers.canSkip(clusterService)) {
+                    runLocal(route, modelId, body, listener);
+                } else {
+                    controllers.predictionModel(modelId, mayDeploy, ActionListener.wrap(model -> runLocal(route, modelId, body, listener), listener::onFailure));
+                }
                 return;
             }
-            getModel(modelId, ActionListener.wrap(model -> {
+            controllers.predictionModel(modelId, mayDeploy, ActionListener.wrap(model -> {
                 if (function == null) {
                     validateInput(String.valueOf(model.get("algorithm")), body);
                 }
-                List<String> workers = MlStockNodes.workers(clusterService.state().nodes(), model);
+                List<String> workers = stockNodes.predictionWorkers(clusterService.state().nodes(), modelId, model);
                 if (workers.isEmpty() && mayDeploy && "REMOTE".equals(model.get("algorithm")) && remote.enabled()) {
                     deployModel(modelId, null, ActionListener.wrap(d -> predict(algorithm, modelId, body, false, listener), listener::onFailure));
                     return;

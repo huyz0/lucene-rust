@@ -28,6 +28,7 @@ import java.util.function.Supplier;
  * models, groups and tasks, and stock reads what this plugin writes.
  */
 public final class MlIndices {
+    public static final String CONTROLLER = ".plugins-ml-controller";
     public static final String MODEL_GROUP = ".plugins-ml-model-group";
     public static final String MODEL = ".plugins-ml-model";
     public static final String TASK = ".plugins-ml-task";
@@ -48,6 +49,7 @@ public final class MlIndices {
     /** The descriptors {@code MachineLearningPlugin.getSystemIndexDescriptors} registers. */
     public static List<SystemIndexDescriptor> descriptors() {
         return List.of(
+            new SystemIndexDescriptor(CONTROLLER, "ML Commons Controller System Index"),
             new SystemIndexDescriptor(MODEL_GROUP, "ML Commons Model Group System Index"),
             new SystemIndexDescriptor(MODEL, "ML Commons Model System Index"),
             new SystemIndexDescriptor(TASK, "ML Commons Task System Index"),

@@ -1,0 +1,338 @@
+"""Compare model access on disposable Security-enabled OpenSearch 3.9 nodes."""
+import base64
+import http.server
+import json
+import os
+from pathlib import Path
+import secrets
+import shutil
+import ssl
+import subprocess
+import threading
+import time
+import urllib.error
+import urllib.request
+
+import nodectl
+from mixed_cluster import H
+
+
+def configure(home, password):
+    subprocess.run(["bash", "plugins/opensearch-security/tools/install_demo_configuration.sh",
+                    "-y", "-i", "-s"], cwd=home, check=True, stdout=subprocess.DEVNULL,
+                   env=dict(os.environ, OPENSEARCH_INITIAL_ADMIN_PASSWORD=password,
+                            OPENSEARCH_JAVA_HOME=str(home / "jdk")))
+    tls = ssl.create_default_context(cafile=str(home / "config/root-ca.pem"))
+    tls.check_hostname = False  # Demo node certificate, loopback only.
+    return tls
+
+
+def client(tls, password, port):
+    def call(method, path, body=None, user="admin", status=200):
+        auth = base64.b64encode(f"{user}:{password}".encode()).decode()
+        req = urllib.request.Request(f"https://127.0.0.1:{port}/{path}",
+                                     body if body is None or isinstance(body, bytes) else json.dumps(body).encode(),
+                                     {"Authorization": f"Basic {auth}", "Content-Type": "application/json"},
+                                     method=method)
+        try:
+            response = urllib.request.urlopen(req, context=tls, timeout=30)
+        except urllib.error.HTTPError as e:
+            response = e
+        with response:
+            data = response.read()
+            expected = status if isinstance(status, tuple) else (status,)
+            if response.status not in expected:
+                raise AssertionError((user, method, path, expected, response.status, data[:500]))
+            return json.loads(data)
+    return call
+
+
+def create_users(call, password):
+    api = "_plugins/_security/api/"
+    users = {"owner": "alpha", "peer": "alpha", "other": "beta"}
+    for user, role in users.items():
+        call("PUT", api + "internalusers/" + user, {"password": password, "backend_roles": [role]}, status=201)
+    call("PUT", api + "roles/ml_test", {"cluster_permissions": ["cluster:admin/opensearch/ml/*", "cluster:monitor/nodes/info"]}, status=201)
+    call("PUT", api + "rolesmapping/ml_test", {"users": list(users)}, status=201)
+    call("PUT", "_cluster/settings", {"persistent": {"plugins.ml_commons.model_access_control_enabled": True}})
+
+
+def exercise(stock, port):
+    name = "ml-access-" + secrets.token_hex(6)
+    password = "Ab7!" + secrets.token_hex(20)
+    spec = dict(keep=None, zips=[]) if stock else dict(
+        keep=["opensearch-security", "opensearch-custom-codecs"],
+        zips=[nodectl.latest_zip()], store_key=True)
+    home = Path(nodectl.dist(name, **spec))
+    try:
+        tls = configure(home, password)
+        os.environ["NODECTL_SECURITY"] = "1"
+        nodectl.run(name, name, port, transport=port + 100, wait=False)
+
+        call = client(tls, password, port)
+        for _ in range(180):
+            if not nodectl.pid(name):
+                raise RuntimeError(nodectl._tail_errors(name))
+            try:
+                call("GET", "")
+                break
+            except (urllib.error.URLError, AssertionError):
+                time.sleep(1)
+        else:
+            raise RuntimeError(nodectl._tail_errors(name))
+        create_users(call, password)
+        ids = groups(call)
+        models(call, ids)
+        memory(call)
+        print("stock" if stock else "accelerated", "resource and agentic search checks passed", flush=True)
+    finally:
+        nodectl.rm(name)
+        shutil.rmtree(home)
+
+
+def memory(call):
+    path = "_plugins/_ml/memory"
+    mid = call("POST", path, {"name": "notes"}, "owner")["memory_id"]
+    message = call("POST", f"{path}/{mid}/messages", {"input": "hello", "response": "world"}, "owner")["message_id"]
+    for user in ("owner", "peer", "other"):
+        status = 200 if user == "owner" else 401
+        call("GET", f"{path}/{mid}", user=user, status=status)
+        call("GET", f"{path}/message/{message}", user=user, status=status)
+        listed = call("GET", path, user=user)["memories"]
+        hits = call("POST", path + "/_search", {"query": {"match_all": {}}}, user)["hits"]["hits"]
+        expected = [mid] if user == "owner" else []
+        if [m["memory_id"] for m in listed] != expected or [m["_id"] for m in hits] != expected:
+            raise AssertionError(("memory owner filter", user))
+
+
+def groups(call):
+    path = "_plugins/_ml/model_groups/"
+    ids = {}
+    for mode, opts in [("private", {}), ("restricted", {"add_all_backend_roles": True}),
+                       ("public", {"access_mode": "public"})]:
+        ids[mode] = call("POST", path + "_register", dict(name=mode, **opts), "owner")["model_group_id"]
+    for user, visible in [("owner", set(ids)), ("peer", {"public", "restricted"}),
+                          ("other", {"public"}), ("admin", set(ids))]:
+        for mode, group in ids.items():
+            result = call("GET", path + group, user=user, status=200 if mode in visible else 403)
+            if mode in visible and (result["access"] != mode or result["owner"]["name"] != "owner"):
+                raise AssertionError((user, mode, result))
+        for query in [{"match_all": {}}, {"bool": {"should": [{"term": {"name.keyword": "private"}}]}}]:
+            result = call("POST", path + "_search", {"query": query}, user)
+            hits = result["hits"]
+            # Stock appends a filter to a bool, making implicit should clauses optional.
+            expected = visible if "match_all" in query or user != "admin" else visible & {"private"}
+            if hits["total"]["value"] != len(expected) or {h["_id"] for h in hits["hits"]} != {ids[m] for m in expected}:
+                raise AssertionError((user, query, hits))
+    call("POST", path + "_register", {"name": "invalid", "backend_roles": ["beta"]}, "owner", 400)
+    call("PUT", path + ids["restricted"], {"access_mode": "public"}, "peer", 400)
+    call("PUT", path + ids["private"], {"access_mode": "restricted", "backend_roles": ["alpha"]}, "owner")
+    call("GET", path + ids["private"], user="peer")
+    call("PUT", path + ids["private"], {"access_mode": "private"}, "owner")
+    call("GET", path + ids["private"], user="peer", status=403)
+    return ids
+
+
+def models(call, ids):
+    requests = []
+
+    class Provider(H):
+        def do_POST(self):
+            requests.append(self.path)
+            if self.path == "/answer":
+                body = json.loads(self.rfile.read(int(self.headers["content-length"])))
+                data = json.dumps({"answer": body["context"]}).encode()
+                self.send_response(200)
+                self.send_header("content-type", "application/json")
+                self.send_header("content-length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+            if self.path == "/translate":
+                body = json.loads(self.rfile.read(int(self.headers["content-length"])))
+                data = json.dumps({"response": json.dumps({"query": {"term": {"label": body["question"]}}}),
+                                   "lower": body["question"].lower()}).encode()
+                self.send_response(200)
+                self.send_header("content-type", "application/json")
+                self.send_header("content-length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+            super().do_POST()
+
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Provider) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            endpoint = f"http://127.0.0.1:{server.server_port}/embeddings"
+            call("PUT", "_cluster/settings", {"persistent": {
+                "plugins.ml_commons.trusted_connector_endpoints_regex": [
+                    endpoint.replace(".", "[.]").replace("embeddings", "(embeddings|translate|answer)")],
+                "plugins.ml_commons.connector.private_ip_enabled": True}})
+            path = "_plugins/_ml/models/"
+            model = {"name": "test", "function_name": "remote", "model_group_id": ids["restricted"],
+                     "connector": {"name": "mock", "description": "m", "version": "1", "protocol": "http",
+                                   "parameters": {"model": "mock"}, "credential": {"k": "v"},
+                                   "actions": [{"action_type": "predict", "method": "POST", "url": endpoint,
+                                                "headers": {"content-type": "application/json"},
+                                                "request_body": '{"input": ${parameters.input}}',
+                                                "pre_process_function": "connector.pre_process.openai.embedding",
+                                                "post_process_function": "connector.post_process.openai.embedding"}]}}
+            mid = call("POST", path + "_register", model, "owner")["model_id"]
+            call("GET", path + mid, user="peer")
+            call("GET", path + mid, user="other", status=403)
+            for user, expected in [("peer", [mid]), ("other", [])]:
+                hits = call("POST", path + "_search", {"query": {"match_all": {}}}, user)["hits"]
+                if [hit["_id"] for hit in hits["hits"]] != expected:
+                    raise AssertionError((user, hits["total"]))
+            call("POST", path + mid + "/_deploy", {}, "admin")
+            for _ in range(60):
+                if call("GET", path + mid)["model_state"] == "DEPLOYED":
+                    break
+                time.sleep(1)
+            else:
+                raise AssertionError("model did not deploy")
+            predict = "_plugins/_ml/_predict/text_embedding/" + mid
+            body = {"text_docs": ["hello"], "return_number": True, "target_response": ["sentence_embedding"]}
+            controller = "_plugins/_ml/controllers/" + mid
+            rules = {"user_rate_limiter": {"peer": {"limit": "1", "unit": "DAYS"}}}
+            created = call("POST", controller, rules, "owner")
+            if created.get("model_id") != mid or created.get("status") != "CREATED":
+                raise AssertionError(created)
+            if call("GET", controller, user="owner")["user_rate_limiter"] != rules["user_rate_limiter"]:
+                raise AssertionError("controller changed")
+            call("GET", controller, user="other", status=403)
+            call("PUT", controller, {"user_rate_limiter": {"peer": {"limit": "2", "unit": "DAYS"}}}, "owner")
+            call("POST", predict, body, "peer")
+            call("POST", predict, body, "peer")
+            call("POST", predict, body, "peer", 429)
+            if requests != ["/embeddings", "/embeddings"]:
+                raise AssertionError(requests)
+            requests.clear()
+            call("DELETE", controller, user="owner")
+            call("POST", predict, body, "peer")
+            call("POST", predict, body, "other", 403)
+            call("PUT", "_plugins/_ml/model_groups/" + ids["restricted"], {"access_mode": "private"}, "owner")
+            call("POST", predict, body, "peer", 403)
+            if requests != ["/embeddings"]:
+                raise AssertionError(requests)
+            connectors(call, model["connector"])
+            agentic(call, endpoint.replace("embeddings", "translate"))
+        finally:
+            server.shutdown()
+
+
+def connectors(call, template):
+    path = "_plugins/_ml/connectors/"
+    legacy = call("POST", path + "_create", dict(template, name="legacy"), "owner")["connector_id"]
+    call("PUT", "_cluster/settings", {"persistent": {"plugins.ml_commons.connector_access_control_enabled": True}})
+    call("GET", path + legacy, user="other")
+    ids = {}
+    for mode, opts in [("private", {}), ("restricted", {"backend_roles": ["alpha"]}),
+                       ("public", {"access_mode": "public"})]:
+        body = dict(template, name=mode, **opts)
+        ids[mode] = call("POST", path + "_create", body, "owner")["connector_id"]
+    for user, visible in [("owner", set(ids)), ("peer", {"restricted", "public"}),
+                          ("other", {"public"}), ("admin", set(ids))]:
+        for mode, cid in ids.items():
+            data = call("GET", path + cid, user=user, status=200 if mode in visible else 403)
+            if "credential" in data:
+                raise AssertionError("connector returned credentials")
+        hits = call("POST", path + "_search", {"query": {"match_all": {}}}, user)["hits"]["hits"]
+        expected = {ids[m] for m in visible}
+        if user == "admin":
+            expected.add(legacy)
+        if {hit["_id"] for hit in hits} != expected:
+            raise AssertionError((user, visible, [hit["_id"] for hit in hits]))
+        if any("credential" in hit["_source"] for hit in hits):
+            raise AssertionError("connector search returned credentials")
+    target = path + ids["private"]
+    for mode, roles, status in [("restricted", ["alpha"], 200), ("private", [], 403)]:
+        call("PUT", target, {"access_mode": mode, "backend_roles": roles}, "owner")
+        call("GET", target, user="peer", status=status)
+        hits = call("POST", path + "_search", {"query": {"match_all": {}}}, "peer")["hits"]["hits"]
+        if (ids["private"] in {hit["_id"] for hit in hits}) != (status == 200):
+            raise AssertionError(("connector visibility after update", mode))
+
+
+def agentic(call, url):
+    model = {"name": "translator", "function_name": "remote",
+             "connector": {"name": "translator", "description": "test", "version": "1", "protocol": "http",
+                           "credential": {"k": "v"}, "parameters": {"model": "mock"},
+                           "actions": [{"action_type": "predict", "method": "POST", "url": url,
+                                        "headers": {"content-type": "application/json"},
+                                        "request_body": '{"question": "${parameters.question}"}'}]}}
+    mid = call("POST", "_plugins/_ml/models/_register?deploy=true", model)["model_id"]
+    for _ in range(60):
+        if call("GET", "_plugins/_ml/models/" + mid)["model_state"] == "DEPLOYED":
+            break
+        time.sleep(1)
+    else:
+        raise AssertionError("translator model did not deploy")
+    tool = {"type": "MLModelTool", "parameters": {"model_id": mid, "response_field": "response"}}
+    aid = call("POST", "_plugins/_ml/agents/_register", {"type": "flow", "name": "translator", "tools": [tool]})["agent_id"]
+    pipeline = {"request_processors": [{"agentic_query_translator": {"agent_id": aid}}],
+                "response_processors": [{"agentic_context": {"dsl_query": True}}]}
+    call("PUT", "_search/pipeline/translate", pipeline)
+    call("PUT", "items", {"mappings": {"properties": {"label": {"type": "keyword"}}}})
+    for label in ("red", "blue"):
+        call("PUT", f"items/_doc/{label}?refresh=true", {"label": label, "extra": 42}, status=201)
+    path = "items/_search?search_pipeline=translate"
+    for label in ("red", "blue"):
+        result = call("POST", path, {"query": {"agentic": {"query_text": label}}, "_source": ["label"]})
+        if [h["_source"] for h in result["hits"]["hits"]] != [{"label": label}]:
+            raise AssertionError(("wrong translated hits", label))
+        if json.loads(result["ext"]["dsl_query"]) != {"query": {"term": {"label": label}}}:
+            raise AssertionError(("wrong agentic context", label))
+    result = call("POST", path, {"query": {"match_all": {}}})
+    if result["hits"]["total"]["value"] != 2 or "dsl_query" in result.get("ext", {}):
+        raise AssertionError("context carried over to ordinary search")
+    inference(call, mid)
+    rag(call, url.replace("translate", "answer"))
+
+
+def rag(call, url):
+    model = {"name": "answer", "function_name": "remote",
+             "connector": {"name": "answer", "description": "test", "version": "1", "protocol": "http",
+                           "credential": {"k": "v"}, "parameters": {"model": "mock"},
+                           "actions": [{"action_type": "predict", "method": "POST", "url": url,
+                                        "headers": {"content-type": "application/json"},
+                                        "request_body": '{"context": "${parameters.inputs}"}'}]}}
+    mid = call("POST", "_plugins/_ml/models/_register?deploy=true", model)["model_id"]
+    for _ in range(60):
+        if call("GET", "_plugins/_ml/models/" + mid)["model_state"] == "DEPLOYED":
+            break
+        time.sleep(1)
+    else:
+        raise AssertionError("answer model did not deploy")
+    config = {"model_id": mid, "llm_model": "mock", "system_prompt": "Use labels", "context_field_list": ["label"]}
+    call("PUT", "_search/pipeline/answer", {"request_processors": [{"question_rewrite": {"model_id": mid}}],
+                                             "response_processors": [{"retrieval_augmented_generation": config}]})
+    params = {"llm_question": "Which label?", "llm_response_field": "answer", "context_size": 1}
+    result = call("POST", "items/_search?search_pipeline=answer",
+                  {"query": {"term": {"label": "red"}}, "ext": {"generative_qa_parameters": params}})
+    answer = result["ext"]["retrieval_augmented_generation"]["answer"]
+    if "Use labels" not in answer or "SEARCH RESULT 1: red" not in answer or "QUESTION: Which label?" not in answer:
+        raise AssertionError(("wrong context sent to provider", answer))
+
+
+def inference(call, mid):
+    def mapping(src, dest):
+        return {"ml_inference": {"model_id": mid, "input_map": [{"question": src}], "output_map": [{dest: "lower"}]}}
+
+    simulate = {"pipeline": {"processors": [mapping("label", "normalized")]},
+                "docs": [{"_source": {"label": "RED"}}, {"_source": {"label": "BLUE", "normalized": "keep"}}]}
+    results = call("POST", "_ingest/pipeline/_simulate", simulate)["docs"]
+    if [r["doc"]["_source"]["normalized"] for r in results] != ["red", "keep"]:
+        raise AssertionError(("ingest inference", results))
+    request = mapping("query.term.label.value", "query.term.label.value")
+    response = mapping("label", "normalized")
+    response["ml_inference"]["one_to_one"] = True
+    call("PUT", "_search/pipeline/infer", {"request_processors": [request], "response_processors": [response]})
+    result = call("POST", "items/_search?search_pipeline=infer", {"query": {"term": {"label": "BLUE"}}})
+    if [hit["_source"] for hit in result["hits"]["hits"]] != [{"label": "blue", "extra": 42, "normalized": "blue"}]:
+        raise AssertionError(("request and response inference", result))
+
+
+if __name__ == "__main__":
+    exercise(True, 19340)
+    exercise(False, 19341)

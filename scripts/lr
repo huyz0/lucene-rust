@@ -136,6 +136,8 @@ node_proofs() { # tier
             local torch
             torch=${LUCENE_ML_LIBTORCH:-$(scripts/fetch-libtorch.sh target/libtorch)}
             python3 scripts/check-ml-plugin.py --libtorch "$torch" --our-libtorch "$torch"
+            python3 opensearch-plugin/e2e/ml_access.py
+            python3 opensearch-plugin/e2e/ml_rolling.py
             python3 opensearch-plugin/e2e/test_mixed_cluster.py
             MIXED_CLEANUP=1 python3 opensearch-plugin/e2e/mixed_cluster.py w
             python3 scripts/check-pattern-text-plugin.py ;;

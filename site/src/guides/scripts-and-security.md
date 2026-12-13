@@ -52,6 +52,9 @@ field level security:
   get-model actions as the user, so `cluster:admin/opensearch/ml/predict` and `.../models/get` are
   checked as they are on stock. The ML nodes' internal actions are `internal:` actions, so `ml_full_access`
   is enough to deploy and predict.
-- **Not enforced yet:** ml-commons model-group access control (owner, `access_mode`, backend roles) and
-  connector access control. Model groups are public, so any user holding the ML action permissions can use
-  any model; `plugins.ml_commons.model_access_control_enabled` has no effect.
+- With Security enabled, `plugins.ml_commons.model_access_control_enabled` and
+  `plugins.ml_commons.connector_access_control_enabled` opt into resource checks.
+  New groups and standalone connectors default to private when their check is enabled.
+  Restricted resources require a matching backend role. Public resources still require
+  ML action permissions. Enabling these settings does not assign owners to old resources.
+  Keep action permissions in place. Mixed-node authorization and rollback remain unverified.

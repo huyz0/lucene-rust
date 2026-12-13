@@ -432,12 +432,17 @@ final class RemoteModels {
         return new OpenSearchStatusException("Failed to find connector with the provided connector id: " + id, RestStatus.NOT_FOUND);
     }
 
+    MlResourceAccess access() {
+        return MlResourceAccess.connector(client, setting(MlSettings.ML_COMMONS_CONNECTOR_ACCESS_CONTROL_ENABLED));
+    }
+
     /** {@code POST _plugins/_ml/connectors/_create}. */
     void create(Map<String, Object> body, ActionListener<Map<String, Object>> listener) {
         if (enabled() == false) {
             throw new IllegalArgumentException(DISABLED);
         }
         Map<String, Object> doc = connectorDoc(body, true);
+        access().create(body, doc);
         encrypt(doc, ActionListener.wrap(d -> {
             long t = System.currentTimeMillis();
             d.put("created_time", t);
@@ -455,6 +460,7 @@ final class RemoteModels {
             if (r.isExists() == false) {
                 throw missing(id);
             }
+            access().check(r.getSourceAsMap());
             listener.onResponse(r);
         }, e -> listener.onFailure(e instanceof org.opensearch.index.IndexNotFoundException ? missing(id) : e)));
     }
@@ -548,6 +554,7 @@ final class RemoteModels {
             // connector's key check sees.
             merged.putAll(body);
             Map<String, Object> doc = connectorDoc(merged, false);
+            access().update(current, body, doc);
             ActionListener<Map<String, Object>> write = ActionListener.wrap(d -> {
                 if (body.containsKey("credential") == false && current.get("credential") != null) {
                     d.put("credential", current.get("credential"));
@@ -567,6 +574,14 @@ final class RemoteModels {
 
     /** {@code DELETE _plugins/_ml/connectors/<id>}: refused while any model uses it. */
     void delete(String id, ActionListener<DeleteResponse> listener) {
+        if (access().unrestricted()) {
+            deleteAuthorized(id, listener);
+        } else {
+            stored(id, ActionListener.wrap(r -> deleteAuthorized(id, listener), listener::onFailure));
+        }
+    }
+
+    private void deleteAuthorized(String id, ActionListener<DeleteResponse> listener) {
         users(id, false, ActionListener.wrap(ids -> {
             if (ids.isEmpty() == false) {
                 throw new OpenSearchStatusException(

@@ -81,19 +81,15 @@ import org.lucenerust.opensearch.knn.rest.KnnStatsTransport;
 import org.opensearch.action.ActionRequest;
 import org.opensearch.core.action.ActionResponse;
 import org.lucenerust.opensearch.neural.ml.MLCommonsClientAccessor;
-import org.lucenerust.opensearch.neural.processor.NeuralQueryEnricherProcessor;
-import org.lucenerust.opensearch.neural.processor.NeuralSparseTwoPhaseProcessor;
 import org.lucenerust.opensearch.neural.processor.factory.RerankProcessorFactory;
 import org.lucenerust.opensearch.neural.processor.rerank.RerankProcessor;
 import org.lucenerust.opensearch.neural.query.ext.RerankSearchExtBuilder;
-import org.lucenerust.opensearch.neural.processor.SparseEncodingProcessor;
-import org.lucenerust.opensearch.neural.processor.TextChunkingProcessor;
-import org.lucenerust.opensearch.neural.processor.TextEmbeddingProcessor;
-import org.lucenerust.opensearch.neural.processor.TextImageEmbeddingProcessor;
-import org.lucenerust.opensearch.neural.processor.factory.SparseEncodingProcessorFactory;
-import org.lucenerust.opensearch.neural.processor.factory.TextChunkingProcessorFactory;
-import org.lucenerust.opensearch.neural.processor.factory.TextEmbeddingProcessorFactory;
-import org.lucenerust.opensearch.neural.processor.factory.TextImageEmbeddingProcessorFactory;
+import org.lucenerust.opensearch.neural.query.ext.AgentStepsSearchExtBuilder;
+import org.lucenerust.opensearch.neural.query.AgenticSearchQueryBuilder;
+import org.lucenerust.opensearch.neural.processor.AgenticContextResponseProcessor;
+import org.lucenerust.opensearch.ml.InferenceProcessors;
+import org.lucenerust.opensearch.ml.GenerativeQAParamExtBuilder;
+import org.lucenerust.opensearch.ml.RagProcessors;
 import org.lucenerust.opensearch.neural.query.NeuralKNNQueryBuilder;
 import org.lucenerust.opensearch.neural.query.NeuralQueryBuilder;
 import org.lucenerust.opensearch.neural.query.NeuralSparseQueryBuilder;
@@ -917,6 +913,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
         if (stockKnn == false) {
             queries.add(new QuerySpec<>(KnnQueryBuilder.NAME, KnnQueryBuilder::new, KnnQueryBuilder::fromXContent));
             queries.add(new QuerySpec<>(NeuralQueryBuilder.NAME, NeuralQueryBuilder::new, NeuralQueryBuilder::fromXContent));
+            queries.add(new QuerySpec<>(AgenticSearchQueryBuilder.NAME, AgenticSearchQueryBuilder::new, AgenticSearchQueryBuilder::fromXContent));
             queries.add(new QuerySpec<>(NeuralKNNQueryBuilder.NAME, NeuralKNNQueryBuilder::new, NeuralKNNQueryBuilder::fromXContent));
         }
         return queries;
@@ -925,25 +922,25 @@ public class AcceleratedSearchPlugin extends Plugin implements
     /** neural-search's model-backed ingest processors and {@code text_chunking}. */
     @Override
     public Map<String, org.opensearch.ingest.Processor.Factory> getProcessors(org.opensearch.ingest.Processor.Parameters parameters) {
-        MLCommonsClientAccessor accessor = mlClient();
-        org.opensearch.cluster.service.ClusterService cs = parameters.ingestService.getClusterService();
-        return Map.of(
-            TextEmbeddingProcessor.TYPE,
-            new TextEmbeddingProcessorFactory(parameters.client, accessor, parameters.env, cs),
-            SparseEncodingProcessor.TYPE,
-            new SparseEncodingProcessorFactory(parameters.client, accessor, parameters.env, cs),
-            TextImageEmbeddingProcessor.TYPE,
-            new TextImageEmbeddingProcessorFactory(parameters.client, accessor, parameters.env, cs),
-            TextChunkingProcessor.TYPE,
-            new TextChunkingProcessorFactory(parameters.env, cs, parameters.analysisRegistry)
-        );
+        var processors = new java.util.HashMap<>(org.lucenerust.opensearch.neural.NeuralProcessors.factories(parameters, mlClient()));
+        if (!stockMl) processors.put(InferenceProcessors.TYPE, InferenceProcessors.ingest());
+        return processors;
     }
 
     /** neural-search's {@code ext.rerank}, the query context a rerank processor reads. */
     @Override
     public List<SearchExtSpec<?>> getSearchExts() {
         List<SearchExtSpec<?>> exts = new ArrayList<>();
+        if (!stockMl) {
+            exts.add(new SearchExtSpec<>(RagProcessors.RESPONSE, org.lucenerust.opensearch.ml.GenerativeSearchResponse::new, parser -> {
+                throw new UnsupportedOperationException("RAG answers are response extensions");
+            }));
+            exts.add(new SearchExtSpec<>(GenerativeQAParamExtBuilder.PARAMETER_NAME, GenerativeQAParamExtBuilder::new, GenerativeQAParamExtBuilder::parse));
+        }
         exts.add(new SearchExtSpec<>(RerankSearchExtBuilder.PARAM_FIELD_NAME, RerankSearchExtBuilder::new, RerankSearchExtBuilder::parse));
+        exts.add(new SearchExtSpec<>(AgentStepsSearchExtBuilder.AGENT_STEPS_FIELD_NAME, AgentStepsSearchExtBuilder::new, parser -> {
+            throw new UnsupportedOperationException("AgentStepsSearchExtBuilder should not be parsed from request");
+        }));
         if (stockKnn == false) {
             exts.add(new SearchExtSpec<>(MMRSearchExtBuilder.NAME, MMRSearchExtBuilder::new, MMRSearchExtBuilder::parse));
         }
@@ -989,12 +986,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
         Parameters parameters
     ) {
         org.lucenerust.opensearch.neural.util.NeuralSearchClusterUtil.instance().setSearchPipelineService(parameters.searchPipelineService);
-        return Map.of(
-            NeuralQueryEnricherProcessor.TYPE,
-            new NeuralQueryEnricherProcessor.Factory(),
-            NeuralSparseTwoPhaseProcessor.TYPE,
-            new NeuralSparseTwoPhaseProcessor.Factory()
-        );
+        return org.lucenerust.opensearch.neural.NeuralProcessors.requests(stockMl, () -> xContentRegistry);
     }
 
     /** The node's neural-search view of ml-commons; one per node, made on first use. */
@@ -1171,6 +1163,11 @@ public class AcceleratedSearchPlugin extends Plugin implements
         Map<String, org.opensearch.search.pipeline.Processor.Factory<org.opensearch.search.pipeline.SearchResponseProcessor>> processors =
             new java.util.HashMap<>(HybridSearch.responseProcessors());
         processors.put(RerankProcessor.TYPE, new RerankProcessorFactory(mlClient(), parameters.searchPipelineService.getClusterService()));
+        if (!stockMl) {
+            processors.put(InferenceProcessors.TYPE, InferenceProcessors.response());
+            processors.put(RagProcessors.RESPONSE, RagProcessors.response());
+        }
+        processors.put(AgenticContextResponseProcessor.TYPE, new AgenticContextResponseProcessor.Factory());
         return processors;
     }
 

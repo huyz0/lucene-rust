@@ -18,9 +18,99 @@ import org.lucenerust.opensearch.join.JoinRequestFilter;
  */
 final class MlStockNodes {
     private volatile TransportService transport;
+    private volatile Report report;
+
+    private record Report(long received, Map<String, String> instances, Map<String, List<String>> routing) {
+        boolean live(DiscoveryNodes nodes, String id) {
+            return nodes.nodeExists(id) && nodes.get(id).getEphemeralId().equals(instances.get(id));
+        }
+    }
+
+    void publish(DiscoveryNodes nodes, Map<String, List<String>> routing) {
+        Map<String, String> instances = new java.util.HashMap<>();
+        for (DiscoveryNode node : nodes) {
+            instances.put(node.getId(), node.getEphemeralId());
+        }
+        report = new Report(MlCommons.now(), instances, routing);
+    }
+
+    List<String> predictionWorkers(DiscoveryNodes nodes, String id, Map<String, Object> model) {
+        Report snapshot = report;
+        List<String> planned = workers(nodes, model);
+        if (snapshot == null || model.get("last_deployed_time") instanceof Number time && time.longValue() >= snapshot.received()) {
+            return planned.stream().filter(n -> !n.equals(nodes.getLocalNodeId())).toList();
+        }
+        boolean all = Boolean.TRUE.equals(model.get("deploy_to_all_nodes"));
+        if (!"DEPLOYED".equals(model.get("model_state")) && !"PARTIALLY_DEPLOYED".equals(model.get("model_state"))) {
+            return List.of();
+        }
+        return snapshot.routing().getOrDefault(id, List.of()).stream()
+            .filter(n -> !n.equals(nodes.getLocalNodeId()) && snapshot.live(nodes, n) && (all || planned.contains(n))).toList();
+    }
+
+    void addStockProfiles(DiscoveryNodes nodes, Map<String, Map<String, Object>> deployed) {
+        Report snapshot = report;
+        if (snapshot == null) {
+            return;
+        }
+        snapshot.routing().forEach((model, workers) -> {
+            for (String id : workers) {
+                if (snapshot.live(nodes, id) && !ours(nodes.get(id))) {
+                    deployed.computeIfAbsent(id, ignored -> new java.util.LinkedHashMap<>()).put(model, Map.of("model_state", "DEPLOYED"));
+                }
+            }
+        });
+    }
 
     void use(TransportService transportService) {
         this.transport = transportService;
+    }
+
+    /** Ask a returning stock coordinator to run the stock auto-deployment task. */
+    void restore(DiscoveryNode coordinator, String id, String[] nodes, ActionListener<RestoreResponse> listener) {
+        transport.sendRequest(coordinator, MlActions.DEPLOY_MODEL.name(), new RestoreRequest(id, nodes),
+            TransportRequestOptions.EMPTY, new ActionListenerResponseHandler<>(listener, RestoreResponse::new));
+    }
+
+    static final class RestoreRequest extends org.opensearch.action.ActionRequest {
+        private final String model;
+        private final String[] targets;
+        private final String requestId = java.util.UUID.randomUUID().toString();
+
+        RestoreRequest(String model, String[] targets) {
+            this.model = model;
+            this.targets = targets;
+        }
+
+        @Override
+        public org.opensearch.action.ActionRequestValidationException validate() {
+            return null;
+        }
+
+        @Override
+        public void writeTo(org.opensearch.core.common.io.stream.StreamOutput out) throws java.io.IOException {
+            super.writeTo(out);
+            out.writeString(requestId);
+            out.writeBoolean(true); // dispatch task
+            out.writeString(model);
+            out.writeOptionalStringArray(targets);
+            out.writeBoolean(false); // async
+            out.writeBoolean(false); // user initiated
+            out.writeOptionalString(null); // tenant
+        }
+    }
+
+    static final class RestoreResponse extends org.opensearch.core.action.ActionResponse {
+        RestoreResponse(org.opensearch.core.common.io.stream.StreamInput in) throws java.io.IOException {
+            in.readString();
+            in.readVInt();
+            in.readString();
+        }
+
+        @Override
+        public void writeTo(org.opensearch.core.common.io.stream.StreamOutput out) {
+            throw new UnsupportedOperationException("only a stock coordinator sends this response");
+        }
     }
 
     /** Whether {@code node} runs this plugin, and so reads this plugin's own node-to-node actions. */
@@ -49,7 +139,11 @@ final class MlStockNodes {
 
     /** Whether a plugin {@code node} may run a model: it has one of {@code roles}; {@code data} means a hot data node, as in stock's {@code DiscoveryNodeHelper}. */
     static boolean eligible(DiscoveryNode node, boolean onlyMl, java.util.List<String> roles, String excludedNames) {
-        if (ours(node) == false || org.opensearch.core.common.Strings.commaDelimitedListToSet(excludedNames).contains(node.getName())) return false;
+        return ours(node) && eligibleRole(node, onlyMl, roles, excludedNames);
+    }
+
+    static boolean eligibleRole(DiscoveryNode node, boolean onlyMl, List<String> roles, String excludedNames) {
+        if (org.opensearch.core.common.Strings.commaDelimitedListToSet(excludedNames).contains(node.getName())) return false;
         if (onlyMl) return node.getRoles().stream().anyMatch(r -> r.roleName().equals("ml"));
         boolean hotData = node.isDataNode() && "hot".equals(node.getAttributes().getOrDefault("box_type", "hot"));
         return roles.stream().anyMatch(r -> r.equals("data") ? hotData : node.getRoles().stream().anyMatch(nr -> nr.roleName().equals(r)));
@@ -62,7 +156,8 @@ final class MlStockNodes {
             listener.onFailure(new IllegalStateException("the transport service is not available"));
             return;
         }
-        MlActions.Request request = new MlActions.Request(Map.of("model_id", modelId), bodyJson.getBytes(StandardCharsets.UTF_8), function);
+        MlActions.Request request = new MlActions.Request(Map.of("model_id", modelId), bodyJson.getBytes(StandardCharsets.UTF_8), function,
+            MlResourceAccess.caller(MlCommons.get().client()));
         t.sendRequest(
             node,
             MlActions.PREDICT.name(),

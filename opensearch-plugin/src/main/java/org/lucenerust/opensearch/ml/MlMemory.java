@@ -48,6 +48,7 @@ final class MlMemory {
         doc.put("updated_time", now);
         doc.put("create_time", now);
         put(doc, "application_type", string(body.get("application_type")));
+        put(doc, "user", MlResourceAccess.username(ml.client()));
         put(doc, "additional_info", map(body.get("additional_info")));
         put(doc, "name", string(body.get("name")));
         ml.indexDoc(MlIndices.MEMORY_META, null, doc, ActionListener.wrap(r -> listener.onResponse(r.getId()), listener::onFailure));
@@ -63,7 +64,14 @@ final class MlMemory {
             if (r.isExists() == false) {
                 throw notFound("Memory [" + id + "] not found");
             }
-            listener.onResponse(r.getSourceAsMap());
+            Map<String, Object> doc = r.getSourceAsMap();
+            String user = MlResourceAccess.username(ml.client());
+            if (user != null && !user.equals(doc.get("user"))) {
+                throw new org.opensearch.OpenSearchStatusException(
+                    "User [" + user + "] does not have access to memory " + id, org.opensearch.core.rest.RestStatus.UNAUTHORIZED
+                );
+            }
+            listener.onResponse(doc);
         }, e -> listener.onFailure(e instanceof org.opensearch.index.IndexNotFoundException ? notFound("Memory [" + id + "] not found") : e)));
     }
 
@@ -91,6 +99,7 @@ final class MlMemory {
             .sort("updated_time", SortOrder.DESC)
             .from(from)
             .size(max);
+        filterOwner(source);
         ml.searchDocs(new SearchRequest(MlIndices.MEMORY_META).source(source), ActionListener.wrap(r -> {
             List<Object> memories = new ArrayList<>();
             for (SearchHit hit : r.getHits().getHits()) {
@@ -98,6 +107,17 @@ final class MlMemory {
             }
             listener.onResponse(page("memories", memories, max, from));
         }, e -> listener.onFailure(e instanceof org.opensearch.index.IndexNotFoundException ? notFoundEmpty() : e)));
+    }
+
+    void filterOwner(SearchSourceBuilder source) {
+        String user = MlResourceAccess.username(ml.client());
+        if (user != null) {
+            BoolQueryBuilder restricted = QueryBuilders.boolQuery().filter(QueryBuilders.termQuery("user", user));
+            if (source.query() != null) {
+                restricted.must(source.query());
+            }
+            source.query(restricted);
+        }
     }
 
     /** {@code PUT memory/<id>}. */
@@ -253,7 +273,12 @@ final class MlMemory {
             if (r.isExists() == false) {
                 throw notFound(missing);
             }
-            listener.onResponse(r.getSourceAsMap());
+            Map<String, Object> doc = r.getSourceAsMap();
+            if (MlResourceAccess.username(ml.client()) == null) {
+                listener.onResponse(doc);
+            } else {
+                memory((String) doc.get("memory_id"), ActionListener.wrap(ignored -> listener.onResponse(doc), listener::onFailure));
+            }
         }, e -> listener.onFailure(e instanceof org.opensearch.index.IndexNotFoundException ? notFound(missing) : e)));
     }
 

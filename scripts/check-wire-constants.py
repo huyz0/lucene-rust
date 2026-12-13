@@ -128,6 +128,9 @@ RENAMES = {
 
 # Constants with no Rust counterpart, and why.
 JAVA_ONLY = {
+    ("GenerativeQAParameters.java", "SIZE_NULL_VALUE"): "unset context size in the Java generative QA request",
+    ("AgenticQueryTranslatorProcessor.java", "MAX_ML_RESOURCE_ID_LENGTH"): "stock processor validation limit for an agent ID",
+    ("AgenticSearchQueryBuilder.java", "MAX_QUERY_LENGTH"): "stock query builder validation limit for agentic text",
     ("MlStockNodeActions.java", "DEPLOY_MODEL_DONE"): "the ordinal of MLForwardRequestType.DEPLOY_MODEL_DONE in stock ml-commons' forward request, used only by the Java wire codec",
     ("AcceleratedSql.java", "MAX_REMEMBERED_STATEMENT"): "the longest statement the plugin remembers a table name for, so its map stays small; Java only",
     ("NativeIngest.java", "MAX_CHILDREN"): "how many nested children's object indices the per-thread prepare buffer has room for; a source with more is left to the document mapper",

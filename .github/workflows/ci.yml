@@ -960,6 +960,10 @@ jobs:
         run: |
           torch=$(scripts/fetch-libtorch.sh "$RUNNER_TEMP/libtorch")
           python3 scripts/check-ml-plugin.py --libtorch "$torch" --our-libtorch "$torch"
+      - name: ML resource permissions with Security enabled
+        run: python3 opensearch-plugin/e2e/ml_access.py
+      - name: Secure ML rolling replacement and rollback
+        run: python3 opensearch-plugin/e2e/ml_rolling.py
       - name: Neural Search through both coordinator types with a single worker per model
         run: |
           python3 opensearch-plugin/e2e/test_mixed_cluster.py
@@ -974,7 +978,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.rust == 'true' && needs.changes.outputs.heavy == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # A cold nightly build can take 26 minutes before the nine targets start.
+    timeout-minutes: 45
     env:
       # A dated nightly, so the fuzz build's cache stays valid between runs
       # (a moving `nightly` invalidates every artifact daily) and a nightly

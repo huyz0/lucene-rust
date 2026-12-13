@@ -7,6 +7,21 @@ plugin: OpenSearch allows one query phase searcher per node. Parity per feature:
 [What replaces which stock plugin](native-ports.md#neural-search). Settings:
 [Vectors](../settings.md#vectors).
 
+## Model-backed pipelines
+
+Use `ml_inference` in ingest, search request and search response pipelines.
+In `input_map`, each key names a model parameter and its value selects an
+input field. In `output_map`, each key names the destination and its value
+selects a model output. Set `one_to_one` on the response processor to
+predict separately for each hit.
+
+The `agentic_query_translator` request processor sends an `agentic` query to
+an agent. Add `agentic_context` with `dsl_query` enabled to inspect the
+translated query. The `retrieval_augmented_generation` response processor
+uses `context_field_list` and `ext.generative_qa_parameters` to generate
+an answer. See the [release checks](https://github.com/huyz0/lucene-rust/blob/main/docs/plugin-parity.md)
+for the tested configurations and remaining limitations.
+
 ## Dense: `neural` and `semantic`
 
 A `neural` query runs as the `knn` query it wraps, natively, with every option in

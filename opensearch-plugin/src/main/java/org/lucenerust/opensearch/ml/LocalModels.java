@@ -498,7 +498,7 @@ public final class LocalModels {
     }
 
     /** A token bucket of {@code limit} predictions per {@code unitNanos}, full at the start. */
-    private static final class RateLimit {
+    static final class RateLimit {
         private final String key;
         private final double capacity;
         private final double perNano;
@@ -506,10 +506,14 @@ public final class LocalModels {
         private long last = System.nanoTime();
 
         RateLimit(String key, double limit, long unitNanos) {
+            this(key, limit, limit, unitNanos);
+        }
+
+        RateLimit(String key, double burst, double limit, long unitNanos) {
             this.key = key;
-            this.capacity = limit;
+            this.capacity = burst;
             this.perNano = limit / unitNanos;
-            this.tokens = limit;
+            this.tokens = burst;
         }
 
         synchronized boolean take() {
