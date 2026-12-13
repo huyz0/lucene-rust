@@ -17,7 +17,7 @@ preferred-dark-theme = "navy"
 site-url = "/lucene-rust/"
 no-section-label = true
 additional-css = ["custom.css"]
-additional-js = ["mermaid.min.js", "mermaid-init.js", "custom.js"]
+additional-js = ["mermaid.min.js", "mermaid-init.js", "custom.js", "vectors.js"]
 
 [output.html.fold]
 enable = true

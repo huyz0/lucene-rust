@@ -10,7 +10,6 @@
 # Features beyond Lucene
 
 - [All features](guides.md)
-  - [Vector search](guides/vector-search.md)
   - [Neural, sparse and hybrid search](guides/neural-and-sparse.md)
   - [Realtime search](guides/realtime.md)
   - [Realtime search internals](reference/realtime-search.md)
@@ -21,6 +20,32 @@
   - [SQL](guides/sql.md)
   - [Scripts and field security](guides/scripts-and-security.md)
   - [Logs preset](reference/logs-preset.md)
+
+# Vector search
+
+- [Vector search](guides/vector-search.md)
+  - [Index and query a vector](vectors/start.md)
+  - [Types, scores and support](vectors/support.md)
+  - [Choose an engine](vectors/engines.md)
+    - [Lucene HNSW](vectors/lucene.md)
+    - [Faiss HNSW](vectors/faiss-graph.md)
+    - [Faiss IVF](vectors/faiss-lists.md)
+    - [Extended HNSW](vectors/graph.md)
+    - [Extended Disk HNSW](vectors/disk.md)
+    - [Extended IVF](vectors/ivf.md)
+  - [Quantization and reranking](vectors/codes.md)
+    - [BBQ and optimized scalar codes](vectors/scalar.md)
+    - [RaBitQ and Extended RaBitQ](vectors/rotation.md)
+    - [PQ4 codebooks and profiles](vectors/pq4.md)
+    - [Automatic selection and cold reads](vectors/auto.md)
+    - [Bounded reranking](vectors/bounds.md)
+  - [Mapping builder](vectors/builder.md)
+  - [Storage calculator](vectors/capacity.md)
+  - [Measure and tune recall](vectors/tuning.md)
+    - [Cold-read benchmark explorer](vectors/results.md)
+  - [Production recipes](vectors/workloads.md)
+    - [Pages, permissions and groups](vectors/pages.md)
+    - [Multi-vector and MaxSim](vectors/tokens.md)
 
 # Integrations
 

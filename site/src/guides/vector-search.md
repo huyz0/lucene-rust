@@ -1,5 +1,9 @@
 # Vector search
 
+[Try a query](../vectors/start.md) · [Compare support](../vectors/support.md) · [Choose an engine](../vectors/engines.md) · [Build a mapping](../vectors/builder.md)
+
+Use the [quantization guide](../vectors/codes.md) to compare representations, [estimate storage](../vectors/capacity.md) and [test recall](../vectors/tuning.md). For filtered search, see the [workload recipes](../vectors/workloads.md).
+
 The plugin serves OpenSearch's k-NN API itself: the same `knn_vector` mapping, the same `knn` query
 and the same settings, so an existing mapping and its queries work unchanged. This guide covers
 choosing a method, the options the plugin adds beyond stock, and how to tune them. What replaces
@@ -15,13 +19,13 @@ named here is in the [settings reference](../settings.md#vectors).
 | `faiss` | `ivf` | As above, for `IVF<nlist>,Flat`, with no training step | Inverted lists held in memory, plus the raw vectors |
 | `extended` | `ivf` | Latency and build time matter most, or the index is larger than memory | Clusters are read by range; reranking vectors are a second copy |
 | `extended` | `hnsw` | You want a graph but a smaller memory footprint through 1 to 8 bit codes | Graph walked on quantized codes, candidates reranked on the full vectors |
-| `extended` | `disk_hnsw` | The graph must run from disk or an object store behind a cache | Page-aligned graph records plus a second copy of the vectors |
+| `extended` | `disk_hnsw` | The graph must run from disk or, in the library, a cached object store | Page-aligned graph records plus a second copy of the vectors |
 
 The `extended` engine is opt-in and needs `index.engine.accelerated: true` and `index.knn: true`.
 It is never selected for you: a mapping that names `lucene` stays `lucene`. It accepts `float`
 vectors only. Use the parameters below for compression. Only automatic IVF accepts `mode`.
 
-The plugin does not provide the `nmslib` engine or product quantization in a mapping. The engine library has a product quantizer, but no mapping reaches it yet; see [What replaces which stock plugin](native-ports.md#k-nn).
+The extended methods support [PQ4](../vectors/pq4.md). The plugin rejects `nmslib` and the Faiss `pq` encoder. For shared-model limits, see [What replaces which stock plugin](native-ports.md#k-nn).
 
 ## The faiss engine
 

@@ -1,0 +1,23 @@
+# Measure and tune recall
+
+Build an exact top-k reference on the same live documents with the same filter and similarity. For each query divide the number of matching IDs by the number of exact hits up to k. Report empty-reference queries separately. Average across queries and also report each tenant or selectivity band. A mean of 95% can hide very poor results for a small group.
+
+## Two control loops
+
+[Writer calibration](auto.md) chooses segment codes and initial IVF depths. Live tuning checks a sample of real queries against exact scans. It can change depth without re-encoding the segment.
+
+```http
+PUT /vector-lab/_settings
+{"index.knn.target_recall":0.95}
+```
+
+Inspect `knn_recall` in `GET /_plugins/accelerated/stats`. The sample rate defaults to 0.01 and the check budget to 0.05 of search time. A large field may exhaust this budget well before one query in a hundred. Faiss has its own depth controls. Queries with explicit `ef_search` or `nprobes` bypass tuning. Set the target to 0 to disable it.
+
+## Diagnose a miss
+
+1. Compare a high probe count with the default at fixed rerank settings. An improvement implicates routing.
+2. Increase the candidate budget at a fixed probe count. Check how many vectors were actually fetched.
+3. Compare the original and rerank encodings on an identical shortlist. For near-ties, even small score changes can swap the last hit.
+4. Repeat after merge, with cold and warm reads and under production concurrency. Record p50, p95, throughput and bytes read.
+
+[Recall experiments](../reference/benchmarks/recall-target.md) · [Filter measured runs](results.md)
