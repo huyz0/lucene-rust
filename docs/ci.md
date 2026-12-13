@@ -7,6 +7,11 @@ change can be weighed against them. The measurements behind them are from the
 runs of 2026-10-28/29 (PR #51's run: 66 minutes end to end, ~216 runner
 minutes, 10 jobs).
 
+The heavy OpenSearch k-NN job and `scripts/lr test full` also run the
+[ML Commons and mixed-node checks](plugin-parity.md). Each selected ML
+and Neural Search section must compare at least one result. The mixed
+test uses one worker per model to exercise both transport directions.
+
 ## The one required check: `ci-ok`
 
 Jobs are skipped when a change cannot affect them, so no single job is

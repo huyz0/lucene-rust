@@ -1,0 +1,105 @@
+# Neural Search and ML Commons release checks
+
+Compare accelerated-search with the bundled OpenSearch 3.9.0 plugins
+(Neural Search and ML Commons 3.9.0.0). Each node has one implementation of
+Neural Search. A passing comparison covers only the cases it executes.
+The production release requires every generally available capability,
+including optional production features. Track experimental features separately.
+
+| Contract | Existing comparisons in scripts/ | Remaining evidence required |
+| --- | --- | --- |
+| Groups, models and tasks | check-ml-plugin.py groups, models, tasks, modelops | Owners and role restrictions, per-user controllers, training, train and predict, persisted task and chunk compatibility |
+| Local inference | encoding, sparse, similarity, asymmetric, torchscript, models | Local artifacts deployed before and during a rolling update, compatible result filters, worker routing and restart |
+| Connectors and remote inference | remote | Connector authorization, credentials after rollback, online batching, offline batch prediction and streaming |
+| Agents and memory | agents | Execution of every supported type, tool and memory operation, ownership, context management and MCP server |
+| Ingest and search processors | check-neural-plugin.py | Positive multimodal cases, generic ml_inference processors, RAG, model-based field and late-interaction workflows |
+| Retrieval and pipelines | check-hybrid.py, check-neural-plugin.py, check-sparse-plugin.py | Ties, DLS aggregation windows, semantic highlighting, native sparse engine and agentic search |
+
+The default ML comparison excludes pretrained downloads and the sentence
+highlighter. Run those explicitly with `python3 scripts/check-ml-plugin.py
+--only pretrained,highlighter` in a network-enabled environment. Sentence
+model output alone does not establish semantic highlighting in search.
+
+## Processor registrations
+
+The default Neural Search run checks ten shared registrations and prints
+known gaps. For the release check run
+`python3 scripts/check-neural-plugin.py --only processors --require-all-processors`.
+It reads the ingest and search pipeline inventories from every node on
+each side and requires all 17 entries. On OpenSearch 3.9.0 the strict
+check fails in three stages on accelerated-search.
+
+| Stage | Missing registrations |
+| --- | --- |
+| Ingest | `ml_inference` |
+| Search request | `agentic_query_translator`, `ml_inference`, `question_rewrite` |
+| Search response | `agentic_context`, `ml_inference`, `retrieval_augmented_generation` |
+
+This check cannot detect a registered processor that returns an error,
+produces the wrong document or executes under the wrong user. Each entry
+also needs a behavioral comparison before it counts toward release parity.
+
+## Mixed nodes
+
+Run `MIXED_CLEANUP=1 python3 opensearch-plugin/e2e/mixed_cluster.py w` on a
+disposable test host with unused nodectl names s1, s2, s3 and p1. Two
+models use a loopback embedding service. One deploys exclusively on s1 and
+the other on p1. Each coordinator checks the deployment before and after
+the requests and queries both shard copies. This tests routing with a
+single eligible worker. It does not trace the executing process or prove
+authorization with Security enabled. Use part f for the semantic smoke test.
+
+For the release test, start with populated stock nodes and Security enabled.
+Replace one node at a time until every node runs accelerated-search, then
+reverse the sequence. Repeat with each implementation as cluster manager.
+At each step replay unchanged requests through every eligible coordinator.
+Record the actual ingest, inference and shard execution nodes and require
+both directions while mixed. Compare results, errors and permissions for
+the owner, an allowed role and a denied user. A denial must make zero
+provider calls. Verify all acknowledged writes, original IDs, pipelines,
+model artifacts and credential usability after restart, rollback and restore.
+
+## Performance after correctness
+
+On Linux with the plugin zip built, run
+`python3 scripts/bench-local-hybrid.py --docs 4000 --queries 400 --rounds 4`.
+The benchmark creates two temporary nodes, embeds the same generated corpus
+on each, warms up on 20 queries and alternates the order of the nodes each
+round. It measures one request at a time. Each request embeds the query,
+combines lexical and vector results, then reranks with a local cross-encoder.
+It stops on a ranking difference. Matching stock rankings establish agreement
+on these inputs, not relevance on a production corpus.
+
+CPU seconds come from the node process, including native workers and JVM
+background activity. Resident memory includes mapped pages and shared
+libraries. Sampling every 50 ms can miss brief peaks. Neither metric
+isolates a single component. Use a quiet host for comparisons.
+
+### Sandbox smoke run
+
+On the 8-vCPU, 16 GiB Linux sandbox, `--docs 200 --queries 100 --rounds 2`
+returned identical top-ten IDs in order for every query. The nodes used
+1 GiB heaps, `OMP_NUM_THREADS=2` and `OPENBLAS_NUM_THREADS=1`. The JVM
+used `-XX:-UseContainerSupport` because this sandbox reported zero
+physical memory through cgroups. The accelerated node had fewer bundled
+plugins, so the RSS difference includes differences in the loaded plugins.
+
+| Round | Node | p95 ms | p99 ms | CPU ms/request | Median RSS MiB | Sampled peak MiB |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | Stock | 64.65 | 99.32 | 282.8 | 1778 | 1783 |
+| 1 | Accelerated | 37.63 | 139.65 | 192.3 | 1492 | 1494 |
+| 2 | Accelerated | 27.49 | 42.74 | 146.5 | 1495 | 1496 |
+| 2 | Stock | 63.99 | 67.57 | 226.7 | 1787 | 1791 |
+
+The first round had higher p99 latency on the accelerated node. With only
+100 requests per round the second slowest request sets p99. Repeat on a
+larger corpus before using these observations to set performance targets.
+
+### Release measurement
+
+Start with local embedding, hybrid retrieval and cross-encoder reranking.
+Pin model and corpus hashes, query order, hardware, thread counts and
+concurrency. Compare quality and successful request counts before comparing
+p95 and p99 latency, CPU seconds per success, steady and peak node memory
+including JVM and native allocations. Separate warmup from steady state.
+Use repeated stock runs to quantify variance before setting improvement targets.

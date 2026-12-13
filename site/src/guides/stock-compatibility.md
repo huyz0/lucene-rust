@@ -1,5 +1,10 @@
 # Running beside stock OpenSearch
 
+For ML Commons deployment, omit `node_ids` or use an empty array to deploy
+to all eligible workers. To select specific workers, enable
+`plugins.ml_commons.allow_custom_deployment_plan` first. The default is
+`false`. A targeted deployment omits `deploy_to_all_nodes` from the model response.
+
 The `accelerated-search` plugin is built to drop into an OpenSearch 3.9.0 cluster without changing how clients, mappings, tools or other plugins work. This page is the short guide: what carries over unchanged, how a cluster of stock and plugin nodes behaves, and the gaps to know about. The line-by-line ledger is [Compatibility with stock OpenSearch](../reference/compatibility.md); what replaces which stock plugin is [What replaces which stock plugin](native-ports.md).
 
 ## Dropping it into a stock cluster

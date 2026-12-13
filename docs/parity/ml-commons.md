@@ -6,6 +6,9 @@ Hugging Face tokenizers underneath, and TorchScript models on libtorch.
 `lucene-ml` runs the same models on the same tokenizer library, ONNX Runtime
 and libtorch. The plugin's `ml` package serves the
 REST API (`scripts/check-ml-plugin.py` compares it with a stock node).
+Tests cover `MlCommons.deployModel` (explicit targets require
+`allow_custom_deployment_plan`) and removal of completed remote
+registrations from the active task profile.
 
 | Java | Rust | Status |
 |---|---|---|

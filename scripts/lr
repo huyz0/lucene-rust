@@ -133,6 +133,11 @@ node_proofs() { # tier
             python3 scripts/check-hybrid.py
             python3 scripts/check-neural-plugin.py
             python3 scripts/check-sparse-plugin.py
+            local torch
+            torch=${LUCENE_ML_LIBTORCH:-$(scripts/fetch-libtorch.sh target/libtorch)}
+            python3 scripts/check-ml-plugin.py --libtorch "$torch" --our-libtorch "$torch"
+            python3 opensearch-plugin/e2e/test_mixed_cluster.py
+            MIXED_CLEANUP=1 python3 opensearch-plugin/e2e/mixed_cluster.py w
             python3 scripts/check-pattern-text-plugin.py ;;
     esac
 }
