@@ -19,7 +19,10 @@ and V2 video and document inputs are still unsupported.
 
 ML Commons training supports K-means, linear and logistic regression,
 AD_LIBSVM, FIT_RCF, BATCH_RCF and RCF_SUMMARIZE. A single-node restart
-test reopens saved model IDs in both directions. Remote batch status is
+test reopens saved model IDs in both directions. As in stock 3.9, users with
+ML prediction permission can predict by ID across backend roles for newly
+trained, ungrouped tabular models. Existing stored owner restrictions still
+apply on accelerated nodes. Remote batch status is
 refreshed when a task is read. In a fully accelerated cluster, the manager
 also polls active jobs once a minute. Rolling training jobs, successful remote
 cancellation and streaming still need end-to-end verification. See the

@@ -87,26 +87,25 @@ public final class MlTraining {
                 return;
             }
             Map<String, Object> body = request.json();
-            var owner = MlResourceAccess.caller(ml.client());
             TrainingFrame.load(ml, body, registry, ActionListener.wrap(frame -> {
                 var model = new TabularModels(algorithm, frame, parameters(body));
                 if (!combined && Boolean.parseBoolean(request.param("async"))) {
                     ml.createTask("TRAINING", algorithm, null, List.of(ml.localNodeId()), true,
                         ActionListener.wrap(id -> {
                             listener.onResponse(Response.of(Map.of("task_id", id, "status", "CREATED")));
-                            MlTraining.execute(ml, model, combined, owner, ActionListener.wrap(
+                            MlTraining.execute(ml, model, combined, ActionListener.wrap(
                                 result -> ml.finishTask(id, "COMPLETED", result.containsKey("model_id")
                                     ? Map.of("model_id", result.get("model_id")) : Map.of()),
                                 e -> ml.finishTask(id, "FAILED", Map.of("error", String.valueOf(e.getMessage())))));
                         }, listener::onFailure));
                 } else {
-                    MlTraining.execute(ml, model, combined, owner, ActionListener.wrap(result -> listener.onResponse(Response.of(result)), listener::onFailure));
+                    MlTraining.execute(ml, model, combined, ActionListener.wrap(result -> listener.onResponse(Response.of(result)), listener::onFailure));
                 }
             }, listener::onFailure));
         }
     }
 
-    private static void execute(MlCommons ml, TabularModels model, boolean combined, org.opensearch.commons.authuser.User owner,
+    private static void execute(MlCommons ml, TabularModels model, boolean combined,
                                 ActionListener<Map<String, Object>> listener) {
         try {
             ml.client().threadPool().executor(MlCommons.GENERAL_THREAD_POOL).execute(() -> {
@@ -121,7 +120,7 @@ public final class MlTraining {
                     doc.put("model_version", "1.0.0");
                     doc.put("model_state", "TRAINED");
                     doc.put("is_hidden", false);
-                    if (owner != null) doc.put("user", Map.of("name", owner.getName(), "backend_roles", owner.getBackendRoles(), "roles", owner.getRoles()));
+                    // Stock writes ungrouped training results without a user. Existing owner fields are still checked on prediction.
                     doc.put("model_content", Base64.getEncoder().encodeToString(model.train()));
                     ml.indexDoc(MlIndices.MODEL, null, doc, ActionListener.wrap(r ->
                         listener.onResponse(Map.of("model_id", r.getId(), "status", "COMPLETED")), listener::onFailure));

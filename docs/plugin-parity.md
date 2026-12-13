@@ -56,12 +56,11 @@ that only the two accepted submissions reach the local provider. The streaming t
 SSE text and tool-call deltas, explicit provider errors and stream truncation.
 The experimental streaming HTTP transport still needs a live proof.
 
-**Training access differs on 3.9.** Stock saves newly trained tabular
-models without an owner. With the ML actions granted, a user in another
-backend role could predict by ID in the secured test. Accelerated training
-records the owner's backend roles and requires an overlapping role for
-prediction. The test checks metadata and task reads for all three users.
-Existing unowned stock models do not acquire ownership on restart.
+**Training access on 3.9.** Both implementations save newly trained,
+ungrouped tabular models without an owner. A user with the ML prediction
+permission can predict by ID across backend roles. The security test checks
+task reads, metadata and prediction for all three users. The accelerated
+plugin continues to enforce the stored roles on older owner-protected models.
 
 ## Structured conversations
 

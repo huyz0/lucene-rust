@@ -85,7 +85,7 @@ def exercise(stock, port):
         models(call, ids)
         memory(call)
         containers(call)
-        training(call, stock)
+        training(call)
         print("stock" if stock else "accelerated", "resource and agentic search checks passed", flush=True)
     finally:
         nodectl.rm(name)
@@ -339,7 +339,7 @@ def rag(call, url):
         raise AssertionError(("wrong context sent to provider", answer))
 
 
-def training(call, stock):
+def training(call):
     call("PUT", "_cluster/settings", {"persistent": {"plugins.ml_commons.only_run_on_ml_node": False}})
     base = "_plugins/_ml/"
     data = {"input_data": {"column_metas": [{"name": "x", "column_type": "DOUBLE"}],
@@ -362,13 +362,9 @@ def training(call, stock):
         model = call("GET", base + "models/" + mid, user=user)
         if model["model_state"] != "TRAINED" or "model_content" in model:
             raise AssertionError((user, "training metadata"))
-        # Accelerated training persists the owner's backend roles, unlike stock 3.9.
-        denied = not stock and user == "other"
-        result = call("POST", base + "_predict/kmeans/" + mid, data, user, 500 if denied else 200)
-        if denied:
-            if "does not have permissions" not in str(result):
-                raise AssertionError((user, result))
-        elif len(result["prediction_result"]["rows"]) != 4:
+        # Stock 3.9 allows any user granted the prediction action to use these ungrouped results.
+        result = call("POST", base + "_predict/kmeans/" + mid, data, user)
+        if len(result["prediction_result"]["rows"]) != 4:
             raise AssertionError((user, "training prediction"))
 
 
