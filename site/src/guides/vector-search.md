@@ -69,7 +69,7 @@ create or retire. Parameters:
 | Parameter | Default | Meaning |
 |---|---|---|
 | `target_cluster_size` | `384` (16 to 65,536) | Vectors per cluster. Larger clusters mean fewer, longer reads. |
-| `quantizer` | `bbq` | The code used to rank candidates: `bbq` (1 bit), `osq2`, `osq4`, `osq7`, `erq2` to `erq8` (Extended RaBitQ, 2 to 8 bits), `rabitq` (1 bit), `pq4`, `pq4_quality`, `pq4_compact`, or `auto`, which picks among `bbq`, `osq2` and `erq2` to `erq4` per segment at each flush and merge by measuring them. More bits give higher recall at the same probe count and cost more memory. |
+| `quantizer` | `bbq` | The code used to rank candidates: `bbq` (1 bit), `osq2`, `osq4`, `osq7`, `erq2` to `erq8` (Extended RaBitQ, 2 to 8 bits), `rabitq` (1 bit), `pq4`, `pq4_quality`, `pq4_compact`, or `auto`, which compares all three PQ4 profiles with `bbq`, `osq2` and `erq2` to `erq4` per segment. |
 | `rerank_encoding` | `half_float` | How the copy used for reranking is stored: `float`, `half_float`, `bfloat16` or `int8`. `half_float` measured no recall loss against `float` and about a quarter less disk. |
 
 Search with `method_parameters.nprobes` (clusters visited). Leave it out to use the calibrated
@@ -106,8 +106,22 @@ exclude the codebooks (64 bytes per dimension), IVF block padding, graph,
 IDs and rerank vectors. With disk-backed IVF, choose `rerank_encoding`
 separately. For example, try `{"quantizer":"pq4","rerank_encoding":"half_float"}`
 in the IVF parameters. Measure recall and reads on your workload. Compact
-codes can require more candidates and more disk reads. IVF `auto` keeps its
-existing candidate list and does not select PQ4.
+codes can require more candidates and more disk reads.
+
+### Automatic IVF selection
+
+Set `"quantizer": "auto"` to include all three PQ4 profiles automatically,
+including on disk-backed IVF. Each flush or merge compares eight candidates
+for fields with at least 10,000 vectors in that segment. Smaller fields
+use `erq2`. The writer tests the same 128 sampled queries for each candidate,
+then minimizes estimated scan and rerank bytes among candidates meeting
+the calibration goal. If none qualifies, the highest sampled recall wins.
+The estimate does not guarantee recall or latency on your own queries.
+
+Upgrade all readers before allowing an `auto` writer to flush or merge.
+Existing segments keep their codes until rewritten. Comparing more candidates
+costs build time. Use an explicit quantizer to pin the format or keep a
+predictable build cost. HNSW and disk HNSW require explicit PQ4 selection.
 
 ## HNSW on quantized codes
 

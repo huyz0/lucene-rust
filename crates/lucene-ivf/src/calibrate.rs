@@ -52,6 +52,8 @@ pub const DEFAULT_CALIBRATION_RECALL: f32 = 0.95;
 
 /// Sampled queries, fewer in a smaller field.
 pub(crate) const QUERIES: usize = 64;
+/// A larger shared sample limits optimistic picks when comparing PQ4 widths.
+pub(crate) const PQ4_AUTO_QUERIES: usize = 128;
 
 /// Hits per calibration query.
 pub(crate) const K: usize = 10;
@@ -81,7 +83,7 @@ pub(crate) struct Truths {
 }
 
 impl Truths {
-    /// [`QUERIES`] of the `n` vectors of `vectors` (as indexed: `Cosine`
+    /// Up to `query_count` of the `n` vectors of `vectors` (as indexed: `Cosine`
     /// vectors unit-normalized), picked by `seed`, with their neighbours by
     /// a brute-force scan; `None` for fewer than two vectors.
     // ARITH: indices are below the vector count.
@@ -91,13 +93,14 @@ impl Truths {
         dim: usize,
         similarity: Similarity,
         seed: u64,
+        query_count: usize,
     ) -> Option<Self> {
         let n = vectors.len().checked_div(dim)?;
         if n < 2 {
             return None;
         }
         let k = K.min(n - 1);
-        let queries = kmeans::sample_indices(n, QUERIES, &mut SplitMix64::new(seed));
+        let queries = kmeans::sample_indices(n, query_count, &mut SplitMix64::new(seed));
         let truths = queries
             .par_iter()
             .map(|&qi| {
@@ -162,7 +165,13 @@ pub(crate) fn calibrate(
     target: f32,
     seed: u64,
 ) -> Result<Option<Calibration>> {
-    let Some(truths) = Truths::sample(vectors, field.dimension(), field.similarity(), seed) else {
+    let Some(truths) = Truths::sample(
+        vectors,
+        field.dimension(),
+        field.similarity(),
+        seed,
+        QUERIES,
+    ) else {
         return Ok(None);
     };
     Ok(evaluate(field, postings, vectors, clusters_of, target, &truths)?.map(|e| e.calibration))
@@ -170,7 +179,7 @@ pub(crate) fn calibrate(
 
 /// [`calibrate`] against `truths`, with what the chosen depth reaches.
 // ARITH: indices are below the vector or cluster counts; counts are sums of
-// at most `QUERIES * K` hits.
+// at most `PQ4_AUTO_QUERIES * K` hits.
 #[allow(clippy::arithmetic_side_effects)]
 pub(crate) fn evaluate(
     field: &IvfField,
@@ -342,7 +351,7 @@ mod tests {
         let vectors: Vec<f32> = (0..n * dim)
             .map(|_| rng.below(10_000) as f32 / 100.0)
             .collect();
-        let truths = Truths::sample(&vectors, dim, Similarity::Euclidean, 9).unwrap();
+        let truths = Truths::sample(&vectors, dim, Similarity::Euclidean, 9, QUERIES).unwrap();
         assert_eq!(truths.truths.len(), QUERIES);
         for t in &truths.truths {
             let q = kmeans::row(&vectors, dim, t.query);

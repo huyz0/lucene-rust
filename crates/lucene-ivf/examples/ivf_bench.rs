@@ -5,7 +5,7 @@
 //!   --base N         use the first N base vectors (ground truth must match: default all)
 //!   --queries N      queries to run (default 1000)
 //!   --target N       IVF vectors per cluster (default 384)
-//!   --quantizers L   comma list of pq4,pq4_quality,pq4_compact,bbq,osq2,osq4,osq7,sq7,sq4,erq2..erq8, or any
+//!   --quantizers L   comma list of auto,auto_legacy (five candidates),pq4,pq4_quality,pq4_compact,bbq,osq2,osq4,osq7,sq7,sq4,erq2..erq8, or any
 //!                    osq/sq name prefixed r for its randomly rotated form
 //!                    (rbbq, rosq2, ...) (default bbq,osq4,sq7)
 //!   --nprobe L       comma list of probe counts, or auto for the field's
@@ -95,6 +95,13 @@ fn factory(name: &str) -> Box<dyn QuantizerFactory> {
         return Box::new(RotatedFactory::new(Arc::from(factory(inner))));
     }
     match name {
+        "auto_legacy" => Box::new(lucene_ivf::AutoQuantizer::new(
+            ["erq2", "bbq", "osq2", "erq3", "erq4"]
+                .into_iter()
+                .map(factory)
+                .collect(),
+        )),
+        "auto" => Box::new(lucene_ivf::AutoQuantizer::with_defaults()),
         "pq4" => Box::new(lucene_vector_quant::pq4::Pq4Factory::Balanced),
         "pq4_quality" => Box::new(lucene_vector_quant::pq4::Pq4Factory::Quality),
         "pq4_compact" => Box::new(lucene_vector_quant::pq4::Pq4Factory::Compact),
@@ -208,6 +215,14 @@ fn main() {
         )
         .unwrap();
         let field = r.field(0).unwrap();
+        if qname.starts_with("auto") {
+            let q = field.quantizer();
+            eprintln!(
+                "ivf-{qname}: selected {} ({} bytes per code)",
+                q.name(),
+                q.code_len()
+            );
+        }
         let clusters = field.clusters();
         let entries = field.entries();
         if let Some(c) = field.calibration() {

@@ -429,7 +429,7 @@ cargo run --release -p lucene-search --example knn_formats -- <prefix> l2 \
 
 ### Picking the quantizer per segment (`auto`)
 
-Which codes are cheapest at a given recall depends on the data. GloVe-100
+The table below predates PQ4 and uses the original five candidates. GloVe-100
 390k and fastText-300 1M, **cosine** truth, one segment, f16 rerank vectors,
 calibrated depth (recall@10 / mean µs, 1000 queries):
 
@@ -445,12 +445,12 @@ calibrated depth (recall@10 / mean µs, 1000 queries):
 OSQ at 2 bits beats BBQ on GloVe and loses to it on fastText; erq3 matches
 erq4 on fastText at 0.8x the time. `quantizer: auto`
 (`lucene_ivf::AutoQuantizer`) encodes each field of at least 10,000
-vectors with bbq, osq2 and erq2 to erq4 at every flush and merge,
-calibrates each against the same 64 sampled queries, and keeps the one that
+vectors with bbq, osq2, erq2 to erq4 and all three PQ4 profiles at every flush and merge,
+calibrates each against the same 128 sampled queries, and keeps the one that
 reaches the calibration recall (0.95) touching the fewest bytes per query:
 the codes its probes scan plus a disk page (`IvfParams::auto_rerank_read_bytes`)
 per reranked vector. Each segment records the quantizer it picked, so
-readers need nothing new. Builds took 1.2x (fastText) to 1.6x (GloVe) as
+all readers must support PQ4. See the [eight-candidate measurements](../../benchmarks/ivf/README.md#automatic-selection). The original five-candidate builds took 1.2x (fastText) to 1.6x (GloVe) as
 long as one quantizer's.
 
 ```text

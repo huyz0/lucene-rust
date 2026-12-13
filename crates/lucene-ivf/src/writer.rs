@@ -927,6 +927,11 @@ impl IvfWriter {
                         dim,
                         field.similarity,
                         calibration_seed,
+                        if candidates.iter().any(|q| q.name() == "pq4") {
+                            calibrate::PQ4_AUTO_QUERIES
+                        } else {
+                            calibrate::QUERIES
+                        },
                     );
                     let mut best: Option<Candidate> = None;
                     for candidate in candidates {

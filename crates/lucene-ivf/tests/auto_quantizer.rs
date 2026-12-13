@@ -93,10 +93,63 @@ fn open(w: IvfWriter) -> IvfReader {
 fn auto_records_the_quantizer_it_picked() {
     let auto = AutoQuantizer::with_defaults();
     assert_eq!(auto.name(), "auto");
-    assert_eq!(auto.candidates().map(<[_]>::len), Some(5));
+    let candidates = auto.candidates().unwrap();
+    assert_eq!(candidates.len(), 8);
+    let lengths: Vec<_> = candidates
+        .iter()
+        .filter(|f| f.name() == "pq4")
+        .map(|f| {
+            f.train(768, Similarity::Euclidean, &[0.; 768])
+                .unwrap()
+                .code_len()
+        })
+        .collect();
+    assert_eq!(lengths, [64, 96, 48]);
     // A small field gets the first candidate.
     let (small, _, _) = written(AUTO_MIN_VECTORS - 1, 4096);
     assert_eq!(small, "osq");
+}
+
+/// Each eight-coordinate group has just two possible values, so compact
+/// PQ4 can preserve the ranking with very few bytes per candidate.
+#[test]
+fn defaults_can_select_and_reopen_pq4() {
+    let n = AUTO_MIN_VECTORS;
+    let dim = 128;
+    let docs: Vec<_> = (0..n as i32).collect();
+    let data: Vec<_> = (0..n)
+        .flat_map(|i| {
+            (0..dim).map(move |j| {
+                let group = j / 8;
+                if (i >> group) & 1 == 0 {
+                    0.
+                } else {
+                    1. + group as f32 / 16.
+                }
+            })
+        })
+        .collect();
+    let mut w = IvfWriter::new(&ID, "");
+    w.add_field(
+        &FieldVectors {
+            number: 1,
+            similarity: Similarity::Euclidean,
+            dimension: dim,
+            docs: &docs,
+            vectors: &data,
+        },
+        &AutoQuantizer::with_defaults(),
+        &params(4096),
+    )
+    .unwrap();
+    let reader = open(w);
+    let q = reader.field(1).unwrap().quantizer();
+    assert_eq!(q.name(), "pq4");
+    assert_eq!(q.code_len(), 8);
+    let hits = reader
+        .search(1, &data[..dim], &SearchParams::new(10, 16, 50), None)
+        .unwrap();
+    assert_eq!(hits[0].doc, 0);
 }
 
 /// Where a reranked vector costs a disk page, the codes that need the
