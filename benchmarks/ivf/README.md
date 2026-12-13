@@ -56,16 +56,16 @@ scripts/docker-test.sh cargo run --release -p lucene-ivf --example ivf_bench -- 
 One local run on 16,384 vectors of dimension 384 with 65 lists, 16 probes
 and 128 reranked candidates gave the following results for 256 queries.
 
-| Quantizer | Dimensions per group | Recall@10 | Mean µs | Pinned MB |
+| Quantizer | Dimensions per group | Recall@10 | Mean Âµs | Pinned MB |
 |---|---:|---:|---:|---:|
-| bbq | — | 0.9688 | 46 | 1.3 |
-| pq4_quality | 4 | 0.9680 | 53 | 1.0 |
-| pq4 | 6 | 0.9621 | 48 | 0.7 |
-| pq4_compact | 8 | 0.9426 | 45 | 0.6 |
+| bbq | â€” | 0.9688 | 47 | 1.3 |
+| pq4_quality | 4 | 0.9680 | 51 | 1.0 |
+| pq4 | 6 | 0.9629 | 47 | 0.7 |
+| pq4_compact | 8 | 0.9445 | 44 | 0.6 |
 
 All rows also used 12.7 MB for reranking. The smaller codes chiefly saved
 pinned memory. With automatic reranking BBQ averaged 37 candidates and
-30 µs versus 60 candidates and 34 µs for pq4. This small in-memory run
+29 Âµs versus 60 candidates and 34 Âµs for pq4. This small in-memory run
 does not measure cold storage, graph traversal or concurrent tail latency.
 The PQ4 profiles share a global codebook per field in each segment. Each
 group uses four bits, with zero padding for an odd final group. Posting

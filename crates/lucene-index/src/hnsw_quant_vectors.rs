@@ -51,7 +51,7 @@ pub const VERSION_CURRENT: i32 = 0;
 /// Each field's codes start at a multiple of this many bytes of `.vqd`.
 pub const CODES_ALIGNMENT: usize = 64;
 
-/// The most vectors a quantizer is trained on.
+/// Maximum prefix for quantizers without their own sampling policy.
 const TRAINING_SAMPLE: usize = 65_536;
 
 /// An instance's code files by extension.
@@ -136,7 +136,13 @@ pub(crate) fn write(
         }
         let count = field.vectors.len().checked_div(dim).unwrap_or(0);
         let similarity = util_similarity(field.similarity);
-        let sample = &field.vectors[..count.min(TRAINING_SAMPLE).saturating_mul(dim)];
+        // PQ4 selects up to 4096 evenly spaced rows. A prefix would hide
+        // late tenants from the codebooks on index-sorted segments.
+        let sample = if factory.name() == "pq4" {
+            field.vectors
+        } else {
+            &field.vectors[..count.min(TRAINING_SAMPLE).saturating_mul(dim)]
+        };
         let q = factory.train(dim, similarity, sample)?;
         let center = centroid(
             field.vectors,
