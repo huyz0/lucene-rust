@@ -1119,33 +1119,41 @@ public final class MlCommons {
         model.put("is_hidden", Boolean.TRUE.equals(body.get("is_hidden")));
         indexDoc(MlIndices.MODEL, null, model, ActionListener.wrap(r -> {
             String modelId = r.getId();
-            updateDoc(MlIndices.TASK, taskId, Map.of("state", "RUNNING", "last_update_time", now()), logged("task update"));
-            threadPool.executor(REGISTER_THREAD_POOL).execute(() -> {
-                try {
-                    downloadAndChunk(modelId, model, (String) body.get("url"));
-                } catch (Exception e) {
-                    LOGGER.warn("accelerated-search ml: registering model [{}] failed", modelId, e);
-                    discardModel(modelId);
-                    failTask(taskId, e);
-                    return;
-                }
-                finishTask(taskId, "COMPLETED", Map.of("model_id", modelId));
-                if (deploy) {
-                    deployModel(modelId, null, logged("deploy after register"));
-                }
-            });
+            // Publish RUNNING before dispatch so a late task update cannot overwrite a terminal state.
+            updateDoc(MlIndices.TASK, taskId, Map.of("state", "RUNNING", "last_update_time", now()), ActionListener.wrap(
+                updated -> threadPool.executor(REGISTER_THREAD_POOL).execute(() -> {
+                    try {
+                        downloadAndChunk(modelId, model, (String) body.get("url"));
+                    } catch (Exception e) {
+                        registrationFailed(taskId, modelId, e);
+                        return;
+                    }
+                    finishTask(taskId, "COMPLETED", Map.of("model_id", modelId));
+                    if (deploy) deployModel(modelId, null, logged("deploy after register"));
+                }), e -> registrationFailed(taskId, modelId, e)));
         }, e -> failTask(taskId, e)));
     }
 
-    /** Removes the document and any chunks of a model whose registration failed: stock leaves nothing behind. */
-    private void discardModel(String modelId) {
+    /** A terminal task is observable immediately. Wait for refreshed deletes before publishing the failure. */
+    private void registrationFailed(String taskId, String modelId, Exception cause) {
+        LOGGER.warn("accelerated-search ml: registering model [{}] failed", modelId, cause);
+        removeModelDocuments(modelId, ActionListener.wrap(deleted -> failTask(taskId, cause), cleanup -> {
+            LOGGER.warn("accelerated-search ml: cannot discard model [{}]", modelId, cleanup);
+            failTask(taskId, cause);
+        }));
+    }
+
+    private void removeModelDocuments(String modelId, ActionListener<DeleteResponse> listener) {
         DeleteByQueryRequest chunks = new DeleteByQueryRequest(MlIndices.MODEL).setQuery(
             QueryBuilders.boolQuery().must(QueryBuilders.termQuery("model_id", modelId)).must(QueryBuilders.existsQuery("chunk_number"))
         ).setRefresh(true);
         MlIndices.system(client, l -> client.execute(DeleteByQueryAction.INSTANCE, chunks, l), ActionListener.<BulkByScrollResponse>wrap(d -> {
+            if (d.isTimedOut() || !d.getBulkFailures().isEmpty() || !d.getSearchFailures().isEmpty()) {
+                throw new IllegalStateException("Failed to remove all model chunks");
+            }
             DeleteRequest request = new DeleteRequest(MlIndices.MODEL, modelId).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
-            MlIndices.system(client, l -> client.delete(request, l), MlCommons.<DeleteResponse>logged("model discard"));
-        }, e -> LOGGER.warn("accelerated-search ml: cannot discard model [{}]", modelId, e)));
+            MlIndices.system(client, l -> client.delete(request, l), listener);
+        }, listener::onFailure));
     }
 
     /** {@code model_config} as {@code TextEmbeddingModelConfig} writes it: enum values upper case. */
@@ -1391,14 +1399,7 @@ public final class MlCommons {
                     RestStatus.BAD_REQUEST
                 );
             }
-            DeleteByQueryRequest chunks = new DeleteByQueryRequest(MlIndices.MODEL).setQuery(
-                QueryBuilders.boolQuery().must(QueryBuilders.termQuery("model_id", modelId)).must(QueryBuilders.existsQuery("chunk_number"))
-            ).setRefresh(true);
-            MlIndices.system(client, l -> client.execute(DeleteByQueryAction.INSTANCE, chunks, l), ActionListener.<BulkByScrollResponse>wrap(d -> {
-                DeleteRequest request = new DeleteRequest(MlIndices.MODEL, modelId).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
-                MlIndices.system(client, l -> client.delete(request, l), ActionListener.<DeleteResponse>wrap(
-                    r -> controllers.modelDeleted(modelId, r, listener), listener::onFailure));
-            }, listener::onFailure));
+            removeModelDocuments(modelId, ActionListener.wrap(r -> controllers.modelDeleted(modelId, r, listener), listener::onFailure));
         }, listener::onFailure));
     }
 

@@ -129,6 +129,8 @@ def modelops(c, ours, stock, zips, register, run):
             left = n.ok("POST", "/_plugins/_ml/models/_search", {"query": {"term": {"name.keyword": name}}})["hits"]["hits"]
             got[side] = (pick(t, ["task_type", "function_name", "state", "error"]), sorted(h["_source"].get("model_state", "chunk") for h in left))
         c.same(f"failed registration: {label}", got["ours"], got["stock"])
+        if got["ours"][0]["state"] != "FAILED" or got["ours"][1]:
+            raise AssertionError((label, "failed registration left model documents", got["ours"]))
 
     # Deployed: the enable switch and the rate limiter reach the node the model runs on.
     for side, n in (("ours", ours), ("stock", stock)):
