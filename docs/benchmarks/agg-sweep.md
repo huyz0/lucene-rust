@@ -1,7 +1,8 @@
 # Aggregations, sort and fetch (2026-11-12)
 
-A pass over the native aggregation, sort, doc-values and stored-field fetch
-paths for CPU, allocations, copies and peak memory. Two benches:
+A dashboard request can spend time building buckets, sorting the winning hits
+or reading their stored fields. To isolate those costs, the two benchmarks
+below track CPU, allocations, copies and peak memory at different entry points.
 
 - `benchmarks/rust-runner` bin `sweep <index> [filter]`: each shape through the
   FFI entry points the plugin calls (`ffi_jvm_reader_aggregate_tree_alloc`,

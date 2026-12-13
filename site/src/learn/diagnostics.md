@@ -1,8 +1,10 @@
 # Diagnose latency and failures
 
+When a search gets slower, first establish whether the same request now takes longer or a different mix of requests is reaching the node. A single reproducible example lets you investigate one cause at a time.
+
 ![Observe → Isolate → Confirm](../img/flow-diagnostics.svg)
 
-First capture the request shape, index UUID, shard placement, node build, time window, concurrency and recent changes. Redact document contents and credentials. Use a separate test copy to reproduce expensive queries.
+Capture the request shape, index UUID, shard placement, node build, time window, concurrency and recent changes. Redact document contents and credentials. Use a separate test copy to reproduce expensive queries.
 
 | Symptom | Discriminating check | Next action |
 |---|---|---|

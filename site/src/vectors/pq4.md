@@ -1,8 +1,12 @@
 # PQ4 codebooks and profiles
 
+Take a 768-dimensional vector. Balanced PQ4 splits it into 128 groups of six numbers. For each position the writer learns 16 typical groups from sample vectors. This table of representatives is a **codebook**. The writer finds the closest entry for each group and stores its number, from 0 to 15.
+
+Each number fits in four bits. Two fit in a byte, so the packed code takes 64 bytes per vector. The field shares its codebooks across all IVF clusters in the segment. Follow one group from encoding to scoring below.
+
 ![Balanced PQ4 indexing and query paths for 768 coordinates](../img/vector-pq.svg)
 
-Four bits identify one of 16 learned representatives for a **group** of coordinates. At write time, each group position gets a codebook trained on sampled rows. Each vector takes the nearest representative in each group. Two indices fit in one byte. The segment's field shares these books across its IVF clusters.
+Wider groups shrink the code but leave the same 16 choices to describe more values. The size columns below use 768 dimensions. The recall measurements come from a separate 384-dimensional trial.
 
 | Profile | Width | Groups at 768D | Packed bytes | 384D recall@10 in one trial |
 |---|---:|---:|---:|---:|

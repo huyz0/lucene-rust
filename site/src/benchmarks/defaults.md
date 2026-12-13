@@ -1,6 +1,6 @@
 # Defaults
 
-Why each setting has the default it has.
+Before overriding a default, check which workload led to it. A setting chosen for a busy index may behave differently on a collection that rarely changes.
 
 | Report | What it measures |
 |---|---|

@@ -1,38 +1,14 @@
 # Running beside stock OpenSearch
 
-For ML Commons deployment, omit `node_ids` or use an empty array to deploy
-to all eligible workers. To select specific workers, enable
-`plugins.ml_commons.allow_custom_deployment_plan` first. The default is
-`false`. A targeted deployment omits `deploy_to_all_nodes` from the model response.
+When adding an accelerated node to an OpenSearch 3.9.0 cluster, check two things separately. Can existing clients send the same requests? Can every node that might receive a shard open its files? A successful search on one node only answers the first question for that request.
 
-The `accelerated-search` plugin is built to drop into an OpenSearch 3.9.0 cluster without changing how clients, mappings, tools or other plugins work. This page is the short guide: what carries over unchanged, how a cluster of stock and plugin nodes behaves, and the gaps to know about. The line-by-line ledger is [Compatibility with stock OpenSearch](../reference/compatibility.md); what replaces which stock plugin is [What replaces which stock plugin](native-ports.md).
-
-For Conversational V2 text agents using local agentic memory, pass the
-returned `memory_id` under `parameters` on the next request. A top-level
-`memory_id` starts a new session. A loopback test checks that stock can
-resume conversations created by the accelerated plugin and vice versa.
-The test covers OpenAI-format text, image payloads and tool calls.
-Undeploy a model before replacing its inline connector. Send the full new
-connector including its credentials, then redeploy the model. Replacement
-requires an accelerated cluster so every worker can confirm undeployment. Remote memory
-and V2 video and document inputs are still unsupported.
-
-ML Commons training supports K-means, linear and logistic regression,
-AD_LIBSVM, FIT_RCF, BATCH_RCF and RCF_SUMMARIZE. A single-node restart
-test reopens saved model IDs in both directions. As in stock 3.9, users with
-ML prediction permission can predict by ID across backend roles for newly
-trained, ungrouped tabular models. Existing stored owner restrictions still
-apply on accelerated nodes. Remote batch status is
-refreshed when a task is read. In a fully accelerated cluster, the manager
-also polls active jobs once a minute. Rolling training jobs, successful remote
-cancellation and streaming still need end-to-end verification. See the
-[release checks](https://github.com/huyz0/lucene-rust/blob/main/docs/plugin-parity.md).
+Check [stock plugin replacements](native-ports.md) before installation. The [compatibility reference](../reference/compatibility.md) gives the feature-by-feature evidence.
 
 ## Dropping it into a stock cluster
 
-- **Same API and data.** REST endpoints, query DSL, mapping parameters, setting names and defaults and error messages match stock. Shards stay in ordinary Lucene segments, so a stock node can open them and removing the plugin leaves the data readable.
-- **Nothing is switched on silently.** Features that change what is written (an own index format, the `extended` k-NN engine, `index.engine.accelerated`) stay off until you set them. A request the plugin cannot serve natively is handled by OpenSearch as usual.
-- **Other plugins.** The plugin serves k-NN, neural-search and ml-commons itself, so it replaces those three on a node. Plugins it does not replace, such as the learning-to-rank plugin, the security plugin, SQL and alerting, keep working as they do on stock. The stock learning-to-rank plugin (`opensearch-ltr`) runs unchanged beside it: in a measured run (100,000 documents, a three-feature set, a LambdaMART model) it returned the same top 100 ids and scores as stock, and feature logging and model upload worked. A search with an `sltr` rescore runs its first phase natively and the learning-to-rank rescorer in Java over those hits, with no fallback; in a measured run the ids and scores were identical to stock. No speed-up is claimed. Larger models, more features and concurrent clients were not measured.
+- **Moving shards.** A stock node needs compatible settings, mappings and segment formats. Check the [migration guide](../learn/migration.md) before moving a shard or removing the plugin. Plugin-only settings can prevent opening an index even when the files are readable.
+- **Writer defaults.** An index can inherit the accelerated writer from the node without storing an explicit index setting. If the writer cannot handle the configuration or creation mapping, the inherited default allows standard execution. Explicit plugin settings and optional formats such as `extended` k-NN need a separate compatibility check.
+- **Other plugins.** The plugin serves k-NN, neural-search and ml-commons itself, so it replaces those three on a node. Plugins it does not replace, such as the learning-to-rank plugin, the security plugin, SQL and alerting, keep working as they do on stock. The stock learning-to-rank plugin (`opensearch-ltr`) runs unchanged beside it: in a measured run (100,000 documents, a three-feature set, a LambdaMART model) it returned the same top 100 ids and scores as stock, and feature logging and model upload worked. A search with an `sltr` rescore runs its first phase natively and the learning-to-rank rescorer in Java over those hits, with no fallback; in a measured run the ids and scores were identical to stock. This single-client comparison checked result parity. Measure latency separately with your own model and concurrency.
 - **Security plugin.** Measured against a stock node under the security plugin: document-level and field-level security and field masking, bulk, by-query and reindex permissions, scroll, point-in-time and multi-search, snapshot and restore, the SQL endpoint, `lucene` and `faiss` k-NN under document-level security, hybrid search, and a mixed stock and plugin cluster all behave as on stock, and searches stay native under it. Direct search and direct SQL are never used when the security plugin is installed. Gaps are in the table below. See also [Scripts and field security](scripts-and-security.md).
 - **Cross-cluster replication.** An accelerated leader replicates through stock CCR. On OpenSearch 3.9.0, the [accelerated follower opt-in](native-ports.md#cross-cluster-replication) lets stock CCR followers write accelerated segments and follow `extended` k-NN fields.
 
@@ -60,6 +36,34 @@ An explicit plugin setting or mapping makes a stock node refuse the shard, so us
 - the `_plugins/accelerated/*` endpoints
 
 A stock cluster manager refuses plugin-only settings and mappings at index creation with a 400. A plugin cluster manager accepts them and keeps the index on plugin nodes (a replica stays unassigned until a second plugin node exists), so the index is yellow, not red. A plugin-only setting added later to an index that already has a stock copy is ignored by that copy. Stock-started remote-model deploys, undeploys and sync-ups work on plugin nodes, so no `exclude_nodes` setting is needed.
+
+## Deploying and moving ML Commons models
+
+For ML Commons deployment, omit `node_ids` or use an empty array to deploy
+to all eligible workers. To select specific workers, enable
+`plugins.ml_commons.allow_custom_deployment_plan` first. The default is
+`false`. A targeted deployment omits `deploy_to_all_nodes` from the model response.
+
+For Conversational V2 text agents using local agentic memory, pass the
+returned `memory_id` under `parameters` on the next request. A top-level
+`memory_id` starts a new session. A loopback test checks that stock can
+resume conversations created by the accelerated plugin and vice versa.
+The test covers OpenAI-format text, image payloads and tool calls.
+Undeploy a model before replacing its inline connector. Send the full new
+connector including its credentials, then redeploy the model. Replacement
+requires an accelerated cluster so every worker can confirm undeployment. Remote memory
+and V2 video and document inputs are still unsupported.
+
+ML Commons training supports K-means, linear and logistic regression,
+AD_LIBSVM, FIT_RCF, BATCH_RCF and RCF_SUMMARIZE. A single-node restart
+test reopens saved model IDs in both directions. As in stock 3.9, users with
+ML prediction permission can predict by ID across backend roles for newly
+trained, ungrouped tabular models. Existing stored owner restrictions still
+apply on accelerated nodes. Remote batch status is
+refreshed when a task is read. In a fully accelerated cluster, the manager
+also polls active jobs once a minute. Rolling training jobs, successful remote
+cancellation and streaming still need end-to-end verification. See the
+[release checks](https://github.com/huyz0/lucene-rust/blob/main/docs/plugin-parity.md).
 
 ## Known gaps
 

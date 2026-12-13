@@ -1,5 +1,7 @@
 # Model-backed retrieval
 
+Before two pieces of text can be compared by meaning, a model must turn each into a list of numbers called an embedding. Decide where that happens for the documents you index and for the query a user types. Both paths need compatible models.
+
 ![Ingest → Document model → Index. Request → Query model → Retrieval](../img/flow-dense.svg)
 
 An explicit `knn_vector` field expects your pipeline to supply vectors. A `neural` query embeds a request and delegates retrieval to k-NN. A `semantic` field ties model configuration and vector storage to the mapping and creates the corresponding processors. Choose explicit vectors if you need to replay embeddings independently of model availability.

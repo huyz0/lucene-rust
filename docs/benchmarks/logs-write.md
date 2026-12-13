@@ -1,5 +1,7 @@
 # Write path on log-shaped documents
 
+A log record combines a large stored message with smaller fields used for filtering and sorting. The mix matters when comparing indexing rates. Check the field layout below against your own records before using the throughput figures.
+
 `scripts/bench-logs-write.sh` (2026-11-11, 4 vCPU cloud VM, 15 GB). 2M
 documents shaped like an OpenSearch log index: `_id` (stored and indexed),
 a ~300-byte `_source`, six keyword fields (indexed without norms, sorted-set

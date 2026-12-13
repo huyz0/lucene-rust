@@ -1,5 +1,7 @@
 # Choose an engine
 
+A graph search discovers its next read as it follows links. An inverted file (IVF) can choose whole lists of vectors up front. If each read involves a trip to disk, the order of those reads can matter as much as the number of vectors scored.
+
 ![Choose a graph or inverted lists based on the access pattern](../img/vector-choice.svg)
 
 Start with the file compatibility requirement. If standard Lucene must open the index, choose [Lucene HNSW](lucene.md) and verify the specific encoding. If you need Faiss behaviour, compare [Faiss graph](faiss-graph.md) with [Faiss lists](faiss-lists.md).

@@ -1,8 +1,8 @@
 # Architecture
 
-The engine is a Rust workspace behind one native library (`liblucene_ffi`). Inside OpenSearch, a Java plugin sits in front of that library; other hosts (Python through Arrow, Spark, benchmark programs) call the same library or the crates directly. In the plugin, Java decides *whether* a
-request can run natively and encodes it; the library decides what it means and runs it; anything
-the library cannot do goes back to OpenSearch unchanged.
+When you send a search to OpenSearch, the Java plugin checks whether it can encode the query for native execution. If it can, it passes the request to a shared library (`liblucene_ffi`). The engine interprets the request and searches the index. Unsupported query shapes stay on the standard OpenSearch path.
+
+Follow the layers from the Java caller down to the code that reads the files. Other hosts, including Python through Arrow, Spark and the benchmarks, can enter through the library or use the underlying crates directly.
 
 ![Layers of the plugin, from the Java plugin down to the Lucene port crates](img/layers.svg)
 

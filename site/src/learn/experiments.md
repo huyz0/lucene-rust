@@ -13,13 +13,15 @@ Define the decision first. For an SLA, compare sustainable queries per second at
 | Should I cluster tenants? | [Partition costs](../reference/benchmarks/partition-cost.md) | Tenant skew, refresh cost and active buffers |
 | Can SQL replace a search request? | [SQL comparison](../reference/benchmarks/sql.md) | Compare the actual DSL and plan |
 
-## Separate the axes
+## How often are your reads cold?
+
+In IVF trials on arXiv and MiniLM, the disk policy reduced mean latency for cold reads relative to the in-memory policy. For warm reads the in-memory policy was faster. Replay your own mix before choosing a policy. Compare bars within each row because the scales differ.
 
 ![Mean latency for cold and warm reads on two IVF datasets](../img/latency-comparison.svg)
 
-Each row compares the same corpus under two selection policies. Blue represents the in-memory policy and green the disk policy. Within a row, shorter means lower latency. Each row has its own scale. In the arXiv run the disk policy dropped cold mean latency from 37.16 to 8.40 ms while increasing warm mean from 475 to 508 µs. On MiniLM the corresponding changes were 1.92 to 1.22 ms and 37 to 56 µs. [Underlying measurements and recall](../reference/benchmarks/ivf.md#cold-rerank-reads).
+Blue shows the in-memory policy and green shows the disk policy. [Underlying measurements and recall](../reference/benchmarks/ivf.md#cold-rerank-reads).
 
-These runs measure synchronous direct reads in a Linux guest. Other reports model latency by charging a cost per simulated cache miss. Keep these series separate. Neither describes every SSD or remote store.
+These runs measure synchronous direct reads in a Linux guest. Other reports model latency by charging a cost per simulated cache miss. Use the simulated results to explore a change in read cost and the direct measurements to compare the two policies on the tested device.
 
 ## Record a repeatable result
 

@@ -1,9 +1,8 @@
 # Lucene-RS
 
-**Lucene-RS is Apache Lucene reimplemented in native code, with features Lucene does not have and several ways to run it.**
-Standard Lucene formats are interchangeable in both directions. [Check optional formats](learn/migration.md) before moving a shard. By default Lucene-RS writes Lucene 10.5's
-format, which OpenSearch 3.9.0 reads. It writes 10.6's format if you ask. The features it adds are in
-[Features beyond Lucene](guides.md).
+Lucene-RS is a Rust implementation of Apache Lucene. You can run it inside OpenSearch to index documents and answer queries, or open an index directly for analysis in Python or Spark.
+
+If you already have a Lucene index, start with its file format. Lucene-RS reads and writes standard Lucene formats. It writes the 10.5 format by default for OpenSearch 3.9.0 and can write the 10.6 format on request. Some [optional features](guides.md) change what a reader needs, so [check compatibility](learn/migration.md) before moving a shard.
 
 ## Find your starting point
 

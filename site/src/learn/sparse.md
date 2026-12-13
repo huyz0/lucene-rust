@@ -1,5 +1,7 @@
 # Sparse scores and Seismic
 
+A term filter asks whether a token is present. A sparse embedding also records how important each selected token is. Search can use the tokens shared by a query and a document to calculate their similarity.
+
 ![Query tokens → Cluster summaries → Forward vectors](../img/flow-sparse.svg)
 
 A sparse vector stores token weights. If the query weights wind at 1.2 and turbine at 0.9, a document containing those tokens at 0.5 and 0.8 contributes 1.2 × 0.5 + 0.9 × 0.8 = 1.32 to the dot product before quantization. A missing token contributes zero.

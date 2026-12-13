@@ -1,10 +1,12 @@
 # The accelerated engine in OpenSearch 
 
-An OpenSearch 3.9.0 shard whose `IndexWriter` is the Rust one. Searches still
-go through the query-phase path (see [`accelerated-queries.md`](accelerated-queries.md)):
-native per query where it can be, Lucene otherwise. This page covers what the
-engine is, how to turn it on, what it refuses and where it behaves differently
-from OpenSearch's own engine.
+An OpenSearch 3.9.0 shard can use the accelerated writer to index documents
+and merge segments. A search on that shard can still run through standard
+Lucene. The plugin makes a [separate decision for each query](accelerated-queries.md).
+
+Before changing the writer, check which settings the shard needs and where
+its replicas may run. Those choices determine whether another node can take
+over the shard.
 
 ## What it is
 

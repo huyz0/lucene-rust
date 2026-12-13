@@ -1,8 +1,12 @@
 # Follow a shard request
 
+Follow a search from the OpenSearch endpoint to one shard. The top row shows the accelerated query phase. The lower row shows how OpenSearch handles an unsupported query. Adding a sort can change which path the query takes.
+
 ![Java plugin → Native boundary → Engine. Unsupported shape → Standard execution → Response](../img/flow-execution.svg)
 
-The OpenSearch plugin evaluates eligibility for each shard request. A query encoder must cover its clauses and the surrounding sort, collectors and fetch options. The Java side passes an encoded request through Panama to `liblucene_ffi`. The engine decodes it, searches the reader's segments and returns buffers for the plugin to consume.
+To run the query phase natively, the plugin must be able to encode the clauses, sort and collectors. The Java side passes an encoded request through Panama to `liblucene_ffi`. The engine decodes it, searches the reader's segments and returns buffers for the plugin to consume.
+
+OpenSearch then fetches the selected hits. It can use the native reader for stored fields such as `_source` independently of the query path. The index setting `index.fetch.accelerated` controls those reads.
 
 ## Find the boundary
 

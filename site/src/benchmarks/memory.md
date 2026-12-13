@@ -1,6 +1,6 @@
 # Memory and garbage collection
 
-Heap use, pauses and tail latency. Memory limits and settings: [Operating it](../reference/operations.md#memory).
+A smaller JVM heap can leave more room for file pages, but native allocations also count against the node budget. Read pause times alongside tail latency and [total memory](../learn/memory.md). Memory limits and settings: [Operating it](../reference/operations.md#memory).
 
 | Report | What it measures |
 |---|---|

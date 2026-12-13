@@ -1,7 +1,8 @@
 # Porting workflow: port → benchmark → optimise
 
-The process every ported area follows. The rule and its trigger live in the
-`port-workflow` skill; this file is the detail behind it.
+Before porting a Lucene feature, choose a unit small enough to verify against Java
+and benchmark on the same data. The `port-workflow` skill defines when to use
+this process.
 
 An **area** is one unit of Lucene behaviour that can be tested and measured on
 its own: a file format's reader or writer (`Lucene103BlockTreeTermsWriter`), an

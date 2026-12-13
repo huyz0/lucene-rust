@@ -1,8 +1,13 @@
 # IVF vector index: recall and latency
 
-`lucene-ivf` with its quantizers, compared with this port's Lucene104 HNSW +
-BBQ and with Faiss 1.15.1 (`faiss-cpu` wheel, AVX512 build). How to
-reproduce: [`benchmarks/ivf/README.md`](../../benchmarks/ivf/README.md).
+IVF narrows the search to a few lists, then uses compact vector codes to
+choose candidates for rescoring. Both stages can lose neighbours. Compare
+latency at similar recall before choosing the cheaper configuration.
+
+The first trials compare `lucene-ivf` with this port's Lucene104 HNSW + BBQ
+and Faiss 1.15.1 (`faiss-cpu` wheel, AVX512 build). For a disk-backed index,
+go to [cold rerank reads](#cold-rerank-reads). To repeat the runs, follow
+the [benchmark setup](../../benchmarks/ivf/README.md).
 
 ## Setup
 

@@ -20,7 +20,7 @@ PUT /lab-faiss-lists
 }
 ```
 
-Load the [three sample documents](start.md) using `/lab-faiss-lists/_bulk?refresh=true`. Run the following request and look for `a` ahead of `c`. To evaluate nprobes, repeat with a representative corpus and compare the same queries against exact neighbours.
+Send the [sample bulk body](start.md#load-the-sample-documents) to `/lab-faiss-lists/_bulk?refresh=true`. The search below should return `a` first and `c` second.
 
 ```http
 GET /lab-faiss-lists/_search
@@ -28,5 +28,7 @@ GET /lab-faiss-lists/_search
   "vector":[1,0,0],"k":2,"method_parameters":{"nprobes":2}
 }}}}
 ```
+
+On a larger field, compare the missed IDs at one probe with those at all lists. If an ID still disappears when every list is visited, check the filter and distance metric before increasing `nlist`.
 
 [Benchmark and methodology](../reference/benchmarks/faiss.md) · [Compare methods](support.md)

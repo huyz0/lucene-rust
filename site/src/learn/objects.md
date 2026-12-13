@@ -1,5 +1,7 @@
 # Read versioned objects
 
+Opening an index from an object store can turn a small read into a network request. A local cache lets several nearby reads share a single transfer. Follow a request for bytes that are missing from the cache.
+
 ![Range request → Page lookup → Remote range](../img/flow-objects.svg)
 
 The object-store reader is available to library callers. The OpenSearch plugin does not expose this path as a remote-backed index. Use the [library example](../reference/pluggable-storage.md#reading-an-object-store-by-page) for the store and directory interfaces.

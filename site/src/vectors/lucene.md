@@ -23,7 +23,7 @@ PUT /lab-lucene
 }
 ```
 
-Load the [three sample documents](start.md) using `/lab-lucene/_bulk?refresh=true`. Run the following request and look for `a` ahead of `c`. To evaluate ef_search, repeat with a representative corpus and compare the same queries against exact neighbours.
+Send the [sample bulk body](start.md#load-the-sample-documents) to `/lab-lucene/_bulk?refresh=true`. The search below should return `a` first and `c` second.
 
 ```http
 GET /lab-lucene/_search
@@ -31,5 +31,7 @@ GET /lab-lucene/_search
   "vector":[1,0,0],"k":2,"method_parameters":{"ef_search":100}
 }}}}
 ```
+
+On a larger graph, hold `m` fixed and increase `ef_search`. Compare the [recall](tuning.md) gained per extra millisecond before rebuilding with more links.
 
 [Benchmark and methodology](../reference/benchmarks/hnsw.md) · [Compare methods](support.md)

@@ -1,8 +1,10 @@
 # Identify the execution path
 
+You enabled the accelerated engine, yet the stats still show some searches falling back to standard execution. To understand why, trace a request through the three decisions below.
+
 ![REST → Shard path → Collect and fetch](../img/flow-learn-eligible.svg)
 
-The engine that writes a shard, the search implementation for one request and the REST shortcut are three separate choices. A node can use the accelerated writer while a particular search runs through OpenSearch.
+The engine that writes a shard, the search implementation for one request and the REST shortcut are three separate choices. Check which counter changed before adjusting the writer settings.
 
 | Layer | Question | Evidence |
 |---|---|---|

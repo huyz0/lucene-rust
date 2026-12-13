@@ -1,6 +1,6 @@
 # Build and contribute
 
-[Trace a feature to its tests](learn/trace.md) or [maintain this handbook](learn/writing.md).
+If you are changing search behaviour, [trace a feature to its tests](learn/trace.md) before choosing which crate to build. For a documentation change, [edit and preview the handbook](learn/writing.md). The table below maps each part of the build to its checks.
 
 | Page | What you will find |
 |---|---|

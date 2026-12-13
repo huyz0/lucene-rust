@@ -1,11 +1,12 @@
 # Compatibility ledger
 
-What the plugin keeps identical to stock OpenSearch 3.9.0 (Lucene 10.5.x), what it
-adds, and where it deviates, with the reason and the measured cost. It is the
-release-facing summary: [`feature-matrix.md`](feature-matrix.md) says what runs
-native, [`operations.md`](operations.md) how to run it, and the parity ledger
-([`parity.md`](parity.md)) holds the per-class rows. Where this page and a row
-disagree, check the code and fix both.
+When upgrading or moving an index, check what a client can observe and what
+a destination node can read. This ledger compares the plugin with stock
+OpenSearch 3.9.0 (Lucene 10.5.x), including extensions and known differences.
+
+The [feature matrix](feature-matrix.md) identifies the execution path and
+[operations](operations.md) covers deployment. If a [class-level entry](parity.md)
+disagrees with this summary, check the implementation and correct both.
 
 Rules the ledger is held to (project decisions): stock settings, formats and
 APIs that we replace stay readable and writable by stock, with stock's defaults;

@@ -1,8 +1,10 @@
 # Compare SQL and search
 
+A SQL report and a search aggregation can answer the same question. For the [sample index](indexing.md), how many requests did each tenant make and what was their mean latency? Use the results to check that the two requests agree before comparing their execution plans.
+
 ![SQL request → Plan → Output](../img/flow-plans.svg)
 
-Run the equivalent of the [terms and average aggregation](analytics.md) over the single-shard lab index.
+Run this query on the same single-shard index as the [terms and average aggregation](analytics.md).
 
 ```http
 POST /_plugins/accelerated/sql?format=jdbc

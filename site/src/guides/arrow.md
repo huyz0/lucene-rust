@@ -83,6 +83,7 @@ Polars and DuckDB. Report: [Arrow source](../reference/benchmarks/arrow-source.m
 
 ## Over the network: Flight SQL
 
-Not built. The in-process library form needs no port to secure. A Flight SQL service for a reader
-on another machine is designed (one endpoint per segment group, batches as Arrow IPC) and waits for the
-engine's own authentication and TLS; see [the design](../reference/arrow-source.md#over-the-network-flight-sql-design).
+The current reader runs inside the process that opens the index. If the data lives
+on another machine, give the process access to a stable copy. There is no Flight SQL
+endpoint to connect to today. The [proposed service](../reference/arrow-source.md#over-the-network-flight-sql-design)
+would stream Arrow IPC batches from segment groups once authentication and TLS are available.

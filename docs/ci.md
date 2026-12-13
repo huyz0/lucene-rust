@@ -1,10 +1,12 @@
 # CI: how the run is shaped, and why
 
-`.github/workflows/ci.yml` runs the gate (AGENTS.md invariant #9) and the Java
-cross-checks on every pull request and every push to `main`. This page records
-what each part costs and the decisions that keep that cost down, so a later
-change can be weighed against them. The measurements behind them are from the
-runs of 2026-10-28/29 (PR #51's run: 66 minutes end to end, ~216 runner
+A pull request can pass `ci-ok` with several jobs marked skipped. The workflow in
+`.github/workflows/ci.yml` selects checks by changed paths and event. For example,
+a documentation change runs the repository checks while a code change can also
+trigger the x64 gate. Pushes to `main` add coverage and release tests for relevant
+changes. The heavier cross-platform checks run on demand.
+
+The cost estimates below come from the runs of 2026-10-28/29 (PR #51's run: 66 minutes end to end, ~216 runner
 minutes, 10 jobs).
 
 The heavy OpenSearch k-NN job and `scripts/lr test full` also run the

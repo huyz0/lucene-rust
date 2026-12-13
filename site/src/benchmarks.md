@@ -1,10 +1,8 @@
 # Benchmark reports
 
-[Plan a fair comparison](learn/experiments.md) or [filter cold IVF measurements](vectors/results.md).
+If you want to predict what clients will see, start with the plugin running inside OpenSearch. To isolate the cost of a query or a file format, use an engine comparison. The baseline and the unit matter as much as the ratio.
 
-Start with the overview for the headline numbers, or go straight to the area you care about. Every report
-states the machine, the data and the method, and names the script that reproduces it. A ratio above 1 means
-the engine or plugin is faster than the baseline the report names.
+[Read the measurement conventions](benchmarks/how-to-read.md) before you [plan a comparison](learn/experiments.md). For a worked example, [filter cold IVF trials by recall](vectors/results.md).
 
 | Area | Questions it answers | Reports |
 |---|---|---|
