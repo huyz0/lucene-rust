@@ -339,9 +339,7 @@ public final class MlCommons {
 
     void createTask(String type, String function, String modelId, List<String> workers, boolean async, ActionListener<String> listener) {
         Map<String, Object> task = new LinkedHashMap<>();
-        if (modelId != null) {
-            task.put("model_id", modelId);
-        }
+        if (modelId != null) task.put("model_id", modelId);
         task.put("task_type", type);
         task.put("function_name", function);
         task.put("state", "TRAINING".equals(type) ? "RUNNING" : "CREATED");
@@ -390,7 +388,8 @@ public final class MlCommons {
     public void deleteTask(String taskId, ActionListener<DeleteResponse> listener) {
         getTask(taskId, ActionListener.wrap(task -> {
             if ("RUNNING".equals(task.get("state"))) {
-                throw new IllegalArgumentException("Task cannot be deleted in running state. Try after sometime");
+                listener.onFailure(MlBatch.runningDeletion(task));
+                return;
             }
             DeleteRequest request = new DeleteRequest(MlIndices.TASK, taskId).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
             MlIndices.system(client, l -> client.delete(request, l), listener);

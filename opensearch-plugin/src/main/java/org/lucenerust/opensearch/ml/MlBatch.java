@@ -7,7 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.HashSet;
 import java.util.regex.Pattern;
 import org.lucenerust.opensearch.ml.MlActions.Request;
 import org.lucenerust.opensearch.ml.MlActions.Response;
@@ -25,7 +25,16 @@ public final class MlBatch {
     static final MlActions.Type CANCEL = new MlActions.Type(MlActions.ML + "tasks/cancel");
     static final MlActions.Type STREAM = new MlActions.Type(MlActions.ML + "predict/stream");
     private static final String TYPE = "BATCH_PREDICTION";
-    private static final AtomicInteger SUBMITTING = new AtomicInteger();
+    private static final Set<String> SUBMITTING = new HashSet<>();
+
+    private static synchronized Set<String> reserve(String task) {
+        SUBMITTING.add(task);
+        return Set.copyOf(SUBMITTING);
+    }
+
+    private static synchronized void release(String task) {
+        SUBMITTING.remove(task);
+    }
     private static final Set<String> ACTIVE = Set.of("CREATED", "RUNNING", "CANCELLING");
     private MlBatch() {}
 
@@ -56,6 +65,12 @@ public final class MlBatch {
         }
     }
 
+    static Exception runningDeletion(Map<String, Object> task) {
+        return TYPE.equals(task.get("task_type"))
+            ? new Exception("Task cannot be deleted in running state. Try after some time.")
+            : new IllegalArgumentException("Task cannot be deleted in running state. Try after sometime");
+    }
+
     private static void enabled(MlCommons ml) {
         if (!ml.setting(MlSettings.ML_COMMONS_OFFLINE_BATCH_INFERENCE_ENABLED)) {
             throw new IllegalStateException("Offline Batch Inference is currently disabled. To enable it, update the setting \"plugins.ml_commons.offline_batch_inference_enabled\" to true.");
@@ -66,12 +81,14 @@ public final class MlBatch {
     static void submit(MlCommons ml, String id, Map<String, Object> body, ActionListener<Response> listener) {
         enabled(ml);
         ml.controllers.predictionModel(id, true, ActionListener.wrap(model -> {
-            // Reserve before starting the search. Even if an earlier submission finishes
-            // before our callback, it is included in this snapshot of pending work.
-            int pending = SUBMITTING.incrementAndGet();
-            ActionListener<Response> done = ActionListener.runAfter(listener, SUBMITTING::decrementAndGet);
+            // Every pending job already has its final task ID. Exclude this exact
+            // snapshot from the persisted count, even if a write becomes visible
+            // while our asynchronous search is in flight.
+            String task = org.opensearch.common.UUIDs.randomBase64UUID();
+            Set<String> pending = reserve(task);
+            ActionListener<Response> done = ActionListener.runAfter(listener, () -> release(task));
             try {
-                admit(ml, id, body, model, pending, done);
+                admit(ml, id, body, model, task, pending, done);
             } catch (Exception e) {
                 done.onFailure(e);
             }
@@ -79,22 +96,23 @@ public final class MlBatch {
     }
 
     private static void admit(MlCommons ml, String id, Map<String, Object> body, Map<String, Object> model,
-                              int pending, ActionListener<Response> done) {
+                              String taskId, Set<String> pending, ActionListener<Response> done) {
         ml.count(MlIndices.TASK, QueryBuilders.boolQuery()
+            .mustNot(QueryBuilders.idsQuery().addIds(pending.toArray(String[]::new)))
             .filter(QueryBuilders.termQuery("task_type", TYPE)).filter(QueryBuilders.termsQuery("state", "CREATED", "RUNNING")),
             ActionListener.wrap(count -> {
                 int limit = ml.setting(MlSettings.ML_COMMONS_MAX_BATCH_INFERENCE_TASKS);
-                if (count + pending > limit) {
+                if (count + pending.size() > limit) {
                     throw new OpenSearchStatusException("Exceeded maximum limit for BATCH_PREDICTION tasks. To increase the limit, update the plugins.ml_commons.max_batch_inference_tasks setting.", RestStatus.TOO_MANY_REQUESTS);
                 }
                 ActionListener<Map<String, Object>> received = ActionListener.wrap(data -> {
                     Map<String, Object> job = new LinkedHashMap<>(data);
                     job.put("dlq", body.get("dlq"));
                     long now = MlCommons.now();
-                    Map<String, Object> task = Map.of("model_id", id, "task_type", TYPE, "state", "CREATED",
+                    Map<String, Object> task = Map.of("model_id", id, "task_type", TYPE, "state", "RUNNING",
                         "worker_node", List.of(ml.localNodeId()), "function_name", "REMOTE", "is_async", true,
                         "create_time", now, "last_update_time", now, "remote_job", job);
-                    ml.indexDoc(MlIndices.TASK, null, task, ActionListener.wrap(r -> done.onResponse(Response.of(
+                    ml.indexDoc(MlIndices.TASK, taskId, task, ActionListener.wrap(r -> done.onResponse(Response.of(
                         Map.of("task_id", r.getId(), "status", "CREATED", "remote_job", job))), done::onFailure));
                 }, done::onFailure);
                 try {

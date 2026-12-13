@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Offline batch tasks and multimodal inference across replacement and rollback."""
+import concurrent.futures
 import http.server
 import json
 from pathlib import Path
@@ -45,6 +46,12 @@ def reject(n, path, body, status, reason):
         raise AssertionError((path, code, response))
 
 
+def running(n, task):
+    code, response = n.call("DELETE", task)
+    if code != 500 or "Task cannot be deleted in running state" not in str(response):
+        raise AssertionError((task, code, response))
+
+
 def check(n, server, url, stage, jobs):
     settings = {**ml.SETTINGS["persistent"], "plugins.ml_commons.connector.private_ip_enabled": True,
                 "plugins.ml_commons.trusted_connector_endpoints_regex": [url.replace(".", "[.]") + ".*"],
@@ -57,6 +64,8 @@ def check(n, server, url, stage, jobs):
     if server.calls:
         raise AssertionError(server.calls)
     if stage == 2:
+        for task in jobs:
+            running(n, task)
         return
     model = register(n, url, f"batch-{stage}", [
         {"action_type": a, "url": a, "request_body": '{"task":"${parameters.TransformJobName}"}'}
@@ -67,10 +76,21 @@ def check(n, server, url, stage, jobs):
     if job["status"] != "CREATED" or job["remote_job"] != {"dlq": None, "TransformJobArn": "local/job"}:
         raise AssertionError(job)
     jobs.append(base + "tasks/" + job["task_id"])
+    running(n, jobs[-1])
     n.ok("PUT", "/_cluster/settings", {"persistent": {"plugins.ml_commons.max_batch_inference_tasks": len(jobs)}})
     reject(n, model + "/_batch_predict", body, 429, "Exceeded maximum limit")
     if server.calls != [("/batch_predict", {"task": "job"})]:
         raise AssertionError(server.calls)
+    if stage == 1:
+        n.ok("PUT", "/_cluster/settings", {"persistent": {"plugins.ml_commons.max_batch_inference_tasks": len(jobs) + 2}})
+        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+            answers = list(pool.map(lambda _: n.call("POST", model + "/_batch_predict", body), range(6)))
+        if sorted(code for code, _ in answers) != [200, 200, 429, 429, 429, 429] or len(server.calls) != 3:
+            raise AssertionError((answers, server.calls))
+        for code, answer in answers:
+            if code == 200:
+                running(n, base + "tasks/" + answer["task_id"])
+    server.calls.clear()
     embed = register(n, url, f"embed-{stage}", [
         {"action_type": "predict", "url": "embed",
          "pre_process_function": "connector.pre_process.bedrock.multimodal_embedding",
@@ -82,7 +102,7 @@ def check(n, server, url, stage, jobs):
                   {"pipeline": {"processors": [{"text_image_embedding": processor}]}, "docs": [{"_source": doc}]})
     if result["docs"][0].get("doc", {}).get("_source") != {**doc, "vector": [0.25, 0.75]}:
         raise AssertionError(result)
-    if server.calls[1:] != [("/embed", {"text": "forest", "image": "YWJj"})]:
+    if server.calls != [("/embed", {"text": "forest", "image": "YWJj"})]:
         raise AssertionError(server.calls)
 
 
