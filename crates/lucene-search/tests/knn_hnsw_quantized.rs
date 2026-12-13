@@ -253,7 +253,7 @@ fn files_with(dir: &std::path::Path, ext: &str) -> Vec<std::path::PathBuf> {
 fn every_quantizer_writes_codes_and_returns_exact_scores() {
     for name in IVF_QUANTIZERS
         .iter()
-        .filter(|&&n| !matches!(n, "auto" | "pq" | "flat"))
+        .filter(|&&n| !matches!(n, "auto" | "auto_disk" | "pq" | "flat"))
     {
         let tmp = TempDir::new(&format!("knn-hnswq-{name}"));
         let dir = FsDirectory::open(&tmp);

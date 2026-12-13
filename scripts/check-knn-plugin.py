@@ -530,6 +530,7 @@ def ivf_mapping(**params):
 def ivf_check(failures):
     """The `extended` engine's IVF fields on the plugin node (see the module doc)."""
     checked = 0
+    auto_hits = {}
     # ivf_tenants: sorted by tenant, each tenant's vectors clustered on their own.
     tenants = {"index.sort.field": "tenant", "index.knn.ivf.partition_min_vectors": 50}
     for index, params, extra in (("ivf_f32", {"rerank_encoding": "float"}, {}),
@@ -538,8 +539,13 @@ def ivf_check(failures):
                                  ("ivf_erq4", {"quantizer": "erq4"}, {}),
                                  ("ivf_pq4", {"quantizer": "pq4_quality", "rerank_encoding": "half_float"}, {}),
                                  ("ivf_auto", {"quantizer": "auto"}, {}),
+                                 ("ivf_auto_disk", {"quantizer": "auto"}, {}),
+                                 ("ivf_auto_memory", {"quantizer": "auto"}, {}),
                                  ("ivf_tenants", {"rerank_encoding": "float"}, tenants)):
-        rng = random.Random(f"{SEED}-{index}")
+        # All three auto mappings must use the same ERQ2 fallback below 10k.
+        # Compare the same vectors and queries across modes at every stage.
+        dataset = "ivf_auto" if params.get("quantizer") == "auto" else index
+        rng = random.Random(f"{SEED}-{dataset}")
         docs = [{"_id": f"d{i}", "tag": "even" if i % 2 == 0 else "odd", "n": i, "tenant": i % 3,
                  "emb": vector(rng, False)} for i in range(DOCS)]
         settings = {"index.knn": True, "index.engine.accelerated": True, "number_of_shards": 1,
@@ -547,6 +553,9 @@ def ivf_check(failures):
                     "index.merge.policy.max_merge_at_once": 100, "index.merge.policy.segments_per_tier": 100, **extra}
         mapping = {"properties": {"tag": {"type": "keyword"}, "n": {"type": "integer"}, "tenant": {"type": "integer"},
                                   "emb": ivf_mapping(**params)}}
+        mode = {"ivf_auto_disk": "on_disk", "ivf_auto_memory": "in_memory"}.get(index)
+        if mode:
+            mapping["properties"]["emb"]["mode"] = mode
         r = req(STOCK[1], "PUT", f"/{index}", {"settings": {"index.knn": True}, "mappings": mapping}, ok_errors=True)
         if r.get("status", 200) != 400:
             failures.append(f"{index}: stock accepted the extended mapping: {json.dumps(r)[:200]}")
@@ -555,6 +564,8 @@ def ivf_check(failures):
         persisted = req(OURS[1], "GET", f"/{index}/_mapping")[index]["mappings"]["properties"]["emb"]
         if persisted.get("method", {}).get("engine") != "extended" or persisted["method"].get("name") != "ivf":
             failures.append(f"{index}: persisted as {persisted}")
+        if mode and persisted.get("mode") != mode:
+            failures.append(f"{index}: mode persisted as {persisted}")
         if "quantizer" in params and persisted["method"].get("parameters", {}).get("quantizer") != params["quantizer"]:
             failures.append(f"{index}: quantizer persisted as {persisted}")
         per = DOCS // SEGMENTS
@@ -604,7 +615,13 @@ def ivf_check(failures):
                         if len(got) != k or not all(keep_doc({"tag": "even" if int(i[1:]) % 2 == 0 else "odd"}) for i, _ in got):
                             failures.append(f"{index} {stage} {label} query {qi}: {len(got)} hits or unfiltered ones")
                 truth = {i for _, i in exact_top(IVF, live, t, 10)}
-                found += len(truth & {i for i, _ in search(OURS[1], index, {"size": 10, "query": knn(t, k=10)})})
+                calibrated = search(OURS[1], index, {"size": 10, "query": knn(t, k=10)})
+                if dataset == "ivf_auto":
+                    if index == "ivf_auto":
+                        auto_hits[stage, qi] = calibrated
+                    elif not same(calibrated, auto_hits[stage, qi]):
+                        failures.append(f"{index} {stage} query {qi}: differs from default auto on a small field")
+                found += len(truth & {i for i, _ in calibrated})
                 one_probe += len(truth & {i for i, _ in search(
                     OURS[1], index, {"size": 10, "query": knn(t, k=10, method_parameters={"nprobes": 1})})})
                 checked += 2
@@ -638,6 +655,7 @@ def ivf_check(failures):
         ("ivf 8-bit osq", ivf_mapping(quantizer="osq8")),
         ("ivf unknown parameter", ivf_mapping(nlist=4)),
         ("ivf on_disk", {**ivf_mapping(), "mode": "on_disk"}),
+        ("ivf auto compression", {**ivf_mapping(quantizer="auto"), "mode": "on_disk", "compression_level": "4x"}),
         ("extended hnsw osq", rust_hnsw_mapping(quantizer="osq2")),
         ("extended hnsw bbq", rust_hnsw_mapping(quantizer="bbq")),
         ("extended hnsw auto", rust_hnsw_mapping(quantizer="auto")),

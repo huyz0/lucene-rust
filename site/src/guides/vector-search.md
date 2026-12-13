@@ -19,7 +19,7 @@ named here is in the [settings reference](../settings.md#vectors).
 
 The `extended` engine is opt-in and needs `index.engine.accelerated: true` and `index.knn: true`.
 It is never selected for you: a mapping that names `lucene` stays `lucene`. It accepts `float`
-vectors only, and `mode` and `compression_level` are replaced by the parameters below.
+vectors only. Use the parameters below for compression. Only automatic IVF accepts `mode`.
 
 The plugin does not provide the `nmslib` engine or product quantization in a mapping. The engine library has a product quantizer, but no mapping reaches it yet; see [What replaces which stock plugin](native-ports.md#k-nn).
 
@@ -117,6 +117,27 @@ use `erq2`. The writer tests the same 128 sampled queries for each candidate,
 then minimizes estimated scan and rerank bytes among candidates meeting
 the calibration goal. If none qualifies, the highest sampled recall wins.
 The estimate does not guarantee recall or latency on your own queries.
+
+Set `mode` on the field alongside `method`. Omit it or choose `in_memory` for
+the existing policy (95% calibration target, 4 KiB minimum cost per rerank).
+Choose `on_disk` when random reads of rerank vectors are expensive.
+
+```json
+{
+  "type": "knn_vector",
+  "dimension": 768,
+  "mode": "on_disk",
+  "method": { "engine": "extended", "name": "ivf", "parameters": { "quantizer": "auto" } }
+}
+```
+
+Disk auto charges at least 16 KiB per rerank in the cost estimate and aims
+for 97% sampled recall. When it reaches that target it tries one quarter
+fewer probes, retaining the reduction only at 95% sampled recall or better.
+It can scan more postings and use more space. Both modes consider the same
+PQ4 profiles. The mode tunes writes and leaves the cache and vector encoding
+alone. Explicit query depths still apply. Upgrade all writers before using
+the new mode.
 
 Upgrade all readers before allowing an `auto` writer to flush or merge.
 Existing segments keep their codes until rewritten. Comparing more candidates

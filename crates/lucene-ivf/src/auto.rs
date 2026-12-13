@@ -10,6 +10,8 @@
 //! [`crate::IvfParams::auto_rerank_read_bytes`] each at least (a disk page,
 //! by default, for vectors read from disk). When none reaches it, the one
 //! with the highest recall. A smaller field gets the first candidate.
+//! [`crate::IvfWriter::set_disk_auto`] raises the cost of random reads
+//! and checks a reduced probe count on the winning candidate.
 //! Setting [`crate::IvfParams::training_sample`] to zero excludes PQ4
 //! from comparisons because its codebooks require training rows.
 //!

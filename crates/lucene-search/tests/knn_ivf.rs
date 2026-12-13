@@ -245,7 +245,7 @@ fn every_quantizer_writes_its_codes_and_keeps_exact_scores() {
                 .unwrap();
             let index = seg.ivf_for(field.number).unwrap().expect("an IVF index");
             // A field this small gets auto's first candidate, erq2.
-            let want = if name.starts_with("erq") || *name == "auto" {
+            let want = if name.starts_with("erq") || matches!(*name, "auto" | "auto_disk") {
                 "erq"
             } else if name.starts_with("pq4") {
                 "pq4"

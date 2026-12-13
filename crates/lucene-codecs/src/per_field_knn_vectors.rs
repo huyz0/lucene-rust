@@ -67,9 +67,10 @@ pub const IVF_RERANK_ENCODINGS: [&str; 4] = ["f32", "f16", "bf16", "int8"];
 /// `lucene_ivf::AutoQuantizer`); `pq` (product quantization of the residual
 /// against the cluster centroid) and `flat` (no codes, exact scores from the
 /// vectors), both only for a field of a shared model
-/// ([`is_model_quantizer`]). The final three entries use global PQ4
+/// ([`is_model_quantizer`]). Entries 15 through 17 use global PQ4
 /// codebooks with six, four and eight dimensions per group respectively.
-pub const IVF_QUANTIZERS: [&str; 18] = [
+/// `auto_disk` uses the same IVF candidates as `auto` with cold read costs.
+pub const IVF_QUANTIZERS: [&str; 19] = [
     "bbq",
     "osq2",
     "osq4",
@@ -88,6 +89,7 @@ pub const IVF_QUANTIZERS: [&str; 18] = [
     "pq4",
     "pq4_quality",
     "pq4_compact",
+    "auto_disk",
 ];
 
 /// The [`IVF_QUANTIZERS`] wire number of `pq`.
@@ -106,6 +108,9 @@ pub fn is_model_quantizer(quantizer: u8) -> bool {
 /// The [`IVF_QUANTIZERS`] wire number of `auto`, which picks an IVF field's
 /// codes per segment and has no graph-walk form.
 pub const IVF_AUTO_QUANTIZER: u8 = 12;
+
+/// The wire number of IVF auto selection tuned for cold reads.
+pub const IVF_DISK_AUTO_QUANTIZER: u8 = 18;
 
 /// A KNN vectors format a field can be routed to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -170,7 +175,7 @@ pub enum KnnVectorsFormat {
     /// A search ranks candidates on the codes and reads one record per
     /// expanded node, so it reads far fewer pages than stock HNSW when the
     /// index does not fit in memory. Float fields only; a byte field gets
-    /// the graph alone. Any quantizer but `auto` is valid.
+    /// the graph alone. Only fixed, per-segment quantizers are valid.
     HnswDisk {
         quantizer: u8,
         max_conn: i32,
@@ -322,7 +327,7 @@ impl KnnVectorsFormat {
     ) -> Result<Self, InvalidFormat> {
         check_graph(max_conn, beam_width)?;
         if usize::from(quantizer) >= IVF_QUANTIZERS.len()
-            || quantizer == IVF_AUTO_QUANTIZER
+            || matches!(quantizer, IVF_AUTO_QUANTIZER | IVF_DISK_AUTO_QUANTIZER)
             || is_model_quantizer(quantizer)
         {
             return Err(InvalidFormat(format!("unknown HNSW quantizer {quantizer}")));
@@ -348,7 +353,7 @@ impl KnnVectorsFormat {
     pub fn hnsw_disk(quantizer: u8, max_conn: i32, beam_width: i32) -> Result<Self, InvalidFormat> {
         check_graph(max_conn, beam_width)?;
         if usize::from(quantizer) >= IVF_QUANTIZERS.len()
-            || quantizer == IVF_AUTO_QUANTIZER
+            || matches!(quantizer, IVF_AUTO_QUANTIZER | IVF_DISK_AUTO_QUANTIZER)
             || is_model_quantizer(quantizer)
         {
             return Err(InvalidFormat(format!(
@@ -813,6 +818,8 @@ mod tests {
         assert_eq!(disk.hnsw_disk_quantizer(), Some(0));
         assert_eq!(KnnVectorsFormat::default().hnsw_disk_quantizer(), None);
         assert!(KnnVectorsFormat::hnsw_disk(IVF_AUTO_QUANTIZER, 16, 100).is_err());
+        assert!(KnnVectorsFormat::hnsw_disk(IVF_DISK_AUTO_QUANTIZER, 16, 100).is_err());
+        assert!(KnnVectorsFormat::hnsw_quantized(IVF_DISK_AUTO_QUANTIZER, 16, 100).is_err());
         assert!(KnnVectorsFormat::hnsw_disk(99, 16, 100).is_err());
         assert!(KnnVectorsFormat::hnsw_disk(0, 0, 100).is_err());
         assert_eq!(

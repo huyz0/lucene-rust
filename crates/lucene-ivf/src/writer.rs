@@ -217,6 +217,7 @@ impl FieldClusters {
 /// Writes the IVF files of one segment, field by field.
 #[derive(Debug)]
 pub struct IvfWriter {
+    disk_auto: bool,
     fields: Vec<u8>,
     field_numbers: Vec<i32>,
     clusters: Vec<FieldClusters>,
@@ -408,7 +409,7 @@ fn write_count(out: &mut Vec<u8>, v: usize) -> Result<()> {
 /// A candidate quantizer an [`crate::AutoQuantizer`] field was encoded
 /// with: its postings, what calibration found and the bytes per query.
 struct Candidate {
-    quantizer: Arc<dyn lucene_vector_quant::Quantizer>,
+    probe: IvfField,
     postings: Vec<u8>,
     evaluation: calibrate::Evaluation,
     cost: f64,
@@ -486,6 +487,7 @@ impl IvfWriter {
             suffix,
         );
         IvfWriter {
+            disk_auto: false,
             fields: Vec::new(),
             field_numbers: Vec::new(),
             clusters: Vec::new(),
@@ -493,6 +495,13 @@ impl IvfWriter {
             vectors: VectorsBuf::new(vectors),
             meta,
         }
+    }
+
+    /// Tune subsequent automatic quantizer comparisons for cold rerank reads.
+    /// A 16 KiB minimum cost and 97% calibration target leave room to try
+    /// fewer probes. Fixed quantizers and small fields keep their defaults.
+    pub fn set_disk_auto(&mut self, enabled: bool) {
+        self.disk_auto = enabled;
     }
 
     /// Writes the `.ivv` file to `out` as it is built instead of holding it,
@@ -940,6 +949,11 @@ impl IvfWriter {
                         },
                     );
                     let mut best: Option<Candidate> = None;
+                    let (vector_cost, target) = if self.disk_auto {
+                        (vector_cost.max(16 * 1024), target.max(0.97))
+                    } else {
+                        (vector_cost, target)
+                    };
                     for candidate in eligible {
                         let quantizer: Arc<dyn Quantizer> =
                             Arc::from(candidate.train(dim, field.similarity, &sample)?);
@@ -995,7 +1009,7 @@ impl IvfWriter {
                         });
                         if better {
                             best = Some(Candidate {
-                                quantizer: probe.into_quantizer(),
+                                probe,
                                 postings,
                                 evaluation: e,
                                 cost,
@@ -1003,7 +1017,22 @@ impl IvfWriter {
                         }
                     }
                     match best {
-                        Some(b) => (b.quantizer, b.postings, Some(b.evaluation.calibration)),
+                        Some(b) => {
+                            let mut chosen = b.evaluation.calibration;
+                            if self.disk_auto && b.evaluation.reached {
+                                if let (Some(t), Some(goal)) = (&truths, params.calibration_recall)
+                                {
+                                    chosen = t.disk_depth(
+                                        &b.probe,
+                                        &b.postings,
+                                        &vectors,
+                                        chosen,
+                                        goal,
+                                    )?;
+                                }
+                            }
+                            (b.probe.into_quantizer(), b.postings, Some(chosen))
+                        }
                         None => {
                             let q: Arc<dyn Quantizer> =
                                 Arc::from(fallback.train(dim, field.similarity, &sample)?);
