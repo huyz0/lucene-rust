@@ -105,7 +105,18 @@ fn auto_records_the_quantizer_it_picked() {
         })
         .collect();
     assert_eq!(lengths, [64, 96, 48]);
-    // A small field gets the first candidate.
+    // A reader must see concrete codes, never the selector itself.
+    assert!(matches!(
+        auto.read(128, Similarity::Euclidean, &[]),
+        Err(lucene_vector_quant::Error::CorruptState(_))
+    ));
+    let small_default = auto.train(128, Similarity::Euclidean, &[0.; 128]).unwrap();
+    let erq2 = ExRabitqFactory::new(2)
+        .train(128, Similarity::Euclidean, &[0.; 128])
+        .unwrap();
+    assert_eq!(small_default.name(), erq2.name());
+    assert_eq!(small_default.state(), erq2.state());
+    // A custom list still uses its own first candidate below the threshold.
     let (small, _, _) = written(AUTO_MIN_VECTORS - 1, 4096);
     assert_eq!(small, "osq");
 }
@@ -150,6 +161,40 @@ fn defaults_can_select_and_reopen_pq4() {
         .search(1, &data[..dim], &SearchParams::new(10, 16, 50), None)
         .unwrap();
     assert_eq!(hits[0].doc, 0);
+}
+
+#[test]
+fn disabling_training_keeps_auto_usable_but_explicit_pq4_requires_rows() {
+    let n = AUTO_MIN_VECTORS;
+    let docs: Vec<_> = (0..n as i32).collect();
+    let data = dataset(n, 16, 5);
+    let field = FieldVectors {
+        number: 1,
+        similarity: Similarity::Euclidean,
+        dimension: 16,
+        docs: &docs,
+        vectors: &data,
+    };
+    let params = IvfParams {
+        training_sample: 0,
+        ..params(4096)
+    };
+    let mut w = IvfWriter::new(&ID, "");
+    w.add_field(&field, &AutoQuantizer::with_defaults(), &params)
+        .unwrap();
+    let reader = open(w);
+    assert!(matches!(
+        reader.field(1).unwrap().quantizer().name(),
+        "osq" | "erq"
+    ));
+    let mut w = IvfWriter::new(&ID, "");
+    assert!(w
+        .add_field(
+            &field,
+            &lucene_vector_quant::pq4::Pq4Factory::Balanced,
+            &params
+        )
+        .is_err());
 }
 
 /// Where a reranked vector costs a disk page, the codes that need the

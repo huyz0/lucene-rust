@@ -10,6 +10,8 @@
 //! [`crate::IvfParams::auto_rerank_read_bytes`] each at least (a disk page,
 //! by default, for vectors read from disk). When none reaches it, the one
 //! with the highest recall. A smaller field gets the first candidate.
+//! Setting [`crate::IvfParams::training_sample`] to zero excludes PQ4
+//! from comparisons because its codebooks require training rows.
 //!
 //! Every segment records the quantizer it was written with, so segments of
 //! one field may differ, and each merge picks again from the merged

@@ -450,7 +450,7 @@ calibrates each against the same 128 sampled queries, and keeps the one that
 reaches the calibration recall (0.95) touching the fewest bytes per query:
 the codes its probes scan plus a disk page (`IvfParams::auto_rerank_read_bytes`)
 per reranked vector. Each segment records the quantizer it picked, so
-all readers must support PQ4. See the [eight-candidate measurements](../../benchmarks/ivf/README.md#automatic-selection). The original five-candidate builds took 1.2x (fastText) to 1.6x (GloVe) as
+all readers must support PQ4. Setting `IvfParams::training_sample` to zero excludes PQ4 and keeps the 64-query comparison. See the [eight-candidate measurements](../../benchmarks/ivf/README.md#automatic-selection). The original five-candidate builds took 1.2x (fastText) to 1.6x (GloVe) as
 long as one quantizer's.
 
 ```text
