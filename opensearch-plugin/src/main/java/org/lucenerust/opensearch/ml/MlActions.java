@@ -137,11 +137,18 @@ public final class MlActions {
 
     /** The action handlers to register, with the node-to-node actions. */
     public static List<ActionHandler<?, ?>> handlers() {
+        return java.util.stream.Stream.concat(core().stream(), MlMcpServer.handlers().stream()).toList();
+    }
+
+    private static List<ActionHandler<?, ?>> core() {
         return List.of(
+            new ActionHandler<>(MlTraining.TRAIN, MlTraining.Train.class),
+            new ActionHandler<>(MlTraining.TRAIN_PREDICT, MlTraining.TrainPredict.class),
             new ActionHandler<>(REGISTER_MODEL, RegisterModel.class),
             new ActionHandler<>(DEPLOY_MODEL, DeployModel.class),
             new ActionHandler<>(UNDEPLOY_MODEL, UndeployModel.class),
             new ActionHandler<>(PREDICT, Predict.class),
+            new ActionHandler<>(MlTraining.WORKER, MlTraining.Worker.class),
             new ActionHandler<>(GET_MODEL, GetModel.class),
             new ActionHandler<>(DELETE_MODEL, DeleteModel.class),
             new ActionHandler<>(SEARCH_MODELS, SearchModels.class),
@@ -159,6 +166,8 @@ public final class MlActions {
             new ActionHandler<>(GET_MODEL_GROUP, GetModelGroup.class),
             new ActionHandler<>(DELETE_MODEL_GROUP, DeleteModelGroup.class),
             new ActionHandler<>(SEARCH_MODEL_GROUPS, SearchModelGroups.class),
+            new ActionHandler<>(MlBatch.CANCEL, MlBatch.Cancel.class),
+            new ActionHandler<>(MlBatch.STREAM, MlBatch.Stream.class),
             new ActionHandler<>(GET_TASK, GetTask.class),
             new ActionHandler<>(DELETE_TASK, DeleteTask.class),
             new ActionHandler<>(SEARCH_TASKS, SearchTasks.class),
@@ -225,7 +234,8 @@ public final class MlActions {
         /** The algorithm to send a prediction as, when this request goes to a node in stock's stream layout. */
         private final String stockFunction;
         private final boolean stockPredict;
-        private final org.opensearch.commons.authuser.User stockUser;
+        final org.opensearch.commons.authuser.User stockUser;
+        org.opensearch.rest.StreamingRestChannel streamingChannel;
 
         public Request(Map<String, String> params, byte[] body) {
             this.params = params;
@@ -547,24 +557,11 @@ public final class MlActions {
         }
     }
 
-    public static final class Predict extends Base {
+    public static final class Predict extends MlTraining.Worker {
         @Inject
-        public Predict(TransportService t, ActionFilters f) {
-            super(PREDICT, t, f, in -> new Request(in, true));
-            MlCommons ml = MlCommons.get();
-            if (ml != null) {
-                ml.stockNodes.use(t);
-            }
-        }
-
-        @Override
-        void run(MlCommons ml, Request r, ActionListener<Response> l) {
-            // The authenticated transport context is authoritative for role and ownership checks.
-            if (r.stockUser != null && !r.stockUser.getName().equals(MlResourceAccess.username(ml.client()))) {
-                throw new org.opensearch.OpenSearchStatusException("Prediction caller does not match the authenticated user",
-                    org.opensearch.core.rest.RestStatus.FORBIDDEN);
-            }
-            ml.predict(r.param("algorithm"), r.param("model_id"), r.json(), ActionListener.wrap(m -> l.onResponse(Response.of(m).asStockPredict()), l::onFailure));
+        public Predict(TransportService t, ActionFilters f, NamedXContentRegistry registry) {
+            super(PREDICT, t, f, registry);
+            if (MlCommons.get() != null) MlCommons.get().stockNodes.use(t);
         }
     }
 
@@ -576,7 +573,7 @@ public final class MlActions {
 
         @Override
         void run(MlCommons ml, Request r, ActionListener<Response> l) {
-            ml.getModel(r.param("model_id"), ActionListener.wrap(m -> l.onResponse(Response.of(withoutCredential(m))), l::onFailure));
+            ml.getModel(r.param("model_id"), true, ActionListener.wrap(m -> l.onResponse(Response.of(withoutCredential(m))), l::onFailure));
         }
     }
 
@@ -684,7 +681,7 @@ public final class MlActions {
 
         @Override
         void run(MlCommons ml, Request r, ActionListener<Response> l) {
-            ml.getTask(r.param("task_id"), map(l));
+            MlBatch.task(ml, r.param("task_id"), false, l);
         }
     }
 

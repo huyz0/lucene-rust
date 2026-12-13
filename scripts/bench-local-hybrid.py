@@ -55,9 +55,12 @@ def prepare(node, docs, zips):
     return dense
 
 
-def search(node, model, query):
+def search(node, model, query, ef_search=None):
+    vector = {"query_text": query, "model_id": model, "k": 10}
+    if ef_search is not None:
+        vector["method_parameters"] = {"ef_search": ef_search}
     body = {"size": 10, "query": {"hybrid": {"queries": [
-        {"match": {"text": query}}, {"neural": {"emb": {"query_text": query, "model_id": model, "k": 10}}}]}},
+        {"match": {"text": query}}, {"neural": {"emb": vector}}]}},
         "ext": {"rerank": {"query_context": {"query_text": query}}}}
     result = node.ok("POST", "/bench/_search?search_pipeline=rank", body)
     ids = [h["_id"] for h in result["hits"]["hits"]]
@@ -66,7 +69,7 @@ def search(node, model, query):
     return ids
 
 
-def measure(node, model, queries):
+def measure(node, model, queries, ef_search=None):
     info = next(iter(node.ok("GET", "/_nodes/_local/process")["nodes"].values()))
     proc = Path("/proc") / str(info["process"]["id"])
     ticks = os.sysconf("SC_CLK_TCK")
@@ -93,7 +96,7 @@ def measure(node, model, queries):
         start = cpu()
         for query in queries:
             t = time.perf_counter()
-            rankings.append(search(node, model, query))
+            rankings.append(search(node, model, query, ef_search))
             times.append((time.perf_counter() - t) * 1000)
         used = cpu() - start
     finally:
@@ -111,7 +114,10 @@ def main():
     parser.add_argument("--docs", type=int, default=4000)
     parser.add_argument("--queries", type=int, default=400)
     parser.add_argument("--rounds", type=int, default=4)
+    parser.add_argument("--ef-search", type=int, help="Lucene HNSW candidate budget on both nodes")
     args = parser.parse_args()
+    if args.ef_search is not None and args.ef_search < 10:
+        parser.error("--ef-search must be at least k (10)")
     if args.docs < 10 or args.queries < 1 or args.rounds < 1:
         parser.error("need at least ten documents, one query and one round")
     rng = random.Random(7)
@@ -132,14 +138,14 @@ def main():
             ml.wait(node)
             models[label] = prepare(node, docs, zips)
             for q in queries[:20]:
-                search(node, models[label], q)
+                search(node, models[label], q, args.ef_search)
         print(json.dumps({"workload": vars(args), "concurrency": 1,
                           "inputs_sha256": hashlib.sha256(json.dumps([docs, queries]).encode()).hexdigest(),
                           "models_sha256": {k: model_hashes(v) for k, v in zips.items()}}))
         for i in range(args.rounds):
             results = {}
             for label in (list(nodes) if i % 2 == 0 else list(reversed(nodes))):
-                results[label] = measure(nodes[label], models[label], queries)
+                results[label] = measure(nodes[label], models[label], queries, args.ef_search)
             mismatches = sum(a != b for a, b in zip(results["stock"][0], results["accelerated"][0]))
             if mismatches:
                 raise RuntimeError(f"{mismatches}/{len(queries)} rankings differ in round {i + 1}")

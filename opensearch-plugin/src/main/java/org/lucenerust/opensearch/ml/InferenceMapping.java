@@ -30,6 +30,7 @@ final class InferenceMapping {
     private final List<Map<String, String>> outputs;
     private final List<Map<String, String>> optionalInputs;
     private final List<Map<String, String>> optionalOutputs;
+    private final boolean transform;
     private final boolean full;
     private final boolean ignoreMissing;
     final boolean override;
@@ -37,6 +38,7 @@ final class InferenceMapping {
     final String queryTemplate;
 
     InferenceMapping(String tag, Map<String, Object> settings, Stage stage) {
+        transform = stage != Stage.RESPONSE;
         model = ConfigurationUtils.readStringProperty(TYPE, tag, settings, "model_id");
         function = ConfigurationUtils.readStringProperty(TYPE, tag, settings, "function_name", "REMOTE");
         modelInput = ConfigurationUtils.readOptionalStringProperty(TYPE, tag, settings, "model_input");
@@ -69,6 +71,9 @@ final class InferenceMapping {
         ignoreMissing = ConfigurationUtils.readBooleanProperty(TYPE, tag, settings, "ignore_missing", false);
         override = stage == Stage.REQUEST || ConfigurationUtils.readBooleanProperty(TYPE, tag, settings, "override", false);
         oneToOne = stage == Stage.RESPONSE && ConfigurationUtils.readBooleanProperty(TYPE, tag, settings, "one_to_one", false);
+        if (oneToOne && java.util.stream.Stream.concat(outputs.stream(), optionalOutputs.stream()).flatMap(map -> map.keySet().stream()).anyMatch(k -> k.startsWith(InferenceExtension.PREFIX))) {
+            throw new IllegalArgumentException("Write model response to search extension does not support when one_to_one is true.");
+        }
         queryTemplate = stage == Stage.REQUEST ? ConfigurationUtils.readOptionalStringProperty(TYPE, tag, settings, "query_template") : null;
     }
 
@@ -199,6 +204,35 @@ final class InferenceMapping {
     }
 
     private Object output(Map<String, Object> answer, String path, boolean optional) {
+        if (transform && path != null && (path.endsWith(".meanPooling()") || path.endsWith(".maxPooling()"))) {
+            return pool(extract(answer, path.substring(0, path.lastIndexOf('.')), optional), path.endsWith(".meanPooling()"));
+        }
+        return extract(answer, path, optional);
+    }
+
+    static List<Float> pool(Object value, boolean mean) {
+        String name = mean ? "Mean" : "Max";
+        if (!(value instanceof List<?> rows)) throw new IllegalArgumentException(name + " pooling requires a list input");
+        if (rows.isEmpty() || !(rows.getFirst() instanceof List<?> first)) {
+            throw new IllegalArgumentException(name + " pooling requires nested array structure");
+        }
+        float[] result = new float[first.size()];
+        if (!mean) java.util.Arrays.fill(result, Float.NEGATIVE_INFINITY);
+        for (Object row : rows) {
+            if (!(row instanceof List<?> vector)) throw new IllegalArgumentException("All elements must be vectors (lists)");
+            if (vector.size() != first.size()) throw new IllegalArgumentException("All vectors must have the same dimension");
+            for (int i = 0; i < result.length; i++) {
+                if (vector.get(i) instanceof Number n) {
+                    result[i] = mean ? result[i] + n.floatValue() : Math.max(result[i], n.floatValue());
+                }
+            }
+        }
+        List<Float> pooled = new ArrayList<>(result.length);
+        for (float v : result) pooled.add(mean ? v / rows.size() : v);
+        return pooled;
+    }
+
+    private Object extract(Map<String, Object> answer, String path, boolean optional) {
         if (full || !(answer.get("inference_results") instanceof List<?> rows) || rows.isEmpty()
             || !(rows.getFirst() instanceof Map<?, ?> first) || !(first.get("output") instanceof List<?> tensors)) {
             return read(answer, path, optional);

@@ -27,6 +27,10 @@ import java.util.Map;
 record ModelGroups(MlCommons ml, org.opensearch.cluster.service.ClusterService clusterService) {
     /** Recheck group membership even for already-deployed models. */
     void readModel(String id, ActionListener<GetResponse> listener) {
+        readModel(id, false, listener);
+    }
+
+    void readModel(String id, boolean tabularRead, ActionListener<GetResponse> listener) {
         var access = MlResourceAccess.current(ml);
         ml.getDoc(MlIndices.MODEL, id, ActionListener.wrap(model -> {
             if (access.unrestricted() || !model.isExists()) {
@@ -34,6 +38,12 @@ record ModelGroups(MlCommons ml, org.opensearch.cluster.service.ClusterService c
                 return;
             }
             Object groupId = model.getSourceAsMap().get("model_group_id");
+            if (groupId == null && "TRAINED".equals(model.getSourceAsMap().get("model_state"))
+                && MlTraining.ALGORITHMS.contains(String.valueOf(model.getSourceAsMap().get("algorithm")))
+                && (tabularRead || model.getSourceAsMap().get("user") instanceof Map<?, ?> owner && access.user().getName().equals(owner.get("name")))) {
+                listener.onResponse(model);
+                return;
+            }
             if (groupId == null) {
                 throw new OpenSearchStatusException("Model has no model group", RestStatus.FORBIDDEN);
             }

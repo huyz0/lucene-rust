@@ -84,6 +84,7 @@ def exercise(stock, port):
         ids = groups(call)
         models(call, ids)
         memory(call)
+        training(call, stock)
         print("stock" if stock else "accelerated", "resource and agentic search checks passed", flush=True)
     finally:
         nodectl.rm(name)
@@ -151,7 +152,7 @@ def models(call, ids):
             if self.path == "/translate":
                 body = json.loads(self.rfile.read(int(self.headers["content-length"])))
                 data = json.dumps({"response": json.dumps({"query": {"term": {"label": body["question"]}}}),
-                                   "lower": body["question"].lower()}).encode()
+                                   "vectors": [[1, -3], [3, -1]], "lower": body["question"].lower()}).encode()
                 self.send_response(200)
                 self.send_header("content-type", "application/json")
                 self.send_header("content-length", str(len(data)))
@@ -315,6 +316,39 @@ def rag(call, url):
         raise AssertionError(("wrong context sent to provider", answer))
 
 
+def training(call, stock):
+    call("PUT", "_cluster/settings", {"persistent": {"plugins.ml_commons.only_run_on_ml_node": False}})
+    base = "_plugins/_ml/"
+    data = {"input_data": {"column_metas": [{"name": "x", "column_type": "DOUBLE"}],
+                           "rows": [{"values": [{"column_type": "DOUBLE", "value": x}]} for x in (1., 2., 10., 11.)]}}
+    job = call("POST", base + "_train/kmeans?async=true", dict(data, parameters={"centroids": 2}), "owner")
+    path = base + "tasks/" + job["task_id"]
+    for _ in range(100):
+        task = call("GET", path, user="owner")
+        if task["state"] == "COMPLETED":
+            break
+        if task["state"] == "FAILED":
+            raise AssertionError(task.get("error"))
+        time.sleep(.2)
+    else:
+        raise AssertionError("training timed out")
+    mid = task["model_id"]
+    for user in ("owner", "peer", "other"):
+        if call("GET", path, user=user)["model_id"] != mid:
+            raise AssertionError((user, "training task"))
+        model = call("GET", base + "models/" + mid, user=user)
+        if model["model_state"] != "TRAINED" or "model_content" in model:
+            raise AssertionError((user, "training metadata"))
+        # Accelerated training persists the owner's backend roles, unlike stock 3.9.
+        denied = not stock and user == "other"
+        result = call("POST", base + "_predict/kmeans/" + mid, data, user, 500 if denied else 200)
+        if denied:
+            if "does not have permissions" not in str(result):
+                raise AssertionError((user, result))
+        elif len(result["prediction_result"]["rows"]) != 4:
+            raise AssertionError((user, "training prediction"))
+
+
 def inference(call, mid):
     def mapping(src, dest):
         return {"ml_inference": {"model_id": mid, "input_map": [{"question": src}], "output_map": [{dest: "lower"}]}}
@@ -324,6 +358,12 @@ def inference(call, mid):
     results = call("POST", "_ingest/pipeline/_simulate", simulate)["docs"]
     if [r["doc"]["_source"]["normalized"] for r in results] != ["red", "keep"]:
         raise AssertionError(("ingest inference", results))
+    pool = mapping("label", "pooled")
+    pool["ml_inference"]["output_map"] = [{"mean": "vectors.meanPooling()", "max": "vectors.maxPooling()"}]
+    pooled = call("POST", "_ingest/pipeline/_simulate",
+                  {"pipeline": {"processors": [pool]}, "docs": [{"_source": {"label": "RED"}}]})["docs"]
+    if pooled[0].get("doc", {}).get("_source") != {"label": "RED", "mean": [2, -2], "max": [3, -1]}:
+        raise AssertionError(("pooling", pooled))
     request = mapping("query.term.label.value", "query.term.label.value")
     response = mapping("label", "normalized")
     response["ml_inference"]["one_to_one"] = True
@@ -331,6 +371,14 @@ def inference(call, mid):
     result = call("POST", "items/_search?search_pipeline=infer", {"query": {"term": {"label": "BLUE"}}})
     if [hit["_source"] for hit in result["hits"]["hits"]] != [{"label": "blue", "extra": 42, "normalized": "blue"}]:
         raise AssertionError(("request and response inference", result))
+    extra = mapping("$._request.ext.ml_inference.prompt", "ext.ml_inference.summary")
+    call("PUT", "_search/pipeline/summary", {"response_processors": [extra]})
+    result = call("POST", "items/_search?search_pipeline=summary",
+                  {"query": {"match_all": {}}, "ext": {"ml_inference": {"prompt": "BLUE"}}})
+    if result.get("ext", {}).get("ml_inference") != {"summary": "blue"}:
+        raise AssertionError(("response extension", result))
+    if len(result["hits"]["hits"]) != 2 or any("ext" in hit["_source"] for hit in result["hits"]["hits"]):
+        raise AssertionError(("extension leaked into hits", result))
 
 
 if __name__ == "__main__":

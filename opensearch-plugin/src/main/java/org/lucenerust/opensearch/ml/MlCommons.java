@@ -281,7 +281,7 @@ public final class MlCommons {
         return remote;
     }
 
-    private void closeConnector(long handle) {
+    void closeConnector(long handle) {
         try {
             NativeMl.mlModelClose(handle);
         } finally {
@@ -309,9 +309,7 @@ public final class MlCommons {
 
     void indexDoc(String index, String id, Map<String, Object> source, ActionListener<IndexResponse> listener) {
         IndexRequest request = new IndexRequest(index).source(source).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
-        if (id != null) {
-            request.id(id);
-        }
+        if (id != null) request.id(id);
         indices.ensure(index, ActionListener.wrap(v -> MlIndices.system(client, l -> client.index(request, l), listener), listener::onFailure));
     }
 
@@ -341,12 +339,10 @@ public final class MlCommons {
 
     void createTask(String type, String function, String modelId, List<String> workers, boolean async, ActionListener<String> listener) {
         Map<String, Object> task = new LinkedHashMap<>();
-        if (modelId != null) {
-            task.put("model_id", modelId);
-        }
+        if (modelId != null) task.put("model_id", modelId);
         task.put("task_type", type);
         task.put("function_name", function);
-        task.put("state", "CREATED");
+        task.put("state", "TRAINING".equals(type) ? "RUNNING" : "CREATED");
         task.put("worker_node", workers);
         long t = now();
         task.put("create_time", t);
@@ -392,7 +388,8 @@ public final class MlCommons {
     public void deleteTask(String taskId, ActionListener<DeleteResponse> listener) {
         getTask(taskId, ActionListener.wrap(task -> {
             if ("RUNNING".equals(task.get("state"))) {
-                throw new IllegalArgumentException("Task cannot be deleted in running state. Try after sometime");
+                listener.onFailure(MlBatch.runningDeletion(task));
+                return;
             }
             DeleteRequest request = new DeleteRequest(MlIndices.TASK, taskId).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
             MlIndices.system(client, l -> client.delete(request, l), listener);
@@ -400,10 +397,8 @@ public final class MlCommons {
     }
 
     static Exception missingIndex(Exception e, String message) {
-        if (e instanceof org.opensearch.index.IndexNotFoundException) {
-            return new OpenSearchStatusException(message, RestStatus.NOT_FOUND);
-        }
-        return e;
+        return e instanceof org.opensearch.index.IndexNotFoundException
+            ? new OpenSearchStatusException(message, RestStatus.NOT_FOUND) : e;
     }
 
     /** A search of {@code index}, run as ml-commons runs it for its search endpoints. */
@@ -437,8 +432,12 @@ public final class MlCommons {
 
     /** {@code GET _plugins/_ml/models/<id>}. */
     public void getModel(String id, ActionListener<Map<String, Object>> listener) {
+        getModel(id, false, listener);
+    }
+
+    void getModel(String id, boolean metadataOnly, ActionListener<Map<String, Object>> listener) {
         String missing = "Failed to find model with the provided model id: " + id;
-        groups.readModel(id, ActionListener.wrap(r -> {
+        groups.readModel(id, metadataOnly, ActionListener.wrap(r -> {
             if (r.isExists() == false) {
                 throw new OpenSearchStatusException(missing, RestStatus.NOT_FOUND);
             }
@@ -736,15 +735,13 @@ public final class MlCommons {
         return new org.opensearch.cluster.health.ClusterStateHealth(state, new String[] { index }).getStatus().name().toLowerCase(Locale.ROOT);
     }
 
-    private void count(String index, org.opensearch.index.query.QueryBuilder query, ActionListener<Long> listener) {
+    void count(String index, org.opensearch.index.query.QueryBuilder query, ActionListener<Long> listener) {
         if (clusterService.state().metadata().hasIndex(index) == false) {
             listener.onResponse(0L);
             return;
         }
         SearchSourceBuilder source = new SearchSourceBuilder().size(0).trackTotalHits(true);
-        if (query != null) {
-            source.query(query);
-        }
+        if (query != null) source.query(query);
         searchDocs(new SearchRequest(index).source(source), ActionListener.wrap(r -> listener.onResponse(r.getHits().getTotalHits().value()), listener::onFailure));
     }
 
@@ -1336,7 +1333,7 @@ public final class MlCommons {
      * remote models, agents and tools by the remote role list, local models by {@code only_run_on_ml_node}
      * or the local role list; {@code data} means a hot data node; {@code exclude_nodes._name} drops nodes.
      */
-    private List<DiscoveryNode> eligibleNodes(String function) {
+    List<DiscoveryNode> eligibleNodes(String function) {
         boolean onlyMl = MlStockNodes.nonLocal(function) == false && setting(MlSettings.ML_COMMONS_ONLY_RUN_ON_ML_NODE);
         List<String> roles = setting(
             MlStockNodes.nonLocal(function) ? MlSettings.ML_COMMONS_REMOTE_MODEL_ELIGIBLE_NODE_ROLES : MlSettings.ML_COMMONS_LOCAL_MODEL_ELIGIBLE_NODE_ROLES
@@ -1365,6 +1362,7 @@ public final class MlCommons {
     public void deployModel(String modelId, List<String> nodeIds, ActionListener<Map<String, Object>> listener) {
         getModel(modelId, ActionListener.wrap(model -> {
             String function = String.valueOf(model.get("algorithm"));
+            MlTraining.checkDeployment(model);
             boolean isRemote = "REMOTE".equals(function);
             if (isRemote ? remote.enabled() == false : setting(MlSettings.ML_COMMONS_LOCAL_MODEL_ENABLED) == false) {
                 throw new IllegalArgumentException(isRemote ? RemoteModels.DISABLED : LOCAL_MODEL_DISABLED);
@@ -1467,6 +1465,7 @@ public final class MlCommons {
             fields.put("current_worker_node_count", 0);
             getDoc(MlIndices.MODEL, modelId, ActionListener.wrap(g -> {
                 if (g.isExists()) {
+                    MlTraining.checkDeployment(g.getSourceAsMap());
                     updateDoc(MlIndices.MODEL, modelId, fields, ActionListener.wrap(u -> listener.onResponse(response), listener::onFailure));
                 } else {
                     listener.onResponse(response);

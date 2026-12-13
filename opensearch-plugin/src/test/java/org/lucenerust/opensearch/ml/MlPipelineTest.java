@@ -20,6 +20,82 @@ import static org.junit.Assert.assertThrows;
 
 public class MlPipelineTest {
     @Test
+    public void hostedToolChecksNestedInputsBeforeDispatch() {
+        var schema = Map.of("type", "object", "required", List.of("indices"), "additionalProperties", false,
+            "properties", Map.of("indices", Map.of("type", "array", "items", Map.of("type", "string"))));
+        org.junit.Assert.assertTrue(MlMcpServer.valid(schema, Map.of("indices", List.of("a"))));
+        for (Object bad : List.of(Map.of(), Map.of("indices", "a"), Map.of("indices", List.of(1)),
+            Map.of("indices", List.of(), "extra", true))) {
+            org.junit.Assert.assertFalse(MlMcpServer.valid(schema, bad));
+        }
+    }
+
+    @Test
+    public void streamingDecodesEventsAcrossLinesAndRejectsTruncation() throws Exception {
+        String events = ": ping\r\n\r\ndata: {\"choices\":\r\ndata: [{\"delta\":{\"content\":\"hello\\n\"}}]}\r\n\r\n"
+            + "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0}]}}]}\n\n";
+        List<String> chunks = new java.util.ArrayList<>();
+        MlStreaming.consume(stream(events + "data: [DONE]\n\n"), chunks::add);
+        assertEquals(List.of("hello\n", "[{\"index\":0}]"), chunks);
+        assertThrows(java.io.IOException.class, () -> MlStreaming.consume(stream(events), chunks::add));
+        assertThrows(java.io.IOException.class, () -> MlStreaming.consume(stream("data: {\"error\":true}\n\n"), chunks::add));
+        assertThrows(java.io.IOException.class, () -> MlStreaming.consume(stream("data: " + "a".repeat(1048576)), chunks::add));
+    }
+
+    private static java.io.InputStream stream(String text) {
+        return new java.io.ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    public void poolingRequiresRectangularVectors() {
+        var rows = List.of(List.of(-2, 3), List.of(-4, 5));
+        assertEquals(List.of(-3f, 4f), InferenceMapping.pool(rows, true));
+        assertEquals(List.of(-2f, 5f), InferenceMapping.pool(rows, false));
+        for (Object bad : List.of("x", List.of(), List.of(1), List.of(List.of(1), 2), List.of(List.of(1), List.of()))) {
+            assertThrows(IllegalArgumentException.class, () -> InferenceMapping.pool(bad, true));
+        }
+    }
+
+    @Test
+    public void extensionRoundTripsTheStockMap() throws Exception {
+        var values = Map.<String, Object>of("prompt", "question", "dimensions", List.of(2, 3));
+        var ext = new InferenceExtension(values);
+        try (var bytes = new BytesStreamOutput()) {
+            ext.writeTo(bytes);
+            assertEquals(values, bytes.bytes().streamInput().readMap());
+            assertEquals(ext, new InferenceExtension(bytes.bytes().streamInput()));
+        }
+        var settings = new LinkedHashMap<String, Object>();
+        settings.put("model_id", "m");
+        settings.put("one_to_one", true);
+        settings.put("output_map", List.of(Map.of("ext.ml_inference.summary", "lower")));
+        assertThrows(IllegalArgumentException.class, () -> new InferenceMapping("t", settings, InferenceMapping.Stage.RESPONSE));
+    }
+
+    @Test
+    public void scratchpadRetainsNotesWithinOneRun() {
+        Map<String, String> p = new LinkedHashMap<>();
+        assertEquals("Scratchpad is empty.", MlAgentRunner.scratchpad(false, p));
+        assertThrows(IllegalArgumentException.class, () -> MlAgentRunner.scratchpad(true, p));
+        p.put("notes", "one");
+        assertEquals("Wrote to scratchpad: one", MlAgentRunner.scratchpad(true, p));
+        p.put("notes", "two");
+        p.put("return_history", "true");
+        assertEquals("Scratchpad updated. Full content:\n- one\n- two", MlAgentRunner.scratchpad(true, p));
+        p.put("persistent_notes", "one");
+        assertEquals("Notes from scratchpad:\n- one\n- two", MlAgentRunner.scratchpad(false, p));
+        p.put("persistent_notes", "three");
+        assertEquals("Notes from scratchpad:\n- one\n- two\n- three", MlAgentRunner.scratchpad(false, p));
+    }
+
+    @Test
+    public void connectorStatusMappingOverridesDefaultFields() {
+        var connector = Map.of("batch_job_status", Map.of("field_name", "phase", "mapping", Map.of("done", "COMPLETED")));
+        assertEquals("COMPLETED", MlBatch.state(null, connector, Map.of("phase", "done", "status", "failed"), "RUNNING"));
+        assertEquals("RUNNING", MlBatch.state(null, connector, Map.of("phase", "working"), "RUNNING"));
+    }
+
+    @Test
     public void controllerUsesPathIdAndValidatesEveryUserBudget() {
         var rule = Map.of("limit", "1", "unit", "DAYS");
         var body = Map.<String, Object>of("model_id", "ignored", "user_rate_limiter", Map.of("peer", rule));

@@ -724,7 +724,7 @@ final class RemoteModels {
     }
 
     @SuppressWarnings("unchecked")
-    private Map<String, Object> request(long handle, Connection connection, String algorithm, String action, Map<String, Object> input) throws Exception {
+    private Map<String, Object> prepareRequest(long handle, Connection connection, String algorithm, String action, Map<String, Object> input) throws Exception {
         Map<String, Object> prepare = new LinkedHashMap<>();
         prepare.put("op", "prepare");
         prepare.put("action", action);
@@ -737,9 +737,43 @@ final class RemoteModels {
             prepared = call(handle, prepare);
         }
         Map<String, Object> request = (Map<String, Object>) prepared.get("request");
+        if ("batch_predict_status".equals(action) || "cancel_batch_predict".equals(action)) {
+            checkPublic(URI.create(String.valueOf(request.get("url"))).getHost());
+        }
         if (connection.google) {
             authorize(request, "Bearer " + googleToken(handle, connection));
         }
+        return prepared;
+    }
+
+    @SuppressWarnings("unchecked")
+    void stream(long handle, Map<String, Object> parameters, java.util.function.Consumer<String> token) throws Exception {
+        Connection connection = connections.get(handle);
+        var prepared = prepareRequest(handle, connection, "REMOTE", "predict", Map.of("parameters", parameters));
+        var response = connection.http().send(httpRequest(connection, (Map<String, Object>) prepared.get("request")), HttpResponse.BodyHandlers.ofInputStream());
+        try (var body = response.body()) {
+            if (response.statusCode() / 100 != 2) throw new IOException("Streaming provider returned HTTP " + response.statusCode());
+            // BodyHandlers.ofInputStream completes at the headers. Bound the body read as well.
+            var deadline = connection.readTimeout == null ? null : java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
+            try {
+                if (deadline != null) deadline.schedule(() -> {
+                    try {
+                        response.body().close();
+                    } catch (IOException ignored) {
+                        // The reader has already closed the response.
+                    }
+                }, connection.readTimeout.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS);
+                MlStreaming.consume(body, token);
+            } finally {
+                if (deadline != null) deadline.shutdownNow();
+            }
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> request(long handle, Connection connection, String algorithm, String action, Map<String, Object> input) throws Exception {
+        Map<String, Object> prepared = prepareRequest(handle, connection, algorithm, action, input);
+        Map<String, Object> request = (Map<String, Object>) prepared.get("request");
         HttpResponse<String> response = send(connection, request);
         int status = response.statusCode();
         if (status < 200 || status > 300) {
@@ -939,7 +973,7 @@ final class RemoteModels {
     private static final Set<String> RESTRICTED = Set.of("content-length", "host", "connection", "expect", "upgrade");
 
     @SuppressWarnings("unchecked")
-    private HttpResponse<String> send(Connection connection, Map<String, Object> request) throws Exception {
+    private HttpRequest httpRequest(Connection connection, Map<String, Object> request) throws Exception {
         URI uri = URI.create(String.valueOf(request.get("url")));
         if (connection.privateIp() == false) {
             checkPublic(uri.getHost());
@@ -955,7 +989,11 @@ final class RemoteModels {
             }
         }
         HttpRequest.BodyPublisher publisher = method.equals("GET") ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body);
-        HttpRequest r = b.method(method, publisher).build();
+        return b.method(method, publisher).build();
+    }
+
+    private HttpResponse<String> send(Connection connection, Map<String, Object> request) throws Exception {
+        HttpRequest r = httpRequest(connection, request);
         long start = System.nanoTime();
         for (int attempt = 0;; attempt++) {
             HttpResponse<String> response;

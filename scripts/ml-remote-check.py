@@ -403,6 +403,12 @@ def lifecycle(c, ours, stock, run):
         out.append(answer(n.call("PUT", f"/_plugins/_ml/connectors/{cid}", {"description": "f"})))
         s, r = n.call("POST", f"/_plugins/_ml/models/{mid}/_deploy")
         out.append((s, sorted(r) if s == 200 else r, r.get("status")))
+        # The deploy response only acknowledges submission. A late task completion
+        # can overwrite UNDEPLOYED if we race the two operations on stock.
+        if s == 200 and r.get("task_id"):
+            deployment = n.task(r["task_id"])
+            if deployment["state"] != "COMPLETED":
+                raise AssertionError((side, "remote redeployment", deployment))
         un = n.ok("POST", f"/_plugins/_ml/models/{mid}/_undeploy")
         out.append([list(v["stats"].values()) for v in un.values()])
         out.append(pick(n.ok("GET", f"/_plugins/_ml/models/{mid}"), MODEL_FIELDS))

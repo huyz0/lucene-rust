@@ -8,9 +8,9 @@ including optional production features. Track experimental features separately.
 
 | Contract | Existing comparisons in scripts/ | Remaining evidence required |
 | --- | --- | --- |
-| Groups, models and tasks | check-ml-plugin.py groups, models, tasks, modelops and the secure tests below | Mixed-node controller accounting, training, train and predict, persisted task and chunk compatibility |
+| Groups, models and tasks | check-ml-plugin.py groups, models, tasks, modelops and the secure tests below | Mixed-node controller accounting, distributed training, task and chunk compatibility |
 | Local inference | encoding, sparse, similarity, asymmetric, torchscript, models | Local artifacts deployed before and during a rolling update, compatible result filters, worker routing and restart |
-| Connectors and remote inference | remote and the secure rolling test | Online batching, offline batch prediction and streaming |
+| Connectors and remote inference | remote, check-ml-batch.py and the secure rolling test | Online batching, public job polling and cancellation, streaming |
 | Agents and memory | agents | Execution of every supported type, tool and memory operation, ownership, context management and MCP server |
 | Ingest and search processors | check-neural-plugin.py | Positive multimodal cases, nested and optional inference mappings, RAG history, model-based field and late-interaction workflows |
 | Retrieval and pipelines | check-hybrid.py, check-neural-plugin.py, check-sparse-plugin.py | Ties, DLS aggregation windows, semantic highlighting, native sparse engine and agentic search |
@@ -19,6 +19,53 @@ The default ML comparison excludes pretrained downloads and the sentence
 highlighter. Run those explicitly with `python3 scripts/check-ml-plugin.py
 --only pretrained,highlighter` in a network-enabled environment. Sentence
 model output alone does not establish semantic highlighting in search.
+
+## Training and batch jobs
+
+Run `python3 scripts/check-ml-training.py` and `python3 scripts/check-ml-batch.py`
+on the disposable host with the built plugin zip. Reserve HTTP ports 19255
+and 19256 and transport ports 19355 and 19356. Each script reopens one
+data directory in stock, accelerated and stock order with Security disabled.
+
+The training test creates seven models per implementation from data frames
+and an eighth with asynchronous K-means over an index. It replays predictions
+by the original model IDs after each restart. It also compares independent
+training outputs for linear and logistic regression and AD_LIBSVM.
+Randomized algorithms can choose different representatives or trees.
+The forest tests require a positive score after warmup. The test checks each saved model against its own results.
+Training uses the distribution's Tribuo, libsvm and Random Cut Forest
+libraries. The accelerated plugin implements the handlers and storage.
+
+The batch test records requests to a loopback HTTP provider, checks the job
+ID, remote metadata and limit rejection, and verifies text and image input
+and the stored vector in an ingest simulation. The provider receives no
+status or cancellation calls because both operations require a public
+destination. GET refreshes active jobs on demand. Background polling,
+remote completion, cancellation success and concurrent cluster-wide
+admission still need validation. The streaming tests cover the disabled route, decoding OpenAI-compatible
+SSE text and tool-call deltas, explicit provider errors and stream truncation.
+The experimental streaming HTTP transport still needs a live proof.
+
+**Training access differs on 3.9.** Stock saves newly trained tabular
+models without an owner. With the ML actions granted, a user in another
+backend role could predict by ID in the secured test. Accelerated training
+records the owner's backend roles and requires an overlapping role for
+prediction. The test checks metadata and task reads for all three users.
+Existing unowned stock models do not acquire ownership on restart.
+
+## Hosted MCP and pipeline mappings
+
+Run `python3 scripts/check-ml-mcp.py` on ports 19257 and 19357. It registers
+a tool on stock, reopens and updates it on the accelerated node and checks
+that stock can read the update and invoke the tool on rollback. This test
+uses a single index-listing tool. Multi-node acknowledgements, schema
+validation and tool-specific argument handling need wider coverage.
+The secured access test exercises mean and max pooling during ingest and
+response-level `ext.ml_inference` output alongside ordinary per-hit output.
+
+These checks leave multi-node training, interrupted jobs, snapshots,
+authorization during replacement, agentic memory and remaining
+pipeline combinations open. They do not establish complete production parity.
 
 ## Security-enabled resource checks
 
@@ -88,6 +135,9 @@ model artifacts and credential usability after restart, rollback and restore.
 
 On Linux with the plugin zip built, run
 `python3 scripts/bench-local-hybrid.py --docs 4000 --queries 400 --rounds 4`.
+For a second run, add `--ef-search 4000` to increase the candidate search
+budget on both nodes. Independent HNSW builds can select different candidates
+with default settings. Report a ranking mismatch separately from latency.
 The benchmark creates two temporary nodes, embeds the same generated corpus
 on each, warms up on 20 queries and alternates the order of the nodes each
 round. It measures one request at a time. Each request embeds the query,
@@ -119,6 +169,23 @@ plugins, so the RSS difference includes differences in the loaded plugins.
 The first round had higher p99 latency on the accelerated node. With only
 100 requests per round the second slowest request sets p99. Repeat on a
 larger corpus before using these observations to set performance targets.
+
+### Higher-recall local models
+
+In the Linux Docker sandbox, the first of four planned default-budget
+rounds disagreed on the top-ten order for 14 of 400 queries. The benchmark
+stopped at that point. Diagnostic queries showed different vector candidates
+before reranking. Raising the candidate budget changes the workload.
+
+With `--docs 4000 --queries 400 --rounds 4 --ef-search 4000`, all 1,600
+rankings matched. The table gives the median across the four rounds at
+concurrency one. Each JVM saw three CPUs. The accelerated node loaded fewer
+plugins, so the resident memory comparison includes that difference.
+
+| Node | p95 ms | p99 ms | CPU ms per success | Median RSS MiB |
+| --- | ---: | ---: | ---: | ---: |
+| Stock | 43.95 | 53.91 | 165.81 | 1716 |
+| Accelerated | 15.18 | 18.90 | 39.21 | 1438 |
 
 ### Release measurement
 

@@ -960,6 +960,9 @@ jobs:
         run: |
           torch=$(scripts/fetch-libtorch.sh "$RUNNER_TEMP/libtorch")
           python3 scripts/check-ml-plugin.py --libtorch "$torch" --our-libtorch "$torch"
+          python3 scripts/check-ml-training.py
+          python3 scripts/check-ml-batch.py
+          python3 scripts/check-ml-mcp.py
       - name: ML resource permissions with Security enabled
         run: python3 opensearch-plugin/e2e/ml_access.py
       - name: Secure ML rolling replacement and rollback

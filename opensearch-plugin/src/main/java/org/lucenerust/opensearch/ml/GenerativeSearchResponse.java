@@ -51,12 +51,22 @@ public final class GenerativeSearchResponse extends SearchExtBuilder {
     }
 
     static SearchResponse append(SearchResponse original, String answer, String error, String message) {
+        return append(original, new GenerativeSearchResponse(answer, error, message));
+    }
+
+    static SearchResponse append(SearchResponse original, SearchExtBuilder extra) {
         var extensions = new ArrayList<SearchExtBuilder>();
         var existing = original.getInternalResponse().getSearchExtBuilders();
         if (existing != null) {
-            extensions.addAll(existing);
+            for (SearchExtBuilder item : existing) {
+                if (item instanceof InferenceExtension previous && extra instanceof InferenceExtension next) {
+                    extra = previous.merge(next);
+                } else {
+                    extensions.add(item);
+                }
+            }
         }
-        extensions.add(new GenerativeSearchResponse(answer, error, message));
+        extensions.add(extra);
         var profiles = original.getProfileResults();
         var sections = new SearchResponseSections(original.getHits(), original.getAggregations(), original.getSuggest(),
             original.isTimedOut(), original.isTerminatedEarly(), profiles == null ? null : new SearchProfileShardResults(profiles),

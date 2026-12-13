@@ -21,6 +21,12 @@ OUT="target/opensearch-dist/${VERSION}"
 SPI="modules/lang-painless/opensearch-scripting-painless-spi-${VERSION}.jar"
 PAINLESS="modules/lang-painless/lang-painless-${VERSION}.jar"
 SHARED=("common-utils-${VERSION}.0.jar" json-path-2.9.0.jar json-smart-2.5.2.jar accessors-smart-2.5.2.jar slf4j-api-1.7.36.jar)
+SHARED+=(olcut-core-5.2.1.jar olcut-config-protobuf-5.2.1.jar libsvm-3.25.jar
+         randomcutforest-{core,parkservices}-3.0-rc3.jar protostuff-{api,collectionschema,core,runtime}-1.8.0.jar)
+for module in core math common-sgd common-libsvm clustering-core clustering-kmeans classification-core classification-sgd \
+              regression-core regression-sgd anomaly-core anomaly-libsvm util-onnx util-infotheory; do
+    SHARED+=("tribuo-$module-4.2.1.jar")
+done
 REST_CLIENT="opensearch-rest-client-${VERSION}.jar"
 complete=true
 [[ -f "$OUT/compile-only/$REST_CLIENT" ]] || complete=false
@@ -43,7 +49,7 @@ PY
     # Painless (its SPI, which the k-NN allowlist extension compiles against, and the module itself,
     # whose front end the native Painless runtime takes its IR from).
     cp -r "$src/modules/lang-painless" "$OUT/modules/lang-painless"
-    # Only shared libraries for the identity codec and JSONPath. No stock plugin classes.
+    # Shared libraries for the identity codec, JSONPath and training. No stock plugin classes.
     mkdir -p "$OUT/shared"
     mkdir -p "$OUT/compile-only"
     cp "$src/plugins/opensearch-ml/$REST_CLIENT" "$OUT/compile-only/"
