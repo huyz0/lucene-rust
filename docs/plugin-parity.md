@@ -137,6 +137,13 @@ coordinators using the original group, connector, model and ingest pipeline.
 Both surviving coordinators write while each node is stopped. After rollback
 the test reads all 33 documents and restores snapshots of the ordinary index
 from the initial stock and fully accelerated stages under new names.
+The test leaves the sync interval at the stock default of ten seconds.
+To stress the faster cadence, set `ML_ROLLING_SYNC_SECONDS=2`. In sandbox
+runs at two seconds, a stock sync after the last node rolled back marked
+a model partially deployed while a stock worker was loading it. The worker
+then refused to finish because it required the deploying state. Both modes
+require all three workers for each local model, with no manual redeployment.
+
 The same local ONNX fixture is uploaded in two chunks on stock and again
 on accelerated nodes. Both IDs must produce the original stock vector to
 within 1e-5. This test does not restore system indices.

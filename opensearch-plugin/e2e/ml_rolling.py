@@ -85,11 +85,14 @@ def register_local(call, group, archive, name):
 
 
 def populate(call, url, key):
+    # Keep stock's synchronization cadence during replacement. A shorter interval
+    # can let stock reconciliation change the model state during its own deployment.
+    interval = os.environ.get("ML_ROLLING_SYNC_SECONDS")
     call("PUT", "_cluster/settings", {"persistent": {
         "plugins.ml_commons.trusted_connector_endpoints_regex": [url.replace(".", "[.]")],
         "plugins.ml_commons.connector.private_ip_enabled": True,
         "plugins.ml_commons.only_run_on_ml_node": False,
-        "plugins.ml_commons.sync_up_job_interval_in_seconds": 2,
+        **({"plugins.ml_commons.sync_up_job_interval_in_seconds": int(interval)} if interval else {}),
         "plugins.ml_commons.allow_registering_model_via_local_file": True,
         "plugins.ml_commons.native_memory_threshold": 100,
         "plugins.ml_commons.jvm_heap_memory_threshold": 100,
@@ -156,7 +159,12 @@ def await_workers(call, local):
         if all(nodes == expected for nodes in actual.values()):
             return
         time.sleep(1)
-    raise AssertionError(("incomplete local deployments", expected, actual))
+    plans = {}
+    for mid, _ in local:
+        model = call("GET", "_plugins/_ml/models/" + mid)
+        plans[mid] = {k: model.get(k) for k in ("model_state", "planning_worker_nodes", "current_worker_node_count",
+                                                "auto_redeploy_retry_times", "deploy_to_all_nodes")}
+    raise AssertionError(("incomplete local deployments", expected, actual, plans))
 
 
 def snapshot(call, stage):
