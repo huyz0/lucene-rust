@@ -1076,15 +1076,25 @@ fn staged_ranges_serve_the_opening_reads_without_a_ranged_request() {
     assert!(d.stage_range("_0.si", 100, 0, &data(100, 5)));
     let names = ["_0.doc", "_0.si"].map(String::from);
     d.prefetch_files(&names).unwrap();
+    assert_eq!(store.ranges.load(Ordering::Relaxed), ranges_before);
     let doc = d.open("_0.doc").unwrap();
     assert_eq!(doc[..16], big[..16]);
     assert_eq!(doc[big.len() - 16..], big[big.len() - 16..]);
     assert_eq!(d.open("_0.si").unwrap()[..], data(100, 5)[..]);
-    assert_eq!(
-        store.ranges.load(Ordering::Relaxed),
-        ranges_before,
-        "the opening pages came from the staged ranges"
-    );
+    #[cfg(target_os = "linux")]
+    let paged = crate::paged_input::Pager::global().is_some_and(|p| p.supports(64 * 1024));
+    #[cfg(not(target_os = "linux"))]
+    let paged = false;
+    if paged {
+        assert_eq!(
+            store.ranges.load(Ordering::Relaxed),
+            ranges_before,
+            "the opening pages came from the staged ranges"
+        );
+    } else {
+        // Read-through needs the unstaged middle at open, before any access there.
+        assert!(store.ranges.load(Ordering::Relaxed) > ranges_before);
+    }
     // A page the ranges do not cover still comes from the store.
     assert_eq!(doc[500_005], big[500_005]);
     assert!(store.ranges.load(Ordering::Relaxed) > ranges_before);
