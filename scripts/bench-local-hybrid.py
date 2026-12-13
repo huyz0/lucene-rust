@@ -7,6 +7,7 @@ mark. Report results only after comparing ranked document IDs on each query.
 """
 import argparse
 import hashlib
+import io
 import json
 import math
 import os
@@ -16,11 +17,18 @@ import runpy
 import statistics
 import threading
 import time
+import zipfile
 
 baseline = runpy.run_path(str(Path(__file__).with_name("bench-neural-plugin.py")))
 cn = baseline["cn"]
 ml = cn.ml
 names = {"stock": ("local-hybrid-stock", 19251), "accelerated": ("local-hybrid-plugin", 19252)}
+
+
+def model_hashes(archive):
+    """Identify the model inputs independently of ZIP timestamps and compression."""
+    with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
+        return {name: hashlib.sha256(bundle.read(name)).hexdigest() for name in sorted(bundle.namelist())}
 
 
 def prepare(node, docs, zips):
@@ -127,7 +135,7 @@ def main():
                 search(node, models[label], q)
         print(json.dumps({"workload": vars(args), "concurrency": 1,
                           "inputs_sha256": hashlib.sha256(json.dumps([docs, queries]).encode()).hexdigest(),
-                          "models_sha256": {k: hashlib.sha256(v).hexdigest() for k, v in zips.items()}}))
+                          "models_sha256": {k: model_hashes(v) for k, v in zips.items()}}))
         for i in range(args.rounds):
             results = {}
             for label in (list(nodes) if i % 2 == 0 else list(reversed(nodes))):
