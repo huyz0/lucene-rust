@@ -65,10 +65,17 @@ fn pinned_files_are_read_whole() {
     let input = dir.open("_0.tip").unwrap();
     assert!(!crate::paged_input::is_paged(&input));
     assert_eq!(&input[..], &bytes[..]);
-    assert!(whole_file_bytes() >= before + (1 << 20));
-    // A second open shares the bytes read at the first.
     let again = dir.open("_0.tip").unwrap();
-    assert_eq!(again.as_ptr(), input.as_ptr());
+    if dir.is_paged() {
+        assert!(whole_file_bytes() >= before + (1 << 20));
+        // A second open shares the bytes read at the first.
+        assert_eq!(again.as_ptr(), input.as_ptr());
+    } else {
+        // Without a pager both opens delegate to MmapDirectory.
+        assert!(matches!(input, crate::directory::Input::Mapped(_)));
+        assert!(matches!(again, crate::directory::Input::Mapped(_)));
+        assert_eq!(&again[..], &bytes[..]);
+    }
 }
 
 /// A plain file's read failure is recorded under its full path, where
