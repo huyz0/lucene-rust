@@ -1,16 +1,14 @@
 # Vector search
 
-[Try a query](../vectors/start.md) · [Compare support](../vectors/support.md) · [Choose an engine](../vectors/engines.md) · [Build a mapping](../vectors/builder.md)
+An exact search compares your query with every eligible vector. On a large collection you can save work by searching a smaller set. A graph search (HNSW) follows links between similar vectors. An inverted file (IVF) groups vectors into lists and searches the lists closest to the query. Either shortcut can miss a neighbour.
 
-Use the [quantization guide](../vectors/codes.md) to compare representations, [estimate storage](../vectors/capacity.md) and [test recall](../vectors/tuning.md). For filtered search, see the [workload recipes](../vectors/workloads.md).
-
-The plugin serves OpenSearch's k-NN API itself: the same `knn_vector` mapping, the same `knn` query
-and the same settings, so an existing mapping and its queries work unchanged. This guide covers
-choosing a method, the options the plugin adds beyond stock, and how to tune them. What replaces
-which stock feature is in [What replaces which stock plugin](native-ports.md#k-nn); every setting
-named here is in the [settings reference](../settings.md#vectors).
+[Try three documents](../vectors/start.md) to check the result by hand. If you already have embeddings, [check the field type and distance metric](../vectors/support.md) before you [build a mapping](../vectors/builder.md).
 
 ## Choose an engine and method
+
+The plugin serves OpenSearch's `knn_vector` mapping and `knn` query. The engine determines how the index is stored and which search methods you can use. [Compare the access patterns](../vectors/engines.md) if several rows fit your workload.
+
+For migration details see [k-NN support](native-ports.md#k-nn) and the [settings reference](../settings.md#vectors). Once you have a baseline, [compare representations](../vectors/codes.md), [estimate storage](../vectors/capacity.md) and [test recall](../vectors/tuning.md) with [your filters](../vectors/workloads.md).
 
 | Engine | Method | Use it when | Memory and disk |
 |---|---|---|---|

@@ -1,8 +1,8 @@
 # Visibility and consistency
 
-![Acknowledgement → Shared view → Search](../img/flow-visibility.svg)
+Why can a realtime GET find an order by ID while a search for that same order comes back empty? The write has succeeded, but a normal search still sees the last refreshed view. Realtime search on the accelerated engine can also read buffered orders. If another query opened the shared view just before the write, the order can still be missing until the view changes.
 
-A successful write, a realtime GET by ID and a query against a refreshed reader answer different questions. On the accelerated engine realtime search can also include a shared view of buffered documents. A view reused within the configured staleness interval can lag the newest acknowledgement.
+![Acknowledgement → Shared view → Search](../img/flow-visibility.svg)
 
 ## Verify the contract
 

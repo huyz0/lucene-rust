@@ -1,8 +1,12 @@
 # Extended IVF
 
+Imagine looking for similar pages in a collection too large to scan for every request. When the writer flushes a segment, it groups similar vectors together and stores each group as a contiguous list. The centre of each group is its centroid.
+
+A query ranks the centroids, then scans compact codes in the closest lists. It reads a separate copy of each promising vector to refine the ranking. This last step is called reranking.
+
 ![Centroid routing, code scan and rerank reads](../img/vector-ivf.svg)
 
-At flush, the writer clusters vectors and writes contiguous posting lists. Each entry carries a candidate code. A query ranks centroids, scans the selected lists and fetches the rerank copy for promising entries. The three files separate metadata (`.ivm`), postings (`.ivp`) and rerank vectors (`.ivv`). Check the [storage budget](capacity.md) before choosing a profile.
+The three files separate metadata (`.ivm`), postings (`.ivp`) and rerank vectors (`.ivv`). Check the [storage budget](capacity.md) before choosing a profile.
 
 `target_cluster_size` accepts 16 through 65,536, default 384. Larger clusters generally mean fewer distinct reads but more candidates per list. The default `quantizer` is `bbq`. The example opts into [automatic selection](auto.md). For cold random reads add `"mode":"on_disk"` alongside `type` on the field. With fixed codes omit mode.
 
@@ -22,7 +26,7 @@ PUT /lab-ivf
 }
 ```
 
-Load the [three sample documents](start.md) using `/lab-ivf/_bulk?refresh=true`. Run the following request and look for `a` ahead of `c`. To evaluate nprobes, repeat with a representative corpus and compare the same queries against exact neighbours.
+Send the [sample bulk body](start.md#load-the-sample-documents) to `/lab-ivf/_bulk?refresh=true`. The search below should return `a` first and `c` second.
 
 ```http
 GET /lab-ivf/_search
@@ -30,5 +34,7 @@ GET /lab-ivf/_search
   "vector":[1,0,0],"k":2,"method_parameters":{"nprobes":2}
 }}}}
 ```
+
+This tiny segment uses [ERQ2, a two-bit code](rotation.md). To see `auto` compare codes, build a segment with at least 10,000 vectors in this field. Count per segment even when the index spans several shards.
 
 [Benchmark and methodology](../reference/benchmarks/ivf.md) · [Compare methods](support.md)

@@ -21,7 +21,7 @@ PUT /lab-graph
 }
 ```
 
-Load the [three sample documents](start.md) using `/lab-graph/_bulk?refresh=true`. Run the following request and look for `a` ahead of `c`. To evaluate ef_search, repeat with a representative corpus and compare the same queries against exact neighbours.
+Send the [sample bulk body](start.md#load-the-sample-documents) to `/lab-graph/_bulk?refresh=true`. The search below should return `a` first and `c` second.
 
 ```http
 GET /lab-graph/_search
@@ -29,5 +29,7 @@ GET /lab-graph/_search
   "vector":[1,0,0],"k":2,"method_parameters":{"ef_search":100}
 }}}}
 ```
+
+On a representative collection, compare two code widths at the same search depth. Measure how often an exact neighbour falls out of the candidate set. Reranking can only reorder the candidates that survived.
 
 [Benchmark and methodology](../reference/benchmarks/hnsw-quantized.md) · [Compare methods](support.md)

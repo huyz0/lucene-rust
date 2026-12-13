@@ -21,7 +21,7 @@ PUT /lab-faiss-graph
 }
 ```
 
-Load the [three sample documents](start.md) using `/lab-faiss-graph/_bulk?refresh=true`. Run the following request and look for `a` ahead of `c`. To evaluate ef_search, repeat with a representative corpus and compare the same queries against exact neighbours.
+Send the [sample bulk body](start.md#load-the-sample-documents) to `/lab-faiss-graph/_bulk?refresh=true`. The search below should return `a` first and `c` second.
 
 ```http
 GET /lab-faiss-graph/_search
@@ -29,5 +29,7 @@ GET /lab-faiss-graph/_search
   "vector":[1,0,0],"k":2,"method_parameters":{"ef_search":100}
 }}}}
 ```
+
+Changing `ef_search` on this sample cannot show the effect of graph traversal. Check that the segment has at least 16 vectors before comparing search depths against [exact results](tuning.md).
 
 [Benchmark and methodology](../reference/benchmarks/faiss.md) · [Compare methods](support.md)

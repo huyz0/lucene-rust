@@ -1,8 +1,13 @@
 # Realtime search
 
-By default a document becomes searchable at the next refresh, as in OpenSearch (1 second unless you
-change it). With realtime search a search also reads the writer's in-memory buffers, so a document is
-searchable as soon as it is acknowledged, with no refresh and no extra segments.
+By default, search sees new documents after a refresh, usually once a second.
+Enable realtime search on an accelerated index to include writes still in memory.
+Searches share a view of those writes. With the default `20ms` setting, a query
+can miss a write that just succeeded.
+
+If every search on the shard must see all earlier acknowledged writes, set
+`index.search.realtime.max_staleness` to `0` at creation. The example below
+allows a short delay to keep searches cheaper while indexing.
 
 Settings: [Realtime search](../settings.md#realtime-search). Internals: [Realtime search: where the
 data comes from](../reference/realtime-search.md).
@@ -34,10 +39,10 @@ same way: plain scored queries, filters, sorts and aggregations over buffered do
 
 ## Staleness
 
-The writer opens a view of its buffers every few milliseconds and searches share it, so a search can
-miss at most the writes of the last `max_staleness` (default `20ms`, 0 to 1 s). Set it to `0` to give
-every search a view of every write acknowledged before it (read after write), at a higher search
-latency while indexing. `refresh=wait_for` makes the searches after it read a fresh view.
+The writer periodically opens a view of its buffers. A search can reuse that view
+until it reaches `max_staleness` (0 to 1 s). At zero each search needs a fresh
+view, which can increase latency while indexing. If only one write needs this
+guarantee, use `refresh=wait_for` on that write to make later searches read a fresh view.
 
 ## Limits
 
