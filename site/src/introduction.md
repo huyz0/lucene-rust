@@ -1,7 +1,7 @@
 # Lucene-RS
 
 **Lucene-RS is Apache Lucene reimplemented in native code, with features Lucene does not have and several ways to run it.**
-Indexes are interchangeable with stock Lucene in both directions. By default Lucene-RS writes Lucene 10.5's
+Standard Lucene formats are interchangeable in both directions. [Check optional formats](learn/migration.md) before moving a shard. By default Lucene-RS writes Lucene 10.5's
 format, which OpenSearch 3.9.0 reads. It writes 10.6's format if you ask. The features it adds are in
 [Features beyond Lucene](guides.md).
 
@@ -10,7 +10,7 @@ format, which OpenSearch 3.9.0 reads. It writes 10.6's format if you ask. The fe
 - [Install the plugin](get-started.md), [index three documents](learn/indexing.md) and [run your first query](learn/search.md).
 - [Compare engines](vectors/engines.md) and [try a vector search](vectors/start.md).
 - [Follow a request](learn/execution.md) or [trace a segment](learn/lifecycle.md).
-- [Operate an existing deployment](reference/operations.md) or [check measured performance](performance.md).
+- [Deploy and monitor](learn/production.md) or [check measured performance](performance.md).
 
 ## Why use it
 

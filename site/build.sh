@@ -40,3 +40,4 @@ if [ ! -f mermaid.min.js ]; then
     mdbook-mermaid install . >/dev/null   # writes the two mermaid scripts (git-ignored)
 fi
 mdbook build
+"${PYTHON:-python3}" check.py

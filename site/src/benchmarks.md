@@ -1,5 +1,7 @@
 # Benchmark reports
 
+[Plan a fair comparison](learn/experiments.md) or [filter cold IVF measurements](vectors/results.md).
+
 Start with the overview for the headline numbers, or go straight to the area you care about. Every report
 states the machine, the data and the method, and names the script that reproduces it. A ratio above 1 means
 the engine or plugin is faster than the baseline the report names.

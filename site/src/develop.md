@@ -1,5 +1,7 @@
 # Build and contribute
 
+[Trace a feature to its tests](learn/trace.md) or [maintain this handbook](learn/writing.md).
+
 | Page | What you will find |
 |---|---|
 | [Build from source](building.md) | tools, the data fetch step, building the plugin zip, running the checks, building this site |
