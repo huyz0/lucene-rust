@@ -1,5 +1,7 @@
 # Seismic query latency
 
+A sparse query can match many documents through a few common tokens. Seismic groups candidates so it can skip less promising clusters. The timings below isolate that search on synthetic data.
+
 Single-thread latency of a Seismic (`neural_sparse` with `method_parameters`)
 query on one clustered segment, measured with `lucene-sparse`'s `seismic_bench`
 example:

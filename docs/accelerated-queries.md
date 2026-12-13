@@ -1,13 +1,15 @@
 # OpenSearch: which searches run native
 
-The accelerated-search OpenSearch plugin (`opensearch-plugin/`) runs the **query phase** of a shard
-search in Rust when the request is inside the table below, and on Lucene
-otherwise — per query, transparently. The fetch phase and the get API are
-OpenSearch's own code, but their stored-fields reads (`_source`, `_id`,
-`stored_fields`, highlighting's source) come from the native reader through an
-index reader wrapper (`index.fetch.accelerated`, default
-on). `docvalue_fields`, indexing, refresh and every other API are OpenSearch's
-own code, unchanged.
+For a search on one shard, the **query phase** finds matches and collects
+results. The OpenSearch plugin runs this phase natively for the combinations
+below. Other search shapes can use standard Lucene. Check the sort and
+aggregations as well as the query clauses.
+
+OpenSearch handles the **fetch phase** and GET by ID. Both can use the native
+reader for stored fields such as `_source`, `_id`, `stored_fields` and the source
+used for highlighting. The index setting `index.fetch.accelerated` enables
+that reader by default. OpenSearch handles `docvalue_fields` separately.
+For indexing and refresh see the [shard engine](opensearch-engine.md).
 
 Pinned versions: **OpenSearch 3.9.0**, **Lucene 10.5.1**.
 

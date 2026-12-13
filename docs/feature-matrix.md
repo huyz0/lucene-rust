@@ -1,10 +1,12 @@
 # Feature matrix (operators)
 
-What the accelerated-search plugin does for an OpenSearch 3.9.0 cluster, in
-OpenSearch's terms: what runs in Rust, what OpenSearch still does itself, and
-what is not supported. Read this to decide whether the plugin fits a workload;
-[`operations.md`](operations.md) covers installing and running it, and
-[`parity.md`](parity.md) is the per-Lucene-file ledger for contributors. [`compatibility.md`](compatibility.md) lists what is identical to stock, what is added and what deviates.
+Find the operation your OpenSearch 3.9.0 application uses, then check where
+it runs. A feature can work through standard OpenSearch even when it has no
+native execution path.
+
+For differences clients can observe, see [compatibility](compatibility.md).
+For deployment steps, see [operations](operations.md). Contributors can trace
+individual Lucene files in the [parity ledger](parity.md).
 
 Pinned versions: **OpenSearch 3.9.0** (Lucene 10.5.1), Linux x86_64 and
 aarch64.

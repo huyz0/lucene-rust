@@ -1,5 +1,7 @@
 # Recall-targeted k-NN search
 
+A fixed search depth can work well for one query mix and miss neighbours for another. Here the engine samples queries to decide whether to search more deeply. The target applies to the sample as a whole, so individual queries can fall short.
+
 `lucene_search::knn_recall` tunes a field's search depth to a target recall
 from sampled live queries, each checked against an exact scan of the field;
 the plugin turns it on per index with `index.knn.target_recall`

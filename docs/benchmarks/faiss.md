@@ -1,5 +1,7 @@
 # Faiss codec indexes vs our IVF and HNSW
 
+A matching index name does not tell you whether two implementations make the same speed and recall tradeoff. Compare recall first and keep build times separate from query latency because the builders below use different thread counts.
+
 glove-wiki-gigaword-100 (390 000 vectors, 100 dims, cosine as inner product on
 normalised vectors), 1 000 queries, recall@10 against exact search, one query
 per call on one thread. Container: 4 cores, 15 GB. Files from

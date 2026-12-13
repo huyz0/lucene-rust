@@ -1,10 +1,12 @@
 # Operating the accelerated-search plugin
 
-For whoever installs and runs the plugin on an OpenSearch 3.9.0 cluster:
-install, configure, watch, upgrade and roll back. What the plugin does and does
-not handle is [`feature-matrix.md`](feature-matrix.md); how the two halves work
-inside is [`accelerated-queries.md`](accelerated-queries.md) (native
-search) and [`opensearch-engine.md`](opensearch-engine.md) (the accelerated engine).
+Before the first restart, check the node version, installed plugins and the indexes
+that could move onto this node. After restart, verify that the node loaded the
+native library. Use the counters below to check which requests run natively.
+
+For workload coverage, start with the [feature matrix](feature-matrix.md).
+If the counters surprise you, check [query eligibility](accelerated-queries.md)
+separately from the [engine that writes the shard](opensearch-engine.md).
 
 ## Requirements
 
@@ -35,12 +37,15 @@ and checks its ABI version; a missing library, a wrong platform or a version
 mismatch stops the node with one line naming the file and the platform. That is
 the only way the plugin can stop a node.
 
-Installing changes nothing about existing indices' data. Native search starts
-serving eligible searches on every index at once, and the accelerated engine
-serves every index that does not set `index.engine.accelerated: false` from the
-shard's next start on that node, existing indices included; it reads and
-writes stock Lucene segments. To keep OpenSearch's engine for indices that do
-not ask, start the node with `indices.engine.accelerated.default: false`.
+Installation leaves existing data in place. After startup the plugin can serve
+eligible searches immediately. When a shard opens, an index without an explicit
+writer setting inherits `indices.engine.accelerated.default` (normally `true`).
+If the accelerated writer refuses the configuration or creation mapping, an
+index that inherits this default uses the standard engine instead.
+
+Set `index.engine.accelerated: false` to opt out for one index. To keep the
+standard writer for all indexes without an explicit choice, start the node
+with `indices.engine.accelerated.default: false`.
 
 ## Vocabulary
 

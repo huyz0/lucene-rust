@@ -1,6 +1,12 @@
 # SQL: the accelerated endpoint against stock `_plugins/_sql`
 
-Measured 2026-12-01. The accelerated SQL endpoint (`POST /_plugins/accelerated/sql`) against stock OpenSearch 3.9.0 `/_plugins/_sql` and `/_plugins/_ppl`, on the same data and the same statements.
+If a client already uses SQL, compare the accelerated endpoint
+(`POST /_plugins/accelerated/sql`) with stock `/_plugins/_sql`. If you can
+also change the request, check the equivalent `_search` timings. The fastest
+choice depends on which operations the statement needs.
+
+The 2026-12-01 runs used OpenSearch 3.9.0 and the same data for SQL and the
+corresponding stock `/_plugins/_ppl` queries.
 
 ## Setup
 
@@ -35,5 +41,5 @@ For reference, the same statements as `_search` on each node: stock 0.83-2.6 ms,
 
 - Point reads and keyword group-bys are 6-7x faster than stock SQL and 7-13x faster than PPL, with 8-10x less CPU.
 - Text top-10 is 2.4x faster than stock SQL and 4-5x faster than PPL, with 3x less CPU. Most of the time is the search itself.
-- Filtered group-by and range count are no faster than stock SQL (1.0-1.3x). The accelerated endpoint takes the general SQL engine for these shapes, so they are slower than the same query as `_search` (range count 1.6 ms against 0.2 ms). A `_search` request is the better choice for them today.
+- The p50 advantage over stock SQL was small for the filtered group-by (1.1–1.3x) and negligible for the range count (1.0–1.1x). The accelerated endpoint takes the general SQL engine for these shapes, so they are slower than the same query as `_search` (range count 1.6 ms against 0.2 ms). A `_search` request is the better choice for them today.
 - Run-to-run spread between the two runs is up to 1.5x on the cheapest shapes (point read), so read those ratios as 4-7x.

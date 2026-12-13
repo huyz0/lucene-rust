@@ -1,5 +1,7 @@
 # Full-text search in a shard shared by tenants
 
+When a query selects one tenant, how much text from other tenants must the engine visit? Compare the gains for small and large tenants here, then check the [cost of keeping them separate](partition-cost.md).
+
 `scripts/bench-fts-partition.sh` (2026-11-11, 4 vCPU cloud VM, one thread,
 query cache off on both sides). 2M documents, 1000 tenants with Zipf sizes
 (rank 1 about 360k documents, rank 300 about 700), interleaved on arrival;
