@@ -67,8 +67,9 @@ pub const IVF_RERANK_ENCODINGS: [&str; 4] = ["f32", "f16", "bf16", "int8"];
 /// `lucene_ivf::AutoQuantizer`); `pq` (product quantization of the residual
 /// against the cluster centroid) and `flat` (no codes, exact scores from the
 /// vectors), both only for a field of a shared model
-/// ([`is_model_quantizer`]). The final three entries use global PQ4
+/// ([`is_model_quantizer`]). Entries 15 through 17 use global PQ4
 /// codebooks with six, four and eight dimensions per group respectively.
+/// `auto_disk` uses the same IVF candidates as `auto` with cold read costs.
 pub const IVF_QUANTIZERS: [&str; 19] = [
     "bbq",
     "osq2",
@@ -174,7 +175,7 @@ pub enum KnnVectorsFormat {
     /// A search ranks candidates on the codes and reads one record per
     /// expanded node, so it reads far fewer pages than stock HNSW when the
     /// index does not fit in memory. Float fields only; a byte field gets
-    /// the graph alone. Any quantizer but `auto` is valid.
+    /// the graph alone. Only fixed, per-segment quantizers are valid.
     HnswDisk {
         quantizer: u8,
         max_conn: i32,

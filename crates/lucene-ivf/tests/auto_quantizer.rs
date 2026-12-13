@@ -121,8 +121,6 @@ fn auto_records_the_quantizer_it_picked() {
     assert_eq!(small, "osq");
 }
 
-/// Each eight-coordinate group has just two possible values, so compact
-/// PQ4 can preserve the ranking with very few bytes per candidate.
 #[test]
 fn disk_probes_are_checked_against_the_requested_recall() {
     let n = AUTO_MIN_VECTORS;
@@ -164,6 +162,8 @@ fn disk_probes_are_checked_against_the_requested_recall() {
     assert_eq!(probes(true, 1.0), probes(false, 1.0));
 }
 
+/// Each eight-coordinate group has just two possible values, so compact
+/// PQ4 can preserve the ranking with very few bytes per candidate.
 #[test]
 fn defaults_can_select_and_reopen_pq4() {
     let n = AUTO_MIN_VECTORS;
