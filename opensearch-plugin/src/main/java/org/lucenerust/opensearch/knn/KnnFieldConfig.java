@@ -97,7 +97,7 @@ public record KnnFieldConfig(
     public static final int DEFAULT_CLUSTER_SIZE = 384;
     /** {@code IvfVectorsFormat}'s rerank encodings, by wire number. */
     public static final List<String> RERANK_ENCODINGS = List.of("float", "half_float", "bfloat16", "int8");
-    /** {@code IvfVectorsFormat}'s quantizers, by wire number ({@code per_field_knn_vectors.rs}'s {@code IVF_QUANTIZERS}). */
+    /** {@code IvfVectorsFormat}'s quantizers, in mapping order ({@code per_field_knn_vectors.rs}'s {@code IVF_QUANTIZERS}). */
     public static final List<String> IVF_QUANTIZERS = List.of(
         "bbq",
         "osq2",
@@ -111,13 +111,25 @@ public record KnnFieldConfig(
         "erq7",
         "erq8",
         "rabitq",
-        "auto"
+        "auto",
+        "pq4",
+        "pq4_quality",
+        "pq4_compact"
     );
-    /** The quantizers of the {@code extended} engine's {@code hnsw}: 1-bit RaBitQ and Extended RaBitQ at 2 to 8 bits. */
-    public static final List<String> HNSW_QUANTIZERS = List.of("rabitq", "erq2", "erq3", "erq4", "erq5", "erq6", "erq7", "erq8");
+
+    /** Skip the two shared-model wire slots for pq and flat. Unknown names still return -1. */
+    static int quantizerWire(String name) {
+        int position = IVF_QUANTIZERS.indexOf(name);
+        return position > 12 ? position + 2 : position;
+    }
+
+    /** The quantizers of the {@code extended} engine's {@code hnsw}: RaBitQ, Extended RaBitQ and PQ4. */
+    public static final List<String> HNSW_QUANTIZERS = List.of(
+        "rabitq", "erq2", "erq3", "erq4", "erq5", "erq6", "erq7", "erq8", "pq4", "pq4_quality", "pq4_compact"
+    );
     static final String DEFAULT_HNSW_QUANTIZER = "erq2";
     /** The codes a {@code disk_hnsw} ranks candidates on: every IVF quantizer but {@code auto}. */
-    public static final List<String> DISK_HNSW_QUANTIZERS = IVF_QUANTIZERS.subList(0, IVF_QUANTIZERS.size() - 1);
+    public static final List<String> DISK_HNSW_QUANTIZERS = IVF_QUANTIZERS.stream().filter(q -> !"auto".equals(q)).toList();
     static final String DEFAULT_DISK_HNSW_QUANTIZER = "bbq";
     static final int MIN_CLUSTER_SIZE = 16;
     static final int MAX_CLUSTER_SIZE = 65_536;
@@ -575,7 +587,7 @@ public record KnnFieldConfig(
                     }
                 }
                 case "quantizer" -> {
-                    quantizer = IVF_QUANTIZERS.indexOf(String.valueOf(p.getValue()).toLowerCase(Locale.ROOT));
+                    quantizer = quantizerWire(String.valueOf(p.getValue()).toLowerCase(Locale.ROOT));
                     if (quantizer < 0) {
                         throw new MapperParsingException(
                             String.format(Locale.ROOT, "Invalid [quantizer]: %s; supported: %s", p.getValue(), IVF_QUANTIZERS)
@@ -646,7 +658,7 @@ public record KnnFieldConfig(
             null,
             0,
             0,
-            IVF_QUANTIZERS.indexOf(quantizer),
+            quantizerWire(quantizer),
             disk
         );
     }

@@ -62,7 +62,16 @@ fn open(meta: &[u8], data: Vec<u8>) -> super::Result<HnswCodesReader> {
 
 #[test]
 fn codes_round_trip_and_score_like_the_quantizer() {
-    for name in ["rabitq", "erq2", "erq4", "erq7", "osq4"] {
+    for name in [
+        "rabitq",
+        "erq2",
+        "erq4",
+        "erq7",
+        "osq4",
+        "pq4",
+        "pq4_quality",
+        "pq4_compact",
+    ] {
         let (meta, data) = files(name);
         let reader = open(&meta, data).unwrap();
         reader.check_integrity().unwrap();
@@ -88,6 +97,25 @@ fn codes_round_trip_and_score_like_the_quantizer() {
             assert!(format!("{scorer:?}").contains("CodeScorer"));
         }
     }
+}
+
+#[test]
+fn pq4_samples_beyond_the_training_prefix() {
+    let mut rows = vec![0.; 2 * super::TRAINING_SAMPLE];
+    rows[super::TRAINING_SAMPLE..].fill(3.);
+    let field = CodesField {
+        number: 1,
+        similarity: VectorSimilarityFunction::Euclidean,
+        dimension: 1,
+        vectors: &rows,
+    };
+    let mut out = write(format("pq4"), &[field], &ID, SUFFIX)
+        .unwrap()
+        .unwrap();
+    let data = out.pop().unwrap().1;
+    let reader = open(&out[0].1, data).unwrap();
+    let codes = reader.codes(reader.field(1).unwrap());
+    assert_ne!(codes.first(), codes.last());
 }
 
 #[test]
