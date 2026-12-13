@@ -17,9 +17,11 @@
             const count = Number(f.rows.value) * (1 + Number(f.replicas.value));
             const code = Math.ceil(dimension / (2 * pq[f.profile.value]));
             const bytes = {float:4*dimension, half_float:2*dimension, bfloat16:2*dimension, int8:dimension+8}[f.encoding.value];
-            const gib = n => (count * n / 1073741824).toLocaleString(undefined, {maximumFractionDigits:4}) + ' GiB';
-            result.textContent = 'Input f32 baseline: ' + gib(4*dimension) + '\nPQ4: ' + code + ' B each, ' + gib(code)
-                + '\nRerank: ' + bytes + ' B each, ' + gib(bytes) + '\nCodes + rerank: ' + gib(code+bytes);
+            const payload = n => count * n < 1048576
+                ? (count * n).toLocaleString() + ' B'
+                : (count * n / 1073741824).toLocaleString(undefined, {maximumFractionDigits:4}) + ' GiB';
+            result.textContent = 'Input f32 baseline: ' + payload(4*dimension) + '\nPQ4: ' + code + ' B each, ' + payload(code)
+                + '\nRerank: ' + bytes + ' B each, ' + payload(bytes) + '\nCodes + rerank: ' + payload(code+bytes);
         } else if (f.engine) {
             const [engine,name] = f.engine.value.split('/');
             const ivf = name === 'ivf';

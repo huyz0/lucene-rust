@@ -5,7 +5,7 @@
 | Small semantic catalogue | [Lucene HNSW](lucene.md) | Compare against an exhaustive scan before tuning |
 | High query concurrency | [Extended HNSW](graph.md) and [IVF](ivf.md) | Sweep clients and measure queue time as well as search time |
 | Working set larger than RAM | [Disk-aware IVF](auto.md) | Compare cold p95 and total bytes at equal recall |
-| High-latency object storage | IVF with larger ranges | Count sequential requests and round trips |
+| High-latency object storage (library only) | IVF with larger ranges | Count sequential requests and round trips |
 | High recall | Float rerank baseline, wider codes and deeper search | Use [held-out exact neighbours](tuning.md) |
 | Knowledge base | [Permission filters and grouping](pages.md) | Evaluate distinct accessible pages |
 | Token-level matching | [MaxSim](tokens.md) | Compare pooled retrieval with exhaustive scoring |

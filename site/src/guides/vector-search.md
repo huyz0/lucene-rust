@@ -19,7 +19,7 @@ named here is in the [settings reference](../settings.md#vectors).
 | `faiss` | `ivf` | As above, for `IVF<nlist>,Flat`, with no training step | Inverted lists held in memory, plus the raw vectors |
 | `extended` | `ivf` | Latency and build time matter most, or the index is larger than memory | Clusters are read by range; reranking vectors are a second copy |
 | `extended` | `hnsw` | You want a graph but a smaller memory footprint through 1 to 8 bit codes | Graph walked on quantized codes, candidates reranked on the full vectors |
-| `extended` | `disk_hnsw` | The graph must run from disk or an object store behind a cache | Page-aligned graph records plus a second copy of the vectors |
+| `extended` | `disk_hnsw` | The graph must run from disk or, in the library, a cached object store | Page-aligned graph records plus a second copy of the vectors |
 
 The `extended` engine is opt-in and needs `index.engine.accelerated: true` and `index.knn: true`.
 It is never selected for you: a mapping that names `lucene` stays `lucene`. It accepts `float`
