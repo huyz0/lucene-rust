@@ -15,6 +15,6 @@ site/build.sh                # includes the checks
 python3 site/check.py        # repeat on an existing build
 ```
 
-The checker resolves local chapter links, fragments and image paths, parses the JSON bodies in the worked guides and checks expected pages against the generated site. To check the checker, insert a broken fragment in a local generated page and verify it reports the source page and target. Rebuild to restore the output. It cannot verify a remote URL, run an OpenSearch request, establish recall or judge diagram legibility. Test examples against the applicable build before claiming runtime verification.
+The checker resolves local chapter links, fragments and image paths, parses the JSON bodies in the worked guides and checks expected pages against the generated site. To check the checker, try a broken fragment or a site-root link to a file outside the published book in a local generated page and verify it reports the source page and target. Rebuild to restore the output. It cannot verify a remote URL, run an OpenSearch request, establish recall or judge diagram legibility. Test examples against the applicable build before claiming runtime verification.
 
 Open a deep link in the generated book. Expand and collapse a parent with the keyboard, switch theme, narrow the viewport and inspect the widest table. For interactive vector pages, test an invalid dimension, a small payload and a change from IVF to a graph. Check that previous and next links follow the intended reading order.

@@ -72,7 +72,8 @@ def main():
             if name.startswith("/lucene-rust/"):
                 dest = BOOK / name[len("/lucene-rust/"):]
             else:
-                dest = (path.parent / name).resolve() if name else path
+                dest = path.parent / name if name else path
+            dest = dest.resolve()
             if dest.is_dir():
                 dest = dest / "index.html"
             if (not dest.is_relative_to(BOOK) or not dest.is_file()
