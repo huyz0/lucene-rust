@@ -15,6 +15,8 @@ mkdir -p src/reference src/contributing/gates src/reference/benchmarks
 
 fix_links() { # rewrite links that leave docs/ so they land on the source tree
     sed -E \
+        -e "s#\]\(\.\./site/src/guides/#](../guides/#g" \
+        -e "s#\]\(plugin-parity\.md\)#](${REPO}/docs/plugin-parity.md)#g" \
         -e "s#\]\((\.\./)+(scripts|crates|opensearch-plugin|fixtures|benchmarks|docker|\.github|\.githooks)/#](${REPO}/\2/#g" \
         -e "s#\]\(lucene-port-anchor\.json\)#](${REPO}/docs/lucene-port-anchor.json)#g" \
         -e "s#\]\((\.\./)?(parity/[^)]*|parity\.md)#](${REPO}/docs/\2#g" \
