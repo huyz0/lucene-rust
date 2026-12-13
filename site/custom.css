@@ -204,3 +204,48 @@
         display: none;
     }
 }
+
+/* Keep mdBook's disclosure rows and links separate, including on touch screens. */
+.sidebar .chapter li.chapter-item {
+    margin-block-start: .18rem;
+    border-radius: 4px;
+    align-items: baseline;
+}
+.sidebar .chapter li.chapter-item > a[href] {
+    flex: 1;
+    padding: .3rem .5rem;
+    overflow-wrap: anywhere;
+}
+.sidebar .chapter li > a.toggle {
+    order: -1;
+    flex: 0 0 2.6rem;
+    padding: .3rem 0;
+    text-align: center;
+    margin: 0;
+}
+.sidebar .chapter a.toggle div { transition: none; }
+.sidebar .chapter .section {
+    margin-inline-start: 1.2rem;
+    padding-inline-start: .8rem;
+    border-inline-start: 1px solid var(--sidebar-spacer);
+    min-width: 0;
+    flex: 1;
+}
+.sidebar .chapter li.chapter-item:has(> a.active),
+.sidebar .chapter li.chapter-item:hover {
+    background: color-mix(in srgb, var(--sidebar-active) 10%, transparent);
+}
+.sidebar .chapter a:focus-visible { outline: 2px solid var(--sidebar-active); }
+.sidebar .chapter .chapter-item > a.active { color: var(--sidebar-active); font-weight: 700; }
+.doc-trail {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4em;
+    font-size: .86em;
+    margin: 1.6rem 0;
+}
+.doc-trail > * + *::before { content: '/'; color: var(--fg); margin-inline-end: .4em; }
+@media print { .doc-trail { display: none; } }
+@media (pointer: coarse) {
+    .sidebar .chapter li > a.toggle { padding: .8rem 0; flex-basis: 3.4rem; }
+}
