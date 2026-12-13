@@ -92,10 +92,13 @@
             toggle.setAttribute('aria-expanded', String(row.classList.contains('expanded')));
         }
         sync();
-        toggle.addEventListener('click', function () {
+        // mdBook may stop before attaching its listener if session storage is blocked.
+        toggle.addEventListener('click', function (event) {
+            event.stopImmediatePropagation();
+            row.classList.toggle('expanded');
             sync();
             try { localStorage.setItem(key, toggle.getAttribute('aria-expanded')); } catch (_) {}
-        });
+        }, true);
         toggle.addEventListener('keydown', function (event) {
             if (event.key !== 'Enter' && event.key !== ' ') return;
             event.preventDefault();
