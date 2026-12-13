@@ -15,6 +15,10 @@ PUT /vector-lab
 }
 ```
 
+## Load the sample documents
+
+The query will ask for `[1,0,0]`. Document `a` matches exactly. Document `c` differs only in its last coordinate, while `b` differs in two. When using a different lab index, change the destination in the `POST` line and keep the six body lines together.
+
 ```http
 POST /vector-lab/_bulk?refresh=true
 {"index":{"_id":"a"}}
@@ -27,6 +31,8 @@ POST /vector-lab/_bulk?refresh=true
 ```
 
 Keep the newline after the last bulk record. Check that `errors` is false before searching.
+
+## Check the nearest neighbours
 
 ```http
 GET /vector-lab/_search

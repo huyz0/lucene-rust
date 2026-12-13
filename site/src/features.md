@@ -33,8 +33,7 @@ OpenSearch's own code, as [About the plugin](using.md) describes.
   per-file AES-256-GCM encryption with a FIPS 140-3 build.
 - **Logs** ([Logs preset](reference/logs-preset.md)): a preset of component templates for log indices, columnar doc values, trace-id and
   substring field types.
-- **Realtime search** (opt-in; [guide](guides/realtime.md), [settings](settings.md#realtime-search)): documents searchable right after the acknowledgement, without a
-  refresh.
+- **Realtime search** (opt-in; [guide](guides/realtime.md), [settings](settings.md#realtime-search)): searches can see buffered writes before refresh. The shared view can lag by up to 20 ms by default.
 
 The [feature matrix](reference/feature-matrix.md) lists every query, request feature, aggregation and
 indexing feature, with what falls back and why. [Which searches run natively](reference/accelerated-queries.md)

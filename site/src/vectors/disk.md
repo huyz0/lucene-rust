@@ -21,7 +21,7 @@ PUT /lab-disk
 }
 ```
 
-Load the [three sample documents](start.md) using `/lab-disk/_bulk?refresh=true`. Run the following request and look for `a` ahead of `c`. To evaluate ef_search, repeat with a representative corpus and compare the same queries against exact neighbours.
+Send the [sample bulk body](start.md#load-the-sample-documents) to `/lab-disk/_bulk?refresh=true`. The search below should return `a` first and `c` second.
 
 ```http
 GET /lab-disk/_search
@@ -29,5 +29,7 @@ GET /lab-disk/_search
   "vector":[1,0,0],"k":2,"method_parameters":{"ef_search":100}
 }}}}
 ```
+
+Repeat the same query set with a cold cache and again after warming it. Record the cache budget and how you established each state. A warm average can hide the cost of the first graph walk.
 
 [Benchmark and methodology](../reference/benchmarks/disk-hnsw.md) · [Compare methods](support.md)

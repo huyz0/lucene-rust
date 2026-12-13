@@ -1,10 +1,13 @@
 # Realtime search: where the data comes from
 
-With `index.search.realtime.enabled` on, a search reads the writer's
-indexing buffers next to the refreshed segments, so a document is searchable
-right after its ack, without a refresh. This page shows where each piece of
-search data lives, which thread builds it as documents arrive, and what a
-search still builds before its query runs.
+A refresh normally makes a new segment available to search. With
+`index.search.realtime.enabled`, a query can also read a view of the writer's
+buffers. Searches can share that view for up to 20 ms by default, so a recent
+write can be missing even after acknowledgement. Set
+`index.search.realtime.max_staleness` to zero for a fresh view on each search.
+
+Follow a document from the indexing thread to the query thread to see which
+structures searches share and which each query has to build.
 
 Code: `crates/lucene-index/src/concurrent_writer/live.rs` (buffers, views,
 chunk writes), `concurrent_writer/live/{doc_values,chunk_fields}.rs`

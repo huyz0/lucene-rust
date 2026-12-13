@@ -1,5 +1,7 @@
 # Production recipes
 
+Choose the row closest to the requests your application serves. Keep a set of exact results for the same queries and filters so you can tell what a faster configuration misses.
+
 | Workload | Starting point | Validation |
 |---|---|---|
 | Small semantic catalogue | [Lucene HNSW](lucene.md) | Compare against an exhaustive scan before tuning |

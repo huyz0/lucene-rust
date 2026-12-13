@@ -1,5 +1,7 @@
 # Bounded reranking
 
+Reading another full vector only helps if it can displace one of the current winners. The scorer uses a margin around each approximate score to decide which candidates still have a chance.
+
 Suppose k is 2. After exact scoring of two candidates the scores are 0.94 and 0.88. The second score is the current threshold. Consider the next estimates in descending order.
 
 | Candidate | Estimate | Margin | Upper estimate | Action |
