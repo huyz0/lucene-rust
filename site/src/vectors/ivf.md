@@ -1,16 +1,40 @@
 # Extended IVF
 
-Imagine looking for similar pages in a collection too large to scan for every request. When the writer flushes a segment, it groups similar vectors together and stores each group as a contiguous list. The centre of each group is its centroid.
+A text index can jump from a word to the documents containing it. A vector query has no exact word to look up, but it can find a group of similar vectors and read the documents assigned to that group. This is the **inverted file (IVF)** idea.
 
-A query ranks the centroids, then scans compact codes in the closest lists. It reads a separate copy of each promising vector to refine the ranking. This last step is called reranking.
+[Faiss traces its use of inverted files](https://faiss.ai/index.html) to [Sivic and Zisserman's 2003 work on video retrieval](https://www.robots.ox.ac.uk/~vgg/publications/2003/Sivic03/). They used a vocabulary of visual features to find matching video frames. Here the items are page embeddings, and each group has a representative vector called its **centroid**.
 
-![Centroid routing, code scan and rerank reads](../img/vector-ivf.svg)
+## Why search more than one list?
 
-The three files separate metadata (`.ivm`), postings (`.ivp`) and rerank vectors (`.ivv`). Check the [storage budget](capacity.md) before choosing a profile.
+Imagine a query about account recovery near the boundary between two groups of pages. Its nearest centre is in group 1, but the single closest page, G, belongs to group 2. Searching just the first group misses it. Asking for two groups lets the engine consider G as well.
+
+![The query selects lists 1 and 2, scans their codes and reranks the shortlist to return G and E. List 3 is skipped.](../img/ivf-probes.svg)
+
+The number of lists the query visits is `nprobes`. With two probes in this example, the search can request both lists up front. A [graph search](graph.md#follow-a-query) discovers the next links as it goes. This difference matters when a trip to storage costs more than comparing many vectors in sequence.
+
+## Building the lists
+
+A simple way to build the index is to alternate between assigning vectors to their nearest centre and updating each centre from its members. This is **k-means**. Comparing every vector with thousands of centres on every round can make indexing expensive.
+
+The [extended writer](https://github.com/huyz0/lucene-rust/blob/main/crates/lucene-ivf/src/kmeans.rs) starts with smaller problems. It splits large groups recursively until the lists are near the target size. An early split can send a page to the wrong side of a boundary, so the writer refines assignments against nearby groups and can finish with comparisons across all centres. When one input dominates a merge, the engine can reuse and rebalance its clusters.
+
+## From a list to the final two pages
+
+The plugin's [Faiss IVF](faiss-lists.md) compares full vectors inside each selected list. Extended IVF can scan a much smaller representation first. Follow the three files in the order a query uses them.
+
+![The engine ranks centres from the metadata, scans codes in selected lists and reads rerank vectors for the finalists.](../img/vector-ivf.svg)
+
+1. **Route the query.** The metadata (`.ivm`) describes the centres and where to find their lists.
+2. **Scan candidate codes.** Each list in `.ivp` stores compact representations together. The scorer can compare many codes in one pass. It keeps a shortlist of the most promising pages.
+3. **Rerank the shortlist.** For each finalist the search reads a more precise copy from `.ivv`. Some scorers can [skip reads using score margins](bounds.md). A candidate code and a rerank copy have [separate storage costs](capacity.md).
+
+These stages explain two different misses. If group 2 was skipped, increase the number of probes. If G was scanned but ranked just outside the shortlist, try a more accurate code or a deeper rerank. Visiting every list still leaves that second source of error.
+
+## Choose a starting configuration
 
 `target_cluster_size` accepts 16 through 65,536, default 384. Larger clusters generally mean fewer distinct reads but more candidates per list. The default `quantizer` is `bbq`. The example opts into [automatic selection](auto.md). For cold random reads add `"mode":"on_disk"` alongside `type` on the field. With fixed codes omit mode.
 
-Try the calibrated default first by removing `method_parameters` from the example query. Setting `nprobes` explicitly overrides automatic probe selection. Scanning every cluster can still miss neighbours if the rerank shortlist is too short.
+Try the calibrated default first by removing `method_parameters` from the example query. Setting `nprobes` explicitly overrides automatic probe selection.
 
 ## Try it
 

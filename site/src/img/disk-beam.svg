@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 246" width="760" role="img" aria-label="One batch reads D and E, scores both vectors and discovers more neighbours." font-family="Helvetica,Arial,sans-serif" font-size="15" fill="#1b2230">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#315eb4"/></marker></defs>
+<rect width="760" height="246" rx="6" fill="#fff"/>
+<rect x="14" y="12" width="732" height="64" rx="6" fill="#e6efff" stroke="#3b6fd4"/>
+<text x="30" y="39" text-anchor="start" font-weight="700">In memory</text>
+<text x="30" y="60" text-anchor="start">Rank by code</text>
+<text x="300" y="36" text-anchor="middle" font-weight="700">Best unexpanded nodes</text>
+<text x="300" y="59" text-anchor="middle">D and E</text>
+<text x="598" y="36" text-anchor="middle" font-weight="700">New candidates</text>
+<text x="598" y="59" text-anchor="middle">Score F, G and H</text>
+<path d="M300 76V123" fill="none" stroke="#315eb4" stroke-width="2.5" marker-end="url(#arrow)"/>
+<path d="M598 124V78" fill="none" stroke="#315eb4" stroke-width="2.5" marker-end="url(#arrow)"/>
+<text x="314" y="105" text-anchor="start">Fetch together</text>
+<text x="612" y="105" text-anchor="start">Follow links</text>
+<text x="31" y="152" text-anchor="start" font-weight="700">On disk</text>
+<text x="31" y="174" text-anchor="start">Node records</text>
+<rect x="163" y="125" width="274" height="72" rx="6" fill="#e7f5ee" stroke="#257258"/>
+<rect x="462" y="125" width="274" height="72" rx="6" fill="#e7f5ee" stroke="#257258"/>
+<text x="300" y="153" text-anchor="middle" font-weight="700">D · original vector</text>
+<text x="300" y="177" text-anchor="middle">Neighbours include E and F</text>
+<text x="599" y="153" text-anchor="middle" font-weight="700">E · original vector</text>
+<text x="599" y="177" text-anchor="middle">Neighbours include G and H</text>
+<text x="450" y="225" text-anchor="middle">Use the original vectors to score D and E as each record arrives.</text>
+
+</svg>

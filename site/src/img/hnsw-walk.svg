@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 246" width="760" role="img" aria-label="Search moves from A to D, descends at D and visits E and G." font-family="Helvetica,Arial,sans-serif" font-size="15" fill="#1b2230">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#315eb4"/></marker></defs>
+<rect width="760" height="246" rx="6" fill="#fff"/>
+<rect x="12" y="12" width="736" height="75" rx="6" fill="#f0f2f7" stroke="#9daac3"/>
+<rect x="12" y="98" width="736" height="136" rx="6" fill="#f0f2f7" stroke="#9daac3"/>
+<text x="28" y="43" text-anchor="start" font-weight="700">Upper layer</text>
+<text x="28" y="65" text-anchor="start">Long hops</text>
+<text x="28" y="141" text-anchor="start" font-weight="700">Base layer</text>
+<text x="28" y="163" text-anchor="start">Local search</text>
+<path d="M196 66V147M425 66V147M673 66V147" fill="none" stroke="#9daac3" stroke-width="1.6" stroke-dasharray="5 4"/>
+<path d="M425 50H673M196 164L289 127L425 164L490 203L588 179L673 164M196 164L321 204L425 164L516 129L588 179M516 129L673 164" fill="none" stroke="#9daac3" stroke-width="1.6"/>
+<path d="M214 50H406" fill="none" stroke="#315eb4" stroke-width="2.5" marker-end="url(#arrow)"/>
+<path d="M425 68V145" fill="none" stroke="#315eb4" stroke-width="2.5" marker-end="url(#arrow)"/>
+<path d="M443 158L497 136" fill="none" stroke="#315eb4" stroke-width="2.5" marker-end="url(#arrow)"/>
+<path d="M531 139L572 168" fill="none" stroke="#315eb4" stroke-width="2.5" marker-end="url(#arrow)"/>
+<text x="310" y="38" text-anchor="middle">1. Move closer</text>
+<text x="445" y="86" text-anchor="start">2. Descend</text>
+<text x="594" y="222" text-anchor="middle">3. Explore nearby links</text>
+<circle cx="196" cy="50" r="16" fill="#e6efff" stroke="#3b6fd4" stroke-width="2"/>
+<text x="196" y="55" text-anchor="middle" font-weight="700">A</text>
+<circle cx="425" cy="50" r="16" fill="#e6efff" stroke="#3b6fd4" stroke-width="2"/>
+<text x="425" y="55" text-anchor="middle" font-weight="700">D</text>
+<circle cx="673" cy="50" r="16" fill="#fff" stroke="#526389" stroke-width="2"/>
+<text x="673" y="55" text-anchor="middle" font-weight="700">H</text>
+<circle cx="196" cy="164" r="16" fill="#fff" stroke="#526389" stroke-width="2"/>
+<text x="196" y="169" text-anchor="middle" font-weight="700">A</text>
+<circle cx="289" cy="127" r="16" fill="#fff" stroke="#526389" stroke-width="2"/>
+<text x="289" y="132" text-anchor="middle" font-weight="700">B</text>
+<circle cx="321" cy="204" r="16" fill="#fff" stroke="#526389" stroke-width="2"/>
+<text x="321" y="209" text-anchor="middle" font-weight="700">C</text>
+<circle cx="425" cy="164" r="16" fill="#e6efff" stroke="#3b6fd4" stroke-width="2"/>
+<text x="425" y="169" text-anchor="middle" font-weight="700">D</text>
+<circle cx="516" cy="129" r="16" fill="#e6efff" stroke="#3b6fd4" stroke-width="2"/>
+<text x="516" y="134" text-anchor="middle" font-weight="700">E</text>
+<circle cx="490" cy="203" r="16" fill="#fff" stroke="#526389" stroke-width="2"/>
+<text x="490" y="208" text-anchor="middle" font-weight="700">F</text>
+<circle cx="588" cy="179" r="16" fill="#e7f5ee" stroke="#257258" stroke-width="2"/>
+<text x="588" y="184" text-anchor="middle" font-weight="700">G</text>
+<circle cx="673" cy="164" r="16" fill="#fff" stroke="#526389" stroke-width="2"/>
+<text x="673" y="169" text-anchor="middle" font-weight="700">H</text>
+
+</svg>
