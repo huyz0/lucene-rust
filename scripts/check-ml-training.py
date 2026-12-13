@@ -57,7 +57,7 @@ def train(n, algo):
     return algo, mid, predict(n, algo, mid)
 
 
-def from_index(n):
+def from_index(n, worker=None):
     index = "features-" + secrets.token_hex(4)
     n.ok("PUT", "/" + index, {"settings": {"number_of_shards": 1, "number_of_replicas": 0}})
     for i in range(6):
@@ -70,8 +70,43 @@ def from_index(n):
     done = n.task(task["task_id"])
     if done["state"] != "COMPLETED" or done["task_type"] != "TRAINING":
         raise AssertionError(done)
+    if worker is not None and done["worker_node"] != [worker]:
+        raise AssertionError(("unexpected training worker", done))
     mid = done["model_id"]
     return "kmeans", mid, predict(n, "kmeans", mid)
+
+
+def distributed():
+    """Force both coordinators to train and predict through the other node."""
+    prefix = "train-" + secrets.token_hex(5)
+    names = [prefix + "-a", prefix + "-b"]
+    nodes = [ml.Node(f"http://localhost:{19263+i}") for i in range(2)]
+    settings = ["cluster.name=" + prefix, "discovery.seed_hosts=127.0.0.1:19363,127.0.0.1:19364",
+                "cluster.initial_cluster_manager_nodes=" + ",".join(names)]
+    try:
+        for i, name in enumerate(names):
+            ml.nodectl.run(name, "plugin", 19263+i, transport=19363+i, heap="1g", settings=settings, wait=False)
+        for n in nodes:
+            ml.wait(n)
+            if n.ok("GET", "/_cluster/health?wait_for_nodes=2&timeout=60s")["number_of_nodes"] != 2:
+                raise AssertionError("training cluster did not form")
+        ids = {v["name"]: k for k, v in nodes[0].ok("GET", "/_nodes")["nodes"].items()}
+        saved = []
+        for i, n in enumerate(nodes):
+            cluster = dict(ml.SETTINGS["persistent"])
+            cluster["plugins.ml_commons.exclude_nodes._name"] = names[i]
+            n.ok("PUT", "/_cluster/settings", {"persistent": cluster})
+            for algo in algorithms:
+                saved.append(train(n, algo))
+            saved.append(from_index(n, ids[names[1-i]]))
+            for algo, mid, result in saved:
+                if predict(nodes[1-i], algo, mid) != result or predict(n, algo, mid) != result:
+                    raise AssertionError((algo, "prediction differs across coordinators"))
+            print(names[i], "remote training and prediction checked", len(saved), flush=True)
+        runpy.run_path(str(Path(__file__).with_name("check-ml-batch.py")))["distributed"](nodes)
+    finally:
+        for name in names:
+            ml.nodectl.rm(name)
 
 
 def main():
@@ -111,3 +146,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+    distributed()

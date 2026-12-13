@@ -11,7 +11,7 @@ including optional production features. Track experimental features separately.
 | Groups, models and tasks | check-ml-plugin.py groups, models, tasks, modelops and the secure tests below | Mixed-node controller accounting, distributed training, task and chunk compatibility |
 | Local inference | encoding, sparse, similarity, asymmetric, torchscript, models | Local artifacts deployed before and during a rolling update, compatible result filters, worker routing and restart |
 | Connectors and remote inference | remote, check-ml-batch.py and the secure rolling test | Online batching, public job polling and cancellation, streaming |
-| Agents and memory | agents | Execution of every supported type, tool and memory operation, ownership, context management and MCP server |
+| Agents and memory | agents, check-ml-v2.py, check-ml-mcp.py | Execution of every supported type, tool and memory operation, ownership, context management and MCP server |
 | Ingest and search processors | check-neural-plugin.py | Positive multimodal cases, nested and optional inference mappings, RAG history, model-based field and late-interaction workflows |
 | Retrieval and pipelines | check-hybrid.py, check-neural-plugin.py, check-sparse-plugin.py | Ties, DLS aggregation windows, semantic highlighting, native sparse engine and agentic search |
 
@@ -36,13 +36,23 @@ The forest tests require a positive score after warmup. The test checks each sav
 Training uses the distribution's Tribuo, libsvm and Random Cut Forest
 libraries. The accelerated plugin implements the handlers and storage.
 
+The training script also starts two accelerated nodes on HTTP ports
+19263 and 19264 and transport ports 19363 and 19364. It excludes each
+coordinator from ML execution in turn, checks the asynchronous task's
+worker ID and compares predictions through both coordinators.
+
 The batch test records requests to a loopback HTTP provider, checks the job
 ID, remote metadata and limit rejection, and verifies text and image input
 and the stored vector in an ingest simulation. The provider receives no
 status or cancellation calls because both operations require a public
-destination. GET refreshes active jobs on demand. Background polling,
-remote completion, cancellation success and concurrent cluster-wide
-admission still need validation. The streaming tests cover the disabled route, decoding OpenAI-compatible
+destination. GET refreshes active jobs on demand. In a fully accelerated cluster the
+manager polls up to 100 running or cancelling tasks once a minute, rotating
+through the active task list. It
+leaves polling to stock while any stock nodes remain. A successful
+provider status change, cancellation and failover during submission
+still need validation. The two-node training test submits six concurrent
+batch requests across both coordinators with a two-job limit. It checks
+that only the two accepted submissions reach the local provider. The streaming tests cover the disabled route, decoding OpenAI-compatible
 SSE text and tool-call deltas, explicit provider errors and stream truncation.
 The experimental streaming HTTP transport still needs a live proof.
 
@@ -52,6 +62,24 @@ backend role could predict by ID in the secured test. Accelerated training
 records the owner's backend roles and requires an overlapping role for
 prediction. The test checks metadata and task reads for all three users.
 Existing unowned stock models do not acquire ownership on restart.
+
+## Structured conversations
+
+Run `python3 scripts/check-ml-v2.py` on ports 19262 and 19362. Each distribution
+registers a Conversational V2 agent with a unified model and an agentic
+memory container. The test replaces the generated connector with a
+loopback endpoint before execution. It checks the credential stays out of
+GET responses, a tool round trip, token totals, stored message order and
+resumption with `parameters.memory_id` across replacement and rollback.
+The loopback provider speaks the OpenAI chat format. This test covers text
+and multiple tool calls per round, the iteration limit, and the request format
+for base64 and URL images. It leaves live providers, other formats, remote
+memory, video, documents, long-term extraction and security-enabled V2 open.
+Registration tests compare the Bedrock, Gemini and OpenAI templates. They
+never send inference requests to the generated provider endpoints. Undeploy
+a model before replacing its inline connector and provide the complete new
+connector, including credentials. Every node must confirm undeployment before replacement. A deployed
+model or mixed cluster returns 409.
 
 ## Hosted MCP and pipeline mappings
 
@@ -63,7 +91,7 @@ validation and tool-specific argument handling need wider coverage.
 The secured access test exercises mean and max pooling during ingest and
 response-level `ext.ml_inference` output alongside ordinary per-hit output.
 
-These checks leave multi-node training, interrupted jobs, snapshots,
+These checks leave mixed-node training, interrupted jobs, snapshots,
 authorization during replacement, agentic memory and remaining
 pipeline combinations open. They do not establish complete production parity.
 
@@ -76,7 +104,8 @@ nodes in sequence. Only the reference node has stock ML Commons and Neural
 Search. Both nodes use the same action permissions for three test users.
 
 The checks compare group visibility, role changes, model reads and search,
-deployed remote prediction, standalone connector visibility and conversation ownership. The loopback
+deployed remote prediction, standalone connector visibility,
+conversation ownership and access to working memory in a shared container. The loopback
 provider must receive exactly one request across an allowed prediction, a
 denial and a revocation. These checks do not exercise mixed-node transport,
 credential migration, task visibility or rollback. The controller comparison

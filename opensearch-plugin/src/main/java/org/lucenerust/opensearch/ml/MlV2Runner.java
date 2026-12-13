@@ -1,0 +1,362 @@
+/*
+ * Licensed under the Apache License, Version 2.0 -- see the repository's LICENSE.
+ */
+package org.lucenerust.opensearch.ml;
+
+import org.opensearch.OpenSearchStatusException;
+import org.opensearch.core.action.ActionListener;
+import org.opensearch.core.rest.RestStatus;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** One structured conversation. Keep the stored messages independent of the provider's wire format. */
+final class MlV2Runner {
+    private final MlCommons ml;
+    private final MlAgentRunner tools;
+    private final MlChatRunner.Run run;
+    private final String configs;
+    private final ActionListener<Map<String, Object>> listener;
+    private final List<Map<String, Object>> messages = new ArrayList<>();
+    private MlMemoryContainers.History history;
+    private int saved;
+    private int prior;
+    private int round;
+    private long input;
+    private long output;
+    private long total;
+    private boolean measured;
+    private long cacheRead;
+    private long cacheCreated;
+
+    MlV2Runner(MlCommons ml, MlAgentRunner tools, MlChatRunner.Run run, String configs, ActionListener<Map<String, Object>> listener) {
+        this.ml = ml;
+        this.tools = tools;
+        this.run = run;
+        this.configs = configs;
+        this.listener = listener;
+    }
+
+    void start(Map<String, Object> agent, Map<String, Object> request) {
+        if (!request.containsKey("input")) {
+            throw new UnsupportedOperationException("V2 agents require executor-provided memory. Use runV2() instead.");
+        }
+        if (!(agent.get("memory") instanceof Map<?, ?> memory) || !"agentic_memory".equals(memory.get("type"))) {
+            throw new OpenSearchStatusException("Remote agentic memory is not supported", RestStatus.NOT_IMPLEMENTED);
+        }
+        if (!(memory.get("memory_container_id") instanceof String id) || id.isBlank()) {
+            throw new IllegalArgumentException("memory_container_id is required");
+        }
+        if (agent.get("model") == null) {
+            throw new IllegalStateException("V2 agents require the 'model' field to be configured. Use simplified registration with the 'model' block.");
+        }
+        List<Map<String, Object>> incoming = parse(request.get("input"));
+        int window = memory.get("window_size") instanceof Number n ? n.intValue() : 10;
+        ml.containers().history(id, run.params.get("memory_id"), window, ActionListener.wrap(h -> {
+            history = h;
+            replay(h.messages());
+            prior = messages.size();
+            messages.addAll(incoming);
+            flush(this::predict);
+        }, listener::onFailure));
+    }
+
+    /** Truncation can leave a tool result at the start or an unanswered call at the end.
+     * Only replay consecutive, complete tool exchanges. Keep the persisted sequence unchanged. */
+    private void replay(List<Map<String, Object>> stored) {
+        for (int i = 0; i < stored.size(); i++) {
+            var message = stored.get(i);
+            if ("tool".equals(message.get("role"))) continue;
+            if (message.get("toolCalls") instanceof List<?> calls && !calls.isEmpty()) {
+                int end = i + 1;
+                for (Object item : calls) {
+                    if (!(item instanceof Map<?, ?> call) || end == stored.size()) break;
+                    var result = stored.get(end);
+                    if (!"tool".equals(result.get("role")) || call.get("id") == null || !call.get("id").equals(result.get("toolCallId"))) break;
+                    end++;
+                }
+                if (end - i - 1 == calls.size()) messages.addAll(stored.subList(i, end));
+                i = end - 1;
+            } else {
+                messages.add(message);
+            }
+        }
+    }
+
+    private static Map<String, Object> text(String value) {
+        return Map.of("text", value, "type", "TEXT");
+    }
+
+    private static List<Map<String, Object>> parse(Object value) {
+        if (value instanceof String s) {
+            return List.of(Map.of("role", "user", "content", List.of(text(s))));
+        }
+        if (!(value instanceof List<?> list)) {
+            throw new IllegalArgumentException("Invalid input format. Expected string or array.");
+        }
+        List<Map<String, Object>> out = new ArrayList<>();
+        List<Object> parts = new ArrayList<>();
+        for (Object item : list) {
+            if (item instanceof Map<?, ?> m && m.get("role") instanceof String role) {
+                if (!parts.isEmpty() || !(m.get("content") instanceof List<?> content)) {
+                    throw new IllegalArgumentException("Invalid message content");
+                }
+                out.add(Map.of("role", role, "content", content.stream().map(MlV2Runner::block).toList()));
+            } else if (item instanceof Map<?, ?> m && m.containsKey("type") && out.isEmpty()) {
+                parts.add(block(item));
+            } else {
+                throw new IllegalArgumentException("Invalid item format. Must have 'role' (for messages) or 'type' (for content blocks).");
+            }
+        }
+        if (!parts.isEmpty()) {
+            out.add(Map.of("role", "user", "content", parts));
+        }
+        if (out.isEmpty()) {
+            throw new IllegalArgumentException("Input cannot be empty");
+        }
+        return out;
+    }
+
+    private static Map<String, Object> block(Object item) {
+        if (item instanceof Map<?, ?> m && "text".equalsIgnoreCase(String.valueOf(m.get("type"))) && m.get("text") instanceof String s) {
+            return text(s);
+        }
+        if (item instanceof Map<?, ?> m && "image".equalsIgnoreCase(String.valueOf(m.get("type")))) {
+            if (!(m.get("source") instanceof Map<?, ?> source)) {
+                throw new IllegalArgumentException("Image source cannot be null");
+            }
+            if (!(source.get("format") instanceof String format) || format.isBlank()) {
+                throw new IllegalArgumentException("Image format is required");
+            }
+            if (!(source.get("type") instanceof String type) || type.isBlank()) {
+                throw new IllegalArgumentException("Image source type is required");
+            }
+            if (!(source.get("data") instanceof String data) || data.isBlank()) {
+                throw new IllegalArgumentException("Image data is required");
+            }
+            if (!"URL".equalsIgnoreCase(type) && !"BASE64".equalsIgnoreCase(type)) {
+                throw new IllegalArgumentException("Invalid source type. Supported types: BASE64, URL");
+            }
+            return Map.of("type", "IMAGE", "image", Map.of("type", type.toUpperCase(java.util.Locale.ROOT), "format", format, "data", data));
+        }
+        throw new IllegalArgumentException("Expected a text or image content block");
+    }
+
+    private void flush(Runnable next) {
+        int index = prior + saved;
+        if (index == messages.size()) {
+            next.run();
+            return;
+        }
+        ml.containers().append(history, saved, messages.get(index), ActionListener.wrap(v -> {
+            saved++;
+            flush(next);
+        }, listener::onFailure));
+    }
+
+    private Map<String, Object> image(Map<?, ?> image) {
+        String format = (String) image.get("format");
+        String data = (String) image.get("data");
+        boolean url = "URL".equals(image.get("type"));
+        return switch (run.style) {
+            case "gemini" -> Map.of(url ? "fileData" : "inlineData",
+                Map.of("mimeType", "image/" + format, url ? "fileUri" : "data", data));
+            case "bedrock" -> {
+                if (url && !data.startsWith("s3://")) {
+                    throw new IllegalArgumentException("URL-based content must use S3 URIs (s3://...). Other URL schemes are not supported by Bedrock Converse API");
+                }
+                yield Map.of("image", Map.of("format", format, "source", Map.of(url ? "s3Location" : "bytes", data)));
+            }
+            default -> Map.of("type", "image_url", "image_url", Map.of("url", url ? data : "data:image/" + format + ";base64," + data));
+        };
+    }
+
+    private Map<String, Object> wire(Map<String, Object> message) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        boolean gemini = "gemini".equals(run.style);
+        boolean openai = "openai".equals(run.style);
+        Object role = message.get("role");
+        result.put("role", !openai && "tool".equals(role) ? "user" : gemini && "assistant".equals(role) ? "model" : role);
+        List<Object> parts = new ArrayList<>();
+        if (message.get("content") instanceof List<?> values) {
+            for (Object item : values) {
+                if (item instanceof Map<?, ?> part && part.get("image") instanceof Map<?, ?> source) {
+                    parts.add(image(source));
+                    continue;
+                }
+                if (!(item instanceof Map<?, ?> block) || !(block.get("text") instanceof String value)) {
+                    throw new IllegalArgumentException("Expected a text content block");
+                }
+                parts.add(openai ? Map.of("type", "text", "text", value) : Map.of("text", value));
+            }
+        }
+        if (message.get("toolCalls") instanceof List<?> calls) {
+            if (openai) {
+                result.put("tool_calls", calls);
+            } else {
+                for (Object item : calls) {
+                    Map<?, ?> call = (Map<?, ?>) item;
+                    Map<?, ?> function = (Map<?, ?>) call.get("function");
+                    Object args = MlAgentRunner.json(String.valueOf(function.get("arguments")));
+                    parts.add(gemini ? Map.of("functionCall", Map.of("name", function.get("name"), "args", args))
+                        : Map.of("toolUse", Map.of("toolUseId", call.get("id"), "name", function.get("name"), "input", args)));
+                }
+            }
+        }
+        if (message.get("toolCallId") instanceof String id) {
+            if (openai) {
+                result.put("tool_call_id", id);
+            } else if (gemini) {
+                parts = List.of(Map.of("functionResponse", Map.of("name", id, "response", parts.get(0))));
+            } else {
+                parts = List.of(Map.of("toolResult", Map.of("toolUseId", id, "content", parts)));
+            }
+        }
+        result.put(gemini ? "parts" : "content", parts);
+        return result;
+    }
+
+    private void predict() {
+        round++;
+        Map<String, Object> params = new LinkedHashMap<>();
+        for (String key : List.of("system_prompt", "max_tokens", "temperature", "reasoning_effort")) {
+            if (run.params.containsKey(key)) {
+                params.put(key, run.params.get(key));
+            }
+        }
+        params.put("body", String.join(",", messages.stream().map(this::wire).map(MlCommons::json).toList()));
+        params.put("no_escape_params", "_chat_history,_tools,_interactions,tool_configs,body,top_p_field,temperature_field");
+        params.put("tool_configs", configs);
+        MlActions.predictAsCaller(ml, null, run.modelId, Map.of("parameters", params), ActionListener.wrap(answer -> {
+            var result = first(answer, "inference_results");
+            var tensor = first(result, "output");
+            if (!(tensor.get("dataAsMap") instanceof Map<?, ?> data)) {
+                throw new IllegalArgumentException("Missing agent model response");
+            }
+            respond(data);
+        }, listener::onFailure));
+    }
+
+    private static Map<?, ?> first(Map<?, ?> data, String key) {
+        if (data.get(key) instanceof List<?> list && !list.isEmpty() && list.get(0) instanceof Map<?, ?> value) {
+            return value;
+        }
+        throw new IllegalArgumentException("Missing model response field " + key);
+    }
+
+    private static long tokens(Map<?, ?> usage, String... names) {
+        for (String name : names) {
+            if (usage.get(name) instanceof Number value) {
+                return value.longValue();
+            }
+        }
+        return 0;
+    }
+
+    @SuppressWarnings("unchecked")
+    private void respond(Map<?, ?> data) {
+        Object counters = data.get("usage") != null ? data.get("usage") : data.get("usageMetadata");
+        if (counters instanceof Map<?, ?> usage) {
+            measured = true;
+            cacheRead += tokens(usage, "cacheReadInputTokens");
+            cacheCreated += tokens(usage, "cacheCreationInputTokens");
+            input += tokens(usage, "prompt_tokens", "inputTokens", "promptTokenCount");
+            output += tokens(usage, "completion_tokens", "outputTokens", "candidatesTokenCount");
+            total += tokens(usage, "total_tokens", "totalTokens", "totalTokenCount");
+        }
+        var reply = MlChatRunner.parse(run, (Map<String, Object>) data);
+        if (reply.name() != null) {
+            var calls = calls(data, reply);
+            messages.add(Map.of("role", "assistant", "toolCalls", calls));
+            if (round >= run.max) {
+                flush(() -> finish("max_iterations", Map.of("role", "assistant")));
+            } else {
+                flush(() -> execute(calls, 0));
+            }
+            return;
+        }
+        String value = reply.text();
+        messages.add(Map.of("role", "assistant", "content", List.of(text(value))));
+        flush(() -> finish("end_turn", Map.of("role", "assistant", "content", List.of(Map.of("text", value)))));
+    }
+
+    private void finish(String reason, Map<String, Object> message) {
+        Map<String, Long> usage = new LinkedHashMap<>();
+        if (measured) {
+            usage.put("inputTokens", input);
+            usage.put("outputTokens", output);
+            usage.put("totalTokens", total == 0 ? input + output : total);
+            if (cacheRead > 0) usage.put("cacheReadInputTokens", cacheRead);
+            if (cacheCreated > 0) usage.put("cacheCreationInputTokens", cacheCreated);
+        }
+        listener.onResponse(Map.of("stop_reason", reason, "message", message, "memory_id", history.session(),
+            "metrics", Map.of("total_usage", usage)));
+    }
+
+    private static Map<String, Object> call(Object id, Object name, Object arguments) {
+        return Map.of("id", id, "type", "function",
+            "function", Map.of("name", name, "arguments", MlAgentRunner.text(arguments)));
+    }
+
+    /** The chat parser selects a single call for V1. V2 must answer every call before asking the model again. */
+    private List<Map<String, Object>> calls(Map<?, ?> data, MlChatRunner.Reply reply) {
+        List<Map<String, Object>> calls = new ArrayList<>();
+        if ("openai".equals(run.style) && reply.message() instanceof Map<?, ?> message
+            && message.get("tool_calls") instanceof List<?> items) {
+            for (Object item : items) {
+                if (item instanceof Map<?, ?> tool && tool.get("function") instanceof Map<?, ?> function) {
+                    calls.add(call(tool.get("id"), function.get("name"), function.get("arguments")));
+                }
+            }
+        } else if ("gemini".equals(run.style) && first(data, "candidates").get("content") instanceof Map<?, ?> content
+            && content.get("parts") instanceof List<?> parts) {
+            for (Object part : parts) {
+                if (part instanceof Map<?, ?> value && value.get("functionCall") instanceof Map<?, ?> tool) {
+                    calls.add(call(tool.get("name"), tool.get("name"), tool.get("args")));
+                }
+            }
+        } else if (data.get("output") instanceof Map<?, ?> result && result.get("message") instanceof Map<?, ?> message
+            && message.get("content") instanceof List<?> parts) {
+            for (Object part : parts) {
+                if (part instanceof Map<?, ?> value && value.get("toolUse") instanceof Map<?, ?> tool) {
+                    calls.add(call(tool.get("toolUseId"), tool.get("name"), tool.get("input")));
+                }
+            }
+        }
+        if (calls.isEmpty()) throw new IllegalArgumentException("Missing tool calls");
+        return calls;
+    }
+
+    private void execute(List<Map<String, Object>> calls, int at) {
+        if (at == calls.size()) {
+            predict();
+            return;
+        }
+        Map<String, Object> call = calls.get(at);
+        Map<?, ?> function = (Map<?, ?>) call.get("function");
+        String id = (String) call.get("id");
+        String name = (String) function.get("name");
+        String arguments = (String) function.get("arguments");
+        var spec = run.specs.get(name);
+        if (spec == null) {
+            throw new IllegalArgumentException("Unknown tool " + name);
+        }
+        ActionListener<MlAgentRunner.Answer> done = ActionListener.wrap(answer -> {
+            String output = answer.text() == null ? MlCommons.json(answer.tensors()) : answer.text();
+            messages.add(Map.of("role", "tool", "toolCallId", id, "content", List.of(text(output))));
+            flush(() -> execute(calls, at + 1));
+        }, listener::onFailure);
+        if (run.mcp.containsKey(name)) {
+            tools.callMcp(run.mcp.get(name), MlMcp.arguments(arguments), done);
+            return;
+        }
+        Map<String, String> params = new LinkedHashMap<>();
+        if (spec.get("parameters") instanceof Map<?, ?> p) {
+            params.putAll(MlAgents.strings(p));
+        }
+        params.putAll(MlAgents.strings(MlMcp.arguments(arguments)));
+        tools.tool(String.valueOf(spec.get("type")), params, run.chain, done);
+    }
+}

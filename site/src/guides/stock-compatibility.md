@@ -7,10 +7,21 @@ to all eligible workers. To select specific workers, enable
 
 The `accelerated-search` plugin is built to drop into an OpenSearch 3.9.0 cluster without changing how clients, mappings, tools or other plugins work. This page is the short guide: what carries over unchanged, how a cluster of stock and plugin nodes behaves, and the gaps to know about. The line-by-line ledger is [Compatibility with stock OpenSearch](../reference/compatibility.md); what replaces which stock plugin is [What replaces which stock plugin](native-ports.md).
 
+For Conversational V2 text agents using local agentic memory, pass the
+returned `memory_id` under `parameters` on the next request. A top-level
+`memory_id` starts a new session. A loopback test checks that stock can
+resume conversations created by the accelerated plugin and vice versa.
+The test covers OpenAI-format text, image payloads and tool calls.
+Undeploy a model before replacing its inline connector. Send the full new
+connector including its credentials, then redeploy the model. Replacement
+requires an accelerated cluster so every worker can confirm undeployment. Remote memory
+and V2 video and document inputs are still unsupported.
+
 ML Commons training supports K-means, linear and logistic regression,
 AD_LIBSVM, FIT_RCF, BATCH_RCF and RCF_SUMMARIZE. A single-node restart
 test reopens saved model IDs in both directions. Remote batch status is
-refreshed when a task is read. Rolling training jobs, successful remote
+refreshed when a task is read. In a fully accelerated cluster, the manager
+also polls active jobs once a minute. Rolling training jobs, successful remote
 cancellation and streaming still need end-to-end verification. See the
 [release checks](https://github.com/huyz0/lucene-rust/blob/main/docs/plugin-parity.md).
 

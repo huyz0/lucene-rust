@@ -32,20 +32,78 @@ final class MlRoutingSync implements AutoCloseable {
     private final MlCommons ml;
     private final ClusterService cluster;
     private final Scheduler.Cancellable job;
+    private final Scheduler.Cancellable batchJob;
+    private final AtomicBoolean polling = new AtomicBoolean();
     private final AtomicBoolean running = new AtomicBoolean();
     private long lastRun;
+    private int batchOffset;
     private final Map<String, Attempt> attempts = new java.util.concurrent.ConcurrentHashMap<>();
     private record Attempt(String instance, int count, long next) {}
 
     MlRoutingSync(MlCommons ml, ClusterService cluster, ThreadPool pool) {
         this.ml = ml;
         this.cluster = cluster;
+        batchJob = pool.scheduleWithFixedDelay(this::poll, TimeValue.timeValueMinutes(1), ThreadPool.Names.GENERIC);
         job = pool.scheduleWithFixedDelay(this::tick, TimeValue.timeValueSeconds(1), ThreadPool.Names.GENERIC);
     }
 
     @Override
     public void close() {
+        batchJob.cancel();
         job.cancel();
+    }
+
+    /** Stock's scheduler may still own the job during a roll. Only take over once every node is accelerated. */
+    private boolean canPoll(long term) {
+        var state = cluster.state();
+        return state.term() == term && state.nodes().isLocalNodeElectedClusterManager()
+            && state.routingTable().index(MlIndices.TASK) != null
+            && ml.setting(MlSettings.ML_COMMONS_OFFLINE_BATCH_INFERENCE_ENABLED) && ml.remote().enabled()
+            && state.nodes().getNodes().values().stream().allMatch(MlStockNodes::ours);
+    }
+
+    private void poll() {
+        long term = cluster.state().term();
+        if (!canPoll(term) || !polling.compareAndSet(false, true)) return;
+        try {
+            var query = QueryBuilders.boolQuery().filter(QueryBuilders.termQuery("task_type", "BATCH_PREDICTION"))
+                .filter(QueryBuilders.termQuery("function_name", "REMOTE"))
+                .filter(QueryBuilders.termsQuery("state", "RUNNING", "CANCELLING"));
+            // Rotate through the task window so a page of long jobs cannot starve the next page.
+            var source = new SearchSourceBuilder().query(query).sort("create_time", org.opensearch.search.sort.SortOrder.ASC)
+                .from(batchOffset).size(100).trackTotalHits(true).fetchSource(false);
+            ml.searchDocs(new SearchRequest(MlIndices.TASK).source(source), ActionListener.wrap(result -> {
+                List<String> ids = new ArrayList<>();
+                for (var hit : result.getHits()) ids.add(hit.getId());
+                int next = batchOffset + ids.size();
+                batchOffset = !ids.isEmpty() && next < Math.min(10000L, result.getHits().getTotalHits().value()) ? next : 0;
+                pollNext(ids, 0, term);
+            }, this::pollFailed));
+        } catch (Exception e) {
+            pollFailed(e);
+        }
+    }
+
+    private void pollFailed(Exception failure) {
+        batchOffset = 0;
+        polling.set(false);
+        LogManager.getLogger(MlRoutingSync.class).debug("Batch task scan failed", failure);
+    }
+
+    private void pollNext(List<String> ids, int position, long term) {
+        if (position == ids.size() || !canPoll(term)) {
+            polling.set(false);
+            return;
+        }
+        try {
+            String id = ids.get(position);
+            MlBatch.task(ml, id, false, ActionListener.wrap(done -> pollNext(ids, position + 1, term), failure -> {
+                LogManager.getLogger(MlRoutingSync.class).debug("Batch task [{}] refresh failed", id);
+                pollNext(ids, position + 1, term);
+            }));
+        } catch (Exception e) {
+            pollFailed(e);
+        }
     }
 
     private void tick() {

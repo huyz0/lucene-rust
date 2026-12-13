@@ -85,6 +85,15 @@ public final class LocalModels {
         return Set.copyOf(models.keySet());
     }
 
+    /** A worker must not have an active handle or an outstanding load for the previous connector. */
+    void checkUndeployed(String modelId) {
+        synchronized (deploying) {
+            if (models.containsKey(modelId) || deploying.containsKey(modelId)) {
+                throw new OpenSearchStatusException("Undeploy the model before replacing its inline connector", RestStatus.CONFLICT);
+            }
+        }
+    }
+
     /** Whether {@code modelId} is deployed on this node. */
     public boolean isDeployed(String modelId) {
         return models.containsKey(modelId);

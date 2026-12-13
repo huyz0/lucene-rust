@@ -38,7 +38,8 @@ public final class MlNodes {
         PREDICT,
         PROFILE,
         UPDATE,
-        STATS
+        STATS,
+        CHECK_UNDEPLOYED
     }
 
     /** Deploy, undeploy and profile, on the deploy pool. */

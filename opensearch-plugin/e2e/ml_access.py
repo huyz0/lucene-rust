@@ -84,11 +84,34 @@ def exercise(stock, port):
         ids = groups(call)
         models(call, ids)
         memory(call)
+        containers(call)
         training(call, stock)
         print("stock" if stock else "accelerated", "resource and agentic search checks passed", flush=True)
     finally:
         nodectl.rm(name)
         shutil.rmtree(home)
+
+
+def containers(call):
+    call("PUT", "_cluster/settings", {"persistent": {"plugins.ml_commons.agentic_memory_enabled": True}})
+    base = "_plugins/_ml/memory_containers"
+    cid = call("POST", base + "/_create", {"name": "shared", "backend_roles": ["alpha"]}, "owner")["memory_container_id"]
+    path = base + "/" + cid
+    for user in ("owner", "peer", "other"):
+        call("GET", path, user=user, status=403 if user == "other" else 200)
+    working = path + "/memories/working"
+    for user in ("owner", "peer"):
+        mid = call("POST", path + "/memories", {"structured_data": {"note": user}}, user)["working_memory_id"]
+        call("GET", working + "/" + mid, user=user)
+        for other in ("owner", "peer", "other"):
+            if other != user:
+                call("GET", working + "/" + mid, user=other, status=403)
+    for user in ("owner", "peer"):
+        hits = call("POST", working + "/_search", {"query": {"match_all": {}}}, user)["hits"]
+        if hits["total"]["value"] != 1 or hits["hits"][0]["_source"]["owner_id"] != user:
+            raise AssertionError((user, "working memory ownership"))
+    call("DELETE", path, user="peer", status=403)
+    call("DELETE", path, user="owner")
 
 
 def memory(call):
