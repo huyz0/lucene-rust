@@ -458,6 +458,37 @@ cargo run --release -p lucene-search --example knn_formats -- <prefix> cosine \
   --formats ivf-f16,ivf-osq2,ivf-erq2,ivf-erq3,ivf-erq4,ivf-auto --nprobes 0,64,128,192
 ```
 
+### Cold rerank reads
+
+Run on x86-64 Linux with a local target directory supporting direct reads.
+The prefix names the usual cosine `.base.fbin`, `.query.fbin` and `.gt.ibin` files.
+The two numbers select the first query and count. Each case gives the policy,
+probe count and rerank cap, with `a` using the stored calibration.
+
+```sh
+CARGO_TARGET_DIR=target cargo run --release -p lucene-ivf --example ivf_cold -- \
+  PREFIX 0 128 auto_disk:a:a auto:a:a
+```
+
+Single-threaded, f16, k=10, with both postings and vectors read synchronously
+using 4 KiB aligned O_DIRECT in a Linux guest. The benchmark checks the kernel
+read count and compares result IDs with in-memory reads. Host and device caches
+can still affect timing. These are single-run means on held-out queries.
+
+| Dataset | Mode | Winner | Probes | Reranks | Recall@10 | Cold ms | Warm µs |
+|---|---|---|---:|---:|---:|---:|---:|
+| arXiv 128k × 768, 128 queries | in_memory | PQ4 balanced | 128 | 250 | 94.30% | 37.16 | 475 |
+| same | on_disk | BBQ | 192 | 34.54 | 98.05% | 8.40 | 508 |
+| MiniLM 16,384 × 384, 256 queries | in_memory | PQ4 quality | 16 | 50 | 95.39% | 1.92 | 37 |
+| same | on_disk | ERQ2 | 24 | 14.84 | 95.94% | 1.22 | 56 |
+
+The disk writer raises the minimum cost per rerank to 16 KiB and the
+selection target to 0.97. After reaching that target it tests three quarters
+of the calibrated probes, rounded up, against the original recall goal at
+the selected cap. The extra pass costs build time. Fewer random vector reads
+came with more total I/O on both datasets, so test on your own storage.
+Sampled recall cannot guarantee held-out recall.
+
 ## Through the OpenSearch plugin
 
 `benchmarks/ivf/plugin_knn_bench.py` loads GloVe-100 (390k, cosine) into one

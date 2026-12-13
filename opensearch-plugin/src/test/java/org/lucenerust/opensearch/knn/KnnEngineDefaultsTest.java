@@ -7,6 +7,7 @@ import static org.junit.Assert.assertEquals;
 
 import java.util.Map;
 import org.junit.Test;
+import org.lucenerust.opensearch.engine.VectorsFormatSpec;
 
 /**
  * The defaults of the {@code faiss} and {@code lucene} engines equal stock k-NN's (k-NN 3.9
@@ -82,6 +83,19 @@ public class KnnEngineDefaultsTest {
 
     private static KnnFieldConfig resolve(String dataType, Map<String, Object> method, String mode, String level, boolean accelerated) {
         return KnnFieldConfig.resolve("f", 8, dataType, null, null, method, mode, level, null, accelerated);
+    }
+
+    @Test
+    public void ivfAutoModeSurvivesFormatRoundTrip() {
+        Map<String, Object> method = Map.of("name", "ivf", "engine", "extended", "parameters", Map.of("quantizer", "auto"));
+        VectorsFormatSpec memory = resolve("float", method, "in_memory", null, true).format();
+        assertEquals(memory, resolve("float", method, null, null, true).format());
+        assertEquals(12, memory.beamWidth());
+        VectorsFormatSpec disk = resolve("float", method, "on_disk", null, true).format();
+        assertEquals(18, disk.beamWidth());
+        assertEquals(disk, VectorsFormatSpec.of(disk.attribute()));
+        assertEquals(VectorsFormatSpec.DEFAULT, VectorsFormatSpec.of("hnsw_disk:18:16:100"));
+        assertEquals(VectorsFormatSpec.DEFAULT, VectorsFormatSpec.of("hnsw_rq:18:16:100"));
     }
 
     @Test

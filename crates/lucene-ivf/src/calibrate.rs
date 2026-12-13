@@ -134,6 +134,61 @@ impl Truths {
     }
 }
 
+impl Truths {
+    /// Try three quarters of the selected probe count at the same rerank cap.
+    /// Keep the full depth unless the smaller scan still meets the caller's
+    /// recall goal on the same self-excluded calibration queries.
+    pub(crate) fn disk_depth(
+        &self,
+        field: &IvfField,
+        postings: &dyn RangeSource,
+        vectors: &[f32],
+        mut selected: Calibration,
+        goal: f32,
+    ) -> Result<Calibration> {
+        let clusters = field.clusters();
+        let full = crate::reader::probes_for(selected.probe_fraction, clusters);
+        let reduced = full.saturating_sub(full / 4);
+        if reduced == full {
+            return Ok(selected);
+        }
+        let cap = depth(selected.rerank_multiple, self.k);
+        let hits: usize = self
+            .truths
+            .par_iter()
+            .map(|t| -> Result<usize> {
+                let q = kmeans::row(vectors, field.dimension(), t.query);
+                let probes = field.probe_order(q, reduced);
+                let accept = |doc: i32| doc != t.query as i32;
+                let candidates = field.scan(
+                    postings,
+                    q,
+                    &probes,
+                    cap,
+                    Some(&accept),
+                    true,
+                    None,
+                    Order::Score,
+                    &mut SearchStats::default(),
+                )?;
+                let exact: Vec<_> = candidates
+                    .iter()
+                    .map(|c| {
+                        field
+                            .similarity()
+                            .score(q, kmeans::row(vectors, field.dimension(), c.doc as usize))
+                    })
+                    .collect();
+                Ok(bounded(&candidates, &exact, self.k, &t.neighbours).0)
+            })
+            .sum::<Result<usize>>()?;
+        if hits as f64 >= f64::from(goal) * self.total() as f64 {
+            selected.probe_fraction = reduced as f32 / clusters as f32;
+        }
+        Ok(selected)
+    }
+}
+
 /// What a field's quantizer reaches at its calibrated depth.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Evaluation {

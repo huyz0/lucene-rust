@@ -179,7 +179,11 @@ public record KnnFieldConfig(
             return ivf() ? VectorsFormatSpec.faissIvf(clusterSize) : VectorsFormatSpec.faissHnsw(m, efConstruction);
         }
         if (ivf()) {
-            return VectorsFormatSpec.ivf(clusterSize, rerankEncoding, quantizer);
+            return VectorsFormatSpec.ivf(
+                clusterSize,
+                rerankEncoding,
+                "on_disk".equals(mode) ? VectorsFormatSpec.IVF_DISK_AUTO_QUANTIZER : quantizer
+            );
         }
         if (disk) {
             return VectorsFormatSpec.hnswDisk(quantizer, m, efConstruction);
@@ -301,7 +305,7 @@ public record KnnFieldConfig(
         switch (engine) {
             case LUCENE -> {}
             case EXTENDED -> {
-                return rust(dimension, encodingType, dataType, spaceType, methodName, params, resolvedMode, level);
+                return rust(dimension, encodingType, dataType, spaceType, methodName, params, resolvedMode, compression);
             }
             case FAISS -> {
                 return faiss(dimension, dataType, spaceType, methodName, params, resolvedMode, level);
@@ -553,10 +557,10 @@ public record KnnFieldConfig(
                 )
             );
         }
-        if (mode != null || level != null) {
+        if (level != null || (mode != null && methodName.equals(IVF) == false)) {
             throw new MapperParsingException(
                 methodName.equals(IVF)
-                    ? "[mode] and [compression_level] are not supported by the [extended] engine's [ivf]; set [parameters.rerank_encoding]"
+                    ? "[compression_level] is not supported by the [extended] engine's [ivf]; set [parameters.rerank_encoding]"
                     : "[mode] and [compression_level] are not supported by the [extended] engine's ["
                         + methodName
                         + "]; set [parameters.quantizer]"
@@ -597,7 +601,10 @@ public record KnnFieldConfig(
                 default -> throw new MapperParsingException(String.format(Locale.ROOT, "Invalid parameter for ivf: %s", p.getKey()));
             }
         }
-        return new KnnFieldConfig(dimension, encodingType, false, false, spaceType, EXTENDED, 0, 0, -1, null, null, clusterSize, rerank, quantizer, false);
+        if (mode != null && quantizer != VectorsFormatSpec.IVF_AUTO_QUANTIZER) {
+            throw new MapperParsingException("[mode] on [extended] [ivf] requires [parameters.quantizer] set to [auto]");
+        }
+        return new KnnFieldConfig(dimension, encodingType, false, false, spaceType, EXTENDED, 0, 0, -1, mode, null, clusterSize, rerank, quantizer, false);
     }
 
     /** A {@code extended} engine {@code hnsw} mapping: the graph walked on {@link #HNSW_QUANTIZERS} codes. */

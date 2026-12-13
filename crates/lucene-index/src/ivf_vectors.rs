@@ -161,7 +161,9 @@ pub fn quantizer_factory(quantizer: u8) -> Option<Box<dyn QuantizerFactory>> {
         #[allow(clippy::arithmetic_side_effects)]
         4..=10 => Some(Box::new(ExRabitqFactory::new(quantizer - 2))),
         11 => Some(Box::new(RotatedFactory::new(Arc::new(OsqFactory::bbq())))),
-        12 => Some(Box::new(lucene_ivf::AutoQuantizer::with_defaults())),
+        12 | lucene_codecs::per_field_knn_vectors::IVF_DISK_AUTO_QUANTIZER => {
+            Some(Box::new(lucene_ivf::AutoQuantizer::with_defaults()))
+        }
         // Only a shared model's fields use these: `read` takes `m` from the
         // state, and `flat` has none.
         13 => Some(Box::new(PqFactory::new(1))),
@@ -210,8 +212,12 @@ impl IvfGroupWriter {
         let factory = quantizer_factory(quantizer).ok_or_else(|| {
             lucene_ivf::Error::IllegalArgument(format!("unknown IVF quantizer {quantizer}"))
         })?;
+        let mut writer = IvfWriter::new(segment_id, suffix);
+        writer.set_disk_auto(
+            quantizer == lucene_codecs::per_field_knn_vectors::IVF_DISK_AUTO_QUANTIZER,
+        );
         Ok(Some(IvfGroupWriter {
-            writer: IvfWriter::new(segment_id, suffix),
+            writer,
             params: IvfParams {
                 target_cluster_size: target_cluster_size as usize,
                 rerank_encoding: rerank_encoding_of(rerank_encoding),
@@ -634,7 +640,15 @@ mod tests {
     fn pq4_wire_profiles_preserve_model_slots() {
         assert_eq!(
             &IVF_QUANTIZERS[12..],
-            &["auto", "pq", "flat", "pq4", "pq4_quality", "pq4_compact"]
+            &[
+                "auto",
+                "pq",
+                "flat",
+                "pq4",
+                "pq4_quality",
+                "pq4_compact",
+                "auto_disk"
+            ]
         );
         for (wire, len) in [(15, 64), (16, 96), (17, 48)] {
             let factory = quantizer_factory(wire).unwrap();
@@ -653,7 +667,7 @@ mod tests {
                 "erq"
             } else if *name == "rabitq" {
                 "rot-osq"
-            } else if *name == "auto" {
+            } else if matches!(*name, "auto" | "auto_disk") {
                 "auto"
             } else if name.starts_with("pq4") {
                 "pq4"

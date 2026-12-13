@@ -538,6 +538,8 @@ def ivf_check(failures):
                                  ("ivf_erq4", {"quantizer": "erq4"}, {}),
                                  ("ivf_pq4", {"quantizer": "pq4_quality", "rerank_encoding": "half_float"}, {}),
                                  ("ivf_auto", {"quantizer": "auto"}, {}),
+                                 ("ivf_auto_disk", {"quantizer": "auto"}, {}),
+                                 ("ivf_auto_memory", {"quantizer": "auto"}, {}),
                                  ("ivf_tenants", {"rerank_encoding": "float"}, tenants)):
         rng = random.Random(f"{SEED}-{index}")
         docs = [{"_id": f"d{i}", "tag": "even" if i % 2 == 0 else "odd", "n": i, "tenant": i % 3,
@@ -547,6 +549,9 @@ def ivf_check(failures):
                     "index.merge.policy.max_merge_at_once": 100, "index.merge.policy.segments_per_tier": 100, **extra}
         mapping = {"properties": {"tag": {"type": "keyword"}, "n": {"type": "integer"}, "tenant": {"type": "integer"},
                                   "emb": ivf_mapping(**params)}}
+        mode = {"ivf_auto_disk": "on_disk", "ivf_auto_memory": "in_memory"}.get(index)
+        if mode:
+            mapping["properties"]["emb"]["mode"] = mode
         r = req(STOCK[1], "PUT", f"/{index}", {"settings": {"index.knn": True}, "mappings": mapping}, ok_errors=True)
         if r.get("status", 200) != 400:
             failures.append(f"{index}: stock accepted the extended mapping: {json.dumps(r)[:200]}")
@@ -555,6 +560,8 @@ def ivf_check(failures):
         persisted = req(OURS[1], "GET", f"/{index}/_mapping")[index]["mappings"]["properties"]["emb"]
         if persisted.get("method", {}).get("engine") != "extended" or persisted["method"].get("name") != "ivf":
             failures.append(f"{index}: persisted as {persisted}")
+        if mode and persisted.get("mode") != mode:
+            failures.append(f"{index}: mode persisted as {persisted}")
         if "quantizer" in params and persisted["method"].get("parameters", {}).get("quantizer") != params["quantizer"]:
             failures.append(f"{index}: quantizer persisted as {persisted}")
         per = DOCS // SEGMENTS
@@ -638,6 +645,7 @@ def ivf_check(failures):
         ("ivf 8-bit osq", ivf_mapping(quantizer="osq8")),
         ("ivf unknown parameter", ivf_mapping(nlist=4)),
         ("ivf on_disk", {**ivf_mapping(), "mode": "on_disk"}),
+        ("ivf auto compression", {**ivf_mapping(quantizer="auto"), "mode": "on_disk", "compression_level": "4x"}),
         ("extended hnsw osq", rust_hnsw_mapping(quantizer="osq2")),
         ("extended hnsw bbq", rust_hnsw_mapping(quantizer="bbq")),
         ("extended hnsw auto", rust_hnsw_mapping(quantizer="auto")),

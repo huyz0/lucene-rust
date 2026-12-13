@@ -124,6 +124,47 @@ fn auto_records_the_quantizer_it_picked() {
 /// Each eight-coordinate group has just two possible values, so compact
 /// PQ4 can preserve the ranking with very few bytes per candidate.
 #[test]
+fn disk_probes_are_checked_against_the_requested_recall() {
+    let n = AUTO_MIN_VECTORS;
+    let dim = 64;
+    let docs: Vec<_> = (0..n as i32).collect();
+    // Independent coordinates spread neighbours across the probe boundary.
+    let mut seed = 5u64;
+    let data: Vec<_> = (0..n * dim)
+        .map(|_| {
+            seed = seed
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (seed >> 40) as f32 / (1u64 << 24) as f32
+        })
+        .collect();
+    let probes = |disk, goal| {
+        let mut w = IvfWriter::new(&ID, "");
+        w.set_disk_auto(disk);
+        w.add_field(
+            &FieldVectors {
+                number: 1,
+                similarity: Similarity::Euclidean,
+                dimension: dim,
+                docs: &docs,
+                vectors: &data,
+            },
+            &two_candidates(),
+            &IvfParams {
+                calibration_recall: Some(goal),
+                ..params(16384)
+            },
+        )
+        .unwrap();
+        open(w).field(1).unwrap().auto_nprobe()
+    };
+    let full = probes(false, 0.97);
+    assert!(full >= 4);
+    assert_eq!(probes(true, 0.90), full - full / 4);
+    assert_eq!(probes(true, 1.0), probes(false, 1.0));
+}
+
+#[test]
 fn defaults_can_select_and_reopen_pq4() {
     let n = AUTO_MIN_VECTORS;
     let dim = 128;
@@ -140,27 +181,30 @@ fn defaults_can_select_and_reopen_pq4() {
             })
         })
         .collect();
-    let mut w = IvfWriter::new(&ID, "");
-    w.add_field(
-        &FieldVectors {
-            number: 1,
-            similarity: Similarity::Euclidean,
-            dimension: dim,
-            docs: &docs,
-            vectors: &data,
-        },
-        &AutoQuantizer::with_defaults(),
-        &params(4096),
-    )
-    .unwrap();
-    let reader = open(w);
-    let q = reader.field(1).unwrap().quantizer();
-    assert_eq!(q.name(), "pq4");
-    assert_eq!(q.code_len(), 8);
-    let hits = reader
-        .search(1, &data[..dim], &SearchParams::new(10, 16, 50), None)
+    for disk in [false, true] {
+        let mut w = IvfWriter::new(&ID, "");
+        w.set_disk_auto(disk);
+        w.add_field(
+            &FieldVectors {
+                number: 1,
+                similarity: Similarity::Euclidean,
+                dimension: dim,
+                docs: &docs,
+                vectors: &data,
+            },
+            &AutoQuantizer::with_defaults(),
+            &params(4096),
+        )
         .unwrap();
-    assert_eq!(hits[0].doc, 0);
+        let reader = open(w);
+        let q = reader.field(1).unwrap().quantizer();
+        assert_eq!(q.name(), "pq4");
+        assert_eq!(q.code_len(), 8);
+        let hits = reader
+            .search(1, &data[..dim], &SearchParams::new(10, 16, 50), None)
+            .unwrap();
+        assert_eq!(hits[0].doc, 0);
+    }
 }
 
 #[test]
