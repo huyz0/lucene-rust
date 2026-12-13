@@ -69,4 +69,31 @@ pinned memory. With automatic reranking BBQ averaged 37 candidates and
 does not measure cold storage, graph traversal or concurrent tail latency.
 The PQ4 profiles share a global codebook per field in each segment. Each
 group uses four bits, with zero padding for an odd final group. Posting
-blocks round up to 32 rows. The default auto candidate set is unchanged.
+blocks round up to 32 rows.
+
+## Automatic selection
+
+To compare with the former five candidates, use the command above with
+`--quantizers auto_legacy,auto --nprobe auto --rerank auto,128`.
+`auto_legacy` is a benchmark-only name. The runner reports the chosen
+quantizer family and bytes per code on stderr.
+
+Local cosine runs with 256 queries and f16 reranking yielded the following
+results at automatic depth. The legacy comparison used 64 calibration
+queries. The expanded comparison used 128 for the same eight candidates
+on each segment.
+
+| Vectors × dimensions | Mode | Choice | Recall@10 | Mean µs | Pinned MB | Mean reranked | Build s |
+|---|---|---|---:|---:|---:|---:|---:|
+| 16,384 × 384 | legacy | BBQ | 0.9574 | 29 | 1.3 | 37.1 | 0.4 |
+| 16,384 × 384 | auto | PQ4 Quality | 0.9539 | 36 | 1.0 | 50 | 0.7 |
+| 128,000 × 768 | legacy | BBQ | 0.9691 | 269 | 17.4 | 33.6 | 6.8 |
+| 128,000 × 768 | auto | PQ4 Balanced | 0.9492 | 250 | 10.9 | 250 | 8.8 |
+
+At 64 calibration queries, the expanded set selected PQ4 Quality on the
+smaller dataset with only 30 reranks and recall@10 of 0.9195. Using 128
+raised recall to 0.9539. Using 256 gave the same recall with twice as many
+probes. Calibration is an estimate. On the larger dataset, forcing 128
+reranks lowered PQ4 recall to 0.9164. The in-memory timings exclude cold
+I/O. A larger rerank count can be expensive on disk even when the codes
+save pinned memory.

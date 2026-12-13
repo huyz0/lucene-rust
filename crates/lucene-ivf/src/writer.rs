@@ -922,14 +922,25 @@ impl IvfWriter {
         } else {
             match factory.candidates() {
                 Some(candidates) if n >= crate::auto::AUTO_MIN_VECTORS && candidates.len() > 1 => {
+                    // With training disabled, retain the original candidates and
+                    // calibration budget. Explicit PQ4 still requires training.
+                    let eligible = candidates
+                        .iter()
+                        .filter(|q| !sample.is_empty() || q.name() != "pq4");
+                    let fallback = eligible.clone().next().unwrap_or(&candidates[0]);
                     let truths = calibrate::Truths::sample(
                         &vectors,
                         dim,
                         field.similarity,
                         calibration_seed,
+                        if eligible.clone().any(|q| q.name() == "pq4") {
+                            calibrate::PQ4_AUTO_QUERIES
+                        } else {
+                            calibrate::QUERIES
+                        },
                     );
                     let mut best: Option<Candidate> = None;
-                    for candidate in candidates {
+                    for candidate in eligible {
                         let quantizer: Arc<dyn Quantizer> =
                             Arc::from(candidate.train(dim, field.similarity, &sample)?);
                         let code_len = quantizer.code_len();
@@ -995,7 +1006,7 @@ impl IvfWriter {
                         Some(b) => (b.quantizer, b.postings, Some(b.evaluation.calibration)),
                         None => {
                             let q: Arc<dyn Quantizer> =
-                                Arc::from(candidates[0].train(dim, field.similarity, &sample)?);
+                                Arc::from(fallback.train(dim, field.similarity, &sample)?);
                             let postings = encode_postings(
                                 q.as_ref(),
                                 &clustering.centroids,

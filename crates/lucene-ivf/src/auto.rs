@@ -10,6 +10,8 @@
 //! [`crate::IvfParams::auto_rerank_read_bytes`] each at least (a disk page,
 //! by default, for vectors read from disk). When none reaches it, the one
 //! with the highest recall. A smaller field gets the first candidate.
+//! Setting [`crate::IvfParams::training_sample`] to zero excludes PQ4
+//! from comparisons because its codebooks require training rows.
 //!
 //! Every segment records the quantizer it was written with, so segments of
 //! one field may differ, and each merge picks again from the merged
@@ -17,6 +19,7 @@
 
 use lucene_util::quantization::ScalarEncoding;
 use lucene_vector_quant::osq::OsqFactory;
+use lucene_vector_quant::pq4::Pq4Factory;
 use lucene_vector_quant::rabitq::ExRabitqFactory;
 use lucene_vector_quant::{Error, Quantizer, QuantizerFactory, Result, Similarity};
 
@@ -42,9 +45,8 @@ impl AutoQuantizer {
         AutoQuantizer { candidates }
     }
 
-    /// Extended RaBitQ at 2 bits first, then BBQ, OSQ at 2 bits and
-    /// Extended RaBitQ at 3 and 4 (`docs/benchmarks/ivf.md`, "Picking the
-    /// quantizer per segment (auto)", compares them).
+    /// Keep ERQ2 first for small fields. Try all three PQ4 widths after
+    /// the original candidates so exact ties retain the previous choice.
     pub fn with_defaults() -> Self {
         Self::new(vec![
             Box::new(ExRabitqFactory::new(2)),
@@ -52,6 +54,9 @@ impl AutoQuantizer {
             Box::new(OsqFactory::new(ScalarEncoding::DibitQueryNibble)),
             Box::new(ExRabitqFactory::new(3)),
             Box::new(ExRabitqFactory::new(4)),
+            Box::new(Pq4Factory::Balanced),
+            Box::new(Pq4Factory::Quality),
+            Box::new(Pq4Factory::Compact),
         ])
     }
 }
