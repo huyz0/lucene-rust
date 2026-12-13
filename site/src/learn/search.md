@@ -1,8 +1,8 @@
 # Search the sample index
 
-![Analyse → Match → Collect](../img/flow-search.svg)
+Find guides with the phrase “blue river” for tenant `east` in the [three lab documents](indexing.md). The title determines which words must occur together. The tenant determines which matching documents the user should see. Finally, sort by latency to put the fastest result first.
 
-Use the [three lab documents](indexing.md). Ask for blue river as a phrase, restricted to tenant east.
+![Analyse → Match → Collect](../img/flow-search.svg)
 
 ```http
 GET /manual-lab/_search
@@ -10,7 +10,7 @@ GET /manual-lab/_search
   "filter":[{"term":{"tenant":"east"}}]}},"sort":[{"latency":"asc"}]}
 ```
 
-Expect IDs 1 and 3 in that order. Remove the filter and replace the phrase with `{"match":{"title":"river"}}`. The result now includes document 2. This separates token matching from tenant selection.
+Expect IDs 1 and 3 in that order. Replace the phrase with `{"match":{"title":"river"}}` and keep the tenant filter. You should still get 1 and 3. Now remove the filter. Document 2 joins the results because its title contains “river” and the search now includes tenant `west`.
 
 ## Choose the clause by intent
 

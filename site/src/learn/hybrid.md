@@ -1,5 +1,7 @@
 # Fuse lexical and semantic results
 
+A search for a product code rewards an exact text match. A description of the same product in different words may be easier to find by meaning. A hybrid query brings both lists together, but a score of 1 in one list can mean something quite different in the other.
+
 ![Lexical and vector → Normalise → Combine](../img/flow-hybrid.svg)
 
 BM25 scores and vector scores have different ranges. A hybrid search pipeline can normalise each result list before combining them. This example expects an index with `title` text and an `emb` vector of dimension three.

@@ -1,5 +1,7 @@
 # Index your first documents
 
+The examples follow three requests from two tenants. You will search their titles, filter by tenant and calculate mean latency from the same three records.
+
 After [installing the plugin](../get-started.md), create a disposable single-shard index. Use a keyword for exact filters, text for analysis and a number for sorting and aggregation.
 
 ```http

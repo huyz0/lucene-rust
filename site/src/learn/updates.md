@@ -1,8 +1,10 @@
 # Trace a repeated update
 
+One job changes from queued to running to done before the next refresh. If no search needs the intermediate states, how many times does the writer need to apply the update?
+
 ![Repeated ID → Bounded hot tier → View or flush](../img/flow-updates.svg)
 
-Imagine an entity already classified as hot. Its status changes from queued to running to done within one refresh interval. With sufficient budget the writer can hold the newest operation and apply it once when a view is required. An intervening realtime view can force earlier application. A one-off bulk load should see little benefit.
+The writer can classify a frequently updated ID as a **hot row**. With sufficient budget the writer can hold the newest operation and apply it once when a view is required. An intervening realtime view can force earlier application. A one-off bulk load should see little benefit.
 
 ## Check three different contracts
 

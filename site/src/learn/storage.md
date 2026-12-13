@@ -1,8 +1,10 @@
 # Choose a storage path
 
+When a search asks for bytes from an index file, the bytes may already be in memory. On a miss, the engine has to fetch them. The two local paths below differ in who decides which pages to keep.
+
 ![Local mmap → Operating system → Reader. Managed cache → Pager → Reader](../img/flow-storage.svg)
 
-Every reader needs access to segment files. Start by identifying who owns those files, which component controls memory residency and whether another node must be able to open them.
+If you plan to move the shard, check which other nodes must be able to open its files before choosing a storage path.
 
 | Requirement | Start with | Verify |
 |---|---|---|

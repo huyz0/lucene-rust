@@ -1,5 +1,7 @@
 # Rerank and assemble context
 
+When a user asks how to upgrade a service, a language model needs the relevant instructions from a revision the user can access. Retrieval-augmented generation (RAG) finds those passages before the model writes an answer.
+
 ![Retrieve → Rerank → Context](../img/flow-rag.svg)
 
 For a knowledge base, store stable page IDs, revision IDs, chunk positions and access metadata. Keep the text used to build an embedding alongside a reference to the authoritative revision. Indexing only a page title makes it hard to retrieve a specific procedure.
