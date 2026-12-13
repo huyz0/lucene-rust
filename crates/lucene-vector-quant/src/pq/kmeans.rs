@@ -58,7 +58,7 @@ pub(super) fn assign(x: &[f32], d: usize, centroids: &[f32]) -> Vec<usize> {
 
 /// `k` centroids (row-major, `k * d` floats) over `x` (`n >= k` vectors of
 /// `d` floats), deterministic in `seed`.
-pub(super) fn train(x: &[f32], d: usize, k: usize, seed: u64) -> Vec<f32> {
+pub(crate) fn train(x: &[f32], d: usize, k: usize, seed: u64) -> Vec<f32> {
     let n = x.len() / d;
     let mut rng = Rng(seed);
     let mut order: Vec<usize> = (0..n).collect();

@@ -5,7 +5,7 @@
 //!   --base N         use the first N base vectors (ground truth must match: default all)
 //!   --queries N      queries to run (default 1000)
 //!   --target N       IVF vectors per cluster (default 384)
-//!   --quantizers L   comma list of bbq,osq2,osq4,osq7,sq7,sq4,erq2..erq8, or any
+//!   --quantizers L   comma list of pq4,pq4_quality,pq4_compact,bbq,osq2,osq4,osq7,sq7,sq4,erq2..erq8, or any
 //!                    osq/sq name prefixed r for its randomly rotated form
 //!                    (rbbq, rosq2, ...) (default bbq,osq4,sq7)
 //!   --nprobe L       comma list of probe counts, or auto for the field's
@@ -95,6 +95,9 @@ fn factory(name: &str) -> Box<dyn QuantizerFactory> {
         return Box::new(RotatedFactory::new(Arc::from(factory(inner))));
     }
     match name {
+        "pq4" => Box::new(lucene_vector_quant::pq4::Pq4Factory::Balanced),
+        "pq4_quality" => Box::new(lucene_vector_quant::pq4::Pq4Factory::Quality),
+        "pq4_compact" => Box::new(lucene_vector_quant::pq4::Pq4Factory::Compact),
         "bbq" => Box::new(OsqFactory::bbq()),
         "osq2" => Box::new(OsqFactory::new(ScalarEncoding::DibitQueryNibble)),
         "osq4" => Box::new(OsqFactory::new(ScalarEncoding::PackedNibble)),
