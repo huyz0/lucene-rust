@@ -273,10 +273,11 @@ BLUEPRINTS = {
     "400, not retried": (connector("f400", "http", {"endpoint": H}, [act("http://${parameters.endpoint}/fail/400/1/<side>", "{}")], {"k": "v"},
         client_config={"max_retry_times": 3, "retry_backoff_millis": 10}),
         [("remote", {"parameters": {}})]),
-    # Attempts at about 0, 0.4, 0.8 and 1.2 s: the fourth is past retry_timeout_seconds.
+    # Attempts at about 0, 2, 4 and 6 s. The fourth is past the deadline.
+    # Leave a second of scheduling margin on either side on shared runners.
     "unlimited retries, until retry_timeout_seconds": (connector("fmax", "http", {"endpoint": H},
         [act("http://${parameters.endpoint}/fail/502/100/<side>", "{}")], {"k": "v"},
-        client_config={"max_retry_times": -1, "retry_backoff_millis": 400, "retry_timeout_seconds": 1}),
+        client_config={"max_retry_times": -1, "retry_backoff_millis": 2000, "retry_timeout_seconds": 5}),
         [("remote", {"parameters": {}})]),
     "aws throttling header, no retry": (connector("a0", "http", {"endpoint": H}, [act("http://${parameters.endpoint}/amzthrottle/1/<side>", "{}")],
         {"k": "v"}),

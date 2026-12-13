@@ -978,7 +978,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.rust == 'true' && needs.changes.outputs.heavy == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # A cold nightly build can take 26 minutes before the nine targets start.
+    timeout-minutes: 45
     env:
       # A dated nightly, so the fuzz build's cache stays valid between runs
       # (a moving `nightly` invalidates every artifact daily) and a nightly
