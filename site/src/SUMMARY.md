@@ -100,21 +100,31 @@
 # OpenSearch plugin
 
 - [About the plugin](using.md)
+  - [Identify the execution path](learn/learn-eligible.md)
   - [What the plugin runs natively](features.md)
+  - [Direct search](guides/direct-search.md)
+  - [The accelerated engine](reference/opensearch-engine.md)
+  - [Replication and recovery](learn/replication.md)
+  - [Models and connectors](reference/ml-commons-remote.md)
+
+# Production and operations
+
+- [Deploy and verify](learn/production.md)
+  - [Build a node dashboard](learn/monitor.md)
+  - [Diagnose latency and failures](learn/diagnostics.md)
+  - [Migrate and roll back](learn/migration.md)
+  - [Operator reference](reference/operations.md)
+
+# Configuration and compatibility
+
+- [Choose the setting scope](learn/configuration.md)
   - [Plugin settings](settings.md)
-  - [Operating it](reference/operations.md)
-  - [Feature matrix](reference/feature-matrix.md)
+  - [Engine settings](engine-settings.md)
+- [Feature matrix](reference/feature-matrix.md)
+  - [Which searches run natively](reference/accelerated-queries.md)
   - [Running beside stock OpenSearch](guides/stock-compatibility.md)
   - [Compatibility with stock OpenSearch](reference/compatibility.md)
-  - [Which searches run natively](reference/accelerated-queries.md)
-  - [Direct search](guides/direct-search.md)
-  - [What replaces which stock plugin](guides/native-ports.md)
-  - [The accelerated engine](reference/opensearch-engine.md)
-  - [ml-commons models and connectors](reference/ml-commons-remote.md)
-
-# Reference
-
-- [Engine settings](engine-settings.md)
+  - [What replaces each stock plugin](guides/native-ports.md)
 - [Forked code and its upstream](reference/upstream-forks.md)
 - [Licences and attribution](reference/licences.md)
 
@@ -122,6 +132,7 @@
 
 - [Performance](performance.md)
 - [Benchmark reports](benchmarks.md)
+  - [Plan a fair comparison](learn/experiments.md)
   - [How to read these reports](benchmarks/how-to-read.md)
     - [Environment](reference/benchmarks/environment.md)
   - [Overview against stock](benchmarks/overview.md)
@@ -160,6 +171,8 @@
 # Build and contribute
 
 - [Start here](develop.md)
+  - [Trace a feature to its tests](learn/trace.md)
+  - [Maintain this handbook](learn/writing.md)
   - [Build from source](building.md)
   - [Contributing](contributing.md)
   - [Testing without Docker](contributing/gates/testing-without-docker.md)

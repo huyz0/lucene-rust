@@ -353,8 +353,12 @@ set of answers checked after every step; timings below).
 
 ## Rolling back
 
-Rust-written segments are ordinary Lucene 10.5 segments, so going back needs
-no data conversion. OpenSearch's engine opens them as they are.
+These steps assume ordinary Lucene 10.5 segments. Before switching readers,
+check every mapping, setting and stored format. Extended vector formats,
+adaptive doc values and encrypted stores need compatible readers. Reindex
+unsupported mappings into a compatible destination while the source can
+still read them, then verify the destination on the intended build. A force
+merge alone cannot convert an extended vector mapping to a Lucene one.
 
 1. **Stop using the accelerated engine.** Rolling restart with
    `indices.engine.accelerated.node_enabled: false` on every node. OpenSearch's engine

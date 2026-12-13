@@ -52,7 +52,10 @@ Nothing needs Docker; OpenSearch nodes run as plain processes. See
 
 ## Build this documentation
 
+Use Python 3.9 or newer. If the interpreter is named `python`, set `PYTHON=python` in the environment.
+
 ```sh
-cargo install mdbook --locked
-site/build.sh                 # writes site/book/
+cargo install mdbook --version 0.4.52 --locked
+cargo install mdbook-mermaid --version 0.14.0 --locked
+site/build.sh                 # builds site/book/ and checks it with Python 3.9+
 ```

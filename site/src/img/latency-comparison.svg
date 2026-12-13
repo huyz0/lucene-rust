@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 320" width="760" role="img" aria-label="IVF latency. Disk policy is faster cold and slower warm. Each pair has its own scale." font-family="Helvetica,Arial,sans-serif" font-size="14" fill="#1b2230">
+<rect width="760" height="320" fill="#fff" rx="6"/>
+<text x="16" y="26" font-weight="700">Mean query latency · compare within each pair</text>
+<text x="16" y="70" font-weight="700">arXiv cold</text>
+<g transform="translate(140 45)"><text y="15">in_memory</text><rect x="96" width="390" height="19" fill="#3b6fd4" rx="2"/><text x="500" y="15">37.16 ms</text></g>
+<g transform="translate(140 71)"><text y="15">on_disk</text><rect x="96" width="88" height="19" fill="#257258" rx="2"/><text x="500" y="15">8.4 ms</text></g>
+<text x="16" y="139" font-weight="700">arXiv warm</text>
+<g transform="translate(140 114)"><text y="15">in_memory</text><rect x="96" width="365" height="19" fill="#3b6fd4" rx="2"/><text x="500" y="15">475 µs</text></g>
+<g transform="translate(140 140)"><text y="15">on_disk</text><rect x="96" width="390" height="19" fill="#257258" rx="2"/><text x="500" y="15">508 µs</text></g>
+<text x="16" y="208" font-weight="700">MiniLM cold</text>
+<g transform="translate(140 183)"><text y="15">in_memory</text><rect x="96" width="390" height="19" fill="#3b6fd4" rx="2"/><text x="500" y="15">1.92 ms</text></g>
+<g transform="translate(140 209)"><text y="15">on_disk</text><rect x="96" width="248" height="19" fill="#257258" rx="2"/><text x="500" y="15">1.22 ms</text></g>
+<text x="16" y="277" font-weight="700">MiniLM warm</text>
+<g transform="translate(140 252)"><text y="15">in_memory</text><rect x="96" width="258" height="19" fill="#3b6fd4" rx="2"/><text x="500" y="15">37 µs</text></g>
+<g transform="translate(140 278)"><text y="15">on_disk</text><rect x="96" width="390" height="19" fill="#257258" rx="2"/><text x="500" y="15">56 µs</text></g>
+</svg>
