@@ -1,8 +1,8 @@
 # Neural, sparse and hybrid search
 
-The plugin serves neural-search's queries, fields and processors itself, on top of its own k-NN and
-ml-commons ports, so a model registered with the [ml-commons API](../reference/ml-commons-remote.md)
-embeds text at ingest and at query time inside the same node. Remove the stock `opensearch-neural-search`
+A user searching for “replace a lost key” might need a page titled “Recover access”. A dense model can match the meaning of the two phrases. A sparse model assigns weights to individual tokens. Hybrid search combines rankings, which helps when the wording also matters, as with an exact product name.
+
+The plugin runs neural-search queries, fields and processors using k-NN and [ML Commons](../reference/ml-commons-remote.md). A registered model can embed text both when documents arrive and when a user searches. Remove the stock `opensearch-neural-search`
 plugin: OpenSearch allows one query phase searcher per node. Parity per feature:
 [What replaces which stock plugin](native-ports.md#neural-search). Settings:
 [Vectors](../settings.md#vectors).

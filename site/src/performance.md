@@ -1,6 +1,6 @@
 # Performance
 
-This page shows how much faster the engine and the plugin are than stock Lucene and stock OpenSearch, and where they are not. Every number comes from a script in the repository. The plugin runs were made against a real OpenSearch 3.9.0 node with and without the plugin, and each response was compared with stock's.
+How much time does the engine save once the request has passed through OpenSearch? The node measurements compare OpenSearch 3.9.0 with and without the plugin and check responses against stock. The engine measurements isolate work inside Lucene. Use the node results when estimating the change a client will see.
 
 A ratio above 1 means the plugin is faster. The reports under **Benchmark reports** state the machine, the data and the method. Rerun them on your hardware before you rely on a ratio.
 

@@ -1,10 +1,8 @@
 # What replaces which stock plugin
 
-The `accelerated-search` plugin does not only speed up Lucene. On a node that runs it, it also
-serves the features of several OpenSearch plugins itself, with the same REST API, query DSL, mapping
-parameters, setting names and error messages, so existing clients, mappings and dashboards keep
-working. This page lists, per stock plugin, what the plugin covers, where it differs, what is opt-in
-and what is out of scope. The per-row evidence is in the
+Before installing `accelerated-search`, check which stock plugins already provide the APIs your application uses. The accelerated plugin implements several of those APIs itself. Use the section for each installed plugin to check which components can coexist and which behaviours change.
+
+The per-row evidence is in the
 [parity ledger](https://github.com/huyz0/lucene-rust/blob/main/docs/parity.md); the settings are in
 the [settings reference](../settings.md).
 

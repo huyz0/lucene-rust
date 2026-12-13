@@ -1,10 +1,8 @@
 # Direct search
 
-A cheap search spends most of its time in OpenSearch's request path, not in the search itself: about
-0.3 ms of REST and netty and 0.6 ms in the search action (index resolution, shard iterators, the hand
-off to the search pool, the fetch phase, the response objects). Direct search answers eligible
-requests in the REST layer: OpenSearch's own code parses and builds the query, the native engine runs it
-and reads the hits' `_id` and `_source`, and the response is written as JSON.
+For a simple lookup, routing the request and preparing the response can take longer than finding the document. In the measured setup, REST and Netty took about 0.3 ms and the search action took another 0.6 ms, including index resolution, scheduling and fetch.
+
+Direct search handles eligible requests in the REST layer. OpenSearch parses and builds the query. The native engine runs it and reads the hits' `_id` and `_source` before the plugin writes the JSON response.
 
 On cheap shapes (term, keyword, range, ids, wildcard, prefix, exists, filters) it takes the
 plugin from 1.0 to 1.4 times stock's speed to 2 to 3 times; on 1M documents a frequent term went from

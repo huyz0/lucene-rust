@@ -1,10 +1,8 @@
 # Columnar doc values
 
-Numeric and date doc values in Lucene are written per segment in one shape. The plugin can write them
-as adaptive blocks: delta, common-divisor, decimal and bit-packing chosen per 128 values, with
-statistics per 1,024 documents. Timestamps and decimal doubles come out several times smaller, and
-aggregations fold whole windows from the statistics where a column is clustered in document order,
-which is the shape of log and metric data.
+To sort requests by latency or average them by tenant, the engine reads values by document ID. Lucene stores these values in columns called doc values. A column of timestamps often contains long runs of similar numbers, so storing the differences can save space.
+
+The adaptive writer chooses an encoding for each block of 128 values. It can store deltas, factor out a common divisor, exploit decimal precision or pack values into fewer bits. Every 1,024 documents it records statistics that let eligible aggregations process a whole window together. [Work through a block](../learn/columns.md) to see why document order matters.
 
 Settings: [Doc values, codecs and merges](../settings.md#doc-values-codecs-and-merges).
 

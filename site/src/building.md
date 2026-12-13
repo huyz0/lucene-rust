@@ -1,5 +1,7 @@
 # Build from source
 
+The OpenSearch plugin bundles a native library with a Java adapter. Building the ZIP requires both toolchains and the data used by the text analysers. If you are only changing a guide, skip to [building the documentation](#build-this-documentation).
+
 ## Tools
 
 | | |

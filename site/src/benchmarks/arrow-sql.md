@@ -1,6 +1,6 @@
 # Arrow and SQL
 
-Columnar export of an index, and SQL against stock. The SQL endpoint is 2.4x to 7x faster than stock's `_plugins/_sql` on text, point and group-by statements, and no faster on a filtered group-by or a range count. The [SQL guide](../guides/sql.md#how-fast) summarizes the report.
+For a local analysis job, compare how many rows the reader can scan per second. For a SQL client, compare the time and CPU needed to return the same result. Against stock SQL, the largest p50 gains came from a keyword group-by and a point lookup. A filtered group-by and a range count gained little, and equivalent `_search` requests were faster for both. The [SQL guide](../guides/sql.md#how-fast) summarizes the report.
 
 | Report | What it measures |
 |---|---|

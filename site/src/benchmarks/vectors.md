@@ -1,7 +1,6 @@
 # Vectors and sparse search
 
-How to choose among these is in [Vector search](../guides/vector-search.md) and
-[Neural, sparse and hybrid search](../guides/neural-and-sparse.md).
+A faster search can simply be missing more neighbours. Choose an [engine](../guides/vector-search.md) or [sparse approach](../guides/neural-and-sparse.md), then compare latency at the same [recall](../vectors/tuning.md). Include build and refresh cost if you update the collection frequently.
 
 ## Graph indexes
 

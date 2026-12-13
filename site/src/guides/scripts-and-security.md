@@ -1,5 +1,7 @@
 # Scripts and field security
 
+A search can run a script to compute a value and also restrict which fields a user may see. When tracing the result, check how the script runs and which data the caller can access. Those checks happen for different reasons.
+
 ## Painless runs natively, checked first
 
 Painless is OpenSearch's default scripting language. The plugin runs Painless's own front end in the

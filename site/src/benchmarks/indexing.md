@@ -1,6 +1,6 @@
 # Indexing, storage and partitions
 
-Write throughput, index size and multi-tenant layouts. See also [Partitions](../guides/partitions.md), [Columnar doc values](../guides/doc-values.md) and [Hot rows](../guides/hot-rows.md).
+Grouping a tenant’s documents can make filtered searches cheaper while increasing the work at ingest. Compare write throughput and index size with the same refresh and merge workload. See also [Partitions](../guides/partitions.md), [Columnar doc values](../guides/doc-values.md) and [Hot rows](../guides/hot-rows.md).
 
 | Report | What it measures |
 |---|---|

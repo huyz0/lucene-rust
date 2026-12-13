@@ -1,10 +1,10 @@
 # OpenSearch plugin
 
-If the plugin can't handle a request, OpenSearch handles it as usual, and the plugin counts it with a reason. Before removing the plugin, [check stored formats and mappings](learn/migration.md). Extended vector fields and adaptive doc values require compatible readers.
+`accelerated-search` runs search, aggregations, stored-field reads, indexing and merging inside OpenSearch 3.9.0. The Java plugin loads the [native engine](engine.md) through the Foreign Function & Memory API.
 
-`accelerated-search` is an OpenSearch 3.9.0 plugin that runs the hot paths of a shard on the [engine](engine.md): search, aggregations, stored-field reads, indexing and merging. The node loads the native library through Java's Foreign Function & Memory API.
+An unsupported query can still run through standard OpenSearch. The plugin records a fallback reason, which helps you [identify the execution path](learn/learn-eligible.md). File compatibility is a separate decision. Before removing the plugin, [check stored formats and mappings](learn/migration.md), especially extended vector fields and adaptive doc values.
 
-[Install the plugin](get-started.md), [identify the execution path](learn/learn-eligible.md) and [verify a deployment](learn/production.md). The plugin's settings are on [Plugin settings](settings.md). The engine's own settings, outside OpenSearch, are on [Engine settings](engine-settings.md).
+[Install the plugin](get-started.md) and [verify a deployment](learn/production.md). The plugin's settings are on [Plugin settings](settings.md). The engine's own settings, outside OpenSearch, are on [Engine settings](engine-settings.md).
 
 | Page | What you will find |
 |---|---|
