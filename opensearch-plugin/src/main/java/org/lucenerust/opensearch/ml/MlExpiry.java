@@ -27,6 +27,7 @@ import org.opensearch.search.sort.SortOrder;
 final class MlExpiry {
     private static final String BASELINE = "orphan_sweep_baseline_time";
     private static final int PAGE = 500;
+    private static final int COUNT_CAP = 50000;
     private static final String[] FIELDS = {"created_time", "last_updated_time", "session_id", "namespace.session_id", "pinned", "memory_container_id"};
     private final MlCommons ml;
     private final String id;
@@ -205,6 +206,9 @@ final class MlExpiry {
         int days = rule.get("retention_days") instanceof Number n ? n.intValue() : 0;
         String field = type.equals("history") ? "created_time" : "last_updated_time";
         // Keep the newest unpinned records directly. A separate count could become stale before the scan.
+        // Walk newest first to protect the retained prefix. Only keep identifiers and versions of
+        // the oldest overflow, so a capped sweep deletes in the same order as stock.
+        var oldest = new java.util.ArrayDeque<Candidate>();
         long[] seen = {0, 0};
         pages(type, field, null, (hits, next) -> {
             BulkRequest batch = new BulkRequest();
@@ -216,19 +220,46 @@ final class MlExpiry {
                     if (aged) skipped++;
                     continue;
                 }
-                if (aged || max > 0 && seen[0] >= max && reasons.get("max_count") < 50000) {
-                    reasons.merge(aged ? "retention_days" : "max_count", 1L, Long::sum);
+                if (aged) {
+                    reasons.merge("retention_days", 1L, Long::sum);
                     if (sessions) expired.add(hit.getId());
                     select(batch, hit, type);
+                } else if (max > 0 && ++seen[0] > max) {
+                    if (!index(type).equals(hit.getIndex()) || !id.equals(doc.get("memory_container_id"))) {
+                        throw new IllegalArgumentException("Retention document outside container");
+                    }
+                    if (oldest.size() == COUNT_CAP) oldest.removeFirst();
+                    oldest.addLast(new Candidate(hit.getId(), hit.getSeqNo(), hit.getPrimaryTerm()));
                 }
-                seen[0]++;
             }
             apply(batch, next);
         }, ActionListener.wrap(v -> {
+            reasons.put("max_count", (long) oldest.size());
+            if (run == null && (seen[0] - max > COUNT_CAP || sessions && oldest.size() == COUNT_CAP)) {
+                warnings.add("count-based eviction for " + label + " exceeds the per-run cap of " + COUNT_CAP
+                    + "; the dry-run reports the single-run amount and the remainder would be removed over subsequent runs");
+            }
+            if (sessions) oldest.forEach(candidate -> expired.add(candidate.key()));
             if (max > 0 && seen[1] > max) warnings.add("pinned count (" + seen[1] + ") exceeds max_count (" + max + ") for "
                 + label + " \u2014 container will grow unbounded");
-            done.onResponse(null);
+            if (run == null) done.onResponse(null);
+            else drain(type, oldest, done);
         }, done::onFailure));
+    }
+
+    private record Candidate(String key, long sequence, long primary) {}
+
+    private void drain(String type, java.util.Deque<Candidate> oldest, ActionListener<Void> done) {
+        if (oldest.isEmpty()) {
+            done.onResponse(null);
+            return;
+        }
+        BulkRequest batch = new BulkRequest();
+        while (!oldest.isEmpty() && batch.numberOfActions() < PAGE) {
+            Candidate candidate = oldest.removeLast();
+            batch.add(new DeleteRequest(index(type), candidate.key()).setIfSeqNo(candidate.sequence()).setIfPrimaryTerm(candidate.primary()));
+        }
+        apply(batch, ActionListener.wrap(v -> drain(type, oldest, done), done::onFailure));
     }
 
     private interface Page {

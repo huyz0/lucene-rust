@@ -8,6 +8,13 @@ tracks the corresponding comparisons with stock.
 
 Rust: `lucene-ml/src/remote/connector.rs::{Connector, Protocol, Prepared, Tensor}`; `lucene-ml/src/remote/mod.rs`.
 
+For a connector action with `supports_structured_output: true`, the native
+request builder can set `response_format`, `generationConfig` and `toolConfig`
+on a JSON object before signing. For each field, `_<field>_json` replaces
+the object and `_<field>_additions_json` then merges its top-level keys.
+Arrays and non-object values are ignored. The memory test checks the
+OpenAI-compatible extraction schema with a loopback endpoint.
+
 **rust-only** (port of ml-commons). Connector validation, `${parameters.*}`/`${credential.*}` substitution (StringSubstitutor's rules), commons-text `escapeJson`, payloads checked as lenient org.json reads them, built-in pre/post-process functions, `response_filter`, text_docs splitting by `input_docs_processed_step_size`; Painless pre/post scripts are handed back to the plugin. The plugin sends the requests (JDK client, HTTP/1.1) on stock's `opensearch_ml_predict_remote` pool, a split input's at once; `client_config` timeouts in seconds, retries on 429, 5xx and AWS's throttling header up to `max_retry_times` (-1: no limit) within `retry_timeout_seconds`. Not yet: `mcp_sse`/`mcp_streamable_http` (accepted at create, refused at deploy), `skip_ssl_verification`, mutual TLS, `max_connection`, trusted-private-endpoint and restricted-IP settings. Tests: unit tests; `scripts/check-ml-plugin.py` remote section (provider blueprints on a mock server: OpenAI, Azure OpenAI, Bedrock Titan and Claude, Anthropic Messages, Cohere embed and rerank, Gemini, DeepSeek, Mistral; Painless scripts, error statuses, retries, timeouts, the private-IP check).
 
 ## StringSubstitutor, Gson, org.json, Jayway JsonPath

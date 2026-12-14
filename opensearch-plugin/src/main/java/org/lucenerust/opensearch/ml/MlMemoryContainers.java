@@ -203,11 +203,11 @@ final class MlMemoryContainers {
             Map<String, Object> merged = new LinkedHashMap<>(current == null ? Map.of() : current);
             merged.putAll(given);
             boolean llm = merged.get("llm_id") != null;
-            boolean embedding = merged.get("embedding_model_id") != null && merged.get("embedding_model_type") != null && merged.get("embedding_dimension") != null;
+            boolean embedding = merged.get("embedding_model_id") != null && merged.get("embedding_model_type") != null;
             if (llm == false || embedding == false) {
                 String missing = llm == false && embedding == false
                     ? "LLM model and embedding model"
-                    : llm == false ? "LLM model" : "embedding model (embedding_model_id, embedding_model_type, dimension)";
+                    : llm == false ? "LLM model (llm_id)" : "embedding model (embedding_model_id, embedding_model_type, dimension)";
                 throw new IllegalArgumentException(
                     "Strategies require both an LLM model and embedding model to be configured. Missing: " + missing
                         + ". Strategies use LLM for fact extraction and embedding model for semantic search."
@@ -304,7 +304,7 @@ final class MlMemoryContainers {
     }
 
     /** The stored container {@code id}, or the refusal stock gives for a missing one. */
-    private void container(String id, ActionListener<Map<String, Object>> listener) {
+    void container(String id, ActionListener<Map<String, Object>> listener) {
         ml.getDoc(CONTAINER, id, ActionListener.wrap(r -> {
             if (r.isExists() == false) {
                 throw new OpenSearchStatusException(NOT_FOUND, RestStatus.NOT_FOUND);
@@ -397,7 +397,7 @@ final class MlMemoryContainers {
 
     // ---- Memories -----------------------------------------------------------------------------
 
-    private static String type(String type) {
+    static String type(String type) {
         if (TYPES.contains(type) == false) {
             throw new IllegalArgumentException("Invalid memory type: " + type + ". Must be one of: " + String.join(", ", TYPES));
         }
@@ -821,7 +821,7 @@ final class MlMemoryContainers {
         }
     }
 
-    private org.opensearch.index.query.BoolQueryBuilder scoped(String containerId) {
+    org.opensearch.index.query.BoolQueryBuilder scoped(String containerId) {
         var query = QueryBuilders.boolQuery().filter(QueryBuilders.termQuery("memory_container_id", containerId));
         var caller = MlResourceAccess.caller(ml.client());
         if (caller != null && !caller.getRoles().contains("all_access")) {

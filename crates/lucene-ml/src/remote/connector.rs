@@ -40,6 +40,8 @@ pub struct Action {
     pub headers: Vec<(String, String)>,
     /// The request body template.
     pub request_body: Option<String>,
+    /// Allow provider-specific structured output parameters on this action.
+    pub supports_structured_output: bool,
     /// A built-in pre-process function's name or a Painless script.
     pub pre_process_function: Option<String>,
     /// A built-in post-process function's name or a Painless script.
@@ -333,6 +335,10 @@ impl Connector {
                     url: str_field(a, "url").unwrap_or_default(),
                     headers,
                     request_body: str_field(a, "request_body"),
+                    supports_structured_output: matches!(
+                        a.get("supports_structured_output"),
+                        Some(Json::Bool(true))
+                    ),
                     pre_process_function: str_field(a, "pre_process_function"),
                     post_process_function: str_field(a, "post_process_function"),
                 });
@@ -544,7 +550,11 @@ impl Connector {
         if !is_json_or_ndjson(&payload) {
             return Err(arg(format!("Invalid payload: {payload}")));
         }
-        Ok(Some(payload))
+        Ok(Some(if act.supports_structured_output {
+            structured_output(payload, params)
+        } else {
+            payload
+        }))
     }
 
     fn request(
@@ -1115,6 +1125,48 @@ fn add_to_string_params(params: &mut HashMap<String, Option<String>>) {
             let v = gson_inner(v);
             params.insert(format!("{name}.toString()"), Some(v));
         }
+    }
+}
+
+/// HttpConnector applies replacements before shallow additions. Provider control
+/// fields outside this list (model, stream, token limits) never come from here.
+fn structured_output(payload: String, params: &HashMap<String, Option<String>>) -> String {
+    let Some(Json::Object(mut body)) = Json::parse(&payload) else {
+        return payload;
+    };
+    let mut changed = false;
+    for merge in [false, true] {
+        for name in ["response_format", "generationConfig", "toolConfig"] {
+            let suffix = if merge { "_additions_json" } else { "_json" };
+            let Some(Json::Object(value)) = params
+                .get(&format!("_{name}{suffix}"))
+                .and_then(Option::as_deref)
+                .and_then(Json::parse)
+            else {
+                continue;
+            };
+            changed = true;
+            if let Some((_, field)) = body.iter_mut().find(|(key, _)| key == name) {
+                if let (true, Json::Object(target)) = (merge, &mut *field) {
+                    for (key, item) in value {
+                        if let Some((_, old)) = target.iter_mut().find(|(k, _)| *k == key) {
+                            *old = item;
+                        } else {
+                            target.push((key, item));
+                        }
+                    }
+                } else {
+                    *field = Json::Object(value);
+                }
+            } else {
+                body.push((name.to_string(), Json::Object(value)));
+            }
+        }
+    }
+    if changed {
+        Json::Object(body).to_compact()
+    } else {
+        payload
     }
 }
 

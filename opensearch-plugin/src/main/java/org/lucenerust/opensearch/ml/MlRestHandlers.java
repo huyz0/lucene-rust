@@ -40,6 +40,7 @@ public final class MlRestHandlers {
         result.addAll(models());
         result.addAll(groupsTasksAndConnectors());
         result.addAll(agentsAndMemory());
+        result.addAll(memoryContainers());
         return result;
     }
 
@@ -204,7 +205,12 @@ public final class MlRestHandlers {
                 MlActions.SEARCH_AGENTS,
                 Set.of(),
                 List.of(new Route(POST, BASE + "/agents/_search"), new Route(GET, BASE + "/agents/_search"))
-            ),
+            )
+        );
+    }
+
+    private static List<RestHandler> memoryContainers() {
+        return List.of(
             new Handler("ml_create_memory_container_action", MlActions.CREATE_CONTAINER, Set.of(), List.of(new Route(POST, BASE + "/memory_containers/_create"))),
             new Handler("ml_get_memory_container_action", MlActions.GET_CONTAINER, Set.of(), List.of(new Route(GET, BASE + "/memory_containers/{memory_container_id}"))),
             new Handler("ml_update_memory_container_action", MlActions.UPDATE_CONTAINER, Set.of(), List.of(new Route(PUT, BASE + "/memory_containers/{memory_container_id}"))),
@@ -250,6 +256,14 @@ public final class MlRestHandlers {
                     new Route(GET, BASE + "/memory_containers/{memory_container_id}/memories/{memory_type}/_search")
                 )
             ),
+            new Handler("ml_delete_memories_by_query_action", MlMemorySearch.DELETE, Set.of(),
+                List.of(new Route(POST, BASE + "/memory_containers/{memory_container_id}/memories/{memory_type}/_delete_by_query"))),
+            new Handler("ml_semantic_search_memories_action", MlMemorySearch.SEMANTIC, Set.of(), List.of(
+                new Route(POST, BASE + "/memory_containers/{memory_container_id}/memories/long-term/_semantic_search"),
+                new Route(GET, BASE + "/memory_containers/{memory_container_id}/memories/long-term/_semantic_search"))),
+            new Handler("ml_hybrid_search_memories_action", MlMemorySearch.HYBRID, Set.of(), List.of(
+                new Route(POST, BASE + "/memory_containers/{memory_container_id}/memories/long-term/_hybrid_search"),
+                new Route(GET, BASE + "/memory_containers/{memory_container_id}/memories/long-term/_hybrid_search"))),
             new Handler("ml_list_tools_action", MlActions.LIST_TOOLS, Set.of(), List.of(new Route(GET, BASE + "/tools"))),
             new Handler("ml_get_tool_action", MlActions.GET_TOOL, Set.of(), List.of(new Route(GET, BASE + "/tools/{tool_name}"))),
             new Handler("ml_create_memory_action", MlActions.CREATE_MEMORY, Set.of(), List.of(new Route(POST, BASE + "/memory"))),

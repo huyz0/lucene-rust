@@ -110,6 +110,15 @@ def containers(call):
         hits = call("POST", working + "/_search", {"query": {"match_all": {}}}, user)["hits"]
         if hits["total"]["value"] != 1 or hits["hits"][0]["_source"]["owner_id"] != user:
             raise AssertionError((user, "working memory ownership"))
+    query = {"query": {"match_all": {}}}
+    call("POST", working + "/_delete_by_query", query, "other", status=403)
+    deleted = call("POST", working + "/_delete_by_query", query, "peer")
+    if deleted["deleted"] != 1 or deleted["failures"]:
+        raise AssertionError(deleted)
+    for user, count in (("owner", 1), ("peer", 0)):
+        hits = call("POST", working + "/_search", query, user)["hits"]
+        if hits["total"]["value"] != count:
+            raise AssertionError((user, "delete by query crossed owner scope", hits))
     call("DELETE", path, user="peer", status=403)
     call("DELETE", path, user="owner")
 

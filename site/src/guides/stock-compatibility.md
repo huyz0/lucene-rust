@@ -60,6 +60,18 @@ turn. Use `parameters.memory_id` to resume the session. The rollback test
 uses an unsigned loopback service. Signed deployments still need verification.
 V2 video and document inputs remain unsupported.
 
+For dense facts, send `{"query":"apples","k":5}` to
+`_plugins/_ml/memory_containers/{id}/memories/long-term/_semantic_search`
+or `_hybrid_search`. Hybrid weights default to 0.5 each. When specifying
+`bm25_weight` and `neural_weight`, choose values that sum to one.
+`POST .../memories/{type}/_delete_by_query` requires a query and only
+removes matching records in the caller's scope.
+
+For sparse facts use `.../memories/long-term/_search` with a
+`neural_sparse` query on `memory_embedding`. Omit `k` and set `size` at
+the top level. Both 3.9 shortcuts above supply `k`, which the sparse
+query rejects with HTTP 500.
+
 For model-backed memory, the migration test covers session summaries and
 a semantic strategy using a dense embedding model. A model-directed update
 keeps the original vector, as in stock 3.9. Use

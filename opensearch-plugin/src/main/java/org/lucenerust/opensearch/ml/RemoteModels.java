@@ -79,7 +79,8 @@ final class RemoteModels {
         "headers",
         "request_body",
         "pre_process_function",
-        "post_process_function"
+        "post_process_function",
+        "supports_structured_output"
     );
     private static final DateTimeFormatter AMZ_DATE = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'", Locale.ROOT);
     static final String DISABLED = "Remote Inference is currently disabled. To enable it, update the setting \"plugins.ml_commons.remote_inference_enabled\" to true.";
@@ -318,6 +319,9 @@ final class RemoteModels {
                     throw new IllegalArgumentException("No enum constant org.opensearch.ml.common.connector.ConnectorAction.ActionType." + type);
                 }
                 v = type;
+            } else if (f.equals("supports_structured_output")) {
+                if (!Boolean.parseBoolean(v.toString())) continue;
+                v = true;
             } else if (f.equals("headers")) {
                 v = strings(v);
             } else if (v instanceof Map<?, ?> || v instanceof List<?>) {

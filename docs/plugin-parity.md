@@ -87,9 +87,21 @@ memory decisions and two-dimensional embeddings. Stock creates a semantic
 fact, the accelerated node updates it and stock deletes it on rollback.
 Another container travels in the other direction. The test checks history,
 namespace, model calls, strategy identity and the original vector on a
-decision update. Live providers, signed memory requests, sparse and
-provider-constrained extraction, video, documents and security-enabled V2
-remain open.
+decision update. It exercises GET and POST retrieval, namespace, tags,
+query filters, the hybrid weighting rules and invalid requests. The first
+connector opts into OpenAI-compatible structured output. Its extraction
+request carries the facts schema, and later decisions omit it. A second
+connector uses prompt instructions. The secured test checks that delete by
+query cannot remove another owner's working memory in a shared container.
+The rollback test checks isolation across containers sharing an index.
+
+The same suite deploys the tiny sparse ONNX model on stock and accelerated
+nodes, extracts a fact and retrieves it through a scoped `neural_sparse`
+query. Both 3.9 convenience endpoints pass `k` to that query and return
+HTTP 500. The test checks the unsupported-field error separately.
+
+Live providers, signed memory requests, other provider schemas, video,
+documents and security-enabled V2 remain open.
 Registration tests compare the Bedrock, Gemini and OpenAI templates. They
 never send inference requests to the generated provider endpoints. Undeploy
 a model before replacing its inline connector and provide the complete new

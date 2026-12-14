@@ -17,6 +17,12 @@ provider = "openai/v1/chat/completions"
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path == "/tiny-sparse.zip":
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(self.server.sparse)))
+            self.end_headers()
+            self.wfile.write(self.server.sparse)
+            return
         if not self.path.startswith(base+"memory_containers/") or self.headers.get("Authorization"):
             self.send_error(403)
             return
@@ -31,7 +37,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_POST(self):
-        if self.path in ("/facts", "/embed"):
+        if self.path in ("/facts", "/embed", "/v1/chat/completions"):
             payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             if self.path == "/embed":
                 self.server.embeddings.append(payload["input"])
@@ -257,6 +263,8 @@ def fact_container(n, url, stage):
         _, path, _ = register(n, url, f"{name}-{stage}")
         connector = n.ok("GET", path)["connector"]
         action = {"action_type": "PREDICT", "method": "POST", "url": url+name, "request_body": template}
+        if name == "facts" and stage == 0:
+            action.update(url=url+"v1/chat/completions", supports_structured_output=True)
         if name == "embed":
             action.update(pre_process_function="connector.pre_process.openai.embedding",
                           post_process_function="connector.post_process.openai.embedding")
@@ -273,11 +281,13 @@ def fact_container(n, url, stage):
 
 def facts(n, srv, url, container, step):
     path, models = container
+    config = n.ok("GET", path)["configuration"]
+    structured = config["index_prefix"] == "facts0"
     for name, mid in models.items():
         model = n.ok("GET", base+"models/"+mid)
-        if [act["url"] for act in model["connector"]["actions"]] != [url+name]:
+        endpoint = "v1/chat/completions" if structured and name == "facts" else name
+        if [act["url"] for act in model["connector"]["actions"]] != [url+endpoint]:
             raise AssertionError("expected local memory models")
-    config = n.ok("GET", path)["configuration"]
     strategy = config["strategies"][0]
     if not strategy["id"] or not strategy["enabled"] or config["max_infer_size"] != 5:
         raise AssertionError(config)
@@ -317,6 +327,18 @@ def facts(n, srv, url, container, step):
     docs = read("long-term")
     if len(srv.prompts) != (1 if step == 0 else 2) or srv.embeddings != [["Likes apples"]] * (2 if step == 0 else 1):
         raise AssertionError(("missing inference", len(srv.prompts), srv.embeddings))
+    extraction = srv.prompts[0]
+    inputs = json.loads(extraction["prompt"].split("```json\n")[1].split("\n```")[0])
+    if structured:
+        schema = {"type": "object", "properties": {"facts": {"type": "array", "items": {"type": "string"}}},
+                  "required": ["facts"], "additionalProperties": False}
+        expected = {"type": "json_schema", "json_schema": {"name": "facts_extraction", "strict": True, "schema": schema}}
+        if extraction.get("response_format") != expected or len(inputs) != 1:
+            raise AssertionError(("structured extraction", extraction.get("response_format"), len(inputs)))
+    elif "response_format" in extraction or len(inputs) != 2:
+        raise AssertionError("missing instruction for ordinary extraction")
+    if any("response_format" in request for request in srv.prompts[1:]):
+        raise AssertionError("fact schema used for a memory decision")
     if step == 2:
         if docs:
             raise AssertionError(docs)
@@ -328,11 +350,104 @@ def facts(n, srv, url, container, step):
         raise AssertionError((docs, events))
     if n.ok("GET", root+"long-term/"+docs[0]["_id"]).get("memory") != doc["memory"]:
         raise AssertionError("fact read differs")
+    retrieval(n, root, docs[0])
     history_id = read("history")[0]["_id"]
     if n.call("PUT", root+"history/"+history_id, {"memory": "edited"})[0] != 404:
         raise AssertionError("history should be immutable")
     if step and events[-1]["before"] != {"memory": "Likes apples"}:
         raise AssertionError(events)
+
+
+def retrieval(n, root, fact):
+    expected = fact["_id"]
+    for kind in ("semantic", "hybrid"):
+        path = root+"long-term/_"+kind+"_search"
+        query = {"query": fact["_source"]["memory"], "k": 1, "namespace": {"user_id": "u"},
+                 "filter": {"ids": {"values": [expected]}}, "min_score": 0.01}
+        if kind == "hybrid":
+            query.update(bm25_weight=0.25, neural_weight=0.75)
+        for method, patch, ids in [("POST", {}, [expected]), ("GET", {"namespace": {"user_id": "other"}}, []),
+                                   ("POST", {"tags": {"project": "other"}}, []),
+                                   ("POST", {"filter": {"match_none": {}}}, [])]:
+            result = n.ok(method, path, dict(query, **patch))
+            if result["_shards"]["failed"] or [h["_id"] for h in result["hits"]["hits"]] != ids:
+                raise AssertionError((kind, patch, result))
+        invalid = [{"query": " "}, {"k": 0}, {"k": 10001}]
+        if kind == "hybrid":
+            invalid.extend([{"bm25_weight": -1}, {"neural_weight": 0.2}])
+        for patch in invalid:
+            if n.call("POST", path, dict(query, **patch))[0] != 400:
+                raise AssertionError(("invalid memory search", kind, patch))
+
+
+def delete_scope(n):
+    roots = []
+    for name in ("first", "second"):
+        cid = n.ok("POST", base+"memory_containers/_create", {"name": name})["memory_container_id"]
+        root = base+"memory_containers/"+cid+"/memories"
+        roots.append(root+"/working")
+        for value in ("keep", "drop"):
+            n.ok("POST", root, {"structured_data": {"name": value}, "namespace": {"user_id": value}})
+        for kind in ("semantic", "hybrid"):
+            path = root+"/long-term/_"+kind+"_search"
+            code, error = n.call("POST", path, {"query": "apples"})
+            if code != 400 or "embedding model" not in str(error):
+                raise AssertionError((kind, code, error))
+    n.ok("POST", "/_refresh")
+    delete = roots[0]+"/_delete_by_query"
+    if n.call("POST", delete, {})[0] != 400:
+        raise AssertionError("missing query accepted")
+    for query in ({"term": {"namespace.user_id": "drop"}}, {"match_all": {}}):
+        response = n.ok("POST", delete, {"query": query})
+        if response["deleted"] != 1 or response["failures"]:
+            raise AssertionError(response)
+    for root, expected in zip(roots, [0, 2]):
+        hits = n.ok("POST", root+"/_search", {"query": {"match_all": {}}})["hits"]
+        if hits["total"]["value"] != expected:
+            raise AssertionError(("cross-container delete", root, hits))
+
+
+def sparse_facts(n, srv, url, stage, llm):
+    """Exercise the local sparse encoding model alongside the loopback extraction model."""
+    import hashlib
+    name = "sparse-memory-"+str(stage)
+    archive = srv.sparse
+    registration = {"name": name, "version": "1.0.0", "model_format": "ONNX", "function_name": "SPARSE_ENCODING",
+                    "model_content_hash_value": hashlib.sha256(archive).hexdigest(), "model_content_size_in_bytes": len(archive),
+                    "url": url+"tiny-sparse.zip"}
+    registered = n.task(n.ok("POST", base+"models/_register", registration)["task_id"])
+    if registered["state"] != "COMPLETED":
+        raise AssertionError(registered)
+    mid = registered["model_id"]
+    deployed = n.task(n.ok("POST", base+"models/"+mid+"/_deploy")["task_id"])
+    if deployed["state"] != "COMPLETED":
+        raise AssertionError(deployed)
+    config = {"index_prefix": name, "llm_id": llm, "embedding_model_id": mid, "embedding_model_type": "SPARSE_ENCODING",
+              "parameters": {"llm_result_path": "$.choices[0].message.content"},
+              "strategies": [{"type": "SEMANTIC", "namespace": ["user_id"]}]}
+    result = n.ok("POST", base+"memory_containers/_create", {"name": name, "configuration": config})
+    root = base+"memory_containers/"+result["memory_container_id"]+"/memories/"
+    srv.prompts, srv.event = [], "ADD"
+    n.ok("POST", root.rstrip("/"), {"messages": [{"role": "user", "content": [{"text": "I like apples"}]}],
+         "namespace": {"user_id": "u", "session_id": name}, "infer": True})
+    deadline = time.monotonic()+45
+    while True:
+        hits = n.ok("POST", root+"long-term/_search", {"query": {"match_all": {}}})["hits"]["hits"]
+        if hits or time.monotonic() > deadline:
+            break
+        time.sleep(0.3)
+    if len(hits) != 1 or not isinstance(hits[0]["_source"].get("memory_embedding"), dict):
+        raise AssertionError(("sparse fact missing", hits, len(srv.prompts)))
+    query = {"neural_sparse": {"memory_embedding": {"query_text": "Likes apples", "model_id": mid}}}
+    found = n.ok("POST", root+"long-term/_search", {"query": query})["hits"]["hits"]
+    if [item["_id"] for item in found] != [hits[0]["_id"]]:
+        raise AssertionError(("sparse retrieval", found))
+    # 3.9 supplies k to neural_sparse in both convenience routes. Its parser rejects that field.
+    for kind in ("semantic", "hybrid"):
+        status, reply = n.call("POST", root+"long-term/_"+kind+"_search", {"query": "Likes apples"})
+        if status != 500 or "[neural_sparse] query does not support [k] field" not in str(reply):
+            raise AssertionError(("sparse shortcut", kind, status, reply))
+    n.ok("POST", base+"models/"+mid+"/_undeploy")
 
 
 def competing_models(n, containers):
@@ -461,6 +576,7 @@ def check(srv, data):
                          "https://generativelanguage[.]googleapis[.]com/.*", "https://bedrock-runtime[.].*[.]amazonaws[.]com/.*"]})
     name = "v2-" + secrets.token_hex(6)
     n = ml.Node("http://localhost:19262")
+    srv.sparse = ml.golden.model_zip(ml.golden.SPARSE)
     srv.node = n
     srv.calls = []
     settings["plugins.ml_commons.remote_agentic_memory_enabled"] = True
@@ -472,6 +588,7 @@ def check(srv, data):
             ml.nodectl.run(name, variant, 19262, transport=19362, data=data, heap="1g", wait=False)
             ml.wait(n)
             n.ok("PUT", "/_cluster/settings", {"persistent": settings})
+            delete_scope(n)
             retention(n)
             for agent, sid in runs:
                 session = base+"memory_containers/"+agent[2]+"/memories/sessions/"+sid
@@ -510,6 +627,8 @@ def check(srv, data):
                 fact_runs.append(fact_container(n, url, stage))
             for start, container in enumerate(fact_runs):
                 facts(n, srv, url, container, stage-start)
+            if stage < 2:
+                sparse_facts(n, srv, url, stage, fact_runs[-1][1]["facts"])
             if stage == 1:
                 competing_models(n, fact_runs)
             print(variant, "fact containers checked", len(fact_runs), flush=True)
