@@ -38,6 +38,7 @@ pub mod pq;
 mod store;
 mod visited;
 
+pub mod model;
 pub use build::build_index;
 pub use error::{Error, Result};
 pub use factory::{parse_description, parse_params, Description, IndexParams, Kind};

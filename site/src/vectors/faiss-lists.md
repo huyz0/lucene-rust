@@ -6,7 +6,7 @@ Use this method when you want a baseline for list selection or already have Fais
 
 `nlist` defaults to 4 and accepts 1 through 20,000. A query visits one list by default. With four lists, compare one, two and four probes. When increasing `nlist` on a larger field, retune the probe count. In the linked GloVe experiment with 512 lists, recall@10 rose from 0.50 at one probe to 0.99 at 64.
 
-The plugin builds each segment locally without a model training request. Small segments below 16 vectors use exact scanning. The extended engine's cluster size, code selection and adaptive recall settings do not apply here.
+A direct mapping builds each segment locally and scans fewer than 16 vectors exactly. To keep list centres fixed across segments and indexes, [train a shared model](faiss-models.md). The extended engine's cluster size, code selection and adaptive recall settings do not apply here.
 
 ## Training and scanning efficiently
 

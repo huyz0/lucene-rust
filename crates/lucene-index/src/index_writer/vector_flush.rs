@@ -4,6 +4,19 @@
 
 use super::*;
 
+impl From<&FieldInfo> for VectorFieldConfig {
+    fn from(field: &FieldInfo) -> Self {
+        Self {
+            name: field.name.clone(),
+            field_number: field.number,
+            dimension: field.vector_dimension,
+            encoding: field.vector_encoding,
+            similarity: field.vector_similarity_function,
+            faiss_template: crate::faiss_vectors::template(field).map(str::to_owned),
+        }
+    }
+}
+
 /// A flushed vector group's files, the extensions of those already written, and
 /// the names of the whole-named files it wrote to the directory itself (the
 /// stock k-NN plugin's per-field Faiss indexes).
@@ -214,6 +227,7 @@ impl IndexWriter<'_> {
                 segment_id,
                 &suffix,
                 partitions,
+                configs,
                 &names,
             )?;
             for (number, name) in &names {
@@ -323,6 +337,7 @@ impl IndexWriter<'_> {
         segment_id: &[u8; ID_LENGTH],
         suffix: &str,
         partitions: Option<crate::ivf_vectors::Partitions<'_>>,
+        configs: &[VectorFieldConfig],
         field_names: &[(i32, String)],
     ) -> Result<GroupBuilt> {
         // `.vec` is written as it is encoded: the graph below reads it back
@@ -430,6 +445,10 @@ impl IndexWriter<'_> {
                 .filter_map(|field| match &field.values {
                     FieldVectorData::Float32(values) => {
                         Some(crate::faiss_vectors::FaissBuildField {
+                            template: configs
+                                .iter()
+                                .find(|f| f.field_number == field.field_number)
+                                .and_then(|f| f.faiss_template.as_deref()),
                             number: field.field_number,
                             name: field_names
                                 .iter()

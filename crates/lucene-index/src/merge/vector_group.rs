@@ -335,6 +335,7 @@ pub(super) fn merge_vector_group(
             .iter()
             .map(
                 |(field, docs, vectors)| crate::faiss_vectors::FaissBuildField {
+                    template: crate::faiss_vectors::template(field),
                     number: field.number,
                     name: &field.name,
                     similarity: field.vector_similarity_function,

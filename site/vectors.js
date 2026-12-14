@@ -10,6 +10,19 @@ export function setupVectorTool() {
     const fixed = ['bbq', 'osq2', 'osq4', 'osq7', ...graphs];
     function render() {
         if (f.engine) {
+            const shared = f.engine.value === 'faiss/model_id';
+            f.modelId.disabled = f.modelId.parentElement.hidden = !shared;
+            for (const field of [f.dim, f.space, f.code, f.policy, f.encoding]) {
+                field.disabled = field.parentElement.hidden = shared;
+            }
+            if (shared) {
+                f.groups.disabled = f.bits.disabled = f.groups.parentElement.hidden = f.bits.parentElement.hidden = true;
+                const model_id = f.modelId.value.trim();
+                const emb = {type:'knn_vector', model_id};
+                result.textContent = model_id ? JSON.stringify({settings:{'index.knn':true,'index.engine.accelerated':true},
+                    mappings:{properties:{emb}}}, null, 2) : 'Enter a trained model ID.';
+                return;
+            }
             const faiss = f.engine.value.startsWith('faiss/');
             const pqSelected = faiss && f.code.dataset.for === f.engine.value && f.code.value === 'pq';
             f.groups.disabled = !pqSelected;

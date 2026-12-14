@@ -75,9 +75,8 @@ import org.lucenerust.opensearch.knn.DerivedSource;
 import org.opensearch.index.TieredMergePolicyProvider;
 import org.opensearch.index.shard.IndexSettingProvider;
 import org.lucenerust.opensearch.knn.rest.KnnModelHandlers;
+import org.lucenerust.opensearch.knn.KnnModels;
 import org.lucenerust.opensearch.knn.rest.KnnRestHandlers;
-import org.lucenerust.opensearch.knn.rest.KnnShardsTransport;
-import org.lucenerust.opensearch.knn.rest.KnnStatsTransport;
 import org.opensearch.action.ActionRequest;
 import org.opensearch.core.action.ActionResponse;
 import org.lucenerust.opensearch.neural.ml.MLCommonsClientAccessor;
@@ -252,6 +251,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
     /** Per thread, the memory scopes of the fetch phases running on it, innermost first. */
     private static final ThreadLocal<java.util.ArrayDeque<NativeMemory.Scope>> FETCH_MEMORY = ThreadLocal.withInitial(java.util.ArrayDeque::new);
 
+    private final KnnModels knnModels = new KnnModels();
     private final SetOnce<org.opensearch.cluster.service.ClusterService> clusterService = new SetOnce<>();
     private final SetOnce<IndexNameExpressionResolver> resolver = new SetOnce<>();
 
@@ -843,7 +843,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
             org.lucenerust.opensearch.substring.AcceleratedWildcardFieldMapper.PARSER
         );
         if (stockKnn == false) {
-            mappers.put(KnnVectorFieldMapper.CONTENT_TYPE, new KnnVectorFieldMapper.TypeParser());
+            mappers.put(KnnVectorFieldMapper.CONTENT_TYPE, new KnnVectorFieldMapper.TypeParser(knnModels));
         }
         return mappers;
     }
@@ -1021,6 +1021,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
         Supplier<org.opensearch.repositories.RepositoriesService> repositoriesServiceSupplier
     ) {
         this.clusterService.set(clusterService);
+        knnModels.initialize(client, clusterService);
         this.resolver.set(indexNameExpressionResolver);
         AcceleratedEngineSupport.setAdaptiveDocValuesDefault(clusterService.getClusterSettings().get(AcceleratedEngineSupport.ADAPTIVE_DOC_VALUES_DEFAULT));
         clusterService.getClusterSettings()
@@ -1219,9 +1220,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
             )
         );
         if (stockKnn == false) {
-            actions.add(new ActionHandler<>(KnnStatsTransport.Action.INSTANCE, KnnStatsTransport.TransportAction.class));
-            actions.add(new ActionHandler<>(KnnShardsTransport.WarmupAction.INSTANCE, KnnShardsTransport.WarmupTransportAction.class));
-            actions.add(new ActionHandler<>(KnnShardsTransport.ClearCacheAction.INSTANCE, KnnShardsTransport.ClearCacheTransportAction.class));
+            KnnRestHandlers.register(actions);
         }
         if (stockMl == false) {
             actions.addAll(MlActions.handlers());

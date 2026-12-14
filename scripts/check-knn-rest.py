@@ -19,8 +19,7 @@ mapping and explain APIs, and the answers are compared:
                 node reading the index sees the lucene field it is
   models        the models API: get, delete and search answer as stock's with
                 no model index and with one holding a stock model document;
-                training requests get stock's validation errors, and a request
-                stock would train (faiss) gets a 400 naming faiss
+                train Faiss models, map by ID, search and delete on both nodes
   explain       a knn hit's explanation
   _source       a document's _source by get (from the translog, then from the
                 index) and by search, numbers' types included, with derived
@@ -33,7 +32,7 @@ mapping and explain APIs, and the answers are compared:
 Needs the plugin zip in opensearch-plugin/build/distributions
 (`gradle -p opensearch-plugin bundlePlugin`).
 """
-import glob, importlib.util, json, os, random, shutil, subprocess, sys
+import base64, glob, importlib.util, json, os, random, shutil, subprocess, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "opensearch-plugin", "e2e"))
@@ -360,8 +359,70 @@ MODEL_DOC = {"model_version": "3.9.0", "compression_level": "32x", "space_type":
              "model_definition": json.dumps({"name": "ivf", "parameters": {"nprobes": 1, "nlist": 4}})}
 
 
+def train(port, model, body):
+    result = ck.req(port, "POST", f"{MODELS}/{model}/_train", body)
+    assert result["model_id"] == model, result
+    for _ in range(240):
+        doc = ck.req(port, "GET", f"{MODELS}/{model}")
+        if doc.get("state") == "created":
+            return doc
+        assert doc.get("state") == "training", doc.get("error")
+        time.sleep(.25)
+    raise RuntimeError(f"model {model} did not finish training")
+
+
+def compare_training(failures):
+    """Exercise both nodes with the same training and field requests."""
+    rng = random.Random(17)
+    samples = [[rng.random() for _ in range(4)] for _ in range(1100)]
+    lines = []
+    for i, v in enumerate(samples):
+        lines.extend([json.dumps({"index": {"_id": str(i)}}), json.dumps({"emb": v})])
+    for port in (OURS[1], STOCK[1]):
+        r = ck.req(port, "POST", "/vec-a/_bulk?refresh=true", "\n".join(lines) + "\n", ndjson=True)
+        assert not r["errors"], str(r)[:300]
+    for name, bits, magic in (("ivf", 0, b"IwFl"), ("ivf", 4, b"IwPQ"), ("hnsw", 8, b"IHNp")):
+        model = f"shared-{name}-{bits}"
+        params = {"nlist": 4} if name == "ivf" else {"m": 8, "ef_construction": 100}
+        if bits:
+            params["encoder"] = {"name": "pq", "parameters": {"m": 2, "code_size": bits}}
+        body = {**TRAIN, "description": "shared vectors", "search_size": 128, "max_training_vector_count": 1024,
+                "method": {"name": name, "engine": "faiss", "space_type": "l2", "parameters": params}}
+        docs = []
+        for port in (OURS[1], STOCK[1]):
+            doc = train(port, model, body)
+            docs.append(doc)
+            assert base64.b64decode(doc["model_blob"])[:4] == magic, (port, model)
+            for target in ("first-shared", "second-shared"):
+                settings = {"index.knn": True, "number_of_shards": 1, "number_of_replicas": 0}
+                if port == OURS[1]:
+                    settings["index.engine.accelerated"] = True
+                path = "/" + target
+                field = {"type": "knn_vector", "model_id": model}
+                ck.req(port, "PUT", path, {"settings": settings, "mappings": {"properties": {"emb": field}}})
+                saved = ck.req(port, "GET", path + "/_mapping")[target]["mappings"]["properties"]["emb"]
+                assert saved["model_id"] == model, saved
+                for start in (0, 80):
+                    data = "\n".join(lines[start:start + 80]) + "\n"
+                    r = ck.req(port, "POST", path + "/_bulk?refresh=true", data, ndjson=True)
+                    assert not r["errors"], str(r)[:500]
+                ck.req(port, "POST", path + "/_forcemerge?max_num_segments=1")
+                ck.req(port, "POST", path + "/_refresh")
+                query = {"size": 5, "query": {"knn": {"emb": {"vector": samples[3], "k": 10}}}}
+                hits = ck.req(port, "POST", path + "/_search", query)["hits"]["hits"]
+                assert len(hits) == 5, (port, model, hits)
+                if port == OURS[1]:
+                    assert error(port, "DELETE", MODELS + "/" + model)[0] != "ok"
+                ck.req(port, "DELETE", path)
+            result = ck.req(port, "DELETE", MODELS + "/" + model)
+            assert result["result"] == "deleted", result
+        for key in ("state", "dimension", "engine", "description", "space_type", "data_type"):
+            if docs[0].get(key) != docs[1].get(key):
+                failures.append(f"{model} {key}: {docs[0].get(key)} vs stock {docs[1].get(key)}")
+
+
 def compare_models(failures):
-    """The models API: stock's answers without a model index and with a restored one; training is refused."""
+    """The models API: stock's answers without a model index and with a restored one; train once and reuse the same model on different indexes."""
     calls = [("GET", f"{MODELS}/m1", None), ("DELETE", f"{MODELS}/m1", None), ("GET", f"{MODELS}/_search", None),
              ("POST", f"{MODELS}/_search", {"query": {"match_all": {}}}),
              ("POST", f"{MODELS}/_train", {}), ("GET", f"{MODELS}/_train", None),
@@ -379,7 +440,8 @@ def compare_models(failures):
              ("POST", f"{MODELS}/_train", {**TRAIN, "training_index": "nope", "method": {"name": "hnsw"}})]
     for method, path, body in calls:
         same_answer(method, path, failures, body)
-    for body in ({**TRAIN, "method": {"name": "ivf", "engine": "faiss"}}, {**TRAIN, "mode": "on_disk"},
+    compare_training(failures)
+    for body in ({**TRAIN, "mode": "on_disk"},
                  {**TRAIN, "compression_level": "32x"}):
         got = error(OURS[1], "POST", f"{MODELS}/_train", body)
         if got[0] != 400 or "faiss" not in str(got[-1]):

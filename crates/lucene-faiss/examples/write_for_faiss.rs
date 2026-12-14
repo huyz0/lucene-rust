@@ -12,6 +12,21 @@ fn main() {
         .chunks_exact(4)
         .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
         .collect();
+    for (name, factory) in [
+        ("flat", "IVF4,Flat"),
+        ("ivfpq", "IVF4,PQ6x4"),
+        ("graph", "HNSW8,PQ6x8"),
+    ] {
+        let bytes = lucene_faiss::model::train(
+            factory,
+            "",
+            lucene_faiss::Similarity::Euclidean,
+            24,
+            x.clone(),
+        )
+        .unwrap();
+        std::fs::write(format!("{out}/model_{name}.idx"), bytes).unwrap();
+    }
     let n = x.len() / 24;
     let ids: Vec<i64> = (0..n as i64).map(|i| i * 3 + 7).collect();
     for (name, desc, params, metric) in [

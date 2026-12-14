@@ -4,7 +4,7 @@ Use this method when your application already targets [Faiss HNSW](https://githu
 
 Each segment builds an in-memory Faiss graph in addition to stored vectors. A segment with fewer than 16 vectors uses exact scanning. Refreshing many tiny batches can therefore produce very different timings from searching a merged index.
 
-To reduce the memory used by graph search, [choose an eight-bit PQ encoder](faiss-pq.md). PQ needs at least 256 vectors per segment. Smaller segments use exact search. Omit `compression_level` and `mode`. Increase `ef_search` to test whether traversal limits recall. A merge builds the graph again over live vectors, so include merge CPU and peak memory in capacity tests.
+To reduce the memory used by graph search, [choose an eight-bit PQ encoder](faiss-pq.md). With a direct mapping, PQ needs at least 256 vectors per segment. Smaller segments use exact search. A [shared model](faiss-models.md) learns the codebooks in advance. Omit `compression_level` and `mode`. Increase `ef_search` to test whether traversal limits recall. A merge builds the graph again over live vectors, so include merge CPU and peak memory in capacity tests.
 
 ## Reducing the cost of a walk
 
