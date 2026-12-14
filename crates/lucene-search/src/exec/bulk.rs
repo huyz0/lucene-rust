@@ -2153,7 +2153,14 @@ pub(crate) fn score_segment<C: ScoringCollector + ?Sized>(
     // `CancellableBulkScorer` scores one: between them, a cancel or the
     // request's memory bound stops it, and a passed deadline (a search
     // `timeout`) ends its collection with what it collected.
-    let mut interval = CANCELLABLE_INITIAL_INTERVAL;
+    // A host that set its own window (`Scope::set_check_docs`) gets it fixed;
+    // otherwise each window is twice the last.
+    let fixed = lucene_util::memory::check_docs();
+    let mut interval = if fixed > 0 {
+        fixed
+    } else {
+        CANCELLABLE_INITIAL_INTERVAL
+    };
     let mut min = 0;
     while min != NO_MORE_DOCS {
         lucene_util::memory::checkpoint()?;
@@ -2167,7 +2174,9 @@ pub(crate) fn score_segment<C: ScoringCollector + ?Sized>(
             min,
             min.saturating_add(interval),
         )?;
-        interval = interval.saturating_mul(2).min(CANCELLABLE_MAX_INTERVAL);
+        if fixed == 0 {
+            interval = interval.saturating_mul(2).min(CANCELLABLE_MAX_INTERVAL);
+        }
     }
     Ok(())
 }

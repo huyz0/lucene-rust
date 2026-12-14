@@ -1075,7 +1075,8 @@ fn exact_search<S: VectorScorer>(
         collector.inc_visited_count(num_ords);
         let max_score = scorer.bulk_score(&ords[..num_ords], &mut scores[..num_ords])?;
         // Lucene checks after scoring the batch and before collecting any of it.
-        if timed_out() {
+        // A cancelled or timed-out request (`Scope`) ends the scan too.
+        if timed_out() || lucene_util::memory::should_stop() {
             return Ok((collector.top_docs(), true));
         }
         if max_score > collector.min_competitive_similarity() {
@@ -1525,7 +1526,12 @@ fn leaf_results_rescored<S: VectorScorer>(
                     }
                 };
                 planned_scan = gave_up;
-                if !gave_up && ((!early && hits.len() >= per_leaf_top_k) || plan.extras.timed_out())
+                // A request that was cancelled or timed out stopped the walk: its
+                // hits stand, no exact scan follows.
+                if !gave_up
+                    && ((!early && hits.len() >= per_leaf_top_k)
+                        || plan.extras.timed_out()
+                        || lucene_util::memory::should_stop())
                 {
                     Some((hits, early))
                 } else {

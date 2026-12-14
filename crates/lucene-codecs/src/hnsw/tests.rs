@@ -1573,3 +1573,21 @@ fn a_partly_built_graph_reports_max_node_id_from_its_declared_size() {
     growing.add_node(0, 4);
     assert_eq!(growing.max_node_id(), 4);
 }
+
+#[test]
+fn a_searchs_walk_stops_when_its_request_is_cancelled_but_a_build_does_not() {
+    let scope = lucene_util::memory::Scope::new("walk", 0, None);
+    let _e = lucene_util::memory::enter(std::sync::Arc::clone(&scope));
+    let search = KnnCollector::new(10, 1000);
+    let build = KnnCollector::unlimited(10);
+    assert!(!search.early_terminated());
+    scope.cancel();
+    assert!(
+        search.early_terminated(),
+        "a cancelled request's search stops"
+    );
+    assert!(
+        !build.early_terminated(),
+        "a graph build is not a request's search"
+    );
+}

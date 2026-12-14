@@ -3951,3 +3951,83 @@ fn a_constant_score_page_over_runs_counts_like_the_per_document_walk() {
         }
     }
 }
+
+/// Counts the documents it is given, and cancels the request once it has
+/// seen `trip` of them.
+struct Tripping {
+    seen: i32,
+    trip: i32,
+    scope: std::sync::Arc<lucene_util::memory::Scope>,
+}
+
+impl Tripping {
+    fn add(&mut self, n: i32) {
+        self.seen += n;
+        if self.seen >= self.trip {
+            self.scope.cancel();
+        }
+    }
+}
+
+impl ScoringCollector for Tripping {
+    fn collect(&mut self, _doc_id: i32, _score: f32) {
+        self.add(1);
+    }
+    fn collect_range(&mut self, min: i32, max: i32, _score: f32) {
+        self.add(max - min);
+    }
+}
+
+#[test]
+fn a_cancelled_request_stops_a_segment_at_its_next_window() {
+    use super::build::LeafContext;
+    use crate::query::{Clause, MatchAllDocsQuery};
+    let fields = lucene_codecs::blocktree::BlockTreeFields::default();
+    let ctx = LeafContext {
+        fields: &fields,
+        doc_in: None,
+        pos_in: None,
+        pay_in: None,
+        live_docs: None,
+        points: None,
+        norms: None,
+        global: None,
+        max_doc: None,
+        cache: None,
+        reader: None,
+        similarity: None,
+    };
+    let run = |check_docs: i32| {
+        let scope = lucene_util::memory::Scope::new("t", 0, None);
+        scope.set_check_docs(check_docs);
+        let _e = lucene_util::memory::enter(std::sync::Arc::clone(&scope));
+        let all = Clause::MatchAllDocs(MatchAllDocsQuery::new(100_000));
+        let s = super::build::build(&ctx, &all, 1.0, Mode::Complete, true)
+            .unwrap()
+            .unwrap();
+        let mut c = Tripping {
+            seen: 0,
+            trip: 1500,
+            scope,
+        };
+        let r = score_segment(
+            &mut Bulk::scorer(s),
+            Mode::Complete,
+            None,
+            &mut c,
+            Some(100_000),
+        );
+        (r, c.seen)
+    };
+    // A window of 1,000: the cancel at 1,500 is seen after the second window.
+    let (r, seen) = run(1000);
+    assert!(r.is_err(), "the cancel ends the segment with an error");
+    assert!(
+        (1500..=2000).contains(&seen),
+        "stopped at a window, saw {seen}"
+    );
+    // Without a window of its own the first is 4,096, then doubling.
+    let (r, seen) = run(0);
+    assert!(r.is_err());
+    assert!((1500..=4096).contains(&seen), "saw {seen}");
+}
