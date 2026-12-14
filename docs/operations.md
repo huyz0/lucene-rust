@@ -506,3 +506,5 @@ A request is answered directly when all of these hold, and otherwise goes to Ope
 What a direct search does not go through: request authorization (so it is never on when the security plugin is
 installed), the task manager (no cancel or task listing), the index's search statistics (`query_total` and the like) and
 the request circuit breaker. It does write the query slow log at the index's thresholds. `GET /_plugins/accelerated/stats` counts them as `direct_searches`.
+
+To see which work belongs to the plugin and which stays with OpenSearch, [review the two execution paths](../site/src/using.md).

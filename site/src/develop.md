@@ -12,3 +12,5 @@ If you are changing search behaviour, [trace a feature to its tests](learn/trace
 | [Arithmetic gate](contributing/gates/arithmetic-gate.md) | the lint against unbounded arithmetic on values read from disk |
 | [Porting workflow](contributing/gates/porting-workflow.md) | port, benchmark, optimise: the order every area follows |
 | [Lucene port anchor](contributing/gates/lucene-port-anchor.md) | which upstream Lucene state the port is based on and how to list what landed since |
+
+When a change touches upstream code, [identify the fork and version](reference/upstream-forks.md) and [check attribution](reference/licences.md) before opening a pull request.

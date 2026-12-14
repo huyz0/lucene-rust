@@ -56,3 +56,5 @@ guarantee, use `refresh=wait_for` on that write to make later searches read a fr
 - Nested k-NN under realtime search is refused.
 - The buffers are memory: `breaker.indexing_buffers.limit` and `indices.memory.index_buffer_size`
   bound them as for any indexing.
+
+If a GET finds an order before a search does, [check which view each request reads](../learn/visibility.md).

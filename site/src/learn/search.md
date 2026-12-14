@@ -22,4 +22,4 @@ Expect IDs 1 and 3 in that order. Replace the phrase with `{"match":{"title":"ri
 | Restrict a number | `range` | `lt` excludes the boundary, `lte` includes it |
 | Require alternatives | `bool.should` | Set `minimum_should_match` explicitly when combining with filters |
 
-[Follow scoring](scoring.md), [inspect a slow fetch](fetch.md) or check the [native execution matrix](../reference/accelerated-queries.md).
+[Follow scoring](scoring.md), [try a prefix and a range](patterns.md), [inspect a slow fetch](fetch.md) or check the [native execution matrix](../reference/accelerated-queries.md).

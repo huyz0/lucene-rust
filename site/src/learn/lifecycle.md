@@ -17,3 +17,5 @@ A segment is an immutable set of files plus associated update and deletion state
 Lucene's `IndexWriter.flush()` writes buffered changes to segment files without committing. A refresh and a durable commit serve different purposes. Avoid forcing a flush to make a single test document visible. Use `refresh=wait_for` where appropriate, or evaluate [realtime visibility](../guides/realtime.md).
 
 After a merge, compare logical IDs and scores rather than segment-local document numbers. Internal numbers can change. Do not delete old files by hand when disk usage temporarily includes both generations.
+
+If several generations of files stay open during ingestion, [measure merge pressure](bulk.md) before increasing the write rate.

@@ -124,3 +124,5 @@ alone now gets most of the gain on ranged queries); keep
 `index.knn.ivf.partition_min_vectors` opt-in.
 
 Raw data: `/mnt/project-files/perf/partition-cost/`.
+
+Use the measured write cost alongside [your tenant size distribution](../../site/src/learn/skew.md) when choosing a layout.

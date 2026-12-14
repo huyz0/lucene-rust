@@ -1,5 +1,7 @@
 # Measure and tune recall
 
+A faster approximate search can miss results that matter. **Recall** measures how many of the true nearest neighbours it finds. Use it to decide whether to [search more lists or follow more graph links](engines.md) before changing the index.
+
 Build an exact top-k reference on the same live documents with the same filter and similarity. For each query divide the number of matching IDs by the number of exact hits up to k. Report empty-reference queries separately. Average across queries and also report each tenant or selectivity band. A mean of 95% can hide very poor results for a small group.
 
 ## Two control loops
@@ -21,3 +23,5 @@ Inspect `knn_recall` in `GET /_plugins/accelerated/stats`. The sample rate defau
 4. Repeat after merge, with cold and warm reads and under production concurrency. Record p50, p95, throughput and bytes read.
 
 [Recall experiments](../reference/benchmarks/recall-target.md) · [Filter measured runs](results.md)
+
+Once recall meets your target, [compare latency under concurrent traffic](workloads.md) with the same filters.

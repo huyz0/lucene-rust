@@ -184,3 +184,5 @@ and on a blob cache more.
   slack, a filter passing at most `perLeafTopK` documents (or priced below a
   walk) and a walk that finds too few hits use the stock graph on the raw
   vectors, so their results do not change.
+
+For a closer look at what the graph retrieves in each read, [follow a disk HNSW query](../../site/src/vectors/disk.md).

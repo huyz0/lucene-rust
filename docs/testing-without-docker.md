@@ -118,3 +118,5 @@ Windows hosts showed 2-3x.
   `9270` and `19200+` are used by the scripts, one run at a time per box.
 - The tarball is the release artifact, not the Docker image: `config/` differs slightly (security
   plugin handling, `cluster.name`), which nodectl sets explicitly.
+
+Use the [CI workflow](ci.md) to check which of these tests will run again on your pull request.

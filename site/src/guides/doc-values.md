@@ -40,5 +40,7 @@ without the plugin still opens it.
 
 The `logs_preset@settings` and `logs_preset@mappings` component templates bundle this with the other
 log-friendly choices (the accelerated engine, an index sort on `@timestamp`, paged zstd stored fields, zstd
-term blocks). Name them in an index template's `composed_of`. See [Logs preset](../reference/logs-preset.md).
+term blocks). Name them in an index template's `composed_of`.
 The preset maps `trace.id` and `span.id` as `hex_id`, a field type that indexes lowercase hex ids as their bytes.
+
+Compare [index sizes and query times for the logs preset](../reference/logs-preset.md#measured) on five million synthetic events.

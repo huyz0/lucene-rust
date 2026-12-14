@@ -1,6 +1,6 @@
 # The engine
 
-A search through the OpenSearch plugin and a [Python scan](guides/arrow.md) of a stable, committed copy can read the same documents. Both use the same Rust implementation of Lucene. The host decides how a request reaches the engine, while the file formats determine which data it can open.
+A search through the OpenSearch plugin and a [Python scan](guides/arrow.md) of a stable, committed copy can read the same documents. Both use the same [Rust implementation of Lucene](introduction.md). The host decides how a request reaches the engine, while the file formats determine which data it can open.
 
 The implementation is a Cargo workspace organised around Lucene module boundaries. For a tour of one request see [Architecture](architecture.md). For optional formats and capabilities see [Features beyond Lucene](guides.md).
 

@@ -1,8 +1,6 @@
 # Newest N: top N by a time field
 
-`search_sorted` now answers "the N newest (or oldest) matching documents" by
-bounding the key first and searching only the documents past the bound, instead
-of collecting with comparator pruning across the whole index.
+When you ask for the ten newest matches, older documents can stop competing as soon as the engine knows they cannot make the first page. The `search_sorted` implementation estimates a cutoff on the time field, then searches for matches beyond it. Compare the [filtered case](filtered-sort.md) when recent documents rarely qualify.
 
 ## How it works
 

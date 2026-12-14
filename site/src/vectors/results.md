@@ -1,6 +1,6 @@
 # Cold-read benchmark explorer
 
-Filter the [cold IVF trials](../reference/benchmarks/ivf.md#cold-rerank-reads) by corpus and observed recall@10 percentage. The last two columns use different units. Each row describes one run.
+Does reducing random reads help your workload? Compare the memory and disk policies for [automatic IVF selection](auto.md) on the same corpus, then filter the [cold IVF trials](../reference/benchmarks/ivf.md#cold-rerank-reads) by the recall you need. Cold times are in milliseconds and warm times in microseconds.
 
 <form class="vector-tool">
 <label>Corpus <select name="corpus"><option value="">All</option><option>arXiv</option><option>MiniLM</option></select></label>

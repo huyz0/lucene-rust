@@ -13,3 +13,5 @@ The implementation considers delta, common divisor, decimal and bit-packing choi
 Build two copies in the same order. Compare adaptive encoding with stock-readable encoding on a broad aggregation, then a sparse filter. Record store bytes, aggregation time and merge throughput. Repeat with shuffled input to expose dependence on clustering.
 
 The [auto policy](../guides/doc-values.md#opt-in-with-auto) samples the first 65,536 documents per shard. A sorted initial backfill can differ from later traffic. Keep the compatibility decision separate from the performance decision. Existing adaptive segments require compatible readers until rewritten.
+
+For a dashboard that repeats the same calculation after each refresh, [check which segments can reuse the result](cache.md).

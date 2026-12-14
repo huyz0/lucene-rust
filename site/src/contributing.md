@@ -1,8 +1,6 @@
 # Contributing
 
-The repository is <https://github.com/huyz0/lucene-rust>. Pull requests run a short x64 pipeline;
-the heavy proofs (ARM, fuzzing, full OpenSearch matrices) are run by hand before a release. See
-[CI](contributing/gates/ci.md).
+Start with the [change you want to make](develop.md), then choose the tests that demonstrate it works. Pull requests to [lucene-rust](https://github.com/huyz0/lucene-rust) run a short x64 pipeline. The [CI guide](contributing/gates/ci.md) covers the additional ARM, fuzzing and OpenSearch checks run before a release.
 
 ## The ground rules
 
@@ -46,3 +44,5 @@ process rules.
 
 The [parity ledger](https://github.com/huyz0/lucene-rust/blob/main/docs/parity.md) says, file by
 file, what of Lucene is ported, partial or deliberately not ported.
+
+For changes to the engine layout, [review the crate boundaries](architecture.md) and [how the engine fits into its host](engine.md).

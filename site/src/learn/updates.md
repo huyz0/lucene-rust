@@ -1,6 +1,6 @@
 # Trace a repeated update
 
-One job changes from queued to running to done before the next refresh. If no search needs the intermediate states, how many times does the writer need to apply the update?
+A job changes from queued to running to done before the next refresh. If no search needs the intermediate states, can the [hot rows buffer](../guides/hot-rows.md) combine those writes?
 
 ![Repeated ID → Bounded hot tier → View or flush](../img/flow-updates.svg)
 

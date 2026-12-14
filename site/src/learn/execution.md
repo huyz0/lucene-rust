@@ -25,3 +25,5 @@ An ineligible request can run on the standard path even when the shard uses the 
 | How are bytes decoded? | `lucene-index`, `lucene-codecs` and `lucene-store` |
 
 The [architecture sequence](../architecture.md#one-search-call) shows buffer ownership. The [feature matrix](../reference/feature-matrix.md) separates supported behaviour from execution placement.
+
+When a request spans several shards, [follow the work across threads and CPU lanes](concurrency.md).

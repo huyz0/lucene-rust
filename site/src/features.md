@@ -1,7 +1,6 @@
 # What the plugin runs natively
 
-The plugin has two independent halves, and each is on by default. What a half does not handle goes back to
-OpenSearch's own code, as [About the plugin](using.md) describes.
+The plugin can run a search natively even when OpenSearch manages the index. It can also write the index while OpenSearch handles a particular query. Both capabilities are enabled by default. To check a specific request, [identify its execution path](learn/learn-eligible.md).
 
 | Half | What it replaces |
 |---|---|

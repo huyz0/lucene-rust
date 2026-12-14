@@ -1,6 +1,6 @@
 # The accelerated engine in OpenSearch 
 
-An OpenSearch 3.9.0 shard can use the accelerated writer to index documents
+An OpenSearch 3.9.0 shard can use the [plugin’s accelerated writer](../site/src/using.md) to index documents
 and merge segments. A search on that shard can still run through standard
 Lucene. The plugin makes a [separate decision for each query](accelerated-queries.md).
 

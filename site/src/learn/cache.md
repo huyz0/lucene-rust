@@ -18,3 +18,5 @@ The index switch is dynamic and off by default. `indices.aggregation_segment_cac
 Use a larger copy of the [aggregation exercise](analytics.md). Execute a fixed dashboard twice, ingest a small batch, refresh and repeat. Compare disabled and enabled runs under the same shard request-cache policy. Record first-run cost separately. Repeat after a merge, when replacement segments cannot reuse the old partial states.
 
 A moving time boundary changes which documents qualify. Compare fixed and moving windows. Check the [cache experiment](../reference/benchmarks/agg-segment-cache.md) for the measured shapes before estimating savings.
+
+When a cache hit still leaves the dashboard slow, [time the sort and fetch separately](fetch.md).

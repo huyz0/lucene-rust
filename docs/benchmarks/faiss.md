@@ -170,3 +170,5 @@ scanned for every query. Synthetic clustered data, 60000 vectors of 64 dimension
 Build time grows linearly with `nlist`, the centroid scan makes every query slower, and a larger `nlist` needs a
 larger `nprobes` for the same recall. At 65536 lists and 768 dimensions the centroids alone are 200 MB a segment
 (61 MB at 20000), and a merge trains them again.
+
+Before migrating an existing index, [check the supported Faiss file layouts](../../site/src/guides/vector-search.md#the-faiss-engine).

@@ -50,3 +50,5 @@ On extended IVF, `method.parameters.rerank_encoding` accepts the following value
 | `int8` | D + 8 | Quantizes the residual from the primary centroid and stores a header |
 
 The writer can fall back to float for values outside half precision's range. Compare the same shortlist at two encodings to separate rerank error from retrieval error. Use the [payload calculator](capacity.md) and measure actual segment files after merge.
+
+For a concrete budget, [estimate the space for PQ4 codes and reranking vectors](capacity.md) with your dimensions and replica count.

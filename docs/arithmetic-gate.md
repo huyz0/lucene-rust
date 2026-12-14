@@ -1,8 +1,6 @@
 # The arithmetic gate
 
-A mechanical guard against the single most productive defect class this port
-has found: **a length, count, offset or width read off disk used in
-arithmetic, indexing, slicing or an allocation without a bound.**
+An index file can claim a length larger than the available data. This check flags arithmetic that could overflow before the reader rejects the value. The [other mechanical checks](mechanical-gates.md) cover related uses such as slicing and allocation.
 
 ## Why it exists
 

@@ -1,9 +1,6 @@
 # HNSW: search and build against Lucene and hnswlib
 
-Lucene-format HNSW (`Lucene99HnswVectorsFormat` and its int7 scalar-quantized
-variant) as this port writes and searches it, against Java Lucene 10.5 on the
-same index files and against hnswlib on the same data. How to reproduce:
-[`benchmarks/hnsw/README.md`](../../benchmarks/hnsw/README.md).
+How much does the choice of HNSW implementation affect build time and search latency? The Java Lucene 10.5 and Lucene-RS searches use the same [Lucene graph files](../../site/src/vectors/lucene.md), including the int7 scalar-quantized variant. The hnswlib comparison uses the same data with its own graph. Follow the [reproduction steps](../../benchmarks/hnsw/README.md) to repeat the measurements.
 
 ## Setup
 

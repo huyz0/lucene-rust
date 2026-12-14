@@ -1,9 +1,6 @@
 # Leaner sequence numbers on a logs index
 
-What `index.seq_no.index_options: doc_values_only` and
-`index.disable_sequence_numbers: true` (see
-[opensearch-engine.md](../opensearch-engine.md#leaner-sequence-numbers)) save
-on a logs index, and what they cost.
+On a log index, how much space and indexing time can you save by storing fewer copies of sequence numbers? Compare `index.seq_no.index_options: doc_values_only` with `index.disable_sequence_numbers: true`, then check the [limits on each setting](../opensearch-engine.md#leaner-sequence-numbers) before changing how you write logs.
 
 ## Setup
 

@@ -1,8 +1,6 @@
 # Realtime search: where the data comes from
 
-A refresh normally makes a new segment available to search. With
-`index.search.realtime.enabled`, a query can also read a view of the writer's
-buffers. Searches can share that view for up to 20 ms by default, so a recent
+How can a query find a document before the next segment is available? With [realtime search](../site/src/guides/realtime.md) enabled (`index.search.realtime.enabled`), a query can also read a view of the writer's buffers. Searches can share that view for up to 20 ms by default, so a recent
 write can be missing even after acknowledgement. Set
 `index.search.realtime.max_staleness` to zero for a fresh view on each search.
 

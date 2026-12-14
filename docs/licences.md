@@ -1,8 +1,8 @@
 # Licences and attribution
 
-The licence audit of 2026-09-29. `scripts/check-licences.py` keeps the
-dependency half of it true: it runs in `scripts/gate.sh` and CI and fails when
-a dependency the shipped library links is not under a licence listed here.
+If you redistribute the library, first identify which dependencies ship with it. The test data and benchmark dependencies are listed separately. For copied OpenSearch components, [trace the upstream sources](upstream-forks.md).
+
+The audit dates from 2026-09-29. The [build checks](../site/src/develop.md) run `scripts/check-licences.py` to flag linked dependencies whose licences are missing from this list.
 
 ## This project
 

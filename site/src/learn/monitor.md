@@ -20,3 +20,5 @@ GET /_nodes/stats/jvm,breaker,indices,fs
 | Vectors | `knn_recall`, application recall and storage reads | Check sample volume and explicit overrides |
 
 A rise of 900 accelerated queries and 100 classified fallbacks corresponds to 90% of those counted attempts. This is a diagnostic share, not a percentage of end-user HTTP calls. One request can touch many shards. Use application histograms for p95 or p99. A cumulative time divided by a count gives a mean only. [Counter definitions](../reference/operations.md#stats).
+
+If latency rises, [separate a change in traffic from a slowdown in one request](diagnostics.md).

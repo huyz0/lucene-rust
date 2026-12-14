@@ -1,8 +1,6 @@
 # Engine settings
 
-The engine is a library, so it has no cluster settings API. This page lists what configures it
-**outside OpenSearch**: environment variables the library reads, how it is loaded, the options of the
-Arrow source and the SQL engine, and the Cargo features that decide what a build contains.
+When you [use the library directly](integrations.md), the process opening the index controls how the engine runs. Use this reference for environment variables, library loading, Arrow and SQL options, and the Cargo features available at build time.
 
 Inside OpenSearch, the same engine is configured by index and node settings instead. Those are on
 the [plugin settings](settings.md) page, and each of them says which engine behaviour it controls.

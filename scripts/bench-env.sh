@@ -6,8 +6,7 @@ cd "$(git rev-parse --show-toplevel)"
 {
   echo "# Benchmark environment"
   echo
-  echo "Recorded automatically by \`scripts/bench-env.sh\`. A published ratio without"
-  echo "the machine it was measured on is not reproducible."
+  echo 'Compare the CPU, available memory and toolchain below with your own before interpreting a [benchmark result](../../site/src/benchmarks.md). Each report identifies the conditions for its run. `scripts/bench-env.sh` records this snapshot.'
   echo
   echo '```'
   echo "date            : $(date -u +%Y-%m-%dT%H:%M:%SZ)"

@@ -57,3 +57,5 @@ loads and one counter increment.
 
 Raw CSVs: `/mnt/project-files/perf/recall-target/` in the project notes
 (`run4.csv` is the table; `run3.csv` the run before the confidence bound).
+
+To set a target for your own traffic, [build an exact reference and measure recall](../../site/src/vectors/tuning.md) with the same filters.

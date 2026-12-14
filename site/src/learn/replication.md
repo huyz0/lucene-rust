@@ -1,6 +1,6 @@
 # Replication and recovery
 
-Two shard copies can return the same orders even when their files differ. What you should compare after a failover depends on whether the replica receives individual writes or completed segments.
+A replica can return the same documents as its primary even when their files differ. What you should compare after a failover depends on whether the replica receives individual writes or completed segments.
 
 ![Document replication → Replica writer → Replica search. Segment replication → Replica engine → Replica search](../img/flow-replication.svg)
 

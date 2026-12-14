@@ -15,7 +15,8 @@ function copyReferences(items) {
     if (!source) continue;
     const file = `src/${id}.md`;
     const content = fs.readFileSync(`../docs/${source[1]}.md`, 'utf8')
-      .replace(/\]\(\.\.\/site\/src\/guides\//g, '](../guides/')
+      // A reference may sit deeper in the handbook than it does in docs/.
+      .replace(/\]\((?:\.\.\/)+site\/src\//g, `](${path.posix.relative(path.posix.dirname(id), '.')}/`)
       .replace(/\]\((?:\.\.\/)+(scripts|crates|opensearch-plugin|fixtures|benchmarks|docker|\.github|\.githooks|LICENSE|NOTICE|AGENTS\.md|README\.md|Cargo\.toml|rust-toolchain\.toml)(?=[/)#])/g,
         '](https://github.com/huyz0/lucene-rust/blob/main/$1')
       .replace(/\]\((?:\.\.\/)?(parity\/|parity\.md|plugin-parity\.md|lucene-port-anchor\.json)/g,
