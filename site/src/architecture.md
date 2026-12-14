@@ -1,4 +1,4 @@
-# Architecture
+# Layers and crates
 
 When you send a search to OpenSearch, the Java plugin checks whether it can encode the query for native execution. If it can, it passes the request to a shared library (`liblucene_ffi`). The engine interprets the request and searches the index. Unsupported query shapes stay on the standard OpenSearch path.
 
