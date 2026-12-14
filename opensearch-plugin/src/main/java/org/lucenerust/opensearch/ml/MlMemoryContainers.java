@@ -828,7 +828,7 @@ final class MlMemoryContainers {
         return query;
     }
 
-    record History(String container, String index, String session, int next, List<Map<String, Object>> messages) {}
+    record History(String container, String index, String sessions, String session, int next, List<Map<String, Object>> messages) {}
 
     /** The latest window, oldest first. Use the stored sequence even when older messages have expired. */
     @SuppressWarnings("unchecked")
@@ -840,7 +840,7 @@ final class MlMemoryContainers {
             String id = given == null ? org.opensearch.common.UUIDs.base64UUID() : given;
             if (given == null) {
                 session(containerId, config, id, Map.of(), summary == null ? "" : summary, ActionListener.wrap(
-                    v -> listener.onResponse(new History(containerId, index, id, 0, List.of())), listener::onFailure));
+                    v -> listener.onResponse(new History(containerId, index, index(config, "sessions"), id, 0, List.of())), listener::onFailure));
                 return;
             }
             ml.getDoc(index(config, "sessions"), id, ActionListener.wrap(session -> {
@@ -865,7 +865,7 @@ final class MlMemoryContainers {
                         }
                     }
                     java.util.Collections.reverse(history);
-                    listener.onResponse(new History(containerId, index, id, next, history));
+                    listener.onResponse(new History(containerId, index, index(config, "sessions"), id, next, history));
                 }, listener::onFailure));
             }, listener::onFailure));
         }, listener::onFailure));
@@ -889,8 +889,16 @@ final class MlMemoryContainers {
         owner(doc);
         IndexRequest request = new IndexRequest(history.index()).id(history.session() + ":" + position)
             .opType(org.opensearch.action.DocWriteRequest.OpType.CREATE).source(doc).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
-        MlIndices.system(ml.client(), l -> ml.client().index(request, l), ActionListener.<IndexResponse>wrap(
-            r -> listener.onResponse(null), listener::onFailure));
+        // Resuming a conversation must make an old retention candidate stale before publishing a new message.
+        ml.getDoc(history.sessions(), history.session(), ActionListener.wrap(parent -> {
+            if (!parent.isExists()) throw new OpenSearchStatusException("Memory not found", RestStatus.NOT_FOUND);
+            checkMemory(history.container(), parent.getSourceAsMap());
+            var touch = new UpdateRequest(history.sessions(), history.session()).doc(Map.of("last_updated_time", MlCommons.now()))
+                .setIfSeqNo(parent.getSeqNo()).setIfPrimaryTerm(parent.getPrimaryTerm()).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
+            MlIndices.system(ml.client(), l -> ml.client().update(touch, l), ActionListener.<UpdateResponse>wrap(updated ->
+                MlIndices.system(ml.client(), l -> ml.client().index(request, l), ActionListener.<IndexResponse>wrap(
+                    r -> listener.onResponse(null), listener::onFailure)), listener::onFailure));
+        }, listener::onFailure));
     }
 
     private void owner(Map<String, Object> doc) {

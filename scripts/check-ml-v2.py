@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Reopen V2 text, model and tool history across replacement and rollback, with a loopback provider."""
+from concurrent.futures import ThreadPoolExecutor
 import http.server
 import json
 from pathlib import Path
@@ -334,6 +335,33 @@ def facts(n, srv, url, container, step):
         raise AssertionError(events)
 
 
+def competing_models(n, containers):
+    """Two first creates race for the same mapping. The winning model must remain bound."""
+    start = threading.Barrier(2)
+
+    def create(pair):
+        config = n.ok("GET", pair[0])["configuration"]
+        config["index_prefix"] = "concurrent"
+        start.wait(timeout=15)
+        code, reply = n.call("POST", base+"memory_containers/_create", {"name": "concurrent", "configuration": config})
+        return code, reply, config["embedding_model_id"]
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(create, containers))
+    winners = [model for code, _, model in results if code == 200]
+    if sorted(code for code, _, _ in results) != [200, 400] or len(winners) != 1:
+        raise AssertionError(results)
+    index = ".plugins-ml-am-concurrent-memory-long-term"
+    pipeline = n.ok("GET", "/"+index+"/_settings")[index]["settings"]["index"]["default_pipeline"]
+    processor = n.ok("GET", "/_ingest/pipeline/"+pipeline)[pipeline]["processors"][0]["text_embedding"]
+    if processor["model_id"] != winners[0]:
+        raise AssertionError((winners, processor))
+    winner = next(pair for pair in containers if pair[1]["embed"] == winners[0])
+    config = n.ok("GET", winner[0])["configuration"]
+    config["index_prefix"] = "concurrent"
+    n.ok("POST", base+"memory_containers/_create", {"name": "shared", "configuration": config})
+
+
 def retention(n):
     prefix = "plugins.ml_commons.memory."
     enabled = prefix+"retention_enabled"
@@ -446,7 +474,11 @@ def check(srv, data):
             n.ok("PUT", "/_cluster/settings", {"persistent": settings})
             retention(n)
             for agent, sid in runs:
+                session = base+"memory_containers/"+agent[2]+"/memories/sessions/"+sid
+                before = n.ok("GET", session)["last_updated_time"]
                 turn(n, srv, url, agent, sid)
+                if variant == "plugin" and n.ok("GET", session)["last_updated_time"] <= before:
+                    raise AssertionError("resumed session did not advance its retention timestamp")
             if stage < 2:
                 agent = register(n, url, stage)
                 runs.append((agent, turn(n, srv, url, agent)))
@@ -478,6 +510,8 @@ def check(srv, data):
                 fact_runs.append(fact_container(n, url, stage))
             for start, container in enumerate(fact_runs):
                 facts(n, srv, url, container, stage-start)
+            if stage == 1:
+                competing_models(n, fact_runs)
             print(variant, "fact containers checked", len(fact_runs), flush=True)
             print(variant, "remote sessions checked", len(remote_runs), flush=True)
             print(variant, "V2 conversations checked", len(runs), flush=True)

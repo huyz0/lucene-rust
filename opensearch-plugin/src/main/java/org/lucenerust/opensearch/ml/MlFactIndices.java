@@ -94,7 +94,9 @@ final class MlFactIndices {
         }
         String index = MlMemoryContainers.index(config, "long-term");
         boolean dense = "TEXT_EMBEDDING".equals(config.get("embedding_model_type"));
-        String pipeline = index + "-embedding";
+        // Competing first creates must never redirect the winning index to another model.
+        String binding = config.get("embedding_model_type") + ":" + config.get("embedding_model_id");
+        String pipeline = index + "-embedding-" + java.util.UUID.nameUUIDFromBytes(binding.getBytes(StandardCharsets.UTF_8));
         ActionListener<Void> history = ActionListener.wrap(v -> {
             if (Boolean.TRUE.equals(config.get("disable_history"))) listener.onResponse(null);
             else ml.containers().ensure(MlMemoryContainers.index(config, "history"), "am_long_term_history.json", "0-all", listener);
@@ -155,8 +157,14 @@ final class MlFactIndices {
         var request = new CreateIndexRequest(index).mapping(MlCommons.json(mapping), XContentType.JSON).settings(settings.build());
         MlIndices.system(ml.client(), l -> ml.client().admin().indices().create(request, l), ActionListener.<CreateIndexResponse>wrap(
             r -> then.onResponse(null), e -> {
-                if (e instanceof ResourceAlreadyExistsException) ensure(ml, config, then);
-                else then.onFailure(e);
+                if (e instanceof ResourceAlreadyExistsException) {
+                    // The losing create must validate the winner and complete its own listener on either outcome.
+                    try {
+                        ensure(ml, config, then);
+                    } catch (RuntimeException incompatible) {
+                        then.onFailure(incompatible);
+                    }
+                } else then.onFailure(e);
             }));
     }
 }

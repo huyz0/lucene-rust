@@ -105,7 +105,7 @@ final class MlRemoteMemory implements AutoCloseable {
                 }
                 List<?> last = search(id, 1, "desc");
                 int next = last.isEmpty() ? 0 : Math.incrementExact(((Number) source(last.getFirst()).get("message_id")).intValue());
-                listener.onResponse(new MlMemoryContainers.History(container, null, id, next, messages));
+                listener.onResponse(new MlMemoryContainers.History(container, null, null, id, next, messages));
             } catch (Exception e) {
                 listener.onFailure(e);
             }

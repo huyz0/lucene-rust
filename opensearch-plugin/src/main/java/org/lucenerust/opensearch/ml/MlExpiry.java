@@ -178,7 +178,11 @@ final class MlExpiry {
             listener.onResponse(result());
             return;
         }
-        if (policy.isEmpty()) warnings.add("container has no retention policy and no cluster defaults apply; nothing would be deleted");
+        if (policy.isEmpty()) {
+            warnings.add("container has no retention policy and no cluster defaults apply; nothing would be deleted");
+            listener.onResponse(result());
+            return;
+        }
         ActionListener<Void> work = ActionListener.wrap(v -> working(listener), listener::onFailure);
         ActionListener<Void> history = ActionListener.wrap(v -> scan("history", work), listener::onFailure);
         ActionListener<Void> facts = ActionListener.wrap(v -> scan("long-term", history), listener::onFailure);
@@ -200,35 +204,30 @@ final class MlExpiry {
         int max = rule.get("max_count") instanceof Number n ? n.intValue() : 0;
         int days = rule.get("retention_days") instanceof Number n ? n.intValue() : 0;
         String field = type.equals("history") ? "created_time" : "last_updated_time";
-        var query = QueryBuilders.boolQuery().filter(QueryBuilders.termQuery("memory_container_id", id))
-            .mustNot(QueryBuilders.termQuery("pinned", true));
-        var request = new SearchSourceBuilder().query(query).size(0).trackTotalHits(true);
-        ml.searchDocs(new SearchRequest(index(type)).source(request).allowPartialSearchResults(false), ActionListener.wrap(r -> {
-            long excess = max <= 0 ? 0 : Math.min(50000L, r.getHits().getTotalHits().value() - max);
-            long[] seen = {0, 0};
-            pages(type, field, null, (hits, next) -> {
-                BulkRequest batch = new BulkRequest();
-                for (SearchHit hit : hits) {
-                    var doc = hit.getSourceAsMap();
-                    boolean aged = old(time(doc.get(field)), days);
-                    if (Boolean.TRUE.equals(doc.get("pinned"))) {
-                        seen[1]++;
-                        if (aged) skipped++;
-                        continue;
-                    }
-                    if (aged || seen[0] < excess) {
-                        reasons.merge(aged ? "retention_days" : "max_count", 1L, Long::sum);
-                        if (sessions) expired.add(hit.getId());
-                        select(batch, hit, type);
-                    }
-                    seen[0]++;
+        // Keep the newest unpinned records directly. A separate count could become stale before the scan.
+        long[] seen = {0, 0};
+        pages(type, field, null, (hits, next) -> {
+            BulkRequest batch = new BulkRequest();
+            for (SearchHit hit : hits) {
+                var doc = hit.getSourceAsMap();
+                boolean aged = old(time(doc.get(field)), days);
+                if (Boolean.TRUE.equals(doc.get("pinned"))) {
+                    seen[1]++;
+                    if (aged) skipped++;
+                    continue;
                 }
-                apply(batch, next);
-            }, ActionListener.wrap(v -> {
-                if (max > 0 && seen[1] > max) warnings.add("pinned count (" + seen[1] + ") exceeds max_count (" + max + ") for "
-                    + label + " \u2014 container will grow unbounded");
-                done.onResponse(null);
-            }, done::onFailure));
+                if (aged || max > 0 && seen[0] >= max && reasons.get("max_count") < 50000) {
+                    reasons.merge(aged ? "retention_days" : "max_count", 1L, Long::sum);
+                    if (sessions) expired.add(hit.getId());
+                    select(batch, hit, type);
+                }
+                seen[0]++;
+            }
+            apply(batch, next);
+        }, ActionListener.wrap(v -> {
+            if (max > 0 && seen[1] > max) warnings.add("pinned count (" + seen[1] + ") exceeds max_count (" + max + ") for "
+                + label + " \u2014 container will grow unbounded");
+            done.onResponse(null);
         }, done::onFailure));
     }
 
@@ -239,8 +238,8 @@ final class MlExpiry {
     private void pages(String type, String field, Object[] after, Page consumer, ActionListener<Void> done) {
         var source = new SearchSourceBuilder().size(PAGE).fetchSource(FIELDS, null).seqNoAndPrimaryTerm(true)
             .query(QueryBuilders.termQuery("memory_container_id", id));
-        if (field != null) source.sort(field, SortOrder.ASC);
-        source.sort("_id", SortOrder.ASC);
+        if (field != null) source.sort(field, SortOrder.DESC);
+        source.sort("_id", field == null ? SortOrder.ASC : SortOrder.DESC);
         if (after != null) source.searchAfter(after);
         ml.searchDocs(new SearchRequest(index(type)).source(source).allowPartialSearchResults(false), ActionListener.wrap(r -> {
             var hits = r.getHits().getHits();
@@ -274,6 +273,8 @@ final class MlExpiry {
             for (var hit : hits) {
                 var doc = hit.getSourceAsMap();
                 long stamp = time(doc.get("created_time"));
+                // A replacement session may reuse the same ID after its predecessor expired.
+                if (stamp >= now || time(doc.get("last_updated_time")) >= now) continue;
                 Object session = doc.get("session_id");
                 if (session == null && doc.get("namespace") instanceof Map<?, ?> ns) session = ns.get("session_id");
                 if (expired.contains(session)) reasons.merge("cascade", 1L, Long::sum);

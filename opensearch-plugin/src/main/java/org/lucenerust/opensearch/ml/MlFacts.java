@@ -131,7 +131,8 @@ final class MlFacts {
         try {
             var source = MlActions.Search.parseSource(registry, MlCommons.json(body).getBytes(StandardCharsets.UTF_8))
                 .seqNoAndPrimaryTerm(true);
-            ml.searchDocs(new SearchRequest(index).source(source), ActionListener.wrap(r -> {
+            ml.searchDocs(new SearchRequest(index).source(source).allowPartialSearchResults(false), ActionListener.wrap(r -> {
+                if (r.isTimedOut() || r.getFailedShards() != 0) throw new IllegalStateException("Incomplete memory search");
                 for (var hit : r.getHits()) {
                     if (hit.getSourceAsMap().get("memory") instanceof String text) {
                         matches.put(hit.getId(), new Match(text, hit.getSeqNo(), hit.getPrimaryTerm(), hit.getSourceAsMap()));
@@ -143,7 +144,7 @@ final class MlFacts {
                     }
                 }
                 search(facts, pos + 1);
-            }, e -> search(facts, pos + 1)));
+            }, this::failed));
         } catch (java.io.IOException e) {
             failed(e);
         }
