@@ -24,6 +24,7 @@ Standard library only.
 """
 import json
 import nodectl
+from pathlib import Path
 import random
 import sys
 import time
@@ -190,10 +191,100 @@ def settings(index, s):
     must("PUT", f"/{index}/_settings", s)
 
 
+def realtime_docrep():
+    """A coordinator with no copies searches both replicas immediately after each bulk ack."""
+    index = "realtime_docrep"
+    must("PUT", f"/{index}", {"settings": {
+        "number_of_shards": 2, "number_of_replicas": 1, "index.replication.type": "DOCUMENT",
+        "index.routing.allocation.include._name": "os1,os2", "index.engine.accelerated": True,
+        "index.search.realtime.enabled": True, "index.search.realtime.max_staleness": "0ms",
+        "refresh_interval": "-1"}, "mappings": {"properties": {"tag": {"type": "keyword"}, "revision": {"type": "keyword"}}}})
+    wait(lambda: health(index, "green"), "realtime document replicas ready")
+    nodes = {node_id: node["name"] for node_id, node in must("GET", "/_nodes")["nodes"].items()}
+
+    def stats():
+        out = must("GET", f"/{index}/_stats/search,refresh,indexing?level=shards")
+        info = out["indices"][index]
+        copies = {}
+        for shard, group in info["shards"].items():
+            for copy in group:
+                routing = copy["routing"]
+                node = nodes[routing["node"]]
+                # External segment stats can hide a segment opened only by the internal reader.
+                data = Path(nodectl.data_dir(node))
+                directory, = data.glob(f"**/indices/{info['uuid']}/{shard}/index")
+                copy["files"] = {p.name for p in directory.glob("*.si")}
+                copies[shard, routing["primary"], node] = copy
+        return copies
+
+    ids = [str(i) for i in range(16)]
+    query = {"size": len(ids), "aggs": {tag: {"filter": {"term": {"tag": tag}}}
+                                       for tag in ("pending", "replaced", "updated")}}
+
+    expected = {}
+
+    def mutate(before, action, targets, body, result):
+        lines = []
+        for i in targets:
+            lines.append({action: {"_id": i}})
+            if action == "index":
+                # A partial update must preserve the latest untouched field for this exact ID.
+                expected[i] = {**body, "revision": f"{body['revision']}-{i}"}
+                lines.append(expected[i])
+            elif action == "update":
+                expected[i].update(body["doc"])
+                lines.append(body)
+            else:
+                del expected[i]
+        bulk = must("POST", f"/{index}/_bulk?refresh=false&wait_for_active_shards=all",
+                    "".join(json.dumps(line) + "\n" for line in lines), ndjson=True)
+        check(not bulk["errors"] and len(bulk["items"]) == len(targets) and
+              all(item[action]["result"] == result and item[action]["_shards"]["successful"] == 2
+                  for item in bulk["items"]), f"{action}: expected {result} on both copies: {bulk}")
+        # Check the live sources and all indexed tags in the very first search.
+        out = must("POST", f"/{index}/_search?preference=_replica&request_cache=false&allow_partial_search_results=false",
+                   query, node="os3")
+        hits = out["hits"]
+        check(out["_shards"]["successful"] == 2 and hits["total"]["value"] == len(expected) and
+              {h["_id"]: h["_source"] for h in hits["hits"]} == expected,
+              f"{action}: replica hits differ from acknowledged state: {out}")
+        counts = {name: out["aggregations"][name]["doc_count"] for name in query["aggs"]}
+        check(counts == {name: sum(doc["tag"] == name for doc in expected.values()) for name in query["aggs"]},
+              f"{action}: unexpected replica term counts {counts}")
+        after = stats()
+        check(len(before) == 4 and before.keys() == after.keys(), f"{action}: same four shard copies")
+        metric = "delete_total" if action == "delete" else "index_total"
+        for key, old in before.items():
+            new = after[key]
+            queries = new["search"]["query_total"] - old["search"]["query_total"]
+            check(queries == (0 if key[1] else 1), f"{action} {key}: replica-only query count delta {queries}")
+            check(new["indexing"][metric] > old["indexing"][metric], f"{action} {key}: received mutations")
+            for counter in ("total", "external_total"):
+                check(new["refresh"][counter] == old["refresh"][counter], f"{result} {key}: no refresh ({counter})")
+            check(new["files"] == old["files"], f"{result} {key}: segments {old['files']} -> {new['files']}")
+        print(f"realtime replicas after {action}: {counts}", flush=True)
+        return after
+
+    created = mutate(stats(), "index", ids, {"tag": "pending", "revision": "first"}, "created")
+    replaced = mutate(created, "index", ids, {"tag": "replaced", "revision": "second"}, "updated")
+    updated = mutate(replaced, "update", ids, {"doc": {"tag": "updated"}}, "updated")
+    mutate(updated, "delete", ids[::2], None, "deleted")
+    must("POST", f"/{index}/_refresh")
+    refreshed = stats()
+    check(len(refreshed) == 4 and all(c["files"] for c in refreshed.values()), "explicit refresh writes every copy")
+    # Exercise the new version map and mask the previous versions in refreshed segments.
+    remaining = ids[1::2]
+    replaced = mutate(refreshed, "index", remaining, {"tag": "replaced", "revision": "third"}, "updated")
+    mutate(replaced, "update", remaining, {"doc": {"tag": "pending"}}, "updated")
+    must("DELETE", f"/{index}")
+
+
 def main():
     wait(lambda: must("GET", "/_cluster/health")["number_of_nodes"] == 3, "three nodes", 300)
-    for idx in ("docrep", "segrep", "segrep_rust"):
+    for idx in ("docrep", "segrep", "segrep_rust", "realtime_docrep"):
         req("DELETE", f"/{idx}")
+
+    realtime_docrep()
 
     # 1. Document replication: a Rust primary and a Rust replica.
     must("PUT", "/docrep", {"settings": {

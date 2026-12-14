@@ -202,7 +202,18 @@ false` on such indices, or add their fields to the creation mapping:
 - any per-field postings or doc-values format other than Lucene104 / Lucene90
 
 **Replication.** Both modes work. With document replication, primaries and
-replicas both run the accelerated engine. With segment replication, the primary runs
+replicas both run the accelerated engine on enabled nodes. Each applies mutations to its own
+writer. With realtime search and zero staleness, a replica can search acknowledged writes
+before a search refresh. The three-node test in `verify_cluster.py::realtime_docrep` checks
+the first replica-only search after inserts, replacements, partial updates and deletes.
+It verifies the live IDs, sources and term counts and checks every copy for internal
+and external refreshes and new segment files. Realtime writers retain each buffered
+ID's version and available translog location, including on append-only replica writes.
+This costs version-map memory but lets replacements check versions and partial updates
+read the prior source without opening an internal reader. The normal refresh fallback
+remains available if the translog record is unavailable.
+
+With segment replication, the primary runs
 the accelerated engine and its replicas run OpenSearch's `NRTReplicationEngine`,
 which copies the accelerated writer's segments and serves them through the native
 reads. A promoted replica becomes a Rust primary on the segments it copied.
