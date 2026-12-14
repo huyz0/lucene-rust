@@ -1075,8 +1075,7 @@ fn exact_search<S: VectorScorer>(
         collector.inc_visited_count(num_ords);
         let max_score = scorer.bulk_score(&ords[..num_ords], &mut scores[..num_ords])?;
         // Lucene checks after scoring the batch and before collecting any of it.
-        // A cancelled or timed-out request (`Scope`) ends the scan too.
-        if timed_out() || lucene_util::memory::should_stop() {
+        if timed_out() {
             return Ok((collector.top_docs(), true));
         }
         if max_score > collector.min_competitive_similarity() {
@@ -1251,8 +1250,7 @@ struct LeafExtras {
 
 impl LeafExtras {
     fn timed_out(&self) -> bool {
-        self.deadline
-            .is_some_and(|d| std::time::Instant::now() >= d)
+        self.deadline.is_some_and(|d| !d.elapsed().is_zero()) || lucene_util::memory::should_stop()
     }
 
     /// The search effort when it scales anything: positive, finite and not
@@ -1526,12 +1524,7 @@ fn leaf_results_rescored<S: VectorScorer>(
                     }
                 };
                 planned_scan = gave_up;
-                // A request that was cancelled or timed out stopped the walk: its
-                // hits stand, no exact scan follows.
-                if !gave_up
-                    && ((!early && hits.len() >= per_leaf_top_k)
-                        || plan.extras.timed_out()
-                        || lucene_util::memory::should_stop())
+                if !gave_up && ((!early && hits.len() >= per_leaf_top_k) || plan.extras.timed_out())
                 {
                     Some((hits, early))
                 } else {

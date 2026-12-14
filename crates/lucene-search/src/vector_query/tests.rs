@@ -471,7 +471,14 @@ fn exact_search_ends_when_its_request_is_cancelled() {
     let scope = lucene_util::memory::Scope::new("knn", 0, None);
     scope.cancel();
     let _entered = lucene_util::memory::enter(scope);
-    let (hits, early) = exact_search(&mut scorer, &accept, count, 3, || false).unwrap();
+    let (hits, early) = exact_search(
+        &mut scorer,
+        &accept,
+        count,
+        3,
+        lucene_util::memory::should_stop,
+    )
+    .unwrap();
     assert!(
         early && hits.is_empty(),
         "a cancelled request stops at its first batch"
