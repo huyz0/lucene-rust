@@ -1464,9 +1464,9 @@ def main():
             persisted = req(OURS[1], "GET", f"/{index}/_mapping")[index]["mappings"]["properties"]["v"]
             if persisted["method"]["parameters"]["encoder"] != encoder:
                 failures.append(f"{index} lost PQ parameters: {persisted}")
-            for start in (0, 192):
+            for first_id in (0, 192):
                 lines = []
-                for i in range(start, start + 192):
+                for i in range(first_id, first_id + 192):
                     lines += [json.dumps({"index": {"_id": str(i)}}), json.dumps({"v": [i, i % 11, i % 19, i % 7]})]
                 bulk = req(OURS[1], "POST", f"/{index}/_bulk?refresh=true", "\n".join(lines) + "\n", ndjson=True)
                 if bulk["errors"]:
