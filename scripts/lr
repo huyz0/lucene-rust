@@ -139,6 +139,7 @@ node_proofs() { # tier
             python3 scripts/check-ml-training.py
             python3 scripts/check-ml-batch.py
             python3 scripts/check-ml-mcp.py
+            python3 scripts/check-ml-v2.py
             python3 opensearch-plugin/e2e/ml_access.py
             python3 opensearch-plugin/e2e/ml_rolling.py
             python3 opensearch-plugin/e2e/test_mixed_cluster.py

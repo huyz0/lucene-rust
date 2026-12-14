@@ -84,11 +84,34 @@ def exercise(stock, port):
         ids = groups(call)
         models(call, ids)
         memory(call)
-        training(call, stock)
+        containers(call)
+        training(call)
         print("stock" if stock else "accelerated", "resource and agentic search checks passed", flush=True)
     finally:
         nodectl.rm(name)
         shutil.rmtree(home)
+
+
+def containers(call):
+    call("PUT", "_cluster/settings", {"persistent": {"plugins.ml_commons.agentic_memory_enabled": True}})
+    base = "_plugins/_ml/memory_containers"
+    cid = call("POST", base + "/_create", {"name": "shared", "backend_roles": ["alpha"]}, "owner")["memory_container_id"]
+    path = base + "/" + cid
+    for user in ("owner", "peer", "other"):
+        call("GET", path, user=user, status=403 if user == "other" else 200)
+    working = path + "/memories/working"
+    for user in ("owner", "peer"):
+        mid = call("POST", path + "/memories", {"structured_data": {"note": user}}, user)["working_memory_id"]
+        call("GET", working + "/" + mid, user=user)
+        for other in ("owner", "peer", "other"):
+            if other != user:
+                call("GET", working + "/" + mid, user=other, status=403)
+    for user in ("owner", "peer"):
+        hits = call("POST", working + "/_search", {"query": {"match_all": {}}}, user)["hits"]
+        if hits["total"]["value"] != 1 or hits["hits"][0]["_source"]["owner_id"] != user:
+            raise AssertionError((user, "working memory ownership"))
+    call("DELETE", path, user="peer", status=403)
+    call("DELETE", path, user="owner")
 
 
 def memory(call):
@@ -316,7 +339,7 @@ def rag(call, url):
         raise AssertionError(("wrong context sent to provider", answer))
 
 
-def training(call, stock):
+def training(call):
     call("PUT", "_cluster/settings", {"persistent": {"plugins.ml_commons.only_run_on_ml_node": False}})
     base = "_plugins/_ml/"
     data = {"input_data": {"column_metas": [{"name": "x", "column_type": "DOUBLE"}],
@@ -339,13 +362,9 @@ def training(call, stock):
         model = call("GET", base + "models/" + mid, user=user)
         if model["model_state"] != "TRAINED" or "model_content" in model:
             raise AssertionError((user, "training metadata"))
-        # Accelerated training persists the owner's backend roles, unlike stock 3.9.
-        denied = not stock and user == "other"
-        result = call("POST", base + "_predict/kmeans/" + mid, data, user, 500 if denied else 200)
-        if denied:
-            if "does not have permissions" not in str(result):
-                raise AssertionError((user, result))
-        elif len(result["prediction_result"]["rows"]) != 4:
+        # Stock 3.9 allows any user granted the prediction action to use these ungrouped results.
+        result = call("POST", base + "_predict/kmeans/" + mid, data, user)
+        if len(result["prediction_result"]["rows"]) != 4:
             raise AssertionError((user, "training prediction"))
 
 

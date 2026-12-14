@@ -963,6 +963,7 @@ jobs:
           python3 scripts/check-ml-training.py
           python3 scripts/check-ml-batch.py
           python3 scripts/check-ml-mcp.py
+          python3 scripts/check-ml-v2.py
       - name: ML resource permissions with Security enabled
         run: python3 opensearch-plugin/e2e/ml_access.py
       - name: Secure ML rolling replacement and rollback

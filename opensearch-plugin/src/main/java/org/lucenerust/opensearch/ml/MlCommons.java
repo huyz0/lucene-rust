@@ -982,101 +982,8 @@ public final class MlCommons {
      * rate_limiter} and {@code model_config} (merged key by key onto the stored one), then handed to
      * the nodes the model is deployed on.
      */
-    @SuppressWarnings("unchecked")
     public void updateModel(String id, Map<String, Object> body, ActionListener<UpdateResponse> listener) {
-        Map<String, Object> fields = new LinkedHashMap<>();
-        for (String key : List.of("name", "description")) {
-            if (body.get(key) != null) {
-                fields.put(key, String.valueOf(body.get(key)));
-            }
-        }
-        if (body.get("is_enabled") != null) {
-            fields.put("is_enabled", body.get("is_enabled"));
-        }
-        if (body.get("rate_limiter") instanceof Map<?, ?> rate) {
-            Object limit = rate.get("limit");
-            Object unit = rate.get("unit");
-            if (limit != null) {
-                double v;
-                try {
-                    v = Double.parseDouble(String.valueOf(limit));
-                } catch (NumberFormatException e) {
-                    v = -1;
-                }
-                if (v < 0 || Double.isNaN(v)) {
-                    listener.onFailure(new org.opensearch.OpenSearchParseException("Limit field must be a positive number."));
-                    return;
-                }
-            }
-            if (unit != null) {
-                try {
-                    java.util.concurrent.TimeUnit.valueOf(String.valueOf(unit));
-                } catch (IllegalArgumentException e) {
-                    listener.onFailure(new IllegalArgumentException("No enum constant java.util.concurrent.TimeUnit." + unit));
-                    return;
-                }
-            }
-            if (limit != null || unit != null) {
-                Map<String, Object> merged = new LinkedHashMap<>();
-                if (limit != null) {
-                    merged.put("limit", String.valueOf(limit));
-                }
-                if (unit != null) {
-                    merged.put("unit", String.valueOf(unit));
-                }
-                fields.put("rate_limiter", merged);
-            }
-        }
-        if (body.get("model_config") instanceof Map<?, ?> config && config.get("model_type") == null) {
-            listener.onFailure(new IllegalArgumentException("model type is null"));
-            return;
-        }
-        groups.readModel(id, ActionListener.wrap(g -> {
-            if (g.isExists() == false) {
-                throw new OpenSearchStatusException("Failed to find model", RestStatus.NOT_FOUND);
-            }
-            Map<String, Object> stored = g.getSourceAsMap();
-            boolean remoteModel = "REMOTE".equals(stored.get("algorithm"));
-            if (remoteModel == false && (body.get("connector_id") != null || body.get("connector") != null)) {
-                throw new OpenSearchStatusException("Trying to update the connector or connector_id field on a local model.", RestStatus.BAD_REQUEST);
-            }
-            Runnable write = () -> {
-                if (body.get("model_config") instanceof Map<?, ?> config) {
-                    Map<String, Object> merged = new LinkedHashMap<>(stored.get("model_config") instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of());
-                    merged.putAll(modelConfig((Map<String, Object>) config));
-                    fields.put("model_config", merged);
-                }
-                fields.put("model_id", id);
-                fields.put("last_updated_time", now());
-                updateDoc(MlIndices.MODEL, id, fields, ActionListener.wrap(u -> {
-                    Map<String, Object> doc = new LinkedHashMap<>(stored);
-                    doc.putAll(fields);
-                    if (fields.get("rate_limiter") instanceof Map<?, ?> given) {
-                        Map<String, Object> rate = new LinkedHashMap<>(stored.get("rate_limiter") instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of());
-                        rate.putAll((Map<String, Object>) given);
-                        doc.put("rate_limiter", rate);
-                    }
-                    List<String> nodes = MlStockNodes.workers(clusterService.state().nodes(), doc);
-                    if (nodes.isEmpty()) {
-                        listener.onResponse(u);
-                        return;
-                    }
-                    MlNodes.Request request = new MlNodes.Request(MlNodes.Op.UPDATE, id, json(doc).getBytes(java.nio.charset.StandardCharsets.UTF_8), nodes.toArray(String[]::new));
-                    client.execute(MlNodes.Action.INSTANCE, request, ActionListener.wrap(r -> listener.onResponse(u), listener::onFailure));
-                }, listener::onFailure));
-            };
-            if (body.get("model_group_id") != null) {
-                String group = String.valueOf(body.get("model_group_id"));
-                groups.getModelGroup(group, ActionListener.wrap(ignored -> {
-                    fields.put("model_group_id", group);
-                    write.run();
-                }, e -> listener.onFailure(e instanceof OpenSearchStatusException ex && ex.status() == RestStatus.NOT_FOUND
-                    ? new OpenSearchStatusException("Failed to find the model group with the provided model group id in the update model input, MODEL_GROUP_ID: " + group, RestStatus.NOT_FOUND)
-                    : e)));
-            } else {
-                write.run();
-            }
-        }, e -> listener.onFailure(missingIndex(e, "Failed to find model"))));
+        new MlModelUpdate(this).updateModel(id, body, listener);
     }
 
     /**
@@ -1212,37 +1119,45 @@ public final class MlCommons {
         model.put("is_hidden", Boolean.TRUE.equals(body.get("is_hidden")));
         indexDoc(MlIndices.MODEL, null, model, ActionListener.wrap(r -> {
             String modelId = r.getId();
-            updateDoc(MlIndices.TASK, taskId, Map.of("state", "RUNNING", "last_update_time", now()), logged("task update"));
-            threadPool.executor(REGISTER_THREAD_POOL).execute(() -> {
-                try {
-                    downloadAndChunk(modelId, model, (String) body.get("url"));
-                } catch (Exception e) {
-                    LOGGER.warn("accelerated-search ml: registering model [{}] failed", modelId, e);
-                    discardModel(modelId);
-                    failTask(taskId, e);
-                    return;
-                }
-                finishTask(taskId, "COMPLETED", Map.of("model_id", modelId));
-                if (deploy) {
-                    deployModel(modelId, null, logged("deploy after register"));
-                }
-            });
+            // Publish RUNNING before dispatch so a late task update cannot overwrite a terminal state.
+            updateDoc(MlIndices.TASK, taskId, Map.of("state", "RUNNING", "last_update_time", now()), ActionListener.wrap(
+                updated -> threadPool.executor(REGISTER_THREAD_POOL).execute(() -> {
+                    try {
+                        downloadAndChunk(modelId, model, (String) body.get("url"));
+                    } catch (Exception e) {
+                        registrationFailed(taskId, modelId, e);
+                        return;
+                    }
+                    finishTask(taskId, "COMPLETED", Map.of("model_id", modelId));
+                    if (deploy) deployModel(modelId, null, logged("deploy after register"));
+                }), e -> registrationFailed(taskId, modelId, e)));
         }, e -> failTask(taskId, e)));
     }
 
-    /** Removes the document and any chunks of a model whose registration failed: stock leaves nothing behind. */
-    private void discardModel(String modelId) {
+    /** A terminal task is observable immediately. Wait for refreshed deletes before publishing the failure. */
+    private void registrationFailed(String taskId, String modelId, Exception cause) {
+        LOGGER.warn("accelerated-search ml: registering model [{}] failed", modelId, cause);
+        removeModelDocuments(modelId, ActionListener.wrap(deleted -> failTask(taskId, cause), cleanup -> {
+            LOGGER.warn("accelerated-search ml: cannot discard model [{}]", modelId, cleanup);
+            failTask(taskId, cause);
+        }));
+    }
+
+    private void removeModelDocuments(String modelId, ActionListener<DeleteResponse> listener) {
         DeleteByQueryRequest chunks = new DeleteByQueryRequest(MlIndices.MODEL).setQuery(
             QueryBuilders.boolQuery().must(QueryBuilders.termQuery("model_id", modelId)).must(QueryBuilders.existsQuery("chunk_number"))
         ).setRefresh(true);
         MlIndices.system(client, l -> client.execute(DeleteByQueryAction.INSTANCE, chunks, l), ActionListener.<BulkByScrollResponse>wrap(d -> {
+            if (d.isTimedOut() || !d.getBulkFailures().isEmpty() || !d.getSearchFailures().isEmpty()) {
+                throw new IllegalStateException("Failed to remove all model chunks");
+            }
             DeleteRequest request = new DeleteRequest(MlIndices.MODEL, modelId).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
-            MlIndices.system(client, l -> client.delete(request, l), MlCommons.<DeleteResponse>logged("model discard"));
-        }, e -> LOGGER.warn("accelerated-search ml: cannot discard model [{}]", modelId, e)));
+            MlIndices.system(client, l -> client.delete(request, l), listener);
+        }, listener::onFailure));
     }
 
     /** {@code model_config} as {@code TextEmbeddingModelConfig} writes it: enum values upper case. */
-    private static Map<String, Object> modelConfig(Map<String, Object> config) {
+    static Map<String, Object> modelConfig(Map<String, Object> config) {
         // TextEmbeddingModelConfig.toXContent's fields and order; normalize_result only when true.
         Map<String, Object> out = new LinkedHashMap<>();
         for (String key : List.of(
@@ -1484,14 +1399,7 @@ public final class MlCommons {
                     RestStatus.BAD_REQUEST
                 );
             }
-            DeleteByQueryRequest chunks = new DeleteByQueryRequest(MlIndices.MODEL).setQuery(
-                QueryBuilders.boolQuery().must(QueryBuilders.termQuery("model_id", modelId)).must(QueryBuilders.existsQuery("chunk_number"))
-            ).setRefresh(true);
-            MlIndices.system(client, l -> client.execute(DeleteByQueryAction.INSTANCE, chunks, l), ActionListener.<BulkByScrollResponse>wrap(d -> {
-                DeleteRequest request = new DeleteRequest(MlIndices.MODEL, modelId).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
-                MlIndices.system(client, l -> client.delete(request, l), ActionListener.<DeleteResponse>wrap(
-                    r -> controllers.modelDeleted(modelId, r, listener), listener::onFailure));
-            }, listener::onFailure));
+            removeModelDocuments(modelId, ActionListener.wrap(r -> controllers.modelDeleted(modelId, r, listener), listener::onFailure));
         }, listener::onFailure));
     }
 
@@ -2050,6 +1958,10 @@ public final class MlCommons {
             }
             case UPDATE -> {
                 local.refresh(modelId, parse(payload));
+                return new byte[0];
+            }
+            case CHECK_UNDEPLOYED -> {
+                local.checkUndeployed(modelId);
                 return new byte[0];
             }
             case STATS -> {

@@ -52,6 +52,55 @@ def running(n, task):
         raise AssertionError((task, code, response))
 
 
+def batch_model(n, url, stage):
+    return register(n, url, f"batch-{stage}", [
+        {"action_type": a, "url": a, "request_body": '{"task":"${parameters.TransformJobName}"}'}
+        for a in ("predict", "batch_predict", "batch_predict_status", "cancel_batch_predict")])
+
+
+def distributed(nodes):
+    """Six concurrent submissions through two coordinators must consume exactly two slots."""
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Provider) as server:
+        server.calls = []
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        url = f"http://127.0.0.1:{server.server_port}/"
+        try:
+            settings = {**ml.SETTINGS["persistent"], "plugins.ml_commons.connector.private_ip_enabled": True,
+                        "plugins.ml_commons.trusted_connector_endpoints_regex": [url.replace(".", "[.]") + ".*"],
+                        "plugins.ml_commons.exclude_nodes._name": None,
+                        "plugins.ml_commons.max_batch_inference_tasks": 2}
+            nodes[0].ok("PUT", "/_cluster/settings", {"persistent": settings})
+            model = batch_model(nodes[0], url, "distributed")
+            barrier = threading.Barrier(6)
+
+            def submit(i):
+                barrier.wait(timeout=30)
+                return nodes[i % 2].call("POST", model + "/_batch_predict", {"parameters": {"TransformJobName": str(i)}})
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+                answers = list(pool.map(submit, range(6)))
+            if sorted(code for code, _ in answers) != [200, 200, 429, 429, 429, 429]:
+                raise AssertionError(answers)
+            accepted = sorted(str(i) for i, (code, _) in enumerate(answers) if code == 200)
+            if sorted(body["task"] for path, body in server.calls if path == "/batch_predict") != accepted:
+                raise AssertionError((accepted, server.calls))
+            for node in nodes:
+                reject(node, model + "/_batch_predict", {"parameters": {"TransformJobName": "extra"}}, 429, "Exceeded maximum limit")
+            if len(server.calls) != 2:
+                raise AssertionError(server.calls)
+            connector = nodes[0].ok("GET", model)["connector"]
+            connector["credential"] = {"k": "replacement"}
+            for node in nodes:
+                code, _ = node.call("PUT", model, {"connector": connector})
+                if code != 409:
+                    raise AssertionError(("replaced deployed connector", code))
+            nodes[0].ok("POST", model + "/_undeploy", {})
+            nodes[1].ok("PUT", model, {"connector": connector})
+            print("Two coordinators admitted exactly two remote jobs and verified undeployment", flush=True)
+        finally:
+            server.shutdown()
+
+
 def check(n, server, url, stage, jobs):
     settings = {**ml.SETTINGS["persistent"], "plugins.ml_commons.connector.private_ip_enabled": True,
                 "plugins.ml_commons.trusted_connector_endpoints_regex": [url.replace(".", "[.]") + ".*"],
@@ -67,9 +116,7 @@ def check(n, server, url, stage, jobs):
         for task in jobs:
             running(n, task)
         return
-    model = register(n, url, f"batch-{stage}", [
-        {"action_type": a, "url": a, "request_body": '{"task":"${parameters.TransformJobName}"}'}
-        for a in ("predict", "batch_predict", "batch_predict_status", "cancel_batch_predict")])
+    model = batch_model(n, url, stage)
     reject(n, model + "/_predict/stream", {"parameters": {}}, 500, "Streaming is currently disabled")
     body = {"parameters": {"TransformJobName": "job"}}
     job = n.ok("POST", model + "/_batch_predict", body)

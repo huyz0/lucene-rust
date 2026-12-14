@@ -31,6 +31,8 @@ import org.opensearch.core.xcontent.XContentBuilder;
 import org.opensearch.core.xcontent.XContentParser;
 import org.opensearch.core.xcontent.XContentParserUtils;
 import org.opensearch.index.IndexNotFoundException;
+import org.opensearch.index.query.QueryBuilders;
+import org.opensearch.search.sort.SortOrder;
 import org.opensearch.search.builder.SearchSourceBuilder;
 
 import java.io.IOException;
@@ -160,6 +162,10 @@ final class MlMemoryContainers {
             doc.put("created_time", t);
             doc.put("last_updated_time", t);
             doc.put("configuration", configuration);
+            var owner = MlResourceAccess.caller(ml.client());
+            if (owner != null) {
+                doc.put("owner", Map.of("name", owner.getName(), "backend_roles", owner.getBackendRoles()));
+            }
             if (body.get("backend_roles") instanceof List<?> roles) {
                 doc.put("backend_roles", roles);
             }
@@ -263,10 +269,22 @@ final class MlMemoryContainers {
                 throw new OpenSearchStatusException(missing, RestStatus.NOT_FOUND);
             }
             Map<String, Object> doc = r.getSourceAsMap();
+            checkContainer(doc);
             doc.remove("tenant_id");
             doc.remove("owner");
             listener.onResponse(doc);
         }, e -> listener.onFailure(e instanceof IndexNotFoundException ? new OpenSearchStatusException(missing, RestStatus.NOT_FOUND) : e)));
+    }
+
+    private void checkContainer(Map<String, Object> doc) {
+        var caller = MlResourceAccess.caller(ml.client());
+        if (caller == null || caller.getRoles().contains("all_access")) return;
+        Map<?, ?> owner = doc.get("owner") instanceof Map<?, ?> map ? map : Map.of();
+        if (caller.getName().equals(owner.get("name"))) return;
+        Object allowed = doc.get("backend_roles") instanceof List<?> roles && !roles.isEmpty() ? roles : owner.get("backend_roles");
+        if (!(allowed instanceof List<?> shared) || java.util.Collections.disjoint(shared, caller.getBackendRoles())) {
+            throw new OpenSearchStatusException("Memory container access denied", RestStatus.FORBIDDEN);
+        }
     }
 
     /** The stored container {@code id}, or the refusal stock gives for a missing one. */
@@ -275,7 +293,9 @@ final class MlMemoryContainers {
             if (r.isExists() == false) {
                 throw new OpenSearchStatusException(NOT_FOUND, RestStatus.NOT_FOUND);
             }
-            listener.onResponse(r.getSourceAsMap());
+            Map<String, Object> doc = r.getSourceAsMap();
+            checkContainer(doc);
+            listener.onResponse(doc);
         }, e -> listener.onFailure(e instanceof IndexNotFoundException ? new OpenSearchStatusException(NOT_FOUND, RestStatus.NOT_FOUND) : e)));
     }
 
@@ -329,6 +349,11 @@ final class MlMemoryContainers {
     void delete(String id, ActionListener<DeleteResponse> listener) {
         enabled();
         container(id, ActionListener.wrap(current -> {
+            var caller = MlResourceAccess.caller(ml.client());
+            if (caller != null && !caller.getRoles().contains("all_access")
+                && (!(current.get("owner") instanceof Map<?, ?> owner) || !caller.getName().equals(owner.get("name")))) {
+                throw new OpenSearchStatusException("Only container owner can delete container", RestStatus.FORBIDDEN);
+            }
             DeleteRequest request = new DeleteRequest(CONTAINER, id).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
             MlIndices.system(ml.client(), l -> ml.client().delete(request, l), listener);
         }, listener::onFailure));
@@ -339,6 +364,15 @@ final class MlMemoryContainers {
         enabled();
         if (body.length == 0) {
             throw new OpenSearchParseException("request body or source parameter is required");
+        }
+        var caller = MlResourceAccess.caller(ml.client());
+        if (caller != null && !caller.getRoles().contains("all_access")) {
+            var visible = QueryBuilders.boolQuery().should(QueryBuilders.termsQuery("backend_roles.keyword", caller.getBackendRoles()))
+                .should(QueryBuilders.nestedQuery("owner", QueryBuilders.termQuery("owner.name.keyword", caller.getName()),
+                    org.apache.lucene.search.join.ScoreMode.None));
+            var query = QueryBuilders.boolQuery().filter(visible);
+            if (source.query() != null) query.must(source.query());
+            source.query(query);
         }
         ml.search(CONTAINER, source, listener);
     }
@@ -490,6 +524,7 @@ final class MlMemoryContainers {
                 throw new IllegalArgumentException("infer=true requires llm_model_id to be configured in memory storage");
             }
             doc.put("memory_container_id", containerId);
+            owner(doc);
             String workingIndex = index(configuration, "working");
             boolean generated = infer[1] && configuration.get("llm_id") != null && doc.get("session_id") == null && Boolean.TRUE.equals(configuration.get("disable_session")) == false;
             Object given = doc.get("namespace");
@@ -537,6 +572,7 @@ final class MlMemoryContainers {
             doc.put("last_updated_time", t);
             doc.put("namespace", namespace);
             doc.put("memory_container_id", containerId);
+            owner(doc);
             IndexRequest create = new IndexRequest(sessions).id(id).source(doc).opType(org.opensearch.action.DocWriteRequest.OpType.CREATE);
             MlIndices.system(ml.client(), l -> ml.client().index(create, l), ActionListener.<IndexResponse>wrap(r -> {
                 if (generated) {
@@ -546,7 +582,11 @@ final class MlMemoryContainers {
                 }
             }, e -> {
                 if (e instanceof org.opensearch.index.engine.VersionConflictEngineException) {
-                    touch(sessions, id, then);
+                    ml.getDoc(sessions, id, ActionListener.wrap(found -> {
+                        if (!found.isExists()) throw new OpenSearchStatusException("Memory not found", RestStatus.NOT_FOUND);
+                        checkMemory(containerId, found.getSourceAsMap());
+                        touch(sessions, id, then);
+                    }, then::onFailure));
                 } else {
                     then.onFailure(e);
                 }
@@ -578,6 +618,7 @@ final class MlMemoryContainers {
                 if (r.isExists() == false) {
                     throw new OpenSearchStatusException("Memory not found", RestStatus.NOT_FOUND);
                 }
+                checkMemory(containerId, r.getSourceAsMap());
                 listener.onResponse(shape(type, r.getSourceAsMap()));
             }, listener::onFailure));
         }, listener::onFailure));
@@ -625,17 +666,18 @@ final class MlMemoryContainers {
                 }
             }
             fields.put("last_updated_time", MlCommons.now());
-            replace(index, id, fields, listener);
+            replace(containerId, index, id, fields, listener);
         }, listener::onFailure));
     }
 
     /** Sets {@code fields} on document {@code id}, each replacing the stored value as a whole, and answers as an update does. */
-    private void replace(String index, String id, Map<String, Object> fields, ActionListener<UpdateResponse> listener) {
+    private void replace(String containerId, String index, String id, Map<String, Object> fields, ActionListener<UpdateResponse> listener) {
         ml.getDoc(index, id, ActionListener.wrap(r -> {
             if (r.isExists() == false) {
                 throw new OpenSearchStatusException("Memory not found", RestStatus.NOT_FOUND);
             }
             Map<String, Object> source = new LinkedHashMap<>(r.getSourceAsMap());
+            checkMemory(containerId, source);
             source.putAll(fields);
             IndexRequest request = new IndexRequest(index).id(id)
                 .source(source)
@@ -656,12 +698,13 @@ final class MlMemoryContainers {
         type(type);
         container(containerId, ActionListener.wrap(container -> {
             String index = existing(container, type);
-            DeleteRequest request = new DeleteRequest(index, id);
-            MlIndices.system(ml.client(), l -> ml.client().delete(request, l), ActionListener.<DeleteResponse>wrap(r -> {
-                if (r.getResult() == DocWriteResponse.Result.NOT_FOUND) {
+            ml.getDoc(index, id, ActionListener.wrap(found -> {
+                if (!found.isExists()) {
                     throw new OpenSearchStatusException("Memory not found", RestStatus.NOT_FOUND);
                 }
-                listener.onResponse(r);
+                checkMemory(containerId, found.getSourceAsMap());
+                DeleteRequest request = new DeleteRequest(index, id).setIfSeqNo(found.getSeqNo()).setIfPrimaryTerm(found.getPrimaryTerm());
+                MlIndices.system(ml.client(), l -> ml.client().delete(request, l), listener);
             }, listener::onFailure));
         }, listener::onFailure));
     }
@@ -678,8 +721,104 @@ final class MlMemoryContainers {
             if (ml.clusterState().metadata().hasIndex(index) == false) {
                 throw new OpenSearchException("Search execution failed: index must not be null", new NullPointerException("index must not be null"));
             }
+            var query = scoped(containerId);
+            if (source.query() != null) {
+                query.must(source.query());
+            }
+            source.query(query);
             MlIndices.system(ml.client(), l -> ml.client().search(new SearchRequest(index).source(source), l), listener);
         }, listener::onFailure));
+    }
+
+    private void checkMemory(String containerId, Map<String, Object> source) {
+        if (!containerId.equals(source.get("memory_container_id"))) {
+            throw new OpenSearchStatusException("Memory not found", RestStatus.NOT_FOUND);
+        }
+        var caller = MlResourceAccess.caller(ml.client());
+        if (caller != null && !caller.getRoles().contains("all_access") && !caller.getName().equals(source.get("owner_id"))) {
+            throw new OpenSearchStatusException("User doesn't have permissions to update this memory", RestStatus.FORBIDDEN);
+        }
+    }
+
+    private org.opensearch.index.query.BoolQueryBuilder scoped(String containerId) {
+        var query = QueryBuilders.boolQuery().filter(QueryBuilders.termQuery("memory_container_id", containerId));
+        var caller = MlResourceAccess.caller(ml.client());
+        if (caller != null && !caller.getRoles().contains("all_access")) {
+            query.filter(QueryBuilders.termQuery("owner_id", caller.getName()));
+        }
+        return query;
+    }
+
+    record History(String container, String index, String session, int next, List<Map<String, Object>> messages) {}
+
+    /** The latest window, oldest first. Use the stored sequence even when older messages have expired. */
+    @SuppressWarnings("unchecked")
+    void history(String containerId, String given, int window, ActionListener<History> listener) {
+        enabled();
+        container(containerId, ActionListener.wrap(doc -> {
+            Map<String, Object> config = configuration(doc);
+            String index = index(config, "working");
+            String id = given == null ? org.opensearch.common.UUIDs.base64UUID() : given;
+            if (given == null) {
+                session(containerId, config, id, Map.of(), true, ActionListener.wrap(
+                    v -> listener.onResponse(new History(containerId, index, id, 0, List.of())), listener::onFailure));
+                return;
+            }
+            ml.getDoc(index(config, "sessions"), id, ActionListener.wrap(session -> {
+                if (!session.isExists()) {
+                    throw new OpenSearchStatusException("Memory not found", RestStatus.NOT_FOUND);
+                }
+                checkMemory(containerId, session.getSourceAsMap());
+                var query = scoped(containerId).filter(QueryBuilders.termQuery("session_id", id));
+                SearchSourceBuilder source = new SearchSourceBuilder().query(query).size(Math.max(1, window)).sort("message_id", SortOrder.DESC);
+                ml.searchDocs(new SearchRequest(index).source(source), ActionListener.wrap(result -> {
+                    List<Map<String, Object>> history = new ArrayList<>();
+                    int next = 0;
+                    for (var hit : result.getHits()) {
+                        var stored = hit.getSourceAsMap();
+                        if (stored.get("message_id") instanceof Number n) {
+                            next = Math.max(next, Math.incrementExact(n.intValue()));
+                        }
+                        if (window > 0 && stored.get("structured_data_blob") instanceof Map<?, ?> blob
+                            && blob.get("message") instanceof Map<?, ?> message) {
+                            history.add((Map<String, Object>) message);
+                        }
+                    }
+                    java.util.Collections.reverse(history);
+                    listener.onResponse(new History(containerId, index, id, next, history));
+                }, listener::onFailure));
+            }, listener::onFailure));
+        }, listener::onFailure));
+    }
+
+    void append(History history, int offset, Map<String, Object> message, ActionListener<Void> listener) {
+        Map<String, Object> doc = new LinkedHashMap<>();
+        long time = MlCommons.now();
+        doc.put("created_time", time);
+        doc.put("last_updated_time", time);
+        doc.put("memory_container_id", history.container());
+        doc.put("session_id", history.session());
+        doc.put("namespace", Map.of("session_id", history.session()));
+        doc.put("namespace_size", 1);
+        int position = Math.addExact(history.next(), offset);
+        doc.put("message_id", position);
+        doc.put("payload_type", "conversational");
+        doc.put("infer", false);
+        doc.put("structured_data_blob", Map.of("message", message));
+        doc.put("metadata", Map.of("type", "structured_message", "role", message.get("role")));
+        owner(doc);
+        IndexRequest request = new IndexRequest(history.index()).id(history.session() + ":" + position)
+            .opType(org.opensearch.action.DocWriteRequest.OpType.CREATE).source(doc).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
+        MlIndices.system(ml.client(), l -> ml.client().index(request, l), ActionListener.<IndexResponse>wrap(
+            r -> listener.onResponse(null), listener::onFailure));
+    }
+
+    private void owner(Map<String, Object> doc) {
+        String user = MlResourceAccess.username(ml.client());
+        if (user != null) {
+            doc.put("owner_id", user);
+            doc.put("owner", Map.of("name", user));
+        }
     }
 
     static boolean blank(String s) {

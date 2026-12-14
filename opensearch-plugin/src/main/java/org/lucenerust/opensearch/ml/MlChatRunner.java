@@ -64,7 +64,7 @@ final class MlChatRunner {
     }
 
     /** One agent run: its parameters, tools, and where its steps are written. */
-    private static final class Run {
+    static final class Run {
         Map<String, String> params;
         Map<String, Map<String, Object>> specs = new HashMap<>();
         final Map<String, MlMcp.Tool> mcp = new HashMap<>();
@@ -82,7 +82,7 @@ final class MlChatRunner {
     }
 
     /** What the model answered: words, or a tool to run. */
-    private record Reply(String text, String id, String name, String arguments, Object message) {}
+    record Reply(String text, String id, String name, String arguments, Object message) {}
 
     @SuppressWarnings("unchecked")
     void run(Map<String, Object> agent, Map<String, Object> request, List<String> chain, ActionListener<Map<String, Object>> listener) {
@@ -112,10 +112,19 @@ final class MlChatRunner {
             );
         };
         run.question = run.params.get("question");
-        if (run.question == null) {
+        boolean v2 = "conversational_v2".equalsIgnoreCase(String.valueOf(agent.get("type")));
+        if (!v2 && run.question == null) {
             throw new NullPointerException();
         }
-        run.max = Integer.parseInt(run.params.getOrDefault("max_iteration", String.valueOf(DEFAULT_MAX_ITERATIONS)));
+        if (v2) {
+            try {
+                run.max = Integer.parseInt(run.params.getOrDefault("max_iteration", "5"));
+            } catch (NumberFormatException ignored) {
+                run.max = 5;
+            }
+        } else {
+            run.max = Integer.parseInt(run.params.getOrDefault("max_iteration", String.valueOf(DEFAULT_MAX_ITERATIONS)));
+        }
         List<Map<String, Object>> list = agent.get("tools") instanceof List<?> l ? (List<Map<String, Object>>) l : List.of();
         MlMcp.Tools mcp = agent.get(MlAgentRunner.MCP) instanceof MlMcp.Tools t ? t : new MlMcp.Tools();
         for (Map<String, Object> spec : list) {
@@ -137,6 +146,10 @@ final class MlChatRunner {
             Map<String, Map<String, Object>> sized = new HashMap<>(run.specs.size() + 1);
             sized.putAll(run.specs);
             run.specs = sized;
+        }
+        if (v2) {
+            new MlV2Runner(ml, tools, run, run.specs.isEmpty() ? "" : toolConfigs(run), listener).start(agent, request);
+            return;
         }
         run.memory = agent.get("memory") instanceof Map<?, ?>;
         String given = run.params.get("memory_id");
@@ -340,7 +353,7 @@ final class MlChatRunner {
     }
 
     @SuppressWarnings("unchecked")
-    private static Reply parse(Run run, Map<String, Object> data) {
+    static Reply parse(Run run, Map<String, Object> data) {
         switch (run.style) {
             case "bedrock" -> {
                 if (data == null || data.get("output") instanceof Map<?, ?> == false) {

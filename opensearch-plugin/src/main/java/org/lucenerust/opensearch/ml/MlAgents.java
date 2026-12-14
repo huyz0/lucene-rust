@@ -151,7 +151,7 @@ final class MlAgents {
     }
 
     private void load(String id, Map<String, Object> body, ActionListener<Map<String, Object>> listener) {
-        if (body.containsKey("parameters") == false) {
+        if (body.containsKey("parameters") == false && body.containsKey("input") == false) {
             listener.onFailure(new IllegalArgumentException("Agent input data can not be empty."));
             return;
         }
@@ -216,6 +216,14 @@ final class MlAgents {
             listener.onFailure(new org.opensearch.OpenSearchException(MlSettings.ML_COMMONS_MCP_CONNECTOR_DISABLED_MESSAGE));
             return;
         }
+        if (agent.get("model") instanceof Map<?, ?> && agent.get("llm") == null) {
+            MlUnified.register(ml, agent, (Map<?, ?>) body.get("model"), listener, this::store);
+            return;
+        }
+        store(agent, listener);
+    }
+
+    private void store(Map<String, Object> agent, ActionListener<String> listener) {
         long t = MlCommons.now();
         agent.put("created_time", t);
         agent.put("last_updated_time", t);
@@ -270,8 +278,8 @@ final class MlAgents {
             throw new IllegalArgumentException("Agent name can't be null");
         }
         Map<String, Object> llm = null;
-        if (body.get("llm") == null && body.get("model") instanceof Map<?, ?>) {
-            throw new IllegalArgumentException("model_provider must be provided");
+        if (body.get("llm") == null && body.get("model") instanceof Map<?, ?> model) {
+            agent.put("model", MlUnified.spec(model));
         }
         if (body.get("llm") instanceof Map<?, ?> l) {
             llm = llmSpec((Map<String, Object>) l);
@@ -299,7 +307,7 @@ final class MlAgents {
         if (TYPES.contains(t.toLowerCase(Locale.ROOT)) == false) {
             throw new IllegalArgumentException("Invalid Agent Type");
         }
-        if ("conversational".equalsIgnoreCase(t) && llm == null) {
+        if ("conversational".equalsIgnoreCase(t) && llm == null && !agent.containsKey("model")) {
             throw new IllegalArgumentException("We need model information for the conversational agent type");
         }
         if ("conversational_v2".equalsIgnoreCase(t)) {
@@ -429,6 +437,9 @@ final class MlAgents {
         if (memory.get("type") != null) {
             spec.put("type", String.valueOf(memory.get("type")));
         }
+        if (memory.get("memory_container_id") != null) {
+            spec.put("memory_container_id", String.valueOf(memory.get("memory_container_id")));
+        }
         if (memory.get("session_id") != null) {
             spec.put("session_id", String.valueOf(memory.get("session_id")));
         }
@@ -441,7 +452,7 @@ final class MlAgents {
     }
 
     /** A {@code Map<String, String>} of {@code o}: text stays, any other value is its JSON text. */
-    private static Map<String, String> strings(Object o) {
+    static Map<String, String> strings(Object o) {
         if (o instanceof Map<?, ?> m == false) {
             return null;
         }
@@ -479,7 +490,7 @@ final class MlAgents {
     /** The fields of {@code MLAgent#toXContent}, in its order. */
     private static Map<String, Object> ordered(Map<String, Object> doc) {
         Map<String, Object> out = new LinkedHashMap<>();
-        for (String k : List.of("name", "type", "description", "llm", "tools", "parameters", "memory", "created_time", "last_updated_time", "app_type", "is_hidden")) {
+        for (String k : List.of("name", "type", "description", "llm", "model", "tools", "parameters", "memory", "created_time", "last_updated_time", "app_type", "is_hidden")) {
             if (doc.get(k) != null) {
                 out.put(k, doc.get(k));
             }
