@@ -386,6 +386,10 @@ public final class MlRestHandlers {
                         Throwable cause = plain;
                         RestStatus status = cause instanceof IllegalArgumentException ? RestStatus.BAD_REQUEST : org.opensearch.ExceptionsHelper.status(cause);
                         Map<String, Object> error = new LinkedHashMap<>();
+                        // Query planning reports the outer validation status and the missing index as the cause.
+                        if (plain instanceof IllegalArgumentException && plain.getCause() instanceof org.opensearch.index.IndexNotFoundException) {
+                            cause = plain.getCause();
+                        }
                         error.put("type", cause.getClass().getSimpleName());
                         error.put("reason", status == RestStatus.BAD_REQUEST ? "Invalid Request" : "System Error");
                         error.put("details", cause.getMessage() == null ? "" : cause.getMessage());
