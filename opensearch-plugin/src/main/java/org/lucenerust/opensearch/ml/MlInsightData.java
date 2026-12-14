@@ -453,8 +453,15 @@ final class MlInsightData {
             - Your judgment should be based on both semantics and field patterns (e.g., field names like "message", "log", "trace", "span", etc).
             """;
 
+    static void requireComplete(SearchResponse response) {
+        if (response.isTimedOut() || response.getFailedShards() != 0) {
+            throw new org.opensearch.OpenSearchStatusException("Incomplete index insight search", org.opensearch.core.rest.RestStatus.SERVICE_UNAVAILABLE);
+        }
+    }
+
     void statistics(Map<String, String> fields, ActionListener<String> listener) {
-        ml.client().search(new SearchRequest(sourceIndex).source(buildQuery(fields)), ActionListener.wrap(response -> {
+        ml.client().search(new SearchRequest(sourceIndex).source(buildQuery(fields)).allowPartialSearchResults(false), ActionListener.wrap(response -> {
+            requireComplete(response);
             var data = parseSearchResult(fields, filterColumns(fields, response), response);
             var important = (Map<String, Object>) data.get(IMPORTANT_COLUMN_KEYWORD);
             ActionListener<List<String>> filter = ActionListener.wrap(names -> {
@@ -495,7 +502,8 @@ final class MlInsightData {
     }
 
     void logCheck(ActionListener<String> listener) {
-        ml.client().search(new SearchRequest(sourceIndex).source(new SearchSourceBuilder().size(3)), ActionListener.wrap(response -> {
+        ml.client().search(new SearchRequest(sourceIndex).source(new SearchSourceBuilder().size(3)).allowPartialSearchResults(false), ActionListener.wrap(response -> {
+            requireComplete(response);
             String samples = MlAgentRunner.gson(java.util.Arrays.stream(response.getHits().getHits()).map(SearchHit::getSourceAsMap).toList());
             String prompt = RCA_TEMPLATE.replace("{indexName}", sourceIndex).replace("{samples}", samples);
             agent(ActionListener.wrap(id -> invoke(id, prompt, ActionListener.wrap(answer -> {
@@ -519,7 +527,7 @@ final class MlInsightData {
     }
 
     private void invoke(String id, String prompt, ActionListener<String> listener) {
-        ml.agents().execute(id, Map.of("parameters", Map.of("prompt", prompt)), chain, ActionListener.wrap(result -> {
+        MlAgentRunner.nested(ml, id, Map.of("parameters", Map.of("prompt", prompt)), chain, ActionListener.wrap(result -> {
             var first = (Map<?, ?>) ((List<?>) result.get("inference_results")).getFirst();
             var tensor = (Map<?, ?>) ((List<?>) first.get("output")).getFirst();
             String text = (String) tensor.get("result");

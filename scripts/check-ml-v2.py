@@ -40,6 +40,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.path == "/insight":
             prompt = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["prompt"]
             self.server.insight_calls.append(prompt)
+            if "logs-overlap" in prompt and not self.server.waiting.is_set():
+                self.server.waiting.set()
+                if not self.server.release.wait(25):
+                    raise AssertionError("overlap test timed out")
             response = "message: Event text" if "Fields to describe" in prompt else (
                 '<RCA_analysis>{"is_log_index":true,"log_message_field":"message","trace_id_field":null}</RCA_analysis>')
             data = json.dumps({"response": response}).encode()
@@ -383,6 +387,37 @@ def facts(n, srv, url, container, step):
         raise AssertionError(events)
 
 
+def insight_claims(n, srv):
+    """Overlap inference with another caller, then replace an expired claim."""
+    import hashlib
+    index = "logs-overlap"
+    path = base+"insights/"+index+"/log_related_index_check"
+    key = hashlib.sha256((index+"_LOG_RELATED_INDEX_CHECK").encode()).hexdigest()
+    stored = "/.plugins-ml-index-insight-storage"
+    n.ok("PUT", "/"+index, {"mappings": {"properties": {"message": {"type": "keyword"}}}})
+    n.call("PUT", "/"+index+"/_doc/1?refresh=true", {"message": "sample event"})
+    srv.waiting, srv.release = threading.Event(), threading.Event()
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        first = pool.submit(n.call, "GET", path)
+        try:
+            if not srv.waiting.wait(15):
+                raise AssertionError("insight model was not called")
+            if n.call("GET", path)[0] != 429:
+                raise AssertionError("overlapping insight was admitted")
+            n.ok("POST", stored+"/_update/"+key+"?refresh=true", {"doc": {"last_updated_time": 1}})
+            newer = n.ok("GET", path)
+        finally:
+            srv.release.set()
+        if first.result()[0] != 429 or n.ok("GET", path) != newer:
+            raise AssertionError("stale insight displaced a newer generation")
+    n.ok("DELETE", "/"+index)
+    n.ok("PUT", "/"+index, {"mappings": {"properties": {"message": {"type": "keyword"}}}})
+    n.call("PUT", "/"+index+"/_doc/1?refresh=true", {"message": "replacement event"})
+    n.ok("GET", path)
+    if "replacement event" not in srv.insight_calls[-1]:
+        raise AssertionError("recreated index reused a cached answer")
+
+
 def insight_rollback(n, srv, url, stage, state):
     """Keep the config, agent, tool and cached insights on the original data path."""
     setting = "plugins.ml_commons.index_insight_feature_enabled"
@@ -447,6 +482,8 @@ def insight_rollback(n, srv, url, stage, state):
         raise AssertionError(text)
     if len(srv.insight_calls) != 2 or any(index not in prompt or "sample event" not in prompt for prompt in srv.insight_calls):
         raise AssertionError(srv.insight_calls)
+    if stage == 1:
+        insight_claims(n, srv)
 
 
 def ranking(n, root, fact, config):

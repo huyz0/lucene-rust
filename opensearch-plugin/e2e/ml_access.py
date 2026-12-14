@@ -85,6 +85,8 @@ def exercise(stock, port):
         models(call, ids)
         memory(call)
         containers(call)
+        if not stock:
+            insight_visibility(call)
         training(call)
         print("stock" if stock else "accelerated", "resource and agentic search checks passed", flush=True)
     finally:
@@ -121,6 +123,28 @@ def containers(call):
             raise AssertionError((user, "delete by query crossed owner scope", hits))
     call("DELETE", path, user="peer", status=403)
     call("DELETE", path, user="owner")
+
+
+def insight_visibility(call):
+    """A shared aggregate cannot be reused across different document filters."""
+    setting = "plugins.ml_commons.index_insight_feature_enabled"
+    call("PUT", "_cluster/settings", {"persistent": {setting: True}})
+    call("PUT", "_plugins/_ml/index_insight_config", {"is_enable": True})
+    call("PUT", "visible-events", {"mappings": {"properties": {"owner": {"type": "keyword"}}}})
+    for user in ("owner", "other"):
+        role = "insight_" + user
+        api = "_plugins/_security/api/"
+        permissions = [{"index_patterns": ["visible-events"], "allowed_actions": ["read", "indices:admin/mappings/get"],
+                        "dls": json.dumps({"term": {"owner": user}})}]
+        call("PUT", api+"roles/"+role, {"index_permissions": permissions}, status=201)
+        call("PUT", api+"rolesmapping/"+role, {"users": [user]}, status=201)
+        call("PUT", "visible-events/_doc/"+user+"?refresh=true", {"owner": user}, status=201)
+    for user in ("owner", "other", "owner"):
+        reply = call("GET", "_plugins/_ml/insights/visible-events/statistical_data", user=user)
+        data = json.loads(reply["index_insight"]["content"])
+        if data["example_docs"] != [{"owner": user}]:
+            raise AssertionError(("insight visibility", user, data))
+    call("PUT", "_cluster/settings", {"persistent": {setting: None}})
 
 
 def memory(call):

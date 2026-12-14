@@ -73,7 +73,12 @@ generation requests. The suite compares response bodies and model calls.
 connector. Stock and accelerated nodes each compute field statistics,
 descriptions and log analysis for a fresh index. The next node must read
 the same cached answers and timestamps without contacting the model.
-The final stock restart checks both sets. Wildcard mapping conflicts,
+The final stock restart checks both sets. The overlap test expires a running
+claim and checks that the earlier request cannot replace the new result.
+Recreating the source index forces a fresh calculation. Accelerated nodes
+only persist insights for concrete indices without a caller identity.
+The secured test in `opensearch-plugin/e2e/ml_access.py` verifies separate
+results for two users with different document visibility. Wildcard mapping conflicts,
 tenant-specific resources and custom output processors need further tests.
 
 ## Structured conversations

@@ -142,18 +142,36 @@ def modelops(c, ours, stock, zips, register, run):
         s, r = n.call("POST", f"/_plugins/_ml/_predict/text_embedding/{ids[side]}", {"text_docs": ["hello"]})
         return s, reason(r) if s != 200 else "ok"
 
+    def update_deployed(body):
+        # The deployment synchronizer can write the same model concurrently.
+        # Only a version conflict permits a retry. Never ignore an update error.
+        for side, n in (("ours", ours), ("stock", stock)):
+            path = "/_plugins/_ml/models/" + ids[side]
+            for attempt in range(3):
+                status, result = n.call("PUT", path, body)
+                if status != 409:
+                    break
+                time.sleep(0.1)
+            if status != 200:
+                raise AssertionError((side, body, status, result))
+            if "is_enabled" in body and doc(n, side).get("is_enabled") != body["is_enabled"]:
+                raise AssertionError((side, body, doc(n, side)))
+
     c.same("predict deployed", predict(ours, "ours"), predict(stock, "stock"))
-    both("/_plugins/_ml/models/<id>", {"is_enabled": False})
+    update_deployed({"is_enabled": False})
     c.same("predict disabled", predict(ours, "ours"), predict(stock, "stock"))
-    both("/_plugins/_ml/models/<id>", {"is_enabled": True})
-    both("/_plugins/_ml/models/<id>", {"rate_limiter": {"limit": "2", "unit": "MINUTES"}})
+    update_deployed({"is_enabled": True})
+    for side, n in (("ours", ours), ("stock", stock)):
+        if predict(n, side) != (200, "ok"):
+            raise AssertionError((side, "enable did not reach the deployed model", doc(n, side)))
+    update_deployed({"rate_limiter": {"limit": "2", "unit": "MINUTES"}})
     c.same("predict rate limited", [predict(ours, "ours") for _ in range(4)], [predict(stock, "stock") for _ in range(4)])
-    both("/_plugins/_ml/models/<id>", {"rate_limiter": {"limit": "3", "unit": "MINUTES"}})
-    both("/_plugins/_ml/models/<id>", {"rate_limiter": {"unit": "HOURS"}})
+    update_deployed({"rate_limiter": {"limit": "3", "unit": "MINUTES"}})
+    update_deployed({"rate_limiter": {"unit": "HOURS"}})
     c.same("predict after a partial rate limiter update", [predict(ours, "ours") for _ in range(5)], [predict(stock, "stock") for _ in range(5)])
-    both("/_plugins/_ml/models/<id>", {"rate_limiter": {"limit": "0", "unit": "MINUTES"}})
+    update_deployed({"rate_limiter": {"limit": "0", "unit": "MINUTES"}})
     c.same("predict limit zero", predict(ours, "ours"), predict(stock, "stock"))
-    both("/_plugins/_ml/models/<id>", {"rate_limiter": {"limit": "100000", "unit": "SECONDS"}})
+    update_deployed({"rate_limiter": {"limit": "100000", "unit": "SECONDS"}})
     c.same("predict after raising the limit", predict(ours, "ours"), predict(stock, "stock"))
 
     # Profile.

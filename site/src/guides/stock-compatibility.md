@@ -75,6 +75,9 @@ and have an administrator send `{"is_enable":true}` to
 `GET /_plugins/_ml/insights/{index}/statistical_data`. Field descriptions
 and log analysis need the configured `os_index_insight_agent`. These
 requests can send field names and sample values to that agent's model.
+Accelerated nodes recompute insights for authenticated callers, aliases
+and wildcard expressions. This prevents sharing results across different
+document and field permissions. Repeated requests can incur model costs.
 
 For dense facts, send `{"query":"apples","k":5}` to
 `_plugins/_ml/memory_containers/{id}/memories/long-term/_semantic_search`

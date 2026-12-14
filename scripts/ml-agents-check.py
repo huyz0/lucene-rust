@@ -244,7 +244,9 @@ def execution(c, ours, stock, rc):
         con = rc.connector("agent-conn", "http", {"k": "v"}, [rc.act(f"http://127.0.0.1:{rc.MOCK}/gen/x", "{\"q\": \"${parameters.question}\"}")], {"a": "b"})
         plan_con = rc.connector("plan-conn", "http", {"k": "v"}, [
             rc.act(f"http://127.0.0.1:{rc.MOCK}/query-planner",
-                   '{"prompt":"${parameters.user_prompt}","question":"${parameters.question}"}')], {"a": "b"})
+                   '{"prompt":"${parameters.user_prompt}","question":"${parameters.question}",'
+                   '"mapping":"${parameters.index_mapping:-}","sample":"${parameters.sample_document:-}",'
+                   '"template":"${parameters.template:-}","candidates":${parameters.search_templates:-[]}}')], {"a": "b"})
         fx[name]["planner"] = n.ok("POST", "/_plugins/_ml/models/_register?deploy=true",
                                    {"name": "planner", "function_name": "remote", "connector": plan_con})["model_id"]
         n.ok("PUT", "/_scripts/sales-plan", {"script": {"lang": "mustache", "source": '{"query":{"match_all":{}}}'}})
@@ -275,6 +277,9 @@ def execution(c, ours, stock, rc):
             s, o = n.call("POST", f"/_plugins/_ml/agents/{made[name]}/_execute{query}", json.loads(json.dumps(request).replace("<connector>", fx[name]["connector"]).replace("<model>", fx[name]["model"])))
             got[name] = {"status": s, "body": run_mask(o, ids[name])}
         c.same(f"agents execute {label}", got["ours"], got["stock"])
+        if label in ("planner generated", "planner json input", "planner empty", "planner malformed",
+                     "planner select template", "visualization prefix", "visualization nested", "visualization parameter"):
+            c.same(label + " success", got["ours"]["status"], 200)
         return made
 
     counter = [0]
@@ -307,6 +312,7 @@ def execution(c, ours, stock, rc):
             raise AssertionError("VisualizationTool registration failed")
     planner = {"model_id": "<planner>", "query_planner_user_prompt": "generate"}
     templates = {"generation_type": "user_templates", "template_selection_user_prompt": "select",
+                 "no_escape_params": "search_templates",
                  "search_templates": [{"template_id": "sales-plan", "template_description": "sales"}]}
     for label, opts, request, count in [
         ("generated", {}, {"question": "sales", "index_name": "ag1"}, 1),
@@ -327,6 +333,13 @@ def execution(c, ours, stock, rc):
         calls = [e["body"] for e in rc.take() if e["path"] == "/query-planner"]
         c.same("planner " + label + " calls", len(calls), count * 2)
         c.same("planner " + label + " requests", calls[:count], calls[count:])
+        if count and len(calls) == 2 * count:
+            generation = json.loads(calls[count-1])
+            c.true("planner mapping " + label, "properties" in generation["mapping"] and '"n"' in json.loads(generation["mapping"]))
+            c.true("planner sample " + label, "hello world" in generation["sample"] or "second doc" in generation["sample"])
+            if count == 2:
+                c.true("planner selection", "sales-plan" in json.loads(calls[0])["candidates"])
+                c.same("planner chosen script", json.loads(json.loads(generation["template"])), {"query": {"match_all": {}}})
 
     def insights(label, method, route, body=None, expected=None):
         pair = []

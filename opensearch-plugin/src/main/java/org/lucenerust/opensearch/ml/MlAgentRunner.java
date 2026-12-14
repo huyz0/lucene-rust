@@ -491,15 +491,24 @@ final class MlAgentRunner {
         if (id == null || id.isBlank()) {
             throw new IllegalArgumentException("Agent ID cannot be null or empty");
         }
-        if (chain.contains(id) || chain.size() >= MAX_DEPTH) {
-            throw new IllegalArgumentException("Agent [" + id + "] is called by itself or through more than " + MAX_DEPTH + " agents");
-        }
         Map<String, Object> input = new LinkedHashMap<>();
         input.put("parameters", new LinkedHashMap<String, Object>(params));
-        ml.agents().execute(id, input, chain, ActionListener.wrap(answer -> {
+        nested(ml, id, input, chain, ActionListener.wrap(answer -> {
             Map<String, Object> first = (Map<String, Object>) ((List<?>) ((Map<String, Object>) ((List<?>) answer.get("inference_results")).get(0)).get("output")).get(0);
             listener.onResponse(first.get("result") instanceof String s ? Answer.of(s) : new Answer(null, first.get("dataAsMap")));
         }, listener::onFailure));
+    }
+
+    static void nested(MlCommons ml, String id, Map<String, Object> input, List<String> chain,
+                       ActionListener<Map<String, Object>> listener) {
+        if (chain.contains(id) || chain.size() >= MAX_DEPTH) {
+            throw new IllegalArgumentException("Agent [" + id + "] is called by itself or through more than " + MAX_DEPTH + " agents");
+        }
+        var request = new MlActions.Request(Map.of("agent_id", id),
+            MlCommons.json(input).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        request.agentChain = List.copyOf(chain);
+        ml.client().execute(MlActions.EXECUTE_AGENT, request,
+            ActionListener.wrap(result -> listener.onResponse(MlCommons.parse(result.json)), listener::onFailure));
     }
 
     // ---- Values -------------------------------------------------------------------------------

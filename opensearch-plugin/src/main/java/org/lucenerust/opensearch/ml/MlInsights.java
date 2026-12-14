@@ -19,7 +19,9 @@ import org.opensearch.action.support.ActionFilters;
 import org.opensearch.common.inject.Inject;
 import org.opensearch.core.action.ActionListener;
 import org.opensearch.core.rest.RestStatus;
-import org.opensearch.index.query.QueryBuilders;
+import org.opensearch.action.index.IndexRequest;
+import org.opensearch.action.index.IndexResponse;
+import org.opensearch.action.support.WriteRequest;
 import org.opensearch.plugins.ActionPlugin.ActionHandler;
 import org.opensearch.rest.RestHandler;
 import org.opensearch.rest.RestHandler.Route;
@@ -87,7 +89,7 @@ public abstract class MlInsights extends MlActions.Base {
         String index = input.get("indexName");
         if (index == null || index.isBlank()) throw new IllegalArgumentException("Index name can't be null or empty");
         var request = new Request(Map.of("index_name", index, "insight_type", type), new byte[0]);
-        request.insightChain = chain;
+        request.agentChain = chain;
         ml.client().execute(FETCH, request, ActionListener.wrap(response -> {
             try (var builder = org.opensearch.common.xcontent.json.JsonXContent.contentBuilder()) {
                 builder.prettyPrint().value(MlCommons.parse(response.json).get("index_insight"));
@@ -130,7 +132,7 @@ public abstract class MlInsights extends MlActions.Base {
             }, e -> listener.onFailure(new OpenSearchStatusException("Failed to get data object from index " + CONFIG,
                 RestStatus.INTERNAL_SERVER_ERROR, e))));
         } else {
-            var work = new Work(ml, r.param("index_name"), r.insightChain);
+            var work = new Work(ml, r.param("index_name"), r.agentChain);
             work.start(type, ActionListener.wrap(result -> listener.onResponse(Response.of(Map.of("index_insight", result))), listener::onFailure));
         }
     }
@@ -139,11 +141,17 @@ public abstract class MlInsights extends MlActions.Base {
         private final MlCommons ml;
         private final String index;
         private final MlInsightData data;
+        private final Map<String, Map<String, Object>> local = new HashMap<>();
+        private final String uuid;
+        private final long created;
         private final Map<String, String> fields = new HashMap<>();
 
         Work(MlCommons ml, String index, List<String> chain) {
             this.ml = ml;
             this.index = index;
+            var metadata = ml.clusterState().metadata().index(index);
+            uuid = metadata == null || MlResourceAccess.caller(ml.client()) != null ? null : metadata.getIndexUUID();
+            created = metadata == null ? 0 : metadata.getCreationDate();
             this.data = new MlInsightData(index, ml, chain);
         }
 
@@ -158,7 +166,8 @@ public abstract class MlInsights extends MlActions.Base {
                         MlInsightData.extractFieldNamesTypes(source, fields, "", false);
                     }
                 }
-                ml.client().search(new SearchRequest(index).source(new SearchSourceBuilder().size(1)), ActionListener.wrap(hit -> {
+                ml.client().search(new SearchRequest(index).source(new SearchSourceBuilder().size(1)).allowPartialSearchResults(false), ActionListener.wrap(hit -> {
+                    MlInsightData.requireComplete(hit);
                     ml.getDoc(CONFIG, DEFAULT_ID, ActionListener.wrap(config -> {
                         if (!config.isExists() || !Boolean.TRUE.equals(config.getSourceAsMap().get("is_enable"))) {
                             throw new RuntimeException("You are not enabled to use index insight yet, please firstly enable it.");
@@ -198,6 +207,20 @@ public abstract class MlInsights extends MlActions.Base {
         }
 
         private void execute(String type, ActionListener<Map<String, Object>> listener) {
+            if (local.containsKey(type)) {
+                listener.onResponse(local.get(type));
+                return;
+            }
+            // A user name or a role list cannot establish identical document and field visibility.
+            // Never share samples across secured requests, filtered aliases or wildcard patterns.
+            if (uuid == null) {
+                compute(type, ActionListener.wrap(content -> {
+                    var row = doc(type, "COMPLETED", content, System.currentTimeMillis());
+                    local.put(type, row);
+                    listener.onResponse(row);
+                }, listener::onFailure));
+                return;
+            }
             String id;
             try {
                 id = HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
@@ -206,61 +229,69 @@ public abstract class MlInsights extends MlActions.Base {
                 throw new IllegalStateException(e);
             }
             ml.getDoc(STORAGE, id, ActionListener.wrap(hit -> {
-                if (!hit.isExists()) {
-                    pattern(type, id, listener);
-                    return;
-                }
-                var row = hit.getSourceAsMap();
-                if ("GENERATING".equals(row.get("status")) && age(row) <= 180_000) {
-                    throw new OpenSearchStatusException("Index insight is being generated, please wait...", RestStatus.TOO_MANY_REQUESTS);
-                }
-                if ("COMPLETED".equals(row.get("status")) && age(row) <= 86_400_000) listener.onResponse(row);
-                else generate(type, id, listener);
-            }, listener::onFailure));
-        }
-
-        private void pattern(String type, String id, ActionListener<Map<String, Object>> listener) {
-            var query = QueryBuilders.boolQuery().filter(QueryBuilders.regexpQuery("index_name", ".*[*?,].*"))
-                .filter(QueryBuilders.termQuery("task_type", type));
-            ml.searchDocs(new SearchRequest(STORAGE).source(new SearchSourceBuilder().query(query).size(100)), ActionListener.wrap(response -> {
-                for (var hit : response.getHits().getHits()) {
-                    var row = hit.getSourceAsMap();
-                    if (!org.opensearch.common.regex.Regex.simpleMatch((String) row.get("index_name"), index)) continue;
-                    if ("STATISTICAL_DATA".equals(type)) {
-                        data.statistics(fields, ActionListener.wrap(text -> listener.onResponse(
-                            doc(type, "COMPLETED", text, System.currentTimeMillis())), listener::onFailure));
+                if (hit.isExists()) {
+                    var row = new LinkedHashMap<>(hit.getSourceAsMap());
+                    Object source = row.remove("source_index_uuid");
+                    boolean current = source == null ? ((Number) row.get("last_updated_time")).longValue() > created : uuid.equals(source);
+                    if (current && "GENERATING".equals(row.get("status")) && age(row) <= 180_000) throw busy();
+                    if (current && "COMPLETED".equals(row.get("status")) && age(row) <= 86_400_000) {
+                        listener.onResponse(row);
                         return;
                     }
-                    if (!"COMPLETED".equals(row.get("status")) || age(row) > 86_400_000) break;
-                    String content = (String) row.get("content");
-                    if ("FIELD_DESCRIPTION".equals(type) && MlAgentRunner.json(content) instanceof Map<?, ?> descriptions) {
-                        var copy = new LinkedHashMap<>(descriptions);
-                        copy.keySet().retainAll(fields.keySet());
-                        content = MlAgentRunner.gson(copy);
-                    }
-                    listener.onResponse(doc(type, "COMPLETED", content, ((Number) row.get("last_updated_time")).longValue()));
-                    return;
                 }
-                generate(type, id, listener);
+                var claim = write(id, doc(type, "GENERATING", null, System.currentTimeMillis()));
+                if (hit.isExists()) claim.setIfSeqNo(hit.getSeqNo()).setIfPrimaryTerm(hit.getPrimaryTerm());
+                else claim.create(true);
+                put(claim, ActionListener.wrap(version -> generate(type, id, version, listener), listener::onFailure));
             }, listener::onFailure));
         }
 
-        private void generate(String type, String id, ActionListener<Map<String, Object>> listener) {
+        private static OpenSearchStatusException busy() {
+            return new OpenSearchStatusException("Index insight is being generated, please wait...", RestStatus.TOO_MANY_REQUESTS);
+        }
+
+        private IndexRequest write(String id, Map<String, Object> row) {
+            var source = new LinkedHashMap<>(row);
+            source.put("source_index_uuid", uuid);
+            return new IndexRequest(STORAGE).id(id).source(source).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
+        }
+
+        private void put(IndexRequest request, ActionListener<IndexResponse> listener) {
+            var metadata = ml.clusterState().metadata().index(index);
+            if (metadata == null || !uuid.equals(metadata.getIndexUUID())) {
+                listener.onFailure(new OpenSearchStatusException("Source index changed", RestStatus.CONFLICT));
+                return;
+            }
+            MlIndices.system(ml.client(), next -> ml.client().index(request, next), ActionListener.<IndexResponse>wrap(
+                listener::onResponse, e -> listener.onFailure(org.opensearch.ExceptionsHelper.status(e) == RestStatus.CONFLICT ? busy() : e)));
+        }
+
+        private void generate(String type, String id, IndexResponse claim, ActionListener<Map<String, Object>> listener) {
             ActionListener<String> save = ActionListener.wrap(content -> {
                 var row = doc(type, "COMPLETED", content, System.currentTimeMillis());
-                ml.indexDoc(STORAGE, id, row, ActionListener.wrap(ignored -> listener.onResponse(row), listener::onFailure));
-            }, error -> ml.indexDoc(STORAGE, id, doc(type, "FAILED", null, System.currentTimeMillis()),
-                ActionListener.wrap(ignored -> listener.onFailure(error), listener::onFailure)));
-            ml.indexDoc(STORAGE, id, doc(type, "GENERATING", null, System.currentTimeMillis()), ActionListener.wrap(ignored -> {
-                switch (type) {
-                    case "STATISTICAL_DATA" -> data.statistics(fields, save);
-                    case "FIELD_DESCRIPTION" -> execute("STATISTICAL_DATA", ActionListener.wrap(
-                        row -> data.describe((String) row.get("content"), save),
-                        e -> save.onFailure(new Exception("Failed to run prerequisite: STATISTICAL_DATA", e))));
-                    case "LOG_RELATED_INDEX_CHECK" -> data.logCheck(save);
-                    default -> throw new IllegalArgumentException("Unsupported task type: " + type);
-                }
-            }, save::onFailure));
+                put(write(id, row).setIfSeqNo(claim.getSeqNo()).setIfPrimaryTerm(claim.getPrimaryTerm()),
+                    ActionListener.wrap(ignored -> listener.onResponse(row), listener::onFailure));
+            }, error -> {
+                var failure = write(id, doc(type, "FAILED", null, System.currentTimeMillis()));
+                put(failure.setIfSeqNo(claim.getSeqNo()).setIfPrimaryTerm(claim.getPrimaryTerm()),
+                    ActionListener.wrap(ignored -> listener.onFailure(error), listener::onFailure));
+            });
+            try {
+                compute(type, save);
+            } catch (RuntimeException e) {
+                save.onFailure(e);
+            }
+        }
+
+        private void compute(String type, ActionListener<String> save) {
+            switch (type) {
+                case "STATISTICAL_DATA" -> data.statistics(fields, save);
+                case "FIELD_DESCRIPTION" -> execute("STATISTICAL_DATA", ActionListener.wrap(
+                    row -> data.describe((String) row.get("content"), save),
+                    e -> save.onFailure(new Exception("Failed to run prerequisite: STATISTICAL_DATA", e))));
+                case "LOG_RELATED_INDEX_CHECK" -> data.logCheck(save);
+                default -> throw new IllegalArgumentException("Unsupported task type: " + type);
+            }
         }
     }
 }
