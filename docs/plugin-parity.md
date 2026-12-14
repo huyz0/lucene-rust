@@ -188,8 +188,27 @@ after a tool call. The accelerated path deliberately omits the trailing
 comma stock sends for an empty window, drops orphaned Gemini responses,
 and formats summaries as native Bedrock content or Gemini parts.
 
-Live providers, signed memory requests, other provider schemas, video,
-documents and security-enabled V2 remain open.
+A DeepSeek R1 interface override reads tool decisions from
+`llm_response_filter`. The registered provider extracts the assistant
+message from the original response. The tests cover missing paths, type
+errors, excluded paths and tool decisions supplied as JSON objects and
+strings. On a second request, Bedrock receives the tool result as a user
+text block. The OpenAI parser drops this Bedrock-specific result. The
+accelerated node rejects unsupported media before opening memory. The
+suite checks stored turns and resumes the session after rejection.
+
+The V2 test redirects Bedrock and Gemini connectors to the same local
+HTTP service on both distributions. It compares complete requests for
+base64 and S3 URI video and document blocks. The test checks stored
+content and resumes Bedrock sessions across replacement and rollback.
+OpenAI Chat Completions rejects both block types before inference.
+Stock Gemini sends the request and then returns HTTP 500 because its
+unified response parser is unimplemented. The accelerated parser also
+checks the returned assistant text. These tests do not fetch S3 objects
+or validate the provider's acceptance of the payload.
+
+Live providers, signed memory requests, other provider schemas and
+security-enabled V2 remain open.
 Registration tests compare the Bedrock, Gemini and OpenAI templates. They
 never send inference requests to the generated provider endpoints. Undeploy
 a model before replacing its inline connector and provide the complete new
