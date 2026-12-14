@@ -980,6 +980,7 @@ SCENARIOS = {
     "react_direct": [{"thought": "done", "final_answer": "direct"}],
     "plain": [final("hello")],
     "quoted": [final("a \"quoted\"\nline \\ end")],
+    "empty_summary": [calls(LISTING), {"response": ""}],
     "metered": [calls(LISTING), final("the index is ag1")],
     "tool": [calls(LISTING), final("the index is ag1")],
     "loop": [calls(LISTING)],
@@ -1303,6 +1304,12 @@ def chat(c, ours, stock):
             got[name] = result
             # Each case uses a separate mock model. Release its slot before the next case.
             n.ok("POST", f"/_plugins/_ml/models/{model}/_undeploy")
+        if label in {"zero step", "registered budget", "registered usage", "planner subagent flag"}:
+            for name, result in got.items():
+                c.same(f"{label} {name} completed", result.get("status"), 200)
+                c.same(f"{label} {name} predictions", len(result["llm"]), int(label in {"registered usage", "planner subagent flag"}))
+                tensors = result["body"]["inference_results"][0]["output"]
+                c.same(f"{label} {name} reports usage", any(t["name"] == "token_usage" for t in tensors), label == "registered usage")
         if label in {"usage totals", "partial usage", "standalone usage", "subagent usage", "plan usage",
                      "plan single iteration", "plan summary", "one iteration", "two iterations", "filtered summary"}:
             for name, result in got.items():
@@ -1334,7 +1341,7 @@ def chat(c, ours, stock):
             c.true("exact tool name", "TOOL RESPONSE of ListIndexTool:" in got["ours"]["llm"][-1]["prompt"])
         if style in ("react", "deepseek"):
             c.same(label + " status", got["ours"].get("status"), 200)
-            expected_calls = 1 + int(scenario in ("tool", "react_call", "metered")) + int(again is not None)
+            expected_calls = 1 + int(scenario in ("tool", "react_call", "metered", "empty_summary")) + int(again is not None)
             c.same(label + " model calls", len(got["ours"].get("llm", [])), expected_calls)
         c.same(f"agents chat {style} {label}" if style != "openai" else f"agents chat {label}", got["ours"], got["stock"])
 
@@ -1423,6 +1430,7 @@ def chat(c, ours, stock):
     case("prompt plan", "pe_done", q("one"), style="react", atype="plan_execute_and_reflect")
     for style in ("openai", "bedrock", "gemini", "deepseek"):
         case("usage totals", "metered", q("which?", include_token_usage=True, verbose=True), style=style)
+    case("empty summary", "empty_summary", q("which?", max_iteration=1), style="react")
     case("verbose hidden traces", "tool", q("which?", verbose=True, disable_trace=True))
     case("one iteration", "metered", q("which?", include_token_usage=True, verbose=True, max_iteration=1))
     case("two iterations", "metered", q("which?", include_token_usage=True, verbose=True, max_iteration=2))
@@ -1468,6 +1476,12 @@ def chat(c, ours, stock):
     flow_memory(c, ours, stock)
     pe = dict(atype="plan_execute_and_reflect")
     q = lambda t, **p: {"parameters": dict({"question": t}, **p)}
+    case("zero step", "pe_done", q("q", max_steps=0, include_token_usage=True), **pe)
+    case("registered budget", "pe_done", q("q", max_steps=2, include_token_usage=True),
+         parameters={"max_steps": "0", "include_token_usage": "false"}, **pe)
+    case("registered usage", "pe_done", q("q", max_steps=0, include_token_usage=False),
+         parameters={"max_steps": "1", "include_token_usage": "true"}, **pe)
+    case("planner subagent flag", "pe_done", q("q", _is_sub_agent=True), **pe)
     case("plan single iteration", "pe_tool", q("q", include_token_usage=True), parameters={"executor_max_iterations": "1"}, **pe)
     case("plan summary", "pe_max", q("q", include_token_usage=True), style="bedrock", parameters={"max_steps": "2"}, **pe)
     case("plan usage", "pe_tool", q("q", include_token_usage=True), **pe)

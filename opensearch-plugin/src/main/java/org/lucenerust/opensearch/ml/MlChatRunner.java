@@ -75,6 +75,7 @@ final class MlChatRunner {
         int trace;
         int max;
         String question;
+        String lastThought;
         final List<String> interactions = new ArrayList<>();
         Map<?, ?> hooks = Map.of();
         List<String> chain;
@@ -338,6 +339,8 @@ final class MlChatRunner {
     /** The model kept asking for tools: it is asked to summarise the steps, and that is the answer. */
     private void exhausted(Run run, ActionListener<Map<String, Object>> listener) {
         String plain = "Agent reached maximum iterations (" + run.max + ") without completing the task";
+        String fallback = run.lastThought == null || run.lastThought.isEmpty() || "null".equals(run.lastThought)
+            ? plain : plain + ". Last thought: " + run.lastThought;
         Map<String, String> base = new LinkedHashMap<>(run.params);
         base.put("system_prompt", SUMMARY_PROMPT);
         base.put("prompt", "Question: " + run.question + "\n\nCompleted Steps:\n" + String.join("\n", run.steps));
@@ -353,8 +356,8 @@ final class MlChatRunner {
         );
         call(run, base, ActionListener.wrap(data -> {
             if (run.usage != null) run.usage.record(run.modelId, run.style, data);
-            done.onResponse(summary(data, base.get("llm_response_filter"), plain, plain));
-        }, e -> done.onResponse(plain)));
+            done.onResponse(summary(data, base.get("llm_response_filter"), plain, fallback));
+        }, e -> done.onResponse(fallback)));
     }
 
     static String summary(Map<String, Object> data, String filter, String prefix, String fallback) {

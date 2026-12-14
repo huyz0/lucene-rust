@@ -90,10 +90,6 @@ final class MlPlanRunner {
         run.agent = agent;
         run.chain = chain;
         run.params = new LinkedHashMap<>();
-        if (agent.get("parameters") instanceof Map<?, ?> p) {
-            p.forEach((k, v) -> run.params.put(String.valueOf(k), MlAgentRunner.text(v)));
-            run.system = p.get("system_prompt") == null ? null : MlAgentRunner.text(p.get("system_prompt"));
-        }
         Map<String, Object> llm = agent.get("llm") instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
         if (llm.get("parameters") instanceof Map<?, ?> p) {
             p.forEach((k, v) -> run.params.put(String.valueOf(k), MlAgentRunner.text(v)));
@@ -105,7 +101,11 @@ final class MlPlanRunner {
                 run.system = MlAgentRunner.text(p.get("system_prompt"));
             }
         }
-        if (MlAgentUsage.requested(run.params)) run.usage = new MlAgentUsage();
+        if (agent.get("parameters") instanceof Map<?, ?> p) {
+            p.forEach((k, v) -> run.params.put(String.valueOf(k), MlAgentRunner.text(v)));
+            if (p.get("system_prompt") != null) run.system = MlAgentRunner.text(p.get("system_prompt"));
+        }
+        if (Boolean.parseBoolean(run.params.get("include_token_usage"))) run.usage = new MlAgentUsage();
         run.style = MlChatRunner.style(run.params.get("_llm_interface"));
         if (run.style == null) {
             throw new IllegalArgumentException("Invalid _llm_interface");
@@ -174,6 +174,14 @@ final class MlPlanRunner {
 
     /** Asks the planner: the first plan when nothing has run, a revision after each step. */
     private void plan(Run run, String question, ActionListener<Map<String, Object>> listener) {
+        if (run.executed >= run.max) {
+            if (run.completed.isEmpty()) {
+                finish(run, "Max Steps Limit (" + run.max + ") Reached. Use memory_id with same task to restart.", listener);
+            } else {
+                exhausted(run, question, listener);
+            }
+            return;
+        }
         Map<String, String> params = new LinkedHashMap<>(run.params);
         params.put("system_prompt", plannerSystemPrompt(run.params, run.system));
         params.putIfAbsent("planner_prompt", PROMPTS.get("planner_prompt"));
@@ -204,10 +212,6 @@ final class MlPlanRunner {
             }
             if (run.plan.isEmpty()) {
                 throw new java.util.NoSuchElementException();
-            }
-            if (run.executed >= run.max) {
-                exhausted(run, question, listener);
-                return;
             }
             execute(run, question, listener);
         }, listener::onFailure));
@@ -275,11 +279,7 @@ final class MlPlanRunner {
             trace.put("parent_message_id", run.parent);
             trace.put("trace_number", ++run.trace);
             ml.memory().addMessage(run.memoryId, trace, ActionListener.wrap(id -> {
-                if (run.executed >= run.max) {
-                    exhausted(run, question, listener);
-                } else {
-                    plan(run, question, listener);
-                }
+                plan(run, question, listener);
             }, listener::onFailure));
         }, listener::onFailure));
     }
