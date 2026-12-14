@@ -1,10 +1,10 @@
 # Vector search
 
-With `accelerated-search` installed, you can map a `knn_vector` field and send a `knn` query without installing the separate OpenSearch k-NN plugin (`opensearch-knn`). The plugin provides the k-NN mapping, query, settings and management APIs. Its Java layer connects those APIs to native indexing and search.
+We implement three vector search engines. You can choose one for each field based on which systems need to read the index and how much of it you can keep in memory.
 
-We ported k-NN for speed and to give applications access to new search methods through the same OpenSearch API. For example, a graph that fits in memory today may need to run from disk as your collection grows. The stock plugin controls which engines and parameters a mapping accepts. Supporting our disk graph through that plugin would require changing it or maintaining a fork. With `accelerated-search`, you can build a new index with `extended` and `disk_hnsw` and keep sending the same `knn` query.
-
-If your distribution bundles `opensearch-knn`, [check the installation and migration requirements](native-ports.md) first. When both plugins are present, the stock plugin keeps the mapping and query. **The accelerated plugin does not support `nmslib`.**
+- **`lucene`** provides core Lucene vector search and uses Lucene's file formats.
+- **`faiss`** reads and writes the same vector files as stock OpenSearch for supported Faiss indexes.
+- **`extended`** adds disk-based search and more ways to compress vectors when your collection outgrows memory.
 
 [Try three documents](../vectors/start.md) to check the result by hand. If you already have embeddings, [check the field type and distance metric](../vectors/support.md) before you [build a mapping](../vectors/builder.md).
 
@@ -26,6 +26,14 @@ Start with the file format you need, then [compare how each method reads the ind
 Our `extended` engine adds [disk HNSW](../vectors/disk.md) and [disk-backed IVF](../vectors/ivf.md) alongside in-memory search. All three extended methods can score candidates using [PQ4](../vectors/pq4.md), which compresses groups of coordinates into four-bit labels. For IVF, [automatic selection](../vectors/auto.md) can choose a code per segment and account for the cost of disk reads with `mode: on_disk`.
 
 Choose `engine: extended` explicitly on a float field and enable both `index.engine.accelerated: true` and `index.knn: true`. Only automatic IVF accepts `mode` on this engine. [Estimate storage](../vectors/capacity.md) and [test recall](../vectors/tuning.md) with [your filters](../vectors/workloads.md) before choosing a compression profile.
+
+## How accelerated-search exposes the three engines
+
+With `accelerated-search` installed, you can map a `knn_vector` field and send a `knn` query without installing the separate OpenSearch k-NN plugin (`opensearch-knn`). The plugin provides the k-NN mapping, query, settings and management APIs. Its Java layer connects those APIs to native indexing and search.
+
+We ported k-NN for speed and to give applications access to new search methods through the same OpenSearch API. For example, a graph that fits in memory today may need to run from disk as your collection grows. The stock plugin controls which engines and parameters a mapping accepts. Supporting our disk graph through that plugin would require changing it or maintaining a fork. With `accelerated-search`, you can build a new index with `extended` and `disk_hnsw` and keep sending the same `knn` query.
+
+If your distribution bundles `opensearch-knn`, [check the installation and migration requirements](native-ports.md) first. When both plugins are present, the stock plugin keeps the mapping and query. **The accelerated plugin does not support `nmslib`.**
 
 ## The faiss engine
 
