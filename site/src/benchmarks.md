@@ -2,7 +2,7 @@
 
 If you want to predict what clients will see, start with the plugin running inside OpenSearch. To isolate the cost of a query or a file format, use an engine comparison. The baseline and the unit matter as much as the ratio.
 
-[Read the measurement conventions](benchmarks/how-to-read.md) before you [plan a comparison](learn/experiments.md). For a worked example, [filter cold IVF trials by recall](vectors/results.md).
+[Read the measurement conventions](benchmarks/how-to-read.md) first. For a worked example, [filter cold IVF trials by recall](vectors/results.md).
 
 | Area | Questions it answers | Reports |
 |---|---|---|

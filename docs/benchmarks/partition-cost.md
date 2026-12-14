@@ -125,4 +125,4 @@ alone now gets most of the gain on ranged queries); keep
 
 Raw data: `/mnt/project-files/perf/partition-cost/`.
 
-Use the measured write cost alongside [your tenant size distribution](../../site/src/learn/skew.md) when choosing a layout.
+Layout guide: [Partitions and sorted indices](../../site/src/guides/partitions.md); [all features](../../site/src/guides.md).

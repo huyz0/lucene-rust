@@ -12,10 +12,10 @@ If you already have a Lucene index, start with its file format. Lucene-RS reads 
 
 If you’re deciding where to run the engine, [compare the OpenSearch plugin, Arrow and the library](integrations.md).
 
-- [Install the plugin](get-started.md), [index three documents](learn/indexing.md) and [run your first query](learn/search.md).
+- [Install the plugin](get-started.md), then see [what differs from stock](reference/compatibility.md). Indexing, mappings, analysis, the query DSL, scoring and aggregations work as in OpenSearch.
 - [Compare engines](vectors/engines.md) and [try a vector search](vectors/start.md).
-- [Follow a request](learn/execution.md) or [trace a segment](learn/lifecycle.md).
-- [Deploy and monitor](learn/production.md) or [check measured performance](performance.md).
+- [Follow a request](architecture.md#one-search-call).
+- [Operate it](reference/operations.md) or [check measured performance](performance.md).
 
 ## Why use it
 

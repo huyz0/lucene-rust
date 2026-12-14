@@ -1,6 +1,6 @@
 # Defaults
 
-Before overriding a default, check which workload led to it. A setting chosen for a busy index may behave differently on a collection that rarely changes.
+The evidence behind the plugin's own setting defaults.
 
 | Report | What it measures |
 |---|---|

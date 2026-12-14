@@ -1,6 +1,6 @@
 # Bulk writes and merge pressure
 
-A batch can finish quickly while the node falls behind on merging segments. Tune the write rate over several [refresh and merge cycles](lifecycle.md) to see what the node can sustain.
+Bulk semantics are stock OpenSearch. What differs is where the bottleneck moves: a batch can finish quickly while the node falls behind on merging, so judge a write rate over several refresh and merge cycles.
 
 Size a bulk request by encoded bytes as well as item count. A batch of embeddings can be much larger than a batch of short log lines. Start with one producer and a representative distribution of document sizes. Increase the byte target until throughput flattens, then increase producers independently.
 

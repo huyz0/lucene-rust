@@ -1,21 +1,17 @@
 # Choose a storage path
 
-When a search asks for bytes from an index file, the bytes may already be in memory. On a miss, the engine has to fetch them. The two local paths below differ in who decides which pages to keep.
+Local files are read through `mmap` as in stock Lucene. The pager is the addition: a managed page cache with a fixed budget that replaces the operating system's choice of which pages stay resident.
 
-![Local mmap → Operating system → Reader. Managed cache → Pager → Reader](../img/flow-storage.svg)
-
-If you plan to move the shard, check which other nodes must be able to open its files before choosing a storage path.
-
-| Requirement | Start with | Verify |
+| Requirement | Setting | Notes |
 |---|---|---|
-| Local files, ordinary text | Default `mmap` | Warm and first-touch latency |
-| Local vector working set exceeds RAM | `page_cache_vectors` | Pager availability and vector refaults |
-| Bound residency for more local files | `page_cache` | Whole-file bytes, faults and eviction rate |
-| Encrypted OpenSearch shard | `index.store.type: encrypted` | Key access on every target node |
-| Cached remote objects | Library `CachedBlobDirectory` | Version consistency, request count and download amplification |
+| Local files, ordinary text | default `mmap` | Nothing to configure |
+| Local vector working set exceeds RAM | `index.store.read_mode: page_cache_vectors` | Only vector files go through the pager |
+| Bound residency for more local files | `page_cache` | Whole-file bytes count against the budget |
+| Encrypted shard | `index.store.type: encrypted` | See [encrypted shards](encryption.md) |
+| Object store | library `CachedBlobDirectory` | See [versioned objects](objects.md); not exposed as a remote-backed index in OpenSearch |
 
-For local text, the operating system already faults in pages on demand. Mapping a terabyte of files does not allocate a terabyte of resident memory. An explicit budget can be useful when a large vector walk competes with other workloads. It can also add work to each miss.
-
-Keep the **storage reader** separate from the **retrieval policy**. `index.store.read_mode` selects how files are read. [Disk-aware IVF](../vectors/auto.md) prices scattered rerank reads when building a segment. A cache change cannot retrain existing codes.
-
-[Local disk tuning](pager.md) · [Memory accounting](memory.md) · [Object-store library](objects.md) · [Encrypted shards](encryption.md)
+- The cache budget is the node setting `indices.store.page_cache.size` (default 1 GB, shared by all indices). It needs `userfaultfd`; without it the shard silently stays on `mmap`, so check the `page_cache` section of `GET /_plugins/accelerated/stats` before reading any timing.
+- The pager shares accounting with indexing buffers, so a larger cache can change write pressure.
+- Repeated refaults with evictions mean the working set does not fit or other indices compete. First-pass faults are expected.
+- Mapping a terabyte with `mmap` does not make a terabyte resident; use the pager only when a large vector walk competes with other work. Each miss costs more than an `mmap` fault ([measured against mmap](../reference/pluggable-storage.md#against-mmap)).
+- `index.store.read_mode` is the storage reader. Disk-aware IVF prices scattered rerank reads when a segment is built ([automatic selection](../vectors/auto.md)); changing the cache cannot retrain existing codes.

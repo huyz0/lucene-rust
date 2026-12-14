@@ -1,6 +1,6 @@
 # AVX-512 in full-text search
 
-Do wider [vector instructions](../../site/src/learn/concurrency.md) speed up the text queries you run? These tests compare AVX-512 with AVX2 on the same 4-vCPU Sapphire Rapids VM (AVX-512 F/BW/VL/VBMI2,
+Do wider vector instructions speed up the text queries you run? These tests compare AVX-512 with AVX2 on the same 4-vCPU Sapphire Rapids VM (AVX-512 F/BW/VL/VBMI2,
 VPOPCNTDQ). The build targets x86-64-v3; AVX-512 kernels are picked at run
 time through `lucene_util::cpu::level`, and `ACCELERATED_SIMD=avx2` turns
 them off for an A/B on the same binary.
@@ -63,3 +63,5 @@ handles a whole batch (up to a few thousand hits, or one 256-doc block), so
 the dispatch check (one cached load) is amortised. The compress
 instructions are used in their register form and stored with a plain store;
 the memory form is microcoded and slow on Zen 4.
+
+Other features: [all features](../../site/src/guides.md).

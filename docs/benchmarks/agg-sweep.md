@@ -147,4 +147,4 @@ The other 19 shapes are within 0.91-1.08x of main between runs (cardinality
 tag read 0.92x in one run and 1.18x in the other; the code it runs did not
 change).
 
-To split your own request into the same stages, [measure the aggregation](../../site/src/learn/analytics.md) and [isolate sorting and fetch](../../site/src/learn/fetch.md).
+Other features: [all features](../../site/src/guides.md).

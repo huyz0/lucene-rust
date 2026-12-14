@@ -28,6 +28,7 @@ Settings: [Hot rows](../settings.md#hot-rows).
   term, hidden by the soft-deletes field, so replicas and cross-cluster replication read a history with
   no gap. The intermediate versions themselves are not in the segments: do not rely on them for
   point-in-time history of those rows.
+- **What can observe a version.** `GET` by id after acknowledgement sees the newest one. A search sees whatever the last refresh applied. If every intermediate state must be searchable, index an append-only event stream with one ID per event. A one-off bulk load sees little benefit, and a stream of distinct IDs cannot be coalesced. A realtime view can force earlier application.
 - **Failures.** The documents a held update will add count against the document limit when it is
   acknowledged. If applying one fails later, the shard fails as it does for any writer error.
 
@@ -37,5 +38,3 @@ Leave the defaults unless an index has very many hot rows (raise `max_memory`), 
 hottest rows held (raise `min_update_rate`). Set `index.hot_tier.max_memory: 0` for an index where every
 version must be searchable or replayable. Details of the sketch and accounting:
 [Operating it](../reference/operations.md#hot-rows-update-coalescing).
-
-Before changing the budget, [follow one job through three updates](../learn/updates.md) to see which versions a search can observe.

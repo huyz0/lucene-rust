@@ -78,4 +78,4 @@ Nothing mechanical checks the order or that a benchmark pair exists. The
 that finishes an area without a stage-2 number is a review failure, not a gate
 failure.
 
-Before submitting the change, [trace the new behaviour to its tests](../site/src/learn/trace.md) and [check the contribution requirements](../site/src/contributing.md).
+Before submitting the change, [check the contribution requirements](../site/src/contributing.md).

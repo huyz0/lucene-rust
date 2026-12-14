@@ -2,7 +2,7 @@
 
 To sort requests by latency or average them by tenant, the engine reads values by document ID. Lucene stores these values in columns called doc values. A column of timestamps often contains long runs of similar numbers, so storing the differences can save space.
 
-The adaptive writer chooses an encoding for each block of 128 values. It can store deltas, factor out a common divisor, exploit decimal precision or pack values into fewer bits. Every 1,024 documents it records statistics that let eligible aggregations process a whole window together. [Work through a block](../learn/columns.md) to see why document order matters.
+The adaptive writer chooses an encoding for each block of 128 values. It can store deltas, factor out a common divisor, exploit decimal precision or pack values into fewer bits. Every 1,024 documents it records statistics that let eligible aggregations process a whole window together. A collector can use those statistics only when it covers a whole eligible window; a filter that selects isolated documents may still decode values across the window. Document order matters: sorted or time-ordered input compresses and aggregates best, shuffled input shows little gain.
 
 Settings: [Doc values, codecs and merges](../settings.md#doc-values-codecs-and-merges).
 

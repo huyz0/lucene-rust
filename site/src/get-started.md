@@ -63,4 +63,4 @@ shares by reason.
 Full install, upgrade and rollback procedures, failure signatures and memory sizing are in
 [Operating it](reference/operations.md).
 
-Once the node answers a search, [index three sample documents](learn/indexing.md). If the request ran on the standard path, [trace which part ran where](learn/learn-eligible.md).
+If a request ran on the standard path, [identify which part ran where](learn/learn-eligible.md).

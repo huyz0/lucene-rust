@@ -19,4 +19,3 @@ With `encoder pq`, a code takes `m × code_size / 8` bytes, rounded up, and `m` 
 
 Allow for codebooks, padding, centroids, posting metadata, document IDs, other fields, replicas and temporary merge files. A cache budget controls residency separately. For `auto`, measure each segment because a different family can win. Compare index store bytes at the same refresh and merge state using `GET /my-index/_stats/store,segments`. Measure peak bytes during a merge before sizing free space.
 
-Use these estimates in the [node memory and disk budget](../learn/memory.md) alongside the rest of the index.

@@ -1,13 +1,10 @@
 # Operate encrypted shards
 
-Choose the encryption and key-provider configuration before indexing. Verify that every node eligible for relocation can read the same encrypted files. Keep the exact configuration and key lifecycle with your recovery procedure. See the [encrypted store reference](../reference/pluggable-storage.md#in-opensearch-the-encrypted-store-type) for provider-specific settings.
+Encryption is per-file AES-256-GCM with keys held in the JVM and an optional FIPS build ([format and limits](../reference/pluggable-storage.md#limits-to-know), [provider settings](../reference/pluggable-storage.md#in-opensearch-the-encrypted-store-type)). Choose the provider and key configuration before indexing: it cannot be changed in place.
 
-## Rehearse recovery
-
-1. Write and commit a small test shard. Read stored fields and run a query after reopening it so the test covers existing files.
-2. Relocate a replica to a second authorised test node. Verify counts and representative results. Budget for copying encrypted files again because stale local encrypted replicas cannot reuse the ordinary footer comparison.
-3. Restore an older snapshot into an isolated compatible environment with the required historical keys. Verify reads after caches have expired. Record the restore time and key-service dependencies.
-
-File names and sizes remain visible and OpenSearch commit metadata stays plaintext. When the pager is unavailable the reader can need whole-file memory. For a FIPS deployment verify the specific plugin build and startup checks on both JVM and native components. [Format and limitations](../reference/pluggable-storage.md#limits-to-know).
-
-After restoring a copy, [rehearse a replica promotion](replication.md) to check that the new primary can read the files.
+- Every node that may receive the shard needs access to the same keys.
+- A stale encrypted replica cannot reuse the ordinary footer comparison during recovery, so relocation copies the encrypted files again. Budget for that traffic.
+- File names, sizes and OpenSearch commit metadata stay plaintext.
+- Without the pager (`userfaultfd` missing) the reader can need whole-file memory.
+- Restoring an old snapshot needs the historical keys it was written with.
+- For FIPS, verify the plugin build and the startup checks on both the JVM and native sides.

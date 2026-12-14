@@ -103,3 +103,5 @@ for one stream, so the transport, not the scan, bounds a remote read. It is not
 built: it adds an async gRPC stack and a port to secure, which the library form
 does not need, and it should be built with the serverless engine's own
 authentication and TLS rather than before them.
+
+Guide: [Arrow, Python and Spark](../site/src/guides/arrow.md); [all features](../site/src/guides.md).
