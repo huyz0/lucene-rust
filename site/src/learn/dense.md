@@ -1,8 +1,14 @@
 # Model-backed retrieval
 
-Before two pieces of text can be compared by meaning, a model must turn each into a list of numbers called an embedding. Decide where that happens for the documents you index and for the query a user types. Both paths need compatible models.
+“Repair a wind generator” and “Wind turbine service” can be close in meaning even if few words match. A dense encoder learns to place related passages and queries near each other in a shared space. Each position in the resulting vector is a learned numerical feature. You usually need many coordinates together to interpret similarity.
 
-![Ingest → Document model → Index. Request → Query model → Retrieval](../img/flow-dense.svg)
+[Dense Passage Retrieval](https://aclanthology.org/2020.emnlp-main.550/), published by Karpukhin and colleagues in 2020, popularised using separate encoders for questions and passages. The practical advantage is that you can encode the pages once. When a new question arrives, only the question needs embedding.
+
+![The document and query encoders map “Wind turbine service” and “Repair a wind generator” into the same space so the search can compare their vectors.](../img/flow-dense.svg)
+
+The [vector index](../vectors/engines.md) then searches for nearby page vectors. A graph follows links between neighbours. An inverted file scans selected groups. Both can trade some recall for less work. A [sparse model](sparse.md) instead gives individual vocabulary tokens a score, which makes it easier to inspect why a technical term matched.
+
+## Decide where to run the model
 
 An explicit `knn_vector` field expects your pipeline to supply vectors. A `neural` query embeds a request and delegates retrieval to k-NN. A `semantic` field ties model configuration and vector storage to the mapping and creates the corresponding processors. Choose explicit vectors if you need to replay embeddings independently of model availability.
 
