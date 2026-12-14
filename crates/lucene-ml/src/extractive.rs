@@ -87,8 +87,6 @@ mod tests {
         Data,
     };
 
-    const JSON: &[u8] = include_bytes!("../../../fixtures/ml/tokenizer.json");
-
     #[test]
     fn reversed_and_tied_spans() {
         let tokens = ["q", "##foo", "##bar", ",", "[UNK]"].map(String::from);
@@ -103,6 +101,7 @@ mod tests {
 
     #[test]
     fn pair_with_two_outputs() {
+        let json = std::fs::read("../../fixtures/ml/tokenizer.json").unwrap();
         let logits = |i| {
             out(
                 "logits",
@@ -112,12 +111,12 @@ mod tests {
             )
         };
         let module = Box::new(Fake::new(vec![logits(3), logits(1)]));
-        let model = ExtractiveModel::torchscript(module, JSON).unwrap();
+        let model = ExtractiveModel::torchscript(module, &json).unwrap();
         assert_eq!(model.answer("q", "a b c").unwrap(), "a b c");
         assert_eq!(model.answer("q", "xxx y z").unwrap(), "xxx");
         assert!(model.answer("q", "x").is_err());
         let short =
-            ExtractiveModel::torchscript(Box::new(Fake::new(vec![logits(0)])), JSON).unwrap();
+            ExtractiveModel::torchscript(Box::new(Fake::new(vec![logits(0)])), &json).unwrap();
         assert!(short.answer("q", "x").is_err());
     }
 }
