@@ -160,12 +160,14 @@ fn other_formats_and_empty_fields_write_nothing() {
         quantizer: 200,
         max_conn: 16,
         beam_width: 100,
+        product: None,
     };
     assert!(write(unknown, &[], &ID, SUFFIX).is_err());
     let auto = KnnVectorsFormat::HnswQuantized {
         quantizer: lucene_codecs::per_field_knn_vectors::IVF_AUTO_QUANTIZER,
         max_conn: 16,
         beam_width: 100,
+        product: None,
     };
     assert!(write(auto, &[], &ID, SUFFIX).is_err());
 }

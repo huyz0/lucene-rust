@@ -70,7 +70,9 @@ pub const IVF_RERANK_ENCODINGS: [&str; 4] = ["f32", "f16", "bf16", "int8"];
 /// ([`is_model_quantizer`]). Entries 15 through 17 use global PQ4
 /// codebooks with six, four and eight dimensions per group respectively.
 /// `auto_disk` uses the same IVF candidates as `auto` with cold read costs.
-pub const IVF_QUANTIZERS: [&str; 19] = [
+/// `product` is Faiss-style product quantization whose sub-quantizer count
+/// and bits per label the format carries ([`KnnVectorsFormat::product`]).
+pub const IVF_QUANTIZERS: [&str; 20] = [
     "bbq",
     "osq2",
     "osq4",
@@ -90,6 +92,7 @@ pub const IVF_QUANTIZERS: [&str; 19] = [
     "pq4_quality",
     "pq4_compact",
     "auto_disk",
+    "product",
 ];
 
 /// The [`IVF_QUANTIZERS`] wire number of `pq`.
@@ -111,6 +114,13 @@ pub const IVF_AUTO_QUANTIZER: u8 = 12;
 
 /// The wire number of IVF auto selection tuned for cold reads.
 pub const IVF_DISK_AUTO_QUANTIZER: u8 = 18;
+
+/// The [`IVF_QUANTIZERS`] wire number of `product`, whose parameters the
+/// format holds ([`KnnVectorsFormat::with_product`]).
+pub const IVF_PRODUCT_QUANTIZER: u8 = 19;
+
+/// The most sub-quantizers a `product` code takes, as Faiss's mapping allows.
+pub const PRODUCT_MAX_M: u16 = 1024;
 
 /// A KNN vectors format a field can be routed to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -148,6 +158,8 @@ pub enum KnnVectorsFormat {
         target_cluster_size: u32,
         rerank_encoding: u8,
         quantizer: u8,
+        /// `product` codes' (sub-quantizers, bits per label).
+        product: Option<(u16, u8)>,
     },
     /// [`Self::Ivf`]'s files for fields clustered by a shared model (a
     /// `lucene_ivf::SharedModel` the writer holds by field name): the
@@ -167,6 +179,8 @@ pub enum KnnVectorsFormat {
         quantizer: u8,
         max_conn: i32,
         beam_width: i32,
+        /// `product` codes' (sub-quantizers, bits per label).
+        product: Option<(u16, u8)>,
     },
     /// This engine's disk HNSW ([`HNSW_DISK_NAME`], `lucene-disk-hnsw`):
     /// [`Self::Hnsw`]'s files, plus a page-aligned copy of every node's
@@ -180,6 +194,8 @@ pub enum KnnVectorsFormat {
         quantizer: u8,
         max_conn: i32,
         beam_width: i32,
+        /// `product` codes' (sub-quantizers, bits per label).
+        product: Option<(u16, u8)>,
     },
     /// The `faiss` engine ([`FAISS_NAME`], `lucene-faiss`): the raw vectors
     /// as `Lucene99FlatVectorsFormat` writes them, plus a Faiss index per
@@ -269,10 +285,16 @@ impl KnnVectorsFormat {
                 IVF_QUANTIZERS[usize::from(quantizer)]
             )));
         }
+        if quantizer == IVF_PRODUCT_QUANTIZER {
+            return Err(InvalidFormat(
+                "IVF quantizer product needs its parameters (with_product)".into(),
+            ));
+        }
         Ok(KnnVectorsFormat::Ivf {
             target_cluster_size,
             rerank_encoding,
             quantizer,
+            product: None,
         })
     }
 
@@ -315,6 +337,7 @@ impl KnnVectorsFormat {
                 target_cluster_size,
                 rerank_encoding,
                 quantizer,
+                ..
             } => Some((target_cluster_size, rerank_encoding, quantizer)),
             _ => None,
         }
@@ -329,7 +352,10 @@ impl KnnVectorsFormat {
     ) -> Result<Self, InvalidFormat> {
         check_graph(max_conn, beam_width)?;
         if usize::from(quantizer) >= IVF_QUANTIZERS.len()
-            || matches!(quantizer, IVF_AUTO_QUANTIZER | IVF_DISK_AUTO_QUANTIZER)
+            || matches!(
+                quantizer,
+                IVF_AUTO_QUANTIZER | IVF_DISK_AUTO_QUANTIZER | IVF_PRODUCT_QUANTIZER
+            )
             || is_model_quantizer(quantizer)
         {
             return Err(InvalidFormat(format!("unknown HNSW quantizer {quantizer}")));
@@ -338,6 +364,7 @@ impl KnnVectorsFormat {
             quantizer,
             max_conn,
             beam_width,
+            product: None,
         })
     }
 
@@ -355,7 +382,10 @@ impl KnnVectorsFormat {
     pub fn hnsw_disk(quantizer: u8, max_conn: i32, beam_width: i32) -> Result<Self, InvalidFormat> {
         check_graph(max_conn, beam_width)?;
         if usize::from(quantizer) >= IVF_QUANTIZERS.len()
-            || matches!(quantizer, IVF_AUTO_QUANTIZER | IVF_DISK_AUTO_QUANTIZER)
+            || matches!(
+                quantizer,
+                IVF_AUTO_QUANTIZER | IVF_DISK_AUTO_QUANTIZER | IVF_PRODUCT_QUANTIZER
+            )
             || is_model_quantizer(quantizer)
         {
             return Err(InvalidFormat(format!(
@@ -366,6 +396,7 @@ impl KnnVectorsFormat {
             quantizer,
             max_conn,
             beam_width,
+            product: None,
         })
     }
 
@@ -374,6 +405,66 @@ impl KnnVectorsFormat {
     pub fn hnsw_disk_quantizer(&self) -> Option<u8> {
         match *self.files_format() {
             KnnVectorsFormat::HnswDisk { quantizer, .. } => Some(quantizer),
+            _ => None,
+        }
+    }
+
+    /// This IVF, quantized HNSW or disk HNSW format with Faiss-style product
+    /// codes (`PQ<m>x<bits>`, [`IVF_PRODUCT_QUANTIZER`]) in place of its
+    /// quantizer: `m` from 1 to [`PRODUCT_MAX_M`] sub-quantizers, which must
+    /// divide the field's dimension when it is written, of 1 to 8 bits.
+    pub fn with_product(self, m: u16, bits: u8) -> Result<Self, InvalidFormat> {
+        if !(1..=PRODUCT_MAX_M).contains(&m) || !(1..=8).contains(&bits) {
+            return Err(InvalidFormat(format!(
+                "product codes need m in [1, {PRODUCT_MAX_M}] and 1 to 8 bits; got m={m}, bits={bits}"
+            )));
+        }
+        let set = Some((m, bits));
+        match self {
+            KnnVectorsFormat::Ivf {
+                target_cluster_size,
+                rerank_encoding,
+                ..
+            } => Ok(KnnVectorsFormat::Ivf {
+                target_cluster_size,
+                rerank_encoding,
+                quantizer: IVF_PRODUCT_QUANTIZER,
+                product: set,
+            }),
+            KnnVectorsFormat::HnswQuantized {
+                max_conn,
+                beam_width,
+                ..
+            } => Ok(KnnVectorsFormat::HnswQuantized {
+                quantizer: IVF_PRODUCT_QUANTIZER,
+                max_conn,
+                beam_width,
+                product: set,
+            }),
+            KnnVectorsFormat::HnswDisk {
+                max_conn,
+                beam_width,
+                ..
+            } => Ok(KnnVectorsFormat::HnswDisk {
+                quantizer: IVF_PRODUCT_QUANTIZER,
+                max_conn,
+                beam_width,
+                product: set,
+            }),
+            other => Err(InvalidFormat(format!(
+                "{} has no product codes",
+                other.name()
+            ))),
+        }
+    }
+
+    /// The `(m, bits)` of a format's `product` codes, `None` for any other
+    /// quantizer or format.
+    pub fn product(&self) -> Option<(u16, u8)> {
+        match *self.files_format() {
+            KnnVectorsFormat::Ivf { product, .. }
+            | KnnVectorsFormat::HnswQuantized { product, .. }
+            | KnnVectorsFormat::HnswDisk { product, .. } => product,
             _ => None,
         }
     }
@@ -674,6 +765,7 @@ pub fn for_name(name: &str) -> Option<KnnVectorsFormat> {
             target_cluster_size: 384,
             rerank_encoding: 1,
             quantizer: 0,
+            product: None,
         },
         KnnVectorsFormat::IvfModel {
             rerank_encoding: 0,
@@ -683,11 +775,13 @@ pub fn for_name(name: &str) -> Option<KnnVectorsFormat> {
             quantizer: 4,
             max_conn: hnsw::DEFAULT_MAX_CONN,
             beam_width: hnsw::DEFAULT_BEAM_WIDTH,
+            product: None,
         },
         KnnVectorsFormat::HnswDisk {
             quantizer: 0,
             max_conn: hnsw::DEFAULT_MAX_CONN,
             beam_width: hnsw::DEFAULT_BEAM_WIDTH,
+            product: None,
         },
         KnnVectorsFormat::Faiss {
             ivf: false,
@@ -821,6 +915,44 @@ mod tests {
         assert_eq!(direct[0].codec_suffix(), "");
         assert_eq!(direct[0].field_numbers, vec![0, 2]);
         assert!(direct_group(&[], small).is_empty());
+    }
+
+    #[test]
+    fn product_codes_replace_the_quantizer_of_the_three_code_formats() {
+        let ivf = KnnVectorsFormat::ivf(384, 1).unwrap();
+        let rq = KnnVectorsFormat::hnsw_quantized(4, 16, 100).unwrap();
+        let disk = KnnVectorsFormat::hnsw_disk(0, 16, 100).unwrap();
+        for format in [ivf, rq, disk] {
+            assert_eq!(format.product(), None);
+            let pq = format.with_product(96, 8).unwrap();
+            assert_eq!(pq.product(), Some((96, 8)));
+            assert_eq!(pq.name(), format.name());
+            assert_ne!(pq, format.with_product(96, 4).unwrap());
+            for (m, bits) in [(0, 8), (PRODUCT_MAX_M + 1, 8), (8, 0), (8, 9)] {
+                assert!(format.with_product(m, bits).is_err());
+            }
+        }
+        assert_eq!(
+            ivf.with_product(8, 3).unwrap().ivf_params(),
+            Some((384, 1, IVF_PRODUCT_QUANTIZER))
+        );
+        assert_eq!(
+            rq.with_product(8, 3).unwrap().hnsw_quantizer(),
+            Some(IVF_PRODUCT_QUANTIZER)
+        );
+        assert_eq!(
+            disk.with_product(8, 3).unwrap().hnsw_disk_quantizer(),
+            Some(IVF_PRODUCT_QUANTIZER)
+        );
+        // The wire number alone names no codes.
+        assert!(KnnVectorsFormat::ivf_quantized(384, 1, IVF_PRODUCT_QUANTIZER).is_err());
+        assert!(KnnVectorsFormat::hnsw_quantized(IVF_PRODUCT_QUANTIZER, 16, 100).is_err());
+        assert!(KnnVectorsFormat::hnsw_disk(IVF_PRODUCT_QUANTIZER, 16, 100).is_err());
+        assert!(KnnVectorsFormat::hnsw(16, 100)
+            .unwrap()
+            .with_product(8, 8)
+            .is_err());
+        assert_eq!(KnnVectorsFormat::hnsw(16, 100).unwrap().product(), None);
     }
 
     #[test]

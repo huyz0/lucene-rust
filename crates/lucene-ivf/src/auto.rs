@@ -6,7 +6,8 @@
 //! candidate and calibrates each ([`crate::calibrate`]) against the same
 //! sampled queries. Of the candidates whose rerank reaches the calibration
 //! recall, it keeps the one whose search touches the fewest bytes per
-//! query: the codes its probes scan, plus the vectors its rerank reads at
+//! query: the codes its probes scan (weighted by the quantizer's
+//! [`lucene_vector_quant::Quantizer::scan_cost`]), plus the vectors its rerank reads at
 //! [`crate::IvfParams::auto_rerank_read_bytes`] each at least (a disk page,
 //! by default, for vectors read from disk). When none reaches it, the one
 //! with the highest recall. A smaller field gets the first candidate.
@@ -47,8 +48,11 @@ impl AutoQuantizer {
         AutoQuantizer { candidates }
     }
 
-    /// Keep ERQ2 first for small fields. Try all three PQ4 widths after
-    /// the original candidates so exact ties retain the previous choice.
+    /// Keep ERQ2 first for small fields. Try the PQ4 widths after the
+    /// original candidates so exact ties retain the previous choice. Product
+    /// codes with 8-bit or packed labels are not candidates: costed by
+    /// [`lucene_vector_quant::Quantizer::scan_cost`] they lost to these on
+    /// GloVe and fastText, and training them more than doubled the build.
     pub fn with_defaults() -> Self {
         Self::new(vec![
             Box::new(ExRabitqFactory::new(2)),
@@ -59,6 +63,7 @@ impl AutoQuantizer {
             Box::new(Pq4Factory::Balanced),
             Box::new(Pq4Factory::Quality),
             Box::new(Pq4Factory::Compact),
+            Box::new(Pq4Factory::Fine),
         ])
     }
 }

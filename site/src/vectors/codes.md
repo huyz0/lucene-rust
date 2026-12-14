@@ -31,12 +31,13 @@ For a 768-dimensional vector, the original 32-bit floats take 3,072 bytes. The f
 | `erq2` through `erq6` | 204, 300, 396, 492, 588 | IVF, HNSW, Disk HNSW |
 | `erq7`, `erq8` | 780 each | IVF, HNSW, Disk HNSW |
 | `pq4_quality`, `pq4`, `pq4_compact` | 96, 64, 48 | IVF, HNSW, Disk HNSW |
+| `encoder` `pq` with `m` and `code_size` | m × code_size / 8, rounded up | IVF, HNSW, Disk HNSW |
 
 Set `method.parameters.quantizer` on an `extended` field. The [Faiss methods](support.md) in this plugin use flat vectors. The [mapping builder](builder.md) limits the options to those supported by your method. A Lucene field uses its own `encoder` or `compression_level` settings. The field's [input type](support.md) determines what your application sends in either case.
 
 ## When to use Auto
 
-Set `"quantizer":"auto"` on extended IVF to let the writer compare codes on a sample of each segment. It considers BBQ, OSQ2, ERQ2 through ERQ4 and all three PQ4 profiles. Below 10,000 vectors in the field of that segment, it uses ERQ2 directly.
+Set `"quantizer":"auto"` on extended IVF to let the writer compare codes on a sample of each segment. It considers BBQ, OSQ2, ERQ2 through ERQ4, the three PQ4 profiles and PQ4 with two coordinates per group. Below 10,000 vectors in the field of that segment, it uses ERQ2 directly.
 
 With `mode` omitted or set to `in_memory`, the memory policy favours low estimated scan and rerank cost. Add `"mode":"on_disk"` at field level if fetching scattered vectors is expensive. The writer can then favour a longer sequential scan to avoid random reads. [See how calibration works](auto.md) for the recall targets and fallback rules. [Live recall tuning](tuning.md) can adjust how much to search later while keeping the stored code.
 

@@ -26,7 +26,7 @@ The query uses the same groups as the indexed vectors. For each position, the sc
 
 Our page starts with labels `5` and `2`. To score it, the search looks up entry `5` in the first row of the query table and entry `2` in the second, then continues through the remaining rows. Within the segment, every candidate reuses the same table. The search can rank pages without reconstructing 768 floats for each one.
 
-The [PQ4 implementation](https://github.com/huyz0/lucene-rust/blob/main/crates/lucene-vector-quant/src/pq4.rs) keeps the table small by subtracting each row's minimum and rounding the differences to bytes with a common scale. It adds the selected bytes, then restores the scale and offsets. IVF arranges codes in blocks of 32 so SIMD instructions can score several candidates together on supported CPUs.
+The [PQ4 implementation](https://github.com/huyz0/lucene-rust/blob/main/crates/lucene-vector-quant/src/pq4.rs) keeps the table small by subtracting each row's minimum and rounding the differences to 16-bit integers with a common scale. It stores each entry as a high and a low byte and scans the codes once per byte table, then restores the scale and offsets. An earlier version rounded to a single byte. On fastText (300 dimensions, L2) that rounding error across 150 groups cut recall@10 at 100 reranks from 0.982 to 0.796. IVF arranges codes in blocks of 32 so SIMD instructions can score several candidates together on supported CPUs.
 
 ## How to keep the right neighbours
 
@@ -52,7 +52,7 @@ All three profiles use four bits per group. Only the balanced and compact profil
 
 The final group can be shorter. Round the number of groups up, then round the number of label pairs up to get whole bytes. For example, 129 groups need 65 bytes.
 
-Set `method.parameters.quantizer` on an `extended` field using [IVF](ivf.md), [HNSW](graph.md) or [Disk HNSW](disk.md). [IVF auto](auto.md) can compare all three profiles with other codes when it writes a segment. Use the [mapping builder](builder.md) to try a fixed profile. Changing an existing field's profile requires reindexing.
+Set `method.parameters.quantizer` on an `extended` field using [IVF](ivf.md), [HNSW](graph.md) or [Disk HNSW](disk.md). [IVF auto](auto.md) can compare all three profiles, and PQ4 with two coordinates per group, with other codes when it writes a segment. Use the [mapping builder](builder.md) to try a fixed profile. Changing an existing field's profile requires reindexing.
 
 ## How PQ4 compares with Faiss PQ
 
@@ -67,10 +67,33 @@ For a 768-dimensional vector split into 128 groups, each group holds six coordin
 | Stock OpenSearch Faiss HNSW with PQ | 8 (required) | 256 | 128 bytes |
 | Stock OpenSearch Faiss IVF with PQ | 4 (example) | 16 | 64 bytes |
 | Extended HNSW, disk HNSW or IVF with balanced PQ4 | 4 | 16 | 64 bytes |
+| Extended with `encoder` `pq` | 1 to 8 | 2 to 256 | m × code_size / 8 bytes |
 
 Four-bit labels leave fewer patterns to choose from. Extended search uses the codes to select candidates, then scores the shortlist again with higher precision. Reranking can correct the order of those candidates, but it cannot recover a neighbour missing from the shortlist.
 
 The accelerated plugin also lets you [configure Faiss PQ directly](faiss-pq.md). Direct mappings train per segment. A [shared Faiss model](faiss-models.md) trains once on a sample. Faiss IVF encodes differences from list centres, while extended PQ4 uses one set of patterns across lists and can participate in automatic selection. Even when the codes have the same length, each index needs its own codebooks and file format.
+
+## Faiss-style PQ on the extended engine
+
+An `extended` field also takes stock's encoder in place of `quantizer`, with every label width on all three methods:
+
+```json
+"method": { "name": "ivf", "engine": "extended",
+  "parameters": { "encoder": { "name": "pq", "parameters": { "m": 150, "code_size": 4 } } } }
+```
+
+`m` (default 1, at most 1,024) must divide the dimension. `code_size` takes 1 to 8 bits per label and defaults to 8. Unlike stock Faiss HNSW, `hnsw` and `disk_hnsw` accept every width. Each segment trains the codebooks as the profiles do, with no model, from up to 256 vectors per pattern. The codebooks are global, as in PQ4, so one query table serves every IVF list and the graph methods use the same codes. With `code_size` 4 the codes are PQ4 codes of `dimension / m` coordinates per group, scored by the SIMD kernel. Other widths use one table lookup per label.
+
+On fastText (989,999 vectors of 300 dimensions, L2, calibrated probes, 100 reranks):
+
+| Encoder | Bytes per vector | Recall@10 | Mean latency |
+|---|---:|---:|---:|
+| `m` 150, `code_size` 4 | 75 | 0.982 | 1,748 µs |
+| `m` 75, `code_size` 8 | 75 | 0.983 | 6,107 µs |
+| `m` 100, `code_size` 4 | 50 | 0.954 | 1,431 µs |
+| `m` 50, `code_size` 8 | 50 | 0.961 | 4,053 µs |
+
+At equal bytes, 4-bit labels came within 0.01 of 8-bit recall and searched 2.5 to 3.5 times faster. Prefer `code_size` 4 with the `m` your recall needs. Use 8 bits when the bytes per vector are fixed and must be as small as possible, or to match a Faiss configuration. On GloVe (100 dimensions) 4-bit labels also won at 25 and 50 bytes. The fixed profiles put too many coordinates in each group there: `pq4` reached 0.73 where `m` 50 reached 0.97 with 500 reranks.
 
 ## What fits in memory and what stays on disk
 

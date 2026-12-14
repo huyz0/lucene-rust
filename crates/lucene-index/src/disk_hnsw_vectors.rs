@@ -23,7 +23,7 @@ use lucene_store::codec_util::ID_LENGTH;
 use lucene_store::directory::Input;
 use lucene_vector_quant::QuantizerRegistry;
 
-use crate::ivf_vectors::quantizer_factory;
+use crate::ivf_vectors::product_quantizer_factory;
 
 type Result<T> = std::result::Result<T, lucene_disk_hnsw::Error>;
 
@@ -63,7 +63,7 @@ pub(crate) fn write(
     let Some(quantizer) = format.hnsw_disk_quantizer() else {
         return Ok(None);
     };
-    let factory = quantizer_factory(quantizer)
+    let factory = product_quantizer_factory(quantizer, format.product())
         .filter(|f| f.candidates().is_none())
         .ok_or_else(|| {
             lucene_disk_hnsw::Error::IllegalArgument(format!(

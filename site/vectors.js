@@ -23,8 +23,7 @@ export function setupVectorTool() {
                     mappings:{properties:{emb}}}, null, 2) : 'Enter a trained model ID.';
                 return;
             }
-            const faiss = f.engine.value.startsWith('faiss/');
-            const pqSelected = faiss && f.code.dataset.for === f.engine.value && f.code.value === 'pq';
+            const pqSelected = !f.engine.value.startsWith('lucene/') && f.code.dataset.for === f.engine.value && f.code.value === 'pq';
             f.groups.disabled = !pqSelected;
             f.bits.disabled = !pqSelected || f.engine.value === 'faiss/hnsw';
             f.groups.parentElement.hidden = f.bits.parentElement.hidden = !pqSelected;
@@ -49,7 +48,7 @@ export function setupVectorTool() {
             const ivf = name === 'ivf';
             const extended = engine === 'extended';
             if (f.code.dataset.for !== f.engine.value) {
-                const codes = engine === 'faiss' ? ['flat', 'pq'] : !extended ? ['default'] : ivf ? ['auto', ...fixed] : name === 'disk_hnsw' ? fixed : ['erq2', ...graphs.filter(c => c !== 'erq2')];
+                const codes = engine === 'faiss' ? ['flat', 'pq'] : !extended ? ['default'] : ivf ? ['auto', ...fixed, 'pq'] : name === 'disk_hnsw' ? [...fixed, 'pq'] : ['erq2', ...graphs.filter(c => c !== 'erq2'), 'pq'];
                 f.code.replaceChildren(...codes.map(c => new Option(c, c)));
                 f.code.dataset.for = f.engine.value;
             }
@@ -57,7 +56,7 @@ export function setupVectorTool() {
             f.policy.disabled = f.code.value !== 'auto';
             f.encoding.disabled = !extended || !ivf;
             const parameters = ivf ? (extended ? {target_cluster_size:384} : {nlist:4}) : {m:16, ef_construction:100};
-            if (engine === 'faiss' && f.code.value === 'pq') {
+            if (engine !== 'lucene' && f.code.value === 'pq') {
                 const m = Number(f.groups.value);
                 if (dimension % m !== 0) {
                     result.textContent = 'Choose a PQ group count that divides the dimension evenly.';
@@ -65,7 +64,7 @@ export function setupVectorTool() {
                 }
                 parameters.encoder = {name:'pq', parameters:{m, code_size:Number(f.bits.value)}};
             }
-            if (extended) parameters.quantizer = f.code.value;
+            if (extended && f.code.value !== 'pq') parameters.quantizer = f.code.value;
             if (extended && ivf) parameters.rerank_encoding = f.encoding.value;
             const emb = {type:'knn_vector',dimension,method:{engine,name,space_type:f.space.value,parameters}};
             if (!f.policy.disabled) emb.mode = f.policy.value;

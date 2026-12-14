@@ -86,7 +86,8 @@ create or retire. Parameters:
 | Parameter | Default | Meaning |
 |---|---|---|
 | `target_cluster_size` | `384` (16 to 65,536) | Vectors per cluster. Larger clusters mean fewer, longer reads. |
-| `quantizer` | `bbq` | The code used to rank candidates: `bbq` (1 bit), `osq2`, `osq4`, `osq7`, `erq2` to `erq8` (Extended RaBitQ, 2 to 8 bits), `rabitq` (1 bit), `pq4`, `pq4_quality`, `pq4_compact`, or `auto`, which compares all three PQ4 profiles with `bbq`, `osq2` and `erq2` to `erq4` per segment. |
+| `quantizer` | `bbq` | The code used to rank candidates: `bbq` (1 bit), `osq2`, `osq4`, `osq7`, `erq2` to `erq8` (Extended RaBitQ, 2 to 8 bits), `rabitq` (1 bit), `pq4`, `pq4_quality`, `pq4_compact`, or `auto`, which compares four PQ4 group widths with `bbq`, `osq2` and `erq2` to `erq4` per segment. |
+| `encoder` | none | Stock's `{"name": "pq", "parameters": {"m": M, "code_size": B}}` in place of `quantizer`: Faiss-style product codes, `m` dividing the dimension, 1 to 8 bits per label. Also on `hnsw` and `disk_hnsw`. See [Faiss-style PQ](../vectors/pq4.md#faiss-style-pq-on-the-extended-engine). |
 | `rerank_encoding` | `half_float` | How the copy used for reranking is stored: `float`, `half_float`, `bfloat16` or `int8`. `half_float` measured no recall loss against `float` and about a quarter less disk. |
 
 Search with `method_parameters.nprobes` (clusters visited). Leave it out to use the calibrated

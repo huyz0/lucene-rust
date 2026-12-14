@@ -353,3 +353,103 @@ fn faiss_pq_schema_matches_reopened_attributes() {
         assert!(parse_vectors_format(attr).is_none());
     }
 }
+
+#[test]
+fn extended_product_schema_matches_reopened_attributes() {
+    let ivf = KnnVectorsFormat::ivf(384, 1)
+        .unwrap()
+        .with_product(12, 6)
+        .unwrap();
+    let rq = KnnVectorsFormat::hnsw_quantized(0, 16, 100)
+        .unwrap()
+        .with_product(4, 8)
+        .unwrap();
+    let disk = KnnVectorsFormat::hnsw_disk(0, 16, 100)
+        .unwrap()
+        .with_product(8, 1)
+        .unwrap();
+    let cases = [
+        (
+            Blob::default()
+                .u8(0)
+                .u8(0)
+                .u8(6)
+                .i32(384)
+                .u8(1)
+                .u8(19)
+                .i32(12)
+                .u8(6)
+                .0,
+            ivf,
+            "ivf:384:1:19:pq:12:6",
+        ),
+        (
+            Blob::default()
+                .u8(0)
+                .u8(0)
+                .u8(7)
+                .i32(16)
+                .i32(100)
+                .u8(19)
+                .i32(4)
+                .u8(8)
+                .0,
+            rq,
+            "hnsw_rq:19:16:100:pq:4:8",
+        ),
+        (
+            Blob::default()
+                .u8(0)
+                .u8(0)
+                .u8(8)
+                .i32(16)
+                .i32(100)
+                .u8(19)
+                .i32(8)
+                .u8(1)
+                .0,
+            disk,
+            "hnsw_disk:19:16:100:pq:8:1",
+        ),
+    ];
+    for (bytes, want, attr) in cases {
+        let (_, _, format) = decode_vector_schema(&mut Cursor::new(&bytes)).unwrap();
+        assert_eq!(format, Some(want));
+        assert_eq!(parse_vectors_format(attr), Some(want));
+        assert!(decode_vector_schema(&mut Cursor::new(&bytes[..bytes.len() - 1])).is_err());
+    }
+    let bad_bits = Blob::default()
+        .u8(0)
+        .u8(0)
+        .u8(6)
+        .i32(384)
+        .u8(1)
+        .u8(19)
+        .i32(12)
+        .u8(9)
+        .0;
+    assert!(decode_vector_schema(&mut Cursor::new(&bad_bits)).is_err());
+    let bad_m = Blob::default()
+        .u8(0)
+        .u8(0)
+        .u8(7)
+        .i32(16)
+        .i32(100)
+        .u8(19)
+        .i32(-1)
+        .u8(8)
+        .0;
+    assert!(decode_vector_schema(&mut Cursor::new(&bad_m)).is_err());
+    for attr in [
+        "ivf:384:1:19",
+        "ivf:384:1:4:pq:12:8",
+        "ivf:384:1:19:pq:0:8",
+        "ivf:384:1:19:pq:12:9",
+        "hnsw_rq:19:16:100",
+        "hnsw_rq:4:16:100:pq:4:8",
+        "hnsw_disk:19:16:100:pq:2000:8",
+        "hnsw_disk:19:0:100:pq:4:8",
+    ] {
+        assert_eq!(parse_vectors_format(attr), None, "{attr}");
+    }
+}

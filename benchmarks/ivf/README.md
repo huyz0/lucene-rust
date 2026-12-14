@@ -97,3 +97,32 @@ probes. Calibration is an estimate. On the larger dataset, forcing 128
 reranks lowered PQ4 recall to 0.9164. The in-memory timings exclude cold
 I/O. A larger rerank count can be expensive on disk even when the codes
 save pinned memory.
+
+## Faiss-style product codes
+
+`--quantizers pq<m>x<bits>` builds the `extended` engine's `encoder: pq`
+codes (`pq150x4`, `pq75x8`, ...). `auto+<q>+<q>` adds candidates to the
+automatic defaults and `--disk-auto` applies the on-disk policy. One run per
+set, f16 rerank, calibrated probes, `--rerank 100` (µs per query, one
+thread, 4 vCPU):
+
+| Set | Code | Bytes | Recall@10 | µs |
+|---|---|---:|---:|---:|
+| GloVe-100 (390k, cosine) | `pq100x4` | 50 | 0.982 | 500 |
+| | `pq50x8` | 50 | 0.983 | 2,456 |
+| | `pq50x4` | 25 | 0.913 | 282 |
+| | `pq25x8` | 25 | 0.935 | 1,465 |
+| fastText-300 (990k, L2) | `pq150x4` | 75 | 0.982 | 1,748 |
+| | `pq75x8` | 75 | 0.983 | 6,107 |
+| | `pq100x4` | 50 | 0.954 | 1,431 |
+| | `pq50x8` | 50 | 0.961 | 4,053 |
+
+Before the 16-bit lookup tables, `pq150x4` reached 0.796 and `pq100x4`
+0.786 on fastText; GloVe recall did not change and latency moved within
+15%. Automatic selection with `pq4_fine` (two coordinates per group) and
+8-bit candidates added (`auto+pq4_fine+pqw2x8+pqw4x8`) kept the default
+pick on GloVe (erq2) and a 300k fastText subset (osq2) in both modes,
+while the 8-bit candidates raised the build from 12 s to 27 s and 22 s to
+61-64 s. Without the scan-cost weight the 8-bit codes won on fewer bytes at
+3.4x the latency, so the defaults add only `pq4_fine`
+(+10-16% build).
