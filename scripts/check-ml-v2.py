@@ -362,11 +362,41 @@ def facts(n, srv, url, container, step):
     if n.ok("GET", root+"long-term/"+docs[0]["_id"]).get("memory") != doc["memory"]:
         raise AssertionError("fact read differs")
     retrieval(n, root, docs[0])
+    if step == 0:
+        ranking(n, root, docs[0], config)
     history_id = read("history")[0]["_id"]
     if n.call("PUT", root+"history/"+history_id, {"memory": "edited"})[0] != 404:
         raise AssertionError("history should be immutable")
     if step and events[-1]["before"] != {"memory": "Likes apples"}:
         raise AssertionError(events)
+
+
+def ranking(n, root, fact, config):
+    """Run the same conflicting lexical and vector signals on both engines."""
+    index = "/.plugins-ml-am-" + config["index_prefix"] + "-memory-long-term/_doc/"
+    ids = []
+    try:
+        for key, text, vector in [("lex", "cider cider cider", [0.0, 1.0]), ("dense", "fruit", [0.6, 0.8])]:
+            source = dict(fact["_source"], memory=text, memory_embedding=vector, namespace={"user_id": "rank"})
+            status, result = n.call("PUT", index+key+"?pipeline=_none&refresh=true&op_type=create", source)
+            if status != 201:
+                raise AssertionError(result)
+            ids.append(key)
+        def search(kind, k, **weights):
+            query = {"query": "cider", "k": k, "namespace": {"user_id": "rank"}, **weights}
+            response = n.ok("POST", root+"long-term/_"+kind+"_search", query)
+            hits = response["hits"]["hits"]
+            return [hit["_id"] for hit in hits]
+        lexical = search("hybrid", 3, bm25_weight=0.95, neural_weight=0.05)
+        dense = search("hybrid", 3, bm25_weight=0.05, neural_weight=0.95)
+        scoped = search("semantic", 1)
+        # Stock applies the namespace after selecting the nearest semantic candidate.
+        # The original fact is closer than either ranking fixture and must be withheld.
+        if lexical != ["lex", "dense"] or dense != ["dense", "lex"] or scoped != []:
+            raise AssertionError((lexical, dense, scoped))
+    finally:
+        for key in ids:
+            n.ok("DELETE", index+key+"?refresh=true")
 
 
 def retrieval(n, root, fact):

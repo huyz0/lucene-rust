@@ -879,8 +879,11 @@ def llm_server():
             scenario, style, node, run = self.path.strip("/").split("/")
             key = (scenario, node, run)
             seen.setdefault(key, []).append(body)
-            steps = SCENARIOS[scenario]
-            out = shape(style, steps[min(len(seen[key]) - 1, len(steps) - 1)])
+            if scenario == "condense":
+                out = shape(style, final("short"))
+            else:
+                steps = SCENARIOS[scenario]
+                out = shape(style, steps[min(len(seen[key]) - 1, len(steps) - 1)])
             data = json.dumps(out).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
@@ -1119,6 +1122,64 @@ def chat(c, ours, stock):
         c.same(f"agents chat {style} {label}" if style != "openai" else f"agents chat {label}", got["ours"], got["stock"])
 
     q = lambda t, **p: {"parameters": dict({"question": t}, **p)}
+    def hook_requests(style, manager, label):
+        counter[0] += 1
+        run = str(counter[0])
+        turns = {}
+        for name, node in side:
+            hook = dict(manager)
+            if label == "summary":
+                url = f"http://127.0.0.1:{LLM_PORT}/condense/{style}/{name}/{run}"
+                connector = {"name": "condense", "description": "summary", "version": "1", "protocol": "http",
+                             "credential": {"k": "v"}, "parameters": {"model": "mock"},
+                             "actions": [{"action_type": "predict", "method": "POST", "url": url,
+                                          "request_body": '{"text":"${parameters.prompt}"}'}]}
+                mid = node.ok("POST", "/_plugins/_ml/models/_register?deploy=true",
+                              {"name": "condense", "function_name": "remote", "connector": connector})["model_id"]
+                hook["config"] = dict(hook["config"], summarization_model_id=mid)
+            extra = {"context_management": {"name": "context", "hooks": {"PRE_LLM": [hook]}}}
+            agent, status, result = setup(name, node, "tool", run, style=style, extra=extra, memory=False)
+            if agent is None:
+                raise AssertionError((label, status, result))
+            node.ok("POST", f"/_plugins/_ml/agents/{agent}/_execute", q("which?"))
+            raw = seen.get(("tool", name, run), [])
+            if label == "window" and name == "stock" and style != "gemini":
+                # Stock emits a dangling comma after trimming both tool messages.
+                # Assert that exact defect, then compare the remaining message array.
+                if len(raw) != 2 or raw[-1].count(", ]") != 1:
+                    raise AssertionError((style, raw))
+                raw = [raw[0], raw[-1].replace(", ]", "]")]
+            req = [deep(json.loads(body), ids[name]) for body in raw]
+            if len(req) != 2:
+                raise AssertionError((label, style, name, req))
+            turns[name] = req[-1]["contents" if style == "gemini" else "messages"]
+            if label == "summary":
+                c.same(f"summary calls {style} {name}", len(seen.get(("condense", name, run), [])), 1)
+        return turns
+
+    window = {"type": "SlidingWindowManager", "config": {"max_messages": 1}}
+    for style in ("openai", "bedrock", "gemini"):
+        kept = hook_requests(style, dict(window, config={"max_messages": 1, "activation": {"message_count_exceed": 1}}), "count")
+        c.same(f"PRE_LLM history count {style}", kept["ours"], kept["stock"])
+        before = 2 if style == "openai" else 1
+        c.same(f"PRE_LLM tool pair {style}", len(kept["ours"]), before+2)
+        trimmed = hook_requests(style, dict(window, activation={"message_count_exceed": 1}), "window")
+        c.same(f"PRE_LLM trim {style}", trimmed["ours"], kept["ours"][:before])
+        if style == "gemini":
+            # 3.9 leaves a functionResponse without its call. Check the difference explicitly.
+            c.true("stock Gemini boundary", len(trimmed["stock"]) == before+1 and
+                   "functionResponse" in trimmed["stock"][-1]["parts"][0])
+        else:
+            c.same(f"stock trim {style}", trimmed["ours"], trimmed["stock"])
+        manager = {"type": "SummarizationManager", "config": {"summary_ratio": 0.5, "preserve_recent_messages": 1}}
+        condensed = hook_requests(style, manager, "summary")
+        text = "Summarized previous interactions: short"
+        block = {"text": text}
+        expected = {"role": "model", "parts": [block]} if style == "gemini" else {
+            "role": "assistant", "content": [dict(block, type="text") if style == "openai" else block]}
+        c.same(f"summary format {style}", condensed["ours"], kept["ours"][:before]+[expected])
+        c.true(f"stock summary text {style}", text in json.dumps(condensed["stock"]))
+
     case("plain", "plain", q("hi"))
     case("ag ui plain", "plain", q("hi"), atype="ag_ui")
     case("ag ui tool", "tool", q("which index?"), atype="ag_ui")

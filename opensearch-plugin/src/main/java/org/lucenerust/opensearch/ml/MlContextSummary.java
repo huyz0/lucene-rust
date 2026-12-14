@@ -52,7 +52,12 @@ final class MlContextSummary {
             Map<?, ?> result = (Map<?, ?>) ((List<?>) reply.get("inference_results")).getFirst();
             Map<?, ?> tensor = (Map<?, ?>) ((List<?>) result.get("output")).getFirst();
             Map<?, ?> data = (Map<?, ?>) tensor.get("dataAsMap");
-            String path = run.params.get("llm_response_filter");
+            // Function calling installs its interface filter before PRE_LLM, after POST_MEMORY.
+            String path = structured ? run.params.get("llm_response_filter") : switch (run.style) {
+                case "gemini" -> "$.candidates[0].content.parts[0].text";
+                case "bedrock" -> "$.output.message.content[0].text";
+                default -> "$.choices[0].message.content";
+            };
             Object summary = null;
             if (path != null && !path.isEmpty()) {
                 try {

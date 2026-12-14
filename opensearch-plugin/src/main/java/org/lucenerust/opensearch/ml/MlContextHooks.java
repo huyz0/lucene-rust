@@ -82,7 +82,10 @@ final class MlContextHooks {
     }
 
     private static boolean active(MlChatRunner.Run run, Map<?, ?> manager, long tokens, int count) {
-        if (!(manager.get("activation") instanceof Map<?, ?> rules)) return true;
+        // Stock initializes each manager from config alone. The sibling activation field
+        // survives storage but only config.activation participates in execution.
+        if (!(manager.get("config") instanceof Map<?, ?> config)
+            || !(config.get("activation") instanceof Map<?, ?> rules)) return true;
         int messages = positive(rules.get("message_count_exceed"), 0);
         int limit = positive(rules.get("tokens_exceed"), 0);
         return (messages == 0 || count > messages)
@@ -181,6 +184,8 @@ final class MlContextHooks {
         var entries = managers(run, "PRE_LLM");
         for (int i = offset; i < entries.size() && !messages.isEmpty(); i++) {
             if (!(entries.get(i) instanceof Map<?, ?> m)) continue;
+            // Stock AgentUtils.buildContextManagerContext sets toolInteractions only.
+            // MessageCountExceedRule counts chatHistory, which is empty at PRE_LLM.
             if (!active(run, m, messages.stream().mapToLong(MlContextHooks::tokens).sum(), 0)) continue;
             Map<?, ?> config = m.get("config") instanceof Map<?, ?> c ? c : Map.of();
             boolean summarize = "SummarizationManager".equals(m.get("type"));
@@ -188,11 +193,7 @@ final class MlContextHooks {
             int start = summarize ? MlContextSummary.cut(config, messages.size(), false)
                 : messages.size() - positive(config.get("max_messages"), 20);
             if (start <= 0) continue;
-            while (start < messages.size()) {
-                String message = messages.get(start);
-                if (result(message) || (message.contains("toolUse") && start + 1 < messages.size() && !result(messages.get(start + 1)))) start++;
-                else break;
-            }
+            while (start < messages.size() && result(messages.get(start))) start++;
             if (summarize) {
                 int next = i + 1;
                 var prefix = messages.subList(0, start);
@@ -200,7 +201,12 @@ final class MlContextHooks {
                 MlContextSummary.predict(ml, run, config, prompt, false, ActionListener.wrap(summary -> {
                     if (summary != null) {
                         prefix.clear();
-                        messages.addFirst("{\"role\":\"assistant\",\"content\":[{\"type\": \"text\", \"text\": " + MlCommons.json(summary) + "}]}");
+                        Map<String, Object> block = Map.of("text", summary);
+                        messages.addFirst(MlCommons.json(switch (run.style) {
+                            case "gemini" -> Map.of("role", "model", "parts", List.of(block));
+                            case "bedrock" -> Map.of("role", "assistant", "content", List.of(block));
+                            default -> Map.of("role", "assistant", "content", List.of(Map.of("type", "text", "text", summary)));
+                        }));
                     }
                     interactions(ml, run, next, listener);
                 }, listener::onFailure));
@@ -212,6 +218,15 @@ final class MlContextHooks {
     }
 
     private static boolean result(String message) {
-        return message.contains("toolResult") || message.contains("tool_call_id");
+        if (!(MlAgentRunner.json(message) instanceof Map<?, ?> row)) return false;
+        if ("tool".equals(row.get("role")) && row.get("tool_call_id") != null) return true;
+        if (!"user".equals(row.get("role"))) return false;
+        return hasResult(row.get("content"), "toolResult") || hasResult(row.get("parts"), "functionResponse");
+    }
+
+    private static boolean hasResult(Object content, String key) {
+        if (!(content instanceof List<?> blocks)) return false;
+        for (Object block : blocks) if (block instanceof Map<?, ?> map && map.containsKey(key)) return true;
+        return false;
     }
 }

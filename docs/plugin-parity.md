@@ -94,6 +94,10 @@ request carries the facts schema, and later decisions omit it. A second
 connector uses prompt instructions. The secured test checks that delete by
 query cannot remove another owner's working memory in a shared container.
 The rollback test checks isolation across containers sharing an index.
+Two extra documents reverse order when BM25 and neural weights switch
+between 95% and 5%. With semantic search at `k=1`, both engines return
+no hits when another namespace has the closest vector. The outer filter
+removes that hit after candidate selection.
 
 The same suite deploys the tiny sparse ONNX model on stock and accelerated
 nodes, extracts a fact and retrieves it through a scoped `neural_sparse`
@@ -108,6 +112,14 @@ updates on rollback. Fresh IDs keep the compared document versions aligned.
 The provider log checks V1 tool truncation for named, inline and runtime
 configurations. It checks a sliding window and a separate summary model
 on structured history, including the final text delivered to the agent.
+
+The agents comparison inspects PRE_LLM calls to OpenAI, Bedrock and
+Gemini mocks. Stock reads activation rules from `config.activation`.
+It stores the sibling `activation` field without applying it. At PRE_LLM,
+message count measures saved history, which is empty in this hook even
+after a tool call. The accelerated path deliberately omits the trailing
+comma stock sends for an empty window, drops orphaned Gemini responses,
+and formats summaries as native Bedrock content or Gemini parts.
 
 Live providers, signed memory requests, other provider schemas, video,
 documents and security-enabled V2 remain open.
