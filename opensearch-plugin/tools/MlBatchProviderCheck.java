@@ -72,6 +72,24 @@ public final class MlBatchProviderCheck {
 
     public static void main(String[] args) {
         states();
+        String cancel = "cancel_batch_predict";
+        check(Map.of(), MlBatchProvider.result(cancel, Map.of("inference_results", List.of(Map.of("status_code", 200)))));
+        for (int status : List.of(202, 204)) {
+            try {
+                MlBatchProvider.result(cancel, Map.of("inference_results", List.of(Map.of("status_code", status))));
+                throw new AssertionError("Accepted cancellation with " + status);
+            } catch (org.opensearch.OpenSearchException error) {
+                check("Couldn't cancel the transform job. Please try again", error.getMessage());
+            }
+        }
+        try {
+            MlBatchProvider.result(cancel, Map.of("inference_results", List.of()));
+            throw new AssertionError("Accepted missing output");
+        } catch (org.opensearch.ResourceNotFoundException error) {
+            check("Couldn't fetch status of the transform job", error.getMessage());
+        }
+        var result = Map.of("output", List.of(Map.of("dataAsMap", Map.of("status", "Completed"))));
+        check(Map.of("status", "Completed"), MlBatchProvider.result("batch_predict_status", Map.of("inference_results", List.of(result))));
         for (String path : List.of("sagemaker/CreateTransformJob", "openai/v1/batches", "cohere/batches",
                 "bedrock/model-invocation-job", "aiplatform/v1/projects/demo", "aiplatform/v1beta2/projects/demo",
                 "aiplatform/v2/other", "other/jobs")) {

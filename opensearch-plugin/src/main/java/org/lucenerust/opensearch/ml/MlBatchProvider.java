@@ -20,6 +20,28 @@ final class MlBatchProvider {
 
     private MlBatchProvider() {}
 
+    static Map<String, Object> result(String action, Map<String, Object> response) {
+        if (response.get("inference_results") instanceof List<?> results && !results.isEmpty()
+            && results.getFirst() instanceof Map<?, ?> result) {
+            if ("cancel_batch_predict".equals(action)) {
+                if (!Integer.valueOf(200).equals(result.get("status_code"))) {
+                    throw new org.opensearch.OpenSearchException("Couldn't cancel the transform job. Please try again");
+                }
+                return Map.of();
+            }
+            if (result.get("output") instanceof List<?> outputs && !outputs.isEmpty()
+                && outputs.getFirst() instanceof Map<?, ?> tensor && tensor.get("dataAsMap") instanceof Map<?, ?> data) {
+                Map<String, Object> job = new LinkedHashMap<>();
+                data.forEach((k, v) -> job.put(k.toString(), v));
+                return job;
+            }
+        }
+        if ("cancel_batch_predict".equals(action)) {
+            throw new org.opensearch.ResourceNotFoundException("Couldn't fetch status of the transform job");
+        }
+        throw new org.opensearch.OpenSearchStatusException("Missing batch job response", org.opensearch.core.rest.RestStatus.BAD_GATEWAY);
+    }
+
     static Map<String, Object> mapping(Object value) {
         if (!(value instanceof Map<?, ?> config) || !(config.get("field_name") instanceof String field) || field.isBlank()) {
             throw new IllegalArgumentException("batch_job_status.field_name must not be blank");

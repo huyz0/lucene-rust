@@ -203,25 +203,32 @@ def provider_jobs(n, url, stage):
     print("Bedrock job metadata and terminal refresh checked", stage, flush=True)
 
 
-def retry_check(n, task):
-    """Start at the tenth failure and wait for the actual scheduled refresh."""
-    key = task.rsplit("/", 1)[-1]
-    seed = n.ok("GET", "/.plugins-ml-task/_doc/"+key)["_source"]
-    seed["remote_job"]["num_of_retries"] = 10
-    status, created = n.call("POST", "/.plugins-ml-task/_doc?refresh=true", seed)
-    if status != 201:
-        raise AssertionError(created)
-    doc = "/.plugins-ml-task/_doc/"+created["_id"]
+def retry_check(n, task, url):
+    """Exercise scheduled HTTP, provider derivation and model lookup failures."""
+    model = register(n, url, "custom-no-status", [
+        {"action_type": a, "url": "custom", "request_body": "{}"} for a in ("predict", "batch_predict")])
+    submitted = n.ok("POST", model + "/_batch_predict", {"parameters": {"name": "job"}})
+    docs = []
+    for key, missing in ((task.rsplit("/", 1)[-1], False), (submitted["task_id"], False),
+                         (submitted["task_id"], True)):
+        seed = n.ok("GET", "/.plugins-ml-task/_doc/"+key)["_source"]
+        seed["remote_job"]["num_of_retries"] = 10
+        if missing:
+            seed["model_id"] = "missing-" + secrets.token_hex(8)
+        status, created = n.call("POST", "/.plugins-ml-task/_doc?refresh=true", seed)
+        if status != 201:
+            raise AssertionError(created)
+        docs.append("/.plugins-ml-task/_doc/"+created["_id"])
     deadline = time.monotonic() + 95
     while time.monotonic() < deadline:
-        stored = n.ok("GET", doc)["_source"]
-        if stored["state"] == "UNREACHABLE":
-            if stored["remote_job"]["num_of_retries"] != 11:
-                raise AssertionError(stored)
-            print("Background retry budget exhausted", flush=True)
-            return doc
+        records = [n.ok("GET", doc)["_source"] for doc in docs]
+        if all(record["state"] == "UNREACHABLE" for record in records):
+            if any(record["remote_job"]["num_of_retries"] != 11 for record in records):
+                raise AssertionError(records)
+            print("Background retry budget exhausted for all three failures", flush=True)
+            return docs
         time.sleep(1)
-    raise AssertionError(stored)
+    raise AssertionError(records)
 
 
 def main():
@@ -244,8 +251,8 @@ def main():
                         if stage < 2:
                             provider_jobs(n, url, stage)
                         if stage == 1:
-                            retry_doc = retry_check(n, jobs[-1])
-                        if stage == 2 and n.ok("GET", retry_doc)["_source"]["state"] != "UNREACHABLE":
+                            retry_docs = retry_check(n, jobs[-1], url)
+                        if stage == 2 and any(n.ok("GET", doc)["_source"]["state"] != "UNREACHABLE" for doc in retry_docs):
                             raise AssertionError("stock rollback lost the retry state")
                         print(variant, "passed stage", stage, flush=True)
                     finally:

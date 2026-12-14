@@ -150,9 +150,20 @@ public final class MlBatch {
                 listener.onResponse(Response.of(task));
                 return;
             }
+            Map<String, Object> job = new LinkedHashMap<>();
+            ((Map<?, ?>) task.get("remote_job")).forEach((k, v) -> job.put(k.toString(), v));
+            // Count lookup and action derivation failures against the same budget as HTTP failures.
+            java.util.function.Consumer<Exception> failed = failure -> {
+                if (!background) {
+                    listener.onFailure(failure);
+                    return;
+                }
+                int retries = job.get("num_of_retries") instanceof Number n ? n.intValue() : 0;
+                job.put("num_of_retries", retries + 1);
+                String state = retries >= 10 ? "UNREACHABLE" : (String) task.get("state");
+                save(ml, record, job, state, ActionListener.wrap(ignored -> listener.onFailure(failure), listener::onFailure));
+            };
             batchModel(ml, (String) task.get("model_id"), ActionListener.wrap(model -> {
-                Map<String, Object> job = new LinkedHashMap<>();
-                ((Map<?, ?>) task.get("remote_job")).forEach((k, v) -> job.put(k.toString(), v));
                 var parameters = MlBatchProvider.parameters(job);
                 var connector = MlBatchProvider.connector((Map<?, ?>) model.get("connector"), cancel);
                 var target = new LinkedHashMap<>(model);
@@ -166,17 +177,8 @@ public final class MlBatch {
                         job.putAll(data);
                         String state = state(ml, connector, job, (String) task.get("state"));
                         save(ml, record, job, state, listener);
-                    }, failure -> {
-                        if (!background) {
-                            listener.onFailure(failure);
-                            return;
-                        }
-                        int retries = job.get("num_of_retries") instanceof Number n ? n.intValue() : 0;
-                        job.put("num_of_retries", retries + 1);
-                        String state = retries >= 10 ? "UNREACHABLE" : (String) task.get("state");
-                        save(ml, record, job, state, ActionListener.wrap(ignored -> listener.onFailure(failure), listener::onFailure));
-                    }));
-            }, listener::onFailure));
+                    }, failed::accept));
+            }, failed::accept));
         }, e -> listener.onFailure(MlCommons.missingIndex(e, missing))));
     }
 
@@ -233,18 +235,7 @@ public final class MlBatch {
                 ml.remoteWork(() -> {
                     try {
                         Map<String, Object> response = ml.remote().predict(handle, "REMOTE", action, body);
-                        Map<?, ?> result = (Map<?, ?>) ((List<?>) response.get("inference_results")).getFirst();
-                        if ("cancel_batch_predict".equals(action) && Integer.valueOf(200).equals(result.get("status_code"))) {
-                            listener.onResponse(Map.of());
-                        } else if (result.get("output") instanceof List<?> outputs && !outputs.isEmpty()
-                            && outputs.getFirst() instanceof Map<?, ?> tensor && tensor.get("dataAsMap") instanceof Map<?, ?> data
-                            && !"cancel_batch_predict".equals(action)) {
-                            Map<String, Object> job = new LinkedHashMap<>();
-                            data.forEach((k, v) -> job.put(k.toString(), v));
-                            listener.onResponse(job);
-                        } else {
-                            throw new OpenSearchStatusException("Missing batch job response", RestStatus.BAD_GATEWAY);
-                        }
+                        listener.onResponse(MlBatchProvider.result(action, response));
                     } catch (Exception e) {
                         listener.onFailure(e);
                     } finally {
