@@ -445,6 +445,33 @@ public record KnnFieldConfig(
         }
     }
 
+    /** A flat encoder needs no extra settings. PQ learns one codebook per group. */
+    private static ProductEncoder faissEncoder(Object value, int dimension, boolean ivf) {
+        Map<String, Object> encoder = map(value, "encoder");
+        Object name = encoder.get("name");
+        Map<String, Object> options = map(encoder.get("parameters"), "encoder parameters");
+        if (encoder.keySet().stream().anyMatch(key -> !key.equals("name") && !key.equals("parameters"))) {
+            throw new MapperParsingException("Unknown faiss encoder option");
+        }
+        if ("pq".equals(name)) {
+            if (options.keySet().stream().anyMatch(key -> !key.equals("m") && !key.equals("code_size"))) {
+                throw new MapperParsingException("Faiss PQ accepts only [m] and [code_size]");
+            }
+            int groups = positiveInt(options.getOrDefault("m", 1), "encoder.m", 1024);
+            int bits = positiveInt(options.getOrDefault("code_size", 8), "code_size", 8);
+            if (dimension % groups != 0) {
+                throw new MapperParsingException("Faiss PQ [m] must divide [dimension]");
+            }
+            if (!ivf && bits != 8) {
+                throw new MapperParsingException("Faiss HNSW PQ requires [code_size] 8");
+            }
+            return new ProductEncoder(groups, bits);
+        } else if (!"flat".equals(name) || !options.isEmpty()) {
+            throw new MapperParsingException("Faiss supports [flat] without parameters or [pq]");
+        }
+        return null;
+    }
+
     /** A {@code faiss} engine mapping: {@code method: hnsw} or {@code ivf} over float vectors. */
     private static KnnFieldConfig faiss(
         int dimension,
@@ -512,30 +539,7 @@ public record KnnFieldConfig(
                 case "ef_search", "nprobes" -> throw new MapperParsingException(
                     "Invalid parameter: " + p.getKey() + " for the faiss engine; set it in the query's method_parameters"
                 );
-                case "encoder" -> {
-                    Map<String, Object> encoder = map(p.getValue(), "encoder");
-                    Object name = encoder.get("name");
-                    Map<String, Object> options = map(encoder.get("parameters"), "encoder parameters");
-                    if (encoder.keySet().stream().anyMatch(key -> !key.equals("name") && !key.equals("parameters"))) {
-                        throw new MapperParsingException("Unknown faiss encoder option");
-                    }
-                    if ("pq".equals(name)) {
-                        if (options.keySet().stream().anyMatch(key -> !key.equals("m") && !key.equals("code_size"))) {
-                            throw new MapperParsingException("Faiss PQ accepts only [m] and [code_size]");
-                        }
-                        int groups = positiveInt(options.getOrDefault("m", 1), "encoder.m", 1024);
-                        int bits = positiveInt(options.getOrDefault("code_size", 8), "code_size", 8);
-                        if (dimension % groups != 0) {
-                            throw new MapperParsingException("Faiss PQ [m] must divide [dimension]");
-                        }
-                        if (!ivf && bits != 8) {
-                            throw new MapperParsingException("Faiss HNSW PQ requires [code_size] 8");
-                        }
-                        product = new ProductEncoder(groups, bits);
-                    } else if (!"flat".equals(name) || !options.isEmpty()) {
-                        throw new MapperParsingException("Faiss supports [flat] without parameters or [pq]");
-                    }
-                }
+                case "encoder" -> product = faissEncoder(p.getValue(), dimension, ivf);
                 case "training_dataset_size_limit" -> throw new MapperParsingException(
                     "Invalid parameter for the faiss engine: training_dataset_size_limit; each segment trains its own index"
                 );
