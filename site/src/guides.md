@@ -25,7 +25,7 @@ Choose a capability to see how to use it, where it runs and how it performed. Th
 
 | Page | What you will find | Settings |
 |---|---|---|
-| [Vector search](guides/vector-search.md) | choosing HNSW, IVF, disk IVF or disk HNSW, quantizers, filtering, recall targeting, grouping, multi-vector | [Vectors](settings.md#vectors) |
+| [Vector search](guides/vector-search.md) | choosing HNSW, IVF or disk HNSW, which methods run from disk, quantizers, filtering, recall targeting, grouping, multi-vector | [Vectors](settings.md#vectors) |
 | [Neural, sparse and hybrid search](guides/neural-and-sparse.md) | `neural`, `semantic`, Seismic sparse retrieval, hybrid, rerank | [Vectors](settings.md#vectors) |
 | [Realtime search](guides/realtime.md) | choose how fresh a search must be while indexing | [Realtime](settings.md#realtime-search), [engine variables](engine-settings.md#environment-variables) |
 | [Columnar doc values](guides/doc-values.md) | the opt-in adaptive format (`auto`), and how to keep indices stock-readable | [Doc values](settings.md#doc-values-codecs-and-merges) |
