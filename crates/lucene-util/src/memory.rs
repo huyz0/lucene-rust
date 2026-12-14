@@ -446,11 +446,17 @@ impl Scope {
         Exceeded { reason, message }
     }
 
-    fn check_stop(&self) -> Result<(), Exceeded> {
+    /// Whether the request was cancelled, by [`Self::cancel`] or by its time.
+    fn cancelled(&self) -> bool {
         let at = self.cancel_deadline.load(Relaxed);
         if at != 0 && now_nanos() >= at {
             self.cancel();
         }
+        self.stop.load(Relaxed) == Reason::Cancelled as u8
+    }
+
+    fn check_stop(&self) -> Result<(), Exceeded> {
+        self.cancelled();
         match self.stop.load(Relaxed) {
             0 => Ok(()),
             r if r == Reason::Cancelled as u8 => Err(Exceeded {
@@ -641,13 +647,16 @@ pub fn past_deadline() -> bool {
         .unwrap_or(false)
 }
 
-/// Whether the request on this thread should stop its loops now: it was
-/// cancelled (by [`Scope::cancel`] or [`Scope::set_cancel_after`]), its memory
-/// bound was reached, or its deadline passed. For a loop that has no error to
-/// return, such as a graph walk; `false` outside a scope.
+/// Whether the request on this thread should end its loops now: it was
+/// cancelled (by [`Scope::cancel`] or [`Scope::set_cancel_after`]) or its
+/// deadline passed. For a loop that has no error to return, such as a graph
+/// walk or an aggregation's collection, which then answers with what it has
+/// (the host turns a cancel into an error afterwards). A memory bound is not
+/// here: it fails at [`checkpoint`], never as a quietly short answer. `false`
+/// outside a scope.
 #[inline]
 pub fn should_stop() -> bool {
-    with_scope(|s| Ok(s.check_stop().is_err() || s.past_deadline()))
+    with_scope(|s| Ok(s.cancelled() || s.past_deadline()))
         .and_then(Result::ok)
         .unwrap_or(false)
 }
@@ -859,7 +868,15 @@ mod tests {
     }
 
     #[test]
-    fn should_stop_sees_a_cancel_and_a_deadline_and_check_docs_is_the_scopes() {
+    fn should_stop_sees_a_cancel_and_a_deadline_but_not_a_memory_bound() {
+        let m = Scope::new("m", 1 << 20, None);
+        let _em = enter(Arc::clone(&m));
+        assert!(reserve(8 << 20).is_err());
+        assert!(
+            !should_stop(),
+            "a memory bound fails at checkpoint, not here"
+        );
+        drop(_em);
         assert!(!should_stop(), "outside a scope");
         assert_eq!(check_docs(), 0);
         let s = Scope::new("s", 0, None);

@@ -4483,8 +4483,8 @@ pub fn aggregate_tree_cached(
             |states: &mut [State], leaves: &mut [Leaf<'_>], docs: &[i32]| -> Result<()> {
                 let mut i = 0;
                 while let Some(&first) = docs.get(i) {
-                    // A search's `timeout`: what was collected is the answer.
-                    if lucene_util::memory::past_deadline() {
+                    // A search's `timeout` or cancel: what was collected is the answer.
+                    if lucene_util::memory::should_stop() {
                         break;
                     }
                     let base = first - first.rem_euclid(WINDOW);
@@ -4542,7 +4542,7 @@ pub fn aggregate_tree_cached(
                     let first = usize::try_from(lo / WINDOW).unwrap_or(0);
                     let last = usize::try_from((hi + WINDOW - 1) / WINDOW).unwrap_or(0);
                     for (w, chunk) in match_bits.chunks(WORDS).enumerate().take(last).skip(first) {
-                        if lucene_util::memory::past_deadline() {
+                        if lucene_util::memory::should_stop() {
                             break;
                         }
                         if chunk.iter().all(|&x| x == 0) {
@@ -4603,7 +4603,7 @@ pub fn aggregate_tree_cached(
                     let ctx = ctx.with_scoring(m.norms.get(i).copied().flatten(), g);
                     let mut ranges =
                         segment_match::ScoredRanges::open(&ctx, query, live, m.min, lo)?;
-                    while !lucene_util::memory::past_deadline() {
+                    while !lucene_util::memory::should_stop() {
                         let more = {
                             let mut c = scored_chunk.borrow_mut();
                             let c = &mut *c;
@@ -4619,7 +4619,7 @@ pub fn aggregate_tree_cached(
                 }
                 Matches::All => {
                     let mut base = lo;
-                    while base < hi && !lucene_util::memory::past_deadline() {
+                    while base < hi && !lucene_util::memory::should_stop() {
                         let end = base.saturating_add(WINDOW).min(hi);
                         live_window.clear();
                         match live {
@@ -4743,7 +4743,7 @@ pub fn aggregate_tree_cached(
                         let part = segment_cache::SegmentPart::of(nodes, f, i, globals)?;
                         // A part its deadline cut short is this request's
                         // alone.
-                        found[b] = Some(if lucene_util::memory::past_deadline() {
+                        found[b] = Some(if lucene_util::memory::should_stop() {
                             std::sync::Arc::new(part)
                         } else {
                             entries[b].2.put(part)
