@@ -67,6 +67,9 @@ final class MlFactIndices {
         }
         for (Object entry : updates) {
             if (!(entry instanceof Map<?, ?> item)) throw new IllegalArgumentException("Strategy cannot be null");
+            if (item.get("type") instanceof String type && !List.of("SEMANTIC", "USER_PREFERENCE", "SUMMARY").contains(type.toUpperCase(Locale.ROOT))) {
+                throw new IllegalArgumentException("Invalid memory type: " + type + ". Must be SEMANTIC, USER_PREFERENCE, or SUMMARY");
+            }
             String id = item.get("id") instanceof String s && !s.isBlank() ? s : null;
             if (id != null && !merged.containsKey(id)) {
                 throw new org.opensearch.OpenSearchStatusException("Strategy with id " + id + " not found", org.opensearch.core.rest.RestStatus.NOT_FOUND);
