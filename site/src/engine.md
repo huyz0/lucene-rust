@@ -31,8 +31,7 @@ pager, object stores and encrypted files.
 Realtime search, IVF and disk HNSW, columnar doc values, an aggregation segment cache, Seismic sparse
 retrieval, hot rows, partitions, SQL and an Arrow source, among others. Each has a guide and a
 measured gain on [Features beyond Lucene](guides.md), and [Performance](performance.md) compares the engine
-with stock Lucene. The `lucene-faiss` crate is a compatible implementation of Lucene's sandbox Faiss codec,
-exposed as the plugin's `faiss` engine.
+with stock Lucene. The plugin's [native Faiss implementation](guides/vector-search.md#the-faiss-engine) reads and writes the stock k-NN file layout by default and also supports Lucene's sandbox Faiss codec.
 
 ## Ways to run it
 

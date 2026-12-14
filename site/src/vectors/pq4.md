@@ -50,6 +50,24 @@ The final group can be shorter. Round the number of groups up, then round the nu
 
 Set `method.parameters.quantizer` on an `extended` field using [IVF](ivf.md), [HNSW](graph.md) or [Disk HNSW](disk.md). [IVF auto](auto.md) can compare all three profiles with other codes when it writes a segment. Use the [mapping builder](builder.md) to try a fixed profile. Changing an existing field's profile requires reindexing.
 
+## How PQ4 compares with Faiss PQ
+
+Both learn representative patterns for groups of coordinates. The difference starts with who chooses the groups and trains the codebooks.
+
+In [OpenSearch's stock Faiss encoder](https://docs.opensearch.org/latest/mappings/supported-field-types/knn-methods-engines/), you choose the number of groups (`m`) and bits per label (`code_size`) and train a model before indexing. The vector dimension must be divisible by `m`. With `extended`, you choose a profile or let IVF choose automatically. The writer learns codebooks for each field in each segment, so you can index directly without a separate training request.
+
+For a 768-dimensional vector split into 128 groups, each group holds six coordinates. The label width determines how many patterns each group can represent.
+
+| Implementation | Bits per label | Patterns per group | Code per vector |
+|---|---:|---:|---:|
+| Stock OpenSearch Faiss HNSW with PQ | 8 (required) | 256 | 128 bytes |
+| Stock OpenSearch Faiss IVF with PQ | 4 (example) | 16 | 64 bytes |
+| Extended HNSW, disk HNSW or IVF with balanced PQ4 | 4 | 16 | 64 bytes |
+
+Four-bit labels leave fewer patterns to choose from. Extended search uses the codes to select candidates, then scores the shortlist again with higher precision. Reranking can correct the order of those candidates, but it cannot recover a neighbour missing from the shortlist.
+
+The accelerated plugin's `faiss` engine does not accept the stock `pq` encoder. To migrate, reindex the original vectors into an `extended` field with `quantizer: pq4`. Even when the codes have the same length, each index needs its own codebooks and file format.
+
 ## What fits in memory and what stays on disk
 
 The 64-byte example covers one candidate code. The codebooks are shared across vectors in the field and segment, including across IVF lists. At 768 dimensions their representative values occupy 16 × 768 × 4 bytes, or **48 KiB**. Many small segments repeat that cost. Also budget for IDs, IVF block padding or graph links, and the vectors used for reranking.
