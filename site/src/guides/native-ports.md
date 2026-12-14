@@ -70,7 +70,7 @@ has every row.
 | Remote models and connectors | HTTP, AWS SigV4 and Google (Vertex) connectors; provider blueprints for OpenAI, Azure OpenAI, Bedrock, Anthropic, Cohere, Gemini, DeepSeek and Mistral | Batch jobs use connector status mappings and provider-specific polling and cancellation requests. Credentials are stored as stock stores them. Not yet: `skip_ssl_verification`, mutual TLS and `max_connection`. |
 | Agents and tools | Flow and conversational flow, conversational V1 and V2, plan and execute, AG-UI. Index, model, connector, agent, scratchpad, query planning, visualization and index insight tools. | V1 agents support prompt-only ReAct, OpenAI, Bedrock Converse (Claude and DeepSeek R1) and Gemini. V1 prompt agents retain question-and-answer pairs in local or remote agentic memory. V2 accepts video and documents for Bedrock and Gemini. OpenAI Chat Completions rejects both. Full token accounting remains open. |
 | Model controllers | Create, read, update and delete per-user prediction limits | Distributed throttling during worker changes still needs validation. |
-| Conversation memory | memory, messages and traces REST API with per-user ownership checks | Memory containers with a model still need verification. |
+| Conversation memory | memory, messages and traces REST API with per-user ownership checks | Local and SigV4 mock memory sessions survive replacement and rollback. Paged orphan expiry and the hourly schedule have been tested after manager election. |
 | MCP | connectors to MCP servers | `mcp_sse` and `mcp_streamable_http` connectors are accepted at create and refused at deploy; the MCP server OpenSearch hosts is not ported. |
 
 ## SQL

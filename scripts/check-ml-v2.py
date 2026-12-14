@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Reopen V2 text, model and tool history across replacement and rollback, with a loopback provider."""
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
 import http.server
 import json
 from pathlib import Path
@@ -23,10 +24,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(self.server.sparse)
             return
-        if not self.path.startswith(base+"memory_containers/") or self.headers.get("Authorization"):
+        raw = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+        auth = self.headers.get("Authorization", "")
+        allowed = not auth
+        if getattr(self.server, "signed", False):
+            event = {"method": self.command, "path": self.path, "headers": dict(self.headers), "body": raw.decode()}
+            digest = hashlib.sha256(raw).hexdigest()
+            allowed = ("Credential=AKIDEXAMPLE/" in auth and "/us-east-1/aoss/aws4_request" in auth
+                       and self.headers.get("X-Amz-Content-Sha256", digest) == digest
+                       and ml.remote_check.sigv4_ok(event))
+        if not self.path.startswith(base+"memory_containers/") or not allowed:
             self.send_error(403)
             return
-        raw = self.rfile.read(int(self.headers.get("Content-Length", "0")))
         body = json.loads(raw) if raw else None
         self.server.calls.append((self.command, self.path, body))
         status, result = self.server.node.call(self.command, self.path, body)
@@ -168,7 +177,7 @@ def register(n, url, stage, kind="agentic_memory", legacy=False, options=None):
     return path, model_path, cid
 
 
-def turn(n, srv, url, agent, session=None, remote=False, legacy=False):
+def turn(n, srv, url, agent, session=None, remote=False, legacy=False, signed=False):
     path, model_path, cid = agent
     connector = n.ok("GET", model_path)["connector"]
     if [a["url"] for a in connector["actions"]] != [url] or "credential" in connector:
@@ -183,7 +192,13 @@ def turn(n, srv, url, agent, session=None, remote=False, legacy=False):
     srv.calls.clear()
     if remote:
         request.setdefault("parameters", {})["memory_configuration"] = {"endpoint": url.rstrip("/"), "user_id": "client"}
-    reply = n.ok("POST", path+"/_execute", request)
+    if signed:
+        request["parameters"]["memory_configuration"].update(region="us-east-1", credential=ml.remote_check.AWS)
+    srv.signed = signed
+    try:
+        reply = n.ok("POST", path+"/_execute", request)
+    finally:
+        srv.signed = False
     sid = reply["inference_results"][0]["output"][0]["result"] if legacy else reply.pop("memory_id")
     usage = {"inputTokens": 8, "outputTokens": 2, "totalTokens": 10} if session else {
         "inputTokens": 9, "outputTokens": 4, "totalTokens": 13}
@@ -1047,6 +1062,7 @@ def check(srv, data):
     media_reference, media_runs = {}, []
     pair_runs = []
     fact_runs = []
+    signed_runs = []
     remote_runs = []
     runs = []
     for stage, variant in enumerate(("stock", "plugin", "stock")):
@@ -1093,6 +1109,22 @@ def check(srv, data):
                     for i, (ours, stock) in enumerate(zip(generated, expected)):
                         if ours != stock:
                             raise AssertionError((i, ours, stock))
+            for agent, sid in signed_runs:
+                turn(n, srv, url, agent, sid, remote=True, signed=True)
+            if stage < 2:
+                agent = register(n, url, f"signed-{stage}", "remote_agentic_memory")
+                sid = turn(n, srv, url, agent, remote=True, signed=True)
+                signed_runs.append((agent, sid))
+                if stage == 1:
+                    srv.calls.clear()
+                    srv.requests.clear()
+                    params = {"memory_id": sid, "memory_configuration": {"endpoint": url.rstrip("/"), "user_id": "client"}}
+                    video = {"type": "video", "source": {"format": "mp4", "type": "base64", "data": "YWJj"}}
+                    code, _ = n.call("POST", agent[0]+"/_execute", {"input": [video], "parameters": params})
+                    if code != 400 or srv.calls or srv.requests:
+                        raise AssertionError("invalid video reached remote memory or inference")
+                    turn(n, srv, url, agent, sid, remote=True, signed=True)
+            print(variant, "signed remote sessions checked", len(signed_runs), flush=True)
             for agent, sid, legacy in remote_runs:
                 turn(n, srv, url, agent, sid, remote=True, legacy=legacy)
             if stage < 2:
