@@ -24,6 +24,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(self.server.sparse)
             return
+        self.server.memory_attempts.append((self.command, self.path))
         raw = self.rfile.read(int(self.headers.get("Content-Length", "0")))
         auth = self.headers.get("Authorization", "")
         allowed = not auth
@@ -1055,6 +1056,7 @@ def check(srv, data):
     srv.sparse = ml.golden.model_zip(ml.golden.SPARSE)
     srv.node = n
     srv.calls = []
+    srv.memory_attempts = []
     settings["plugins.ml_commons.remote_agentic_memory_enabled"] = True
     templates = runpy.run_path(str(Path(__file__).with_name("ml-templates-check.py")))["check"]
     reference = []
@@ -1116,12 +1118,13 @@ def check(srv, data):
                 sid = turn(n, srv, url, agent, remote=True, signed=True)
                 signed_runs.append((agent, sid))
                 if stage == 1:
-                    srv.calls.clear()
+                    srv.memory_attempts.clear()
                     srv.requests.clear()
-                    params = {"memory_id": sid, "memory_configuration": {"endpoint": url.rstrip("/"), "user_id": "client"}}
+                    params = {"memory_id": sid, "memory_configuration": {"endpoint": url.rstrip("/"), "user_id": "client",
+                                                                        "region": "us-east-1", "credential": ml.remote_check.AWS}}
                     video = {"type": "video", "source": {"format": "mp4", "type": "base64", "data": "YWJj"}}
                     code, _ = n.call("POST", agent[0]+"/_execute", {"input": [video], "parameters": params})
-                    if code != 400 or srv.calls or srv.requests:
+                    if code != 400 or srv.memory_attempts or srv.requests:
                         raise AssertionError("invalid video reached remote memory or inference")
                     turn(n, srv, url, agent, sid, remote=True, signed=True)
             print(variant, "signed remote sessions checked", len(signed_runs), flush=True)

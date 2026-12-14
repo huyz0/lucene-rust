@@ -138,6 +138,7 @@ public final class MlActions {
     /** The action handlers to register, with the node-to-node actions. */
     public static List<ActionHandler<?, ?>> handlers() {
         var result = new java.util.ArrayList<>(core());
+        result.add(new ActionHandler<>(MlExecuteWire.Execute.INSTANCE, MlExecuteWire.class));
         result.addAll(MlMcpServer.handlers());
         result.addAll(MlSearchTemplates.handlers());
         result.addAll(MlInsights.handlers());
@@ -248,6 +249,7 @@ public final class MlActions {
         private final boolean stockPredict;
         final org.opensearch.commons.authuser.User stockUser;
         org.opensearch.rest.StreamingRestChannel streamingChannel;
+        boolean assigned; // Already dispatched by MLExecuteTaskAction.
         // Local tool dispatch preserves the nested agent recursion guard.
         java.util.List<String> agentChain = java.util.List.of();
 
@@ -991,9 +993,12 @@ public final class MlActions {
     public static final class ExecuteAgent extends Base {
         private final NamedXContentRegistry registry;
 
+        private final TransportService transport;
+
         @Inject
         public ExecuteAgent(TransportService t, ActionFilters f, NamedXContentRegistry x) {
             super(EXECUTE_AGENT, t, f);
+            this.transport = t;
             this.registry = x;
         }
 
@@ -1005,6 +1010,22 @@ public final class MlActions {
             }
             ml.agents().registry(registry);
             ml.agents().aguiInput(r.param("agent_id"), r.json());
+            // Keep nested invocations with the parent so the recursion guard is preserved.
+            if (!r.assigned && r.agentChain.isEmpty()) {
+                var roles = ml.setting(MlSettings.ML_COMMONS_REMOTE_MODEL_ELIGIBLE_NODE_ROLES);
+                var excluded = ml.setting(MlSettings.ML_COMMONS_EXCLUDE_NODE_NAMES);
+                var workers = ml.clusterState().nodes().getNodes().values().stream()
+                    .filter(node -> MlStockNodes.eligibleRole(node, false, roles, excluded)).toList();
+                if (workers.isEmpty()) throw new IllegalArgumentException("no eligible node found");
+                if (workers.stream().noneMatch(node -> node.getId().equals(ml.localNodeId()))) {
+                    transport.sendRequest(workers.getFirst(), MlExecuteWire.Execute.INSTANCE.name(), new MlExecuteWire.Request(r),
+                        org.opensearch.transport.TransportRequestOptions.EMPTY,
+                        new org.opensearch.action.ActionListenerResponseHandler<>(
+                            ActionListener.<MlExecuteWire.Result>wrap(result -> l.onResponse(Response.of(result.answer)), l::onFailure),
+                            MlExecuteWire.Result::new));
+                    return;
+                }
+            }
             if (Boolean.parseBoolean(r.param("async"))) {
                 ml.agents().executeAsync(r.param("agent_id"), r.json(), map(l));
             } else {

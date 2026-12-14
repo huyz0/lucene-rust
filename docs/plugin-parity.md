@@ -221,7 +221,7 @@ checks the signature, request body and region for every call. It replays
 sessions in both directions and confirms a rejected video reaches
 neither memory nor inference. This covers static SigV4 credentials.
 Live providers, role-based credentials, other provider schemas and
-security-enabled V2 remain open.
+additional secured tool combinations remain open.
 Registration tests compare the Bedrock, Gemini and OpenAI templates. They
 never send inference requests to the generated provider endpoints. Undeploy
 a model before replacing its inline connector and provide the complete new
@@ -285,6 +285,19 @@ coordinators using the original group, connector, model and ingest pipeline.
 Both surviving coordinators write while each node is stopped. After rollback
 the test reads all 33 documents and restores snapshots of the ordinary index
 from the initial stock and fully accelerated stages under new names.
+Three owner conversations rotate through the coordinators. The test
+checks 21 V2 turns, the provider request history, stored messages and
+access by a peer and an unrelated user. It waits for each coordinator
+to see the deployed chat model before temporarily restricting execution
+to one worker. The mixed stages exercise both directions. The accelerated
+manager restores missing remote deployments on eligible stock workers.
+The accelerated coordinator prefers local execution when eligible and
+otherwise dispatches to an eligible worker. Nested calls stay with the
+parent to preserve recursion checks. `MlExecuteWireCheck.java` reads
+and writes requests and responses with the bundled 3.9 classes. This
+covers the AGENT function without a tenant ID. It does not cover
+streaming transport or other ML execute functions.
+
 The test leaves the sync interval at the stock default of ten seconds.
 To stress the faster cadence, set `ML_ROLLING_SYNC_SECONDS=2`. In sandbox
 runs at two seconds, a stock sync after the last node rolled back marked

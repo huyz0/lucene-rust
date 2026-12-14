@@ -27,16 +27,16 @@ final class MlStockWire {
     private MlStockWire() {}
 
     /** {@code FunctionName}. */
-    private static final List<String> FUNCTIONS = List.of(
+    static final List<String> FUNCTIONS = List.of(
         "LINEAR_REGRESSION", "KMEANS", "AD_LIBSVM", "SAMPLE_ALGO", "LOCAL_SAMPLE_CALCULATOR", "FIT_RCF", "BATCH_RCF",
         "ANOMALY_LOCALIZATION", "RCF_SUMMARIZE", "LOGISTIC_REGRESSION", "TEXT_EMBEDDING", "METRICS_CORRELATION", "REMOTE",
         "SPARSE_ENCODING", "SPARSE_TOKENIZE", "TEXT_SIMILARITY", "QUESTION_ANSWERING", "AGENT", "CONNECTOR", "TOOL"
     );
     /** {@code MLInputDataType}. */
-    private static final List<String> INPUT_TYPES = List.of("SEARCH_QUERY", "DATA_FRAME", "TEXT_DOCS", "REMOTE", "TEXT_SIMILARITY", "QUESTION_ANSWERING");
+    static final List<String> INPUT_TYPES = List.of("SEARCH_QUERY", "DATA_FRAME", "TEXT_DOCS", "REMOTE", "TEXT_SIMILARITY", "QUESTION_ANSWERING");
     /** {@code MLOutputType}. */
     private static final int MODEL_TENSOR = 3;
-    private static final List<String> OUTPUT_TYPES = List.of(
+    static final List<String> OUTPUT_TYPES = List.of(
         "TRAINING", "PREDICTION", "SAMPLE_ALGO", "MODEL_TENSOR", "MCORR_TENSOR", "ML_TASK_OUTPUT", "AGENT_V2"
     );
     /** {@code MLResultDataType}. */
@@ -252,6 +252,10 @@ final class MlStockWire {
         if (type.equals("MODEL_TENSOR") == false) {
             throw new IOException("unsupported prediction output [" + type + "]");
         }
+        return readTensors(in);
+    }
+
+    static Map<String, Object> readTensors(StreamInput in) throws IOException {
         List<Object> results = new ArrayList<>();
         if (in.readBoolean()) {
             int size = in.readInt();

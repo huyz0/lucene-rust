@@ -158,13 +158,9 @@ final class MlRoutingSync implements AutoCloseable {
     /** Compare persisted plans with actual deployments, including a sole worker that restarted. */
     private void restoreNewWorkers(long term, Map<String, List<String>> routing) {
         var state = cluster.state();
-        boolean onlyMl = ml.setting(MlSettings.ML_COMMONS_ONLY_RUN_ON_ML_NODE);
-        var roles = ml.setting(MlSettings.ML_COMMONS_LOCAL_MODEL_ELIGIBLE_NODE_ROLES);
-        String excluded = ml.setting(MlSettings.ML_COMMONS_EXCLUDE_NODE_NAMES);
-        var stock = state.nodes().getNodes().values().stream().filter(n -> !MlStockNodes.ours(n))
-            .filter(n -> MlStockNodes.eligibleRole(n, onlyMl, roles, excluded)).toList();
+        var stock = state.nodes().getNodes().values().stream().filter(n -> !MlStockNodes.ours(n)).toList();
         if (stock.isEmpty() || !ml.setting(MlSettings.ML_COMMONS_MODEL_AUTO_REDEPLOY_ENABLE)
-            || !ml.setting(MlSettings.ML_COMMONS_LOCAL_MODEL_ENABLED)) {
+            || !(ml.setting(MlSettings.ML_COMMONS_LOCAL_MODEL_ENABLED) || ml.remote().enabled())) {
             attempts.clear();
             running.set(false);
             return;
@@ -209,16 +205,23 @@ final class MlRoutingSync implements AutoCloseable {
                 for (var hit : response.getHits()) {
                     var model = hit.getSourceAsMap();
                     String id = hit.getId();
-                    if (model.get("tenant_id") != null || MlStockNodes.nonLocal(String.valueOf(model.get("algorithm")))) {
-                        continue;
-                    }
+                    if (model.get("tenant_id") != null) continue;
+                    String function = String.valueOf(model.get("algorithm"));
+                    boolean remote = "REMOTE".equals(function);
+                    if (remote ? !ml.remote().enabled() : MlStockNodes.nonLocal(function)
+                        || !ml.setting(MlSettings.ML_COMMONS_LOCAL_MODEL_ENABLED)) continue;
+                    boolean onlyMl = !remote && ml.setting(MlSettings.ML_COMMONS_ONLY_RUN_ON_ML_NODE);
+                    var roles = ml.setting(remote ? MlSettings.ML_COMMONS_REMOTE_MODEL_ELIGIBLE_NODE_ROLES
+                        : MlSettings.ML_COMMONS_LOCAL_MODEL_ELIGIBLE_NODE_ROLES);
+                    String excluded = ml.setting(MlSettings.ML_COMMONS_EXCLUDE_NODE_NAMES);
                     boolean all = Boolean.TRUE.equals(model.get("deploy_to_all_nodes"));
                     List<?> plan = model.get("planning_worker_nodes") instanceof List<?> list ? list : List.of();
                     if (!all && !ml.setting(MlSettings.ML_COMMONS_ALLOW_CUSTOM_DEPLOYMENT_PLAN)) {
                         continue;
                     }
                     for (var node : stock) {
-                        if (node.equals(current.nodes().get(node.getId())) && (all || plan.contains(node.getId()))
+                        if (node.equals(current.nodes().get(node.getId())) && MlStockNodes.eligibleRole(node, onlyMl, roles, excluded)
+                            && (all || plan.contains(node.getId()))
                             && !routing.getOrDefault(id, List.of()).contains(node.getId())) {
                             pending.add(id);
                             restore(id, node, all ? new String[0] : plan.toArray(String[]::new));
