@@ -104,7 +104,7 @@ final class MlQueryPlanner {
             p.put("index_mapping", gson(mappings.values().iterator().next().source().toString()));
             sample(index, p, listener);
         }, e -> listener.onFailure(e instanceof IndexNotFoundException
-            ? new IllegalArgumentException("Index does not exist or is not available", e)
+            ? e
             : new IllegalStateException("Failed to extract index mapping", e))));
     }
 

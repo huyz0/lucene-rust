@@ -141,6 +141,7 @@ public final class MlActions {
         result.addAll(MlMcpServer.handlers());
         result.addAll(MlSearchTemplates.handlers());
         result.addAll(MlInsights.handlers());
+        result.add(new ActionHandler<>(MlAgentConfig.GET, MlAgentConfig.class));
         result.addAll(MlContextTemplates.handlers());
         return List.copyOf(result);
     }

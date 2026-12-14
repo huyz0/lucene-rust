@@ -62,6 +62,20 @@ permission can predict by ID across backend roles. The security test checks
 task reads, metadata and prediction for all three users. The accelerated
 plugin continues to enforce the stored roles on older owner-protected models.
 
+## Agent tools
+
+Run `python3 scripts/check-ml-plugin.py --only agents` for saved chart
+lookup, query planning, stored template selection and insight configuration.
+The query planner uses a loopback model with separate selection and
+generation requests. The suite compares response bodies and model calls.
+
+`scripts/check-ml-v2.py` seeds an insight agent on stock with a loopback
+connector. Stock and accelerated nodes each compute field statistics,
+descriptions and log analysis for a fresh index. The next node must read
+the same cached answers and timestamps without contacting the model.
+The final stock restart checks both sets. Wildcard mapping conflicts,
+tenant-specific resources and custom output processors need further tests.
+
 ## Structured conversations
 
 Run `python3 scripts/check-ml-v2.py` on ports 19262 and 19362. Each distribution

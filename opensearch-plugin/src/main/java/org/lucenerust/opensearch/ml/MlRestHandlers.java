@@ -39,6 +39,7 @@ public final class MlRestHandlers {
         var result = new java.util.ArrayList<>(MlMcpServer.routes());
         result.addAll(MlSearchTemplates.routes());
         result.addAll(MlInsights.routes());
+        result.add(MlAgentConfig.route());
         result.addAll(MlContextTemplates.routes());
         result.addAll(models());
         result.addAll(groupsTasksAndConnectors());

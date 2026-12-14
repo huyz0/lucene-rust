@@ -37,12 +37,8 @@ import java.util.Map;
 import java.util.TreeSet;
 
 /**
- * Runs the agents ml-commons runs without a language model ({@code flow} and {@code
- * conversational_flow}, as {@code MLFlowAgentRunner} and {@code MLChatAgentRunner}'s flow sibling
- * do): each tool in turn, its answer handed to the next as {@code <name>.output}. The tools here
- * are the ones that need none: {@code ListIndexTool}, {@code IndexMappingTool}, {@code
- * SearchIndexTool}, {@code MLModelTool}, {@code ConnectorTool}, {@code AgentTool} and the
- * scratch pad tools.
+ * Runs flow tools in order and passes each answer to the next as {@code <name>.output}.
+ * Conversational agents use the same dispatcher for model-selected tools.
  */
 final class MlAgentRunner {
     private static final String LIST_HEADER = "row,health,status,index,uuid,pri(number of primary shards),rep(number of replica shards),"

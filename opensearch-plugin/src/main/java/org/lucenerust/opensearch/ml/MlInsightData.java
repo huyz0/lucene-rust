@@ -225,6 +225,11 @@ final class MlInsightData {
         }
     }
 
+    // Stock reads aggregation JSON as untyped Gson values. Sample documents keep their original numeric types.
+    private static Object aggregateValue(Object value) {
+        return value instanceof Number n ? n.doubleValue() : value;
+    }
+
     private Map<String, Object> parseSearchResult(
         Map<String, String> allFieldsToType,
         Set<String> filteredNames,
@@ -266,13 +271,13 @@ final class MlInsightData {
                                     continue;
                                 }
 
-                                targetValue = buckets.stream().filter(bucket -> bucket != null).map(bucket -> bucket.get("key")).toList();
+                                targetValue = buckets.stream().filter(bucket -> bucket != null).map(bucket -> aggregateValue(bucket.get("key"))).toList();
                             } else {
                                 Map<String, Object> aggResult = (Map<String, Object>) aggregationResult.get(key);
                                 if (aggResult.containsKey("value_as_string")) {
                                     targetValue = aggResult.get("value_as_string");
                                 } else {
-                                    targetValue = aggResult.get("value");
+                                    targetValue = aggregateValue(aggResult.get("value"));
                                 }
                             }
                             result.computeIfAbsent(targetField, k -> new HashMap<>(Map.of("type", allFieldsToType.get(targetField))));
@@ -503,8 +508,9 @@ final class MlInsightData {
     }
 
     private void agent(ActionListener<String> listener) {
-        ml.getDoc(MlIndices.CONFIG, "os_index_insight_agent", ActionListener.wrap(doc -> {
-            if (!doc.isExists() || !(doc.getSourceAsMap().get("configuration") instanceof Map<?, ?> config)
+        var request = new MlActions.Request(Map.of("config_id", "os_index_insight_agent"), new byte[0]);
+        ml.client().execute(MlAgentConfig.GET, request, ActionListener.wrap(doc -> {
+            if (!(MlCommons.parse(doc.json).get("configuration") instanceof Map<?, ?> config)
                 || !(config.get("agent_id") instanceof String id)) {
                 throw new IllegalArgumentException("Config not found: os_index_insight_agent");
             }

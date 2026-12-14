@@ -126,8 +126,9 @@ public abstract class MlInsights extends MlActions.Base {
         } else if (action == READ) {
             ml.getDoc(CONFIG, DEFAULT_ID, ActionListener.wrap(doc -> {
                 if (!doc.isExists()) throw new RuntimeException("Failed to get index insight config");
-                listener.onResponse(Response.of(doc.getSourceAsMap()));
-            }, listener::onFailure));
+                listener.onResponse(Response.of(Map.of("is_enable", doc.getSourceAsMap().get("is_enable"))));
+            }, e -> listener.onFailure(new OpenSearchStatusException("Failed to get data object from index " + CONFIG,
+                RestStatus.INTERNAL_SERVER_ERROR, e))));
         } else {
             var work = new Work(ml, r.param("index_name"), r.insightChain);
             work.start(type, ActionListener.wrap(result -> listener.onResponse(Response.of(Map.of("index_insight", result))), listener::onFailure));
