@@ -78,8 +78,9 @@ The accelerated plugin also lets you [configure Faiss PQ directly](faiss-pq.md).
 An `extended` field also takes stock's encoder in place of `quantizer`, with every label width on all three methods:
 
 ```json
-"method": { "name": "ivf", "engine": "extended",
-  "parameters": { "encoder": { "name": "pq", "parameters": { "m": 150, "code_size": 4 } } } }
+{ "type": "knn_vector", "dimension": 300,
+  "method": { "name": "ivf", "engine": "extended",
+    "parameters": { "encoder": { "name": "pq", "parameters": { "m": 150, "code_size": 4 } } } } }
 ```
 
 `m` (default 1, at most 1,024) must divide the dimension. `code_size` takes 1 to 8 bits per label and defaults to 8. Unlike stock Faiss HNSW, `hnsw` and `disk_hnsw` accept every width. Each segment trains the codebooks as the profiles do, with no model, from up to 256 vectors per pattern. The codebooks are global, as in PQ4, so one query table serves every IVF list and the graph methods use the same codes. With `code_size` 4 the codes are PQ4 codes of `dimension / m` coordinates per group, scored by the SIMD kernel. Other widths use one table lookup per label.
@@ -93,7 +94,7 @@ On fastText (989,999 vectors of 300 dimensions, L2, calibrated probes, 100 reran
 | `m` 100, `code_size` 4 | 50 | 0.954 | 1,431 µs |
 | `m` 50, `code_size` 8 | 50 | 0.961 | 4,053 µs |
 
-At equal bytes, 4-bit labels came within 0.01 of 8-bit recall and searched 2.5 to 3.5 times faster. Prefer `code_size` 4 with the `m` your recall needs. Use 8 bits when the bytes per vector are fixed and must be as small as possible, or to match a Faiss configuration. On GloVe (100 dimensions) 4-bit labels also won at 25 and 50 bytes. The fixed profiles put too many coordinates in each group there: `pq4` reached 0.73 where `m` 50 reached 0.97 with 500 reranks.
+At equal bytes, 4-bit labels came within 0.01 of 8-bit recall and searched 2.5 to 3.5 times faster. Prefer `code_size` 4 with the `m` your recall needs. Use 8 bits when the bytes per vector are fixed and must be as small as possible, or to match a Faiss configuration. On GloVe (100 dimensions) with calibrated reranking, 4-bit labels also won at 25 and 50 bytes: 0.970 at 347 µs against 0.959 at 1,490 µs for 25 bytes. With a fixed 100 reranks at 25 bytes, 8-bit labels recalled 0.935 against 0.913 but took five times as long. The fixed profiles put too many coordinates in each group there: `pq4` reached 0.73 where `m` 50 reached 0.97 with 500 reranks.
 
 ## What fits in memory and what stays on disk
 

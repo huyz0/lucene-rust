@@ -38,7 +38,7 @@ These stages explain two different misses. If group 2 was skipped, increase the 
 
 ## Choose a starting configuration
 
-`target_cluster_size` accepts 16 through 65,536, default 384. Larger clusters generally mean fewer distinct reads but more candidates per list. The default `quantizer` is `bbq`. The example opts into [automatic selection](auto.md). With `quantizer: auto` you can add `"mode":"on_disk"` alongside `type` on the field when rerank reads usually miss the cache: the writer then [favours codes that need fewer scattered reads](auto.md#how-the-engine-compares-costs). The mode changes that choice only, not the files or how they are read. With fixed codes omit mode.
+`target_cluster_size` accepts 16 through 65,536, default 384. Larger clusters generally mean fewer distinct reads but more candidates per list. The default `quantizer` is `bbq`. Fixed codes include the PQ4 profiles and, in place of `quantizer`, stock's `encoder` `pq` with `m` and `code_size` ([Faiss-style PQ](pq4.md#faiss-style-pq-on-the-extended-engine)). The example opts into [automatic selection](auto.md). With `quantizer: auto` you can add `"mode":"on_disk"` alongside `type` on the field when rerank reads usually miss the cache: the writer then [favours codes that need fewer scattered reads](auto.md#how-the-engine-compares-costs). The mode changes that choice only, not the files or how they are read. With fixed codes omit mode.
 
 Try the calibrated default first by removing `method_parameters` from the example query. Setting `nprobes` explicitly overrides automatic probe selection.
 
