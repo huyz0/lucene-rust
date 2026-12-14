@@ -60,12 +60,16 @@ final class MlBatchProvider {
     }
 
     static String state(Object connector, Map<String, Object> job, String previous,
-                        List<String> fields, Map<String, String> patterns) {
+                        java.util.function.Supplier<String> fallback) {
         if (connector instanceof Map<?, ?> c && c.get("batch_job_status") instanceof Map<?, ?> config
             && config.get("mapping") instanceof Map<?, ?> mapping) {
             Object raw = job.get(config.get("field_name"));
             return raw != null && mapping.get(raw.toString()) instanceof String mapped ? mapped : previous;
         }
+        return fallback.get();
+    }
+
+    static String defaultState(Map<String, Object> job, String previous, List<String> fields, Map<String, String> patterns) {
         String next = previous;
         for (String field : fields) {
             if (!job.containsKey(field)) continue;

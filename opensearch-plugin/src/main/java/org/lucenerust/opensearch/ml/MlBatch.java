@@ -218,13 +218,14 @@ public final class MlBatch {
     }
 
     static String state(MlCommons ml, Object connector, Map<String, Object> job, String previous) {
-        return MlBatchProvider.state(connector, job, previous, ml.setting(MlSettings.ML_COMMONS_REMOTE_JOB_STATUS_FIELD),
+        return MlBatchProvider.state(connector, job, previous, () -> MlBatchProvider.defaultState(
+            job, previous, ml.setting(MlSettings.ML_COMMONS_REMOTE_JOB_STATUS_FIELD),
             Map.of(
                 "CANCELLING", ml.setting(MlSettings.ML_COMMONS_REMOTE_JOB_STATUS_CANCELLING_REGEX),
                 "CANCELLED", ml.setting(MlSettings.ML_COMMONS_REMOTE_JOB_STATUS_CANCELLED_REGEX),
                 "COMPLETED", ml.setting(MlSettings.ML_COMMONS_REMOTE_JOB_STATUS_COMPLETED_REGEX),
                 "EXPIRED", ml.setting(MlSettings.ML_COMMONS_REMOTE_JOB_STATUS_EXPIRED_REGEX),
-                "FAILED", ml.setting(MlSettings.ML_COMMONS_REMOTE_JOB_STATUS_FAILED_REGEX)));
+                "FAILED", ml.setting(MlSettings.ML_COMMONS_REMOTE_JOB_STATUS_FAILED_REGEX))));
     }
 
     private static void invoke(MlCommons ml, Map<String, Object> model, String action,

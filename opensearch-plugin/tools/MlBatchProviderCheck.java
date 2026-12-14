@@ -42,17 +42,19 @@ public final class MlBatchProviderCheck {
                 case "TIMEOUT" -> "EXPIRED";
                 default -> step.toUpperCase(java.util.Locale.ROOT);
             };
-            check(expected, MlBatchProvider.state(Map.of(), job, "RUNNING", fields, patterns));
+            check(expected, MlBatchProvider.defaultState(job, "RUNNING", fields, patterns));
         }
         job.put("TransformJobStatus", "Completed");
-        check("COMPLETED", MlBatchProvider.state(Map.of(), job, "RUNNING", fields, patterns));
+        check("COMPLETED", MlBatchProvider.defaultState(job, "RUNNING", fields, patterns));
         var table = Map.of("DONE", "COMPLETED", "ABORT", "CANCELLED");
         var stock = new BatchJobStatusMapping("state", table);
         var mapping = MlBatchProvider.mapping(Map.of("field_name", "state", "mapping", table));
         for (String phase : List.of("DONE", "ABORT", "UNKNOWN")) {
             job.put("state", phase);
             String expected = stock.getMapping().getOrDefault(job.get(stock.getFieldName()), "RUNNING");
-            check(expected, MlBatchProvider.state(Map.of("batch_job_status", mapping), job, "RUNNING", fields, patterns));
+            check(expected, MlBatchProvider.state(Map.of("batch_job_status", mapping), job, "RUNNING", () -> {
+                throw new AssertionError("Connector mapping must take precedence over cluster settings");
+            }));
         }
         for (String invalid : List.of("", "done", "SUCCEEDED")) {
             var bad = Map.of("DONE", invalid);
