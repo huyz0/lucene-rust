@@ -194,17 +194,20 @@ public record KnnFieldConfig(
             return ivf() ? VectorsFormatSpec.faissIvf(clusterSize) : VectorsFormatSpec.faissHnsw(m, efConstruction);
         }
         if (ivf()) {
-            return VectorsFormatSpec.ivf(
+            VectorsFormatSpec spec = VectorsFormatSpec.ivf(
                 clusterSize,
                 rerankEncoding,
                 "on_disk".equals(mode) ? VectorsFormatSpec.IVF_DISK_AUTO_QUANTIZER : quantizer
             );
+            return product == null ? spec : spec.withProduct(product.groups(), product.bits());
         }
         if (disk) {
-            return VectorsFormatSpec.hnswDisk(quantizer, m, efConstruction);
+            VectorsFormatSpec spec = VectorsFormatSpec.hnswDisk(quantizer, m, efConstruction);
+            return product == null ? spec : spec.withProduct(product.groups(), product.bits());
         }
         if (rustEngine()) {
-            return VectorsFormatSpec.hnswRq(quantizer, m, efConstruction);
+            VectorsFormatSpec spec = VectorsFormatSpec.hnswRq(quantizer, m, efConstruction);
+            return product == null ? spec : spec.withProduct(product.groups(), product.bits());
         }
         if (binary) {
             return VectorsFormatSpec.hnswHamming(m, efConstruction);
@@ -454,22 +457,45 @@ public record KnnFieldConfig(
             throw new MapperParsingException("Unknown faiss encoder option");
         }
         if ("pq".equals(name)) {
-            if (options.keySet().stream().anyMatch(key -> !key.equals("m") && !key.equals("code_size"))) {
-                throw new MapperParsingException("Faiss PQ accepts only [m] and [code_size]");
-            }
-            int groups = positiveInt(options.getOrDefault("m", 1), "encoder.m", 1024);
-            int bits = positiveInt(options.getOrDefault("code_size", 8), "code_size", 8);
-            if (dimension % groups != 0) {
-                throw new MapperParsingException("Faiss PQ [m] must divide [dimension]");
-            }
-            if (!ivf && bits != 8) {
+            ProductEncoder pq = productEncoder(options, dimension);
+            if (!ivf && pq.bits() != 8) {
                 throw new MapperParsingException("Faiss HNSW PQ requires [code_size] 8");
             }
-            return new ProductEncoder(groups, bits);
+            return pq;
         } else if (!"flat".equals(name) || !options.isEmpty()) {
             throw new MapperParsingException("Faiss supports [flat] without parameters or [pq]");
         }
         return null;
+    }
+
+    /** The {@code pq} encoder's {@code m} (default 1, dividing the dimension) and {@code code_size} (1 to 8 bits, default 8). */
+    private static ProductEncoder productEncoder(Map<String, Object> options, int dimension) {
+        if (options.keySet().stream().anyMatch(key -> !key.equals("m") && !key.equals("code_size"))) {
+            throw new MapperParsingException("PQ accepts only [m] and [code_size]");
+        }
+        int groups = positiveInt(options.getOrDefault("m", 1), "encoder.m", 1024);
+        int bits = positiveInt(options.getOrDefault("code_size", 8), "code_size", 8);
+        if (dimension % groups != 0) {
+            throw new MapperParsingException("PQ [m] must divide [dimension]");
+        }
+        return new ProductEncoder(groups, bits);
+    }
+
+    /**
+     * An {@code extended} field's {@code encoder}: only {@code pq}, Faiss's parameters with every
+     * {@code code_size} from 1 to 8 on {@code ivf}, {@code hnsw} and {@code disk_hnsw} alike.
+     */
+    private static ProductEncoder extendedEncoder(Object value, int dimension) {
+        Map<String, Object> encoder = map(value, "encoder");
+        if (encoder.keySet().stream().anyMatch(key -> !key.equals("name") && !key.equals("parameters"))) {
+            throw new MapperParsingException("Unknown encoder option");
+        }
+        if (!"pq".equals(encoder.get("name"))) {
+            throw new MapperParsingException(
+                "The [extended] engine supports encoder [pq]; set [parameters.quantizer] for its other codes"
+            );
+        }
+        return productEncoder(map(encoder.get("parameters"), "encoder parameters"), dimension);
     }
 
     /** A {@code faiss} engine mapping: {@code method: hnsw} or {@code ivf} over float vectors. */
@@ -609,6 +635,7 @@ public record KnnFieldConfig(
         int clusterSize = DEFAULT_CLUSTER_SIZE;
         int rerank = 1;
         int quantizer = 0;
+        ProductEncoder product = null;
         for (Map.Entry<String, Object> p : params.entrySet()) {
             switch (p.getKey()) {
                 case "target_cluster_size" -> {
@@ -635,13 +662,18 @@ public record KnnFieldConfig(
                         );
                     }
                 }
+                case "encoder" -> product = extendedEncoder(p.getValue(), dimension);
                 default -> throw new MapperParsingException(String.format(Locale.ROOT, "Invalid parameter for ivf: %s", p.getKey()));
             }
         }
-        if (mode != null && quantizer != VectorsFormatSpec.IVF_AUTO_QUANTIZER) {
+        if (product != null && params.containsKey("quantizer")) {
+            throw new MapperParsingException("Set either [quantizer] or [encoder] on the [extended] engine, not both");
+        }
+        if (mode != null && (product != null || quantizer != VectorsFormatSpec.IVF_AUTO_QUANTIZER)) {
             throw new MapperParsingException("[mode] on [extended] [ivf] requires [parameters.quantizer] set to [auto]");
         }
-        return new KnnFieldConfig(dimension, encodingType, false, false, spaceType, EXTENDED, 0, 0, -1, mode, null, clusterSize, rerank, quantizer, false);
+        return new KnnFieldConfig(dimension, encodingType, false, false, spaceType, EXTENDED, 0, 0, -1, mode, null, clusterSize, rerank,
+            product == null ? quantizer : VectorsFormatSpec.IVF_PRODUCT_QUANTIZER, false, product);
     }
 
     /** A {@code extended} engine {@code hnsw} mapping: the graph walked on {@link #HNSW_QUANTIZERS} codes. */
@@ -657,6 +689,7 @@ public record KnnFieldConfig(
         String quantizer = disk ? DEFAULT_DISK_HNSW_QUANTIZER : DEFAULT_HNSW_QUANTIZER;
         String method = disk ? DISK_HNSW : "hnsw";
         List<String> allowed = disk ? DISK_HNSW_QUANTIZERS : HNSW_QUANTIZERS;
+        ProductEncoder product = null;
         for (Map.Entry<String, Object> p : params.entrySet()) {
             switch (p.getKey()) {
                 case "m" -> m = positiveInt(p.getValue(), "m", MAX_M);
@@ -685,8 +718,12 @@ public record KnnFieldConfig(
                         );
                     }
                 }
+                case "encoder" -> product = extendedEncoder(p.getValue(), dimension);
                 default -> throw new MapperParsingException(String.format(Locale.ROOT, "Invalid parameter for %s: %s", method, p.getKey()));
             }
+        }
+        if (product != null && params.containsKey("quantizer")) {
+            throw new MapperParsingException("Set either [quantizer] or [encoder] on the [extended] engine, not both");
         }
         return new KnnFieldConfig(
             dimension,
@@ -702,8 +739,9 @@ public record KnnFieldConfig(
             null,
             0,
             0,
-            quantizerWire(quantizer),
-            disk
+            product == null ? quantizerWire(quantizer) : VectorsFormatSpec.IVF_PRODUCT_QUANTIZER,
+            disk,
+            product
         );
     }
 

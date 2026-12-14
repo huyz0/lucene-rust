@@ -37,6 +37,7 @@
 //! | `sq` | [`scalar::ScalarQuantizer`]: Lucene99-style global min/max (quantile) scalar quantization, int7 or packed int4 | 1 or 1/2 byte per dimension plus a 4-byte offset |
 //! | `erq` | [`rabitq::ExRabitqQuantizer`]: Extended RaBitQ (Gao et al., SIGMOD 2025), per vector, centred on the partition centroid, after a random rotation | 2 to 6 bits per dimension padded to a multiple of 32, or to a power of two of at least 8 up to 32 (one byte at 7 and 8) plus 12 bytes of corrective terms |
 //! | `pq4` | [`pq4::Pq4Factory`] global four-bit product quantization | ceil(dim / (2 × width)) bytes |
+//! | `product` | [`product::ProductFactory`]: Faiss-style `PQ<m>x<bits>` with global codebooks, `m` sub-quantizers of 1 to 8 bits (four-bit codes are `pq4` codes) | ceil(m × bits / 8) bytes |
 //! | `pq` | [`pq::PqQuantizer`]: product quantization (Jégou et al., 2011) of the residual against the partition centroid, `m` 8-bit sub-quantizers trained as Faiss's `Clustering` trains them, scored by asymmetric distance tables | `m` bytes |
 //! | `flat` | [`flat::FlatQuantizer`]: no codes; an index scores a probed cluster's full-precision vectors exactly (Faiss's `IndexIVFFlat`) | 0 bytes |
 //! | `rot-osq`, `rot-sq` | [`rotation::RotatedQuantizer`]: the inner quantizer on vectors zero-padded to its code dimension ([`QuantizerFactory::code_dimension`], a multiple of 64 for OSQ at 4 bits and under) and rotated there by a seeded randomized Hadamard transform (RaBitQ's rotation), built by [`rotation::RotatedFactory`] around any factory as `rot-<inner name>` | the inner quantizer's, no longer than without the rotation |
@@ -51,6 +52,7 @@ pub mod osq;
 #[allow(clippy::arithmetic_side_effects)]
 pub mod pq;
 pub mod pq4;
+pub mod product;
 pub mod rabitq;
 pub mod rotation;
 pub mod scalar;
@@ -143,6 +145,14 @@ pub trait Quantizer: Send + Sync + std::fmt::Debug {
     /// On a wrong-length `vector`, `prepared` or `out`.
     fn encode_prepared(&self, vector: &[f32], prepared: &[f32], out: &mut [u8]) {
         self.encode(vector, prepared, out);
+    }
+
+    /// The CPU a scan spends per code byte, relative to a SIMD-scored code
+    /// (1, the default): automatic selection weighs the bytes a query scans
+    /// by it, so a code scored by table gathers is not picked for being a
+    /// little shorter.
+    fn scan_cost(&self) -> f64 {
+        1.0
     }
 
     /// Bytes that `n` codes take laid out as a block for
@@ -353,7 +363,7 @@ impl QuantizerRegistry {
         Self::default()
     }
 
-    /// A registry holding the built-in quantizers (`osq`, `sq`, `erq`, `pq`, `pq4`, `flat`) and the
+    /// A registry holding the built-in quantizers (`osq`, `sq`, `erq`, `pq`, `pq4`, `product`, `flat`) and the
     /// rotated forms of the first two
     /// (`rot-osq`, `rot-sq`). A factory reads every encoding
     /// or bit width of its family back, so one entry per family suffices.
@@ -366,6 +376,7 @@ impl QuantizerRegistry {
         r.register(Arc::new(rabitq::ExRabitqFactory::new(4)));
         r.register(Arc::new(pq::PqFactory::new(1)));
         r.register(Arc::new(pq4::Pq4Factory::Balanced));
+        r.register(Arc::new(product::ProductFactory::new(1, 8)));
         r.register(Arc::new(flat::FlatFactory));
         r.register(Arc::new(rotation::RotatedFactory::new(osq)));
         r.register(Arc::new(rotation::RotatedFactory::new(sq)));

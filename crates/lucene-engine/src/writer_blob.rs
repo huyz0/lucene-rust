@@ -10,7 +10,7 @@ use lucene_codecs::field_infos::{
     DocValuesSkipIndexType, DocValuesType, FieldInfo, IndexOptions, VectorEncoding,
     VectorSimilarityFunction,
 };
-use lucene_codecs::per_field_knn_vectors::KnnVectorsFormat;
+use lucene_codecs::per_field_knn_vectors::{KnnVectorsFormat, IVF_PRODUCT_QUANTIZER};
 use lucene_codecs::stored_fields::{FieldValue, StoredField};
 use lucene_index::buffered_updates::Term;
 use lucene_index::index_writer::{
@@ -608,7 +608,8 @@ pub const VECTORS_FORMAT_ATTRIBUTE: &str = "accelerated.vectors_format";
 /// `hnsw_rq:<quantizer>:<max_conn>:<beam_width>` or
 /// `hnsw_disk:<quantizer>:<max_conn>:<beam_width>` (`IVF_QUANTIZERS` wire
 /// number, or `faiss:hnsw:<max_conn>:<beam_width>` or `faiss:ivf:<nlist>:<unused>`;
-/// Faiss PQ appends `:pq:<groups>:<bits>` in either layout.
+/// Faiss PQ appends `:pq:<groups>:<bits>` in either layout, and so do
+/// `ivf`, `hnsw_rq` and `hnsw_disk` with the `product` quantizer.
 /// `None` for anything else.
 pub fn parse_vectors_format(value: &str) -> Option<KnnVectorsFormat> {
     let parts: Vec<&str> = value.split(':').collect();
@@ -654,6 +655,21 @@ pub fn parse_vectors_format(value: &str) -> Option<KnnVectorsFormat> {
             KnnVectorsFormat::faiss_stock(true, int(nlist)?, int(beam)?).ok()
         }
         ["ivf", size, e] => KnnVectorsFormat::ivf(size.parse().ok()?, e.parse().ok()?).ok(),
+        [kind @ ("ivf" | "hnsw_rq" | "hnsw_disk"), a, b, c, "pq", m, bits] => {
+            let format = match *kind {
+                "ivf" => KnnVectorsFormat::ivf(a.parse().ok()?, b.parse().ok()?),
+                "hnsw_rq" => KnnVectorsFormat::hnsw_quantized(0, int(b)?, int(c)?),
+                _ => KnnVectorsFormat::hnsw_disk(0, int(b)?, int(c)?),
+            };
+            let quantizer = if *kind == "ivf" { c } else { a };
+            if quantizer.parse::<u8>().ok()? != IVF_PRODUCT_QUANTIZER {
+                return None;
+            }
+            format
+                .ok()?
+                .with_product(m.parse().ok()?, bits.parse().ok()?)
+                .ok()
+        }
         ["ivf", size, e, q] => {
             KnnVectorsFormat::ivf_quantized(size.parse().ok()?, e.parse().ok()?, q.parse().ok()?)
                 .ok()
@@ -769,7 +785,8 @@ pub fn restore_vectors_formats(writer: &mut IndexWriter<'_>, fields: &[FieldInfo
 /// rerank_encoding` (`0` f32, `1` f16, `2` bf16, `3` int8), `u8 quantizer`
 /// (`IVF_QUANTIZERS` wire number). Faiss kinds 9 (sandbox) and 10 (stock)
 /// carry two i32 graph/list parameters and a u8 IVF flag. PQ variants 11
-/// and 12 append i32 subvector count and u8 bits per label.
+/// and 12 append i32 subvector count and u8 bits per label, and so do kinds
+/// 6, 7 and 8 after the `product` quantizer.
 fn decode_vector_schema(
     c: &mut Cursor<'_>,
 ) -> Result<
@@ -804,6 +821,13 @@ fn decode_vector_schema(
         set_last_error(e.0);
         Status::InvalidArgument
     };
+    // The `product` quantizer is followed by i32 sub-quantizers, u8 bits.
+    let product = |c: &mut Cursor<'_>, format: KnnVectorsFormat| {
+        let m =
+            u16::try_from(c.i32("PQ subvectors")?).map_err(|_| decode_error("PQ subvectors"))?;
+        let bits = c.u8("PQ code size")?;
+        format.with_product(m, bits).map_err(invalid)
+    };
     let format = match kind {
         0 => None,
         1 => {
@@ -829,17 +853,32 @@ fn decode_vector_schema(
                 .map_err(|_| decode_error("target cluster size"))?;
             let rerank = c.u8("rerank encoding")?;
             let quantizer = c.u8("IVF quantizer")?;
-            Some(KnnVectorsFormat::ivf_quantized(size, rerank, quantizer).map_err(invalid)?)
+            if quantizer == IVF_PRODUCT_QUANTIZER {
+                let format = KnnVectorsFormat::ivf(size, rerank).map_err(invalid)?;
+                Some(product(c, format)?)
+            } else {
+                Some(KnnVectorsFormat::ivf_quantized(size, rerank, quantizer).map_err(invalid)?)
+            }
         }
         7 => {
             let (m, beam) = graph(c)?;
             let quantizer = c.u8("HNSW quantizer")?;
-            Some(KnnVectorsFormat::hnsw_quantized(quantizer, m, beam).map_err(invalid)?)
+            if quantizer == IVF_PRODUCT_QUANTIZER {
+                let format = KnnVectorsFormat::hnsw_quantized(0, m, beam).map_err(invalid)?;
+                Some(product(c, format)?)
+            } else {
+                Some(KnnVectorsFormat::hnsw_quantized(quantizer, m, beam).map_err(invalid)?)
+            }
         }
         8 => {
             let (m, beam) = graph(c)?;
             let quantizer = c.u8("disk HNSW quantizer")?;
-            Some(KnnVectorsFormat::hnsw_disk(quantizer, m, beam).map_err(invalid)?)
+            if quantizer == IVF_PRODUCT_QUANTIZER {
+                let format = KnnVectorsFormat::hnsw_disk(0, m, beam).map_err(invalid)?;
+                Some(product(c, format)?)
+            } else {
+                Some(KnnVectorsFormat::hnsw_disk(quantizer, m, beam).map_err(invalid)?)
+            }
         }
         9 => {
             let (param, beam) = graph(c)?;

@@ -37,6 +37,48 @@ public class KnnEngineDefaultsTest {
         assertEquals(sandbox, VectorsFormatSpec.of(sandbox.attribute()));
     }
 
+    private static KnnFieldConfig extendedPq(String method, Map<String, Object> params) {
+        return KnnFieldConfig.resolve("v", 24, "float", null, null,
+            Map.of("name", method, "engine", "extended", "parameters",
+                Map.of("encoder", Map.of("name", "pq", "parameters", params))),
+            null, null, null);
+    }
+
+    @Test
+    public void extendedEngineTakesEveryProductWidth() {
+        for (String method : java.util.List.of("ivf", "hnsw", "disk_hnsw")) {
+            for (int bits = 1; bits <= 8; bits++) {
+                KnnFieldConfig field = extendedPq(method, Map.of("m", 12, "code_size", bits));
+                assertEquals(new KnnFieldConfig.ProductEncoder(12, bits), field.product());
+                assertEquals(VectorsFormatSpec.IVF_PRODUCT_QUANTIZER, field.quantizer());
+                VectorsFormatSpec spec = field.format();
+                org.junit.Assert.assertTrue(spec.attribute(), spec.attribute().endsWith(":pq:12:" + bits));
+                assertEquals(spec, VectorsFormatSpec.of(spec.attribute()));
+            }
+        }
+        assertEquals("ivf:384:1:19:pq:12:8", extendedPq("ivf", Map.of("m", 12)).format().attribute());
+        assertEquals("hnsw_rq:19:16:100:pq:1:8", extendedPq("hnsw", Map.of()).format().attribute());
+    }
+
+    @Test
+    public void extendedEncoderIsPqOnlyAndExclusiveWithQuantizer() {
+        java.util.List<Map<String, Object>> bad = java.util.List.of(
+            Map.of("encoder", Map.of("name", "flat")),
+            Map.of("encoder", Map.of("name", "pq", "parameters", Map.of("m", 5))),
+            Map.of("encoder", Map.of("name", "pq", "parameters", Map.of("code_size", 9))),
+            Map.of("encoder", Map.of("name", "pq"), "quantizer", "bbq")
+        );
+        for (Map<String, Object> params : bad) {
+            try {
+                KnnFieldConfig.resolve("v", 24, "float", null, null,
+                    Map.of("name", "ivf", "engine", "extended", "parameters", params), null, null, null);
+                org.junit.Assert.fail(params.toString());
+            } catch (org.opensearch.index.mapper.MapperParsingException expected) {
+                // refused
+            }
+        }
+    }
+
     @Test
     public void invalidProductEncoderIsRefused() {
         for (String key : java.util.List.of("m", "code_size", "unknown")) {

@@ -1,4 +1,5 @@
 //! Four-bit product quantization with one global codebook per subspace.
+//! [`crate::product`] reuses it for four-bit codes of any group width.
 //! A query builds a single set of byte tables for all posting lists. A shared
 //! scale and the sum of table minima recover scores in the field's units.
 //! State v1 stores the group width and 16 little-endian f32s per dimension
@@ -6,7 +7,7 @@
 //!
 //! Point codes pack the first group in the low nibble. Posting blocks
 //! transpose 32 codes at a time for the SIMD lookup kernel.
-// ARITH: dimension is bounded below, each group has at most 8 components,
+// ARITH: dimension is bounded below, a group has at most 255 components,
 // and even 65536 tables of 255 fit in a u32. Sample indices use u128 products
 // and stay within complete input rows. Block offsets stay within chunks of 32 codes.
 #![allow(clippy::arithmetic_side_effects)]
@@ -20,9 +21,11 @@ use rayon::prelude::*;
 const VERSION: u8 = 1;
 const ENTRIES: usize = 16;
 
-/// A global PQ4 codebook with at most four, six or eight coordinates per group.
+/// A global PQ4 codebook with at most two, four, six or eight coordinates per
+/// group. `Fine` is an automatic-selection candidate, not a mapping profile.
 #[derive(Debug, Clone, Copy)]
 pub enum Pq4Factory {
+    Fine,
     Quality,
     Balanced,
     Compact,
@@ -31,6 +34,7 @@ pub enum Pq4Factory {
 impl Pq4Factory {
     fn width(self) -> usize {
         match self {
+            Self::Fine => 2,
             Self::Quality => 4,
             Self::Balanced => 6,
             Self::Compact => 8,
@@ -45,6 +49,56 @@ fn validate(dim: usize, sample: &[f32]) -> Result<()> {
     Ok(())
 }
 
+/// Trains global four-bit codebooks of `width` coordinates per group, the
+/// last group possibly shorter. [`crate::product`] uses it for 4-bit codes.
+pub(crate) fn train(
+    width: usize,
+    dim: usize,
+    similarity: Similarity,
+    sample: &[f32],
+) -> Result<Box<dyn Quantizer>> {
+    validate(dim, sample)?;
+    if sample.is_empty() || sample.iter().any(|x| !x.is_finite()) {
+        return Err(Error::IllegalArgument(
+            "PQ4 needs finite training vectors".into(),
+        ));
+    }
+    // Cover the whole sample even when documents are sorted by tenant.
+    let rows = sample.len() / dim;
+    let n = rows.min(4096);
+    let mut training = vec![0.; n * dim];
+    for (i, dst) in training.chunks_exact_mut(dim).enumerate() {
+        let row = (i as u128 * (rows - 1) as u128 / (n - 1).max(1) as u128) as usize;
+        prepare_vector(similarity, &sample[row * dim..(row + 1) * dim], dst);
+    }
+    let books: Vec<Vec<f32>> = (0..dim.div_ceil(width))
+        .into_par_iter()
+        .map(|g| {
+            let offset = g * width;
+            let len = width.min(dim - offset);
+            let sub: Vec<_> = training
+                .chunks_exact(dim)
+                .flat_map(|v| v[offset..offset + len].iter().copied())
+                .collect();
+            if n <= ENTRIES {
+                sub.iter().copied().cycle().take(len * ENTRIES).collect()
+            } else {
+                crate::pq::kmeans::train(&sub, len, ENTRIES, 0x505134 + g as u64)
+            }
+        })
+        .collect();
+    let books = books.concat();
+    if books.iter().any(|v| !v.is_finite()) {
+        return Err(Error::IllegalArgument("nonfinite PQ4 codebook".into()));
+    }
+    Ok(Box::new(Pq4 {
+        dim,
+        width,
+        similarity,
+        books,
+    }))
+}
+
 impl QuantizerFactory for Pq4Factory {
     fn name(&self) -> &str {
         "pq4"
@@ -55,54 +109,11 @@ impl QuantizerFactory for Pq4Factory {
         similarity: Similarity,
         sample: &[f32],
     ) -> Result<Box<dyn Quantizer>> {
-        validate(dim, sample)?;
-        if sample.is_empty() || sample.iter().any(|x| !x.is_finite()) {
-            return Err(Error::IllegalArgument(
-                "PQ4 needs finite training vectors".into(),
-            ));
-        }
-        let width = self.width();
-        // Cover the whole sample even when documents are sorted by tenant.
-        let rows = sample.len() / dim;
-        let n = rows.min(4096);
-        let mut training = vec![0.; n * dim];
-        for (i, dst) in training.chunks_exact_mut(dim).enumerate() {
-            let row = (i as u128 * (rows - 1) as u128 / (n - 1).max(1) as u128) as usize;
-            prepare_vector(similarity, &sample[row * dim..(row + 1) * dim], dst);
-        }
-        let books: Vec<Vec<f32>> = (0..dim.div_ceil(width))
-            .into_par_iter()
-            .map(|g| {
-                let offset = g * width;
-                let len = width.min(dim - offset);
-                let sub: Vec<_> = training
-                    .chunks_exact(dim)
-                    .flat_map(|v| v[offset..offset + len].iter().copied())
-                    .collect();
-                if n <= ENTRIES {
-                    sub.iter().copied().cycle().take(len * ENTRIES).collect()
-                } else {
-                    crate::pq::kmeans::train(&sub, len, ENTRIES, 0x505134 + g as u64)
-                }
-            })
-            .collect();
-        let books = books.concat();
-        if books.iter().any(|v| !v.is_finite()) {
-            return Err(Error::IllegalArgument("nonfinite PQ4 codebook".into()));
-        }
-        Ok(Box::new(Pq4 {
-            dim,
-            width,
-            similarity,
-            books,
-        }))
+        train(self.width(), dim, similarity, sample)
     }
     fn read(&self, dim: usize, similarity: Similarity, state: &[u8]) -> Result<Box<dyn Quantizer>> {
         validate(dim, &[])?;
-        if state.len() != 2 + dim * ENTRIES * 4
-            || state[0] != VERSION
-            || !matches!(state[1], 4 | 6 | 8)
-        {
+        if state.len() != 2 + dim * ENTRIES * 4 || state[0] != VERSION || state[1] == 0 {
             return Err(Error::CorruptState(
                 "invalid PQ4 version, width or length".into(),
             ));
@@ -215,19 +226,24 @@ impl Quantizer for Pq4 {
                 range = range.max(*x);
             }
         }
-        let step = range / 255.;
-        let tables = values
-            .into_iter()
-            .map(|x| {
-                if step > 0. {
-                    (x / step).round() as u8
-                } else {
-                    0
-                }
-            })
-            .collect();
+        // Sixteen-bit table entries, split into a high and a low byte table
+        // that the kernel accumulates separately: one shared eight-bit step
+        // over hundreds of groups lost most of the ranking on wide codes.
+        let step = range / f32::from(u16::MAX);
+        let mut hi = Vec::with_capacity(values.len());
+        let mut lo = Vec::with_capacity(values.len());
+        for x in values {
+            let q = if step > 0. {
+                (x / step).round().min(f32::from(u16::MAX)) as u16
+            } else {
+                0
+            };
+            hi.push((q >> 8) as u8);
+            lo.push(q as u8);
+        }
         Box::new(Scorer {
-            tables,
+            hi,
+            lo,
             step,
             offset,
             similarity: self.similarity,
@@ -235,13 +251,15 @@ impl Quantizer for Pq4 {
     }
 }
 struct Scorer {
-    tables: Vec<u8>,
+    /// High and low bytes of the sixteen-bit tables, 32 bytes per code byte.
+    hi: Vec<u8>,
+    lo: Vec<u8>,
     step: f32,
     offset: f32,
     similarity: Similarity,
 }
 impl Scorer {
-    fn finish(&self, sum: u32) -> f32 {
+    fn finish(&self, sum: u64) -> f32 {
         let s = self.offset + self.step * sum as f32;
         match self.similarity {
             Similarity::Euclidean => 1. / (1. + s),
@@ -255,27 +273,30 @@ impl Scorer {
 impl QueryScorer for Scorer {
     fn set_centroid(&mut self, _: &[f32]) {}
     fn score(&self, code: &[u8]) -> f32 {
-        assert_eq!(code.len(), self.tables.len() / 32);
+        assert_eq!(code.len(), self.hi.len() / 32);
+        let entry = |i: usize| (u64::from(self.hi[i]) << 8) | u64::from(self.lo[i]);
         self.finish(
             code.iter()
-                .zip(self.tables.chunks_exact(32))
-                .map(|(&v, t)| {
-                    u32::from(t[usize::from(v & 15)]) + u32::from(t[16 + usize::from(v >> 4)])
+                .enumerate()
+                .map(|(g, &v)| {
+                    entry(32 * g + usize::from(v & 15)) + entry(32 * g + 16 + usize::from(v >> 4))
                 })
                 .sum(),
         )
     }
     fn score_block(&self, codes: &[u8], scores: &mut [f32]) {
-        let len = self.tables.len();
+        let len = self.hi.len();
         assert_eq!(
             scores.len().div_ceil(32).checked_mul(len),
             Some(codes.len())
         );
         for (block, out) in codes.chunks_exact(len).zip(scores.chunks_mut(32)) {
-            let mut sums = [0; 32];
-            lut16_accumulate32_wide(&self.tables, block, &mut sums);
-            for (x, n) in out.iter_mut().zip(sums) {
-                *x = self.finish(n);
+            let mut hi = [0; 32];
+            let mut lo = [0; 32];
+            lut16_accumulate32_wide(&self.hi, block, &mut hi);
+            lut16_accumulate32_wide(&self.lo, block, &mut lo);
+            for ((x, h), l) in out.iter_mut().zip(hi).zip(lo) {
+                *x = self.finish((u64::from(h) << 8) + u64::from(l));
             }
         }
     }
@@ -288,7 +309,7 @@ mod tests {
     use Similarity::*;
     #[test]
     fn blocks_and_state() {
-        for f in [Quality, Balanced, Compact] {
+        for f in [Fine, Quality, Balanced, Compact] {
             for dim in [1, 13, 25] {
                 let rows: Vec<_> = (0..67 * dim)
                     .map(|i| ((i * 37 % 101) as f32 - 50.) / 100.)
@@ -379,7 +400,7 @@ mod tests {
         }
         let state = Balanced.train(1, Cosine, &[1.]).unwrap().state();
         assert!(Balanced.read(1, Cosine, &[]).is_err());
-        for (i, x) in [(0, 2), (1, 3), (5, 127)] {
+        for (i, x) in [(0, 2), (1, 0), (5, 127)] {
             let mut bad = state.clone();
             bad[i] = x;
             assert!(Balanced.read(1, Cosine, &bad).is_err());

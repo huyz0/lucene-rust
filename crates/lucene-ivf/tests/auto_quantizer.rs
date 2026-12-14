@@ -94,7 +94,7 @@ fn auto_records_the_quantizer_it_picked() {
     let auto = AutoQuantizer::with_defaults();
     assert_eq!(auto.name(), "auto");
     let candidates = auto.candidates().unwrap();
-    assert_eq!(candidates.len(), 8);
+    assert_eq!(candidates.len(), 9);
     let lengths: Vec<_> = candidates
         .iter()
         .filter(|f| f.name() == "pq4")
@@ -104,7 +104,7 @@ fn auto_records_the_quantizer_it_picked() {
                 .code_len()
         })
         .collect();
-    assert_eq!(lengths, [64, 96, 48]);
+    assert_eq!(lengths, [64, 96, 48, 192]);
     // A reader must see concrete codes, never the selector itself.
     assert!(matches!(
         auto.read(128, Similarity::Euclidean, &[]),

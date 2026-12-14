@@ -231,7 +231,19 @@ fn recall_case(
     found as f64 / (queries * K) as f64
 }
 
+/// `pq<m>x<bits>` as Faiss-style product codes.
+fn product(name: &str) -> Option<(u16, u8)> {
+    let (m, bits) = name.strip_prefix("pq")?.split_once('x')?;
+    Some((m.parse().ok()?, bits.parse().ok()?))
+}
+
 fn disk(name: &str) -> KnnVectorsFormat {
+    if let Some((m, bits)) = product(name) {
+        return KnnVectorsFormat::hnsw_disk(0, 16, 100)
+            .unwrap()
+            .with_product(m, bits)
+            .unwrap();
+    }
     let number = IVF_QUANTIZERS.iter().position(|&n| n == name).unwrap();
     KnnVectorsFormat::hnsw_disk(number as u8, 16, 100).unwrap()
 }
@@ -376,6 +388,9 @@ fn quantizers_write_the_disk_layout_and_return_exact_scores() {
         "pq4",
         "pq4_quality",
         "pq4_compact",
+        "pq12x8",
+        "pq8x5",
+        "pq24x4",
     ] {
         let tmp = TempDir::new(&format!("knn-hnswd-{name}"));
         let dir = FsDirectory::open(&tmp);

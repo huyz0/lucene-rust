@@ -225,7 +225,8 @@ fn every_quantizer_writes_its_codes_and_keeps_exact_scores() {
     use lucene_codecs::per_field_knn_vectors::{is_model_quantizer, IVF_QUANTIZERS};
     for (number, name) in IVF_QUANTIZERS.iter().enumerate() {
         // `pq` and `flat` are a shared model's: a segment trains neither.
-        if is_model_quantizer(number as u8) {
+        // `product` needs its `m` and bits: the next test writes it.
+        if is_model_quantizer(number as u8) || *name == "product" {
             assert!(KnnVectorsFormat::ivf_quantized(128, 1, number as u8).is_err());
             continue;
         }
@@ -258,6 +259,33 @@ fn every_quantizer_writes_its_codes_and_keeps_exact_scores() {
         }
         let r = recall(&dir, 10, None, |_| true);
         assert!(r >= 0.9, "{name} recall {r}");
+    }
+}
+
+/// Faiss-style product codes at every width: four bits are PQ4 codes, the
+/// rest the `product` quantizer's, and each finds the neighbours.
+#[test]
+fn product_codes_of_every_width_index_and_search() {
+    for (m, bits) in [(8u16, 8u8), (16, 4), (8, 1), (16, 6), (4, 3)] {
+        let tmp = TempDir::new(&format!("knn-ivf-pq{m}x{bits}"));
+        let dir = FsDirectory::open(&tmp);
+        let format = ivf().with_product(m, bits).unwrap();
+        assert_eq!(format.product(), Some((m, bits)));
+        build(&dir, format);
+        let reader = DirectoryReader::open(&dir).unwrap();
+        for seg in reader.segment_readers() {
+            let field = seg
+                .field_infos()
+                .fields
+                .iter()
+                .find(|f| f.name == "v")
+                .unwrap();
+            let index = seg.ivf_for(field.number).unwrap().expect("an IVF index");
+            let want = if bits == 4 { "pq4" } else { "product" };
+            assert_eq!(index.field(field.number).unwrap().quantizer().name(), want);
+        }
+        let r = recall(&dir, 10, None, |_| true);
+        assert!(r >= 0.8, "pq{m}x{bits} recall {r}");
     }
 }
 
@@ -301,6 +329,7 @@ fn bad_ivf_parameters_are_refused() {
                 target_cluster_size: 0,
                 rerank_encoding: 0,
                 quantizer: 0,
+                product: None,
             },
         ),
         1,

@@ -21,6 +21,7 @@ use lucene_util::quantization::ScalarEncoding;
 use lucene_vector_quant::flat::FlatFactory;
 use lucene_vector_quant::osq::OsqFactory;
 use lucene_vector_quant::pq::PqFactory;
+use lucene_vector_quant::product::ProductFactory;
 use lucene_vector_quant::rabitq::ExRabitqFactory;
 use lucene_vector_quant::rotation::RotatedFactory;
 use lucene_vector_quant::{QuantizerFactory, QuantizerRegistry};
@@ -151,6 +152,15 @@ pub fn model(id: &str) -> Option<Arc<lucene_ivf::SharedModel>> {
 ///
 /// [`IVF_QUANTIZERS`]: lucene_codecs::per_field_knn_vectors::IVF_QUANTIZERS
 pub fn quantizer_factory(quantizer: u8) -> Option<Box<dyn QuantizerFactory>> {
+    product_quantizer_factory(quantizer, None)
+}
+
+/// [`quantizer_factory`] for a format that may carry `product` codes'
+/// `(m, bits)` ([`KnnVectorsFormat::product`]): `product` needs them.
+pub fn product_quantizer_factory(
+    quantizer: u8,
+    product: Option<(u16, u8)>,
+) -> Option<Box<dyn QuantizerFactory>> {
     let osq = |e| Some(Box::new(OsqFactory::new(e)) as Box<dyn QuantizerFactory>);
     match quantizer {
         0 => osq(ScalarEncoding::SingleBitQueryNibble),
@@ -171,6 +181,9 @@ pub fn quantizer_factory(quantizer: u8) -> Option<Box<dyn QuantizerFactory>> {
         15 => Some(Box::new(lucene_vector_quant::pq4::Pq4Factory::Balanced)),
         16 => Some(Box::new(lucene_vector_quant::pq4::Pq4Factory::Quality)),
         17 => Some(Box::new(lucene_vector_quant::pq4::Pq4Factory::Compact)),
+        lucene_codecs::per_field_knn_vectors::IVF_PRODUCT_QUANTIZER => product.map(|(m, bits)| {
+            Box::new(ProductFactory::new(usize::from(m), bits)) as Box<dyn QuantizerFactory>
+        }),
         _ => None,
     }
 }
@@ -207,9 +220,12 @@ impl IvfGroupWriter {
         let Some((target_cluster_size, rerank_encoding, quantizer)) = format.ivf_params() else {
             return Ok(None);
         };
-        KnnVectorsFormat::ivf_quantized(target_cluster_size, rerank_encoding, quantizer)
-            .map_err(|e| lucene_ivf::Error::IllegalArgument(e.0))?;
-        let factory = quantizer_factory(quantizer).ok_or_else(|| {
+        let product = format.product();
+        if product.is_none() {
+            KnnVectorsFormat::ivf_quantized(target_cluster_size, rerank_encoding, quantizer)
+                .map_err(|e| lucene_ivf::Error::IllegalArgument(e.0))?;
+        }
+        let factory = product_quantizer_factory(quantizer, product).ok_or_else(|| {
             lucene_ivf::Error::IllegalArgument(format!("unknown IVF quantizer {quantizer}"))
         })?;
         let mut writer = IvfWriter::new(segment_id, suffix);
@@ -647,7 +663,8 @@ mod tests {
                 "pq4",
                 "pq4_quality",
                 "pq4_compact",
-                "auto_disk"
+                "auto_disk",
+                "product"
             ]
         );
         for (wire, len) in [(15, 64), (16, 96), (17, 48)] {
@@ -662,6 +679,13 @@ mod tests {
     #[test]
     fn every_ivf_quantizer_number_has_its_factory() {
         for (number, name) in IVF_QUANTIZERS.iter().enumerate() {
+            if *name == "product" {
+                // The format carries the codes' shape: the number alone has none.
+                assert!(quantizer_factory(number as u8).is_none());
+                let factory = super::product_quantizer_factory(number as u8, Some((4, 8))).unwrap();
+                assert_eq!(factory.name(), "product");
+                continue;
+            }
             let factory = quantizer_factory(number as u8).expect(name);
             let want = if name.starts_with("erq") {
                 "erq"

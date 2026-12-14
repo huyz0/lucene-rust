@@ -214,6 +214,12 @@ impl FieldClusters {
     }
 }
 
+/// Whether `factory` learns codebooks from the training sample (PQ4 and
+/// product codes), so it needs one and calibrates on more queries.
+fn trains_codebooks(factory: &dyn QuantizerFactory) -> bool {
+    matches!(factory.name(), "pq4" | "product")
+}
+
 /// Writes the IVF files of one segment, field by field.
 #[derive(Debug)]
 pub struct IvfWriter {
@@ -935,14 +941,14 @@ impl IvfWriter {
                     // calibration budget. Explicit PQ4 still requires training.
                     let eligible = candidates
                         .iter()
-                        .filter(|q| !sample.is_empty() || q.name() != "pq4");
+                        .filter(|q| !sample.is_empty() || !trains_codebooks(q.as_ref()));
                     let fallback = eligible.clone().next().unwrap_or(&candidates[0]);
                     let truths = calibrate::Truths::sample(
                         &vectors,
                         dim,
                         field.similarity,
                         calibration_seed,
-                        if eligible.clone().any(|q| q.name() == "pq4") {
+                        if eligible.clone().any(|q| trains_codebooks(q.as_ref())) {
                             calibrate::PQ4_AUTO_QUERIES
                         } else {
                             calibrate::QUERIES
@@ -958,6 +964,7 @@ impl IvfWriter {
                         let quantizer: Arc<dyn Quantizer> =
                             Arc::from(candidate.train(dim, field.similarity, &sample)?);
                         let code_len = quantizer.code_len();
+                        let scan_cost = quantizer.scan_cost();
                         let postings = encode_postings(
                             quantizer.as_ref(),
                             &clustering.centroids,
@@ -995,7 +1002,8 @@ impl IvfWriter {
                         else {
                             continue;
                         };
-                        let cost = e.scanned * code_len as f64 + e.reranked * vector_cost as f64;
+                        let cost = e.scanned * code_len as f64 * scan_cost
+                            + e.reranked * vector_cost as f64;
                         let better = best.as_ref().is_none_or(|b| {
                             let (b, c) = (&b.evaluation, b.cost);
                             match (e.reached, b.reached) {

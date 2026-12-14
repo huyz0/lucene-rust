@@ -21,8 +21,8 @@ The writer makes the choice when it writes a new segment, either from incoming d
 ![Writer calibration and search-time decisions](../img/vector-auto.svg)
 
 1. **Check the field size.** Below 10,000 vectors in this field and segment, the writer skips the comparison and uses [ERQ2, a two-bit code](rotation.md). Ten shards with 2,000 vectors each still fall below the threshold.
-2. **Establish the right answers.** For the default eight-way comparison, the writer samples 128 vectors as queries. An exact scan finds each query's ten nearest neighbours, excluding the query itself. These results give every quantizer the same reference for measuring recall.
-3. **Compare codes on the same data.** The writer encodes the same lists with [BBQ and OSQ2](scalar.md), [ERQ2 through ERQ4](rotation.md#extended-rabitq) and the three [PQ4 profiles](pq4.md#choose-a-profile). Each gets the same test queries. Library callers who disable training exclude PQ4.
+2. **Establish the right answers.** For the default nine-way comparison, the writer samples 128 vectors as queries. An exact scan finds each query's ten nearest neighbours, excluding the query itself. These results give every quantizer the same reference for measuring recall.
+3. **Compare codes on the same data.** The writer encodes the same lists with [BBQ and OSQ2](scalar.md), [ERQ2 through ERQ4](rotation.md#extended-rabitq) and four PQ4 group widths: the three [profiles](pq4.md#choose-a-profile) and two coordinates per group. Each gets the same test queries. Library callers who disable training exclude PQ4.
 4. **Find how much work each code needs.** The writer doubles the number of lists searched (the *probes*) until they contain enough exact neighbours. It then tests several limits on the number of candidates to rerank. Searching too few lists can miss a neighbour entirely. Even when the right list is included, a short rerank limit can exclude a neighbour whose code gave it a poor score.
 5. **Choose the lowest estimated cost among codes that meet the recall goal.** If none qualifies, the highest sampled recall wins, with cost breaking ties. The writer saves the code choice, probe depth and rerank limit in the segment. A later merge can choose differently as the data changes.
 
@@ -31,9 +31,11 @@ The writer makes the choice when it writes a new segment, either from incoming d
 The writer estimates the cost of scanning lists and fetching shortlisted vectors separately. It assigns each fetch a minimum cost so that even a small vector accounts for the work of a scattered read.
 
 ```text
-cost ≈ entries scanned × code bytes
+cost ≈ entries scanned × code bytes × scan cost
      + candidates reranked × max(vector bytes, policy minimum)
 ```
+
+The scan cost is 1 for every code the SIMD kernels score. [Faiss-style PQ](pq4.md#faiss-style-pq-on-the-extended-engine) with 8-bit labels costs 3 and other label widths 8, as measured per byte scanned. Without that weight, a 50-byte 8-bit PQ code won over 56-byte OSQ2 on fastText and searched 3.4 times slower. The automatic candidates leave 8-bit PQ out. Weighted fairly, it lost on GloVe and fastText in both modes, and training it more than doubled the build.
 
 | Field mode | Minimum per fetch | Sample recall goal | Probe depth |
 |---|---:|---:|---|

@@ -233,7 +233,19 @@ fn recall_case(
     found as f64 / (queries * K) as f64
 }
 
+/// `pq<m>x<bits>` as Faiss-style product codes.
+fn product(name: &str) -> Option<(u16, u8)> {
+    let (m, bits) = name.strip_prefix("pq")?.split_once('x')?;
+    Some((m.parse().ok()?, bits.parse().ok()?))
+}
+
 fn quantized(name: &str) -> KnnVectorsFormat {
+    if let Some((m, bits)) = product(name) {
+        return KnnVectorsFormat::hnsw_quantized(0, 16, 100)
+            .unwrap()
+            .with_product(m, bits)
+            .unwrap();
+    }
     let number = IVF_QUANTIZERS.iter().position(|&n| n == name).unwrap();
     KnnVectorsFormat::hnsw_quantized(number as u8, 16, 100).unwrap()
 }
@@ -253,7 +265,8 @@ fn files_with(dir: &std::path::Path, ext: &str) -> Vec<std::path::PathBuf> {
 fn every_quantizer_writes_codes_and_returns_exact_scores() {
     for name in IVF_QUANTIZERS
         .iter()
-        .filter(|&&n| !matches!(n, "auto" | "auto_disk" | "pq" | "flat"))
+        .filter(|&&n| !matches!(n, "auto" | "auto_disk" | "pq" | "flat" | "product"))
+        .chain(&["pq12x8", "pq8x3", "pq24x4", "pq6x6"])
     {
         let tmp = TempDir::new(&format!("knn-hnswq-{name}"));
         let dir = FsDirectory::open(&tmp);

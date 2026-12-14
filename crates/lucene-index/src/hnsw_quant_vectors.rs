@@ -5,7 +5,7 @@
 //! HNSW ones; a search walks it scoring the codes and reranks the candidates
 //! on the raw vectors. Only `FLOAT32` fields get codes.
 //!
-//! Each field's codes are one quantizer's ([`quantizer_factory`]), encoded
+//! Each field's codes are one quantizer's ([`product_quantizer_factory`]), encoded
 //! relative to the mean of the field's vectors in the segment (unit-normalized
 //! first for `Cosine`), in vector ordinal order. A merge encodes the merged
 //! vectors afresh.
@@ -34,7 +34,7 @@ use lucene_store::directory::Input;
 use lucene_store::{DataInput, DataOutput, SliceInput};
 use lucene_vector_quant::{Quantizer, QuantizerRegistry, QueryScorer};
 
-use crate::ivf_vectors::quantizer_factory;
+use crate::ivf_vectors::product_quantizer_factory;
 
 type Result<T> = std::result::Result<T, lucene_ivf::Error>;
 
@@ -109,7 +109,7 @@ pub(crate) fn write(
     let Some(quantizer) = format.hnsw_quantizer() else {
         return Ok(None);
     };
-    let factory = quantizer_factory(quantizer)
+    let factory = product_quantizer_factory(quantizer, format.product())
         .filter(|f| f.candidates().is_none())
         .ok_or_else(|| {
             lucene_ivf::Error::IllegalArgument(format!("unknown HNSW quantizer {quantizer}"))
@@ -136,9 +136,9 @@ pub(crate) fn write(
         }
         let count = field.vectors.len().checked_div(dim).unwrap_or(0);
         let similarity = util_similarity(field.similarity);
-        // PQ4 selects up to 4096 evenly spaced rows. A prefix would hide
-        // late tenants from the codebooks on index-sorted segments.
-        let sample = if factory.name() == "pq4" {
+        // PQ4 and product codes select evenly spaced rows. A prefix would
+        // hide late tenants from the codebooks on index-sorted segments.
+        let sample = if matches!(factory.name(), "pq4" | "product") {
             field.vectors
         } else {
             &field.vectors[..count.min(TRAINING_SAMPLE).saturating_mul(dim)]

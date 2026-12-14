@@ -49,6 +49,8 @@ public record VectorsFormatSpec(int kind, int maxConn, int beamWidth, int encodi
     public static final int IVF_AUTO_QUANTIZER = 12;
     /** Cold-read policy for automatic IVF selection. */
     public static final int IVF_DISK_AUTO_QUANTIZER = 18;
+    /** The wire number of Faiss-style product codes, whose {@code m} and bits the spec carries. */
+    public static final int IVF_PRODUCT_QUANTIZER = 19;
 
     private static boolean isSegmentQuantizer(int q) {
         return q >= 0 && q < IVF_QUANTIZERS && q != 13 && q != 14;
@@ -103,6 +105,30 @@ public record VectorsFormatSpec(int kind, int maxConn, int beamWidth, int encodi
         return new VectorsFormatSpec(10, param, ivf ? 0 : beam, ivf ? 1 : 0);
     }
 
+    /**
+     * This {@code ivf}, {@code hnsw_rq} or {@code hnsw_disk} spec with Faiss-style product codes
+     * ({@code PQ<groups>x<bits>}) in place of its quantizer.
+     */
+    public VectorsFormatSpec withProduct(int groups, int bits) {
+        return switch (kind) {
+            case 6 -> new VectorsFormatSpec(6, maxConn, IVF_PRODUCT_QUANTIZER, encoding, groups, bits);
+            case 7, 8 -> new VectorsFormatSpec(kind, maxConn, beamWidth, IVF_PRODUCT_QUANTIZER, groups, bits);
+            default -> throw new IllegalArgumentException("format kind " + kind + " has no product codes");
+        };
+    }
+
+    private boolean product() {
+        return (kind == 6 || kind == 7 || kind == 8) && groups > 0;
+    }
+
+    private String productSuffix() {
+        return product() ? ":pq:" + groups + ":" + bits : "";
+    }
+
+    private static boolean validProduct(int groups, int bits) {
+        return groups >= 1 && groups <= 1024 && bits >= 1 && bits <= 8;
+    }
+
     /** Whether this is a {@code faiss} field in either file layout. */
     public boolean isFaiss() {
         return kind >= 9 && kind <= 12;
@@ -116,9 +142,9 @@ public record VectorsFormatSpec(int kind, int maxConn, int beamWidth, int encodi
             case 3 -> "sq:" + encoding;
             case 4 -> "hnsw_hamming:" + maxConn + ":" + beamWidth;
             case 5 -> "hnsw_half:" + maxConn + ":" + beamWidth;
-            case 6 -> "ivf:" + maxConn + ":" + encoding + (beamWidth == 0 ? "" : ":" + beamWidth);
-            case 7 -> "hnsw_rq:" + encoding + ":" + maxConn + ":" + beamWidth;
-            case 8 -> "hnsw_disk:" + encoding + ":" + maxConn + ":" + beamWidth;
+            case 6 -> "ivf:" + maxConn + ":" + encoding + (beamWidth == 0 && !product() ? "" : ":" + beamWidth) + productSuffix();
+            case 7 -> "hnsw_rq:" + encoding + ":" + maxConn + ":" + beamWidth + productSuffix();
+            case 8 -> "hnsw_disk:" + encoding + ":" + maxConn + ":" + beamWidth + productSuffix();
             case 9 -> "faiss:" + (encoding == 1 ? "ivf" : "hnsw") + ":" + maxConn + ":" + beamWidth;
             case 10 -> "faiss_stock:" + (encoding == 1 ? "ivf" : "hnsw") + ":" + maxConn + ":" + beamWidth;
             case 11, 12 -> (kind == 12 ? "faiss_stock:" : "faiss:") + (encoding == 1 ? "ivf" : "hnsw")
@@ -142,6 +168,21 @@ public record VectorsFormatSpec(int kind, int maxConn, int beamWidth, int encodi
                     return DEFAULT;
                 }
                 return faissPq("faiss_stock".equals(p[0]), ivf, Integer.parseInt(p[2]), Integer.parseInt(p[3]), groups, bits);
+            }
+            if (p.length == 7 && "pq".equals(p[4]) && ("ivf".equals(p[0]) || "hnsw_rq".equals(p[0]) || "hnsw_disk".equals(p[0]))) {
+                int groups = Integer.parseInt(p[5]);
+                int bits = Integer.parseInt(p[6]);
+                int quantizer = Integer.parseInt("ivf".equals(p[0]) ? p[3] : p[1]);
+                if (quantizer != IVF_PRODUCT_QUANTIZER || !validProduct(groups, bits)) {
+                    return DEFAULT;
+                }
+                int a = Integer.parseInt(p[2]);
+                int b = Integer.parseInt(p[3]);
+                return switch (p[0]) {
+                    case "ivf" -> ivf(Integer.parseInt(p[1]), a, 0);
+                    case "hnsw_rq" -> hnswRq(0, a, b);
+                    default -> hnswDisk(0, a, b);
+                }.withProduct(groups, bits);
             }
             return switch (p[0]) {
                 case "hnsw" -> p.length == 3 ? hnsw(Integer.parseInt(p[1]), Integer.parseInt(p[2])) : DEFAULT;
@@ -211,7 +252,7 @@ public record VectorsFormatSpec(int kind, int maxConn, int beamWidth, int encodi
         if (kind == 7 || kind == 8 || isFaiss()) {
             b.i32(maxConn).i32(beamWidth).u8(encoding);
         }
-        if (kind == 11 || kind == 12) {
+        if (kind == 11 || kind == 12 || product()) {
             b.i32(groups).u8(bits);
         }
     }
