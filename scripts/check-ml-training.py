@@ -76,7 +76,7 @@ def from_index(n, worker=None):
     return "kmeans", mid, predict(n, "kmeans", mid)
 
 
-def distributed():
+def distributed(variants=("plugin", "plugin")):
     """Force both coordinators to train and predict through the other node."""
     prefix = "train-" + secrets.token_hex(5)
     names = [prefix + "-a", prefix + "-b"]
@@ -85,7 +85,7 @@ def distributed():
                 "cluster.initial_cluster_manager_nodes=" + ",".join(names)]
     try:
         for i, name in enumerate(names):
-            ml.nodectl.run(name, "plugin", 19263+i, transport=19363+i, heap="1g", settings=settings, wait=False)
+            ml.nodectl.run(name, variants[i], 19263+i, transport=19363+i, heap="1g", settings=settings, wait=False)
         for n in nodes:
             ml.wait(n)
             if n.ok("GET", "/_cluster/health?wait_for_nodes=2&timeout=60s")["number_of_nodes"] != 2:
@@ -103,7 +103,8 @@ def distributed():
                 if predict(nodes[1-i], algo, mid) != result or predict(n, algo, mid) != result:
                     raise AssertionError((algo, "prediction differs across coordinators"))
             print(names[i], "remote training and prediction checked", len(saved), flush=True)
-        runpy.run_path(str(Path(__file__).with_name("check-ml-batch.py")))["distributed"](nodes)
+        if variants == ("plugin", "plugin"):
+            runpy.run_path(str(Path(__file__).with_name("check-ml-batch.py")))["distributed"](nodes)
     finally:
         for name in names:
             ml.nodectl.rm(name)
@@ -147,3 +148,4 @@ def main():
 if __name__ == "__main__":
     main()
     distributed()
+    distributed(("stock", "plugin"))

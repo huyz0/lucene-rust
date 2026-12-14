@@ -45,7 +45,7 @@ public class MlLimitsTest {
     @Test
     public void theModelCountRefusesTheOneOverTheLimitWith429() {
         AtomicInteger trips = new AtomicInteger();
-        MlLimits limits = new MlLimits(() -> 100, () -> 100, () -> 2, trips);
+        MlLimits limits = new MlLimits(() -> 100, () -> 100, () -> 2, trips, () -> 0, () -> 0);
         limits.checkModelCount(false, 1);
         OpenSearchStatusException e = assertThrows(OpenSearchStatusException.class, () -> limits.checkModelCount(false, 2));
         assertEquals(RestStatus.TOO_MANY_REQUESTS, e.status());
@@ -55,9 +55,24 @@ public class MlLimitsTest {
     }
 
     @Test
+    public void diskThresholdIsDynamicAndEqualityIsAllowed() {
+        AtomicInteger trips = new AtomicInteger();
+        AtomicInteger threshold = new AtomicInteger(42);
+        MlLimits limits = new MlLimits(() -> 100, () -> 100, () -> 10, trips, threshold::get, () -> 42);
+        limits.checkBreakers();
+        threshold.incrementAndGet();
+        var error = assertThrows(org.opensearch.core.common.breaker.CircuitBreakingException.class, limits::checkBreakers);
+        assertEquals(MlLimits.DISK_OPEN, error.getMessage());
+        assertEquals(RestStatus.TOO_MANY_REQUESTS, error.status());
+        threshold.set(0);
+        limits.checkBreakers();
+        assertEquals(1, trips.get());
+    }
+
+    @Test
     public void aHugeAnswerOpensTheBreakerBeforeItIsBuilt() {
         AtomicInteger trips = new AtomicInteger();
-        MlLimits limits = new MlLimits(() -> 1, () -> 100, () -> 10, trips);
+        MlLimits limits = new MlLimits(() -> 1, () -> 100, () -> 10, trips, () -> 0, () -> 0);
         OpenSearchStatusException e = assertThrows(OpenSearchStatusException.class, () -> limits.checkBreakers(Long.MAX_VALUE / 2));
         assertEquals(MlLimits.HEAP_OPEN, e.getMessage());
         assertEquals(1, trips.get());

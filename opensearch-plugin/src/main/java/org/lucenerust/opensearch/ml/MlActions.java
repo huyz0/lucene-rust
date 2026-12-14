@@ -249,7 +249,17 @@ public final class MlActions {
         private final boolean stockPredict;
         final org.opensearch.commons.authuser.User stockUser;
         org.opensearch.rest.StreamingRestChannel streamingChannel;
-        boolean assigned; // Already dispatched by MLExecuteTaskAction.
+        boolean assigned; // Already dispatched by the coordinator.
+        private boolean training;
+
+        Request asTraining() {
+            training = true;
+            return this;
+        }
+
+        static Request readTraining(StreamInput in) throws IOException {
+            return new Request(in, false, true);
+        }
         // Local tool dispatch preserves the nested agent recursion guard.
         java.util.List<String> agentChain = java.util.List.of();
 
@@ -276,9 +286,22 @@ public final class MlActions {
 
         /** {@code stockPredict}: the request is a stock {@code MLPredictionTaskRequest}. */
         Request(StreamInput in, boolean stockPredict) throws IOException {
+            this(in, stockPredict, false);
+        }
+
+        private Request(StreamInput in, boolean stockPredict, boolean training) throws IOException {
             super(in);
+            this.training = training;
             this.stockPredict = stockPredict;
-            if (stockPredict) {
+            if (training) {
+                var data = MlTrainingWire.read(in);
+                assigned = data.assigned();
+                params = Map.of("algorithm", data.function(), "async", Boolean.toString(data.async()));
+                body = Response.of(data.body()).json;
+                stockFunction = null;
+                stockUser = null;
+            } else if (stockPredict) {
+                assigned = true;
                 MlStockWire.Predict p = MlStockWire.readRequest(in);
                 this.stockFunction = p.function();
                 this.stockUser = p.user();
@@ -302,7 +325,9 @@ public final class MlActions {
         @Override
         public void writeTo(StreamOutput out) throws IOException {
             super.writeTo(out);
-            if (stockPredict) {
+            if (training) {
+                MlTrainingWire.write(out, this);
+            } else if (stockPredict) {
                 MlStockWire.writeRequest(out, params.get("model_id"), stockFunction, json(), stockUser);
             } else {
                 out.writeMap(params, StreamOutput::writeString, StreamOutput::writeString);

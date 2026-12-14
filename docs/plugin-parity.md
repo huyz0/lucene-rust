@@ -9,7 +9,7 @@ including optional production features. Track experimental features separately.
 | Contract | Existing comparisons in scripts/ | Remaining evidence required |
 | --- | --- | --- |
 | Groups, models and tasks | check-ml-plugin.py groups, models, tasks, modelops and the secure tests below | Mixed-node controller accounting, distributed training, task and chunk compatibility |
-| Local inference | encoding, sparse, similarity, asymmetric, torchscript, models | Local artifacts deployed before and during a rolling update, compatible result filters, worker routing and restart |
+| Local inference | encoding, sparse, similarity, asymmetric, torchscript, models, extractive, disk | Local artifacts deployed before and during a rolling update, compatible result filters, worker routing and restart |
 | Connectors and remote inference | remote, check-ml-batch.py and the secure rolling test | Online batching, public job polling and cancellation, streaming |
 | Agents and memory | agents, check-ml-v2.py, check-ml-mcp.py | Execution of every supported type, tool and memory operation, ownership, context management and MCP server |
 | Ingest and search processors | check-neural-plugin.py | Positive multimodal cases, nested and optional inference mappings, RAG history, model-based field and late-interaction workflows |
@@ -30,6 +30,21 @@ from periodic routing updates. The tests restore the prior transient
 setting before testing refusals. Use the rolling tests below to verify
 routing synchronization across nodes.
 
+### Local question answering and disk limits
+
+Run `python3 scripts/check-ml-plugin.py --only extractive,disk` with
+both libtorch paths configured. The tiny models select tokens three
+and one of the encoded pair. Both implementations must return tokens
+one through three, join continuations, keep punctuation and unknown
+tokens and reject an out-of-range span. This measures translator behavior
+with fixed logits. It does not measure model quality.
+
+On each disposable node the disk test raises the transient
+`plugins.ml_commons.disk_free_space_threshold` above the capacity of
+the sandbox. Prediction must return 429. Deployment and registration
+must finish with failed tasks. The test clears the pressure, checks that
+the same model serves predictions again and restores the original setting.
+
 ## Training and batch jobs
 
 Run `python3 scripts/check-ml-training.py` and `python3 scripts/check-ml-batch.py`
@@ -46,10 +61,15 @@ The forest tests require a positive score after warmup. The test checks each sav
 Training uses the distribution's Tribuo, libsvm and Random Cut Forest
 libraries. The accelerated plugin implements the handlers and storage.
 
-The training script also starts two accelerated nodes on HTTP ports
+The training script starts two accelerated nodes and then a stock and
+an accelerated node on HTTP ports
 19263 and 19264 and transport ports 19363 and 19364. It excludes each
 coordinator from ML execution in turn, checks the asynchronous task's
-worker ID and compares predictions through both coordinators.
+worker ID and compares predictions through both coordinators. The
+mixed pair exercises the stock train, train-and-predict and prediction
+actions with data frames and index-backed training. The rolling test's
+Java fixture also checks the parameter layouts with the bundled 3.9
+classes. The concurrent batch limit test runs on the accelerated pair.
 
 The batch test records requests to a loopback HTTP provider, checks the job
 ID, remote metadata and limit rejection, and verifies text and image input

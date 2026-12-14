@@ -18,13 +18,14 @@
 //!   weighs a text's tokens without a network.
 //! - [`text_similarity`] (`TEXT_SIMILARITY`) scores a query against a
 //!   document with a cross-encoder.
-//! - [`question_answering`] (`QUESTION_ANSWERING`) is the sentence
-//!   highlighting model: the sentences of a context that answer a question.
+//! - `QUESTION_ANSWERING` selects an answer span with [`extractive`] or
+//!   highlights relevant sentences with [`question_answering`].
 //! - [`hf_analyzer`] is ml-commons' `bert-uncased` analyzer: a tokenizer
 //!   read as a token stream with idf weights.
 //! - [`onnx`] is the session the model functions share; [`torchscript`] is
 //!   how they run TorchScript models, over a runtime the caller provides.
 
+pub mod extractive;
 pub mod hf_analyzer;
 pub mod onnx;
 pub mod question_answering;

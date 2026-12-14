@@ -40,6 +40,7 @@
 use std::path::Path;
 use std::sync::{Arc, OnceLock, RwLock};
 
+use lucene_ml::extractive::ExtractiveModel;
 use lucene_ml::hf_analyzer::HfAnalyzer;
 use lucene_ml::question_answering::{Config as HighlightConfig, HighlighterModel};
 use lucene_ml::sparse_encoding::{SparseEncodingModel, SparseOutput};
@@ -68,6 +69,7 @@ pub(crate) enum Model {
     TextSimilarity(TextSimilarityModel),
     TorchTextEmbedding(TorchTextEmbeddingModel),
     Highlighter(HighlighterModel),
+    Extractive(ExtractiveModel),
     /// A remote model's connector, credentials decrypted.
     Remote(lucene_ml::remote::connector::Connector),
 }
@@ -571,12 +573,13 @@ const TORCH_SENTENCE_TRANSFORMERS: u8 = 0;
 const TORCH_HUGGING_FACE: u8 = 1;
 const TORCH_SPARSE_ENCODING: u8 = 2;
 const TORCH_TEXT_SIMILARITY: u8 = 3;
+const TORCH_EXTRACTIVE: u8 = 4;
 
 /// Opens the TorchScript model at `model` with the `tokenizer.json` bytes
 /// `tokenizer` for `function`: 0 a `sentence_transformers` text embedding
 /// model, 1 a `huggingface_transformers` one (pooled by the `pooling` mode
 /// name and normalized when `normalize` is 1), 2 sparse encoding, 3 a
-/// cross-encoder. Writes its handle to `*out_handle`; close it with
+/// cross-encoder, 4 extractive question answering. Writes its handle to `*out_handle`; close it with
 /// [`ffi_ml_model_close`]. [`ffi_ml_torch_init`] must have run.
 ///
 /// # Safety
@@ -607,7 +610,7 @@ pub unsafe extern "C" fn ffi_ml_torch_open(
             )
         };
         let opened = match function {
-            TORCH_SENTENCE_TRANSFORMERS..=TORCH_TEXT_SIMILARITY => {
+            TORCH_SENTENCE_TRANSFORMERS..=TORCH_EXTRACTIVE => {
                 Box::new(ml_torch::Module::load(Path::new(model)).map_err(ml_failure)?)
             }
             _ => {
@@ -628,7 +631,10 @@ pub unsafe extern "C" fn ffi_ml_torch_open(
             TORCH_SPARSE_ENCODING => {
                 SparseEncodingModel::torchscript(opened, tokenizer).map(Model::SparseEncoding)
             }
-            _ => TextSimilarityModel::torchscript(opened, tokenizer).map(Model::TextSimilarity),
+            TORCH_TEXT_SIMILARITY => {
+                TextSimilarityModel::torchscript(opened, tokenizer).map(Model::TextSimilarity)
+            }
+            _ => ExtractiveModel::torchscript(opened, tokenizer).map(Model::Extractive),
         }
         .map_err(ml_failure)?;
         let handle = lock_recovering(models()).insert_checked(Arc::new(loaded))?;
@@ -687,6 +693,72 @@ pub unsafe extern "C" fn ffi_ml_highlighter_open(
             lock_recovering(models()).insert_checked(Arc::new(Model::Highlighter(loaded)))?;
         // SAFETY: caller contract.
         unsafe { *out_handle = handle };
+        Ok(())
+    })
+}
+
+/// Opens an ONNX extractive question answering model with its tokenizer.
+/// Close the returned handle with [`ffi_ml_model_close`].
+///
+/// # Safety
+/// Each pointer must be valid for its length; `out_handle` for one write.
+#[no_mangle]
+pub unsafe extern "C" fn ffi_ml_extractive_open(
+    model: *const u8,
+    model_len: usize,
+    tokenizer: *const u8,
+    tokenizer_len: usize,
+    out_handle: *mut u64,
+) -> i32 {
+    guard(|| {
+        // SAFETY: caller contract.
+        unsafe {
+            open_onnx(
+                model,
+                model_len,
+                tokenizer,
+                tokenizer_len,
+                out_handle,
+                ExtractiveModel::load,
+                Model::Extractive,
+            )
+        }
+    })
+}
+
+/// Returns the UTF-8 answer span. Release the result with
+/// [`crate::ffm_bridge::ffi_jvm_free_bytes`].
+///
+/// # Safety
+/// `question` and `context` must be valid for their lengths; `out_ptr` and
+/// `out_len` for one write each.
+#[no_mangle]
+pub unsafe extern "C" fn ffi_ml_answer_alloc(
+    handle: u64,
+    question: *const u8,
+    question_len: usize,
+    context: *const u8,
+    context_len: usize,
+    out_ptr: *mut *mut u8,
+    out_len: *mut usize,
+) -> i32 {
+    guard(|| {
+        // SAFETY: caller contract.
+        unsafe { clear_out(out_ptr, out_len) }?;
+        // SAFETY: caller contract, for both.
+        let (question, context) = unsafe {
+            (
+                str_from_raw(question.cast(), question_len)?,
+                str_from_raw(context.cast(), context_len)?,
+            )
+        };
+        let model = model(handle)?;
+        let Model::Extractive(model) = &*model else {
+            return Err(wrong_kind("extractive question answering"));
+        };
+        let answer = model.answer(question, context).map_err(ml_failure)?;
+        // SAFETY: caller contract, both slots checked by clear_out above.
+        unsafe { give(answer.into_bytes(), out_ptr, out_len) };
         Ok(())
     })
 }

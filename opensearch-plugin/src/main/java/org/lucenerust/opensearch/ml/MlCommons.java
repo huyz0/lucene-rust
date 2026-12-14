@@ -133,7 +133,7 @@ public final class MlCommons {
         ClusterService clusterService,
         ThreadPool threadPool,
         org.opensearch.script.ScriptService scripts,
-        Path cacheDir,
+        Path dataDir,
         Path runtimeLibrary
     ) {
         this.client = client;
@@ -142,7 +142,8 @@ public final class MlCommons {
         this.threadPool = threadPool;
         this.indices = new MlIndices(client, clusterService);
         this.remote = new RemoteModels(client, clusterService, indices, scripts);
-        this.limits = MlLimits.of(this::setting, stats.breakerTrips);
+        Path cacheDir = dataDir.resolve("ml_cache").resolve("models_cache");
+        this.limits = MlLimits.of(this, dataDir, stats.breakerTrips);
         this.local = new LocalModels(client, remote, cacheDir, runtimeLibrary, limits);
         this.cacheDir = cacheDir;
     }
@@ -161,7 +162,7 @@ public final class MlCommons {
         Path dataDir,
         Path runtimeLibrary
     ) {
-        MlCommons ml = new MlCommons(client, clusterService, threadPool, scripts, dataDir.resolve("ml_cache").resolve("models_cache"), runtimeLibrary);
+        MlCommons ml = new MlCommons(client, clusterService, threadPool, scripts, dataDir, runtimeLibrary);
         instance = ml;
         clusterService.addListener(ml.redeployListener());
         ml.routingSync = new MlRoutingSync(ml, clusterService, threadPool);
@@ -1249,13 +1250,17 @@ public final class MlCommons {
      * or the local role list; {@code data} means a hot data node; {@code exclude_nodes._name} drops nodes.
      */
     List<DiscoveryNode> eligibleNodes(String function) {
+        return eligibleNodes(function, false);
+    }
+
+    List<DiscoveryNode> eligibleNodes(String function, boolean includeStock) {
         boolean onlyMl = MlStockNodes.nonLocal(function) == false && setting(MlSettings.ML_COMMONS_ONLY_RUN_ON_ML_NODE);
         List<String> roles = setting(
             MlStockNodes.nonLocal(function) ? MlSettings.ML_COMMONS_REMOTE_MODEL_ELIGIBLE_NODE_ROLES : MlSettings.ML_COMMONS_LOCAL_MODEL_ELIGIBLE_NODE_ROLES
         );
         List<DiscoveryNode> nodes = new ArrayList<>();
         for (DiscoveryNode n : clusterService.state().nodes()) {
-            if (MlStockNodes.eligible(n, onlyMl, roles, setting(MlSettings.ML_COMMONS_EXCLUDE_NODE_NAMES))) {
+            if ((includeStock || MlStockNodes.ours(n)) && MlStockNodes.eligibleRole(n, onlyMl, roles, setting(MlSettings.ML_COMMONS_EXCLUDE_NODE_NAMES))) {
                 nodes.add(n);
             }
         }
@@ -1544,7 +1549,7 @@ public final class MlCommons {
             if ("QUESTION_ANSWERING".equals(function) == false || (route != null && "QUESTION_ANSWERING".equals(route) == false)) {
                 throw new MLException("Failed to inference " + function + " model: " + modelId);
             }
-            return highlight(modelId, MlInputs.questionAnsweringInput(body));
+            return answerQuestion(modelId, MlInputs.questionAnsweringInput(body));
         }
         boolean similarity = "TEXT_SIMILARITY".equals(function);
         if (route != null && "TEXT_SIMILARITY".equals(route) != similarity) {
@@ -1821,30 +1826,16 @@ public final class MlCommons {
         return Map.of("inference_results", results);
     }
 
-    /**
-     * {@code QuestionAnsweringModel} with its {@code SentenceHighlightingQATranslator}: one {@code
-     * highlights} tensor listing the relevant sentences of the context in order.
-     */
-    private Map<String, Object> highlight(String modelId, Map.Entry<String, String> input) {
-        List<LocalModels.Highlight> hits;
+    private Map<String, Object> answerQuestion(String modelId, Map.Entry<String, String> input) {
         try {
-            hits = local.highlight(modelId, input.getKey(), input.getValue());
+            return local.answer(modelId, input.getKey(), input.getValue());
         } catch (LocalModels.InferenceException e) {
             throw new MLException("Failed to inference QUESTION_ANSWERING model: " + modelId, e.getCause());
         }
-        List<Object> highlights = new ArrayList<>(hits.size());
-        for (LocalModels.Highlight h : hits) {
-            Map<String, Object> hit = new LinkedHashMap<>();
-            hit.put("text", h.text());
-            hit.put("position", h.position());
-            hit.put("start", h.start());
-            hit.put("end", h.end());
-            highlights.add(hit);
-        }
-        Map<String, Object> tensor = new LinkedHashMap<>();
-        tensor.put("name", "highlights");
-        tensor.put("dataAsMap", Map.of("highlights", highlights));
-        return Map.of("inference_results", List.of(Map.of("output", List.of(tensor))));
+    }
+
+    void checkLocalResources() {
+        limits.checkBreakers();
     }
 
     /** The embeddings of {@code texts}, for the neural query, processors and semantic field. */

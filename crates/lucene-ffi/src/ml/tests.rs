@@ -254,6 +254,41 @@ fn hf_analyzer_streams_tokens_with_offsets_and_refuses_the_wrong_kind() {
     assert_eq!(status, FfiStatus::NullPointer.code());
 }
 
+fn check_extractive(handle: u64) {
+    let (mut ptr, mut len) = (std::ptr::null_mut(), 0usize);
+    for (context, expected) in [
+        ("a b c", Some("a b c")),
+        ("xxx y z", Some("xxx")),
+        ("x", None),
+    ] {
+        // SAFETY: both strings and output slots live through the call.
+        let status = unsafe {
+            ffi_ml_answer_alloc(
+                handle,
+                b"q".as_ptr(),
+                1,
+                context.as_ptr(),
+                context.len(),
+                &mut ptr,
+                &mut len,
+            )
+        };
+        if let Some(answer) = expected {
+            assert_eq!(status, 0);
+            // SAFETY: a successful call transfers one allocation of len bytes.
+            let bytes = unsafe { std::slice::from_raw_parts(ptr, len) };
+            assert_eq!(bytes, answer.as_bytes());
+            // SAFETY: exact returned pair, once after its last use.
+            unsafe { crate::ffm_bridge::ffi_jvm_free_bytes(ptr, len) };
+        } else {
+            assert_ne!(status, 0);
+            assert!(ptr.is_null());
+            assert_eq!(len, 0);
+        }
+    }
+    assert_eq!(ffi_ml_model_close(handle), 0);
+}
+
 /// Sparse encoding and cross-encoder handles, when the ONNX Runtime
 /// library is available (`LUCENE_ML_ONNXRUNTIME`).
 #[test]
@@ -298,7 +333,24 @@ fn sparse_encoding_and_similarity_through_handles() {
     let input = texts(&["hello world"]);
     let (mut ptr, mut len) = (std::ptr::null_mut(), 0usize);
 
+    let qa = open("tiny-qa", ffi_ml_extractive_open);
+    check_extractive(qa);
     let sparse = open("tiny-sparse", ffi_ml_sparse_encoding_open);
+    // SAFETY: all buffers are live for the supplied lengths.
+    let wrong = unsafe {
+        ffi_ml_answer_alloc(
+            sparse,
+            input.as_ptr(),
+            0,
+            input.as_ptr(),
+            0,
+            &mut ptr,
+            &mut len,
+        )
+    };
+    assert_ne!(wrong, 0);
+    assert!(ptr.is_null());
+    assert_eq!(len, 0);
     // SAFETY: valid buffers.
     let status = unsafe {
         ffi_ml_sparse_encoding_alloc(sparse, input.as_ptr(), input.len(), 1, &mut ptr, &mut len)
@@ -427,6 +479,7 @@ fn torchscript_models_through_handles() {
         assert_eq!(status, 0, "{:?}", crate::error::last_error());
         take(ptr, len)
     };
+    check_extractive(open("tiny-qa-ts", TORCH_EXTRACTIVE, ""));
     let st = embed(open("tiny-st", TORCH_SENTENCE_TRANSFORMERS, ""));
     let u32_at = |out: &[u8], i: usize| u32::from_le_bytes(out[i..i + 4].try_into().unwrap());
     assert_eq!(u32_at(&st, 0), 4, "the features dict");
