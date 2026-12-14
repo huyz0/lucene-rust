@@ -178,11 +178,12 @@ public record VectorsFormatSpec(int kind, int maxConn, int beamWidth, int encodi
                 }
                 int a = Integer.parseInt(p[2]);
                 int b = Integer.parseInt(p[3]);
-                return switch (p[0]) {
+                VectorsFormatSpec base = switch (p[0]) {
                     case "ivf" -> ivf(Integer.parseInt(p[1]), a, 0);
                     case "hnsw_rq" -> hnswRq(0, a, b);
                     default -> hnswDisk(0, a, b);
-                }.withProduct(groups, bits);
+                };
+                return base.withProduct(groups, bits);
             }
             return switch (p[0]) {
                 case "hnsw" -> p.length == 3 ? hnsw(Integer.parseInt(p[1]), Integer.parseInt(p[2])) : DEFAULT;
