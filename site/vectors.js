@@ -1,7 +1,8 @@
 // Small offline examples. Keep the inputs and explanations on their guide pages.
-(function () {
+export function setupVectorTool() {
     const form = document.querySelector('.vector-tool');
-    if (!form || document.querySelectorAll('.vector-tool').length !== 1) return;
+    if (!form || form.dataset.ready || document.querySelectorAll('.vector-tool').length !== 1) return;
+    form.dataset.ready = "true";
     const f = form.elements;
     const result = form.querySelector('output');
     const pq = {pq4_quality:4, pq4:6, pq4_compact:8};
@@ -56,4 +57,4 @@
     form.addEventListener('input', render);
     form.addEventListener('submit', event => event.preventDefault());
     render();
-})();
+}

@@ -1,147 +1,104 @@
-/* Wider content and tables that use the width they are given. */
+/* Docusaurus classic starter palette. Infima supplies neutral surfaces and text. */
 :root {
-    --content-max-width: 1180px;
-}
-.content main {
-    max-width: var(--content-max-width);
-}
-.content table {
-    width: 100%;
-    margin: 1em 0;
-}
-.content table th,
-.content table td {
-    padding: 0.5em 0.9em;
-    vertical-align: top;
-    line-height: 1.5;
-    overflow-wrap: break-word;
-}
-.content table th {
-    white-space: nowrap;
-    text-align: left;
-}
-.content table td:first-child {
-    min-width: 11em;
-}
-.content table td code,
-.content table th code {
-    overflow-wrap: break-word;
-}
-.content table td:first-child code {
-    white-space: nowrap;
-}
-/* Only a table wider than the page scrolls, sideways, never in a small box. */
-.table-wrap {
-    overflow-x: auto;
-    max-width: 100%;
-}
-.content pre {
-    max-width: 100%;
-}
-.content img {
-    max-width: 100%;
-    height: auto;
+  --ifm-color-primary: #2e8555;
+  --ifm-color-primary-dark: #29784c;
+  --ifm-color-primary-darker: #277148;
+  --ifm-color-primary-darkest: #205d3b;
+  --ifm-color-primary-light: #33925d;
+  --ifm-color-primary-lighter: #359962;
+  --ifm-color-primary-lightest: #3cad6e;
+  --ifm-code-font-size: 95%;
+  --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.1);
 }
 
-/* Sidebar: section links read as headings, their pages as an indented list. */
-.sidebar .chapter > li.chapter-item > a,
-.sidebar .chapter > li.chapter-item > span > a {
-    font-weight: 700;
-    font-size: 1.12em;
-    color: var(--sidebar-active);
-    padding-top: 0.35em;
-}
-.sidebar .chapter > li.chapter-item {
-    margin-top: 0.7em;
-}
-.sidebar .chapter > li.chapter-item:first-child {
-    margin-top: 0;
-}
-.sidebar .chapter > li.chapter-item > ol.section > li > a,
-.sidebar .chapter ol.section a {
-    font-weight: 400;
-    font-size: 0.95em;
-    color: var(--sidebar-fg);
-}
-.sidebar .chapter a.active {
-    color: var(--sidebar-active);
-    font-weight: 700;
+[data-theme='dark'] {
+  --ifm-color-primary: #25c2a0;
+  --ifm-color-primary-dark: #21af90;
+  --ifm-color-primary-darker: #1fa588;
+  --ifm-color-primary-darkest: #1a8870;
+  --ifm-color-primary-light: #29d5b0;
+  --ifm-color-primary-lighter: #32d8b4;
+  --ifm-color-primary-lightest: #4fddbf;
+  --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.3);
 }
 
-/* Page navigation: no arrows on either side of the text. The previous and next links sit
-   under the page instead, so tables get the full width of the content column. */
-.nav-chapters,
-.mobile-nav-chapters {
-    position: static;
-    display: inline-block;
-    width: auto;
-    min-width: 0;
-    height: auto;
-    margin: 0;
-    padding: 0.4em 0.8em;
-    font-size: 1rem;
-    line-height: 1.4;
-    border-radius: 4px;
-    box-shadow: none;
+.docs-tree {
+  flex: 1;
+  overflow: auto;
+  padding: 1rem 0.75rem;
+  font-size: 0.9rem;
+  color: var(--ifm-menu-color);
 }
-.nav-wide-wrapper {
-    display: none !important;
+.docs-tree ul { list-style: none; margin: 0; padding: 0; }
+.docs-tree [role=group] { padding-left: 18px; }
+.docs-tree li { position: relative; margin: 0; outline: none; }
+.docs-tree [role=group] > li::before,
+.docs-tree [role=group] > li::after {
+  content: '';
+  position: absolute;
+  left: -4px;
+  pointer-events: none;
 }
-.nav-wrapper {
-    display: flex !important;
-    justify-content: space-between;
-    gap: 1em;
-    max-width: var(--content-max-width);
-    margin: 2em auto 1em;
-    padding: 0 var(--page-padding, 15px);
-    border-top: 1px solid var(--table-border-color, rgba(128, 128, 128, 0.3));
-    padding-top: 1em;
+.docs-tree [role=group] > li::before {
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--ifm-toc-border-color);
 }
-.nav-wrapper a.previous { margin-right: auto; }
-.nav-wrapper a.next { margin-left: auto; }
-.nav-wrapper a.previous::before { content: "\2190  Previous"; }
-.nav-wrapper a.next::after { content: "Next  \2192"; }
-.nav-wrapper a i { display: none; }
+.docs-tree [role=group] > li:last-child::before { height: 17px; }
+.docs-tree [role=group] > li::after {
+  top: 17px;
+  width: 26px;
+  border-top: 1px solid var(--ifm-toc-border-color);
+}
+.docs-tree [role=group] > li[aria-expanded]::after { width: 10px; }
+.tree-row {
+  display: flex;
+  align-items: flex-start;
+  border-radius: 8px;
+  line-height: 20px;
+  cursor: pointer;
+}
+.tree-row:hover { background: var(--ifm-menu-color-background-hover); }
+.docs-tree li:focus-visible > .tree-row {
+  outline: 2px solid var(--ifm-color-primary);
+}
+.docs-tree [aria-expanded] > .tree-row { font-weight: 600; }
+.docs-tree [aria-current] > .tree-row {
+  color: var(--ifm-color-primary);
+  background: var(--ifm-menu-color-background-active);
+}
+.tree-row > :last-child {
+  flex: 1;
+  color: inherit;
+  text-decoration: none;
+  padding: 7px 4px;
+}
+.tree-row svg { width: 28px; height: 34px; padding: 7px 4px; }
+.docs-tree [aria-expanded=true] > .tree-row svg { transform: rotate(90deg); }
+.docs-tree li:not([aria-expanded]) > .tree-row { padding-left: 28px; }
 
-/* The content column takes the width the sidebar leaves; wide tables scroll inside it. */
-:root {
-    --content-max-width: min(1400px, 100%);
+.markdown { line-height: 1.75; }
+.markdown h1 { font-size: clamp(2rem, 4vw, 2.6rem); }
+.markdown table {
+  overflow-x: auto;
+  font-size: 0.92rem;
+  line-height: 1.55;
 }
-.content {
-    overflow-y: auto;
-    padding: 0 20px;
-}
-@media only screen and (max-width: 620px) {
-    .content { padding: 0 12px; }
-    .content table th,
-    .content table td { padding: 0.4em 0.6em; }
-    .content table td:first-child { min-width: 8em; }
-    .content table td:first-child code { white-space: normal; }
+.markdown td:first-child { min-width: 8rem; }
+.markdown td code { overflow-wrap: anywhere; }
+.markdown img[src*="layers-"], .markdown img[src*="search-call-"] {
+  background: white;
+  border-radius: 12px;
 }
 
-/* Reading column: running text stays 800px wide. mdBook sets the root
-   font size to 62.5%, so a rem here would be 10px; the width is in pixels on purpose. Tables,
-   code blocks and images keep the full width of the content area. */
-.content main > p,
-.content main > ul,
-.content main > ol,
-.content main > dl,
-.content main > blockquote,
-.content main > h1,
-.content main > h2,
-.content main > h3,
-.content main > h4,
-.content main > h5,
-.content main > h6 {
-    max-width: 800px;
-}
-
+.table-wrap { overflow-x: auto; }
+.table-wrap table { display: table; overflow: visible; }
 /* A table wider than its column scrolls sideways. Shadows on the scrolling edges and a hint
    line (added by custom.js) show that there is more to see. */
 .table-wrap {
     background:
-        linear-gradient(to right, var(--bg), var(--bg)) left center / 24px 100% local no-repeat,
-        linear-gradient(to left, var(--bg), var(--bg)) right center / 24px 100% local no-repeat,
+        linear-gradient(to right, var(--ifm-background-color), var(--ifm-background-color)) left center / 24px 100% local no-repeat,
+        linear-gradient(to left, var(--ifm-background-color), var(--ifm-background-color)) right center / 24px 100% local no-repeat,
         radial-gradient(farthest-side at 0 50%, rgba(0, 0, 0, 0.28), rgba(0, 0, 0, 0)) left center / 12px 100% scroll no-repeat,
         radial-gradient(farthest-side at 100% 50%, rgba(0, 0, 0, 0.28), rgba(0, 0, 0, 0)) right center / 12px 100% scroll no-repeat;
 }
@@ -158,34 +115,34 @@
 /* On a phone, a table with three or more columns becomes one card per row; the column
    name comes from the data-label that custom.js copies from the header. */
 @media only screen and (max-width: 700px) {
-    .content table.stack,
-    .content table.stack tbody,
-    .content table.stack tr,
-    .content table.stack td {
+    .markdown table.stack,
+    .markdown table.stack tbody,
+    .markdown table.stack tr,
+    .markdown table.stack td {
         display: block;
         width: 100%;
         box-sizing: border-box;
     }
-    .content table.stack thead {
+    .markdown table.stack thead {
         position: absolute;
         width: 1px;
         height: 1px;
         overflow: hidden;
         clip: rect(0 0 0 0);
     }
-    .content table.stack tr {
+    .markdown table.stack tr {
         margin: 0 0 0.9em;
         padding: 0.3em 0;
         border: 1px solid var(--table-border-color, rgba(128, 128, 128, 0.35));
         border-radius: 6px;
     }
-    .content table.stack td,
-    .content table.stack td:first-child {
+    .markdown table.stack td,
+    .markdown table.stack td:first-child {
         min-width: 0;
         padding: 0.3em 0.8em;
         border: 0;
     }
-    .content table.stack td::before {
+    .markdown table.stack td::before {
         content: attr(data-label);
         display: block;
         font-size: 0.75em;
@@ -194,70 +151,25 @@
         text-transform: uppercase;
         opacity: 0.7;
     }
-    .content table.stack td:first-child {
+    .markdown table.stack td:first-child {
         font-weight: 600;
     }
-    .content table.stack td:first-child::before {
+    .markdown table.stack td:first-child::before {
         display: none;
     }
-    .content table.stack td:empty {
+    .markdown table.stack td:empty {
         display: none;
     }
-}
-
-/* Keep mdBook's disclosure rows and links separate, including on touch screens. */
-.sidebar .chapter li.chapter-item {
-    margin-block-start: .18rem;
-    border-radius: 4px;
-    align-items: baseline;
-}
-.sidebar .chapter li.chapter-item > a[href] {
-    flex: 1;
-    padding: .3rem .5rem;
-    overflow-wrap: anywhere;
-}
-.sidebar .chapter li > a.toggle {
-    order: -1;
-    flex: 0 0 2.6rem;
-    padding: .3rem 0;
-    text-align: center;
-    margin: 0;
-}
-.sidebar .chapter a.toggle div { transition: none; }
-.sidebar .chapter .section {
-    margin-inline-start: 1.2rem;
-    padding-inline-start: .8rem;
-    border-inline-start: 1px solid var(--sidebar-spacer);
-    min-width: 0;
-    flex: 1;
-}
-.sidebar .chapter li.chapter-item:has(> a.active),
-.sidebar .chapter li.chapter-item:hover {
-    background: color-mix(in srgb, var(--sidebar-active) 10%, transparent);
-}
-.sidebar .chapter a:focus-visible { outline: 2px solid var(--sidebar-active); }
-.sidebar .chapter .chapter-item > a.active { color: var(--sidebar-active); font-weight: 700; }
-.doc-trail {
-    display: flex;
-    flex-wrap: wrap;
-    gap: .4em;
-    font-size: .86em;
-    margin: 1.6rem 0;
-}
-.doc-trail > * + *::before { content: '/'; color: var(--fg); margin-inline-end: .4em; }
-@media print { .doc-trail { display: none; } }
-@media (pointer: coarse) {
-    .sidebar .chapter li > a.toggle { padding: .8rem 0; flex-basis: 3.4rem; }
 }
 
 .vector-tool { display:flex; gap:1em; flex-wrap:wrap; margin:1em 0; }
 .vector-tool label { display:flex; flex-direction:column; gap:.35em; }
 .vector-tool select, .vector-tool input {
-    font:inherit; padding:.35em; color:var(--fg); background:var(--bg);
-    border:1px solid var(--sidebar-spacer); border-radius:4px;
+    font:inherit; padding:.35em; color:var(--ifm-font-color-base); background:var(--ifm-background-color);
+    border:1px solid var(--ifm-toc-border-color); border-radius:4px;
 }
 .vector-tool :disabled { opacity:.6; }
 .vector-tool output {
     flex-basis:100%; white-space:pre-wrap; overflow-wrap:anywhere;
-    font-family:var(--mono-font); background:var(--quote-bg); padding:1em;
+    font-family:var(--ifm-font-family-monospace); background:var(--ifm-code-background); padding:1em;
 }

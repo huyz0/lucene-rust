@@ -1,7 +1,10 @@
+import {setupVectorTool} from './vectors';
+
+let observer;
 // Tables: wrap each one in a block that scrolls sideways when the table is wider than the page,
 // label the cells of a table that holds prose so a phone layout can stack its rows as cards, and
 // show a hint above a table that has to scroll.
-(function () {
+export function onRouteDidUpdate() {
     function labelCells(t) {
         var heads = Array.prototype.map.call(
             t.querySelectorAll('thead th'),
@@ -38,7 +41,7 @@
     }
 
     function setup() {
-        document.querySelectorAll('.content main table').forEach(function (t) {
+        document.querySelectorAll('.markdown table').forEach(function (t) {
             if (t.parentElement && t.parentElement.classList.contains('table-wrap')) return;
             labelCells(t);
             var d = document.createElement('div');
@@ -53,75 +56,9 @@
         document.querySelectorAll('.table-wrap').forEach(hint);
     }
 
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setup);
-    else setup();
-    window.addEventListener('resize', refresh);
-})();
-
-// mdBook 0.4 renders a branch and its child list as adjacent list items.
-// Leave the built-in toggle and URL resolution intact.
-(function () {
-    const root = document.querySelector('#sidebar .chapter');
-    const main = document.querySelector('main');
-    if (!root || !main) return;
-    const current = root.querySelector('a.active');
-    const path = [];
-    let item = current && current.parentElement;
-    while (item && item.matches('.chapter-item')) {
-        path.unshift(item);
-        const list = item.parentElement;
-        item = list.matches('ol.section') ? list.parentElement.previousElementSibling : null;
-    }
-    if (current) current.setAttribute('aria-current', 'page');
-
-    root.querySelectorAll('a.toggle').forEach(function (toggle, index) {
-        const row = toggle.parentElement;
-        const page = row.querySelector('a[href]');
-        const children = row.nextElementSibling?.querySelector(':scope > ol.section');
-        if (!page || !children) return;
-        const key = 'lucene-rs:branch:' + page.pathname;
-        let saved;
-        try { saved = localStorage.getItem(key); } catch (_) { /* Storage is optional. */ }
-        row.classList.toggle('expanded', path.includes(row) || saved === 'true');
-        children.id = 'doc-branch-' + index;
-        toggle.setAttribute('role', 'button');
-        toggle.setAttribute('aria-label', 'Toggle ' + page.textContent.trim());
-        toggle.setAttribute('aria-controls', children.id);
-        toggle.tabIndex = document.documentElement.classList.contains('sidebar-visible') ? 0 : -1;
-        function sync() {
-            toggle.setAttribute('aria-expanded', String(row.classList.contains('expanded')));
-        }
-        sync();
-        // mdBook may stop before attaching its listener if session storage is blocked.
-        toggle.addEventListener('click', function (event) {
-            event.stopImmediatePropagation();
-            row.classList.toggle('expanded');
-            sync();
-            try { localStorage.setItem(key, toggle.getAttribute('aria-expanded')); } catch (_) {}
-        }, true);
-        toggle.addEventListener('keydown', function (event) {
-            if (event.key !== 'Enter' && event.key !== ' ') return;
-            event.preventDefault();
-            toggle.click();
-        });
-    });
-    if (path.length > 1) {
-        const nav = document.createElement('nav');
-        nav.className = 'doc-trail';
-        nav.setAttribute('aria-label', 'Breadcrumb');
-        path.forEach(function (row) {
-            const link = row.querySelector('a[href]');
-            const crumb = document.createElement(link === current ? 'span' : 'a');
-            if (link !== current) crumb.href = link.href;
-            else crumb.setAttribute('aria-current', 'page');
-            crumb.textContent = link.textContent;
-            nav.appendChild(crumb);
-        });
-        main.prepend(nav);
-    }
-    function reveal() {
-        if (current) current.scrollIntoView({block: 'center'});
-    }
-    reveal();
-    document.querySelector('#sidebar-toggle-anchor')?.addEventListener('change', reveal);
-})();
+    observer?.disconnect();
+    observer = new ResizeObserver(refresh);
+    setup();
+    document.querySelectorAll('.table-wrap').forEach(wrap => observer.observe(wrap));
+    setupVectorTool();
+}

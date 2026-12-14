@@ -1,4 +1,4 @@
-# Builds the documentation site (site/, mdBook) and publishes it to GitHub Pages.
+# Builds the documentation site (site/, Docusaurus) and publishes it to GitHub Pages.
 #
 # Runs only for pushes to main that change the site or the docs it is built from,
 # and on demand. Pull requests do not build it (the page check in `ci.yml` is
@@ -34,21 +34,12 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v5
-      - name: cache mdbook
-        id: mdbook
-        uses: actions/cache@v4
+      - uses: actions/setup-node@v5
         with:
-          path: ~/mdbook
-          key: mdbook-0.4.52-mermaid-0.14.0
-      - name: install mdbook
-        if: steps.mdbook.outputs.cache-hit != 'true'
-        run: |
-          cargo install mdbook --version 0.4.52 --locked --root ~/mdbook
-          cargo install mdbook-mermaid --version 0.14.0 --locked --root ~/mdbook
-      - name: build the site
-        run: |
-          export PATH="$HOME/mdbook/bin:$PATH"
-          site/build.sh
+          node-version: 24
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - run: site/build.sh
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
