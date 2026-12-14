@@ -11,10 +11,10 @@
 # Architecture
 
 - [What the engine is](engine.md)
-  - [Architecture](architecture.md)
-    - [Follow a shard request](learn/execution.md)
-    - [Parallelism and SIMD](learn/concurrency.md)
-    - [Segments and reader lifetimes](learn/lifecycle.md)
+  - [Layers and crates](architecture.md)
+  - [Follow a shard request](learn/execution.md)
+  - [Parallelism and SIMD](learn/concurrency.md)
+  - [Segments and reader lifetimes](learn/lifecycle.md)
 
 # Indexing
 
