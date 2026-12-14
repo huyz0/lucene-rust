@@ -392,6 +392,20 @@ final class RemoteModels {
     }
 
     /** {@code ${parameters.x}} in {@code url} filled from {@code parameters}. */
+    static String predictEndpoint(Map<?, ?> doc) {
+        if (doc.get("actions") instanceof List<?> actions) {
+            for (Object item : actions) {
+                if (item instanceof Map<?, ?> action && "predict".equalsIgnoreCase(String.valueOf(action.get("action_type")))
+                    && action.get("url") instanceof String url) {
+                    Map<String, String> params = strings(doc.get("parameters"));
+                    params.values().removeIf(java.util.Objects::isNull);
+                    return fill(url, params);
+                }
+            }
+        }
+        return null;
+    }
+
     private static String fill(String url, Map<String, String> parameters) {
         String out = url;
         for (Map.Entry<String, String> e : parameters.entrySet()) {

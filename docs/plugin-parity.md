@@ -117,6 +117,20 @@ The accelerated parser checks exact tool names before substring matches.
 It accepts a leading reasoning block before the DeepSeek text block.
 Stock 3.9 returns HTTP 500 for that fixture. The test checks both outcomes.
 
+With `include_token_usage`, V1 chat and planning return a `token_usage`
+tensor. The agents suite compares per-turn counters and per-model totals
+for OpenAI, Gemini, Bedrock Claude and DeepSeek R1. It checks the model ID
+and resolved endpoint before masking run-specific values. A call without
+a usage object adds no turn. A planner includes calls from its executor.
+The suite exercises one and two iterations, including a filtered summary.
+It compares verbose output independently of the stored traces and checks
+`disable_trace` with verbose output enabled.
+
+The V2 test checks partial OpenAI counts, explicit zero totals, cache
+reads and Bedrock cache writes. A missing total is derived only when
+both input and output counts are available. The mock supplies the counts.
+These tests check reporting and aggregation, not a provider's billing.
+
 For V1 agents registered with an `llm` and agentic memory, the V2 suite
 also checks question-and-answer pairs. It creates local and remote
 sessions on each implementation, resumes them across replacement and
