@@ -971,6 +971,10 @@ SCENARIOS = {
     "react_nested": [{"meta": 1, "response": '{"final_answer":"accepted"}'}],
     "react_call": [{"reason": "use", "message": {"calls": [{"id": "c1", "name": "ListIndexTool", "args": {"indices": ["ag1"]}}]}},
                    {"answer": '{"result":"successful"}', "reason": "done"}],
+    "leading": [{"output": {"message": {"role": "assistant", "content": [
+        {"reasoningContent": {"reasoningText": {"text": "fixture"}}},
+        {"text": json.dumps({"stop_reason": "end_turn", "message": {"content": [{"text": "visible"}]}})}
+    ]}}}],
     "react_raw": [{"response": "plain text"}],
     "react_markdown": [{"response": 'prefix ```json\n{"final_answer": "from markdown"}\n```'}],
     "react_direct": [{"thought": "done", "final_answer": "direct"}],
@@ -1277,6 +1281,14 @@ def chat(c, ours, stock):
         if atype == "ag_ui" and len(times) == 2 and len(times["stock"]) == len(times["ours"]):
             for name, other in (("stock", "ours"), ("ours", "stock")):
                 align_ties(got[name]["messages"]["messages"], times[name], got[other]["messages"]["messages"])
+        if scenario == "leading":
+            c.same("leading block model request", got["ours"]["llm"], got["stock"]["llm"])
+            c.same("stock first-block lookup", got["stock"]["status"], 500)
+            c.same("skip reasoning metadata", got["ours"]["status"], 200)
+            c.same("visible answer", got["ours"]["body"]["inference_results"][0]["output"][-1]["dataAsMap"]["response"], "visible")
+            return
+        if label == "overlapping names":
+            c.true("exact tool name", "TOOL RESPONSE of ListIndexTool:" in got["ours"]["llm"][-1]["prompt"])
         if style in ("react", "deepseek"):
             c.same(label + " status", got["ours"].get("status"), 200)
             expected_calls = 1 + int(scenario in ("tool", "react_call")) + int(again is not None)
@@ -1345,6 +1357,9 @@ def chat(c, ours, stock):
     for label, scenario in [("answer", "plain"), ("raw", "react_raw"), ("markdown", "react_markdown"),
                             ("direct", "react_direct"), ("tool", "tool"), ("unknown", "unknown")]:
         case("prompt " + label, scenario, q("which?"), style="react")
+    case("overlapping names", "tool", q("which?"), style="react",
+         tools=[{"type": "IndexMappingTool", "name": "ListIndex"}, {"type": "ListIndexTool"}])
+    case("deepseek leading", "leading", q("question"), style="deepseek")
     case("deepseek plain", "plain", q("question"), style="deepseek")
     case("deepseek tool", "tool", q("which?"), again=q("next"), style="deepseek")
     case("prompt history", "plain", q("first"), again=q("second"), style="react")

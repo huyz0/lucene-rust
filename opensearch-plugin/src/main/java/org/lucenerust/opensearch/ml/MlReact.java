@@ -164,11 +164,8 @@ final class MlReact {
             input = String.valueOf(extractActionInput(raw));
         }
         if (answer == null && action != null && run.specs != null) {
-            for (String name : run.specs.keySet()) {
-                if (action.toLowerCase(Locale.ROOT).contains(name.toLowerCase(Locale.ROOT))) {
-                    return new MlChatRunner.Reply(null, "null", name, input, raw);
-                }
-            }
+            String name = matchTool(run, action);
+            if (name != null) return new MlChatRunner.Reply(null, "null", name, input, raw);
         }
         return new MlChatRunner.Reply(answer == null ? raw : answer.trim(), null, null, null, raw);
     }
@@ -227,11 +224,8 @@ final class MlReact {
                     run.interactions.add(config.get("interaction_template.assistant_tool_calls")
                         .replace("${_interactions.tool_calls}", text(calls)));
                 }
-                for (String tool : run.specs.keySet()) {
-                    if (name.toLowerCase(Locale.ROOT).contains(tool.toLowerCase(Locale.ROOT))) {
-                        return new MlChatRunner.Reply(null, id, tool, input, raw);
-                    }
-                }
+                String tool = matchTool(run, name);
+                if (tool != null) return new MlChatRunner.Reply(null, id, tool, input, raw);
                 return new MlChatRunner.Reply(raw, null, null, null, raw);
             } catch (PathNotFoundException missing) {
                 // Some providers use the same finish reason for text and tool responses.
@@ -245,9 +239,29 @@ final class MlReact {
         return new MlChatRunner.Reply(text(answer), null, null, null, raw);
     }
 
+    private static String matchTool(MlChatRunner.Run run, String action) {
+        if (run.specs.containsKey(action)) return action;
+        for (String tool : run.specs.keySet()) {
+            if (action.equalsIgnoreCase(tool)) return tool;
+        }
+        for (String tool : run.specs.keySet()) {
+            if (action.toLowerCase(Locale.ROOT).contains(tool.toLowerCase(Locale.ROOT))) return tool;
+        }
+        return null;
+    }
+
+    static String modelText(Map<?, ?> message) {
+        if (message.get("content") instanceof List<?> blocks) {
+            for (Object block : blocks) {
+                if (block instanceof Map<?, ?> m && m.get("text") instanceof String value) return value;
+            }
+        }
+        throw new PathNotFoundException("Missing property in path $['_llm_response']");
+    }
+
     static MlChatRunner.Reply deepseek(Map<String, Object> data) {
         Map<?, ?> message = com.jayway.jsonpath.JsonPath.read(data, "$.output.message");
-        String response = com.jayway.jsonpath.JsonPath.read(message, "$.content[0].text");
+        String response = modelText(message);
         if (!(json(response) instanceof Map<?, ?> payload)) throw new IllegalArgumentException("Invalid model response");
         if ("tool_use".equals(payload.get("stop_reason")) && payload.get("tool_calls") instanceof List<?> calls && !calls.isEmpty()) {
             var call = (Map<?, ?>) calls.getFirst();

@@ -63,7 +63,9 @@ final class MlRemoteMemory implements AutoCloseable {
             params.put("service_name", uri.getHost().matches(".*[.]es(-staging|-integ)?[.]amazonaws[.]com") ? "es" : "aoss");
         }
         var actions = List.of(action("create_session", "POST", root + "/sessions"),
-            action("search_memories", "GET", root + "/working/_search"), action("add_memory", "POST", root));
+            action("search_memories", "GET", root + "/working/_search"), action("add_memory", "POST", root),
+            action("get_memory", "GET", root + "/working/${parameters.memory_id}"),
+            action("update_memory", "PUT", root + "/working/${parameters.memory_id}"));
         var doc = ml.remote().connectorDoc(Map.of("name", "Remote agentic memory", "version", "1", "parameters", params,
             "protocol", signed ? "aws_sigv4" : "http", "actions", actions, "credential", credential), false);
         ml.remote().encrypt(doc, ActionListener.wrap(encrypted -> ml.remote().open(Map.of("connector", encrypted),
@@ -125,6 +127,20 @@ final class MlRemoteMemory implements AutoCloseable {
                 listener.onResponse(null);
             } catch (Exception e) {
                 listener.onFailure(e);
+            }
+        });
+    }
+
+    void turn(String action, String id, Map<String, Object> body, ActionListener<Map<String, Object>> listener) {
+        if (id != null && !id.matches("[a-zA-Z0-9_-]+")) throw new IllegalArgumentException("Invalid working memory ID");
+        if (user != null && !user.isEmpty() && body != null && body.get("namespace") instanceof Map<?, ?> ns) {
+            body.put("namespace", Map.of("session_id", ns.get("session_id"), "user_id", user));
+        }
+        ml.remoteWork(() -> {
+            try {
+                listener.onResponse(ml.remote().memoryRequest(handle, action, body, id));
+            } catch (Exception error) {
+                listener.onFailure(error);
             }
         });
     }

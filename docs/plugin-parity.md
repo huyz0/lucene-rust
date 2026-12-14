@@ -89,6 +89,15 @@ responses, custom JSON paths and an immediate planner result. Bedrock
 DeepSeek R1 uses the same local model server. Its tool response contains
 a JSON string. The test compares the parsed fields because stock can
 serialize keys in either order. No hosted inference is involved.
+The accelerated parser checks exact tool names before substring matches.
+It accepts a leading reasoning block before the DeepSeek text block.
+Stock 3.9 returns HTTP 500 for that fixture. The test checks both outcomes.
+
+For V1 agents registered with an `llm` and agentic memory, the V2 suite
+also checks question-and-answer pairs. It creates local and remote
+sessions on each implementation, resumes them across replacement and
+rollback, and checks parent IDs, traces and the actual prior turns in the
+next prompt. Remote writes use the configured memory service.
 
 In multi-step flows, `output_filter` selects the value passed to the next
 tool. An unmatched path passes through the full response. The suite checks

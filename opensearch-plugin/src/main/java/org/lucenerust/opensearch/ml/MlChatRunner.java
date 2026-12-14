@@ -76,9 +76,11 @@ final class MlChatRunner {
         Map<?, ?> hooks = Map.of();
         List<String> chain;
         MlV2Runner structured;
+        MlAgenticTurns turns;
         boolean memory;
         boolean agui;
         String style;
+        String provider;
         final StringBuilder scratch = new StringBuilder();
     }
 
@@ -142,14 +144,16 @@ final class MlChatRunner {
             run.specs.put(t.name(), spec);
             run.mcp.put(t.name(), t);
         }
-        if (mcp.isEmpty() == false) {
-            // With MCP tools the agent's tools sit in a map sized for them and one more.
-            Map<String, Map<String, Object>> sized = new HashMap<>(run.specs.size() + 1);
-            sized.putAll(run.specs);
-            run.specs = sized;
-        }
+        // MLChatAgentRunner builds a fresh unified map from the backend tools.
+        // Its iteration order determines tool descriptions and the model's function list.
+        run.specs = new HashMap<>(run.specs);
+        run.provider = run.style;
         if (v2) {
-            new MlV2Runner(ml, tools, run, run.specs.isEmpty() ? "" : toolConfigs(run), listener).start(agent, request, null);
+            if (agent.get("model") instanceof Map<?, ?> model && model.get("model_provider") instanceof String provider) {
+                String wire = style("bedrock/converse".equalsIgnoreCase(provider) ? BEDROCK : provider);
+                if (wire != null) run.provider = wire;
+            }
+            new MlV2Runner(ml, tools, run, run.specs.isEmpty() ? "" : toolConfigs(run, run.provider), listener).start(agent, request, null);
             return;
         }
         MlContextHooks.load(ml, agent, run, ActionListener.wrap(v -> start(run, agent, request, listener), listener::onFailure));
@@ -165,6 +169,18 @@ final class MlChatRunner {
         Map<?, ?> memory = (Map<?, ?>) agent.get("memory");
         if ("agentic_memory".equals(memory.get("type")) || "remote_agentic_memory".equals(memory.get("type"))
             || MlRemoteMemory.endpoint(MlRemoteMemory.configuration(run.params.get("memory_configuration"))) != null) {
+            if (agent.get("model") == null && !run.agui) {
+                MlAgenticTurns.open(ml, run, memory, ActionListener.wrap(turns -> {
+                    run.turns = turns;
+                    ActionListener<Map<String, Object>> done = ActionListener.runAfter(listener, turns::close);
+                    try {
+                        conversation(run, given, done);
+                    } catch (Exception error) {
+                        done.onFailure(error);
+                    }
+                }, listener::onFailure));
+                return;
+            }
             run.structured = new MlV2Runner(ml, tools, run, "", listener);
             run.structured.start(agent, request, ready -> iterate(run, 1, ready));
             return;
@@ -173,7 +189,7 @@ final class MlChatRunner {
     }
 
     private void conversation(Run run, String given, ActionListener<Map<String, Object>> listener) {
-        if (given == null) {
+        if (given == null && run.turns == null) {
             ml.memory().create(Map.of("name", run.question), ActionListener.wrap(id -> {
                 run.memoryId = id;
                 begin(run, "", listener);
@@ -181,7 +197,7 @@ final class MlChatRunner {
         } else {
             run.memoryId = given;
             int limit = Integer.parseInt(run.params.getOrDefault("message_history_limit", String.valueOf(DEFAULT_HISTORY)));
-            ml.memory().recent(given, limit, ActionListener.wrap(history ->
+            ActionListener<List<Map<String, Object>>> loaded = ActionListener.wrap(history ->
                 MlContextHooks.history(ml, run, history, false, 0, ActionListener.wrap(window -> {
                     StringBuilder out = new StringBuilder();
                     for (Map<String, Object> turn : window) {
@@ -200,8 +216,15 @@ final class MlChatRunner {
                         }
                     }
                     begin(run, out.toString(), listener);
-                }, listener::onFailure)), listener::onFailure));
+                }, listener::onFailure)), listener::onFailure);
+            if (run.turns != null) run.turns.history(given, limit, loaded);
+            else ml.memory().recent(given, limit, loaded);
         }
+    }
+
+    private void addMessage(Run run, Map<String, Object> body, ActionListener<String> listener) {
+        if (run.turns != null) run.turns.add(body, listener);
+        else ml.memory().addMessage(run.memoryId, body, listener);
     }
 
     private void begin(Run run, String history, ActionListener<Map<String, Object>> listener) {
@@ -213,7 +236,7 @@ final class MlChatRunner {
         Map<String, Object> parent = new LinkedHashMap<>();
         parent.put("input", run.question);
         parent.put("additional_info", Map.of());
-        ml.memory().addMessage(run.memoryId, parent, ActionListener.wrap(id -> {
+        addMessage(run, parent, ActionListener.wrap(id -> {
             run.parent = id;
             iterate(run, 1, listener);
         }, listener::onFailure));
@@ -256,7 +279,7 @@ final class MlChatRunner {
         call.putIfAbsent("no_escape_params", "deepseek".equals(run.style) ? "_chat_history,_interactions" : NO_ESCAPE);
         call.put("_interactions", interactions);
         if ("react".equals(run.style)) MlReact.prepare(run, call, datetime);
-        else call.put("deepseek".equals(run.style) ? "_tools" : "tool_configs", toolConfigs(run));
+        else call.put("deepseek".equals(run.style) ? "_tools" : "tool_configs", toolConfigs(run, run.style));
         MlActions.predictAsCaller(ml, null, run.modelId, Map.of("parameters", call), ActionListener.wrap(answer -> {
             Map<String, Object> first = (Map<String, Object>) ((List<?>) ((Map<String, Object>) ((List<?>) answer.get("inference_results")).get(0)).get("output")).get(0);
             listener.onResponse((Map<String, Object>) first.get("dataAsMap"));
@@ -504,7 +527,7 @@ final class MlChatRunner {
     }
 
     /** The {@code tool_configs} parameter: every tool as the model's function list wants it. */
-    private String toolConfigs(Run run) {
+    private String toolConfigs(Run run, String style) {
         List<String> entries = new ArrayList<>();
         for (Map.Entry<String, Map<String, Object>> e : run.specs.entrySet()) {
             Map<String, Object> spec = e.getValue();
@@ -520,7 +543,7 @@ final class MlChatRunner {
             Map<?, ?> attributes = spec.get("attributes") instanceof Map<?, ?> own ? own
                 : entry != null && entry.get("attributes") instanceof Map<?, ?> a ? a : Map.of();
             Object given = attributes.get("input_schema");
-            switch (run.style) {
+            switch (style) {
                 case "bedrock", "deepseek" -> entries.add(
                     "{\"toolSpec\":{\"name\":\"" + name + "\",\"description\":\"" + description + "\",\"inputSchema\": {\"json\": "
                         + (given == null ? "${tool.attributes.input_schema}" : given) + " } }}"
@@ -535,7 +558,7 @@ final class MlChatRunner {
                 );
             }
         }
-        return switch (run.style) {
+        return switch (style) {
             case "deepseek" -> String.join(", ", entries);
             case "bedrock" -> ", \"toolConfig\": {\"tools\": [" + String.join(", ", entries) + "]}";
             case "gemini" -> ", \"tools\": [{\"functionDeclarations\": [" + String.join(", ", entries) + "]}], \"toolConfig\": {\"functionCallingConfig\": {\"mode\": \"AUTO\"}}";
@@ -579,7 +602,7 @@ final class MlChatRunner {
             body.put("parent_message_id", run.parent);
             body.put("trace_number", ++run.trace);
         }
-        ml.memory().addMessage(run.memoryId, body, ActionListener.wrap(id -> next.onResponse(null), next::onFailure));
+        addMessage(run, body, ActionListener.wrap(id -> next.onResponse(null), next::onFailure));
     }
 
     private void finish(Run run, String text, ActionListener<Map<String, Object>> listener) {
@@ -600,6 +623,10 @@ final class MlChatRunner {
             output.add(response);
             listener.onResponse(Map.of("inference_results", List.of(Map.of("output", output))));
         };
+        if (run.turns != null) {
+            run.turns.finish(text, ActionListener.wrap(ignored -> reply.run(), listener::onFailure));
+            return;
+        }
         if (run.structured != null) {
             run.structured.complete(text, reply);
             return;

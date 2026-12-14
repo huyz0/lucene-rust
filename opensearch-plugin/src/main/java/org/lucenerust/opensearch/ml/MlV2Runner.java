@@ -206,7 +206,7 @@ final class MlV2Runner {
         String format = (String) image.get("format");
         String data = (String) image.get("data");
         boolean url = "URL".equals(image.get("type"));
-        return switch (run.style) {
+        return switch (run.provider) {
             case "gemini" -> Map.of(url ? "fileData" : "inlineData",
                 Map.of("mimeType", "image/" + format, url ? "fileUri" : "data", data));
             case "bedrock" -> {
@@ -221,8 +221,8 @@ final class MlV2Runner {
 
     private Map<String, Object> wire(Map<String, Object> message) {
         Map<String, Object> result = new LinkedHashMap<>();
-        boolean gemini = "gemini".equals(run.style);
-        boolean openai = "openai".equals(run.style);
+        boolean gemini = "gemini".equals(run.provider);
+        boolean openai = "openai".equals(run.provider);
         Object role = message.get("role");
         result.put("role", !openai && "tool".equals(role) ? "user" : gemini && "assistant".equals(role) ? "model" : role);
         List<Object> parts = new ArrayList<>();
@@ -312,6 +312,12 @@ final class MlV2Runner {
             output += tokens(usage, "completion_tokens", "outputTokens", "candidatesTokenCount");
             total += tokens(usage, "total_tokens", "totalTokens", "totalTokenCount");
         }
+        // V2 builds the request with the registered provider. An interface override
+        // affects response handling only. DeepSeek reads its filter from the request.
+        if ("deepseek".equals(run.style)) {
+            String path = run.params.get("llm_response_filter");
+            if (path == null || path.isEmpty()) throw new IllegalArgumentException("path can not be null or empty");
+        }
         var reply = MlChatRunner.parse(run, (Map<String, Object>) data);
         if (reply.name() != null) {
             var calls = calls(data, reply);
@@ -349,7 +355,13 @@ final class MlV2Runner {
     /** The chat parser selects a single call for V1. V2 must answer every call before asking the model again. */
     private List<Map<String, Object>> calls(Map<?, ?> data, MlChatRunner.Reply reply) {
         List<Map<String, Object>> calls = new ArrayList<>();
-        if ("openai".equals(run.style) && reply.message() instanceof Map<?, ?> message
+        if ("deepseek".equals(run.style) && reply.message() instanceof Map<?, ?> message) {
+            var payload = (Map<?, ?>) MlAgentRunner.json(MlReact.modelText(message));
+            for (Object item : (List<?>) payload.get("tool_calls")) {
+                var tool = (Map<?, ?>) item;
+                calls.add(call(tool.get("id"), tool.get("tool_name"), tool.get("input")));
+            }
+        } else if ("openai".equals(run.style) && reply.message() instanceof Map<?, ?> message
             && message.get("tool_calls") instanceof List<?> items) {
             for (Object item : items) {
                 if (item instanceof Map<?, ?> tool && tool.get("function") instanceof Map<?, ?> function) {
