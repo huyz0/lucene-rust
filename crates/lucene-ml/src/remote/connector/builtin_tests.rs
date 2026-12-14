@@ -3,6 +3,27 @@
 //! header checks, as ml-commons' connector helpers behave.
 use super::*;
 
+#[test]
+fn batch_job_arn_retains_metadata_and_encodes_every_slash() {
+    let process = |body: &str| {
+        builtin_post(
+            "connector.post_process.bedrock.batch_job_arn",
+            Json::parse(body).unwrap(),
+            None,
+        )
+    };
+    let data = process(r#"{"jobArn":"arn:a/b/c","id":"1","processedJobArn":"old"}"#).unwrap();
+    let [Tensor::Map(job)] = data.as_slice() else {
+        panic!("expected job map");
+    };
+    assert_eq!(
+        job.to_compact(),
+        r#"{"jobArn":"arn:a/b/c","id":"1","processedJobArn":"arn:a%2Fb%2Fc"}"#
+    );
+    assert!(message(process("[]")).contains("not a Map"));
+    assert!(message(process("{}")).contains("job arn is missing"));
+}
+
 fn docs(items: &[&str]) -> Input {
     Input::TextDocs(items.iter().map(|d| Some((*d).to_string())).collect())
 }

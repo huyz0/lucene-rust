@@ -70,7 +70,7 @@ final class RemoteModels {
     private static final Logger LOGGER = LogManager.getLogger(RemoteModels.class);
     static final List<String> PROTOCOLS = List.of("aws_sigv4", "http", "google_cloud", "mcp_sse", "mcp_streamable_http");
     private static final Set<String> ACTION_TYPES = Set.of("PREDICT", "EXECUTE", "BATCH_PREDICT", "CANCEL_BATCH_PREDICT", "BATCH_PREDICT_STATUS");
-    private static final List<String> FIELDS = List.of("name", "version", "description", "protocol", "parameters", "credential", "actions", "client_config");
+    private static final List<String> FIELDS = List.of("name", "version", "description", "protocol", "parameters", "credential", "actions", "client_config", "batch_job_status");
     private static final List<String> ACTION_FIELDS = List.of(
         "action_type",
         "name",
@@ -294,6 +294,7 @@ final class RemoteModels {
                 case "parameters" -> body.get(f) == null ? null : parameters;
                 case "credential" -> credential == null ? null : strings(credential);
                 case "actions" -> actions;
+                case "batch_job_status" -> body.get(f) == null ? null : MlBatchProvider.mapping(body.get(f));
                 case "version", "name", "description", "protocol" -> body.get(f) == null ? null : String.valueOf(body.get(f));
                 default -> body.get(f);
             };
@@ -794,6 +795,8 @@ final class RemoteModels {
             }
             throw new OpenSearchStatusException("Error from remote service: " + response.body(), rest);
         }
+        // Cancellation is acknowledged by HTTP status. Providers may return no response body.
+        if ("cancel_batch_predict".equalsIgnoreCase(action)) return Map.of("status_code", status);
         Map<String, Object> parse = new LinkedHashMap<>();
         parse.put("op", "parse");
         parse.put("action", action);

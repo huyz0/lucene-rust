@@ -11,6 +11,7 @@ request's signature is checked by recomputing it, since the signing time
 differs. Then the connector API: create, get, search, update, delete and
 their refusals, and the Vertex AI (google_cloud) connector's checks.
 """
+from contextlib import ExitStack
 import hashlib, hmac, http.server, json, os, subprocess, threading, time, urllib.parse
 
 MOCK = 8767
@@ -532,14 +533,10 @@ def remote(c, ours, stock, run):
     # can otherwise change a just-deployed or undeployed model to DEPLOY_FAILED.
     # Distributed routing tests run separately with the scheduler enabled.
     key = "plugins.ml_commons.sync_up_job_interval_in_seconds"
-    restore = []
-    try:
+    with ExitStack() as restore:
         for n in (ours, stock):
             prior = n.ok("GET", "/_cluster/settings?flat_settings=true")["transient"].get(key)
             n.ok("PUT", "/_cluster/settings", {"transient": {key: 0}})
-            restore.append((n, prior))
+            restore.callback(n.ok, "PUT", "/_cluster/settings", {"transient": {key: prior}})
         lifecycle(c, ours, stock, run)
-    finally:
-        for n, prior in restore:
-            n.ok("PUT", "/_cluster/settings", {"transient": {key: prior}})
     refusals(c, ours, stock, run, pem)
