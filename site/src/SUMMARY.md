@@ -10,7 +10,7 @@
 
 # Architecture
 
-- [What the engine is](engine.md)
+- [Lucene-RS architecture](engine.md)
   - [Layers and crates](architecture.md)
 
 # Indexing
