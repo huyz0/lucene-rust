@@ -47,10 +47,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * ml-commons' agentic memory: memory containers, and the working memories and sessions they hold
- * ({@code _plugins/_ml/memory_containers}). A container names the indices its memories live in;
- * adding a memory stores it as given. Containers with a language model or an embedding model, and
- * the long-term and history memories those make, are not supported.
+ * Agentic memory containers and the sessions, messages, facts and history they hold.
+ * Working writes may create a summarized session and trigger asynchronous fact extraction.
  */
 final class MlMemoryContainers {
     static final String CONTAINER = ".plugins-ml-am-memory-container";
@@ -65,13 +63,13 @@ final class MlMemoryContainers {
         this.ml = ml;
     }
 
-    private void enabled() {
+    void enabled() {
         if (ml.setting(MlSettings.ML_COMMONS_AGENTIC_MEMORY_ENABLED) == false) {
             throw new OpenSearchStatusException(MlSettings.ML_COMMONS_AGENTIC_MEMORY_DISABLED_MESSAGE, RestStatus.FORBIDDEN);
         }
     }
 
-    private static String resource(String file) {
+    static String resource(String file) {
         try (InputStream in = MlMemoryContainers.class.getResourceAsStream("mappings/" + file)) {
             if (in == null) {
                 throw new IllegalStateException("no mapping resource " + file);
@@ -83,14 +81,14 @@ final class MlMemoryContainers {
     }
 
     /** The name of the index holding {@code type} memories of a container with {@code configuration}. */
-    private static String index(Map<String, Object> configuration, String type) {
+    static String index(Map<String, Object> configuration, String type) {
         String prefix = configuration.get("index_prefix") == null ? "default" : String.valueOf(configuration.get("index_prefix"));
         boolean system = Boolean.FALSE.equals(configuration.get("use_system_index")) == false;
         return (system ? ".plugins-ml-am-" : "") + (system ? prefix + "-memory-" : prefix + "-memory-") + type;
     }
 
     @SuppressWarnings("deprecation")
-    private void ensure(String index, String mapping, String expand, ActionListener<Void> then) {
+    void ensure(String index, String mapping, String expand, ActionListener<Void> then) {
         if (ml.clusterState().metadata().hasIndex(index)) {
             then.onResponse(null);
             return;
@@ -129,14 +127,12 @@ final class MlMemoryContainers {
         if (maxInfer instanceof Number n && n.intValue() > 10) {
             throw new IllegalArgumentException("Maximum infer size cannot exceed 10");
         }
-        String embeddingType = given.get("embedding_model_type") == null ? null : String.valueOf(given.get("embedding_model_type"));
-        if (embeddingType != null && given.get("embedding_dimension") == null && "TEXT_EMBEDDING".equals(embeddingType)) {
-            throw new IllegalArgumentException("Dimension is required for TEXT_EMBEDDING");
-        }
+        validateEmbedding(given);
         models(given, ActionListener.wrap(v -> {
             Map<String, Object> configuration = new LinkedHashMap<>();
+            MlRetention.configure(ml, given, configuration, true);
             configuration.put("index_prefix", prefix == null ? "default" : prefix);
-            for (String f : List.of("llm_id", "embedding_model_id", "embedding_model_type", "embedding_dimension", "strategies", "index_settings", "retention_policy", "parameters")) {
+            for (String f : List.of("llm_id", "embedding_model_id", "embedding_model_type", "embedding_dimension", "strategies", "index_settings", "parameters")) {
                 if (given.get(f) != null) {
                     configuration.put(f, given.get(f));
                 }
@@ -147,12 +143,8 @@ final class MlMemoryContainers {
             configuration.put("disable_history", Boolean.TRUE.equals(given.get("disable_history")));
             configuration.put("disable_session", Boolean.TRUE.equals(given.get("disable_session")));
             configuration.put("use_system_index", Boolean.FALSE.equals(given.get("use_system_index")) == false);
-            if (configuration.containsKey("llm_id") || configuration.containsKey("embedding_model_id")) {
-                throw new OpenSearchStatusException(
-                    "Memory containers with a language model or an embedding model are not supported",
-                    RestStatus.NOT_IMPLEMENTED
-                );
-            }
+            if (configuration.containsKey("llm_id")) configuration.putIfAbsent("max_infer_size", 5);
+            MlFactIndices.strategies(configuration);
             Map<String, Object> doc = new LinkedHashMap<>();
             doc.put("name", String.valueOf(body.get("name")));
             if (body.get("description") != null) {
@@ -180,10 +172,11 @@ final class MlMemoryContainers {
                         listener.onResponse(out);
                     }, listener::onFailure));
                 }, listener::onFailure);
+                ActionListener<Void> facts = ActionListener.wrap(vv -> MlFactIndices.ensure(ml, configuration, store), listener::onFailure);
                 if (Boolean.TRUE.equals(configuration.get("disable_session"))) {
-                    store.onResponse(null);
+                    facts.onResponse(null);
                 } else {
-                    ensure(index(configuration, "sessions"), "am_sessions.json", "0-all", store);
+                    ensure(index(configuration, "sessions"), "am_sessions.json", "0-all", facts);
                 }
             }, listener::onFailure)), listener::onFailure));
         }, listener::onFailure));
@@ -223,6 +216,25 @@ final class MlMemoryContainers {
         }
     }
 
+    private static void validateEmbedding(Map<String, Object> given) {
+        String embeddingType = given.get("embedding_model_type") == null ? null : String.valueOf(given.get("embedding_model_type"));
+        if (embeddingType == null && given.get("embedding_model_id") != null) {
+            throw new IllegalArgumentException("Embedding model type is required when embedding model ID is provided");
+        }
+        if (embeddingType != null && given.get("embedding_model_id") == null) {
+            throw new IllegalArgumentException("Embedding model ID is required when embedding model type is provided");
+        }
+        if (embeddingType != null && !Set.of("TEXT_EMBEDDING", "SPARSE_ENCODING").contains(embeddingType)) {
+            throw new IllegalArgumentException("Embedding model type must be either TEXT_EMBEDDING or SPARSE_ENCODING");
+        }
+        if ("SPARSE_ENCODING".equals(embeddingType) && given.get("embedding_dimension") != null) {
+            throw new IllegalArgumentException("Dimension is not allowed for SPARSE_ENCODING");
+        }
+        if (embeddingType != null && given.get("embedding_dimension") == null && "TEXT_EMBEDDING".equals(embeddingType)) {
+            throw new IllegalArgumentException("Dimension is required for TEXT_EMBEDDING");
+        }
+    }
+
     private void models(Map<String, Object> given, ActionListener<Void> then) {
         String llm = given.get("llm_id") == null ? null : String.valueOf(given.get("llm_id"));
         String embedding = given.get("embedding_model_id") == null ? null : String.valueOf(given.get("embedding_model_id"));
@@ -231,9 +243,12 @@ final class MlMemoryContainers {
                 then.onResponse(null);
                 return;
             }
-            exists(embedding, ActionListener.wrap(found -> {
-                if (found == false) {
+            modelType(embedding, ActionListener.wrap(found -> {
+                if (found == null) {
                     throw new IllegalArgumentException("Embedding model with ID " + embedding + " not found");
+                }
+                if (!found.equals("REMOTE") && !found.equals(given.get("embedding_model_type"))) {
+                    throw new IllegalArgumentException("Embedding model must be of type " + given.get("embedding_model_type") + " or REMOTE, found: " + found);
                 }
                 then.onResponse(null);
             }, then::onFailure));
@@ -242,18 +257,19 @@ final class MlMemoryContainers {
             embeddings.onResponse(null);
             return;
         }
-        exists(llm, ActionListener.wrap(found -> {
-            if (found == false) {
+        modelType(llm, ActionListener.wrap(found -> {
+            if (found == null) {
                 throw new IllegalArgumentException("LLM model with ID " + llm + " not found");
             }
+            if (!found.equals("REMOTE")) throw new IllegalArgumentException("LLM model must be a REMOTE model, found: " + found);
             embeddings.onResponse(null);
         }, then::onFailure));
     }
 
-    private void exists(String modelId, ActionListener<Boolean> listener) {
-        ml.getDoc(MlIndices.MODEL, modelId, ActionListener.wrap(r -> listener.onResponse(r.isExists()), e -> {
+    private void modelType(String modelId, ActionListener<String> listener) {
+        ml.getDoc(MlIndices.MODEL, modelId, ActionListener.wrap(r -> listener.onResponse(r.isExists() ? String.valueOf(r.getSourceAsMap().get("algorithm")) : null), e -> {
             if (e instanceof IndexNotFoundException) {
-                listener.onResponse(false);
+                listener.onResponse(null);
             } else {
                 listener.onFailure(e);
             }
@@ -276,7 +292,7 @@ final class MlMemoryContainers {
         }, e -> listener.onFailure(e instanceof IndexNotFoundException ? new OpenSearchStatusException(missing, RestStatus.NOT_FOUND) : e)));
     }
 
-    private void checkContainer(Map<String, Object> doc) {
+    void checkContainer(Map<String, Object> doc) {
         var caller = MlResourceAccess.caller(ml.client());
         if (caller == null || caller.getRoles().contains("all_access")) return;
         Map<?, ?> owner = doc.get("owner") instanceof Map<?, ?> map ? map : Map.of();
@@ -316,21 +332,15 @@ final class MlMemoryContainers {
             }
             if (body.get("configuration") instanceof Map<?, ?> c) {
                 Map<String, Object> given = (Map<String, Object>) c;
-                if (given.get("retention_policy") != null && ml.setting(MlSettings.ML_COMMONS_MEMORY_RETENTION_ENABLED) == false) {
-                    throw new OpenSearchStatusException(
-                        "Cannot set retention_policy: the memory retention feature is not enabled. To enable it, please update the cluster setting "
-                            + MlSettings.ML_COMMONS_MEMORY_RETENTION_ENABLED.getKey(),
-                        RestStatus.FORBIDDEN
-                    );
-                }
                 Map<String, Object> existing = current.get("configuration") instanceof Map<?, ?> e ? (Map<String, Object>) e : Map.of();
-                strategies(given, existing, true);
                 Map<String, Object> configuration = new LinkedHashMap<>();
-                for (String f : List.of("llm_id", "strategies", "retention_policy")) {
-                    if (given.get(f) != null) {
-                        configuration.put(f, given.get(f));
-                    }
-                }
+                MlRetention.configure(ml, given, configuration, false);
+                MlFactIndices.merge(existing, given, configuration);
+                if (given.get("llm_id") != null) configuration.put("llm_id", given.get("llm_id"));
+                strategies(configuration, existing, true);
+                Map<String, Object> merged = new LinkedHashMap<>(existing);
+                merged.putAll(configuration);
+                validateEmbedding(merged);
                 if (given.get("llm_id") != null) {
                     Object max = given.get("max_infer_size") != null ? given.get("max_infer_size") : 5;
                     configuration.put("max_infer_size", max);
@@ -341,7 +351,15 @@ final class MlMemoryContainers {
             }
             fields.put("last_updated_time", MlCommons.now());
             UpdateRequest request = new UpdateRequest(CONTAINER, id).doc(fields).retryOnConflict(5);
-            MlIndices.system(ml.client(), l -> ml.client().update(request, l), listener);
+            ActionListener<Void> save = ActionListener.wrap(v ->
+                MlIndices.system(ml.client(), l -> ml.client().update(request, l), listener), listener::onFailure);
+            Map<String, Object> existing = configuration(current);
+            if (fields.get("configuration") instanceof Map<?, ?> patch && patch.containsKey("strategies")
+                && (!(existing.get("strategies") instanceof List<?> list) || list.isEmpty())) {
+                Map<String, Object> merged = new LinkedHashMap<>(existing);
+                merged.putAll((Map<String, Object>) patch);
+                models(merged, ActionListener.wrap(v -> MlFactIndices.ensure(ml, merged, save), listener::onFailure));
+            } else save.onResponse(null);
         }, listener::onFailure));
     }
 
@@ -387,8 +405,13 @@ final class MlMemoryContainers {
     }
 
     @SuppressWarnings("unchecked")
-    private static Map<String, Object> configuration(Map<String, Object> container) {
+    static Map<String, Object> configuration(Map<String, Object> container) {
         return container.get("configuration") instanceof Map<?, ?> c ? (Map<String, Object>) c : Map.of();
+    }
+
+    private static OpenSearchStatusException pinnedWorking() {
+        return new OpenSearchStatusException("pinned field is not supported for working memory type."
+            + " To preserve a conversation, pin the session instead.", RestStatus.BAD_REQUEST);
     }
 
     /** The working memory a request body describes, as it is stored. */
@@ -410,20 +433,24 @@ final class MlMemoryContainers {
                             messages.add(message(p));
                         }
                     }
+                    case "pinned" -> {
+                        if (p.currentToken() != XContentParser.Token.VALUE_NULL) throw pinnedWorking();
+                    }
                     case "message_id" -> doc.put("message_id", p.intValue());
-                    case "structured_data" -> {
+                    case "structured_data", "structured_data_blob" -> {
                         if (p.currentToken() == XContentParser.Token.START_OBJECT) {
-                            doc.put("structured_data", p.map());
+                            doc.put(field, p.map());
                         } else {
                             p.skipChildren();
-                            doc.put("structured_data", new LinkedHashMap<>());
+                            doc.put(field, new LinkedHashMap<>());
                         }
                     }
                     case "binary_data" -> doc.put("binary_data", p.text());
                     case "namespace" -> {
                         namespace.putAll(strings(p));
-                        infer[1] = true;
+
                     }
+                    case "parameters" -> doc.put("parameters", p.map());
                     case "metadata", "tags" -> doc.put(field, strings(p));
                     case "infer" -> inferred = p.booleanValue();
                     case "payload_type" -> {
@@ -511,12 +538,12 @@ final class MlMemoryContainers {
     }
 
     /** {@code POST memory_containers/<id>/memories}. */
-    void add(String containerId, byte[] body, ActionListener<Map<String, Object>> listener) throws IOException {
+    void add(NamedXContentRegistry registry, String containerId, byte[] body, ActionListener<Map<String, Object>> listener) throws IOException {
         enabled();
         if (body.length == 0) {
             throw new IOException("Add memory request has empty body");
         }
-        boolean[] infer = new boolean[2];
+        boolean[] infer = new boolean[1];
         Map<String, Object> doc = working(body, infer);
         container(containerId, ActionListener.wrap(container -> {
             Map<String, Object> configuration = configuration(container);
@@ -526,7 +553,7 @@ final class MlMemoryContainers {
             doc.put("memory_container_id", containerId);
             owner(doc);
             String workingIndex = index(configuration, "working");
-            boolean generated = infer[1] && configuration.get("llm_id") != null && doc.get("session_id") == null && Boolean.TRUE.equals(configuration.get("disable_session")) == false;
+            boolean generated = "conversational".equals(doc.get("payload_type")) && configuration.get("llm_id") != null && doc.get("session_id") == null && Boolean.TRUE.equals(configuration.get("disable_session")) == false;
             Object given = doc.get("namespace");
             if (generated) {
                 String id = org.opensearch.common.UUIDs.base64UUID();
@@ -541,6 +568,7 @@ final class MlMemoryContainers {
             }
             Object session = doc.get("session_id");
             ActionListener<Void> store = ActionListener.wrap(v -> ensure(workingIndex, "am_working.json", "0-all", ActionListener.wrap(w -> {
+                var options = doc.remove("parameters");
                 IndexRequest request = new IndexRequest(workingIndex).source(doc).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
                 MlIndices.system(ml.client(), l -> ml.client().index(request, l), ActionListener.<IndexResponse>wrap(r -> {
                     Map<String, Object> out = new LinkedHashMap<>();
@@ -549,24 +577,61 @@ final class MlMemoryContainers {
                     }
                     out.put("working_memory_id", r.getId());
                     listener.onResponse(out);
+                    if (infer[0]) MlFacts.extract(ml, registry, configuration, doc, options);
                 }, listener::onFailure));
             }, listener::onFailure)), listener::onFailure);
             if (session == null || Boolean.TRUE.equals(configuration.get("disable_session"))) {
                 store.onResponse(null);
+            } else if (generated) {
+                MlMemoryInference.summary(ml, configuration, doc, ActionListener.wrap(summary ->
+                    session(containerId, configuration, String.valueOf(session), given == null ? Map.of() : given, summary, store), listener::onFailure));
             } else {
-                session(containerId, configuration, String.valueOf(session), generated ? (given == null ? Map.of() : given) : doc.get("namespace"), generated, store);
+                session(containerId, configuration, String.valueOf(session), doc.get("namespace"), null, store);
             }
         }, listener::onFailure));
     }
 
+    void createSession(String containerId, Map<String, Object> body, ActionListener<Map<String, Object>> listener) {
+        enabled();
+        container(containerId, ActionListener.wrap(container -> {
+            var config = configuration(container);
+            if (Boolean.TRUE.equals(config.get("disable_session"))) {
+                throw new IllegalArgumentException("Session is disabled for this container");
+            }
+            String index = index(config, "sessions");
+            String id = body.get("session_id") instanceof String s && !s.isBlank() ? s : null;
+            Map<String, Object> doc = new LinkedHashMap<>();
+            doc.put("memory_container_id", containerId);
+            long now = MlCommons.now();
+            doc.put("created_time", now);
+            doc.put("last_updated_time", now);
+            String user = MlResourceAccess.username(ml.client());
+            if (user != null) doc.put("owner_id", user);
+            for (String key : List.of("summary", "agents", "metadata", "additional_info", "namespace")) {
+                if (body.get(key) != null) doc.put(key, body.get(key));
+            }
+            ensure(index, "am_sessions.json", "0-all", ActionListener.wrap(v -> {
+                IndexRequest request = new IndexRequest(index).source(doc).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
+                if (id != null) request.id(id).opType(org.opensearch.action.DocWriteRequest.OpType.CREATE);
+                MlIndices.system(ml.client(), l -> ml.client().index(request, l), ActionListener.<IndexResponse>wrap(
+                    r -> listener.onResponse(Map.of("session_id", r.getId(), "status", "created")), e -> {
+                        if (id != null && e instanceof org.opensearch.index.engine.VersionConflictEngineException) {
+                            getMemory(containerId, "sessions", id, ActionListener.wrap(
+                                existing -> listener.onResponse(Map.of("session_id", id, "status", "exists")), listener::onFailure));
+                        } else listener.onFailure(e);
+                    }));
+            }, listener::onFailure));
+        }, listener::onFailure));
+    }
+
     /** Makes sure session {@code id} exists and notes it was used. */
-    private void session(String containerId, Map<String, Object> configuration, String id, Object namespace, boolean generated, ActionListener<Void> then) {
+    private void session(String containerId, Map<String, Object> configuration, String id, Object namespace, String summary, ActionListener<Void> then) {
         String sessions = index(configuration, "sessions");
         ensure(sessions, "am_sessions.json", "0-all", ActionListener.wrap(v -> {
             Map<String, Object> doc = new LinkedHashMap<>();
             long t = MlCommons.now();
-            if (generated) {
-                doc.put("summary", "");
+            if (summary != null) {
+                doc.put("summary", summary);
             }
             doc.put("created_time", t);
             doc.put("last_updated_time", t);
@@ -575,7 +640,7 @@ final class MlMemoryContainers {
             owner(doc);
             IndexRequest create = new IndexRequest(sessions).id(id).source(doc).opType(org.opensearch.action.DocWriteRequest.OpType.CREATE);
             MlIndices.system(ml.client(), l -> ml.client().index(create, l), ActionListener.<IndexResponse>wrap(r -> {
-                if (generated) {
+                if (summary != null) {
                     then.onResponse(null);
                 } else {
                     touch(sessions, id, then);
@@ -629,8 +694,10 @@ final class MlMemoryContainers {
     private static Map<String, Object> shape(String type, Map<String, Object> stored) {
         Map<String, Object> out = new LinkedHashMap<>();
         List<String> fields = switch (type) {
-            case "working" -> List.of("memory_container_id", "payload_type", "messages", "binary_data", "structured_data", "namespace", "namespace_size", "infer", "metadata", "tags", "message_id", "checkpoint_id", "created_time", "last_updated_time");
-            case "sessions" -> List.of("memory_container_id", "summary", "created_time", "last_updated_time", "metadata", "agents", "additional_info", "namespace");
+            case "working" -> List.of("memory_container_id", "payload_type", "messages", "binary_data", "structured_data", "structured_data_blob", "namespace", "namespace_size", "infer", "metadata", "tags", "message_id", "checkpoint_id", "created_time", "last_updated_time");
+            case "sessions" -> List.of("memory_container_id", "summary", "created_time", "last_updated_time", "metadata", "agents", "additional_info", "namespace", "pinned");
+            case "long-term" -> List.of("memory", "strategy_type", "tags", "namespace", "namespace_size", "created_time",
+                "last_updated_time", "memory_embedding", "owner_id", "strategy_id", "pinned");
             default -> List.copyOf(stored.keySet());
         };
         if (type.equals("working") && stored.get("messages") instanceof List<?> messages) {
@@ -659,13 +726,25 @@ final class MlMemoryContainers {
         container(containerId, ActionListener.wrap(container -> {
             String index = existing(container, type);
             Map<String, Object> fields = new LinkedHashMap<>();
+            if (type.equals("history")) throw new OpenSearchStatusException("Can't update memory history", RestStatus.NOT_FOUND);
             boolean working = type.equals("working");
-            for (String f : working ? List.of("tags", "metadata", "structured_data", "binary_data", "messages") : List.of("summary", "metadata", "agents", "additional_info")) {
-                if (body.get(f) != null) {
+            if (body.containsKey("pinned")) {
+                if (!ml.setting(MlSettings.ML_COMMONS_MEMORY_RETENTION_ENABLED)) {
+                    throw new OpenSearchStatusException(MlSettings.ML_COMMONS_MEMORY_PINNED_DISABLED_MESSAGE, RestStatus.FORBIDDEN);
+                }
+                if (working) throw pinnedWorking();
+            }
+            for (String f : working ? List.of("tags", "metadata", "structured_data", "structured_data_blob", "binary_data", "messages")
+                : type.equals("long-term") ? List.of("memory", "tags", "pinned")
+                : List.of("summary", "metadata", "agents", "additional_info", "pinned")) {
+                if (body.containsKey(f)) {
                     fields.put(f, body.get(f));
                 }
             }
-            fields.put("last_updated_time", MlCommons.now());
+            if (working ? body.containsKey("messages") || body.containsKey("binary_data") || body.containsKey("structured_data")
+                || body.containsKey("structured_data_blob") : body.containsKey(type.equals("long-term") ? "memory" : "summary")) {
+                fields.put("last_updated_time", MlCommons.now());
+            }
             replace(containerId, index, id, fields, listener);
         }, listener::onFailure));
     }
@@ -753,14 +832,14 @@ final class MlMemoryContainers {
 
     /** The latest window, oldest first. Use the stored sequence even when older messages have expired. */
     @SuppressWarnings("unchecked")
-    void history(String containerId, String given, int window, ActionListener<History> listener) {
+    void history(String containerId, String given, String summary, int window, ActionListener<History> listener) {
         enabled();
         container(containerId, ActionListener.wrap(doc -> {
             Map<String, Object> config = configuration(doc);
             String index = index(config, "working");
             String id = given == null ? org.opensearch.common.UUIDs.base64UUID() : given;
             if (given == null) {
-                session(containerId, config, id, Map.of(), true, ActionListener.wrap(
+                session(containerId, config, id, Map.of(), summary == null ? "" : summary, ActionListener.wrap(
                     v -> listener.onResponse(new History(containerId, index, id, 0, List.of())), listener::onFailure));
                 return;
             }
@@ -769,7 +848,8 @@ final class MlMemoryContainers {
                     throw new OpenSearchStatusException("Memory not found", RestStatus.NOT_FOUND);
                 }
                 checkMemory(containerId, session.getSourceAsMap());
-                var query = scoped(containerId).filter(QueryBuilders.termQuery("session_id", id));
+                var query = scoped(containerId).filter(QueryBuilders.termQuery("namespace.session_id", id))
+                    .filter(QueryBuilders.termQuery("metadata.type", "structured_message"));
                 SearchSourceBuilder source = new SearchSourceBuilder().query(query).size(Math.max(1, window)).sort("message_id", SortOrder.DESC);
                 ml.searchDocs(new SearchRequest(index).source(source), ActionListener.wrap(result -> {
                     List<Map<String, Object>> history = new ArrayList<>();

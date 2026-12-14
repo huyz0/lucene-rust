@@ -187,7 +187,10 @@ public final class MlActions {
             new ActionHandler<>(UPDATE_CONTAINER, UpdateContainer.class),
             new ActionHandler<>(DELETE_CONTAINER, DeleteContainer.class),
             new ActionHandler<>(SEARCH_CONTAINERS, SearchContainers.class),
-            new ActionHandler<>(ADD_AM_MEMORY, AddAmMemory.class),
+            new ActionHandler<>(ADD_AM_MEMORY, MlSessionActions.Add.class),
+            new ActionHandler<>(MlSessionActions.EXECUTE, MlSessionActions.Execute.class),
+            new ActionHandler<>(MlSessionActions.PREVIEW, MlSessionActions.Preview.class),
+            new ActionHandler<>(MlSessionActions.CREATE, MlSessionActions.Create.class),
             new ActionHandler<>(GET_AM_MEMORY, GetAmMemory.class),
             new ActionHandler<>(UPDATE_AM_MEMORY, UpdateAmMemory.class),
             new ActionHandler<>(DELETE_AM_MEMORY, DeleteAmMemory.class),
@@ -896,18 +899,6 @@ public final class MlActions {
         @Override
         void run(MlCommons ml, Request r, ActionListener<Response> l) throws Exception {
             ml.containers().search(r.body, Search.parseSource(registry, r.body), ActionListener.wrap(s -> l.onResponse(Response.of((ToXContent) s)), l::onFailure));
-        }
-    }
-
-    public static final class AddAmMemory extends Base {
-        @Inject
-        public AddAmMemory(TransportService t, ActionFilters f) {
-            super(ADD_AM_MEMORY, t, f);
-        }
-
-        @Override
-        void run(MlCommons ml, Request r, ActionListener<Response> l) throws Exception {
-            ml.containers().add(r.param("memory_container_id"), r.body, map(l));
         }
     }
 

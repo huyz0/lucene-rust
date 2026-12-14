@@ -3,9 +3,7 @@
  */
 package org.lucenerust.opensearch.ml;
 
-import org.opensearch.OpenSearchStatusException;
 import org.opensearch.core.action.ActionListener;
-import org.opensearch.core.rest.RestStatus;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -21,6 +19,7 @@ final class MlV2Runner {
     private final ActionListener<Map<String, Object>> listener;
     private final List<Map<String, Object>> messages = new ArrayList<>();
     private MlMemoryContainers.History history;
+    private MlRemoteMemory remote;
     private int saved;
     private int prior;
     private int round;
@@ -36,31 +35,61 @@ final class MlV2Runner {
         this.tools = tools;
         this.run = run;
         this.configs = configs;
-        this.listener = listener;
+        this.listener = ActionListener.runAfter(listener, () -> {
+            if (remote != null) remote.close();
+        });
     }
 
-    void start(Map<String, Object> agent, Map<String, Object> request) {
-        if (!request.containsKey("input")) {
+    void start(Map<String, Object> agent, Map<String, Object> request,
+               java.util.function.Consumer<ActionListener<Map<String, Object>>> legacyStart) {
+        boolean legacy = legacyStart != null;
+        if (!legacy && !request.containsKey("input")) {
             throw new UnsupportedOperationException("V2 agents require executor-provided memory. Use runV2() instead.");
         }
-        if (!(agent.get("memory") instanceof Map<?, ?> memory) || !"agentic_memory".equals(memory.get("type"))) {
-            throw new OpenSearchStatusException("Remote agentic memory is not supported", RestStatus.NOT_IMPLEMENTED);
-        }
-        if (!(memory.get("memory_container_id") instanceof String id) || id.isBlank()) {
+        Map<?, ?> memory = agent.get("memory") instanceof Map<?, ?> m ? m : Map.of();
+        String override = run.params.get("memory_container_id");
+        String id = override == null || override.isEmpty() ? (String) memory.get("memory_container_id") : override;
+        String configuration = run.params.remove("memory_configuration");
+        Map<?, ?> config = MlRemoteMemory.configuration(configuration);
+        boolean useRemote = "remote_agentic_memory".equals(memory.get("type")) || MlRemoteMemory.endpoint(config) != null;
+        if (id == null || id.isBlank()) {
             throw new IllegalArgumentException("memory_container_id is required");
         }
-        if (agent.get("model") == null) {
+        if (!legacy && agent.get("model") == null) {
             throw new IllegalStateException("V2 agents require the 'model' field to be configured. Use simplified registration with the 'model' block.");
         }
-        List<Map<String, Object>> incoming = parse(request.get("input"));
-        int window = memory.get("window_size") instanceof Number n ? n.intValue() : 10;
-        ml.containers().history(id, run.params.get("memory_id"), window, ActionListener.wrap(h -> {
+        List<Map<String, Object>> incoming = parse(legacy ? run.question : request.get("input"));
+        int limit = Integer.parseInt(run.params.getOrDefault("message_history_limit", "10"));
+        int window = limit > 0 ? Math.min(limit, 10000) : 10000;
+        ActionListener<MlMemoryContainers.History> loaded = ActionListener.wrap(h -> {
             history = h;
-            replay(h.messages());
+            replay(h.messages().subList(Math.max(0, h.messages().size() - window), h.messages().size()));
             prior = messages.size();
             messages.addAll(incoming);
-            flush(this::predict);
-        }, listener::onFailure));
+            if (legacy) {
+                run.memoryId = h.session();
+                String chat = String.join(",", messages.subList(0, prior).stream().map(this::wire).map(MlCommons::json).toList());
+                run.params.put("_chat_history", chat.isEmpty() ? "" : chat + ", ");
+                if (agent.get("model") != null) {
+                    var question = wire(incoming.getFirst());
+                    if ("openai".equals(run.style)) question.put("content", run.question);
+                    run.params.put("body", MlCommons.json(question));
+                    run.params.put("no_escape_params", "_chat_history,_tools,_interactions,tool_configs,body,top_p_field,temperature_field");
+                }
+                flush(() -> legacyStart.accept(listener));
+            } else {
+                flush(this::predict);
+            }
+        }, listener::onFailure);
+        String session = run.params.get("memory_id");
+        if (useRemote) {
+            MlRemoteMemory.open(ml, id, config, ActionListener.wrap(client -> {
+                remote = client;
+                client.history(session, legacy ? run.question : null, loaded);
+            }, listener::onFailure));
+        } else {
+            ml.containers().history(id, session, legacy ? run.question : null, window, loaded);
+        }
     }
 
     /** Truncation can leave a tool result at the start or an unanswered call at the end.
@@ -144,16 +173,28 @@ final class MlV2Runner {
         throw new IllegalArgumentException("Expected a text or image content block");
     }
 
+    void interaction(String id, String name, String arguments, String output) {
+        messages.add(Map.of("role", "assistant", "toolCalls", List.of(call(id, name, arguments))));
+        messages.add(Map.of("role", "tool", "toolCallId", id, "content", List.of(text(output))));
+    }
+
+    void complete(String response, Runnable next) {
+        messages.add(Map.of("role", "assistant", "content", List.of(text(response))));
+        flush(next);
+    }
+
     private void flush(Runnable next) {
         int index = prior + saved;
         if (index == messages.size()) {
             next.run();
             return;
         }
-        ml.containers().append(history, saved, messages.get(index), ActionListener.wrap(v -> {
+        ActionListener<Void> done = ActionListener.wrap(v -> {
             saved++;
             flush(next);
-        }, listener::onFailure));
+        }, listener::onFailure);
+        if (remote == null) ml.containers().append(history, saved, messages.get(index), done);
+        else remote.append(history, saved, messages.get(index), done);
     }
 
     private Map<String, Object> image(Map<?, ?> image) {

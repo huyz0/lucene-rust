@@ -51,8 +51,21 @@ resume conversations created by the accelerated plugin and vice versa.
 The test covers OpenAI-format text, image payloads and tool calls.
 Undeploy a model before replacing its inline connector. Send the full new
 connector including its credentials, then redeploy the model. Replacement
-requires an accelerated cluster so every worker can confirm undeployment. Remote memory
-and V2 video and document inputs are still unsupported.
+requires an accelerated cluster so every worker can confirm undeployment.
+
+For conversational and V2 agents with `remote_agentic_memory`, enable
+`plugins.ml_commons.remote_agentic_memory_enabled` and supply the trusted
+memory service URL in `parameters.memory_configuration.endpoint` on each
+turn. Use `parameters.memory_id` to resume the session. The rollback test
+uses an unsigned loopback service. Signed deployments still need verification.
+V2 video and document inputs remain unsupported.
+
+For model-backed memory, the migration test covers session summaries and
+a semantic strategy using a dense embedding model. A model-directed update
+keeps the original vector, as in stock 3.9. Use
+`POST _plugins/_ml/memory_containers/{id}/_retention/_dry_run` to preview
+expiry for one container. The on-demand `_retention/_execute` action runs
+cluster-wide and can delete data. The automatic timer still needs verification.
 
 ML Commons training supports K-means, linear and logistic regression,
 AD_LIBSVM, FIT_RCF, BATCH_RCF and RCF_SUMMARIZE. A single-node restart

@@ -159,8 +159,18 @@ final class MlAgents {
             if (r.isExists() == false) {
                 throw new OpenSearchStatusException("Failed to find agent with the provided agent id: " + id, RestStatus.NOT_FOUND);
             }
-            listener.onResponse(r.getSourceAsMap());
+            Map<String, Object> agent = r.getSourceAsMap();
+            checkRemoteMemory(agent, body);
+            listener.onResponse(agent);
         }, e -> listener.onFailure(MlCommons.missingIndex(e, "Failed to find agent with the provided agent id: " + id))));
+    }
+
+    private void checkRemoteMemory(Map<String, Object> agent, Map<String, Object> body) {
+        boolean remote = agent.get("memory") instanceof Map<?, ?> memory && "remote_agentic_memory".equals(memory.get("type"));
+        boolean override = body.get("parameters") instanceof Map<?, ?> p && p.get("memory_configuration") != null;
+        if ((remote || override) && !ml.setting(MlSettings.ML_COMMONS_REMOTE_AGENTIC_MEMORY_ENABLED)) {
+            throw new OpenSearchStatusException(MlSettings.ML_COMMONS_REMOTE_AGENTIC_MEMORY_DISABLED_MESSAGE, RestStatus.FORBIDDEN);
+        }
     }
 
     // ---- Tools --------------------------------------------------------------------------------
@@ -208,6 +218,7 @@ final class MlAgents {
         Map<String, Object> agent;
         try {
             agent = parse(body, raw);
+            checkRemoteMemory(agent, Map.of());
         } catch (RuntimeException e) {
             listener.onFailure(e);
             return;

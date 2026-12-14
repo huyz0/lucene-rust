@@ -72,8 +72,24 @@ GET responses, a tool round trip, token totals, stored message order and
 resumption with `parameters.memory_id` across replacement and rollback.
 The loopback provider speaks the OpenAI chat format. This test covers text
 and multiple tool calls per round, the iteration limit, and the request format
-for base64 and URL images. It leaves live providers, other formats, remote
-memory, video, documents, long-term extraction and security-enabled V2 open.
+for base64 and URL images. For conversational and V2 agents, a loopback
+proxy records session creation, both history searches and every structured
+write, then forwards them to the node's memory API. The test checks both
+directions of replay and the session summary, sequence and user namespace.
+It also checks retention defaults, explicit nulls, partial updates and session
+pinning. A cluster-wide retention preview and a separate on-demand run
+check session expiry, cascading deletion and exclusion of pinned data. The
+automatic interval, large orphan sweeps and failover during expiry remain
+unverified.
+
+A second pair of loopback endpoints returns session summaries, facts,
+memory decisions and two-dimensional embeddings. Stock creates a semantic
+fact, the accelerated node updates it and stock deletes it on rollback.
+Another container travels in the other direction. The test checks history,
+namespace, model calls, strategy identity and the original vector on a
+decision update. Live providers, signed memory requests, sparse and
+provider-constrained extraction, video, documents and security-enabled V2
+remain open.
 Registration tests compare the Bedrock, Gemini and OpenAI templates. They
 never send inference requests to the generated provider endpoints. Undeploy
 a model before replacing its inline connector and provide the complete new

@@ -215,6 +215,13 @@ public final class MlRestHandlers {
                 Set.of(),
                 List.of(new Route(POST, BASE + "/memory_containers/_search"), new Route(GET, BASE + "/memory_containers/_search"))
             ),
+            new Handler("ml_execute_memory_retention_action", MlSessionActions.EXECUTE, Set.of(),
+                List.of(new Route(POST, BASE + "/memory_containers/_retention/_execute"))),
+            new Handler("ml_memory_retention_dry_run_action", MlSessionActions.PREVIEW, Set.of(),
+                List.of(new Route(POST, BASE + "/memory_containers/_retention/_dry_run"),
+                    new Route(POST, BASE + "/memory_containers/{memory_container_id}/_retention/_dry_run"))),
+            new Handler("ml_create_session_action", MlSessionActions.CREATE, Set.of(),
+                List.of(new Route(POST, BASE + "/memory_containers/{memory_container_id}/memories/sessions"))),
             new Handler("ml_add_memory_action", MlActions.ADD_AM_MEMORY, Set.of(), List.of(new Route(POST, BASE + "/memory_containers/{memory_container_id}/memories"))),
             new Handler(
                 "ml_get_memory_action_agentic",

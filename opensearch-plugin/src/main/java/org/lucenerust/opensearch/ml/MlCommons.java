@@ -106,7 +106,7 @@ public final class MlCommons {
 
     private static volatile MlCommons instance;
 
-    private MlRoutingSync routingSync;
+    MlRoutingSync routingSync;
     final MlControllers controllers = new MlControllers(this);
     final ModelGroups groups;
     private final Client client;
