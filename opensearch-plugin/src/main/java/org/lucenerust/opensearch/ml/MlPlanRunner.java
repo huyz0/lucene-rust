@@ -16,9 +16,7 @@
  */
 package org.lucenerust.opensearch.ml;
 
-import org.opensearch.OpenSearchStatusException;
 import org.opensearch.core.action.ActionListener;
-import org.opensearch.core.rest.RestStatus;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -108,7 +106,7 @@ final class MlPlanRunner {
         }
         run.style = MlChatRunner.style(run.params.get("_llm_interface"));
         if (run.style == null) {
-            throw new OpenSearchStatusException("Running plan_execute_and_reflect agents needs a supported _llm_interface", RestStatus.NOT_IMPLEMENTED);
+            throw new IllegalArgumentException("Invalid _llm_interface");
         }
         String question = run.params.get("question");
         if (question == null) {

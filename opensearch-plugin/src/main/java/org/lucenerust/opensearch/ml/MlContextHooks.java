@@ -204,7 +204,7 @@ final class MlContextHooks {
                         Map<String, Object> block = Map.of("text", summary);
                         messages.addFirst(MlCommons.json(switch (run.style) {
                             case "gemini" -> Map.of("role", "model", "parts", List.of(block));
-                            case "bedrock" -> Map.of("role", "assistant", "content", List.of(block));
+                            case "bedrock", "deepseek" -> Map.of("role", "assistant", "content", List.of(block));
                             default -> Map.of("role", "assistant", "content", List.of(Map.of("type", "text", "text", summary)));
                         }));
                     }

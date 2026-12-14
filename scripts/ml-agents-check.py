@@ -664,11 +664,16 @@ LLM_PORT = 8768
 
 
 STYLES = {
+    "deepseek": "bedrock/converse/deepseek_r1",
+    "react": "",
     "openai": "openai/v1/chat/completions",
     "bedrock": "bedrock/converse/claude",
     "gemini": "gemini/v1beta/generatecontent",
 }
 BODIES = {
+    "deepseek": ('{"messages":[${parameters._chat_history:-}{"role":"user","content":[{"text":"${parameters.question}"}]}'
+                 '${parameters._interactions:-}],"tools":"${parameters.tool_configs}"}'),
+    "react": '{"prompt":"${parameters.prompt}"}',
     "openai": ('{ "model": "${parameters.model}", "messages": [{"role":"developer","content":"${parameters.system_prompt}"},${parameters._chat_history:-}'
                '{"role":"user","content":"${parameters.question}"}${parameters._interactions:-}]${parameters.tool_configs:-} }'),
     "bedrock": ('{"system":[{"text":"${parameters.system_prompt}"}],"messages":[${parameters._chat_history:-}'
@@ -921,6 +926,18 @@ def shape(style, step):
     if isinstance(step, dict):
         return step
     kind, arg = step
+    if style == "deepseek":
+        if kind == "final":
+            payload = {"stop_reason": "end_turn", "message": {"content": [{"text": arg}]}}
+        else:
+            payload = {"stop_reason": "tool_use", "tool_calls": [
+                {"id": i, "tool_name": name, "input": json.loads(args)} for i, name, args in arg]}
+        return {"output": {"message": {"role": "assistant", "content": [{"text": json.dumps(payload)}]}}}
+    if style == "react":
+        if kind == "final":
+            return {"response": arg if arg.startswith("{") else json.dumps({"final_answer": arg})}
+        _, name, arguments = arg[0]
+        return {"response": json.dumps({"thought": "call a tool", "action": name, "action_input": arguments})}
     if style == "openai":
         if kind == "final":
             return {"choices": [{"message": {"role": "assistant", "content": arg}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 7}}
@@ -938,6 +955,9 @@ def shape(style, step):
 
 LISTING = ("c1", "ListIndexTool", "{\"indices\":[\"ag1\"]}")
 SCENARIOS = {
+    "react_raw": [{"response": "plain text"}],
+    "react_markdown": [{"response": 'prefix ```json\n{"final_answer": "from markdown"}\n```'}],
+    "react_direct": [{"thought": "done", "final_answer": "direct"}],
     "plain": [final("hello")],
     "quoted": [final("a \"quoted\"\nline \\ end")],
     "tool": [calls(LISTING), final("the index is ag1")],
@@ -1147,6 +1167,8 @@ def chat(c, ours, stock):
                  "app_type": "chat", "tools": tools if tools is not None else [{"type": "ListIndexTool"}], "parameters": dict({"_llm_interface": STYLES[style]}, **((parameters(name) if callable(parameters) else parameters) or {}))}
         if memory:
             agent["memory"] = {"type": "conversation_index"}
+        if style == "react":
+            agent["parameters"].pop("_llm_interface")
         agent.update(extra or {})
         s, o = n.call("POST", "/_plugins/_ml/agents/_register", agent)
         if s != 200:
@@ -1290,6 +1312,16 @@ def chat(c, ours, stock):
         c.same(f"summary format {style}", condensed["ours"], kept["ours"][:before]+[expected])
         c.true(f"stock summary text {style}", text in json.dumps(condensed["stock"]))
 
+    for label, scenario in [("answer", "plain"), ("raw", "react_raw"), ("markdown", "react_markdown"),
+                            ("direct", "react_direct"), ("tool", "tool"), ("unknown", "unknown")]:
+        case("prompt " + label, scenario, q("which?"), style="react")
+    case("deepseek plain", "plain", q("question"), style="deepseek")
+    case("deepseek tool", "tool", q("which?"), again=q("next"), style="deepseek")
+    case("prompt history", "plain", q("first"), again=q("second"), style="react")
+    case("prompt custom", "tool", q("select"), style="react",
+         parameters={"prompt": "query=${parameters.question}; previous=${parameters.scratchpad}",
+                     "prompt.tool_response": "${parameters.tool_name} ${parameters.tool_input} -> ${parameters.observation}"})
+    case("prompt plan", "pe_empty", q("one"), style="react", atype="plan_execute_and_reflect")
     case("plain", "plain", q("hi"))
     case("ag ui plain", "plain", q("hi"), atype="ag_ui")
     case("ag ui tool", "tool", q("which index?"), atype="ag_ui")

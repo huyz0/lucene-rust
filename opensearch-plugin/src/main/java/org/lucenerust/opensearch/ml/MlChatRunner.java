@@ -16,9 +16,7 @@
  */
 package org.lucenerust.opensearch.ml;
 
-import org.opensearch.OpenSearchStatusException;
 import org.opensearch.core.action.ActionListener;
-import org.opensearch.core.rest.RestStatus;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -81,6 +79,7 @@ final class MlChatRunner {
         boolean memory;
         boolean agui;
         String style;
+        final StringBuilder scratch = new StringBuilder();
     }
 
     /** What the model answered: words, or a tool to run. */
@@ -104,15 +103,8 @@ final class MlChatRunner {
             p.forEach((k, v) -> run.params.put(String.valueOf(k), MlAgentRunner.text(v)));
         }
         String iface = run.params.get("_llm_interface");
-        run.style = switch (iface == null ? "" : iface) {
-            case OPENAI -> "openai";
-            case BEDROCK -> "bedrock";
-            case GEMINI -> "gemini";
-            default -> throw new OpenSearchStatusException(
-                "Running conversational agents is only supported with _llm_interface " + OPENAI + ", " + BEDROCK + " or " + GEMINI,
-                RestStatus.NOT_IMPLEMENTED
-            );
-        };
+        run.style = style(iface);
+        if (run.style == null) throw new IllegalArgumentException("Invalid _llm_interface");
         run.question = run.params.get("question");
         boolean v2 = "conversational_v2".equalsIgnoreCase(String.valueOf(agent.get("type")));
         if (!v2 && run.question == null) {
@@ -190,7 +182,11 @@ final class MlChatRunner {
                             String q = MlAgentRunner.escape(String.valueOf(turn.get("input")));
                             String a = MlAgentRunner.escape(String.valueOf(turn.get("response")));
                             switch (run.style) {
-                                case "bedrock" -> out.append("{\"role\":\"user\",\"content\":[{\"text\":\"").append(q).append("\"}]}, {\"role\":\"assistant\",\"content\":[{\"text\":\"").append(a).append("\"}]}, ");
+                                case "react" -> {
+                                    if (out.isEmpty()) out.append(run.params.getOrDefault("prompt.chat_history_prefix", MlReact.CHAT_HISTORY_PREFIX));
+                                    out.append("Human:").append(turn.get("input")).append("\nAssistant:").append(turn.get("response")).append("\n");
+                                }
+                                case "bedrock", "deepseek" -> out.append("{\"role\":\"user\",\"content\":[{\"text\":\"").append(q).append("\"}]}, {\"role\":\"assistant\",\"content\":[{\"text\":\"").append(a).append("\"}]}, ");
                                 case "gemini" -> out.append("{\"role\":\"user\",\"parts\":[{\"text\":\"").append(q).append("\"}]}, {\"role\":\"model\",\"parts\":[{\"text\":\"").append(a).append("\"}]}, ");
                                 default -> out.append("{\"role\":\"user\",\"content\":\"").append(q).append("\"}, {\"role\":\"assistant\",\"content\":\"").append(a).append("\"}, ");
                             }
@@ -202,7 +198,7 @@ final class MlChatRunner {
     }
 
     private void begin(Run run, String history, ActionListener<Map<String, Object>> listener) {
-        run.params.put("_chat_history", history);
+        run.params.put("react".equals(run.style) ? "chat_history" : "_chat_history", history);
         if (run.memory == false || run.agui) {
             iterate(run, 1, listener);
             return;
@@ -250,10 +246,11 @@ final class MlChatRunner {
             call.put("system_prompt", call.get("system_prompt") + "\n\n" + datetime);
         }
         call.putIfAbsent("system_prompt", inject ? "You are a helpful assistant.\n\n" + datetime : "You are a helpful assistant.");
-        call.putIfAbsent("no_escape_params", NO_ESCAPE);
+        call.putIfAbsent("no_escape_params", "deepseek".equals(run.style) ? "_chat_history,_interactions" : NO_ESCAPE);
         call.put("_interactions", interactions);
-        call.put("tool_configs", toolConfigs(run));
-        ml.predict(null, run.modelId, Map.of("parameters", call), ActionListener.wrap(answer -> {
+        if ("react".equals(run.style)) MlReact.prepare(run, call, datetime);
+        else call.put("tool_configs", toolConfigs(run));
+        MlActions.predictAsCaller(ml, null, run.modelId, Map.of("parameters", call), ActionListener.wrap(answer -> {
             Map<String, Object> first = (Map<String, Object>) ((List<?>) ((Map<String, Object>) ((List<?>) answer.get("inference_results")).get(0)).get("output")).get(0);
             listener.onResponse((Map<String, Object>) first.get("dataAsMap"));
         }, listener::onFailure));
@@ -262,8 +259,8 @@ final class MlChatRunner {
     @SuppressWarnings("unchecked")
     private void handle(Run run, Map<String, Object> data, int round, ActionListener<Map<String, Object>> listener) {
         {
-            String raw = MlCommons.json(data);
             Reply reply = parse(run, data);
+            String raw = "react".equals(run.style) ? String.valueOf(reply.message()) : MlCommons.json(data);
             if (reply.text() != null) {
                 String text = reply.text();
                 if (run.agui) {
@@ -326,7 +323,9 @@ final class MlChatRunner {
         if (parsed instanceof Map<?, ?> m) {
             m.forEach((k, v) -> params.put(String.valueOf(k), MlAgentRunner.text(v)));
         }
-        String assistant = MlCommons.json(message);
+        boolean prompt = "react".equals(run.style);
+        String assistant = prompt ? String.valueOf(message) : MlCommons.json(message);
+        if (prompt) params.putIfAbsent("input", arguments);
         if (type.equals("IndexMappingTool") && params.containsKey("index") == false) {
             trace(run, arguments, "Failed to run the tool " + name + " due to wrong input " + arguments + ".", name, ActionListener.wrap(v -> {
                 run.interactions.add(assistant);
@@ -338,16 +337,22 @@ final class MlChatRunner {
             String out = MlContextHooks.tool(run, answer.text() != null ? answer.text() : MlCommons.json(answer.tensors()));
             if (run.structured != null) run.structured.interaction(id, name, arguments, out);
             trace(run, arguments, out, name, ActionListener.wrap(v -> {
-                run.interactions.add(assistant);
-                run.interactions.add(toolResult(run, id, name, out, false));
+                if (prompt) MlReact.observe(run, name, arguments, assistant, out);
+                else {
+                    run.interactions.add(assistant);
+                    run.interactions.add(toolResult(run, id, name, out, false));
+                }
                 iterate(run, round + 1, listener);
             }, listener::onFailure));
         }, e -> {
             String text = "Tool " + name + " failed: " + e.getMessage();
             if (run.structured != null) run.structured.interaction(id, name, arguments, text);
             trace(run, arguments, "Failed to run the tool " + name + " with the error message " + e.getMessage() + ".", name, ActionListener.wrap(v -> {
-                run.interactions.add(assistant);
-                run.interactions.add(toolResult(run, id, name, text, true));
+                if (prompt) MlReact.observe(run, name, arguments, assistant, text);
+                else {
+                    run.interactions.add(assistant);
+                    run.interactions.add(toolResult(run, id, name, text, true));
+                }
                 iterate(run, round + 1, listener);
             }, listener::onFailure));
         });
@@ -382,6 +387,8 @@ final class MlChatRunner {
 
     @SuppressWarnings("unchecked")
     static Reply parse(Run run, Map<String, Object> data) {
+        if ("react".equals(run.style)) return MlReact.parse(run, data);
+        if ("deepseek".equals(run.style)) return MlReact.deepseek(data);
         switch (run.style) {
             case "bedrock" -> {
                 if (data == null || data.get("output") instanceof Map<?, ?> == false) {
@@ -456,9 +463,11 @@ final class MlChatRunner {
     }
 
     static String style(String interfaceName) {
-        return switch (interfaceName == null ? "" : interfaceName) {
+        return switch (interfaceName == null ? "" : interfaceName.strip().toLowerCase(java.util.Locale.ROOT)) {
+            case "" -> "react";
             case OPENAI -> "openai";
             case BEDROCK -> "bedrock";
+            case "bedrock/converse/deepseek_r1" -> "deepseek";
             case GEMINI -> "gemini";
             default -> null;
         };
@@ -474,6 +483,10 @@ final class MlChatRunner {
     private static String toolResult(Run run, String id, String name, String text, boolean error) {
         String e = MlAgentRunner.escape(text);
         return switch (run.style) {
+            case "deepseek" -> {
+                String result = MlCommons.json(Map.of("tool_call_id", id, "tool_result", Map.of("text", text)));
+                yield MlCommons.json(Map.of("role", "user", "content", List.of(Map.of("text", result))));
+            }
             case "bedrock" -> "{\"role\":\"user\",\"content\":[{\"toolResult\":{\"content\":[{\"text\":\"" + e + "\"}]," + (error ? "" : "\"status\":null,") + "\"toolUseId\":\"" + MlAgentRunner.escape(id) + "\"}}]}";
             case "gemini" -> "{\"role\":\"user\",\"parts\":[{\"functionResponse\":{\"name\":\"" + MlAgentRunner.escape(name) + "\",\"response\":{\"text\":\"" + e + "\"}}}]}";
             default -> error
@@ -500,7 +513,7 @@ final class MlChatRunner {
                 : entry != null && entry.get("attributes") instanceof Map<?, ?> a ? a : Map.of();
             Object given = attributes.get("input_schema");
             switch (run.style) {
-                case "bedrock" -> entries.add(
+                case "bedrock", "deepseek" -> entries.add(
                     "{\"toolSpec\":{\"name\":\"" + name + "\",\"description\":\"" + description + "\",\"inputSchema\": {\"json\": "
                         + (given == null ? "${tool.attributes.input_schema}" : given) + " } }}"
                 );
@@ -515,6 +528,7 @@ final class MlChatRunner {
             }
         }
         return switch (run.style) {
+            case "deepseek" -> String.join(", ", entries);
             case "bedrock" -> ", \"toolConfig\": {\"tools\": [" + String.join(", ", entries) + "]}";
             case "gemini" -> ", \"tools\": [{\"functionDeclarations\": [" + String.join(", ", entries) + "]}], \"toolConfig\": {\"functionCallingConfig\": {\"mode\": \"AUTO\"}}";
             default -> ", \"tools\": [" + String.join(", ", entries) + "], \"parallel_tool_calls\": false";
