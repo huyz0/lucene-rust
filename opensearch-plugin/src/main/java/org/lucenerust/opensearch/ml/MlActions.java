@@ -140,6 +140,7 @@ public final class MlActions {
         var result = new java.util.ArrayList<>(core());
         result.addAll(MlMcpServer.handlers());
         result.addAll(MlSearchTemplates.handlers());
+        result.addAll(MlInsights.handlers());
         result.addAll(MlContextTemplates.handlers());
         return List.copyOf(result);
     }
@@ -246,6 +247,8 @@ public final class MlActions {
         private final boolean stockPredict;
         final org.opensearch.commons.authuser.User stockUser;
         org.opensearch.rest.StreamingRestChannel streamingChannel;
+        // Local IndexInsightTool dispatch preserves the nested agent recursion guard.
+        java.util.List<String> insightChain = java.util.List.of();
 
         public Request(Map<String, String> params, byte[] body) {
             this.params = params;

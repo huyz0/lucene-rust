@@ -261,6 +261,9 @@ final class MlAgentRunner {
         switch (type) {
             case "ListIndexTool" -> listIndices(params, listener);
             case "IndexMappingTool" -> indexMapping(params, listener);
+            case "QueryPlanningTool" -> new MlQueryPlanner(ml, this).run(params, listener);
+            case "IndexInsightTool" -> MlInsights.tool(ml, params, chain, listener);
+            case "VisualizationTool" -> visualization(params, listener);
             case "SearchIndexTool" -> searchIndex(params, listener);
             case "MLModelTool" -> model(params, listener);
             case "ConnectorTool" -> connector(params, listener);
@@ -355,6 +358,53 @@ final class MlAgentRunner {
         }, listener::onFailure));
     }
 
+    static String expand(String input, Map<String, String> params) {
+        return java.util.regex.Pattern.compile("\\$\\{parameters\\.([^{}]+)}").matcher(input).replaceAll(
+            m -> java.util.regex.Matcher.quoteReplacement(params.getOrDefault(m.group(1), m.group()))
+        );
+    }
+
+    private void visualization(Map<String, String> params, ActionListener<Answer> listener) {
+        int size;
+        try {
+            size = Integer.parseInt(params.getOrDefault("size", "3"));
+        } catch (NumberFormatException ignored) {
+            size = 3;
+        }
+        String title = params.get("input");
+        if (title != null) {
+            title = expand(title, params);
+            if (json(title) instanceof Map<?, ?> parsed && parsed.get("input") != null) {
+                title = text(parsed.get("input"));
+            }
+        }
+        var query = org.opensearch.index.query.QueryBuilders.boolQuery()
+            .must(org.opensearch.index.query.QueryBuilders.termQuery("type", "visualization"))
+            .must(org.opensearch.index.query.QueryBuilders.matchQuery("visualization.title", title));
+        SearchRequest request = new SearchRequest(params.getOrDefault("index", ".kibana"))
+            .source(new SearchSourceBuilder().query(query).size(size));
+        Answer empty = Answer.of("No Visualization found");
+        ml.client().search(request, ActionListener.wrap(response -> {
+            if (response.getHits().getTotalHits().value() == 0) {
+                listener.onResponse(empty);
+                return;
+            }
+            StringBuilder csv = new StringBuilder("Title,Id\n");
+            for (SearchHit hit : response.getHits().getHits()) {
+                Map<?, ?> vis = (Map<?, ?>) hit.getSourceAsMap().get("visualization");
+                String id = hit.getId();
+                csv.append(vis.get("title")).append(',').append(id.startsWith("visualization:") ? id.substring("visualization:".length()) : id).append('\n');
+            }
+            listener.onResponse(Answer.of(csv.toString()));
+        }, error -> {
+            if (org.opensearch.ExceptionsHelper.unwrap(error, org.opensearch.index.IndexNotFoundException.class) != null) {
+                listener.onResponse(empty);
+            } else {
+                listener.onFailure(error);
+            }
+        }));
+    }
+
     @SuppressWarnings("unchecked")
     private void searchIndex(Map<String, String> params, ActionListener<Answer> listener) throws IllegalArgumentException {
         String input = params.get("input");
@@ -412,7 +462,7 @@ final class MlAgentRunner {
     }
 
     @SuppressWarnings("unchecked")
-    private void model(Map<String, String> params, ActionListener<Answer> listener) {
+    void model(Map<String, String> params, ActionListener<Answer> listener) {
         String id = params.get("model_id");
         if (id == null || id.isBlank()) {
             throw new IllegalArgumentException("Model ID can't be null or empty");
