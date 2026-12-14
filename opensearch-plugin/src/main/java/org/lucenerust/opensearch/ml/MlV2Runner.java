@@ -138,7 +138,18 @@ final class MlV2Runner {
                 if (!parts.isEmpty() || !(m.get("content") instanceof List<?> content)) {
                     throw new IllegalArgumentException("Invalid message content");
                 }
-                out.add(Map.of("role", role, "content", content.stream().map(this::block).toList()));
+                var message = new LinkedHashMap<String, Object>();
+                message.put("role", role);
+                message.put("content", content.stream().map(this::block).toList());
+                if (m.containsKey("toolCalls")) {
+                    if (!(m.get("toolCalls") instanceof List<?> calls)) throw new IllegalArgumentException("Expected tool calls");
+                    message.put("toolCalls", calls.stream().map(MlV2Runner::inputCall).toList());
+                }
+                if (m.containsKey("toolCallId")) {
+                    if (!(m.get("toolCallId") instanceof String id)) throw new IllegalArgumentException("Expected tool call ID");
+                    message.put("toolCallId", id);
+                }
+                out.add(message);
             } else if (item instanceof Map<?, ?> m && m.containsKey("type") && out.isEmpty()) {
                 parts.add(block(item));
             } else {
@@ -152,6 +163,18 @@ final class MlV2Runner {
             throw new IllegalArgumentException("Input cannot be empty");
         }
         return out;
+    }
+
+    private static Map<String, Object> inputCall(Object item) {
+        if (!(item instanceof Map<?, ?> call) || !(call.get("id") instanceof String id)
+            || !(call.get("function") instanceof Map<?, ?> function)) {
+            throw new IllegalArgumentException("ToolCall must have 'id' and 'function' fields");
+        }
+        if (!(function.get("name") instanceof String name) || !(function.get("arguments") instanceof String args)) {
+            throw new IllegalArgumentException("ToolFunction must have 'name' and 'arguments' fields");
+        }
+        String type = call.get("type") instanceof String value ? value : "function";
+        return Map.of("id", id, "type", type, "function", Map.of("name", name, "arguments", args));
     }
 
     private Map<String, Object> block(Object item) {

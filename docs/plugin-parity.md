@@ -289,7 +289,11 @@ Three owner conversations rotate through the coordinators. The test
 checks 21 V2 turns, the provider request history, stored messages and
 access by a peer and an unrelated user. It waits for each coordinator
 to see the deployed chat model before temporarily restricting execution
-to one worker. The mixed stages exercise both directions. The accelerated
+to one worker. The mixed stages exercise both directions. Six additional
+requests supply a previous tool call and its result. The mock holds the
+response open while the test checks both the agent and prediction tasks
+on the selected worker. It verifies the original call ID in the provider
+payload and the stored tool result. The accelerated
 manager restores missing remote deployments on eligible stock workers.
 The accelerated coordinator prefers local execution when eligible and
 otherwise dispatches to an eligible worker. Nested calls stay with the

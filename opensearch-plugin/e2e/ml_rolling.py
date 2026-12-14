@@ -1,4 +1,5 @@
 """Security-enabled rolling ML comparison using disposable, loopback-only nodes."""
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import http.server
 import io
@@ -223,6 +224,36 @@ def register_chat(call, url):
     return path+"/_execute", api+"memory_containers/"+cid+"/memories/working/_search", mid
 
 
+def observe_worker(calls, path, captured, worker, index, entered, release):
+    pair = [{"role":"user","content":[{"type":"text","text":"start"}]},
+                     {"role":"assistant","content":[{"type":"text","text":"inspect"}],"toolCalls":[{"type":"function","id":"old","function":{"name":"ListIndexTool","arguments":"{}"}}]},
+                     {"role":"tool","toolCallId":"old","content":[{"type":"text","text":"example"}]},
+                     {"role":"user","content":[{"type":"text","text":"next"}]}]
+    entered.clear()
+    release.clear()
+    try:
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(calls[index], "POST", path, {"input": pair}, "owner")
+            try:
+                if not entered.wait(15):
+                    raise AssertionError("provider did not receive paired tool history")
+                nodes = calls[index]("GET", "_tasks?actions=cluster:admin/opensearch/ml/*")["nodes"]
+                tasks = [(node["name"], task["action"]) for node in nodes.values() for task in node["tasks"].values()]
+                for action in ("execute", "predict"):
+                    if (worker, "cluster:admin/opensearch/ml/"+action) not in tasks:
+                        raise AssertionError(("missing worker action", worker, action, tasks))
+                print("Agent and prediction tasks observed on", worker, flush=True)
+            finally:
+                release.set()
+            sid = future.result()["memory_id"]
+    finally:
+        release.set()
+    messages = captured[-1]["messages"]
+    if messages[-3]["tool_calls"] != pair[1]["toolCalls"] or messages[-2]["tool_call_id"] != "old":
+        raise AssertionError(("lost tool exchange", messages))
+    return sid
+
+
 def chats(calls, agent, sessions, captured, stage):
     path, working, _ = agent
     for i, call in enumerate(calls):
@@ -268,12 +299,18 @@ def run():
     key = secrets.token_hex(16)
     seen = []
     captured, sessions = [], {}
+    entered, release = threading.Event(), threading.Event()
+    release.set()
     archive = model_zip()
 
     class Provider(H):
         def do_POST(self):
             if self.path == "/chat":
                 captured.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+                entered.set()
+                if not release.wait(20):
+                    self.send_error(504)
+                    return
                 if self.headers.get("Authorization") != "Bearer fixture":
                     self.send_error(403)
                     return
@@ -356,6 +393,13 @@ def run():
                 calls[0]("PUT", "_cluster/settings", {"transient": {exclude: ",".join(n for n in names if n != names[worker])}})
                 try:
                     chats(calls, chat, sessions, captured, stage)
+                    index = 2 if worker == 0 else 0
+                    sid = observe_worker(calls, chat[0], captured, names[worker], index, entered, release)
+                    query = {"query": {"term": {"session_id": sid}}, "sort": [{"message_id": "asc"}]}
+                    docs = calls[index]("POST", chat[1], query, "owner")["hits"]["hits"]
+                    turns = [hit["_source"]["structured_data_blob"]["message"] for hit in docs]
+                    if turns[1]["toolCalls"][0]["id"] != "old" or turns[2]["toolCallId"] != "old":
+                        raise AssertionError(("stored tool exchange", turns))
                 finally:
                     calls[0]("PUT", "_cluster/settings", {"transient": {exclude: None}})
                 if stage == 3:

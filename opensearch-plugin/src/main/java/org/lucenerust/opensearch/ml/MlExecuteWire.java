@@ -154,7 +154,7 @@ public final class MlExecuteWire extends HandledTransportAction<MlExecuteWire.Re
             for (Object item : calls) {
                 var call = object(item);
                 out.writeString(required(call, "id"));
-                out.writeString(required(call, "type"));
+                out.writeString(call.get("type") instanceof String type ? type : "function");
                 var function = object(call.get("function"));
                 out.writeString(required(function, "name"));
                 out.writeString(required(function, "arguments"));

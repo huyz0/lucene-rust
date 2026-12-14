@@ -80,6 +80,10 @@ public final class MlExecuteWireCheck {
             Map.of("type", "video", "source", Map.of("type", "URL", "format", "mp4", "data", "s3://example/file")));
         request(Map.of("input", blocks));
         request(Map.of("input", List.of(Map.of("role", "user", "content", blocks))));
+        var call = Map.of("type", "function", "id", "old", "function", Map.of("name", "ListIndexTool", "arguments", "{}"));
+        request(Map.of("input", List.of(
+            Map.of("role", "assistant", "content", List.of(Map.of("type", "text", "text", "inspect")), "toolCalls", List.of(call)),
+            Map.of("role", "tool", "toolCallId", "old", "content", List.of(Map.of("type", "text", "text", "example"))))));
         response(Map.of("stop_reason", "end_turn", "memory_id", "session", "metrics", Map.of("total_usage", Map.of("inputTokens", 3)),
             "message", Map.of("role", "assistant", "content", List.of(Map.of("text", "ok")))));
         response(Map.of("task_id", "task", "status", "RUNNING"));
