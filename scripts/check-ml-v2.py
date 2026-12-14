@@ -37,6 +37,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_POST(self):
+        if self.path == "/summary":
+            self.server.summaries.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            data = json.dumps({"summary": "fruit"}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
         if self.path in ("/facts", "/embed", "/v1/chat/completions"):
             payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             if self.path == "/embed":
@@ -86,13 +95,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 
-def register(n, url, stage, kind="agentic_memory", legacy=False):
+def register(n, url, stage, kind="agentic_memory", legacy=False, options=None):
     cid = n.ok("POST", base+"memory_containers/_create", {"name": f"v2-{stage}"})["memory_container_id"]
     public = {"model_provider": provider, "model_id": f"mock-{stage}"}
     model = dict(public, credential={"openai_api_key": "placeholder"}, model_parameters={"temperature": 0.1})
     memory = {"type": kind, "memory_container_id": cid}
     body = {"name": "v2", "type": "conversational" if legacy else "conversational_v2", "memory": memory, "model": model,
             "tools": [{"type": "ListIndexTool"}]}
+    if options:
+        body.update(options)
     aid = n.ok("POST", base+"agents/_register", body)["agent_id"]
     path = base+"agents/"+aid
     agent = n.ok("GET", path)
@@ -450,6 +461,67 @@ def sparse_facts(n, srv, url, stage, llm):
     n.ok("POST", base+"models/"+mid+"/_undeploy")
 
 
+def hook_checks(n, srv, url, stage):
+    saved = {"context_management_name": "saved"}
+    hook = {"type": "ToolsOutputTruncateManager", "config": {"max_output_length": 24}}
+    inline = {"context_management": {"name": "inline", "hooks": {"POST_TOOL": [hook]}}}
+    invalid = dict(saved, **inline)
+    common = {"name": "hook", "type": "conversational", "llm": {"model_id": "unused"}}
+    for patch in (invalid, {"context_management_name": "missing"}, {"context_management": {"name": "BAD"}}):
+        code, error = n.call("POST", base+"agents/_register", dict(common, **patch))
+        if code != 400:
+            raise AssertionError((patch, code, error))
+    for label, options in (("named", saved), ("inline", inline), ("runtime", {})):
+        path, model, _ = register(n, url, f"{label}-{stage}", legacy=True, options=options)
+        stored = n.ok("GET", path)
+        for key, value in options.items():
+            if stored.get(key) != value:
+                raise AssertionError(("context read", key, stored.get(key), value))
+        if n.ok("GET", model)["connector"]["actions"][0]["url"] != url:
+            raise AssertionError("unexpected model endpoint")
+        srv.ask = True
+        srv.requests.clear()
+        params = {"question": "hello"}
+        if label == "runtime":
+            params.update(saved)
+        response = n.ok("POST", path+"/_execute", {"parameters": params})
+        messages = srv.requests[-1]["messages"]
+        content = messages[-1]["content"]
+        text = content if isinstance(content, str) else content[0]["text"]
+        if len(srv.requests) != 2 or text.find("... [Output truncated - original length: ") != 24:
+            raise AssertionError(("hook", label, text[:150], len(srv.requests)))
+        if label == "runtime":
+            saved_id = response["inference_results"][0]["output"][0]["result"]
+            window = {"type": "SlidingWindowManager", "activation": {"message_count_exceed": 2}, "config": {"max_messages": 1}}
+            name = f"trim-{stage}"
+            n.ok("POST", base+"context_management/"+name, {"hooks": {"POST_MEMORY": [window]}})
+            params.update(question="after trim", memory_id=saved_id, context_management_name=name)
+            n.ok("POST", path+"/_execute", {"parameters": params})
+            trimmed = srv.requests[-1]["messages"]
+            if len(trimmed) != 3 or "Hello test" not in str(trimmed[1]) or "after trim" not in str(trimmed[2]):
+                raise AssertionError(("POST_MEMORY", trimmed))
+            n.ok("DELETE", base+"context_management/"+name)
+            _, summary_path, _ = register(n, url, f"summary-{stage}", legacy=True)
+            connector = n.ok("GET", summary_path)["connector"]
+            template = '{"system":"${parameters.system_prompt}","prompt":"${parameters.prompt}"}'
+            connector.update(actions=[{"method": "POST", "url": url+"summary", "action_type": "PREDICT", "request_body": template}],
+                             credential={"openai_api_key": "test-only"})
+            n.ok("PUT", summary_path, {"connector": connector})
+            if n.ok("GET", summary_path)["connector"]["actions"][0]["url"] != url+"summary":
+                raise AssertionError("unexpected summary endpoint")
+            manager = {"type": "SummarizationManager", "config": {"summary_ratio": 0.5, "preserve_recent_messages": 1,
+                       "summarization_model_id": summary_path.rsplit("/", 1)[1], "summarization_system_prompt": "Condense"}}
+            n.ok("POST", base+"context_management/"+name, {"hooks": {"POST_MEMORY": [manager]}})
+            params.update(question="summarize now", llm_response_filter="$.summary")
+            srv.summaries = []
+            n.ok("POST", path+"/_execute", {"parameters": params})
+            condensed = srv.requests[-1]["messages"]
+            if (len(srv.summaries) != 1 or srv.summaries[0]["system"] != "Condense" or "hello" not in srv.summaries[0]["prompt"]
+                    or "Summarized previous interactions: fruit" not in str(condensed[1])):
+                raise AssertionError(("summary", srv.summaries, condensed))
+            n.ok("DELETE", base+"context_management/"+name)
+
+
 def competing_models(n, containers):
     """Two first creates race for the same mapping. The winning model must remain bound."""
     start = threading.Barrier(2)
@@ -580,6 +652,8 @@ def check(srv, data):
     srv.node = n
     srv.calls = []
     settings["plugins.ml_commons.remote_agentic_memory_enabled"] = True
+    templates = runpy.run_path(str(Path(__file__).with_name("ml-templates-check.py")))["check"]
+    reference = []
     fact_runs = []
     remote_runs = []
     runs = []
@@ -588,6 +662,9 @@ def check(srv, data):
             ml.nodectl.run(name, variant, 19262, transport=19362, data=data, heap="1g", wait=False)
             ml.wait(n)
             n.ok("PUT", "/_cluster/settings", {"persistent": settings})
+            templates(n, stage, reference)
+            if stage < 2:
+                hook_checks(n, srv, url, stage)
             delete_scope(n)
             retention(n)
             for agent, sid in runs:

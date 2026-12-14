@@ -137,7 +137,11 @@ public final class MlActions {
 
     /** The action handlers to register, with the node-to-node actions. */
     public static List<ActionHandler<?, ?>> handlers() {
-        return java.util.stream.Stream.concat(core().stream(), MlMcpServer.handlers().stream()).toList();
+        var result = new java.util.ArrayList<>(core());
+        result.addAll(MlMcpServer.handlers());
+        result.addAll(MlSearchTemplates.handlers());
+        result.addAll(MlContextTemplates.handlers());
+        return List.copyOf(result);
     }
 
     private static List<ActionHandler<?, ?>> core() {

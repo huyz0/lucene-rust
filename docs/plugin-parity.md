@@ -100,6 +100,15 @@ nodes, extracts a fact and retrieves it through a scoped `neural_sparse`
 query. Both 3.9 convenience endpoints pass `k` to that query and return
 HTTP 500. The test checks the unsupported-field error separately.
 
+The same three starts compare 35 template operations on each implementation.
+`scripts/ml-templates-check.py` checks stored Mustache schema derivation,
+explicit schemas, updates, pagination, conflicts, disabled state and errors.
+The stock registrations survive replacement and stock reads the accelerated
+updates on rollback. Fresh IDs keep the compared document versions aligned.
+The provider log checks V1 tool truncation for named, inline and runtime
+configurations. It checks a sliding window and a separate summary model
+on structured history, including the final text delivered to the agent.
+
 Live providers, signed memory requests, other provider schemas, video,
 documents and security-enabled V2 remain open.
 Registration tests compare the Bedrock, Gemini and OpenAI templates. They

@@ -60,6 +60,13 @@ turn. Use `parameters.memory_id` to resume the session. The rollback test
 uses an unsigned loopback service. Signed deployments still need verification.
 V2 video and document inputs remain unsupported.
 
+V1 conversational agents accept a named `context_management_name` or
+inline `context_management`. Register named configurations under
+`_plugins/_ml/context_management/{name}`. A runtime name takes precedence.
+The separate `_plugins/_ml/agentic_search_templates` registry uses existing
+stored Mustache scripts and index mappings. Stock and accelerated nodes
+disable it by default through `plugins.ml_commons.agentic_search_template_enabled`.
+
 For dense facts, send `{"query":"apples","k":5}` to
 `_plugins/_ml/memory_containers/{id}/memories/long-term/_semantic_search`
 or `_hybrid_search`. Hybrid weights default to 0.5 each. When specifying
