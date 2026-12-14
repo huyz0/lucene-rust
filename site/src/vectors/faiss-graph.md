@@ -1,10 +1,10 @@
 # Faiss HNSW
 
-Use this method when your application already targets [Faiss HNSW](https://github.com/facebookresearch/faiss/wiki/Faiss-indexes) and the graph and float vectors fit in memory. The [HNSW walk](graph.md#follow-a-query) is the same idea across engines. Here each step compares full vectors. [Extended HNSW](graph.md) trades some of that precision for smaller codes during the walk.
+Use this method when your application already targets [Faiss HNSW](https://github.com/facebookresearch/faiss/wiki/Faiss-indexes) and the graph and float vectors fit in memory. The [HNSW walk](graph.md#follow-a-query) is the same idea across engines. By default each step compares full vectors. [Extended HNSW](graph.md) trades some of that precision for smaller codes during the walk.
 
 Each segment builds an in-memory Faiss graph in addition to stored vectors. A segment with fewer than 16 vectors uses exact scanning. Refreshing many tiny batches can therefore produce very different timings from searching a merged index.
 
-Use the default flat encoder. Omit `compression_level` and `mode`. The plugin rejects the Faiss SQ and PQ encoder configurations. Increase `ef_search` to test whether traversal limits recall. A merge builds the graph again over live vectors, so include merge CPU and peak memory in capacity tests.
+To reduce the memory used by graph search, [choose an eight-bit PQ encoder](faiss-pq.md). PQ needs at least 256 vectors per segment. Smaller segments use exact search. Omit `compression_level` and `mode`. Increase `ef_search` to test whether traversal limits recall. A merge builds the graph again over live vectors, so include merge CPU and peak memory in capacity tests.
 
 ## Reducing the cost of a walk
 
@@ -16,7 +16,7 @@ Before migration, distinguish the REST mapping from the physical files. Follow t
 
 ## Try it
 
-Create a fresh index on the [accelerated installation](../get-started.md). `m` accepts 1 to 512 and defaults to 16. `ef_construction` accepts 1 to 3,200 and defaults to 100. Keep them fixed for the first sweep.
+Create a fresh index on the [accelerated installation](../get-started.md). `m` accepts 2 to 512 and defaults to 16. `ef_construction` accepts 1 to 3,200 and defaults to 100. Keep them fixed for the first sweep.
 
 ```http
 PUT /lab-faiss-graph

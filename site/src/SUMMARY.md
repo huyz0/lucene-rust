@@ -66,6 +66,7 @@
     - [Lucene HNSW](vectors/lucene.md)
     - [Faiss HNSW](vectors/faiss-graph.md)
     - [Faiss IVF](vectors/faiss-lists.md)
+    - [Faiss product quantization](vectors/faiss-pq.md)
     - [Extended HNSW](vectors/graph.md)
     - [Extended Disk HNSW](vectors/disk.md)
     - [Extended IVF](vectors/ivf.md)

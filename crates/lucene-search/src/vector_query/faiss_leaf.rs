@@ -61,19 +61,36 @@ pub(super) fn faiss_leaf_results(
         ef_search: Some(ef_search.max(k)),
         nprobe: Some(plan.extras.ivf_nprobes.max(1)),
     };
+    let pq = field.index().uses_pq();
     let hits = field.search(
         target,
-        k,
+        if pq { collector_k.max(k) } else { k },
         &params,
         restricted.then_some(&accept as &dyn Fn(i32) -> bool),
     )?;
     if hits.len() < wanted {
         return Ok(None);
     }
-    let hits = hits
+    let mut hits: Vec<_> = hits
         .into_iter()
         .map(|(doc_id, score)| ScoreDoc { doc_id, score })
         .collect();
+    if pq {
+        // Faiss scores the packed codes. Restore the Lucene scores from
+        // the original vectors in doc order, including sparse fields.
+        let values = input.flat.float_vector_values(resolved.field_number)?;
+        let mut ords = values.doc_to_ord()?;
+        let mut scorer = values.scorer(target)?;
+        hits.sort_unstable_by_key(|h| h.doc_id);
+        for hit in &mut hits {
+            let Some(ord) = ords.ordinal(hit.doc_id)? else {
+                return Ok(None);
+            };
+            hit.score = scorer.score(ord)?;
+        }
+        hits.sort_unstable_by(|a, b| b.score.total_cmp(&a.score).then(a.doc_id.cmp(&b.doc_id)));
+        hits.truncate(k);
+    }
     Ok(Some((
         LeafHits {
             hits,

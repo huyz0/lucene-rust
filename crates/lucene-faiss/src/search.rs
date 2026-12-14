@@ -75,6 +75,15 @@ impl Index {
             Index::Flat(f) => search_flat(f, query, k, filter),
             Index::Hnsw { hnsw, storage } => search_hnsw(hnsw, storage, query, k, params, filter),
             Index::IvfFlat(ivf) => search_ivf(ivf, query, k, params, filter),
+            Index::Pq(p) => {
+                let scan = (0..p.len()).map(|i| (i as i64, p.dis_query(query, i)));
+                match p.metric {
+                    Metric::L2 => collect::<Max>(scan, k, filter),
+                    Metric::InnerProduct => collect::<Min>(scan, k, filter),
+                }
+            }
+            Index::HnswPq { hnsw, storage } => search_hnsw(hnsw, storage, query, k, params, filter),
+            Index::IvfPq(ivf) => search_ivf_pq(ivf, query, k, params, filter),
             Index::Sq(f) => search_sq(f, query, k, filter),
             Index::HnswSq { hnsw, storage } => search_hnsw(hnsw, storage, query, k, params, filter),
             Index::IvfSq(ivf) => search_ivf_sq(ivf, query, k, params, filter),
@@ -225,7 +234,81 @@ fn scan_sq_lists<C: Order>(
     top.finish()
 }
 
+fn search_ivf_pq(
+    ivf: &crate::pq::IvfPq,
+    q: &[f32],
+    k: usize,
+    params: &SearchParams,
+    filter: Option<Selector<'_>>,
+) -> Vec<(i64, f32)> {
+    let nprobe = params
+        .nprobe
+        .unwrap_or(ivf.nprobe)
+        .clamp(1, ivf.lists.len().max(1));
+    let probes: Vec<(usize, f32)> = search_flat(&ivf.quantizer, q, nprobe, None)
+        .into_iter()
+        .filter_map(|(l, coarse)| usize::try_from(l).ok().map(|l| (l, coarse)))
+        .collect();
+    match ivf.metric {
+        Metric::L2 => scan_pq_lists::<Max>(ivf, &probes, q, k, filter),
+        Metric::InnerProduct => scan_pq_lists::<Min>(ivf, &probes, q, k, filter),
+    }
+}
+
+/// `IndexIVFPQ`'s scan: with residual codes Euclidean measures
+/// from the query's residual to the list's centroid, and the inner product
+/// adds the query's product with the centroid (the coarse distance) to the
+/// product with the decoded residual.
+fn scan_pq_lists<C: Order>(
+    ivf: &crate::pq::IvfPq,
+    probes: &[(usize, f32)],
+    q: &[f32],
+    k: usize,
+    filter: Option<Selector<'_>>,
+) -> Vec<(i64, f32)> {
+    let mut top = TopK::<C>::new(k);
+    let mut residual = vec![0f32; q.len()];
+    // Only residual L2 needs a different query for each probed list.
+    let shared = (!ivf.by_residual || ivf.metric == Metric::InnerProduct)
+        .then(|| ivf.pq.table(ivf.metric, q));
+    for &(l, coarse) in probes {
+        let list = &ivf.lists[l];
+        let (query, base) = match (ivf.by_residual, ivf.metric) {
+            (true, Metric::L2) => {
+                for ((r, &x), &c) in residual.iter_mut().zip(q).zip(ivf.quantizer.vector(l)) {
+                    *r = x - c;
+                }
+                (&residual[..], 0.0)
+            }
+            (true, Metric::InnerProduct) => (q, coarse),
+            (false, _) => (q, 0.0),
+        };
+        let table = shared.as_deref();
+        let local;
+        let table = if table.is_none() && list.ids.len() >= 1 << ivf.pq.bits {
+            local = ivf.pq.table(ivf.metric, query);
+            Some(local.as_slice())
+        } else {
+            table
+        };
+        for (code, &id) in list.codes.chunks_exact(ivf.pq.width()).zip(&list.ids) {
+            let d = base
+                + match table {
+                    Some(t) => ivf.pq.lookup(t, code),
+                    None => ivf.pq.score(ivf.metric, query, code),
+                };
+            if C::worse(top.threshold(), d) && filter.is_none_or(|f| f(id)) {
+                top.add(d, id);
+            }
+        }
+    }
+    top.finish()
+}
+
 fn neighbor_range(h: &Hnsw, no: usize, level: usize) -> std::ops::Range<usize> {
+    if level >= h.levels[no] as usize {
+        return 0..0;
+    }
     let offset = h.offsets[no] as usize;
     offset + h.cum_nneighbor_per_level[level] as usize
         ..offset + h.cum_nneighbor_per_level[level + 1] as usize
@@ -249,7 +332,8 @@ fn search_hnsw<S: VectorStore>(
     } else {
         1.0
     };
-    let dis = |i: usize| sign * storage.dis_query(q, i);
+    let scorer = storage.scorer(q);
+    let dis = |i: usize| sign * scorer(i);
     let ef_search = params
         .ef_search
         .unwrap_or_else(|| usize::try_from(h.ef_search).unwrap_or(16));
@@ -299,31 +383,32 @@ fn search_hnsw<S: VectorStore>(
         if candidates.count_below(d0) >= ef_search {
             break;
         }
-        let mut batch = [0usize; 64];
-        let mut count = 0usize;
-        for slot in neighbor_range(h, v0 as usize, 0) {
-            let n = h.neighbors[slot];
-            if n < 0 {
+        let slots = neighbor_range(h, v0 as usize, 0);
+        for chunk in h.neighbors[slots].chunks(64) {
+            let mut batch = [0usize; 64];
+            let mut count = 0usize;
+            for &n in chunk {
+                if n < 0 {
+                    break;
+                }
+                let n = n as usize;
+                if !visited.seen(n) {
+                    visited.set(n);
+                    batch[count] = n;
+                    count += 1;
+                    storage.prefetch(n);
+                }
+            }
+            for &n in &batch[..count] {
+                let d = dis(n);
+                if member(n) && d < res.threshold() {
+                    res.add(d, n as i64);
+                }
+                candidates.push(n as i64, d);
+            }
+            if chunk.last().is_some_and(|&n| n < 0) {
                 break;
             }
-            let n = n as usize;
-            if visited.seen(n) {
-                continue;
-            }
-            visited.set(n);
-            if let Some(slot) = batch.get_mut(count) {
-                *slot = n;
-                count += 1;
-                // Start every vector's cache misses before computing any.
-                storage.prefetch(n);
-            }
-        }
-        for &n in &batch[..count] {
-            let d = dis(n);
-            if member(n) && d < res.threshold() {
-                res.add(d, n as i64);
-            }
-            candidates.push(n as i64, d);
         }
         nstep += 1;
         let _ = nstep;

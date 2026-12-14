@@ -260,7 +260,20 @@ fn field_number(seg: &lucene_search::directory_reader::SegmentReader) -> i32 {
 
 #[test]
 fn flush_writes_faiss_indexes_and_searches_find_the_neighbours() {
-    for (name, format, min_recall) in [("hnsw", hnsw(), 0.9), ("ivf", ivf(4), 0.5)] {
+    for (name, format, min_recall) in [
+        ("hnsw", hnsw(), 0.9),
+        ("ivf", ivf(4), 0.5),
+        (
+            "hnsw-pq",
+            KnnVectorsFormat::faiss_pq(false, false, 16, 100, 12, 8).unwrap(),
+            0.5,
+        ),
+        (
+            "ivf-pq",
+            KnnVectorsFormat::faiss_pq(false, true, 4, 0, 12, 4).unwrap(),
+            0.2,
+        ),
+    ] {
         let tmp = TempDir::new(&format!("knn-faiss-{name}"));
         let dir = FsDirectory::open(&tmp);
         build(&dir, format);
@@ -278,7 +291,9 @@ fn flush_writes_faiss_indexes_and_searches_find_the_neighbours() {
                 k == "PerFieldKnnVectorsFormat.format" && v == "FaissEngineVectorsFormat"
             }));
             let faiss = seg.faiss_for(number).unwrap().expect("faiss index");
-            assert_eq!(faiss.field(number).unwrap().index().ntotal(), PER_SEGMENT);
+            let index = faiss.field(number).unwrap().index();
+            assert_eq!(index.ntotal(), PER_SEGMENT);
+            assert_eq!(index.uses_pq(), format.faiss_encoder().is_some());
             seg.check_integrity().unwrap();
         }
         assert_eq!(files_with(&tmp, "faissm").len(), SEGMENTS);
@@ -389,42 +404,51 @@ fn filters_and_deletions_hold() {
 
 #[test]
 fn a_merge_rebuilds_the_index_over_the_merged_vectors() {
-    let tmp = TempDir::new("knn-faiss-merge");
-    let dir = FsDirectory::open(&tmp);
-    build(&dir, hnsw());
-    let mut w = writer(&dir, hnsw(), L2);
-    w.delete_documents_by_term(&[Term {
-        field: "rare".into(),
-        bytes: b"yes".to_vec(),
-    }])
-    .unwrap();
-    w.commit().unwrap();
-    w.force_merge(1).unwrap();
-    w.commit().unwrap();
-    w.close().unwrap();
-    let reader = DirectoryReader::open(&dir).unwrap();
-    assert_eq!(reader.segment_readers().len(), 1);
-    let seg = &reader.segment_readers()[0];
-    let number = field_number(seg);
-    let faiss = seg.faiss_for(number).unwrap().expect("merged index");
-    assert_eq!(
-        faiss.field(number).unwrap().index().ntotal(),
-        DOCS - DOCS.div_ceil(64)
-    );
-    let ids: Vec<usize> = (0..seg.max_doc)
-        .map(
-            |doc| match &seg.stored_document(doc).unwrap().unwrap().fields[0].value {
-                FieldValue::String(s) => s.parse().unwrap(),
-                other => panic!("id {other:?}"),
-            },
-        )
-        .collect();
-    let r = recall(&dir, None, |id| !id.is_multiple_of(64), |d| ids[d as usize]);
-    assert!(r >= 0.9, "merged recall {r}");
+    for format in [
+        hnsw(),
+        KnnVectorsFormat::faiss_pq(true, false, 16, 100, 12, 8).unwrap(),
+        KnnVectorsFormat::faiss_pq(true, true, 4, 0, 12, 4).unwrap(),
+    ] {
+        let tmp = TempDir::new("knn-faiss-merge");
+        let dir = FsDirectory::open(&tmp);
+        build(&dir, format);
+        let mut w = writer(&dir, format, L2);
+        w.delete_documents_by_term(&[Term {
+            field: "rare".into(),
+            bytes: b"yes".to_vec(),
+        }])
+        .unwrap();
+        w.commit().unwrap();
+        w.force_merge(1).unwrap();
+        w.commit().unwrap();
+        w.close().unwrap();
+        let reader = DirectoryReader::open(&dir).unwrap();
+        assert_eq!(reader.segment_readers().len(), 1);
+        let seg = &reader.segment_readers()[0];
+        let number = field_number(seg);
+        let faiss = seg.faiss_for(number).unwrap().expect("merged index");
+        assert_eq!(
+            faiss.field(number).unwrap().index().ntotal(),
+            DOCS - DOCS.div_ceil(64)
+        );
+        let ids: Vec<usize> = (0..seg.max_doc)
+            .map(
+                |doc| match &seg.stored_document(doc).unwrap().unwrap().fields[0].value {
+                    FieldValue::String(s) => s.parse().unwrap(),
+                    other => panic!("id {other:?}"),
+                },
+            )
+            .collect();
+        let r = recall(&dir, None, |id| !id.is_multiple_of(64), |d| ids[d as usize]);
+        let pq = format.faiss_encoder().is_some();
+        assert_eq!(faiss.field(number).unwrap().index().uses_pq(), pq);
+        assert!(r >= if pq { 0.2 } else { 0.9 }, "merged recall {r}");
+    }
 }
 
 #[test]
 fn bad_parameters_are_refused() {
+    assert!(KnnVectorsFormat::faiss(false, 1, 100).is_err());
     assert!(KnnVectorsFormat::faiss(false, 0, 100).is_err());
     assert!(KnnVectorsFormat::faiss(false, 16, 0).is_err());
     assert!(KnnVectorsFormat::faiss(true, 0, 0).is_err());
@@ -485,19 +509,27 @@ fn damaged_indexes_are_reported() {
 /// and is searched exhaustively.
 #[test]
 fn a_tiny_segment_is_scanned() {
-    let tmp = TempDir::new("knn-faiss-tiny");
-    let dir = FsDirectory::open(&tmp);
-    let w = ConcurrentIndexWriter::new(writer(&dir, hnsw(), L2), 1).unwrap();
-    let (docs, vectors): (Vec<_>, Vec<_>) = (0..8).map(|id| doc(L2, id)).unzip();
-    w.add_explicit_documents_with_vectors_in(None, docs, vectors)
-        .unwrap();
-    w.commit().unwrap();
-    w.into_writer().unwrap().close().unwrap();
-    assert!(files_with(&tmp, "faissd").is_empty());
-    let reader = DirectoryReader::open(&dir).unwrap();
-    let opened = reader.open_segments().unwrap();
-    let segments = opened.as_open_segments();
-    let target = L2.vector(3);
-    let hits = knn_top_hits(&segments, "v", &KnnTarget::Float(target), 3, 3, None).unwrap();
-    assert_eq!(hits[0].doc_id, 3);
+    for (format, count) in [
+        (hnsw(), 8),
+        (
+            KnnVectorsFormat::faiss_pq(false, false, 16, 100, 1, 8).unwrap(),
+            192,
+        ),
+    ] {
+        let tmp = TempDir::new("knn-faiss-tiny");
+        let dir = FsDirectory::open(&tmp);
+        let w = ConcurrentIndexWriter::new(writer(&dir, format, L2), 1).unwrap();
+        let (docs, vectors): (Vec<_>, Vec<_>) = (0..count).map(|id| doc(L2, id)).unzip();
+        w.add_explicit_documents_with_vectors_in(None, docs, vectors)
+            .unwrap();
+        w.commit().unwrap();
+        w.into_writer().unwrap().close().unwrap();
+        assert!(files_with(&tmp, "faissd").is_empty());
+        let reader = DirectoryReader::open(&dir).unwrap();
+        let opened = reader.open_segments().unwrap();
+        let segments = opened.as_open_segments();
+        let target = L2.vector(3);
+        let hits = knn_top_hits(&segments, "v", &KnnTarget::Float(target), 3, 3, None).unwrap();
+        assert_eq!(hits[0].doc_id, 3);
+    }
 }

@@ -322,3 +322,34 @@ fn every_value_kind_decodes() {
     }
     assert!(decode_user_data(&Blob::default().i32(0).u8(0).0).is_err());
 }
+
+#[test]
+fn faiss_pq_schema_matches_reopened_attributes() {
+    for (kind, ivf, bits, attr) in [
+        (11, 0, 8, "faiss:hnsw:16:100:pq:4:8"),
+        (12, 1, 5, "faiss_stock:ivf:16:0:pq:4:5"),
+    ] {
+        let beam = if ivf == 1 { 0 } else { 100 };
+        let bytes = Blob::default()
+            .u8(0)
+            .u8(0)
+            .u8(kind)
+            .i32(16)
+            .i32(beam)
+            .u8(ivf)
+            .i32(4)
+            .u8(bits)
+            .0;
+        let (_, _, format) = decode_vector_schema(&mut Cursor::new(&bytes)).unwrap();
+        assert_eq!(format, parse_vectors_format(attr));
+        assert_eq!(format.unwrap().faiss_encoder(), Some((4, bits)));
+        assert!(decode_vector_schema(&mut Cursor::new(&bytes[..bytes.len() - 1])).is_err());
+    }
+    for attr in [
+        "faiss:hnsw:16:100:pq:4:4",
+        "faiss_stock:ivf:4:0:pq:1025:8",
+        "faiss:ivf:4:0:pq:4:0",
+    ] {
+        assert!(parse_vectors_format(attr).is_none());
+    }
+}

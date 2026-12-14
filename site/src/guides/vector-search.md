@@ -17,8 +17,8 @@ Start with the file format you need, then [compare how each method reads the ind
 | Engine | Method | Use it when | Memory and disk |
 |---|---|---|---|
 | `lucene` | `hnsw`, optionally with `encoder: sq` or `compression_level` | You need core Lucene vector support and files that Lucene can read and write | Graph and vectors are memory-mapped |
-| `faiss` | `hnsw` | The mapping names no engine, or you moved from stock's `faiss` engine and want its `HNSW<m>` behaviour and defaults | In-memory graph and raw vectors |
-| `faiss` | `ivf` | You want Faiss-compatible `IVF<nlist>,Flat` with lists built per segment | Inverted lists held in memory, plus the raw vectors |
+| `faiss` | `hnsw` | The mapping names no engine, or you moved from stock's `faiss` engine and want its `HNSW<m>` behaviour and defaults | In-memory graph with flat vectors or PQ codes, plus raw vectors |
+| `faiss` | `ivf` | You want Faiss lists built per segment | In-memory lists of float vectors or residual PQ codes, plus the raw vectors |
 | `extended` | `ivf` | You want to scan contiguous lists in memory or on disk | Clusters are read by range; reranking vectors are a second copy |
 | `extended` | `hnsw` | You want a graph but a smaller memory footprint through compact codes | Graph walked on quantized codes, candidates reranked on the full vectors |
 | `extended` | `disk_hnsw` | The graph must run from disk or, in the library, a cached object store | Page-aligned graph records plus a second copy of the vectors |
@@ -43,7 +43,7 @@ For supported fields, the accelerated node reads the per-field `.faiss` files th
 
 Setting `plugins.accelerated.knn.faiss.stock_layout: false` on a node selects Lucene's sandbox layout (`.faissm` and `.faissd`) for new writes. The accelerated reader supports both layouts. Switching back to the default leaves existing sandbox files in place until a merge rewrites them.
 
-File compatibility covers a subset of Faiss indexes. If your mapping uses the stock Faiss `pq` encoder, [compare it with extended PQ4](../vectors/pq4.md#how-pq4-compares-with-faiss-pq) before migrating.
+Both methods default to `flat`. To compress candidate vectors, [set the Faiss PQ encoder in the mapping](../vectors/faiss-pq.md). HNSW accepts eight-bit labels and IVF accepts one to eight bits. The writer trains on each segment. Stock mappings with a shared `model_id` require reindexing.
 
 As in stock, it is the default. A mapping that names no engine gets `faiss` (`hnsw`, or `ivf` if the mapping asks for it) in an index with `index.engine.accelerated: true`. The mapping gets `lucene` instead if the faiss engine can't serve it, or if the index is not on the accelerated engine. It can't serve byte, binary or half-float vectors, `mode`, `compression_level`, or unsupported space types and encoders. Name `engine: lucene` to get the Lucene HNSW format. A mapping that is already stored keeps its engine.
 
@@ -59,11 +59,11 @@ PUT /docs
 }
 ```
 
-- `hnsw` takes `m` (default 16) and `ef_construction` (default 100) and builds `HNSW<m>` for each segment. `ivf` takes `nlist` (default 4, as stock; a mapping above 20000 is refused, as in stock) and builds `IVF<nlist>,Flat` for each segment, so it needs no training request and no model. A segment with fewer than 16 vectors has no index and is scanned exactly.
+- `hnsw` takes `m` (default 16) and `ef_construction` (default 100) and builds `HNSW<m>` for each segment. `ivf` takes `nlist` (default 4, as stock; a mapping above 20000 is refused, as in stock) and by default builds `IVF<nlist>,Flat` for each segment, so it needs no training request and no model. Flat search scans segments with fewer than 16 vectors exactly. PQ also requires enough vectors to train its codebooks.
 - `ef_search` and `nprobes` are query parameters: `method_parameters` in the `knn` query, or `index.knn.algo_param.ef_search` for the default. A query without `nprobes` scans one list, which is Faiss's default. A mapping that sets either is refused.
 - Defaults are stock's, from k-NN 3.9: `space_type` `l2`, `hnsw` `m` 16, `ef_construction` 100, `ef_search` 100, `ivf` `nlist` 4, `nprobes` 1, encoder `flat`. They are kept even where recall is poor. `ivf` with the default `nprobes` of 1 scans one list and reached 0.50 recall@10 on glove100 at `nlist` 512, against 0.92 at `nprobes` 16 and 0.99 at 64. To reach your recall target, pass a larger `nprobes` in the query's `method_parameters`, and set a larger `nlist` in the mapping for a big field. The measurements are in the [faiss report](../reference/benchmarks/faiss.md).
 - Scores equal the `lucene` engine's for the same space type. Filters and deleted documents are applied during the search; a filter that passes few documents is answered by an exact scan.
-- Not provided: product quantization, the `sq` and `pq` encoders, `mode`, `compression_level`, byte, binary and half-float vectors, trained models and `target_recall` (which tunes this node's own indexes).
+- Unsupported options include the Faiss `sq` encoder, `mode`, `compression_level`, byte, binary and half-float vectors, trained models and `target_recall` (which tunes this node's own indexes).
 - A merge builds the index again over the merged vectors, so merges of a large `faiss` field take longer than the `lucene` engine's, which reuses its graph.
 
 ## IVF

@@ -15,6 +15,46 @@ import org.lucenerust.opensearch.engine.VectorsFormatSpec;
  * that names no parameter behaves as stock's.
  */
 public class KnnEngineDefaultsTest {
+    private static KnnFieldConfig pq(String method, Map<String, Object> params) {
+        return KnnFieldConfig.resolve("v", 24, "float", null, null,
+            Map.of("name", method, "engine", "faiss", "parameters",
+                Map.of("encoder", Map.of("name", "pq", "parameters", params))),
+            null, null, null);
+    }
+
+    @Test
+    public void productEncoderIsIndependentOfGraphDegree() {
+        KnnFieldConfig graph = pq("hnsw", Map.of("m", 6));
+        assertEquals(16, graph.m());
+        assertEquals(new KnnFieldConfig.ProductEncoder(6, 8), graph.product());
+        KnnFieldConfig lists = pq("ivf", Map.of("m", 3, "code_size", 5));
+        assertEquals(new KnnFieldConfig.ProductEncoder(3, 5), lists.product());
+        for (KnnFieldConfig field : java.util.List.of(graph, lists)) {
+            assertEquals(field.format(), VectorsFormatSpec.of(field.format().attribute()));
+        }
+        VectorsFormatSpec sandbox = VectorsFormatSpec.faissPq(false, true, 16, 0, 3, 5);
+        assertEquals("faiss:ivf:16:0:pq:3:5", sandbox.attribute());
+        assertEquals(sandbox, VectorsFormatSpec.of(sandbox.attribute()));
+    }
+
+    @Test
+    public void invalidProductEncoderIsRefused() {
+        for (String key : java.util.List.of("m", "code_size", "unknown")) {
+            try {
+                pq("ivf", Map.of(key, 11));
+                org.junit.Assert.fail(key);
+            } catch (org.opensearch.index.mapper.MapperParsingException expected) {
+                org.junit.Assert.assertTrue(expected.getMessage().contains(key.equals("unknown") ? "only" : key));
+            }
+        }
+        try {
+            pq("hnsw", Map.of("code_size", 4));
+            org.junit.Assert.fail("HNSW PQ requires 8 bits");
+        } catch (org.opensearch.index.mapper.MapperParsingException expected) {
+            org.junit.Assert.assertTrue(expected.getMessage().contains("code_size"));
+        }
+    }
+
     @Test
     public void stockConstants() {
         assertEquals(16, KnnFieldConfig.DEFAULT_M);

@@ -20,6 +20,7 @@ use crate::error::{Error, Result};
 use crate::factory::{parse_description, parse_params, Description, IndexParams, Kind};
 use crate::format::{Flat, Hnsw, Index, InvList, IvfFlat, IvfSq, Metric, Sq8, SqFlat, SqList};
 use crate::kmeans::{self, Rng};
+use crate::pq::{IvfPq, PqFlat, Product};
 use crate::store::VectorStore;
 
 const SEED: u64 = 12345;
@@ -95,7 +96,17 @@ fn build(
             let mut hnsw = new_hnsw(m, n);
             hnsw.ef_construction = params.ef_construction.map_or(40, |v| v as i32);
             hnsw.ef_search = params.ef_search.map_or(16, |v| v as i32);
-            if desc.sq8 {
+            if let Some((groups, bits)) = desc.pq {
+                let (pq, codes) = Product::train(d, groups, bits, vectors)?;
+                let storage = PqFlat {
+                    metric,
+                    pq,
+                    codes,
+                    threshold: (groups * bits + 1) as i32,
+                };
+                insert_all(&mut hnsw, &storage, vectors, d);
+                Index::HnswPq { hnsw, storage }
+            } else if desc.sq8 {
                 let storage = encode_all(metric, d, vectors);
                 insert_all(&mut hnsw, &storage, vectors, d);
                 Index::HnswSq { hnsw, storage }
@@ -124,7 +135,7 @@ fn build(
             // Without an id map the lists keep the external ids; with one
             // they keep ordinals, which the map translates.
             let list_id = |i: usize| if desc.id_map { i as i64 } else { ids[i] };
-            if desc.sq8 {
+            if desc.sq8 || desc.pq.is_some() {
                 // Residual codes, as `IVF<n>,SQ8` builds them: the quantizer
                 // is trained on `x - centroid`.
                 let mut residuals = vectors.to_vec();
@@ -133,23 +144,45 @@ fn build(
                         *r -= c;
                     }
                 }
-                let sq = Sq8::train(d, &residuals);
-                let mut lists = vec![SqList::default(); nlist];
-                for (i, (&l, row)) in assigned.iter().zip(residuals.chunks_exact(d)).enumerate() {
-                    lists[l].ids.push(list_id(i));
-                    let at = lists[l].codes.len();
-                    lists[l].codes.resize(at + d, 0);
-                    sq.encode(row, &mut lists[l].codes[at..]);
+                if let Some((groups, bits)) = desc.pq {
+                    let (pq, codes) = Product::train(d, groups, bits, &residuals)?;
+                    let mut lists = vec![SqList::default(); nlist];
+                    for (i, (&l, code)) in assigned
+                        .iter()
+                        .zip(codes.chunks_exact(pq.width()))
+                        .enumerate()
+                    {
+                        lists[l].ids.push(list_id(i));
+                        lists[l].codes.extend_from_slice(code);
+                    }
+                    Index::IvfPq(IvfPq {
+                        metric,
+                        pq,
+                        quantizer,
+                        nprobe: params.nprobe.unwrap_or(1),
+                        by_residual: true,
+                        lists,
+                    })
+                } else {
+                    let sq = Sq8::train(d, &residuals);
+                    let mut lists = vec![SqList::default(); nlist];
+                    for (i, (&l, row)) in assigned.iter().zip(residuals.chunks_exact(d)).enumerate()
+                    {
+                        lists[l].ids.push(list_id(i));
+                        let at = lists[l].codes.len();
+                        lists[l].codes.resize(at + d, 0);
+                        sq.encode(row, &mut lists[l].codes[at..]);
+                    }
+                    Index::IvfSq(IvfSq {
+                        d,
+                        metric,
+                        nprobe: params.nprobe.unwrap_or(1),
+                        quantizer,
+                        sq,
+                        by_residual: true,
+                        lists,
+                    })
                 }
-                Index::IvfSq(IvfSq {
-                    d,
-                    metric,
-                    nprobe: params.nprobe.unwrap_or(1),
-                    quantizer,
-                    sq,
-                    by_residual: true,
-                    lists,
-                })
             } else {
                 let mut lists = vec![InvList::default(); nlist];
                 for (i, &l) in assigned.iter().enumerate() {
