@@ -1,33 +1,41 @@
 # Vector search
 
-An exact search compares your query with every eligible vector. On a large collection you can save work by searching a smaller set. A graph search (HNSW) follows links between similar vectors. An inverted file (IVF) groups vectors into lists and searches the lists closest to the query. Either shortcut can miss a neighbour.
+With `accelerated-search` installed, you can map a `knn_vector` field and send a `knn` query without installing the separate OpenSearch k-NN plugin (`opensearch-knn`). The plugin provides the k-NN mapping, query, settings and management APIs. Its Java layer connects those APIs to native indexing and search.
+
+We ported k-NN for speed and to give applications access to new search methods through the same OpenSearch API. For example, a graph that fits in memory today may need to run from disk as your collection grows. The stock plugin controls which engines and parameters a mapping accepts. Supporting our disk graph through that plugin would require changing it or maintaining a fork. With `accelerated-search`, you can build a new index with `extended` and `disk_hnsw` and keep sending the same `knn` query.
+
+If your distribution bundles `opensearch-knn`, [check the installation and migration requirements](native-ports.md) first. When both plugins are present, the stock plugin keeps the mapping and query. **The accelerated plugin does not support `nmslib`.**
 
 [Try three documents](../vectors/start.md) to check the result by hand. If you already have embeddings, [check the field type and distance metric](../vectors/support.md) before you [build a mapping](../vectors/builder.md).
 
 ## Choose an engine and method
 
-The plugin serves OpenSearch's `knn_vector` mapping and `knn` query. The engine determines how the index is stored and which search methods you can use. [Compare the access patterns](../vectors/engines.md) if several rows fit your workload.
+The **engine** selects the implementation and file format. The **method** determines how a query finds candidates. HNSW follows links between nearby vectors. IVF groups vectors into lists and searches the lists closest to the query. Both save comparisons over an exact scan and can miss neighbours.
 
-For migration details see [k-NN support](native-ports.md#k-nn) and the [settings reference](../settings.md#vectors). Once you have a baseline, [compare representations](../vectors/codes.md), [estimate storage](../vectors/capacity.md) and [test recall](../vectors/tuning.md) with [your filters](../vectors/workloads.md).
+Start with the file format you need, then [compare how each method reads the index](../vectors/engines.md).
 
 | Engine | Method | Use it when | Memory and disk |
 |---|---|---|---|
-| `lucene` (stock's) | `hnsw`, optionally with `encoder: sq` or `compression_level` | You want stock behaviour and stock files, in both directions | Graph and vectors are memory-mapped |
-| `faiss` | `hnsw` | The mapping names no engine, or you moved from stock's `faiss` engine and want its `HNSW<m>` behaviour and defaults | Faiss's own HNSW index, held in memory, plus the raw vectors |
-| `faiss` | `ivf` | As above, for `IVF<nlist>,Flat`, with no training step | Inverted lists held in memory, plus the raw vectors |
-| `extended` | `ivf` | Latency and build time matter most, or the index is larger than memory | Clusters are read by range; reranking vectors are a second copy |
-| `extended` | `hnsw` | You want a graph but a smaller memory footprint through 1 to 8 bit codes | Graph walked on quantized codes, candidates reranked on the full vectors |
+| `lucene` | `hnsw`, optionally with `encoder: sq` or `compression_level` | You need core Lucene vector support and files that Lucene can read and write | Graph and vectors are memory-mapped |
+| `faiss` | `hnsw` | The mapping names no engine, or you moved from stock's `faiss` engine and want its `HNSW<m>` behaviour and defaults | In-memory graph and raw vectors |
+| `faiss` | `ivf` | You want Faiss-compatible `IVF<nlist>,Flat` with lists built per segment | Inverted lists held in memory, plus the raw vectors |
+| `extended` | `ivf` | You want to scan contiguous lists in memory or on disk | Clusters are read by range; reranking vectors are a second copy |
+| `extended` | `hnsw` | You want a graph but a smaller memory footprint through compact codes | Graph walked on quantized codes, candidates reranked on the full vectors |
 | `extended` | `disk_hnsw` | The graph must run from disk or, in the library, a cached object store | Page-aligned graph records plus a second copy of the vectors |
 
-The `extended` engine is opt-in and needs `index.engine.accelerated: true` and `index.knn: true`.
-It is never selected for you: a mapping that names `lucene` stays `lucene`. It accepts `float`
-vectors only. Use the parameters below for compression. Only automatic IVF accepts `mode`.
+Our `extended` engine adds [disk HNSW](../vectors/disk.md) and [disk-backed IVF](../vectors/ivf.md) alongside in-memory search. All three extended methods can score candidates using [PQ4](../vectors/pq4.md), which compresses groups of coordinates into four-bit labels. For IVF, [automatic selection](../vectors/auto.md) can choose a code per segment and account for the cost of disk reads with `mode: on_disk`.
 
-The extended methods support [PQ4](../vectors/pq4.md). The plugin rejects `nmslib` and the Faiss `pq` encoder. For shared-model limits, see [What replaces which stock plugin](native-ports.md#k-nn).
+Choose `engine: extended` explicitly on a float field and enable both `index.engine.accelerated: true` and `index.knn: true`. Only automatic IVF accepts `mode` on this engine. [Estimate storage](../vectors/capacity.md) and [test recall](../vectors/tuning.md) with [your filters](../vectors/workloads.md) before choosing a compression profile.
 
 ## The faiss engine
 
-The `faiss` engine is a compatible implementation of stock's engine of that name. It has the same behaviour and writes Lucene's sandbox Faiss file format (`.faissm`, `.faissd`) natively. It does not use or load the Faiss library.
+Choose `faiss` when a stock OpenSearch node and an accelerated node need to open the same vector files. The plugin implements [HNSW](../vectors/faiss-graph.md) and [IVF](../vectors/faiss-lists.md) natively, without loading the Faiss library.
+
+For supported fields, the accelerated node reads the per-field `.faiss` files that stock k-NN writes and uses the same layout by default (`.faissc` for compound segments). A stock replica can therefore open a segment written by an accelerated node. [Check the other settings and mappings](stock-compatibility.md#faiss-across-node-types) before moving the shard. A stock node must understand those too.
+
+Setting `plugins.accelerated.knn.faiss.stock_layout: false` on a node selects Lucene's sandbox layout (`.faissm` and `.faissd`) for new writes. The accelerated reader supports both layouts. Switching back to the default leaves existing sandbox files in place until a merge rewrites them.
+
+File compatibility covers a subset of Faiss indexes. If your mapping uses the stock Faiss `pq` encoder, [compare it with extended PQ4](../vectors/pq4.md#how-pq4-compares-with-faiss-pq) before migrating.
 
 As in stock, it is the default. A mapping that names no engine gets `faiss` (`hnsw`, or `ivf` if the mapping asks for it) in an index with `index.engine.accelerated: true`. The mapping gets `lucene` instead if the faiss engine can't serve it, or if the index is not on the accelerated engine. It can't serve byte, binary or half-float vectors, `mode`, `compression_level`, or unsupported space types and encoders. Name `engine: lucene` to get the Lucene HNSW format. A mapping that is already stored keeps its engine.
 
@@ -49,7 +57,6 @@ PUT /docs
 - Scores equal the `lucene` engine's for the same space type. Filters and deleted documents are applied during the search; a filter that passes few documents is answered by an exact scan.
 - Not provided: product quantization, the `sq` and `pq` encoders, `mode`, `compression_level`, byte, binary and half-float vectors, trained models and `target_recall` (which tunes this node's own indexes).
 - A merge builds the index again over the merged vectors, so merges of a large `faiss` field take longer than the `lucene` engine's, which reuses its graph.
-- Segments that the stock k-NN plugin wrote with its own `.faiss` files are not read by this engine; reindex such an index into a `faiss` field here.
 
 ## IVF
 

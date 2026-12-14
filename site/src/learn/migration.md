@@ -8,7 +8,7 @@ Before moving a shard, answer two separate questions. Can the destination decode
 | Extended IVF or quantized graphs | Provision compatible readers or reindex into a supported destination mapping |
 | Adaptive doc values | Follow the [rewrite instructions](../guides/doc-values.md#the-compatibility-trade-off) and verify all segments |
 | Encrypted store | Verify key access and a compatible storage provider during restore |
-| Stock Faiss files | Review [mapping and file compatibility](../guides/vector-search.md#the-faiss-engine) before reindexing |
+| Stock Faiss files | Supported fields use the same files by default. Check [mapping limits and the layout of older segments](../guides/vector-search.md#the-faiss-engine) |
 
 ## Rehearse the return path
 
