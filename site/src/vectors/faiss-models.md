@@ -53,7 +53,7 @@ POST /_plugins/_knn/models/pages-v1/_train
 }
 ```
 
-Here, 64 lists need at least 64 examples. Four-bit PQ needs at least 16 examples per codebook. Both use the same sample, so 64 vectors meet the minimum. Use a larger sample to learn useful patterns. For IVF Flat, omit `encoder`. For HNSW PQ, change the method to `hnsw`, replace `nlist` with the graph degree `m` and set the encoder’s `code_size` to 8. HNSW PQ needs at least 256 training vectors.
+Here, 64 lists need at least 64 examples. Four-bit PQ needs at least 16 examples per codebook. Both use the same sample, so 64 vectors meet the minimum. Use a larger sample to learn useful patterns. For IVF Flat, omit `encoder`. For HNSW PQ, change the method to `hnsw`, replace `nlist` with the graph degree `m` and set the encoder’s `code_size` to 8. HNSW PQ needs at least 256 training vectors. OpenSearch 3.9 also checks that the graph degree divides the dimension during training. For 768 dimensions, a graph degree of 16 and 96 encoder groups meet both checks.
 
 Training runs in the background. The response names the model. To have OpenSearch assign an ID, post to `/_plugins/_knn/models/_train` and use the returned `model_id` in the following requests.
 

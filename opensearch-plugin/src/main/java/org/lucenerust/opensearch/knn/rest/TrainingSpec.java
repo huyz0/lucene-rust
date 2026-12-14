@@ -23,6 +23,13 @@ record TrainingSpec(String index, String field, int limit, int page, String desc
         if (body.containsKey("mode") || body.containsKey("compression_level")) {
             throw new IllegalArgumentException("For faiss training, specify an explicit ivf or hnsw method and encoder");
         }
+        if (!"float".equalsIgnoreCase(String.valueOf(body.getOrDefault("data_type", "float")))
+            || !"faiss".equalsIgnoreCase(String.valueOf(body.getOrDefault("engine", "faiss")))) {
+            throw new IllegalArgumentException("Training requires float vectors and the faiss engine");
+        }
+        if (body.containsKey("spaceType") && body.containsKey("space_type")) {
+            throw new IllegalArgumentException("Specify space_type only once");
+        }
         Map<String, Object> method = object(body.get("method"));
         if (!"faiss".equalsIgnoreCase(String.valueOf(method.getOrDefault("engine", "faiss")))) {
             throw new IllegalArgumentException("Training requires the faiss engine");
@@ -33,8 +40,9 @@ record TrainingSpec(String index, String field, int limit, int page, String desc
                 throw new IllegalArgumentException("Unknown method parameter " + key);
             }
         }
-        String space = String.valueOf(method.getOrDefault("space_type", body.getOrDefault("space_type", "l2")));
-        if (body.containsKey("space_type") && !space.equals(body.get("space_type"))) {
+        Object topSpace = body.getOrDefault("space_type", body.get("spaceType"));
+        String space = String.valueOf(method.getOrDefault("space_type", topSpace == null ? "l2" : topSpace));
+        if (topSpace != null && !space.equals(topSpace)) {
             throw new IllegalArgumentException("Conflicting space_type values");
         }
         int dim = number(body.get("dimension"), "dimension", KnnFieldConfig.MAX_DIMENSION);
@@ -46,6 +54,10 @@ record TrainingSpec(String index, String field, int limit, int page, String desc
         KnnFieldConfig config = KnnModels.config(dim, space, name, params);
         if (!config.ivf() && config.product() == null) {
             throw new IllegalArgumentException("Method does not require training.");
+        }
+        // Stock 3.9 also checks the outer method m in its PQ training validator.
+        if (!config.ivf() && params.containsKey("m") && dim % config.m() != 0) {
+            throw new IllegalArgumentException("Training request ENCODER_PARAMETER_PQ_M is not divisible by vector dimensions");
         }
         String description = String.valueOf(body.getOrDefault("description", ""));
         if (description.contains(",") || description.length() > 1000) {

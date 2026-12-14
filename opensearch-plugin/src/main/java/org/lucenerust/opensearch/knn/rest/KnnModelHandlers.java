@@ -58,7 +58,7 @@ public final class KnnModelHandlers {
 
     /** Every handler. */
     public static List<RestHandler> all(Supplier<ClusterService> clusterService) {
-        return List.of(new Get(), new Delete(clusterService), new Search(), new Train(clusterService));
+        return List.of(new Get(clusterService), new Delete(clusterService), new Search(), new Train(clusterService));
     }
 
     /** The model as {@code Model.toXContent} prints it, from its document in the model index. */
@@ -112,6 +112,12 @@ public final class KnnModelHandlers {
 
     /** {@code RestGetModelHandler}. */
     static final class Get extends BaseRestHandler {
+        private final Supplier<ClusterService> clusterService;
+
+        Get(Supplier<ClusterService> clusterService) {
+            this.clusterService = clusterService;
+        }
+
         @Override
         public String getName() {
             return "knn_get_model_action";
@@ -130,7 +136,7 @@ public final class KnnModelHandlers {
                     throw new ResourceNotFoundException(id);
                 }
                 XContentBuilder b = channel.newBuilder();
-                model(b, id, r.getSourceAsMap());
+                model(b, id, KnnTraining.status(clusterService.get(), id, r.getSourceAsMap()));
                 channel.sendResponse(new BytesRestResponse(RestStatus.OK, b));
             }));
         }
@@ -166,7 +172,7 @@ public final class KnnModelHandlers {
                 if (r.isExists() == false) {
                     throw new ResourceNotFoundException("Unable to delete model [" + id + "]. Model does not exist");
                 }
-                if ("training".equals(r.getSourceAsMap().get("state"))) {
+                if ("training".equals(KnnTraining.status(clusterService.get(), id, r.getSourceAsMap()).get("state"))) {
                     throw new OpenSearchStatusException(
                         "Cannot delete model [" + id + "]. Model is still in training",
                         RestStatus.CONFLICT
@@ -174,12 +180,28 @@ public final class KnnModelHandlers {
                 }
                 DeleteRequest delete = new DeleteRequest(MODEL_INDEX, id).setIfSeqNo(r.getSeqNo()).setIfPrimaryTerm(r.getPrimaryTerm())
                     .setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
-                client.execute(ModelMetadataAction.TYPE, new ModelMetadataAction.Request(id, null), answer(channel, ignored ->
-                    client.delete(delete, answer(channel, d -> {
+                String previous = KnnTraining.entry(clusterService.get(), id);
+                client.execute(ModelMetadataAction.TYPE, new ModelMetadataAction.Request(id, null), answer(channel, ignored -> {
+                    ActionListener<org.opensearch.action.delete.DeleteResponse> done = answer(channel, d -> {
                         XContentBuilder b = channel.newBuilder();
                         b.startObject().field("model_id", id).field("result", "deleted").endObject();
                         channel.sendResponse(new BytesRestResponse(RestStatus.OK, b));
-                    }))));
+                    });
+                    client.delete(delete, ActionListener.wrap(done::onResponse, failure -> {
+                        if (previous == null) {
+                            done.onFailure(failure);
+                            return;
+                        }
+                        client.get(new GetRequest(MODEL_INDEX, id), answer(channel, current -> {
+                            if (current.isExists() && current.getSeqNo() == r.getSeqNo() && current.getPrimaryTerm() == r.getPrimaryTerm()) {
+                                client.execute(ModelMetadataAction.TYPE, new ModelMetadataAction.Request(id, previous),
+                                    answer(channel, restored -> done.onFailure(failure)));
+                            } else {
+                                done.onFailure(failure);
+                            }
+                        }));
+                    }));
+                }));
             }));
         }
     }
@@ -226,6 +248,9 @@ public final class KnnModelHandlers {
             "mode",
             "compression_level",
             "space_type",
+            "engine",
+            "data_type",
+            "spaceType",
             "preference"
         );
 
@@ -263,7 +288,7 @@ public final class KnnModelHandlers {
                 }
             }
             Map<?, ?> method = body.get("method") instanceof Map<?, ?> m ? m : Map.of();
-            Object engine = method.get("engine");
+            Object engine = method.get("engine") == null ? body.get("engine") : method.get("engine");
             if (engine != null && "lucene".equalsIgnoreCase(engine.toString())) {
                 ValidationException e = new ValidationException();
                 e.addValidationError("Cannot use \"lucene\" engine from training context");

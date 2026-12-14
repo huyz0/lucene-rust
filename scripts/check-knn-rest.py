@@ -371,6 +371,31 @@ def train(port, model, body):
     raise RuntimeError(f"model {model} did not finish training")
 
 
+def check_shared_files(port, target, template):
+    """Locate this index's own Faiss files and compare the learned values after a merge."""
+    uuid = ck.req(port, "GET", f"/{target}/_settings")[target]["settings"]["index"]["uuid"]
+    files = []
+    for root, _, names in os.walk(nodectl.data_dir(OURS[0])):
+        if uuid in root.split(os.sep):
+            files.extend(os.path.join(root, name) for name in names if name.endswith((".faiss", ".faissc")))
+    # An IVF template starts with its 37-byte header, nlist, nprobe and
+    # the flat quantizer header and length. HNSW stores its books in IxPq.
+    offset = template.index(b"IxPq") + 69 if template.startswith(b"IHNp") else 98
+    learned = template[offset:offset + 64]
+    assert len(learned) == 64 and files, (target, files)
+    # Select the merged IDMap by ntotal. Old segments may still be pinned.
+    for file in files:
+        try:
+            with open(file, "rb") as stream:
+                data = stream.read()
+        except FileNotFoundError:
+            continue
+        if int.from_bytes(data[8:16], "little") == 80:
+            assert learned in data, f"retrained model in {file}"
+            return
+    raise AssertionError(f"missing merged model-backed file in {files}")
+
+
 def compare_training(failures):
     """Exercise both nodes with the same training and field requests."""
     rng = random.Random(17)
@@ -379,14 +404,18 @@ def compare_training(failures):
     for i, v in enumerate(samples):
         lines.extend([json.dumps({"index": {"_id": str(i)}}), json.dumps({"emb": v})])
     for port in (OURS[1], STOCK[1]):
-        r = ck.req(port, "POST", "/vec-a/_bulk?refresh=true", "\n".join(lines) + "\n", ndjson=True)
+        ck.req(port, "PUT", "/train-sample", {
+            "settings": {"index.knn": True, "number_of_shards": 1, "number_of_replicas": 0},
+            "mappings": {"properties": {"emb": {"type": "knn_vector", "dimension": 4,
+                         "method": {"engine": "lucene", "space_type": "l2", "name": "hnsw"}}}}})
+        r = ck.req(port, "POST", "/train-sample/_bulk?refresh=true", "\n".join(lines) + "\n", ndjson=True)
         assert not r["errors"], str(r)[:300]
     for name, bits, magic in (("ivf", 0, b"IwFl"), ("ivf", 4, b"IwPQ"), ("hnsw", 8, b"IHNp")):
         model = f"shared-{name}-{bits}"
-        params = {"nlist": 4} if name == "ivf" else {"m": 8, "ef_construction": 100}
+        params = {"nlist": 4} if name == "ivf" else {"m": 4, "ef_construction": 100}
         if bits:
             params["encoder"] = {"name": "pq", "parameters": {"m": 2, "code_size": bits}}
-        body = {**TRAIN, "description": "shared vectors", "search_size": 128, "max_training_vector_count": 1024,
+        body = {**TRAIN, "training_index": "train-sample", "description": "shared vectors", "search_size": 128, "max_training_vector_count": 1024,
                 "method": {"name": name, "engine": "faiss", "space_type": "l2", "parameters": params}}
         docs = []
         for port in (OURS[1], STOCK[1]):
@@ -408,6 +437,12 @@ def compare_training(failures):
                     assert not r["errors"], str(r)[:500]
                 ck.req(port, "POST", path + "/_forcemerge?max_num_segments=1")
                 ck.req(port, "POST", path + "/_refresh")
+                if port == OURS[1]:
+                    check_shared_files(port, target, base64.b64decode(doc["model_blob"]))
+                    if name == "ivf" and bits == 4 and target == "first-shared":
+                        nodectl.restart(OURS[0])
+                        ck.wait(port)
+                        ck.req(port, "POST", path + "/_doc/new?refresh=true", {"emb": samples[89]})
                 query = {"size": 5, "query": {"knn": {"emb": {"vector": samples[3], "k": 10}}}}
                 hits = ck.req(port, "POST", path + "/_search", query)["hits"]["hits"]
                 assert len(hits) == 5, (port, model, hits)
@@ -462,6 +497,20 @@ def compare_models(failures):
     if o != s:
         failures.append(f"DELETE model: ours {o}, stock {s}")
     same_answer("GET", f"{MODELS}/m1", failures)
+    for port in (OURS[1], STOCK[1]):
+        ck.req(port, "DELETE", "/train-sample")
+    # An undersized sample fails asynchronously. Automatic IDs can be
+    # polled and reused after deletion, just like caller-supplied IDs.
+    body = {**TRAIN, "data_type": "float", "engine": "faiss", "max_training_vector_count": 2,
+            "method": {"name": "ivf", "parameters": {"nlist": 4}}}
+    assigned = ck.req(OURS[1], "POST", MODELS + "/_train", body)["model_id"]
+    for _ in range(100):
+        doc = ck.req(OURS[1], "GET", MODELS + "/" + assigned)
+        if doc["state"] != "training":
+            break
+        time.sleep(.1)
+    assert doc["state"] == "failed" and doc["error"], doc
+    ck.req(OURS[1], "DELETE", MODELS + "/" + assigned)
     return len(calls) + 9
 
 

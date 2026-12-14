@@ -16,20 +16,27 @@ import java.util.regex.Pattern;
 
 /** Resolve the mapping from cluster metadata. Fetch the binary only on the first write. */
 public final class KnnModels {
-    private volatile ClusterService cluster;
+    private volatile Map<String, String> catalogue = Map.of();
     private volatile Client client;
 
     public void initialize(Client client, ClusterService cluster) {
         this.client = client;
-        this.cluster = cluster;
+        cluster.addHighPriorityApplier(event -> load(event.state()));
+        load(cluster.state());
     }
 
-    record Binding(String id, String timestamp, KnnFieldConfig config) {}
+    // Mappers can be built during recovery, before ClusterService.state() exposes
+    // the incoming cluster state. Capture only the small stock metadata catalogue.
+    private void load(org.opensearch.cluster.ClusterState state) {
+        var index = state.metadata().index(KnnModelHandlers.MODEL_INDEX);
+        Map<String, String> entries = index == null ? null : index.getCustomData(ModelMetadataAction.KEY);
+        catalogue = entries == null ? Map.of() : entries;
+    }
+
+    record Binding(String id, String timestamp, KnnFieldConfig config, int probes, int efSearch) {}
 
     Binding resolve(String id) {
-        var index = cluster.state().metadata().index(KnnModelHandlers.MODEL_INDEX);
-        Map<String, String> catalogue = index == null ? null : index.getCustomData(ModelMetadataAction.KEY);
-        return parse(id, catalogue == null ? null : catalogue.get(id));
+        return parse(id, catalogue.get(id));
     }
 
     static Binding parse(String id, String metadata) {
@@ -61,7 +68,8 @@ public final class KnnModels {
         } else if (!ivf || definition.contains("encoder=") && !definition.contains("encoder={name=flat;")) {
             throw new MapperParsingException("Unsupported Faiss model encoder");
         }
-        return new Binding(id, parts[4], config(Integer.parseInt(parts[2]), parts[1], ivf ? "ivf" : "hnsw", params));
+        return new Binding(id, parts[4], config(Integer.parseInt(parts[2]), parts[1], ivf ? "ivf" : "hnsw", params),
+            ivf ? number(outer, "nprobes", 1) : 0, ivf ? 0 : number(outer, "ef_search", 100));
     }
 
     private static int number(String context, String name, int fallback) {

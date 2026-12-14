@@ -57,10 +57,13 @@ final class KnnTraining {
             }
             try {
                 ensureIndex();
-                Map<String, Object> doc = spec.document(id, cluster.localNode().getId());
+                Map<String, Object> doc = spec.document(id, cluster.localNode().getEphemeralId());
                 var reserved = client.index(request(doc).create(true)).actionGet();
-                listener.onResponse(id);
-                finish(doc, reserved);
+                try {
+                    listener.onResponse(id);
+                } finally {
+                    finish(doc, reserved);
+                }
             } catch (Exception e) {
                 listener.onFailure(e);
             } finally {
@@ -97,22 +100,63 @@ final class KnnTraining {
     }
 
     private void finish(Map<String, Object> doc, IndexResponse reservation) {
+        IndexResponse current = reservation;
         try {
             Rows rows = readRows();
             byte[] template = NativeBridge.trainKnn(rows.bytes(), rows.size());
             doc.put("model_blob", Base64.getEncoder().encodeToString(template));
-            client.execute(ModelMetadataAction.TYPE, new ModelMetadataAction.Request(id, spec.metadata(doc))).actionGet();
             doc.put("state", "created");
-        } catch (Exception e) {
-            doc.remove("model_blob");
-            doc.put("state", "failed");
-            doc.put("error", String.valueOf(e.getMessage()));
+            // The catalogue is the commit point. A mapper must always be able to
+            // load the binary as soon as it can see the catalogue entry.
+            current = store(doc, current);
+            client.execute(ModelMetadataAction.TYPE, new ModelMetadataAction.Request(id, spec.metadata(doc))).actionGet();
+        } catch (Exception failure) {
+            try {
+                // A lost acknowledgement can follow a successful publication.
+                if (spec.metadata(doc).equals(entry(cluster, id))) {
+                    return;
+                }
+                doc.remove("model_blob");
+                doc.put("state", "failed");
+                doc.put("error", String.valueOf(failure.getMessage()));
+                store(doc, current);
+            } catch (Exception e) {
+                e.addSuppressed(failure);
+                LogManager.getLogger(KnnTraining.class).error("Failed to publish k-NN model [{}]", id, e);
+            }
         }
-        try {
-            client.index(request(doc).setIfSeqNo(reservation.getSeqNo()).setIfPrimaryTerm(reservation.getPrimaryTerm())).actionGet();
-        } catch (Exception e) {
-            LogManager.getLogger(KnnTraining.class).error("Failed to publish k-NN model [{}]", id, e);
+    }
+
+    private IndexResponse store(Map<String, Object> doc, IndexResponse previous) {
+        return client.index(request(doc).setIfSeqNo(previous.getSeqNo()).setIfPrimaryTerm(previous.getPrimaryTerm())).actionGet();
+    }
+
+    static String entry(ClusterService cluster, String id) {
+        var index = cluster.state().metadata().index(MODEL_INDEX);
+        Map<String, String> entries = index == null ? null : index.getCustomData(ModelMetadataAction.KEY);
+        return entries == null ? null : entries.get(id);
+    }
+
+    // Stock records the ephemeral node ID. A restarted node cannot be running its old job.
+    static Map<String, Object> status(ClusterService cluster, String id, Map<String, Object> doc) {
+        if ("failed".equals(doc.get("state")) || entry(cluster, id) != null) {
+            return doc;
         }
+        Object owner = doc.get("training_node_assignment");
+        if (owner == null || owner.toString().isBlank()) {
+            return doc;
+        }
+        Map<String, Object> result = new java.util.HashMap<>(doc);
+        result.remove("model_blob");
+        for (var node : cluster.state().nodes()) {
+            if (owner.equals(node.getEphemeralId())) {
+                result.put("state", "training");
+                return result;
+            }
+        }
+        result.put("state", "failed");
+        result.put("error", "Training node left the cluster before publishing the model");
+        return result;
     }
 
     private Rows readRows() {

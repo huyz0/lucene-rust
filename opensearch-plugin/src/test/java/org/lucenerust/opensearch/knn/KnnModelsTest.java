@@ -20,11 +20,13 @@ public class KnnModelsTest {
         var hnsw = KnnModels.parse("g", metadata(
             "{name=hnsw;parameters=[ef_search=100;ef_construction=80;encoder={name=pq;parameters=[code_size=8;m=2;]};m=16;]}"));
         assertEquals(16, hnsw.config().m());
+        assertEquals(100, hnsw.efSearch());
         assertEquals(80, hnsw.config().efConstruction());
         assertEquals(new KnnFieldConfig.ProductEncoder(2, 8), hnsw.config().product());
         var ivf = KnnModels.parse("v", metadata(
-            "{name=ivf;parameters=[nprobes=1;nlist=8;encoder={name=pq;parameters=[code_size=4;m=2;]};]}"));
+            "{name=ivf;parameters=[nprobes=3;nlist=8;encoder={name=pq;parameters=[code_size=4;m=2;]};]}"));
         assertEquals(8, ivf.config().clusterSize());
+        assertEquals(3, ivf.probes());
         assertEquals(4, ivf.config().dimension());
         assertEquals(new KnnFieldConfig.ProductEncoder(2, 4), ivf.config().product());
         assertTrue(KnnModels.parse("flat", metadata("{name=ivf;parameters=[nlist=4;]}")).config().ivf());

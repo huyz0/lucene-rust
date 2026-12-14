@@ -151,7 +151,7 @@ public final class KnnVectorFieldMapper extends ParametrizedFieldMapper {
                     binding = models.resolve(modelId.getValue());
                 }
                 if (!"undefined".equals(engine.getValue()) && !"faiss".equalsIgnoreCase(engine.getValue())
-                    || !SpaceType.UNDEFINED.equals(spaceType.getValue()) && !binding.config().spaceType().value().equals(spaceType.getValue())) {
+                    || !SpaceType.UNDEFINED.equals(spaceType.getValue())) {
                     throw new MapperParsingException("Field engine or space_type conflicts with model_id");
                 }
                 return binding.config();
@@ -194,6 +194,7 @@ public final class KnnVectorFieldMapper extends ParametrizedFieldMapper {
                 config,
                 knnIndex,
                 dv,
+                binding,
                 org.opensearch.cluster.metadata.IndexMetadata.SETTING_INDEX_VERSION_CREATED.get(indexSettings)
             );
             return new KnnVectorFieldMapper(name, ft, multiFieldsBuilder.build(this, context), copyTo.build(), this, config, knnIndex, dv);
@@ -452,6 +453,7 @@ public final class KnnVectorFieldMapper extends ParametrizedFieldMapper {
     public static final class KnnVectorFieldType extends MappedFieldType {
         private final KnnFieldConfig config;
         private final boolean knnIndex;
+        final KnnModels.Binding model;
         private final org.opensearch.Version created;
 
         KnnVectorFieldType(
@@ -460,12 +462,14 @@ public final class KnnVectorFieldMapper extends ParametrizedFieldMapper {
             KnnFieldConfig config,
             boolean knnIndex,
             boolean docValues,
+            KnnModels.Binding model,
             org.opensearch.Version created
         ) {
             super(name, false, false, docValues, TextSearchInfo.NONE, meta);
             this.config = config;
             this.knnIndex = knnIndex;
             this.created = created;
+            this.model = model;
         }
 
         /** The version the field's index was created on. */
