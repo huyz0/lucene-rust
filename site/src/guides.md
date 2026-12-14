@@ -23,6 +23,8 @@ Choose a capability to see how to use it, where it runs and how it performed. Th
 
 ## Guides
 
+By area: [Indexing](indexing.md), [Search and visibility](search-and-visibility.md), [Analytics and SQL](analytics.md).
+
 | Page | What you will find | Settings |
 |---|---|---|
 | [Vector search](guides/vector-search.md) | choosing HNSW, IVF or disk HNSW, which methods run from disk, quantizers, filtering, recall targeting, grouping, multi-vector | [Vectors](settings.md#vectors) |

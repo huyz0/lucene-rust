@@ -15,18 +15,20 @@
 
 # Indexing
 
-- [Bulk writes and merge pressure](learn/bulk.md)
-- [Hot rows](guides/hot-rows.md)
-- [Columnar doc values](guides/doc-values.md)
-- [Logs preset](reference/logs-preset.md)
+- [Indexing](indexing.md)
+  - [Bulk writes and merge pressure](learn/bulk.md)
+  - [Hot rows](guides/hot-rows.md)
+  - [Columnar doc values](guides/doc-values.md)
+  - [Logs preset](reference/logs-preset.md)
 
 # Search and visibility
 
-- [Disk-based text search](guides/disk-based-search.md)
-- [Scripts and field security](guides/scripts-and-security.md)
-- [Realtime search](guides/realtime.md)
-  - [Realtime internals](reference/realtime-search.md)
-- [Partitions and sorted indices](guides/partitions.md)
+- [Search and visibility](search-and-visibility.md)
+  - [Disk-based text search](guides/disk-based-search.md)
+  - [Scripts and field security](guides/scripts-and-security.md)
+  - [Realtime search](guides/realtime.md)
+    - [Realtime internals](reference/realtime-search.md)
+  - [Partitions and sorted indices](guides/partitions.md)
 
 # Neural and hybrid search
 
@@ -36,8 +38,9 @@
 
 # Analytics and SQL
 
-- [Cache dashboard aggregations](learn/cache.md)
-- [SQL](guides/sql.md)
+- [Analytics and SQL](analytics.md)
+  - [Cache dashboard aggregations](learn/cache.md)
+  - [SQL](guides/sql.md)
 
 # Vector search
 
