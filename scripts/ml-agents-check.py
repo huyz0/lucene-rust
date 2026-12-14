@@ -11,6 +11,7 @@ section, sync and with `?async=true`. Then the conversation memory API:
 memories, messages and traces, their listing, search and deletion. Last, conversational agents
 on a scripted model: what they ask it, the tools they run, and what they write to memory.
 """
+import datetime
 import json, re, time
 
 ML_TOOLS = ["ConnectorTool", "IndexInsightTool", "QueryPlanningTool", "VisualizationTool", "McpSseTool", "AgentTool",
@@ -1161,7 +1162,10 @@ def chat(c, ours, stock):
 
     def align_ties(messages, timestamps, other):
         # The messages API has no secondary sort key. Only reorder within a
-        # single timestamp, and only if the full masked records match.
+        # single indexed millisecond (date, not date_nanos), and only if
+        # the full masked records match. _source retains submillisecond digits.
+        timestamps = [datetime.datetime.fromisoformat(t.replace("Z", "+00:00")).isoformat(timespec="milliseconds")
+                      if isinstance(t, str) else t for t in timestamps]
         start = 0
         while start < len(messages):
             end = start+1
@@ -1189,6 +1193,8 @@ def chat(c, ours, stock):
             if s == 200 and again:
                 first = next(x["result"] for x in o["inference_results"][0]["output"] if x["name"] == "memory_id")
                 ids[name].append(first)
+                if atype == "ag_ui":
+                    n.ok("POST", "/.plugins-ml-memory-message/_refresh")
                 s, o = n.call("POST", f"/_plugins/_ml/agents/{agent}/_execute", {"parameters": dict(again["parameters"], memory_id=first)})
                 result["status"] = s
             if s == 200:
@@ -1216,6 +1222,10 @@ def chat(c, ours, stock):
             if mcp:
                 result["mcp"] = mcp_traffic(mcp_log[name])
             got[name] = result
+        if label == "ag ui history":
+            expected = ['first "turn"', 'a "quoted"\nline \\ end', 'second']
+            for name, result in got.items():
+                c.same(f"ag ui prior turns {name}", [m["content"] for m in result["llm"][-1]["messages"][1:]], expected)
         if atype == "ag_ui" and len(times) == 2 and len(times["stock"]) == len(times["ours"]):
             for name, other in (("stock", "ours"), ("ours", "stock")):
                 align_ties(got[name]["messages"]["messages"], times[name], got[other]["messages"]["messages"])

@@ -202,9 +202,7 @@ final class MlChatRunner {
     }
 
     private void begin(Run run, String history, ActionListener<Map<String, Object>> listener) {
-        if (run.agui == false) {
-            run.params.put("_chat_history", history);
-        }
+        run.params.put("_chat_history", history);
         if (run.memory == false || run.agui) {
             iterate(run, 1, listener);
             return;
