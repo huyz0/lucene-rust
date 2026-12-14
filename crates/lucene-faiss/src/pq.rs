@@ -19,7 +19,11 @@ impl Product {
         (self.m * self.bits).div_ceil(8)
     }
     pub(crate) fn train(d: usize, m: usize, bits: usize, rows: &[f32]) -> Result<(Self, Vec<u8>)> {
-        if m == 0 || !d.is_multiple_of(m) || !(1..=8).contains(&bits) || rows.len() / d < 1 << bits
+        if d == 0
+            || m == 0
+            || !d.is_multiple_of(m)
+            || !(1..=8).contains(&bits)
+            || rows.len() / d < 1 << bits
         {
             return Err(Error::Invalid(
                 "PQ requires m dividing d, 1..8 bits and at least 2^bits vectors".into(),
@@ -39,21 +43,53 @@ impl Product {
                 .flat_map(|r| r[j * sub..(j + 1) * sub].iter().copied())
                 .collect();
             let book = kmeans::train(&x, sub, 1 << bits, Metric::L2, 1234);
-            for (code, label) in codes
-                .chunks_exact_mut(pq.width())
-                .zip(kmeans::assign_all(&x, sub, &book))
-            {
-                let off = j * bits;
-                let v = (label as u16) << (off % 8);
-                code[off / 8] |= v as u8;
-                if off % 8 + bits > 8 {
-                    code[off / 8 + 1] |= (v >> 8) as u8;
-                }
-            }
+            Self::pack(
+                &mut codes,
+                pq.width(),
+                j,
+                bits,
+                kmeans::assign_all(&x, sub, &book),
+            );
             pq.centers.extend(book.data);
         }
         Ok((pq, codes))
     }
+    /// Assign each subvector to an existing centroid, without updating the book.
+    pub(crate) fn encode(&self, rows: &[f32]) -> Vec<u8> {
+        let sub = self.d / self.m;
+        let mut codes = vec![0; rows.len() / self.d * self.width()];
+        for (j, centers) in self.centers.chunks_exact(sub << self.bits).enumerate() {
+            let book = Flat {
+                d: sub,
+                metric: Metric::L2,
+                data: centers.to_vec(),
+            };
+            let x: Vec<f32> = rows
+                .chunks_exact(self.d)
+                .flat_map(|r| r[j * sub..(j + 1) * sub].iter().copied())
+                .collect();
+            Self::pack(
+                &mut codes,
+                self.width(),
+                j,
+                self.bits,
+                kmeans::assign_all(&x, sub, &book),
+            );
+        }
+        codes
+    }
+
+    fn pack(codes: &mut [u8], width: usize, j: usize, bits: usize, labels: Vec<usize>) {
+        let off = j * bits;
+        for (code, label) in codes.chunks_exact_mut(width).zip(labels) {
+            let v = (label as u16) << (off % 8);
+            code[off / 8] |= v as u8;
+            if off % 8 + bits > 8 {
+                code[off / 8 + 1] |= (v >> 8) as u8;
+            }
+        }
+    }
+
     fn label(&self, code: &[u8], j: usize) -> usize {
         if self.bits == 8 {
             return usize::from(code[j]);

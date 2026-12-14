@@ -20,6 +20,30 @@ use lucene_store::codec_util::ID_LENGTH;
 
 type Result<T> = std::result::Result<T, lucene_faiss::Error>;
 
+/// Trains the empty Faiss index returned by the k-NN model API.
+///
+/// # Errors
+/// An unsupported space, invalid shape or insufficient training data.
+pub fn train_template(
+    factory: &str,
+    params: &str,
+    space: &str,
+    d: usize,
+    rows: Vec<f32>,
+) -> Result<Vec<u8>> {
+    let sim = match space {
+        "l2" => Similarity::Euclidean,
+        "innerproduct" => Similarity::MaximumInnerProduct,
+        "cosinesimil" => Similarity::Cosine,
+        _ => {
+            return Err(lucene_faiss::Error::Invalid(
+                "invalid training space".into(),
+            ))
+        }
+    };
+    lucene_faiss::model::train(factory, params, sim, d, rows)
+}
+
 /// The files' extensions: metadata, data.
 pub const EXTENSIONS: [&str; 2] = [
     lucene_faiss::codec::META_EXTENSION,
@@ -38,10 +62,20 @@ pub(crate) type Files = Vec<(&'static str, Vec<u8>)>;
 pub(crate) struct FaissBuildField<'a> {
     pub number: i32,
     pub name: &'a str,
+    pub template: Option<&'a str>,
     pub similarity: VectorSimilarityFunction,
     pub dimension: usize,
     pub docs: &'a [i32],
     pub vectors: &'a [f32],
+}
+
+/// A pinned copy keeps merges independent of model-index availability.
+pub(crate) fn template(field: &lucene_codecs::field_infos::FieldInfo) -> Option<&str> {
+    field
+        .attributes
+        .iter()
+        .find(|(k, _)| k == "accelerated.faiss_template")
+        .map(|(_, v)| v.as_str())
 }
 
 /// The similarity Faiss answers for Lucene's.
@@ -97,6 +131,9 @@ pub(crate) fn write(
 
 /// Whether `field` gets an index.
 fn indexed(format: KnnVectorsFormat, field: &FaissBuildField<'_>) -> bool {
+    if field.template.is_some() {
+        return !field.docs.is_empty();
+    }
     // A PQ book needs one training row per label. Until a merge supplies
     // enough rows, search the segment's retained raw vectors exactly.
     let required = format.faiss_encoder().map_or(0, |(_, bits)| {
@@ -115,6 +152,21 @@ fn build(format: KnnVectorsFormat, field: &FaissBuildField<'_>) -> Result<FaissF
     let (mut factory, params) = description(ivf, param, beam_width);
     if let Some((m, bits)) = format.faiss_encoder() {
         factory = format!("{},PQ{m}x{bits}", factory.trim_end_matches(",Flat"));
+    }
+    if let Some(template) = field.template {
+        use base64::Engine;
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(template)
+            .map_err(|_| lucene_faiss::Error::Invalid("invalid Faiss model encoding".into()))?;
+        return lucene_faiss::model::populate(
+            &bytes,
+            &factory,
+            &params,
+            similarity(field.similarity),
+            field.dimension,
+            field.vectors,
+            field.docs,
+        );
     }
     FaissField::build(
         similarity(field.similarity),
@@ -238,6 +290,45 @@ mod tests {
         let root =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/data/faiss");
         std::fs::read(root.join(name)).unwrap()
+    }
+
+    #[test]
+    fn shared_codebooks_apply_below_the_local_training_threshold() {
+        use base64::Engine;
+        let encoded = base64::engine::general_purpose::STANDARD.encode(fixture("model_ivfpq.idx"));
+        let info = lucene_codecs::field_infos::FieldInfo::new("emb", 0)
+            .with_attributes(vec![("accelerated.faiss_template".into(), encoded)]);
+        let field = FaissBuildField {
+            number: 0,
+            name: "emb",
+            template: template(&info),
+            similarity: VectorSimilarityFunction::Euclidean,
+            dimension: 4,
+            docs: &[1, 4],
+            vectors: &[1., 2., 3., 4., 4., 2., 1., 3.],
+        };
+        let format = KnnVectorsFormat::faiss_pq(true, true, 4, 0, 2, 4).unwrap();
+        assert!(indexed(format, &field));
+        let trained = build(format, &field).unwrap();
+        let lucene_faiss::Index::IdMap { sub, .. } = trained.index() else {
+            panic!()
+        };
+        assert_eq!(
+            **sub,
+            lucene_faiss::read_index(&fixture("model_ivfpq_two.idx")).unwrap()
+        );
+        assert!(build(
+            format,
+            &FaissBuildField {
+                template: Some("!"),
+                ..field
+            }
+        )
+        .is_err());
+        for space in ["l2", "cosinesimil", "innerproduct"] {
+            assert!(train_template("IVF1,Flat", "", space, 2, vec![1., 2.]).is_ok());
+        }
+        assert!(train_template("IVF1,Flat", "", "l1", 2, vec![1., 2.]).is_err());
     }
 
     /// A `.faiss` file the stock k-NN plugin wrote (HNSW, L2, 300 four-dimensional vectors, ids the doc

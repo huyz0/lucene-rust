@@ -7,6 +7,82 @@ use crate::error::{guard, set_last_error, FfiStatus};
 use crate::jvm_reader::lookup;
 use crate::raw::bytes_from_raw;
 
+/// Train one shared Faiss model. Four newline-terminated fields (factory,
+/// parameters, space and dimension) precede packed little-endian float rows.
+///
+/// # Safety
+/// The input spans len readable bytes. Both output slots must be writable.
+/// Release the returned allocation with ffi_jvm_free_bytes.
+#[no_mangle]
+pub unsafe extern "C" fn ffi_knn_train(
+    request: *const u8,
+    len: usize,
+    out_ptr: *mut *mut u8,
+    out_len: *mut usize,
+) -> i32 {
+    guard(|| {
+        if out_ptr.is_null() || out_len.is_null() {
+            return Err(FfiStatus::NullPointer);
+        }
+        // SAFETY: the caller keeps the request alive for the call.
+        let input = unsafe { bytes_from_raw(request, len)? };
+        let mut pieces = input.splitn(5, |&b| b == b'\n');
+        let mut field = || {
+            pieces
+                .next()
+                .and_then(|s| std::str::from_utf8(s).ok())
+                .ok_or(FfiStatus::InvalidArgument)
+        };
+        let factory = field()?;
+        let params = field()?;
+        let space = field()?;
+        let dim = field()?.parse().map_err(|_| FfiStatus::InvalidArgument)?;
+        let data = pieces
+            .next()
+            .filter(|v| v.len().is_multiple_of(4))
+            .ok_or(FfiStatus::InvalidArgument)?;
+        let rows = data
+            .chunks_exact(4)
+            .map(|v| f32::from_le_bytes([v[0], v[1], v[2], v[3]]))
+            .collect();
+        let model = lucene_index::faiss_vectors::train_template(factory, params, space, dim, rows)
+            .map_err(|e| {
+                set_last_error(e.to_string());
+                FfiStatus::InvalidArgument
+            })?;
+        // SAFETY: output slots checked above and valid by contract.
+        unsafe { crate::ffm_bridge::give(model, out_ptr, out_len) };
+        Ok(())
+    })
+}
+
+#[test]
+fn training_returns_an_owned_template() {
+    let mut bytes = b"IVF1,Flat\n\nl2\n2\n".to_vec();
+    bytes.extend_from_slice(&[0; 8]);
+    let mut ptr = std::ptr::null_mut();
+    let mut len = 0;
+    // SAFETY: the slices and both slots outlive the calls. Only the successful call transfers a buffer.
+    unsafe {
+        assert_ne!(ffi_knn_train(bytes.as_ptr(), 0, &mut ptr, &mut len), 0);
+        assert_ne!(
+            ffi_knn_train(bytes.as_ptr(), bytes.len(), std::ptr::null_mut(), &mut len),
+            0
+        );
+        assert_eq!(
+            ffi_knn_train(bytes.as_ptr(), bytes.len(), &mut ptr, &mut len),
+            0
+        );
+        assert!(bytes_from_raw(ptr, len).unwrap().starts_with(b"IwFl"));
+        crate::ffm_bridge::ffi_jvm_free_bytes(ptr, len);
+        bytes[0] = b'X';
+        assert_ne!(
+            ffi_knn_train(bytes.as_ptr(), bytes.len(), &mut ptr, &mut len),
+            0
+        );
+    }
+}
+
 /// Every tuner's statistics ([`recall_stats_json`]), UTF-8 JSON handed
 /// back as an owned buffer (`ffi_jvm_free_bytes`).
 ///

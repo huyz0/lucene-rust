@@ -28,11 +28,17 @@ The plugin's [Faiss IVF](faiss-lists.md) compares full vectors inside each selec
 2. **Scan candidate codes.** Each list in `.ivp` stores compact representations together. The scorer can compare many codes in one pass. It keeps a shortlist of the most promising pages.
 3. **Rerank the shortlist.** For each finalist the search reads a more precise copy from `.ivv`. Some scorers can [skip reads using score margins](bounds.md). A candidate code and a rerank copy have [separate storage costs](capacity.md).
 
+## Memory and disk
+
+Extended IVF is disk-based in every configuration. When a segment opens, the engine reads only `.ivm`: the centroids and where each list starts. The codes in `.ivp` and the rerank vectors in `.ivv` stay on storage and are read by byte range. A query asks for all its probed lists together, so a cold query waits for about two rounds of reads, one for the lists and one for the shortlist, instead of one per step. The same files run from memory when the page cache holds them, so there is nothing to switch when a field outgrows memory.
+
+In the [memory budget study](../reference/benchmarks/disk-hnsw.md#memory-as-a-share-of-the-index-and-blob-store-requests) on GloVe, IVF took 0.37 ms with everything in memory and stayed within 0.25 ms of that with only 5% of its files cached. Size the cache for each query's working set, the probed lists plus the reranked vectors (about 2 MB per query there), times the number of concurrent searches. Below that, prefetched pages are evicted before they are read. [Disk HNSW](disk.md) is the graph alternative for the same situation.
+
 These stages explain two different misses. If group 2 was skipped, increase the number of probes. If G was scanned but ranked just outside the shortlist, try a more accurate code or a deeper rerank. Visiting every list still leaves that second source of error.
 
 ## Choose a starting configuration
 
-`target_cluster_size` accepts 16 through 65,536, default 384. Larger clusters generally mean fewer distinct reads but more candidates per list. The default `quantizer` is `bbq`. The example opts into [automatic selection](auto.md). For cold random reads add `"mode":"on_disk"` alongside `type` on the field. With fixed codes omit mode.
+`target_cluster_size` accepts 16 through 65,536, default 384. Larger clusters generally mean fewer distinct reads but more candidates per list. The default `quantizer` is `bbq`. The example opts into [automatic selection](auto.md). With `quantizer: auto` you can add `"mode":"on_disk"` alongside `type` on the field when rerank reads usually miss the cache: the writer then [favours codes that need fewer scattered reads](auto.md#how-the-engine-compares-costs). The mode changes that choice only, not the files or how they are read. With fixed codes omit mode.
 
 Try the calibrated default first by removing `method_parameters` from the example query. Setting `nprobes` explicitly overrides automatic probe selection.
 

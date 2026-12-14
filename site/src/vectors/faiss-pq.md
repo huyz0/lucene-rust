@@ -53,7 +53,7 @@ Use the [mapping builder](builder.md) to change the dimension and group count. O
 
 The writer trains the codebooks on each segment at flush or merge. It scans the original vectors exactly when the field has fewer than `max(16, 2^code_size)` vectors in that segment. For example, two segments with 192 vectors each use exact search with eight-bit labels. Merging them gives the writer 384 vectors, enough to train. Measure recall again after merges.
 
-The accelerated plugin accepts these settings directly in the mapping. Stock OpenSearch uses a [trained model for PQ](https://docs.opensearch.org/latest/mappings/supported-field-types/knn-methods-engines/). Existing mappings that reference a shared `model_id` need reindexing into a directly configured field. Support for the [Faiss file format](../guides/vector-search.md#the-faiss-engine) alone does not make those mappings portable.
+If you have a representative sample, [train a shared Faiss model](faiss-models.md) and put its `model_id` in the mapping. This follows the [OpenSearch training workflow](https://docs.opensearch.org/latest/mappings/supported-field-types/knn-methods-engines/). Even a small segment can use the saved codebooks. A [compatible Faiss file](../guides/vector-search.md#the-faiss-engine) contains a search index. A model-backed mapping also needs its model catalogue and training document.
 
 At query time, keep using `knn`. Increase `ef_search` for graph exploration or `nprobes` for list coverage. The accelerated search rescoring step reads the original vectors for the candidates it found. It can correct their order, but it cannot recover a missing neighbour. [Measure recall](tuning.md) against exact results before choosing the code width.
 

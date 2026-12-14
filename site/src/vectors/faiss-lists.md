@@ -2,11 +2,13 @@
 
 The [inverted file method](ivf.md#why-search-more-than-one-list) saves work by visiting a few groups of similar vectors. In the plugin's [Faiss IVF-Flat](https://github.com/facebookresearch/faiss/wiki/Faiss-indexes) implementation, *flat* means the search compares the original float vectors inside each selected list. A page can be missed because its list was skipped. There is no compressed shortlist to tune.
 
+Like stock Faiss, this engine decodes each segment's lists into memory when the segment opens, so size the heap and native memory for the whole field. For lists that stay on disk, use [extended IVF](ivf.md#memory-and-disk).
+
 Use this method when you want a baseline for list selection or already have Faiss mappings. If reading the full vectors is expensive, try [Faiss PQ with residual codes](faiss-pq.md) or compare [extended IVF](ivf.md#from-a-list-to-the-final-two-pages) at the same recall.
 
 `nlist` defaults to 4 and accepts 1 through 20,000. A query visits one list by default. With four lists, compare one, two and four probes. When increasing `nlist` on a larger field, retune the probe count. In the linked GloVe experiment with 512 lists, recall@10 rose from 0.50 at one probe to 0.99 at 64.
 
-The plugin builds each segment locally without a model training request. Small segments below 16 vectors use exact scanning. The extended engine's cluster size, code selection and adaptive recall settings do not apply here.
+A direct mapping builds each segment locally and scans fewer than 16 vectors exactly. To keep list centres fixed across segments and indexes, [train a shared model](faiss-models.md). The extended engine's cluster size, code selection and adaptive recall settings do not apply here.
 
 ## Training and scanning efficiently
 

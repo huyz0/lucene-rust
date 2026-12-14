@@ -19,13 +19,13 @@ Start with the file format you need, then [compare how each method reads the ind
 | `lucene` | `hnsw`, optionally with `encoder: sq` or `compression_level` | You need core Lucene vector support and files that Lucene can read and write | Graph and vectors are memory-mapped |
 | `faiss` | `hnsw` | The mapping names no engine, or you moved from stock's `faiss` engine and want its `HNSW<m>` behaviour and defaults | In-memory graph with flat vectors or PQ codes, plus raw vectors |
 | `faiss` | `ivf` | You want Faiss lists built per segment | In-memory lists of float vectors or residual PQ codes, plus the raw vectors |
-| `extended` | `ivf` | You want to scan contiguous lists in memory or on disk | Clusters are read by range; reranking vectors are a second copy |
+| `extended` | `ivf` | You want list search that works from memory or from disk with the same files | Disk-based: only centroids are loaded; each probed list and each rerank vector is a range read through the page cache. Rerank vectors are a second copy |
 | `extended` | `hnsw` | You want a graph but a smaller memory footprint through compact codes | Graph walked on quantized codes, candidates reranked on the full vectors |
 | `extended` | `disk_hnsw` | The graph must run from disk or, in the library, a cached object store | Page-aligned graph records plus a second copy of the vectors |
 
-Our `extended` engine adds [disk HNSW](../vectors/disk.md) and [disk-backed IVF](../vectors/ivf.md) alongside in-memory search. All three extended methods can score candidates using [PQ4](../vectors/pq4.md), which compresses groups of coordinates into four-bit labels. For IVF, [automatic selection](../vectors/auto.md) can choose a code per segment and account for the cost of disk reads with `mode: on_disk`.
+Our `extended` engine adds two disk-based methods: [disk HNSW](../vectors/disk.md) and [IVF](../vectors/ivf.md). There is no separate "disk IVF" method: extended `ivf` always reads its lists and rerank vectors by range, so it runs from memory or from disk without a setting. [Which methods are disk-based](../vectors/engines.md#which-methods-run-from-disk) compares every method with stock. All three extended methods can score candidates using [PQ4](../vectors/pq4.md), which compresses groups of coordinates into four-bit labels. For IVF, [automatic selection](../vectors/auto.md) can choose a code per segment and account for the cost of disk reads with `mode: on_disk`.
 
-Choose `engine: extended` explicitly on a float field and enable both `index.engine.accelerated: true` and `index.knn: true`. Only automatic IVF accepts `mode` on this engine. [Estimate storage](../vectors/capacity.md) and [test recall](../vectors/tuning.md) with [your filters](../vectors/workloads.md) before choosing a compression profile.
+Choose `engine: extended` explicitly on a float field and enable both `index.engine.accelerated: true` and `index.knn: true`. Only automatic IVF accepts `mode` on this engine, and there it tunes the code choice for cold reads rather than changing the layout. [Estimate storage](../vectors/capacity.md) and [test recall](../vectors/tuning.md) with [your filters](../vectors/workloads.md) before choosing a compression profile.
 
 ## How accelerated-search exposes the three engines
 
@@ -43,7 +43,7 @@ For supported fields, the accelerated node reads the per-field `.faiss` files th
 
 Setting `plugins.accelerated.knn.faiss.stock_layout: false` on a node selects Lucene's sandbox layout (`.faissm` and `.faissd`) for new writes. The accelerated reader supports both layouts. Switching back to the default leaves existing sandbox files in place until a merge rewrites them.
 
-Both methods default to `flat`. To compress candidate vectors, [set the Faiss PQ encoder in the mapping](../vectors/faiss-pq.md). HNSW accepts eight-bit labels and IVF accepts one to eight bits. The writer trains on each segment. Stock mappings with a shared `model_id` require reindexing.
+Both methods default to `flat`. To compress candidate vectors, [set the Faiss PQ encoder in the mapping](../vectors/faiss-pq.md). HNSW accepts eight-bit labels and IVF accepts one to eight bits. A direct mapping trains each segment independently. To reuse the same codebooks across indexes, [train once and map by `model_id`](../vectors/faiss-models.md).
 
 As in stock, it is the default. A mapping that names no engine gets `faiss` (`hnsw`, or `ivf` if the mapping asks for it) in an index with `index.engine.accelerated: true`. The mapping gets `lucene` instead if the faiss engine can't serve it, or if the index is not on the accelerated engine. It can't serve byte, binary or half-float vectors, `mode`, `compression_level`, or unsupported space types and encoders. Name `engine: lucene` to get the Lucene HNSW format. A mapping that is already stored keeps its engine.
 
@@ -156,7 +156,7 @@ for 97% sampled recall. When it reaches that target it tries one quarter
 fewer probes, retaining the reduction only at 95% sampled recall or better.
 It can scan more postings and use more space. Both modes consider the same
 PQ4 profiles. The mode tunes writes and leaves the cache and vector encoding
-alone. Explicit query depths still apply. Upgrade all writers before using
+alone: the files are read by range in both modes. Explicit query depths still apply. Upgrade all writers before using
 the new mode.
 
 Upgrade all readers before allowing an `auto` writer to flush or merge.

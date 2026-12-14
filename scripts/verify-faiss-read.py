@@ -35,4 +35,12 @@ for name, metric in [("ours_hnsw_l2", faiss.METRIC_L2), ("ours_hnsw_ip", faiss.M
     floor = (0.9 if "sq8" in name else 0.95) if "hnsw" in name else 0.8
     print(f"{name}: faiss {faiss.__version__} reads it, ntotal={idx.ntotal}, recall@10={recall:.3f}")
     ok &= recall >= floor
+for name in ("flat", "ivfpq", "graph"):
+    template = faiss.read_index(os.path.join(out, "model_" + name + ".idx"))
+    assert template.is_trained and template.ntotal == 0
+    idx = faiss.IndexIDMap(template)
+    idx.add_with_ids(x[:40], ids[:40])
+    _, hits = idx.search(x[:1], 1)
+    assert hits[0, 0] in ids[:40]
+    print(f"model_{name}: Faiss populated the empty Rust template and searched 40 rows")
 sys.exit(0 if ok else 1)
