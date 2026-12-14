@@ -11,7 +11,7 @@ section, sync and with `?async=true`. Then the conversation memory API:
 memories, messages and traces, their listing, search and deletion. Last, conversational agents
 on a scripted model: what they ask it, the tools they run, and what they write to memory.
 """
-import importlib.util, json, os, re, time
+import json, re, time
 
 ML_TOOLS = ["ConnectorTool", "IndexInsightTool", "QueryPlanningTool", "VisualizationTool", "McpSseTool", "AgentTool",
             "WriteToScratchPadTool", "ReadFromScratchPadTool", "McpStreamableHttpTool", "SearchIndexTool", "MLModelTool",
@@ -98,9 +98,9 @@ def answer(n, method, path, body, ids):
     return {"status": s, "body": mask(o, ids)}
 
 
-def agents(c, ours, stock):
+def agents(c, ours, stock, rc):
     registry(c, ours, stock)
-    execution(c, ours, stock)
+    execution(c, ours, stock, rc)
     memory(c, ours, stock)
     containers(c, ours, stock)
     chat(c, ours, stock)
@@ -228,19 +228,7 @@ def run_mask(o, ids):
     return mask(o, ids)
 
 
-def mock_server():
-    spec = importlib.util.spec_from_file_location("remote_check", os.path.join(os.path.dirname(os.path.abspath(__file__)), "ml-remote-check.py"))
-    rc = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(rc)
-    try:
-        rc.serve_mock()
-    except OSError:
-        pass  # the remote section's mock is still serving
-    return rc
-
-
-def execution(c, ours, stock):
-    rc = mock_server()
+def execution(c, ours, stock, rc):
     side = (("ours", ours), ("stock", stock))
     ids = {"ours": [], "stock": []}
     fx = {"ours": {}, "stock": {}}
