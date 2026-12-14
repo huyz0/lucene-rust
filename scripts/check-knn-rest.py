@@ -435,7 +435,8 @@ def compare_training(failures):
                     data = "\n".join(lines[start:start + 80]) + "\n"
                     r = ck.req(port, "POST", path + "/_bulk?refresh=true", data, ndjson=True)
                     assert not r["errors"], str(r)[:500]
-                ck.req(port, "POST", path + "/_forcemerge?max_num_segments=1")
+                merged = ck.req(port, "POST", path + "/_forcemerge?max_num_segments=1")
+                assert merged["_shards"]["successful"] == 1, (port, model, target, merged)
                 ck.req(port, "POST", path + "/_refresh")
                 if port == OURS[1]:
                     check_shared_files(port, target, base64.b64decode(doc["model_blob"]))
