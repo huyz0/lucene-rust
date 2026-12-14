@@ -4471,6 +4471,7 @@ const MAX_POINTS_IN_LEAF_NODE: i32 = 512;
 /// they cannot be configured to disagree with the file that records them.
 #[derive(Debug, Clone)]
 struct VectorFieldConfig {
+    faiss_template: Option<String>,
     name: String,
     field_number: i32,
     dimension: i32,
@@ -6465,13 +6466,9 @@ impl<'d> IndexWriter<'d> {
         if self.cfg.vector_fields.iter().any(|c| c.name == field_name) {
             return Err(Error::DuplicateVectorField(field_name.to_string()));
         }
-        self.cfg_mut().vector_fields.push(VectorFieldConfig {
-            name: field_name.to_string(),
-            field_number: info.number,
-            dimension: info.vector_dimension,
-            encoding: info.vector_encoding,
-            similarity: info.vector_similarity_function,
-        });
+        self.cfg_mut()
+            .vector_fields
+            .push(VectorFieldConfig::from(&info));
         Ok(())
     }
 

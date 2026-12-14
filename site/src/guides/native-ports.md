@@ -17,7 +17,7 @@ neural-search cannot run beside it
 
 | Stock plugin or module | Served by this plugin | Same as stock | Differences and opt-ins | Not provided |
 |---|---|---|---|---|
-| [k-NN](#k-nn) | mapping, `knn` query, k-NN stats and settings, derived source | names, DSL, `lucene` engine options, settings | `extended` engine (IVF, HNSW on codes, disk HNSW, quantizers) is opt-in; recall targeting, grouped k-NN, filtered planner added | `nmslib`, Faiss `sq` and shared-model training |
+| [k-NN](#k-nn) | mapping, `knn` query, k-NN stats and settings, derived source | names, DSL, `lucene` engine options, settings | `extended` engine (IVF, HNSW on codes, disk HNSW, quantizers) is opt-in; recall targeting, grouped k-NN, filtered planner added | `nmslib`, Faiss `sq` and implicit mode-based training |
 | [neural-search](#neural-search) | `neural`, `neural_sparse`, hybrid, `semantic` field, ingest and search processors, rerank | requests and responses | Seismic sparse retrieval needs `index.sparse` | `neural-search` plugin itself (cannot coexist) |
 | [ml-commons](#ml-commons) | models, local inference, connectors, agents, memory, MCP | REST API, setting keys, index mappings | see the table below | a few tools and memory containers |
 | [SQL](#sql) | read-only `/_plugins/accelerated/sql` | response shape of the SQL plugin | one single-shard index per statement | writes, joins, `WITH`, several tables |
@@ -38,7 +38,7 @@ Guide: [Vector search](vector-search.md). Settings: [Vectors](../settings.md#vec
 | k-NN stats, warmup and clear-cache | same endpoints | |
 | MMR re-ranking (`ext.mmr`) and the default `_source` excludes | same | |
 | Filtered search | cost-based planner chooses exact scan or graph search | Same results as stock; the choice is faster on selective filters. |
-| `faiss` engine | Native HNSW and IVF with stock file compatibility | Supported float fields use `l2`, `cosinesimil` or `innerproduct`. The plugin reads and writes stock per-field Faiss files by default. Check [file layouts, defaults and mapping limits](vector-search.md#the-faiss-engine) before moving a shard. Use [Faiss PQ](../vectors/faiss-pq.md) directly in the mapping. Stock Faiss `sq` and shared models are unsupported. |
+| `faiss` engine | Native HNSW and IVF with stock file compatibility | Supported float fields use `l2`, `cosinesimil` or `innerproduct`. The plugin reads and writes stock per-field Faiss files by default. Check [file layouts, defaults and mapping limits](vector-search.md#the-faiss-engine) before moving a shard. Use [Faiss PQ](../vectors/faiss-pq.md) directly in the mapping. For shared codebooks, [train a Faiss model](../vectors/faiss-models.md) and map by ID. Faiss `sq` is unsupported. |
 | `nmslib` engine | not provided by the plugin | Deprecated in stock; rejected at mapping time as stock rejects it for new indexes. |
 | Product quantization and training models | [Faiss PQ](../vectors/faiss-pq.md) or [extended PQ4](../vectors/pq4.md) | Shared IVF models remain library-only. The `lucene` engine's `ivf` needs a trained model and is refused with a pointer to the `extended` and `faiss` engines, whose `ivf` needs none. |
 | `extended` engine: `ivf`, `hnsw` over quantized codes, `disk_hnsw` | **added, opt-in** | Chosen per field, never by remapping an engine name. Own file formats; they read and can write stock Lucene's vector files only for the `lucene` engine. |

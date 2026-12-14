@@ -1264,13 +1264,7 @@ impl IndexingConfig {
                     .fields
                     .iter()
                     .filter(|f| present.contains(&f.number) && f.vector_dimension > 0)
-                    .map(|f| super::VectorFieldConfig {
-                        name: f.name.clone(),
-                        field_number: f.number,
-                        dimension: f.vector_dimension,
-                        encoding: f.vector_encoding,
-                        similarity: f.vector_similarity_function,
-                    })
+                    .map(super::VectorFieldConfig::from)
                     .collect();
                 let vectors_output = if vector_configs.is_empty() {
                     None

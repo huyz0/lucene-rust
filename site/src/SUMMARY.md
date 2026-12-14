@@ -67,6 +67,7 @@
     - [Faiss HNSW](vectors/faiss-graph.md)
     - [Faiss IVF](vectors/faiss-lists.md)
     - [Faiss product quantization](vectors/faiss-pq.md)
+    - [Shared Faiss models](vectors/faiss-models.md)
     - [Extended HNSW](vectors/graph.md)
     - [Extended Disk HNSW](vectors/disk.md)
     - [Extended IVF](vectors/ivf.md)

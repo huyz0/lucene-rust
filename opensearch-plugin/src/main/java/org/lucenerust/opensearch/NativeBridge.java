@@ -40,7 +40,7 @@ import static org.lucenerust.opensearch.NativeCall.*;
  */
 public final class NativeBridge {
     /** The contract version this jar was built against; {@code JVM_ABI_VERSION} in {@code abi.rs}. */
-    public static final int EXPECTED_ABI_VERSION = 202;
+    public static final int EXPECTED_ABI_VERSION = 203;
 
     public static final int OK = 0;
 
@@ -138,6 +138,22 @@ public final class NativeBridge {
         }
     }
 
+    /** Train the model on a worker thread. The request holds the header and little-endian rows. */
+    public static byte[] trainKnn(byte[] request, int length) {
+        try (Scratch s = Scratch.open(); Arena arena = Arena.ofConfined()) {
+            MemorySegment data = arena.allocate(length);
+            MemorySegment.copy(request, 0, data, JAVA_BYTE, 0, length);
+            MemorySegment slot = ownedSlot(s);
+            int rc = (int) H.TRAIN.invokeExact(data, (long) length, ptrOf(slot), lenOf(slot));
+            if (rc != OK) {
+                throw new IllegalArgumentException(lastError());
+            }
+            return take(slot);
+        } catch (Throwable t) {
+            throw rethrow(t);
+        }
+    }
+
     public static String lastError() {
         try (Scratch s = Scratch.open()) {
             MemorySegment slot = ownedSlot(s);
@@ -155,6 +171,7 @@ public final class NativeBridge {
     private static final class H {
         static final MethodHandle LAST_ERROR = bind("ffi_jvm_last_error", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS));
         static final MethodHandle PARENT_CACHE_STATS = bind("ffi_jvm_parent_cache_stats", FunctionDescriptor.of(JAVA_INT, ADDRESS));
+        static final MethodHandle TRAIN = bind("ffi_knn_train", FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_LONG, ADDRESS, ADDRESS));
         static final MethodHandle KNN_RECALL_STATS = bind("ffi_knn_recall_stats", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS));
     }
 }

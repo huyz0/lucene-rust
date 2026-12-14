@@ -369,6 +369,23 @@ fn a_compound_segment_keeps_the_stock_index_outside_the_archive() {
     }
     let r = recall(&dir, None, |_| true, |d| d as usize);
     assert!(r >= 0.9, "compound stock layout recall {r}");
+    drop(reader);
+
+    // The merger sees external .faissc files alongside the compound members.
+    let mut w = writer(
+        &dir,
+        KnnVectorsFormat::faiss_stock(false, 16, 100).unwrap(),
+        L2,
+    );
+    w.force_merge(1).unwrap();
+    w.commit().unwrap();
+    w.close().unwrap();
+    let merged = DirectoryReader::open(&dir).unwrap();
+    assert_eq!(merged.segment_readers().len(), 1);
+    let seg = &merged.segment_readers()[0];
+    let number = field_number(seg);
+    let faiss = seg.faiss_for(number).unwrap().expect("merged Faiss index");
+    assert_eq!(faiss.field(number).unwrap().index().ntotal(), DOCS);
 }
 
 #[test]

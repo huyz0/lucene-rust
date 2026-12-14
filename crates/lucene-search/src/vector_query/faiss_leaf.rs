@@ -8,7 +8,7 @@ const FAISS_MAX_LIST_GROWTH: usize = 8;
 /// A float search of a field's Faiss index: the `per_leaf_top_k` best live
 /// documents the filter passes, scored as Lucene scores them. `ef_search`
 /// widens an HNSW walk (the collector's size) and `nprobes` an IVF scan (one
-/// list when not set, as Faiss's own default). `None` leaves the leaf to the
+/// list unless the model supplies another default). `None` leaves the leaf to the
 /// exhaustive scan: a field with no index, a filter cheaper to scan exactly,
 /// or a search that found too few documents.
 pub(super) fn faiss_leaf_results(
@@ -59,7 +59,7 @@ pub(super) fn faiss_leaf_results(
     let k = plan.per_leaf_top_k.min(size).max(1);
     let params = lucene_faiss::SearchParams {
         ef_search: Some(ef_search.max(k)),
-        nprobe: Some(plan.extras.ivf_nprobes.max(1)),
+        nprobe: (plan.extras.ivf_nprobes != 0).then_some(plan.extras.ivf_nprobes),
     };
     let pq = field.index().uses_pq();
     let hits = field.search(

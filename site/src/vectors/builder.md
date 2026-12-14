@@ -3,7 +3,8 @@
 Generate a float `knn_vector` index body with explicit engine and method. Use the result with `PUT /my-new-index` on an accelerated node. This tool runs locally and sends no requests.
 
 <form class="vector-tool">
-<label>Engine and method <select name="engine"><option>extended/ivf</option><option>extended/hnsw</option><option>extended/disk_hnsw</option><option>lucene/hnsw</option><option>faiss/hnsw</option><option>faiss/ivf</option></select></label>
+<label>Engine and method <select name="engine"><option>extended/ivf</option><option>extended/hnsw</option><option>extended/disk_hnsw</option><option>lucene/hnsw</option><option>faiss/hnsw</option><option>faiss/ivf</option><option value="faiss/model_id">Faiss shared model</option></select></label>
+<label hidden>Model ID <input disabled required name="modelId" value="pages-v1"></label>
 <label>Dimensions <input required name="dim" type="number" min="1" max="16000" value="768"></label>
 <label>Space <select name="space"><option>l2</option><option>cosinesimil</option><option>innerproduct</option></select></label>
 <label>Candidate code <select name="code"><option>auto</option></select></label>
@@ -13,6 +14,8 @@ Generate a float `knn_vector` index body with explicit engine and method. Use th
 <label>Rerank encoding <select name="encoding"><option>half_float</option><option>float</option><option>bfloat16</option><option>int8</option></select></label>
 <output aria-live="polite"></output>
 </form>
+
+Choose **Faiss shared model** after [training a model](faiss-models.md). Enter its ID to use its saved dimension, metric and method. The builder cannot check whether the model exists on your cluster.
 
 For [Faiss PQ](faiss-pq.md), choose `pq` as the candidate code. The group count must divide the dimension evenly. HNSW fixes the label width at eight bits. IVF lets you change it.
 

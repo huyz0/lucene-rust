@@ -68,16 +68,17 @@ pub fn build_index(
             ids.len()
         )));
     }
-    build(&desc, &params, metric, d, vectors, ids)
+    build(&desc, &params, metric, d, vectors, ids, None)
 }
 
-fn build(
+pub(crate) fn build(
     desc: &Description,
     params: &IndexParams,
     metric: Metric,
     d: usize,
     vectors: &[f32],
     ids: &[i64],
+    template: Option<Index>,
 ) -> Result<Index> {
     let n = ids.len();
     let sub = match desc.kind {
@@ -97,7 +98,12 @@ fn build(
             hnsw.ef_construction = params.ef_construction.map_or(40, |v| v as i32);
             hnsw.ef_search = params.ef_search.map_or(16, |v| v as i32);
             if let Some((groups, bits)) = desc.pq {
-                let (pq, codes) = Product::train(d, groups, bits, vectors)?;
+                let (pq, codes) = if let Some(Index::HnswPq { storage, .. }) = template {
+                    let codes = storage.pq.encode(vectors);
+                    (storage.pq, codes)
+                } else {
+                    Product::train(d, groups, bits, vectors)?
+                };
                 let storage = PqFlat {
                     metric,
                     pq,
@@ -121,8 +127,15 @@ fn build(
             }
         }
         Kind::Ivf { nlist } => {
-            let nlist = nlist.min(n.max(1));
-            let quantizer = if n == 0 {
+            let (trained, book) = match template {
+                Some(Index::IvfFlat(model)) => (Some(model.quantizer), None),
+                Some(Index::IvfPq(model)) => (Some(model.quantizer), Some(model.pq)),
+                _ => (None, None),
+            };
+            let nlist = trained.as_ref().map_or(nlist.min(n.max(1)), Flat::len);
+            let quantizer = if let Some(centroids) = trained {
+                centroids
+            } else if n == 0 {
                 Flat {
                     d,
                     metric,
@@ -145,7 +158,12 @@ fn build(
                     }
                 }
                 if let Some((groups, bits)) = desc.pq {
-                    let (pq, codes) = Product::train(d, groups, bits, &residuals)?;
+                    let (pq, codes) = if let Some(pq) = book {
+                        let codes = pq.encode(&residuals);
+                        (pq, codes)
+                    } else {
+                        Product::train(d, groups, bits, &residuals)?
+                    };
                     let mut lists = vec![SqList::default(); nlist];
                     for (i, (&l, code)) in assigned
                         .iter()
@@ -223,7 +241,7 @@ fn encode_all(metric: Metric, d: usize, vectors: &[f32]) -> SqFlat {
 }
 
 /// `HNSW::set_default_probas` and the empty graph over `n` vertices.
-fn new_hnsw(m: usize, n: usize) -> Hnsw {
+pub(crate) fn new_hnsw(m: usize, n: usize) -> Hnsw {
     let level_mult = 1.0 / (m as f32).ln();
     let mut assign_probas = Vec::new();
     let mut cum = vec![0i32];

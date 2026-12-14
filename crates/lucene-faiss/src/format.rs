@@ -581,7 +581,7 @@ fn read_ivf_quantizer(r: &mut Reader<'_>, h: &Header, depth: u32) -> Result<(usi
     let Index::Flat(quantizer) = read_index_at(r, depth + 1)? else {
         return corrupt("ivf quantizer is not a flat index");
     };
-    if quantizer.len() != nlist || quantizer.d != h.d {
+    if nlist == 0 || quantizer.len() != nlist || quantizer.d != h.d {
         return corrupt("ivf quantizer does not hold nlist centroids");
     }
     let direct_map = r.u8()?;
@@ -800,18 +800,18 @@ fn read_invlists<'a>(
     let sizes = match r.take(4)? {
         b"full" => r.vec_u64()?,
         b"sprs" => {
-            // Only the non-empty lists: their numbers, then their sizes.
-            let which = r.vec_u64()?;
-            let counts = r.vec_u64()?;
-            if which.len() != counts.len() {
+            // Faiss writes one vector of interleaved (list, size) pairs.
+            let pairs = r.vec_u64()?;
+            if !pairs.len().is_multiple_of(2) {
                 return corrupt("sparse inverted list sizes");
             }
             let mut sizes = vec![0u64; nlist];
-            for (&l, &c) in which.iter().zip(&counts) {
-                let Some(slot) = usize::try_from(l).ok().and_then(|l| sizes.get_mut(l)) else {
+            for pair in pairs.chunks_exact(2) {
+                let Some(slot) = usize::try_from(pair[0]).ok().and_then(|l| sizes.get_mut(l))
+                else {
                     return corrupt("sparse inverted list number");
                 };
-                *slot = c;
+                *slot = pair[1];
             }
             sizes
         }

@@ -118,15 +118,19 @@ public final class KnnVectorFieldMapper extends ParametrizedFieldMapper {
         final Parameter<String> mode = Parameter.stringParam("mode", false, m -> toType(m).mode, null).acceptsNull();
         final Parameter<String> compression = Parameter.stringParam("compression_level", false, m -> toType(m).compression, null)
             .acceptsNull();
-        final Parameter<String> modelId = Parameter.stringParam("model_id", false, m -> null, null).acceptsNull();
+        final Parameter<String> modelId = Parameter.stringParam("model_id", false, m -> toType(m).modelId, null).acceptsNull();
         final Parameter<Boolean> docValues = Parameter.docValuesParam(m -> toType(m).hasDocValues, false);
         final Parameter<Boolean> stored = Parameter.storeParam(m -> toType(m).stored, false);
         final Parameter<Map<String, String>> meta = Parameter.metaParam();
 
         private final Settings indexSettings;
 
-        Builder(String name, Settings indexSettings) {
+        private final KnnModels models;
+        private KnnModels.Binding binding;
+
+        Builder(String name, Settings indexSettings, KnnModels models) {
             super(name);
+            this.models = models;
             this.indexSettings = indexSettings;
             builder = this;
         }
@@ -138,7 +142,19 @@ public final class KnnVectorFieldMapper extends ParametrizedFieldMapper {
 
         KnnFieldConfig config() {
             if (modelId.getValue() != null) {
-                throw new IllegalArgumentException("[" + CONTENT_TYPE + "] [model_id] needs a model trained by the faiss engine, which this node does not run");
+                if (dimension.getValue() != -1 || method.getValue() != null || mode.getValue() != null
+                    || compression.getValue() != null || !"float".equals(dataType.getValue())
+                    || !KnnSettings.KNN_INDEX.get(indexSettings)) {
+                    throw new MapperParsingException("A model_id field requires index.knn and takes its dimension and method from the model");
+                }
+                if (binding == null) {
+                    binding = models.resolve(modelId.getValue());
+                }
+                if (!"undefined".equals(engine.getValue()) && !"faiss".equalsIgnoreCase(engine.getValue())
+                    || !SpaceType.UNDEFINED.equals(spaceType.getValue())) {
+                    throw new MapperParsingException("Field engine or space_type conflicts with model_id");
+                }
+                return binding.config();
             }
             return KnnFieldConfig.resolve(
                 name,
@@ -167,7 +183,7 @@ public final class KnnVectorFieldMapper extends ParametrizedFieldMapper {
                 resolved.put("name", method.getValue().get("name"));
                 resolved.put("parameters", method.getValue().getOrDefault("parameters", Map.of()));
                 method.setValue(resolved);
-            } else if (engine.isConfigured() == false) {
+            } else if (modelId.getValue() == null && engine.isConfigured() == false) {
                 engine.setValue(config.engine());
             }
             // The stock plugin's flat mapper keeps doc values by default.
@@ -178,6 +194,7 @@ public final class KnnVectorFieldMapper extends ParametrizedFieldMapper {
                 config,
                 knnIndex,
                 dv,
+                binding,
                 org.opensearch.cluster.metadata.IndexMetadata.SETTING_INDEX_VERSION_CREATED.get(indexSettings)
             );
             return new KnnVectorFieldMapper(name, ft, multiFieldsBuilder.build(this, context), copyTo.build(), this, config, knnIndex, dv);
@@ -186,9 +203,15 @@ public final class KnnVectorFieldMapper extends ParametrizedFieldMapper {
 
     /** {@code KNNVectorFieldMapper.TypeParser}: the mapping is resolved here, so a bad one fails the request. */
     public static final class TypeParser implements Mapper.TypeParser {
+        private final KnnModels models;
+
+        public TypeParser(KnnModels models) {
+            this.models = models;
+        }
+
         @Override
         public Mapper.Builder<?> parse(String name, Map<String, Object> node, ParserContext parserContext) {
-            Builder builder = new Builder(name, parserContext.getSettings());
+            Builder builder = new Builder(name, parserContext.getSettings(), models);
             builder.parse(name, parserContext, node);
             KnnFieldConfig config = builder.config();
             Settings settings = parserContext.getSettings();
@@ -208,6 +231,10 @@ public final class KnnVectorFieldMapper extends ParametrizedFieldMapper {
         }
     }
 
+    final String modelId;
+    private final KnnModels models;
+    private final KnnModels.Binding binding;
+    private volatile FieldType[] trainedTypes;
     final int dimension;
     final String dataType;
     final String spaceType;
@@ -248,6 +275,9 @@ public final class KnnVectorFieldMapper extends ParametrizedFieldMapper {
         boolean docValues
     ) {
         super(simpleName, type, multiFields, copyTo);
+        this.models = b.models;
+        this.binding = b.binding;
+        this.modelId = b.modelId.getValue();
         this.dimension = b.dimension.getValue();
         this.dataType = b.dataType.getValue();
         this.spaceType = b.spaceType.getValue();
@@ -263,6 +293,9 @@ public final class KnnVectorFieldMapper extends ParametrizedFieldMapper {
             FieldType ft = new FieldType();
             ft.setVectorAttributes(config.vectorDimension(), config.dataType(), config.spaceType().similarity());
             ft.putAttribute(KNN_FIELD, "true");
+            if (modelId != null) {
+                ft.putAttribute("model_id", modelId);
+            }
             ft.putAttribute(DIMENSION, Integer.toString(config.dimension()));
             ft.putAttribute(SPACE_TYPE, config.spaceType().value());
             ft.putAttribute(KNN_ENGINE, config.engine());
@@ -282,7 +315,7 @@ public final class KnnVectorFieldMapper extends ParametrizedFieldMapper {
 
     @Override
     public ParametrizedFieldMapper.Builder getMergeBuilder() {
-        return new Builder(simpleName(), indexSettings).init(this);
+        return new Builder(simpleName(), indexSettings, models).init(this);
     }
 
     @Override
@@ -374,7 +407,22 @@ public final class KnnVectorFieldMapper extends ParametrizedFieldMapper {
     }
 
     /** The marked type for every field of a masking index: the nested one in a nested document. */
+    private synchronized FieldType[] loadTemplate() {
+        if (trainedTypes == null) {
+            FieldType ft = new FieldType(vectorType);
+            ft.putAttribute("accelerated.faiss_template", models.template(binding));
+            ft.freeze();
+            trainedTypes = derivedType == null ? new FieldType[] { ft }
+                : new FieldType[] { DerivedSource.marked(ft, false), DerivedSource.marked(ft, true) };
+        }
+        return trainedTypes;
+    }
+
     private FieldType vectorType(ParseContext context) {
+        if (binding != null) {
+            FieldType[] types = trainedTypes == null ? loadTemplate() : trainedTypes;
+            return types.length == 1 || context.doc() == context.rootDoc() ? types[0] : types[1];
+        }
         if (derivedType == null) {
             return vectorType;
         }
@@ -405,6 +453,7 @@ public final class KnnVectorFieldMapper extends ParametrizedFieldMapper {
     public static final class KnnVectorFieldType extends MappedFieldType {
         private final KnnFieldConfig config;
         private final boolean knnIndex;
+        final KnnModels.Binding model;
         private final org.opensearch.Version created;
 
         KnnVectorFieldType(
@@ -413,12 +462,14 @@ public final class KnnVectorFieldMapper extends ParametrizedFieldMapper {
             KnnFieldConfig config,
             boolean knnIndex,
             boolean docValues,
+            KnnModels.Binding model,
             org.opensearch.Version created
         ) {
             super(name, false, false, docValues, TextSearchInfo.NONE, meta);
             this.config = config;
             this.knnIndex = knnIndex;
             this.created = created;
+            this.model = model;
         }
 
         /** The version the field's index was created on. */

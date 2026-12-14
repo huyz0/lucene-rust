@@ -23,7 +23,7 @@ pub enum Similarity {
 }
 
 impl Similarity {
-    fn metric(self) -> Result<Metric> {
+    pub(crate) fn metric(self) -> Result<Metric> {
         match self {
             Similarity::Euclidean => Ok(Metric::L2),
             Similarity::DotProduct | Similarity::Cosine | Similarity::MaximumInnerProduct => {
@@ -61,7 +61,7 @@ pub fn default_description(max_conn: usize) -> String {
     format!("IDMap,HNSW{max_conn}")
 }
 
-fn normalise(v: &mut [f32]) {
+pub(crate) fn normalise(v: &mut [f32]) {
     let norm = v.iter().map(|x| x * x).sum::<f32>().sqrt();
     if norm > 0.0 {
         v.iter_mut().for_each(|x| *x /= norm);

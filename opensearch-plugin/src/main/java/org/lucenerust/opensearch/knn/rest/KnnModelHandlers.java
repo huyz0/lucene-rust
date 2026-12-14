@@ -45,22 +45,20 @@ import static org.lucenerust.opensearch.knn.rest.KnnRestHandlers.BASE;
  * delete ({@code RestDeleteModelHandler}), search ({@code RestSearchModelHandler}) and train
  * ({@code RestTrainModelHandler}), with the stock plugin's routes and errors.
  *
- * <p>Every model stock trains is built by the faiss engine, which this node does not run, so
- * training is refused once the request passes stock's request checks (parameters, method, training
- * index). Models in a model index restored from a stock cluster can still be read, searched and
- * deleted, with the caller's own permissions on that index.
+ * <p>Training and document reads use the caller's permissions. The stock metadata
+ * catalogue lets every node resolve model-backed mappings without fetching vectors.
  */
 public final class KnnModelHandlers {
     private static final Logger LOGGER = LogManager.getLogger(KnnModelHandlers.class);
     /** {@code KNNConstants.MODEL_INDEX_NAME}. */
-    static final String MODEL_INDEX = ".opensearch-knn-models";
+    public static final String MODEL_INDEX = ".opensearch-knn-models";
     static final String MODELS = BASE + "/models";
 
     private KnnModelHandlers() {}
 
     /** Every handler. */
     public static List<RestHandler> all(Supplier<ClusterService> clusterService) {
-        return List.of(new Get(), new Delete(clusterService), new Search(), new Train(clusterService));
+        return List.of(new Get(clusterService), new Delete(clusterService), new Search(), new Train(clusterService));
     }
 
     /** The model as {@code Model.toXContent} prints it, from its document in the model index. */
@@ -114,6 +112,12 @@ public final class KnnModelHandlers {
 
     /** {@code RestGetModelHandler}. */
     static final class Get extends BaseRestHandler {
+        private final Supplier<ClusterService> clusterService;
+
+        Get(Supplier<ClusterService> clusterService) {
+            this.clusterService = clusterService;
+        }
+
         @Override
         public String getName() {
             return "knn_get_model_action";
@@ -132,7 +136,7 @@ public final class KnnModelHandlers {
                     throw new ResourceNotFoundException(id);
                 }
                 XContentBuilder b = channel.newBuilder();
-                model(b, id, r.getSourceAsMap());
+                model(b, id, KnnTraining.status(clusterService.get(), id, r.getSourceAsMap()));
                 channel.sendResponse(new BytesRestResponse(RestStatus.OK, b));
             }));
         }
@@ -168,17 +172,38 @@ public final class KnnModelHandlers {
                 if (r.isExists() == false) {
                     throw new ResourceNotFoundException("Unable to delete model [" + id + "]. Model does not exist");
                 }
-                if ("training".equals(r.getSourceAsMap().get("state"))) {
+                if ("training".equals(KnnTraining.status(clusterService.get(), id, r.getSourceAsMap()).get("state"))) {
                     throw new OpenSearchStatusException(
                         "Cannot delete model [" + id + "]. Model is still in training",
                         RestStatus.CONFLICT
                     );
                 }
-                DeleteRequest delete = new DeleteRequest(MODEL_INDEX, id).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
-                client.delete(delete, answer(channel, d -> {
-                    XContentBuilder b = channel.newBuilder();
-                    b.startObject().field("model_id", id).field("result", "deleted").endObject();
-                    channel.sendResponse(new BytesRestResponse(RestStatus.OK, b));
+                DeleteRequest delete = new DeleteRequest(MODEL_INDEX, id).setIfSeqNo(r.getSeqNo()).setIfPrimaryTerm(r.getPrimaryTerm())
+                    .setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
+                String previous = KnnTraining.entry(clusterService.get(), id);
+                if (previous != null && !KnnTraining.matches(previous, r.getSourceAsMap())) {
+                    throw new OpenSearchStatusException("Model changed, retry the request", RestStatus.CONFLICT);
+                }
+                client.execute(ModelMetadataAction.TYPE, new ModelMetadataAction.Request(id, previous, null), answer(channel, ignored -> {
+                    ActionListener<org.opensearch.action.delete.DeleteResponse> done = answer(channel, d -> {
+                        XContentBuilder b = channel.newBuilder();
+                        b.startObject().field("model_id", id).field("result", "deleted").endObject();
+                        channel.sendResponse(new BytesRestResponse(RestStatus.OK, b));
+                    });
+                    client.delete(delete, ActionListener.wrap(done::onResponse, failure -> {
+                        if (previous == null) {
+                            done.onFailure(failure);
+                            return;
+                        }
+                        client.get(new GetRequest(MODEL_INDEX, id), answer(channel, current -> {
+                            if (current.isExists() && current.getSeqNo() == r.getSeqNo() && current.getPrimaryTerm() == r.getPrimaryTerm()) {
+                                client.execute(ModelMetadataAction.TYPE, new ModelMetadataAction.Request(id, null, previous),
+                                    answer(channel, restored -> done.onFailure(failure)));
+                            } else {
+                                done.onFailure(failure);
+                            }
+                        }));
+                    }));
                 }));
             }));
         }
@@ -207,7 +232,7 @@ public final class KnnModelHandlers {
         }
     }
 
-    /** {@code RestTrainModelHandler}: the request checked as stock checks it, then refused. */
+    /** The training endpoint accepts either a caller-supplied ID or an automatically assigned ID. */
     static final class Train extends BaseRestHandler {
         private final Supplier<ClusterService> clusterService;
 
@@ -226,6 +251,9 @@ public final class KnnModelHandlers {
             "mode",
             "compression_level",
             "space_type",
+            "engine",
+            "data_type",
+            "spaceType",
             "preference"
         );
 
@@ -244,7 +272,7 @@ public final class KnnModelHandlers {
 
         @Override
         protected RestChannelConsumer prepareRequest(RestRequest request, NodeClient client) throws IOException {
-            request.param("model_id");
+            String id = request.param("model_id");
             Map<String, Object> body;
             try (XContentParser p = request.contentOrSourceParamParser()) {
                 body = p.map();
@@ -263,7 +291,7 @@ public final class KnnModelHandlers {
                 }
             }
             Map<?, ?> method = body.get("method") instanceof Map<?, ?> m ? m : Map.of();
-            Object engine = method.get("engine");
+            Object engine = method.get("engine") == null ? body.get("engine") : method.get("engine");
             if (engine != null && "lucene".equalsIgnoreCase(engine.toString())) {
                 ValidationException e = new ValidationException();
                 e.addValidationError("Cannot use \"lucene\" engine from training context");
@@ -274,7 +302,9 @@ public final class KnnModelHandlers {
                 throw new IllegalArgumentException("Invalid method name: " + name);
             }
             ActionRequestValidationException invalid = new ActionRequestValidationException();
-            if ("hnsw".equals(name)) {
+            boolean pq = method.get("parameters") instanceof Map<?, ?> params
+                && params.get("encoder") instanceof Map<?, ?> encoder && "pq".equals(encoder.get("name"));
+            if ("hnsw".equals(name) && !pq) {
                 invalid.addValidationError("Method does not require training.");
             }
             String index = body.get("training_index").toString();
@@ -284,9 +314,13 @@ public final class KnnModelHandlers {
             if (invalid.validationErrors().isEmpty() == false) {
                 throw invalid;
             }
-            throw new IllegalArgumentException(
-                "Engine [faiss] is not supported: models are trained by the faiss engine, which this node does not run"
-            );
+            var spec = TrainingSpec.parse(body, clusterService.get().state().metadata().index(index));
+            var job = new KnnTraining(client, clusterService.get(), id, spec, (String) body.get("preference"));
+            return channel -> job.start(answer(channel, created -> {
+                XContentBuilder b = channel.newBuilder();
+                b.startObject().field("model_id", created).endObject();
+                channel.sendResponse(new BytesRestResponse(RestStatus.OK, b));
+            }));
         }
     }
 }

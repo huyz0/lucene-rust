@@ -43,7 +43,7 @@ For supported fields, the accelerated node reads the per-field `.faiss` files th
 
 Setting `plugins.accelerated.knn.faiss.stock_layout: false` on a node selects Lucene's sandbox layout (`.faissm` and `.faissd`) for new writes. The accelerated reader supports both layouts. Switching back to the default leaves existing sandbox files in place until a merge rewrites them.
 
-Both methods default to `flat`. To compress candidate vectors, [set the Faiss PQ encoder in the mapping](../vectors/faiss-pq.md). HNSW accepts eight-bit labels and IVF accepts one to eight bits. The writer trains on each segment. Stock mappings with a shared `model_id` require reindexing.
+Both methods default to `flat`. To compress candidate vectors, [set the Faiss PQ encoder in the mapping](../vectors/faiss-pq.md). HNSW accepts eight-bit labels and IVF accepts one to eight bits. A direct mapping trains each segment independently. To reuse the same codebooks across indexes, [train once and map by `model_id`](../vectors/faiss-models.md).
 
 As in stock, it is the default. A mapping that names no engine gets `faiss` (`hnsw`, or `ivf` if the mapping asks for it) in an index with `index.engine.accelerated: true`. The mapping gets `lucene` instead if the faiss engine can't serve it, or if the index is not on the accelerated engine. It can't serve byte, binary or half-float vectors, `mode`, `compression_level`, or unsupported space types and encoders. Name `engine: lucene` to get the Lucene HNSW format. A mapping that is already stored keeps its engine.
 

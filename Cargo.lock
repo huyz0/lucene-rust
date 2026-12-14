@@ -2576,6 +2576,7 @@ dependencies = [
 name = "lucene-index"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "crc32fast",
  "criterion",
  "lucene-analysis",
