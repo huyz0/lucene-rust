@@ -32,7 +32,7 @@
 //! bound and small for a request.
 
 use std::cell::Cell;
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicU8, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicI64, AtomicU64, AtomicU8, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -321,6 +321,12 @@ pub struct Scope {
     deadline: AtomicU64,
     /// Whether a thread of the request saw its deadline pass.
     timed_out: AtomicBool,
+    /// When the request is cancelled by the clock, in [`now_nanos`]; `0` is
+    /// never: a search's `cancel_after_time_interval`.
+    cancel_deadline: AtomicU64,
+    /// The documents a collecting loop scores between two checks of the
+    /// request; `0` is the library's own growing windows.
+    check_docs: AtomicI32,
     grant: Option<Box<Grant>>,
     /// Held while asking the host, so concurrent threads ask once.
     asking: Mutex<()>,
@@ -350,6 +356,8 @@ impl Scope {
             stop: AtomicU8::new(0),
             deadline: AtomicU64::new(0),
             timed_out: AtomicBool::new(false),
+            cancel_deadline: AtomicU64::new(0),
+            check_docs: AtomicI32::new(0),
             grant,
             asking: Mutex::new(()),
             label: label.into(),
@@ -380,6 +388,23 @@ impl Scope {
             .saturating_add(u64::try_from(after.as_nanos()).unwrap_or(u64::MAX))
             .max(1);
         self.deadline.store(at, Relaxed);
+    }
+
+    /// Cancels the request `after` from now, as [`Self::cancel`] does: its
+    /// next [`checkpoint`] past that time fails with [`Reason::Cancelled`].
+    /// No timer runs: the loops that check the request read the clock.
+    pub fn set_cancel_after(&self, after: Duration) {
+        let at = now_nanos()
+            .saturating_add(u64::try_from(after.as_nanos()).unwrap_or(u64::MAX))
+            .max(1);
+        self.cancel_deadline.store(at, Relaxed);
+    }
+
+    /// Sets how many documents a collecting loop scores between two checks
+    /// of this request (cancel, deadline, memory); `0` leaves the library's
+    /// growing windows (4,096 documents, doubling to a million).
+    pub fn set_check_docs(&self, docs: i32) {
+        self.check_docs.store(docs.max(0), Relaxed);
     }
 
     /// Whether the request's deadline passed while it collected.
@@ -422,6 +447,10 @@ impl Scope {
     }
 
     fn check_stop(&self) -> Result<(), Exceeded> {
+        let at = self.cancel_deadline.load(Relaxed);
+        if at != 0 && now_nanos() >= at {
+            self.cancel();
+        }
         match self.stop.load(Relaxed) {
             0 => Ok(()),
             r if r == Reason::Cancelled as u8 => Err(Exceeded {
@@ -612,6 +641,27 @@ pub fn past_deadline() -> bool {
         .unwrap_or(false)
 }
 
+/// Whether the request on this thread should stop its loops now: it was
+/// cancelled (by [`Scope::cancel`] or [`Scope::set_cancel_after`]), its memory
+/// bound was reached, or its deadline passed. For a loop that has no error to
+/// return, such as a graph walk; `false` outside a scope.
+#[inline]
+pub fn should_stop() -> bool {
+    with_scope(|s| Ok(s.check_stop().is_err() || s.past_deadline()))
+        .and_then(Result::ok)
+        .unwrap_or(false)
+}
+
+/// The documents a collecting loop of the request on this thread scores
+/// between two checks ([`Scope::set_check_docs`]); `0` outside a scope or
+/// when unset.
+#[inline]
+pub fn check_docs() -> i32 {
+    with_scope(|s| Ok(s.check_docs.load(Relaxed)))
+        .and_then(Result::ok)
+        .unwrap_or(0)
+}
+
 /// Whether a scope is entered on this thread.
 #[inline]
 pub fn in_scope() -> bool {
@@ -793,6 +843,38 @@ mod tests {
         assert_eq!(stats().timed_out - before, 1);
         // A deadline is not an error: the request goes on to answer.
         assert!(checkpoint().is_ok());
+    }
+
+    #[test]
+    fn a_passed_cancel_time_cancels_at_the_next_checkpoint() {
+        let s = Scope::new("t", 0, None);
+        let _e = enter(Arc::clone(&s));
+        assert!(!should_stop(), "no limit set");
+        s.set_cancel_after(Duration::from_secs(3600));
+        assert!(checkpoint().is_ok());
+        assert!(!should_stop());
+        s.set_cancel_after(Duration::ZERO);
+        assert!(should_stop());
+        assert_eq!(checkpoint().unwrap_err().reason, Reason::Cancelled);
+    }
+
+    #[test]
+    fn should_stop_sees_a_cancel_and_a_deadline_and_check_docs_is_the_scopes() {
+        assert!(!should_stop(), "outside a scope");
+        assert_eq!(check_docs(), 0);
+        let s = Scope::new("s", 0, None);
+        let _e = enter(Arc::clone(&s));
+        s.set_check_docs(512);
+        assert_eq!(check_docs(), 512);
+        s.set_check_docs(-5);
+        assert_eq!(check_docs(), 0);
+        s.set_deadline(Duration::ZERO);
+        assert!(should_stop());
+        let c = Scope::new("c", 0, None);
+        let _e2 = enter(Arc::clone(&c));
+        assert!(!should_stop());
+        c.cancel();
+        assert!(should_stop());
     }
 
     #[test]

@@ -336,7 +336,10 @@ impl KnnCollector {
     }
 
     pub fn early_terminated(&self) -> bool {
+        // A search (a finite visit limit) of a request that was cancelled, or
+        // is past its deadline, stops its walk; building a graph never does.
         self.visited_count >= self.visit_limit
+            || (self.visit_limit != u64::MAX && lucene_util::memory::should_stop())
     }
 
     pub fn inc_visited_count(&mut self, count: usize) {
