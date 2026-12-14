@@ -1,8 +1,35 @@
-# The engine
+# Lucene-RS architecture
 
-A search through the OpenSearch plugin and a [Python scan](guides/arrow.md) of a stable, committed copy can read the same documents. Both use the same [Rust implementation of Lucene](introduction.md). The host decides how a request reaches the engine, while the file formats determine which data it can open.
+Lucene-RS has two main components:
 
-The implementation is a Cargo workspace organised around Lucene module boundaries. For a tour of one request see [Architecture](architecture.md). For optional formats and capabilities see [Features beyond Lucene](guides.md).
+1. **A set of Rust crates** that implement Lucene's features and more. They read and write the stock Lucene file format, so Lucene opens what they write and they open what Lucene wrote. They run with no JVM, as a library, through [Arrow, Python and Spark](guides/arrow.md), or through [SQL](guides/sql.md).
+2. **An OpenSearch plugin** (`accelerated-search`, OpenSearch 3.9.0) that wires those crates into OpenSearch through its extension points. The plugin is Java glue plus one native library (`liblucene_ffi`); the engine itself stays in Rust.
+
+For one request end to end see [Layers and crates](architecture.md). For optional formats and capabilities see [Features beyond Lucene](guides.md).
+
+## The plugin's extension points
+
+Each row is something `AcceleratedSearchPlugin` registers. Where a stock plugin (k-NN, ml-commons) is installed, the plugin stands down for that part, so rows marked * are conditional.
+
+| OpenSearch extension point | What the plugin plugs in |
+|---|---|
+| `EnginePlugin` engine factory | The accelerated engine for indices that opt in: writer, merges, refresh, realtime search, translog. Stock follower engine for CCR. |
+| `EnginePlugin` codec service | k-NN and sparse codecs per index setting. |
+| `SearchPlugin` query phase searcher | Encodes the request for native execution; falls back to Lucene and counts the reason. |
+| `SearchPlugin` queries, search exts, highlighters, collector contexts, concurrent-search decider | `neural_sparse`, `max_sim`, native joins, `hybrid`, and `knn`, `neural`, `agentic_search`\*; `ext.rerank`; native `unified`, `plain` and `fvh` highlighters; k-NN's concurrent decider\*. |
+| `MapperPlugin` | `sparse_vector`, `multi_vector`, `pattern_text`, `semantic`, `hex_id`, `compact_wildcard`, `knn_vector`\*, and a mapping transformer. |
+| `ActionPlugin` actions, REST handlers, action filters, REST handler wrapper | The SQL endpoint, neural stats, sparse warm-up and cache clear, k-NN and ml-commons APIs\*; filters for realtime primary routing, hybrid and join requests; the direct search path. |
+| `SearchPipelinePlugin` | Hybrid normalisation and combination, rerank, inference and RAG processors, agentic context. |
+| `IngestPlugin` | neural-search's model-backed processors and `text_chunking`; ml inference\*. |
+| `ScriptPlugin` | The `knn` script language (`knn_score`)\*. |
+| `AnalysisPlugin` | Accelerated analyzers; `bert-uncased` and `mbert-uncased` analyzers and tokenizers\*. |
+| `IndexStorePlugin` | The `encrypted` directory type. |
+| `IndexModule` hooks | Reader wrapper and search listeners for native fetch and highlight, derived source listener, direct search and SQL tracking. |
+| `CircuitBreakerPlugin` | `breaker.indexing_buffers`, which accounts the native writer buffers and page cache. |
+| `ClusterPlugin` | An allocation decider that keeps plugin-only indices off nodes without the plugin. |
+| `SystemIndexPlugin`, node roles, executor builders, settings | ml-commons system indices and the `ml` role\*; thread pools for hybrid, sparse, training and ML; plugin settings; default index settings (adaptive doc values, k-NN merge policy). |
+
+[Settings](settings.md) lists everything the plugin adds, and [The accelerated engine](reference/opensearch-engine.md) covers when an index uses it.
 
 ## Compatible with Lucene by construction
 
@@ -33,7 +60,7 @@ retrieval, hot rows, partitions, SQL and an Arrow source, among others. Each has
 measured gain on [Features beyond Lucene](guides.md), and [Performance](performance.md) compares the engine
 with stock Lucene. The plugin's [native Faiss implementation](guides/vector-search.md#the-faiss-engine) reads and writes the stock k-NN file layout by default and also supports Lucene's sandbox Faiss codec.
 
-## Ways to run it
+## Hosts
 
 | | |
 |---|---|
