@@ -37,8 +37,8 @@ module.exports = {
     navbar: {
       title: 'Lucene-RS',
       items: [
-        {type: 'doc', docId: 'get-started', label: 'Get started'},
-        {type: 'doc', docId: 'benchmarks', label: 'Benchmarks'},
+        {to: '/get-started/', activeBaseRegex: '/get-started/?$', label: 'Get started'},
+        {to: '/benchmarks/', activeBaseRegex: '/benchmarks/?$', label: 'Benchmarks'},
         {href: repo, label: 'GitHub', position: 'right'},
       ],
     },
