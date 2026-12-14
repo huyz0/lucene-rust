@@ -195,6 +195,8 @@ pub enum KnnVectorsFormat {
         /// field, under [`STOCK_FAISS_NAME`]) and not Lucene's sandbox
         /// `.faissm`/`.faissd`.
         stock: bool,
+        /// Product encoder (subvector count, bits per code).
+        pq: Option<(u16, u8)>,
     },
     /// A format that wraps `format` without changing its files
     /// (`AssertingKnnVectorsFormat`'s `Asserting`): fields record `name` and
@@ -387,12 +389,16 @@ impl KnnVectorsFormat {
             }
         } else {
             check_graph(param, beam_width)?;
+            if param < 2 {
+                return Err(InvalidFormat("Faiss HNSW requires m >= 2".into()));
+            }
         }
         Ok(KnnVectorsFormat::Faiss {
             ivf,
             param,
             beam_width,
             stock: false,
+            pq: None,
         })
     }
 
@@ -409,8 +415,39 @@ impl KnnVectorsFormat {
                 param,
                 beam_width,
                 stock: true,
+                pq: None,
             }),
             other => Ok(other),
+        }
+    }
+
+    /// A Faiss index using a per-segment product quantizer.
+    pub fn faiss_pq(
+        stock: bool,
+        ivf: bool,
+        param: i32,
+        beam: i32,
+        m: i32,
+        bits: u8,
+    ) -> Result<Self, InvalidFormat> {
+        if !(1..=1024).contains(&m) || !(1..=8).contains(&bits) || (!ivf && bits != 8) {
+            return Err(InvalidFormat("invalid Faiss PQ groups or code size".into()));
+        }
+        let mut format = Self::faiss(ivf, param, beam)?;
+        if let Self::Faiss {
+            stock: layout, pq, ..
+        } = &mut format
+        {
+            *layout = stock;
+            *pq = Some((m as u16, bits));
+        }
+        Ok(format)
+    }
+    /// Product quantizer settings for the field.
+    pub fn faiss_encoder(&self) -> Option<(u16, u8)> {
+        match *self.files_format() {
+            Self::Faiss { pq, .. } => pq,
+            _ => None,
         }
     }
 
@@ -657,12 +694,14 @@ pub fn for_name(name: &str) -> Option<KnnVectorsFormat> {
             param: hnsw::DEFAULT_MAX_CONN,
             beam_width: hnsw::DEFAULT_BEAM_WIDTH,
             stock: false,
+            pq: None,
         },
         KnnVectorsFormat::Faiss {
             ivf: false,
             param: hnsw::DEFAULT_MAX_CONN,
             beam_width: hnsw::DEFAULT_BEAM_WIDTH,
             stock: true,
+            pq: None,
         },
     ];
     if let Some(format) = builtin.into_iter().find(|f| f.name() == name) {

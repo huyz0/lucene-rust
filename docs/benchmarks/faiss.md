@@ -101,7 +101,7 @@ between a per-dimension minimum and range (`QT_8bit`). The six fixtures made by
 real Faiss 1.16 (L2 and inner product) read and write back byte for byte, and
 searches return Faiss's ranked ids and distances, plain and filtered; indexes built
 here open and search in real Faiss (`scripts/verify-faiss-read.py`). Other
-quantizers (`SQ4`, `SQfp16`, PQ) are refused by name. Decoding follows Faiss's
+quantizers (`SQ4`, `SQfp16`) are refused by name. Decoding follows Faiss's
 vector kernels (multiply by 1/255, fused multiply-add), and a code is scored
 directly, without decoding to a temporary vector.
 
@@ -172,3 +172,37 @@ larger `nprobes` for the same recall. At 65536 lists and 768 dimensions the cent
 (61 MB at 20000), and a merge trains them again.
 
 Before migrating an existing index, [check the supported Faiss file layouts](../../site/src/guides/vector-search.md#the-faiss-engine).
+
+## Product code search
+
+How much work can a query reuse across candidates? For [Faiss PQ](../../site/src/vectors/faiss-pq.md), a table holds the distance from each query group to every representative pattern. HNSW can reuse that table across the walk. In residual IVF with L2 distance the query changes with each list centre. Computing all 256 distances per group can cost more than directly scoring a short list, so the scanner uses a table only when the list has at least as many entries as there are patterns per group.
+
+This local microbenchmark compares two versions of the native code scorer on the same Faiss 1.16 indexes. Each row shows median time per query across three runs after a warm-up, rounded to the nearest microsecond. The input was 12,000 synthetic 64-dimensional vectors, 128 queries, one query at a time, top 10, L2, on x86-64 in the capped Linux test container. The times exclude indexing, OpenSearch and final scoring on the original vectors.
+
+| Index and depth | Direct scoring baseline | Optimised scorer |
+|---|---:|---:|
+| HNSW16, 8 groups × 8 bits, efSearch 64 | 67 µs | 33 µs |
+| IVF64, 8 groups × 8 bits, 8 probes | 47 µs | 42 µs |
+| IVF64, 8 groups × 4 bits, 8 probes | 47 µs | 12 µs |
+
+For eight-bit IVF, the short-list path specialises the distance calculation for groups of eight coordinates. The top-hit ID checksum stayed the same for each pair. Compare recall on your own embeddings before choosing between rows. The 4-bit and 8-bit indexes can return different neighbours.
+
+To repeat the optimised run, create the files with Python and `faiss-cpu==1.16.0` in the repository root.
+
+```python
+import faiss
+import numpy as np
+
+faiss.omp_set_num_threads(1)
+x = np.random.default_rng(5).standard_normal((12000, 64)).astype("float32")
+for factory in ["HNSW16,PQ8", "IVF64,PQ8x8", "IVF64,PQ8x4"]:
+    index = faiss.index_factory(64, factory)
+    index.train(x)
+    index.add(x)
+    faiss.write_index(index, factory.replace(",", "_") + ".idx")
+```
+
+```sh
+scripts/docker-test.sh cargo run --release -p lucene-faiss --example pq_bench -- \
+  HNSW16_PQ8.idx IVF64_PQ8x8.idx IVF64_PQ8x4.idx
+```

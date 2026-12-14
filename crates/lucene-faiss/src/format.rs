@@ -18,6 +18,10 @@
 //! direct_map      --> type(u8) array(vec<i64>)
 //! ilar            --> "ilar" nlist(u64) code_size(u64) "full" sizes(vec<u64>),
 //!                     then per non-empty list: codes, ids(i64 each)
+//! IxPq            PQ --> header, pq, packed rows, search_type, encode_signs, polysemous_ht
+//! IHNp            HNSW PQ --> header, hnsw, IxPq storage
+//! IwPQ            IVF PQ --> IVF header, by_residual, code_size, pq, ilar
+//! pq              --> d, M, nbits (u64 each), centroids(vec<f32>)
 //! IxMp            id map                              --> header, sub index, ids(vec<i64>)
 //! ```
 
@@ -217,6 +221,12 @@ pub struct IvfSq {
 /// A Faiss index of a supported kind.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Index {
+    /// Product codes in ordinal order.
+    Pq(PqFlat),
+    /// Graph over product codes.
+    HnswPq { hnsw: Hnsw, storage: PqFlat },
+    /// Product codes grouped by coarse centroid.
+    IvfPq(IvfPq),
     /// `IndexScalarQuantizer`.
     Sq(SqFlat),
     /// `IndexHNSWSQ`: graph plus scalar-quantized vectors.
@@ -248,11 +258,24 @@ pub enum Index {
     },
 }
 
+use crate::pq::{IvfPq, PqFlat, Product};
+use crate::store::VectorStore;
 impl Index {
+    /// Whether a search ranks approximate product codes.
+    pub fn uses_pq(&self) -> bool {
+        match self {
+            Index::IdMap { sub, .. } => sub.uses_pq(),
+            Index::Pq(_) | Index::HnswPq { .. } | Index::IvfPq(_) => true,
+            _ => false,
+        }
+    }
+
     /// Dimension.
     pub fn d(&self) -> usize {
         match self {
             Index::Flat(f) => f.d,
+            Index::Pq(p) | Index::HnswPq { storage: p, .. } => p.pq.d,
+            Index::IvfPq(p) => p.pq.d,
             Index::Hnsw { storage, .. } => storage.d,
             Index::IvfFlat(i) => i.d,
             Index::IdMap { sub, .. } => sub.d(),
@@ -266,6 +289,8 @@ impl Index {
     pub fn metric(&self) -> Metric {
         match self {
             Index::Flat(f) => f.metric,
+            Index::Pq(p) | Index::HnswPq { storage: p, .. } => p.metric,
+            Index::IvfPq(p) => p.metric,
             Index::Hnsw { storage, .. } => storage.metric,
             Index::IvfFlat(i) => i.metric,
             Index::IdMap { sub, .. } => sub.metric(),
@@ -279,6 +304,8 @@ impl Index {
     pub fn ntotal(&self) -> usize {
         match self {
             Index::Flat(f) => f.len(),
+            Index::Pq(p) | Index::HnswPq { storage: p, .. } => p.len(),
+            Index::IvfPq(p) => p.lists.iter().map(|l| l.ids.len()).sum(),
             Index::Hnsw { storage, .. } => storage.len(),
             Index::IvfFlat(i) => i.lists.iter().map(|l| l.ids.len()).sum(),
             Index::IdMap { ids, .. } => ids.len(),
@@ -466,7 +493,7 @@ fn read_hnsw(r: &mut Reader<'_>, ntotal: usize) -> Result<Hnsw> {
         .offsets
         .windows(2)
         .all(|w| w[0] <= w[1] && w[1] <= slots);
-    let cum_ok = !hnsw.cum_nneighbor_per_level.is_empty()
+    let cum_ok = hnsw.cum_nneighbor_per_level.first() == Some(&0)
         && hnsw
             .cum_nneighbor_per_level
             .windows(2)
@@ -478,13 +505,27 @@ fn read_hnsw(r: &mut Reader<'_>, ntotal: usize) -> Result<Hnsw> {
     let entry_ok = if ntotal == 0 {
         hnsw.entry_point == -1
     } else {
-        usize::try_from(hnsw.entry_point).is_ok_and(|e| e < ntotal)
+        hnsw.max_level >= 0
+            && usize::try_from(hnsw.entry_point).is_ok_and(|e| {
+                hnsw.levels
+                    .get(e)
+                    .is_some_and(|&height| height > hnsw.max_level)
+            })
     };
     let nbr_ok = hnsw
         .neighbors
         .iter()
         .all(|&n| n < 0 || (n as usize) < ntotal);
-    if !(levels_ok && offsets_ok && cum_ok && entry_ok && nbr_ok) {
+    let spans_ok = cum_ok
+        && hnsw
+            .levels
+            .iter()
+            .zip(hnsw.offsets.windows(2))
+            .all(|(&height, span)| {
+                span[1].checked_sub(span[0])
+                    == Some(hnsw.cum_nneighbor_per_level[height as usize] as u64)
+            });
+    if !(levels_ok && offsets_ok && spans_ok && entry_ok && nbr_ok) {
         return corrupt("inconsistent hnsw graph");
     }
     Ok(hnsw)
@@ -553,6 +594,25 @@ fn read_ivf_quantizer(r: &mut Reader<'_>, h: &Header, depth: u32) -> Result<(usi
     Ok((nlist, nprobe, quantizer))
 }
 
+fn read_pq(r: &mut Reader<'_>, d: usize) -> Result<Product> {
+    let (dim, m, bits) = (r.size()?, r.size()?, r.size()?);
+    let n = r.count(4)?;
+    if d == 0
+        || dim != d
+        || m == 0
+        || !d.is_multiple_of(m)
+        || !(1..=8).contains(&bits)
+        || d.checked_mul(1 << bits) != Some(n)
+    {
+        return corrupt("invalid PQ shape or codebook");
+    }
+    Ok(Product {
+        d,
+        m,
+        bits,
+        centers: r.floats(n)?,
+    })
+}
 fn read_index_at(r: &mut Reader<'_>, depth: u32) -> Result<Index> {
     if depth > 4 {
         return corrupt("index nesting too deep");
@@ -595,6 +655,69 @@ fn read_index_at(r: &mut Reader<'_>, depth: u32) -> Result<Index> {
                 metric: h.metric,
                 nprobe,
                 quantizer,
+                lists,
+            }))
+        }
+        b"IxPq" => {
+            let h = read_header(r)?;
+            let pq = read_pq(r, h.d)?;
+            if r.size()?
+                != h.ntotal
+                    .checked_mul(pq.width())
+                    .ok_or_else(|| Error::Invalid("PQ size overflow".into()))?
+            {
+                return corrupt("PQ code count");
+            }
+            let codes = r.take_checked(h.ntotal, pq.width())?.to_vec();
+            if r.i32()? != 0 || r.u8()? != 0 {
+                return Err(Error::Unsupported("non-default PQ search".into()));
+            }
+            Ok(Index::Pq(PqFlat {
+                metric: h.metric,
+                pq,
+                codes,
+                threshold: r.i32()?,
+            }))
+        }
+        b"IHNp" => {
+            let h = read_header(r)?;
+            let hnsw = read_hnsw(r, h.ntotal)?;
+            match read_index_at(r, depth + 1)? {
+                Index::Pq(storage)
+                    if storage.len() == h.ntotal
+                        && storage.pq.d == h.d
+                        && storage.metric == h.metric =>
+                {
+                    Ok(Index::HnswPq { hnsw, storage })
+                }
+                _ => corrupt("inconsistent HNSW PQ storage"),
+            }
+        }
+        b"IwPQ" => {
+            let h = read_header(r)?;
+            let (nlist, nprobe, quantizer) = read_ivf_quantizer(r, &h, depth)?;
+            let by_residual = r.u8()? != 0;
+            let size = r.size()?;
+            let pq = read_pq(r, h.d)?;
+            if size != pq.width() || quantizer.metric != h.metric {
+                return corrupt("IVF PQ width or metric");
+            }
+            let lists: Vec<_> = read_invlists(r, nlist, size)?
+                .into_iter()
+                .map(|(ids, codes)| SqList {
+                    ids,
+                    codes: codes.to_vec(),
+                })
+                .collect();
+            if lists.iter().map(|l| l.ids.len()).sum::<usize>() != h.ntotal {
+                return corrupt("IVF PQ list count");
+            }
+            Ok(Index::IvfPq(IvfPq {
+                metric: h.metric,
+                pq,
+                quantizer,
+                nprobe,
+                by_residual,
                 lists,
             }))
         }
@@ -855,6 +978,24 @@ fn write_ivf_head(
     put_u64(out, 0);
 }
 
+fn write_pq(out: &mut Vec<u8>, pq: &Product) {
+    for x in [pq.d, pq.m, pq.bits] {
+        put_u64(out, x as u64);
+    }
+    write_vec(out, &pq.centers, |o, x| {
+        o.extend_from_slice(&x.to_le_bytes())
+    });
+}
+fn write_pq_flat(out: &mut Vec<u8>, p: &PqFlat) {
+    out.extend_from_slice(b"IxPq");
+    write_header(out, p.pq.d, p.len(), p.metric);
+    write_pq(out, &p.pq);
+    put_u64(out, p.codes.len() as u64);
+    out.extend_from_slice(&p.codes);
+    put_i32(out, 0);
+    out.push(0);
+    put_i32(out, p.threshold);
+}
 fn write_index_to(out: &mut Vec<u8>, index: &Index) {
     match index {
         Index::Flat(f) => write_flat(out, f),
@@ -863,6 +1004,24 @@ fn write_index_to(out: &mut Vec<u8>, index: &Index) {
             write_header(out, storage.d, storage.len(), storage.metric);
             write_hnsw(out, hnsw);
             write_flat(out, storage);
+        }
+        Index::Pq(p) => write_pq_flat(out, p),
+        Index::HnswPq { hnsw, storage } => {
+            out.extend_from_slice(b"IHNp");
+            write_header(out, storage.pq.d, storage.len(), storage.metric);
+            write_hnsw(out, hnsw);
+            write_pq_flat(out, storage);
+        }
+        Index::IvfPq(p) => {
+            write_ivf_head(out, b"IwPQ", index.ntotal(), p.nprobe, &p.quantizer);
+            out.push(u8::from(p.by_residual));
+            put_u64(out, p.pq.width() as u64);
+            write_pq(out, &p.pq);
+            write_invlists(
+                out,
+                p.pq.width(),
+                p.lists.iter().map(|l| (&l.ids[..], l.codes.clone())),
+            );
         }
         Index::Sq(f) => write_sq_flat(out, f),
         Index::HnswSq { hnsw, storage } => {

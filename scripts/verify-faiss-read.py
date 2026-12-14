@@ -19,6 +19,7 @@ out = sys.argv[1]
 ok = True
 for name, metric in [("ours_hnsw_l2", faiss.METRIC_L2), ("ours_hnsw_ip", faiss.METRIC_INNER_PRODUCT),
                      ("ours_ivf_l2", faiss.METRIC_L2), ("ours_ivf_ip", faiss.METRIC_INNER_PRODUCT),
+                     ("ours_hnswpq_l2", faiss.METRIC_L2), ("ours_ivfpq_ip", faiss.METRIC_INNER_PRODUCT),
                      ("ours_sq8_l2", faiss.METRIC_L2), ("ours_hnswsq8_l2", faiss.METRIC_L2),
                      ("ours_hnswsq8_ip", faiss.METRIC_INNER_PRODUCT), ("ours_ivfsq8_l2", faiss.METRIC_L2),
                      ("ours_ivfsq8_ip", faiss.METRIC_INNER_PRODUCT)]:

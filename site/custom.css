@@ -163,6 +163,7 @@
 }
 
 .vector-tool { display:flex; gap:1em; flex-wrap:wrap; margin:1em 0; }
+.vector-tool label[hidden] { display:none; }
 .vector-tool label { display:flex; flex-direction:column; gap:.35em; }
 .vector-tool select, .vector-tool input {
     font:inherit; padding:.35em; color:var(--ifm-font-color-base); background:var(--ifm-background-color);

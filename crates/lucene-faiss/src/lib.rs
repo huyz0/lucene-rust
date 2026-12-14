@@ -29,6 +29,10 @@ pub mod search;
 // ARITH: loops run over the `d` components of a quantizer whose vectors have `d` entries (checked on read and in `search`); `c * 8 + i` is below `d`.
 #[allow(clippy::arithmetic_side_effects)]
 mod sq;
+// ARITH: checked codebooks contain d * 2^bits entries, bits <= 8, and each
+// packed row holds m * bits bits. Training validates d and m before indexing.
+#[allow(clippy::arithmetic_side_effects)]
+pub mod pq;
 // ARITH: `i * d` indexes a store whose code or float array holds `len * d` entries, with `i < len` from the validated graph.
 #[allow(clippy::arithmetic_side_effects)]
 mod store;

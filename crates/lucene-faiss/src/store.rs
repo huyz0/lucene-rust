@@ -1,4 +1,4 @@
-//! Where a graph index keeps its vectors: raw floats or `SQ8` codes. The
+//! Where a graph index keeps its vectors: floats, scalar codes or product codes. The
 //! graph code asks a store for distances and nothing else.
 
 use crate::distance::distance;
@@ -11,6 +11,10 @@ pub(crate) trait VectorStore: Sync {
     fn metric(&self) -> Metric;
     /// Distance from the float vector `q` to stored vector `i`.
     fn dis_query(&self, q: &[f32], i: usize) -> f32;
+    /// Prepare once per graph walk. PQ can reuse distances to all centroids.
+    fn scorer(&self, q: &[f32]) -> impl Fn(usize) -> f32 {
+        move |i| self.dis_query(q, i)
+    }
     /// Distance between stored vectors `a` and `b`.
     fn dis_pair(&self, a: usize, b: usize) -> f32;
     /// Starts loading stored vector `i`.

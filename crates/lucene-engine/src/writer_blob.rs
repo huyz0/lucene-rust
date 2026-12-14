@@ -608,6 +608,7 @@ pub const VECTORS_FORMAT_ATTRIBUTE: &str = "accelerated.vectors_format";
 /// `hnsw_rq:<quantizer>:<max_conn>:<beam_width>` or
 /// `hnsw_disk:<quantizer>:<max_conn>:<beam_width>` (`IVF_QUANTIZERS` wire
 /// number, or `faiss:hnsw:<max_conn>:<beam_width>` or `faiss:ivf:<nlist>:<unused>`;
+/// Faiss PQ appends `:pq:<groups>:<bits>` in either layout.
 /// `None` for anything else.
 pub fn parse_vectors_format(value: &str) -> Option<KnnVectorsFormat> {
     let parts: Vec<&str> = value.split(':').collect();
@@ -630,6 +631,17 @@ pub fn parse_vectors_format(value: &str) -> Option<KnnVectorsFormat> {
         }
         ["hnsw_disk", q, m, beam] => {
             KnnVectorsFormat::hnsw_disk(q.parse().ok()?, int(m)?, int(beam)?).ok()
+        }
+        [layout @ ("faiss" | "faiss_stock"), method @ ("ivf" | "hnsw"), param, beam, "pq", groups, bits] => {
+            KnnVectorsFormat::faiss_pq(
+                *layout == "faiss_stock",
+                *method == "ivf",
+                int(param)?,
+                int(beam)?,
+                int(groups)?,
+                bits.parse().ok()?,
+            )
+            .ok()
         }
         ["faiss", "hnsw", m, beam] => KnnVectorsFormat::faiss(false, int(m)?, int(beam)?).ok(),
         ["faiss", "ivf", nlist, beam] => {
@@ -755,7 +767,9 @@ pub fn restore_vectors_formats(writer: &mut IndexWriter<'_>, fields: &[FieldInfo
 /// i32 beam_width`, kinds `2` and `3` by `u8 scalar encoding`
 /// (`ScalarEncoding.getWireNumber`), kind `6` by `i32 target_cluster_size, u8
 /// rerank_encoding` (`0` f32, `1` f16, `2` bf16, `3` int8), `u8 quantizer`
-/// (`IVF_QUANTIZERS` wire number).
+/// (`IVF_QUANTIZERS` wire number). Faiss kinds 9 (sandbox) and 10 (stock)
+/// carry two i32 graph/list parameters and a u8 IVF flag. PQ variants 11
+/// and 12 append i32 subvector count and u8 bits per label.
 fn decode_vector_schema(
     c: &mut Cursor<'_>,
 ) -> Result<
@@ -831,6 +845,20 @@ fn decode_vector_schema(
             let (param, beam) = graph(c)?;
             let ivf = c.u8("faiss index kind")? != 0;
             Some(KnnVectorsFormat::faiss(ivf, param, beam).map_err(invalid)?)
+        }
+        11 | 12 => {
+            let (param, beam) = graph(c)?;
+            let ivf = match c.u8("faiss index kind")? {
+                0 => false,
+                1 => true,
+                _ => return Err(decode_error("faiss index kind")),
+            };
+            let m = c.i32("PQ subvectors")?;
+            let bits = c.u8("PQ code size")?;
+            Some(
+                KnnVectorsFormat::faiss_pq(kind == 12, ivf, param, beam, m, bits)
+                    .map_err(invalid)?,
+            )
         }
         10 => {
             let (param, beam) = graph(c)?;

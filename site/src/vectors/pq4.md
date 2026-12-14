@@ -70,7 +70,7 @@ For a 768-dimensional vector split into 128 groups, each group holds six coordin
 
 Four-bit labels leave fewer patterns to choose from. Extended search uses the codes to select candidates, then scores the shortlist again with higher precision. Reranking can correct the order of those candidates, but it cannot recover a neighbour missing from the shortlist.
 
-The accelerated plugin's `faiss` engine does not accept the stock `pq` encoder. To migrate, reindex the original vectors into an `extended` field with `quantizer: pq4`. Even when the codes have the same length, each index needs its own codebooks and file format.
+The accelerated plugin also lets you [configure Faiss PQ directly](faiss-pq.md). Both accelerated engines train per segment. Faiss IVF encodes differences from list centres, while extended PQ4 uses one set of patterns across lists and can participate in automatic selection. Even when the codes have the same length, each index needs its own codebooks and file format.
 
 ## What fits in memory and what stays on disk
 
