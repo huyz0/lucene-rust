@@ -20,6 +20,13 @@ highlighter. Run those explicitly with `python3 scripts/check-ml-plugin.py
 --only pretrained,highlighter` in a network-enabled environment. Sentence
 model output alone does not establish semantic highlighting in search.
 
+The remote blueprint and lifecycle comparisons temporarily set
+`plugins.ml_commons.sync_up_job_interval_in_seconds` to zero on the two
+single-node fixtures. This isolates the model state written by each API
+from periodic routing updates. The tests restore the prior transient
+setting before testing refusals. Use the rolling tests below to verify
+routing synchronization across nodes.
+
 ## Training and batch jobs
 
 Run `python3 scripts/check-ml-training.py` and `python3 scripts/check-ml-batch.py`

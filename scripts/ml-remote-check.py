@@ -521,6 +521,19 @@ def remote(c, ours, stock, run):
             "plugins.ml_commons.connector.private_ip_enabled": True}})
     pem = subprocess.run(["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048"],
                          check=True, capture_output=True, text=True).stdout
-    blueprints(c, ours, stock, run)
-    lifecycle(c, ours, stock, run)
+    # Isolate direct lifecycle writes from MLSyncUpCron. A stale routing snapshot
+    # can otherwise change a just-deployed or undeployed model to DEPLOY_FAILED.
+    # Distributed routing tests run separately with the scheduler enabled.
+    key = "plugins.ml_commons.sync_up_job_interval_in_seconds"
+    restore = []
+    try:
+        for n in (ours, stock):
+            prior = n.ok("GET", "/_cluster/settings?flat_settings=true")["transient"].get(key)
+            n.ok("PUT", "/_cluster/settings", {"transient": {key: 0}})
+            restore.append((n, prior))
+        blueprints(c, ours, stock, run)
+        lifecycle(c, ours, stock, run)
+    finally:
+        for n, prior in restore:
+            n.ok("PUT", "/_cluster/settings", {"transient": {key: prior}})
     refusals(c, ours, stock, run, pem)
