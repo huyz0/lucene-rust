@@ -107,6 +107,13 @@ final class MlChatRunner {
         if (run.style == null) throw new IllegalArgumentException("Invalid _llm_interface");
         run.question = run.params.get("question");
         boolean v2 = "conversational_v2".equalsIgnoreCase(String.valueOf(agent.get("type")));
+        if (v2 && iface == null) {
+            throw new IllegalStateException("V2 agents require function calling. LLM interface not configured. "
+                + "Ensure _llm_interface parameter is set in agent configuration.");
+        }
+        if (v2 && "react".equals(run.style)) {
+            throw new IllegalStateException("No function calling implementation found for interface: " + iface);
+        }
         if (!v2 && run.question == null) {
             throw new NullPointerException();
         }
@@ -249,7 +256,7 @@ final class MlChatRunner {
         call.putIfAbsent("no_escape_params", "deepseek".equals(run.style) ? "_chat_history,_interactions" : NO_ESCAPE);
         call.put("_interactions", interactions);
         if ("react".equals(run.style)) MlReact.prepare(run, call, datetime);
-        else call.put("tool_configs", toolConfigs(run));
+        else call.put("deepseek".equals(run.style) ? "_tools" : "tool_configs", toolConfigs(run));
         MlActions.predictAsCaller(ml, null, run.modelId, Map.of("parameters", call), ActionListener.wrap(answer -> {
             Map<String, Object> first = (Map<String, Object>) ((List<?>) ((Map<String, Object>) ((List<?>) answer.get("inference_results")).get(0)).get("output")).get(0);
             listener.onResponse((Map<String, Object>) first.get("dataAsMap"));
@@ -334,10 +341,10 @@ final class MlChatRunner {
             return;
         }
         ActionListener<MlAgentRunner.Answer> done = ActionListener.wrap(answer -> {
-            String out = MlContextHooks.tool(run, answer.text() != null ? answer.text() : MlCommons.json(answer.tensors()));
+            String out = MlContextHooks.tool(run, prompt ? MlAgentRunner.output(answer) : MlAgentRunner.filterOutput(params, answer));
             if (run.structured != null) run.structured.interaction(id, name, arguments, out);
             trace(run, arguments, out, name, ActionListener.wrap(v -> {
-                if (prompt) MlReact.observe(run, name, arguments, assistant, out);
+                if (prompt) MlReact.observe(run, name, id, arguments, assistant, out);
                 else {
                     run.interactions.add(assistant);
                     run.interactions.add(toolResult(run, id, name, out, false));
@@ -348,7 +355,7 @@ final class MlChatRunner {
             String text = "Tool " + name + " failed: " + e.getMessage();
             if (run.structured != null) run.structured.interaction(id, name, arguments, text);
             trace(run, arguments, "Failed to run the tool " + name + " with the error message " + e.getMessage() + ".", name, ActionListener.wrap(v -> {
-                if (prompt) MlReact.observe(run, name, arguments, assistant, text);
+                if (prompt) MlReact.observe(run, name, id, arguments, assistant, text);
                 else {
                     run.interactions.add(assistant);
                     run.interactions.add(toolResult(run, id, name, text, true));
@@ -459,6 +466,7 @@ final class MlChatRunner {
     static String answer(String style, Map<String, Object> data) {
         Run run = new Run();
         run.style = style;
+        run.params = Map.of();
         return parse(run, data).text();
     }
 

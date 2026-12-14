@@ -278,6 +278,8 @@ def execution(c, ours, stock, rc):
             s, o = n.call("POST", f"/_plugins/_ml/agents/{made[name]}/_execute{query}", json.loads(json.dumps(request).replace("<connector>", fx[name]["connector"]).replace("<model>", fx[name]["model"])))
             got[name] = {"status": s, "body": run_mask(o, ids[name])}
         c.same(f"agents execute {label}", got["ours"], got["stock"])
+        if label.startswith("output "):
+            c.same(label + " success", got["ours"]["status"], 200)
         if label in ("planner generated", "planner json input", "planner empty", "planner malformed",
                      "planner select template", "visualization prefix", "visualization nested", "visualization parameter"):
             c.same(label + " success", got["ours"]["status"], 200)
@@ -407,6 +409,16 @@ def execution(c, ours, stock, rc):
         "query text": {"input": json.dumps({"index": "ag1", "query": "{\"query\":{\"match_all\":{}},\"size\":1}"})},
     }.items():
         one(f"search {label}", {"type": SI}, {"parameters": p})
+    model_tool = {"type": "MLModelTool", "name": "source", "include_output_in_agent_response": True}
+    for label, options in [("filter", {"output_filter": "$.nested.vals[2]"}),
+                           ("missing", {"output_filter": "$.missing"}),
+                           ("map", {"return_data_as_map": "true"}),
+                           ("both", {"output_filter": "$.nested.vals", "return_data_as_map": "true"})]:
+        first = dict(model_tool, parameters={"model_id": "<model>", "question": "hello", **options})
+        second = {"type": "MLModelTool", "name": "echo",
+                  "parameters": {"model_id": "<model>", "question": "${parameters.source.output}"}}
+        flow("output " + label, [first, second], {"parameters": {}})
+        one("output single " + label, first, {"parameters": {}})
     one("model", {"type": "MLModelTool", "parameters": {"model_id": "<model>"}}, {"parameters": {"question": "hi <there> & 'you'"}})
     one("model tool parameter", {"type": "MLModelTool", "parameters": {"model_id": "<model>", "question": "tool"}}, {"parameters": {}})
     one("model response field", {"type": "MLModelTool", "parameters": {"model_id": "<model>", "response_field": "echo"}}, {"parameters": {"question": "hi"}})
@@ -672,7 +684,7 @@ STYLES = {
 }
 BODIES = {
     "deepseek": ('{"messages":[${parameters._chat_history:-}{"role":"user","content":[{"text":"${parameters.question}"}]}'
-                 '${parameters._interactions:-}],"tools":"${parameters.tool_configs}"}'),
+                 '${parameters._interactions:-}],"tools":[${parameters._tools}]}'),
     "react": '{"prompt":"${parameters.prompt}"}',
     "openai": ('{ "model": "${parameters.model}", "messages": [{"role":"developer","content":"${parameters.system_prompt}"},${parameters._chat_history:-}'
                '{"role":"user","content":"${parameters.question}"}${parameters._interactions:-}]${parameters.tool_configs:-} }'),
@@ -955,6 +967,10 @@ def shape(style, step):
 
 LISTING = ("c1", "ListIndexTool", "{\"indices\":[\"ag1\"]}")
 SCENARIOS = {
+    "react_filtered": [{"meta": "omit", "answer": '{"result":"kept"}', "reason": "done"}],
+    "react_nested": [{"meta": 1, "response": '{"final_answer":"accepted"}'}],
+    "react_call": [{"reason": "use", "message": {"calls": [{"id": "c1", "name": "ListIndexTool", "args": {"indices": ["ag1"]}}]}},
+                   {"answer": '{"result":"successful"}', "reason": "done"}],
     "react_raw": [{"response": "plain text"}],
     "react_markdown": [{"response": 'prefix ```json\n{"final_answer": "from markdown"}\n```'}],
     "react_direct": [{"thought": "done", "final_answer": "direct"}],
@@ -975,6 +991,7 @@ SCENARIOS = {
     "pe_invalid": [final("not json")],
     "pe_missing": [final('{"foo":1}')],
     "pe_max": [final('{"steps":["a"],"result":""}'), final("done a"), final('{"steps":["b"],"result":""}'), final("done b"), final('{"steps":["c"],"result":""}')],
+    "pe_done": [final('{"steps":[],"result":"finished"}')],
     "pe_empty": [final('{"steps":[],"result":""}')],
     "mcp_add": [calls(("c1", "add", "{\"a\":2,\"b\":3}")), final("done")],
     "mcp_boom": [calls(("c1", "boom", "{}")), final("done")],
@@ -1251,6 +1268,10 @@ def chat(c, ours, stock):
         if atype == "ag_ui" and len(times) == 2 and len(times["stock"]) == len(times["ours"]):
             for name, other in (("stock", "ours"), ("ours", "stock")):
                 align_ties(got[name]["messages"]["messages"], times[name], got[other]["messages"]["messages"])
+        if style in ("react", "deepseek"):
+            c.same(label + " status", got["ours"].get("status"), 200)
+            expected_calls = 1 + int(scenario in ("tool", "react_call")) + int(again is not None)
+            c.same(label + " model calls", len(got["ours"].get("llm", [])), expected_calls)
         c.same(f"agents chat {style} {label}" if style != "openai" else f"agents chat {label}", got["ours"], got["stock"])
 
     q = lambda t, **p: {"parameters": dict({"question": t}, **p)}
@@ -1321,7 +1342,18 @@ def chat(c, ours, stock):
     case("prompt custom", "tool", q("select"), style="react",
          parameters={"prompt": "query=${parameters.question}; previous=${parameters.scratchpad}",
                      "prompt.tool_response": "${parameters.tool_name} ${parameters.tool_input} -> ${parameters.observation}"})
-    case("prompt plan", "pe_empty", q("one"), style="react", atype="plan_execute_and_reflect")
+    filtering = {"llm_response_exclude_path": '["$.meta", "$.optional"]', "llm_response_filter": "$.answer",
+                 "llm_finish_reason_path": "$.reason", "llm_finish_reason_tool_use": "use",
+                 "tool_calls_path": "$.message.calls", "tool_calls.id_path": "$.id", "tool_calls.tool_name": "$.name",
+                 "tool_calls.tool_input": "$.args", "llm_final_response_post_filter": "$.result",
+                 "interaction_template.assistant_tool_calls_path": "$.message",
+                 "interaction_template.tool_response": '{"id":"${_interactions.tool_call_id}","text":"${_interactions.tool_response}"}'}
+    for scenario in ("react_filtered", "react_call", "react_nested"):
+        case("prompt " + scenario, scenario, q("question"), style="react", parameters=filtering)
+    case("prompt fields", "plain", q("which?"), style="react",
+         parameters={"prompt": "${parameters.examples} ${parameters.opensearch_indices} ${parameters.context}",
+                     "examples": '["query one","query two"]', "opensearch_indices": '["ag1"]', "context": "context"})
+    case("prompt plan", "pe_done", q("one"), style="react", atype="plan_execute_and_reflect")
     case("plain", "plain", q("hi"))
     case("ag ui plain", "plain", q("hi"), atype="ag_ui")
     case("ag ui tool", "tool", q("which index?"), atype="ag_ui")

@@ -207,7 +207,7 @@ final class MlPlanRunner {
 
     @SuppressWarnings("unchecked")
     private void model(Run run, Map<String, String> params, ActionListener<String> listener) {
-        ml.predict(null, run.modelId, Map.of("parameters", new LinkedHashMap<String, Object>(params)), ActionListener.wrap(answer -> {
+        MlActions.predictAsCaller(ml, null, run.modelId, Map.of("parameters", new LinkedHashMap<String, Object>(params)), ActionListener.wrap(answer -> {
             Map<String, Object> first = (Map<String, Object>) ((List<?>) ((Map<String, Object>) ((List<?>) answer.get("inference_results")).get(0)).get("output")).get(0);
             listener.onResponse(MlChatRunner.answer(run.style, (Map<String, Object>) first.get("dataAsMap")));
         }, listener::onFailure));

@@ -3,6 +3,9 @@
  */
 package org.lucenerust.opensearch.ml;
 
+import com.jayway.jsonpath.JsonPath;
+import com.jayway.jsonpath.PathNotFoundException;
+
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -113,13 +116,21 @@ final class MlReact {
         call.putIfAbsent("stop_sequences", MlCommons.json(List.of("\n\nHuman:", "\nObservation:", "\n\tObservation:", "\nObservation", "\n\tObservation")));
     }
 
-    static void observe(MlChatRunner.Run run, String name, String arguments, String selection, String output) {
+    static void observe(MlChatRunner.Run run, String name, String id, String arguments, String selection, String output) {
+        String interaction = run.params.get("interaction_template.tool_response");
+        if (interaction != null) {
+            run.interactions.add(interaction.replace("${_interactions.tool_call_id}", MlAgentRunner.escape(id))
+                .replace("${_interactions.tool_response}", MlAgentRunner.escape(output)));
+        }
         String template = run.params.getOrDefault("prompt.tool_response", PROMPT_TEMPLATE_TOOL_RESPONSE);
         run.scratch.append(expand(template, Map.of("llm_tool_selection_response", selection,
             "tool_name", name, "tool_input", arguments, "observation", output))).append("\n\n");
     }
 
     static MlChatRunner.Reply parse(MlChatRunner.Run run, Map<String, Object> data) {
+        if (run.params.containsKey("llm_response_exclude_path")) {
+            data = exclude(data, run.params.get("llm_response_exclude_path"));
+        }
         String raw = MlCommons.json(data);
         Map<?, ?> result = data;
         if (data.size() == 1 && data.containsKey("response")) {
@@ -141,6 +152,8 @@ final class MlReact {
                 }
             }
             result = parsed instanceof Map<?, ?> map ? map : Map.of();
+        } else if (run.params.containsKey("tool_calls_path")) {
+            return filtered(run, data, raw);
         }
         String answer = result.get("final_answer") == null ? null : text(result.get("final_answer"));
         String action = result.get("action") == null ? null : text(result.get("action"));
@@ -167,6 +180,71 @@ final class MlReact {
         }
         return null;
     }
+
+    private static Map<String, Object> exclude(Map<String, Object> data, String paths) {
+        if (paths == null) return data;
+        var copy = JsonPath.parse(MlCommons.json(data));
+        for (Object path : (List<?>) json(paths)) {
+            try {
+                copy.delete(path.toString());
+            } catch (PathNotFoundException absent) {
+                // Optional model metadata can differ between responses.
+            }
+        }
+        return copy.json();
+    }
+
+    private static Object read(Object data, Object response, String path) {
+        String prefix = "_llm_response.";
+        return path.startsWith(prefix) ? JsonPath.read(json(text(response)), path.substring(prefix.length()))
+            : JsonPath.read(data, path);
+    }
+
+    /** Connectors without a function-calling interface can configure their own JSON paths. */
+    private static MlChatRunner.Reply filtered(MlChatRunner.Run run, Map<String, Object> data, String raw) {
+        var config = run.params;
+        Object response;
+        boolean use = false;
+        try {
+            response = JsonPath.read(data, config.get("llm_response_filter"));
+        } catch (PathNotFoundException missing) {
+            response = JsonPath.read(data, config.get("tool_calls_path"));
+            use = true;
+        }
+        Object reason = read(data, response, config.get("llm_finish_reason_path"));
+        if (use || config.get("llm_finish_reason_tool_use").equalsIgnoreCase(text(reason))) {
+            try {
+                List<?> calls = (List<?>) read(data, response, config.get("tool_calls_path"));
+                Object first = calls.getFirst();
+                String name = JsonPath.read(first, config.get("tool_calls.tool_name"));
+                String id = JsonPath.read(first, config.get("tool_calls.id_path"));
+                String input = text(JsonPath.read(first, config.get("tool_calls.tool_input")));
+                String path = config.get("interaction_template.assistant_tool_calls_path");
+                if (path != null) {
+                    var copy = exclude(data, config.get("interaction_template.assistant_tool_calls_exclude_path"));
+                    run.interactions.add(text(JsonPath.read(copy, path)));
+                } else if (config.containsKey("interaction_template.assistant_tool_calls")) {
+                    run.interactions.add(config.get("interaction_template.assistant_tool_calls")
+                        .replace("${_interactions.tool_calls}", text(calls)));
+                }
+                for (String tool : run.specs.keySet()) {
+                    if (name.toLowerCase(Locale.ROOT).contains(tool.toLowerCase(Locale.ROOT))) {
+                        return new MlChatRunner.Reply(null, id, tool, input, raw);
+                    }
+                }
+                return new MlChatRunner.Reply(raw, null, null, null, raw);
+            } catch (PathNotFoundException missing) {
+                // Some providers use the same finish reason for text and tool responses.
+            }
+        }
+        Object answer = json(text(response));
+        if (!(answer instanceof Map<?, ?>)) answer = response;
+        if (answer instanceof Map<?, ?> && config.containsKey("llm_final_response_post_filter")) {
+            answer = JsonPath.read(answer, config.get("llm_final_response_post_filter"));
+        }
+        return new MlChatRunner.Reply(text(answer), null, null, null, raw);
+    }
+
     static MlChatRunner.Reply deepseek(Map<String, Object> data) {
         Map<?, ?> message = com.jayway.jsonpath.JsonPath.read(data, "$.output.message");
         String response = com.jayway.jsonpath.JsonPath.read(message, "$.content[0].text");
