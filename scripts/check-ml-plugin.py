@@ -35,7 +35,7 @@ finds or downloads its own the same way, unless --our-libtorch names one
 (scripts/fetch-libtorch.sh fetches it), given as PYTORCH_LIBRARY_PATH.
 
   scripts/check-ml-plugin.py [--stock http://localhost:9200] [--libtorch DIR] [--our-libtorch DIR]
-                             [--keep] [--proxy-truststore P12] [--only groups,sparse,encoding,similarity,asymmetric,torchscript,models,tasks,remote,pretrained,modelops,placement,highlighter,agents]
+                             [--keep] [--proxy-truststore P12] [--only groups,sparse,encoding,similarity,asymmetric,torchscript,models,tasks,remote,pretrained,modelops,placement,extractive,disk,limits,highlighter,agents]
 
 Needs the plugin zip in opensearch-plugin/build/distributions
 (`gradle -p opensearch-plugin bundlePlugin`).
@@ -432,6 +432,52 @@ def extractive(c, ours, stock, zips):
                 n.call("DELETE", path)
 
 
+def task_limits(c, ours, stock, z):
+    base = "/_plugins/_ml/"
+    root = "plugins.ml_commons."
+    keys = [root + f"max_{kind}_model_tasks_per_node" for kind in ("deploy", "register")]
+    trust = root + "trusted_connector_endpoints_regex"
+    url = f"http://localhost:{SERVE}/mock"
+    error = "exceed max running task limit"
+    for side, n in (("stock", stock), ("ours", ours)):
+        def settings(values):
+            n.ok("PUT", "/_cluster/settings", {"transient": values})
+
+        def submit():
+            return n.task(register(n, "tiny-bert", z, "bert", "mean", True)["task_id"])
+
+        prior = n.ok("GET", "/_cluster/settings?flat_settings=true")["transient"]
+        original = {key: prior.get(key) for key in keys}
+        original[trust] = prior.get(trust)
+        path = base + "models/" + submit()["model_id"]
+        try:
+            settings({keys[0]: 0})
+            failed = n.task(n.ok("POST", path + "/_deploy")["task_id"])
+            c.same(side + " deployment slots", failed["state"], "FAILED")
+            c.same(side + " deployment worker refusal", json.loads(failed.get("error", "{}")), {failed["worker_node"][0]: error})
+            settings({keys[0]: 1})
+            c.same(side + " deployment slot recovery", n.task(n.ok("POST", path + "/_deploy")["task_id"])["state"], "COMPLETED")
+            settings({keys[1]: 0, trust: [url]})
+            task = submit()
+            c.same(side + " registration slots", (task["state"], task.get("error")), ("FAILED", error))
+            connector = {"name": "remote", "version": "1", "protocol": "http", "credential": {"key": "dummy"},
+                         "actions": [{"action_type": "predict", "method": "POST", "url": url}]}
+            status, result = n.call("POST", base + "models/_register", {"name": f"limit-{RUN}", "function_name": "remote",
+                                                                        "connector": connector})
+            details = result.get("error", {})
+            c.same(side + " synchronous registration refusal", (status, details.get("type"), details.get("reason")),
+                   (500, "m_l_limit_exceeded_exception", error))
+            settings({keys[1]: 1})
+            task = submit()
+            c.same(side + " registration slot recovery", task["state"], "COMPLETED")
+            if "model_id" in task:
+                n.call("DELETE", base + "models/" + task["model_id"])
+        finally:
+            settings(original)
+            n.call("POST", path + "/_undeploy")
+            n.call("DELETE", path)
+
+
 def disk_breaker(c, ours, stock, z):
     key = "plugins.ml_commons.disk_free_space_threshold"
     error = "Disk Circuit Breaker is open, please check your resources!"
@@ -656,6 +702,7 @@ def main():
             "models": lambda: models(c, ours, stock, zips),
             "tasks": lambda: tasks(c, ours, stock),
             "remote": lambda: remote_check.remote(c, ours, stock, RUN),
+            "limits": lambda: task_limits(c, ours, stock, zips["tiny-bert"]),
             "disk": lambda: disk_breaker(c, ours, stock, zips["tiny-bert"]),
             "extractive": lambda: extractive(c, ours, stock, zips),
             "placement": lambda: placement(c, ours, stock, zips["tiny-bert"]),

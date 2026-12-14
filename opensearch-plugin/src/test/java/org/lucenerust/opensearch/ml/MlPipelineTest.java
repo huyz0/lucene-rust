@@ -20,6 +20,18 @@ import static org.junit.Assert.assertThrows;
 
 public class MlPipelineTest {
     @Test
+    public void outputPathsDistinguishLiteralKeysAndFullResponse() {
+        var values = Map.of("a.b", 1, "a", Map.of("b", 2));
+        assertEquals(1, InferenceMapping.outputField(values, "a.b", false, false));
+        assertEquals(2, InferenceMapping.outputField(values, "a.b", false, true));
+        assertEquals(values, InferenceMapping.outputField(values, "missing", true, true));
+        assertEquals(values, InferenceMapping.outputField(values, "missing", true, false));
+        assertEquals(values, InferenceMapping.outputField(values, null, false, false));
+        var ex = assertThrows(RuntimeException.class, () -> InferenceMapping.outputField(values, "missing", false, true));
+        assertEquals("An unexpected error occurred: model inference output cannot find such json path: missing", ex.getMessage());
+    }
+
+    @Test
     public void endpointPolicyChecksAllAddressesBeforeDispatch() throws Exception {
         var service = java.net.URI.create("https://model.example/predict");
         var other = service.resolve("/other");

@@ -113,7 +113,7 @@ public final class MlCommons {
     private final ClusterService clusterService;
     private final ThreadPool threadPool;
     private final MlIndices indices;
-    private final MlAgents agents = new MlAgents(this);
+    private final MlAgents agents;
     private final MlMemoryContainers containers = new MlMemoryContainers(this);
     private final MlMemory memory = new MlMemory(this);
     private final LocalModels local;
@@ -123,7 +123,7 @@ public final class MlCommons {
     private final MlStats stats = new MlStats();
     private final MlLimits limits;
     /** The tasks this node created that have not finished, for the profile API. */
-    private final Map<String, Map<String, Object>> activeTasks = new java.util.concurrent.ConcurrentHashMap<>();
+    private final MlTaskActivity activity = new MlTaskActivity();
     /** The function of each register task in flight, for the stats' failure counts. */
     private final Map<String, String> registering = new java.util.concurrent.ConcurrentHashMap<>();
     private final AtomicBoolean redeployed = new AtomicBoolean();
@@ -134,9 +134,11 @@ public final class MlCommons {
         ThreadPool threadPool,
         org.opensearch.script.ScriptService scripts,
         Path dataDir,
-        Path runtimeLibrary
+        Path runtimeLibrary,
+        org.opensearch.core.xcontent.NamedXContentRegistry registry
     ) {
         this.client = client;
+        this.agents = new MlAgents(this, registry);
         this.groups = new ModelGroups(this, clusterService);
         this.clusterService = clusterService;
         this.threadPool = threadPool;
@@ -160,9 +162,10 @@ public final class MlCommons {
         ThreadPool threadPool,
         org.opensearch.script.ScriptService scripts,
         Path dataDir,
-        Path runtimeLibrary
+        Path runtimeLibrary,
+        org.opensearch.core.xcontent.NamedXContentRegistry registry
     ) {
-        MlCommons ml = new MlCommons(client, clusterService, threadPool, scripts, dataDir, runtimeLibrary);
+        MlCommons ml = new MlCommons(client, clusterService, threadPool, scripts, dataDir, runtimeLibrary, registry);
         instance = ml;
         clusterService.addListener(ml.redeployListener());
         ml.routingSync = new MlRoutingSync(ml, clusterService, threadPool);
@@ -339,27 +342,11 @@ public final class MlCommons {
     }
 
     void createTask(String type, String function, String modelId, List<String> workers, boolean async, ActionListener<String> listener) {
-        Map<String, Object> task = new LinkedHashMap<>();
-        if (modelId != null) task.put("model_id", modelId);
-        task.put("task_type", type);
-        task.put("function_name", function);
-        task.put("state", "TRAINING".equals(type) ? "RUNNING" : "CREATED");
-        task.put("worker_node", workers);
-        long t = now();
-        task.put("create_time", t);
-        task.put("last_update_time", t);
-        task.put("is_async", async);
-        indexDoc(MlIndices.TASK, null, task, ActionListener.wrap(r -> {
-            Map<String, Object> active = new LinkedHashMap<>();
-            active.put("task_id", r.getId());
-            active.putAll(task);
-            activeTasks.put(r.getId(), active);
-            listener.onResponse(r.getId());
-        }, listener::onFailure));
+        activity.create(this, type, function, modelId, workers, async, listener);
     }
 
     void finishTask(String taskId, String state, Map<String, Object> extra) {
-        activeTasks.remove(taskId);
+        activity.finish(taskId);
         registering.remove(taskId);
         Map<String, Object> fields = new LinkedHashMap<>(extra);
         fields.put("state", state);
@@ -367,7 +354,7 @@ public final class MlCommons {
         updateDoc(MlIndices.TASK, taskId, fields, logged("task update"));
     }
 
-    private void failTask(String taskId, Exception e) {
+    void failTask(String taskId, Exception e) {
         String function = registering.get(taskId);
         if (function != null && "model content changed".equals(e.getMessage()) == false) {
             stats.failure(function, null, "register");
@@ -495,7 +482,7 @@ public final class MlCommons {
                 response.put("task_id", taskId);
                 response.put("status", "CREATED");
                 listener.onResponse(response);
-                threadPool.executor(REGISTER_THREAD_POOL).execute(() -> registerPretrained(taskId, body, deploy));
+                activity.startRegistration(this, taskId, () -> registerPretrained(taskId, body, deploy));
             }, listener::onFailure));
             return;
         }
@@ -518,7 +505,7 @@ public final class MlCommons {
             response.put("task_id", taskId);
             response.put("status", "CREATED");
             listener.onResponse(response);
-            threadPool.executor(REGISTER_THREAD_POOL).execute(() -> register(taskId, function, body, deploy));
+            activity.startRegistration(this, taskId, () -> register(taskId, function, body, deploy));
         }, listener::onFailure));
     }
 
@@ -627,6 +614,10 @@ public final class MlCommons {
                     failTask(taskId, e);
                     listener.onFailure(e);
                 });
+                if (!activity.register(taskId, setting(MlSettings.ML_COMMONS_MAX_REGISTER_MODEL_TASKS_PER_NODE))) {
+                    failed.onFailure(new MlTaskActivity.MLLimitExceededException());
+                    return;
+                }
                 groups.groupAndVersion(body, ActionListener.wrap(gv -> {
                     Map<String, Object> model = new LinkedHashMap<>();
                     model.put("name", body.get("name"));
@@ -654,7 +645,7 @@ public final class MlCommons {
                             @Override
                             public void onResponse(UpdateResponse u) {
                                 // Synchronous remote registration persists completion here instead of in finishTask.
-                                activeTasks.remove(taskId);
+                                activity.finish(taskId);
                                 Map<String, Object> response = new LinkedHashMap<>();
                                 response.put("task_id", taskId);
                                 response.put("status", "CREATED");
@@ -1916,6 +1907,7 @@ public final class MlCommons {
         switch (op) {
             case DEPLOY -> {
                 String function = local.function(modelId);
+                activity.acquireDeployment(setting(MlSettings.ML_COMMONS_MAX_DEPLOY_MODEL_TASKS_PER_NODE));
                 stats.executing.incrementAndGet();
                 try {
                     PlainActionFuture<Void> f = PlainActionFuture.newFuture();
@@ -1928,6 +1920,7 @@ public final class MlCommons {
                     throw e;
                 } finally {
                     stats.executing.decrementAndGet();
+                    activity.releaseDeployment();
                 }
                 return new byte[0];
             }
@@ -1977,7 +1970,7 @@ public final class MlCommons {
                     }
                     deployed.put(id, entry);
                 }
-                return json(Map.of("tasks", new ArrayList<>(activeTasks.values()), "models", deployed)).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                return json(Map.of("tasks", activity.profile(), "models", deployed)).getBytes(java.nio.charset.StandardCharsets.UTF_8);
             }
         }
         throw new IllegalArgumentException("unknown operation " + op);

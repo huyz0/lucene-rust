@@ -441,6 +441,38 @@ def inference(call, mid):
         raise AssertionError(("response extension", result))
     if len(result["hits"]["hits"]) != 2 or any("ext" in hit["_source"] for hit in result["hits"]["hits"]):
         raise AssertionError(("extension leaked into hits", result))
+    nested = mapping("item.label", "item.normalized")
+    nested["ml_inference"]["override"] = True
+    runs = call("POST", "_ingest/pipeline/_simulate", {
+        "pipeline": {"processors": [nested]},
+        "docs": [{"_source": {"item": {"label": "RED", "normalized": "old"}}}]
+    })["docs"]
+    if runs[0].get("doc", {}).get("_source") != {"item": {"label": "RED", "normalized": "red"}}:
+        raise AssertionError(("nested override", runs))
+    combined = {"ml_inference": {"model_id": mid,
+                                 "input_map": [{"question": "item.label"}, {"question": "title"}],
+                                 "output_map": [{"color": "lower"}, {"name": "lower"}]}}
+    runs = call("POST", "_ingest/pipeline/_simulate", {
+        "pipeline": {"processors": [combined]},
+        "docs": [{"_source": {"item": {"label": "RED"}, "title": "BLUE"}}]
+    })["docs"]
+    if runs[0].get("doc", {}).get("_source") != {"item": {"label": "RED"}, "title": "BLUE", "color": "red", "name": "blue"}:
+        raise AssertionError(("two input maps", runs))
+    request["ml_inference"]["optional_input_map"] = [{"unused": "query.term.label.absent"}]
+    response["ml_inference"]["optional_input_map"] = [{"absent": "optional"}]
+    response["ml_inference"]["optional_output_map"] = [{"skip": "missing"}]
+    response["ml_inference"]["output_map"] = [{"enriched.normalized": "lower"}]
+    call("PUT", "_search/pipeline/strict", {"request_processors": [request], "response_processors": [response]})
+    failure = call("POST", "items/_search?search_pipeline=strict", {"query": {"term": {"label": "RED"}}}, status=500)
+    if "model inference output cannot find field name: missing" not in failure["error"]["reason"]:
+        raise AssertionError(("missing output failure", failure))
+    response["ml_inference"]["ignore_missing"] = True
+    call("PUT", "_search/pipeline/optional", {"request_processors": [request], "response_processors": [response]})
+    result = call("POST", "items/_search?search_pipeline=optional", {"query": {"term": {"label": "RED"}}})
+    fallback = {"lower": "red", "vectors": [[1, -3], [3, -1]], "response": json.dumps({"query": {"term": {"label": "red"}}})}
+    expected = {"label": "red", "extra": 42, "enriched.normalized": "red", "skip": fallback}
+    if [hit["_source"] for hit in result["hits"]["hits"]] != [expected]:
+        raise AssertionError(("optional inference", result))
 
 
 if __name__ == "__main__":

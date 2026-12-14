@@ -48,14 +48,15 @@ final class MlAgentRunner {
     private static final int MAX_DEPTH = 10;
 
     private final MlCommons ml;
-    volatile NamedXContentRegistry registry = NamedXContentRegistry.EMPTY;
+    private final NamedXContentRegistry registry;
 
     private static final String LAST = "\u0000last";
     private static final String LAST_OUTPUT = "\u0000last.output";
     private final MlChatRunner chat;
     private final MlPlanRunner plan;
 
-    MlAgentRunner(MlCommons ml) {
+    MlAgentRunner(MlCommons ml, NamedXContentRegistry registry) {
+        this.registry = registry;
         this.ml = ml;
         this.chat = new MlChatRunner(ml, this);
         this.plan = new MlPlanRunner(ml, chat);
@@ -444,11 +445,9 @@ final class MlAgentRunner {
         Map<String, Object> both = (Map<String, Object>) parsed;
         String index = params.get("index");
         String query = params.get("query");
-        if (both.containsKey("index") && both.containsKey("query")) {
-            if (both.get("index") != null && !both.get("index").toString().isEmpty()) index = both.get("index").toString();
-            if (both.get("query") != null && !"".equals(both.get("query"))) {
-                query = both.get("query") instanceof String q ? q : MlCommons.json(both.get("query"));
-            }
+        if (both.get("index") != null && !both.get("index").toString().isEmpty()) index = both.get("index").toString();
+        if (both.get("query") != null && !"".equals(both.get("query"))) {
+            query = both.get("query") instanceof String q ? q : MlCommons.json(both.get("query"));
         }
         boolean noIndex = index == null || index.isEmpty();
         boolean noQuery = query == null || query.isEmpty();

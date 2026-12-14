@@ -185,7 +185,7 @@ public final class InferenceProcessors {
 
         @Override
         public boolean exists(String path) {
-            return docs.stream().allMatch(doc -> InferenceMapping.read(doc, path, true) != null);
+            return docs.stream().allMatch(doc -> doc.containsKey(path));
         }
     }
 
@@ -236,12 +236,12 @@ public final class InferenceProcessors {
                     Map<String, Object> doc = docs.get(i - start);
                     for (var entry : result.entrySet()) {
                         String key = entry.getKey();
-                        if (mapping.override || InferenceMapping.read(doc, key, true) == null) {
+                        if (mapping.override || !doc.containsKey(key)) {
                             Object value = entry.getValue();
                             if (!mapping.oneToOne && value instanceof List<?> list && list.size() == docs.size()) {
                                 value = list.get(i - start);
                             }
-                            write(doc, key, value);
+                            doc.put(key, value);
                         }
                     }
                     hits[i].sourceRef(new BytesArray(MlCommons.json(doc)));

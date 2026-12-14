@@ -14,6 +14,25 @@ import org.opensearch.OpenSearchStatusException;
 import org.opensearch.core.rest.RestStatus;
 
 public class MlLimitsTest {
+    @Test
+    public void modelTaskSlotsFollowChangedLimitsAndReleaseOnce() {
+        var slots = new MlTaskActivity();
+        assertTrue(slots.register("a", 1));
+        org.junit.Assert.assertFalse(slots.register("b", 1));
+        assertTrue(slots.register("b", 2));
+        slots.finish("a");
+        slots.finish("a");
+        org.junit.Assert.assertFalse(slots.register("c", 1));
+        slots.finish("b");
+        assertTrue(slots.register("c", 1));
+        slots.acquireDeployment(1);
+        assertThrows(MlTaskActivity.MLLimitExceededException.class, () -> slots.acquireDeployment(1));
+        slots.releaseDeployment();
+        assertThrows(MlTaskActivity.MLLimitExceededException.class, () -> slots.acquireDeployment(0));
+        slots.acquireDeployment(1);
+        slots.releaseDeployment();
+    }
+
     private static final long GB = 1L << 30;
 
     @Test

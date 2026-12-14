@@ -39,17 +39,12 @@ final class MlAgents {
     private final MlCommons ml;
     final MlAgentRunner runner;
 
-    MlAgents(MlCommons ml) {
+    MlAgents(MlCommons ml, org.opensearch.core.xcontent.NamedXContentRegistry registry) {
         this.ml = ml;
-        this.runner = new MlAgentRunner(ml);
+        this.runner = new MlAgentRunner(ml, registry);
     }
 
     // ---- Execution ----------------------------------------------------------------------------
-
-    /** The registry the search tool parses queries with. */
-    void registry(org.opensearch.core.xcontent.NamedXContentRegistry registry) {
-        runner.registry = registry;
-    }
 
     /** {@code POST _plugins/_ml/agents/<id>/_execute}: the agent's answer. */
     void execute(String id, Map<String, Object> body, ActionListener<Map<String, Object>> listener) {

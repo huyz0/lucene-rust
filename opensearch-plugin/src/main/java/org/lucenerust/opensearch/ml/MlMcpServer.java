@@ -224,8 +224,11 @@ public final class MlMcpServer {
         Map<?, ?> params = message.get("params") instanceof Map<?, ?> p ? p : Map.of();
         ActionListener<Object> reply = ActionListener.wrap(result -> listener.onResponse(
             Response.of(Map.of("jsonrpc", "2.0", "id", id, "result", result))),
-            e -> listener.onResponse(error(id, -32603,
-                e instanceof org.opensearch.index.IndexNotFoundException ? e.getMessage() : "Internal server error")));
+            e -> {
+                org.apache.logging.log4j.LogManager.getLogger(MlMcpServer.class).debug("MCP request failed", e);
+                var missing = org.opensearch.ExceptionsHelper.unwrap(e, org.opensearch.index.IndexNotFoundException.class);
+                listener.onResponse(error(id, -32603, missing == null ? "Internal server error" : missing.getMessage()));
+            });
         switch (method) {
             case "initialize" -> {
                 String version = String.valueOf(params.get("protocolVersion"));

@@ -9,7 +9,7 @@ including optional production features. Track experimental features separately.
 | Contract | Existing comparisons in scripts/ | Remaining evidence required |
 | --- | --- | --- |
 | Groups, models and tasks | check-ml-plugin.py groups, models, tasks, modelops and the secure tests below | Mixed-node controller accounting and interrupted tasks |
-| Local inference | encoding, sparse, similarity, asymmetric, torchscript, models, extractive, disk | Local artifacts deployed before and during a rolling update, compatible result filters, worker routing and restart |
+| Local inference | encoding, sparse, similarity, asymmetric, torchscript, models, extractive, disk, limits | Local artifacts deployed before and during a rolling update, compatible result filters, worker routing and restart |
 | Connectors and remote inference | remote, check-ml-batch.py and the secure rolling test | Online batching, public job polling and cancellation, streaming |
 | Agents and memory | agents, check-ml-v2.py, check-ml-mcp.py | Execution of every supported type, tool and memory operation, ownership, context management and MCP server |
 | Ingest and search processors | check-neural-plugin.py | Positive multimodal cases, nested and optional inference mappings, RAG history, model-based field and late-interaction workflows |
@@ -32,7 +32,7 @@ routing synchronization across nodes.
 
 ### Local question answering and disk limits
 
-Run `python3 scripts/check-ml-plugin.py --only extractive,disk` with
+Run `python3 scripts/check-ml-plugin.py --only extractive,disk,limits` with
 both libtorch paths configured. The tiny models select tokens three
 and one of the encoded pair. Both implementations must return tokens
 one through three, join continuations, keep punctuation and unknown
@@ -44,6 +44,14 @@ On each disposable node the disk test raises the transient
 the sandbox. Prediction must return 429. Deployment and registration
 must finish with failed tasks. The test clears the pressure, checks that
 the same model serves predictions again and restores the original setting.
+
+The worker tests set `max_register_model_tasks_per_node` and
+`max_deploy_model_tasks_per_node` to zero separately. Local tasks fail
+with the same worker error as stock. Synchronous remote registration
+returns HTTP 500 with `m_l_limit_exceeded_exception`. Raising each
+limit to one permits new work. The unit test also lowers a limit while
+jobs are running and checks that releasing a slot twice cannot admit a
+second job.
 
 ## Training and batch jobs
 
@@ -286,13 +294,19 @@ a tool on stock, reopens and updates it on the accelerated node and checks
 that stock can read the update and invoke the tool on rollback. The same script then starts a mixed pair on ports 19257 and 19258.
 It registers, updates and removes tools from each coordinator. The
 response must name only the coordinator, and the other node must see
-the change immediately. It checks mapping and search results, argument
-validation and requests that mix valid and absent tool names. Stock
+the change immediately. It checks mapping and search results, omitted and extra
+arguments and requests that mix valid and absent tool names. Stock
 looks up all requested IDs before writing. This prevents partial
 changes when an ID is already missing or duplicated. Concurrent changes
 can still cause individual writes to fail after validation.
 The secured access test exercises mean and max pooling during ingest and
 response-level `ext.ml_inference` output alongside ordinary per-hit output.
+Nested ingest writes update the object. In search responses a dotted
+destination is a literal key. An absent field in an optional output map
+still raises a model output error by default. With `ignore_missing`
+enabled the destination receives the whole model output map. The
+test compares these cases with two simultaneous ingest mappings and
+a request processor followed by a per-hit response processor.
 
 The registry checks do not cover interrupted jobs or pipeline combinations.
 The secured tests below cover migration separately.

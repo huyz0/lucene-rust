@@ -8,19 +8,16 @@ import org.lucenerust.opensearch.ml.MlActions.Response;
 import org.opensearch.action.support.ActionFilters;
 import org.opensearch.common.inject.Inject;
 import org.opensearch.core.action.ActionListener;
-import org.opensearch.core.xcontent.NamedXContentRegistry;
 import org.opensearch.transport.TransportService;
 
 /** Agent execution and worker selection for REST and nested agent requests. */
 public final class MlExecuteAgent extends MlActions.Base {
-    private final NamedXContentRegistry registry;
     private final TransportService transport;
 
     @Inject
-    public MlExecuteAgent(TransportService t, ActionFilters f, NamedXContentRegistry x) {
+    public MlExecuteAgent(TransportService t, ActionFilters f) {
         super(MlActions.EXECUTE_AGENT, t, f);
         this.transport = t;
-        this.registry = x;
     }
 
     @Override
@@ -29,7 +26,6 @@ public final class MlExecuteAgent extends MlActions.Base {
         if (r.body.length == 0) {
             throw new org.opensearch.OpenSearchParseException("request body is required");
         }
-        ml.agents().registry(registry);
         ml.agents().aguiInput(r.param("agent_id"), r.json());
         // Keep nested invocations with the parent so the recursion guard is preserved.
         if (!r.assigned && r.agentChain.isEmpty()) {

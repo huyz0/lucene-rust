@@ -13,7 +13,7 @@ def rpc(n, method, params=None):
     body = {"jsonrpc": "2.0", "id": 7, "method": method, "params": params or {}}
     answer = n.ok("POST", base, body)
     if answer.get("id") != 7 or answer.get("jsonrpc") != "2.0" or "result" not in answer:
-        raise AssertionError((method, answer))
+        raise AssertionError((n.url, method, (params or {}).get('name'), answer))
     return answer["result"]
 
 
