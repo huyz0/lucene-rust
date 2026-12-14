@@ -41,6 +41,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
         return self.do_GET()
 
     def do_POST(self):
+        if self.path.startswith("/media/"):
+            self.server.requests.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            text = {"text": "Media accepted"}
+            if self.path == "/media/bedrock":
+                result = {"output": {"message": {"role": "assistant", "content": [text]}}, "stopReason": "end_turn"}
+            else:
+                result = {"candidates": [{"content": {"role": "model", "parts": [text]}, "finishReason": "STOP"}]}
+            data = json.dumps(result).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
         if self.path == "/pairs":
             self.server.pair_prompts.append(json.loads(self.rfile.read(int(self.headers["Content-Length"])))["prompt"])
             data = json.dumps({"response": json.dumps({"final_answer": "saved answer"})}).encode()
@@ -114,7 +128,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                             "function": {"name": "ListIndexTool", "arguments": "{}"}}])
             if getattr(self.server, "multiple", False):
                 message["tool_calls"].append(dict(message["tool_calls"][0], id="c2"))
-        data = json.dumps({"choices": [{"message": message, "finish_reason": "tool_calls" if tool else "stop"}],
+        decision = getattr(self.server, "decision", None)
+        data = json.dumps({**({"decision": decision} if decision else {}), "choices": [{"message": message, "finish_reason": "tool_calls" if tool else "stop"}],
                            "usage": {"prompt_tokens": 1 if tool else 8, "completion_tokens": 2,
                                      "total_tokens": 3 if tool else 10}}).encode()
         self.send_response(200)
@@ -243,6 +258,103 @@ def registrations(n, stage, cid):
             raise AssertionError("unsafe agent or connector metadata")
         results.append((agent["parameters"], agent["llm"]["parameters"], stored["connector"]))
     return results
+
+
+def media(n, srv, url, stage, reference, runs):
+    for path, sid in runs:
+        srv.requests.clear()
+        answer = n.ok("POST", path+"/_execute", {"input": "continue", "parameters": {"memory_id": sid}})
+        if answer["memory_id"] != sid or srv.requests[0]["messages"][0] != reference["bedrock"]["messages"][0]:
+            raise AssertionError((answer, srv.requests))
+    if stage == 2:
+        return
+    for label, kind, creds in (
+            ("bedrock", "bedrock/converse", {"access_key": "placeholder", "secret_key": "placeholder"}),
+            ("gemini", "gemini/v1beta/generatecontent", {"gemini_api_key": "placeholder"}),
+            ("openai", provider, {"openai_api_key": "placeholder"})):
+        cid = n.ok("POST", base+"memory_containers/_create", {"name": f"media-{label}-{stage}"})["memory_container_id"]
+        model = {"model_provider": kind, "model_id": f"media-{label}-{stage}", "credential": creds}
+        body = {"name": f"media-{label}", "type": "conversational_v2", "model": model,
+                "memory": {"type": "agentic_memory", "memory_container_id": cid}}
+        path = base+"agents/"+n.ok("POST", base+"agents/_register", body)["agent_id"]
+        model_path = base+"models/"+n.ok("GET", path)["llm"]["model_id"]
+        connector = n.ok("GET", model_path)["connector"]
+        connector["actions"][0]["url"] = url+"media/"+label
+        connector["credential"] = creds
+        n.ok("PUT", model_path, {"connector": connector})
+        content = [{"type": t, "source": {"format": fmt, "type": src, "data": data}}
+                   for t, fmt in (("video", "mp4"), ("document", "pdf"))
+                   for src, data in (("base64", "YWJj"), ("url", "s3://example/file"))]
+        for parts in ([content[:1], content[2:3]] if label == "openai" else [content]):
+            srv.requests.clear()
+            code, result = n.call("POST", path+"/_execute", {"input": [{"role": "user", "content": parts}]})
+            if label == "openai":
+                expected = parts[0]["type"].capitalize()+" content is not supported in OpenAI Chat Completions API. "
+                if code != 400 or result["error"]["details"] != expected or srv.requests:
+                    raise AssertionError((label, code, result, srv.requests))
+                continue
+            if len(srv.requests) != 1:
+                raise AssertionError((label, code, result, srv.requests))
+            if stage == 0:
+                reference[label] = srv.requests[0]
+            elif srv.requests[0] != reference[label]:
+                raise AssertionError((label, reference[label], srv.requests[0]))
+            if label == "gemini" and stage == 0:
+                if code != 500 or "parseToUnifiedMessage is not yet supported" not in str(result):
+                    raise AssertionError(result)
+                continue
+            if code != 200 or result["message"] != {"role": "assistant", "content": [{"text": "Media accepted"}]}:
+                raise AssertionError((label, code, result))
+            query = {"query": {"term": {"session_id": result["memory_id"]}}, "sort": [{"message_id": "asc"}]}
+            docs = n.ok("POST", base+"memory_containers/"+cid+"/memories/working/_search", query)["hits"]["hits"]
+            expected = [{"type": p["type"].upper(), p["type"]: dict(p["source"], type=p["source"]["type"].upper())}
+                        for p in parts]
+            if docs[0]["_source"]["structured_data_blob"]["message"] != {"role": "user", "content": expected}:
+                raise AssertionError(docs)
+            if label == "bedrock":
+                runs.append((path, result["memory_id"]))
+        for t in ("document", "video"):
+            srv.requests.clear()
+            invalid = [{"type": t}, {"type": t, "source": {"type": "url", "data": "x"}},
+                       {"type": t, "source": {"format": "txt", "type": "invalid", "data": "x"}}]
+            if label == "bedrock":
+                invalid.append({"type": t, "source": {"format": "txt", "type": "url", "data": "https://example.invalid/"}})
+            for part in invalid:
+                code, result = n.call("POST", path+"/_execute", {"input": [part]})
+                if code != 400 or srv.requests:
+                    raise AssertionError((label, part, code, result, srv.requests))
+    print("V2 video and document checks", stage, flush=True)
+
+
+def filtered(n, srv, path):
+    interface = "bedrock/converse/deepseek_r1"
+    try:
+        for key, status, detail in (
+                ("$.decision", 200, None), ("$.absent", 500, "No results for path: $['absent']"),
+                ("$.choices[0].message", 500, "No results for path: $['stop_reason']"),
+                ("$.usage.total_tokens", 400, "Unsupported response type")):
+            srv.ask = False
+            srv.requests.clear()
+            srv.decision = {"stop_reason": "end_turn"}
+            params = {"_llm_interface": interface, "llm_response_filter": key}
+            code, result = n.call("POST", path+"/_execute", {"input": "hi", "parameters": params})
+            if code != status or len(srv.requests) != 1:
+                raise AssertionError((key, code, result, len(srv.requests)))
+            if detail is not None and result["error"]["details"] != detail:
+                raise AssertionError((key, result))
+            if code == 200 and result["message"]["content"] != [{"text": "Hello test"}]:
+                raise AssertionError(result)
+        decision = {"stop_reason": "tool_use", "tool_calls": [{"tool_name": "ListIndexTool", "id": "a", "input": {}}]}
+        for payload in (decision, json.dumps(decision)):
+            srv.requests.clear()
+            srv.decision = payload
+            params = {"_llm_interface": interface, "llm_response_filter": "$.decision", "max_iteration": 1}
+            result = n.ok("POST", path+"/_execute", {"input": "hi", "parameters": params})
+            if (result["stop_reason"] != "max_iterations" or len(srv.requests) != 1
+                    or result["message"] != {"role": "assistant", "content": [{"text": "Hello test"}]}):
+                raise AssertionError(result)
+    finally:
+        srv.decision = None
 
 
 def limits(n, srv, agent, sid, stage):
@@ -867,6 +979,7 @@ def check(srv, data):
     templates = runpy.run_path(str(Path(__file__).with_name("ml-templates-check.py")))["check"]
     reference = []
     insight_state = {}
+    media_reference, media_runs = {}, []
     pair_runs = []
     fact_runs = []
     remote_runs = []
@@ -876,6 +989,7 @@ def check(srv, data):
             ml.nodectl.run(name, variant, 19262, transport=19362, data=data, heap="1g", wait=False)
             ml.wait(n)
             n.ok("PUT", "/_cluster/settings", {"persistent": settings})
+            media(n, srv, url, stage, media_reference, media_runs)
             pair_turns(n, srv, url, stage, pair_runs)
             templates(n, stage, reference)
             insight_rollback(n, srv, url, stage, insight_state)
@@ -904,6 +1018,7 @@ def check(srv, data):
                 if (status != 400 or result["error"]["details"] != "path can not be null or empty"
                         or len(srv.requests) != 1):
                     raise AssertionError((status, result, srv.requests))
+                filtered(n, srv, agent[0])
                 limits(n, srv, agent, runs[-1][1], stage)
                 multiple(n, srv, agent[0])
                 generated = registrations(n, stage, agent[2])

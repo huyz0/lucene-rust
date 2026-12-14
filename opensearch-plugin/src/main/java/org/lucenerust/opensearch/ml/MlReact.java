@@ -178,7 +178,7 @@ final class MlReact {
         return null;
     }
 
-    private static Map<String, Object> exclude(Map<String, Object> data, String paths) {
+    static Map<String, Object> exclude(Map<String, Object> data, String paths) {
         if (paths == null) return data;
         var copy = JsonPath.parse(MlCommons.json(data));
         for (Object path : (List<?>) json(paths)) {
