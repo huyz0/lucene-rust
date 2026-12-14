@@ -108,6 +108,7 @@ def groups = [
         'com.carrotsearch:hppc:0.7.2',
     ],
     icu: ['com.ibm.icu:icu4j:77.1'],
+    'flight-jdbc': ['org.apache.arrow:flight-sql-jdbc-driver:19.0.0'],
     opennlp: ['org.apache.opennlp:opennlp-tools:2.5.3', 'org.slf4j:slf4j-api:2.0.16'],
     expressions: [
         'org.antlr:antlr4-runtime:4.13.2',
@@ -142,6 +143,40 @@ def groups = [
             .collect { "org.apache.lucene:${it}:${v}".toString() }
 }
 
+// The standalone Java Flight listener needs a coherent gRPC / Netty runtime.
+// Resolve the graph together, in isolation from OpenSearch's plugin loader.
+// The same repository fallback and checksums apply to every transitive jar.
+def flightRuntime = { ->
+    Exception last = null
+    for (url in repositoryUrls) {
+        repositories.clear()
+        repositories.maven { it.url = uri(url) }
+        try {
+            def cfg = configurations.detachedConfiguration(
+                    dependencies.create('io.netty:netty-transport-native-unix-common:4.2.9.Final'),
+                    dependencies.create('org.apache.arrow:flight-sql:19.0.0'),
+                    dependencies.create('org.apache.arrow:arrow-memory-netty:19.0.0'))
+            // gRPC selects Netty 4.1 while Arrow memory uses 4.2. Keep all
+            // Netty modules on the same ABI, excluding native TLS classifiers.
+            cfg.resolutionStrategy.eachDependency { dep ->
+                if (dep.requested.group == 'io.netty' && dep.requested.version?.startsWith('4.')) {
+                    dep.useVersion('4.2.9.Final')
+                }
+            }
+            cfg.attributes {
+                def jvm = org.gradle.api.attributes.java.TargetJvmEnvironment
+                attribute(jvm.TARGET_JVM_ENVIRONMENT_ATTRIBUTE, objects.named(jvm, jvm.STANDARD_JVM))
+                attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, Usage.JAVA_RUNTIME))
+            }
+            return cfg.resolve()
+        } catch (Exception e) {
+            logger.warn("deps: Flight runtime via ${url} failed (${e.cause?.message ?: e.message})")
+            last = e
+        }
+    }
+    throw last
+}
+
 def wanted = (findProperty('groups') ?: '').split(',').collect { it.trim() }.findAll { it }
 def outDir = findProperty('outDir')
 def extra = (findProperty('coordinates') ?: '').split(',').collect { it.trim() }.findAll { it }
@@ -158,6 +193,13 @@ tasks.register('fetch') {
             }
         }
         wanted.each { name ->
+            if (name == 'flight') {
+                copy {
+                    from flightRuntime()
+                    into outDir
+                }
+                return
+            }
             def coordinates = groups[name]
             if (coordinates == null) {
                 throw new GradleException("unknown group '${name}'; groups: " + groups.keySet().join(', '))
@@ -173,6 +215,7 @@ tasks.register('fetch') {
 // Every group at once, for `--write-verification-metadata`.
 tasks.register('resolveAll') {
     doLast {
+        flightRuntime()
         groups.values().flatten().unique().each { coordinate -> resolveWith([coordinate]) }
     }
 }

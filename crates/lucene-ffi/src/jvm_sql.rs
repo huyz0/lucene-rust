@@ -320,6 +320,8 @@ pub unsafe extern "C" fn ffi_jvm_sql_table(
     })
 }
 
+mod ipc;
+
 /// Runs a statement over the shard reader `handle`, which `table` (see
 /// [`decode_table`]) describes, and leaves the result as JSON in an owned
 /// buffer (`ffi_jvm_free_bytes`).

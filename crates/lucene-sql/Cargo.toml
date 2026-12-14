@@ -30,7 +30,7 @@ default = ["sql"]
 # The SQL engine (router and DataFusion). Without it the crate is the table
 # declaration, the snapshot and the Arrow export, which is all the library
 # form of the Arrow source needs.
-sql = ["dep:datafusion", "dep:async-trait", "dep:futures", "dep:tokio"]
+sql = ["arrow/ipc", "dep:datafusion", "dep:async-trait", "dep:futures", "dep:tokio"]
 
 [dev-dependencies]
 serde_json = "1"

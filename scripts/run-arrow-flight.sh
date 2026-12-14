@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Start the Java Flight listener outside the OpenSearch class loader.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+if (( $# < 3 || $# > 6 )); then
+    echo "usage: $0 HTTPS_NODE CERT_CHAIN_PEM KEY_PEM [BIND [PORT [CLIENT_CA_PEM]]]" >&2
+    exit 2
+fi
+jdk="${JAVA_HOME_25_X64:-${JAVA_HOME_25_ARM64:-${JAVA_HOME:?set JAVA_HOME or JAVA_HOME_25_X64}}}"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+deps/gradlew -p deps --no-daemon --max-workers=1 -q fetch -Pgroups=flight -PoutDir="$work/lib"
+mapfile -t sources < <(find connectors/flight/src/main -name '*.java' | sort)
+"$jdk/bin/javac" --release 25 -Xlint:all,-classfile,-processing,-serial -Werror \
+    -cp "$work/lib/*" -d "$work/classes" "${sources[@]}"
+"$jdk/bin/java" --sun-misc-unsafe-memory-access=allow -Dio.netty.tryUnsafe=true \
+    --add-opens=java.base/java.nio=ALL-UNNAMED --enable-native-access=ALL-UNNAMED \
+    -cp "$work/classes:$work/lib/*" org.accelerated.lucene.flight.Gateway "$@"

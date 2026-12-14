@@ -726,3 +726,163 @@ fn simultaneous_evictions_keep_the_unheld_fault_page() {
     assert!(held.file.all_resident());
     drop(hold);
 }
+
+// Simulate host reads even on machines without a fault descriptor. The slices
+// belong to these tests. No file owns a mapping (map_len stays zero), no filler
+// can install a page, and only evict_batch_with selects victims over budget.
+fn admission_pager() -> Pager {
+    Pager {
+        uffd: std::fs::File::open("/dev/null").unwrap().into(),
+        thread_ids: false,
+        on_thread: false,
+        os_page: 4096,
+        files: Default::default(),
+        resident: Default::default(),
+        holds: Default::default(),
+        page_sizes: Default::default(),
+        evicted_units: Default::default(),
+        resident_bytes: Default::default(),
+        budget: AtomicU64::new(8 * 4096),
+        faults: Default::default(),
+        refaults: Default::default(),
+        fault_nanos: Default::default(),
+        evictions: Default::default(),
+        read_errors: Default::default(),
+        unreadable: Default::default(),
+        sweeper: std::sync::Once::new(),
+        batch_drop: Mutex::new(None),
+    }
+}
+
+struct RefusedRead {
+    background: bool,
+    requested: Mutex<Vec<Vec<u64>>>,
+}
+
+impl PageFiller for RefusedRead {
+    fn fill(&self, pages: &[u64]) -> Result<Vec<Arc<[u8]>>> {
+        self.requested.lock().unwrap().push(pages.to_vec());
+        Err(Error::Io(std::io::Error::other("temporarily unavailable")))
+    }
+
+    fn fill_background(&self, pages: Vec<u64>, _: PageSink, done: BackgroundDone) -> bool {
+        if !self.background {
+            return false;
+        }
+        self.requested.lock().unwrap().push(pages);
+        done(Err(undecodable(&Error::Corrupted(
+            "authentication failed".into(),
+        ))));
+        true
+    }
+}
+
+fn registered_pages(
+    pager: &'static Pager,
+    bytes: &[u8],
+    background: bool,
+) -> (Arc<File>, Arc<RefusedRead>) {
+    let filler = Arc::new(RefusedRead {
+        background,
+        requested: Default::default(),
+    });
+    let mut input = pager
+        .open(0, 4096, filler.clone(), "private-read-test")
+        .unwrap();
+    let file = Arc::get_mut(&mut input.file).unwrap();
+    file.base = bytes.as_ptr() as usize;
+    file.len = bytes.len();
+    file.pages = bytes.len().div_ceil(file.page);
+    for _ in 0..file.pages {
+        file.live.push(AtomicBool::new(false));
+        file.inflight.push(AtomicBool::new(false));
+        file.unreadable.push(AtomicBool::new(false));
+        file.referenced.push(AtomicBool::new(false));
+        file.evicted_at.push(AtomicU32::new(0));
+    }
+    let base = file.base;
+    pager.track_page_size(4096).unwrap();
+    pager
+        .files
+        .write()
+        .unwrap()
+        .insert(base, Arc::downgrade(&input.file));
+    (Arc::clone(&input.file), filler)
+}
+
+#[test]
+fn overlapping_readers_keep_one_reservation_until_the_last_release() {
+    static PAGER: OnceLock<Pager> = OnceLock::new();
+    let pager = PAGER.get_or_init(admission_pager);
+    let a = vec![7u8; 8192];
+    let b = vec![9u8; 8192];
+    let (one, first) = registered_pages(pager, &a, false);
+    let (two, second) = registered_pages(pager, &b, false);
+    for file in [&one, &two] {
+        for i in 0..2 {
+            file.live[i].store(true, Ordering::Release);
+            pager.admit(file, i);
+        }
+    }
+    let hold = residency::prefetch_pinned_on(pager, &[&a, &a[1..], &[]]).unwrap();
+    let shared = residency::prefetch_pinned_on(pager, &[&a[4096..]]).unwrap();
+    assert_eq!(
+        pager.holds.read().unwrap().required_resident_bytes(4096),
+        12288
+    );
+    drop(hold);
+    assert!(pager.holds.read().unwrap().contains(one.base));
+    pager.set_budget(12288);
+    assert!(pager.track_page_size(8192).is_err());
+    assert!(residency::prefetch_pinned_on(pager, &[&b]).is_err());
+    assert!(two.missing(&[(0, 1)]).is_empty());
+    assert!(pager.evict_batch_with(|victims| {
+        assert_eq!(victims.len(), 1);
+        assert_eq!(victims[0].1, two.base + 4096);
+    }));
+    assert_eq!(pager.resident_bytes(), 12288);
+    assert!(one.all_resident());
+    drop(shared);
+    assert!(!pager.holds.read().unwrap().contains(one.base));
+    pager.track_page_size(8192).unwrap();
+    assert_eq!(pager.largest_page(), 8192);
+    pager.untrack_page_size(8192);
+    assert_eq!(pager.largest_page(), 4096);
+    two.live[1].store(true, Ordering::Release);
+    pager.admit(&two, 1);
+    assert_eq!(pager.stats().refaults, 1);
+    pager.set_budget(0);
+    assert!(pager.evict_batch_with(|victims| assert_eq!(victims.len(), 4)));
+    assert_eq!(pager.resident_bytes(), 0);
+    assert_eq!(pager.stats().evictions, 5);
+    assert!(first.requested.lock().unwrap().is_empty());
+    assert!(second.requested.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_failed_parallel_prefetch_releases_all_holds_and_retains_decode_failure() {
+    static PAGER: OnceLock<Pager> = OnceLock::new();
+    let pager = PAGER.get_or_init(admission_pager);
+    let a = vec![1u8; 8192];
+    let b = vec![2u8; 8192];
+    let (one, first) = registered_pages(pager, &a, false);
+    let (two, second) = registered_pages(pager, &b, true);
+    let ranges = [&a[4096..], &a[4097..], &b[..], &a[..12]];
+    assert!(residency::prefetch_pinned_on(pager, &ranges).is_err());
+    assert_eq!(pager.holds.read().unwrap().required_resident_bytes(4096), 0);
+    assert_eq!(*first.requested.lock().unwrap(), [vec![0, 1]]);
+    assert_eq!(*second.requested.lock().unwrap(), [vec![0, 1]]);
+    assert!(one.check().is_ok());
+    assert!(matches!(two.check(), Err(Error::Corrupted(m)) if m == "authentication failed"));
+    assert!(prefetch_on(pager, &[&b]).is_err());
+    assert_eq!(second.requested.lock().unwrap().len(), 1);
+    crate::read_failures::forget(two.owner());
+    one.unreadable[0].store(true, Ordering::Release);
+    one.unreadable_count.store(1, Ordering::Release);
+    assert!(one.check_readable(&[1]).is_ok());
+    assert!(prefetch_on(pager, &[&a[..8]]).is_err());
+    assert_eq!(first.requested.lock().unwrap().len(), 1);
+    one.inflight[1].store(true, Ordering::Release);
+    assert!(one.missing(&[(4096, usize::MAX), (8192, 1)]).is_empty());
+    assert!(one.fill(&[]).is_ok());
+}

@@ -286,9 +286,58 @@ public final class AcceleratedSql {
         }
 
         static byte[] run(IndexShard shard, IndexService service, String name, String sql) throws IOException {
-            SqlTables.Table table = table(service.index().getName(), name, service);
+            return withReader(shard.acquireSearcher("sql_statement"), service, name, false, () -> false,
+                (handle, mapping) -> NativeSql.query(handle, mapping, sql));
+        }
+
+        /** The sink must accept a fragment before the worker pulls the next one. */
+        static void stream(
+            IndexShard shard,
+            IndexService service,
+            String name,
+            String sql,
+            java.util.function.BooleanSupplier cancelled,
+            ArrowLeases.Pulls pulls
+        ) throws IOException {
+            try (Engine.SearcherSupplier snapshot = shard.acquireSearcherSupplier()) {
+                withReader(snapshot.acquireSearcher("sql_statement"), service, name, true, cancelled, (handle, mapping) -> {
+                    try (NativeSql.Stream cursor = NativeSql.stream(handle, mapping, sql)) {
+                        pulls.consume(() -> {
+                            // Rewrap the SAME pinned snapshot in this pull's security context.
+                            // The native cache key includes live docs, hidden fields and masks.
+                            try (Engine.Searcher current = snapshot.acquireSearcher("sql_policy")) {
+                                if (readers.acquire(current.getIndexReader()).handle() != handle) {
+                                    throw new OpenSearchStatusException("Arrow reader policy changed", RestStatus.FORBIDDEN);
+                                }
+                            }
+                            return cursor.next();
+                        });
+                    }
+                    return null;
+                });
+            }
+        }
+
+        @FunctionalInterface
+        interface ReaderOperation<T> {
+            T run(long handle, byte[] mapping) throws IOException;
+        }
+
+        /**
+         * Called inside the authorized shard operation. A streaming consumer must
+         * finish pulling and release the stream here on the search worker, before
+         * the thread-local memory scope and the searcher close.
+         */
+        static <T> T withReader(
+            Engine.Searcher searcher,
+            IndexService service,
+            String name,
+            boolean restrictSchema,
+            java.util.function.BooleanSupplier cancelled,
+            ReaderOperation<T> operation
+        ) throws IOException {
             long start = System.nanoTime();
-            try (Engine.Searcher searcher = shard.acquireSearcher("sql_statement")) {
+            try (searcher) {
                 NativeReaders.Acquired acquired = readers.acquire(searcher.getIndexReader());
                 if (acquired.handle() == 0) {
                     throw new OpenSearchStatusException(
@@ -296,13 +345,22 @@ public final class AcceleratedSql {
                         RestStatus.BAD_REQUEST
                     );
                 }
+                // Mapping metadata is shared across users. For Flight, only expose fields
+                // that are also visible through this searcher's security wrapper.
+                SqlTables.Table table;
+                if (restrictSchema) {
+                    var visible = org.apache.lucene.index.FieldInfos.getMergedFieldInfos(searcher.getIndexReader());
+                    table = SqlTables.of(name, service.mapperService(), field -> visible.fieldInfo(field) != null);
+                } else {
+                    table = table(service.index().getName(), name, service);
+                }
                 // The statement's native memory is charged to the request breaker, and it stops at
                 // the time limit.
                 NativeMemory.queryStarted(timeoutNanos);
-                byte[] json;
-                try (NativeMemory.Scope memory = NativeMemory.open(NativeMemory.breakerService(), () -> false, "accelerated_sql")) {
+                T result;
+                try (NativeMemory.Scope memory = NativeMemory.open(NativeMemory.breakerService(), cancelled, "accelerated_sql")) {
                     try {
-                        json = NativeSql.query(acquired.handle(), table.blob(), sql);
+                        result = operation.run(acquired.handle(), table.blob());
                     } catch (NativeSql.Failure f) {
                         // The request breaker's own refusal when it stopped the statement.
                         RuntimeException stopped = f.status() == NativeBridge.MEMORY_LIMIT ? memory.stopped(f.status(), f.getMessage()) : null;
@@ -310,12 +368,12 @@ public final class AcceleratedSql {
                             throw stopped;
                         }
                         throw f;
-                    } finally {
-                        NativeMemory.queryStarted(0);
                     }
+                } finally {
+                    NativeMemory.queryStarted(0);
                 }
                 stats.sqlStatement(System.nanoTime() - start);
-                return json;
+                return result;
             } catch (NativeSql.Failure e) {
                 throw new OpenSearchStatusException(e.getMessage(), status(e));
             }

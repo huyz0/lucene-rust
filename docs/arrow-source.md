@@ -92,16 +92,16 @@ directly. An index written with adaptive doc values has zone statistics, and a
 range on a sorted column skips whole windows. Method and the Spark numbers:
 [Arrow source](benchmarks/arrow-source.md).
 
-## Over the network: Flight SQL (design)
+## Over the network: Flight SQL
 
-The library form is in-process. For a server with no JVM in front of it, the
-same `ScanReader` and the SQL engine's stream are what a Flight SQL service
-(`arrow-flight`, `tonic`) serves: `GetFlightInfo` plans a statement and returns
-one endpoint per segment group, `DoGet` encodes that group's batches as Arrow
-IPC. A Flight round trip of the same scan over loopback runs at 1.6 to 2.0 GB/s
-for one stream, so the transport, not the scan, bounds a remote read. It is not
-built: it adds an async gRPC stack and a port to secure, which the library form
-does not need, and it should be built with the serverless engine's own
-authentication and TLS rather than before them.
+The experimental [Java Flight SQL gateway](../site/src/guides/flight.md)
+sends authenticated HTTPS requests to one OpenSearch node. Each managed
+query uses a host searcher and its authorized native reader. The Rust SQL
+engine encodes guarded IPC fragments, which the gateway reads one at a time.
+The path-based library entry points above are independent of this route.
+
+The [Python Flight loopback measurements](benchmarks/arrow-source.md#flight-over-loopback)
+use a different server and exclude OpenSearch authorization and the HTTPS hop.
+They do not measure this gateway.
 
 Guide: [Arrow, Python and Spark](../site/src/guides/arrow.md); [all features](../site/src/guides.md).

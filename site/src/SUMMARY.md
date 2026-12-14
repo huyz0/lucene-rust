@@ -78,6 +78,7 @@
 
 - [Arrow, Python and Spark](guides/arrow.md)
   - [The index as an Arrow source](reference/arrow-source.md)
+  - [Arrow Flight SQL](guides/flight.md)
 
 # OpenSearch plugin
 
@@ -141,6 +142,7 @@
     - [Seismic sparse search](reference/benchmarks/seismic.md)
   - [Arrow and SQL](benchmarks/arrow-sql.md)
     - [Arrow source](reference/benchmarks/arrow-source.md)
+    - [Flight SQL](reference/benchmarks/arrow-flight.md)
     - [SQL against stock](reference/benchmarks/sql.md)
   - [Defaults](benchmarks/defaults.md)
     - [Settings defaults review](reference/benchmarks/settings-defaults.md)

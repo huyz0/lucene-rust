@@ -1,0 +1,5 @@
+adbc-driver-flightsql==1.13.0
+adbc-driver-manager==1.13.0
+pyarrow==26.0.1
+duckdb==2.0.1
+polars==2.2.0

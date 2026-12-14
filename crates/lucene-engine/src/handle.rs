@@ -36,6 +36,8 @@ pub enum RegistryTag {
     SparseClusterer = 17,
     /// A table opened for the Arrow export (`arrow_source.rs`).
     ArrowTable = 18,
+    /// An IPC stream leased to a JVM search worker.
+    SqlStream = 19,
 }
 
 /// The cap on simultaneously open handles in one registry: the 24-bit index
