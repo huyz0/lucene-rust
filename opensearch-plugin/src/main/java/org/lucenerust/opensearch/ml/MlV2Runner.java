@@ -124,7 +124,7 @@ final class MlV2Runner {
         return Map.of("text", value, "type", "TEXT");
     }
 
-    private static List<Map<String, Object>> parse(Object value) {
+    private List<Map<String, Object>> parse(Object value) {
         if (value instanceof String s) {
             return List.of(Map.of("role", "user", "content", List.of(text(s))));
         }
@@ -138,7 +138,7 @@ final class MlV2Runner {
                 if (!parts.isEmpty() || !(m.get("content") instanceof List<?> content)) {
                     throw new IllegalArgumentException("Invalid message content");
                 }
-                out.add(Map.of("role", role, "content", content.stream().map(MlV2Runner::block).toList()));
+                out.add(Map.of("role", role, "content", content.stream().map(this::block).toList()));
             } else if (item instanceof Map<?, ?> m && m.containsKey("type") && out.isEmpty()) {
                 parts.add(block(item));
             } else {
@@ -154,7 +154,7 @@ final class MlV2Runner {
         return out;
     }
 
-    private static Map<String, Object> block(Object item) {
+    private Map<String, Object> block(Object item) {
         if (item instanceof Map<?, ?> m && "text".equalsIgnoreCase(String.valueOf(m.get("type"))) && m.get("text") instanceof String s) {
             return text(s);
         }
@@ -181,6 +181,8 @@ final class MlV2Runner {
             if (!"URL".equalsIgnoreCase(type) && !"BASE64".equalsIgnoreCase(type)) {
                 throw new IllegalArgumentException("Invalid source type. Supported types: BASE64, URL");
             }
+            // Reject unsupported input before opening a session or appending it to history.
+            validateMedia(kind, "URL".equalsIgnoreCase(type), data);
             return Map.of("type", kind.toUpperCase(java.util.Locale.ROOT), kind,
                 Map.of("type", type.toUpperCase(java.util.Locale.ROOT), "format", format, "data", data));
         }
@@ -211,10 +213,21 @@ final class MlV2Runner {
         else remote.append(history, saved, messages.get(index), done);
     }
 
+    private void validateMedia(String kind, boolean url, String data) {
+        if ("bedrock".equals(run.provider) && url && !data.startsWith("s3://")) {
+            throw new IllegalArgumentException("URL-based content must use S3 URIs (s3://...). Other URL schemes are not supported by Bedrock Converse API");
+        }
+        if ("openai".equals(run.provider) && !"image".equals(kind)) {
+            String label = "video".equals(kind) ? "Video" : "Document";
+            throw new IllegalArgumentException(label + " content is not supported in OpenAI Chat Completions API. ");
+        }
+    }
+
     private Map<String, Object> media(String kind, Map<?, ?> source) {
         String format = (String) source.get("format");
         String data = (String) source.get("data");
         boolean url = "URL".equals(source.get("type"));
+        validateMedia(kind, url, data);
         return switch (run.provider) {
             case "gemini" -> {
                 // The 3.9 template always uses fileData for documents and videos.
@@ -223,9 +236,6 @@ final class MlV2Runner {
                 yield Map.of(file ? "fileData" : "inlineData", Map.of("mimeType", mime, file ? "fileUri" : "data", data));
             }
             case "bedrock" -> {
-                if (url && !data.startsWith("s3://")) {
-                    throw new IllegalArgumentException("URL-based content must use S3 URIs (s3://...). Other URL schemes are not supported by Bedrock Converse API");
-                }
                 var payload = new LinkedHashMap<String, Object>();
                 payload.put("format", format);
                 if ("document".equals(kind)) payload.put("name", "document");
@@ -233,10 +243,6 @@ final class MlV2Runner {
                 yield Map.of(kind, payload);
             }
             default -> {
-                if (!"image".equals(kind)) {
-                    String label = "video".equals(kind) ? "Video" : "Document";
-                    throw new IllegalArgumentException(label + " content is not supported in OpenAI Chat Completions API. ");
-                }
                 yield Map.of("type", "image_url", "image_url", Map.of("url", url ? data : "data:image/" + format + ";base64," + data));
             }
         };
@@ -356,7 +362,8 @@ final class MlV2Runner {
             var assistant = new LinkedHashMap<String, Object>();
             assistant.put("role", "assistant");
             if (value != null) assistant.put("content", List.of(text(value)));
-            assistant.put("toolCalls", calls);
+            // DeepSeek decisions are external to the provider's original assistant message.
+            if (!"deepseek".equals(run.style)) assistant.put("toolCalls", calls);
             messages.add(assistant);
             if (round >= run.max) {
                 Map<String, Object> last = value == null ? Map.of("role", "assistant")
@@ -452,7 +459,16 @@ final class MlV2Runner {
         }
         ActionListener<MlAgentRunner.Answer> done = ActionListener.wrap(answer -> {
             String output = answer.text() == null ? MlCommons.json(answer.tensors()) : answer.text();
-            messages.add(Map.of("role", "tool", "toolCallId", id, "content", List.of(text(output))));
+            if ("deepseek".equals(run.style)) {
+                // The override supplies a Bedrock user text block. OpenAI's parser
+                // drops this result because it expects a different message schema.
+                if ("bedrock".equals(run.provider)) {
+                    String result = MlCommons.json(Map.of("tool_call_id", id, "tool_result", Map.of("text", output)));
+                    messages.add(Map.of("role", "user", "content", List.of(text(result))));
+                }
+            } else {
+                messages.add(Map.of("role", "tool", "toolCallId", id, "content", List.of(text(output))));
+            }
             flush(() -> execute(calls, at + 1));
         }, listener::onFailure);
         if (run.mcp.containsKey(name)) {

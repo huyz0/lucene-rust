@@ -46,6 +46,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             text = {"text": "Media accepted"}
             if self.path == "/media/bedrock":
                 result = {"output": {"message": {"role": "assistant", "content": [text]}}, "stopReason": "end_turn"}
+                if getattr(self.server, "decision", None):
+                    result["decision"] = self.server.decision.pop(0)
             else:
                 result = {"candidates": [{"content": {"role": "model", "parts": [text]}, "finishReason": "STOP"}]}
             data = json.dumps(result).encode()
@@ -129,6 +131,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if getattr(self.server, "multiple", False):
                 message["tool_calls"].append(dict(message["tool_calls"][0], id="c2"))
         decision = getattr(self.server, "decision", None)
+        if isinstance(decision, list):
+            decision = decision.pop(0)
         data = json.dumps({**({"decision": decision} if decision else {}), "choices": [{"message": message, "finish_reason": "tool_calls" if tool else "stop"}],
                            "usage": {"prompt_tokens": 1 if tool else 8, "completion_tokens": 2,
                                      "total_tokens": 3 if tool else 10}}).encode()
@@ -260,6 +264,26 @@ def registrations(n, stage, cid):
     return results
 
 
+def rejected_turn(n, srv, path, cid, sid, part):
+    query = {"query": {"term": {"session_id": sid}}, "sort": [{"message_id": "asc"}]}
+
+    def history():
+        docs = n.ok("POST", base+"memory_containers/"+cid+"/memories/working/_search", query)
+        return [(hit["_id"], hit["_source"]) for hit in docs["hits"]["hits"]]
+
+    before = history()
+    srv.requests.clear()
+    params = {"memory_id": sid}
+    code, result = n.call("POST", path+"/_execute", {"input": [part], "parameters": params})
+    n.ok("POST", "/_refresh")
+    if code != 400 or srv.requests or not before or history() != before:
+        raise AssertionError(("rejected turn touched a conversation", code, result, srv.requests))
+    srv.ask = False
+    result = n.ok("POST", path+"/_execute", {"input": "continue", "parameters": params})
+    if len(srv.requests) != 1 or result["memory_id"] != sid:
+        raise AssertionError(("session failed to resume", result, srv.requests))
+
+
 def media(n, srv, url, stage, reference, runs):
     for path, sid in runs:
         srv.requests.clear()
@@ -276,6 +300,8 @@ def media(n, srv, url, stage, reference, runs):
         model = {"model_provider": kind, "model_id": f"media-{label}-{stage}", "credential": creds}
         body = {"name": f"media-{label}", "type": "conversational_v2", "model": model,
                 "memory": {"type": "agentic_memory", "memory_container_id": cid}}
+        if label == "bedrock":
+            body["tools"] = [{"type": "ListIndexTool"}]
         path = base+"agents/"+n.ok("POST", base+"agents/_register", body)["agent_id"]
         model_path = base+"models/"+n.ok("GET", path)["llm"]["model_id"]
         connector = n.ok("GET", model_path)["connector"]
@@ -313,6 +339,11 @@ def media(n, srv, url, stage, reference, runs):
                 raise AssertionError(docs)
             if label == "bedrock":
                 runs.append((path, result["memory_id"]))
+                if stage == 1:
+                    rejected_turn(n, srv, path, cid, result["memory_id"], {"type": "video", "source": {
+                        "format": "mp4", "type": "url", "data": "https://example.invalid/file"}})
+        if label == "bedrock":
+            filtered_bedrock(n, srv, path)
         for t in ("document", "video"):
             srv.requests.clear()
             invalid = [{"type": t}, {"type": t, "source": {"type": "url", "data": "x"}},
@@ -324,6 +355,24 @@ def media(n, srv, url, stage, reference, runs):
                 if code != 400 or srv.requests:
                     raise AssertionError((label, part, code, result, srv.requests))
     print("V2 video and document checks", stage, flush=True)
+
+
+def filtered_bedrock(n, srv, path):
+    decision = {"stop_reason": "tool_use", "tool_calls": [{"tool_name": "ListIndexTool", "id": "a", "input": {}}]}
+    srv.requests.clear()
+    srv.decision = [decision, {"stop_reason": "end_turn"}]
+    try:
+        params = {"_llm_interface": "bedrock/converse/deepseek_r1", "llm_response_filter": "$.decision", "max_iteration": 2}
+        result = n.ok("POST", path+"/_execute", {"input": "hi", "parameters": params})
+        if result["stop_reason"] != "end_turn" or len(srv.requests) != 2:
+            raise AssertionError(result)
+        messages = srv.requests[-1]["messages"]
+        tool = json.loads(messages[-1]["content"][0]["text"])
+        if (len(messages) != 3 or messages[-1]["role"] != "user" or tool["tool_call_id"] != "a"
+                or "health,status,index" not in tool["tool_result"]["text"]):
+            raise AssertionError(messages)
+    finally:
+        srv.decision = None
 
 
 def filtered(n, srv, path):
@@ -353,6 +402,20 @@ def filtered(n, srv, path):
             if (result["stop_reason"] != "max_iterations" or len(srv.requests) != 1
                     or result["message"] != {"role": "assistant", "content": [{"text": "Hello test"}]}):
                 raise AssertionError(result)
+        srv.requests.clear()
+        srv.decision = [decision, {"stop_reason": "end_turn"}]
+        params = {"_llm_interface": interface, "llm_response_filter": "$.decision", "max_iteration": 2}
+        result = n.ok("POST", path+"/_execute", {"input": "hi", "parameters": params})
+        if result["stop_reason"] != "end_turn" or len(srv.requests) != 2:
+            raise AssertionError(result)
+        messages = srv.requests[-1]["messages"]
+        if len(messages) != 3 or messages[-1] != {"role": "assistant", "content": [{"type": "text", "text": "Hello test"}]}:
+            raise AssertionError(messages)
+        srv.decision = decision
+        params["llm_response_exclude_path"] = json.dumps(["$.decision"])
+        code, result = n.call("POST", path+"/_execute", {"input": "hi", "parameters": params})
+        if code != 500 or "No results for path" not in str(result):
+            raise AssertionError((code, result))
     finally:
         srv.decision = None
 
@@ -385,6 +448,8 @@ def limits(n, srv, agent, sid, stage):
 
 
     if stage == 1:
+        rejected_turn(n, srv, path, cid, result["memory_id"], {"type": "document", "source": {
+            "format": "pdf", "type": "base64", "data": "YWJj"}})
         # A provider must not receive a tool call without its matching response.
         n.ok("POST", path+"/_execute", {"input": "resume", "parameters": {"memory_id": result["memory_id"]}})
         if any("tool_calls" in msg for msg in srv.requests[-1]["messages"]):

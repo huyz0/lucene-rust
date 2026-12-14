@@ -191,7 +191,11 @@ and formats summaries as native Bedrock content or Gemini parts.
 A DeepSeek R1 interface override reads tool decisions from
 `llm_response_filter`. The registered provider extracts the assistant
 message from the original response. The tests cover missing paths, type
-errors and tool decisions supplied as JSON objects and strings.
+errors, excluded paths and tool decisions supplied as JSON objects and
+strings. On a second request, Bedrock receives the tool result as a user
+text block. The OpenAI parser drops this Bedrock-specific result. The
+accelerated node rejects unsupported media before opening memory. The
+suite checks stored turns and resumes the session after rejection.
 
 The V2 test redirects Bedrock and Gemini connectors to the same local
 HTTP service on both distributions. It compares complete requests for
