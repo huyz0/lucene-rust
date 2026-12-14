@@ -24,6 +24,9 @@ log, lock = [], threading.Lock()
 throttled = {}
 
 
+active, peak = {}, {}
+
+
 def respond(path, body):
     """The provider's answer to a request: status and JSON."""
     try:
@@ -38,6 +41,16 @@ def respond(path, body):
             return 200, {"response": "sales-plan"}
         return 200, {"response": {"empty": "null", "invalid": "no query"}.get(
             req.get("question"), 'Here is the query: {"query":{"term":{"n":2}}}')}
+    if path.startswith("/concurrency/"):
+        with lock:
+            active[path] = active.get(path, 0) + 1
+            peak[path] = max(peak.get(path, 0), active[path])
+        try:
+            time.sleep(0.35)
+            return 200, {"ok": True}
+        finally:
+            with lock:
+                active[path] -= 1
     if path.startswith("/slow/"):
         time.sleep(int(path.split("/")[2]) / 1000)
         return 200, {"ok": True}
@@ -520,6 +533,153 @@ def refusals(c, ours, stock, run, pem):
             n.ok("PUT", "/_cluster/settings", {"persistent": {"plugins.ml_commons.connector.vertexai_enabled": None}})
 
 
+def private_endpoints(c, ours, stock, run):
+    key = "plugins.ml_commons.trusted_connector_private_endpoints_regex"
+    base = "/_plugins/_ml/"
+    rows = []
+    for side, n in (("stock", stock), ("ours", ours)):
+        prior = n.ok("GET", "/_cluster/settings?flat_settings=true")["transient"].get(key)
+        try:
+            n.ok("PUT", "/_cluster/settings", {"transient": {key: [f"http://localhost:{MOCK}/gen/accepted"]}})
+            for suffix in ("accepted", "refused"):
+                name = f"allow-{run}-{suffix}"
+                path = "/gen/" + suffix
+                local = connector(name, "http", {}, [act(f"http://{H}" + path, "{}")], {"k": "v"})
+                reg = n.ok("POST", base + "models/_register", {"name": name, "function_name": "remote", "connector": local})
+                model = base + "models/" + reg["model_id"]
+                try:
+                    take()
+                    result = n.call("POST", model + "/_predict", {"parameters": {"q": "test"}})
+                    rows.append(answer(result))
+                    seen = [entry["path"] for entry in take()]
+                    c.same(f"{side} private endpoint {suffix}", seen, [path] if suffix == "accepted" else [])
+                finally:
+                    n.call("POST", model + "/_undeploy")
+                    n.call("DELETE", model)
+        finally:
+            n.ok("PUT", "/_cluster/settings", {"transient": {key: prior}})
+    c.same("private endpoint responses", rows[2:], rows[:2])
+
+
+def mutual_tls(c, ours, stock, run):
+    """Use an ephemeral test CA and require the provider to authenticate the client."""
+    import base64
+    from pathlib import Path
+    import ssl
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp, ExitStack() as cleanup:
+        def openssl(*args):
+            subprocess.run(["openssl", *args], check=True, capture_output=True, cwd=tmp)
+
+        def path(name):
+            return str(Path(tmp) / name)
+
+        openssl("req", "-newkey", "rsa:2048", "-nodes", "-x509", "-days", "1", "-subj", "/CN=test-ca",
+                "-keyout", "ca.key", "-out", "ca.pem", "-addext", "basicConstraints=critical,CA:TRUE")
+        for who in ("localhost", "client"):
+            openssl("req", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=" + who,
+                    "-keyout", who + ".key", "-out", who + ".csr")
+            Path(tmp, "ext").write_text("subjectAltName=DNS:" + who)
+            openssl("x509", "-req", "-in", who + ".csr", "-CA", "ca.pem", "-CAkey", "ca.key",
+                    "-CAcreateserial", "-days", "1", "-out", who + ".pem", "-extfile", "ext")
+        openssl("pkcs12", "-export", "-inkey", "client.key", "-in", "client.pem",
+                "-passout", "pass:fixture", "-out", "client.p12")
+        cert = Path(tmp, "client.pem").read_text()
+        identities = []
+
+        class Provider(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.rfile.read(int(self.headers["Content-Length"]))
+                identities.append(self.connection.getpeercert(binary_form=True))
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(b'{"ok":true}')
+
+            def log_message(self, *args):
+                pass
+
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(path("localhost.pem"), path("localhost.key"))
+        context.load_verify_locations(path("ca.pem"))
+        context.verify_mode = ssl.CERT_REQUIRED
+        server = cleanup.enter_context(http.server.ThreadingHTTPServer(("127.0.0.1", 0), Provider))
+        server.socket = context.wrap_socket(server.socket, server_side=True)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        cleanup.callback(server.shutdown)
+        endpoint = f"localhost:{server.server_port}"
+        key = "plugins.ml_commons.connector.mutual_tls_enabled"
+        base = "/_plugins/_ml/"
+        for side, n in (("stock", stock), ("ours", ours)):
+            prior = n.ok("GET", "/_cluster/settings?flat_settings=true")["transient"].get(key)
+            cleanup.callback(n.ok, "PUT", "/_cluster/settings", {"transient": {key: prior}})
+            n.ok("PUT", "/_cluster/settings", {"transient": {key: False}})
+            config = {"mutual_tls_enabled": True}
+            spec = connector("tls-" + run, "http", {"endpoint": endpoint},
+                             [act("https://${parameters.endpoint}/predict", "{}")], {"test": "dummy"}, client_config=config)
+            create = base + "connectors/_create"
+            c.same(side + " disabled client certificates", n.call("POST", create, spec)[0], 403)
+            n.ok("PUT", "/_cluster/settings", {"transient": {key: True}})
+            bad = dict(spec, actions=[act("http://${parameters.endpoint}/predict", "{}")])
+            c.same(side + " cleartext client certificates", n.call("POST", create, bad)[0], 400)
+            c.same(side + " unsupported client certificates", n.call("POST", create, dict(spec, protocol="aws_sigv4"))[0], 400)
+            for kind, creds in [
+                ("PEM", {"client_cert_pem": cert, "client_key_pem": Path(tmp, "client.key").read_text()}),
+                ("PKCS12", {"client_cert_pkcs12": base64.b64encode(Path(tmp, "client.p12").read_bytes()).decode(),
+                            "keystore_password": "fixture"})
+            ]:
+                name = spec["name"] + kind
+                creds["ca_cert_pem"] = Path(tmp, "ca.pem").read_text()
+                body = dict(spec, credential=creds, name=name, client_config=dict(config, keystore_type=kind))
+                cid = n.ok("POST", create, body)["connector_id"]
+                reg = n.ok("POST", base + "models/_register", {"name": name, "function_name": "remote", "connector_id": cid})
+                model = base + "models/" + reg["model_id"]
+                try:
+                    identities.clear()
+                    code, result = n.call("POST", model + "/_predict", {"parameters": {"text": "hello"}})
+                    c.same(f"{side} {kind} TLS prediction", code, 200)
+                    c.true(f"{side} {kind} provider verified client", identities == [ssl.PEM_cert_to_DER_cert(cert)],
+                           f"status {code}, {len(identities)} peer certificates")
+                    c.true(f"{side} {kind} prediction returned", "inference_results" in result, f"status {code}")
+                    c.same(f"{side} {kind} TLS cleartext update while deployed",
+                           n.call("PUT", base + "connectors/" + cid, {"actions": bad["actions"]})[0], 400)
+                finally:
+                    n.call("POST", model + "/_undeploy")
+                    n.call("DELETE", model)
+                    n.call("DELETE", base + "connectors/" + cid)
+
+
+def connection_limits(c, ours, stock, run):
+    from concurrent.futures import ThreadPoolExecutor
+
+    for limit in (1, 2):
+        for side, n in (("stock", stock), ("ours", ours)):
+            endpoint = f"/concurrency/{run}/{side}/{limit}"
+            name = f"limit-{run}-{limit}"
+            spec = connector(name, "http", {"endpoint": H}, [act("http://${parameters.endpoint}" + endpoint, "{}")],
+                             {"key": "test"}, client_config={"max_connection": limit})
+            base = "/_plugins/_ml/"
+            cid = n.ok("POST", base + "connectors/_create", spec)["connector_id"]
+            reg = n.ok("POST", base + "models/_register", {"name": name, "function_name": "remote", "connector_id": cid})
+            model = base + "models/" + reg["model_id"]
+            try:
+                def predict():
+                    return n.ok("POST", model + "/_predict", {"parameters": {"q": "ok"}})
+                expected = predict()  # Deploy and warm the connection before measuring overlap.
+                take()
+                with ThreadPoolExecutor(max_workers=4) as pool:
+                    requests = [pool.submit(predict) for _ in range(4)]
+                    results = [request.result() for request in requests]
+                c.same(f"{side} concurrent replies {limit}", results, [expected] * 4)
+                c.same(f"{side} provider calls {limit}", len([r for r in take() if r["path"] == endpoint]), 4)
+                c.same(f"{side} peak provider requests {limit}", peak[endpoint], limit)
+            finally:
+                n.call("POST", model + "/_undeploy")
+                n.call("DELETE", model)
+                n.call("DELETE", base + "connectors/" + cid)
+
+
 def remote(c, ours, stock, run):
     take()  # Discard requests from any earlier agent comparisons.
     for n in (ours, stock):
@@ -539,4 +699,7 @@ def remote(c, ours, stock, run):
             n.ok("PUT", "/_cluster/settings", {"transient": {key: 0}})
             restore.callback(n.ok, "PUT", "/_cluster/settings", {"transient": {key: prior}})
         lifecycle(c, ours, stock, run)
+        connection_limits(c, ours, stock, run)
+        mutual_tls(c, ours, stock, run)
+        private_endpoints(c, ours, stock, run)
     refusals(c, ours, stock, run, pem)

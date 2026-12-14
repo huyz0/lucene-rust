@@ -8,7 +8,7 @@ including optional production features. Track experimental features separately.
 
 | Contract | Existing comparisons in scripts/ | Remaining evidence required |
 | --- | --- | --- |
-| Groups, models and tasks | check-ml-plugin.py groups, models, tasks, modelops and the secure tests below | Mixed-node controller accounting, distributed training, task and chunk compatibility |
+| Groups, models and tasks | check-ml-plugin.py groups, models, tasks, modelops and the secure tests below | Mixed-node controller accounting and interrupted tasks |
 | Local inference | encoding, sparse, similarity, asymmetric, torchscript, models, extractive, disk | Local artifacts deployed before and during a rolling update, compatible result filters, worker routing and restart |
 | Connectors and remote inference | remote, check-ml-batch.py and the secure rolling test | Online batching, public job polling and cancellation, streaming |
 | Agents and memory | agents, check-ml-v2.py, check-ml-mcp.py | Execution of every supported type, tool and memory operation, ownership, context management and MCP server |
@@ -262,19 +262,40 @@ a model before replacing its inline connector and provide the complete new
 connector, including credentials. Every node must confirm undeployment before replacement. A deployed
 model or mixed cluster returns 409.
 
+## Remote connector limits and client certificates
+
+The remote section of `scripts/check-ml-plugin.py` sends four concurrent
+predictions to a loopback service. It compares completed replies, call
+counts and the maximum number of overlapping provider requests with
+`client_config.max_connection` set to one and two. The limit applies
+per deployed connector handle and includes a streaming response until
+its body closes. Retries release the slot before sleeping.
+The endpoint test enables private addresses and permits one URL on
+the mock host. It checks both responses and the provider log. A unit
+test supplies multiple resolved addresses, including a restricted one.
+
+A second provider requires a client certificate signed by a disposable
+test CA. The test compares the presented certificate with the fixture
+for PEM and PKCS12 inputs. It exercises the cluster switch, unsupported
+protocols and cleartext action URLs. It does not contact a public CA.
+
 ## Hosted MCP and pipeline mappings
 
 Run `python3 scripts/check-ml-mcp.py` on ports 19257 and 19357. It registers
 a tool on stock, reopens and updates it on the accelerated node and checks
-that stock can read the update and invoke the tool on rollback. This test
-uses a single index-listing tool. Multi-node acknowledgements, schema
-validation and tool-specific argument handling need wider coverage.
+that stock can read the update and invoke the tool on rollback. The same script then starts a mixed pair on ports 19257 and 19258.
+It registers, updates and removes tools from each coordinator. The
+response must name only the coordinator, and the other node must see
+the change immediately. It checks mapping and search results, argument
+validation and requests that mix valid and absent tool names. Stock
+looks up all requested IDs before writing. This prevents partial
+changes when an ID is already missing or duplicated. Concurrent changes
+can still cause individual writes to fail after validation.
 The secured access test exercises mean and max pooling during ingest and
 response-level `ext.ml_inference` output alongside ordinary per-hit output.
 
-These checks leave mixed-node training, interrupted jobs, snapshots,
-authorization during replacement, agentic memory and remaining
-pipeline combinations open. They do not establish complete production parity.
+The registry checks do not cover interrupted jobs or pipeline combinations.
+The secured tests below cover migration separately.
 
 ## Security-enabled resource checks
 
@@ -342,6 +363,11 @@ runs at two seconds, a stock sync after the last node rolled back marked
 a model partially deployed while a stock worker was loading it. The worker
 then refused to finish because it required the deploying state. Both modes
 require all three workers for each local model, with no manual redeployment.
+
+The rolling test trains an ungrouped K-means model before replacement
+and at every change. It checks the assigned worker and replays every
+saved task and model through each coordinator as the owner, a peer and
+a user in a different backend role with ML prediction permission.
 
 The same local ONNX fixture is uploaded in two chunks on stock and again
 on accelerated nodes. Both IDs must produce the original stock vector to

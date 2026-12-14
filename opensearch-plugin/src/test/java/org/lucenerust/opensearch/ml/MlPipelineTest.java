@@ -20,6 +20,24 @@ import static org.junit.Assert.assertThrows;
 
 public class MlPipelineTest {
     @Test
+    public void endpointPolicyChecksAllAddressesBeforeDispatch() throws Exception {
+        var service = java.net.URI.create("https://model.example/predict");
+        var other = service.resolve("/other");
+        var local = java.net.InetAddress.getByName("127.0.0.1");
+        var publicAddress = java.net.InetAddress.getByName("192.0.2.1");
+        var allowed = List.of(java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(service.toString())));
+        var policy = new MlEndpointPolicy(true, List.of(), allowed);
+        policy.validate(service, local);
+        policy.validate(other, publicAddress);
+        assertThrows(IllegalArgumentException.class, () -> policy.validate(other, publicAddress, local));
+        assertThrows(IllegalArgumentException.class, () -> MlEndpointPolicy.PUBLIC.validate(service, local));
+        assertThrows(IllegalArgumentException.class, () -> MlEndpointPolicy.PUBLIC.check(java.net.URI.create("https:/missing")));
+        var denied = new MlEndpointPolicy(true, List.of(java.util.regex.Pattern.compile("127[.]0[.]0[.]1")), allowed);
+        var failure = assertThrows(IllegalArgumentException.class, () -> denied.validate(service, publicAddress, local));
+        assertEquals("Remote inference host name has restricted ip address: model.example", failure.getMessage());
+    }
+
+    @Test
     public void hostedToolChecksNestedInputsBeforeDispatch() {
         var schema = Map.of("type", "object", "required", List.of("indices"), "additionalProperties", false,
             "properties", Map.of("indices", Map.of("type", "array", "items", Map.of("type", "string"))));

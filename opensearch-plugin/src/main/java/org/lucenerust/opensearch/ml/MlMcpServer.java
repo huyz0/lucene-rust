@@ -108,7 +108,7 @@ public final class MlMcpServer {
     }
 
     private static void list(MlCommons ml, ActionListener<List<Map<String, Object>>> listener) {
-        ml.search(INDEX, new SearchSourceBuilder().size(10000), ActionListener.wrap(response -> {
+        ml.search(INDEX, new SearchSourceBuilder().size(1000), ActionListener.wrap(response -> {
             List<Map<String, Object>> tools = new ArrayList<>();
             for (var hit : response.getHits()) {
                 var tool = new LinkedHashMap<>(hit.getSourceAsMap());
@@ -139,7 +139,7 @@ public final class MlMcpServer {
                     throw new IllegalArgumentException("Expected a tool name");
                 }
                 if (!names.add(name)) throw new IllegalArgumentException("duplicate tool name: " + name + " found in the request");
-                if (action == REGISTER || tool.containsKey("type")) {
+                if (action == REGISTER) {
                     if (MlAgents.tools().stream().noneMatch(t -> t.get("type").equals(tool.get("type")))) {
                         throw new IllegalArgumentException("Unrecognized tool in request");
                     }
@@ -152,6 +152,8 @@ public final class MlMcpServer {
                     doc.put("create_time", MlCommons.now());
                     writes.add(new IndexRequest(INDEX).id(name).create(true).source(doc));
                 } else {
+                    doc.remove("name");
+                    doc.remove("type");
                     doc.put("last_update_time", MlCommons.now());
                     writes.add(new UpdateRequest(INDEX, name).doc(doc));
                 }
@@ -159,11 +161,47 @@ public final class MlMcpServer {
             result = action == REGISTER ? "created" : "updated";
         }
         if (writes.numberOfActions() == 0) throw new IllegalArgumentException("Empty tool list");
-        ml.indices().ensure(INDEX, ActionListener.wrap(v -> MlIndices.system(ml.client(), l -> ml.client().bulk(writes, l),
-            ActionListener.<BulkResponse>wrap(response -> {
-                if (response.hasFailures()) throw new IllegalArgumentException(response.buildFailureMessage());
-                listener.onResponse(Response.of(Map.of(ml.localNodeId(), Map.of(result, true))));
-            }, listener::onFailure)), listener::onFailure));
+        if (action != REGISTER && !ml.clusterState().metadata().hasIndex(INDEX)) {
+            throw new OpenSearchException("MCP tools index doesn't exist");
+        }
+        ml.indices().ensure(INDEX, ActionListener.wrap(v -> {
+            // Check the entire request before submitting any writes. A bulk request by itself
+            // can successfully mutate other entries alongside a duplicate or missing tool.
+            var ids = writes.requests().stream().map(r -> r.id()).toArray(String[]::new);
+            var query = org.opensearch.index.query.QueryBuilders.idsQuery().addIds(ids);
+            var source = new SearchSourceBuilder().query(query).size(1000).fetchSource(false).seqNoAndPrimaryTerm(true);
+            ml.search(INDEX, source, ActionListener.wrap(found -> {
+                if (found.getFailedShards() > 0) throw new OpenSearchException("Failed to search mcp tools index");
+                var hits = new LinkedHashMap<String, org.opensearch.search.SearchHit>();
+                for (var hit : found.getHits()) hits.put(hit.getId(), hit);
+                if (action == REGISTER) {
+                    if (!hits.isEmpty()) {
+                        throw new IllegalArgumentException("Unable to register tool: a tool with the same name already exists.");
+                    }
+                } else if (action == UPDATE) {
+                    if (hits.isEmpty()) throw new OpenSearchException("Failed to update tools as none of them is found in index");
+                    for (var write : writes.requests()) {
+                        var hit = hits.get(write.id());
+                        if (hit == null) throw new OpenSearchException("Failed to find one or more requested tools in system index");
+                        write.setIfSeqNo(hit.getSeqNo());
+                        write.setIfPrimaryTerm(hit.getPrimaryTerm());
+                    }
+                } else {
+                    if (hits.isEmpty()) {
+                        throw new OpenSearchException("Unable to remove tools as no tool in the request found in system index");
+                    }
+                    var missing = new ArrayList<>(Arrays.asList(ids));
+                    hits.keySet().forEach(missing::remove);
+                    if (!missing.isEmpty()) {
+                        throw new OpenSearchException("Unable to remove tools as these tools: " + missing + " are not found in system index");
+                    }
+                }
+                MlIndices.system(ml.client(), l -> ml.client().bulk(writes, l), ActionListener.<BulkResponse>wrap(response -> {
+                    if (response.hasFailures()) throw new OpenSearchException(response.buildFailureMessage());
+                    listener.onResponse(Response.of(Map.of(ml.localNodeId(), Map.of(result, true))));
+                }, listener::onFailure));
+            }, listener::onFailure));
+        }, listener::onFailure));
     }
 
     private static void rpc(MlCommons ml, Request request, ActionListener<Response> listener) {
@@ -186,7 +224,8 @@ public final class MlMcpServer {
         Map<?, ?> params = message.get("params") instanceof Map<?, ?> p ? p : Map.of();
         ActionListener<Object> reply = ActionListener.wrap(result -> listener.onResponse(
             Response.of(Map.of("jsonrpc", "2.0", "id", id, "result", result))),
-            e -> listener.onResponse(error(id, -32603, "Internal server error")));
+            e -> listener.onResponse(error(id, -32603,
+                e instanceof org.opensearch.index.IndexNotFoundException ? e.getMessage() : "Internal server error")));
         switch (method) {
             case "initialize" -> {
                 String version = String.valueOf(params.get("protocolVersion"));
@@ -214,7 +253,10 @@ public final class MlMcpServer {
                     }
                     var tool = r.getSourceAsMap();
                     Object supplied = params.containsKey("arguments") ? params.get("arguments") : Map.of();
-                    if (!(supplied instanceof Map<?, ?>) || !valid(spec(tool).get("inputSchema"), supplied)) {
+                    // Stock publishes the index mapping schema as a client hint. The tool
+                    // handles absent indices and OpenSearch checks access to the actual index.
+                    if (!(supplied instanceof Map<?, ?>) || (!"IndexMappingTool".equals(tool.get("type"))
+                        && !valid(spec(tool).get("inputSchema"), supplied))) {
                         listener.onResponse(error(id, -32602, "Invalid tool arguments"));
                         return;
                     }
@@ -276,7 +318,7 @@ public final class MlMcpServer {
         String type = (String) tool.get("type");
         ActionListener<MlAgentRunner.Answer> result = ActionListener.wrap(answer -> {
             String text = answer.text() != null ? answer.text() : MlCommons.json(answer.tensors());
-            reply.onResponse(Map.of("content", List.of(Map.of("type", "text", "text", text)), "isError", false));
+            reply.onResponse(Map.of("content", List.of(Map.of("type", "text", "text", text)), "isError", false, "_meta", Map.of()));
         }, reply::onFailure);
         if ("ConnectorTool".equals(type) || "AgentTool".equals(type)) {
             String key = "ConnectorTool".equals(type) ? "connector_id" : "agent_id";

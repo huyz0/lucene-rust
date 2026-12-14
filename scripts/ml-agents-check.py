@@ -393,6 +393,10 @@ def execution(c, ours, stock, rc):
         one(f"mapping {label}", {"type": IM}, {"parameters": p})
     q = lambda index, query: json.dumps({"index": index, "query": query})
     for label, p in {
+        "direct": {"index": "ag1", "query": {"query": {"term": {"n": 2}}}},
+        "direct text": {"index": "ag1", "query": json.dumps({"query": {"term": {"n": 2}}})},
+        "raw": {"input": q("ag1", {"query": {"term": {"n": 2}}}), "return_raw_response": "true"},
+        "wrapped first": {"input": q("ag1", {"size": 0}), "index": "no-such-index", "query": {"size": 1}},
         "match all": {"input": q("ag1", {"query": {"match_all": {}}})},
         "size zero": {"input": q("ag1", {"query": {"match_all": {}}, "size": 0})},
         "size one": {"input": q("ag1", {"query": {"match_all": {}}, "size": 1})},

@@ -429,7 +429,7 @@ final class MlAgentRunner {
     private void searchIndex(Map<String, String> params, ActionListener<Answer> listener) throws IllegalArgumentException {
         String input = params.get("input");
         Object parsed;
-        if (input == null) {
+        if (input == null || input.isEmpty()) {
             parsed = Map.of();
         } else {
             parsed = json(input);
@@ -442,16 +442,22 @@ final class MlAgentRunner {
             }
         }
         Map<String, Object> both = (Map<String, Object>) parsed;
-        boolean noIndex = both.get("index") == null;
-        boolean noQuery = both.get("query") == null;
+        String index = params.get("index");
+        String query = params.get("query");
+        if (both.containsKey("index") && both.containsKey("query")) {
+            if (both.get("index") != null && !both.get("index").toString().isEmpty()) index = both.get("index").toString();
+            if (both.get("query") != null && !"".equals(both.get("query"))) {
+                query = both.get("query") instanceof String q ? q : MlCommons.json(both.get("query"));
+            }
+        }
+        boolean noIndex = index == null || index.isEmpty();
+        boolean noQuery = query == null || query.isEmpty();
         if (noIndex || noQuery) {
             throw new IllegalArgumentException(
                 "SearchIndexTool's two parameters: index and query are required and should be in valid format. Missing: "
                     + (noIndex && noQuery ? "both 'index' and 'query'" : noIndex ? "'index'" : "'query'")
             );
         }
-        String index = String.valueOf(both.get("index"));
-        String query = both.get("query") instanceof String q ? q : MlCommons.json(both.get("query"));
         SearchSourceBuilder source;
         try (XContentParser p = JsonXContent.jsonXContent.createParser(registry, DeprecationHandler.IGNORE_DEPRECATIONS, query)) {
             source = SearchSourceBuilder.fromXContent(p);
@@ -467,6 +473,11 @@ final class MlAgentRunner {
         }
         SearchRequest request = new SearchRequest(index).source(source);
         ml.client().search(request, ActionListener.wrap(r -> {
+            if (Boolean.parseBoolean(params.get("return_raw_response"))) {
+                var data = MlCommons.parse(MlActions.Response.of(r).json);
+                listener.onResponse(new Answer(null, List.of(Map.of("name", "SearchIndexTool", "dataAsMap", data))));
+                return;
+            }
             StringBuilder out = new StringBuilder();
             for (SearchHit hit : r.getHits().getHits()) {
                 Map<String, Object> m = new LinkedHashMap<>();

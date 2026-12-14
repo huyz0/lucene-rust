@@ -372,8 +372,9 @@ def rag(call, url):
         raise AssertionError(("wrong context sent to provider", answer))
 
 
-def training(call):
-    call("PUT", "_cluster/settings", {"persistent": {"plugins.ml_commons.only_run_on_ml_node": False}})
+def training(call, worker=None):
+    if worker is None:
+        call("PUT", "_cluster/settings", {"persistent": {"plugins.ml_commons.only_run_on_ml_node": False}})
     base = "_plugins/_ml/"
     data = {"input_data": {"column_metas": [{"name": "x", "column_type": "DOUBLE"}],
                            "rows": [{"values": [{"column_type": "DOUBLE", "value": x}]} for x in (1., 2., 10., 11.)]}}
@@ -388,7 +389,16 @@ def training(call):
         time.sleep(.2)
     else:
         raise AssertionError("training timed out")
-    mid = task["model_id"]
+    if worker is not None and task["worker_node"] != [worker]:
+        raise AssertionError(("wrong training worker", worker, task["worker_node"]))
+    trained = path, task["model_id"], data
+    check_trained(call, trained)
+    return trained
+
+
+def check_trained(call, trained):
+    path, mid, data = trained
+    base = "_plugins/_ml/"
     for user in ("owner", "peer", "other"):
         if call("GET", path, user=user)["model_id"] != mid:
             raise AssertionError((user, "training task"))
