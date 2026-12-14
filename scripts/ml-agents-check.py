@@ -1189,9 +1189,9 @@ def chat(c, ours, stock):
         agent.update(extra or {})
         s, o = n.call("POST", "/_plugins/_ml/agents/_register", agent)
         if s != 200:
-            return None, s, o
+            return None, s, o, model
         ids[name] += [model, o["agent_id"]]
-        return o["agent_id"], s, o
+        return o["agent_id"], s, o, model
 
     def requests(name, scenario, run):
         out = []
@@ -1222,7 +1222,7 @@ def chat(c, ours, stock):
         got = {}
         times = {}
         for name, n in side:
-            agent, s, o = setup(name, n, scenario, run, style=style, atype=atype, **kw)
+            agent, s, o, model = setup(name, n, scenario, run, style=style, atype=atype, **kw)
             mcp_log[name].clear()
             if agent is None:
                 got[name] = {"register": s, "body": run_mask(o, ids[name])}
@@ -1258,9 +1258,18 @@ def chat(c, ours, stock):
             else:
                 result["body"] = run_mask(o, ids[name])
             result["llm"] = requests(name, scenario, run)
+            if style == "deepseek" and scenario == "tool" and len(result["llm"]) >= 2:
+                # Stock uses Map.of with JVM-dependent key order inside this JSON string.
+                block = result["llm"][1]["messages"][-1]["content"][0]
+                payload = json.loads(block["text"])
+                c.same(f"deepseek tool id {name}", payload["tool_call_id"], "c1")
+                c.true(f"deepseek tool output {name}", "ag1" in payload["tool_result"]["text"])
+                block["text"] = deep(payload, ids[name])
             if mcp:
                 result["mcp"] = mcp_traffic(mcp_log[name])
             got[name] = result
+            # Each case uses a separate mock model. Release its slot before the next case.
+            n.ok("POST", f"/_plugins/_ml/models/{model}/_undeploy")
         if label == "ag ui history":
             expected = ['first "turn"', 'a "quoted"\nline \\ end', 'second']
             for name, result in got.items():
@@ -1291,7 +1300,7 @@ def chat(c, ours, stock):
                               {"name": "condense", "function_name": "remote", "connector": connector})["model_id"]
                 hook["config"] = dict(hook["config"], summarization_model_id=mid)
             extra = {"context_management": {"name": "context", "hooks": {"PRE_LLM": [hook]}}}
-            agent, status, result = setup(name, node, "tool", run, style=style, extra=extra, memory=False)
+            agent, status, result, _ = setup(name, node, "tool", run, style=style, extra=extra, memory=False)
             if agent is None:
                 raise AssertionError((label, status, result))
             node.ok("POST", f"/_plugins/_ml/agents/{agent}/_execute", q("which?"))

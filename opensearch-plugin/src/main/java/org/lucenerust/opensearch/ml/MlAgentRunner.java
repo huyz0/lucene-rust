@@ -176,8 +176,7 @@ final class MlAgentRunner {
                     }
                 } else if (named && Boolean.parseBoolean(params.get("return_data_as_map"))) {
                     Object parsed = json(out);
-                    Object value = parsed instanceof Map<?, ?> ? parsed
-                        : Map.of("output", parsed instanceof List<?> ? parsed : out);
+                    Object value = Map.of("output", parsed instanceof Map<?, ?> || parsed instanceof List<?> ? parsed : out);
                     outputs.add(Map.of("name", name + ".output", "dataAsMap", value));
                 } else {
                     Map<String, Object> item = new LinkedHashMap<>();

@@ -81,6 +81,21 @@ The secured test in `opensearch-plugin/e2e/ml_access.py` verifies separate
 results for two users with different document visibility. Wildcard mapping conflicts,
 tenant-specific resources and custom output processors need further tests.
 
+### Conversational requests and tool outputs
+
+The agents comparison also runs V1 requests with no `_llm_interface`.
+It compares prompts, prior turns, tool observations, direct and fenced
+responses, custom JSON paths and an immediate planner result. Bedrock
+DeepSeek R1 uses the same local model server. Its tool response contains
+a JSON string. The test compares the parsed fields because stock can
+serialize keys in either order. No hosted inference is involved.
+
+In multi-step flows, `output_filter` selects the value passed to the next
+tool. An unmatched path passes through the full response. The suite checks
+that behavior and the `return_data_as_map` wrapper, plus the single-tool
+flow that bypasses both options. AG-UI history tests refresh the memory
+index before submitting the second request.
+
 ## Structured conversations
 
 Run `python3 scripts/check-ml-v2.py` on ports 19262 and 19362. Each distribution
