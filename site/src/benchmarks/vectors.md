@@ -26,6 +26,8 @@ A faster search can simply be missing more neighbours. Choose an [engine](../gui
 
 ## Sparse
 
+The [retrieval comparison](../guides/neural-and-sparse.md#compare-quality-and-cost) includes model inference and hybrid pipelines. The Seismic report isolates search after the sparse tokens are available.
+
 | Report | What it measures |
 |---|---|
 | [Seismic sparse search](../reference/benchmarks/seismic.md) | single-thread latency of sparse approximate search |

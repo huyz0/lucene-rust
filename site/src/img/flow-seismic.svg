@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" viewBox="0 0 760 245" role="img" aria-label="Two clusters of a long posting list are compared with the same cutoff." font-family="Helvetica,Arial,sans-serif" fill="#1b2230">
+<defs><marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#45536b"/></marker></defs>
+<rect width="760" height="245" rx="6" fill="#fff"/>
+<text x="118" y="28" text-anchor="middle" font-size="16" font-weight="700">One list for wind</text>
+<text x="372" y="28" text-anchor="middle" font-size="16" font-weight="700">Score the summaries</text>
+<text x="635" y="28" text-anchor="middle" font-size="16" font-weight="700">Read or skip</text>
+<rect x="14" y="44" width="208" height="68" rx="6" fill="#e6efff" stroke="#3b6fd4"/>
+<text x="118" y="74" text-anchor="middle" font-size="16" font-weight="700">Cluster 1</text>
+<text x="118" y="96" text-anchor="middle" font-size="15">Includes page A</text>
+<path d="M223 78H255" stroke="#45536b" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+<rect x="258" y="44" width="228" height="68" rx="6" fill="#f0f2f7" stroke="#526389"/>
+<text x="372" y="74" text-anchor="middle" font-size="16" font-weight="700">82 ≥ 60</text>
+<text x="372" y="96" text-anchor="middle" font-size="15">Above the cutoff</text>
+<rect x="14" y="129" width="208" height="68" rx="6" fill="#e6efff" stroke="#3b6fd4"/>
+<text x="118" y="159" text-anchor="middle" font-size="16" font-weight="700">Cluster 2</text>
+<text x="118" y="181" text-anchor="middle" font-size="15">Other pages</text>
+<path d="M223 163H255" stroke="#45536b" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+<rect x="258" y="129" width="228" height="68" rx="6" fill="#f0f2f7" stroke="#526389"/>
+<text x="372" y="159" text-anchor="middle" font-size="16" font-weight="700">40 &lt; 60</text>
+<text x="372" y="181" text-anchor="middle" font-size="15">Below the cutoff</text>
+<path d="M488 78H521" stroke="#45536b" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+<path d="M488 163H521" stroke="#45536b" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+<rect x="524" y="44" width="222" height="68" rx="6" fill="#e7f5ee" stroke="#257258"/>
+<text x="635" y="74" text-anchor="middle" font-size="16" font-weight="700">Visit cluster 1</text>
+<text x="635" y="96" text-anchor="middle" font-size="15">Score unseen pages</text>
+<rect x="524" y="129" width="222" height="68" rx="6" fill="#f0f2f7" stroke="#526389"/>
+<text x="635" y="159" text-anchor="middle" font-size="16" font-weight="700">Skip cluster 2</text>
+<text x="635" y="181" text-anchor="middle" font-size="15">Save the vector reads</text>
+<text x="380" y="228" text-anchor="middle" font-size="15">Example with a full pruning queue and heap_factor = 1. Raising it to 2 lowers this cutoff to 30.</text>
+</svg>

@@ -1,20 +1,27 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 106" width="760" role="img" aria-label="Sparse scores and Seismic" font-family="Helvetica,Arial,sans-serif">
-<rect width="100%" height="100%" rx="6" fill="#fff"/>
-<g transform="translate(14 12)">
-<rect width="224" height="68" rx="4" fill="#e6efff" stroke="#3b6fd4"/>
-<text text-anchor="middle" x="112" y="27" font-size="16" font-weight="700" fill="#1b2230">Query tokens</text>
-<text text-anchor="middle" x="112" y="49" font-size="14" font-weight="400" fill="#1b2230">Keep strongest weights</text>
-<path d="M226 34h18m-6 -5 6 5 -6 5" fill="none" stroke="#45536b" stroke-width="2"/>
-</g>
-<g transform="translate(262 12)">
-<rect width="224" height="68" rx="4" fill="#f0f2f7" stroke="#526389"/>
-<text text-anchor="middle" x="112" y="27" font-size="16" font-weight="700" fill="#1b2230">Cluster summaries</text>
-<text text-anchor="middle" x="112" y="49" font-size="14" font-weight="400" fill="#1b2230">Choose postings</text>
-<path d="M226 34h18m-6 -5 6 5 -6 5" fill="none" stroke="#45536b" stroke-width="2"/>
-</g>
-<g transform="translate(510 12)">
-<rect width="224" height="68" rx="4" fill="#e7f5ee" stroke="#257258"/>
-<text text-anchor="middle" x="112" y="27" font-size="16" font-weight="700" fill="#1b2230">Forward vectors</text>
-<text text-anchor="middle" x="112" y="49" font-size="14" font-weight="400" fill="#1b2230">Score candidates</text>
-</g>
+<svg xmlns="http://www.w3.org/2000/svg" width="760" viewBox="0 0 760 245" role="img" aria-label="Page A occurs in both lists, so its score includes two products." font-family="Helvetica,Arial,sans-serif" fill="#1b2230">
+<defs><marker id="tip" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#45536b"/></marker></defs>
+<rect width="760" height="245" rx="6" fill="#fff"/>
+<text x="118" y="28" text-anchor="middle" font-size="16" font-weight="700">Query weights</text>
+<text x="372" y="28" text-anchor="middle" font-size="16" font-weight="700">Stored token weights</text>
+<text x="635" y="28" text-anchor="middle" font-size="16" font-weight="700">Page A</text>
+<rect x="14" y="44" width="208" height="68" rx="6" fill="#e6efff" stroke="#3b6fd4"/>
+<text x="118" y="74" text-anchor="middle" font-size="16" font-weight="700">wind · 1.2</text>
+<text x="118" y="96" text-anchor="middle" font-size="15">Read the wind list</text>
+<path d="M223 78H255" stroke="#45536b" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+<rect x="258" y="44" width="228" height="68" rx="6" fill="#f0f2f7" stroke="#526389"/>
+<text x="372" y="74" text-anchor="middle" font-size="16" font-weight="700">A · 0.5       B · 0.8</text>
+<text x="372" y="96" text-anchor="middle" font-size="15">A contributes 1.2 × 0.5</text>
+<rect x="14" y="129" width="208" height="68" rx="6" fill="#e6efff" stroke="#3b6fd4"/>
+<text x="118" y="159" text-anchor="middle" font-size="16" font-weight="700">turbine · 0.9</text>
+<text x="118" y="181" text-anchor="middle" font-size="15">Read the turbine list</text>
+<path d="M223 163H255" stroke="#45536b" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+<rect x="258" y="129" width="228" height="68" rx="6" fill="#f0f2f7" stroke="#526389"/>
+<text x="372" y="159" text-anchor="middle" font-size="16" font-weight="700">A · 0.8       C · 0.7</text>
+<text x="372" y="181" text-anchor="middle" font-size="15">A contributes 0.9 × 0.8</text>
+<path d="M487 78H505V105H521" stroke="#45536b" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+<path d="M487 163H505V137H521" stroke="#45536b" stroke-width="2" fill="none" marker-end="url(#tip)"/>
+<rect x="524" y="81" width="222" height="80" rx="6" fill="#e7f5ee" stroke="#257258"/>
+<text x="635" y="117" text-anchor="middle" font-size="16" font-weight="700">0.60 + 0.72 = 1.32</text>
+<text x="635" y="139" text-anchor="middle" font-size="15">Both tokens match</text>
+<text x="380" y="228" text-anchor="middle" font-size="15">B and C each match one token. Their scores are 0.96 and 0.63.</text>
 </svg>

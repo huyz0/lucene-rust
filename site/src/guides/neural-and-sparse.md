@@ -1,11 +1,49 @@
 # Neural, sparse and hybrid search
 
-A user searching for “replace a lost key” might need a page titled “Recover access”. A dense model can match the meaning of the two phrases. A sparse model assigns weights to individual tokens. Hybrid search combines rankings, which helps when the wording also matters, as with an exact product name.
+A maintenance engineer searches for “repair a wind generator”. The relevant page is titled “Wind turbine service”. The two phrases share one word. A text search can find that word, but it may also return pages about wind forecasts.
 
-The plugin runs neural-search queries, fields and processors using k-NN and [ML Commons](../reference/ml-commons-remote.md). A registered model can embed text both when documents arrive and when a user searches. Remove the stock `opensearch-neural-search`
-plugin: OpenSearch allows one query phase searcher per node. Parity per feature:
-[What replaces which stock plugin](native-ports.md#neural-search). Settings:
-[Vectors](../settings.md#vectors).
+A **dense** model represents each phrase as a fixed-length list of numbers. A **sparse** model picks a few tokens from a vocabulary and gives each one a weight. It can add a related token such as “turbine” even when the user wrote “generator”. **Hybrid** search gives several retrieval methods a chance to find the page, then combines their rankings.
+
+## Choose a starting point
+
+| If your users search for… | Start with | What to check |
+|---|---|---|
+| A known part number, error code or exact phrase | [Keyword filters or text search](../learn/search.md) | Preserve identifiers during analysis. Make a required match a filter. |
+| A description that rarely uses the author's words | [Dense retrieval](../learn/dense.md) | Test paraphrases and near misses, such as replacing a part versus repairing it. |
+| Technical terms whose importance depends on context | [Learned sparse retrieval](../learn/sparse.md) | Inspect which tokens get weight. Check that an expansion improves the ranking for your vocabulary. |
+| The same sparse queries, but common tokens now match millions of pages | [Seismic](../learn/seismic.md) | Compare its top results with an ordinary sparse search before accepting the latency saving. |
+| A mixture of identifiers, familiar terms and paraphrases | [Hybrid search](../learn/hybrid.md) | Look for relevant pages that only one branch finds. Running both branches adds work. |
+
+Seismic speeds up sparse retrieval by skipping groups of documents. It uses the same kind of weighted tokens as ordinary sparse search. Hybrid search operates a step later, once each branch has produced candidates. A sparse branch and a dense branch can therefore participate in the same ranking.
+
+## What grows with the collection?
+
+A dense field with 768 single-precision coordinates needs 3,072 bytes per vector before compression. Its [graph or list index](../vectors/engines.md) also needs space. A sparse field grows with the number of nonzero token weights and the length of their posting lists. Seismic adds cluster summaries and a document-to-token lookup. A small vocabulary of common terms can give you long lists even when each page has very few weights.
+
+A hybrid query over text and dense vectors needs both fields. If you already store the text for keyword search, measure the additional embedding and index costs, then include the cost of running both branches at peak traffic.
+
+## Compare quality and cost
+
+Start with a set of queries and pages people have judged relevant. Include exact names, paraphrases and queries that mix the two. Keep the document revisions, filters and number of returned hits fixed. Count how many queries put a useful page in the first ten, and record the rank of the first useful hit. For graded judgements, normalised discounted cumulative gain (nDCG@10) gives more credit to highly relevant pages near the top of the first ten.
+
+To isolate approximation errors, compare each index with an exhaustive search **using its own representation**. Matching the exact dense neighbours measures how well the index searched those vectors. It cannot tell you whether the dense model understood “wind generator” better than the sparse model did.
+
+The [OpenSearch comparison](../reference/benchmarks/stock-comparison.md) used 4,000 documents and 300 queries per request type with small local models. These are the better of two median timings in milliseconds.
+
+| Request | Stock OpenSearch | Accelerated plugin |
+|---|---:|---:|
+| Dense k-NN with the query vector supplied, k = 10 | 2.86 | 0.90 |
+| Dense `neural` including query embedding | 6.24 | 5.44 |
+| `neural_sparse` using a model | 13.62 | 11.75 |
+| `neural_sparse` using an analyser | 3.52 | 1.70 |
+| Hybrid text + supplied dense vector, min-max | 6.57 | 3.72 |
+| Hybrid text + supplied dense vector, reciprocal rank fusion | 6.34 | 3.65 |
+
+The dense example cost 0.90 ms with a supplied vector and 5.44 ms when the request included embedding. Measure model time separately before changing the index. The analyser and model can also produce different sparse tokens, so compare their relevance alongside latency. For a large clustered segment see the [separate Seismic experiment](../reference/benchmarks/seismic.md).
+
+## Set up the plugin
+
+The plugin provides the neural-search queries and processors alongside k-NN and [ML Commons](../reference/ml-commons-remote.md). Remove the stock `opensearch-neural-search` plugin before installing the accelerated plugin on a node. OpenSearch allows one query phase searcher per node. Check [plugin replacements](native-ports.md#neural-search) and [vector settings](../settings.md#vectors) before deploying.
 
 ## Model-backed pipelines
 
@@ -39,12 +77,11 @@ disk HNSW.
 
 ## Sparse retrieval and Seismic
 
-`neural_sparse` queries take `query_text` with a model, or `query_tokens` you computed. Exact
-evaluation of a sparse field walks every posting of every query token; **Seismic** instead clusters each
-token's postings and skips clusters whose summary cannot reach the top results, which is approximate and
-much faster on large collections. To use it:
+For a first [sparse query](../learn/sparse.md), supply `query_tokens` yourself so you can check the ranking by hand. For model inference, send `query_text` with the model instead. Once long token lists dominate latency, use [Seismic](../learn/seismic.md) to search selected clusters of those lists.
 
-```json
+The mapping below enables the sparse codec at index creation. The example keeps up to 4,000 postings per token. The field still uses the default clustering threshold of one million documents per segment.
+
+```http
 PUT /passages
 { "settings": { "index.sparse": true, "index.engine.accelerated": true },
   "mappings": { "properties": { "tok": { "type": "sparse_vector",
@@ -52,36 +89,29 @@ PUT /passages
                 "parameters": { "n_postings": 4000, "cluster_ratio": 0.1, "summary_prune_ratio": 0.4 } } } } } }
 ```
 
-```json
+After indexing documents with weights in `tok`, request a clustered search with `method_parameters`. A segment below the threshold uses ordinary sparse search.
+
+```http
+GET /passages/_search
 { "query": { "neural_sparse": { "tok": { "query_tokens": { "wind": 1.2, "turbine": 0.9 },
     "method_parameters": { "top_n": 10, "k": 10, "heap_factor": 1.0 } } } } }
 ```
 
 | Mapping parameter | Default | Effect |
 |---|---|---|
-| `n_postings` | `-1` | Postings kept per token; `-1` is stock's default sizing |
+| `n_postings` | `-1` | Maximum postings kept per token. At `-1` the limit is `max(160, floor(0.0005 × maxDoc))`, or 500 for a segment with one million documents. |
 | `cluster_ratio` | `0.1` | Clusters per token as a share of its postings |
-| `summary_prune_ratio` | `0.4` | How much of each cluster summary is kept; smaller is faster and less exact |
-| `approximate_threshold` | `1000000` | Documents from which clusters are built, as in stock |
+| `summary_prune_ratio` | `0.4` | Target share of summary weight to retain. Smaller values can skip more relevant clusters. |
+| `approximate_threshold` | `1000000` | Minimum segment size for clustered postings |
 
-The mapping also accepts stock's `forward_index`, `clustering_batch_size` and the two
-`quantization_ceiling_*` parameters with their stock defaults.
-
-Query parameters: `top_n` (query tokens kept, default 10), `k` (hits wanted, default 10), `heap_factor`
-(default `1.0`; raise it to stop skipping so aggressively), and a `filter`. `index.sparse` is fixed at
-creation. Only the `lucene` sparse engine is served; the `native` one is refused. A single segment of
-200,000 documents with 16-token queries answers in about 0.2 ms ([Seismic report](../reference/benchmarks/seismic.md));
-segments below `approximate_threshold` are searched exactly, so results there are exact.
+The plugin supports the `lucene` sparse engine. A `native` sparse mapping is rejected. The mapping also accepts `forward_index`, `clustering_batch_size` and the two `quantization_ceiling_*` parameters. See [how the query chooses clusters](../learn/seismic.md#which-clusters-can-the-search-skip) before changing the search settings.
 
 ## Hybrid
 
-The `hybrid` query, its normalization and combination search pipeline, and its filtering, aggregations,
-sorting, `post_filter`, `terminate_after`, collapse and `search_after` all run natively in the shard
-phase, with neural-search's semantics: each sub-query is scored over 4,096-document windows and results
-are combined by the pipeline as before. Joins under a hybrid query run in Java.
+If one search finds the right part number and another finds the best explanation, use a [hybrid query and search pipeline](../learn/hybrid.md) to combine the lists. The query selects the branches. The pipeline decides how much their scores or ranks count.
 
 ## Re-ranking
 
-The `rerank` search extension (`ml_opensearch` and `by_field`) and the two-phase processor are served.
-`ml_opensearch` calls a cross-encoder through ml-commons; in the benchmark a rerank request took 11.4
-ms against stock's 17.7 ms.
+Fusion combines existing results. A reranker can examine the query and each shortlisted passage together to produce a new score. Keep the shortlist small enough to fit the latency budget and check that it already includes the passages you need.
+
+The plugin supports the `rerank` extension (`ml_opensearch` and `by_field`) and the two-phase processor. The `ml_opensearch` option calls a cross-encoder through ML Commons. In the [ten-hit comparison](../reference/benchmarks/stock-comparison.md), this took 11.82 ms against 20.75 ms on stock.

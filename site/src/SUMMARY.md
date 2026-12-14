@@ -45,7 +45,8 @@
 
 - [Neural, sparse and hybrid search](guides/neural-and-sparse.md)
   - [Model-backed retrieval](learn/dense.md)
-  - [Sparse scores and Seismic](learn/sparse.md)
+  - [Sparse search and token weights](learn/sparse.md)
+    - [Seismic and clustered postings](learn/seismic.md)
   - [Fuse lexical and semantic results](learn/hybrid.md)
   - [Rerank and assemble context](learn/rag.md)
 
