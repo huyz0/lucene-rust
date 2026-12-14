@@ -568,6 +568,8 @@ final class MlMemoryContainers {
             }
             Object session = doc.get("session_id");
             ActionListener<Void> store = ActionListener.wrap(v -> ensure(workingIndex, "am_working.json", "0-all", ActionListener.wrap(w -> {
+                // Session creation or inference can outlive an expiry sweep that started after parsing.
+                doc.put("last_updated_time", MlCommons.now());
                 var options = doc.remove("parameters");
                 IndexRequest request = new IndexRequest(workingIndex).source(doc).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
                 MlIndices.system(ml.client(), l -> ml.client().index(request, l), ActionListener.<IndexResponse>wrap(r -> {
@@ -887,17 +889,19 @@ final class MlMemoryContainers {
         doc.put("structured_data_blob", Map.of("message", message));
         doc.put("metadata", Map.of("type", "structured_message", "role", message.get("role")));
         owner(doc);
-        IndexRequest request = new IndexRequest(history.index()).id(history.session() + ":" + position)
-            .opType(org.opensearch.action.DocWriteRequest.OpType.CREATE).source(doc).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
         // Resuming a conversation must make an old retention candidate stale before publishing a new message.
         ml.getDoc(history.sessions(), history.session(), ActionListener.wrap(parent -> {
             if (!parent.isExists()) throw new OpenSearchStatusException("Memory not found", RestStatus.NOT_FOUND);
             checkMemory(history.container(), parent.getSourceAsMap());
             var touch = new UpdateRequest(history.sessions(), history.session()).doc(Map.of("last_updated_time", MlCommons.now()))
                 .setIfSeqNo(parent.getSeqNo()).setIfPrimaryTerm(parent.getPrimaryTerm()).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
-            MlIndices.system(ml.client(), l -> ml.client().update(touch, l), ActionListener.<UpdateResponse>wrap(updated ->
+            MlIndices.system(ml.client(), l -> ml.client().update(touch, l), ActionListener.<UpdateResponse>wrap(updated -> {
+                doc.put("last_updated_time", MlCommons.now());
+                IndexRequest request = new IndexRequest(history.index()).id(history.session() + ":" + position)
+                    .opType(org.opensearch.action.DocWriteRequest.OpType.CREATE).source(doc).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
                 MlIndices.system(ml.client(), l -> ml.client().index(request, l), ActionListener.<IndexResponse>wrap(
-                    r -> listener.onResponse(null), listener::onFailure)), listener::onFailure));
+                    r -> listener.onResponse(null), listener::onFailure));
+            }, listener::onFailure));
         }, listener::onFailure));
     }
 
