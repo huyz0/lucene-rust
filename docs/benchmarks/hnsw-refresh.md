@@ -1,6 +1,6 @@
 # HNSW refresh with vectors buffered
 
-A refresh flushes what the writer buffered. Lucene's
+A refresh makes newly indexed vectors searchable. Its latency depends on how much of the [graph](../../site/src/vectors/lucene.md) the writer still has to build when it flushes. Lucene's
 `Lucene99HnswVectorsWriter` inserts each vector into its field's HNSW graph
 as the document is added (`FieldWriter.addValue`), so the flush only writes
 a graph that is already built. The port used to keep the vectors and build

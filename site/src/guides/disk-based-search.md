@@ -156,3 +156,5 @@ numbers come from a simulated store, not a real S3 or a cluster.
 - Object-store search, cold-tier or warm-tier storage and searchable snapshots are not provided.
 - No measurement here is from a production host or from EBS; the page cache numbers are from a 4 vCPU
   virtual machine and vary by about 10% between runs.
+
+If the same queries slow down after a restart, [compare page residency under two local storage policies](../learn/pager.md).

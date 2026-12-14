@@ -15,4 +15,4 @@ The query selects document IDs. The collector reads grouping keys and metrics fr
 
 The [adaptive column layout](columns.md) can reduce work for broad, clustered scans. A selective filter changes which windows can be summarised. Measure both cases before changing the codec.
 
-[Aggregation measurements](../reference/benchmarks/agg-sweep.md) · [SQL](../guides/sql.md)
+Compare the [aggregation measurements](../reference/benchmarks/agg-sweep.md) with your own data. For a dashboard that repeats these totals, [test the aggregation cache](cache.md). If your client uses SQL, [run the same calculation both ways](plans.md).

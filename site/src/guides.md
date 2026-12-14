@@ -1,9 +1,6 @@
 # Features beyond Lucene
 
-What the engine does that Apache Lucene does not, or does with less speed or memory. Each row names its
-guide. Every number comes from a report in the repository (linked), measured against stock or the named
-baseline; the machines and methods are in the reports. Some features run only in a particular host: where
-that is so, the last column says so.
+Choose a capability to see how to use it, where it runs and how it performed. The linked reports describe the workloads behind each comparison. If you plan to move shards between nodes, [check format compatibility](guides/stock-compatibility.md) before enabling a feature.
 
 | Capability | What you get | Measured | On by default |
 |---|---|---|---|

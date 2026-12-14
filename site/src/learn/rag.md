@@ -8,7 +8,7 @@ For a knowledge base, store stable page IDs, revision IDs, chunk positions and a
 
 ## Trace a question
 
-For “how do I move an index?”, retrieve exact product names lexically and related terms such as migration semantically. Combine the results with [hybrid retrieval](hybrid.md). Group chunks by page when several overlap. Enforce permission and revision checks before sending any passage to a model.
+For “how do I move an index?”, retrieve exact product names lexically and related terms such as migration semantically. Combine the results with [hybrid retrieval](hybrid.md). [Group chunks by page](../vectors/pages.md) when several overlap. Enforce permission and revision checks before sending any passage to a model.
 
 A cross-encoder scores the query and each candidate together. Restrict its window and measure the incremental latency. A field-based rerank can instead use an existing signal. [MaxSim](../vectors/tokens.md) is another option where token vectors are available. Keep the initial retrieval and rerank evaluations separate.
 

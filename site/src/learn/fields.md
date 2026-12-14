@@ -21,3 +21,5 @@ POST /manual-lab/_analyze
 A phrase query additionally needs positions. A text field and a keyword field with the same input answer different questions. For titles that need both full text and sorting, choose a keyword subfield at mapping time. Adding a subfield later does not populate existing documents automatically.
 
 The [disk access guide](../guides/disk-based-search.md) follows the bytes read by a term search through fetch. Use [columnar encoding](columns.md) for repeated numeric analytics.
+
+To see how the lists of matching documents affect rank, [explain a BM25 score](scoring.md).

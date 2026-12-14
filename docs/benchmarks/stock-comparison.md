@@ -1,9 +1,6 @@
 # Stock Lucene, stock OpenSearch, the plugin and the core engine
 
-This report puts four things side by side: Apache Lucene 10.6 on its own, stock OpenSearch 3.9.0, the
-plugin running inside OpenSearch 3.9.0, and the core engine on its own with no JVM and no OpenSearch.
-The gap between the plugin and the core engine is the cost of OpenSearch's own request path, which the
-plugin shares with stock.
+Two comparisons answer different questions. Compare stock OpenSearch 3.9.0 with the plugin for client latency, and Apache Lucene 10.6 with the standalone core engine for search speed on the same files. The two pairs use different corpora, so compare their speed ratios. For time spent inside the engine during an OpenSearch request, use the **Core in plugin** column.
 
 ## Setup
 

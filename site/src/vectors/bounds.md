@@ -15,3 +15,5 @@ An estimate alone does not justify stopping at A. B has a larger margin. The sco
 The cap limits how many candidates can be considered. Calibration tests several multiples of k and can allow a deeper cap when early stopping keeps the measured work within 25% of the first qualifying depth. Candidate generation and lossy representations still limit recall. Compare with a full scan of the original inputs when validating quality.
 
 [Calibration implementation](https://github.com/huyz0/lucene-rust/blob/main/crates/lucene-ivf/src/calibrate.rs)
+
+To see how the writer chooses a shortlist limit when you leave it unset, [follow automatic selection](auto.md).

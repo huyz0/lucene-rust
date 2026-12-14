@@ -1,12 +1,8 @@
 # Mechanical gates: what they catch, and what they do not
 
-Companion to [`docs/arithmetic-gate.md`](arithmetic-gate.md). That document
-covers the one defect class this port has a *lint* for
-(`clippy::arithmetic_side_effects`). This one covers the rules it names but
-cannot express, plus the record-keeping rules a Tier-2 review found by eye.
-They are enforced by [`scripts/check-port-invariants.py`](../scripts/check-port-invariants.py),
-[`scripts/check-parity.py`](../scripts/check-parity.py) and a rustdoc pass, all
-three in [`scripts/gate.sh`](../scripts/gate.sh) and in CI.
+When a check fails, identify the rule it enforces and what still needs human review. The [arithmetic gate](arithmetic-gate.md) checks arithmetic on values read from disk. Other checks cover indexing, slicing, allocation and the records that track the port.
+
+Both [the local gate](../scripts/gate.sh) and [CI](ci.md) run [the invariant checker](../scripts/check-port-invariants.py), [the parity checker](../scripts/check-parity.py) and rustdoc.
 
 ## Why the blind spots are written down first
 
@@ -1198,3 +1194,5 @@ to fail by planting the defect it targets.
 | derived engine | `scripts/check-derived-engine.sh`, CI `opensearch engine` (before the tests run) | `AcceleratedEngine.java` or one of the helpers copied beside it (`engine/`) that is not byte for byte what `derive_engine.py` writes from OpenSearch 3.9.0's `InternalEngine` sources: a hand edit, or a script change nobody re-ran; a republished sources jar (pinned SHA-256) | a hand-added line in `acquireSearcherSupplier` (the diff names it); a patch changed in the script without re-deriving | whether a patch is *right*: the engine tests and the node run judge that |
 | derived engine tests | `scripts/check-derived-engine-tests.sh`, CI `opensearch engine` (before the tests run) | a derived file under `opensearch-plugin/src/engineTest` (`AcceleratedEngineTests`, `AcceleratedEngineTestCase`, `AcceleratedTestEngine` and the three server helpers) that is not byte for byte what `derive_engine_tests.py` writes from OpenSearch 3.8.0's sources: a hand edit (an `@Ignore` added, a test body changed), or a change to the script nobody re-ran; a moved `3.8.0` tag or a republished sources jar (each input has a pinned SHA-256) | a hand-added `@Ignore("hand edit")` on `AcceleratedEngineTests.testSegmentsWithUseCompoundFileFlag_true` (the diff named the line); a reason string changed in `SKIPPED` without re-deriving; one byte appended to `InternalEngineTests.java` (the checksum) | the hand-written files beside them (`AcceleratedIndexerFactoryTests`, `EngineTestAccess`); whether `SKIPPED` is *right* -- a test skipped with a true-sounding reason it does not deserve passes; OpenSearch tests outside `InternalEngineTests` (the script derives no others) |
 | FFI fuzzing | `crates/lucene-ffi/fuzz/`, CI `fuzz` | a panic (even a caught one), ASan-visible memory error, or implausible result on arbitrary query blobs, `SegmentInfos` bytes, and live-docs words | no finding in 28M+ runs across the four targets; the asserts themselves were checked by planting, in a scratch copy, a `panic!` on query tag 7 (`jvm_search` stopped on "a query blob panicked") and a doc ID offset by 100 (stopped on "a doc id outside the index"), each within seconds | the JNI shim (fuzzed through the C ABI it calls, not through a JVM); inputs past the seeds' reach in a 60-second CI run |
+
+For a new format, [follow the porting workflow](porting-workflow.md) to check behaviour against Lucene as well as the source rules.

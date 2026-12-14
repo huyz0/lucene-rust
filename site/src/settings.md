@@ -1,6 +1,6 @@
 # Plugin settings
 
-These are the settings the plugin adds, grouped by feature. Each group links to its guide and notes where it differs from stock OpenSearch.
+Use this reference to find the settings for a feature. Check [where a change takes effect](learn/configuration.md) before applying it. Each group links to its guide and notes where it differs from stock OpenSearch.
 
 Set them in `opensearch.yml`, with the cluster settings API, or on an index. Settings for the engine library outside OpenSearch (environment variables, Arrow and SQL options, build features) are on [Engine settings](engine-settings.md).
 

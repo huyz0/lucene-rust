@@ -1,6 +1,6 @@
 # OpenSearch: which searches run native
 
-For a search on one shard, the **query phase** finds matches and collects
+For a [search on one shard](../site/src/learn/execution.md), the **query phase** finds matches and collects
 results. The OpenSearch plugin runs this phase natively for the combinations
 below. Other search shapes can use standard Lucene. Check the sort and
 aggregations as well as the query clauses.

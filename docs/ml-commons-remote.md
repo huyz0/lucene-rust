@@ -1,8 +1,7 @@
 # ml-commons remote connectors
 
 A remote model runs outside the OpenSearch process. Its connector describes
-how to send a prediction request and interpret the response. Follow the
-connector from its definition to execution below. The [ML Commons ledger](parity/ml-commons.md)
+how to send a prediction request and interpret the response. For a [model-backed search](../site/src/learn/dense.md), follow the connector from its definition to the prediction request below. The [ML Commons ledger](parity/ml-commons.md)
 tracks the corresponding comparisons with stock.
 
 ## ml-commons `Connector`, `HttpConnector`, `AwsConnector`, `ConnectorUtils`, `RemoteConnectorExecutor`

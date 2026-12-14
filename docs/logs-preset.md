@@ -1,6 +1,6 @@
 # Logs preset
 
-The plugin registers two component templates for log indices. They change
+The logs preset combines time sorting, compression and [column storage](../site/src/guides/doc-values.md) for common log fields. The plugin registers two component templates for log indices. They change
 nothing until an index template names them in `composed_of`:
 
 | Template | What it sets |

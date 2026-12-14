@@ -10,6 +10,8 @@ If you already have a Lucene index, start with its file format. Lucene-RS reads 
 
 ## Find your starting point
 
+If you’re deciding where to run the engine, [compare the OpenSearch plugin, Arrow and the library](integrations.md).
+
 - [Install the plugin](get-started.md), [index three documents](learn/indexing.md) and [run your first query](learn/search.md).
 - [Compare engines](vectors/engines.md) and [try a vector search](vectors/start.md).
 - [Follow a request](learn/execution.md) or [trace a segment](learn/lifecycle.md).
@@ -99,5 +101,7 @@ The engine is the project. Everything else is a way to use it:
 It does not add a query language or a file format. Queries, mappings and index files are Lucene's, and inside
 OpenSearch they are OpenSearch's. Where behaviour differs from stock, [Compatibility](reference/compatibility.md)
 lists the difference with its reason and measured cost. There is no standalone server yet.
+
+To change the engine or the documentation, [start with the contributor guide](develop.md).
 
 Source code and issues: <https://github.com/huyz0/lucene-rust>. Licensed under Apache-2.0.

@@ -77,3 +77,5 @@ Nothing mechanical checks the order or that a benchmark pair exists. The
 `quality-reviewer` agent and the `code-review` checklist ask for it; a diff
 that finishes an area without a stage-2 number is a review failure, not a gate
 failure.
+
+Before submitting the change, [trace the new behaviour to its tests](../site/src/learn/trace.md) and [check the contribution requirements](../site/src/contributing.md).

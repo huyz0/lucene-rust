@@ -799,3 +799,5 @@ cargo run --release -p lucene-search --example knn_nested -- /tmp/data/glove100 
 
 Recall @10 / mean µs. About 700 µs of every filtered row is building the
 filter's bit set, the same for HNSW.
+
+To test these choices on a new field, [configure automatic selection](../../site/src/vectors/auto.md) and [compare the memory and disk policies](../../site/src/vectors/results.md).

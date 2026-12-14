@@ -74,3 +74,5 @@ GloVe-100 (Hugging Face `glove100.npy`), normalized, 390,000 base rows and
   recall-latency curve and always returns 10 groups; on `chunks`, where small
   groups make a 3x oversample enough, oversampling is up to 1.7x faster at the
   same recall. `group_by` is opt-in, so nothing changes for either.
+
+For a knowledge base, [group chunks by page](../../site/src/vectors/pages.md) and compare the number of distinct pages returned for each user.

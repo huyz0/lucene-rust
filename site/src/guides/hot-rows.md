@@ -37,3 +37,5 @@ Leave the defaults unless an index has very many hot rows (raise `max_memory`), 
 hottest rows held (raise `min_update_rate`). Set `index.hot_tier.max_memory: 0` for an index where every
 version must be searchable or replayable. Details of the sketch and accounting:
 [Operating it](../reference/operations.md#hot-rows-update-coalescing).
+
+Before changing the budget, [follow one job through three updates](../learn/updates.md) to see which versions a search can observe.

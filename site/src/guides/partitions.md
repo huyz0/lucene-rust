@@ -1,8 +1,6 @@
 # Partitions and sorted indices
 
-Two ways to keep a tenant's, customer's or time bucket's documents together on disk, so that a
-query filtered to it reads only its share. Both are opt-in and fixed when the index is created. Which
-to use depends on how many partitions you have.
+A search for one tenant can spend much of its time skipping other tenants’ documents. You can sort documents by tenant within each segment or group documents by tenant when building segments. The same choice applies to other keys such as time buckets. Both layouts are fixed at index creation, so [compare large and small tenants](../learn/skew.md) first.
 
 | | Index sort on the key | `index.segment_partition.field` |
 |---|---|---|

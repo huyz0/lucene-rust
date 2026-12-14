@@ -10,3 +10,5 @@ A client request can fan out to several shards. Each shard may have several segm
 4. For a kernel comparison keep the same input bytes and target architecture. Record detected CPU features, compiler profile and tail lengths. Short postings can spend most of their time outside the vectorised loop.
 
 The [AVX-512 report](../reference/benchmarks/fts-avx512.md) isolates text kernels. [PQ4](../vectors/pq4.md) uses small query lookup tables instead. A speedup inside either loop matters only in proportion to the time the request spends there. If a loop takes 20% of a request, doubling its speed reduces total time by 10% before other costs.
+
+To separate CPU time from waiting for index pages, [compare the storage paths](storage.md).

@@ -44,3 +44,5 @@ The text bench (`partition-cost.md`, plain): refresh 451 -> 431 ms mean,
 docs/s about +2%. The plugin-path allocation profile (`alloc-profile
 200000`): 44 -> 43 allocations per indexed document, flush bytes allocated
 125 -> 115 MB per flush; search and fetch allocations unchanged.
+
+For your own log stream, [size bulk requests](../../site/src/learn/bulk.md) and check the effect of merges on sustained throughput.

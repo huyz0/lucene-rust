@@ -97,3 +97,5 @@ adds 1-7 s on GloVe and 11-43 s on fastText, rising with the bit count.
   and `erq2`-`erq8`, and Lucene's OSQ stays the `lucene` engine's `encoder`.
 - IVF with the same quantizers reaches the same recall faster on this
   single segment of 390 000 vectors, with a larger index.
+
+To choose how many bits to keep, [compare RaBitQ and Extended RaBitQ](../../site/src/vectors/rotation.md) at the recall your application needs.

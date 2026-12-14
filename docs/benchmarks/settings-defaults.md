@@ -1,8 +1,6 @@
 # Defaults of the plugin's own settings
 
-A review of every setting, mapping option and codec option the plugin adds on
-top of stock OpenSearch, and the default each should have. The order of
-priorities:
+Use this review to understand why the plugin chooses a default before you override it. Check the [settings reference](../../site/src/settings.md) for the values your deployment accepts. The review weighs three priorities in order.
 
 1. **Portable to stock.** Data stays readable by stock OpenSearch and Lucene,
    and behaviour matches stock, unless deviating buys something real.

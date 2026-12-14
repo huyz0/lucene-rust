@@ -115,3 +115,5 @@ If one search finds the right part number and another finds the best explanation
 Fusion combines existing results. A reranker can examine the query and each shortlisted passage together to produce a new score. Keep the shortlist small enough to fit the latency budget and check that it already includes the passages you need.
 
 The plugin supports the `rerank` extension (`ml_opensearch` and `by_field`) and the two-phase processor. The `ml_opensearch` option calls a cross-encoder through ML Commons. In the [ten-hit comparison](../reference/benchmarks/stock-comparison.md), this took 11.82 ms against 20.75 ms on stock.
+
+If the results will feed a language model, [choose passages and keep their source references](../learn/rag.md).
