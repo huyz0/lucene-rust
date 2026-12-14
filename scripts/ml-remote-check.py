@@ -509,7 +509,7 @@ def refusals(c, ours, stock, run, pem):
 
 
 def remote(c, ours, stock, run):
-    serve_mock()
+    take()  # Discard requests from any earlier agent comparisons.
     for n in (ours, stock):
         n.ok("PUT", "/_cluster/settings", {"persistent": {
             "plugins.ml_commons.trusted_connector_endpoints_regex": [".*"],

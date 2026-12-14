@@ -74,7 +74,8 @@ final class MlChatRunner {
         int trace;
         int max;
         String question;
-        final StringBuilder interactions = new StringBuilder();
+        final List<String> interactions = new ArrayList<>();
+        Map<?, ?> hooks = Map.of();
         List<String> chain;
         MlV2Runner structured;
         boolean memory;
@@ -152,6 +153,10 @@ final class MlChatRunner {
             new MlV2Runner(ml, tools, run, run.specs.isEmpty() ? "" : toolConfigs(run), listener).start(agent, request, null);
             return;
         }
+        MlContextHooks.load(ml, agent, run, ActionListener.wrap(v -> start(run, agent, request, listener), listener::onFailure));
+    }
+
+    private void start(Run run, Map<String, Object> agent, Map<String, Object> request, ActionListener<Map<String, Object>> listener) {
         run.memory = agent.get("memory") instanceof Map<?, ?>;
         String given = run.params.get("memory_id");
         if (run.memory == false) {
@@ -177,21 +182,22 @@ final class MlChatRunner {
         } else {
             run.memoryId = given;
             int limit = Integer.parseInt(run.params.getOrDefault("message_history_limit", String.valueOf(DEFAULT_HISTORY)));
-            ml.memory().recent(given, limit, ActionListener.wrap(history -> {
-                StringBuilder out = new StringBuilder();
-                for (Map<String, Object> turn : history) {
-                    if (turn.get("input") != null && turn.get("response") != null) {
-                        String q = MlAgentRunner.escape(String.valueOf(turn.get("input")));
-                        String a = MlAgentRunner.escape(String.valueOf(turn.get("response")));
-                        switch (run.style) {
-                            case "bedrock" -> out.append("{\"role\":\"user\",\"content\":[{\"text\":\"").append(q).append("\"}]}, {\"role\":\"assistant\",\"content\":[{\"text\":\"").append(a).append("\"}]}, ");
-                            case "gemini" -> out.append("{\"role\":\"user\",\"parts\":[{\"text\":\"").append(q).append("\"}]}, {\"role\":\"model\",\"parts\":[{\"text\":\"").append(a).append("\"}]}, ");
-                            default -> out.append("{\"role\":\"user\",\"content\":\"").append(q).append("\"}, {\"role\":\"assistant\",\"content\":\"").append(a).append("\"}, ");
+            ml.memory().recent(given, limit, ActionListener.wrap(history ->
+                MlContextHooks.history(ml, run, history, false, 0, ActionListener.wrap(window -> {
+                    StringBuilder out = new StringBuilder();
+                    for (Map<String, Object> turn : window) {
+                        if (turn.get("input") != null && turn.get("response") != null) {
+                            String q = MlAgentRunner.escape(String.valueOf(turn.get("input")));
+                            String a = MlAgentRunner.escape(String.valueOf(turn.get("response")));
+                            switch (run.style) {
+                                case "bedrock" -> out.append("{\"role\":\"user\",\"content\":[{\"text\":\"").append(q).append("\"}]}, {\"role\":\"assistant\",\"content\":[{\"text\":\"").append(a).append("\"}]}, ");
+                                case "gemini" -> out.append("{\"role\":\"user\",\"parts\":[{\"text\":\"").append(q).append("\"}]}, {\"role\":\"model\",\"parts\":[{\"text\":\"").append(a).append("\"}]}, ");
+                                default -> out.append("{\"role\":\"user\",\"content\":\"").append(q).append("\"}, {\"role\":\"assistant\",\"content\":\"").append(a).append("\"}, ");
+                            }
                         }
                     }
-                }
-                begin(run, out.toString(), listener);
-            }, listener::onFailure));
+                    begin(run, out.toString(), listener);
+                }, listener::onFailure)), listener::onFailure));
         }
     }
 
@@ -234,6 +240,11 @@ final class MlChatRunner {
     /** One call of the model with the steps so far; its answer as the connector's response map. */
     @SuppressWarnings("unchecked")
     private void call(Run run, Map<String, String> base, ActionListener<Map<String, Object>> listener) {
+        MlContextHooks.interactions(ml, run, 0, ActionListener.wrap(interactions -> predict(run, base, interactions, listener), listener::onFailure));
+    }
+
+    @SuppressWarnings("unchecked")
+    private void predict(Run run, Map<String, String> base, String interactions, ActionListener<Map<String, Object>> listener) {
         Map<String, Object> call = new LinkedHashMap<>(base);
         boolean inject = Boolean.parseBoolean(String.valueOf(call.getOrDefault("inject_datetime", "false")));
         String datetime = inject ? currentDateTime(call.get("datetime_format") == null ? null : String.valueOf(call.get("datetime_format"))) : null;
@@ -242,7 +253,7 @@ final class MlChatRunner {
         }
         call.putIfAbsent("system_prompt", inject ? "You are a helpful assistant.\n\n" + datetime : "You are a helpful assistant.");
         call.putIfAbsent("no_escape_params", NO_ESCAPE);
-        call.put("_interactions", run.interactions.toString());
+        call.put("_interactions", interactions);
         call.put("tool_configs", toolConfigs(run));
         ml.predict(null, run.modelId, Map.of("parameters", call), ActionListener.wrap(answer -> {
             Map<String, Object> first = (Map<String, Object>) ((List<?>) ((Map<String, Object>) ((List<?>) answer.get("inference_results")).get(0)).get("output")).get(0);
@@ -320,23 +331,25 @@ final class MlChatRunner {
         String assistant = MlCommons.json(message);
         if (type.equals("IndexMappingTool") && params.containsKey("index") == false) {
             trace(run, arguments, "Failed to run the tool " + name + " due to wrong input " + arguments + ".", name, ActionListener.wrap(v -> {
-                run.interactions.append(", ").append(assistant);
+                run.interactions.add(assistant);
                 iterate(run, round + 1, listener);
             }, listener::onFailure));
             return;
         }
         ActionListener<MlAgentRunner.Answer> done = ActionListener.wrap(answer -> {
-            String out = answer.text() != null ? answer.text() : MlCommons.json(answer.tensors());
+            String out = MlContextHooks.tool(run, answer.text() != null ? answer.text() : MlCommons.json(answer.tensors()));
             if (run.structured != null) run.structured.interaction(id, name, arguments, out);
             trace(run, arguments, out, name, ActionListener.wrap(v -> {
-                run.interactions.append(", ").append(assistant).append(", ").append(toolResult(run, id, name, out, false));
+                run.interactions.add(assistant);
+                run.interactions.add(toolResult(run, id, name, out, false));
                 iterate(run, round + 1, listener);
             }, listener::onFailure));
         }, e -> {
             String text = "Tool " + name + " failed: " + e.getMessage();
             if (run.structured != null) run.structured.interaction(id, name, arguments, text);
             trace(run, arguments, "Failed to run the tool " + name + " with the error message " + e.getMessage() + ".", name, ActionListener.wrap(v -> {
-                run.interactions.append(", ").append(assistant).append(", ").append(toolResult(run, id, name, text, true));
+                run.interactions.add(assistant);
+                run.interactions.add(toolResult(run, id, name, text, true));
                 iterate(run, round + 1, listener);
             }, listener::onFailure));
         });

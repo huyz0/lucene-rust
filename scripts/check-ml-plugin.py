@@ -606,10 +606,13 @@ def main():
             "remote": lambda: remote_check.remote(c, ours, stock, RUN),
             "placement": lambda: placement(c, ours, stock, zips["tiny-bert"]),
             "pretrained": lambda: pretrained_check.pretrained(c, ours, stock, close),
-            "agents": lambda: agents_check.agents(c, ours, stock),
+            "agents": lambda: agents_check.agents(c, ours, stock, remote_check),
             "highlighter": lambda: highlighter_check.highlighter(c, ours, stock, close),
         }
-        for name in (a.only.split(",") if a.only else [k for k in sections if k not in ("pretrained", "highlighter")]):
+        selected = (a.only.split(",") if a.only else [k for k in sections if k not in ("pretrained", "highlighter")])
+        if {'agents', 'remote'}.intersection(selected):
+            remote_check.serve_mock()
+        for name in selected:
             c.section(name, sections[name])
     finally:
         for f in c.failed:

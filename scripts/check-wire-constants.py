@@ -144,6 +144,7 @@ JAVA_ONLY = {
     ("JsScripts.java", "CACHE_LIMIT"): "the plugin's cache of js check results, in Java only",
     ("MlAgents.java", "MAX_NAME"): "the longest agent name ml-commons accepts, checked in Java when an agent is registered or updated",
     ("MlAgentRunner.java", "MAX_DEPTH"): "how many agents may call one another through AgentTool, checked in Java",
+    ("MlExpiry.java", "COUNT_CAP"): "the Java memory retention job's per-run count limit, never sent to the native engine",
     ("MlExpiry.java", "PAGE"): "the number of documents fetched per Java retention scan page, never sent to the native engine",
     ("MlMemory.java", "DEFAULT_MAX"): "stock's default page size of the memory listings, Java only",
     ("MlChatRunner.java", "DEFAULT_MAX_ITERATIONS"): "stock's default max_iteration of a conversational agent, Java only",

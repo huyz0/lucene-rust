@@ -1,0 +1,409 @@
+/*
+ * Copyright OpenSearch Contributors
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+// Schema analysis and validation adapted from ML Commons 3.9.0.0 AgenticSearchTemplateService.
+package org.lucenerust.opensearch.ml;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.opensearch.action.admin.indices.get.GetIndexResponse;
+import org.opensearch.cluster.metadata.MappingMetadata;
+import org.opensearch.common.xcontent.LoggingDeprecationHandler;
+import org.opensearch.core.xcontent.MediaTypeRegistry;
+import org.opensearch.core.xcontent.NamedXContentRegistry;
+import org.opensearch.core.xcontent.XContentParser;
+import org.opensearch.script.Script;
+import org.opensearch.script.ScriptService;
+import org.opensearch.script.ScriptType;
+import org.opensearch.script.TemplateScript;
+
+final class MlTemplateSchema {
+    private static final String SAMPLE_STRING = "x";
+    private static final org.apache.logging.log4j.Logger log = org.apache.logging.log4j.LogManager.getLogger(MlTemplateSchema.class);
+    private final NamedXContentRegistry xContentRegistry;
+    private final ScriptService scriptService;
+
+    MlTemplateSchema(NamedXContentRegistry registry, ScriptService scripts) {
+        xContentRegistry = registry;
+        scriptService = scripts;
+    }
+
+    Map<String, Object> deriveSchema(String body, List<String> mappingFields) {
+        Map<String, Object> schema = MustacheTemplateAnalyzer.derive(body);
+        if (mappingFields == null || mappingFields.isEmpty()) {
+            return schema;
+        }
+        for (Map.Entry<String, Object> e : schema.entrySet()) {
+            String name = e.getKey();
+            @SuppressWarnings("unchecked")
+            Map<String, Object> spec = (Map<String, Object>) e.getValue();
+            // Field-selector params (e.g. sort_by, *_field): scope them to the mapping's
+            // field names so the model can only target an existing field. Only for
+            // string-typed params that don't already carry an enum.
+            if (targetsAField(name)
+                && MustacheTemplateAnalyzer.TYPE_STRING.equals(spec.get(MustacheTemplateAnalyzer.TYPE_KEY))
+                && !spec.containsKey(MustacheTemplateAnalyzer.ENUM_KEY)) {
+                spec.put(MustacheTemplateAnalyzer.ENUM_KEY, new ArrayList<>(mappingFields));
+                spec.put(MustacheTemplateAnalyzer.SOURCE_KEY, MustacheTemplateAnalyzer.SOURCE_MAPPING);
+            }
+        }
+        return schema;
+    }
+
+    /**
+     * Enrich a derived schema in place with a description and a fixed-value enum per
+     * param, recovered from where each param renders in the body (see
+     * {@link TemplateStructureAnalyzer}). Best-effort: any failure, or a body that will not
+     * render to parseable JSON, leaves the base derivation untouched. Only writes an empty
+     * description and only adds an enum a param does not already carry, so a field-name enum
+     * from {@link #deriveSchema} is preserved.
+     */
+    String enrichStructurally(String body, Map<String, Object> schema) {
+        try {
+            TemplateStructureAnalyzer.MarkerSet markers = TemplateStructureAnalyzer.buildMarkers(schema);
+            Map<String, Object> rendered = renderToMap(body, markers.renderParams());
+            if (rendered == null) {
+                return null;
+            }
+            // Render with optionals omitted so an optional param's slot shows the body's own
+            // default; read that value at the param's (stable) path below.
+            Map<String, Object> defaults = renderToMap(body, sampleParams(schema, true));
+            applyStructuralEnrichment(schema, markers, rendered, defaults);
+            // Derive a one-line template-level description (capabilities grouped by clause)
+            // for multi-template selection. Null when no role is recovered.
+            return TemplateStructureAnalyzer.describeTemplate(schema, markers, rendered);
+        } catch (Exception e) {
+            log.warn("Structural enrichment skipped: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Apply the facts recovered from the rendered trees to the schema in place. Split from
+     * {@link #enrichStructurally} so the mutation logic is testable without a cluster: the
+     * caller owns rendering, this owns locate + per-param enrichment.
+     */
+    void applyStructuralEnrichment(
+        Map<String, Object> schema,
+        TemplateStructureAnalyzer.MarkerSet markers,
+        Map<String, Object> rendered,
+        Map<String, Object> defaults
+    ) {
+        Map<String, TemplateStructureAnalyzer.Located> located = TemplateStructureAnalyzer.locate(rendered, markers);
+        for (Map.Entry<String, Object> entry : schema.entrySet()) {
+            if (!(entry.getValue() instanceof Map)) {
+                continue;
+            }
+            @SuppressWarnings("unchecked")
+            Map<String, Object> spec = (Map<String, Object>) entry.getValue();
+            enrichParam(entry.getKey(), spec, located.get(entry.getKey()), rendered, defaults);
+        }
+    }
+
+    /** Apply the recovered enum and description to one param, respecting values already set. */
+    private void enrichParam(
+        String param,
+        Map<String, Object> spec,
+        TemplateStructureAnalyzer.Located located,
+        Map<String, Object> rendered,
+        Map<String, Object> defaults
+    ) {
+        Object existing = spec.get(MustacheTemplateAnalyzer.DESCRIPTION_KEY);
+        boolean hasDescription = existing instanceof String && !((String) existing).isEmpty();
+        String type = spec.get(MustacheTemplateAnalyzer.TYPE_KEY) instanceof String
+            ? (String) spec.get(MustacheTemplateAnalyzer.TYPE_KEY)
+            : MustacheTemplateAnalyzer.TYPE_STRING;
+
+        // Array and boolean params carry no single clause or field, so describe them from
+        // their type alone (no marker to locate).
+        if (!hasDescription && MustacheTemplateAnalyzer.TYPE_ARRAY.equals(type)) {
+            spec.put(MustacheTemplateAnalyzer.DESCRIPTION_KEY, "A JSON array or object passed as a raw JSON string.");
+            return;
+        }
+        if (!hasDescription && MustacheTemplateAnalyzer.TYPE_BOOLEAN.equals(type)) {
+            spec.put(MustacheTemplateAnalyzer.DESCRIPTION_KEY, "Set to true to enable the optional " + param + " clause.");
+            return;
+        }
+
+        if (located == null) {
+            return;
+        }
+        TemplateStructureAnalyzer.Facts facts = TemplateStructureAnalyzer.classify(located, rendered);
+
+        // A closed-vocabulary slot becomes an enum: only for a string param with no enum yet,
+        // so a field-name enum from deriveSchema is left as is.
+        List<String> vocab = TemplateStructureAnalyzer.vocabEnum(facts);
+        if (vocab != null && MustacheTemplateAnalyzer.TYPE_STRING.equals(type) && !spec.containsKey(MustacheTemplateAnalyzer.ENUM_KEY)) {
+            spec.put(MustacheTemplateAnalyzer.ENUM_KEY, new ArrayList<>(vocab));
+        }
+
+        if (hasDescription) {
+            return;
+        }
+        Object defaultValue = null;
+        if (Boolean.FALSE.equals(spec.get(MustacheTemplateAnalyzer.REQUIRED_KEY)) && located.isStablePath() && defaults != null) {
+            defaultValue = TemplateStructureAnalyzer.valueAt(defaults, located.path);
+        }
+        String description = TemplateStructureAnalyzer.describe(facts, defaultValue);
+        if (description != null) {
+            spec.put(MustacheTemplateAnalyzer.DESCRIPTION_KEY, description);
+        }
+    }
+
+    /** Heuristic: a param that selects a field (named "field", "sort_by", or ending in _field). */
+    private static boolean targetsAField(String name) {
+        String n = name.toLowerCase(java.util.Locale.ROOT);
+        return n.equals("field") || n.equals("sort_by") || n.endsWith("_field");
+    }
+
+    /**
+     * Render the body twice through the cluster's Mustache engine — once with every
+     * param filled, once with only required params — and confirm each renders to
+     * legal JSON. Exercises the optional-clause sections so a body that can't render
+     * to legal DSL fails here, not on the first query.
+     */
+    void preflightValidate(String body, Map<String, Object> paramSchema) {
+        Map<String, Object> allFilled = sampleParams(paramSchema, false);
+        renderAndCheckJson(body, allFilled, "all-filled");
+        Map<String, Object> requiredOnly = sampleParams(paramSchema, true);
+        renderAndCheckJson(body, requiredOnly, "required-only");
+    }
+
+    private void renderAndCheckJson(String body, Map<String, Object> params, String label) {
+        String rendered;
+        try {
+            Script script = new Script(ScriptType.INLINE, "mustache", body, Collections.emptyMap());
+            TemplateScript.Factory factory = scriptService.compile(script, TemplateScript.CONTEXT);
+            rendered = factory.newInstance(params).execute();
+        } catch (Exception e) {
+            throw new IllegalArgumentException("Template failed to render (" + label + "): " + e.getMessage(), e);
+        }
+        // JSON-legality only. Parsing as a search body would be stricter, but the
+        // sampleValue placeholders aren't domain-valid ("x" for a sort order or a
+        // boost_mode), so real templates would fail here on the placeholder, not the body.
+        try (
+            XContentParser parser = MediaTypeRegistry.JSON
+                .xContent()
+                .createParser(xContentRegistry, LoggingDeprecationHandler.INSTANCE, rendered)
+        ) {
+            parser.map();
+        } catch (Exception e) {
+            throw new IllegalArgumentException("Template rendered invalid JSON (" + label + "): " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Render the body with the given params and return the parsed JSON, or null on any
+     * failure. Unlike {@link #renderAndCheckJson} this never throws: structural enrichment is
+     * best-effort, so a body that will not render simply yields no enrichment.
+     */
+    private Map<String, Object> renderToMap(String body, Map<String, Object> params) {
+        try {
+            Script script = new Script(ScriptType.INLINE, "mustache", body, Collections.emptyMap());
+            TemplateScript.Factory factory = scriptService.compile(script, TemplateScript.CONTEXT);
+            String rendered = factory.newInstance(params).execute();
+            try (
+                XContentParser parser = MediaTypeRegistry.JSON
+                    .xContent()
+                    .createParser(xContentRegistry, LoggingDeprecationHandler.INSTANCE, rendered)
+            ) {
+                return parser.map();
+            }
+        } catch (Exception e) {
+            log.debug("Structural render did not produce parseable JSON: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    /** Build a placeholder param set for pre-flight: sample values by type. */
+    private static Map<String, Object> sampleParams(Map<String, Object> paramSchema, boolean requiredOnly) {
+        Map<String, Object> params = new LinkedHashMap<>();
+        for (Map.Entry<String, Object> e : paramSchema.entrySet()) {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> spec = (Map<String, Object>) e.getValue();
+            boolean required = Boolean.TRUE.equals(spec.get(MustacheTemplateAnalyzer.REQUIRED_KEY));
+            if (requiredOnly && !required) {
+                continue;
+            }
+            params.put(e.getKey(), sampleValue(spec));
+        }
+        return params;
+    }
+
+    private static Object sampleValue(Map<String, Object> spec) {
+        Object enumValues = spec.get(MustacheTemplateAnalyzer.ENUM_KEY);
+        if (enumValues instanceof List && !((List<?>) enumValues).isEmpty()) {
+            return ((List<?>) enumValues).get(0);
+        }
+        String type = String.valueOf(spec.get(MustacheTemplateAnalyzer.TYPE_KEY));
+        switch (type) {
+            case MustacheTemplateAnalyzer.TYPE_NUMBER:
+                return 1;
+            case MustacheTemplateAnalyzer.TYPE_BOOLEAN:
+                return true;
+            case MustacheTemplateAnalyzer.TYPE_ARRAY:
+                return "[]"; // triple-stache injects raw JSON; an empty array is legal
+            default:
+                return SAMPLE_STRING;
+        }
+    }
+    @SuppressWarnings("unchecked")
+    static List<String> extractFieldNames(GetIndexResponse response) {
+        Map<String, MappingMetadata> mappings = response.mappings();
+        List<String> fields = new ArrayList<>();
+        if (mappings == null || mappings.isEmpty()) {
+            return fields;
+        }
+        MappingMetadata mapping = mappings.values().iterator().next();
+        Map<String, Object> source = mapping.getSourceAsMap();
+        Object props = source.get("properties");
+        if (props instanceof Map) {
+            collectFieldNames((Map<String, Object>) props, "", fields);
+        }
+        return fields;
+    }
+
+    /**
+     * Collect the mapping's leaf field names, skipping the {@code object}/{@code nested}
+     * containers on the way down.
+     *
+     * <p>Only leaves are valid targets for a field-selector param: a container like
+     * {@code spec} in {@code spec.os} cannot be sorted on or matched against, so
+     * including it would let the model pick a field that fails at query time.
+     */
+    @SuppressWarnings("unchecked")
+    static void collectFieldNames(Map<String, Object> properties, String prefix, List<String> out) {
+        for (Map.Entry<String, Object> e : properties.entrySet()) {
+            String name = prefix.isEmpty() ? e.getKey() : prefix + "." + e.getKey();
+            Object value = e.getValue();
+            if (!(value instanceof Map)) {
+                out.add(name);
+                continue;
+            }
+            Map<String, Object> field = (Map<String, Object>) value;
+            if (field.get("properties") instanceof Map) {
+                // A container: recurse for its leaves and don't offer the container itself.
+                collectFieldNames((Map<String, Object>) field.get("properties"), name, out);
+            } else {
+                out.add(name);
+            }
+            // Expose a text field's keyword sub-field (used for exact/sort).
+            if (field.get("fields") instanceof Map) {
+                for (String sub : ((Map<String, Object>) field.get("fields")).keySet()) {
+                    out.add(name + "." + sub);
+                }
+            }
+        }
+    }
+    static Map<String, Object> mergeParamSchema(Map<String, Object> stored, Map<String, Object> patch) {
+        Map<String, Object> merged = new LinkedHashMap<>(stored == null ? Collections.emptyMap() : stored);
+        for (Map.Entry<String, Object> e : patch.entrySet()) {
+            String name = e.getKey();
+            if (!(e.getValue() instanceof Map)) {
+                throw new IllegalArgumentException("param '" + name + "' schema entry must be an object");
+            }
+            @SuppressWarnings("unchecked")
+            Map<String, Object> patchSpec = (Map<String, Object>) e.getValue();
+            Object storedSpec = merged.get(name);
+            if (storedSpec == null) {
+                throw new IllegalArgumentException(
+                    "param '"
+                        + name
+                        + "' is not a parameter of template body; "
+                        + "cannot add params that the Mustache body never references"
+                );
+            }
+            @SuppressWarnings("unchecked")
+            Map<String, Object> mergedSpec = new LinkedHashMap<>((Map<String, Object>) storedSpec);
+            mergedSpec.putAll(patchSpec);
+            merged.put(name, mergedSpec);
+        }
+        return merged;
+    }
+
+    /**
+     * Reject any param in a caller-supplied schema that the Mustache body does not
+     * reference. Such a param can never be filled or rendered. This applies the same
+     * guard {@link #mergeParamSchema} uses for a schema edit, so register and update
+     * enforce the same contract.
+     */
+    void rejectUnknownParams(Map<String, Object> paramSchema, String body) {
+        Map<String, Object> bodyParams = MustacheTemplateAnalyzer.derive(body);
+        for (String name : paramSchema.keySet()) {
+            if (!bodyParams.containsKey(name)) {
+                throw new IllegalArgumentException(
+                    "param '"
+                        + name
+                        + "' is not a parameter of template body; "
+                        + "cannot register params that the Mustache body never references"
+                );
+            }
+        }
+    }
+
+    /**
+     * Check a param-schema is internally consistent. {@link #preflightValidate} renders
+     * from {@link #sampleValue} placeholders, so it cannot see a self-contradictory
+     * spec: an {@code enum} whose values don't fit the declared {@code type}, or an
+     * empty {@code enum}, which the agent server rejects only when building its model.
+     */
+    static void validateParamSchema(Map<String, Object> paramSchema) {
+        for (Map.Entry<String, Object> e : paramSchema.entrySet()) {
+            String name = e.getKey();
+            if (!(e.getValue() instanceof Map)) {
+                throw new IllegalArgumentException("param '" + name + "' schema entry must be an object");
+            }
+            @SuppressWarnings("unchecked")
+            Map<String, Object> spec = (Map<String, Object>) e.getValue();
+            Object type = spec.get(MustacheTemplateAnalyzer.TYPE_KEY);
+            if (!(type instanceof String) || ((String) type).isEmpty()) {
+                throw new IllegalArgumentException("param '" + name + "' must declare a non-empty string 'type'");
+            }
+            Object required = spec.get(MustacheTemplateAnalyzer.REQUIRED_KEY);
+            if (required != null && !(required instanceof Boolean)) {
+                throw new IllegalArgumentException("param '" + name + "' has a non-boolean 'required'");
+            }
+            Object enumValues = spec.get(MustacheTemplateAnalyzer.ENUM_KEY);
+            if (enumValues == null) {
+                continue;
+            }
+            if (!(enumValues instanceof List) || ((List<?>) enumValues).isEmpty()) {
+                throw new IllegalArgumentException("param '" + name + "' has an empty or non-list 'enum'");
+            }
+            for (Object value : (List<?>) enumValues) {
+                if (!valueFitsType(value, (String) type)) {
+                    throw new IllegalArgumentException(
+                        "param '" + name + "' enum value '" + value + "' does not fit declared type '" + type + "'"
+                    );
+                }
+            }
+        }
+    }
+
+    /**
+     * Whether a schema-supplied value is usable for a param of {@code type}. An
+     * {@code array} param is a triple-stache slot and must carry raw JSON as a string:
+     * the Mustache engine stringifies a {@code List} instead of emitting JSON
+     * ({@code [{"term":{"t":"a"}}]} becomes {@code {0={term={t=a}}}}).
+     */
+    private static boolean valueFitsType(Object value, String type) {
+        if (value == null) {
+            return false;
+        }
+        switch (type) {
+            case MustacheTemplateAnalyzer.TYPE_NUMBER:
+                return value instanceof Number;
+            case MustacheTemplateAnalyzer.TYPE_BOOLEAN:
+                return value instanceof Boolean;
+            case MustacheTemplateAnalyzer.TYPE_ARRAY:
+                return value instanceof String;
+            default:
+                return value instanceof String;
+        }
+    }
+}

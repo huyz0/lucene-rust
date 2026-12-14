@@ -335,3 +335,143 @@ fn checks_headers_and_escapes() {
     );
     assert!(validate_headers(&[("k".into(), "v".repeat(9000))]).is_err());
 }
+
+#[test]
+fn structured_outputs_are_opt_in_and_limited_to_provider_fields() {
+    let mut c = connector(
+        "http",
+        r#"{"action_type":"predict","method":"POST","url":"http://localhost:8791","supports_structured_output":true,"request_body":"{\"model\":\"m\",\"generationConfig\":{\"keep\":true,\"count\":1},\"toolConfig\":null}"}"#,
+        "",
+    );
+    let params = remote(&[
+        (
+            "_response_format_additions_json",
+            r#"{"type":"json_schema"}"#,
+        ),
+        ("_response_format_json", r#"{"type":"text","schema":{}}"#),
+        (
+            "_generationConfig_additions_json",
+            r#"{"count":2,"new":true}"#,
+        ),
+        ("_toolConfig_additions_json", r#"{"tools":[]}"#),
+        ("_model_json", r#"{"other":1}"#),
+        ("_stream_json", "{}"),
+    ]);
+    let send = |c: &Connector, p: &Input| body(&call(c, "REMOTE", p, &[]).unwrap());
+    assert_eq!(
+        send(&c, &params),
+        r#"{"model":"m","generationConfig":{"keep":true,"count":2,"new":true},"toolConfig":{"tools":[]},"response_format":{"type":"json_schema","schema":{}}}"#
+    );
+    let initial = c.actions[0].request_body.clone().unwrap();
+    assert_eq!(
+        send(
+            &c,
+            &remote(&[
+                ("_response_format_json", "[]"),
+                ("_toolConfig_json", "invalid")
+            ])
+        ),
+        initial
+    );
+    c.actions[0].supports_structured_output = false;
+    assert_eq!(send(&c, &params), initial);
+    c.actions[0].supports_structured_output = true;
+    c.actions[0].request_body = Some("[]".into());
+    assert_eq!(send(&c, &params), "[]");
+}
+
+#[test]
+fn tensor_response_shapes() {
+    let t = Tensor::Numbers {
+        name: "embedding".into(),
+        data_type: "FLOAT32".into(),
+        shape: vec![2],
+        data: vec![Json::Number("1.25".into()), Json::Number("2".into())],
+    };
+    assert_eq!(
+        t.to_json().to_compact(),
+        r#"{"name":"embedding","data_type":"FLOAT32","shape":[2],"data":[1.25,2]}"#
+    );
+    let object = Json::parse(r#"{"label":"fruit"}"#).unwrap();
+    assert_eq!(
+        Tensor::Map(object.clone()).to_json().to_compact(),
+        r#"{"name":"response","dataAsMap":{"label":"fruit"}}"#
+    );
+    assert_eq!(Tensor::Raw(object.clone()).to_json(), object);
+}
+
+#[test]
+fn script_input_conversion_is_opt_in() {
+    let mut c = connector(
+        "http",
+        r#"{"action_type":"predict","method":"POST","url":"http://h/","request_body":"{}","pre_process_function":"return params;"}"#,
+        "",
+    );
+    let input = Input::Remote(vec![
+        ("object".into(), Some(r#"{"x":true}"#.into())),
+        ("text".into(), Some("hi".into())),
+        ("absent".into(), None),
+    ]);
+    assert_eq!(c.split("predict", input.clone()).unwrap().len(), 1);
+    assert_eq!(c.split("predict", docs(&[])).unwrap().len(), 1);
+    assert_eq!(body(&call(&c, "REMOTE", &input, &[]).unwrap()), "{}");
+    let script = |c: &Connector, input: &Input| {
+        let Prepared::Script(s) = c
+            .prepare("predict", "REMOTE", input, &[], None, "")
+            .unwrap()
+        else {
+            panic!("expected preprocessing")
+        };
+        s.params
+    };
+    for suffix in [
+        "process_remote_inference_input",
+        "convert_remote_inference_param_to_object",
+        "convert_input_to_json_string",
+    ] {
+        c.parameters
+            .insert(format!("pre_process_function.{suffix}"), "true".into());
+    }
+    assert_eq!(
+        script(&c, &input),
+        r#"{"object":{"x":true},"text":"hi","absent":null}"#
+    );
+    let pair = Input::TextSimilarity {
+        query: "fruit".into(),
+        docs: vec!["pear".into()],
+    };
+    assert_eq!(
+        script(&c, &pair),
+        r#"{"algorithm":"REMOTE","query_text":"fruit","text_docs":"[\"pear\"]"}"#
+    );
+    assert!(script_parameters("{}").unwrap().is_empty());
+    c.actions[0].pre_process_function = None;
+    assert!(call(&c, "TEXT_SIMILARITY", &pair, &[]).is_err());
+    assert!(call(&c, "TEXT_EMBEDDING", &docs(&["fruit"]), &[]).is_ok());
+}
+
+#[test]
+fn remote_payload_defaults_and_invalid_endpoints() {
+    for bad in ["{}", r#"{"protocol":"unknown"}"#, "["] {
+        assert!(Connector::from_json(bad).is_err());
+    }
+    let mut c = connector(
+        "google_cloud",
+        r#"{"action_type":"predict","method":"POST","url":"http://h/","name":9}"#,
+        r#","enabled":true"#,
+    );
+    assert_eq!(c.parameters["enabled"], "true");
+    assert_eq!(c.actions[0].name.as_deref(), Some("9"));
+    assert!(call(&c, "REMOTE", &remote(&[]), &[]).is_err());
+    let input = remote(&[("http_body", "[1]")]);
+    assert_eq!(body(&call(&c, "REMOTE", &input, &[]).unwrap()), "[1]");
+    c.actions[0].request_body = Some(r#"{"x":"${parameters.x:-null}"}"#.into());
+    assert_eq!(
+        body(&call(&c, "REMOTE", &input, &[]).unwrap()),
+        r#"{"x":null}"#
+    );
+    c.actions[0].url = "invalid".into();
+    assert!(call(&c, "REMOTE", &input, &[]).is_err());
+    c.actions[0].method = "PATCH".into();
+    assert!(call(&c, "REMOTE", &input, &[]).is_err());
+}

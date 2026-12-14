@@ -137,7 +137,11 @@ public final class MlActions {
 
     /** The action handlers to register, with the node-to-node actions. */
     public static List<ActionHandler<?, ?>> handlers() {
-        return java.util.stream.Stream.concat(core().stream(), MlMcpServer.handlers().stream()).toList();
+        var result = new java.util.ArrayList<>(core());
+        result.addAll(MlMcpServer.handlers());
+        result.addAll(MlSearchTemplates.handlers());
+        result.addAll(MlContextTemplates.handlers());
+        return List.copyOf(result);
     }
 
     private static List<ActionHandler<?, ?>> core() {
@@ -194,6 +198,9 @@ public final class MlActions {
             new ActionHandler<>(GET_AM_MEMORY, GetAmMemory.class),
             new ActionHandler<>(UPDATE_AM_MEMORY, UpdateAmMemory.class),
             new ActionHandler<>(DELETE_AM_MEMORY, DeleteAmMemory.class),
+            new ActionHandler<>(MlMemorySearch.DELETE, MlMemorySearch.Delete.class),
+            new ActionHandler<>(MlMemorySearch.SEMANTIC, MlMemorySearch.Semantic.class),
+            new ActionHandler<>(MlMemorySearch.HYBRID, MlMemorySearch.Hybrid.class),
             new ActionHandler<>(SEARCH_AM_MEMORIES, SearchAmMemories.class),
             new ActionHandler<>(LIST_TOOLS, ListTools.class),
             new ActionHandler<>(GET_TOOL, GetTool.class),

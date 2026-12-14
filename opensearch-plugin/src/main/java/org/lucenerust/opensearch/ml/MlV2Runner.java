@@ -63,23 +63,28 @@ final class MlV2Runner {
         int window = limit > 0 ? Math.min(limit, 10000) : 10000;
         ActionListener<MlMemoryContainers.History> loaded = ActionListener.wrap(h -> {
             history = h;
-            replay(h.messages().subList(Math.max(0, h.messages().size() - window), h.messages().size()));
-            prior = messages.size();
-            messages.addAll(incoming);
-            if (legacy) {
-                run.memoryId = h.session();
-                String chat = String.join(",", messages.subList(0, prior).stream().map(this::wire).map(MlCommons::json).toList());
-                run.params.put("_chat_history", chat.isEmpty() ? "" : chat + ", ");
-                if (agent.get("model") != null) {
-                    var question = wire(incoming.getFirst());
-                    if ("openai".equals(run.style)) question.put("content", run.question);
-                    run.params.put("body", MlCommons.json(question));
-                    run.params.put("no_escape_params", "_chat_history,_tools,_interactions,tool_configs,body,top_p_field,temperature_field");
+            var recent = h.messages().subList(Math.max(0, h.messages().size() - window), h.messages().size());
+            ActionListener<List<Map<String, Object>>> ready = ActionListener.wrap(windowed -> {
+                replay(windowed);
+                prior = messages.size();
+                messages.addAll(incoming);
+                if (legacy) {
+                    run.memoryId = h.session();
+                    String chat = String.join(",", messages.subList(0, prior).stream().map(this::wire).map(MlCommons::json).toList());
+                    run.params.put("_chat_history", chat.isEmpty() ? "" : chat + ", ");
+                    if (agent.get("model") != null) {
+                        var question = wire(incoming.getFirst());
+                        if ("openai".equals(run.style)) question.put("content", run.question);
+                        run.params.put("body", MlCommons.json(question));
+                        run.params.put("no_escape_params", "_chat_history,_tools,_interactions,tool_configs,body,top_p_field,temperature_field");
+                    }
+                    flush(() -> legacyStart.accept(listener));
+                } else {
+                    flush(this::predict);
                 }
-                flush(() -> legacyStart.accept(listener));
-            } else {
-                flush(this::predict);
-            }
+            }, listener::onFailure);
+            if (legacy) MlContextHooks.history(ml, run, recent, true, 0, ready);
+            else ready.onResponse(recent);
         }, listener::onFailure);
         String session = run.params.get("memory_id");
         if (useRemote) {
