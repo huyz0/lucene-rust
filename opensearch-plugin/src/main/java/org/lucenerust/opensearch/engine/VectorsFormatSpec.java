@@ -43,7 +43,10 @@ public record VectorsFormatSpec(int kind, int maxConn, int beamWidth, int encodi
     public static final int SINGLE_BIT = 3;
     public static final int DIBIT = 4;
 
-    /** Exclusive upper bound on wire numbers, including model-only slots 13 and 14. */
+    /**
+     * Exclusive upper bound on wire numbers usable without parameters, including model-only slots 13
+     * and 14; 19 ({@code product}) needs {@link #withProduct}.
+     */
     static final int IVF_QUANTIZERS = 19;
     /** The wire number of {@code auto}: IVF only, an HNSW walk has no such codes. */
     public static final int IVF_AUTO_QUANTIZER = 12;

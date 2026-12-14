@@ -76,7 +76,8 @@ impl ProductFactory {
 
 /// Product codes of about `width` coordinates per sub-quantizer whatever the
 /// dimension: `m` is the dimension over its smallest divisor of at least
-/// `width`. An automatic-selection candidate.
+/// `width`. A candidate to compare in automatic selection (the IVF
+/// benchmark's `pqw<width>x<bits>`); the defaults leave it out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ProductWidthFactory {
     width: usize,
@@ -371,6 +372,11 @@ impl QueryScorer for Scorer {
     fn set_centroid(&mut self, _: &[f32]) {}
 
     fn score(&self, code: &[u8]) -> f32 {
+        assert_eq!(
+            code.len(),
+            (self.m * usize::from(self.bits)).div_ceil(8),
+            "code length"
+        );
         let entries = 1usize << self.bits;
         let sum: f32 = if self.bits == 8 {
             code.iter()
@@ -475,6 +481,41 @@ mod tests {
             .unwrap();
         assert_eq!(pq4.name(), "pq4");
         assert_eq!(pq4.scan_cost(), 1.0);
+    }
+
+    #[test]
+    fn every_packed_width_encodes_each_entry_to_its_own_label() {
+        // As many distinct rows as entries: each row is a codebook entry, so
+        // it encodes to its own index in every sub-quantizer and scores exactly.
+        let (dim, m) = (12, 12);
+        for bits in [1u8, 2, 3, 5, 6, 7] {
+            let n = 1usize << bits;
+            let data: Vec<f32> = (0..n * dim)
+                .map(|i| ((i / dim) * 7 + i % dim) as f32)
+                .collect();
+            let q = ProductFactory::new(m, bits)
+                .train(dim, Euclidean, &data)
+                .unwrap();
+            let entries = (0..n).map(|r| &data[r * dim..(r + 1) * dim]);
+            for (r, row) in entries.enumerate() {
+                let mut code = vec![0; q.code_len()];
+                q.encode(row, &[], &mut code);
+                let book = |s: usize| {
+                    let book = &q.state()[6 + 4 * s * n..6 + 4 * (s + 1) * n];
+                    book.chunks_exact(4)
+                        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                        .collect::<Vec<_>>()
+                };
+                for (s, &x) in row.iter().enumerate().take(m) {
+                    assert_eq!(
+                        book(s)[label(&code, bits, s)],
+                        x,
+                        "bits {bits} row {r} sub {s}"
+                    );
+                }
+                assert_eq!(q.query_scorer(row).score(&code), 1.0, "bits {bits} row {r}");
+            }
+        }
     }
 
     #[test]
