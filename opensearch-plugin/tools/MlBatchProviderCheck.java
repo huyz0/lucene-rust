@@ -72,18 +72,18 @@ public final class MlBatchProviderCheck {
 
     public static void main(String[] args) {
         states();
-        String cancel = "cancel_batch_predict";
-        check(Map.of(), MlBatchProvider.result(cancel, Map.of("inference_results", List.of(Map.of("status_code", 200)))));
+        String cancelAction = "cancel_batch_predict";
+        check(Map.of(), MlBatchProvider.result(cancelAction, Map.of("inference_results", List.of(Map.of("status_code", 200)))));
         for (int status : List.of(202, 204)) {
             try {
-                MlBatchProvider.result(cancel, Map.of("inference_results", List.of(Map.of("status_code", status))));
+                MlBatchProvider.result(cancelAction, Map.of("inference_results", List.of(Map.of("status_code", status))));
                 throw new AssertionError("Accepted cancellation with " + status);
             } catch (org.opensearch.OpenSearchException error) {
                 check("Couldn't cancel the transform job. Please try again", error.getMessage());
             }
         }
         try {
-            MlBatchProvider.result(cancel, Map.of("inference_results", List.of()));
+            MlBatchProvider.result(cancelAction, Map.of("inference_results", List.of()));
             throw new AssertionError("Accepted missing output");
         } catch (org.opensearch.ResourceNotFoundException error) {
             check("Couldn't fetch status of the transform job", error.getMessage());
