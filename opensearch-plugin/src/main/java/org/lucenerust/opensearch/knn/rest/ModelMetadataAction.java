@@ -35,16 +35,30 @@ public final class ModelMetadataAction extends TransportClusterManagerNodeAction
 
     public static final class Request extends AcknowledgedRequest<Request> {
         final String id;
+        final String expected;
         final String value;
 
-        Request(String id, String value) {
+        Request(String id, String expected, String value) {
             this.id = id;
+            this.expected = expected;
             this.value = value;
+        }
+
+        boolean shouldApply(String actual) {
+            if (value != null && value.equals(actual)) {
+                return false;
+            }
+            if (!java.util.Objects.equals(expected, actual)) {
+                throw new org.opensearch.OpenSearchStatusException("Model [{}] changed, retry the request",
+                    org.opensearch.core.rest.RestStatus.CONFLICT, id);
+            }
+            return true;
         }
 
         Request(StreamInput in) throws IOException {
             super(in);
             id = in.readString();
+            expected = in.readOptionalString();
             value = in.readOptionalString();
         }
 
@@ -52,6 +66,7 @@ public final class ModelMetadataAction extends TransportClusterManagerNodeAction
         public void writeTo(StreamOutput out) throws IOException {
             super.writeTo(out);
             out.writeString(id);
+            out.writeOptionalString(expected);
             out.writeOptionalString(value);
         }
 
@@ -91,6 +106,10 @@ public final class ModelMetadataAction extends TransportClusterManagerNodeAction
                 IndexMetadata index = current.metadata().index(KnnModelHandlers.MODEL_INDEX);
                 Map<String, String> existing = index.getCustomData(KEY);
                 Map<String, String> models = existing == null ? new HashMap<>() : new HashMap<>(existing);
+                String actual = models.get(request.id);
+                if (!request.shouldApply(actual)) {
+                    return current;
+                }
                 if (request.value == null) {
                     for (IndexMetadata target : current.metadata()) {
                         if (target.mapping() != null && references(target.mapping().sourceAsMap(), request.id)) {

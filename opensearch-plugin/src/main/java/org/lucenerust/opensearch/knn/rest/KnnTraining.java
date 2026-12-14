@@ -34,6 +34,7 @@ import static org.lucenerust.opensearch.knn.rest.KnnModelHandlers.MODEL_INDEX;
 /** Reserve the ID before returning it, then publish a trained template or a terminal error. */
 final class KnnTraining {
     private static final Semaphore SLOT = new Semaphore(1);
+    private static volatile String activeTimestamp;
     private static final TimeValue KEEP_ALIVE = TimeValue.timeValueMinutes(2);
     private final NodeClient client;
     private final ClusterService cluster;
@@ -58,6 +59,7 @@ final class KnnTraining {
             try {
                 ensureIndex();
                 Map<String, Object> doc = spec.document(id, cluster.localNode().getEphemeralId());
+                activeTimestamp = doc.get("timestamp").toString();
                 var reserved = client.index(request(doc).create(true)).actionGet();
                 try {
                     listener.onResponse(id);
@@ -67,6 +69,7 @@ final class KnnTraining {
             } catch (Exception e) {
                 listener.onFailure(e);
             } finally {
+                activeTimestamp = null;
                 SLOT.release();
             }
         });
@@ -100,30 +103,41 @@ final class KnnTraining {
     }
 
     private void finish(Map<String, Object> doc, IndexResponse reservation) {
-        IndexResponse current = reservation;
+        String training = spec.metadata(doc);
         try {
+            publish(null, training);
             Rows rows = readRows();
             byte[] template = NativeBridge.trainKnn(rows.bytes(), rows.size());
             doc.put("model_blob", Base64.getEncoder().encodeToString(template));
             doc.put("state", "created");
-            // The catalogue is the commit point. A mapper must always be able to
-            // load the binary as soon as it can see the catalogue entry.
-            current = store(doc, current);
-            client.execute(ModelMetadataAction.TYPE, new ModelMetadataAction.Request(id, spec.metadata(doc))).actionGet();
+            store(doc, reservation);
         } catch (Exception failure) {
+            doc.remove("model_blob");
+            doc.put("state", "failed");
+            doc.put("error", String.valueOf(failure.getMessage()));
             try {
-                // A lost acknowledgement can follow a successful publication.
-                if (spec.metadata(doc).equals(entry(cluster, id))) {
-                    return;
-                }
-                doc.remove("model_blob");
-                doc.put("state", "failed");
-                doc.put("error", String.valueOf(failure.getMessage()));
-                store(doc, current);
-            } catch (Exception e) {
-                e.addSuppressed(failure);
-                LogManager.getLogger(KnnTraining.class).error("Failed to publish k-NN model [{}]", id, e);
+                store(doc, reservation);
+            } catch (Exception write) {
+                write.addSuppressed(failure);
+                LogManager.getLogger(KnnTraining.class).error("Failed to persist model [{}]", id, write);
+                return;
             }
+        }
+        // A lost acknowledgement must never cause a usable template to be
+        // overwritten. Only this exact reservation can publish its final state.
+        try {
+            publish(training, spec.metadata(doc));
+        } catch (Exception failure) {
+            LogManager.getLogger(KnnTraining.class).error("Failed to publish model [{}]", id, failure);
+        }
+    }
+
+    private void publish(String expected, String value) {
+        var request = new ModelMetadataAction.Request(id, expected, value);
+        try {
+            client.execute(ModelMetadataAction.TYPE, request).actionGet();
+        } catch (Exception first) {
+            client.execute(ModelMetadataAction.TYPE, new ModelMetadataAction.Request(id, expected, value)).actionGet();
         }
     }
 
@@ -137,9 +151,16 @@ final class KnnTraining {
         return entries == null ? null : entries.get(id);
     }
 
+    static boolean matches(String entry, Map<String, Object> doc) {
+        String[] parts = entry.split(",", 6);
+        return parts.length >= 5 && parts[4].equals(doc.get("timestamp"));
+    }
+
     // Stock records the ephemeral node ID. A restarted node cannot be running its old job.
     static Map<String, Object> status(ClusterService cluster, String id, Map<String, Object> doc) {
-        if ("failed".equals(doc.get("state")) || entry(cluster, id) != null) {
+        String current = entry(cluster, id);
+        if ("failed".equals(doc.get("state")) || current != null && matches(current, doc)
+            && "created".equals(current.split(",", 5)[3])) {
             return doc;
         }
         Object owner = doc.get("training_node_assignment");
@@ -149,13 +170,14 @@ final class KnnTraining {
         Map<String, Object> result = new java.util.HashMap<>(doc);
         result.remove("model_blob");
         for (var node : cluster.state().nodes()) {
-            if (owner.equals(node.getEphemeralId())) {
+            if (owner.equals(node.getEphemeralId()) && (!owner.equals(cluster.localNode().getEphemeralId())
+                || java.util.Objects.equals(activeTimestamp, doc.get("timestamp")))) {
                 result.put("state", "training");
                 return result;
             }
         }
         result.put("state", "failed");
-        result.put("error", "Training node left the cluster before publishing the model");
+        result.put("error", "Training stopped before publishing the model");
         return result;
     }
 

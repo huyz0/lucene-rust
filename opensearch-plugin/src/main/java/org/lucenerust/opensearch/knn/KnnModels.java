@@ -22,7 +22,11 @@ public final class KnnModels {
     public void initialize(Client client, ClusterService cluster) {
         this.client = client;
         cluster.addHighPriorityApplier(event -> load(event.state()));
-        load(cluster.state());
+        // OpenSearch creates plugin components before installing the initial state.
+        var initial = cluster.state();
+        if (initial != null) {
+            load(initial);
+        }
     }
 
     // Mappers can be built during recovery, before ClusterService.state() exposes

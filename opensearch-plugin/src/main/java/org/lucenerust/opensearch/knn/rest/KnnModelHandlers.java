@@ -181,7 +181,10 @@ public final class KnnModelHandlers {
                 DeleteRequest delete = new DeleteRequest(MODEL_INDEX, id).setIfSeqNo(r.getSeqNo()).setIfPrimaryTerm(r.getPrimaryTerm())
                     .setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
                 String previous = KnnTraining.entry(clusterService.get(), id);
-                client.execute(ModelMetadataAction.TYPE, new ModelMetadataAction.Request(id, null), answer(channel, ignored -> {
+                if (previous != null && !KnnTraining.matches(previous, r.getSourceAsMap())) {
+                    throw new OpenSearchStatusException("Model changed, retry the request", RestStatus.CONFLICT);
+                }
+                client.execute(ModelMetadataAction.TYPE, new ModelMetadataAction.Request(id, previous, null), answer(channel, ignored -> {
                     ActionListener<org.opensearch.action.delete.DeleteResponse> done = answer(channel, d -> {
                         XContentBuilder b = channel.newBuilder();
                         b.startObject().field("model_id", id).field("result", "deleted").endObject();
@@ -194,7 +197,7 @@ public final class KnnModelHandlers {
                         }
                         client.get(new GetRequest(MODEL_INDEX, id), answer(channel, current -> {
                             if (current.isExists() && current.getSeqNo() == r.getSeqNo() && current.getPrimaryTerm() == r.getPrimaryTerm()) {
-                                client.execute(ModelMetadataAction.TYPE, new ModelMetadataAction.Request(id, previous),
+                                client.execute(ModelMetadataAction.TYPE, new ModelMetadataAction.Request(id, null, previous),
                                     answer(channel, restored -> done.onFailure(failure)));
                             } else {
                                 done.onFailure(failure);

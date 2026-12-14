@@ -146,7 +146,7 @@ record TrainingSpec(String index, String field, int limit, int page, String desc
     }
 
     String metadata(Map<String, Object> doc) {
-        return String.join(",", "faiss", config.spaceType().value(), Integer.toString(config.dimension()), "created",
+        return String.join(",", "faiss", config.spaceType().value(), Integer.toString(config.dimension()), doc.get("state").toString(),
             doc.get("timestamp").toString(), description, "", doc.get("training_node_assignment").toString(),
             component(definition()), "float", "", "", Version.CURRENT.toString());
     }
