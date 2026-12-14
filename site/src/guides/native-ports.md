@@ -17,7 +17,7 @@ neural-search cannot run beside it
 
 | Stock plugin or module | Served by this plugin | Same as stock | Differences and opt-ins | Not provided |
 |---|---|---|---|---|
-| [k-NN](#k-nn) | mapping, `knn` query, k-NN stats and settings, derived source | names, DSL, `lucene` engine options, settings | `extended` engine (IVF, disk IVF, disk HNSW, quantizers) is opt-in; recall targeting, grouped k-NN, filtered planner added | `nmslib`, Faiss `sq` and shared-model training |
+| [k-NN](#k-nn) | mapping, `knn` query, k-NN stats and settings, derived source | names, DSL, `lucene` engine options, settings | `extended` engine (IVF, HNSW on codes, disk HNSW, quantizers) is opt-in; recall targeting, grouped k-NN, filtered planner added | `nmslib`, Faiss `sq` and shared-model training |
 | [neural-search](#neural-search) | `neural`, `neural_sparse`, hybrid, `semantic` field, ingest and search processors, rerank | requests and responses | Seismic sparse retrieval needs `index.sparse` | `neural-search` plugin itself (cannot coexist) |
 | [ml-commons](#ml-commons) | models, local inference, connectors, agents, memory, MCP | REST API, setting keys, index mappings | see the table below | a few tools and memory containers |
 | [SQL](#sql) | read-only `/_plugins/accelerated/sql` | response shape of the SQL plugin | one single-shard index per statement | writes, joins, `WITH`, several tables |

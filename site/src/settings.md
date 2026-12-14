@@ -96,7 +96,7 @@ rest) keep their names and defaults. The settings below are additions.
 | `index.knn.target_recall_check_budget` | index, dynamic | `0.05` | CPU the checks may take as a share of the searches' time. An exact scan reads every vector, so on a large shard this budget, not the sample rate, sets how often one runs. |
 | `index.sparse` | index, final | `false` | Write sparse-vector fields with Seismic clustered postings, as neural-search's codec does. See [Neural, sparse and hybrid search](guides/neural-and-sparse.md). |
 
-Choosing IVF, disk IVF or disk HNSW is done per field in the mapping, never by a setting, and is
+Choosing extended IVF, extended HNSW or disk HNSW is done per field in the mapping, never by a setting, and is
 never selected silently.
 
 ## SQL
