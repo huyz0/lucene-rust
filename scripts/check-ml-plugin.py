@@ -437,7 +437,9 @@ def task_limits(c, ours, stock, z):
     root = "plugins.ml_commons."
     keys = [root + f"max_{kind}_model_tasks_per_node" for kind in ("deploy", "register")]
     trust = root + "trusted_connector_endpoints_regex"
-    url = f"http://localhost:{SERVE}/mock"
+    auto = root + "model_auto_deploy.enable"
+    private = root + "connector.private_ip_enabled"
+    url = f"http://localhost:{remote_check.MOCK}/mock"
     error = "exceed max running task limit"
     for side, n in (("stock", stock), ("ours", ours)):
         def settings(values):
@@ -449,6 +451,8 @@ def task_limits(c, ours, stock, z):
         prior = n.ok("GET", "/_cluster/settings?flat_settings=true")["transient"]
         original = {key: prior.get(key) for key in keys}
         original[trust] = prior.get(trust)
+        original[private] = prior.get(private)
+        original[auto] = prior.get(auto)
         path = base + "models/" + submit()["model_id"]
         try:
             settings({keys[0]: 0})
@@ -457,17 +461,44 @@ def task_limits(c, ours, stock, z):
             c.same(side + " deployment worker refusal", json.loads(failed.get("error", "{}")), {failed["worker_node"][0]: error})
             settings({keys[0]: 1})
             c.same(side + " deployment slot recovery", n.task(n.ok("POST", path + "/_deploy")["task_id"])["state"], "COMPLETED")
-            settings({keys[1]: 0, trust: [url]})
+            settings({keys[0]: 0, keys[1]: 0, trust: [url], private: True})
+            repeated = n.task(n.ok("POST", path + "/_deploy")["task_id"])
+            c.same(side + " warm deployment bypasses slots", repeated["state"], "COMPLETED")
+            c.same(side + " warm model remains deployed", n.ok("GET", path)["model_state"], "DEPLOYED")
             task = submit()
             c.same(side + " registration slots", (task["state"], task.get("error")), ("FAILED", error))
             connector = {"name": "remote", "version": "1", "protocol": "http", "credential": {"key": "dummy"},
-                         "actions": [{"action_type": "predict", "method": "POST", "url": url}]}
+                         "actions": [{"action_type": "predict", "method": "POST", "url": url, "request_body": "{}"}]}
             status, result = n.call("POST", base + "models/_register", {"name": f"limit-{RUN}", "function_name": "remote",
                                                                         "connector": connector})
             details = result.get("error", {})
             c.same(side + " synchronous registration refusal", (status, details.get("type"), details.get("reason")),
                    (500, "m_l_limit_exceeded_exception", error))
             settings({keys[1]: 1})
+            reg = n.ok("POST", base + "models/_register", {"name": f"auto-{RUN}", "function_name": "remote",
+                                                           "connector": connector})
+            remote = base + "models/" + reg["model_id"]
+            try:
+                settings({auto: False})
+                status, result = n.call("POST", remote + "/_predict", {"parameters": {"q": "x"}})
+                c.same(side + " cluster disables implicit deployment", (status, result.get("error", {}).get("reason")),
+                       (400, "Model not ready yet. Please deploy the model first."))
+                settings({auto: True})
+                status, result = n.call("POST", remote + "/_predict", {"parameters": {"q": "x"}})
+                c.same(side + " implicit deployment bypasses slots", (status, bool(result.get("inference_results"))), (200, True))
+            finally:
+                n.call("POST", remote + "/_undeploy")
+                n.call("DELETE", remote)
+            reg = n.ok("POST", base + "models/_register", {"name": f"manual-{RUN}", "function_name": "remote",
+                       "connector": connector, "deploy_setting": {"is_auto_deploy_enabled": False}})
+            remote = base + "models/" + reg["model_id"]
+            try:
+                status, result = n.call("POST", remote + "/_predict", {"parameters": {"q": "x"}})
+                c.same(side + " model disables implicit deployment", (status, result.get("error", {}).get("reason")),
+                       (400, "Auto deployment disabled for this model, please deploy model first Model ID: " + reg["model_id"]))
+            finally:
+                n.call("POST", remote + "/_undeploy")
+                n.call("DELETE", remote)
             task = submit()
             c.same(side + " registration slot recovery", task["state"], "COMPLETED")
             if "model_id" in task:
@@ -676,6 +707,10 @@ def main():
     zips["sparse"] = sparse_zip()
     zips["tiny-qa"] = golden.model_zip("tiny-qa")
     zips["tiny-qa-ts"] = torch_zip("tiny-qa-ts")
+    zips["tiny-highlight"] = torch_zip("tiny-highlight")
+    highlight = dict(highlighter_check.REGISTER, name=f"tiny-highlight-{RUN}",
+                     url=f"http://localhost:{SERVE}/tiny-highlight.zip",
+                     model_content_hash_value=hashlib.sha256(zips["tiny-highlight"]).hexdigest())
     for name in (golden.SPARSE, golden.CROSS):
         zips[name] = golden.model_zip(name)
     zips["tiny-bert-prefixed"] = zips["tiny-bert-plain"] = zips["tiny-bert"]
@@ -708,10 +743,11 @@ def main():
             "placement": lambda: placement(c, ours, stock, zips["tiny-bert"]),
             "pretrained": lambda: pretrained_check.pretrained(c, ours, stock, close),
             "agents": lambda: agents_check.agents(c, ours, stock, remote_check),
+            "sentences": lambda: highlighter_check.highlighter(c, ours, stock, close, highlight),
             "highlighter": lambda: highlighter_check.highlighter(c, ours, stock, close),
         }
         selected = (a.only.split(",") if a.only else [k for k in sections if k not in ("pretrained", "highlighter")])
-        if {'agents', 'remote'}.intersection(selected):
+        if {'agents', 'remote', 'limits'}.intersection(selected):
             remote_check.serve_mock()
         for name in selected:
             c.section(name, sections[name])

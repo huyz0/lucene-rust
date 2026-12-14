@@ -7,6 +7,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import org.opensearch.action.support.PlainActionFuture;
+import org.opensearch.common.unit.TimeValue;
 import org.opensearch.core.action.ActionListener;
 
 /** The local task profile and worker admission counters. A queued task is not a running worker. */
@@ -66,6 +68,41 @@ final class MlTaskActivity {
     synchronized void finish(String id) {
         active.remove(id);
         registering.remove(id);
+    }
+
+    static void copyDeploySetting(Map<String, Object> body, Map<String, Object> model) {
+        if (body.get("deploy_setting") instanceof Map<?, ?> settings && settings.get("is_auto_deploy_enabled") instanceof Boolean enabled) {
+            model.put("deploy_setting", Map.of("is_auto_deploy_enabled", enabled));
+        }
+    }
+
+    boolean autoDeploy(MlCommons ml, String id, Map<String, Object> model) {
+        if (!"REMOTE".equals(model.get("algorithm")) || !ml.setting(MlSettings.ML_COMMONS_MODEL_AUTO_DEPLOY_ENABLE)) return false;
+        if (model.get("deploy_setting") instanceof Map<?, ?> settings && Boolean.FALSE.equals(settings.get("is_auto_deploy_enabled"))) {
+            String suffix = Boolean.TRUE.equals(model.get("is_hidden")) ? "" : " Model ID: " + id;
+            throw new IllegalArgumentException("Auto deployment disabled for this model, please deploy model first" + suffix);
+        }
+        return true;
+    }
+
+    void deploy(MlCommons ml, LocalModels local, MlStats stats, String modelId, boolean automatic) {
+        String function = local.function(modelId);
+        boolean counted = !automatic && !local.isDeployed(modelId);
+        if (counted) acquireDeployment(ml.setting(MlSettings.ML_COMMONS_MAX_DEPLOY_MODEL_TASKS_PER_NODE));
+        stats.executing.incrementAndGet();
+        try {
+            PlainActionFuture<Void> f = PlainActionFuture.newFuture();
+            local.deploy(modelId, f);
+            f.actionGet(TimeValue.timeValueMinutes(10));
+            stats.request(String.valueOf(local.function(modelId)), modelId, "deploy");
+        } catch (RuntimeException e) {
+            stats.request(String.valueOf(function == null ? "unknown" : function), modelId, "deploy");
+            stats.failure(String.valueOf(function == null ? "unknown" : function), modelId, "deploy");
+            throw e;
+        } finally {
+            stats.executing.decrementAndGet();
+            if (counted) releaseDeployment();
+        }
     }
 
     synchronized void acquireDeployment(int max) {

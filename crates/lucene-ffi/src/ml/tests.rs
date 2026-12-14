@@ -254,6 +254,58 @@ fn hf_analyzer_streams_tokens_with_offsets_and_refuses_the_wrong_kind() {
     assert_eq!(status, FfiStatus::NullPointer.code());
 }
 
+fn check_highlighter(model: &str, tokenizer: &[u8], other: u64) {
+    let mut handle = 0;
+    // SAFETY: the model path and tokenizer are live and handle is writable.
+    let status = unsafe {
+        ffi_ml_highlighter_open(
+            model.as_ptr(),
+            model.len(),
+            tokenizer.as_ptr(),
+            tokenizer.len(),
+            32,
+            2,
+            HIGHLIGHT_PADDING | HIGHLIGHT_OVERFLOWING,
+            &mut handle,
+        )
+    };
+    assert_eq!(status, 0, "{:?}", crate::error::last_error());
+    let context = "Hello. Rust!";
+    for id in [other, handle] {
+        let (mut ptr, mut len) = (std::ptr::null_mut(), 0usize);
+        // SAFETY: both strings and output slots live through the call.
+        let status = unsafe {
+            ffi_ml_highlight_alloc(
+                id,
+                b"q".as_ptr(),
+                1,
+                context.as_ptr(),
+                context.len(),
+                &mut ptr,
+                &mut len,
+            )
+        };
+        if id != handle {
+            assert_ne!(status, 0);
+            assert!(ptr.is_null());
+            assert_eq!(len, 0);
+            continue;
+        }
+        assert_eq!(status, 0, "{:?}", crate::error::last_error());
+        let mut expected = 2u32.to_le_bytes().to_vec();
+        for (fields, text) in [([0u32, 0, 6, 6], "Hello."), ([1, 7, 12, 5], "Rust!")] {
+            expected.extend(fields.into_iter().flat_map(u32::to_le_bytes));
+            expected.extend_from_slice(text.as_bytes());
+        }
+        // SAFETY: a successful call transfers one allocation of len bytes.
+        let bytes = unsafe { std::slice::from_raw_parts(ptr, len) };
+        assert_eq!(bytes, expected);
+        // SAFETY: exact returned pair, once after its last use.
+        unsafe { crate::ffm_bridge::ffi_jvm_free_bytes(ptr, len) };
+    }
+    assert_eq!(ffi_ml_model_close(handle), 0);
+}
+
 fn check_extractive(handle: u64) {
     let (mut ptr, mut len) = (std::ptr::null_mut(), 0usize);
     for (context, expected) in [
@@ -479,7 +531,9 @@ fn torchscript_models_through_handles() {
         assert_eq!(status, 0, "{:?}", crate::error::last_error());
         take(ptr, len)
     };
-    check_extractive(open("tiny-qa-ts", TORCH_EXTRACTIVE, ""));
+    let qa = open("tiny-qa-ts", TORCH_EXTRACTIVE, "");
+    check_highlighter(&format!("{fixtures}/tiny-highlight.pt"), &tokenizer, qa);
+    check_extractive(qa);
     let st = embed(open("tiny-st", TORCH_SENTENCE_TRANSFORMERS, ""));
     let u32_at = |out: &[u8], i: usize| u32::from_le_bytes(out[i..i + 4].try_into().unwrap());
     assert_eq!(u32_at(&st, 0), 4, "the features dict");

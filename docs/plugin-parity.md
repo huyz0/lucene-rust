@@ -15,8 +15,10 @@ including optional production features. Track experimental features separately.
 | Ingest and search processors | check-neural-plugin.py | Positive multimodal cases, nested and optional inference mappings, RAG history, model-based field and late-interaction workflows |
 | Retrieval and pipelines | check-hybrid.py, check-neural-plugin.py, check-sparse-plugin.py | Ties, DLS aggregation windows, semantic highlighting, native sparse engine and agentic search |
 
-The default ML comparison excludes pretrained downloads and the sentence
-highlighter. Run those explicitly with `python3 scripts/check-ml-plugin.py
+The default `sentences` comparison runs a small TorchScript model that echoes
+sentence IDs on both nodes. It checks the returned text and offsets, including
+Unicode, punctuation, whitespace and long contexts. The pretrained model and
+the published semantic highlighter require separate downloads. Run those explicitly with `python3 scripts/check-ml-plugin.py
 --only pretrained,highlighter` in a network-enabled environment. Sentence
 model output alone does not establish semantic highlighting in search.
 
@@ -49,7 +51,9 @@ The worker tests set `max_register_model_tasks_per_node` and
 `max_deploy_model_tasks_per_node` to zero separately. Local tasks fail
 with the same worker error as stock. Synchronous remote registration
 returns HTTP 500 with `m_l_limit_exceeded_exception`. Raising each
-limit to one permits new work. The unit test also lowers a limit while
+limit to one permits new work. At zero deployment slots, repeating a
+successful deployment keeps the model available. The first remote prediction
+can deploy its model unless the cluster or model disables automatic deployment. The unit test also lowers a limit while
 jobs are running and checks that releasing a slot twice cannot admit a
 second job.
 
@@ -75,7 +79,10 @@ an accelerated node on HTTP ports
 coordinator from ML execution in turn, checks the asynchronous task's
 worker ID and compares predictions through both coordinators. The
 mixed pair exercises the stock train, train-and-predict and prediction
-actions with data frames and index-backed training. The rolling test's
+actions with data frames and index-backed training. Independent worker
+predictions must agree for a polynomial SVM with explicit parameters and
+one-epoch regressions with a 64-bit seed. A second seed must change at
+least one logistic classification. The rolling test's
 Java fixture also checks the parameter layouts with the bundled 3.9
 classes. The concurrent batch limit test runs on the accelerated pair.
 

@@ -155,6 +155,15 @@ def main():
 
     torch.jit.script(Span()).save(os.path.join(out, "tiny-qa-ts.pt"))
 
+    class Highlight(torch.nn.Module):
+        """Echo the tokenizer's sentence assignments so the test can observe them."""
+
+        def forward(self, input_ids: torch.Tensor, attention_mask: torch.Tensor, token_type_ids: torch.Tensor,
+                    sentence_ids: torch.Tensor):
+            return sentence_ids.long()
+
+    torch.jit.script(Highlight()).save(os.path.join(out, "tiny-highlight.pt"))
+
     class SentenceTransformer(torch.nn.Module):
         """What sentence-transformers' traced models return: the features dict, the arrays it was given
         and the token and sentence embeddings."""
