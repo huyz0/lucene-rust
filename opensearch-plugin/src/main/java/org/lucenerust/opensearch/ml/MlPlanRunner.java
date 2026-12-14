@@ -16,9 +16,7 @@
  */
 package org.lucenerust.opensearch.ml;
 
-import org.opensearch.OpenSearchStatusException;
 import org.opensearch.core.action.ActionListener;
-import org.opensearch.core.rest.RestStatus;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -108,7 +106,7 @@ final class MlPlanRunner {
         }
         run.style = MlChatRunner.style(run.params.get("_llm_interface"));
         if (run.style == null) {
-            throw new OpenSearchStatusException("Running plan_execute_and_reflect agents needs a supported _llm_interface", RestStatus.NOT_IMPLEMENTED);
+            throw new IllegalArgumentException("Invalid _llm_interface");
         }
         String question = run.params.get("question");
         if (question == null) {
@@ -209,7 +207,7 @@ final class MlPlanRunner {
 
     @SuppressWarnings("unchecked")
     private void model(Run run, Map<String, String> params, ActionListener<String> listener) {
-        ml.predict(null, run.modelId, Map.of("parameters", new LinkedHashMap<String, Object>(params)), ActionListener.wrap(answer -> {
+        MlActions.predictAsCaller(ml, null, run.modelId, Map.of("parameters", new LinkedHashMap<String, Object>(params)), ActionListener.wrap(answer -> {
             Map<String, Object> first = (Map<String, Object>) ((List<?>) ((Map<String, Object>) ((List<?>) answer.get("inference_results")).get(0)).get("output")).get(0);
             listener.onResponse(MlChatRunner.answer(run.style, (Map<String, Object>) first.get("dataAsMap")));
         }, listener::onFailure));

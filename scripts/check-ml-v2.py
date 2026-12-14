@@ -26,7 +26,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not self.path.startswith(base+"memory_containers/") or self.headers.get("Authorization"):
             self.send_error(403)
             return
-        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        raw = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+        body = json.loads(raw) if raw else None
         self.server.calls.append((self.command, self.path, body))
         status, result = self.server.node.call(self.command, self.path, body)
         data = json.dumps(result).encode()
@@ -36,7 +37,19 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def do_PUT(self):
+        return self.do_GET()
+
     def do_POST(self):
+        if self.path == "/pairs":
+            self.server.pair_prompts.append(json.loads(self.rfile.read(int(self.headers["Content-Length"])))["prompt"])
+            data = json.dumps({"response": json.dumps({"final_answer": "saved answer"})}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
         if self.path == "/insight":
             prompt = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["prompt"]
             self.server.insight_calls.append(prompt)
@@ -784,6 +797,60 @@ def retention(n):
         n.ok("PUT", "/_cluster/settings", {"persistent": dict.fromkeys(settings)})
 
 
+def pair_turns(n, srv, url, stage, runs):
+    """A V1 llm-only agent writes a parent interaction and one trace per turn."""
+    srv.pair_prompts = []
+    if stage < 2:
+        for remote in (False, True):
+            name = f"prompt-pairs-{stage}-{remote}"
+            cid = n.ok("POST", base+"memory_containers/_create", {"name": name})["memory_container_id"]
+            connector = {"name": name, "description": name, "version": "1", "protocol": "http",
+                         "credential": {"k": "test"}, "parameters": {"model": "local"},
+                         "actions": [{"action_type": "predict", "method": "POST", "url": url+"pairs",
+                                      "request_body": '{"prompt":"${parameters.prompt}"}'}]}
+            model = n.ok("POST", base+"models/_register?deploy=true",
+                         {"name": name, "function_name": "remote", "connector": connector})
+            if n.task(model["task_id"])["state"] != "COMPLETED":
+                raise AssertionError("pair model deployment")
+            agent = {"name": name, "type": "conversational", "llm": {"model_id": model["model_id"]},
+                     "memory": {"type": "remote_agentic_memory" if remote else "agentic_memory", "memory_container_id": cid},
+                     "tools": [{"type": "ListIndexTool"}]}
+            aid = n.ok("POST", base+"agents/_register", agent)["agent_id"]
+            runs.append({"agent": aid, "container": cid, "remote": remote, "turns": []})
+    for run in runs:
+        question = f"question {stage}"
+        params = {"question": question}
+        if run["remote"]:
+            params["memory_configuration"] = {"endpoint": url.rstrip("/"), "user_id": "client"}
+        if "session" in run:
+            params["memory_id"] = run["session"]
+        srv.calls.clear()
+        reply = n.ok("POST", base+"agents/"+run["agent"]+"/_execute", {"parameters": params})
+        output = {t["name"]: t for t in reply["inference_results"][0]["output"]}
+        session = output["memory_id"]["result"]
+        parent = output["parent_interaction_id"]["result"]
+        if run.setdefault("session", session) != session or output["response"]["dataAsMap"]["response"] != "saved answer":
+            raise AssertionError(reply)
+        prompt = srv.pair_prompts.pop()
+        for previous in run["turns"]:
+            if prompt.count("Human:"+previous+"\nAssistant:saved answer\n") != 1:
+                raise AssertionError((run, prompt))
+        run["turns"].append(question)
+        path = base+"memory_containers/"+run["container"]+"/memories/working/_search"
+        rows = n.ok("POST", path, {"query": {"term": {"namespace.session_id": session}}})["hits"]["hits"]
+        docs = {h["_id"]: h["_source"] for h in rows}
+        root = docs[parent]["structured_data_blob"]
+        traces = [d for d in docs.values() if d["metadata"].get("parent_message_id") == parent]
+        if (len(docs) != 2 * len(run["turns"]) or root["input"] != question or root["response"] != "saved answer"
+                or len(traces) != 1 or traces[0]["metadata"]["origin"] != "LLM" or traces[0]["message_id"] != 1):
+            raise AssertionError((run, docs))
+        if run["remote"]:
+            updates = [method for method, route, _ in srv.calls if route.endswith("/"+parent)]
+            if updates != ["GET", "PUT"]:
+                raise AssertionError(srv.calls)
+    print("V1 agentic memory pairs checked", len(runs), flush=True)
+
+
 def check(srv, data):
     url = f"http://127.0.0.1:{srv.server_port}/"
     settings = dict(ml.SETTINGS["persistent"])
@@ -800,6 +867,7 @@ def check(srv, data):
     templates = runpy.run_path(str(Path(__file__).with_name("ml-templates-check.py")))["check"]
     reference = []
     insight_state = {}
+    pair_runs = []
     fact_runs = []
     remote_runs = []
     runs = []
@@ -808,6 +876,7 @@ def check(srv, data):
             ml.nodectl.run(name, variant, 19262, transport=19362, data=data, heap="1g", wait=False)
             ml.wait(n)
             n.ok("PUT", "/_cluster/settings", {"persistent": settings})
+            pair_turns(n, srv, url, stage, pair_runs)
             templates(n, stage, reference)
             insight_rollback(n, srv, url, stage, insight_state)
             if stage < 2:
@@ -828,6 +897,13 @@ def check(srv, data):
                 if n.ok("POST", path, {"query": {"match_all": {}}})["hits"]["total"]["value"] != 4:
                     raise AssertionError("unexpected messages from another container")
             if stage < 2:
+                srv.ask = True
+                srv.requests.clear()
+                status, result = n.call("POST", agent[0]+"/_execute",
+                                        {"input": "hi", "parameters": {"_llm_interface": "bedrock/converse/deepseek_r1"}})
+                if (status != 400 or result["error"]["details"] != "path can not be null or empty"
+                        or len(srv.requests) != 1):
+                    raise AssertionError((status, result, srv.requests))
                 limits(n, srv, agent, runs[-1][1], stage)
                 multiple(n, srv, agent[0])
                 generated = registrations(n, stage, agent[2])

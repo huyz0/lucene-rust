@@ -278,6 +278,8 @@ def execution(c, ours, stock, rc):
             s, o = n.call("POST", f"/_plugins/_ml/agents/{made[name]}/_execute{query}", json.loads(json.dumps(request).replace("<connector>", fx[name]["connector"]).replace("<model>", fx[name]["model"])))
             got[name] = {"status": s, "body": run_mask(o, ids[name])}
         c.same(f"agents execute {label}", got["ours"], got["stock"])
+        if label.startswith("output "):
+            c.same(label + " success", got["ours"]["status"], 200)
         if label in ("planner generated", "planner json input", "planner empty", "planner malformed",
                      "planner select template", "visualization prefix", "visualization nested", "visualization parameter"):
             c.same(label + " success", got["ours"]["status"], 200)
@@ -407,6 +409,16 @@ def execution(c, ours, stock, rc):
         "query text": {"input": json.dumps({"index": "ag1", "query": "{\"query\":{\"match_all\":{}},\"size\":1}"})},
     }.items():
         one(f"search {label}", {"type": SI}, {"parameters": p})
+    model_tool = {"type": "MLModelTool", "name": "source", "include_output_in_agent_response": True}
+    for label, options in [("filter", {"output_filter": "$.nested.vals[2]"}),
+                           ("missing", {"output_filter": "$.missing"}),
+                           ("map", {"return_data_as_map": "true"}),
+                           ("both", {"output_filter": "$.nested.vals", "return_data_as_map": "true"})]:
+        first = dict(model_tool, parameters={"model_id": "<model>", "question": "hello", **options})
+        second = {"type": "MLModelTool", "name": "echo",
+                  "parameters": {"model_id": "<model>", "question": "${parameters.source.output}"}}
+        flow("output " + label, [first, second], {"parameters": {}})
+        one("output single " + label, first, {"parameters": {}})
     one("model", {"type": "MLModelTool", "parameters": {"model_id": "<model>"}}, {"parameters": {"question": "hi <there> & 'you'"}})
     one("model tool parameter", {"type": "MLModelTool", "parameters": {"model_id": "<model>", "question": "tool"}}, {"parameters": {}})
     one("model response field", {"type": "MLModelTool", "parameters": {"model_id": "<model>", "response_field": "echo"}}, {"parameters": {"question": "hi"}})
@@ -664,11 +676,16 @@ LLM_PORT = 8768
 
 
 STYLES = {
+    "deepseek": "bedrock/converse/deepseek_r1",
+    "react": "",
     "openai": "openai/v1/chat/completions",
     "bedrock": "bedrock/converse/claude",
     "gemini": "gemini/v1beta/generatecontent",
 }
 BODIES = {
+    "deepseek": ('{"messages":[${parameters._chat_history:-}{"role":"user","content":[{"text":"${parameters.question}"}]}'
+                 '${parameters._interactions:-}],"tools":[${parameters._tools}]}'),
+    "react": '{"prompt":"${parameters.prompt}"}',
     "openai": ('{ "model": "${parameters.model}", "messages": [{"role":"developer","content":"${parameters.system_prompt}"},${parameters._chat_history:-}'
                '{"role":"user","content":"${parameters.question}"}${parameters._interactions:-}]${parameters.tool_configs:-} }'),
     "bedrock": ('{"system":[{"text":"${parameters.system_prompt}"}],"messages":[${parameters._chat_history:-}'
@@ -921,6 +938,18 @@ def shape(style, step):
     if isinstance(step, dict):
         return step
     kind, arg = step
+    if style == "deepseek":
+        if kind == "final":
+            payload = {"stop_reason": "end_turn", "message": {"content": [{"text": arg}]}}
+        else:
+            payload = {"stop_reason": "tool_use", "tool_calls": [
+                {"id": i, "tool_name": name, "input": json.loads(args)} for i, name, args in arg]}
+        return {"output": {"message": {"role": "assistant", "content": [{"text": json.dumps(payload)}]}}}
+    if style == "react":
+        if kind == "final":
+            return {"response": arg if arg.startswith("{") else json.dumps({"final_answer": arg})}
+        _, name, arguments = arg[0]
+        return {"response": json.dumps({"thought": "call a tool", "action": name, "action_input": arguments})}
     if style == "openai":
         if kind == "final":
             return {"choices": [{"message": {"role": "assistant", "content": arg}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 7}}
@@ -938,6 +967,17 @@ def shape(style, step):
 
 LISTING = ("c1", "ListIndexTool", "{\"indices\":[\"ag1\"]}")
 SCENARIOS = {
+    "react_filtered": [{"meta": "omit", "answer": '{"result":"kept"}', "reason": "done"}],
+    "react_nested": [{"meta": 1, "response": '{"final_answer":"accepted"}'}],
+    "react_call": [{"reason": "use", "message": {"calls": [{"id": "c1", "name": "ListIndexTool", "args": {"indices": ["ag1"]}}]}},
+                   {"answer": '{"result":"successful"}', "reason": "done"}],
+    "leading": [{"output": {"message": {"role": "assistant", "content": [
+        {"reasoningContent": {"reasoningText": {"text": "fixture"}}},
+        {"text": json.dumps({"stop_reason": "end_turn", "message": {"content": [{"text": "visible"}]}})}
+    ]}}}],
+    "react_raw": [{"response": "plain text"}],
+    "react_markdown": [{"response": 'prefix ```json\n{"final_answer": "from markdown"}\n```'}],
+    "react_direct": [{"thought": "done", "final_answer": "direct"}],
     "plain": [final("hello")],
     "quoted": [final("a \"quoted\"\nline \\ end")],
     "tool": [calls(LISTING), final("the index is ag1")],
@@ -955,6 +995,7 @@ SCENARIOS = {
     "pe_invalid": [final("not json")],
     "pe_missing": [final('{"foo":1}')],
     "pe_max": [final('{"steps":["a"],"result":""}'), final("done a"), final('{"steps":["b"],"result":""}'), final("done b"), final('{"steps":["c"],"result":""}')],
+    "pe_done": [final('{"steps":[],"result":"finished"}')],
     "pe_empty": [final('{"steps":[],"result":""}')],
     "mcp_add": [calls(("c1", "add", "{\"a\":2,\"b\":3}")), final("done")],
     "mcp_boom": [calls(("c1", "boom", "{}")), final("done")],
@@ -1147,12 +1188,14 @@ def chat(c, ours, stock):
                  "app_type": "chat", "tools": tools if tools is not None else [{"type": "ListIndexTool"}], "parameters": dict({"_llm_interface": STYLES[style]}, **((parameters(name) if callable(parameters) else parameters) or {}))}
         if memory:
             agent["memory"] = {"type": "conversation_index"}
+        if style == "react":
+            agent["parameters"].pop("_llm_interface")
         agent.update(extra or {})
         s, o = n.call("POST", "/_plugins/_ml/agents/_register", agent)
         if s != 200:
-            return None, s, o
+            return None, s, o, model
         ids[name] += [model, o["agent_id"]]
-        return o["agent_id"], s, o
+        return o["agent_id"], s, o, model
 
     def requests(name, scenario, run):
         out = []
@@ -1183,7 +1226,7 @@ def chat(c, ours, stock):
         got = {}
         times = {}
         for name, n in side:
-            agent, s, o = setup(name, n, scenario, run, style=style, atype=atype, **kw)
+            agent, s, o, model = setup(name, n, scenario, run, style=style, atype=atype, **kw)
             mcp_log[name].clear()
             if agent is None:
                 got[name] = {"register": s, "body": run_mask(o, ids[name])}
@@ -1219,9 +1262,18 @@ def chat(c, ours, stock):
             else:
                 result["body"] = run_mask(o, ids[name])
             result["llm"] = requests(name, scenario, run)
+            if style == "deepseek" and scenario == "tool" and len(result["llm"]) >= 2:
+                # Stock uses Map.of with JVM-dependent key order inside this JSON string.
+                block = result["llm"][1]["messages"][-1]["content"][0]
+                payload = json.loads(block["text"])
+                c.same(f"deepseek tool id {name}", payload["tool_call_id"], "c1")
+                c.true(f"deepseek tool output {name}", "ag1" in payload["tool_result"]["text"])
+                block["text"] = deep(payload, ids[name])
             if mcp:
                 result["mcp"] = mcp_traffic(mcp_log[name])
             got[name] = result
+            # Each case uses a separate mock model. Release its slot before the next case.
+            n.ok("POST", f"/_plugins/_ml/models/{model}/_undeploy")
         if label == "ag ui history":
             expected = ['first "turn"', 'a "quoted"\nline \\ end', 'second']
             for name, result in got.items():
@@ -1229,6 +1281,18 @@ def chat(c, ours, stock):
         if atype == "ag_ui" and len(times) == 2 and len(times["stock"]) == len(times["ours"]):
             for name, other in (("stock", "ours"), ("ours", "stock")):
                 align_ties(got[name]["messages"]["messages"], times[name], got[other]["messages"]["messages"])
+        if scenario == "leading":
+            c.same("leading block model request", got["ours"]["llm"], got["stock"]["llm"])
+            c.same("stock first-block lookup", got["stock"]["status"], 500)
+            c.same("skip reasoning metadata", got["ours"]["status"], 200)
+            c.same("visible answer", got["ours"]["body"]["inference_results"][0]["output"][-1]["dataAsMap"]["response"], "visible")
+            return
+        if label == "overlapping names":
+            c.true("exact tool name", "TOOL RESPONSE of ListIndexTool:" in got["ours"]["llm"][-1]["prompt"])
+        if style in ("react", "deepseek"):
+            c.same(label + " status", got["ours"].get("status"), 200)
+            expected_calls = 1 + int(scenario in ("tool", "react_call")) + int(again is not None)
+            c.same(label + " model calls", len(got["ours"].get("llm", [])), expected_calls)
         c.same(f"agents chat {style} {label}" if style != "openai" else f"agents chat {label}", got["ours"], got["stock"])
 
     q = lambda t, **p: {"parameters": dict({"question": t}, **p)}
@@ -1248,7 +1312,7 @@ def chat(c, ours, stock):
                               {"name": "condense", "function_name": "remote", "connector": connector})["model_id"]
                 hook["config"] = dict(hook["config"], summarization_model_id=mid)
             extra = {"context_management": {"name": "context", "hooks": {"PRE_LLM": [hook]}}}
-            agent, status, result = setup(name, node, "tool", run, style=style, extra=extra, memory=False)
+            agent, status, result, _ = setup(name, node, "tool", run, style=style, extra=extra, memory=False)
             if agent is None:
                 raise AssertionError((label, status, result))
             node.ok("POST", f"/_plugins/_ml/agents/{agent}/_execute", q("which?"))
@@ -1290,6 +1354,30 @@ def chat(c, ours, stock):
         c.same(f"summary format {style}", condensed["ours"], kept["ours"][:before]+[expected])
         c.true(f"stock summary text {style}", text in json.dumps(condensed["stock"]))
 
+    for label, scenario in [("answer", "plain"), ("raw", "react_raw"), ("markdown", "react_markdown"),
+                            ("direct", "react_direct"), ("tool", "tool"), ("unknown", "unknown")]:
+        case("prompt " + label, scenario, q("which?"), style="react")
+    case("overlapping names", "tool", q("which?"), style="react",
+         tools=[{"type": "IndexMappingTool", "name": "ListIndex"}, {"type": "ListIndexTool"}])
+    case("deepseek leading", "leading", q("question"), style="deepseek")
+    case("deepseek plain", "plain", q("question"), style="deepseek")
+    case("deepseek tool", "tool", q("which?"), again=q("next"), style="deepseek")
+    case("prompt history", "plain", q("first"), again=q("second"), style="react")
+    case("prompt custom", "tool", q("select"), style="react",
+         parameters={"prompt": "query=${parameters.question}; previous=${parameters.scratchpad}",
+                     "prompt.tool_response": "${parameters.tool_name} ${parameters.tool_input} -> ${parameters.observation}"})
+    filtering = {"llm_response_exclude_path": '["$.meta", "$.optional"]', "llm_response_filter": "$.answer",
+                 "llm_finish_reason_path": "$.reason", "llm_finish_reason_tool_use": "use",
+                 "tool_calls_path": "$.message.calls", "tool_calls.id_path": "$.id", "tool_calls.tool_name": "$.name",
+                 "tool_calls.tool_input": "$.args", "llm_final_response_post_filter": "$.result",
+                 "interaction_template.assistant_tool_calls_path": "$.message",
+                 "interaction_template.tool_response": '{"id":"${_interactions.tool_call_id}","text":"${_interactions.tool_response}"}'}
+    for scenario in ("react_filtered", "react_call", "react_nested"):
+        case("prompt " + scenario, scenario, q("question"), style="react", parameters=filtering)
+    case("prompt fields", "plain", q("which?"), style="react",
+         parameters={"prompt": "${parameters.examples} ${parameters.opensearch_indices} ${parameters.context}",
+                     "examples": '["query one","query two"]', "opensearch_indices": '["ag1"]', "context": "context"})
+    case("prompt plan", "pe_done", q("one"), style="react", atype="plan_execute_and_reflect")
     case("plain", "plain", q("hi"))
     case("ag ui plain", "plain", q("hi"), atype="ag_ui")
     case("ag ui tool", "tool", q("which index?"), atype="ag_ui")

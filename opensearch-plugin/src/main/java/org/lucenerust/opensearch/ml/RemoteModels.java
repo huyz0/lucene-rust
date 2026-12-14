@@ -984,12 +984,19 @@ final class RemoteModels {
     /** Remote memory searches use GET with a signed JSON query body. Generic GET connectors have no body. */
     @SuppressWarnings("unchecked")
     Map<String, Object> memoryRequest(long handle, String action, Map<String, Object> body) throws Exception {
+        return memoryRequest(handle, action, body, null);
+    }
+
+    @SuppressWarnings("unchecked")
+    Map<String, Object> memoryRequest(long handle, String action, Map<String, Object> body, String id) throws Exception {
         Connection connection = connections.get(handle);
         if (connection == null) throw new IllegalStateException("Memory connector is closed");
-        var input = Map.<String, Object>of("parameters", Map.of("body", MlCommons.json(body), "no_escape_params", "body"));
+        var parameters = new LinkedHashMap<>(Map.of("body", body == null ? "{}" : MlCommons.json(body), "no_escape_params", "body"));
+        if (id != null) parameters.put("memory_id", id);
+        var input = Map.<String, Object>of("parameters", parameters);
         var prepared = prepareRequest(handle, connection, "REMOTE", action, input);
         var request = (Map<String, Object>) prepared.get("request");
-        var response = connection.http().send(httpRequest(connection, request, true), HttpResponse.BodyHandlers.ofByteArray());
+        var response = connection.http().send(httpRequest(connection, request, body != null), HttpResponse.BodyHandlers.ofByteArray());
         if (response.statusCode() < 200 || response.statusCode() >= 300) {
             RestStatus status = RestStatus.fromCode(response.statusCode());
             throw new OpenSearchStatusException("Remote memory operation failed: " + action, status == null ? RestStatus.BAD_GATEWAY : status);

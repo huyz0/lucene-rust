@@ -165,11 +165,19 @@ final class MlAgentRunner {
         boolean last = at == tools.size() - 1;
         ActionListener<Answer> next = ActionListener.wrap(answer -> {
             String label = named ? name : "response";
+            String out = named ? filterOutput(params, answer) : output(answer);
+            boolean filtered = named && params.containsKey("output_filter");
             if (last || Boolean.TRUE.equals(tool.get("include_output_in_agent_response"))) {
-                if (answer.tensors() instanceof List<?> tensors) {
+                if (filtered) {
+                    outputs.add(Map.of("name", name + ".output", "result", out));
+                } else if (answer.tensors() instanceof List<?> tensors) {
                     for (Object t : tensors) {
                         outputs.add((Map<String, Object>) t);
                     }
+                } else if (named && Boolean.parseBoolean(params.get("return_data_as_map"))) {
+                    Object parsed = json(out);
+                    Object value = Map.of("output", parsed instanceof Map<?, ?> || parsed instanceof List<?> ? parsed : out);
+                    outputs.add(Map.of("name", name + ".output", "dataAsMap", value));
                 } else {
                     Map<String, Object> item = new LinkedHashMap<>();
                     item.put("name", label);
@@ -179,11 +187,10 @@ final class MlAgentRunner {
             }
             if (last) {
                 shared.put(LAST, name);
-                shared.put(LAST_OUTPUT, answer.text() != null ? answer.text() : MlCommons.json(answer.tensors()));
+                shared.put(LAST_OUTPUT, out);
                 listener.onResponse(Map.of("inference_results", List.of(Map.of("output", outputs))));
                 return;
             }
-            String out = answer.text() != null ? answer.text() : MlCommons.json(answer.tensors());
             shared.put(name + ".output", escape(out));
             step(tools, at + 1, shared, given, named, outputs, chain, mcp, listener);
         }, listener::onFailure);
@@ -195,6 +202,23 @@ final class MlAgentRunner {
             }
         } catch (RuntimeException e) {
             listener.onFailure(e);
+        }
+    }
+
+    static String output(Answer answer) {
+        return answer.text() != null ? answer.text() : MlCommons.json(answer.tensors());
+    }
+
+    /** Stock ToolUtils falls back to the complete response on an invalid filter or a missing path. */
+    static String filterOutput(Map<String, String> params, Answer answer) {
+        String path = params.get("output_filter");
+        String original = output(answer);
+        if (path == null) return original;
+        try {
+            Object filtered = com.jayway.jsonpath.JsonPath.read(original, path);
+            return text(filtered);
+        } catch (RuntimeException invalidPathOrJson) {
+            return original;
         }
     }
 

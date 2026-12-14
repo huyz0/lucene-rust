@@ -55,7 +55,7 @@ final class MlContextSummary {
             // Function calling installs its interface filter before PRE_LLM, after POST_MEMORY.
             String path = structured ? run.params.get("llm_response_filter") : switch (run.style) {
                 case "gemini" -> "$.candidates[0].content.parts[0].text";
-                case "bedrock" -> "$.output.message.content[0].text";
+                case "bedrock", "deepseek" -> "$.output.message.content[0].text";
                 default -> "$.choices[0].message.content";
             };
             Object summary = null;

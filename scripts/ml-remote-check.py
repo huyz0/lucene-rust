@@ -333,9 +333,15 @@ def pick(doc, fields):
 
 def settled(n, mid):
     """The model once a deploy has finished: stock answers a remote deploy before the model's state is written."""
-    for _ in range(50):
+    # A routing snapshot taken before auto-deploy can leave DEPLOY_FAILED
+    # alongside a live worker. Allow two default 10s sync cycles to reconcile
+    # that contradiction. Keep the actual last response on timeout.
+    deadline = time.monotonic() + 25
+    while time.monotonic() < deadline:
         m = n.ok("GET", f"/_plugins/_ml/models/{mid}")
-        if m.get("model_state") not in ("DEPLOYING", "REGISTERED"):
+        state = m.get("model_state")
+        stale = state == "DEPLOY_FAILED" and (m.get("current_worker_node_count") or 0) > 0
+        if state not in ("DEPLOYING", "REGISTERED") and not stale:
             return m
         time.sleep(0.2)
     return m
@@ -522,5 +528,18 @@ def remote(c, ours, stock, run):
     pem = subprocess.run(["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048"],
                          check=True, capture_output=True, text=True).stdout
     blueprints(c, ours, stock, run)
-    lifecycle(c, ours, stock, run)
+    # Isolate direct lifecycle writes from MLSyncUpCron. A stale routing snapshot
+    # can otherwise change a just-deployed or undeployed model to DEPLOY_FAILED.
+    # Distributed routing tests run separately with the scheduler enabled.
+    key = "plugins.ml_commons.sync_up_job_interval_in_seconds"
+    restore = []
+    try:
+        for n in (ours, stock):
+            prior = n.ok("GET", "/_cluster/settings?flat_settings=true")["transient"].get(key)
+            n.ok("PUT", "/_cluster/settings", {"transient": {key: 0}})
+            restore.append((n, prior))
+        lifecycle(c, ours, stock, run)
+    finally:
+        for n, prior in restore:
+            n.ok("PUT", "/_cluster/settings", {"transient": {key: prior}})
     refusals(c, ours, stock, run, pem)

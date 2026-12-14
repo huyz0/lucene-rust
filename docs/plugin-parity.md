@@ -20,6 +20,16 @@ highlighter. Run those explicitly with `python3 scripts/check-ml-plugin.py
 --only pretrained,highlighter` in a network-enabled environment. Sentence
 model output alone does not establish semantic highlighting in search.
 
+Remote blueprint comparisons allow up to 25 seconds for routing to
+reconcile a failed deployment that still reports active workers. They
+compare the final state and worker counts even on timeout.
+The explicit deployment and undeployment comparison temporarily sets
+`plugins.ml_commons.sync_up_job_interval_in_seconds` to zero on the two
+single-node fixtures. This isolates the model state written by each API
+from periodic routing updates. The tests restore the prior transient
+setting before testing refusals. Use the rolling tests below to verify
+routing synchronization across nodes.
+
 ## Training and batch jobs
 
 Run `python3 scripts/check-ml-training.py` and `python3 scripts/check-ml-batch.py`
@@ -80,6 +90,30 @@ only persist insights for concrete indices without a caller identity.
 The secured test in `opensearch-plugin/e2e/ml_access.py` verifies separate
 results for two users with different document visibility. Wildcard mapping conflicts,
 tenant-specific resources and custom output processors need further tests.
+
+### Conversational requests and tool outputs
+
+The agents comparison also runs V1 requests with no `_llm_interface`.
+It compares prompts, prior turns, tool observations, direct and fenced
+responses, custom JSON paths and an immediate planner result. Bedrock
+DeepSeek R1 uses the same local model server. Its tool response contains
+a JSON string. The test compares the parsed fields because stock can
+serialize keys in either order. No hosted inference is involved.
+The accelerated parser checks exact tool names before substring matches.
+It accepts a leading reasoning block before the DeepSeek text block.
+Stock 3.9 returns HTTP 500 for that fixture. The test checks both outcomes.
+
+For V1 agents registered with an `llm` and agentic memory, the V2 suite
+also checks question-and-answer pairs. It creates local and remote
+sessions on each implementation, resumes them across replacement and
+rollback, and checks parent IDs, traces and the actual prior turns in the
+next prompt. Remote writes use the configured memory service.
+
+In multi-step flows, `output_filter` selects the value passed to the next
+tool. An unmatched path passes through the full response. The suite checks
+that behavior and the `return_data_as_map` wrapper, plus the single-tool
+flow that bypasses both options. AG-UI history tests refresh the memory
+index before submitting the second request.
 
 ## Structured conversations
 
