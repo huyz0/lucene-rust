@@ -1,5 +1,7 @@
 # Filtered sort on merged segments
 
+Suppose you ask for the newest matching logs, but every match is several hours old. This test measures what happens when the filter rules out the entire recent part of the index.
+
 A selective filter sorted by a time field (`src=openssh`, about 10% of the
 6.45M Loghub lines, all of them in the oldest 40% of the time range) on the
 5-segment layout of [newest-n.md](newest-n.md) ran at about 2.5x Lucene's time.
@@ -75,3 +77,5 @@ The two shapes still behind Lucene are `src=openssh ts asc` on 5 segments
 (5.1 vs 4.2 ms, from 8.8 on main) and `tmiss desc missing_first` N=1000 (94 vs
 86, as on main): both are ordinary-path searches whose cost is visiting the
 matches, not the queue.
+
+For a slow results page, [separate collection from fetch](../../site/src/learn/fetch.md) before attributing the delay to sorting.

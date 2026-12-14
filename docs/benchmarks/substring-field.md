@@ -124,3 +124,5 @@ Where it loses:
   (4.7 ms for the IP) for 32% more disk.
 - Case-insensitive regexps over common needles (194 vs 148 ms). The DFA
   runs on each of the 200k values that hold the needle.
+
+Before changing the field mapping, [compare prefixes and wildcard patterns](../../site/src/learn/patterns.md) on the terms in your index.

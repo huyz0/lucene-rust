@@ -165,3 +165,5 @@ does.
 It runs on pushes to `main` that change `site/`, `docs/*.md` or `docs/benchmarks/*.md`, and on demand.
 Documentation pull requests run `checks`. Use Node.js 24 and run `site/build.sh` locally to
 verify the production site before merging.
+
+If a check fails, [look up the rule it enforces](mechanical-gates.md) or [repeat the test locally](testing-without-docker.md).

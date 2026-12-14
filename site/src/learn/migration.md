@@ -17,3 +17,5 @@ The [rolling procedure](../reference/operations.md#rolling-back) assumes ordinar
 Where a new mapping is required, build a destination index while source readers remain available. Copy documents with stable IDs, account for concurrent writes and deletes, and compare exact counts and sampled query results after catch-up. Switch the application alias only after validation. Retain the source and a way to reconcile writes made after cutover until the rollback window closes.
 
 Test the same procedure on snapshots and all replica types. Stop if the destination cannot open a representative restored shard.
+
+For a cluster that will contain both node types, [check the mixed-cluster rules](../guides/stock-compatibility.md) before the first relocation.

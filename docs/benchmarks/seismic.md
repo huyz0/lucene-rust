@@ -37,3 +37,5 @@ Runs are on a 4-vCPU VM, alternating A/B, with identical digests.
 The cursor alone gives 313 us on the 200k segment. Prefetch distances of 2
 and 8 documents measured no better than 4. The 10k segment fits in cache and
 shows no change.
+
+To understand why latency changes with the query, [follow the clusters Seismic visits](../../site/src/learn/seismic.md).

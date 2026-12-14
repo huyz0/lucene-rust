@@ -1,5 +1,7 @@
 # Tune local page residency
 
+If repeated searches still wait for disk, test whether keeping frequently read vector pages in a dedicated cache helps. The [storage overview](storage.md) explains who controls page residency in each configuration.
+
 Compare two otherwise identical indices using the same queries and storage device. Keep one on the default `mmap`. For the other, start with a vector-only policy on the [vector workload](../vectors/start.md).
 
 ```json

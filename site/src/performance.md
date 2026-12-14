@@ -226,3 +226,5 @@ indexing buffers explicitly. In the 1M-document run above the node's resident se
 search was 2.9 GiB against 2.6 GiB for stock on 2026-11-30, of which the extra 0.3 GiB is mapped index files (page cache, reclaimable). Private (anonymous) memory was level, about
 2.4 GiB on both sides with a 2 GB heap. The plugin does not use less memory than stock; what the bounds add is that an oversized request, a burst of heavy aggregations or a 100 MB document is
 refused with a 429 where stock can exhaust the heap or the node.
+
+To check whether a result applies to your workload, [find the matching benchmark report](benchmarks.md) or [plan a comparison](learn/experiments.md) on your data.

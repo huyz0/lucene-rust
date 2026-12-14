@@ -1,6 +1,6 @@
 # Plan a fair comparison
 
-Define the decision first. For an SLA, compare sustainable queries per second at a fixed p95 and error budget. For retrieval, match recall before comparing cost. For indexing, include refreshes and measure long enough to see merges.
+Decide what would justify a change before you run the benchmark. For a service with a latency target, compare how many queries per second each configuration sustains at the same 95th-percentile latency and error rate. For retrieval, match recall before comparing cost. For indexing, include refreshes and measure long enough to see merges.
 
 ## Choose the report closest to your workload
 

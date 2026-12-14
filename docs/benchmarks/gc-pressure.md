@@ -1,7 +1,6 @@
 # Garbage collection: stock OpenSearch against the plugin (2026-11-17)
 
-How much heap garbage a node produces, and what that does to pauses and tail latency, with and
-without the plugin.
+Does reducing allocation on the JVM heap shorten the slowest requests? Compare garbage collection pauses and tail latency with and without the plugin at each heap size. For the rest of the node, [account for native memory and file pages](../../site/src/learn/memory.md).
 
 ## Setup
 

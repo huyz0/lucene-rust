@@ -79,3 +79,5 @@ cancellation and streaming still need end-to-end verification. See the
 | One plugin per node may register a `QueryPhaseSearcher`, so stock `neural-search` cannot run on the same node. | Install this plugin instead of it, not beside it. |
 
 The full list of deviations is in [Compatibility, section 5](../reference/compatibility.md#5-known-deviations-in-one-place).
+
+For the source of a difference in a bundled component, [compare the plugin code with its upstream version](../reference/upstream-forks.md).

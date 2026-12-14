@@ -9,3 +9,5 @@ Choose the encryption and key-provider configuration before indexing. Verify tha
 3. Restore an older snapshot into an isolated compatible environment with the required historical keys. Verify reads after caches have expired. Record the restore time and key-service dependencies.
 
 File names and sizes remain visible and OpenSearch commit metadata stays plaintext. When the pager is unavailable the reader can need whole-file memory. For a FIPS deployment verify the specific plugin build and startup checks on both JVM and native components. [Format and limitations](../reference/pluggable-storage.md#limits-to-know).
+
+After restoring a copy, [rehearse a replica promotion](replication.md) to check that the new primary can read the files.

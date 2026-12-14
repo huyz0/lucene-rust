@@ -19,3 +19,5 @@ For [Faiss PQ](faiss-pq.md), choose `pq` as the candidate code. The group count 
 The preset keeps graph construction at 16 connections and a beam of 100. Faiss IVF starts with four lists. Extended IVF starts with 384 vectors per cluster. Changing methods resets the candidate code. Only automatic extended IVF takes a storage policy.
 
 See the [static request](start.md) or [support matrix](support.md) for other input types. After creating the index inspect `GET /my-new-index/_mapping` and verify the engine, dimension and space before ingesting a large corpus.
+
+Once you have a representative sample, [measure recall](tuning.md) against an exact search before committing to this mapping.

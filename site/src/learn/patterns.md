@@ -1,6 +1,8 @@
 # Prefixes, wildcards and ranges
 
-A prefix can seek into a term dictionary and enumerate a contiguous run. A wildcard with no fixed prefix can inspect much more of the dictionary. Cost depends on both terms visited and postings consumed. A pattern with very few hits can still be expensive.
+In the [sample index](indexing.md), which tenants have names starting with `ea` and requests in a given latency range? Try the query below, then change one boundary to see which documents qualify.
+
+A prefix points to a contiguous run of terms in the dictionary. A wildcard without a fixed prefix may have to check much more of the dictionary, even when it returns very few hits.
 
 ```http
 GET /manual-lab/_search

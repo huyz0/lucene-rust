@@ -1,6 +1,6 @@
 # Types, scores and support
 
-Choose the stored input type first. The method controls candidate retrieval. Its quantizer compresses the search representation. IVF can also encode a separate copy for reranking. These choices have different lifetimes and costs.
+Start with the vectors your model produces. The input type determines which [engines](engines.md) can read them. Then choose how to score matches and whether to compress the vectors used to find candidates. IVF can keep a separate, more precise copy for the final ranking.
 
 | Engine and method | Input | Search codes | Search control |
 |---|---|---|---|

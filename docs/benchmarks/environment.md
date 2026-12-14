@@ -1,7 +1,6 @@
 # Benchmark environment
 
-Recorded automatically by `scripts/bench-env.sh`. A published ratio without
-the machine it was measured on is not reproducible.
+Compare the CPU, available memory and toolchain below with your own before interpreting a [benchmark result](../../site/src/benchmarks.md). Each report identifies the conditions for its run. `scripts/bench-env.sh` records this snapshot.
 
 ```
 date            : 2026-08-27T13:28:53Z

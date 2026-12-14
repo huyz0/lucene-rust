@@ -1,6 +1,8 @@
 # Pages, permissions and groups
 
-For a knowledge base, index each chunk with stable page and tenant IDs, a vector, visibility and allowed group IDs. Use keyword fields for identifiers. Derive the tenant and groups from the authenticated request on a trusted service. Enforce document access independently of client-supplied query JSON.
+A page split into ten chunks can fill all ten search results. For a knowledge base, the goal is to return distinct pages the user can read. Start with a [filtered vector query](workloads.md) and group the matching chunks by page.
+
+Index each chunk with stable page and tenant IDs, a vector, visibility and allowed group IDs. Use keyword fields for identifiers. Derive the tenant and groups from the authenticated request on a trusted service. Enforce document access independently of client-supplied query JSON.
 
 ```json
 {"size":4,"query":{"knn":{"emb":{

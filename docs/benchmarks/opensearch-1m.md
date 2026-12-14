@@ -1,5 +1,7 @@
 # The plugin against stock OpenSearch, 1M documents
 
+How does enabling the plugin change the latency a client sees? These measurements include the OpenSearch request path on both nodes. For a comparison with the engine running on its own, see the [four baselines](stock-comparison.md).
+
 `scripts/bench-opensearch.sh 1000000` (`opensearch-plugin/e2e/bench_nodes.py`)
 indexes one synthetic corpus into a stock OpenSearch 3.9.0 node and into a node
 with the plugin serving the index on the Rust engine

@@ -1,8 +1,6 @@
 # SQL
 
-`POST /_plugins/accelerated/sql` runs read-only SQL over one index with the native engine. It sits
-next to the stock SQL plugin's `/_plugins/_sql` and does not replace it: the two paths do not share
-state, and a statement this endpoint refuses is not forwarded.
+Use SQL to group, filter or sort documents in one index. The native endpoint `POST /_plugins/accelerated/sql` accepts read-only statements. It runs independently of the stock SQL plugin’s `/_plugins/_sql` endpoint. The two endpoints keep separate state, and the native endpoint returns an error for statements it cannot handle.
 
 Settings: [SQL](../settings.md#sql). Comparison with stock: [What replaces which stock
 plugin](native-ports.md#sql).
@@ -63,3 +61,5 @@ and REST options above exist only in the plugin.
 ## How fast
 
 Against the stock `/_plugins/_sql` on 1M documents, a group-by on a keyword ran 7x faster, a point read by id 4x to 6x faster and a text top-10 2.4x faster. CPU per request was 3x to 10x lower. The p50 ratios were smaller for a filtered group-by (1.1x to 1.3x) and a range count (1.0x to 1.1x). Both used the general SQL engine. Equivalent `_search` requests were faster for those two cases. The tables and method are in the [SQL report](../reference/benchmarks/sql.md).
+
+To check that a report agrees with your existing search, [compare a SQL grouping with a search aggregation](../learn/plans.md) on three records.

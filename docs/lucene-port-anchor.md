@@ -1,7 +1,6 @@
 # Lucene port anchor
 
-What upstream Apache Lucene state the port is based on, and how to list what
-landed upstream since. Machine-readable form: [`lucene-port-anchor.json`](lucene-port-anchor.json).
+Before [porting a change](porting-workflow.md), identify the Lucene version the tests target. Use the pinned revision below to list changes since that point. Scripts can read the same revision from [the JSON file](lucene-port-anchor.json).
 
 ## Anchor
 

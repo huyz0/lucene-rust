@@ -173,3 +173,5 @@ Turn it on for log and metrics indices queried by dashboards (append-mostly,
 time-ranged aggregations): 2-5.5x on the dashboards here over current main,
 and identical answers. On an index updated all over it gains nothing and costs up to 10%;
 leave it off there.
+
+To reproduce the comparison on your dashboard, [hold the query constant across refreshes](../../site/src/learn/cache.md).

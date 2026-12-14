@@ -1,6 +1,6 @@
 # Index your first documents
 
-The examples follow three requests from two tenants. You will search their titles, filter by tenant and calculate mean latency from the same three records.
+Create a small index of three requests from two tenants. You will search their titles, filter by tenant and calculate mean latency from the same three records.
 
 After [installing the plugin](../get-started.md), create a disposable single-shard index. Use a keyword for exact filters, text for analysis and a number for sorting and aggregation.
 
@@ -23,4 +23,6 @@ POST /manual-lab/_bulk?refresh=wait_for
 
 Keep a final newline in NDJSON. The REST request can succeed with failed items, so check `errors` and the status of each operation. Use `GET /manual-lab/_count` to verify three live documents. A single shard and no replicas simplify this exercise. Production needs a separate availability plan.
 
-[Search these documents](search.md) or [aggregate the numeric column](analytics.md). Reuse stable IDs when testing replacement. A new ID adds another live document.
+[Search these documents](search.md) or [aggregate the numeric column](analytics.md). To see how one record supports both operations, [follow its fields into the index](fields.md).
+
+Reuse stable IDs when testing replacement. A new ID adds another live document. For larger loads, [size a bulk request](bulk.md).

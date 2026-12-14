@@ -82,3 +82,5 @@ The plugin passes these lists to the [OpenSearch-side merger](https://github.com
 Start with [dense retrieval](dense.md) alone, then compare it with text or [sparse retrieval](sparse.md) alone. Use the same access rules and judged queries for every run. If the right page appears in neither list, improve candidate retrieval first. If one branch finds it but fusion buries it, compare RRF with min-max and then try changing the weights.
 
 Measure end-to-end latency with the real query encoder. The [timing comparison](../guides/neural-and-sparse.md#compare-quality-and-cost) separates supplied vectors from model-backed requests. The [pipeline cases](https://github.com/huyz0/lucene-rust/blob/main/scripts/check-hybrid.py) cover additional combinations, sorting and filters.
+
+For a question-answering application, [rerank the fused results and assemble context](rag.md) before passing passages to the model.

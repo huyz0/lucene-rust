@@ -171,6 +171,8 @@ Build time grows linearly with `nlist`, the centroid scan makes every query slow
 larger `nprobes` for the same recall. At 65536 lists and 768 dimensions the centroids alone are 200 MB a segment
 (61 MB at 20000), and a merge trains them again.
 
+Before migrating an existing index, [check the supported Faiss file layouts](../../site/src/guides/vector-search.md#the-faiss-engine).
+
 ## Product code search
 
 How much work can a query reuse across candidates? For [Faiss PQ](../../site/src/vectors/faiss-pq.md), a table holds the distance from each query group to every representative pattern. HNSW can reuse that table across the walk. In residual IVF with L2 distance the query changes with each list centre. Computing all 256 distances per group can cost more than directly scoring a short list, so the scanner uses a table only when the list has at least as many entries as there are patterns per group.
