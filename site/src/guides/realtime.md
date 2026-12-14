@@ -44,6 +44,22 @@ until it reaches `max_staleness` (0 to 1 s). At zero each search needs a fresh
 view, which can increase latency while indexing. If only one write needs this
 guarantee, use `refresh=wait_for` on that write to make later searches read a fresh view.
 
+## Replicas
+
+With document replication, each accelerated replica applies the primary's mutations to its own
+writer. A distributed search can read those buffers on the replicas before refresh. For immediate
+read-after-write visibility, wait for the write acknowledgement and set
+`index.search.realtime.max_staleness` to `0ms` when creating the index.
+
+Each realtime writer keeps version information and the location of the latest buffered
+write in the translog. This uses extra heap on primaries and replicas. It lets updates
+check the version and read the previous document without forcing a segment flush while
+the translog record is available. Normal refreshes and indexing memory limits still apply.
+
+With segment replication or remote storage, replicas copy refreshed segments and have no local
+writer buffer. The plugin routes searches to primaries by default. An explicit `preference`
+overrides that routing, so a search forced onto a replica can miss unrefreshed writes.
+
 ## Limits
 
 - **Opt-in, fixed at creation.** It needs the accelerated engine and is refused together with an

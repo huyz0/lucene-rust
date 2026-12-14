@@ -426,6 +426,21 @@ def derive_engine(src: str) -> str:
         "                internalReaderManager.searchesLeft(referenceToRefresh);\n"
         "                return newReader; // steal the reference\n",
     )
+    # The append-only replica path can omit versions, and translog tracking normally
+    # starts on the first realtime GET. Either shortcut can force a buffered write
+    # into a segment on update. Keep both records across version-map rotations.
+    p.sub(
+        """                    final Translog.Location translogLocation = trackTranslogLocation.get() ? indexResult.getTranslogLocation() : null;
+                    versionMap.maybePutIndexUnderLock(
+                        index.uid().bytes(),
+                        new IndexVersionValue(translogLocation, plan.version, index.seqNo(), index.primaryTerm())
+                    );""",
+        """                    boolean live = documentIndexWriter instanceof AcceleratedIndexWriter w && w.liveSearch();
+                    Translog.Location translogLocation = live || trackTranslogLocation.get() ? indexResult.getTranslogLocation() : null;
+                    IndexVersionValue value = new IndexVersionValue(translogLocation, plan.version, index.seqNo(), index.primaryTerm());
+                    if (live) versionMap.putIndexUnderLock(index.uid().bytes(), value);
+                    else versionMap.maybePutIndexUnderLock(index.uid().bytes(), value);""",
+    )
     p.sub(
         '        refresh("write indexing buffer", SearcherScope.INTERNAL, false);\n',
         "        // Realtime searches see the buffered documents already, so moving them to the new segments\n"

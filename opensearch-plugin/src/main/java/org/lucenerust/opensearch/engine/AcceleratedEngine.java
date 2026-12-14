@@ -998,11 +998,11 @@ public class AcceleratedEngine extends Engine {
                 }
                 recordIndexOperation(index, indexResult);
                 if (plan.executeOpOnEngine && indexResult.getResultType() == Result.Type.SUCCESS) {
-                    final Translog.Location translogLocation = trackTranslogLocation.get() ? indexResult.getTranslogLocation() : null;
-                    versionMap.maybePutIndexUnderLock(
-                        index.uid().bytes(),
-                        new IndexVersionValue(translogLocation, plan.version, index.seqNo(), index.primaryTerm())
-                    );
+                    boolean live = documentIndexWriter instanceof AcceleratedIndexWriter w && w.liveSearch();
+                    Translog.Location translogLocation = live || trackTranslogLocation.get() ? indexResult.getTranslogLocation() : null;
+                    IndexVersionValue value = new IndexVersionValue(translogLocation, plan.version, index.seqNo(), index.primaryTerm());
+                    if (live) versionMap.putIndexUnderLock(index.uid().bytes(), value);
+                    else versionMap.maybePutIndexUnderLock(index.uid().bytes(), value);
                 }
                 localCheckpointTracker.markSeqNoAsProcessed(indexResult.getSeqNo());
                 if (indexResult.getTranslogLocation() == null
