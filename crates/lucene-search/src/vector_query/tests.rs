@@ -460,6 +460,24 @@ fn exact_search_keeps_only_batches_collected_before_timeout() {
     }
 }
 
+#[test]
+fn exact_search_ends_when_its_request_is_cancelled() {
+    let batch = EXHAUSTIVE_BULK_SCORE_ORDS;
+    let count = 3 * batch;
+    let mut scorer = Table(vec![0.5; count]);
+    let accept = bits(count, &(0..count).collect::<Vec<_>>());
+    let (_, early) = exact_search(&mut scorer, &accept, count, 3, || false).unwrap();
+    assert!(!early, "uncancelled it scans every batch");
+    let scope = lucene_util::memory::Scope::new("knn", 0, None);
+    scope.cancel();
+    let _entered = lucene_util::memory::enter(scope);
+    let (hits, early) = exact_search(&mut scorer, &accept, count, 3, || false).unwrap();
+    assert!(
+        early && hits.is_empty(),
+        "a cancelled request stops at its first batch"
+    );
+}
+
 fn doc_of(ord: i32) -> Result<i32> {
     Ok(ord * 2)
 }
