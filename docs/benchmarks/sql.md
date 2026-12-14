@@ -44,4 +44,4 @@ For reference, the same statements as `_search` on each node: stock 0.83-2.6 ms,
 - The p50 advantage over stock SQL was small for the filtered group-by (1.1–1.3x) and negligible for the range count (1.0–1.1x). The accelerated endpoint takes the general SQL engine for these shapes, so they are slower than the same query as `_search` (range count 1.6 ms against 0.2 ms). A `_search` request is the better choice for them today.
 - Run-to-run spread between the two runs is up to 1.5x on the cheapest shapes (point read), so read those ratios as 4-7x.
 
-To compare equivalent results for a smaller example, [run the same grouping through SQL and search](../../site/src/learn/plans.md).
+Guide: [SQL](../../site/src/guides/sql.md); [all features](../../site/src/guides.md).

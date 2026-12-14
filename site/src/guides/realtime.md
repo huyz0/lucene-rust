@@ -57,4 +57,4 @@ guarantee, use `refresh=wait_for` on that write to make later searches read a fr
 - The buffers are memory: `breaker.indexing_buffers.limit` and `indices.memory.index_buffer_size`
   bound them as for any indexing.
 
-If a GET finds an order before a search does, [check which view each request reads](../learn/visibility.md).
+A realtime `GET` by id reads the version map and can find a document that a search misses: a search reuses the shared view for up to `max_staleness`, so a query that opened it just before a write cannot see that write. Index sorting conflicts with realtime buffers because a flush would renumber documents. None of this replaces the durability or replication policy.

@@ -78,4 +78,3 @@ The two shapes still behind Lucene are `src=openssh ts asc` on 5 segments
 86, as on main): both are ordinary-path searches whose cost is visiting the
 matches, not the queue.
 
-For a slow results page, [separate collection from fetch](../../site/src/learn/fetch.md) before attributing the delay to sorting.

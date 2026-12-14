@@ -1,6 +1,6 @@
 # Garbage collection: stock OpenSearch against the plugin (2026-11-17)
 
-Does reducing allocation on the JVM heap shorten the slowest requests? Compare garbage collection pauses and tail latency with and without the plugin at each heap size. For the rest of the node, [account for native memory and file pages](../../site/src/learn/memory.md).
+Does reducing allocation on the JVM heap shorten the slowest requests? Compare garbage collection pauses and tail latency with and without the plugin at each heap size. Native memory and file pages sit outside the heap and are not covered here.
 
 ## Setup
 
@@ -47,3 +47,5 @@ Each figure is a single run, so treat small differences as noise.
   cache, not faster indexing.
 - Part of what is left on the search side is OpenSearch's own reduce phase on the coordinating node,
   which the plugin does not replace.
+
+Other features: [all features](../../site/src/guides.md).

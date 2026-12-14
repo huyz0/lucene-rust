@@ -70,3 +70,5 @@ Raw CSVs and every query's top hits: `/mnt/project-files/perf/fts-partition/`.
 - Not from this change: on the unsorted index this port's filtered `term`
   and `phrase` are about 1.7x slower than stock Lucene. #238 fixes that: a
   boolean's tree fallback built every clause twice.
+
+Layout guide: [Partitions and sorted indices](../../site/src/guides/partitions.md); [all features](../../site/src/guides.md).

@@ -62,4 +62,3 @@ answers the same requests with and without the plugin and the responses are comp
 OpenSearch's own engine tests and REST YAML suites run on the accelerated engine.
 See [Contributing](contributing.md).
 
-To see these layers at work, [follow a request through one shard](learn/execution.md) or [trace how a field becomes an index file](learn/fields.md).

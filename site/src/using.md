@@ -4,7 +4,7 @@
 
 An unsupported query can still run through standard OpenSearch. The plugin records a fallback reason, which helps you [identify the execution path](learn/learn-eligible.md). File compatibility is a separate decision. Before removing the plugin, [check stored formats and mappings](learn/migration.md), especially extended vector fields and adaptive doc values.
 
-[Install the plugin](get-started.md) and [verify a deployment](learn/production.md). The plugin's settings are on [Plugin settings](settings.md). The engine's own settings, outside OpenSearch, are on [Engine settings](engine-settings.md).
+[Install the plugin](get-started.md) and [operate it](reference/operations.md). The plugin's settings are on [Plugin settings](settings.md). The engine's own settings, outside OpenSearch, are on [Engine settings](engine-settings.md).
 
 | Page | What you will find |
 |---|---|
@@ -17,4 +17,5 @@ An unsupported query can still run through standard OpenSearch. The plugin recor
 | [Operating it](reference/operations.md) | install, configure, watch, failure signatures, upgrading onto the plugin and rolling back |
 | [Performance](performance.md) | measured results against stock on search, logs, indexing and vectors |
 | [Direct search](guides/direct-search.md) | answering plain searches from the REST layer: when it applies and what it skips |
+| [Replication and recovery](learn/replication.md) | document and segment replication, and what a promoted replica must be able to read |
 | [What replaces which stock plugin](guides/native-ports.md) | per stock plugin, what is served natively, what differs, what is opt-in and what is not provided |

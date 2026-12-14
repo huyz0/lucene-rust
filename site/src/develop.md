@@ -1,6 +1,6 @@
 # Build and contribute
 
-If you are changing search behaviour, [trace a feature to its tests](learn/trace.md) before choosing which crate to build. For a documentation change, [edit and preview the handbook](learn/writing.md). The table below maps each part of the build to its checks.
+For a documentation change, read the [handbook rules](learn/writing.md): say only what readers do not already know. The table below maps each part of the build to its checks.
 
 | Page | What you will find |
 |---|---|

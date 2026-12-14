@@ -1,6 +1,6 @@
 # Partitions and sorted indices
 
-A search for one tenant can spend much of its time skipping other tenants’ documents. You can sort documents by tenant within each segment or group documents by tenant when building segments. The same choice applies to other keys such as time buckets. Both layouts are fixed at index creation, so [compare large and small tenants](../learn/skew.md) first.
+A search for one tenant can spend much of its time skipping other tenants’ documents. You can sort documents by tenant within each segment or group documents by tenant when building segments. The same choice applies to other keys such as time buckets. Both layouts are fixed at index creation, so choose from the tenant distribution first (table below).
 
 | | Index sort on the key | `index.segment_partition.field` |
 |---|---|---|
@@ -8,6 +8,14 @@ A search for one tenant can spend much of its time skipping other tenants’ doc
 | Fits | Many partitions (thousands of tenants) | A modest number of sizeable partitions: time buckets, regions, large tenants |
 | Cost | Indexing 18% slower, refresh about 3 times longer, merges 1.4 times longer (full text, 2M documents, 1,000 tenants) | One segment per active partition at every refresh |
 | Settings | `index.sort.field`, `index.sort.order` | `index.segment_partition.field` |
+
+| Tenant distribution | First layout to measure | Failure mode |
+|---|---|---|
+| A few large regions | `index.segment_partition.field` | Extra buffers and refresh work |
+| Thousands of tiny tenants | Index sort by tenant | Sorting cost; conflicts with realtime search |
+| Several large tenants and a long tail | Sorted IVF with `index.knn.ivf.partition_min_vectors` (0 keeps whole-field clustering) | Unfiltered queries may visit more clusters |
+
+Keep the tenant filter in the query even when every segment currently holds one tenant: layout is locality, not a constraint. Replay the busiest, largest and smallest tenants separately, since a strong mean hides a long tail. Related: the [permission-filter recipe](../vectors/pages.md).
 
 Settings: [Partitions and index sorting](../settings.md#partitions-and-index-sorting). Both stay readable
 by stock OpenSearch and Lucene.

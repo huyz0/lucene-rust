@@ -1,6 +1,6 @@
 # How to read these reports
 
-Suppose one report says a query is twice as fast and another shows little change. Both can be accurate if one times the engine and the other includes the trip through OpenSearch. Before comparing rows, identify the timed operation, the baseline and the state of the cache.
+Reports are not directly comparable: some time the engine alone, others include the trip through OpenSearch. Identify the timed operation, the baseline and the cache state before comparing rows.
 
 - **Ratios.** A ratio above 1 means the plugin is faster (or uses less of the resource) than the baseline
   the report names. The baseline is usually stock OpenSearch 3.x with the same index settings, or stock

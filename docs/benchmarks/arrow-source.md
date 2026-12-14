@@ -125,4 +125,4 @@ C stream), read by a `pyarrow.flight` client on the same machine, one stream:
 | 7 columns (663 MB) | 182 ms | 340 ms | 1.95 GB/s |
 | `status = 500 and bytes > 90000` (3 MB) | 18 ms | 22 ms | |
 
-For a local trial, [read a committed snapshot](../../site/src/learn/batches.md) and check how much of the filter the index can apply.
+Guide: [Arrow, Python and Spark](../../site/src/guides/arrow.md); [all features](../../site/src/guides.md).

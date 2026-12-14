@@ -1,12 +1,10 @@
 # Seismic and clustered postings
 
-A sparse query can contain only a few tokens and still match a large part of the collection. In a library of engineering manuals, “wind” might lead to millions of pages. Can we find the turbine manuals without scoring every page in that list?
-
 [Bruch, Nardini, Rulli and Venturini introduced Seismic in 2024](https://arxiv.org/abs/2404.18812). It groups similar documents inside each token's posting list and uses a short description of each group to decide where to search. This plugin implements the OpenSearch neural-search variant for the `lucene` sparse engine.
 
 ## What the writer builds
 
-An ordinary [sparse posting](sparse.md#what-makes-a-vector-sparse) leads from a token to a document. The writer also needs the reverse lookup, from one document to all its weighted tokens. That second structure is the **forward index**.
+An ordinary sparse posting leads from a token to a document. The writer also needs the reverse lookup, from one document to all its weighted tokens. That second structure is the **forward index**.
 
 When a segment reaches the clustering threshold, the [writer](https://github.com/huyz0/lucene-rust/blob/main/crates/lucene-sparse/src/writer.rs) uses both directions.
 
@@ -18,7 +16,7 @@ The segment stores clustered postings in `.sit` and `.sip` and the forward index
 
 ## Which clusters can the search skip?
 
-The search starts with the highest-weight query tokens. The `top_n` setting limits which lists it opens. The scorer still uses the full quantized query when it checks a document. For example, with `top_n: 1` in the [wind example](sparse.md#calculate-one-score), only “wind” opens a list. Page A can still earn points for “turbine”, but the turbine-only page C loses its route into the results.
+The search starts with the highest-weight query tokens. The `top_n` setting limits which lists it opens. The scorer still uses the full quantized query when it checks a document. For example, with `top_n: 1` and a query of “wind” and “turbine”, only “wind” opens a list. A page containing both can still earn points for “turbine”, but a turbine-only page loses its route into the results.
 
 The search keeps a queue of ten strong scores to decide how aggressively to skip clusters. Once it fills, the cutoff is the lowest score in that queue divided by `heap_factor`. This queue is separate from `k`, the number of results requested from the scorer.
 

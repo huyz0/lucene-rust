@@ -1,7 +1,7 @@
 # ml-commons remote connectors
 
 A remote model runs outside the OpenSearch process. Its connector describes
-how to send a prediction request and interpret the response. For a [model-backed search](../site/src/learn/dense.md), follow the connector from its definition to the prediction request below. The [ML Commons ledger](parity/ml-commons.md)
+how to send a prediction request and interpret the response. To run a model-backed search, follow the connector from its definition to the prediction request below. The [ML Commons ledger](parity/ml-commons.md)
 tracks the corresponding comparisons with stock.
 
 ## ml-commons `Connector`, `HttpConnector`, `AwsConnector`, `ConnectorUtils`, `RemoteConnectorExecutor`
@@ -46,3 +46,5 @@ Rust: `lucene-ml/src/remote/google.rs::{token_request, refresh_request, validate
 Rust: `lucene-ffi/src/ml_remote.rs::{ffi_ml_master_key_alloc, ffi_ml_credential_encrypt_alloc, ffi_ml_remote_open, ffi_ml_remote_call_alloc}`.
 
 **rust-only**. A connector handle answering JSON requests (`split`, `prepare`, `parse`, `google_token_request`). Tests: unit tests.
+
+Other features: [all features](../site/src/guides.md).
