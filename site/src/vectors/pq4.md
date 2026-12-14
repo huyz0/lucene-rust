@@ -1,10 +1,14 @@
 # PQ4 codebooks and profiles
 
-To find ten similar pages, a search may score thousands of candidate embeddings. Reading every number in every candidate can make the search expensive. **Product quantization (PQ)**, described by [Jégou, Douze and Schmid](https://doi.org/10.1109/TPAMI.2010.57), gives the search a smaller representation to scan. It replaces each group of numbers in a vector with a reference to a representative pattern learned from the data.
+**PQ4** is the `extended` engine's implementation of product quantization (PQ) with four-bit labels. Choose it as an alternative to [BBQ](scalar.md) when you want smaller vector codes in memory and on disk while keeping recall high and queries fast.
 
-The **4** in **PQ4** means that each group gets a four-bit label. Four bits give us 16 possible labels, numbered 0 to 15. If a label stands for six coordinates, the code uses **4 ÷ 6 ≈ 0.67 bits per coordinate**. This is what *sub-bit* means here. The saving comes from describing several coordinates together.
+BBQ uses one bit per coordinate. Balanced PQ4 uses one four-bit label for six coordinates, or **0.67 bits per coordinate**. For a 768-dimensional vector, that shrinks the labels from 96 bytes to 64. This is what *sub-bit* means here. The vectors kept for reranking take up the same space with either code.
+
+Our [in-memory IVF benchmark](#what-the-benchmark-found) used 16,384 vectors of 384 dimensions. Balanced PQ4 used 0.7 MB of pinned memory versus 1.3 MB for BBQ. When each reranked 128 candidates, both averaged **47 µs per query** and exceeded 96% recall@10. With automatic reranking, BBQ was faster.
 
 ## How six numbers become one label
+
+The idea behind [product quantization](https://doi.org/10.1109/TPAMI.2010.57), described by Jégou, Douze and Schmid, is to learn common patterns in groups of coordinates. A four-bit label can identify one of 16 patterns.
 
 Imagine looking at the first six coordinates of every vector in a collection of pages. Some sets of six numbers are close together. We can represent each such cluster by its centre. The writer keeps 16 of these representative patterns in a table called a **codebook**.
 
