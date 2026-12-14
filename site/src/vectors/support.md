@@ -5,8 +5,8 @@ Choose the stored input type first. The method controls candidate retrieval. Its
 | Engine and method | Input | Search codes | Search control |
 |---|---|---|---|
 | [Lucene HNSW](lucene.md) | float, half_float, byte, binary | full or supported scalar encoding | ef_search |
-| [Faiss HNSW](faiss-graph.md) | float | flat | ef_search |
-| [Faiss IVF](faiss-lists.md) | float | flat | nprobes |
+| [Faiss HNSW](faiss-graph.md) | float | flat or [PQ (8 bits)](faiss-pq.md) | ef_search |
+| [Faiss IVF](faiss-lists.md) | float | flat or [PQ (1–8 bits)](faiss-pq.md) | nprobes |
 | [Extended HNSW](graph.md) | float | rabitq, erq2–8, PQ4 | ef_search |
 | [Disk HNSW](disk.md) | float | all fixed extended IVF codes | ef_search |
 | [Extended IVF](ivf.md) | float | bbq, osq2/4/7, rabitq, erq2–8, PQ4 or auto | nprobes |

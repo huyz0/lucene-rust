@@ -6,6 +6,8 @@ A smaller code lets more candidates fit in memory. If the approximate scores put
 
 ## Which code should I try first?
 
+For a Faiss field, [choose a PQ group count and code width](faiss-pq.md) or use the default flat encoder.
+
 For a new field that groups similar vectors into lists ([extended IVF](ivf.md)), try [automatic selection](#when-to-use-auto) if you can afford extra work while building the index. For a graph that follows links between neighbours (HNSW), or when you need the same representation in every segment, choose a fixed code.
 
 | Family | How it represents a vector | When to try it |

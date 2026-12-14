@@ -1028,7 +1028,7 @@ impl SegmentFormat {
             // `.faissm`/`.faissd`: `FaissEngineVectorsFormat`'s Faiss indexes.
             SegmentFormat::KnnVectors => &[
                 "vec", "vemf", "vem", "vex", "vemq", "veq", "vemb", "veb", "ivm", "ivp", "ivv",
-                "vqm", "vqd", "dhm", "dhc", "dhn", "faissm", "faissd",
+                "vqm", "vqd", "dhm", "dhc", "dhn", "faissm", "faissd", "faiss",
             ],
         }
     }

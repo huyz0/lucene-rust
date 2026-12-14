@@ -84,7 +84,7 @@ pub(crate) fn write(
     }
     let mut writer = FaissFilesWriter::new(*segment_id, suffix);
     let mut any = false;
-    for field in fields.iter().filter(|f| indexed(f)) {
+    for field in fields.iter().filter(|f| indexed(format, f)) {
         writer.add_field(field.number, build(format, field)?.index());
         any = true;
     }
@@ -96,8 +96,13 @@ pub(crate) fn write(
 }
 
 /// Whether `field` gets an index.
-fn indexed(field: &FaissBuildField<'_>) -> bool {
-    field.dimension > 0 && field.docs.len() >= MIN_VECTORS
+fn indexed(format: KnnVectorsFormat, field: &FaissBuildField<'_>) -> bool {
+    // A PQ book needs one training row per label. Until a merge supplies
+    // enough rows, search the segment's retained raw vectors exactly.
+    let required = format.faiss_encoder().map_or(0, |(_, bits)| {
+        1usize.checked_shl(u32::from(bits)).unwrap_or(usize::MAX)
+    });
+    field.dimension > 0 && field.docs.len() >= MIN_VECTORS.max(required)
 }
 
 /// The Faiss index over `field`'s vectors.
@@ -107,7 +112,10 @@ fn build(format: KnnVectorsFormat, field: &FaissBuildField<'_>) -> Result<FaissF
             "not a faiss format".to_string(),
         ));
     };
-    let (factory, params) = description(ivf, param, beam_width);
+    let (mut factory, params) = description(ivf, param, beam_width);
+    if let Some((m, bits)) = format.faiss_encoder() {
+        factory = format!("{},PQ{m}x{bits}", factory.trim_end_matches(",Flat"));
+    }
     FaissField::build(
         similarity(field.similarity),
         field.dimension,
@@ -138,7 +146,7 @@ pub(crate) fn write_stock(
         return Ok(Vec::new());
     }
     let mut names = Vec::new();
-    for field in fields.iter().filter(|f| indexed(f)) {
+    for field in fields.iter().filter(|f| indexed(format, f)) {
         let mut bytes = lucene_faiss::write_index(build(format, field)?.index());
         lucene_store::codec_util::write_footer(&mut bytes);
         let name = format!(

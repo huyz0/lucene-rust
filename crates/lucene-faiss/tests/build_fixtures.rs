@@ -119,7 +119,7 @@ fn a_filter_never_returns_a_rejected_id() {
 fn unsupported_descriptions_are_refused_with_the_supported_list() {
     for bad in [
         "PQ8",
-        "IDMap,IVF16,PQ4",
+        "IDMap,IVF16,PQ4x9",
         "IDMap2,Flat",
         "IDMap,HNSW16,SQ4",
         "OPQ16,IVF4,Flat",

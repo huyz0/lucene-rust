@@ -6,13 +6,11 @@ pub enum Error {
     /// The bytes are not a Faiss index this port reads, or are cut short.
     #[error("corrupt faiss index: {0}")]
     Corrupt(String),
-    /// A valid Faiss index of a kind this port does not implement (a PQ or
-    /// scalar-quantized storage, a binary index, ...).
+    /// A valid Faiss index of a kind this port does not implement (a binary index, for example).
     #[error("unsupported faiss index: {0}")]
     Unsupported(String),
     /// An index factory string this port does not implement, or that is
-    /// malformed. Only `[IDMap,]HNSW<M>[,Flat]`, `[IDMap,]IVF<nlist>,Flat`
-    /// and `[IDMap,]Flat` are built.
+    /// malformed. See [`crate::factory`] for the supported descriptions.
     #[error("unsupported faiss index description [{description}]: {reason}")]
     Description {
         /// The factory string as given.

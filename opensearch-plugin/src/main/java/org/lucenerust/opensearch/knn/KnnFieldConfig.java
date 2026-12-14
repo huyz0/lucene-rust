@@ -21,7 +21,7 @@ import java.util.Map;
  * {@code hamming} space), or its {@code KNN1040HnswHalfFloatVectorsFormat} graph over half floats
  * ({@code data_type: half_float}).
  *
- * <p>A mapping without an engine uses {@code lucene}. The search reads the raw vectors through the
+ * <p>For Lucene the search reads the raw vectors through the
  * graph, so a quantized field's scores are the exact ones the stock plugin rescores to.
  *
  * <p>The {@code faiss} engine is a compatible implementation of the stock engine's behaviour and of
@@ -32,8 +32,8 @@ import java.util.Map;
  * ef_construction}) builds Faiss's {@code HNSW<m>} per segment; {@code method: ivf} ({@code nlist},
  * default 4) builds {@code IVF<nlist>,Flat} per segment with no training step, so no model is needed.
  * {@code l2}, {@code cosinesimil} and {@code innerproduct} are served; {@code ef_search} and {@code
- * nprobes} are query parameters (a mapping that sets them is refused) and the encoders other than
- * {@code flat} (stock's {@code sq} and {@code pq}) are refused.
+ * nprobes} are query parameters. The default encoder is {@code flat}. With {@code pq} the writer
+ * trains one codebook per subvector on each segment. No external model is required.
  *
  * <p>The {@code extended} engine is this node's own, opt-in: {@code method: ivf} is an IVF index
  * with quantized codes beside the raw vectors ({@code IvfVectorsFormat}), no training
@@ -83,8 +83,19 @@ public record KnnFieldConfig(
     int clusterSize,
     int rerankEncoding,
     int quantizer,
-    boolean disk
+    boolean disk,
+    ProductEncoder product
 ) {
+    /** PQ's m counts subvectors independently of the graph degree. */
+    public record ProductEncoder(int groups, int bits) {}
+
+    private KnnFieldConfig(int dimension, VectorEncoding dataType, boolean binary, boolean halfFloat,
+        SpaceType spaceType, String engine, int m, int efConstruction, int encoding, String mode,
+        String compression, int clusterSize, int rerankEncoding, int quantizer, boolean disk) {
+        this(dimension, dataType, binary, halfFloat, spaceType, engine, m, efConstruction, encoding, mode,
+            compression, clusterSize, rerankEncoding, quantizer, disk, null);
+    }
+
     public static final String FAISS = "faiss";
     public static final String LUCENE = "lucene";
     public static final String EXTENDED = "extended";
@@ -173,6 +184,10 @@ public record KnnFieldConfig(
     /** The format the Rust writer builds the field with. */
     public VectorsFormatSpec format() {
         if (faiss()) {
+            if (product != null) {
+                return VectorsFormatSpec.faissPq(KnnSettings.faissStockLayout(), ivf(), ivf() ? clusterSize : m,
+                    efConstruction, product.groups(), product.bits());
+            }
             if (KnnSettings.faissStockLayout()) {
                 return VectorsFormatSpec.faissStock(ivf(), ivf() ? clusterSize : m, efConstruction);
             }
@@ -469,6 +484,7 @@ public record KnnFieldConfig(
         boolean ivf = methodName.equals(IVF);
         int m = DEFAULT_M;
         int efConstruction = DEFAULT_EF_CONSTRUCTION;
+        ProductEncoder product = null;
         int nlist = DEFAULT_NLIST;
         for (Map.Entry<String, Object> p : params.entrySet()) {
             switch (p.getKey()) {
@@ -477,6 +493,9 @@ public record KnnFieldConfig(
                         throw new MapperParsingException("Invalid parameter for ivf: m");
                     }
                     m = positiveInt(p.getValue(), "m", MAX_M);
+                    if (m < 2) {
+                        throw new MapperParsingException("Faiss HNSW requires [m] of at least 2");
+                    }
                 }
                 case "ef_construction" -> {
                     if (ivf) {
@@ -496,16 +515,29 @@ public record KnnFieldConfig(
                 case "encoder" -> {
                     Map<String, Object> encoder = map(p.getValue(), "encoder");
                     Object name = encoder.get("name");
-                    boolean flat = name != null && "flat".equals(name.toString());
-                    boolean noParameters = map(encoder.get("parameters"), "encoder parameters").isEmpty();
-                    if (flat == false || noParameters == false) {
-                        throw new MapperParsingException(
-                            "Encoder [" + name + "] is not supported by the [faiss] engine; only [flat] without parameters is"
-                        );
+                    Map<String, Object> options = map(encoder.get("parameters"), "encoder parameters");
+                    if (encoder.keySet().stream().anyMatch(key -> !key.equals("name") && !key.equals("parameters"))) {
+                        throw new MapperParsingException("Unknown faiss encoder option");
+                    }
+                    if ("pq".equals(name)) {
+                        if (options.keySet().stream().anyMatch(key -> !key.equals("m") && !key.equals("code_size"))) {
+                            throw new MapperParsingException("Faiss PQ accepts only [m] and [code_size]");
+                        }
+                        int groups = positiveInt(options.getOrDefault("m", 1), "encoder.m", 1024);
+                        int bits = positiveInt(options.getOrDefault("code_size", 8), "code_size", 8);
+                        if (dimension % groups != 0) {
+                            throw new MapperParsingException("Faiss PQ [m] must divide [dimension]");
+                        }
+                        if (!ivf && bits != 8) {
+                            throw new MapperParsingException("Faiss HNSW PQ requires [code_size] 8");
+                        }
+                        product = new ProductEncoder(groups, bits);
+                    } else if (!"flat".equals(name) || !options.isEmpty()) {
+                        throw new MapperParsingException("Faiss supports [flat] without parameters or [pq]");
                     }
                 }
                 case "training_dataset_size_limit" -> throw new MapperParsingException(
-                    "Invalid parameter for the faiss engine: training_dataset_size_limit; the index is built per segment with no training step"
+                    "Invalid parameter for the faiss engine: training_dataset_size_limit; each segment trains its own index"
                 );
                 default -> throw new MapperParsingException(
                     String.format(Locale.ROOT, "Invalid parameter for %s: %s", methodName, p.getKey())
@@ -527,7 +559,8 @@ public record KnnFieldConfig(
             ivf ? nlist : 0,
             0,
             0,
-            false
+            false,
+            product
         );
     }
 
@@ -745,7 +778,7 @@ public record KnnFieldConfig(
 
     private static int positiveInt(Object o, String name, int max) {
         int v;
-        if (o instanceof Number n && n.doubleValue() == Math.rint(n.doubleValue())) {
+        if (o instanceof Number n && n.doubleValue() == n.intValue()) {
             v = n.intValue();
         } else {
             try {

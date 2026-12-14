@@ -21,7 +21,16 @@ package org.lucenerust.opensearch.engine;
  * The attribute stays in the segments' field infos, so a reopened writer merges the field in the
  * same format ({@code writer_blob.rs}'s {@code parse_vectors_format}).
  */
-public record VectorsFormatSpec(int kind, int maxConn, int beamWidth, int encoding) {
+public record VectorsFormatSpec(int kind, int maxConn, int beamWidth, int encoding, int groups, int bits) {
+    public VectorsFormatSpec(int kind, int maxConn, int beamWidth, int encoding) {
+        this(kind, maxConn, beamWidth, encoding, 0, 0);
+    }
+
+    /** The PQ variants append the group count and label width to the flat schema. */
+    public static VectorsFormatSpec faissPq(boolean stock, boolean ivf, int param, int beam, int groups, int bits) {
+        return new VectorsFormatSpec(stock ? 12 : 11, param, ivf ? 0 : beam, ivf ? 1 : 0, groups, bits);
+    }
+
     public static final String ATTRIBUTE = "accelerated.vectors_format";
 
     /** The codec's default, {@code Lucene99HnswVectorsFormat()}. */
@@ -96,7 +105,7 @@ public record VectorsFormatSpec(int kind, int maxConn, int beamWidth, int encodi
 
     /** Whether this is a {@code faiss} field in either file layout. */
     public boolean isFaiss() {
-        return kind == 9 || kind == 10;
+        return kind >= 9 && kind <= 12;
     }
 
     /** The attribute value. */
@@ -112,6 +121,8 @@ public record VectorsFormatSpec(int kind, int maxConn, int beamWidth, int encodi
             case 8 -> "hnsw_disk:" + encoding + ":" + maxConn + ":" + beamWidth;
             case 9 -> "faiss:" + (encoding == 1 ? "ivf" : "hnsw") + ":" + maxConn + ":" + beamWidth;
             case 10 -> "faiss_stock:" + (encoding == 1 ? "ivf" : "hnsw") + ":" + maxConn + ":" + beamWidth;
+            case 11, 12 -> (kind == 12 ? "faiss_stock:" : "faiss:") + (encoding == 1 ? "ivf" : "hnsw")
+                + ":" + maxConn + ":" + beamWidth + ":pq:" + groups + ":" + bits;
             default -> "default";
         };
     }
@@ -123,6 +134,15 @@ public record VectorsFormatSpec(int kind, int maxConn, int beamWidth, int encodi
         }
         String[] p = attribute.split(":");
         try {
+            if (p.length == 7 && ("faiss".equals(p[0]) || "faiss_stock".equals(p[0])) && "pq".equals(p[4])) {
+                int groups = Integer.parseInt(p[5]);
+                int bits = Integer.parseInt(p[6]);
+                boolean ivf = "ivf".equals(p[1]);
+                if ((!ivf && !"hnsw".equals(p[1])) || groups < 1 || groups > 1024 || bits < 1 || bits > 8 || (!ivf && bits != 8)) {
+                    return DEFAULT;
+                }
+                return faissPq("faiss_stock".equals(p[0]), ivf, Integer.parseInt(p[2]), Integer.parseInt(p[3]), groups, bits);
+            }
             return switch (p[0]) {
                 case "hnsw" -> p.length == 3 ? hnsw(Integer.parseInt(p[1]), Integer.parseInt(p[2])) : DEFAULT;
                 case "hnsw_sq" -> p.length == 4
@@ -188,8 +208,11 @@ public record VectorsFormatSpec(int kind, int maxConn, int beamWidth, int encodi
         if (kind == 6) {
             b.i32(maxConn).u8(encoding).u8(beamWidth);
         }
-        if (kind == 7 || kind == 8 || kind == 9 || kind == 10) {
+        if (kind == 7 || kind == 8 || isFaiss()) {
             b.i32(maxConn).i32(beamWidth).u8(encoding);
+        }
+        if (kind == 11 || kind == 12) {
+            b.i32(groups).u8(bits);
         }
     }
 }

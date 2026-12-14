@@ -1452,6 +1452,35 @@ def main():
                 r = req(port, "PUT", "/lucene_half_l2/_doc/bad", {"emb": value}, ok_errors=True)
                 if r.get("status", 200) != 400:
                     failures.append(f"document {label} accepted on port {port}: {json.dumps(r)[:200]}")
+        # Per-segment PQ training, small graph fallback and merged segment search.
+        for method, bits in (("hnsw", 8), ("ivf", 4)):
+            index = "faiss-pq-" + method
+            encoder = {"name": "pq", "parameters": {"m": 2, "code_size": bits}}
+            field = {"type": "knn_vector", "dimension": 4, "method": {
+                "engine": "faiss", "name": method, "space_type": "l2", "parameters": {"encoder": encoder}}}
+            req(OURS[1], "PUT", "/" + index, {"settings": {"index.knn": True, "index.engine.accelerated": True,
+                "number_of_shards": 1, "number_of_replicas": 0, "refresh_interval": "-1"},
+                "mappings": {"properties": {"v": field}}})
+            persisted = req(OURS[1], "GET", f"/{index}/_mapping")[index]["mappings"]["properties"]["v"]
+            if persisted["method"]["parameters"]["encoder"] != encoder:
+                failures.append(f"{index} lost PQ parameters: {persisted}")
+            for start in (0, 192):
+                lines = []
+                for i in range(start, start + 192):
+                    lines += [json.dumps({"index": {"_id": str(i)}}), json.dumps({"v": [i, i % 11, i % 19, i % 7]})]
+                bulk = req(OURS[1], "POST", f"/{index}/_bulk?refresh=true", "\n".join(lines) + "\n", ndjson=True)
+                if bulk["errors"]:
+                    failures.append(f"{index} bulk indexing failed: {str(bulk)[:300]}")
+            control = {"nprobes": 4} if method == "ivf" else {"ef_search": 100}
+            body = {"size": 5, "query": {"knn": {"v": {"vector": [0, 0, 0, 0], "k": 20, "method_parameters": control}}}}
+            for stage in ("before", "after"):
+                if stage == "after":
+                    req(OURS[1], "POST", f"/{index}/_forcemerge?max_num_segments=1")
+                    req(OURS[1], "POST", f"/{index}/_refresh")
+                found = req(OURS[1], "POST", f"/{index}/_search", body)["hits"]["hits"]
+                if len(found) != 5 or found[0]["_id"] != "0" or found[0]["_score"] != 1.0:
+                    failures.append(f"{index} unexpected PQ results {stage} merge: {found}")
+            req(OURS[1], "DELETE", "/" + index)
         faiss_mappings = [  # engine: faiss is served (an index on the accelerated engine accepts it)
             ("faiss", {"type": "knn_vector", "dimension": 4, "method": {"name": "hnsw", "engine": "faiss"}}),
             ("top-level faiss", {"type": "knn_vector", "dimension": 4, "engine": "FAISS"}),

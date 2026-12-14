@@ -34,6 +34,18 @@ fn main() {
             "nprobe=6",
             Metric::InnerProduct,
         ),
+        (
+            "ours_hnswpq_l2",
+            "IDMap,HNSW8,PQ24x8",
+            "efConstruction=40",
+            Metric::L2,
+        ),
+        (
+            "ours_ivfpq_ip",
+            "IDMap,IVF16,PQ24x8",
+            "nprobe=6",
+            Metric::InnerProduct,
+        ),
         ("ours_sq8_l2", "IDMap,SQ8", "", Metric::L2),
         (
             "ours_hnswsq8_l2",
