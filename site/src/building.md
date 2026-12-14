@@ -57,7 +57,12 @@ Nothing needs Docker; OpenSearch nodes run as plain processes. See
 Use Python 3.9 or newer. If the interpreter is named `python`, set `PYTHON=python` in the environment.
 
 ```sh
-cargo install mdbook --version 0.4.52 --locked
-cargo install mdbook-mermaid --version 0.14.0 --locked
-site/build.sh                 # builds site/book/ and checks it with Python 3.9+
+node --version                # use Node.js 24 with npm
+site/build.sh                 # writes site/book/
+npm --prefix site run serve   # preview the production build with search
 ```
+
+Edit the navigation tree in `site/src/SUMMARY.md`. Each branch can link to an
+overview page. Edit reference pages under `docs/` and other pages under
+`site/src/`. Run `npm --prefix site start` for live editing after installation.
+Restart it after changing copied reference pages.

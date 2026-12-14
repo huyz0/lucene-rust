@@ -1,3 +1,7 @@
+---
+slug: /
+---
+
 # Lucene-RS
 
 Lucene-RS is a Rust implementation of Apache Lucene. You can run it inside OpenSearch to index documents and answer queries, or open an index directly for analysis in Python or Spark.

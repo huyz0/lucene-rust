@@ -161,8 +161,7 @@ does.
 
 ## The documentation site
 
-`.github/workflows/docs.yml` builds `site/` (mdBook, `site/build.sh`) and publishes it to GitHub Pages.
-It runs on pushes to `main` that change `site/`, `docs/*.md` or `docs/benchmarks/*.md`, and on demand,
-never on pull requests: one job, about a minute with the cached `mdbook` binary. A pull request that
-only touches documentation still runs `checks`; build the site locally with `site/build.sh` to see
-it before merging.
+`.github/workflows/docs.yml` builds `site/` (Docusaurus, `site/build.sh`) and publishes it to GitHub Pages.
+It runs on pushes to `main` that change `site/`, `docs/*.md` or `docs/benchmarks/*.md`, and on demand.
+Documentation pull requests run `checks`. Use Node.js 24 and run `site/build.sh` locally to
+verify the production site before merging.

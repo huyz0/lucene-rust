@@ -1,4 +1,4 @@
-"""Check the generated mdBook and the request examples in the new guides."""
+"""Check the generated documentation and the request examples in the new guides."""
 
 import json
 import re
@@ -61,7 +61,8 @@ def main():
     if len(set(chapters)) != len(chapters):
         errors.append("Duplicate chapter in SUMMARY.md")
     for chapter in chapters:
-        if (BOOK / chapter).with_suffix(".html") not in pages:
+        target = BOOK if chapter == "introduction.md" else BOOK / chapter[:-3]
+        if target / "index.html" not in pages or (BOOK / chapter).with_suffix(".html") not in pages:
             errors.append(f"Missing chapter {chapter}")
     for path, page in pages.items():
         for url in page.urls:
