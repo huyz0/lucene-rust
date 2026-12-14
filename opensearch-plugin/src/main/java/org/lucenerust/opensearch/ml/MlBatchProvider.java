@@ -14,7 +14,49 @@ final class MlBatchProvider {
     private static final Pattern VERSION = Pattern.compile("/v1(beta\\d+)?/");
     private static final Pattern PARAMETER = Pattern.compile("\\$\\{parameters\\.([^{}]+)}");
 
+    private static final java.util.Set<String> STATES = java.util.Set.of(
+        "CREATED", "RUNNING", "COMPLETED", "FAILED", "CANCELLED", "COMPLETED_WITH_ERROR", "CANCELLING", "EXPIRED", "UNREACHABLE"
+    );
+
     private MlBatchProvider() {}
+
+    static Map<String, Object> mapping(Object value) {
+        if (!(value instanceof Map<?, ?> config) || !(config.get("field_name") instanceof String field) || field.isBlank()) {
+            throw new IllegalArgumentException("batch_job_status.field_name must not be blank");
+        }
+        if (!(config.get("mapping") instanceof Map<?, ?> states) || states.isEmpty()) {
+            throw new IllegalArgumentException("batch_job_status.mapping must not be empty");
+        }
+        var mapping = new LinkedHashMap<String, String>();
+        states.forEach((key, state) -> {
+            if (!(state instanceof String name) || !STATES.contains(name)) {
+                throw new IllegalArgumentException("batch_job_status.mapping value '" + state + "' is not a valid MLTaskState");
+            }
+            mapping.put(key.toString(), name);
+        });
+        return Map.of("field_name", field, "mapping", mapping);
+    }
+
+    static String state(Object connector, Map<String, Object> job, String previous,
+                        List<String> fields, Map<String, String> patterns) {
+        if (connector instanceof Map<?, ?> c && c.get("batch_job_status") instanceof Map<?, ?> config
+            && config.get("mapping") instanceof Map<?, ?> mapping) {
+            Object raw = job.get(config.get("field_name"));
+            return raw != null && mapping.get(raw.toString()) instanceof String mapped ? mapped : previous;
+        }
+        String next = previous;
+        for (String field : fields) {
+            if (!job.containsKey(field)) continue;
+            String status = String.valueOf(job.get(field));
+            for (String state : List.of("CANCELLING", "CANCELLED", "COMPLETED", "EXPIRED", "FAILED")) {
+                if (Pattern.compile(patterns.get(state), Pattern.CASE_INSENSITIVE).matcher(status).find()) {
+                    next = state;
+                    break;
+                }
+            }
+        }
+        return next;
+    }
 
     static Map<String, String> parameters(Map<String, Object> job) {
         var params = new LinkedHashMap<String, String>();

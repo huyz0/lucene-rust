@@ -8,6 +8,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import org.opensearch.common.settings.Settings;
+import org.opensearch.ml.common.settings.MLCommonsSettings;
+import org.opensearch.ml.common.connector.BatchJobStatusMapping;
 import org.opensearch.ml.common.connector.ConnectorAction;
 import org.opensearch.ml.common.connector.ConnectorAction.ActionType;
 import org.opensearch.ml.common.connector.HttpConnector;
@@ -20,7 +23,55 @@ public final class MlBatchProviderCheck {
         if (!Objects.equals(expected, actual)) throw new AssertionError(expected + " != " + actual);
     }
 
+    private static void states() {
+        var fields = MLCommonsSettings.ML_COMMONS_REMOTE_JOB_STATUS_FIELD.get(Settings.EMPTY);
+        var patterns = Map.of(
+            "CANCELLING", MLCommonsSettings.ML_COMMONS_REMOTE_JOB_STATUS_CANCELLING_REGEX.get(Settings.EMPTY),
+            "CANCELLED", MLCommonsSettings.ML_COMMONS_REMOTE_JOB_STATUS_CANCELLED_REGEX.get(Settings.EMPTY),
+            "COMPLETED", MLCommonsSettings.ML_COMMONS_REMOTE_JOB_STATUS_COMPLETED_REGEX.get(Settings.EMPTY),
+            "EXPIRED", MLCommonsSettings.ML_COMMONS_REMOTE_JOB_STATUS_EXPIRED_REGEX.get(Settings.EMPTY),
+            "FAILED", MLCommonsSettings.ML_COMMONS_REMOTE_JOB_STATUS_FAILED_REGEX.get(Settings.EMPTY));
+        var job = new LinkedHashMap<String, Object>();
+        job.put("id", "request-1");
+        for (var step : List.of("Running", "Stopping", "Stopped", "PartiallyCompleted", "TIMEOUT", "Failed")) {
+            job.put("status", step);
+            String expected = switch (step) {
+                case "Stopping" -> "CANCELLING";
+                case "Stopped" -> "CANCELLED";
+                case "PartiallyCompleted" -> "COMPLETED";
+                case "TIMEOUT" -> "EXPIRED";
+                default -> step.toUpperCase(java.util.Locale.ROOT);
+            };
+            check(expected, MlBatchProvider.state(Map.of(), job, "RUNNING", fields, patterns));
+        }
+        job.put("TransformJobStatus", "Completed");
+        check("COMPLETED", MlBatchProvider.state(Map.of(), job, "RUNNING", fields, patterns));
+        var table = Map.of("DONE", "COMPLETED", "ABORT", "CANCELLED");
+        var stock = new BatchJobStatusMapping("state", table);
+        var mapping = MlBatchProvider.mapping(Map.of("field_name", "state", "mapping", table));
+        for (String phase : List.of("DONE", "ABORT", "UNKNOWN")) {
+            job.put("state", phase);
+            String expected = stock.getMapping().getOrDefault(job.get(stock.getFieldName()), "RUNNING");
+            check(expected, MlBatchProvider.state(Map.of("batch_job_status", mapping), job, "RUNNING", fields, patterns));
+        }
+        for (String invalid : List.of("", "done", "SUCCEEDED")) {
+            var bad = Map.of("DONE", invalid);
+            try {
+                new BatchJobStatusMapping("state", bad);
+                throw new AssertionError(invalid);
+            } catch (IllegalArgumentException expected) {
+                try {
+                    MlBatchProvider.mapping(Map.of("field_name", "state", "mapping", bad));
+                    throw new AssertionError(invalid);
+                } catch (IllegalArgumentException actual) {
+                    check(expected.getMessage(), actual.getMessage());
+                }
+            }
+        }
+    }
+
     public static void main(String[] args) {
+        states();
         for (String path : List.of("sagemaker/CreateTransformJob", "openai/v1/batches", "cohere/batches",
                 "bedrock/model-invocation-job", "aiplatform/v1/projects/demo", "aiplatform/v1beta2/projects/demo",
                 "aiplatform/v2/other", "other/jobs")) {

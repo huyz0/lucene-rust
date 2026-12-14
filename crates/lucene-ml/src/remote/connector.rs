@@ -571,7 +571,10 @@ impl Connector {
             return Err(arg("unsupported http method"));
         }
         let body = payload.unwrap_or_default().into_bytes();
-        if method == "POST" && body.is_empty() && action != "CANCEL_BATCH_PREDICT" {
+        if method == "POST"
+            && body.is_empty()
+            && !action.eq_ignore_ascii_case("CANCEL_BATCH_PREDICT")
+        {
             return Err(arg("Content length is 0. Aborting request to remote model"));
         }
         let url = substitute(&act.url, PARAMETERS, params)?;

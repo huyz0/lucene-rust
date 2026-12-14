@@ -270,6 +270,24 @@ fn splits_and_reranks() {
 }
 
 #[test]
+fn cancel_batch_post_accepts_an_empty_body_in_both_action_cases() {
+    let cancel = r#"{"action_type":"cancel_batch_predict","method":"POST","url":"https://example.invalid/v1/${parameters.name}:cancel"}"#;
+    let c = connector("http", cancel, "");
+    let params = remote(&[("name", "projects/1/jobs/2"), ("no_escape_params", "name")]);
+    for action in ["cancel_batch_predict", "CANCEL_BATCH_PREDICT"] {
+        let Prepared::Call(call) = c.prepare(action, "REMOTE", &params, &[], None, "").unwrap()
+        else {
+            panic!("expected an HTTP request");
+        };
+        assert_eq!(
+            call.request.url,
+            "https://example.invalid/v1/projects/1/jobs/2:cancel"
+        );
+        assert!(call.request.body.is_empty());
+    }
+}
+
+#[test]
 fn checks_headers_and_escapes() {
     let bad = r#"{"action_type":"predict","method":"POST","url":"http://h/x","headers":{"Authorization":"${parameters.k}"},"request_body":"{}"}"#;
     let c = connector("http", bad, "");

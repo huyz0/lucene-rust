@@ -55,10 +55,20 @@ The batch test records requests to a loopback HTTP provider, checks the job
 ID, remote metadata and limit rejection, and verifies text and image input
 and the stored vector in an ingest simulation. The provider receives no
 status or cancellation calls because both operations require a public
-destination. GET refreshes active jobs on demand. In a fully accelerated cluster the
+destination. Explicit GET and cancellation requests also consult the
+provider for terminal tasks. The test checks that a rejected manual
+request leaves a completed job unchanged. In a fully accelerated cluster the
 manager polls up to 100 running or cancelling tasks once a minute, rotating
-through the active task list. It
-leaves polling to stock while any stock nodes remain. A successful
+through the active task list. Stock handles polling while any stock nodes
+remain. After eleven failed background requests the task becomes
+`UNREACHABLE`. The test seeds a copy at ten failures, waits for the
+scheduled poll and verifies the state again after rollback.
+
+`MlBatchProviderCheck.java` compares derived actions against the bundled
+ML Commons classes for SageMaker, OpenAI, Cohere, Bedrock and Vertex AI.
+It exercises state transitions using stock settings, validates connector
+mappings and compares error cases. The live loopback submission checks
+Bedrock's processed job ARN on both nodes. A successful
 provider status change, cancellation and failover during submission
 still need validation. The two-node training test submits six concurrent
 batch requests across both coordinators with a two-job limit. It checks

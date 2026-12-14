@@ -8,13 +8,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.HashSet;
-import java.util.regex.Pattern;
 import org.lucenerust.opensearch.ml.MlActions.Request;
 import org.lucenerust.opensearch.ml.MlActions.Response;
 import org.opensearch.OpenSearchStatusException;
 import org.opensearch.action.support.ActionFilters;
 import org.opensearch.common.inject.Inject;
-import org.opensearch.common.settings.Setting;
 import org.opensearch.core.action.ActionListener;
 import org.opensearch.core.rest.RestStatus;
 import org.opensearch.index.query.QueryBuilders;
@@ -218,26 +216,13 @@ public final class MlBatch {
     }
 
     static String state(MlCommons ml, Object connector, Map<String, Object> job, String previous) {
-        if (connector instanceof Map<?, ?> c && c.get("batch_job_status") instanceof Map<?, ?> config
-            && config.get("mapping") instanceof Map<?, ?> mapping) {
-            Object raw = job.get(config.get("field_name"));
-            return raw != null && mapping.get(raw.toString()) instanceof String mapped ? mapped : previous;
-        }
-        String next = previous;
-        for (String field : ml.setting(MlSettings.ML_COMMONS_REMOTE_JOB_STATUS_FIELD)) {
-            if (job.get(field) == null) continue;
-            String status = job.get(field).toString();
-            if (matches(ml, MlSettings.ML_COMMONS_REMOTE_JOB_STATUS_CANCELLING_REGEX, status)) next = "CANCELLING";
-            else if (matches(ml, MlSettings.ML_COMMONS_REMOTE_JOB_STATUS_CANCELLED_REGEX, status)) next = "CANCELLED";
-            else if (matches(ml, MlSettings.ML_COMMONS_REMOTE_JOB_STATUS_COMPLETED_REGEX, status)) next = "COMPLETED";
-            else if (matches(ml, MlSettings.ML_COMMONS_REMOTE_JOB_STATUS_EXPIRED_REGEX, status)) next = "EXPIRED";
-            else if (matches(ml, MlSettings.ML_COMMONS_REMOTE_JOB_STATUS_FAILED_REGEX, status)) next = "FAILED";
-        }
-        return next;
-    }
-
-    private static boolean matches(MlCommons ml, Setting<String> regex, String status) {
-        return Pattern.compile(ml.setting(regex), Pattern.CASE_INSENSITIVE).matcher(status).find();
+        return MlBatchProvider.state(connector, job, previous, ml.setting(MlSettings.ML_COMMONS_REMOTE_JOB_STATUS_FIELD),
+            Map.of(
+                "CANCELLING", ml.setting(MlSettings.ML_COMMONS_REMOTE_JOB_STATUS_CANCELLING_REGEX),
+                "CANCELLED", ml.setting(MlSettings.ML_COMMONS_REMOTE_JOB_STATUS_CANCELLED_REGEX),
+                "COMPLETED", ml.setting(MlSettings.ML_COMMONS_REMOTE_JOB_STATUS_COMPLETED_REGEX),
+                "EXPIRED", ml.setting(MlSettings.ML_COMMONS_REMOTE_JOB_STATUS_EXPIRED_REGEX),
+                "FAILED", ml.setting(MlSettings.ML_COMMONS_REMOTE_JOB_STATUS_FAILED_REGEX)));
     }
 
     private static void invoke(MlCommons ml, Map<String, Object> model, String action,
