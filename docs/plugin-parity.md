@@ -145,9 +145,17 @@ write, then forwards them to the node's memory API. The test checks both
 directions of replay and the session summary, sequence and user namespace.
 It also checks retention defaults, explicit nulls, partial updates and session
 pinning. A cluster-wide retention preview and a separate on-demand run
-check session expiry, cascading deletion and exclusion of pinned data. The
-automatic interval, large orphan sweeps and failover during expiry remain
-unverified.
+check session expiry, cascading deletion and exclusion of pinned data.
+
+Run `python3 scripts/check-ml-retention.py --timer` on HTTP ports
+19271-19273 and transport ports 19371-19373. The stock node and a
+three-node accelerated cluster preview and delete 1,003 old orphans
+per container. A recent orphan and records with a live session survive.
+The test stops the elected manager between two containers and manually
+retriggers the sweep after election. It then waits for a new fixture to
+expire on the hourly schedule. Omit `--timer` to skip that hour.
+This checks interruption between containers. It does not interrupt a
+bulk delete in flight or imply automatic resumption of a manual scan.
 
 A second pair of loopback endpoints returns session summaries, facts,
 memory decisions and two-dimensional embeddings. Stock creates a semantic
@@ -207,7 +215,12 @@ unified response parser is unimplemented. The accelerated parser also
 checks the returned assistant text. These tests do not fetch S3 objects
 or validate the provider's acceptance of the payload.
 
-Live providers, signed memory requests, other provider schemas and
+The V2 suite also signs the remote session and working-memory requests
+with the synthetic AWS example key. The local service independently
+checks the signature, request body and region for every call. It replays
+sessions in both directions and confirms a rejected video reaches
+neither memory nor inference. This covers static SigV4 credentials.
+Live providers, role-based credentials, other provider schemas and
 security-enabled V2 remain open.
 Registration tests compare the Bedrock, Gemini and OpenAI templates. They
 never send inference requests to the generated provider endpoints. Undeploy
