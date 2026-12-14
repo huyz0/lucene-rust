@@ -148,7 +148,7 @@ pinning. A cluster-wide retention preview and a separate on-demand run
 check session expiry, cascading deletion and exclusion of pinned data.
 
 Run `python3 scripts/check-ml-retention.py --timer` on HTTP ports
-19271–19273 and transport ports 19371–19373. The stock node and a
+19271-19273 and transport ports 19371-19373. The stock node and a
 three-node accelerated cluster preview and delete 1,003 old orphans
 per container. A recent orphan and records with a live session survive.
 The test stops the elected manager between two containers and manually
