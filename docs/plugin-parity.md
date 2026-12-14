@@ -20,7 +20,10 @@ highlighter. Run those explicitly with `python3 scripts/check-ml-plugin.py
 --only pretrained,highlighter` in a network-enabled environment. Sentence
 model output alone does not establish semantic highlighting in search.
 
-The remote blueprint and lifecycle comparisons temporarily set
+Remote blueprint comparisons allow up to 25 seconds for routing to
+reconcile a failed deployment that still reports active workers. They
+compare the final state and worker counts even on timeout.
+The explicit deployment and undeployment comparison temporarily sets
 `plugins.ml_commons.sync_up_job_interval_in_seconds` to zero on the two
 single-node fixtures. This isolates the model state written by each API
 from periodic routing updates. The tests restore the prior transient
