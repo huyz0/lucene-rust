@@ -11,7 +11,8 @@ section, sync and with `?async=true`. Then the conversation memory API:
 memories, messages and traces, their listing, search and deletion. Last, conversational agents
 on a scripted model: what they ask it, the tools they run, and what they write to memory.
 """
-import importlib.util, json, os, re, time
+import datetime
+import json, re, time
 
 ML_TOOLS = ["ConnectorTool", "IndexInsightTool", "QueryPlanningTool", "VisualizationTool", "McpSseTool", "AgentTool",
             "WriteToScratchPadTool", "ReadFromScratchPadTool", "McpStreamableHttpTool", "SearchIndexTool", "MLModelTool",
@@ -98,9 +99,9 @@ def answer(n, method, path, body, ids):
     return {"status": s, "body": mask(o, ids)}
 
 
-def agents(c, ours, stock):
+def agents(c, ours, stock, rc):
     registry(c, ours, stock)
-    execution(c, ours, stock)
+    execution(c, ours, stock, rc)
     memory(c, ours, stock)
     containers(c, ours, stock)
     chat(c, ours, stock)
@@ -228,19 +229,7 @@ def run_mask(o, ids):
     return mask(o, ids)
 
 
-def mock_server():
-    spec = importlib.util.spec_from_file_location("remote_check", os.path.join(os.path.dirname(os.path.abspath(__file__)), "ml-remote-check.py"))
-    rc = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(rc)
-    try:
-        rc.serve_mock()
-    except OSError:
-        pass  # the remote section's mock is still serving
-    return rc
-
-
-def execution(c, ours, stock):
-    rc = mock_server()
+def execution(c, ours, stock, rc):
     side = (("ours", ours), ("stock", stock))
     ids = {"ours": [], "stock": []}
     fx = {"ours": {}, "stock": {}}
@@ -254,6 +243,14 @@ def execution(c, ours, stock):
             for did, doc in DOCS:
                 n.call("PUT", f"/{ix}/_doc/{did}?refresh=true", doc)
         con = rc.connector("agent-conn", "http", {"k": "v"}, [rc.act(f"http://127.0.0.1:{rc.MOCK}/gen/x", "{\"q\": \"${parameters.question}\"}")], {"a": "b"})
+        plan_con = rc.connector("plan-conn", "http", {"k": "v"}, [
+            rc.act(f"http://127.0.0.1:{rc.MOCK}/query-planner",
+                   '{"prompt":"${parameters.user_prompt}","question":"${parameters.question}",'
+                   '"mapping":"${parameters.index_mapping:-}","sample":"${parameters.sample_document:-}",'
+                   '"template":"${parameters.template:-}","candidates":${parameters.search_templates:-[]}}')], {"a": "b"})
+        fx[name]["planner"] = n.ok("POST", "/_plugins/_ml/models/_register?deploy=true",
+                                   {"name": "planner", "function_name": "remote", "connector": plan_con})["model_id"]
+        n.ok("PUT", "/_scripts/sales-plan", {"script": {"lang": "mustache", "source": '{"query":{"match_all":{}}}'}})
         fx[name]["connector"] = n.ok("POST", "/_plugins/_ml/connectors/_create", con)["connector_id"]
         fx[name]["model"] = n.ok("POST", "/_plugins/_ml/models/_register?deploy=true", {"name": "agent-model", "function_name": "remote", "connector": con})["model_id"]
         n.ok("POST", "/_plugins/_ml/agents/_register", {"name": "inner", "type": "flow", "tools": [{"type": "ListIndexTool", "parameters": {"indices": ["ag2"]}}]})
@@ -265,7 +262,7 @@ def execution(c, ours, stock):
     def agent(label, body, tools=None):
         got = {}
         for name, n in side:
-            b = json.loads(json.dumps(body).replace("<connector>", fx[name]["connector"]).replace("<model>", fx[name]["model"]).replace("<inner>", fx[name]["inner"]))
+            b = json.loads(json.dumps(body).replace("<connector>", fx[name]["connector"]).replace("<model>", fx[name]["model"]).replace("<inner>", fx[name]["inner"]).replace("<planner>", fx[name]["planner"]))
             s, o = n.call("POST", "/_plugins/_ml/agents/_register", b)
             got[name] = o["agent_id"] if s == 200 else None
             if s == 200:
@@ -281,6 +278,9 @@ def execution(c, ours, stock):
             s, o = n.call("POST", f"/_plugins/_ml/agents/{made[name]}/_execute{query}", json.loads(json.dumps(request).replace("<connector>", fx[name]["connector"]).replace("<model>", fx[name]["model"])))
             got[name] = {"status": s, "body": run_mask(o, ids[name])}
         c.same(f"agents execute {label}", got["ours"], got["stock"])
+        if label in ("planner generated", "planner json input", "planner empty", "planner malformed",
+                     "planner select template", "visualization prefix", "visualization nested", "visualization parameter"):
+            c.same(label + " success", got["ours"]["status"], 200)
         return made
 
     counter = [0]
@@ -291,6 +291,95 @@ def execution(c, ours, stock):
 
     def one(label, tool, request, **kw):
         return flow(label, [tool], request, **kw)
+
+    for _, node in side:
+        node.ok("PUT", "/saved-charts", {"settings": {"number_of_shards": 1}})
+        for doc_id, kind, title in (("visualization:alpha", "visualization", "Daily Sales"),
+                                    ("beta", "visualization", "Annual Expenses"),
+                                    ("other", "dashboard", "Daily Sales")):
+            status, doc = node.call("PUT", f"/saved-charts/_doc/{doc_id}?refresh=true", {"type": kind, "visualization": {"title": title}})
+            if status != 201:
+                raise AssertionError(doc)
+    for label, options, given in [
+        ("prefix", {}, {"input": "daily"}),
+        ("nested", {"size": "bad"}, {"input": '{"input":"expenses"}'}),
+        ("parameter", {}, {"input": "${parameters.title}", "title": "annual"}),
+        ("empty", {}, {"input": "unknown"}),
+        ("zero", {"size": "0"}, {"input": "daily"}),
+        ("missing index", {"index": "no-saved-charts"}, {"input": "daily"}),
+    ]:
+        if one("visualization " + label, {"type": "VisualizationTool", "parameters": {"index": "saved-charts", **options}},
+               {"parameters": given}) is None:
+            raise AssertionError("VisualizationTool registration failed")
+    planner = {"model_id": "<planner>", "query_planner_user_prompt": "generate"}
+    templates = {"generation_type": "user_templates", "template_selection_user_prompt": "select",
+                 "no_escape_params": "search_templates",
+                 "search_templates": [{"template_id": "sales-plan", "template_description": "sales"}]}
+    for label, opts, request, count in [
+        ("generated", {}, {"question": "sales", "index_name": "ag1"}, 1),
+        ("json input", {}, {"input": '{"question":"sales","index_name":"ag1"}'}, 1),
+        ("empty", {"fallback_query": '{"query":{"match":{"t":"${parameters.question}"}}}'},
+         {"question": "empty", "index_name": "ag1"}, 1),
+        ("malformed", {}, {"question": "invalid", "index_name": "ag1"}, 1),
+        ("select template", templates, {"question": "sales", "index_name": "ag1"}, 2),
+        ("bad type", {"generation_type": "other"}, {}, 0),
+        ("no templates", {"generation_type": "user_templates"}, {}, 0),
+        ("missing question", {}, {"index_name": "ag1"}, 0),
+        ("missing index", {}, {"question": "sales", "index_name": "no-such-index"}, 0),
+    ]:
+        rc.take()
+        tool = {"type": "QueryPlanningTool", "parameters": {**planner, **opts}}
+        if one("planner " + label, tool, {"parameters": request}) is None:
+            raise AssertionError("QueryPlanningTool registration failed")
+        calls = [e["body"] for e in rc.take() if e["path"] == "/query-planner"]
+        c.same("planner " + label + " calls", len(calls), count * 2)
+        c.same("planner " + label + " requests", calls[:count], calls[count:])
+        if count and len(calls) == 2 * count:
+            generation = json.loads(calls[count-1])
+            c.true("planner mapping " + label, "properties" in generation["mapping"] and '"n"' in json.loads(generation["mapping"]))
+            c.true("planner sample " + label, "hello world" in generation["sample"] or "second doc" in generation["sample"])
+            if count == 2:
+                c.true("planner selection", "sales-plan" in json.loads(calls[0])["candidates"])
+                c.same("planner chosen script", json.loads(json.loads(generation["template"])), {"query": {"match_all": {}}})
+
+    def insights(label, method, route, body=None, expected=None):
+        pair = []
+        for _, n in side:
+            status, value = n.call(method, "/_plugins/_ml/" + route, body)
+            if expected is not None:
+                c.same(f"insights {label} status {n.url}", status, expected)
+            if isinstance(value, dict) and "index_insight" in value:
+                row = value["index_insight"]
+                c.true("insight creation time", isinstance(row.pop("last_updated_time", None), int))
+                if row.get("task_type") == "STATISTICAL_DATA":
+                    row["content"] = json.loads(row["content"])
+            pair.append((status, value))
+        c.same("insights " + label, *pair)
+
+    setting = "plugins.ml_commons.index_insight_feature_enabled"
+    config = "index_insight_config"
+    path = "insights/ag1/"
+    insights("disabled", "GET", config)
+    one("insight disabled", {"type": "IndexInsightTool"}, {"parameters": {"indexName": "ag1", "taskType": "STATISTICAL_DATA"}})
+    for _, n in side:
+        n.ok("PUT", "/_cluster/settings", {"persistent": {setting: True}})
+    try:
+        insights("not configured", "GET", config)
+        insights("disable", "PUT", config, {"is_enable": False}, 200)
+        insights("read disabled", "GET", config, expected=200)
+        insights("opt out", "GET", path + "statistical_data")
+        insights("enable", "PUT", config, {"is_enable": True}, 200)
+        insights("read enabled", "GET", config, expected=200)
+        insights("bad type", "GET", path + "bad")
+        insights("missing index", "GET", "insights/unknown-ix/statistical_data")
+        insights("fields", "GET", path + "statistical_data", expected=200)
+        insights("cached", "GET", path + "STATISTICAL_DATA", expected=200)
+        insights("unconfigured agent", "GET", path + "field_description")
+        insights("unconfigured logs", "GET", path + "log_related_index_check")
+        insights("combined", "GET", path + "all", expected=200)
+    finally:
+        for _, n in side:
+            n.ok("PUT", "/_cluster/settings", {"persistent": {setting: None}})
 
     LI, IM, SI = "ListIndexTool", "IndexMappingTool", "SearchIndexTool"
     for label, p in {"explicit": {"indices": ["ag1"]}, "two": {"indices": ["ag1", "ag2"]}, "wildcard": {"indices": ["ag*"]}, "missing": {"indices": ["nope"]},
@@ -891,8 +980,11 @@ def llm_server():
             scenario, style, node, run = self.path.strip("/").split("/")
             key = (scenario, node, run)
             seen.setdefault(key, []).append(body)
-            steps = SCENARIOS[scenario]
-            out = shape(style, steps[min(len(seen[key]) - 1, len(steps) - 1)])
+            if scenario == "condense":
+                out = shape(style, final("short"))
+            else:
+                steps = SCENARIOS[scenario]
+                out = shape(style, steps[min(len(seen[key]) - 1, len(steps) - 1)])
             data = json.dumps(out).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
@@ -1070,7 +1162,10 @@ def chat(c, ours, stock):
 
     def align_ties(messages, timestamps, other):
         # The messages API has no secondary sort key. Only reorder within a
-        # single timestamp, and only if the full masked records match.
+        # single indexed millisecond (date, not date_nanos), and only if
+        # the full masked records match. _source retains submillisecond digits.
+        timestamps = [datetime.datetime.fromisoformat(t.replace("Z", "+00:00")).isoformat(timespec="milliseconds")
+                      if isinstance(t, str) else t for t in timestamps]
         start = 0
         while start < len(messages):
             end = start+1
@@ -1098,6 +1193,8 @@ def chat(c, ours, stock):
             if s == 200 and again:
                 first = next(x["result"] for x in o["inference_results"][0]["output"] if x["name"] == "memory_id")
                 ids[name].append(first)
+                if atype == "ag_ui":
+                    n.ok("POST", "/.plugins-ml-memory-message/_refresh")
                 s, o = n.call("POST", f"/_plugins/_ml/agents/{agent}/_execute", {"parameters": dict(again["parameters"], memory_id=first)})
                 result["status"] = s
             if s == 200:
@@ -1125,12 +1222,74 @@ def chat(c, ours, stock):
             if mcp:
                 result["mcp"] = mcp_traffic(mcp_log[name])
             got[name] = result
+        if label == "ag ui history":
+            expected = ['first "turn"', 'a "quoted"\nline \\ end', 'second']
+            for name, result in got.items():
+                c.same(f"ag ui prior turns {name}", [m["content"] for m in result["llm"][-1]["messages"][1:]], expected)
         if atype == "ag_ui" and len(times) == 2 and len(times["stock"]) == len(times["ours"]):
             for name, other in (("stock", "ours"), ("ours", "stock")):
                 align_ties(got[name]["messages"]["messages"], times[name], got[other]["messages"]["messages"])
         c.same(f"agents chat {style} {label}" if style != "openai" else f"agents chat {label}", got["ours"], got["stock"])
 
     q = lambda t, **p: {"parameters": dict({"question": t}, **p)}
+    def hook_requests(style, manager, label):
+        counter[0] += 1
+        run = str(counter[0])
+        turns = {}
+        for name, node in side:
+            hook = dict(manager)
+            if label == "summary":
+                url = f"http://127.0.0.1:{LLM_PORT}/condense/{style}/{name}/{run}"
+                connector = {"name": "condense", "description": "summary", "version": "1", "protocol": "http",
+                             "credential": {"k": "v"}, "parameters": {"model": "mock"},
+                             "actions": [{"action_type": "predict", "method": "POST", "url": url,
+                                          "request_body": '{"text":"${parameters.prompt}"}'}]}
+                mid = node.ok("POST", "/_plugins/_ml/models/_register?deploy=true",
+                              {"name": "condense", "function_name": "remote", "connector": connector})["model_id"]
+                hook["config"] = dict(hook["config"], summarization_model_id=mid)
+            extra = {"context_management": {"name": "context", "hooks": {"PRE_LLM": [hook]}}}
+            agent, status, result = setup(name, node, "tool", run, style=style, extra=extra, memory=False)
+            if agent is None:
+                raise AssertionError((label, status, result))
+            node.ok("POST", f"/_plugins/_ml/agents/{agent}/_execute", q("which?"))
+            raw = seen.get(("tool", name, run), [])
+            if label == "window" and name == "stock" and style != "gemini":
+                # Stock emits a dangling comma after trimming both tool messages.
+                # Assert that exact defect, then compare the remaining message array.
+                if len(raw) != 2 or raw[-1].count(", ]") != 1:
+                    raise AssertionError((style, raw))
+                raw = [raw[0], raw[-1].replace(", ]", "]")]
+            req = [deep(json.loads(body), ids[name]) for body in raw]
+            if len(req) != 2:
+                raise AssertionError((label, style, name, req))
+            turns[name] = req[-1]["contents" if style == "gemini" else "messages"]
+            if label == "summary":
+                c.same(f"summary calls {style} {name}", len(seen.get(("condense", name, run), [])), 1)
+        return turns
+
+    window = {"type": "SlidingWindowManager", "config": {"max_messages": 1}}
+    for style in ("openai", "bedrock", "gemini"):
+        kept = hook_requests(style, dict(window, config={"max_messages": 1, "activation": {"message_count_exceed": 1}}), "count")
+        c.same(f"PRE_LLM history count {style}", kept["ours"], kept["stock"])
+        before = 2 if style == "openai" else 1
+        c.same(f"PRE_LLM tool pair {style}", len(kept["ours"]), before+2)
+        trimmed = hook_requests(style, dict(window, activation={"message_count_exceed": 1}), "window")
+        c.same(f"PRE_LLM trim {style}", trimmed["ours"], kept["ours"][:before])
+        if style == "gemini":
+            # 3.9 leaves a functionResponse without its call. Check the difference explicitly.
+            c.true("stock Gemini boundary", len(trimmed["stock"]) == before+1 and
+                   "functionResponse" in trimmed["stock"][-1]["parts"][0])
+        else:
+            c.same(f"stock trim {style}", trimmed["ours"], trimmed["stock"])
+        manager = {"type": "SummarizationManager", "config": {"summary_ratio": 0.5, "preserve_recent_messages": 1}}
+        condensed = hook_requests(style, manager, "summary")
+        text = "Summarized previous interactions: short"
+        block = {"text": text}
+        expected = {"role": "model", "parts": [block]} if style == "gemini" else {
+            "role": "assistant", "content": [dict(block, type="text") if style == "openai" else block]}
+        c.same(f"summary format {style}", condensed["ours"], kept["ours"][:before]+[expected])
+        c.true(f"stock summary text {style}", text in json.dumps(condensed["stock"]))
+
     case("plain", "plain", q("hi"))
     case("ag ui plain", "plain", q("hi"), atype="ag_ui")
     case("ag ui tool", "tool", q("which index?"), atype="ag_ui")

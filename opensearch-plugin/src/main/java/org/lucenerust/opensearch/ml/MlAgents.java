@@ -227,6 +227,15 @@ final class MlAgents {
             listener.onFailure(new org.opensearch.OpenSearchException(MlSettings.ML_COMMONS_MCP_CONNECTOR_DISABLED_MESSAGE));
             return;
         }
+        if (agent.get("context_management_name") instanceof String name) {
+            MlContextTemplates.get(ml, name, ActionListener.wrap(doc -> registerModel(body, agent, listener),
+                e -> listener.onFailure(new IllegalArgumentException("Failed to validate context management template: " + e.getMessage()))));
+            return;
+        }
+        registerModel(body, agent, listener);
+    }
+
+    private void registerModel(Map<String, Object> body, Map<String, Object> agent, ActionListener<String> listener) {
         if (agent.get("model") instanceof Map<?, ?> && agent.get("llm") == null) {
             MlUnified.register(ml, agent, (Map<?, ?>) body.get("model"), listener, this::store);
             return;
@@ -269,21 +278,7 @@ final class MlAgents {
     @SuppressWarnings("unchecked")
     static Map<String, Object> parse(Map<String, Object> body, String raw) {
         Map<String, Object> agent = new LinkedHashMap<>();
-        for (String key : List.of("name", "type", "description", "app_type")) {
-            if (body.containsKey(key)) {
-                Object v = body.get(key);
-                String token = v == null ? "VALUE_NULL" : v instanceof Map<?, ?> ? "START_OBJECT" : v instanceof List<?> ? "START_ARRAY" : null;
-                if (token != null) {
-                    throw new OpenSearchStatusException(
-                        "Can't get text on a " + token + " at " + location(raw, key),
-                        RestStatus.INTERNAL_SERVER_ERROR
-                    );
-                }
-            }
-        }
-        expect(body, "llm", Map.class, "START_OBJECT");
-        expect(body, "memory", Map.class, "START_OBJECT");
-        expect(body, "tools", List.class, "START_ARRAY");
+        validateAgentFields(body, raw);
         Object name = body.get("name");
         if (name == null) {
             throw new IllegalArgumentException("Agent name can't be null");
@@ -346,6 +341,7 @@ final class MlAgents {
         }
         agent.put("name", n);
         agent.put("type", t);
+        MlContextHooks.parse(body, agent);
         if (body.get("description") != null) {
             agent.put("description", String.valueOf(body.get("description")));
         }
@@ -366,6 +362,24 @@ final class MlAgents {
             agent.put("app_type", String.valueOf(body.get("app_type")));
         }
         return agent;
+    }
+
+    private static void validateAgentFields(Map<String, Object> body, String raw) {
+        for (String key : List.of("name", "type", "description", "app_type")) {
+            if (body.containsKey(key)) {
+                Object v = body.get(key);
+                String token = v == null ? "VALUE_NULL" : v instanceof Map<?, ?> ? "START_OBJECT" : v instanceof List<?> ? "START_ARRAY" : null;
+                if (token != null) {
+                    throw new OpenSearchStatusException(
+                        "Can't get text on a " + token + " at " + location(raw, key),
+                        RestStatus.INTERNAL_SERVER_ERROR
+                    );
+                }
+            }
+        }
+        expect(body, "llm", Map.class, "START_OBJECT");
+        expect(body, "memory", Map.class, "START_OBJECT");
+        expect(body, "tools", List.class, "START_ARRAY");
     }
 
     /** Refuses a {@code key} that is neither absent, null nor a {@code wanted}, as a parser expecting {@code token} does. */
@@ -501,7 +515,7 @@ final class MlAgents {
     /** The fields of {@code MLAgent#toXContent}, in its order. */
     private static Map<String, Object> ordered(Map<String, Object> doc) {
         Map<String, Object> out = new LinkedHashMap<>();
-        for (String k : List.of("name", "type", "description", "llm", "model", "tools", "parameters", "memory", "created_time", "last_updated_time", "app_type", "is_hidden")) {
+        for (String k : List.of("name", "type", "description", "llm", "model", "tools", "parameters", "memory", "context_management_name", "context_management", "created_time", "last_updated_time", "app_type", "is_hidden")) {
             if (doc.get(k) != null) {
                 out.put(k, doc.get(k));
             }

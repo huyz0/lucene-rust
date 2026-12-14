@@ -65,7 +65,8 @@ final class MlFacts {
         limit = config.get("max_infer_size") instanceof Number n ? Math.clamp(n.intValue(), 1, 10) : 5;
         Map<?, ?> custom = strategy.get("configuration") instanceof Map<?, ?> c ? c : Map.of();
         model = custom.get("llm_id") instanceof String id ? id : String.valueOf(config.get("llm_id"));
-        path = options instanceof Map<?, ?> map && map.get("llm_result_path") instanceof String p ? p
+        path = custom.get("llm_result_path") instanceof String override ? override
+            : options instanceof Map<?, ?> map && map.get("llm_result_path") instanceof String p ? p
             : config.get("parameters") instanceof Map<?, ?> params && params.get("llm_result_path") instanceof String p ? p
             : "$.output.message.content[0].text";
     }
@@ -83,19 +84,28 @@ final class MlFacts {
             }
             prompt = custom;
         }
+        String system = prompt;
+        MlFactSchema.lookup(ml, model, ActionListener.wrap(schema -> extract(messages, system, type, schema), this::failed));
+    }
+
+    private void extract(List<?> messages, String prompt, String type, MlFactSchema schema) {
         String enforcement = type.equals("USER_PREFERENCE") ? MlMemoryPrompts.USER_PREFERENCE_JSON_ENFORCEMENT_MESSAGE
             : MlMemoryPrompts.JSON_ENFORCEMENT_MESSAGE;
         List<Object> inputs = new ArrayList<>(messages);
-        inputs.add(Map.of("role", "user", "content", List.of(Map.of("text", enforcement, "type", "text"))));
-        ask(prompt, "Analyze the following conversation and extract information:", inputs, "facts", found -> {
+        if (schema.parameters().isEmpty()) inputs.add(Map.of("role", "user", "content", List.of(Map.of("text", enforcement, "type", "text"))));
+        ask(schema, prompt, "Analyze the following conversation and extract information:", inputs, "facts", found -> {
             List<String> facts = found.stream().filter(String.class::isInstance).map(String.class::cast).toList();
             if (!facts.isEmpty()) search(facts, 0);
         });
     }
 
-    private void ask(String system, String instruction, Object input, String key, java.util.function.Consumer<List<?>> consumer) {
+    private void ask(MlFactSchema schema, String system, String instruction, Object input, String key, java.util.function.Consumer<List<?>> consumer) {
         String prompt = instruction + "\n```json\n" + MlCommons.json(input) + "\n```";
-        MlMemoryInference.infer(ml, model, Map.of("system_prompt", system, "user_prompt", prompt), path, ActionListener.wrap(answer -> {
+        var params = new LinkedHashMap<>(schema.parameters());
+        params.put("system_prompt", system);
+        params.put("user_prompt", prompt);
+        String resultPath = schema.resultPath() == null ? path : schema.resultPath();
+        MlMemoryInference.infer(ml, model, params, resultPath, ActionListener.wrap(answer -> {
             int start = answer.indexOf('{');
             int end = answer.lastIndexOf('}');
             if (start < 0 || end <= start || !(MlAgentRunner.json(answer.substring(start, end + 1)) instanceof Map<?, ?> result)) {
@@ -113,7 +123,7 @@ final class MlFacts {
                 Map<String, Object> input = new LinkedHashMap<>();
                 input.put("old_memory", prior);
                 input.put("retrieved_facts", facts);
-                ask(MlMemoryPrompts.DEFAULT_UPDATE_MEMORY_PROMPT,
+                ask(MlFactSchema.NONE, MlMemoryPrompts.DEFAULT_UPDATE_MEMORY_PROMPT,
                     "Analyze the following old memories and newly extracted facts, then make memory decisions:", input,
                     "memory_decision", items -> apply(items, 0));
             }

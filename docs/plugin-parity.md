@@ -62,6 +62,25 @@ permission can predict by ID across backend roles. The security test checks
 task reads, metadata and prediction for all three users. The accelerated
 plugin continues to enforce the stored roles on older owner-protected models.
 
+## Agent tools
+
+Run `python3 scripts/check-ml-plugin.py --only agents` for saved chart
+lookup, query planning, stored template selection and insight configuration.
+The query planner uses a loopback model with separate selection and
+generation requests. The suite compares response bodies and model calls.
+
+`scripts/check-ml-v2.py` seeds an insight agent on stock with a loopback
+connector. Stock and accelerated nodes each compute field statistics,
+descriptions and log analysis for a fresh index. The next node must read
+the same cached answers and timestamps without contacting the model.
+The final stock restart checks both sets. The overlap test expires a running
+claim and checks that the earlier request cannot replace the new result.
+Recreating the source index forces a fresh calculation. Accelerated nodes
+only persist insights for concrete indices without a caller identity.
+The secured test in `opensearch-plugin/e2e/ml_access.py` verifies separate
+results for two users with different document visibility. Wildcard mapping conflicts,
+tenant-specific resources and custom output processors need further tests.
+
 ## Structured conversations
 
 Run `python3 scripts/check-ml-v2.py` on ports 19262 and 19362. Each distribution
@@ -87,9 +106,42 @@ memory decisions and two-dimensional embeddings. Stock creates a semantic
 fact, the accelerated node updates it and stock deletes it on rollback.
 Another container travels in the other direction. The test checks history,
 namespace, model calls, strategy identity and the original vector on a
-decision update. Live providers, signed memory requests, sparse and
-provider-constrained extraction, video, documents and security-enabled V2
-remain open.
+decision update. It exercises GET and POST retrieval, namespace, tags,
+query filters, the hybrid weighting rules and invalid requests. The first
+connector opts into OpenAI-compatible structured output. Its extraction
+request carries the facts schema, and later decisions omit it. A second
+connector uses prompt instructions. The secured test checks that delete by
+query cannot remove another owner's working memory in a shared container.
+The rollback test checks isolation across containers sharing an index.
+Two extra documents reverse order when BM25 and neural weights switch
+between 95% and 5%. With semantic search at `k=1`, both engines return
+no hits when another namespace has the closest vector. The outer filter
+removes that hit after candidate selection.
+
+The same suite deploys the tiny sparse ONNX model on stock and accelerated
+nodes, extracts a fact and retrieves it through a scoped `neural_sparse`
+query. Both 3.9 convenience endpoints pass `k` to that query and return
+HTTP 500. The test checks the unsupported-field error separately.
+
+The same three starts compare 35 template operations on each implementation.
+`scripts/ml-templates-check.py` checks stored Mustache schema derivation,
+explicit schemas, updates, pagination, conflicts, disabled state and errors.
+The stock registrations survive replacement and stock reads the accelerated
+updates on rollback. Fresh IDs keep the compared document versions aligned.
+The provider log checks V1 tool truncation for named, inline and runtime
+configurations. It checks a sliding window and a separate summary model
+on structured history, including the final text delivered to the agent.
+
+The agents comparison inspects PRE_LLM calls to OpenAI, Bedrock and
+Gemini mocks. Stock reads activation rules from `config.activation`.
+It stores the sibling `activation` field without applying it. At PRE_LLM,
+message count measures saved history, which is empty in this hook even
+after a tool call. The accelerated path deliberately omits the trailing
+comma stock sends for an empty window, drops orphaned Gemini responses,
+and formats summaries as native Bedrock content or Gemini parts.
+
+Live providers, signed memory requests, other provider schemas, video,
+documents and security-enabled V2 remain open.
 Registration tests compare the Bedrock, Gemini and OpenAI templates. They
 never send inference requests to the generated provider endpoints. Undeploy
 a model before replacing its inline connector and provide the complete new

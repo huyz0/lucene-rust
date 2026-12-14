@@ -69,4 +69,80 @@ final class MlMemoryPrompts {
 
     static final String SESSION_SUMMARY_PROMPT =
         "You are a helpful assistant. Your task is to summarize the following conversation between a human and an AI. The summary must be clear, concise, and not exceed ${parameters.max_summary_size} words. The summary should be generic. For example the user asks about how to cook, the conversation may contains a lot of details. Your summary could be: how to cook, how to cook Italy food. Don't include AI message content. For example you should not return: Ask how to cook, AI give some instructions.\n Also don't include user's personal information like user name, age etc. You could say user. For example: \nuser asks how to cook\nuser introduced their hobby";
+
+    static final String FACTS_EXTRACTION_OPENAI_RESPONSE_FORMAT_JSON = """
+        {
+            "type": "json_schema",
+            "json_schema": {
+                "name": "facts_extraction",
+                "strict": true,
+                "schema": {
+                    "type": "object",
+                    "properties": {
+                        "facts": {
+                            "type": "array",
+                            "items": {"type": "string"}
+                        }
+                    },
+                    "required": ["facts"],
+                    "additionalProperties": false
+                }
+            }
+        }""";
+
+    static final String FACTS_EXTRACTION_COHERE_RESPONSE_FORMAT_JSON = """
+        {
+            "type": "json_schema",
+            "json_schema": {
+                "type": "object",
+                "properties": {
+                    "facts": {
+                        "type": "array",
+                        "items": {"type": "string"}
+                    }
+                },
+                "required": ["facts"],
+                "additionalProperties": false
+            }
+        }""";
+
+    static final String FACTS_EXTRACTION_GEMINI_GENERATION_CONFIG_JSON = """
+        {
+            "responseMimeType": "application/json",
+            "responseSchema": {
+                "type": "object",
+                "properties": {
+                    "facts": {
+                        "type": "array",
+                        "items": {"type": "string"}
+                    }
+                },
+                "required": ["facts"],
+                "additionalProperties": false
+            }
+        }""";
+
+    static final String FACTS_EXTRACTION_BEDROCK_CONVERSE_TOOL_CONFIG_JSON = """
+        {
+            "tools": [{
+                "toolSpec": {
+                    "name": "extract_facts",
+                    "description": "Extract factual statements from the conversation",
+                    "inputSchema": {
+                        "json": {
+                            "type": "object",
+                            "properties": {
+                                "facts": {
+                                    "type": "array",
+                                    "items": {"type": "string"}
+                                }
+                            },
+                            "required": ["facts"],
+                            "additionalProperties": false
+                        }
+                    }
+                }
+            }],
+            "toolChoice": {"tool": {"name": "extract_facts"}}
+        }""";
 }
