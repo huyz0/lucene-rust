@@ -974,6 +974,27 @@ final class RemoteModels {
 
     @SuppressWarnings("unchecked")
     private HttpRequest httpRequest(Connection connection, Map<String, Object> request) throws Exception {
+        return httpRequest(connection, request, false);
+    }
+
+    /** Remote memory searches use GET with a signed JSON query body. Generic GET connectors have no body. */
+    @SuppressWarnings("unchecked")
+    Map<String, Object> memoryRequest(long handle, String action, Map<String, Object> body) throws Exception {
+        Connection connection = connections.get(handle);
+        if (connection == null) throw new IllegalStateException("Memory connector is closed");
+        var input = Map.<String, Object>of("parameters", Map.of("body", MlCommons.json(body), "no_escape_params", "body"));
+        var prepared = prepareRequest(handle, connection, "REMOTE", action, input);
+        var request = (Map<String, Object>) prepared.get("request");
+        var response = connection.http().send(httpRequest(connection, request, true), HttpResponse.BodyHandlers.ofByteArray());
+        if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            RestStatus status = RestStatus.fromCode(response.statusCode());
+            throw new OpenSearchStatusException("Remote memory operation failed: " + action, status == null ? RestStatus.BAD_GATEWAY : status);
+        }
+        return MlCommons.parse(response.body());
+    }
+
+    @SuppressWarnings("unchecked")
+    private HttpRequest httpRequest(Connection connection, Map<String, Object> request, boolean sendGetBody) throws Exception {
         URI uri = URI.create(String.valueOf(request.get("url")));
         if (connection.privateIp() == false) {
             checkPublic(uri.getHost());
@@ -988,7 +1009,7 @@ final class RemoteModels {
                 b.header(name, String.valueOf(kv.get(1)));
             }
         }
-        HttpRequest.BodyPublisher publisher = method.equals("GET") ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body);
+        HttpRequest.BodyPublisher publisher = method.equals("GET") && !sendGetBody ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body);
         return b.method(method, publisher).build();
     }
 

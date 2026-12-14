@@ -76,6 +76,7 @@ final class MlChatRunner {
         String question;
         final StringBuilder interactions = new StringBuilder();
         List<String> chain;
+        MlV2Runner structured;
         boolean memory;
         boolean agui;
         String style;
@@ -148,7 +149,7 @@ final class MlChatRunner {
             run.specs = sized;
         }
         if (v2) {
-            new MlV2Runner(ml, tools, run, run.specs.isEmpty() ? "" : toolConfigs(run), listener).start(agent, request);
+            new MlV2Runner(ml, tools, run, run.specs.isEmpty() ? "" : toolConfigs(run), listener).start(agent, request, null);
             return;
         }
         run.memory = agent.get("memory") instanceof Map<?, ?>;
@@ -157,6 +158,17 @@ final class MlChatRunner {
             begin(run, "", listener);
             return;
         }
+        Map<?, ?> memory = (Map<?, ?>) agent.get("memory");
+        if ("agentic_memory".equals(memory.get("type")) || "remote_agentic_memory".equals(memory.get("type"))
+            || MlRemoteMemory.endpoint(MlRemoteMemory.configuration(run.params.get("memory_configuration"))) != null) {
+            run.structured = new MlV2Runner(ml, tools, run, "", listener);
+            run.structured.start(agent, request, ready -> iterate(run, 1, ready));
+            return;
+        }
+        conversation(run, given, listener);
+    }
+
+    private void conversation(Run run, String given, ActionListener<Map<String, Object>> listener) {
         if (given == null) {
             ml.memory().create(Map.of("name", run.question), ActionListener.wrap(id -> {
                 run.memoryId = id;
@@ -315,12 +327,14 @@ final class MlChatRunner {
         }
         ActionListener<MlAgentRunner.Answer> done = ActionListener.wrap(answer -> {
             String out = answer.text() != null ? answer.text() : MlCommons.json(answer.tensors());
+            if (run.structured != null) run.structured.interaction(id, name, arguments, out);
             trace(run, arguments, out, name, ActionListener.wrap(v -> {
                 run.interactions.append(", ").append(assistant).append(", ").append(toolResult(run, id, name, out, false));
                 iterate(run, round + 1, listener);
             }, listener::onFailure));
         }, e -> {
             String text = "Tool " + name + " failed: " + e.getMessage();
+            if (run.structured != null) run.structured.interaction(id, name, arguments, text);
             trace(run, arguments, "Failed to run the tool " + name + " with the error message " + e.getMessage() + ".", name, ActionListener.wrap(v -> {
                 run.interactions.append(", ").append(assistant).append(", ").append(toolResult(run, id, name, text, true));
                 iterate(run, round + 1, listener);
@@ -517,7 +531,7 @@ final class MlChatRunner {
     }
 
     private void trace(Run run, String input, String response, String origin, ActionListener<Void> next) {
-        if (run.memory == false) {
+        if (!run.memory || run.structured != null) {
             next.onResponse(null);
             return;
         }
@@ -537,7 +551,7 @@ final class MlChatRunner {
             List<Map<String, Object>> output = new ArrayList<>();
             if (run.memory) {
                 output.add(Map.of("name", "memory_id", "result", run.memoryId));
-                if (run.agui == false) {
+                if (!run.agui && run.structured == null) {
                     output.add(Map.of("name", "parent_interaction_id", "result", run.parent));
                 }
             }
@@ -550,6 +564,10 @@ final class MlChatRunner {
             output.add(response);
             listener.onResponse(Map.of("inference_results", List.of(Map.of("output", output))));
         };
+        if (run.structured != null) {
+            run.structured.complete(text, reply);
+            return;
+        }
         if (run.memory == false) {
             reply.run();
             return;

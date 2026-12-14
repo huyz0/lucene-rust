@@ -29,6 +29,7 @@ import org.opensearch.threadpool.ThreadPool;
 
 /** The two rounds of the stock manager's model routing job. Use actual deployments, never the desired plan. */
 final class MlRoutingSync implements AutoCloseable {
+    final MlExpiryJob expiry;
     private final MlCommons ml;
     private final ClusterService cluster;
     private final Scheduler.Cancellable job;
@@ -42,6 +43,7 @@ final class MlRoutingSync implements AutoCloseable {
 
     MlRoutingSync(MlCommons ml, ClusterService cluster, ThreadPool pool) {
         this.ml = ml;
+        expiry = new MlExpiryJob(ml, pool);
         this.cluster = cluster;
         batchJob = pool.scheduleWithFixedDelay(this::poll, TimeValue.timeValueMinutes(1), ThreadPool.Names.GENERIC);
         job = pool.scheduleWithFixedDelay(this::tick, TimeValue.timeValueSeconds(1), ThreadPool.Names.GENERIC);
@@ -49,6 +51,7 @@ final class MlRoutingSync implements AutoCloseable {
 
     @Override
     public void close() {
+        expiry.close();
         batchJob.cancel();
         job.cancel();
     }

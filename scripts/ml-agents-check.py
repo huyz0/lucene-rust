@@ -1068,10 +1068,25 @@ def chat(c, ours, stock):
             out.append(deep(json.loads(b), ids[name]))
         return out
 
+    def align_ties(messages, timestamps, other):
+        # The messages API has no secondary sort key. Only reorder within a
+        # single timestamp, and only if the full masked records match.
+        start = 0
+        while start < len(messages):
+            end = start+1
+            while end < len(messages) and timestamps[end] == timestamps[start]:
+                end += 1
+            if end-start > 1 and timestamps[start] is not None:
+                key = lambda record: json.dumps(record, sort_keys=True)
+                if sorted(map(key, messages[start:end])) == sorted(map(key, other[start:end])):
+                    messages[start:end] = other[start:end]
+            start = end
+
     def case(label, scenario, request, again=None, style="openai", atype="conversational", mcp=False, **kw):
         counter[0] += 1
         run = str(counter[0])
         got = {}
+        times = {}
         for name, n in side:
             agent, s, o = setup(name, n, scenario, run, style=style, atype=atype, **kw)
             mcp_log[name].clear()
@@ -1099,6 +1114,7 @@ def chat(c, ours, stock):
                     result["traces"] = json.loads(json.dumps(result["traces"]))
                     s3, msgs = n.call("GET", f"/_plugins/_ml/memory/{mem}/messages")
                     if s3 == 200:
+                        times[name] = [m.get("create_time") for m in msgs["messages"]]
                         ids[name] += [m["message_id"] for m in msgs["messages"]]
                     result["messages"] = deep(run_mask(msgs, ids[name]), ids[name]) if s3 == 200 else s3
                     s4, meta = n.call("GET", f"/_plugins/_ml/memory/{mem}")
@@ -1109,6 +1125,9 @@ def chat(c, ours, stock):
             if mcp:
                 result["mcp"] = mcp_traffic(mcp_log[name])
             got[name] = result
+        if atype == "ag_ui" and len(times) == 2 and len(times["stock"]) == len(times["ours"]):
+            for name, other in (("stock", "ours"), ("ours", "stock")):
+                align_ties(got[name]["messages"]["messages"], times[name], got[other]["messages"]["messages"])
         c.same(f"agents chat {style} {label}" if style != "openai" else f"agents chat {label}", got["ours"], got["stock"])
 
     q = lambda t, **p: {"parameters": dict({"question": t}, **p)}

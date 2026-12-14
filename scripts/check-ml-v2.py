@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Reopen V2 text, model and tool history across replacement and rollback, with a loopback provider."""
+from concurrent.futures import ThreadPoolExecutor
 import http.server
 import json
 from pathlib import Path
@@ -7,6 +8,7 @@ import runpy
 import secrets
 import tempfile
 import threading
+import time
 
 ml = runpy.run_path(str(Path(__file__).with_name("bench-neural-plugin.py")))["cn"].ml
 base = "/_plugins/_ml/"
@@ -14,7 +16,48 @@ provider = "openai/v1/chat/completions"
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        if not self.path.startswith(base+"memory_containers/") or self.headers.get("Authorization"):
+            self.send_error(403)
+            return
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        self.server.calls.append((self.command, self.path, body))
+        status, result = self.server.node.call(self.command, self.path, body)
+        data = json.dumps(result).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
     def do_POST(self):
+        if self.path in ("/facts", "/embed"):
+            payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            if self.path == "/embed":
+                self.server.embeddings.append(payload["input"])
+                result = {"data": [{"index": i, "object": "embedding", "embedding": [0.8, 0.6]}
+                                   for i, _ in enumerate(payload["input"])]}
+            else:
+                prompt = payload["prompt"]
+                self.server.prompts.append(payload)
+                if prompt.startswith("Summarize"):
+                    text = "user likes fruit"
+                elif prompt.startswith("Analyze the following conversation"):
+                    text = json.dumps({"facts": ["Likes apples"]})
+                else:
+                    prior = json.loads(prompt.split("```json\n")[1].split("\n```")[0])["old_memory"][0]
+                    text = json.dumps({"memory_decision": [{"memory_id": prior["id"], "old_memory": prior["text"],
+                                       "event": self.server.event, "text": "Likes pears"}]})
+                result = {"choices": [{"message": {"content": text}}]}
+            data = json.dumps(result).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        if self.path != "/":
+            return self.do_GET()
         self.server.requests.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
         if self.headers.get("Authorization") != "Bearer test-only":
             self.send_error(403)
@@ -37,12 +80,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 
-def register(n, url, stage):
+def register(n, url, stage, kind="agentic_memory", legacy=False):
     cid = n.ok("POST", base+"memory_containers/_create", {"name": f"v2-{stage}"})["memory_container_id"]
     public = {"model_provider": provider, "model_id": f"mock-{stage}"}
     model = dict(public, credential={"openai_api_key": "placeholder"}, model_parameters={"temperature": 0.1})
-    memory = {"type": "agentic_memory", "memory_container_id": cid}
-    body = {"name": "v2", "type": "conversational_v2", "memory": memory, "model": model,
+    memory = {"type": kind, "memory_container_id": cid}
+    body = {"name": "v2", "type": "conversational" if legacy else "conversational_v2", "memory": memory, "model": model,
             "tools": [{"type": "ListIndexTool"}]}
     aid = n.ok("POST", base+"agents/_register", body)["agent_id"]
     path = base+"agents/"+aid
@@ -60,7 +103,7 @@ def register(n, url, stage):
     return path, model_path, cid
 
 
-def turn(n, srv, url, agent, session=None):
+def turn(n, srv, url, agent, session=None, remote=False, legacy=False):
     path, model_path, cid = agent
     connector = n.ok("GET", model_path)["connector"]
     if [a["url"] for a in connector["actions"]] != [url] or "credential" in connector:
@@ -69,11 +112,23 @@ def turn(n, srv, url, agent, session=None):
     srv.requests.clear()
     request = {"input": "hello"} if not session else {
         "input": [{"type": "text", "text": "next"}], "parameters": {"memory_id": session}}
+    if legacy:
+        request.pop("input")
+        request.setdefault("parameters", {})["question"] = "next" if session else "hello"
+    srv.calls.clear()
+    if remote:
+        request.setdefault("parameters", {})["memory_configuration"] = {"endpoint": url.rstrip("/"), "user_id": "client"}
     reply = n.ok("POST", path+"/_execute", request)
-    sid = reply.pop("memory_id")
+    sid = reply["inference_results"][0]["output"][0]["result"] if legacy else reply.pop("memory_id")
     usage = {"inputTokens": 8, "outputTokens": 2, "totalTokens": 10} if session else {
         "inputTokens": 9, "outputTokens": 4, "totalTokens": 13}
-    if not sid or (session and sid != session) or reply != {
+    if not sid or (session and sid != session):
+        raise AssertionError((session, sid))
+    if legacy:
+        if reply != {"inference_results": [{"output": [{"name": "memory_id", "result": sid},
+                         {"name": "response", "dataAsMap": {"additional_info": {}, "response": "Hello test"}}]}]}:
+            raise AssertionError(reply)
+    elif reply != {
             "message": {"role": "assistant", "content": [{"text": "Hello test"}]},
             "stop_reason": "end_turn", "metrics": {"total_usage": usage}}:
         raise AssertionError((reply, session, sid))
@@ -81,11 +136,15 @@ def turn(n, srv, url, agent, session=None):
         raise AssertionError("unexpected provider calls")
     payload = srv.requests[-1]
     messages = payload["messages"]
-    if (messages[1]["content"][0]["text"] != "hello" or messages[2]["tool_calls"][0]["id"] != "c1"
-            or messages[3]["tool_call_id"] != "c1" or "health,status,index" not in messages[3]["content"][0]["text"]
+    def text(msg):
+        content = msg["content"]
+        return content if isinstance(content, str) else content[0]["text"]
+
+    if (text(messages[1]) != "hello" or messages[2]["tool_calls"][0]["id"] != "c1"
+            or messages[3]["tool_call_id"] != "c1" or "health,status,index" not in text(messages[3])
             or payload["temperature"] != 0.1 or payload["tools"][0]["function"]["name"] != "ListIndexTool"):
         raise AssertionError(payload)
-    if session and (messages[-2]["content"][0]["text"] != "Hello test" or messages[-1]["content"][0]["text"] != "next"):
+    if session and (messages[-2]["content"][0]["text"] != "Hello test" or text(messages[-1]) != "next"):
         raise AssertionError(messages)
     query = {"query": {"term": {"session_id": sid}}, "sort": [{"message_id": "asc"}]}
     path = base+"memory_containers/"+cid+"/memories/working/_search"
@@ -94,6 +153,26 @@ def turn(n, srv, url, agent, session=None):
         raise AssertionError([d["message_id"] for d in docs])
     if [d["structured_data_blob"]["message"]["role"] for d in docs] != [m["role"] for m in messages[1:]]+["assistant"]:
         raise AssertionError("stored roles differ")
+    if remote:
+        root = base+"memory_containers/"+cid+"/memories"
+        terms = [{"term": {"namespace.session_id": sid}}, {"term": {"metadata.type": "structured_message"}}]
+        expected = [] if session else [("POST", root+"/sessions", {"summary": "hello"} if legacy else {})]
+        for size, order in [(10000, "asc"), (1, "desc")]:
+            expected.append(("GET", root+"/working/_search",
+                             {"query": {"bool": {"must": terms}}, "sort": [{"message_id": order}], "size": size}))
+        # Stock can submit writes in parallel. Sequence numbers determine replay order.
+        offset = len(expected)
+        for doc in docs[-2 if session else -4:]:
+            msg = doc["structured_data_blob"]["message"]
+            expected.append(("POST", root, {"memory_container_id": cid, "message_id": doc["message_id"],
+                             "namespace": {"session_id": sid, "user_id": "client"}, "infer": False,
+                             "metadata": {"type": "structured_message", "role": msg["role"]},
+                             "structured_data_blob": {"message": msg}}))
+        actual = srv.calls[:offset]+sorted(srv.calls[offset:], key=lambda call: call[2]["message_id"])
+        if actual != expected:
+            raise AssertionError((actual, expected))
+    elif srv.calls:
+        raise AssertionError("local agent used remote memory")
     return sid
 
 
@@ -171,6 +250,208 @@ def multiple(n, srv, path):
         srv.multiple = False
 
 
+def fact_container(n, url, stage):
+    models = {}
+    for name, template in (("facts", '{"system":"${parameters.system_prompt}","prompt":"${parameters.user_prompt}"}'),
+                           ("embed", '{"input":${parameters.input}}')):
+        _, path, _ = register(n, url, f"{name}-{stage}")
+        connector = n.ok("GET", path)["connector"]
+        action = {"action_type": "PREDICT", "method": "POST", "url": url+name, "request_body": template}
+        if name == "embed":
+            action.update(pre_process_function="connector.pre_process.openai.embedding",
+                          post_process_function="connector.post_process.openai.embedding")
+        connector.update(actions=[action], credential={"openai_api_key": "test-only"})
+        n.ok("PUT", path, {"connector": connector})
+        models[name] = path.rsplit("/", 1)[1]
+    config = {"index_prefix": f"facts{stage}", "llm_id": models["facts"], "embedding_model_id": models["embed"],
+              "embedding_model_type": "TEXT_EMBEDDING", "embedding_dimension": 2,
+              "parameters": {"llm_result_path": "$.choices[0].message.content", "session": {"max_summary_size": "7"}},
+              "strategies": [{"type": "SEMANTIC", "namespace": ["user_id"]}]}
+    result = n.ok("POST", base+"memory_containers/_create", {"name": "facts", "configuration": config})
+    return base+"memory_containers/"+result["memory_container_id"], models
+
+
+def facts(n, srv, url, container, step):
+    path, models = container
+    for name, mid in models.items():
+        model = n.ok("GET", base+"models/"+mid)
+        if [act["url"] for act in model["connector"]["actions"]] != [url+name]:
+            raise AssertionError("expected local memory models")
+    config = n.ok("GET", path)["configuration"]
+    strategy = config["strategies"][0]
+    if not strategy["id"] or not strategy["enabled"] or config["max_infer_size"] != 5:
+        raise AssertionError(config)
+    if step == 0:
+        for flag in (False, True):
+            patch = {"strategies": [{"id": strategy["id"], "enabled": flag}]}
+            n.ok("PUT", path, {"configuration": patch})
+            if n.ok("GET", path)["configuration"]["strategies"] != [dict(strategy, enabled=flag)]:
+                raise AssertionError("strategy update lost existing fields")
+        patch = {"embedding_model_id": models["embed"], "embedding_model_type": "TEXT_EMBEDDING", "embedding_dimension": 3}
+        if n.call("PUT", path, {"configuration": patch})[0] != 400:
+            raise AssertionError("changed shared embedding dimensions")
+    srv.event = ["ADD", "UPDATE", "DELETE"][step]
+    srv.prompts, srv.embeddings = [], []
+    msg = {"messages": [{"role": "user", "content": [{"text": "I like apples"}]}], "namespace": {"user_id": "u"}}
+    root = path+"/memories/"
+    if step == 0:
+        sid = n.ok("POST", root.rstrip("/"), dict(msg, infer=False))["session_id"]
+        session = n.ok("GET", root+"sessions/"+sid)
+        if session["summary"] != "user likes fruit" or "no more than 7 words" not in srv.prompts[0]["prompt"]:
+            raise AssertionError(session)
+        srv.prompts.clear()
+    msg["namespace"]["session_id"] = "test-"+path.rsplit("/", 1)[1]
+    n.ok("POST", root.rstrip("/"), dict(msg, infer=True))
+
+    def read(kind):
+        return n.ok("POST", root+kind+"/_search", {"query": {"match_all": {}}, "sort": [{"created_time": "asc"}]})["hits"]["hits"]
+
+    deadline = time.monotonic()+45
+    while True:
+        events = [hit["_source"] for hit in read("history")]
+        if len(events) >= step+1 or time.monotonic() > deadline:
+            break
+        time.sleep(0.3)
+    if [event.get("action") for event in events] != ["ADD", "UPDATE", "DELETE"][:step+1]:
+        raise AssertionError((events, srv.embeddings, len(srv.prompts)))
+    docs = read("long-term")
+    if len(srv.prompts) != (1 if step == 0 else 2) or srv.embeddings != [["Likes apples"]] * (2 if step == 0 else 1):
+        raise AssertionError(("missing inference", len(srv.prompts), srv.embeddings))
+    if step == 2:
+        if docs:
+            raise AssertionError(docs)
+        return
+    doc = docs[0]["_source"]
+    if (len(docs) != 1 or doc["memory"] != ["Likes apples", "Likes pears"][step]
+            or doc["namespace"] != {"user_id": "u"} or doc["strategy_id"] != strategy["id"]
+            or doc["memory_embedding"] != [0.8, 0.6] or any(e["memory_id"] != docs[0]["_id"] for e in events)):
+        raise AssertionError((docs, events))
+    if n.ok("GET", root+"long-term/"+docs[0]["_id"]).get("memory") != doc["memory"]:
+        raise AssertionError("fact read differs")
+    history_id = read("history")[0]["_id"]
+    if n.call("PUT", root+"history/"+history_id, {"memory": "edited"})[0] != 404:
+        raise AssertionError("history should be immutable")
+    if step and events[-1]["before"] != {"memory": "Likes apples"}:
+        raise AssertionError(events)
+
+
+def competing_models(n, containers):
+    """Two first creates race for the same mapping. The winning model must remain bound."""
+    start = threading.Barrier(2)
+
+    def create(pair):
+        config = n.ok("GET", pair[0])["configuration"]
+        config["index_prefix"] = "concurrent"
+        start.wait(timeout=15)
+        code, reply = n.call("POST", base+"memory_containers/_create", {"name": "concurrent", "configuration": config})
+        return code, reply, config["embedding_model_id"]
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(create, containers))
+    winners = [model for code, _, model in results if code == 200]
+    if sorted(code for code, _, _ in results) != [200, 400] or len(winners) != 1:
+        raise AssertionError(results)
+    index = ".plugins-ml-am-concurrent-memory-long-term"
+    pipeline = n.ok("GET", "/"+index+"/_settings")[index]["settings"]["index"]["default_pipeline"]
+    processor = n.ok("GET", "/_ingest/pipeline/"+pipeline)[pipeline]["processors"][0]["text_embedding"]
+    if processor["model_id"] != winners[0]:
+        raise AssertionError((winners, processor))
+    winner = next(pair for pair in containers if pair[1]["embed"] == winners[0])
+    config = n.ok("GET", winner[0])["configuration"]
+    config["index_prefix"] = "concurrent"
+    n.ok("POST", base+"memory_containers/_create", {"name": "shared", "configuration": config})
+
+
+def retention(n):
+    prefix = "plugins.ml_commons.memory."
+    enabled = prefix+"retention_enabled"
+    settings = {enabled: True, prefix+"retention_job_throttle_seconds": 1, prefix+"default_session_retention_days": 2, prefix+"default_long_term_max_count": 12}
+
+    def create(config):
+        response = n.ok("POST", base+"memory_containers/_create", {"name": "retention", "configuration": config})
+        return base+"memory_containers/"+response["memory_container_id"]
+
+    n.ok("PUT", "/_cluster/settings", {"persistent": {enabled: False}})
+    execute = base+"memory_containers/_retention/_execute"
+    if n.ok("POST", execute)["status"] != "retention_disabled" or n.call("POST", execute, {})[0] != 400:
+        raise AssertionError("unexpected disabled retention trigger")
+    root = create({})+"/memories"
+    sid = n.ok("POST", root+"/sessions", {})["session_id"]
+    path = root+"/sessions/"+sid
+    original = n.ok("GET", path)
+    if n.call("PUT", path, {"pinned": True})[0] != 403 or n.call("POST", root, {"pinned": True})[0] != 400:
+        raise AssertionError("unexpected pinning response")
+    body = {"name": "disabled", "configuration": {"retention_policy": {"sessions": {"max_count": 1}}}}
+    if n.call("POST", base+"memory_containers/_create", body)[0] != 403:
+        raise AssertionError("disabled retention policy accepted")
+    n.ok("PUT", "/_cluster/settings", {"persistent": settings})
+    try:
+        for pin in (True, False):
+            n.ok("PUT", path, {"pinned": pin})
+            if n.ok("GET", path) != dict(original, pinned=pin):
+                raise AssertionError("pinning changed session content or timestamp")
+        scoped = create({"retention_policy": {"sessions": {"max_count": 1}}})
+        for i in range(3):
+            key = n.ok("POST", scoped+"/memories/sessions", {"summary": str(i)})["session_id"]
+            n.ok("POST", scoped+"/memories", {"namespace": {"session_id": key}, "structured_data": {"val": i}})
+        for count in [2, 1]:
+            if count == 1:
+                n.ok("PUT", scoped+"/memories/sessions/"+key, {"pinned": True})
+            n.ok("POST", "/_refresh")
+            preview = n.ok("POST", scoped+"/_retention/_dry_run", {})
+            expected = {"sessions": {"total": count, "by_reason": {"retention_days": 0, "max_count": count}},
+                        "working_memory": {"total": count, "by_reason": {"cascade": count, "ttl": 0, "orphan": 0}},
+                        "history": {"total": 0, "by_reason": {}}, "long_term": {"total": 0, "by_reason": {}}}
+            if preview["would_delete"] != expected or preview["total_would_delete"] != 2*count:
+                raise AssertionError(preview)
+            all_results = n.ok("POST", base+"memory_containers/_retention/_dry_run", {})
+            if [r["would_delete"] for r in all_results["results"] if r["container_id"] == preview["container_id"]] != [expected]:
+                raise AssertionError(all_results)
+            for kind in ["sessions", "working"]:
+                if n.ok("POST", scoped+"/memories/"+kind+"/_search", {"query": {"match_all": {}}})["hits"]["total"]["value"] != 3:
+                    raise AssertionError("retention preview changed stored data")
+        inherit = create({})
+        if n.ok("GET", create({"retention_policy": None}))["configuration"]["retention_policy"] is not None:
+            raise AssertionError("default applied to explicit null")
+        expected = {"sessions": {"retention_days": 2}, "long-term": {"max_count": 12}}
+        if n.ok("GET", inherit)["configuration"]["retention_policy"] != expected:
+            raise AssertionError("retention defaults")
+        for delta in ({"max_count": 5}, {"retention_days": None}, None):
+            patch = None if delta is None else {"sessions": delta}
+            n.ok("PUT", inherit, {"configuration": {"retention_policy": patch}})
+            if delta is None:
+                expected = None
+            else:
+                expected["sessions"].update(delta)
+            if n.ok("GET", inherit)["configuration"]["retention_policy"] != expected:
+                raise AssertionError(("retention update", delta))
+        for bad in ({"history": {"retention_days": 1}}, {"working": {}}, {"sessions": {"max_count": 0}}):
+            body["configuration"]["retention_policy"] = bad
+            if n.call("POST", base+"memory_containers/_create", body)[0] != 400:
+                raise AssertionError(bad)
+        # The trigger applies cluster-wide. Clear defaults before it runs so that only
+        # the explicitly scoped fixture is eligible for expiry on this disposable node.
+        n.ok("PUT", "/_cluster/settings", {"persistent": {k: None for k in settings if "default_" in k}})
+        if not n.ok("POST", execute)["triggered"] or n.ok("POST", execute)["status"] != "already_running":
+            raise AssertionError("expected exactly one retention job")
+        deadline = time.monotonic()+90
+        while True:
+            n.ok("POST", "/_refresh")
+            stored = {kind: n.ok("POST", scoped+"/memories/"+kind+"/_search",
+                                  {"query": {"match_all": {}}})["hits"]["hits"] for kind in ["sessions", "working"]}
+            if all(len(hits) == 2 for hits in stored.values()):
+                break
+            if time.monotonic() > deadline:
+                raise AssertionError(("retention timeout", stored))
+            time.sleep(1)
+        if {h["_id"] for h in stored["sessions"]} != {h["_source"]["session_id"] for h in stored["working"]}:
+            raise AssertionError("session and working-memory expiry differ")
+        if not n.ok("GET", scoped+"/memories/sessions/"+key)["pinned"]:
+            raise AssertionError("lost pinned session")
+    finally:
+        n.ok("PUT", "/_cluster/settings", {"persistent": dict.fromkeys(settings)})
+
+
 def check(srv, data):
     url = f"http://127.0.0.1:{srv.server_port}/"
     settings = dict(ml.SETTINGS["persistent"])
@@ -180,14 +461,24 @@ def check(srv, data):
                          "https://generativelanguage[.]googleapis[.]com/.*", "https://bedrock-runtime[.].*[.]amazonaws[.]com/.*"]})
     name = "v2-" + secrets.token_hex(6)
     n = ml.Node("http://localhost:19262")
+    srv.node = n
+    srv.calls = []
+    settings["plugins.ml_commons.remote_agentic_memory_enabled"] = True
+    fact_runs = []
+    remote_runs = []
     runs = []
     for stage, variant in enumerate(("stock", "plugin", "stock")):
         try:
             ml.nodectl.run(name, variant, 19262, transport=19362, data=data, heap="1g", wait=False)
             ml.wait(n)
             n.ok("PUT", "/_cluster/settings", {"persistent": settings})
+            retention(n)
             for agent, sid in runs:
+                session = base+"memory_containers/"+agent[2]+"/memories/sessions/"+sid
+                before = n.ok("GET", session)["last_updated_time"]
                 turn(n, srv, url, agent, sid)
+                if variant == "plugin" and n.ok("GET", session)["last_updated_time"] <= before:
+                    raise AssertionError("resumed session did not advance its retention timestamp")
             if stage < 2:
                 agent = register(n, url, stage)
                 runs.append((agent, turn(n, srv, url, agent)))
@@ -205,6 +496,24 @@ def check(srv, data):
                     for i, (ours, stock) in enumerate(zip(generated, expected)):
                         if ours != stock:
                             raise AssertionError((i, ours, stock))
+            for agent, sid, legacy in remote_runs:
+                turn(n, srv, url, agent, sid, remote=True, legacy=legacy)
+            if stage < 2:
+                agent = register(n, url, f"remote-{stage}", "remote_agentic_memory")
+                code, error = n.call("POST", agent[0]+"/_execute", {"input": "no endpoint"})
+                if code != 400 or "Endpoint is required" not in str(error):
+                    raise AssertionError((code, error))
+                remote_runs.append((agent, turn(n, srv, url, agent, remote=True), False))
+                older = register(n, url, f"legacy-{stage}", "remote_agentic_memory", legacy=True)
+                remote_runs.append((older, turn(n, srv, url, older, remote=True, legacy=True), True))
+            if stage < 2:
+                fact_runs.append(fact_container(n, url, stage))
+            for start, container in enumerate(fact_runs):
+                facts(n, srv, url, container, stage-start)
+            if stage == 1:
+                competing_models(n, fact_runs)
+            print(variant, "fact containers checked", len(fact_runs), flush=True)
+            print(variant, "remote sessions checked", len(remote_runs), flush=True)
             print(variant, "V2 conversations checked", len(runs), flush=True)
         finally:
             ml.nodectl.rm(name, keep_data=True)
