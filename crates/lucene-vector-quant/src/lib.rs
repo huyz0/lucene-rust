@@ -52,6 +52,8 @@ pub mod osq;
 #[allow(clippy::arithmetic_side_effects)]
 pub mod pq;
 pub mod pq4;
+// ARITH: offsets are a sub-quantizer index below `m` times a codebook row, whose total `m * 2^bits * dsub` is checked against the state or built by training; bit offsets are below `m * 8` with `m <= dim <= 65536`; sample indices use u128 products and stay within complete rows.
+#[allow(clippy::arithmetic_side_effects)]
 pub mod product;
 pub mod rabitq;
 pub mod rotation;

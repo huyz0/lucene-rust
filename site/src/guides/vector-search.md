@@ -128,14 +128,29 @@ separately. For example, try `{"quantizer":"pq4","rerank_encoding":"half_float"}
 in the IVF parameters. Measure recall and reads on your workload. Compact
 codes can require more candidates and more disk reads.
 
+### Faiss-style PQ codes
+
+The fixed profiles choose the group width for you. To choose it yourself, give
+stock's encoder in place of `quantizer` on `ivf`, `hnsw` or `disk_hnsw`:
+`"encoder": {"name": "pq", "parameters": {"m": 150, "code_size": 4}}`. `m`
+must divide the dimension and `code_size` takes 1 to 8 bits. Prefer 4 bits
+and raise `m` until recall is met: on fastText at 75 bytes per vector,
+`m` 150 with 4 bits reached 0.982 recall@10 at 1.7 ms where `m` 75 with 8 bits
+reached 0.983 at 6.1 ms. Use 8 bits only when the bytes per vector are fixed
+and must be as small as possible, or to match a Faiss configuration. See
+[Faiss-style PQ on the extended engine](../vectors/pq4.md#faiss-style-pq-on-the-extended-engine).
+
 ### Automatic IVF selection
 
 Set `"quantizer": "auto"` to include all three PQ4 profiles automatically,
-including on disk-backed IVF. Each flush or merge compares eight candidates
+including on disk-backed IVF. Each flush or merge compares nine candidates,
+the three profiles and PQ4 with two coordinates per group among them,
 for fields with at least 10,000 vectors in that segment. Smaller fields
 use `erq2`. The writer tests the same 128 sampled queries for each candidate,
-then minimizes estimated scan and rerank bytes among candidates meeting
-the calibration goal. If none qualifies, the highest sampled recall wins.
+then minimizes estimated scan and rerank cost among candidates meeting
+the calibration goal. Scan bytes are weighted by how fast each code is
+scored, so 8-bit product codes, about three times slower per byte, are
+not candidates ([cost model](../vectors/auto.md#how-the-engine-compares-costs)). If none qualifies, the highest sampled recall wins.
 The estimate does not guarantee recall or latency on your own queries.
 
 Set `mode` on the field alongside `method`. Omit it or choose `in_memory` for
@@ -167,13 +182,13 @@ predictable build cost. HNSW and disk HNSW require explicit PQ4 selection.
 ## HNSW on quantized codes
 
 `"name": "hnsw", "engine": "extended"` takes `m` (default 16), `ef_construction` (default 100) and
-`quantizer` (`rabitq`, `erq2` to `erq8` or a PQ4 profile, default `erq2`). `ef_search` is set in the query, not the
+`quantizer` (`rabitq`, `erq2` to `erq8` or a PQ4 profile, default `erq2`), or `encoder` `pq` in its place. `ef_search` is set in the query, not the
 mapping. See the [quantized HNSW report](../reference/benchmarks/hnsw-quantized.md).
 
 ## Disk HNSW
 
 `"name": "disk_hnsw", "engine": "extended"` takes the same `m` and `ef_construction`, and a
-`quantizer` from the IVF list except `auto` (default `bbq`). The graph and its vectors are laid out in
+`quantizer` from the IVF list except `auto` (default `bbq`), or `encoder` `pq`. The graph and its vectors are laid out in
 page-aligned records so a search reads far fewer pages than a plain graph. It costs a second copy of
 the vectors on disk. Pair it with `index.store.read_mode: page_cache` to bound resident memory
 ([Storage and encryption](../reference/pluggable-storage.md)). In the [disk HNSW report](../reference/benchmarks/disk-hnsw.md),

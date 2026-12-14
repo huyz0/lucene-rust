@@ -33,7 +33,7 @@ At 16 MiB, grouping links and vectors saved many trips compared with the Lucene 
 
 ## Configure the field
 
-The default is `bbq`. All fixed [extended IVF codes](codes.md) are eligible, including PQ4. Do not specify `mode` or `auto`. The method itself selects the disk graph.
+The default is `bbq`. All fixed [extended IVF codes](codes.md) are eligible, including PQ4 and the `encoder` `pq` with any `code_size` from 1 to 8 ([Faiss-style PQ](pq4.md#faiss-style-pq-on-the-extended-engine)). Do not specify `mode` or `auto`. The method itself selects the disk graph.
 
 Compare `index.store.read_mode` values `mmap` and `page_cache_vectors` with a representative working set. Check page faults and refaults along with p95 latency. When dependent I/O dominates, compare IVF at the same recall. See [storage and encryption](../reference/pluggable-storage.md).
 

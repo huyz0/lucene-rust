@@ -450,11 +450,13 @@ calibrated depth (recall@10 / mean µs, 1000 queries):
 OSQ at 2 bits beats BBQ on GloVe and loses to it on fastText; erq3 matches
 erq4 on fastText at 0.8x the time. `quantizer: auto`
 (`lucene_ivf::AutoQuantizer`) encodes each field of at least 10,000
-vectors with bbq, osq2, erq2 to erq4 and all three PQ4 profiles at every flush and merge,
-calibrates each against the same 128 sampled queries, and keeps the one that
-reaches the calibration recall (0.95) touching the fewest bytes per query:
-the codes its probes scan plus a disk page (`IvfParams::auto_rerank_read_bytes`)
-per reranked vector. Each segment records the quantizer it picked, so
+vectors with bbq, osq2, erq2 to erq4, all three PQ4 profiles and PQ4 with two
+coordinates per group at every flush and merge, calibrates each against the
+same 128 sampled queries, and keeps the one that reaches the calibration
+recall (0.95) at the lowest cost per query: the code bytes its probes scan,
+weighted by `Quantizer::scan_cost` (1 for SIMD-scored codes, 3 for 8-bit
+product codes, 8 for other product label widths), plus a disk page
+(`IvfParams::auto_rerank_read_bytes`) per reranked vector. Each segment records the quantizer it picked, so
 all readers must support PQ4. Setting `IvfParams::training_sample` to zero excludes PQ4 and keeps the 64-query comparison. See the [eight-candidate measurements](../../benchmarks/ivf/README.md#automatic-selection). The original five-candidate builds took 1.2x (fastText) to 1.6x (GloVe) as
 long as one quantizer's.
 
@@ -462,6 +464,40 @@ long as one quantizer's.
 cargo run --release -p lucene-search --example knn_formats -- <prefix> cosine \
   --formats ivf-f16,ivf-osq2,ivf-erq2,ivf-erq3,ivf-erq4,ivf-auto --nprobes 0,64,128,192
 ```
+
+### Faiss-style product codes (`encoder: pq`)
+
+The `extended` engine's `encoder: {name: pq, parameters: {m, code_size}}`
+stores `m` labels of `code_size` bits from global per-segment codebooks
+(`lucene_vector_quant::product`). With 4 bits the codes are PQ4 codes of
+`dimension / m` coordinates per group. f16 rerank, calibrated probes,
+100 reranks, one thread (recall@10 / mean µs):
+
+| Code | Bytes | GloVe-100 (390k, cosine) | fastText-300 (990k, L2) |
+|---|---:|---|---|
+| `m` 100 × 4 bits | 50 | 0.982 / 500 | — |
+| `m` 50 × 8 bits | 50 | 0.983 / 2456 | 0.961 / 4053 |
+| `m` 50 × 4 bits | 25 | 0.913 / 282 | — |
+| `m` 25 × 8 bits | 25 | 0.935 / 1465 | — |
+| `m` 150 × 4 bits | 75 | — | 0.982 / 1748 |
+| `m` 75 × 8 bits | 75 | — | 0.983 / 6107 |
+| `m` 100 × 4 bits | 50 | — | 0.954 / 1431 |
+
+At equal bytes 4-bit labels are within about 0.02 of 8-bit recall and 2.8 to 5x
+faster. With calibrated rerank depth GloVe at 25 bytes gave 4 bits 0.970 /
+347 µs against 0.959 / 1490 µs. The fixed PQ4 profiles group too many
+coordinates at 100 dimensions (`pq4` 0.73). Before the PQ4 query tables
+moved from 8-bit to 16-bit entries (scored as a high and a low byte pass),
+`m` 150 × 4 bits reached 0.796 on fastText: one shared rounding step
+across 150 groups lost the ranking. GloVe recall was unchanged and
+latency moved within 15%.
+
+Adding `pq4_fine` and 8-bit candidates to `auto` kept its picks (GloVe
+erq2, a 300k fastText subset osq2) in memory and disk modes. Without the
+scan-cost weight the 8-bit codes won on fewer bytes at 3.4x the latency.
+The 8-bit candidates raised the build from 12 s to 27 s and from 22 s to
+61-64 s, so the defaults add only `pq4_fine` (+10-16% build). See the
+[runs](../../benchmarks/ivf/README.md#faiss-style-product-codes).
 
 ### Cold rerank reads
 

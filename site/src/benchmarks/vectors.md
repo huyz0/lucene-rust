@@ -14,7 +14,7 @@ A faster search can simply be missing more neighbours. Choose an [engine](../gui
 
 | Report | What it measures |
 |---|---|
-| [IVF](../reference/benchmarks/ivf.md) | recall, latency, build time and memory of IVF with its quantizers, against HNSW and Faiss; partitions per tenant |
+| [IVF](../reference/benchmarks/ivf.md) | recall, latency, build time and memory of IVF with its quantizers and Faiss-style PQ codes (4 against 8 bits), against HNSW and Faiss; partitions per tenant |
 | [Disk HNSW](../reference/benchmarks/disk-hnsw.md) | recall, latency and I/O of the disk layouts under a memory budget |
 | [Faiss-compatible indexes](../reference/benchmarks/faiss.md) | build cost and search latency at comparable recall for native Faiss, upstream Faiss and extended methods |
 

@@ -29,6 +29,10 @@ export function setupVectorTool() {
             f.groups.parentElement.hidden = f.bits.parentElement.hidden = !pqSelected;
             if (pqSelected && f.bits.disabled) f.bits.value = '8';
         }
+        if (f.rows) {
+            const custom = f.profile.value === 'pq';
+            f.groups.disabled = f.bits.disabled = f.groups.parentElement.hidden = f.bits.parentElement.hidden = !custom;
+        }
         if (!form.checkValidity()) {
             result.textContent = 'Check the range and enter whole numbers.';
             return;
@@ -36,12 +40,18 @@ export function setupVectorTool() {
         const dimension = Number(f.dim?.value);
         if (f.rows) {
             const count = Number(f.rows.value) * (1 + Number(f.replicas.value));
-            const code = Math.ceil(dimension / (2 * pq[f.profile.value]));
+            const custom = f.profile.value === 'pq';
+            if (custom && dimension % Number(f.groups.value) !== 0) {
+                result.textContent = 'Choose an m that divides the dimension evenly.';
+                return;
+            }
+            const code = custom ? Math.ceil(Number(f.groups.value) * Number(f.bits.value) / 8)
+                : Math.ceil(dimension / (2 * pq[f.profile.value]));
             const bytes = {float:4*dimension, half_float:2*dimension, bfloat16:2*dimension, int8:dimension+8}[f.encoding.value];
             const payload = n => count * n < 1048576
                 ? (count * n).toLocaleString() + ' B'
                 : (count * n / 1073741824).toLocaleString(undefined, {maximumFractionDigits:4}) + ' GiB';
-            result.textContent = 'Input f32 baseline: ' + payload(4*dimension) + '\nPQ4: ' + code + ' B each, ' + payload(code)
+            result.textContent = 'Input f32 baseline: ' + payload(4*dimension) + '\nCodes: ' + code + ' B each, ' + payload(code)
                 + '\nRerank: ' + bytes + ' B each, ' + payload(bytes) + '\nCodes + rerank: ' + payload(code+bytes);
         } else if (f.engine) {
             const [engine,name] = f.engine.value.split('/');

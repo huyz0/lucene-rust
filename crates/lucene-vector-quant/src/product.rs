@@ -16,11 +16,6 @@
 //!
 //! State v1: version, bits, `m` (`u32` LE), then `m x 2^bits x (dim / m)`
 //! `f32` (LE), sub-quantizer major.
-// ARITH: offsets are a sub-quantizer index below `m` times a codebook row,
-// whose total `m * 2^bits * dsub` is checked against the state or built by
-// training; bit offsets are below `m * 8` with `m <= dim <= 65536`; sample
-// indices use u128 products and stay within complete rows.
-#![allow(clippy::arithmetic_side_effects)]
 
 use rayon::prelude::*;
 
