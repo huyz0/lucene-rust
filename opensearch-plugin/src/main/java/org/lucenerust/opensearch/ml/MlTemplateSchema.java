@@ -23,6 +23,7 @@ import org.opensearch.script.ScriptType;
 import org.opensearch.script.TemplateScript;
 
 final class MlTemplateSchema {
+    private static final String SAMPLE_STRING = "x";
     private static final org.apache.logging.log4j.Logger log = org.apache.logging.log4j.LogManager.getLogger(MlTemplateSchema.class);
     private final NamedXContentRegistry xContentRegistry;
     private final ScriptService scriptService;
@@ -248,7 +249,7 @@ final class MlTemplateSchema {
             case MustacheTemplateAnalyzer.TYPE_ARRAY:
                 return "[]"; // triple-stache injects raw JSON; an empty array is legal
             default:
-                return "x";
+                return SAMPLE_STRING;
         }
     }
     @SuppressWarnings("unchecked")
