@@ -128,56 +128,80 @@ public final class MlBatch {
     }
 
     static void task(MlCommons ml, String id, boolean cancel, ActionListener<Response> listener) {
+        task(ml, id, cancel, false, listener);
+    }
+
+    static void poll(MlCommons ml, String id, ActionListener<Response> listener) {
+        task(ml, id, false, true, listener);
+    }
+
+    private static void task(MlCommons ml, String id, boolean cancel, boolean background, ActionListener<Response> listener) {
+        String missing = cancel ? "Fail to find task" : "Failed to find task";
         ml.getDoc(MlIndices.TASK, id, ActionListener.wrap(record -> {
-            if (!record.isExists()) throw new OpenSearchStatusException("Failed to find task", RestStatus.NOT_FOUND);
+            if (!record.isExists()) throw new OpenSearchStatusException(missing, RestStatus.NOT_FOUND);
             Map<String, Object> task = record.getSourceAsMap();
-            if (!TYPE.equals(task.get("task_type"))) {
-                if (cancel) throw new IllegalArgumentException("Expected a batch prediction task");
+            boolean batch = TYPE.equals(task.get("task_type"));
+            if (batch) enabled(ml);
+            if (!batch || !"REMOTE".equals(task.get("function_name"))) {
+                if (cancel) throw new IllegalArgumentException("The task ID you provided does not have any associated batch job");
+                listener.onResponse(Response.of(task));
+                return;
+            }
+            // A scheduled scan may have raced a user refresh. Only explicit requests revisit terminal jobs.
+            if (background && !ACTIVE.contains(task.get("state"))) {
                 listener.onResponse(Response.of(task));
                 return;
             }
             batchModel(ml, (String) task.get("model_id"), ActionListener.wrap(model -> {
-                if (!ACTIVE.contains(task.get("state"))) {
-                    if (cancel) throw new IllegalArgumentException("Batch job is no longer running");
-                    listener.onResponse(Response.of(task));
-                    return;
-                }
-                enabled(ml);
                 Map<String, Object> job = new LinkedHashMap<>();
                 ((Map<?, ?>) task.get("remote_job")).forEach((k, v) -> job.put(k.toString(), v));
-                Map<String, String> parameters = new LinkedHashMap<>();
-                job.forEach((key, value) -> {
-                    if (value instanceof String s) parameters.put(key, s);
-                });
-                if (parameters.get("TransformJobArn") instanceof String arn) {
-                    parameters.putIfAbsent("TransformJobName", arn.substring(arn.lastIndexOf('/') + 1));
-                }
-                invoke(ml, model, cancel ? "cancel_batch_predict" : "batch_predict_status", Map.of("parameters", parameters),
+                var parameters = MlBatchProvider.parameters(job);
+                var connector = MlBatchProvider.connector((Map<?, ?>) model.get("connector"), cancel);
+                var target = new LinkedHashMap<>(model);
+                target.put("connector", connector);
+                invoke(ml, target, cancel ? "cancel_batch_predict" : "batch_predict_status", Map.of("parameters", parameters),
                     ActionListener.wrap(data -> {
                         if (cancel) {
                             listener.onResponse(Response.of(Map.of("status", "OK")));
                             return;
                         }
                         job.putAll(data);
-                        String state = state(ml, model.get("connector"), job, (String) task.get("state"));
-                        Map<String, Object> fields = Map.of("remote_job", job, "state", state, "last_update_time", MlCommons.now());
-                        task.putAll(fields);
-                        // A stale poll must never overwrite a terminal status from another coordinator.
-                        var update = new org.opensearch.action.update.UpdateRequest(MlIndices.TASK, id).doc(fields)
-                            .setIfSeqNo(record.getSeqNo()).setIfPrimaryTerm(record.getPrimaryTerm())
-                            .setRefreshPolicy(org.opensearch.action.support.WriteRequest.RefreshPolicy.IMMEDIATE);
-                        MlIndices.system(ml.client(), l -> ml.client().update(update, l),
-                            ActionListener.<org.opensearch.action.update.UpdateResponse>wrap(
-                                updated -> listener.onResponse(Response.of(task)), error -> {
-                                    if (org.opensearch.ExceptionsHelper.status(error) == RestStatus.CONFLICT) {
-                                        ml.getTask(id, ActionListener.wrap(latest -> listener.onResponse(Response.of(latest)), listener::onFailure));
-                                    } else {
-                                        listener.onFailure(error);
-                                    }
-                                }));
-                    }, listener::onFailure));
+                        String state = state(ml, connector, job, (String) task.get("state"));
+                        save(ml, record, job, state, listener);
+                    }, failure -> {
+                        if (!background) {
+                            listener.onFailure(failure);
+                            return;
+                        }
+                        int retries = job.get("num_of_retries") instanceof Number n ? n.intValue() : 0;
+                        job.put("num_of_retries", retries + 1);
+                        String state = retries >= 10 ? "UNREACHABLE" : (String) task.get("state");
+                        save(ml, record, job, state, ActionListener.wrap(ignored -> listener.onFailure(failure), listener::onFailure));
+                    }));
             }, listener::onFailure));
-        }, e -> listener.onFailure(MlCommons.missingIndex(e, "Failed to find task"))));
+        }, e -> listener.onFailure(MlCommons.missingIndex(e, missing))));
+    }
+
+    private static void save(MlCommons ml, org.opensearch.action.get.GetResponse record, Map<String, Object> job,
+                             String state, ActionListener<Response> listener) {
+        String id = record.getId();
+        Map<String, Object> fields = Map.of("remote_job", job, "state", state, "last_update_time", MlCommons.now());
+        // A stale poll must never overwrite another coordinator's update.
+        var update = new org.opensearch.action.update.UpdateRequest(MlIndices.TASK, id).doc(fields)
+            .setIfSeqNo(record.getSeqNo()).setIfPrimaryTerm(record.getPrimaryTerm())
+            .setRefreshPolicy(org.opensearch.action.support.WriteRequest.RefreshPolicy.IMMEDIATE);
+        MlIndices.system(ml.client(), l -> ml.client().update(update, l),
+            ActionListener.<org.opensearch.action.update.UpdateResponse>wrap(updated -> {
+                var task = new LinkedHashMap<>(record.getSourceAsMap());
+                task.putAll(fields);
+                listener.onResponse(Response.of(task));
+            }, error -> {
+                if (org.opensearch.ExceptionsHelper.status(error) == RestStatus.CONFLICT) {
+                    ml.getTask(id, ActionListener.wrap(latest -> listener.onResponse(Response.of(latest)), listener::onFailure));
+                } else {
+                    listener.onFailure(error);
+                }
+            }));
     }
 
     private static void batchModel(MlCommons ml, String id, ActionListener<Map<String, Object>> listener) {
@@ -199,16 +223,17 @@ public final class MlBatch {
             Object raw = job.get(config.get("field_name"));
             return raw != null && mapping.get(raw.toString()) instanceof String mapped ? mapped : previous;
         }
+        String next = previous;
         for (String field : ml.setting(MlSettings.ML_COMMONS_REMOTE_JOB_STATUS_FIELD)) {
             if (job.get(field) == null) continue;
             String status = job.get(field).toString();
-            if (matches(ml, MlSettings.ML_COMMONS_REMOTE_JOB_STATUS_CANCELLING_REGEX, status)) return "CANCELLING";
-            if (matches(ml, MlSettings.ML_COMMONS_REMOTE_JOB_STATUS_CANCELLED_REGEX, status)) return "CANCELLED";
-            if (matches(ml, MlSettings.ML_COMMONS_REMOTE_JOB_STATUS_COMPLETED_REGEX, status)) return "COMPLETED";
-            if (matches(ml, MlSettings.ML_COMMONS_REMOTE_JOB_STATUS_EXPIRED_REGEX, status)) return "EXPIRED";
-            if (matches(ml, MlSettings.ML_COMMONS_REMOTE_JOB_STATUS_FAILED_REGEX, status)) return "FAILED";
+            if (matches(ml, MlSettings.ML_COMMONS_REMOTE_JOB_STATUS_CANCELLING_REGEX, status)) next = "CANCELLING";
+            else if (matches(ml, MlSettings.ML_COMMONS_REMOTE_JOB_STATUS_CANCELLED_REGEX, status)) next = "CANCELLED";
+            else if (matches(ml, MlSettings.ML_COMMONS_REMOTE_JOB_STATUS_COMPLETED_REGEX, status)) next = "COMPLETED";
+            else if (matches(ml, MlSettings.ML_COMMONS_REMOTE_JOB_STATUS_EXPIRED_REGEX, status)) next = "EXPIRED";
+            else if (matches(ml, MlSettings.ML_COMMONS_REMOTE_JOB_STATUS_FAILED_REGEX, status)) next = "FAILED";
         }
-        return previous;
+        return next;
     }
 
     private static boolean matches(MlCommons ml, Setting<String> regex, String status) {

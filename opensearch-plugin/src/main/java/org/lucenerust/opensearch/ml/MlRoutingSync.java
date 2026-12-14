@@ -100,7 +100,7 @@ final class MlRoutingSync implements AutoCloseable {
         }
         try {
             String id = ids.get(position);
-            MlBatch.task(ml, id, false, ActionListener.wrap(done -> pollNext(ids, position + 1, term), failure -> {
+            MlBatch.poll(ml, id, ActionListener.wrap(done -> pollNext(ids, position + 1, term), failure -> {
                 LogManager.getLogger(MlRoutingSync.class).debug("Batch task [{}] refresh failed", id);
                 pollNext(ids, position + 1, term);
             }));

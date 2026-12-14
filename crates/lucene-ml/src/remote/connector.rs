@@ -224,6 +224,7 @@ const POST_FUNCTIONS: &[(&str, &str)] = &[
         "$.embeddings.ubinary",
     ),
     ("connector.post_process.default.embedding", "$[*]"),
+    ("connector.post_process.bedrock.batch_job_arn", "$"),
     ("connector.post_process.bedrock.embedding", "$.embedding"),
     (
         "connector.post_process.bedrock_v2.embedding.float",
@@ -991,6 +992,20 @@ fn builtin_post(function: &str, value: Json, data_type: Option<&str>) -> Result<
         data: values,
     };
     match function {
+        "connector.post_process.bedrock.batch_job_arn" => {
+            let Json::Object(mut fields) = value else {
+                return Err(MlError::Model(
+                    "Post process function input is not a Map.".into(),
+                ));
+            };
+            let Some((_, Json::String(arn))) = fields.iter().find(|(k, _)| k == "jobArn") else {
+                return Err(MlError::Model("job arn is missing.".into()));
+            };
+            let encoded = Json::String(arn.replace('/', "%2F"));
+            fields.retain(|(k, _)| k != "processedJobArn");
+            fields.push(("processedJobArn".into(), encoded));
+            Ok(vec![Tensor::Map(Json::Object(fields))])
+        }
         "connector.post_process.bedrock.embedding"
         | "connector.post_process.bedrock_v2.embedding.float"
         | "connector.post_process.bedrock_v2.embedding.binary" => {
