@@ -202,9 +202,7 @@ final class MlChatRunner {
     }
 
     private void begin(Run run, String history, ActionListener<Map<String, Object>> listener) {
-        if (run.agui == false) {
-            run.params.put("_chat_history", history);
-        }
+        run.params.put("_chat_history", history);
         if (run.memory == false || run.agui) {
             iterate(run, 1, listener);
             return;
@@ -364,6 +362,9 @@ final class MlChatRunner {
                 }
                 tools.callMcp(run.mcp.get(name), given, done);
             } else {
+                if ("QueryPlanningTool".equals(type) && run.modelId != null) {
+                    params.put("agent_llm_model_id", run.modelId);
+                }
                 if ("WriteToScratchPadTool".equals(type) || "ReadFromScratchPadTool".equals(type)) {
                     if (run.params.containsKey(MlAgentRunner.NOTES)) params.put(MlAgentRunner.NOTES, run.params.get(MlAgentRunner.NOTES));
                     tools.tool(type, params, run.chain, ActionListener.wrap(answer -> {

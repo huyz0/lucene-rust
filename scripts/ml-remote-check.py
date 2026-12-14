@@ -32,6 +32,11 @@ def respond(path, body):
     vec = lambda i: [0.125 * (i + 1), -0.5, 1.0e-3 * (i + 1), 2]
     if path.startswith("/status/"):
         return int(path.split("/")[2]), {"error": {"message": "mock " + path.split("/")[2]}}
+    if path == "/query-planner":
+        if req.get("prompt") == "select":
+            return 200, {"response": "sales-plan"}
+        return 200, {"response": {"empty": "null", "invalid": "no query"}.get(
+            req.get("question"), 'Here is the query: {"query":{"term":{"n":2}}}')}
     if path.startswith("/slow/"):
         time.sleep(int(path.split("/")[2]) / 1000)
         return 200, {"ok": True}

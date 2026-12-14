@@ -37,6 +37,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_POST(self):
+        if self.path == "/insight":
+            prompt = json.loads(self.rfile.read(int(self.headers["Content-Length"])))["prompt"]
+            self.server.insight_calls.append(prompt)
+            if "logs-overlap" in prompt and not self.server.waiting.is_set():
+                self.server.waiting.set()
+                if not self.server.release.wait(25):
+                    raise AssertionError("overlap test timed out")
+            response = "message: Event text" if "Fields to describe" in prompt else (
+                '<RCA_analysis>{"is_log_index":true,"log_message_field":"message","trace_id_field":null}</RCA_analysis>')
+            data = json.dumps({"response": response}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
         if self.path == "/summary":
             self.server.summaries.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
             data = json.dumps({"summary": "fruit"}).encode()
@@ -371,6 +387,105 @@ def facts(n, srv, url, container, step):
         raise AssertionError(events)
 
 
+def insight_claims(n, srv):
+    """Overlap inference with another caller, then replace an expired claim."""
+    import hashlib
+    index = "logs-overlap"
+    path = base+"insights/"+index+"/log_related_index_check"
+    key = hashlib.sha256((index+"_LOG_RELATED_INDEX_CHECK").encode()).hexdigest()
+    stored = "/.plugins-ml-index-insight-storage"
+    n.ok("PUT", "/"+index, {"mappings": {"properties": {"message": {"type": "keyword"}}}})
+    n.call("PUT", "/"+index+"/_doc/1?refresh=true", {"message": "sample event"})
+    srv.waiting, srv.release = threading.Event(), threading.Event()
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        first = pool.submit(n.call, "GET", path)
+        try:
+            if not srv.waiting.wait(15):
+                raise AssertionError("insight model was not called")
+            if n.call("GET", path)[0] != 429:
+                raise AssertionError("overlapping insight was admitted")
+            n.ok("POST", stored+"/_update/"+key+"?refresh=true", {"doc": {"last_updated_time": 1}})
+            newer = n.ok("GET", path)
+        finally:
+            srv.release.set()
+        if first.result()[0] != 429 or n.ok("GET", path) != newer:
+            raise AssertionError("stale insight displaced a newer generation")
+    n.ok("DELETE", "/"+index)
+    n.ok("PUT", "/"+index, {"mappings": {"properties": {"message": {"type": "keyword"}}}})
+    n.call("PUT", "/"+index+"/_doc/1?refresh=true", {"message": "replacement event"})
+    n.ok("GET", path)
+    if "replacement event" not in srv.insight_calls[-1]:
+        raise AssertionError("recreated index reused a cached answer")
+
+
+def insight_rollback(n, srv, url, stage, state):
+    """Keep the config, agent, tool and cached insights on the original data path."""
+    setting = "plugins.ml_commons.index_insight_feature_enabled"
+    n.ok("PUT", "/_cluster/settings", {"persistent": {setting: True}})
+    if not stage:
+        n.ok("PUT", base+"index_insight_config", {"is_enable": True})
+        _, path, _ = register(n, url, "insight", legacy=True)
+        connector = n.ok("GET", path)["connector"]
+        connector.update(actions=[{"method": "POST", "url": url+"insight", "action_type": "PREDICT",
+                                   "request_body": '{"prompt":"${parameters.prompt}"}'}],
+                         credential={"openai_api_key": "test-only"})
+        n.ok("PUT", path, {"connector": connector})
+        mid = path.rsplit("/", 1)[1]
+        tool = {"type": "MLModelTool", "parameters": {"model_id": mid}}
+        def flow(name, spec):
+            body = {"name": name, "type": "flow", "tools": [spec]}
+            return n.ok("POST", base+"agents/_register", body)["agent_id"]
+        agent = flow("insight-model", tool)
+        state.update(agent=agent, model=path, tool=flow("insight-tool", {"type": "IndexInsightTool"}), docs={})
+        config = {"configuration": {"agent_id": agent}, "type": "agent"}
+        code, doc = n.call("PUT", "/.plugins-ml-config/_doc/os_index_insight_agent?refresh=true&op_type=create", config)
+        if code != 201:
+            raise AssertionError(doc)
+    if n.ok("GET", base+"index_insight_config") != {"is_enable": True}:
+        raise AssertionError("missing index insight opt-in")
+    model = n.ok("GET", state["model"])
+    if [a["url"] for a in model["connector"]["actions"]] != [url+"insight"]:
+        raise AssertionError("unexpected model target")
+    if n.ok("GET", base+"config/os_index_insight_agent")["configuration"] != {"agent_id": state["agent"]}:
+        raise AssertionError("agent configuration did not survive restart")
+    srv.insight_calls = []
+    for path, saved in state["docs"].items():
+        if n.ok("GET", path) != saved:
+            raise AssertionError(("cached insight changed", path))
+    if srv.insight_calls:
+        raise AssertionError("cached insight caused inference")
+    if stage == 2:
+        return
+    index = f"logs-stage-{stage}"
+    n.ok("PUT", "/"+index, {"settings": {"number_of_shards": 1}, "mappings": {"properties": {"message": {"type": "keyword"}}}})
+    code, doc = n.call("PUT", f"/{index}/_doc/1?refresh=true", {"message": "sample event"})
+    if code != 201:
+        raise AssertionError(doc)
+    for kind in ("statistical_data", "field_description", "log_related_index_check", "all"):
+        path = base+f"insights/{index}/"+kind
+        reply = n.ok("GET", path)
+        row = reply["index_insight"]
+        if row["status"] != "COMPLETED" or row["task_type"] != kind.upper() or row["index_name"] != index:
+            raise AssertionError(reply)
+        if kind == "field_description" and json.loads(row["content"]) != {"message": "Event text"}:
+            raise AssertionError(reply)
+        if kind == "log_related_index_check" and json.loads(row["content"])["log_message_field"] != "message":
+            raise AssertionError(reply)
+        if kind == "all" and any(label+":\n" not in row["content"] for label in
+                                 ("STATISTICAL_DATA", "FIELD_DESCRIPTION", "LOG_RELATED_INDEX_CHECK")):
+            raise AssertionError(reply)
+        state["docs"][path] = reply
+    request = {"parameters": {"indexName": index, "taskType": "FIELD_DESCRIPTION"}}
+    reply = n.ok("POST", base+"agents/"+state["tool"]+"/_execute", request)
+    text = reply["inference_results"][0]["output"][0]["result"]
+    if json.loads(text) != state["docs"][base+f"insights/{index}/field_description"]["index_insight"]:
+        raise AssertionError(text)
+    if len(srv.insight_calls) != 2 or any(index not in prompt or "sample event" not in prompt for prompt in srv.insight_calls):
+        raise AssertionError(srv.insight_calls)
+    if stage == 1:
+        insight_claims(n, srv)
+
+
 def ranking(n, root, fact, config):
     """Run the same conflicting lexical and vector signals on both engines."""
     index = "/.plugins-ml-am-" + config["index_prefix"] + "-memory-long-term/_doc/"
@@ -684,6 +799,7 @@ def check(srv, data):
     settings["plugins.ml_commons.remote_agentic_memory_enabled"] = True
     templates = runpy.run_path(str(Path(__file__).with_name("ml-templates-check.py")))["check"]
     reference = []
+    insight_state = {}
     fact_runs = []
     remote_runs = []
     runs = []
@@ -693,6 +809,7 @@ def check(srv, data):
             ml.wait(n)
             n.ok("PUT", "/_cluster/settings", {"persistent": settings})
             templates(n, stage, reference)
+            insight_rollback(n, srv, url, stage, insight_state)
             if stage < 2:
                 hook_checks(n, srv, url, stage)
             delete_scope(n)

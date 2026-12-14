@@ -140,6 +140,8 @@ public final class MlActions {
         var result = new java.util.ArrayList<>(core());
         result.addAll(MlMcpServer.handlers());
         result.addAll(MlSearchTemplates.handlers());
+        result.addAll(MlInsights.handlers());
+        result.add(new ActionHandler<>(MlAgentConfig.GET, MlAgentConfig.class));
         result.addAll(MlContextTemplates.handlers());
         return List.copyOf(result);
     }
@@ -246,6 +248,8 @@ public final class MlActions {
         private final boolean stockPredict;
         final org.opensearch.commons.authuser.User stockUser;
         org.opensearch.rest.StreamingRestChannel streamingChannel;
+        // Local tool dispatch preserves the nested agent recursion guard.
+        java.util.List<String> agentChain = java.util.List.of();
 
         public Request(Map<String, String> params, byte[] body) {
             this.params = params;
@@ -1004,7 +1008,7 @@ public final class MlActions {
             if (Boolean.parseBoolean(r.param("async"))) {
                 ml.agents().executeAsync(r.param("agent_id"), r.json(), map(l));
             } else {
-                ml.agents().execute(r.param("agent_id"), r.json(), map(l));
+                ml.agents().execute(r.param("agent_id"), r.json(), r.agentChain, map(l));
             }
         }
     }

@@ -58,6 +58,8 @@ public final class MlIndices {
             new SystemIndexDescriptor(CONNECTOR, "ML Commons Connector System Index"),
             new SystemIndexDescriptor(MCP, "ML Commons MCP Tools System Index"),
             new SystemIndexDescriptor(MlContextTemplates.INDEX, "ML Commons Context Management Index "),
+            new SystemIndexDescriptor(MlInsights.CONFIG, "ML Commons Index Insight Config"),
+            new SystemIndexDescriptor(MlInsights.STORAGE, "ML Commons Index Insight Storage"),
             new SystemIndexDescriptor(MlSearchTemplates.INDEX, "ML Commons Agentic Search Templates Index"),
             new SystemIndexDescriptor(AGENT, "ML Commons Agent System Index"),
             new SystemIndexDescriptor(MEMORY_META, "ML Commons Memory Meta System Index"),

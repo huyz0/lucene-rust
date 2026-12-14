@@ -403,6 +403,9 @@ final class MlV2Runner {
             params.putAll(MlAgents.strings(p));
         }
         params.putAll(MlAgents.strings(MlMcp.arguments(arguments)));
+        if ("QueryPlanningTool".equals(spec.get("type")) && run.modelId != null) {
+            params.put("agent_llm_model_id", run.modelId);
+        }
         tools.tool(String.valueOf(spec.get("type")), params, run.chain, done);
     }
 }

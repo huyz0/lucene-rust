@@ -67,6 +67,18 @@ The separate `_plugins/_ml/agentic_search_templates` registry uses existing
 stored Mustache scripts and index mappings. Stock and accelerated nodes
 disable it by default through `plugins.ml_commons.agentic_search_template_enabled`.
 
+Use `VisualizationTool` to search saved charts by title. `QueryPlanningTool`
+uses an index mapping and a sample document with the configured model.
+For index insights, enable `plugins.ml_commons.index_insight_feature_enabled`
+and have an administrator send `{"is_enable":true}` to
+`PUT /_plugins/_ml/index_insight_config`. Read statistics at
+`GET /_plugins/_ml/insights/{index}/statistical_data`. Field descriptions
+and log analysis need the configured `os_index_insight_agent`. These
+requests can send field names and sample values to that agent's model.
+Accelerated nodes recompute insights for authenticated callers, aliases
+and wildcard expressions. This prevents sharing results across different
+document and field permissions. Repeated requests can incur model costs.
+
 For dense facts, send `{"query":"apples","k":5}` to
 `_plugins/_ml/memory_containers/{id}/memories/long-term/_semantic_search`
 or `_hybrid_search`. Hybrid weights default to 0.5 each. When specifying
