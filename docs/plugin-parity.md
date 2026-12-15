@@ -15,6 +15,46 @@ including optional production features. Track experimental features separately.
 | Ingest and search processors | check-neural-plugin.py | Cross-node pipeline migration with mapped outputs |
 | Retrieval and pipelines | check-hybrid.py, check-neural-plugin.py, check-sparse-plugin.py | Provider tool traces across mixed nodes |
 
+### Production release checklist
+
+Mark a row complete only with a pinned source reference, the command and
+its observed result. Compare the same requests and deterministic provider
+responses on both implementations. Record unexpected differences even
+when both requests succeed.
+
+- [ ] Inventory the 3.9.0.0 production routes, actions, settings, model
+  formats, tools, processors and pipeline combinations against both source
+  trees. Link each to a passing test or a specific gap below.
+- [ ] Verify distributed registration, deployment and task accounting.
+  Target stock and accelerated workers from every eligible coordinator.
+  Assert task ownership, states, versions and predictions. Saturate one
+  slot, interrupt a worker or coordinator, and verify retry, shared loads
+  and capacity recovery without duplicate work.
+- [ ] Verify tenant identity and metadata with Security enabled, including
+  the external metadata client. Preserve IDs and enforce isolation across
+  mixed reads, writes, task dispatch and rollback. Exercise implicit
+  model groups and explicit grants, revocations and denials.
+- [ ] Compare agent tools, provider traces and conversation memory with
+  chained ingest, query translation, retrieval, reranking and mapped
+  outputs. Replay through every coordinator and prove denied requests
+  make zero provider calls.
+- [ ] Verify remote inference and batch lifecycle with the same provider
+  mocks. Include job polling, retries, cancellation, quota contention,
+  membership changes and recovery of persisted jobs. Classify streaming
+  endpoints by their stock feature status.
+- [ ] Run the secured migration and restore matrix under Mixed nodes
+  below. Require observed execution locations in both directions and
+  unchanged requests, IDs, artifacts and access after rollback.
+- [ ] Repeat the local model benchmark described under Release measurement.
+  Report quality, errors, latency, CPU and memory with run variance.
+- [ ] Check the final ledger and documentation, run the full gate, resolve
+  independent review findings, verify CI and record the merged revision.
+
+Track unrelated findings separately. The experimental streaming HTTP
+transport has its own live test requirement outside production sign-off.
+Only actual S3 delivery and real hosted model tests may be left for an
+external environment. A mockable provider path stays on this checklist.
+
 The default `sentences` comparison runs a small TorchScript model that echoes
 sentence IDs on both nodes. It checks the returned text and offsets, including
 Unicode, punctuation, whitespace and long contexts. The pretrained model and
