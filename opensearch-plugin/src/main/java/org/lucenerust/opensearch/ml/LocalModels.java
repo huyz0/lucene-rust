@@ -85,6 +85,13 @@ public final class LocalModels {
         return Set.copyOf(models.keySet());
     }
 
+    /** Snapshot pending loads before reading completed handles. */
+    String[] deployingIds() {
+        synchronized (deploying) {
+            return deploying.keySet().toArray(String[]::new);
+        }
+    }
+
     /** A worker must not have an active handle or an outstanding load for the previous connector. */
     void checkUndeployed(String modelId) {
         synchronized (deploying) {

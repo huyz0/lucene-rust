@@ -17,6 +17,7 @@ import org.opensearch.core.common.io.stream.BytesStreamInput;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
 public class MlPipelineTest {
     @Test
@@ -188,6 +189,33 @@ public class MlPipelineTest {
         }
         assertThrows(IllegalArgumentException.class, () -> AgentSearchClient.result(Map.of(), true, ""));
         assertThrows(IllegalArgumentException.class, () -> AgentSearchClient.result(Map.of(), false, ""));
+    }
+
+    @Test
+    public void lateWorkerReportsCannotConfirmAReplacementDeployment() {
+        var initial = new MlRoutingSync.Revision(1, 8, 1);
+        var replacement = new MlRoutingSync.Revision(1, 10, 1);
+        Map<String, Object> plan = Map.of("planning_worker_nodes", List.of("B"));
+        var late = List.of("A");
+        assertEquals(-1, replacement.confirmedWorkers(initial, plan, late));
+        assertEquals(-1, replacement.confirmedWorkers(null, plan, List.of("B")));
+        assertEquals(-1, new MlRoutingSync.Revision(2, 10, 1).confirmedWorkers(replacement, plan, late));
+        assertEquals(-1, new MlRoutingSync.Revision(1, 10, 2).confirmedWorkers(replacement, plan, late));
+        assertEquals(0, replacement.confirmedWorkers(replacement, plan, late));
+        assertEquals(1, replacement.confirmedWorkers(replacement, plan, List.of("A", "B")));
+        assertEquals(2, replacement.confirmedWorkers(replacement, Map.of("deploy_to_all_nodes", true), List.of("A", "B")));
+    }
+
+    @Test
+    public void deploymentGraceHasTwoStrictBounds() {
+        long now = 1710000000000L;
+        assertTrue(MlRoutingSync.inGrace(now - 19999, now));
+        assertTrue(MlRoutingSync.inGrace(Long.toString(now + 19999), now));
+        assertTrue(MlRoutingSync.inGrace(java.time.Instant.ofEpochMilli(now).toString(), now));
+        for (Object stamp : List.of(now - 20000, now + 20000, "invalid", Long.MAX_VALUE, Long.MIN_VALUE)) {
+            assertEquals(false, MlRoutingSync.inGrace(stamp, now));
+        }
+        assertEquals(false, MlRoutingSync.inGrace(null, now));
     }
 
     @Test

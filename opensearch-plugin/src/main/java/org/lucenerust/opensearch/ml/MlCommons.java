@@ -123,7 +123,7 @@ public final class MlCommons {
     private final MlStats stats = new MlStats();
     private final MlLimits limits;
     /** The tasks this node created that have not finished, for the profile API. */
-    private final MlTaskActivity activity = new MlTaskActivity();
+    final MlTaskActivity activity = new MlTaskActivity();
     /** The function of each register task in flight, for the stats' failure counts. */
     private final Map<String, String> registering = new java.util.concurrent.ConcurrentHashMap<>();
     private final AtomicBoolean redeployed = new AtomicBoolean();
@@ -1320,14 +1320,13 @@ public final class MlCommons {
                     errors.put(n.getNode().getId(), n.error);
                 }
             }
+            if (activity.lostWorker(this, taskId, r.failures())) return;
             r.failures().forEach(f -> errors.put(f.nodeId(), f.getDetailedMessage()));
             String modelState = ok == targets.size() ? "DEPLOYED" : ok == 0 ? "DEPLOY_FAILED" : "PARTIALLY_DEPLOYED";
             Map<String, Object> fields = new LinkedHashMap<>();
             fields.put("model_state", modelState);
             long t = now();
-            if (ok > 0) {
-                fields.put("last_deployed_time", t);
-            }
+            if (ok > 0) fields.put("last_deployed_time", t);
             fields.put("last_updated_time", t);
             fields.put("current_worker_node_count", ok);
             fields.put("auto_redeploy_retry_times", 0);

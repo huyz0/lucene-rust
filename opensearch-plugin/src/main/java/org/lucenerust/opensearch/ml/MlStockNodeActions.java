@@ -523,20 +523,23 @@ final class MlStockNodeActions {
         }
     }
 
-    /** {@code MLSyncUpNodeResponse}: the models deployed here; no deploy tasks run and none expire. */
+    /** {@code MLSyncUpNodeResponse}: the models deployed and loading here. */
     static final class SyncUpNodeResponse extends BaseNodeResponse {
         final String[] deployed;
 
-        SyncUpNodeResponse(DiscoveryNode node, String[] deployed) {
+        final String[] deploying;
+
+        SyncUpNodeResponse(DiscoveryNode node, String[] deployed, String[] deploying) {
             super(node);
             this.deployed = deployed;
+            this.deploying = deploying;
         }
 
         SyncUpNodeResponse(StreamInput in) throws IOException {
             super(in);
             in.readOptionalString();
             deployed = in.readOptionalStringArray();
-            in.readOptionalStringArray();
+            deploying = in.readOptionalStringArray();
             in.readOptionalStringArray();
             in.readOptionalStringArray();
         }
@@ -546,7 +549,7 @@ final class MlStockNodeActions {
             super.writeTo(out);
             out.writeOptionalString(null);
             out.writeOptionalStringArray(deployed);
-            out.writeOptionalStringArray(new String[0]);
+            out.writeOptionalStringArray(deploying);
             out.writeOptionalStringArray(new String[0]);
             out.writeOptionalStringArray(new String[0]);
         }
@@ -596,10 +599,14 @@ final class MlStockNodeActions {
         @Override
         protected SyncUpNodeResponse nodeOperation(SyncUpNodeRequest node) {
             if (node.request.routing != null) {
-                MlCommons.get().stockNodes.publish(clusterService.state().nodes(), node.request.routing);
+                var ml = MlCommons.get();
+                ml.stockNodes.publish(clusterService.state().nodes(), node.request.routing);
+                ml.activity.expireInterrupted(ml);
             }
-            List<String> ids = new ArrayList<>(MlCommons.get().local().deployedIds());
-            return new SyncUpNodeResponse(clusterService.localNode(), node.request.deployedModels ? ids.toArray(String[]::new) : null);
+            if (!node.request.deployedModels) return new SyncUpNodeResponse(clusterService.localNode(), null, null);
+            var local = MlCommons.get().local();
+            String[] pending = local.deployingIds();
+            return new SyncUpNodeResponse(clusterService.localNode(), local.deployedIds().toArray(String[]::new), pending);
         }
     }
 }
