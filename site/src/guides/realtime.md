@@ -5,7 +5,8 @@ Enable realtime search on an accelerated index to include writes still in memory
 Searches share a view of those writes. With the default `20ms` setting, a query
 can miss a write that just succeeded.
 
-Use `0ms` when the first search after a successful write must see the change.
+Use `0ms` to invalidate the shared view on every write.
+If a shard cannot open its buffers, [the last refresh still applies](#staleness).
 Keep `20ms` when a short delay is acceptable. If only a few writes need immediate
 visibility, use `refresh=wait_for` on those writes. For a single known ID, a
 realtime `GET` can read the latest document without a search.
@@ -78,6 +79,10 @@ At `0ms`, consecutive searches can reuse the same view while the writer and
 base reader are unchanged. A write invalidates that view before acknowledgement.
 The first search after a change may therefore cost more than subsequent searches.
 
+If a force merge holds the writer lock or the shard cannot open a native
+view, it searches the last refreshed reader alone. Even at `0ms`, that search
+can miss acknowledged changes. The next search can try again.
+
 With a positive `max_staleness` (up to 1 s), searches can reuse a view even
 after a write. The limit applies when search starts. Query execution and
 response delivery take additional time. With `refresh=wait_for`, the accelerated
@@ -86,9 +91,10 @@ engine makes the write visible to later searches before acknowledging it.
 ## Replicas
 
 With document replication, each accelerated replica applies the primary's mutations to its own
-writer. A distributed search can read those buffers on the replicas before refresh. For immediate
-read-after-write visibility, wait for the write acknowledgement and set
-`index.search.realtime.max_staleness` to `0ms` when creating the index.
+writer. A distributed search can read those buffers on the replicas before refresh. To avoid reusing a
+view from before the write, set `index.search.realtime.max_staleness` to `0ms`
+at index creation and wait for acknowledgement before searching. The same
+[buffer availability limits](#staleness) apply on each replica.
 
 For ordinary documents, primaries and document replicas look up the ID in the writer
 buffers to check versions and read the previous source without forcing a refresh.

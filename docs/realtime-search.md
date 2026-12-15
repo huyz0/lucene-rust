@@ -2,8 +2,12 @@
 
 How can a query find a document before the next segment is available? With [realtime search](../site/src/guides/realtime.md) enabled (`index.search.realtime.enabled`), a query can also read a view of the writer's buffers. Searches can share that view for up to 20 ms by default, so a recent
 write can be missing even after acknowledgement. Set
-`index.search.realtime.max_staleness` to zero to include every write acknowledged
-before the search starts.
+`index.search.realtime.max_staleness` to zero to prevent reuse of a view across writes.
+When a shard can open its buffers, that view includes writes acknowledged
+before the search starts. If the writer is busy with a force merge or the
+native view cannot open, the shard searches its refreshed reader alone.
+That search can miss unrefreshed changes even at zero staleness. The cache
+does not retain this fallback, so a later search can try again.
 
 Follow a document from the indexing thread to the query thread to see which
 structures searches share and which each query has to build.
