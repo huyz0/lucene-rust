@@ -58,6 +58,34 @@ final class MlProcessors {
         return List.of(Map.of("name", "response", "dataAsMap", result));
     }
 
+    // ConnectorTool parses the bean representation of ModelTensorOutput, including null properties.
+    static Object connectorOutput(List<?> rows) {
+        var outputs = new ArrayList<>();
+        for (Object row : rows) {
+            var result = (Map<?, ?>) row;
+            var tensors = new ArrayList<>();
+            if (result.get("output") instanceof List<?> items) for (Object item : items) {
+                var tensor = (Map<?, ?>) item;
+                var fields = new java.util.LinkedHashMap<String, Object>();
+                for (String key : List.of("byteBuffer", "data", "dataAsMap", "dataType", "fragment", "name", "result", "shape")) {
+                    fields.put(key, tensor.get(key));
+                }
+                fields.put("fragment", false);
+                if (tensor.containsKey("data_type")) fields.put("dataType", tensor.get("data_type"));
+                tensors.add(fields);
+            }
+            var output = new java.util.LinkedHashMap<String, Object>();
+            output.put("fragment", false);
+            output.put("mlModelTensors", tensors);
+            output.put("statusCode", result.get("status_code"));
+            outputs.add(output);
+        }
+        var envelope = new java.util.LinkedHashMap<String, Object>();
+        envelope.put("fragment", false);
+        envelope.put("mlModelOutputs", outputs);
+        return envelope;
+    }
+
     static Object apply(Object input, List<?> config) {
         return compile(config).apply(input);
     }

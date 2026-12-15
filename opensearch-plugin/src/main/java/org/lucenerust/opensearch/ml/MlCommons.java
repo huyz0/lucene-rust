@@ -260,7 +260,7 @@ public final class MlCommons {
                 threadPool.executor(REMOTE_PREDICT_THREAD_POOL).execute(() -> {
                     try {
                         Map<String, Object> answer = remote.predict(handle, null, action, Map.of("parameters", parameters));
-                        listener.onResponse(((Map<?, ?>) ((List<?>) answer.get("inference_results")).get(0)).get("output"));
+                        listener.onResponse(answer.get("inference_results"));
                     } catch (RuntimeException e) {
                         listener.onFailure(e);
                     } catch (Exception e) {

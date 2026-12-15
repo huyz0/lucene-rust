@@ -446,6 +446,8 @@ def execution(c, ours, stock, rc):
         ("model", {"type": "MLModelTool", "parameters": {"model_id": "<model>"}}, {"question": "hi"},
          [{"type": "jsonpath_filter", "path": "$.nested.vals[2]"}]),
         ("connector", CT, {"question": "hi"}, [{"type": "to_string"}]),
+        ("connector status", CT, {"question": "hi"},
+         [{"type": "jsonpath_filter", "path": "$.mlModelOutputs[0].statusCode"}]),
     ]:
         params = {**tool.get("parameters", {}), "output_processors": json.dumps(steps)}
         one("output processor " + label, {**tool, "parameters": params}, {"parameters": given})

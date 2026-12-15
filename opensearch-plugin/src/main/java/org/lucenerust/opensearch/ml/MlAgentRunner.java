@@ -527,7 +527,12 @@ final class MlAgentRunner {
             throw new IllegalArgumentException("Connector ID can't be null or empty");
         }
         String action = params.getOrDefault("connector_action", "EXECUTE");
-        ml.executeConnector(id, action, new LinkedHashMap<String, Object>(params), ActionListener.wrap(tensors -> listener.onResponse(new Answer(null, tensors)), listener::onFailure));
+        ml.executeConnector(id, action, new LinkedHashMap<String, Object>(params), ActionListener.wrap(results -> {
+            List<?> rows = (List<?>) results;
+            Object tensors = MlProcessors.configs(params.get("output_processors")).isEmpty()
+                ? ((Map<?, ?>) rows.getFirst()).get("output") : MlProcessors.connectorOutput(rows);
+            listener.onResponse(new Answer(null, tensors));
+        }, listener::onFailure));
     }
 
     @SuppressWarnings("unchecked")
