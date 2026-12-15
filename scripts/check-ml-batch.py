@@ -380,7 +380,8 @@ def reply_contract():
         cp = os.pathsep.join(map(str, (work, stock/"lib/*", stock/"plugins/opensearch-ml/*",
                                        stock/"plugins/opensearch-job-scheduler/*", plugin, libs/"*")))
         subprocess.run([jdk/"javac", "-proc:none", "-cp", cp, "-d", work, tools/"StockBatchReply.java",
-                        tools/"MlBatchReplyCheck.java"], check=True)
+                        tools/"MlBatchReplyCheck.java", tools/"MlProcessorCheck.java"], check=True)
+        subprocess.run([jdk/"java", "-cp", cp, "org.lucenerust.opensearch.ml.MlProcessorCheck"], check=True)
         agent, = libs.glob("mockito-core-*.jar")
         subprocess.run([jdk/"java", f"-javaagent:{agent}", "-cp", cp,
                         "org.lucenerust.opensearch.ml.MlBatchReplyCheck"], check=True)

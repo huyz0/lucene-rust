@@ -436,6 +436,19 @@ def execution(c, ours, stock, rc):
     one("model id in request", {"type": "MLModelTool"}, {"parameters": {"model_id": "<model>", "question": "hi"}})
     CT = {"type": "ConnectorTool", "parameters": {"connector_id": "<connector>", "connector_action": "predict"}}
     one("connector", CT, {"parameters": {"question": "hi"}})
+    for label, tool, given, steps in [
+        ("mapping", {"type": "IndexMappingTool"}, {"index": ["ag1"]},
+         [{"type": "regex_replace", "pattern": "ag1", "replacement": "changed"}]),
+        ("list", {"type": "ListIndexTool"}, {"indices": ["ag1"]},
+         [{"type": "regex_capture", "pattern": "(ag1)"}]),
+        ("search", {"type": "SearchIndexTool"}, {"input": q("ag1", {"size": 1})},
+         [{"type": "regex_replace", "pattern": "doc", "replacement": "item"}]),
+        ("model", {"type": "MLModelTool", "parameters": {"model_id": "<model>"}}, {"question": "hi"},
+         [{"type": "jsonpath_filter", "path": "$.nested.vals[2]"}]),
+        ("connector", CT, {"question": "hi"}, [{"type": "to_string"}]),
+    ]:
+        params = {**tool.get("parameters", {}), "output_processors": json.dumps(steps)}
+        one("output processor " + label, {**tool, "parameters": params}, {"parameters": given})
     one("connector newline", CT, {"parameters": {"question": "a\nb\"c\\d"}})
     one("connector bool and number", CT, {"parameters": {"question": True}})
     one("connector number", CT, {"parameters": {"question": 1.50}})

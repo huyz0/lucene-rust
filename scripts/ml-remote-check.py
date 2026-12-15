@@ -398,6 +398,19 @@ def blueprints(c, ours, stock, run):
             for route, payload in calls:
                 path = f"/_plugins/_ml/models/{mid}/_predict" if route == "remote" else f"/_plugins/_ml/_predict/{route}/{mid}"
                 out.append((answer(n.call("POST", path, payload)), seen(take())))
+                if label == "processors":
+                    result, requests = out[-1]
+                    if result[0] != 200 or len(requests) != 1:
+                        raise AssertionError((side, label, result, requests))
+                    rendered = json.loads(requests[0][-1])
+                    actual = result[1]["inference_results"][0]["output"][0]["dataAsMap"]
+                    case = len(out) - 4
+                    if case == 0 and rendered != {"q": "abc", "copy": "abc"}:
+                        raise AssertionError((side, rendered))
+                    if case == 4 and (rendered["q"] != "def" or "nested" in actual):
+                        raise AssertionError((side, rendered, actual))
+                    if case == 5 and actual.get("s") != "s":
+                        raise AssertionError((side, actual))
             out.append(pick(settled(n, mid), MODEL_FIELDS))
             n.call("POST", f"/_plugins/_ml/models/{mid}/_undeploy")
             n.call("DELETE", f"/_plugins/_ml/models/{mid}")
