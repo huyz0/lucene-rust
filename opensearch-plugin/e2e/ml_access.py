@@ -13,6 +13,7 @@ import time
 import urllib.error
 import urllib.request
 
+import ml_windows
 import nodectl
 from mixed_cluster import H
 
@@ -57,7 +58,7 @@ def create_users(call, password):
     call("PUT", "_cluster/settings", {"persistent": {"plugins.ml_commons.model_access_control_enabled": True}})
 
 
-def exercise(stock, port):
+def exercise(stock, port, reference=None):
     name = "ml-access-" + secrets.token_hex(6)
     password = "Ab7!" + secrets.token_hex(20)
     spec = dict(keep=None, zips=[]) if stock else dict(
@@ -81,14 +82,23 @@ def exercise(stock, port):
         else:
             raise RuntimeError(nodectl._tail_errors(name))
         create_users(call, password)
+        ml_windows.setup(call)
+        if stock:
+            reference = ml_windows.windows(call)
+        else:
+            ml_windows.compare(call, reference[0])
+            reference, expected_prompts = reference
         ids = groups(call)
-        models(call, ids)
+        prompts = models(call, ids)
+        if not stock and prompts != expected_prompts:
+            raise AssertionError(("RAG prompts", prompts, expected_prompts))
         memory(call)
         containers(call)
         if not stock:
             insight_visibility(call)
         training(call)
         print("stock" if stock else "accelerated", "resource and agentic search checks passed", flush=True)
+        return reference, prompts
     finally:
         nodectl.rm(name)
         shutil.rmtree(home)
@@ -273,7 +283,7 @@ def models(call, ids):
             if requests != ["/embeddings"]:
                 raise AssertionError(requests)
             connectors(call, model["connector"])
-            agentic(call, endpoint.replace("embeddings", "translate"))
+            return agentic(call, endpoint.replace("embeddings", "translate"))
         finally:
             server.shutdown()
 
@@ -344,7 +354,7 @@ def agentic(call, url):
     if result["hits"]["total"]["value"] != 2 or "dsl_query" in result.get("ext", {}):
         raise AssertionError("context carried over to ordinary search")
     inference(call, mid)
-    rag(call, url.replace("translate", "answer"))
+    return rag(call, url.replace("translate", "answer"))
 
 
 def rag(call, url):
@@ -370,6 +380,26 @@ def rag(call, url):
     answer = result["ext"]["retrieval_augmented_generation"]["answer"]
     if "Use labels" not in answer or "SEARCH RESULT 1: red" not in answer or "QUESTION: Which label?" not in answer:
         raise AssertionError(("wrong context sent to provider", answer))
+    memory = "_plugins/_ml/memory"
+    session = call("POST", memory, {"name": "search history"})["memory_id"]
+    path = memory + "/" + session + "/messages"
+    for i in range(2):
+        call("POST", path, {"input": f"previous-{i}", "response": f"answer-{i}"})
+    history = []
+    for i in range(2):
+        question = "Which label next " + str(i) + "?"
+        options = dict(params, memory_id=session, message_size=1, llm_question=question)
+        result = call("POST", "items/_search?search_pipeline=answer",
+                      {"query": {"term": {"label": "red"}}, "ext": {"generative_qa_parameters": options}})
+        output = result["ext"]["retrieval_augmented_generation"]
+        saved = call("GET", memory + "/message/" + output["message_id"])
+        prompt = output["answer"]
+        if (saved["input"] != question or saved["response"] != prompt or "previous-0" in prompt
+                or "previous-1" not in prompt or "answer-1" not in prompt or question not in prompt
+                or (history and history[-1] not in prompt)):
+            raise AssertionError(("RAG history", saved, output))
+        history.append(prompt)
+    return [answer, *history]
 
 
 def training(call, worker=None):
@@ -476,5 +506,5 @@ def inference(call, mid):
 
 
 if __name__ == "__main__":
-    exercise(True, 19340)
-    exercise(False, 19341)
+    stock_windows = exercise(True, 19340)
+    exercise(False, 19341, stock_windows)

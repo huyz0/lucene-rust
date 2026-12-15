@@ -16,6 +16,7 @@ import time
 import urllib.error
 import zipfile
 
+import ml_windows
 import nodectl
 from mixed_cluster import H
 from ml_access import check_trained, client, configure, create_users, training
@@ -93,6 +94,7 @@ def populate(call, url, key):
     interval = os.environ.get("ML_ROLLING_SYNC_SECONDS")
     call("PUT", "_cluster/settings", {"persistent": {
         "plugins.ml_commons.trusted_connector_endpoints_regex": [url.replace(".", "[.]"), url.replace(".", "[.]").replace("/embeddings", "/chat"),
+                                                        url.replace(".", "[.]").replace("/embeddings", "/highlights"),
                                                         "https://api[.]openai[.]com/.*"],
         "plugins.ml_commons.agentic_memory_enabled": True,
         "plugins.ml_commons.connector.private_ip_enabled": True,
@@ -154,6 +156,29 @@ def check(calls, resources, seen, stage, local):
         if len(seen) != prior + 2 or not all(seen[prior:]):
             raise AssertionError("provider did not receive both authorized requests with the original test credential")
     print("passed", stage, "on", len(calls), "coordinators", flush=True)
+
+
+def controller(calls, mid, stage, restarted=None):
+    api = "_plugins/_ml/controllers/" + mid
+    rules = {"user_rate_limiter": {"owner": {"limit": "3", "unit": "DAYS"}}}
+    if stage == 0:
+        calls[0]("POST", api, rules, "owner")
+    predict = "_plugins/_ml/_predict/text_embedding/" + mid
+    body = {"text_docs": ["hello"], "return_number": True, "target_response": ["sentence_embedding"]}
+    for i, caller in enumerate(calls):
+        if caller("GET", api, user="owner")["user_rate_limiter"] != rules["user_rate_limiter"]:
+            raise AssertionError(("controller changed", i, stage))
+        caller("GET", api, user="other", status=403)
+        # The per-worker limit is one. Only a restarted node gets a fresh bucket.
+        if stage == 0 or i == restarted:
+            caller("POST", predict, body, "owner")
+        caller("POST", predict, body, "owner", 429)
+        caller("POST", predict, body, "peer")
+    if stage == 6:
+        calls[0]("DELETE", api, user="owner")
+        for caller in calls:
+            caller("POST", predict, body, "owner")
+    print("Verified controller at stage", stage, flush=True)
 
 
 def await_workers(call, local):
@@ -291,6 +316,55 @@ def chats(calls, agent, sessions, captured, stage):
     print("V2 history passed", stage, flush=True)
 
 
+def register_highlights(call, group, url):
+    call("PUT", "_cluster/settings", {"persistent": {
+        "cluster.search.enabled_system_generated_factories": ["semantic-highlighter"]}})
+    call("PUT", "passages", {"settings": {"number_of_shards": 1, "number_of_replicas": 2},
+                             "mappings": {"properties": {"n": {"type": "integer"}, "body": {"type": "text"}}}})
+    for n in range(3):
+        call("PUT", f"passages/_doc/{n}", {"n": n, "body": f"Weather {n}. Calm."}, status=201)
+    call("POST", "passages/_refresh")
+    api = "_plugins/_ml/"
+    pre = """if (params.inputs != null) { return '{"parameters":{"inputs":' + params.inputs + '}}'; }
+        return '{"parameters":{"question":"' + params.question + '","context":"' + params.context + '"}}';"""
+    action = {"action_type": "predict", "method": "POST", "url": url, "pre_process_function": pre,
+              "headers": {"content-type": "application/json"},
+              "request_body": '{"question":"${parameters.question:-}","context":"${parameters.context:-}","inputs":${parameters.inputs:-null}}'}
+    connector = {"name": "highlight", "description": "test", "version": "1", "protocol": "http",
+                 "parameters": {}, "credential": {"key": "fixture"}, "actions": [action],
+                 "access_mode": "restricted", "backend_roles": ["alpha"]}
+    cid = call("POST", api + "connectors/_create", connector, "owner")["connector_id"]
+    model = {"name": "highlight", "function_name": "remote", "model_group_id": group, "connector_id": cid}
+    return call("POST", api + "models/_register?deploy=true", model, "owner")["model_id"]
+
+
+def highlights(calls, names, mid, requests, reference=None):
+    await_workers(calls[0], [(mid, None)])
+    initial = reference is None
+    if initial:
+        reference = {}
+    for i, caller in enumerate(calls):
+        target = names[(i + 1) % len(names)]
+        node_id = next(k for k, v in caller("GET", "_nodes")["nodes"].items() if v["name"] == target)
+        for batch in (False, True):
+            body = {"query": {"match": {"body": "weather"}}, "sort": ["n"],
+                    "highlight": {"fields": {"body": {"type": "semantic"}}, "options": {"model_id": mid}},
+                    "ext": {"semantic_highlighting_batch": batch}}
+            requests.clear()
+            result = caller("POST", "passages/_search?preference=_only_nodes:" + node_id +
+                            "&allow_partial_search_results=false", body)
+            rows = [(h["_id"], h.get("highlight")) for h in result["hits"]["hits"]]
+            if (len(rows) != 3 or any(f"<em>Weather {n}.</em>" not in json.dumps(row) for n, row in enumerate(rows))
+                    or len(requests) != (1 if batch else 3)):
+                raise AssertionError(("highlight requests", i, target, batch, rows, requests))
+            actual = rows, list(requests)
+            if initial and i == 0:
+                reference[batch] = actual
+            elif actual != reference[batch]:
+                raise AssertionError(("highlight replay", i, target, batch, actual, reference[batch]))
+    return reference
+
+
 def run():
     wire_contract()
     prefix = "ml-roll-" + secrets.token_hex(5)
@@ -298,6 +372,7 @@ def run():
     password = "Ab7!" + secrets.token_hex(20)
     key = secrets.token_hex(16)
     seen = []
+    highlight_requests = []
     captured, sessions = [], {}
     entered, release = threading.Event(), threading.Event()
     release.set()
@@ -305,6 +380,18 @@ def run():
 
     class Provider(H):
         def do_POST(self):
+            if self.path == "/highlights":
+                req = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                highlight_requests.append(req)
+                pairs = req.get("inputs") or [req]
+                offsets = [[{"start": 0, "end": pair["context"].index(".") + 1}] for pair in pairs]
+                data = json.dumps({"highlights": offsets if req.get("inputs") else offsets[0]}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
             if self.path == "/chat":
                 captured.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
                 entered.set()
@@ -356,13 +443,21 @@ def run():
                 time.sleep(12)
             await_cluster(names, calls)
             create_users(calls[0], password)
+            ml_windows.setup(calls[0], replicas=2)
             resources = populate(calls[0], f"http://127.0.0.1:{server.server_port}/embeddings", key)
             await_cluster(names, calls)
+            highlighter = register_highlights(calls[0], resources[0], f"http://127.0.0.1:{server.server_port}/highlights")
+            await_cluster(names, calls)
+            fragments = highlights(calls, names, highlighter, highlight_requests)
+            reference = ml_windows.windows(calls[0])
+            for caller in calls:
+                ml_windows.compare(caller, reference, "&preference=_only_local")
             chat = register_chat(calls[0], f"http://127.0.0.1:{server.server_port}/chat")
             chats(calls, chat, sessions, captured, 0)
             local = [register_local(calls[0], resources[0], archive, "tiny-bert-stock")]
             trained = [training(calls[0])]
             check(calls, resources, seen, 0, local)
+            controller(calls, local[0][0], 0)
             calls[0]("PUT", "_snapshot/migration", {"type": "fs", "settings": {"location": "migration"}})
             snapshot(calls[0], 0)
             for stage, i in enumerate((0, 1, 2, 2, 1, 0), 1):
@@ -383,6 +478,12 @@ def run():
                     local.append((mid, local[0][1]))
                 await_workers(calls[0], local)
                 check(calls, resources, seen, stage, local)
+                controller(calls, local[0][0], stage, i)
+                for caller in calls:
+                    for preference in ("_only_local", "_only_nodes:" + names[(stage + 1) % 3]):
+                        ml_windows.compare(caller, reference, "&preference=" + preference)
+                highlights(calls, names, highlighter, highlight_requests, fragments)
+                print("Verified hybrid DLS windows and highlights at stage", stage, flush=True)
                 # The exclusion also affects stock remote inference. Wait until each
                 # coordinator sees the chat deployment before restricting its workers.
                 for caller in calls:
