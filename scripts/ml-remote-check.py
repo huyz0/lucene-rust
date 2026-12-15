@@ -337,14 +337,14 @@ BLUEPRINTS = {
 
 
 # Keep the first response slow to exercise sequence ordering across concurrent chunks.
-for step in (2, 8, 2147483648):
+for step in (1, 2, 8, 2147483647, 2147483648, 0, -1):
     template, _ = BLUEPRINTS["openai embedding"]
     split = json.loads(json.dumps(template))
     split["name"] += "-split-" + str(step)
     split["parameters"].update(input_docs_processed_step_size=str(step), endpoint=H + "/split/openai")
     BLUEPRINTS[f"step {step}"] = (split, [
-        ("text_embedding", {"text_docs": ["slow", "second", "third", "fourth", "last"]}),
-        ("text_embedding", {"text_docs": ["slow", "second", "third", "fourth"]}),
+        ("text_embedding", {"text_docs": ["slow", "second", "third", "fourth!", "end"]}),
+        ("text_embedding", {"text_docs": ["slow", "second", "third", "fourth!"]}),
     ])
 
 
@@ -418,8 +418,8 @@ def blueprints(c, ours, stock, run):
                     result, requests = out[-1]
                     step = int(label.split()[1])
                     docs = payload["text_docs"]
-                    if step > 2147483647:
-                        if requests or result[0] < 400:
+                    if not 1 <= step <= 2147483647:
+                        if requests or result[0] != 400:
                             raise AssertionError((side, label, result, requests))
                     else:
                         chunks = [docs[i:i + step] for i in range(0, len(docs), step)]
@@ -429,6 +429,9 @@ def blueprints(c, ours, stock, run):
                         outputs = result[1]["inference_results"]
                         if [len(row["output"]) for row in outputs] != list(map(len, chunks)):
                             raise AssertionError((side, label, outputs))
+                        vectors = [tensor["data"] for row in outputs for tensor in row["output"]]
+                        if [v[0] for v in vectors] != [0.125 * (len(doc) + 1) for doc in docs]:
+                            raise AssertionError((side, label, vectors))
                 if label == "processors":
                     result, requests = out[-1]
                     if result[0] != 200 or len(requests) != 1:

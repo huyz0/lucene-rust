@@ -1014,6 +1014,8 @@ final class RemoteModels {
         String answer = NativeMl.mlRemoteCall(handle, MlCommons.json(request), status);
         if (answer == null) {
             String why = NativeBridge.lastError();
+            if (status[0] == NativeBridge.INVALID_ARGUMENT && "split".equals(request.get("op"))
+                && why.startsWith("For input string: \"")) throw new NumberFormatException(why);
             throw status[0] == NativeBridge.INVALID_ARGUMENT ? new IllegalArgumentException(why) : new MLException(why);
         }
         return MlCommons.parse(answer.getBytes(StandardCharsets.UTF_8));
