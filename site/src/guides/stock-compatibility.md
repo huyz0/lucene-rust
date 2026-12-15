@@ -51,6 +51,8 @@ clients from overriding it. A caller-supplied header alone cannot establish
 tenant identity. Keep the tenant ID stable across migration and rollback
 because it selects the encryption key for stored connectors. The local
 rollback check covers model deployments, predictions and insight settings.
+For training with tenant isolation, keep an eligible accelerated worker
+available. Batch inference slots are shared across tenants.
 External metadata stores and mixed-cluster tenant enforcement remain unverified.
 
 For Conversational V2 text agents using local agentic memory, pass the

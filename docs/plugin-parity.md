@@ -271,6 +271,14 @@ reopens the other implementation's data and reopens its original data on
 rollback. Each stage checks opposite insight settings, deploys both models,
 checks each loopback prediction and undeploys both models.
 
+The accelerated run checks asynchronous K-means training through prediction,
+a shared batch quota during submission and after persistence, and scheduled
+retry exhaustion for both tenants without a task API read. The status
+endpoint must reject loopback. The offline `MlBatchReplyCheck` compares
+two successful scheduled completions with stock replies and checks context
+restoration. When multi-tenancy is enabled, persisted training requires an
+accelerated worker because the stock training payload lacks a tenant field.
+
 The accelerated run also requires a foreign model group or agent deletion
 to fail. Stock allowed a foreign group deletion in the local fixture with
 security disabled. The accelerated implementation keeps the ownership check.
