@@ -9,6 +9,15 @@ import org.opensearch.ml.engine.processor.ProcessorChain;
 public final class MlProcessorCheck {
     private static int count;
 
+    private static void rejects(Runnable build) {
+        try {
+            build.run();
+        } catch (IllegalArgumentException expected) {
+            return;
+        }
+        throw new AssertionError("Numeric array must fail capture group parsing");
+    }
+
     private static void check(String input, String steps) {
         String json = "[" + steps + "]";
         List<Map<String, Object>> stock = ProcessorChain.extractProcessorConfigs(Map.of("output_processors", json));
@@ -46,6 +55,11 @@ public final class MlProcessorCheck {
         check(source, "{\"type\":\"for_each\",\"path\":\"$.items[*]\",\"processors\":{\"type\":\"jsonpath_filter\",\"path\":\"$.x\"}}");
         check(source, "{\"type\":\"for_each\",\"path\":\"$.items\",\"processors\":[" + constant + "]}");
         check(source, extract + "," + serial);
+        check(source, "{\"type\":\"set_field\",\"path\":\"$.n\",\"value\":5},{\"type\":\"jsonpath_filter\",\"path\":\"$.n\"}," + serial);
+        check(source, "{\"type\":\"jsonpath_filter\",\"path\":\"$.missing\",\"default\":5}," + serial);
+        String numeric = "[{\"type\":\"regex_capture\",\"pattern\":\"(a)\",\"groups\":[1]}]";
+        rejects(() -> new ProcessorChain(ProcessorChain.extractProcessorConfigs(Map.of("output_processors", numeric))));
+        rejects(() -> MlProcessors.apply("a", MlProcessors.configs(numeric)));
         check("hi / 漢\n\"x\"", "{\"type\":\"to_string\",\"escape_json\":true}");
         check("aba", replace);
         for (String groups : List.of("\"1\"", "\"[2,1]\"", "[\"0\",\"2\"]", "\"4\"")) {
