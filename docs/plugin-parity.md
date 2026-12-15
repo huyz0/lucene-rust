@@ -591,8 +591,9 @@ and coordinator 2 restores three. Updates only supply the limit. Each
 coordinator reads the retained time unit and verifies two successes then
 HTTP 429, followed by one success then HTTP 429 after the second update.
 During all four mixed stages, one implementation deletes the controller
-and the other recreates it. All coordinators check both changes. Final
-removal restores access to the three last users. Stock workers reload
+and the other recreates identical rules. A worker stays idle between
+removal and recreation, then must receive a fresh allowance. Final removal
+restores access to all three users. Stock workers reload
 limits on controller notifications. Before each rate change the test
 stages a limit for a new user, confirms all three exhausted users still
 receive HTTP 429, then adds the missing unit and verifies a fresh allowance.
