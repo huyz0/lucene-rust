@@ -255,7 +255,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
     private final SetOnce<org.opensearch.cluster.service.ClusterService> clusterService = new SetOnce<>();
     private final SetOnce<IndexNameExpressionResolver> resolver = new SetOnce<>();
 
-    private final NativeReaders readers = new NativeReaders();
+    private final NativeReaders readers = NativeReaders.shared();
     private final SearchStats stats = new SearchStats();
     /** Direct search for eligible plain searches; null unless {@link DirectSearch#ENABLED} and the security plugin is absent. */
     private final DirectSearch directSearch;

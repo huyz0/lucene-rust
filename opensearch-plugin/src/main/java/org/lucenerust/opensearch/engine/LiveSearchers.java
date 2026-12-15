@@ -10,6 +10,7 @@ import org.lucenerust.opensearch.LiveDirectoryReader;
 import org.lucenerust.opensearch.LiveView;
 import org.lucenerust.opensearch.NativeBridge;
 import org.lucenerust.opensearch.NativeLive;
+import org.lucenerust.opensearch.NativeReaders;
 import org.opensearch.common.lucene.index.OpenSearchDirectoryReader;
 import org.opensearch.index.engine.Engine;
 import org.opensearch.index.engine.EngineException;
@@ -75,12 +76,35 @@ final class LiveSearchers {
             }
             throw e;
         }
-        return new Engine.SearcherSupplier(wrapper) {
+        // The wrapper is applied here, not by the supplier: a wrapper that copies what its leaves hold
+        // when it is made (the security plugin's counts the documents of each leaf then) must be made
+        // after Lucene is given the buffers, not before.
+        return new Engine.SearcherSupplier(Function.identity()) {
             @Override
             protected Engine.Searcher acquireSearcherInternal(String source) {
-                Engine.Searcher s = inner.acquireSearcher(source);
+                Engine.Searcher wrapped = wrapped(inner, wrapper, source);
+                OpenSearchDirectoryReader reader = live.reader();
+                if (reader == null || LiveDirectoryReader.find(reader).readsLucene() || NativeReaders.shared().wrapsForeign(wrapped.getDirectoryReader()) == false) {
+                    return wrapped;
+                }
                 try {
-                    return live.wrap(s);
+                    live.giveLucene(reader);
+                } catch (IOException | RuntimeException e) {
+                    org.opensearch.common.lease.Releasables.closeWhileHandlingException(wrapped);
+                    throw e instanceof RuntimeException r ? r : new UncheckedIOException((IOException) e);
+                }
+                org.opensearch.common.lease.Releasables.closeWhileHandlingException(wrapped);
+                return wrapped(inner, wrapper, source);
+            }
+
+            private Engine.Searcher wrapped(
+                Engine.SearcherSupplier from,
+                Function<Engine.Searcher, Engine.Searcher> wrap,
+                String source
+            ) {
+                Engine.Searcher s = from.acquireSearcher(source);
+                try {
+                    return wrap.apply(live.wrap(s));
                 } catch (RuntimeException e) {
                     org.opensearch.common.lease.Releasables.closeWhileHandlingException(s);
                     throw e;
@@ -95,6 +119,29 @@ final class LiveSearchers {
             }
         };
     }
+
+    /** The reader with the view, or null when there is none. */
+    private synchronized OpenSearchDirectoryReader reader() {
+        return live;
+    }
+
+    /**
+     * Gives Lucene the buffers of {@code reader}'s view, before a wrapper that copies what its
+     * leaves hold is made over it.
+     */
+    private void giveLucene(OpenSearchDirectoryReader reader) throws IOException {
+        NativeReaders.Acquired acquired = NativeReaders.shared().acquireCommit(reader);
+        if (acquired.fallbackReason() != null) {
+            return;
+        }
+        LiveDirectoryReader view = LiveDirectoryReader.find(reader);
+        if (view.readByLucene(acquired.handle(), FLUSH_WAIT_MILLIS, reader) == false) {
+            throw new IllegalStateException("realtime search: the buffered documents cannot be read by Lucene: " + NativeBridge.lastError());
+        }
+    }
+
+    /** How long a search Lucene answers waits for a buffer being flushed to be published. */
+    private static final long FLUSH_WAIT_MILLIS = 30_000;
 
     /** Opens the view of the buffers {@code s}'s reader's commit lacks, once. */
     private synchronized void open(Engine.Searcher s) {

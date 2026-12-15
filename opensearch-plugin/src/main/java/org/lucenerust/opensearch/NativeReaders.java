@@ -104,6 +104,13 @@ public final class NativeReaders {
         this(NativeReaders::byLoader, java.util.Set.of(SECURITY_LEAF));
     }
 
+    private static final NativeReaders SHARED = new NativeReaders();
+
+    /** The plugin's one set of native readers: the engine gives Lucene the buffers from it too. */
+    public static NativeReaders shared() {
+        return SHARED;
+    }
+
     /** For tests, whose wrappers share the plugin's class loader. */
     NativeReaders(java.util.function.Predicate<Class<?>> engineClass, java.util.Set<String> viewLeaves) {
         this.engineClass = engineClass;
@@ -161,11 +168,45 @@ public final class NativeReaders {
         if (base == null) {
             return new Acquired(0, FallbackReason.READER_NOT_STANDARD.key());
         }
+        if (reader != searched && wrapsForeign(searched)) {
+            // A wrapper over a view of the writer's buffers (the security plugin's) may hide fields,
+            // rewrite values and drop documents of the buffers too, which the native reader of the
+            // commit knows nothing of for them: Lucene answers over the wrapper.
+            return new Acquired(0, FallbackReason.READER_NOT_STANDARD.key());
+        }
         Acquired opened = acquireBase(base);
         if (base == reader || opened.handle() == 0) {
             return opened;
         }
         return acquireView(reader, base, opened.handle());
+    }
+
+    /**
+     * The native reader of the commit under {@code searched}'s view of the writer's buffers, whatever
+     * wraps the view: what Lucene is given the buffers from ({@code LiveDirectoryReader#readByLucene}),
+     * which then reads them through those wrappers.
+     */
+    public Acquired acquireCommit(IndexReader searched) {
+        IndexReader base = baseOf(segmentsOf(searched));
+        return base == null ? new Acquired(0, FallbackReason.READER_NOT_STANDARD.key()) : acquireBase(base);
+    }
+
+    /** Whether a leaf wrapper that is not the engine's sits between {@code searched} and the view of the buffers it reads. */
+    public boolean wrapsForeign(IndexReader searched) {
+        IndexReader layer = searched;
+        while (layer instanceof FilterDirectoryReader f && f instanceof LiveDirectoryReader == false) {
+            for (LeafReaderContext ctx : layer.leaves()) {
+                LeafReader leaf = ctx.reader();
+                while (leaf instanceof FilterLeafReader wrapper) {
+                    if (engine(wrapper.getClass()) == false) {
+                        return true;
+                    }
+                    leaf = wrapper.getDelegate();
+                }
+            }
+            layer = f.getDelegate();
+        }
+        return false;
     }
 
     private Acquired acquireBase(IndexReader reader) {
