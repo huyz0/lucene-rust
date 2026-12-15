@@ -9,7 +9,7 @@ including optional production features. Track experimental features separately.
 | Contract | Existing comparisons in scripts/ | Remaining evidence required |
 | --- | --- | --- |
 | Groups, models and tasks | check-ml-plugin.py groups, models, tasks, modelops and the secure tests below | Interrupted tasks and quota accounting across coordinators |
-| Local inference | encoding, sparse, similarity, asymmetric, torchscript, models, extractive, disk, limits | Recovery when the coordinator itself is lost |
+| Local inference | encoding, sparse, similarity, asymmetric, torchscript, models, extractive, disk, limits | Coordinator loss during concurrent shared loads |
 | Connectors and remote inference | remote, check-ml-batch.py and the secure rolling test | Live experimental streaming transport (separate from production) |
 | Agents and memory | agents, check-ml-v2.py, check-ml-mcp.py | Tenant-aware operations and secured combinations of tools and processors |
 | Ingest and search processors | check-neural-plugin.py | Cross-node pipeline migration with mapped outputs |
@@ -135,7 +135,7 @@ this for both worker types and checks that undeployment clears routing.
 ### Interrupted local deployments
 
 Run `python3 scripts/check-ml-deployment.py` by itself on a disposable
-Linux host. It uses ports 19266 through 19268 and 19366 through 19368.
+Linux host. It uses ports 19266 through 19269 and 19366 through 19369.
 First on stock and then on accelerated nodes, the test pauses a dedicated
 ML worker, submits a pinned deployment, waits for the other data node to
 see `DEPLOYING` and kills the worker. This interrupts dispatch before
@@ -151,8 +151,20 @@ deployment metadata on each test node. A fresh record is protected for
 expire. A worker serving the model restores the deployed state. The manager
 requires the same sequence number and primary term on two scans in its
 current term. It counts only workers in an explicit plan and uses a
-conditional update so a replacement plan wins over stale reports. The tests do not
-kill a coordinator or interrupt native model initialization mid-call.
+conditional update so a replacement plan wins over stale reports.
+
+The coordinator-loss test adds a fourth, coordinating-only node and
+stops it after it acknowledges the request while the worker is paused.
+When the worker resumes, a load with no surviving coordinator is discarded.
+The model reaches `DEPLOY_FAILED` with zero workers. The original task
+remains `CREATED` even after the configured timeout and a successful retry.
+All three survivors reject prediction with HTTP 400 before retry and
+return a 32-value embedding afterwards. The retry targets the same worker
+with one deployment slot. The mixed case uploads directly on the accelerated
+worker and deploys through a stock coordinator. Forwarding registration
+from stock to the accelerated worker still fails on `mlinternal/forward`.
+This test does not interrupt native initialization
+mid-call or exercise simultaneous requests for the same model.
 
 ### Local question answering and disk limits
 

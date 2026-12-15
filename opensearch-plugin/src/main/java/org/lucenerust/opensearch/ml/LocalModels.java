@@ -66,7 +66,8 @@ public final class LocalModels {
     private final Map<String, Deployed> models = new ConcurrentHashMap<>();
     private final Map<String, RateLimit> limits = new ConcurrentHashMap<>();
     /** The listeners of each deploy in flight here, by model id; guarded by itself. */
-    private final Map<String, List<ActionListener<Void>>> deploying = new java.util.HashMap<>();
+    private record Waiter(java.util.function.BooleanSupplier present, ActionListener<Void> listener) {}
+    private final Map<String, List<Waiter>> deploying = new java.util.HashMap<>();
     private volatile boolean runtimeLoaded;
     private volatile boolean torchLoaded;
     /** Guards loading libtorch, apart from this object so its download holds up no ONNX deploy. */
@@ -166,19 +167,18 @@ public final class LocalModels {
      * the same files.
      */
     public void deploy(String modelId, ActionListener<Void> listener) {
+        deploy(modelId, () -> true, listener);
+    }
+
+    void deploy(String modelId, java.util.function.BooleanSupplier present, ActionListener<Void> listener) {
         if (models.containsKey(modelId)) {
             listener.onResponse(null);
             return;
         }
         synchronized (deploying) {
-            List<ActionListener<Void>> waiting = deploying.get(modelId);
-            if (waiting != null) {
-                waiting.add(listener);
-                return;
-            }
-            waiting = new ArrayList<>();
-            waiting.add(listener);
-            deploying.put(modelId, waiting);
+            var waiting = deploying.computeIfAbsent(modelId, id -> new ArrayList<>());
+            waiting.add(new Waiter(present, listener));
+            if (waiting.size() > 1) return;
         }
         ActionListener<Void> all = ActionListener.wrap(v -> finishDeploy(modelId, null), e -> finishDeploy(modelId, e));
         MlIndices.system(client, l -> client.get(new GetRequest(MlIndices.MODEL, modelId), l), onDeployPool(ActionListener.<GetResponse>wrap(r -> {
@@ -219,14 +219,15 @@ public final class LocalModels {
     }
 
     private void finishDeploy(String modelId, Exception failure) {
-        List<ActionListener<Void>> waiting;
+        List<Waiter> waiting;
         synchronized (deploying) {
             waiting = deploying.remove(modelId);
         }
         if (waiting == null) {
             return;
         }
-        for (ActionListener<Void> l : waiting) {
+        for (Waiter waiter : waiting) {
+            var l = waiter.listener();
             if (failure == null) {
                 l.onResponse(null);
             } else {
@@ -501,6 +502,16 @@ public final class LocalModels {
     }
 
     private void put(String modelId, Deployed deployed) {
+        // A load can serve several requests. Keep it if any coordinator can still accept completion.
+        boolean abandoned;
+        synchronized (deploying) {
+            var waiting = deploying.get(modelId);
+            abandoned = waiting != null && waiting.stream().noneMatch(w -> w.present().getAsBoolean());
+        }
+        if (abandoned) {
+            close(deployed);
+            throw new IllegalStateException("deployment coordinator left the cluster");
+        }
         Deployed previous = models.put(modelId, deployed);
         if (previous != null) {
             close(previous);

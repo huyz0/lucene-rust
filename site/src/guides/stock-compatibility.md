@@ -33,6 +33,10 @@ task and the model state. The task can remain `RUNNING` until the configured
 separate reconciliation interval. Once deployment fails, retry the original
 model ID on an eligible worker and verify a prediction before resuming traffic.
 
+If the coordinating node disappears after accepting a deployment, the
+task can stay `CREATED` even after the model reaches `DEPLOY_FAILED`.
+Check the model before retrying. A successful retry has a new task ID.
+
 ## Dropping it into a stock cluster
 
 - **Moving shards.** A stock node needs compatible settings, mappings and segment formats. Check the [migration guide](../learn/migration.md) before moving a shard or removing the plugin. Plugin-only settings can prevent opening an index even when the files are readable.

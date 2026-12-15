@@ -1299,17 +1299,17 @@ public final class MlCommons {
             updateDoc(MlIndices.MODEL, modelId, fields, ActionListener.wrap(u -> {
                 if (isRemote) {
                     // A remote model deploys in moments; stock answers once it has.
-                    runDeploy(modelId, taskId, targets, automatic, ActionListener.wrap(v -> listener.onResponse(response), listener::onFailure));
+                    runDeploy(modelId, taskId, targets, automatic ? new byte[] { 1 } : new byte[0], ActionListener.wrap(v -> listener.onResponse(response), listener::onFailure));
                 } else {
                     listener.onResponse(response);
-                    runDeploy(modelId, taskId, targets, false, logged("deploy"));
+                    runDeploy(modelId, taskId, targets, localNodeId().getBytes(java.nio.charset.StandardCharsets.UTF_8), logged("deploy"));
                 }
             }, listener::onFailure));
         }, listener::onFailure));
     }
 
-    private void runDeploy(String modelId, String taskId, List<String> targets, boolean automatic, ActionListener<Void> done) {
-        MlNodes.Request request = new MlNodes.Request(MlNodes.Op.DEPLOY, modelId, automatic ? new byte[] { 1 } : new byte[0], targets.toArray(String[]::new));
+    private void runDeploy(String modelId, String taskId, List<String> targets, byte[] payload, ActionListener<Void> done) {
+        MlNodes.Request request = new MlNodes.Request(MlNodes.Op.DEPLOY, modelId, payload, targets.toArray(String[]::new));
         client.execute(MlNodes.Action.INSTANCE, request, ActionListener.wrap(r -> {
             Map<String, Object> errors = new LinkedHashMap<>();
             int ok = 0;
@@ -1903,7 +1903,7 @@ public final class MlCommons {
     byte[] onNode(MlNodes.Op op, String modelId, byte[] payload) throws Exception {
         switch (op) {
             case DEPLOY -> {
-                activity.deploy(this, local, stats, modelId, payload.length == 1 && payload[0] == 1);
+                activity.deploy(this, local, stats, modelId, payload);
                 return new byte[0];
             }
             case UNDEPLOY -> {
