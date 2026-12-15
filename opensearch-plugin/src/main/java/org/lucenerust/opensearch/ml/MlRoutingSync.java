@@ -155,20 +155,21 @@ final class MlRoutingSync implements AutoCloseable {
             }
         }
         send(new SyncUpRequest(ids, routing), ActionListener.wrap(r -> {
-            if (r.hasFailures()) {
+            if (r.hasFailures() || r.getNodes().size() != ids.length) {
                 running.set(false);
             } else {
-                restoreNewWorkers(term, routing, deploying);
+                restoreNewWorkers(term, routing, deploying, state.nodes());
             }
         }, this::failed));
     }
 
     /** Compare persisted plans with actual deployments, including a sole worker that restarted. */
-    private void restoreNewWorkers(long term, Map<String, List<String>> routing, Set<String> deploying) {
+    private void restoreNewWorkers(long term, Map<String, List<String>> routing, Set<String> deploying,
+                                   org.opensearch.cluster.node.DiscoveryNodes members) {
         var state = cluster.state();
         var stock = state.nodes().getNodes().values().stream().filter(n -> !MlStockNodes.ours(n)).toList();
         boolean restore = !stock.isEmpty() && ml.setting(MlSettings.ML_COMMONS_MODEL_AUTO_REDEPLOY_ENABLE);
-        var scan = new PlanScan(term, restore ? stock : List.of(), routing, deploying, 256);
+        var scan = new PlanScan(term, restore ? stock : List.of(), routing, deploying, members, 256);
         var states = restore ? List.of("DEPLOYING", "DEPLOYED", "PARTIALLY_DEPLOYED") : List.of("DEPLOYING");
         SearchSourceBuilder source = new SearchSourceBuilder().size(scan.pageSize).sort("_doc").seqNoAndPrimaryTerm(true)
             .query(QueryBuilders.boolQuery().filter(QueryBuilders.termsQuery("model_state", states))
@@ -197,7 +198,7 @@ final class MlRoutingSync implements AutoCloseable {
 
     private void reconcile(org.opensearch.search.SearchHit hit, Map<String, Object> model, int count) {
         long now = MlCommons.now();
-        if (inGrace(model.get("last_updated_time"), now)) return;
+        if (count == 0 && inGrace(model.get("last_updated_time"), now)) return;
         int planned = model.get("planning_worker_node_count") instanceof Number n ? n.intValue() : 0;
         if (count > 0 && planned <= 0) return;
         String state = count == 0 ? "DEPLOY_FAILED" : count < planned ? "PARTIALLY_DEPLOYED" : "DEPLOYED";
@@ -218,9 +219,12 @@ final class MlRoutingSync implements AutoCloseable {
         private final Map<String, List<String>> routing;
         private final java.util.Set<String> pending = new java.util.HashSet<>();
         private final Set<String> deploying;
+        private final org.opensearch.cluster.node.DiscoveryNodes members;
         private String scrollId;
 
-        PlanScan(long term, List<DiscoveryNode> stock, Map<String, List<String>> routing, Set<String> deploying, int pageSize) {
+        PlanScan(long term, List<DiscoveryNode> stock, Map<String, List<String>> routing, Set<String> deploying,
+                 org.opensearch.cluster.node.DiscoveryNodes members, int pageSize) {
+            this.members = members;
             this.pageSize = pageSize;
             this.term = term;
             this.stock = stock;
@@ -239,6 +243,7 @@ final class MlRoutingSync implements AutoCloseable {
             scrollId = response.getScrollId();
             var current = cluster.state();
             if (!job.isCancelled() && current.term() == term && current.nodes().isLocalNodeElectedClusterManager()
+                && current.nodes().getNodes().equals(members.getNodes())
                 && response.getFailedShards() == 0 && !response.isTimedOut()) {
                 for (var hit : response.getHits()) {
                     var model = hit.getSourceAsMap();

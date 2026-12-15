@@ -63,7 +63,11 @@ def prove(variant, archive):
         health = coord.ok("GET", "/_cluster/health?wait_for_nodes=2&timeout=60s")
         if health["timed_out"]:
             raise AssertionError(health)
-        early = spare.ok("GET", base + "tasks/" + ack["task_id"])
+        for _ in range(40):
+            early = spare.ok("GET", base + "tasks/" + ack["task_id"])
+            if early["state"] != "CREATED":
+                break
+            time.sleep(.1)
         if early["state"] != "RUNNING":
             raise AssertionError(("missing worker acknowledgement", variant, early))
         for _ in range(90):
@@ -84,6 +88,8 @@ def prove(variant, archive):
             answer = caller.ok("POST", base + "_predict/text_embedding/" + mid, {"text_docs": ["hello"]})
             if len(answer["inference_results"][0]["output"][0]["data"]) != 32:
                 raise AssertionError(answer)
+        if coord.ok("GET", base + "tasks/" + ack["task_id"])["state"] != "FAILED":
+            raise AssertionError("retry changed the interrupted task")
         print(variant, "resumed the original model on the spare", flush=True)
     finally:
         for name in names:
