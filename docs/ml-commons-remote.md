@@ -4,6 +4,20 @@ A remote model runs outside the OpenSearch process. Its connector describes
 how to send a prediction request and interpret the response. To run a model-backed search, follow the connector from its definition to the prediction request below. The [ML Commons ledger](parity/ml-commons.md)
 tracks the corresponding comparisons with stock.
 
+## Request and response processors
+
+The connector runs `input_processors` on the rendered request body before
+final validation and signing. A change to the body therefore changes the
+payload that gets signed. On the generic response path, `response_filter`
+selects the input to `output_processors`. A missing path leaves the entire
+response available to the chain. Built-in response handlers that return
+tensors directly bypass this step.
+
+Tool parsers can also specify `output_processors` in the tool parameters.
+The chain runs in declaration order. A failed conversion at runtime retains
+the current value for the next step. Invalid processor definitions can fail
+during chain construction.
+
 ## ml-commons `Connector`, `HttpConnector`, `AwsConnector`, `ConnectorUtils`, `RemoteConnectorExecutor`
 
 Rust: `lucene-ml/src/remote/connector.rs::{Connector, Protocol, Prepared, Tensor}`; `lucene-ml/src/remote/mod.rs`.

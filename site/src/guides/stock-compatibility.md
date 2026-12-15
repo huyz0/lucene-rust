@@ -4,6 +4,13 @@ When adding an accelerated node to an OpenSearch 3.9.0 cluster, check two things
 
 Check [stock plugin replacements](native-ports.md) before installation. The [compatibility reference](../reference/compatibility.md) gives the feature-by-feature evidence.
 
+## Checking an ML connector before migration
+
+If your connector uses `input_processors`, compare the request body at the
+model endpoint on both clusters. For `output_processors`, compare the returned
+model output and the final tool result. Test a missing `response_filter` path
+as well. In that case the processor chain can see the full response.
+
 ## Dropping it into a stock cluster
 
 - **Moving shards.** A stock node needs compatible settings, mappings and segment formats. Check the [migration guide](../learn/migration.md) before moving a shard or removing the plugin. Plugin-only settings can prevent opening an index even when the files are readable.
