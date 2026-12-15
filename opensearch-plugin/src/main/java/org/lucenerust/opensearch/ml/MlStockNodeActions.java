@@ -599,7 +599,9 @@ final class MlStockNodeActions {
         @Override
         protected SyncUpNodeResponse nodeOperation(SyncUpNodeRequest node) {
             if (node.request.routing != null) {
-                MlCommons.get().stockNodes.publish(clusterService.state().nodes(), node.request.routing);
+                var ml = MlCommons.get();
+                ml.stockNodes.publish(clusterService.state().nodes(), node.request.routing);
+                ml.activity.expireInterrupted(ml);
             }
             if (!node.request.deployedModels) return new SyncUpNodeResponse(clusterService.localNode(), null, null);
             var local = MlCommons.get().local();

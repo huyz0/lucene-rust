@@ -18,6 +18,40 @@ final class MlTaskActivity {
     private final Map<String, Map<String, Object>> active = new ConcurrentHashMap<>();
     private final java.util.Set<String> registering = new java.util.HashSet<>();
     private int deployments;
+    private final Map<String, Long> interrupted = new ConcurrentHashMap<>();
+
+    /** Stock receives the dispatch acknowledgement but no worker completion after a disconnect. */
+    boolean lostWorker(MlCommons ml, String taskId, List<org.opensearch.action.FailedNodeException> failures) {
+        var task = active.get(taskId);
+        if (task == null || "REMOTE".equals(task.get("function_name"))) return false;
+        if (failures.stream().noneMatch(f -> disconnected(f.getCause()))) return false;
+        long now = MlCommons.now();
+        var fields = Map.<String, Object>of("state", "RUNNING", "last_update_time", now);
+        ml.updateDoc(MlIndices.TASK, taskId, fields, ActionListener.wrap(updated -> {
+            var running = new LinkedHashMap<>(task);
+            running.putAll(fields);
+            if (active.replace(taskId, task, running)) interrupted.put(taskId, now);
+        }, e -> ml.failTask(taskId, e)));
+        return true;
+    }
+
+    private static boolean disconnected(Throwable failure) {
+        for (Throwable t = failure; t != null && t.getCause() != t; t = t.getCause()) {
+            if (t instanceof org.opensearch.transport.ConnectTransportException
+                || t instanceof org.opensearch.transport.NodeNotConnectedException) return true;
+        }
+        return false;
+    }
+
+    void expireInterrupted(MlCommons ml) {
+        int seconds = ml.setting(MlSettings.ML_COMMONS_ML_TASK_TIMEOUT_IN_SECONDS);
+        long cutoff = MlCommons.now() - seconds * 1000L;
+        interrupted.forEach((id, started) -> {
+            if (started < cutoff && interrupted.remove(id, started)) {
+                ml.finishTask(id, "FAILED", Map.of("error", "timeout after " + seconds + " seconds"));
+            }
+        });
+    }
 
     void create(MlCommons ml, String type, String function, String modelId, List<String> workers, boolean async,
                 ActionListener<String> listener) {
@@ -66,6 +100,7 @@ final class MlTaskActivity {
     }
 
     synchronized void finish(String id) {
+        interrupted.remove(id);
         active.remove(id);
         registering.remove(id);
     }

@@ -64,7 +64,8 @@ def prove(variant, archive):
         if health["timed_out"]:
             raise AssertionError(health)
         early = spare.ok("GET", base + "tasks/" + ack["task_id"])
-        print(variant, "initial state", early["state"], flush=True)
+        if early["state"] != "RUNNING":
+            raise AssertionError(("missing worker acknowledgement", variant, early))
         for _ in range(90):
             current = coord.ok("GET", path)
             failed = spare.ok("GET", base + "tasks/" + ack["task_id"])
@@ -72,8 +73,9 @@ def prove(variant, archive):
                 break
             time.sleep(.5)
         print(variant, "interrupted", current["model_state"], failed["state"], failed.get("error"), flush=True)
-        if current["model_state"] != "DEPLOY_FAILED":
-            raise AssertionError("deployment stayed active")
+        if current["model_state"] != "DEPLOY_FAILED" or (failed["state"], failed.get("error")) != ("FAILED", "timeout after 8 seconds"):
+            raise AssertionError(("deployment did not expire", current["model_state"], failed))
+        coord.ok("PUT", "/_cluster/settings", {"persistent": {"plugins.ml_commons.ml_task_timeout_in_seconds": None}})
         retry = spare.ok("POST", path + "/_deploy", {"node_ids": [ids[names[2]]]})
         done = spare.task(retry["task_id"])
         if done["state"] != "COMPLETED" or done["worker_node"] != [ids[names[2]]]:
