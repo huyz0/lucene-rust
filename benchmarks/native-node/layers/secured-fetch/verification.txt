@@ -1,0 +1,8 @@
+routing baseline36.jar node 1463 0 0
+routing baseline36.jar https 63 0 0
+routing baseline36.jar grpc 156 0 0
+standard fetch security parity passed
+routing candidate37.jar node 1285 128500 0
+routing candidate37.jar https 86 8600 0
+routing candidate37.jar grpc 147 14700 0
+standard fetch security parity passed

@@ -162,8 +162,8 @@ public class AcceleratedSearchPlugin extends Plugin implements
     /**
      * Whether this node installs the stored-fields reader wrapper. An index takes one
      * reader wrapper ({@code IndexModule.setReaderWrapper} is set-once), which the security plugin
-     * also claims for field- and document-level security; the default is on unless the security
-     * plugin is installed beside this one.
+     * also claims for field- and document-level security. With Security installed the engine
+     * can layer native reads below the shard wrapper instead.
      */
     public static final Setting<Boolean> NODE_FETCH_WRAPPER = Setting.boolSetting(
         "indices.fetch.accelerated_reader",
@@ -336,7 +336,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
                 )
             );
         }
-        AcceleratedIndexerFactory.verify(stockCcrFollowers);
+        AcceleratedIndexerFactory.verify(stockCcrFollowers, nativeFetch && fetchWrapper == false);
         // The keystore is only open during startup.
         this.localKey = LocalKeySource.Config.fromNode(settings);
         // The FIPS build checks its crypto now: a node that cannot encrypt with validated modules
@@ -493,10 +493,10 @@ public class AcceleratedSearchPlugin extends Plugin implements
         return "true".equals(value) ? value : null;
     }
 
-    /** Installs the indexer for segment-replication primaries and opted-in stock CCR followers. */
+    /** Adapts the selected indexer for replication and secured standard-engine fetch. */
     @Override
     public void onIndexModule(IndexModule indexModule) {
-        AcceleratedIndexerFactory.install(indexModule);
+        AcceleratedIndexerFactory.install(indexModule, nativeFetch && fetchWrapper == false);
         if (sqlDirect != null) {
             sqlDirect.track(indexModule);
         }

@@ -3,6 +3,7 @@
  */
 package org.lucenerust.opensearch.engine;
 
+import org.lucenerust.opensearch.AcceleratedSearchPlugin;
 import org.opensearch.cluster.metadata.IndexMetadata;
 import org.opensearch.index.IndexModule;
 import org.opensearch.index.IndexSettings;
@@ -10,15 +11,18 @@ import org.opensearch.index.engine.Engine;
 import org.opensearch.index.engine.EngineBackedIndexer;
 import org.opensearch.index.engine.EngineConfig;
 import org.opensearch.index.engine.EngineFactory;
+import org.opensearch.index.engine.InternalEngine;
+import org.opensearch.index.engine.InternalEngineFactory;
 import org.opensearch.index.engine.exec.EngineBackedIndexerFactory;
 import org.opensearch.index.engine.exec.Indexer;
 import org.opensearch.index.engine.exec.IndexerFactory;
 
 import java.lang.reflect.Field;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Function;
 
 /**
- * Installs the accelerated indexer for segment-replication primaries and stock CCR followers.
+ * Adapts indexers for segment replication, stock CCR followers and secured standard-engine fetch.
  *
  * <p>A primary's {@code CopyState} asks the shard's {@code Indexer} for its last refreshed
  * checkpoint, and {@code EngineBackedIndexer} answers only for an {@code InternalEngine} (whose
@@ -104,8 +108,8 @@ public final class AcceleratedIndexerFactory extends EngineBackedIndexerFactory 
     }
 
     /** Resolves the required fields at node start. */
-    public static void verify(boolean stockCcrFollowers) {
-        if (NATIVE == false || stockCcrFollowers) {
+    public static void verify(boolean stockCcrFollowers, boolean standardFetch) {
+        if (NATIVE == false || stockCcrFollowers || standardFetch) {
             IndexModuleFactory.FIELD.getType();
         }
         if (stockCcrFollowers) {
@@ -114,9 +118,9 @@ public final class AcceleratedIndexerFactory extends EngineBackedIndexerFactory 
     }
 
     /** Adapts the engine factory already selected by OpenSearch, before any shard opens. */
-    public static void install(IndexModule module) {
+    public static void install(IndexModule module, boolean standardFetch) {
         boolean stockFollower = AcceleratedEngineSupport.usesStockFollowerFactory(module.getSettings());
-        if (NATIVE && stockFollower == false) {
+        if (NATIVE && stockFollower == false && standardFetch == false) {
             return;
         }
         try {
@@ -129,11 +133,51 @@ public final class AcceleratedIndexerFactory extends EngineBackedIndexerFactory 
                 if (index.getIndexMetadata().getState() != IndexMetadata.State.CLOSE) {
                     IndexModuleFactory.FIELD.set(module, new AcceleratedIndexerFactory(stockFollowerFactory(index, current)));
                 }
-            } else if (current instanceof EngineBackedIndexerFactory f && f.getEngineFactory() instanceof AcceleratedEngineFactory) {
+            } else if (standardFetch && isStandard(current)
+                && AcceleratedEngineSupport.follower(module.getSettings()) == false) {
+                // Only decorate the default factory already selected by OpenSearch. Claiming
+                // getEngineFactory here would conflict with CCR and other engine plugins.
+                IndexModuleFactory.FIELD.set(module, new EngineBackedIndexerFactory(StandardFetchEngine::create));
+            } else if (NATIVE == false && current instanceof EngineBackedIndexerFactory f
+                && f.getEngineFactory() instanceof AcceleratedEngineFactory) {
                 IndexModuleFactory.FIELD.set(module, new AcceleratedIndexerFactory(f.getEngineFactory()));
             }
         } catch (IllegalAccessException e) {
             throw new IllegalStateException("cannot install the accelerated engine's indexer", e);
+        }
+    }
+
+    private static boolean isStandard(IndexerFactory current) {
+        // Exact classes only. An indexer or factory subclass may customize writes or replication.
+        return current instanceof EngineBackedIndexerFactory indexer
+            && indexer.getClass() == EngineBackedIndexerFactory.class
+            && indexer.getEngineFactory().getClass() == InternalEngineFactory.class;
+    }
+
+    /** Keep the stock writer and lifecycle. Only external searchers need the fetch layer. */
+    private static final class StandardFetchEngine extends InternalEngine {
+        static InternalEngine create(EngineConfig config) {
+            IndexSettings index = config.getIndexSettings();
+            if (index.getIndexMetadata().isSystem() || index.isRemoteSnapshot() || index.isRemoteStoreEnabled()
+                || config.isReadOnlyReplica()) {
+                return new InternalEngine(config);
+            }
+            return new StandardFetchEngine(config);
+        }
+
+        private StandardFetchEngine(EngineConfig config) {
+            super(config);
+        }
+
+        @Override
+        public SearcherSupplier acquireSearcherSupplier(
+            Function<Searcher, Searcher> wrapper,
+            SearcherScope scope
+        ) {
+            if (scope == SearcherScope.EXTERNAL && engineConfig.getIndexSettings().getValue(AcceleratedSearchPlugin.FETCH_ENABLED)) {
+                wrapper = EngineFetchLayer.under(wrapper, engineConfig.getIndexSettings());
+            }
+            return super.acquireSearcherSupplier(wrapper, scope);
         }
     }
 

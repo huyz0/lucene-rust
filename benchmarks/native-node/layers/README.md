@@ -4,6 +4,8 @@
 
 **Exact Boolean counts have a different problem.** With the native segment query cache disabled, the standalone reader achieved 0.90× Java at one client and 0.98× at 64. There is no 2× advantage to preserve on this query. The enhanced OpenSearch count ratio fell to 0.60× at 64 clients before client transport, losing all five paired comparisons. The 95% paired interval was 0.53–0.67. Replacing client transport cannot by itself explain that result.
 
+See the [secured fetch follow-up](secured-fetch/README.md) for the separate experiment that changes only stored-field access. The original comparisons below used Java fetch on the secured standard engine.
+
 ## Paired throughput relative to Java
 
 Higher is better. Page results at layers 1 and 2 use the extra sequential Java control matched by fork number. It ran later and was outside the original randomized blocks. Counts use the original Lucene control. OpenSearch rows use enhanced versus stock. See [all original comparisons](comparison.csv), [additional controls](controls.csv), [warmup diagnostics](stability.csv) and [collector diagnostics](diagnostic.csv).

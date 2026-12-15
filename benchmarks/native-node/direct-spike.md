@@ -2,6 +2,8 @@
 
 Checkpoint on `huy/direc-spike` from `20979b9e2`. Keep the base revision available for comparisons. This branch is experimental. The replacement has not met the requirement to beat standard accelerated search across every representative workload on throughput, tail latency, allocations and peak memory.
 
+The [secured fetch follow-up](layers/secured-fetch/README.md) tests the first item below on the same standard-engine index. The original checkpoint and layer measurements predate this change.
+
 ## Resume here
 
 1. **Restore native fetch under Security in the comparison.** Extend [the fixture](layers/fixture.py) to compare a standard index against an accelerated-engine index while preserving the Security reader. Verify segment hashes whenever the engines can share a snapshot. Otherwise label it a separate experiment. Assert native query and fetch counters separately. Validate source, IDs, totals, ordering, denied access, DLS, FLS and masking against stock before measuring. Never unwrap the reader to force a fast path.
