@@ -35,7 +35,7 @@ public final class MlAgentConfig extends MlActions.Base {
     @Override
     void run(MlCommons ml, MlActions.Request request, ActionListener<MlActions.Response> listener) {
         String id = request.param("config_id");
-        if ("master_key".equals(id) || id.startsWith("master_key_")) throw new IllegalArgumentException("You are not allowed to access this config doc");
+        if (MlTenant.MASTER_KEY.equals(id) || id.startsWith(MlTenant.TENANT_KEY_PREFIX)) throw new IllegalArgumentException("You are not allowed to access this config doc");
         ml.getDoc(MlIndices.CONFIG, id, ActionListener.wrap(doc -> {
             if (!doc.isExists()) {
                 throw new OpenSearchStatusException("Failed to find config with the provided config id: " + id, RestStatus.NOT_FOUND);

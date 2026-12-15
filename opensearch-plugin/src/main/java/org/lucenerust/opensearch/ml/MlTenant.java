@@ -16,6 +16,8 @@ import org.opensearch.transport.client.Client;
 final class MlTenant {
     private MlTenant() {}
 
+    static final String MASTER_KEY = "master_key";
+    static final String TENANT_KEY_PREFIX = MASTER_KEY + "_";
     private static final String HEADER = "x-tenant-id";
     private static final String CONTEXT = "_accelerated_ml_tenant";
     private static final String FIELD = "tenant_id";
@@ -65,11 +67,11 @@ final class MlTenant {
     }
 
     static String keyId(String tenant) {
-        if (tenant == null) return "master_key";
+        if (tenant == null) return MASTER_KEY;
         try {
             var hash = java.security.MessageDigest.getInstance("SHA-256");
             byte[] digest = hash.digest(tenant.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            return "master_key_" + java.util.Base64.getUrlEncoder().encodeToString(digest);
+            return TENANT_KEY_PREFIX + java.util.Base64.getUrlEncoder().encodeToString(digest);
         } catch (java.security.NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
