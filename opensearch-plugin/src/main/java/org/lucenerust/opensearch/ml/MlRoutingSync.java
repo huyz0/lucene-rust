@@ -41,6 +41,19 @@ final class MlRoutingSync implements AutoCloseable {
     private final AtomicBoolean polling = new AtomicBoolean();
     private final AtomicBoolean running = new AtomicBoolean();
     private long lastRun;
+    // Only a complete scan publishes revisions. The next worker collection then postdates these plans.
+    private Map<String, Revision> observed = Map.of();
+
+    record Revision(long managerTerm, long seqNo, long primaryTerm) {
+        int confirmedWorkers(Revision prior, Map<String, Object> model, List<String> reports) {
+            if (!equals(prior)) return -1;
+            if (Boolean.TRUE.equals(model.get("deploy_to_all_nodes"))) return reports.size();
+            if (!(model.get("planning_worker_nodes") instanceof List<?> plan)) return 0;
+            int count = 0;
+            for (String worker : reports) if (plan.contains(worker)) count++;
+            return count;
+        }
+    }
     private int batchOffset;
     private final Map<String, Attempt> attempts = new java.util.concurrent.ConcurrentHashMap<>();
     private record Attempt(String instance, int count, long next) {}
@@ -219,6 +232,7 @@ final class MlRoutingSync implements AutoCloseable {
         private final Map<String, List<String>> routing;
         private final java.util.Set<String> pending = new java.util.HashSet<>();
         private final Set<String> deploying;
+        private final Map<String, Revision> revisions = new LinkedHashMap<>();
         private final org.opensearch.cluster.node.DiscoveryNodes members;
         private String scrollId;
 
@@ -249,7 +263,10 @@ final class MlRoutingSync implements AutoCloseable {
                     var model = hit.getSourceAsMap();
                     String id = hit.getId();
                     if ("DEPLOYING".equals(model.get("model_state"))) {
-                        if (!deploying.contains(id)) reconcile(hit, model, routing.getOrDefault(id, List.of()).size());
+                        var revision = new Revision(term, hit.getSeqNo(), hit.getPrimaryTerm());
+                        revisions.put(id, revision);
+                        int count = revision.confirmedWorkers(observed.get(id), model, routing.getOrDefault(id, List.of()));
+                        if (count >= 0 && !deploying.contains(id)) reconcile(hit, model, count);
                         continue;
                     }
                     if (model.get("tenant_id") != null) continue;
@@ -281,6 +298,7 @@ final class MlRoutingSync implements AutoCloseable {
                     MlIndices.system(ml.client(), l -> ml.client().searchScroll(next, l), listener());
                     return;
                 }
+                observed = revisions;
                 attempts.keySet().retainAll(pending);
             }
             clear();

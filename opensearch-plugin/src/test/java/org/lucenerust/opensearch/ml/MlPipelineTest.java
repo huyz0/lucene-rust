@@ -192,6 +192,21 @@ public class MlPipelineTest {
     }
 
     @Test
+    public void lateWorkerReportsCannotConfirmAReplacementDeployment() {
+        var initial = new MlRoutingSync.Revision(1, 8, 1);
+        var replacement = new MlRoutingSync.Revision(1, 10, 1);
+        Map<String, Object> plan = Map.of("planning_worker_nodes", List.of("B"));
+        var late = List.of("A");
+        assertEquals(-1, replacement.confirmedWorkers(initial, plan, late));
+        assertEquals(-1, replacement.confirmedWorkers(null, plan, List.of("B")));
+        assertEquals(-1, new MlRoutingSync.Revision(2, 10, 1).confirmedWorkers(replacement, plan, late));
+        assertEquals(-1, new MlRoutingSync.Revision(1, 10, 2).confirmedWorkers(replacement, plan, late));
+        assertEquals(0, replacement.confirmedWorkers(replacement, plan, late));
+        assertEquals(1, replacement.confirmedWorkers(replacement, plan, List.of("A", "B")));
+        assertEquals(2, replacement.confirmedWorkers(replacement, Map.of("deploy_to_all_nodes", true), List.of("A", "B")));
+    }
+
+    @Test
     public void deploymentGraceHasTwoStrictBounds() {
         long now = 1710000000000L;
         assertTrue(MlRoutingSync.inGrace(now - 19999, now));

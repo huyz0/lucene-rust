@@ -148,8 +148,10 @@ task must still be failed.
 The `interrupted` section of `scripts/check-ml-plugin.py` also seeds
 deployment metadata on each test node. A fresh record is protected for
 20 seconds when no worker is serving. Old and far-future timestamps
-expire. A worker serving the model restores the deployed state. Updates
-use the observed sequence number and primary term. The tests do not
+expire. A worker serving the model restores the deployed state. The manager
+requires the same sequence number and primary term on two scans in its
+current term. It counts only workers in an explicit plan and uses a
+conditional update so a replacement plan wins over stale reports. The tests do not
 kill a coordinator or interrupt native model initialization mid-call.
 
 ### Local question answering and disk limits
