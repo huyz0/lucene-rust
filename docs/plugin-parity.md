@@ -593,8 +593,12 @@ HTTP 429, followed by one success then HTTP 429 after the second update.
 During all four mixed stages, one implementation deletes the controller
 and the other recreates it. All coordinators check both changes. Final
 removal restores access to the three last users. Stock workers reload
-limits on controller notifications. Accelerated workers use the document
-revision on prediction so a late notification cannot reset the allowance.
+limits on controller notifications. Before each rate change the test
+stages a limit for a new user, confirms all three exhausted users still
+receive HTTP 429, then adds the missing unit and verifies a fresh allowance.
+Accelerated workers compare complete rules on each new document revision.
+Partial rules alone leave active budgets intact. The test waits for the
+stock model flag after controller creation and deletion.
 
 The test leaves the sync interval at the stock default of ten seconds.
 To stress the faster cadence, set `ML_ROLLING_SYNC_SECONDS=2`. In sandbox

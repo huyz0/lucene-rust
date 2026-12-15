@@ -126,6 +126,20 @@ public class MlPipelineTest {
     }
 
     @Test
+    public void incompleteControllerPatchesPreserveExistingBudgets() {
+        var active = Map.of("limit", "3", "unit", "DAYS");
+        var pending = Map.of("limit", "3");
+        var users = Map.of("a", active, "b", pending);
+        assertEquals(Map.of("a", active), MlControllers.completeRules(users));
+        assertEquals(false, MlControllers.requiresDeployment(users, Map.of("a", pending)));
+        assertEquals(false, MlControllers.requiresDeployment(users, Map.of("c", pending)));
+        assertEquals(false, MlControllers.requiresDeployment(users, Map.of("b", Map.of("limit", "6"))));
+        assertEquals(true, MlControllers.requiresDeployment(users, Map.of("b", Map.of("unit", "DAYS"))));
+        assertEquals(true, MlControllers.requiresDeployment(users, Map.of("a", Map.of("limit", "6"))));
+        assertEquals(true, MlControllers.requiresDeployment(users, Map.of("c", active)));
+    }
+
+    @Test
     public void controllerUsesPathIdAndValidatesEveryUserBudget() {
         var rule = Map.of("limit", "1", "unit", "DAYS");
         var body = Map.<String, Object>of("model_id", "ignored", "user_rate_limiter", Map.of("peer", rule));

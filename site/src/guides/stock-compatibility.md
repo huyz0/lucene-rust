@@ -57,7 +57,8 @@ External metadata stores and mixed-cluster tenant enforcement remain unverified.
 
 During a rolling change, either coordinator type can create, update or
 delete a user rate limiter on a deployed local model. Updating just the
-limit preserves its time unit. Workers share the configured rate by
+limit preserves its time unit. A new rule takes effect when it has both
+a limit and a unit. Workers share the configured rate by
 dividing it among themselves. A user can exhaust one worker's allowance
 while another worker still has capacity.
 
