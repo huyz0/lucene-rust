@@ -144,7 +144,7 @@ public final class RagProcessors {
                 run.onResponse(List.of());
             } else {
                 int size = params.getInteractionSize() == -1 ? 10 : params.getInteractionSize();
-                MlActions.call(MlCommons.get().client(), MlActions.LIST_MESSAGES, Map.of("memory_id", memory, "max_results", Integer.toString(size), "recent", "true"),
+                MlActions.call(MlCommons.get().client(), MlActions.LIST_MESSAGES, Map.of("memory_id", memory, "max_results", Integer.toString(size)),
                     null, ActionListener.wrap(page -> run.onResponse((List<?>) page.get("messages")), run::onFailure));
             }
         }
@@ -191,6 +191,23 @@ public final class RagProcessors {
             + "Do not repeat yourself, and NEVER repeat anything in the chat history."
             + "If there are any necessary steps or procedures in your answer, enumerate them.";
 
+    /** Stock's plain prompts use JSON-escaped message content, including slashes and non-ASCII UTF-16 units. */
+    private static String escaped(Object value) {
+        String quoted = MlCommons.json(String.valueOf(value));
+        StringBuilder text = new StringBuilder();
+        for (int i = 1; i < quoted.length() - 1; i++) {
+            char c = quoted.charAt(i);
+            if (c > 0x7f) {
+                text.append("\\u");
+                for (int shift = 12; shift >= 0; shift -= 4) text.append("0123456789ABCDEF".charAt((c >> shift) & 15));
+            } else {
+                if (c == '/') text.append('\\');
+                text.append(c);
+            }
+        }
+        return text.toString();
+    }
+
     private static String template(String system, String user) {
         List<Object> messages = new ArrayList<>();
         if (system != null) messages.add(Map.of("role", "system", "content", system));
@@ -201,8 +218,9 @@ public final class RagProcessors {
     private static Map<String, String> prompt(String model, GenerativeQAParameters params, String system, String user,
                                                List<String> results, List<?> history) {
         boolean plain = model.startsWith("bedrock/") || model.startsWith("cohere/") || params.getLlmResponseField() != null;
-        boolean converse = model.startsWith("bedrock-converse/");
-        if ((system == null || system.isEmpty()) && (user == null || user.isEmpty())) {
+        boolean converse = !plain && model.startsWith("bedrock-converse/");
+        // Converse supplies system separately, so only user instructions override the default message.
+        if ((converse || system == null || system.isEmpty()) && (user == null || user.isEmpty())) {
             user = DEFAULT_SYSTEM_PROMPT;
         }
         List<String> lines = new ArrayList<>();
@@ -212,10 +230,11 @@ public final class RagProcessors {
             lines.add("SEARCH RESULT " + (i + 1) + ": " + results.get(i));
         }
         if (plain) {
-            for (Object item : history) {
+            // PromptUtil reverses the flattened list of user and assistant messages.
+            for (Object item : history.reversed()) {
                 if (item instanceof Map<?, ?> turn) {
-                    lines.add("user: " + turn.get("input"));
-                    lines.add("assistant: " + turn.get("response"));
+                    lines.add("assistant: " + escaped(turn.get("response")));
+                    lines.add("user: " + escaped(turn.get("input")));
                 }
             }
             lines.add("QUESTION: " + params.getLlmQuestion());
@@ -225,7 +244,7 @@ public final class RagProcessors {
         if (!converse && system != null) messages.add(Map.of("role", "system", "content", List.of(text(system, false))));
         List<Object> content = new ArrayList<>();
         for (String line : lines) content.add(text(line, converse));
-        for (Object item : history) {
+        for (Object item : history.reversed()) {
             if (item instanceof Map<?, ?> turn) {
                 content.add(text(String.valueOf(turn.get("input")), converse));
                 messages.add(Map.of("role", "user", "content", content));
@@ -246,7 +265,7 @@ public final class RagProcessors {
         messages.add(Map.of("role", "user", "content", content));
         Map<String, String> input = new LinkedHashMap<>();
         if (!converse) input.put("model", model);
-        if (converse && system != null) input.put("system_prompt", system);
+        if (converse && system != null && !system.isEmpty()) input.put("system_prompt", system);
         input.put("messages", MlCommons.json(messages));
         return input;
     }

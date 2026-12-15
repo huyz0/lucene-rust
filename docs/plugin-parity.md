@@ -8,12 +8,12 @@ including optional production features. Track experimental features separately.
 
 | Contract | Existing comparisons in scripts/ | Remaining evidence required |
 | --- | --- | --- |
-| Groups, models and tasks | check-ml-plugin.py groups, models, tasks, modelops and the secure tests below | Mixed-node controller accounting and interrupted tasks |
-| Local inference | encoding, sparse, similarity, asymmetric, torchscript, models, extractive, disk, limits | Local artifacts deployed before and during a rolling update, compatible result filters, worker routing and restart |
-| Connectors and remote inference | remote, check-ml-batch.py and the secure rolling test | Online batching, public job polling and cancellation, streaming |
-| Agents and memory | agents, check-ml-v2.py, check-ml-mcp.py | Execution of every supported type, tool and memory operation, ownership, context management and MCP server |
-| Ingest and search processors | check-neural-plugin.py | Positive multimodal cases, nested and optional inference mappings, RAG history, model-based field and late-interaction workflows |
-| Retrieval and pipelines | check-hybrid.py, check-neural-plugin.py, check-sparse-plugin.py | Ties, DLS aggregation windows, mixed-node highlighting, native sparse engine and agentic search |
+| Groups, models and tasks | check-ml-plugin.py groups, models, tasks, modelops and the secure tests below | Controller updates during mixed operation and interrupted tasks |
+| Local inference | encoding, sparse, similarity, asymmetric, torchscript, models, extractive, disk, limits | Additional output filters and deployment failure recovery |
+| Connectors and remote inference | remote, check-ml-batch.py and the secure rolling test | Additional online batch combinations and streaming transport |
+| Agents and memory | agents, check-ml-v2.py, check-ml-mcp.py | Tenant-aware operations, output processors and secured tool combinations |
+| Ingest and search processors | check-neural-plugin.py | Further processor chains with mapped model outputs |
+| Retrieval and pipelines | check-hybrid.py, check-neural-plugin.py, check-sparse-plugin.py | Additional combinations of agentic requests, reranking and restricted fields |
 
 The default `sentences` comparison runs a small TorchScript model that echoes
 sentence IDs on both nodes. It checks the returned text and offsets, including
@@ -489,6 +489,17 @@ through, matching 3.9.0.0. Conversational agent output formats, every
 inference mapping variant and provider-specific prompt formats still
 require broader comparisons.
 
+### Saved RAG prompts
+
+The security test compares the connector input returned by the same loopback
+model for plain text, OpenAI chat and Bedrock Converse. It seeds two turns,
+requests one and then three, and reads back each saved plain answer by ID.
+The first page starts at the oldest turn. Stock 3.9 reverses the flattened
+messages for plain text, including the two roles within a turn. The
+structured prompts reverse the turns and preserve each user-assistant pair.
+Converse passes the system prompt separately. Without user instructions,
+the first user message still contains the default instructions.
+
 ## Mixed nodes
 
 Run `python3 opensearch-plugin/e2e/ml_rolling.py` on a disposable host with
@@ -515,6 +526,34 @@ parent to preserve recursion checks. `MlExecuteWireCheck.java` reads
 and writes requests and responses with the bundled 3.9 classes. This
 covers the AGENT function without a tenant ID. It does not cover
 streaming transport or other ML execute functions.
+
+The sandbox run also compared two disjoint document-level filters on a
+single shard with two replicas. It used normalization and reciprocal rank
+fusion, 12 tied or partially tied results per user, three four-hit pages
+and an aggregation-only request. The test checks exact IDs, scores, counts
+and sums against the initial stock response. One refresh fixes the document
+order because independent segment merges can change local tie breaks.
+Each coordinator queries a local copy and a designated copy during the six
+changes. For highlights each coordinator requests the next node's copy,
+comparing all three fragments and provider inputs both individually and
+in one batch. Before the wire fix a stock coordinator could pass an empty
+context to the provider through an accelerated worker.
+
+In the second mixed stage an accelerated coordinator submits three
+additional plans for a remote model. One selects an accelerated worker,
+one selects a stock worker and one selects all nodes. Plans involving a
+stock worker use a stock deployment coordinator to receive completion
+reports. All-accelerated plans run independently. The test checks access
+denial before deployment, worker profiles before and after individual and
+batched requests and removal through the same coordinator.
+
+The original stock controller limits a local embedding model to three
+predictions per day per test user across three workers. Each of 21
+coordinator probes uses a fresh user, checks one success followed by HTTP
+429 and checks an unrestricted peer. A different worker can consume part
+of the same user's allowance during stock dispatch. These probes check
+enforcement on each coordinator, not a global count for a shared user.
+Removing the controller restores access to all three final users.
 
 The test leaves the sync interval at the stock default of ten seconds.
 To stress the faster cadence, set `ML_ROLLING_SYNC_SECONDS=2`. In sandbox

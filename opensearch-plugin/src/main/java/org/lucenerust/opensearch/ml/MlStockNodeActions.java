@@ -324,6 +324,11 @@ final class MlStockNodeActions {
     static final class UndeployRequest extends BaseNodesRequest<UndeployRequest> {
         final String[] modelIds;
 
+        UndeployRequest(String[] nodes, String modelId) {
+            super(nodes);
+            modelIds = new String[] { modelId };
+        }
+
         UndeployRequest(StreamInput in) throws IOException {
             super(in);
             modelIds = in.readOptionalStringArray();
@@ -334,12 +339,18 @@ final class MlStockNodeActions {
 
         @Override
         public void writeTo(StreamOutput out) throws IOException {
-            throw new UnsupportedOperationException("a stock node sends this request, this node only answers it");
+            super.writeTo(out);
+            out.writeOptionalStringArray(modelIds);
+            if (out.getVersion().onOrAfter(Version.V_2_19_0)) out.writeOptionalString(null);
         }
     }
 
     static final class UndeployNodeRequest extends TransportRequest {
         final UndeployRequest request;
+
+        UndeployNodeRequest(UndeployRequest request) {
+            this.request = request;
+        }
 
         UndeployNodeRequest(StreamInput in) throws IOException {
             super(in);
@@ -348,13 +359,14 @@ final class MlStockNodeActions {
 
         @Override
         public void writeTo(StreamOutput out) throws IOException {
-            throw new UnsupportedOperationException("a stock node sends this request, this node only answers it");
+            super.writeTo(out);
+            request.writeTo(out);
         }
     }
 
     /** {@code MLUndeployModelNodeResponse}: each model's status here and the nodes that held it before. */
     static final class UndeployNodeResponse extends BaseNodeResponse {
-        private final Map<String, String> status;
+        final Map<String, String> status;
         private final Map<String, String[]> workersBefore;
 
         UndeployNodeResponse(DiscoveryNode node, Map<String, String> status, Map<String, String[]> workersBefore) {
@@ -412,7 +424,7 @@ final class MlStockNodeActions {
 
         @Override
         protected UndeployNodeRequest newNodeRequest(UndeployRequest request) {
-            throw new UnsupportedOperationException("a stock node coordinates a stock undeploy");
+            return new UndeployNodeRequest(request);
         }
 
         @Override

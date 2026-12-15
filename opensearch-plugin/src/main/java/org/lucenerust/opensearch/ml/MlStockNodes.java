@@ -72,12 +72,47 @@ final class MlStockNodes {
             TransportRequestOptions.EMPTY, new ActionListenerResponseHandler<>(listener, RestoreResponse::new));
     }
 
+    void coordinateDeployment(MlCommons ml, String function, String modelId, List<String> nodeIds, boolean automatic,
+                              ActionListener<Map<String, Object>> listener,
+                              java.util.function.BiConsumer<List<String>, Boolean> local) {
+        boolean allNodes = nodeIds == null || nodeIds.isEmpty();
+        if (allNodes == false && ml.setting(MlSettings.ML_COMMONS_ALLOW_CUSTOM_DEPLOYMENT_PLAN) == false) {
+            throw new IllegalArgumentException("Don't allow custom deployment plan");
+        }
+        List<DiscoveryNode> eligible = ml.eligibleNodes(function, true);
+        List<String> targets = deploymentTargets(eligible, allNodes ? null : nodeIds);
+        // Stock workers report completion to a stock deploy coordinator. Keep one task
+        // for the whole plan and forward the original caller after model authorization.
+        for (DiscoveryNode node : eligible) {
+            if (!ours(node) && targets.contains(node.getId())) {
+                deploy(node, modelId, allNodes ? null : targets.toArray(String[]::new), automatic, listener);
+                return;
+            }
+        }
+        local.accept(targets, allNodes);
+    }
+
+    private void deploy(DiscoveryNode coordinator, String id, String[] nodes, boolean automatic,
+                ActionListener<Map<String, Object>> listener) {
+        ActionListener<RestoreResponse> result = ActionListener.wrap(response -> listener.onResponse(
+            Map.of("task_id", response.taskId, "task_type", "DEPLOY_MODEL", "status", response.status)), listener::onFailure);
+        transport.sendRequest(coordinator, MlActions.DEPLOY_MODEL.name(), new RestoreRequest(id, nodes, !automatic),
+            TransportRequestOptions.EMPTY, new ActionListenerResponseHandler<>(result, RestoreResponse::new));
+    }
+
     static final class RestoreRequest extends org.opensearch.action.ActionRequest {
         private final String model;
         private final String[] targets;
         private final String requestId = java.util.UUID.randomUUID().toString();
 
+        private final boolean userInitiated;
+
         RestoreRequest(String model, String[] targets) {
+            this(model, targets, false);
+        }
+
+        RestoreRequest(String model, String[] targets, boolean userInitiated) {
+            this.userInitiated = userInitiated;
             this.model = model;
             this.targets = targets;
         }
@@ -95,16 +130,19 @@ final class MlStockNodes {
             out.writeString(model);
             out.writeOptionalStringArray(targets);
             out.writeBoolean(false); // async
-            out.writeBoolean(false); // user initiated
+            out.writeBoolean(userInitiated);
             out.writeOptionalString(null); // tenant
         }
     }
 
     static final class RestoreResponse extends org.opensearch.core.action.ActionResponse {
+        final String taskId;
+        final String status;
+
         RestoreResponse(org.opensearch.core.common.io.stream.StreamInput in) throws java.io.IOException {
-            in.readString();
+            taskId = in.readString();
             in.readVInt();
-            in.readString();
+            status = in.readString();
         }
 
         @Override

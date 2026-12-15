@@ -140,6 +140,9 @@ final class MlStockWire {
                     }
                 }
                 case "QUESTION_ANSWERING" -> {
+                    // Stock replaces the algorithm with the deployed model's function
+                    // during dispatch. Its dataset still carries the original QA input.
+                    if ("REMOTE".equals(function)) function = type;
                     body.put("question", in.readString());
                     body.put("context", in.readString());
                 }

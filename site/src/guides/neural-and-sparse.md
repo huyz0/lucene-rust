@@ -46,6 +46,8 @@ uses `context_field_list` and `ext.generative_qa_parameters` to generate
 an answer. See the [release checks](https://github.com/huyz0/lucene-rust/blob/main/docs/plugin-parity.md)
 for the tested configurations and remaining limitations.
 
+During a rolling replacement, semantic highlighting can run on a different node from the search coordinator. A remote highlighting connector must accept a question and context for individual passages and an `inputs` array for batches. The mixed-node test checks both forms through replacement and rollback.
+
 ## Dense: `neural` and `semantic`
 
 A `neural` query runs as the `knn` query it wraps, natively, with every option in

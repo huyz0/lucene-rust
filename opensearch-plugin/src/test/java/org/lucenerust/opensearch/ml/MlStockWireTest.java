@@ -140,6 +140,28 @@ public class MlStockWireTest {
     }
 
     @Test
+    public void stockRemoteHighlightKeepsTheQuestionAnsweringDataset() throws IOException {
+        BytesStreamOutput out = new BytesStreamOutput();
+        out.writeString("request");
+        out.writeBoolean(false);
+        out.writeOptionalString("highlight");
+        out.writeVInt(MlStockWire.FUNCTIONS.indexOf("REMOTE"));
+        out.writeBoolean(false);
+        out.writeBoolean(true);
+        out.writeVInt(MlStockWire.INPUT_TYPES.indexOf("QUESTION_ANSWERING"));
+        out.writeString("weather");
+        out.writeString("Weather today.");
+        out.writeInt(1);
+        out.writeBoolean(true);
+        out.writeVInt(MlStockWire.FUNCTIONS.indexOf("QUESTION_ANSWERING"));
+        out.writeBoolean(false);
+        out.writeOptionalString(null);
+        var input = read(BytesReference.toBytes(out.bytes()));
+        assertEquals("QUESTION_ANSWERING", input.params().get("algorithm"));
+        assertEquals(Map.of("question", "weather", "context", "Weather today."), input.body());
+    }
+
+    @Test
     public void responseRoundTripsTensors() throws IOException {
         Map<String, Object> tensor = Map.of(
             "name", "sentence_embedding", "data_type", "FLOAT32", "shape", List.of(2), "data", List.of(0.5f, -1.0f)

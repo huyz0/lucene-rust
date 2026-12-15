@@ -13,6 +13,7 @@ import time
 import urllib.error
 import urllib.request
 
+import ml_windows
 import nodectl
 from mixed_cluster import H
 
@@ -47,9 +48,10 @@ def client(tls, password, port):
     return call
 
 
-def create_users(call, password):
+def create_users(call, password, extra=()):
     api = "_plugins/_security/api/"
     users = {"owner": "alpha", "peer": "alpha", "other": "beta"}
+    users.update(dict.fromkeys(extra, "alpha"))
     for user, role in users.items():
         call("PUT", api + "internalusers/" + user, {"password": password, "backend_roles": [role]}, status=201)
     call("PUT", api + "roles/ml_test", {"cluster_permissions": ["cluster:admin/opensearch/ml/*", "cluster:monitor/nodes/info"]}, status=201)
@@ -57,7 +59,7 @@ def create_users(call, password):
     call("PUT", "_cluster/settings", {"persistent": {"plugins.ml_commons.model_access_control_enabled": True}})
 
 
-def exercise(stock, port):
+def exercise(stock, port, reference=None):
     name = "ml-access-" + secrets.token_hex(6)
     password = "Ab7!" + secrets.token_hex(20)
     spec = dict(keep=None, zips=[]) if stock else dict(
@@ -81,14 +83,23 @@ def exercise(stock, port):
         else:
             raise RuntimeError(nodectl._tail_errors(name))
         create_users(call, password)
+        ml_windows.setup(call)
+        if stock:
+            reference = ml_windows.windows(call)
+        else:
+            ml_windows.compare(call, reference[0])
+            reference, expected_prompts = reference
         ids = groups(call)
-        models(call, ids)
+        prompts = models(call, ids)
+        if not stock and prompts != expected_prompts:
+            raise AssertionError(("RAG prompts", prompts, expected_prompts))
         memory(call)
         containers(call)
         if not stock:
             insight_visibility(call)
         training(call)
         print("stock" if stock else "accelerated", "resource and agentic search checks passed", flush=True)
+        return reference, prompts
     finally:
         nodectl.rm(name)
         shutil.rmtree(home)
@@ -198,7 +209,12 @@ def models(call, ids):
             requests.append(self.path)
             if self.path == "/answer":
                 body = json.loads(self.rfile.read(int(self.headers["content-length"])))
-                data = json.dumps({"answer": body["context"]}).encode()
+                if "messages" in body:
+                    echoed = json.dumps(body, sort_keys=True)
+                    data = json.dumps({"choices": [{"message": {"role": "assistant", "content": echoed}}],
+                                       "output": {"message": {"content": [{"text": echoed}]}}}).encode()
+                else:
+                    data = json.dumps({"answer": body["context"]}).encode()
                 self.send_response(200)
                 self.send_header("content-type", "application/json")
                 self.send_header("content-length", str(len(data)))
@@ -273,7 +289,7 @@ def models(call, ids):
             if requests != ["/embeddings"]:
                 raise AssertionError(requests)
             connectors(call, model["connector"])
-            agentic(call, endpoint.replace("embeddings", "translate"))
+            return agentic(call, endpoint.replace("embeddings", "translate"))
         finally:
             server.shutdown()
 
@@ -344,7 +360,7 @@ def agentic(call, url):
     if result["hits"]["total"]["value"] != 2 or "dsl_query" in result.get("ext", {}):
         raise AssertionError("context carried over to ordinary search")
     inference(call, mid)
-    rag(call, url.replace("translate", "answer"))
+    return rag(call, url.replace("translate", "answer"))
 
 
 def rag(call, url):
@@ -370,6 +386,49 @@ def rag(call, url):
     answer = result["ext"]["retrieval_augmented_generation"]["answer"]
     if "Use labels" not in answer or "SEARCH RESULT 1: red" not in answer or "QUESTION: Which label?" not in answer:
         raise AssertionError(("wrong context sent to provider", answer))
+    memory = "_plugins/_ml/memory"
+    session = call("POST", memory, {"name": "search history"})["memory_id"]
+    path = memory + "/" + session + "/messages"
+    for i in range(2):
+        suffix = ' / "quoted"\n\U0001f30d' if i else ""
+        call("POST", path, {"input": f"previous-{i}" + suffix, "response": f"answer-{i}"})
+    history = []
+    for i in range(2):
+        question = "Which label next " + str(i) + "?"
+        options = dict(params, memory_id=session, message_size=1 if i == 0 else 3, llm_question=question)
+        result = call("POST", "items/_search?search_pipeline=answer",
+                      {"query": {"term": {"label": "red"}}, "ext": {"generative_qa_parameters": options}})
+        output = result["ext"]["retrieval_augmented_generation"]
+        saved = call("GET", memory + "/message/" + output["message_id"])
+        prompt = output["answer"]
+        if (saved["input"] != question or saved["response"] != prompt or question not in prompt
+                or "assistant: answer-0" not in prompt or "user: previous-0" not in prompt
+                or (i == 0 and "previous-1" in prompt)
+                or (i == 1 and ("previous-1" not in prompt or json.dumps(history[-1])[1:-1] not in prompt))):
+            raise AssertionError(("RAG history", saved, output))
+        history.append(prompt)
+    for provider in ("openai", "bedrock-converse/mock"):
+        action = model["connector"]["actions"][0]
+        action["request_body"] = ('{"messages":${parameters.messages},"system":"${parameters.system_prompt:-}"}'
+                                  if provider.startswith("bedrock") else '{"messages":${parameters.messages},"model":"${parameters.model}"}')
+        model["name"] = model["connector"]["name"] = provider.split("/")[0]
+        mid = call("POST", "_plugins/_ml/models/_register?deploy=true", model)["model_id"]
+        for _ in range(60):
+            if call("GET", "_plugins/_ml/models/" + mid)["model_state"] == "DEPLOYED":
+                break
+            time.sleep(1)
+        else:
+            raise AssertionError("structured model did not deploy")
+        config.update(model_id=mid, llm_model=provider)
+        call("PUT", "_search/pipeline/structured", {"response_processors": [{"retrieval_augmented_generation": config}]})
+        options = {"memory_id": session, "message_size": 2, "llm_question": "Next?", "context_size": 1}
+        result = call("POST", "items/_search?search_pipeline=structured",
+                      {"query": {"term": {"label": "red"}}, "ext": {"generative_qa_parameters": options}})
+        payload = json.loads(result["ext"]["retrieval_augmented_generation"]["answer"])
+        if "answer-0" not in str(payload) or "answer-1" not in str(payload) or "Next?" not in str(payload):
+            raise AssertionError((provider, payload))
+        history.append(payload)
+    return [answer, *history]
 
 
 def training(call, worker=None):
@@ -476,5 +535,5 @@ def inference(call, mid):
 
 
 if __name__ == "__main__":
-    exercise(True, 19340)
-    exercise(False, 19341)
+    stock_windows = exercise(True, 19340)
+    exercise(False, 19341, stock_windows)
