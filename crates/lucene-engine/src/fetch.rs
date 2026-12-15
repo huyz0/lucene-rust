@@ -150,7 +150,51 @@ pub fn encode_document<T: Output>(
     segment: i32,
     doc: i32,
     flags: u32,
+    out: T,
+) -> Result<T, Status> {
+    encode_with(h, segment, doc, flags, out, |reader, blob| {
+        reader.visit_stored_document(doc, blob)
+    })
+}
+
+/// The documents of one segment, for a run of [`encode_in_run`] calls: the stored-fields chunk
+/// one document read stays decoded for the next, which skips the per-document reader setup.
+pub struct DocumentRun<'h>(lucene_search::directory_reader::StoredRun<'h>);
+
+impl<'h> DocumentRun<'h> {
+    /// A run over segment `segment` of the handle's reader.
+    ///
+    /// # Errors
+    /// A segment outside the reader.
+    pub fn new(h: &'h JvmReaderHandle, segment: i32) -> Result<Self, Status> {
+        Ok(Self(
+            segment_reader(h, segment, "ffi_jvm_reader_documents")?.stored_run(),
+        ))
+    }
+}
+
+/// [`encode_document`] reading through `run`.
+pub fn encode_in_run<T: Output>(
+    h: &JvmReaderHandle,
+    segment: i32,
+    run: &mut DocumentRun<'_>,
+    doc: i32,
+    flags: u32,
+    out: T,
+) -> Result<T, Status> {
+    encode_with(h, segment, doc, flags, out, |_, blob| run.0.visit(doc, blob))
+}
+
+fn encode_with<T: Output>(
+    h: &JvmReaderHandle,
+    segment: i32,
+    doc: i32,
+    flags: u32,
     mut out: T,
+    visit: impl FnOnce(
+        &lucene_search::directory_reader::SegmentReader,
+        &mut Blob<T>,
+    ) -> Result<bool, lucene_search::directory_reader::Error>,
 ) -> Result<T, Status> {
     const WHAT: &str = "ffi_jvm_reader_document";
     let reader = segment_reader(h, segment, WHAT)?;
@@ -170,7 +214,7 @@ pub fn encode_document<T: Output>(
             .flatten(),
         ordinal: -1,
     };
-    let stored = reader.visit_stored_document(doc, &mut blob).map_err(|e| {
+    let stored = visit(reader, &mut blob).map_err(|e| {
         set_last_error(format!("reading stored fields: {e}"));
         Status::Decode
     })?;

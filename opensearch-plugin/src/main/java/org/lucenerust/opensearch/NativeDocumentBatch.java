@@ -147,7 +147,6 @@ final class NativeDocumentBatch {
         buffer.position(offset).limit(offset + length);
         offset += length;
         next++;
-        NativeMemory.chargeHeap(2L * length);
         visitor.read(buffer);
         return true;
     }
@@ -189,6 +188,8 @@ final class NativeDocumentBatch {
                 buffer = ByteBuffer.allocate(capacity).order(ByteOrder.LITTLE_ENDIAN);
             }
             MemorySegment.copy(bytes, ValueLayout.JAVA_BYTE, 0, buffer.array(), 0, used);
+            // The frame's documents are copied on the heap again by the visitor: charged with the frame.
+            NativeMemory.chargeHeap(2L * used);
             offset = Integer.BYTES;
             end = next + frames;
             return true;
