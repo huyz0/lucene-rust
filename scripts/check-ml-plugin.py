@@ -35,7 +35,7 @@ finds or downloads its own the same way, unless --our-libtorch names one
 (scripts/fetch-libtorch.sh fetches it), given as PYTORCH_LIBRARY_PATH.
 
   scripts/check-ml-plugin.py [--stock http://localhost:9200] [--libtorch DIR] [--our-libtorch DIR]
-                             [--keep] [--proxy-truststore P12] [--only groups,sparse,encoding,similarity,asymmetric,torchscript,models,tasks,remote,pretrained,modelops,placement,extractive,disk,limits,highlighter,agents]
+                             [--keep] [--proxy-truststore P12] [--only groups,sparse,encoding,similarity,asymmetric,torchscript,models,tasks,remote,pretrained,modelops,placement,extractive,disk,limits,interrupted,highlighter,agents]
 
 Needs the plugin zip in opensearch-plugin/build/distributions
 (`gradle -p opensearch-plugin bundlePlugin`).
@@ -455,6 +455,47 @@ def extractive(c, ours, stock, zips):
                 n.call("DELETE", path)
 
 
+def interrupted(c, ours, stock, z):
+    # Seed the durable record left between starting deployment and writing its outcome.
+    key = "plugins.ml_commons.sync_up_job_interval_in_seconds"
+    for side, node in (("stock", stock), ("ours", ours)):
+        prior = node.ok("GET", "/_cluster/settings?flat_settings=true")["transient"].get(key)
+        mid = node.task(register(node, "tiny-bert", z, "bert", "mean", True)["task_id"])["model_id"]
+        model = "/_plugins/_ml/models/" + mid
+        doc = "/.plugins-ml-model/_update/" + mid + "?refresh=true"
+        plan = {"model_state": "DEPLOYING", "planning_worker_nodes": list(node.ok("GET", "/_nodes")["nodes"]),
+                "deploy_to_all_nodes": False, "planning_worker_node_count": 1, "current_worker_node_count": 0}
+
+        def await_state(state, workers):
+            for _ in range(70):
+                current = node.ok("GET", model)
+                if (current.get("model_state"), current.get("current_worker_node_count")) == (state, workers):
+                    return
+                time.sleep(.5)
+            raise AssertionError((side, state, workers, current.get("model_state"), current.get("current_worker_node_count")))
+
+        try:
+            node.ok("PUT", "/_cluster/settings", {"transient": {key: 2}})
+            node.ok("POST", doc, {"doc": dict(plan, last_updated_time=int(time.time() * 1000))})
+            time.sleep(4)
+            c.same(side + " deployment grace", node.ok("GET", model)["model_state"], "DEPLOYING")
+            for stamp in (int(time.time() * 1000) - 60000, int(time.time() * 1000) + 120000):
+                node.ok("POST", doc, {"doc": dict(plan, last_updated_time=stamp)})
+                await_state("DEPLOY_FAILED", 0)
+            retry = node.task(node.ok("POST", model + "/_deploy")["task_id"])
+            c.same(side + " retry after interruption", retry["state"], "COMPLETED")
+            await_state("DEPLOYED", 1)
+            node.ok("POST", doc, {"doc": dict(plan, last_updated_time=int(time.time() * 1000) - 60000)})
+            await_state("DEPLOYED", 1)
+            output = node.ok("POST", "/_plugins/_ml/_predict/text_embedding/" + mid, {"text_docs": ["hello"]})
+            c.same(side + " prediction after recovery", len(output["inference_results"][0]["output"][0]["data"]), 32)
+            print(side, "interrupted deployment states matched", flush=True)
+        finally:
+            node.ok("PUT", "/_cluster/settings", {"transient": {key: prior}})
+            node.call("POST", model + "/_undeploy")
+            node.call("DELETE", model)
+
+
 def task_limits(c, ours, stock, z):
     base = "/_plugins/_ml/"
     root = "plugins.ml_commons."
@@ -761,6 +802,7 @@ def main():
             "tasks": lambda: tasks(c, ours, stock),
             "remote": lambda: remote_check.remote(c, ours, stock, RUN),
             "limits": lambda: task_limits(c, ours, stock, zips["tiny-bert"]),
+            "interrupted": lambda: interrupted(c, ours, stock, zips["tiny-bert"]),
             "disk": lambda: disk_breaker(c, ours, stock, zips["tiny-bert"]),
             "extractive": lambda: extractive(c, ours, stock, zips),
             "placement": lambda: placement(c, ours, stock, zips["tiny-bert"]),
