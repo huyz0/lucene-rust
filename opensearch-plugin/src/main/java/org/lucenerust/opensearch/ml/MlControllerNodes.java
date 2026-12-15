@@ -32,7 +32,7 @@ final class MlControllerNodes {
                               MlActions.Response response, ActionListener<MlActions.Response> listener) {
         var nodes = ml.clusterService.state().nodes();
         String[] targets = ml.stockNodes.predictionWorkers(nodes, id, model).stream()
-            .filter(node -> !MlStockNodes.ours(nodes.get(node))).toArray(String[]::new);
+            .filter(node -> !enabled || !MlStockNodes.ours(nodes.get(node))).toArray(String[]::new);
         if (targets.length == 0) {
             listener.onResponse(response);
             return;
@@ -86,8 +86,11 @@ final class MlControllerNodes {
     }
 
     abstract static class Transport extends TransportNodesAction<Request, DeployResponse, NodeRequest, DeployNodeResponse> {
+        private final boolean remove;
+
         Transport(ActionType<DeployResponse> action, ThreadPool pool, ClusterService cluster, TransportService transport, ActionFilters filters) {
             super(action.name(), pool, cluster, transport, filters, Request::new, NodeRequest::new, ThreadPool.Names.MANAGEMENT, DeployNodeResponse.class);
+            remove = action == UNDEPLOY;
         }
 
         @Override
@@ -107,8 +110,9 @@ final class MlControllerNodes {
 
         @Override
         protected DeployNodeResponse nodeOperation(NodeRequest node) {
-            // Accelerated predictions read the authoritative controller revision.
-            // A delayed notification must not refill an already consumed bucket.
+            // Even an idle worker must forget an exhausted controller before
+            // an identical replacement arrives. Deploys read rules on prediction.
+            if (remove) MlCommons.get().controllers.removed(node.request.id);
             return new DeployNodeResponse(clusterService.localNode(), Map.of(node.request.id, "received"));
         }
     }

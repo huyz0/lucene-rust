@@ -217,12 +217,16 @@ def controller(calls, mid, stage):
             caller("POST", predict, body, user, 429)
     if stage in (1, 2, 4, 5, 6):
         coordinator = 2 if stage in (2, 4) else 0
+        original = calls[coordinator]("GET", api, user="owner")["user_rate_limiter"]
         calls[coordinator]("DELETE", api, user="owner")
         await_flag(False)
         for i, caller in enumerate(calls):
-            caller("POST", predict, body, f"quota-{stage}-{i}")
+            # Keep a worker idle during removal. At stages 2 and 4 the
+            # accelerated worker at index 1 must handle a stock removal.
+            if stage == 6 or i != 1:
+                caller("POST", predict, body, f"quota-{stage}-{i}")
         if stage != 6:
-            calls[2 - coordinator]("POST", api, rules, "owner")
+            calls[2 - coordinator]("POST", api, {"user_rate_limiter": original}, "owner")
             await_flag(True)
             for i, caller in enumerate(calls):
                 user = f"quota-{stage}-{i}"
@@ -565,7 +569,8 @@ def run():
                     if any(abs(a - b) > 1e-5 for a, b in zip(vector, local[0][1])):
                         raise AssertionError("accelerated upload differs from original stock vector")
                     local.append((mid, local[0][1]))
-                await_workers(calls[0], local)
+                for caller in calls:
+                    await_workers(caller, local)
                 check(calls, resources, seen, stage, local)
                 controller(calls, local[0][0], stage)
                 for caller in calls:

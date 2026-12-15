@@ -154,6 +154,10 @@ public final class MlControllers {
             ignored -> MlControllerNodes.notifyWorkers(ml, id, model, enabled, result, listener), listener::onFailure));
     }
 
+    void removed(String id) {
+        budgets.remove(id);
+    }
+
     void modelDeleted(String id, DeleteResponse result, ActionListener<DeleteResponse> listener) {
         budgets.remove(id);
         DeleteRequest delete = new DeleteRequest(MlIndices.CONTROLLER, id).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
