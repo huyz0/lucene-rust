@@ -185,8 +185,8 @@ def controller(calls, mid, stage):
     print("Verified controller at stage", stage, flush=True)
 
 
-def await_workers(call, local):
-    expected = set(call("GET", "_nodes")["nodes"])
+def await_workers(call, local, worker=None):
+    expected = {worker} if worker else set(call("GET", "_nodes")["nodes"])
     for _ in range(90):
         profiles = call("GET", "_plugins/_ml/profile/models?view=model").get("models", {})
         actual = {mid: set(profiles.get(mid, {}).get("worker_nodes", [])) for mid, _ in local}
@@ -342,8 +342,8 @@ def register_highlights(call, group, url):
     return call("POST", api + "models/_register?deploy=true", model, "owner")["model_id"]
 
 
-def highlights(calls, names, mid, requests, reference=None):
-    await_workers(calls[0], [(mid, None)])
+def highlights(calls, names, mid, requests, reference=None, worker=None):
+    await_workers(calls[0], [(mid, None)], worker)
     initial = reference is None
     if initial:
         reference = {}
@@ -367,6 +367,34 @@ def highlights(calls, names, mid, requests, reference=None):
             elif actual != reference[batch]:
                 raise AssertionError(("highlight replay", i, target, batch, actual, reference[batch]))
     return reference
+
+
+def pinned_highlights(calls, names, highlighter, requests, reference):
+    # Each index copy serves one search. A single deployment also pins the
+    # prediction, even when the shard node prefers local model execution.
+    api = "_plugins/_ml/models/"
+    call = calls[0]
+    original = call("GET", api + highlighter, user="owner")
+    workers = {node["name"]: node_id for node_id, node in call("GET", "_nodes")["nodes"].items()}
+    flag = "plugins.ml_commons.allow_custom_deployment_plan"
+    call("PUT", "_cluster/settings", {"transient": {flag: True}})
+    try:
+        for position in (0, 2):
+            worker = workers[names[position]]
+            model = {"name": f"pinned-{position}", "function_name": "remote",
+                     "model_group_id": original["model_group_id"], "connector_id": original["connector_id"]}
+            registered = call("POST", api + "_register", model, "owner")
+            mid = registered["model_id"]
+            completed(call, call("POST", api + mid + "/_deploy", {"node_ids": [worker]}, "owner"))
+            for caller in calls:
+                await_workers(caller, [(mid, None)], worker)
+            highlights(calls, names, mid, requests, reference, worker)
+            for caller in calls:
+                await_workers(caller, [(mid, None)], worker)
+            call("POST", api + mid + "/_undeploy", {}, "owner")
+            print("Verified highlights with sole worker", names[position], flush=True)
+    finally:
+        call("PUT", "_cluster/settings", {"transient": {flag: None}})
 
 
 def run():
@@ -487,6 +515,8 @@ def run():
                     for preference in ("_only_local", "_only_nodes:" + names[(stage + 1) % 3]):
                         ml_windows.compare(caller, reference, "&preference=" + preference)
                 highlights(calls, names, highlighter, highlight_requests, fragments)
+                if stage == 2:
+                    pinned_highlights(calls, names, highlighter, highlight_requests, fragments)
                 print("Verified hybrid DLS windows and highlights at stage", stage, flush=True)
                 # The exclusion also affects stock remote inference. Wait until each
                 # coordinator sees the chat deployment before restricting its workers.

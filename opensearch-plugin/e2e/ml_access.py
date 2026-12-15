@@ -390,7 +390,8 @@ def rag(call, url):
     session = call("POST", memory, {"name": "search history"})["memory_id"]
     path = memory + "/" + session + "/messages"
     for i in range(2):
-        call("POST", path, {"input": f"previous-{i}", "response": f"answer-{i}"})
+        suffix = ' / "quoted"\n\U0001f30d' if i else ""
+        call("POST", path, {"input": f"previous-{i}" + suffix, "response": f"answer-{i}"})
     history = []
     for i in range(2):
         question = "Which label next " + str(i) + "?"
