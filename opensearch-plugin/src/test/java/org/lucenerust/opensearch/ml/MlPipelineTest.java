@@ -17,6 +17,7 @@ import org.opensearch.core.common.io.stream.BytesStreamInput;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
 public class MlPipelineTest {
     @Test
@@ -188,6 +189,18 @@ public class MlPipelineTest {
         }
         assertThrows(IllegalArgumentException.class, () -> AgentSearchClient.result(Map.of(), true, ""));
         assertThrows(IllegalArgumentException.class, () -> AgentSearchClient.result(Map.of(), false, ""));
+    }
+
+    @Test
+    public void deploymentGraceHasTwoStrictBounds() {
+        long now = 1710000000000L;
+        assertTrue(MlRoutingSync.inGrace(now - 19999, now));
+        assertTrue(MlRoutingSync.inGrace(Long.toString(now + 19999), now));
+        assertTrue(MlRoutingSync.inGrace(java.time.Instant.ofEpochMilli(now).toString(), now));
+        for (Object stamp : List.of(now - 20000, now + 20000, "invalid", Long.MAX_VALUE, Long.MIN_VALUE)) {
+            assertEquals(false, MlRoutingSync.inGrace(stamp, now));
+        }
+        assertEquals(false, MlRoutingSync.inGrace(null, now));
     }
 
     @Test
