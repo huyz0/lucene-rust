@@ -125,7 +125,17 @@ final class NativeExecution {
         boolean plain = blob == hitsBlob && aggs == null && tree == null && sortBlob == null && collapseBlob == null
             && rescores == null && sort == null && terminateAfter == 0;
         if (live == null) {
+            if (p.collectorInput != null && !p.collectorInput.match(acquired.handle(), blob)) {
+                stats.nativeError();
+                return FallbackReason.ACCELERATED_ERROR.key();
+            }
             reason = hits.searchNative(ctx, acquired.handle(), blob, hitsBlob, sortBlob, collapseBlob, rescores, sort, scoreDocs, aggs, tree, false);
+            if (reason == null && p.collectorInput != null) {
+                // Collection may run user scripts. Never retry it after it has started.
+                if (p.collectorInput.collect()) {
+                    stats.collectorQuery();
+                }
+            }
         } else if (SearchEligibility.liveIneligible(ctx) != null) {
             // Lucene sees the view's documents as deleted and answers from the reader's.
             reason = FallbackReason.REALTIME_VIEW.key();

@@ -1158,3 +1158,43 @@ fn results_encode_as_documented() {
     assert_eq!((i64_at(&out, &mut at), i64_at(&out, &mut at)), (5, 6));
     assert_eq!(at, out.len());
 }
+
+#[test]
+fn collector_inputs_agree_on_the_live_documents_of_each_leaf() {
+    let (rc, h) = crate::jvm_reader::tests::open_live(&[4, 4], 0, &[&[0b1011], &[]]);
+    assert_eq!(rc, 0);
+    for query in [
+        term_blob("body", "fox"),
+        term_blob("body", "absent-abc"),
+        vec![
+            lucene_engine::query_blob::QUERY_TREE,
+            lucene_engine::query_blob::NODE_MATCH_ALL,
+        ],
+    ] {
+        let bits = aggregate_tree_blobs(h, &query, &[1, AGG_MATCHES, 0, 0]).unwrap();
+        let scores = aggregate_tree_blobs(h, &query, &[1, AGG_MATCHES, 1, 0]).unwrap();
+        let (mut b, mut s) = (0, 0);
+        for live in [0b1011_i64, 0b1111] {
+            assert_eq!(i32_at(&bits, &mut b), 4);
+            assert_eq!(i32_at(&scores, &mut s), 4);
+            let mask = i64_at(&bits, &mut b);
+            assert_eq!(mask & !live, 0);
+            if query[0] == lucene_engine::query_blob::QUERY_TREE {
+                assert_eq!(mask, live);
+            }
+            let mut seen = 0;
+            for _ in 0..i32_at(&scores, &mut s) {
+                let doc = i32_at(&scores, &mut s);
+                assert!((0..4).contains(&doc));
+                seen |= 1 << doc;
+                assert!(f32::from_bits(i32_at(&scores, &mut s) as u32).is_finite());
+            }
+            assert_eq!(mask, seen);
+        }
+        assert_eq!((b, s), (bits.len(), scores.len()));
+    }
+    for bad in [&[1, AGG_MATCHES, 2, 0][..], &[1, AGG_MATCHES, 0, 0, 0]] {
+        assert!(decode_tree(bad).is_err());
+    }
+    crate::jvm_reader::ffi_close_jvm_reader(h);
+}

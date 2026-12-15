@@ -2242,6 +2242,23 @@ fn collect_window(
     // multi-valued window goes document by document (through `Leaf::read`).
     let prefetched = leaf.pre_len > 0 && !leaf.pre_multi;
     match (node, &mut *state) {
+        (
+            AggNode::Nested { .. },
+            State::Fixed {
+                docs: counts, subs, ..
+            },
+        ) => return parent_window(node, counts, subs, leaf, docs, owners),
+        (
+            AggNode::ReverseNested { .. },
+            State::Fixed {
+                docs: counts, subs, ..
+            },
+        ) if subs.is_empty() => {
+            if let Some(n) = leaf.nested.as_deref_mut() {
+                n.count_parents(docs, owners, counts);
+            }
+            return Ok(());
+        }
         (AggNode::Metric { kind, needs, .. }, State::Metric(states)) if prefetched => {
             // `collect_needs`'s dispatch, once for the window: the state
             // keeps only the parts `needs` names (`MetricCol`).
@@ -2498,9 +2515,12 @@ fn collect_window(
             State::Fixed {
                 width,
                 docs: counts,
-                ..
+                subs: children,
             },
         ) if prefetched => {
+            if dense_range_metric(node, leaf, docs, owners, counts, children) {
+                return Ok(());
+            }
             // `collect`'s single-valued case placed for the whole window: a
             // value counts in each range holding it, in range order, and the
             // sub-aggregations get the window's (document, bucket) pairs in
@@ -3506,6 +3526,9 @@ fn collect(
                 }
                 return Ok(());
             }
+            if let Some(cells) = cells {
+                crate::geo_aggs::map_cells(&mut leaf.buf, cells.as_ref());
+            }
             let values = std::mem::take(&mut leaf.buf);
             let map = match &leaf.col {
                 Col::Ords(_, map) => *map,
@@ -3516,13 +3539,7 @@ fn collect(
             let mut previous = None;
             let mut out = Ok(());
             for &v in &values {
-                let key = if let Some(cells) = cells {
-                    // A point outside the grid's bounds has no cell.
-                    let Some(key) = cells.key(v) else {
-                        continue;
-                    };
-                    key
-                } else if *numeric {
+                let key = if *numeric || cells.is_some() {
                     v
                 } else {
                     match global_ord(map, v) {
@@ -3934,35 +3951,16 @@ fn collect(
             collect_bucket(node, docs, subs, &mut leaf.subs, doc, owning)?;
         }
         (AggNode::Nested { .. }, State::Fixed { docs, subs, .. }) => {
-            let Some(n) = leaf.nested.as_deref_mut() else {
-                return Ok(());
-            };
-            // `parentDocs == null || childDocs == null`: nothing to join.
-            if n.parents.is_empty() || n.children.is_empty() {
-                return Ok(());
-            }
-            if n.current != doc {
-                flush_nested(node, docs, subs, leaf)?;
-                if let Some(n) = leaf.nested.as_deref_mut() {
-                    n.current = doc;
-                    n.buffer.push(owning);
-                }
-            } else {
-                n.buffer.push(owning);
-            }
+            buffer_parent(node, docs, subs, leaf, doc, owning)?;
         }
         (AggNode::ReverseNested { .. }, State::Fixed { docs, subs, .. }) => {
-            let Some(n) = leaf.nested.as_deref_mut() else {
+            let Some(parent) = leaf
+                .nested
+                .as_deref_mut()
+                .and_then(|n| n.new_parent(doc, owning))
+            else {
                 return Ok(());
             };
-            if n.parents.is_empty() {
-                return Ok(());
-            }
-            let parent = n.next_parent(doc);
-            if n.last.get(&owning).is_some_and(|&last| parent <= last) {
-                return Ok(());
-            }
-            n.last.insert(owning, parent);
             collect_bucket(node, docs, subs, &mut leaf.subs, parent, owning)?;
         }
         _ => {
@@ -3998,62 +3996,8 @@ fn global_ord(map: &[i64], ord: i64) -> Result<i64> {
         })
 }
 
-/// `RangeAggregator.maxTo`.
-fn max_to(ranges: &[(f64, f64)]) -> Vec<f64> {
-    let mut out = Vec::with_capacity(ranges.len());
-    for (i, &(_, to)) in ranges.iter().enumerate() {
-        out.push(match i {
-            0 => to,
-            _ => java_math::java_max(to, out[i - 1]),
-        });
-    }
-    out
-}
-
-/// Ranges [`collect_window`] places a value among by comparing it with each.
-const FEW_RANGES: usize = 16;
-
-/// `RangeAggregator.MatchedRange`: the ranges `[start, end)` that may hold
-/// `value`, searching from `low`.
-fn matched_range(ranges: &[(f64, f64)], low: usize, value: f64, max_to: &[f64]) -> (usize, usize) {
-    // Signed, as Java's ints are: `hi` may reach -1.
-    let from = |i: i64| ranges[i as usize].0;
-    let max = |i: i64| max_to[i as usize];
-    let (mut lo, mut hi) = (low as i64, ranges.len() as i64 - 1);
-    let mut mid = (lo + hi) >> 1;
-    while lo <= hi {
-        if value < from(mid) {
-            hi = mid - 1;
-        } else if value >= max(mid) {
-            lo = mid + 1;
-        } else {
-            break;
-        }
-        mid = (lo + hi) >> 1;
-    }
-    if lo > hi {
-        return (lo as usize, lo as usize);
-    }
-    let (mut start_lo, mut start_hi) = (lo, mid);
-    while start_lo <= start_hi {
-        let m = (start_lo + start_hi) >> 1;
-        if value >= max(m) {
-            start_lo = m + 1;
-        } else {
-            start_hi = m - 1;
-        }
-    }
-    let (mut end_lo, mut end_hi) = (mid, hi);
-    while end_lo <= end_hi {
-        let m = (end_lo + end_hi) >> 1;
-        if value < from(m) {
-            end_hi = m - 1;
-        } else {
-            end_lo = m + 1;
-        }
-    }
-    (start_lo as usize, (end_hi + 1) as usize)
-}
+mod ranges;
+use ranges::*;
 
 use point_visitors::*;
 mod point_visitors;

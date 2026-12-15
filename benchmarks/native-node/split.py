@@ -58,6 +58,7 @@ def pstats():
             "fb_ns": q.get("fallback", 0), "fb_n": q.get("fallback_count", 0),
             "fetch_ns": f.get("accelerated", 0), "fetch_fb_ns": f.get("fallback", 0),
             "fetch_n": f.get("accelerated_count", 0), "fetch_fb_n": f.get("fallback_count", 0),
+            "collector_n": s.get("opensearch_collector_queries", 0),
             "fallbacks": s.get("fallbacks", {})}
 
 
@@ -101,6 +102,7 @@ def main():
         if a and b:
             r["native_ms"] = (b["nat_ns"] - a["nat_ns"]) / 1e6 / n
             r["fallback_ms"] = (b["fb_ns"] - a["fb_ns"]) / 1e6 / n
+            r["opensearch_collector_n"] = (b["collector_n"] - a["collector_n"]) / n
             r["native_n"] = (b["nat_n"] - a["nat_n"]) / n
             r["fallback_n"] = (b["fb_n"] - a["fb_n"]) / n
             r["fetch_ms"] = (b["fetch_ns"] - a["fetch_ns"] + b["fetch_fb_ns"] - a["fetch_fb_ns"]) / 1e6 / n

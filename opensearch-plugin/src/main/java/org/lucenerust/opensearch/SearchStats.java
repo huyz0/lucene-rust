@@ -22,6 +22,17 @@ public final class SearchStats {
         nativeQueries.increment();
     }
 
+    private final LongAdder collectorQueries = new LongAdder();
+
+    /** A subset of accelerated queries that supplied matches to OpenSearch aggregation collectors. */
+    void collectorQuery() {
+        collectorQueries.increment();
+    }
+
+    long collectorCount() {
+        return collectorQueries.sum();
+    }
+
     private final LongAdder directSearches = new LongAdder();
 
     /** A search {@link DirectSearch} answered without OpenSearch's search action; also counted as native. */

@@ -303,6 +303,8 @@ fn evict_node(node: &Node) {
 pub(crate) enum SortColumn {
     /// Ordinals, `-1` for a document without one.
     Ords(Vec<i32>),
+    /// Target documents and their leaf ordinals for a join relation.
+    Join(Vec<(i32, i32)>),
     /// A field's terms read back from its postings (the `_id` field sorts as OpenSearch's
     /// uninverted fielddata does): each document's term ordinal (`-1` for none), and the
     /// terms in order, `bytes[offsets[o]..offsets[o + 1]]` being term `o`.
@@ -340,6 +342,7 @@ pub(crate) enum SortColumn {
 impl SortColumn {
     fn ram_bytes(&self) -> usize {
         match self {
+            SortColumn::Join(v) => v.len() * 8,
             SortColumn::Ords(o) => o.len() * 4,
             SortColumn::Terms {
                 ords,
@@ -707,6 +710,13 @@ impl SegmentQueryCache {
             let mut c = lock(&self.columns);
             if let Some(col) = c.built.get(key) {
                 return Ok(Some(Arc::clone(col)));
+            }
+            // Join keys contain request terms. Bound admission metadata even
+            // when a column never reaches its second use or exceeds the budget.
+            if key.starts_with("join:")
+                && (key.len() > 4096 || (c.uses.len() >= 256 && !c.uses.contains_key(key)))
+            {
+                return Ok(None);
             }
             let uses = c.uses.entry(key.to_string()).or_insert(0);
             *uses = uses.saturating_add(1);
@@ -1121,3 +1131,22 @@ impl Scorer for CachedScorer {
 
 #[cfg(test)]
 mod tests;
+
+#[test]
+fn join_admission_bounds_one_off_terms() {
+    let cache = SegmentQueryCache::default();
+    for i in 0..512 {
+        let key = format!("join:{i}");
+        assert!(cache
+            .sort_column(&key, MIN_SEGMENT_SIZE, &mut || unreachable!())
+            .unwrap()
+            .is_none());
+    }
+    assert_eq!(lock(&cache.columns).uses.len(), 256);
+    assert!(cache
+        .sort_column("join:0", MIN_SEGMENT_SIZE, &mut || Ok(SortColumn::Join(
+            Vec::new()
+        )))
+        .unwrap()
+        .is_some());
+}

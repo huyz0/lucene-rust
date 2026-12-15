@@ -1183,6 +1183,7 @@ fn req_excl_score<C: ScoringCollector + ?Sized>(
 ) -> Result<i32> {
     const WINDOW_SIZE: i64 = 4096;
     let mut up_to = min;
+    let mut excluded = DocScores::default();
     let mut previous = (0usize, 0usize);
     while up_to < max {
         let window_min = up_to;
@@ -1195,12 +1196,24 @@ fn req_excl_score<C: ScoringCollector + ?Sized>(
         if window.len() < hi {
             *window = FixedBitSet::new(hi.max(window.len().saturating_mul(2)));
         }
-        let mut d = excl.doc_id();
-        while d < window_max {
-            if !excl.two_phase() || excl.matches()? {
-                window.set(d as usize);
+        // An exact iterator can decode a postings block at a time. A
+        // two-phase iterator first needs confirmation on the current doc.
+        if !excl.two_phase() {
+            while excl.doc_id() < window_max {
+                excl.next_docs_unscored(window_max, None, &mut excluded)?;
+                for &doc in &excluded.docs {
+                    // FBS: the batch ends before window_max, covered by window.
+                    window.set(doc as usize);
+                }
             }
-            d = excl.next_doc()?;
+        } else {
+            let mut d = excl.doc_id();
+            while d < window_max {
+                if excl.matches()? {
+                    window.set(d as usize);
+                }
+                d = excl.next_doc()?;
+            }
         }
         let length = hi - lo;
         let valid = live_docs.map_or(length, |l| length.min(l.len().saturating_sub(lo)));

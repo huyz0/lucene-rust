@@ -55,7 +55,6 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
-import java.util.function.LongPredicate;
 import java.util.function.Predicate;
 
 /**
@@ -92,6 +91,10 @@ public final class NativeAggregationTree {
     static final byte SCRIPT_METRIC = 18;
     /** A prefix: the next node reads a Painless script's values ({@code AGG_SCRIPT_VALUES}). */
     static final byte SCRIPT_VALUES = 19;
+    static final byte WEIGHTED_AVG = 20;
+    static final byte GEO_POINTS = 21;
+    static final byte GEO_GRID = 22;
+    static final byte GEO_DISTANCE = 23;
     /** {@code date_histogram} unit codes, in the order {@code agg_tree.rs} lists them. */
     private static final Rounding.DateTimeUnit[] UNITS = {
         Rounding.DateTimeUnit.WEEK_OF_WEEKYEAR,
@@ -170,6 +173,9 @@ public final class NativeAggregationTree {
 
         /** Each sub-aggregation's results for {@code n} owning buckets, gathered per bucket. */
         List<InternalAggregations> readSubs(ByteBuffer in, int n) throws ReflectiveOperationException {
+            if (subs.isEmpty()) {
+                return java.util.Collections.nCopies(n, InternalAggregations.EMPTY);
+            }
             List<List<InternalAggregation>> per = new ArrayList<>(n);
             for (int i = 0; i < n; i++) {
                 per.add(new ArrayList<>(subs.size()));
@@ -315,6 +321,7 @@ public final class NativeAggregationTree {
         BytesRef missingTerm;
         /** {@code include}/{@code exclude}: the ordinal count and the accepted ones' bits, or null. */
         long[][] accepted;
+        int avgCandidates;
 
         TermsNode(AggregatorBase agg, List<Node> subs, NativeAggregations.Terms terms) {
             super(agg, subs);
@@ -324,8 +331,9 @@ public final class NativeAggregationTree {
         @Override
         void write(ByteArrayOutputStream out) {
             out.write(TERMS);
-            terms.write(out);
-            out.write(NativeAggregations.orderCode(terms.order()));
+            // Key order keeps all candidates until the metric results are available.
+            terms.write(out, avgCandidates == 0 ? terms.thresholds().getShardSize() : avgCandidates);
+            out.write(NativeAggregations.orderCode(avgCandidates == 0 ? terms.order() : BucketOrder.key(true)));
             // Flags: 1, min_doc_count 0; 2, a missing term follows; 4, the accepted ordinals.
             out.write(
                 (terms.thresholds().getMinDocCount() == 0 ? 1 : 0) | (missingTerm != null ? 2 : 0) | (accepted != null ? 4 : 0)
@@ -378,6 +386,12 @@ public final class NativeAggregationTree {
                             terms.format()
                         )
                     );
+                }
+                if (avgCandidates != 0) {
+                    if (other[i] != 0) {
+                        throw new IllegalStateException("incomplete average candidates");
+                    }
+                    other[i] = NativeKeywordTerms.trimByAverage(buckets, terms.order(), terms.thresholds().getShardSize());
                 }
                 out.add(
                     new StringTerms(
@@ -588,28 +602,13 @@ public final class NativeAggregationTree {
 
     static final class DateHistogramNode extends Node {
         final String field;
-        final byte unit;
-        final long interval;
-        final long zoneMillis;
-        final long offset;
+        final DateCode rounding;
         final LongBounds hardBounds;
 
-        DateHistogramNode(
-            AggregatorBase agg,
-            List<Node> subs,
-            String field,
-            byte unit,
-            long interval,
-            long zoneMillis,
-            long offset,
-            LongBounds hard
-        ) {
+        DateHistogramNode(AggregatorBase agg, List<Node> subs, String field, DateCode rounding, LongBounds hard) {
             super(agg, subs);
             this.field = field;
-            this.unit = unit;
-            this.interval = interval;
-            this.zoneMillis = zoneMillis;
-            this.offset = offset;
+            this.rounding = rounding;
             this.hardBounds = hard;
         }
 
@@ -617,12 +616,7 @@ public final class NativeAggregationTree {
         void write(ByteArrayOutputStream out) {
             out.write(DATE_HISTOGRAM);
             writeString(out, field);
-            out.write(unit);
-            if (unit == UNIT_INTERVAL) {
-                writeLong(out, interval);
-            }
-            writeLong(out, zoneMillis);
-            writeLong(out, offset);
+            writeRounding(out, rounding);
             Long min = hardBounds == null ? null : hardBounds.getMin();
             Long max = hardBounds == null ? null : hardBounds.getMax();
             out.write((min != null ? 1 : 0) | (max != null ? 2 : 0));
@@ -722,7 +716,7 @@ public final class NativeAggregationTree {
         }
     }
 
-    static final class RangeNode extends FixedNode {
+    static class RangeNode extends FixedNode {
         final String field;
         final byte valueKind;
         final RangeAggregator.Range[] ranges;
@@ -734,11 +728,15 @@ public final class NativeAggregationTree {
             this.ranges = ranges;
         }
 
-        @Override
-        void write(ByteArrayOutputStream out) {
+        void writeSource(ByteArrayOutputStream out) {
             out.write(RANGE);
             writeString(out, field);
             out.write(valueKind);
+        }
+
+        @Override
+        void write(ByteArrayOutputStream out) {
+            writeSource(out);
             NativeAggregations.writeInt(out, ranges.length);
             for (RangeAggregator.Range r : ranges) {
                 writeLong(out, Double.doubleToRawLongBits(r.getFrom()));
@@ -763,7 +761,7 @@ public final class NativeAggregationTree {
         }
     }
 
-    static final class FiltersNode extends FixedNode {
+    static class FiltersNode extends FixedNode {
         final byte[][] filters;
         final boolean other;
 
@@ -1024,6 +1022,9 @@ public final class NativeAggregationTree {
 
     /** The aggregations the native planner has a node for (a shape inside one may still not be). */
     private static final java.util.Set<String> PLANNED = java.util.Set.of(
+        "RareTermsAggregatorFactory", "MultiTermsAggregationFactory",
+        "GeoHashGridAggregatorFactory", "GeoTileGridAggregatorFactory", "GeoDistanceRangeAggregatorFactory", "BinaryRangeAggregatorFactory",
+        "WeightedAvgAggregatorFactory", "GeoBoundsAggregatorFactory", "GeoCentroidAggregatorFactory",
         "AvgAggregatorFactory", "ExtendedStatsAggregatorFactory", "MaxAggregatorFactory", "MinAggregatorFactory", "StatsAggregatorFactory", "SumAggregatorFactory",
         "ValueCountAggregatorFactory", "CompositeAggregationFactory", "FilterAggregatorFactory", "FiltersAggregatorFactory",
         "GlobalAggregatorFactory", "DateHistogramAggregatorFactory", "HistogramAggregatorFactory", "NestedAggregatorFactory",
@@ -1309,6 +1310,22 @@ public final class NativeAggregationTree {
             return null;
         }
         switch (factory) {
+            case AGGS + "bucket.terms.RareTermsAggregatorFactory":
+                return top && subs.isEmpty() ? NativeTermSets.rare(ctx, agg, (ValuesSourceConfig) CONFIG.get(f)) : null;
+            case AGGS + "bucket.terms.MultiTermsAggregationFactory":
+                return top && subs.isEmpty() ? NativeTermSets.multi(ctx, agg, f) : null;
+            case AGGS + "bucket.range.BinaryRangeAggregatorFactory":
+                return NativeSpatialBuckets.ip(ctx, agg, (ValuesSourceConfig) CONFIG.get(f), subs, fieldOk);
+            case AGGS + "bucket.range.GeoDistanceRangeAggregatorFactory":
+                return NativeSpatialBuckets.distance(agg, f, (ValuesSourceConfig) CONFIG.get(f), subs);
+            case NativeSpatialBuckets.HASH:
+            case NativeSpatialBuckets.TILE:
+                return subs.isEmpty() ? NativeSpatialBuckets.grid(agg, f, (ValuesSourceConfig) CONFIG.get(f)) : null;
+            case AGGS + "metrics.WeightedAvgAggregatorFactory":
+                return NativeFieldMetrics.weighted(agg, f);
+            case AGGS + "metrics.GeoCentroidAggregatorFactory":
+            case "org.opensearch.geo.search.aggregations.metrics.GeoBoundsAggregatorFactory":
+                return NativeFieldMetrics.geo(agg, (ValuesSourceConfig) CONFIG.get(f));
             case AGGS + "bucket.global.GlobalAggregatorFactory":
                 return top ? new GlobalNode(agg, subs) : null;
             case AGGS + "metrics.TopHitsAggregatorFactory":
@@ -1424,17 +1441,17 @@ public final class NativeAggregationTree {
             default:
                 break;
         }
-        // The values-source aggregations: a mapped field, no script or missing value.
+        return mappedNode(ctx, f, agg, top, subs, factory, aggClass);
+    }
+
+    private static Node mappedNode(SearchContext ctx, AggregatorFactory f, AggregatorBase agg, boolean top, List<Node> subs,
+                                   String factory, String aggClass) throws Exception {
         ValuesSourceConfig config = (ValuesSourceConfig) CONFIG.get(f);
-        if (config != null && config.script() != null && config.fieldContext() == null) {
+        if (config != null && config.script() != null) {
             Node scripted = scriptValuesNode(ctx, f, agg, subs, config, factory, aggClass);
             return scripted != null ? scripted : scriptMetric(ctx, f, agg, subs, config);
         }
-        if (config != null && config.script() != null && config.fieldContext() != null) {
-            Node scripted = scriptValuesNode(ctx, f, agg, subs, config, factory, aggClass);
-            return scripted != null ? scripted : scriptMetric(ctx, f, agg, subs, config);
-        }
-        if (config == null || config.script() != null || config.fieldContext() == null) {
+        if (config == null || config.fieldContext() == null) {
             return null;
         }
         MappedFieldType type = config.fieldContext().fieldType();
@@ -1469,31 +1486,6 @@ public final class NativeAggregationTree {
         return n;
     }
 
-    /**
-     * A keyword {@code terms} aggregator's {@code include}/{@code exclude} as the bits of the global
-     * ordinals it accepts: GlobalOrdinalsStringTermsAggregator's {@code acceptedGlobalOrdinals} (built
-     * by {@code IncludeExclude.OrdinalsFilter} over its missing-replaced values) asked of each of its
-     * {@code valueCount} ordinals. Null for another aggregator (an {@code execution_hint: map} one).
-     */
-    static long[][] acceptedOrdinals(AggregatorBase agg) throws ReflectiveOperationException {
-        if (Reflect.inHierarchy(agg.getClass(), "acceptedGlobalOrdinals") == null
-            || Reflect.inHierarchy(agg.getClass(), "valueCount") == null) {
-            return null;
-        }
-        LongPredicate accepted = (LongPredicate) get(agg, "acceptedGlobalOrdinals");
-        long count = (long) get(agg, "valueCount");
-        if (count < 0 || (count + 63) / 64 > Integer.MAX_VALUE) {
-            return null;
-        }
-        long[] words = new long[(int) ((count + 63) / 64)];
-        for (long ord = 0; ord < count; ord++) {
-            if (accepted.test(ord)) {
-                words[(int) (ord >>> 6)] |= 1L << (ord & 63);
-            }
-        }
-        return new long[][] { { count }, words };
-    }
-
     /** {@link #node} for a values-source aggregation; {@code missing}: it has a {@code missing} value. */
     private static Node valuesSourceNode(
         SearchContext ctx,
@@ -1512,20 +1504,7 @@ public final class NativeAggregationTree {
         switch (factory) {
             case TERMS_FACTORY: {
                 if (type instanceof KeywordFieldMapper.KeywordFieldType) {
-                    NativeAggregations.Terms t = NativeAggregations.termsSpec(ctx, f, config);
-                    // min_doc_count 0: every term an empty bucket, none of
-                    // which has sub-aggregations.
-                    if (t == null || (t.thresholds().getMinDocCount() == 0 && subs.isEmpty() == false)) {
-                        return null;
-                    }
-                    TermsNode node = new TermsNode(agg, subs, t);
-                    if (NativeAggregations.hasIncludeExclude(f)) {
-                        node.accepted = acceptedOrdinals(agg);
-                        if (node.accepted == null) {
-                            return null;
-                        }
-                    }
-                    return node;
+                    return NativeKeywordTerms.node(ctx, f, agg, top, subs, config, field);
                 }
                 // Numeric: integers, longs, floats, doubles and millisecond dates, collected by
                 // NumericTermsAggregator (not a significant-terms or star-tree variant).
@@ -1661,49 +1640,50 @@ public final class NativeAggregationTree {
         return null;
     }
 
-    /** A {@code date_histogram} whose rounding is a unit or an interval in a fixed-offset zone. */
+    /** A {@code date_histogram} whose rounding is a unit or an interval. */
     private static Node dateHistogram(AggregatorBase agg, List<Node> subs, String field, Rounding rounding, LongBounds hard)
         throws ReflectiveOperationException {
-        long[] r = roundingCode(rounding);
-        return r == null ? null : new DateHistogramNode(agg, subs, field, (byte) r[0], r[1], r[2], r[3], hard);
+        DateCode code = roundingCode(rounding);
+        return code == null ? null : new DateHistogramNode(agg, subs, field, code, hard);
     }
 
-    /**
-     * A rounding the native side takes, a unit or an interval in a fixed-offset zone, as {unit code,
-     * interval, zone offset millis, offset}; or null.
-     */
-    static long[] roundingCode(Rounding rounding) throws ReflectiveOperationException {
+    record DateCode(byte unit, long interval, ZoneId zone, long offset) {}
+
+    static DateCode roundingCode(Rounding rounding) throws ReflectiveOperationException {
         long offset = rounding.offset();
         Rounding inner = rounding.withoutOffset();
         ZoneId zone = (ZoneId) get(inner, "timeZone");
-        if (zone == null || zone.getRules().isFixedOffset() == false) {
+        if (zone == null) {
             return null;
         }
-        long zoneMillis = zone.getRules().getOffset(Instant.EPOCH).getTotalSeconds() * 1000L;
         String kind = inner.getClass().getSimpleName();
         if (kind.equals("TimeUnitRounding")) {
             Rounding.DateTimeUnit unit = (Rounding.DateTimeUnit) get(inner, "unit");
             byte code = (byte) Arrays.asList(UNITS).indexOf(unit);
-            return code < 0 ? null : new long[] { code, 0, zoneMillis, offset };
+            return code < 0 ? null : new DateCode(code, 0, zone, offset);
         }
         if (kind.equals("TimeIntervalRounding")) {
-            return new long[] { UNIT_INTERVAL, (long) get(inner, "interval"), zoneMillis, offset };
+            return new DateCode(UNIT_INTERVAL, (long) get(inner, "interval"), zone, offset);
         }
         return null;
     }
 
     /** A rounding's blob, as {@link #roundingCode} gave it. */
-    static void writeRounding(ByteArrayOutputStream out, long[] r) {
-        out.write((int) r[0]);
-        if (r[0] == UNIT_INTERVAL) {
-            writeLong(out, r[1]);
+    static void writeRounding(ByteArrayOutputStream out, DateCode r) {
+        out.write(r.unit());
+        if (r.unit() == UNIT_INTERVAL) {
+            writeLong(out, r.interval());
         }
-        writeLong(out, r[2]);
-        writeLong(out, r[3]);
+        boolean fixed = r.zone().getRules().isFixedOffset();
+        writeLong(out, fixed ? r.zone().getRules().getOffset(Instant.EPOCH).getTotalSeconds() * 1000L : Long.MIN_VALUE);
+        writeLong(out, r.offset());
+        if (fixed == false) {
+            writeString(out, r.zone().getId());
+        }
     }
 
     /** A filter's query blob, rewritten as the filter aggregators rewrite it, or null. */
-    private static byte[] filterBlob(SearchContext ctx, Query q, Predicate<String> fieldOk) throws java.io.IOException {
+    static byte[] filterBlob(SearchContext ctx, Query q, Predicate<String> fieldOk) throws java.io.IOException {
         if (q == null) {
             return null;
         }

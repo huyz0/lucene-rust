@@ -44,6 +44,12 @@ pub struct JvmReaderHandle {
     /// first use: `None` past [`Self::cacheable`].
     pub agg_identities:
         std::sync::OnceLock<Vec<Option<lucene_aggs::bucket_aggs::segment_cache::SegmentIdentity>>>,
+    /// A bounded daily synopsis of one single-valued point field.
+    pub(crate) dates: crate::agg_tree::shard::DateColumn,
+    /// Dense singleton keyword columns for shard collection.
+    pub(crate) columns: crate::agg_tree::columns::Columns,
+    /// Bounded ordinal projections for single-leaf parent/child joins.
+    pub(crate) joins: crate::agg_tree::shard::JoinColumns,
     /// The shard path the reader's files are under, noted for each call
     /// that reads them .
     pub path: std::sync::Arc<str>,
@@ -126,6 +132,9 @@ pub fn open_reader(
         deleted,
         commit_live: std::sync::Mutex::new(None),
         cacheable,
+        dates: Default::default(),
+        columns: Default::default(),
+        joins: Default::default(),
         agg_identities: std::sync::OnceLock::new(),
         path: Arc::from(path),
     })
@@ -204,6 +213,9 @@ pub fn open_view(
         deleted,
         commit_live: std::sync::Mutex::new(None),
         cacheable,
+        dates: Default::default(),
+        columns: Default::default(),
+        joins: Default::default(),
         agg_identities: std::sync::OnceLock::new(),
         path: Arc::clone(&base.path),
     })

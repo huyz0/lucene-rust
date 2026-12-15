@@ -187,6 +187,29 @@ impl<'c> ValuesContext<'c> {
         self.leaf
     }
 
+    /// Collect a filter in bulk for a values source that only needs membership.
+    /// Returns None outside a running leaf or for an unbounded leaf.
+    pub fn filter_words(&self, filter: &crate::query::Clause) -> Result<Option<Vec<u64>>> {
+        let Some(ctx) = self.exec_leaf() else {
+            return Ok(None);
+        };
+        let Some(max) = ctx.max_doc else {
+            return Ok(None);
+        };
+        let clause = filter.clone().rewrite();
+        let q = BooleanQuery {
+            must: vec![clause.clone()],
+            ..Default::default()
+        };
+        let mut words = Vec::new();
+        match crate::segment_match::segment_match_bits(&ctx, &q, &clause, None, max, &mut words)? {
+            Some(true) => (),
+            Some(false) => words.resize((max as usize).div_ceil(64), u64::MAX),
+            None => (),
+        }
+        Ok(Some(words))
+    }
+
     /// The searcher, which a query-backed source needs.
     ///
     /// # Errors

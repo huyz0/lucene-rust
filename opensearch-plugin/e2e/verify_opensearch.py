@@ -219,6 +219,36 @@ def load(index, docs, seed, deletes=True):
 # (no encodable shape is routed to Lucene as slower, so `accelerated_shapes` fast
 # and all agree); anything else is the fallback reason
 # expected in both modes ("query_*" matches any query class).
+def collector_rows():
+    """Native query matches with the shard state held by OpenSearch collectors."""
+    rows = []
+
+    def add(name, agg, query=None, expect="collector"):
+        body = {"size": 0, "aggs": {"a": agg}}
+        if query is not None:
+            body["query"] = query
+        rows.append((name, body, expect))
+
+    term = {"term": {"body": "alpha"}}
+    child = {"tags": {"terms": {"field": "tag", "size": 5}}}
+    add("adaptive dates", {"auto_date_histogram": {"field": "ts", "buckets": 15}})
+    add("variable widths", {"variable_width_histogram": {"field": "price", "buckets": 8}})
+    add("matrix stats", {"matrix_stats": {"fields": ["qty", "price"]}})
+    add("sample", {"sampler": {"shard_size": 40}, "aggs": child}, term)
+    add("diversified sample", {"diversified_sampler": {"shard_size": 40, "field": "tag"}, "aggs": child}, term)
+    add("script keys", {"terms": {"script": {"source": "doc['tag'].value + '-' + (doc['n'].value % 3)"}}})
+    add("stateful metric", {"scripted_metric": {
+        "init_script": "state.s = 0L",
+        "map_script": "state.s += doc['qty'].value",
+        "combine_script": "return state.s",
+        "reduce_script": "long t = 0; for (s in states) { t += s } return t",
+    }}, term)
+    add("empty sample", {"sampler": {"shard_size": 10}, "aggs": child}, {"term": {"body": "no-such-word"}})
+    add("matrix with range", {"matrix_stats": {"fields": ["qty", "price"]}},
+        {"range": {"qty": {"gt": 10}}}, "aggregations")
+    return rows
+
+
 def matrix():
     q = []
     add = lambda name, body, expect: q.append((name, body, expect))
@@ -229,6 +259,8 @@ def matrix():
     add("match operator and", {"query": {"match": {"body": {"query": "alpha beta", "operator": "and"}}}}, "native")
     add("match minimum_should_match", {"query": {"match": {"body": {"query": "alpha beta gamma delta", "minimum_should_match": 2}}}}, "native")
     add("term keyword", {"query": {"term": {"tag": "gamma"}}}, "native")
+    add("boosting term pair", {"query": {"boosting": {"positive": {"match": {"body": "alpha"}}, "negative": {"match": {"body": "beta"}}, "negative_boost": 0.2}}}, "native")
+    add("boosting zero factor", {"query": {"boosting": {"positive": {"match": {"body": "alpha"}}, "negative": {"match": {"body": "beta"}}, "negative_boost": 0.0}}}, "query_FunctionScoreQuery")
     add("term missing", {"query": {"term": {"tag": "no-such-tag"}}}, "native")
     add("bool must+should", {"query": {"bool": {"must": [{"match": {"body": "alpha"}}], "should": [{"match": {"title": "beta"}}]}}}, "native")
     add("bool must_not", {"query": {"bool": {"must": [{"match": {"body": "beta"}}], "must_not": [{"term": {"tag": "alpha"}}]}}}, "native")
@@ -319,6 +351,8 @@ def matrix():
     add("range float, exact total", {"track_total_hits": True, "query": {"range": {"ratio": {"gte": 0.25, "lte": 0.5}}}}, "native")
     add("range half_float, exact total", {"track_total_hits": True, "query": {"range": {"hf": {"gte": 2.5, "lt": 7}}}}, "native")
     add("range unsigned_long, exact total", {"track_total_hits": True, "query": {"range": {"ul": {"gte": 18_000_000_000_000_000_700}}}}, "native")
+    add("IP ranges with overlap", {"size": 0, "aggs": {"ip": {"ip_range": {"field": "addr", "keyed": True, "ranges": [
+        {"to": "10.0.3.0"}, {"mask": "10.0.2.0/24"}, {"from": "10.0.3.0"}]}}}}, "native")
     add("term ip", {"query": {"term": {"addr": "10.0.3.39"}}}, "native")
     add("term ip CIDR", {"query": {"bool": {"must": [{"match": {"body": "alpha"}}], "filter": [{"term": {"addr": "10.0.2.0/24"}}]}}}, "native")
     add("range ip, exact total", {"track_total_hits": True, "query": {"range": {"addr": {"gte": "10.0.1.0", "lt": "10.0.4.128"}}}}, "native")
@@ -489,7 +523,14 @@ def matrix():
     add("agg date_histogram week, year, quarter", {"size": 0, "aggs": {"w": {"date_histogram": {"field": "ts", "calendar_interval": "week"}}, "y": {"date_histogram": {"field": "ts", "calendar_interval": "year"}}, "q": {"date_histogram": {"field": "ts", "calendar_interval": "quarter"}}}}, "native")
     add("agg date_histogram fixed + offset", {"size": 0, "query": {"match": {"body": "kappa"}}, "aggs": {"d": {"date_histogram": {"field": "ts", "fixed_interval": "90m", "offset": "+17m", "min_doc_count": 0}}}}, "native")
     add("agg date_histogram hour in +05:30", {"size": 0, "aggs": {"d": {"date_histogram": {"field": "@timestamp", "calendar_interval": "hour", "time_zone": "+05:30", "min_doc_count": 1}}}}, "native")
-    add("agg date_histogram in a DST zone", {"size": 0, "aggs": {"d": {"date_histogram": {"field": "ts", "calendar_interval": "day", "time_zone": "Europe/Paris"}}}}, "aggregations")
+    add("agg date_histogram in a DST zone", {"size": 0, "aggs": {"d": {"date_histogram": {"field": "ts", "calendar_interval": "day", "time_zone": "Europe/Paris"}}}}, "native")
+    add("agg date_histogram fixed in a DST zone", {"size": 0, "aggs": {"d": {"date_histogram": {"field": "ts", "fixed_interval": "6h", "time_zone": "America/New_York"}}}}, "native")
+    add("agg rare keywords", {"size": 0, "query": {"range": {"n": {"lt": 10}}},
+        "aggs": {"r": {"rare_terms": {"field": "tag", "max_doc_count": 2}}}}, "native")
+    add("agg keyword pairs", {"size": 0, "aggs": {"pairs": {"multi_terms": {
+        "terms": [{"field": "tag"}, {"field": "tag"}], "size": 3}}}}, "native")
+    add("agg weighted average", {"size": 0, "aggs": {"w": {"weighted_avg": {"value": {"field": "price"}, "weight": {"field": "qty"}}}}}, "native")
+    add("agg weighted missing fallback", {"size": 0, "aggs": {"w": {"weighted_avg": {"value": {"field": "price", "missing": 3}, "weight": {"field": "qty"}}}}}, "aggregations")
     add("agg range", {"size": 0, "query": {"match": {"body": "lambda"}}, "aggs": {"r": {"range": {"field": "price", "ranges": [{"to": 0}, {"from": 0, "to": 100}, {"from": 50, "to": 250}, {"from": 250}]}}}}, "native")
     add("agg range multi-valued keyed + avg", {"size": 0, "aggs": {"r": {"range": {"field": "mi", "keyed": True, "ranges": [{"key": "neg", "to": 0}, {"from": -20, "to": 20}, {"from": 0}]}, "aggs": {"a": {"avg": {"field": "mi"}}}}}}, "native")
     add("agg date_range", {"size": 0, "aggs": {"r": {"date_range": {"field": "ts", "ranges": [{"to": 1_700_100_000_000}, {"from": 1_700_100_000_000, "to": 1_700_300_000_000}, {"from": 1_700_300_000_000}]}}}}, "native")
@@ -504,7 +545,9 @@ def matrix():
     add("agg global + main", {"size": 3, "query": {"match": {"body": "sigma"}}, "aggs": {"all": {"global": {}, "aggs": {"t": {"terms": {"field": "tag", "size": 2}}}}, "s": {"sum": {"field": "qty"}}}}, "native")
     add("agg bucket tree with hits and a sort", {"query": {"match": {"body": "tau"}}, "sort": [{"n": "desc"}], "aggs": {"h": {"histogram": {"field": "qty", "interval": 5}, "aggs": {"s": {"sum": {"field": "ratio"}}}}}}, "native")
     add("agg bucket tree behind min_score", {"size": 0, "query": {"match": {"body": "upsilon"}}, "min_score": 0.8, "aggs": {"r": {"range": {"field": "qty", "ranges": [{"to": 10}, {"from": 10}]}, "aggs": {"k": {"cardinality": {"field": "tag"}}}}}}, "native")
-    add("agg terms ordered by sub", {"size": 0, "aggs": {"t": {"terms": {"field": "tag", "order": {"a": "desc"}}, "aggs": {"a": {"avg": {"field": "price"}}}}}}, "aggregations")
+    add("agg terms ordered by sub", {"size": 0, "aggs": {"t": {"terms": {"field": "tag", "order": {"a": "desc"}}, "aggs": {"a": {"avg": {"field": "price"}}}}}}, "native")
+    add("agg terms ordered by avg asc trimmed", {"size": 0, "aggs": {"t": {"terms": {"field": "tag", "size": 2, "shard_size": 3, "order": {"a": "asc"}}, "aggs": {"a": {"avg": {"field": "price"}}}}}}, "native")
+    add("agg terms ordered by unsupported sub", {"size": 0, "aggs": {"t": {"terms": {"field": "tag", "order": {"a": "desc"}}, "aggs": {"a": {"max": {"field": "price"}}}}}}, "aggregations")
     # terms on keyword fields: the default order, min_doc_count >= 1.
     add("aggregation", {"query": {"match": {"body": "alpha"}}, "aggs": {"tags": {"terms": {"field": "tag"}}}}, "native")
     add("agg terms size 0 match_all", {"size": 0, "aggs": {"tags": {"terms": {"field": "tag", "size": 5}}}}, "native")
@@ -934,6 +977,10 @@ def run_matrix_rows(index, shards, label, shapes, index_sorted, rows):
         ran_native = after["accelerated_queries"] - before["accelerated_queries"]
         errors = after["accelerated_errors"] - before["accelerated_errors"]
         check(errors == 0, f"{label} {index} [{name}]: {errors} native errors")
+        if expect == "collector":
+            collected = after["opensearch_collector_queries"] - before["opensearch_collector_queries"]
+            check(collected == shards, f"{label} {index} [{name}]: expected {shards} collector queries, got {collected}")
+            expect = "native"
         if expect == "either":
             # The two engines' responses agree (checked above); where it ran is not pinned.
             print(f"  {label} {index} [{name}]: native on {ran_native} of {shards} shards, fallbacks {fallback_delta(before, after)}")
@@ -1643,6 +1690,24 @@ def main():
             pass
     create("single", 1)
     create("multi", 3)
+    # Concurrent reduction owns post-collection when there are no leaves.
+    # Incrementing in combine makes a second invocation observable.
+    empty_metric = {"size": 0, "aggs": {"a": {"scripted_metric": {
+        "init_script": "state.n = 0L",
+        "map_script": "state.n += 1L",
+        "combine_script": "state.n += 1L; return state.n",
+        "reduce_script": "return states[0]",
+    }}}}
+    concurrency("single", "all")
+    try:
+        set_native("single", False)
+        expected = search("single", empty_metric)
+        set_native("single", True)
+        actual = search("single", empty_metric)
+        check(complete(actual) and complete(expected) and actual["aggregations"] == expected["aggregations"],
+              "empty concurrent shard finalizes scripted metric once")
+    finally:
+        concurrency("single", None)
     load("single", a.docs, 1)
     load("multi", a.docs, 2)
     # No deletions, and more than 10,000 documents: every shortcut total applies.
@@ -1656,6 +1721,7 @@ def main():
     for shapes in ("fast", "all"):
         native += run_matrix("single", 1, "initial", shapes) + run_matrix("multi", 3, "initial", shapes)
     native += run_matrix("clean", 1, "no deletions")
+    native += run_matrix("multi", 3, "collector inputs", rows=collector_rows())
     for index, shards in (("single", 1), ("multi", 3), ("clean", 1)):
         check_exact_approximation(index, shards, "exact approximation")
     # An index sorted by qty then n: a search whose sort begins it ends each

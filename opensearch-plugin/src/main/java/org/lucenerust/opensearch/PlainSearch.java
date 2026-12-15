@@ -34,6 +34,7 @@ final class PlainSearch {
     /** The query's blob, and the hits' when a post_filter narrows them (the same array otherwise). */
     byte[] blob;
     byte[] hitsBlob;
+    NativeCollectorInput collectorInput;
     List<NativeRescore> rescores;
     /** The sort blob and its keys; null for an unsorted search. */
     byte[] sortBlob;

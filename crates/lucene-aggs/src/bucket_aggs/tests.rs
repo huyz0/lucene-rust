@@ -562,7 +562,17 @@ fn window_collection_matches_collecting_each_document() {
         };
         (keys, counts, format!("{metrics:?}"))
     };
-    for subs in [vec![sub.clone()], Vec::new()] {
+    let mut double_sub = sub.clone();
+    if let AggNode::Metric { kind, .. } = &mut double_sub {
+        *kind = double;
+    }
+    let contiguous = vec![
+        (f64::NEG_INFINITY, 0.),
+        (0., 5.),
+        (5., 10.),
+        (10., f64::INFINITY),
+    ];
+    for subs in [vec![sub.clone()], vec![double_sub], Vec::new()] {
         let cases: Vec<(AggNode, &Vec<i64>)> = vec![
             (terms(long, &subs), &longs),
             (terms(double, &subs), &doubles),
@@ -576,6 +586,7 @@ fn window_collection_matches_collecting_each_document() {
             (range(double, overlapping.clone(), &subs), &doubles),
             (range(double, many.clone(), &subs), &doubles),
             (range(long, disjoint.clone(), &subs), &longs),
+            (range(long, contiguous.clone(), &subs), &longs),
         ];
         for (node, vals) in &cases {
             for owners in &owners_sets {
@@ -599,7 +610,18 @@ fn window_collection_matches_collecting_each_document() {
                             _ => Vec::new(),
                         };
                         if !subs.is_empty() {
-                            leaf.subs = vec![windowed((0..10).map(|v| v * 3).collect(), None)];
+                            let values = if matches!(
+                                subs.first(),
+                                Some(AggNode::Metric {
+                                    kind: ValueKind::Double,
+                                    ..
+                                })
+                            ) {
+                                (0..10).map(|v| dbl(f64::from(v) / 3.)).collect()
+                            } else {
+                                (0..10).map(|v| v * 3).collect()
+                            };
+                            leaf.subs = vec![windowed(values, None)];
                         }
                         leaf
                     };
@@ -3765,6 +3787,23 @@ fn nested_joins_each_parents_children_and_reverse_nested_their_parents() {
         parents: parents.clone(),
         subs: vec![],
     };
+    // A window with one matching parent leaves it buffered. Replaying
+    // the scalar collector would append its owner twice before the flush.
+    let node = nested(vec![]);
+    let mut leaf = windowed(vec![], None);
+    leaf.nested = nested_leaf(&node, &segments[0]).unwrap();
+    let block = leaf.nested.as_mut().unwrap();
+    block.parents = vec![1];
+    block.children = vec![0];
+    let mut state = State::Fixed {
+        width: 1,
+        docs: Vec::new(),
+        subs: Vec::new(),
+    };
+    collect_window(&node, &mut state, &mut leaf, &[1], &[0]).unwrap();
+    end_segment(&node, &mut state, &mut leaf).unwrap();
+    assert!(matches!(state, State::Fixed { docs, .. } if docs == [1]));
+
     // Per filter (an owning bucket): children joined, parents reached.
     let filters = [all(), body("w3")];
     let mut want = vec![(0u64, 0u64); filters.len()];
@@ -4145,7 +4184,7 @@ impl CellKey for HighHalf {
 /// A grid node counts a document once for a run of points in one cell, once
 /// for each cell it has points in, and not at all for a point with no cell.
 #[test]
-fn a_node_with_cells_counts_the_cell_of_each_point_once_a_run() {
+fn a_node_with_cells_counts_nonadjacent_repeated_cells_once() {
     let node = AggNode::SignificantTerms {
         field: "g".into(),
         numeric: true,
@@ -4157,8 +4196,8 @@ fn a_node_with_cells_counts_the_cell_of_each_point_once_a_run() {
         subs: vec![],
     };
     let mut state = State::new(&node);
-    // Cells 5, 5, 6 and one point with no cell: two buckets, one document.
-    let mut leaf = windowed(vec![5 << 32, (5 << 32) | 1, 6 << 32, 0], Some(vec![0, 4]));
+    // Cells 5, 6, 5 and one point with no cell: two buckets, one document.
+    let mut leaf = windowed(vec![5 << 32, 6 << 32, (5 << 32) | 1, 0], Some(vec![0, 4]));
     collect(&node, &mut state, &mut leaf, 0, 0).unwrap();
     let mut leaf = windowed(vec![6 << 32], None);
     collect(&node, &mut state, &mut leaf, 0, 0).unwrap();
