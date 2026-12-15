@@ -78,6 +78,16 @@ def distributed(nodes):
                         "plugins.ml_commons.max_batch_inference_tasks": 2}
             nodes[0].ok("PUT", "/_cluster/settings", {"persistent": settings})
             model = batch_model(nodes[0], url, "distributed")
+            # Registration completes before its deploy=true follow-up. Start
+            # the lifecycle assertions only once both workers have loaded it.
+            deadline = time.monotonic() + 60
+            while True:
+                state = nodes[0].ok("GET", model)
+                if state.get("model_state") == "DEPLOYED" and state.get("current_worker_node_count") == len(nodes):
+                    break
+                if time.monotonic() >= deadline:
+                    raise AssertionError(("batch deployment", state.get("model_state"), state.get("current_worker_node_count")))
+                time.sleep(0.2)
             barrier = threading.Barrier(6)
 
             def submit(i):
@@ -102,6 +112,9 @@ def distributed(nodes):
                 if code != 409:
                     raise AssertionError(("replaced deployed connector", code))
             nodes[0].ok("POST", model + "/_undeploy", {})
+            state = nodes[1].ok("GET", model)
+            if state.get("model_state") != "UNDEPLOYED" or state.get("current_worker_node_count") != 0:
+                raise AssertionError(("batch undeployment", state.get("model_state"), state.get("current_worker_node_count")))
             nodes[1].ok("PUT", model, {"connector": connector})
             print("Two coordinators admitted exactly two remote jobs and verified undeployment", flush=True)
         finally:

@@ -138,6 +138,7 @@ public final class MlActions {
     /** The action handlers to register, with the node-to-node actions. */
     public static List<ActionHandler<?, ?>> handlers() {
         var result = new java.util.ArrayList<>(core());
+        result.add(new ActionHandler<>(MlExecuteWire.Execute.INSTANCE, MlExecuteWire.class));
         result.addAll(MlMcpServer.handlers());
         result.addAll(MlSearchTemplates.handlers());
         result.addAll(MlInsights.handlers());
@@ -206,7 +207,7 @@ public final class MlActions {
             new ActionHandler<>(SEARCH_AM_MEMORIES, SearchAmMemories.class),
             new ActionHandler<>(LIST_TOOLS, ListTools.class),
             new ActionHandler<>(GET_TOOL, GetTool.class),
-            new ActionHandler<>(EXECUTE_AGENT, ExecuteAgent.class),
+            new ActionHandler<>(EXECUTE_AGENT, MlExecuteAgent.class),
             new ActionHandler<>(EXECUTE_STREAM, ExecuteStream.class),
             new ActionHandler<>(CREATE_MEMORY, CreateMemory.class),
             new ActionHandler<>(LIST_MEMORIES, ListMemories.class),
@@ -248,6 +249,7 @@ public final class MlActions {
         private final boolean stockPredict;
         final org.opensearch.commons.authuser.User stockUser;
         org.opensearch.rest.StreamingRestChannel streamingChannel;
+        boolean assigned; // Already dispatched by MLExecuteTaskAction.
         // Local tool dispatch preserves the nested agent recursion guard.
         java.util.List<String> agentChain = java.util.List.of();
 
@@ -985,31 +987,6 @@ public final class MlActions {
         @Override
         void run(MlCommons ml, Request r, ActionListener<Response> l) {
             l.onResponse(Response.of(MlAgents.tool(r.param("tool_name"))));
-        }
-    }
-
-    public static final class ExecuteAgent extends Base {
-        private final NamedXContentRegistry registry;
-
-        @Inject
-        public ExecuteAgent(TransportService t, ActionFilters f, NamedXContentRegistry x) {
-            super(EXECUTE_AGENT, t, f);
-            this.registry = x;
-        }
-
-        @Override
-        void run(MlCommons ml, Request r, ActionListener<Response> l) {
-            ml.agents().framework();
-            if (r.body.length == 0) {
-                throw new org.opensearch.OpenSearchParseException("request body is required");
-            }
-            ml.agents().registry(registry);
-            ml.agents().aguiInput(r.param("agent_id"), r.json());
-            if (Boolean.parseBoolean(r.param("async"))) {
-                ml.agents().executeAsync(r.param("agent_id"), r.json(), map(l));
-            } else {
-                ml.agents().execute(r.param("agent_id"), r.json(), r.agentChain, map(l));
-            }
         }
     }
 

@@ -1,12 +1,15 @@
 """Security-enabled rolling ML comparison using disposable, loopback-only nodes."""
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import http.server
 import io
+import json
 import math
 import os
 from pathlib import Path
 import secrets
 import shutil
+import subprocess
 import tempfile
 import threading
 import time
@@ -89,7 +92,9 @@ def populate(call, url, key):
     # can let stock reconciliation change the model state during its own deployment.
     interval = os.environ.get("ML_ROLLING_SYNC_SECONDS")
     call("PUT", "_cluster/settings", {"persistent": {
-        "plugins.ml_commons.trusted_connector_endpoints_regex": [url.replace(".", "[.]")],
+        "plugins.ml_commons.trusted_connector_endpoints_regex": [url.replace(".", "[.]"), url.replace(".", "[.]").replace("/embeddings", "/chat"),
+                                                        "https://api[.]openai[.]com/.*"],
+        "plugins.ml_commons.agentic_memory_enabled": True,
         "plugins.ml_commons.connector.private_ip_enabled": True,
         "plugins.ml_commons.only_run_on_ml_node": False,
         **({"plugins.ml_commons.sync_up_job_interval_in_seconds": int(interval)} if interval else {}),
@@ -164,7 +169,7 @@ def await_workers(call, local):
         model = call("GET", "_plugins/_ml/models/" + mid)
         plans[mid] = {k: model.get(k) for k in ("model_state", "planning_worker_nodes", "current_worker_node_count",
                                                 "auto_redeploy_retry_times", "deploy_to_all_nodes")}
-    raise AssertionError(("incomplete local deployments", expected, actual, plans))
+    raise AssertionError(("incomplete deployments", expected, actual, plans))
 
 
 def snapshot(call, stage):
@@ -187,16 +192,136 @@ def verify_records(call, index, stages):
                 raise AssertionError((index, doc_id, doc))
 
 
+def wire_contract():
+    """Run both codecs against the bundled ML Commons implementation, offline."""
+    stock = Path(nodectl.pristine())
+    jdk = stock/"jdk/bin"
+    source = Path(__file__).resolve().parents[1]/"tools/MlExecuteWireCheck.java"
+    with tempfile.TemporaryDirectory() as work, zipfile.ZipFile(nodectl.latest_zip()) as archive:
+        jar, = [name for name in archive.namelist() if name.startswith("lucene-rust-opensearch-") and name.endswith(".jar")]
+        plugin = Path(work)/"accelerated.jar"
+        plugin.write_bytes(archive.read(jar))
+        cp = os.pathsep.join(map(str, (work, stock/"lib/*", stock/"plugins/opensearch-ml/*", plugin)))
+        subprocess.run([jdk/"javac", "-proc:none", "-cp", cp, "-d", work, source], check=True)
+        subprocess.run([jdk/"java", "-cp", cp, "org.lucenerust.opensearch.ml.MlExecuteWireCheck"], check=True)
+
+
+def register_chat(call, url):
+    api = "_plugins/_ml/"
+    cid = call("POST", api+"memory_containers/_create", {"name": "chat", "backend_roles": ["alpha"]}, "owner")["memory_container_id"]
+    model = {"model_provider": "openai/v1/chat/completions", "model_id": "rolling-chat",
+             "credential": {"openai_api_key": "fixture"}}
+    agent = {"name": "rolling", "type": "conversational_v2", "model": model,
+             "memory": {"type": "agentic_memory", "memory_container_id": cid}}
+    aid = call("POST", api+"agents/_register", agent, "owner")["agent_id"]
+    path = api+"agents/"+aid
+    mid = call("GET", path, user="owner")["llm"]["model_id"]
+    model_path = api+"models/"+mid
+    connector = call("GET", model_path, user="owner")["connector"]
+    connector["actions"][0]["url"] = url
+    connector["credential"] = {"openai_api_key": "fixture"}
+    call("PUT", model_path, {"connector": connector}, "owner")
+    return path+"/_execute", api+"memory_containers/"+cid+"/memories/working/_search", mid
+
+
+def observe_worker(calls, path, captured, worker, index, entered, release):
+    pair = [{"role":"user","content":[{"type":"text","text":"start"}]},
+                     {"role":"assistant","content":[{"type":"text","text":"inspect"}],"toolCalls":[{"type":"function","id":"old","function":{"name":"ListIndexTool","arguments":"{}"}}]},
+                     {"role":"tool","toolCallId":"old","content":[{"type":"text","text":"example"}]},
+                     {"role":"user","content":[{"type":"text","text":"next"}]}]
+    entered.clear()
+    release.clear()
+    try:
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future = pool.submit(calls[index], "POST", path, {"input": pair}, "owner")
+            try:
+                if not entered.wait(15):
+                    raise AssertionError("provider did not receive paired tool history")
+                nodes = calls[index]("GET", "_tasks?actions=cluster:admin/opensearch/ml/*")["nodes"]
+                tasks = [(node["name"], task["action"]) for node in nodes.values() for task in node["tasks"].values()]
+                for action in ("execute", "predict"):
+                    if (worker, "cluster:admin/opensearch/ml/"+action) not in tasks:
+                        raise AssertionError(("missing worker action", worker, action, tasks))
+                print("Agent and prediction tasks observed on", worker, flush=True)
+            finally:
+                release.set()
+            sid = future.result()["memory_id"]
+    finally:
+        release.set()
+    messages = captured[-1]["messages"]
+    if messages[-3]["tool_calls"] != pair[1]["toolCalls"] or messages[-2]["tool_call_id"] != "old":
+        raise AssertionError(("lost tool exchange", messages))
+    return sid
+
+
+def chats(calls, agent, sessions, captured, stage):
+    path, working, _ = agent
+    for i, call in enumerate(calls):
+        # Rotate each conversation across all coordinators during replacement.
+        slot = (i+stage) % len(calls)
+        previous = sessions.get(slot)
+        question = f"stage {stage} slot {slot}"
+        body = {"input": question, "parameters": {"message_history_limit": 50}}
+        if stage in (2, 4):
+            body["input"] = [{"role": "user", "content": [{"type": "text", "text": question}]}]
+        if stage in (1, 5):
+            body["input"] = [{"type": "text", "text": question}]
+        if previous:
+            body["parameters"]["memory_id"] = previous
+        before = len(captured)
+        reply = call("POST", path, body, "owner")
+        sid = reply["memory_id"]
+        if previous and sid != previous or reply["message"]["content"] != [{"text": "mock reply"}]:
+            raise AssertionError((stage, slot, reply))
+        sessions[slot] = sid
+        if len(captured) != before+1:
+            raise AssertionError(("provider call count", stage, slot))
+        messages = captured[-1]["messages"][1:]
+        expected = [item for turn in range(stage+1) for item in (("user", f"stage {turn} slot {slot}"), ("assistant", "mock reply"))]
+        if [(m["role"], m["content"][0]["text"]) for m in messages] != expected[:-1]:
+            raise AssertionError(("provider history", stage, slot, messages))
+        query = {"query": {"term": {"session_id": sid}}, "size": 50, "sort": [{"message_id": "asc"}]}
+        docs = call("POST", working, query, "owner")["hits"]["hits"]
+        turns = [hit["_source"]["structured_data_blob"]["message"] for hit in docs]
+        if [(m["role"], m["content"][0]["text"]) for m in turns] != expected:
+            raise AssertionError(("stored history", stage, slot, turns))
+        if call("POST", working, query, "peer")["hits"]["total"]["value"]:
+            raise AssertionError("shared role returned another owner's messages")
+        call("POST", working, query, "other", 403)
+    print("V2 history passed", stage, flush=True)
+
+
 def run():
+    wire_contract()
     prefix = "ml-roll-" + secrets.token_hex(5)
     names = [prefix + str(i) for i in range(3)]
     password = "Ab7!" + secrets.token_hex(20)
     key = secrets.token_hex(16)
     seen = []
+    captured, sessions = [], {}
+    entered, release = threading.Event(), threading.Event()
+    release.set()
     archive = model_zip()
 
     class Provider(H):
         def do_POST(self):
+            if self.path == "/chat":
+                captured.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+                entered.set()
+                if not release.wait(20):
+                    self.send_error(504)
+                    return
+                if self.headers.get("Authorization") != "Bearer fixture":
+                    self.send_error(403)
+                    return
+                data = json.dumps({"choices": [{"message": {"role": "assistant", "content": "mock reply"},
+                                                  "finish_reason": "stop"}]}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
             seen.append(self.headers.get("X-Test") == key)
             super().do_POST()
 
@@ -233,6 +358,8 @@ def run():
             create_users(calls[0], password)
             resources = populate(calls[0], f"http://127.0.0.1:{server.server_port}/embeddings", key)
             await_cluster(names, calls)
+            chat = register_chat(calls[0], f"http://127.0.0.1:{server.server_port}/chat")
+            chats(calls, chat, sessions, captured, 0)
             local = [register_local(calls[0], resources[0], archive, "tiny-bert-stock")]
             check(calls, resources, seen, 0, local)
             calls[0]("PUT", "_snapshot/migration", {"type": "fs", "settings": {"location": "migration"}})
@@ -255,6 +382,26 @@ def run():
                     local.append((mid, local[0][1]))
                 await_workers(calls[0], local)
                 check(calls, resources, seen, stage, local)
+                # The exclusion also affects stock remote inference. Wait until each
+                # coordinator sees the chat deployment before restricting its workers.
+                for caller in calls:
+                    await_workers(caller, [(chat[2], None)])
+                # Node 0 is accelerated and node 2 is stock throughout mixed stages.
+                # Force both directions rather than relying on stock round-robin selection.
+                worker = (0, 2, 1, 0, 2, 1)[stage-1]
+                exclude = "plugins.ml_commons.exclude_nodes._name"
+                calls[0]("PUT", "_cluster/settings", {"transient": {exclude: ",".join(n for n in names if n != names[worker])}})
+                try:
+                    chats(calls, chat, sessions, captured, stage)
+                    index = 2 if worker == 0 else 0
+                    sid = observe_worker(calls, chat[0], captured, names[worker], index, entered, release)
+                    query = {"query": {"term": {"session_id": sid}}, "sort": [{"message_id": "asc"}]}
+                    docs = calls[index]("POST", chat[1], query, "owner")["hits"]["hits"]
+                    turns = [hit["_source"]["structured_data_blob"]["message"] for hit in docs]
+                    if turns[1]["toolCalls"][0]["id"] != "old" or turns[2]["toolCallId"] != "old":
+                        raise AssertionError(("stored tool exchange", turns))
+                finally:
+                    calls[0]("PUT", "_cluster/settings", {"transient": {exclude: None}})
                 if stage == 3:
                     snapshot(calls[0], stage)
             for call in calls:
