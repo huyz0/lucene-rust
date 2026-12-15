@@ -1689,7 +1689,7 @@ impl SegmentReader {
                     chunk: None,
                 };
             }
-            let near = st.last_doc >= 0 && doc > st.last_doc && doc - st.last_doc <= SEQ_FETCH_GAP;
+            let near = st.last_doc >= 0 && (1..=SEQ_FETCH_GAP).contains(&doc.abs_diff(st.last_doc));
             st.last_doc = doc;
             if st.chunk.as_ref().is_none_or(|c| !c.contains(doc)) {
                 st.chunk = if near {
@@ -2724,8 +2724,7 @@ impl StoredRun<'_> {
         let (None, Some(f)) = (&seg.simpletext, seg.stored.as_deref()) else {
             return seg.visit_stored_document(doc, visitor);
         };
-        let near =
-            self.last_doc >= 0 && doc > self.last_doc && doc - self.last_doc <= SEQ_FETCH_GAP;
+        let near = self.last_doc >= 0 && (1..=SEQ_FETCH_GAP).contains(&doc.abs_diff(self.last_doc));
         self.last_doc = doc;
         if self.chunk.as_ref().is_none_or(|c| !c.contains(doc)) {
             self.chunk = if near {
@@ -2753,8 +2752,8 @@ impl StoredRun<'_> {
     }
 }
 
-/// A read this close after the last one (documents ahead) is taken as a run through the chunk.
-const SEQ_FETCH_GAP: i32 = 8;
+/// A read this close to the last one (documents ahead or behind: a descending sort reads a chunk backwards) is taken as a run through the chunk.
+const SEQ_FETCH_GAP: u32 = 8;
 /// Chunks over this many plain bytes are read by document, whatever the run.
 const SEQ_FETCH_MAX_CHUNK: usize = 1 << 20;
 

@@ -186,7 +186,9 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
 
     /** Whether nothing in {@code context}'s fetch phase reads {@code _source}: not the hits, a field, a highlight, a script or an inner hit. */
     static boolean sourceUnused(SearchContext context) {
-        if (context.sourceRequested()
+        // A request that names no _source has no fetch source context and still returns it.
+        if (context.hasFetchSourceContext() == false
+            || context.sourceRequested()
             || context.fetchFieldsContext() != null
             || context.highlight() != null
             || context.hasScriptFields()

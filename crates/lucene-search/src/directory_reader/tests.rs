@@ -180,6 +180,74 @@ fn a_segments_stored_documents_are_its_stored_fields_readers() {
     assert!(bare.stored_document(0).unwrap().is_none());
 }
 
+/// A document read after a nearby one, ahead or behind, comes from the chunk the last read kept,
+/// and reads the same as one read on its own.
+#[test]
+fn documents_read_in_any_order_come_back_the_same() {
+    use lucene_codecs::stored_fields::FieldValue;
+    #[derive(Default)]
+    struct Collect(Vec<(i32, FieldValue)>);
+    impl lucene_codecs::stored_fields::StoredFieldVisitor for Collect {
+        fn needs_field(
+            &mut self,
+            _: i32,
+        ) -> lucene_codecs::stored_fields::Result<lucene_codecs::stored_fields::VisitStatus>
+        {
+            Ok(lucene_codecs::stored_fields::VisitStatus::Yes)
+        }
+        fn string_field(&mut self, n: i32, v: &str) -> lucene_codecs::stored_fields::Result<()> {
+            self.0.push((n, FieldValue::String(v.to_string())));
+            Ok(())
+        }
+        fn binary_field(&mut self, n: i32, v: &[u8]) -> lucene_codecs::stored_fields::Result<()> {
+            self.0.push((n, FieldValue::Binary(v.to_vec())));
+            Ok(())
+        }
+        fn int_field(&mut self, n: i32, v: i32) -> lucene_codecs::stored_fields::Result<()> {
+            self.0.push((n, FieldValue::Int(v)));
+            Ok(())
+        }
+        fn long_field(&mut self, n: i32, v: i64) -> lucene_codecs::stored_fields::Result<()> {
+            self.0.push((n, FieldValue::Long(v)));
+            Ok(())
+        }
+        fn float_field(&mut self, n: i32, v: f32) -> lucene_codecs::stored_fields::Result<()> {
+            self.0.push((n, FieldValue::Float(v)));
+            Ok(())
+        }
+        fn double_field(&mut self, n: i32, v: f64) -> lucene_codecs::stored_fields::Result<()> {
+            self.0.push((n, FieldValue::Double(v)));
+            Ok(())
+        }
+    }
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/data/stored_fields_index"
+    );
+    let reader = DirectoryReader::open(&FsDirectory::open(dir)).expect("open");
+    let seg = &reader.segment_readers()[0];
+    let n = seg.max_doc;
+    let ascending: Vec<i32> = (0..n).collect();
+    let descending: Vec<i32> = (0..n).rev().collect();
+    let zigzag: Vec<i32> = (0..n)
+        .map(|i| if i % 2 == 0 { i / 2 } else { n - 1 - i / 2 })
+        .collect();
+    let near: Vec<i32> = (0..n).map(|i| (i ^ 1).min(n - 1)).collect();
+    for order in [ascending, descending, zigzag, near] {
+        for doc in order {
+            let want = seg.stored_document(doc).unwrap().expect("a document");
+            let mut got = Collect::default();
+            assert!(seg.visit_stored_document(doc, &mut got).unwrap());
+            let want: Vec<_> = want
+                .fields
+                .into_iter()
+                .map(|f| (f.field_number, f.value))
+                .collect();
+            assert_eq!(got.0, want, "document {doc}");
+        }
+    }
+}
+
 #[test]
 fn stored_fields_only_segment_opens_without_postings_files() {
     use lucene_codecs::field_infos::{DocValuesType, FieldInfo, IndexOptions};
