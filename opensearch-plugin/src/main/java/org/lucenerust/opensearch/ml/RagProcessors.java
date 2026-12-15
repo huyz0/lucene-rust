@@ -218,8 +218,9 @@ public final class RagProcessors {
     private static Map<String, String> prompt(String model, GenerativeQAParameters params, String system, String user,
                                                List<String> results, List<?> history) {
         boolean plain = model.startsWith("bedrock/") || model.startsWith("cohere/") || params.getLlmResponseField() != null;
-        boolean converse = model.startsWith("bedrock-converse/");
-        if ((system == null || system.isEmpty()) && (user == null || user.isEmpty())) {
+        boolean converse = !plain && model.startsWith("bedrock-converse/");
+        // Converse supplies system separately, so only user instructions override the default message.
+        if ((converse || system == null || system.isEmpty()) && (user == null || user.isEmpty())) {
             user = DEFAULT_SYSTEM_PROMPT;
         }
         List<String> lines = new ArrayList<>();
@@ -264,7 +265,7 @@ public final class RagProcessors {
         messages.add(Map.of("role", "user", "content", content));
         Map<String, String> input = new LinkedHashMap<>();
         if (!converse) input.put("model", model);
-        if (converse && system != null) input.put("system_prompt", system);
+        if (converse && system != null && !system.isEmpty()) input.put("system_prompt", system);
         input.put("messages", MlCommons.json(messages));
         return input;
     }
