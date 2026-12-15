@@ -178,10 +178,30 @@ def controller(calls, mid, stage):
         caller("POST", predict, body, user)
         caller("POST", predict, body, user, 429)
         caller("POST", predict, body, "peer")
-    if stage == 6:
-        calls[0]("DELETE", api, user="owner")
+    # Repeat each mutation on both sides of the roll. Every coordinator must
+    # enforce the new per-worker allowance, including workers of the other type.
+    for index, allowance in ((0, 2), (2, 1)):
+        patch = {"user_rate_limiter": {f"quota-{stage}-{i}": {"limit": str(3 * allowance), "unit": "DAYS"}
+                                       for i in range(3)}}
+        calls[index]("PUT", api, patch, "owner")
+        for i, caller in enumerate(calls):
+            user = f"quota-{stage}-{i}"
+            if caller("GET", api, user="owner")["user_rate_limiter"][user] != patch["user_rate_limiter"][user]:
+                raise AssertionError(("stale controller", stage, index, i))
+            for _ in range(allowance):
+                caller("POST", predict, body, user)
+            caller("POST", predict, body, user, 429)
+    if stage in (1, 2, 4, 5, 6):
+        coordinator = 2 if stage in (2, 4) else 0
+        calls[coordinator]("DELETE", api, user="owner")
         for i, caller in enumerate(calls):
             caller("POST", predict, body, f"quota-{stage}-{i}")
+        if stage != 6:
+            calls[2 - coordinator]("POST", api, rules, "owner")
+            for i, caller in enumerate(calls):
+                user = f"quota-{stage}-{i}"
+                caller("POST", predict, body, user)
+                caller("POST", predict, body, user, 429)
     print("Verified controller at stage", stage, flush=True)
 
 

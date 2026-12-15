@@ -81,23 +81,29 @@ public final class MlControllers {
             }
             switch (method) {
                 case "POST" -> ml.indexDoc(MlIndices.CONTROLLER, id, document(id, request.json()), ActionListener.wrap(r ->
-                    mark(id, true, Response.of(Map.of("model_id", id, "status", r.getResult().name())), listener), listener::onFailure));
-                case "PUT" -> ml.updateDoc(MlIndices.CONTROLLER, id, document(id, request.json()), ActionListener.wrap(r ->
-                    listener.onResponse(Response.of((ToXContent) r)), listener::onFailure));
+                    mark(id, model, true, Response.of(Map.of("model_id", id, "status", r.getResult().name())), listener), listener::onFailure));
+                case "PUT" -> ml.updateDoc(MlIndices.CONTROLLER, id, document(id, request.json()), ActionListener.wrap(r -> {
+                        Response result = Response.of((ToXContent) r);
+                        if (r.getResult() == org.opensearch.action.DocWriteResponse.Result.UPDATED) {
+                            MlControllerNodes.notifyWorkers(ml, id, model, true, result, listener);
+                        } else {
+                            listener.onResponse(result);
+                        }
+                    }, listener::onFailure));
                 case "DELETE" -> {
                     DeleteRequest delete = new DeleteRequest(MlIndices.CONTROLLER, id).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
                     MlIndices.system(ml.client(), l -> ml.client().delete(delete, l), ActionListener.<DeleteResponse>wrap(r ->
-                        mark(id, false, Response.of((ToXContent) r), listener), listener::onFailure));
+                        mark(id, model, false, Response.of((ToXContent) r), listener), listener::onFailure));
                 }
                 default -> throw new IllegalArgumentException(method);
             }
         }, listener::onFailure));
     }
 
-    private void mark(String id, boolean enabled, Response result, ActionListener<Response> listener) {
+    private void mark(String id, Map<String, Object> model, boolean enabled, Response result, ActionListener<Response> listener) {
         buckets.keySet().removeIf(key -> key.model().equals(id));
         ml.updateDoc(MlIndices.MODEL, id, Map.of("is_controller_enabled", enabled), ActionListener.wrap(
-            ignored -> listener.onResponse(result), listener::onFailure));
+            ignored -> MlControllerNodes.notifyWorkers(ml, id, model, enabled, result, listener), listener::onFailure));
     }
 
     void modelDeleted(String id, DeleteResponse result, ActionListener<DeleteResponse> listener) {
