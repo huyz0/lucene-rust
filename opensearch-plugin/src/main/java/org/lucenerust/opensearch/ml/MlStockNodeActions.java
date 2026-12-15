@@ -95,7 +95,7 @@ final class MlStockNodeActions {
             in.readInt();
             coordinatingNodeId = in.readString();
             in.readOptionalBoolean();
-            skipTask(in);
+            readTaskId(in);
             tenantId = in.getVersion().onOrAfter(Version.V_2_19_0) ? in.readOptionalString() : null;
         }
 
@@ -106,8 +106,8 @@ final class MlStockNodeActions {
     }
 
     /** Reads past an {@code MLTask}: its id, model, enums, progress, workers, times, user, flags and tenant. */
-    private static void skipTask(StreamInput in) throws IOException {
-        in.readOptionalString();
+    static String readTaskId(StreamInput in) throws IOException {
+        String taskId = in.readOptionalString();
         in.readOptionalString();
         in.readVInt();
         in.readVInt();
@@ -141,6 +141,7 @@ final class MlStockNodeActions {
         if (in.getVersion().onOrAfter(Version.V_2_19_0)) {
             in.readOptionalString();
         }
+        return taskId;
     }
 
     static final class DeployNodeRequest extends TransportRequest {

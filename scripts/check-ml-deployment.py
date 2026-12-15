@@ -40,11 +40,12 @@ def prove(variant, archive, lose_coordinator=False):
             "plugins.ml_commons.model_auto_redeploy.enable": False,
             "plugins.ml_commons.ml_task_timeout_in_seconds": 8,
             "plugins.ml_commons.sync_up_job_interval_in_seconds": 2}})
-        # Isolate deployment from registration dispatch. The mixed worker owns the model upload.
-        task = ml.register(nodes[1] if variant == "mixed" else coord, "tiny-bert", archive, "bert", "mean", True)
+        task = ml.register(coord, "tiny-bert", archive, "bert", "mean", True)
         registration = coord.task(task["task_id"])
         if "model_id" not in registration:
             raise AssertionError(registration)
+        if variant == "mixed" and registration["worker_node"] != [ids[names[1]]]:
+            raise AssertionError(("wrong registration worker", registration))
         mid = registration["model_id"]
         path = base + "models/" + mid
         health = coord.ok("GET", "/_cluster/health?wait_for_status=green&timeout=60s")

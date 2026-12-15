@@ -512,7 +512,7 @@ public final class MlCommons {
      * zip from the same directory.
      */
     @SuppressWarnings("unchecked")
-    private void registerPretrained(String taskId, Map<String, Object> body, boolean deploy) {
+    void registerPretrained(String taskId, Map<String, Object> body, boolean deploy) {
         registering.put(taskId, "TEXT_EMBEDDING");
         stats.request("TEXT_EMBEDDING", null, "register");
         try {
@@ -566,7 +566,7 @@ public final class MlCommons {
         }
     }
 
-    private void register(String taskId, String function, Map<String, Object> body, boolean deploy) {
+    void register(String taskId, String function, Map<String, Object> body, boolean deploy) {
         if (registering.put(taskId, function) == null) {
             stats.request(function, null, "register");
         }
