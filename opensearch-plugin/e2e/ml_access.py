@@ -223,8 +223,12 @@ def models(call, ids):
                 return
             if self.path == "/translate":
                 body = json.loads(self.rfile.read(int(self.headers["content-length"])))
-                data = json.dumps({"response": json.dumps({"query": {"term": {"label": body["question"]}}}),
-                                   "vectors": [[1, -3], [3, -1]], "lower": body["question"].lower()}).encode()
+                question = body["question"]
+                query = {"match_all": {}} if question == "everything" else {"term": {"label": question}}
+                output = {"response": json.dumps({"query": query}), "vectors": [[1, -3], [3, -1]], "lower": question.lower()}
+                if question.startswith("rank-"):
+                    output["priority"] = int(question.split("-")[1])
+                data = json.dumps(output).encode()
                 self.send_response(200)
                 self.send_header("content-type", "application/json")
                 self.send_header("content-length", str(len(data)))
@@ -501,7 +505,30 @@ def chains(call, mid, aid):
             raise AssertionError(("chained source", result))
         if json.loads(result["ext"]["dsl_query"]) != {"query": {"term": {"label": label}}}:
             raise AssertionError(("chained context", result))
-    print("Verified chained ingest, translation, inference and context", flush=True)
+    call("PUT", "ranked", {"mappings": {"properties": {"audience": {"type": "keyword"}}}})
+    for score in (1, 9, 4):
+        doc = {"label": f"rank-{score}", "extra": "hidden", "audience": "other" if score == 9 else "peer"}
+        call("PUT", f"ranked/_doc/{score}?refresh=true", doc, status=201)
+    api = "_plugins/_security/api/"
+    perm = {"index_patterns": ["ranked"], "allowed_actions": ["read"], "fls": ["label"],
+            "dls": json.dumps({"term": {"audience": "peer"}})}
+    call("PUT", api + "roles/ranked", {"index_permissions": [perm]}, status=201)
+    call("PUT", api + "rolesmapping/ranked", {"users": ["peer"]}, status=201)
+    rerank = {"rerank": {"by_field": {"target_field": "priority", "remove_target_field": True}}}
+    processors = [infer("label", "priority", "priority", one_to_one=True), rerank]
+    call("PUT", "_search/pipeline/ranked", {"request_processors": [pipeline["request_processors"][0]],
+         "response_processors": [*processors, pipeline["response_processors"][-1]]})
+    result = call("POST", "ranked/_search?search_pipeline=ranked", {"query": {"agentic": {"query_text": "everything"}}})
+    if json.loads(result["ext"]["dsl_query"]) != {"query": {"match_all": {}}}:
+        raise AssertionError(("ranked context", result))
+    if [(h["_id"], h["_score"]) for h in result["hits"]["hits"]] != [("9", 9), ("4", 4), ("1", 1)]:
+        raise AssertionError(("ranked order", result))
+    call("PUT", "_search/pipeline/visible", {"response_processors": processors})
+    result = call("POST", "ranked/_search?search_pipeline=visible", {"query": {"match_all": {}}}, "peer")
+    hits = [(h["_id"], h["_score"], h["_source"]) for h in result["hits"]["hits"]]
+    if hits != [("4", 4, {"label": "rank-4"}), ("1", 1, {"label": "rank-1"})]:
+        raise AssertionError(("restricted reranking", result))
+    print("Verified chained ingest, translation, inference, context and restricted reranking", flush=True)
 
 
 def inference(call, mid):
