@@ -144,7 +144,7 @@ public final class RagProcessors {
                 run.onResponse(List.of());
             } else {
                 int size = params.getInteractionSize() == -1 ? 10 : params.getInteractionSize();
-                MlActions.call(MlCommons.get().client(), MlActions.LIST_MESSAGES, Map.of("memory_id", memory, "max_results", Integer.toString(size), "recent", "true"),
+                MlActions.call(MlCommons.get().client(), MlActions.LIST_MESSAGES, Map.of("memory_id", memory, "max_results", Integer.toString(size)),
                     null, ActionListener.wrap(page -> run.onResponse((List<?>) page.get("messages")), run::onFailure));
             }
         }
@@ -212,10 +212,11 @@ public final class RagProcessors {
             lines.add("SEARCH RESULT " + (i + 1) + ": " + results.get(i));
         }
         if (plain) {
-            for (Object item : history) {
+            // PromptUtil reverses the flattened list of user and assistant messages.
+            for (Object item : history.reversed()) {
                 if (item instanceof Map<?, ?> turn) {
-                    lines.add("user: " + turn.get("input"));
                     lines.add("assistant: " + turn.get("response"));
+                    lines.add("user: " + turn.get("input"));
                 }
             }
             lines.add("QUESTION: " + params.getLlmQuestion());
@@ -225,7 +226,7 @@ public final class RagProcessors {
         if (!converse && system != null) messages.add(Map.of("role", "system", "content", List.of(text(system, false))));
         List<Object> content = new ArrayList<>();
         for (String line : lines) content.add(text(line, converse));
-        for (Object item : history) {
+        for (Object item : history.reversed()) {
             if (item instanceof Map<?, ?> turn) {
                 content.add(text(String.valueOf(turn.get("input")), converse));
                 messages.add(Map.of("role", "user", "content", content));

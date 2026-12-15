@@ -158,9 +158,14 @@ def check(calls, resources, seen, stage, local):
     print("passed", stage, "on", len(calls), "coordinators", flush=True)
 
 
-def controller(calls, mid, stage, restarted=None):
+# Stock can charge both the coordinator and a different worker. Keep the
+# worker chosen for one probe from consuming another probe's allowance.
+PROBES = [f"quota-{stage}-{i}" for stage in range(7) for i in range(3)]
+
+
+def controller(calls, mid, stage):
     api = "_plugins/_ml/controllers/" + mid
-    rules = {"user_rate_limiter": {"owner": {"limit": "3", "unit": "DAYS"}}}
+    rules = {"user_rate_limiter": {user: {"limit": "3", "unit": "DAYS"} for user in PROBES}}
     if stage == 0:
         calls[0]("POST", api, rules, "owner")
     predict = "_plugins/_ml/_predict/text_embedding/" + mid
@@ -169,15 +174,14 @@ def controller(calls, mid, stage, restarted=None):
         if caller("GET", api, user="owner")["user_rate_limiter"] != rules["user_rate_limiter"]:
             raise AssertionError(("controller changed", i, stage))
         caller("GET", api, user="other", status=403)
-        # The per-worker limit is one. Only a restarted node gets a fresh bucket.
-        if stage == 0 or i == restarted:
-            caller("POST", predict, body, "owner")
-        caller("POST", predict, body, "owner", 429)
+        user = f"quota-{stage}-{i}"
+        caller("POST", predict, body, user)
+        caller("POST", predict, body, user, 429)
         caller("POST", predict, body, "peer")
     if stage == 6:
         calls[0]("DELETE", api, user="owner")
-        for caller in calls:
-            caller("POST", predict, body, "owner")
+        for i, caller in enumerate(calls):
+            caller("POST", predict, body, f"quota-{stage}-{i}")
     print("Verified controller at stage", stage, flush=True)
 
 
@@ -442,7 +446,7 @@ def run():
                 # Avoid three simultaneous JVM startup peaks on the 16 GiB test host.
                 time.sleep(12)
             await_cluster(names, calls)
-            create_users(calls[0], password)
+            create_users(calls[0], password, PROBES)
             ml_windows.setup(calls[0], replicas=2)
             resources = populate(calls[0], f"http://127.0.0.1:{server.server_port}/embeddings", key)
             await_cluster(names, calls)
@@ -478,7 +482,7 @@ def run():
                     local.append((mid, local[0][1]))
                 await_workers(calls[0], local)
                 check(calls, resources, seen, stage, local)
-                controller(calls, local[0][0], stage, i)
+                controller(calls, local[0][0], stage)
                 for caller in calls:
                     for preference in ("_only_local", "_only_nodes:" + names[(stage + 1) % 3]):
                         ml_windows.compare(caller, reference, "&preference=" + preference)

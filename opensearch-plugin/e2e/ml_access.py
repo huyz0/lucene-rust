@@ -48,9 +48,10 @@ def client(tls, password, port):
     return call
 
 
-def create_users(call, password):
+def create_users(call, password, extra=()):
     api = "_plugins/_security/api/"
     users = {"owner": "alpha", "peer": "alpha", "other": "beta"}
+    users.update(dict.fromkeys(extra, "alpha"))
     for user, role in users.items():
         call("PUT", api + "internalusers/" + user, {"password": password, "backend_roles": [role]}, status=201)
     call("PUT", api + "roles/ml_test", {"cluster_permissions": ["cluster:admin/opensearch/ml/*", "cluster:monitor/nodes/info"]}, status=201)
@@ -388,15 +389,16 @@ def rag(call, url):
     history = []
     for i in range(2):
         question = "Which label next " + str(i) + "?"
-        options = dict(params, memory_id=session, message_size=1, llm_question=question)
+        options = dict(params, memory_id=session, message_size=1 if i == 0 else 3, llm_question=question)
         result = call("POST", "items/_search?search_pipeline=answer",
                       {"query": {"term": {"label": "red"}}, "ext": {"generative_qa_parameters": options}})
         output = result["ext"]["retrieval_augmented_generation"]
         saved = call("GET", memory + "/message/" + output["message_id"])
         prompt = output["answer"]
-        if (saved["input"] != question or saved["response"] != prompt or "previous-0" in prompt
-                or "previous-1" not in prompt or "answer-1" not in prompt or question not in prompt
-                or (history and history[-1] not in prompt)):
+        if (saved["input"] != question or saved["response"] != prompt or question not in prompt
+                or "assistant: answer-0" not in prompt or "user: previous-0" not in prompt
+                or (i == 0 and "previous-1" in prompt)
+                or (i == 1 and ("previous-1" not in prompt or history[-1] not in prompt))):
             raise AssertionError(("RAG history", saved, output))
         history.append(prompt)
     return [answer, *history]
