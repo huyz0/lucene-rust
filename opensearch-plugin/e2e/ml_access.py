@@ -340,6 +340,12 @@ def agentic(call, url):
                            "actions": [{"action_type": "predict", "method": "POST", "url": url,
                                         "headers": {"content-type": "application/json"},
                                         "request_body": '{"question": "${parameters.question}"}'}]}}
+    implicit = dict(model, name="implicit-translator")
+    implicit.pop("model_group_id")
+    automatic = call("POST", "_plugins/_ml/models/_register?deploy=true", implicit)["model_id"]
+    info = call("GET", "_plugins/_ml/models/" + automatic)
+    auto_group = call("GET", "_plugins/_ml/model_groups/" + info["model_group_id"])
+    print("Implicit group", auto_group.get("access"), auto_group.get("owner", {}).get("name"), flush=True)
     mid = call("POST", "_plugins/_ml/models/_register?deploy=true", model)["model_id"]
     for _ in range(60):
         if call("GET", "_plugins/_ml/models/" + mid)["model_state"] == "DEPLOYED":
