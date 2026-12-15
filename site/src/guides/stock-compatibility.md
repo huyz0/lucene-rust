@@ -15,6 +15,12 @@ For online embedding requests, keep `input_docs_processed_step_size` between
 1 and 2,147,483,647. Check that the final short batch returns the remaining
 vectors in input order.
 
+Local text models accept tensor filters at the top level or in
+`result_filter`. If you provide both, the nested filter takes precedence.
+Use arrays for `target_response` and `target_response_positions`. Stock 3.9
+returns HTTP 500 for scalar targets. During migration, verify that setting
+`return_number` to false suppresses tensor data through every coordinator.
+
 ## Dropping it into a stock cluster
 
 - **Moving shards.** A stock node needs compatible settings, mappings and segment formats. Check the [migration guide](../learn/migration.md) before moving a shard or removing the plugin. Plugin-only settings can prevent opening an index even when the files are readable.

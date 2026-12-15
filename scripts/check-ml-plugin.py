@@ -285,6 +285,26 @@ def compare_calls(c, label, ours, stock, z, function, config, calls, fmt="ONNX")
         c.true(f"{label} {what}", approx(a, b), f"ours {json.dumps(a)[:400]} stock {json.dumps(b)[:400]}")
 
 
+def filter_cases(path):
+    cases = [
+        ("union", {"target_response": ["missing"], "target_response_positions": [0, 0, -1]}),
+        ("name union", {"target_response": ["sentence_embedding"], "target_response_positions": [-1, 12]}),
+        ("empty", {"target_response": [], "target_response_positions": []}),
+        ("bytes only", {"return_bytes": True, "return_number": False}),
+        ("metadata only", {"return_bytes": False, "return_number": False}),
+        ("no outputs", {"target_response": ["missing"], "target_response_positions": [99]}),
+        ("string index", {"target_response_positions": ["0"]}),
+        ("string flag", {"return_number": "false"}),
+        ("invalid flag", {"return_number": "unknown"}),
+        ("invalid index", {"target_response_positions": ["x"]}),
+        ("invalid positions", {"target_response_positions": 0}),
+        ("invalid names", {"target_response": "missing"}),
+    ]
+    return [(f"filter {mode} {name}", path, {"text_docs": ["hello", "the model"], **params})
+            for name, fields in cases
+            for mode, params in (("flat", fields), ("nested", {"return_bytes": True, "result_filter": fields}))]
+
+
 def encoding(c, ours, stock, z):
     p = "/_plugins/_ml/_predict/sparse_encoding/<id>"
     calls = [(f"text {i}", p, {"text_docs": [t]}) for i, t in enumerate(golden.TEXTS)]
@@ -304,6 +324,7 @@ def encoding(c, ours, stock, z):
         ("similarity route", "/_plugins/_ml/_predict/text_similarity/<id>", {"query_text": "q", "text_docs": ["a"]}),
         ("model route", "/_plugins/_ml/models/<id>/_predict", {"text_docs": ["search documents"]}),
     ]
+    calls += filter_cases(p)
     compare_calls(c, "tiny-sparse", ours, stock, z, "SPARSE_ENCODING", None, calls)
 
 
@@ -341,6 +362,7 @@ def asymmetric(c, ours, stock, z):
              ("null text", p, {"text_docs": ["hello", None]}),
              ("result filter", p, {"text_docs": ["hello"], "result_filter": {"return_number": False}}),
              ("result filter wins", p, {"text_docs": ["hello"], "return_number": False, "result_filter": {}})]
+    calls += filter_cases(p)
     compare_calls(c, "tiny-bert-plain", ours, stock, z, "TEXT_EMBEDDING", config, calls)
 
 
@@ -365,6 +387,7 @@ def torchscript(c, ours, stock, zips):
               ("two texts", p, {"text_docs": ["hello world", "the model"]}),
               ("model route", "/_plugins/_ml/models/<id>/_predict", {"text_docs": ["search documents"]})]
     config = {"model_type": "bert", "embedding_dimension": 32, "framework_type": "sentence_transformers"}
+    calls += filter_cases(p)
     compare_calls(c, "tiny-st", ours, stock, zips["tiny-st"], "TEXT_EMBEDDING", config, calls, "TORCH_SCRIPT")
     for pooling, normalize in golden.CASES:
         calls = [(f"text {i}", p, {"text_docs": [t]}) for i, t in enumerate(golden.TEXTS)]

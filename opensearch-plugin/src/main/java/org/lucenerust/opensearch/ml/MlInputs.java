@@ -7,12 +7,71 @@ import org.opensearch.OpenSearchStatusException;
 import org.opensearch.core.rest.RestStatus;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import org.opensearch.common.xcontent.json.JsonXContent;
+import org.opensearch.core.xcontent.DeprecationHandler;
+import org.opensearch.core.xcontent.NamedXContentRegistry;
+import org.opensearch.core.xcontent.XContentParser;
+import org.opensearch.core.xcontent.XContentParser.Token;
 import java.util.Map;
 
 /** The inputs of a predict request, parsed and refused as stock's REST layer does. */
 final class MlInputs {
     private MlInputs() {}
+
+    private static final List<String> FILTER_KEYS = List.of(
+        "target_response", "target_response_positions", "return_number", "return_bytes");
+
+    /** Parse both filter forms before routing. Stock transport carries just one result filter. */
+    static Map<String, Object> filteredInput(Map<String, Object> input) {
+        if (!input.containsKey("result_filter") && FILTER_KEYS.stream().noneMatch(input::containsKey)) return input;
+        var fields = new LinkedHashMap<String, Object>();
+        for (String key : input.keySet()) {
+            if (FILTER_KEYS.contains(key) || key.equals("result_filter")) fields.put(key, input.get(key));
+        }
+        try (var parser = JsonXContent.jsonXContent.createParser(
+            NamedXContentRegistry.EMPTY, DeprecationHandler.THROW_UNSUPPORTED_OPERATION, MlCommons.json(fields))) {
+            parser.nextToken();
+            var result = new LinkedHashMap<>(input);
+            FILTER_KEYS.forEach(result::remove);
+            result.put("result_filter", readFilter(parser, true));
+            return result;
+        } catch (java.io.IOException e) {
+            throw new IllegalArgumentException("Invalid result filter", e);
+        }
+    }
+
+    private static Map<String, Object> readFilter(XContentParser parser, boolean outer) throws java.io.IOException {
+        Map<String, Object> filter = new LinkedHashMap<>();
+        Map<String, Object> nested = null;
+        while (parser.nextToken() != Token.END_OBJECT) {
+            String key = parser.currentName();
+            Token token = parser.nextToken();
+            if (outer && key.equals("result_filter")) {
+                if (token != Token.START_OBJECT) throw missingInput();
+                nested = readFilter(parser, false);
+            } else if (key.equals("return_number") || key.equals("return_bytes")) {
+                filter.put(key, parser.booleanValue());
+            } else if (key.equals("target_response") || key.equals("target_response_positions")) {
+                if (token != Token.START_ARRAY) throw missingInput();
+                List<Object> targets = new ArrayList<>();
+                while (parser.nextToken() != Token.END_ARRAY) {
+                    targets.add(key.equals("target_response") ? parser.text() : parser.intValue());
+                }
+                filter.put(key, targets);
+            } else {
+                parser.skipChildren();
+            }
+        }
+        return nested == null ? filter : nested;
+    }
+
+    // Wrong container tokens leave the stock REST handler without an MLInput.
+    private static NullPointerException missingInput() {
+        return new NullPointerException(
+            "Cannot invoke \"org.opensearch.ml.common.input.MLInput.setAlgorithm(org.opensearch.ml.common.FunctionName)\" because \"mlInput\" is null");
+    }
 
     /** The texts of a {@code text_docs} predict input. */
     @SuppressWarnings("unchecked")

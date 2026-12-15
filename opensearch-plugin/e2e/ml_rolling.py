@@ -73,7 +73,7 @@ def embedding(call, mid):
     return vector
 
 
-def register_local(call, group, archive, name):
+def register_local(call, group, archive, name, worker=None):
     spec = {"name": name, "version": "1.0.0", "model_format": "ONNX",
             "model_group_id": group, "model_content_size_in_bytes": len(archive),
             "model_content_hash_value": hashlib.sha256(archive).hexdigest(),
@@ -84,7 +84,27 @@ def register_local(call, group, archive, name):
     split = len(archive) // 2
     for number, chunk in enumerate((archive[:split], archive[split:])):
         call("POST", f"_plugins/_ml/models/{mid}/upload_chunk/{number}", chunk)
-    completed(call, call("POST", f"_plugins/_ml/models/{mid}/_deploy", {}))
+    plan = {"node_ids": [worker]} if worker else {}
+    path = f"_plugins/_ml/models/{mid}/_deploy"
+    if worker:
+        key = "plugins.ml_commons.max_deploy_model_tasks_per_node"
+        previous = call("GET", "_cluster/settings?flat_settings=true")["transient"].get(key)
+        call("PUT", "_cluster/settings", {"transient": {key: 0}})
+        try:
+            task = call("POST", path, plan)["task_id"]
+            for _ in range(90):
+                failed = call("GET", "_plugins/_ml/tasks/" + task)
+                if failed["state"] in ("COMPLETED", "FAILED", "COMPLETED_WITH_ERROR"):
+                    break
+                time.sleep(1)
+            if failed["state"] != "FAILED" or json.loads(failed["error"]) != {worker: "exceed max running task limit"}:
+                raise AssertionError(("expected pinned worker refusal", failed))
+            await_workers(call, [(mid, None)], absent=True)
+        finally:
+            call("PUT", "_cluster/settings", {"transient": {key: previous}})
+    completed(call, call("POST", path, plan))
+    if worker:
+        await_workers(call, [(mid, None)], worker)
     return mid, embedding(call, mid)
 
 
@@ -421,6 +441,51 @@ def highlights(calls, names, mid, requests, reference=None, worker=None):
     return reference
 
 
+def filtered_embeddings(call, mid):
+    path = "_plugins/_ml/_predict/text_embedding/" + mid
+    cases = [
+        {"return_number": False},
+        {"target_response_positions": [99]},
+        {"result_filter": {"target_response_positions": ["0"], "return_number": "false"}},
+        {"target_response": ["missing"], "result_filter": {"return_number": False}},
+    ]
+    answers = []
+    for i, options in enumerate(cases):
+        body = {"text_docs": ["hello", "the model"], **options}
+        call("POST", path, body, "other", 403)
+        rows = call("POST", path, body, "peer")["inference_results"]
+        if len(rows) != 2:
+            raise AssertionError(("filter lost document", i, rows))
+        for row in rows:
+            tensors = row.get("output", [])
+            if len(tensors) != (0 if i == 1 else 1) or any("data" in t or "byte_buffer" in t for t in tensors):
+                raise AssertionError(("filter lost in transit", i, rows))
+        answers.append(rows)
+    return answers
+
+
+def pinned_filters(calls, names, group, archive, expected):
+    call = calls[0]
+    workers = {node["name"]: nid for nid, node in call("GET", "_nodes")["nodes"].items()}
+    flag = "plugins.ml_commons.allow_custom_deployment_plan"
+    call("PUT", "_cluster/settings", {"transient": {flag: True}})
+    try:
+        for pos in (0, 2):
+            worker = workers[names[pos]]
+            mid, _ = register_local(call, group, archive, f"filter-{pos}", worker)
+            for caller in calls:
+                await_workers(caller, [(mid, None)], worker)
+                if filtered_embeddings(caller, mid) != expected:
+                    raise AssertionError(("filtered tensors differ from stock", names[pos]))
+                await_workers(caller, [(mid, None)], worker)
+            call("POST", f"_plugins/_ml/models/{mid}/_undeploy", {})
+            for caller in calls:
+                await_workers(caller, [(mid, None)], absent=True)
+            print("Verified local filters on sole worker", names[pos], flush=True)
+    finally:
+        call("PUT", "_cluster/settings", {"transient": {flag: None}})
+
+
 def pinned_highlights(calls, names, highlighter, requests, reference):
     # Each index copy serves one search. A single deployment also pins the
     # prediction, even when the shard node prefers local model execution.
@@ -545,6 +610,7 @@ def run():
             chat = register_chat(calls[0], f"http://127.0.0.1:{server.server_port}/chat")
             chats(calls, chat, sessions, captured, 0)
             local = [register_local(calls[0], resources[0], archive, "tiny-bert-stock")]
+            filters = filtered_embeddings(calls[0], local[0][0])
             trained = [training(calls[0])]
             check(calls, resources, seen, 0, local)
             controller(calls, local[0][0], 0)
@@ -578,6 +644,7 @@ def run():
                         ml_windows.compare(caller, reference, "&preference=" + preference)
                 highlights(calls, names, highlighter, highlight_requests, fragments)
                 if stage == 2:
+                    pinned_filters(calls, names, resources[0], archive, filters)
                     pinned_highlights(calls, names, highlighter, highlight_requests, fragments)
                 print("Verified hybrid DLS windows and highlights at stage", stage, flush=True)
                 # The exclusion also affects stock remote inference. Wait until each
