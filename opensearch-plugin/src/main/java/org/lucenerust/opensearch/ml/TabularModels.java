@@ -97,6 +97,7 @@ record TabularModels(String algorithm, TrainingFrame frame, Map<String, Object> 
         String target = (String) parameters.get("target");
         int column = frame.column(target);
         if (column < 0) throw new IllegalArgumentException("Missing target column");
+        long seed = ((Number) parameters.getOrDefault("seed", Trainer.DEFAULT_SEED)).longValue();
         int epochs = integer("epochs", linear ? 1000 : 5);
         int interval = integer("logging_interval", linear ? -1 : 1000);
         int batch = integer("batch_size", 1);
@@ -107,13 +108,13 @@ record TabularModels(String algorithm, TrainingFrame frame, Map<String, Object> 
                 case "HUBER" -> new Huber();
                 case "SQUARED_LOSS" -> new SquaredLoss();
                 default -> throw new IllegalArgumentException("Invalid objective");
-            }, optimiser(true), epochs, interval, batch, Trainer.DEFAULT_SEED);
+            }, optimiser(true), epochs, interval, batch, seed);
             return trainer.train(data(new RegressionFactory(), column,
                 i -> new Regressor(target, ((Number) frame.rows()[i][column]).doubleValue())));
         }
         var trainer = new org.tribuo.classification.sgd.linear.LinearSGDTrainer(
             option("objective", "LOG_MULTICLASS").equals("HINGE") ? new Hinge() : new LogMulticlass(),
-            optimiser(false), epochs, interval, batch, Trainer.DEFAULT_SEED);
+            optimiser(false), epochs, interval, batch, seed);
         return trainer.train(data(new LabelFactory(), column, i -> {
             if (!(frame.rows()[i][column] instanceof String label)) throw new RuntimeException("the value isn't String type");
             return new Label(label);
@@ -134,9 +135,13 @@ record TabularModels(String algorithm, TrainingFrame frame, Map<String, Object> 
             }
             case "AD_LIBSVM" -> {
                 var config = new SVMParameters<Event>(new SVMAnomalyType(SVMAnomalyType.SVMMode.ONE_CLASS),
-                    KernelType.valueOf(option("kernel_type", "RBF")));
+                    KernelType.valueOf(option("kernel", option("kernel_type", "RBF"))));
                 config.setGamma(number("gamma", 1));
                 config.setNu(number("nu", 0.1));
+                if (parameters.containsKey("cost")) config.setCost(number("cost", 0));
+                if (parameters.containsKey("coeff")) config.setCoeff(number("coeff", 0));
+                if (parameters.containsKey("epsilon")) config.setEpsilon(number("epsilon", 0));
+                if (parameters.containsKey("degree")) config.setDegree(integer("degree", 0));
                 yield new LibSVMAnomalyTrainer(config).train(data(new AnomalyFactory(), -1, i -> new Event(Event.EventType.EXPECTED)));
             }
             default -> throw new IllegalArgumentException("Unsupported algorithm: " + algorithm);

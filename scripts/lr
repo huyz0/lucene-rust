@@ -120,6 +120,7 @@ node_proofs() { # tier
             python3 scripts/check-knn-upgrade.py
             python3 scripts/check-knn-rest.py
             python3 scripts/check-hybrid.py
+            python3 scripts/check-hybrid-grpc.py
             python3 scripts/check-neural-plugin.py ;;
         full)
             scripts/verify-opensearch.sh --docs 100000 --yaml
@@ -131,6 +132,7 @@ node_proofs() { # tier
             python3 scripts/check-knn-upgrade.py
             python3 scripts/check-knn-rest.py
             python3 scripts/check-hybrid.py
+            python3 scripts/check-hybrid-grpc.py
             python3 scripts/check-neural-plugin.py
             python3 scripts/check-sparse-plugin.py
             local torch

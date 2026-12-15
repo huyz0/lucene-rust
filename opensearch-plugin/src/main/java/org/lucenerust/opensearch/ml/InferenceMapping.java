@@ -161,8 +161,8 @@ final class InferenceMapping {
                 listener.onResponse(result);
                 return;
             }
-            Map<String, String> out = new LinkedHashMap<>(at(optionalOutputs, index));
-            out.putAll(at(outputs, index));
+            Map<String, String> out = new LinkedHashMap<>(at(outputs, index));
+            out.putAll(at(optionalOutputs, index));
             if (out.isEmpty()) {
                 out.put("inference_results", null);
             }
@@ -191,7 +191,7 @@ final class InferenceMapping {
             });
             MlActions.predictAsCaller(MlCommons.get(), function, model, payload(params), ActionListener.wrap(answer -> {
                 out.forEach((key, path) -> {
-                    Object value = output(answer, path, ignoreMissing || at(optionalOutputs, index).containsKey(key));
+                    Object value = output(answer, path, ignoreMissing);
                     if (value != null) {
                         result.put(key, value);
                     }
@@ -232,15 +232,31 @@ final class InferenceMapping {
         return pooled;
     }
 
+    // Stock combines both output maps before extraction. A missing path is governed by
+    // ignore_missing, which returns the complete tensor map (or full response).
+    static Object outputField(Map<?, ?> source, String path, boolean ignoreMissing, boolean full) {
+        if (path == null) return source;
+        if (!full && source.containsKey(path)) return source.get(path);
+        try {
+            Object value = JsonPath.read(source, path);
+            if (value != null || !full) return value;
+        } catch (RuntimeException e) {
+            // Missing or malformed JSONPath has the same fallback as a null full response field.
+        }
+        if (ignoreMissing) return source;
+        String kind = full ? "such json path: " : "field name: ";
+        throw new RuntimeException("An unexpected error occurred: model inference output cannot find " + kind + path);
+    }
+
     private Object extract(Map<String, Object> answer, String path, boolean optional) {
         if (full || !(answer.get("inference_results") instanceof List<?> rows) || rows.isEmpty()
             || !(rows.getFirst() instanceof Map<?, ?> first) || !(first.get("output") instanceof List<?> tensors)) {
-            return read(answer, path, optional);
+            return outputField(answer, path, optional, true);
         }
         List<Object> values = new ArrayList<>();
         for (Object item : tensors) {
             if (item instanceof Map<?, ?> tensor) {
-                values.add(tensor.get("dataAsMap") instanceof Map<?, ?> data ? read(data, path, optional) : tensor.get("data"));
+                values.add(tensor.get("dataAsMap") instanceof Map<?, ?> data ? outputField(data, path, optional, false) : tensor.get("data"));
             }
         }
         return values.size() == 1 ? values.getFirst() : values;

@@ -215,14 +215,35 @@ fn run(seed: u64, hot: bool) -> (i64, i64) {
     (live_docs(&dir), expected)
 }
 
-#[test]
-fn a_hot_row_stream_leaves_the_live_documents_a_writer_without_the_tier_does() {
-    for seed in 1..12u64 {
-        let (off, expected) = run(seed, false);
-        assert_eq!(off, expected, "seed {seed}: without the tier");
-        let (on, _) = run(seed, true);
-        assert_eq!(on, expected, "seed {seed}: with the tier");
+// Each seed owns two fresh directories. Run them independently so the
+// per-test timeout measures a single stream and a failure names its seed.
+mod hot_row_stream {
+    use super::run;
+
+    macro_rules! stream {
+        ($name:ident, $seed:literal) => {
+            #[test]
+            fn $name() {
+                let seed = $seed;
+                let (off, expected) = run(seed, false);
+                assert_eq!(off, expected, "seed {seed}: without the tier");
+                let (on, _) = run(seed, true);
+                assert_eq!(on, expected, "seed {seed}: with the tier");
+            }
+        };
     }
+
+    stream!(seed_1, 1);
+    stream!(seed_2, 2);
+    stream!(seed_3, 3);
+    stream!(seed_4, 4);
+    stream!(seed_5, 5);
+    stream!(seed_6, 6);
+    stream!(seed_7, 7);
+    stream!(seed_8, 8);
+    stream!(seed_9, 9);
+    stream!(seed_10, 10);
+    stream!(seed_11, 11);
 }
 
 /// A refresh asks whether the reader is current: an update the tier holds is

@@ -13,7 +13,7 @@ def rpc(n, method, params=None):
     body = {"jsonrpc": "2.0", "id": 7, "method": method, "params": params or {}}
     answer = n.ok("POST", base, body)
     if answer.get("id") != 7 or answer.get("jsonrpc") != "2.0" or "result" not in answer:
-        raise AssertionError((method, answer))
+        raise AssertionError((n.url, method, (params or {}).get('name'), answer))
     return answer["result"]
 
 
@@ -53,6 +53,80 @@ def check(n, stage):
         n.ok("POST", base + "/tools/_remove", ["catalog"])
 
 
+def mixed():
+    """Check coordinator acknowledgements and immediate cross-node registry visibility."""
+    prefix = "mcp-" + secrets.token_hex(5)
+    names = [prefix + "-a", prefix + "-b"]
+    nodes = [ml.Node(f"http://localhost:{19257+i}") for i in range(2)]
+    settings = ["cluster.name=" + prefix, "discovery.seed_hosts=127.0.0.1:19357,127.0.0.1:19358",
+                "cluster.initial_cluster_manager_nodes=" + ",".join(names)]
+    try:
+        for i, variant in enumerate(("stock", "plugin")):
+            ml.nodectl.run(names[i], variant, 19257+i, transport=19357+i, heap="1g", settings=settings, wait=False)
+        for n in nodes:
+            ml.wait(n)
+            if n.ok("GET", "/_cluster/health?wait_for_nodes=2&timeout=60s")["number_of_nodes"] != 2:
+                raise AssertionError("MCP cluster did not form")
+        ids = {v["name"]: k for k, v in nodes[0].ok("GET", "/_nodes")["nodes"].items()}
+        nodes[0].ok("PUT", "/_cluster/settings", {"persistent": {"plugins.ml_commons.mcp_server_enabled": True}})
+        nodes[0].ok("PUT", "/catalog-example", {"mappings": {"properties": {"fruit": {"type": "keyword"}}}})
+        if nodes[0].call("PUT", "/catalog-example/_doc/1?refresh=true", {"fruit": "pear"})[0] != 201:
+            raise AssertionError("failed to index the MCP fixture")
+        schema = {"type": "object", "properties": {"index": {"type": "string", "enum": ["catalog-example"]}},
+                  "required": ["index"], "additionalProperties": False}
+        mapping = {"name": "mapping", "description": "map", "type": "IndexMappingTool",
+                   "attributes": {"input_schema": schema}}
+        search = {"name": "search", "description": "search", "type": "SearchIndexTool",
+                  "attributes": {"input_schema": {"type": "object", "properties": {"index": {"type": "string"},
+                                                  "query": {"type": "object"}}, "required": ["index", "query"]}}}
+        for i, n in enumerate(nodes):
+            def mutate(op, body, key):
+                result = n.ok("POST", base + "/tools/_" + op, body)
+                if result != {ids[names[i]]: {key: True}}:
+                    raise AssertionError((op, result))
+            peer = nodes[1-i]
+            mutate("register", {"tools": [mapping, search]}, "created")
+            for node in (nodes[0], nodes[1]):
+                for name, args, expected in [
+                    ("mapping", {"index": "catalog-example"}, "fruit"),
+                    ("search", {"index": "catalog-example", "query": {"query": {"term": {"fruit": "pear"}}}}, "pear")
+                ]:
+                    answer = rpc(node, "tools/call", {"name": name, "arguments": args})
+                    if answer.get("isError") or expected not in answer["content"][0]["text"]:
+                        raise AssertionError(answer)
+                for args in ({}, {"index": 1}, {"index": "other"}, {"index": "catalog-example", "extra": True}):
+                    result = node.ok("POST", base, {"jsonrpc": "2.0", "id": 8, "method": "tools/call",
+                                                   "params": {"name": "mapping", "arguments": args}})
+                    if args.get("index") in (1, "other"):
+                        expected_error = {"code": -32603, "message": f"no such index [{args['index']}]"}
+                        if result.get("error") != expected_error:
+                            raise AssertionError((node.url, args, result))
+                    else:
+                        expected_text = "fruit" if args else "There were no results searching the index parameter [null]."
+                        if expected_text not in result["result"]["content"][0]["text"] or result["result"]["isError"]:
+                            raise AssertionError((node.url, args, result))
+            for op, body, expected in [
+                ("register", {"tools": [mapping, dict(mapping, name="extra")]}, 400),
+                ("update", {"tools": [dict(mapping, description="invalid"), dict(mapping, name="absent")]}, 500),
+                ("remove", ["search", "absent"], 500)
+            ]:
+                code, result = n.call("POST", base + "/tools/_" + op, body)
+                visible = {t["name"]: t["description"] for t in rpc(peer, "tools/list")["tools"]}
+                if code != expected or visible != {"mapping": "map", "search": "search"}:
+                    raise AssertionError((n.url, op, code, result, visible))
+            mutate("update", {"tools": [dict(mapping, type="ListIndexTool", description="updated")]}, "updated")
+            updated = next(t for t in peer.ok("GET", base + "/tools/_list")["tools"] if t["name"] == "mapping")
+            if updated["type"] != "IndexMappingTool" or updated["description"] != "updated":
+                raise AssertionError(updated)
+            mutate("remove", ["mapping", "search"], "removed")
+            if rpc(peer, "tools/list")["tools"]:
+                raise AssertionError("removed tools still visible")
+            print(names[i], "mixed MCP registry and tool calls passed", flush=True)
+    finally:
+        for name in names:
+            ml.nodectl.rm(name)
+
+
 def main():
     name = "hosted-mcp-" + secrets.token_hex(6)
     port = 19257
@@ -70,3 +144,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+    mixed()

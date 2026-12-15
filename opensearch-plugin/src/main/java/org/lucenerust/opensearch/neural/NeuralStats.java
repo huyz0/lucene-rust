@@ -36,7 +36,10 @@ public final class NeuralStats {
         settingsAccessor = new NeuralSearchSettingsAccessor(clusterService, settings);
         InfoStatsManager info = new InfoStatsManager(NeuralSearchClusterUtil.instance(), settingsAccessor, new PipelineServiceUtil(clusterService));
         EventStatsManager.instance().initialize(settingsAccessor);
-        return List.of(EventStatsManager.instance(), info, new MetricStatsManager());
+        return List.of(
+            EventStatsManager.instance(), info, new MetricStatsManager(),
+            new org.lucenerust.opensearch.neural.grpc.proto.request.search.query.HybridQueryBuilderProtoConverter()
+        );
     }
 
     public static RestHandler restHandler() {

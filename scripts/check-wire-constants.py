@@ -128,6 +128,8 @@ RENAMES = {
 
 # Constants with no Rust counterpart, and why.
 JAVA_ONLY = {
+    ("SemanticHighlightingConstants.java", "DEFAULT_MAX_INFERENCE_BATCH_SIZE"): "HighlightContextBuilder slices inference requests in Java before dispatch",
+    ("SemanticHighlightingConstants.java", "DEFAULT_NO_MATCH_SIZE"): "SemanticHighlighter chooses unmatched text fragments in Java after inference",
     ("GenerativeQAParameters.java", "SIZE_NULL_VALUE"): "unset context size in the Java generative QA request",
     ("AgenticQueryTranslatorProcessor.java", "MAX_ML_RESOURCE_ID_LENGTH"): "stock processor validation limit for an agent ID",
     ("AgenticSearchQueryBuilder.java", "MAX_QUERY_LENGTH"): "stock query builder validation limit for agentic text",

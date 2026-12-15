@@ -136,6 +136,34 @@ def main():
         digest = hashlib.sha256(open(z, "rb").read()).hexdigest()
         print(name, os.path.getsize(z), digest)
 
+    # Two heads select tokens 3 and 1. Keep constant logits so a short pair
+    # also exercises an invalid span without changing the runtime inputs.
+    import onnx as ox
+    from onnx import helper, TensorProto
+    names = ("start_logits", "end_logits")
+    inputs = [helper.make_tensor_value_info(n, TensorProto.INT64, [1, "sequence"]) for n in ("input_ids", "attention_mask")]
+    outputs = [helper.make_tensor_value_info(n, TensorProto.FLOAT, [1, "sequence"]) for n in names]
+    weights = [helper.make_tensor(n, TensorProto.FLOAT, [1, 4], [float(i == p) for i in range(4)])
+               for n, p in zip(names, (3, 1))]
+    graph = helper.make_graph([], "span", inputs, outputs, initializer=weights)
+    ox.save(helper.make_model(graph, ir_version=8, opset_imports=[helper.make_opsetid("", 13)]),
+            os.path.join(out, "tiny-qa.onnx"))
+
+    class Span(torch.nn.Module):
+        def forward(self, input_ids: torch.Tensor, attention_mask: torch.Tensor):
+            return (torch.tensor([[0.0, 0.0, 0.0, 1.0]]), torch.tensor([[0.0, 1.0, 0.0, 0.0]]))
+
+    torch.jit.script(Span()).save(os.path.join(out, "tiny-qa-ts.pt"))
+
+    class Highlight(torch.nn.Module):
+        """Echo the tokenizer's sentence assignments so the test can observe them."""
+
+        def forward(self, input_ids: torch.Tensor, attention_mask: torch.Tensor, token_type_ids: torch.Tensor,
+                    sentence_ids: torch.Tensor):
+            return sentence_ids.long()
+
+    torch.jit.script(Highlight()).save(os.path.join(out, "tiny-highlight.pt"))
+
     class SentenceTransformer(torch.nn.Module):
         """What sentence-transformers' traced models return: the features dict, the arrays it was given
         and the token and sentence embeddings."""

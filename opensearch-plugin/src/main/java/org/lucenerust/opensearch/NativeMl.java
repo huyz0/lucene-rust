@@ -76,6 +76,14 @@ public final class NativeMl {
             "ffi_ml_text_similarity_alloc",
             FunctionDescriptor.of(JAVA_INT, JAVA_LONG, ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG, ADDRESS, ADDRESS)
         );
+        static final MethodHandle ML_EXTRACTIVE_OPEN = bind(
+            "ffi_ml_extractive_open",
+            FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG, ADDRESS)
+        );
+        static final MethodHandle ML_ANSWER = bind(
+            "ffi_ml_answer_alloc",
+            FunctionDescriptor.of(JAVA_INT, JAVA_LONG, ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG, ADDRESS, ADDRESS)
+        );
         static final MethodHandle ML_HIGHLIGHTER_OPEN = bind(
             "ffi_ml_highlighter_open",
             FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_BYTE, ADDRESS)
@@ -269,11 +277,18 @@ public final class NativeMl {
      * with the {@code tokenizer.json} bytes; its handle goes to {@code outHandle[0]}.
      */
     public static int mlOnnxModelOpen(boolean sparse, String modelPath, byte[] tokenizer, long[] outHandle) {
+        return openOnnx(sparse ? H.ML_SPARSE_ENCODING_OPEN : H.ML_TEXT_SIMILARITY_OPEN, modelPath, tokenizer, outHandle);
+    }
+
+    public static int mlExtractiveOpen(String modelPath, byte[] tokenizer, long[] outHandle) {
+        return openOnnx(H.ML_EXTRACTIVE_OPEN, modelPath, tokenizer, outHandle);
+    }
+
+    private static int openOnnx(MethodHandle open, String modelPath, byte[] tokenizer, long[] outHandle) {
         if (outHandle == null || outHandle.length < 1) {
             return fail(INVALID_ARGUMENT, "outHandle holds no slot");
         }
         byte[] model = modelPath.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        MethodHandle open = sparse ? H.ML_SPARSE_ENCODING_OPEN : H.ML_TEXT_SIMILARITY_OPEN;
         try (Scratch s = Scratch.open()) {
             MemorySegment handle = s.alloc(Long.BYTES);
             int rc = (int) open.invokeExact(s.bytes(model), (long) model.length, s.bytes(tokenizer), (long) tokenizer.length, handle);
@@ -379,11 +394,20 @@ public final class NativeMl {
      * in {@link #lastError}.
      */
     public static byte[] mlHighlight(long handle, String question, String context) {
+        return questionAnswer(H.ML_HIGHLIGHT, handle, question, context);
+    }
+
+    /** An extractive answer in UTF-8, or null on failure. */
+    public static byte[] mlAnswer(long handle, String question, String context) {
+        return questionAnswer(H.ML_ANSWER, handle, question, context);
+    }
+
+    private static byte[] questionAnswer(MethodHandle predict, long handle, String question, String context) {
         byte[] q = question.getBytes(java.nio.charset.StandardCharsets.UTF_8);
         byte[] c = context.getBytes(java.nio.charset.StandardCharsets.UTF_8);
         try (Scratch s = Scratch.open()) {
             MemorySegment slot = ownedSlot(s);
-            int rc = (int) H.ML_HIGHLIGHT.invokeExact(handle, s.bytes(q), (long) q.length, s.bytes(c), (long) c.length, ptrOf(slot), lenOf(slot));
+            int rc = (int) predict.invokeExact(handle, s.bytes(q), (long) q.length, s.bytes(c), (long) c.length, ptrOf(slot), lenOf(slot));
             return rc == OK ? take(slot) : null;
         } catch (Throwable t) {
             throw rethrow(t);
@@ -416,6 +440,7 @@ public final class NativeMl {
 
     /** A cross-encoder, read with {@link #mlTextSimilarity}. */
     public static final int TORCH_TEXT_SIMILARITY = 3;
+    public static final int TORCH_EXTRACTIVE = 4;
 
     /**
      * Opens the TorchScript model at {@code modelPath} with the {@code tokenizer.json} bytes for

@@ -84,7 +84,9 @@ queries on `knn_vector` fields; the `text_embedding`, `sparse_encoding`,
 `neural_query_enricher` and `neural_sparse_two_phase_processor` request
 processors; the `rerank` response processor (`ml_opensearch` cross-encoder
 and `by_field`) with its `ext.rerank` context; neural-search's settings and
-`_plugins/_neural/warmup` and `clear_cache` for sparse indexes; the `semantic`
+`_plugins/_neural/warmup` and `clear_cache` for sparse indexes, hybrid queries
+over the bundled `transport-grpc` module, the `semantic` highlighter with
+single-hit and remote batch inference, and the `semantic`
 field, whose mapping gains the `knn_vector` or `rank_features` field its model
 needs and whose documents are embedded at ingest without a pipeline (chunking,
 `model_selection`, `dense_embedding_config`, `sparse_encoding_config`);

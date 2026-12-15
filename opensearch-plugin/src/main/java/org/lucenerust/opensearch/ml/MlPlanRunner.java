@@ -69,6 +69,7 @@ final class MlPlanRunner {
         Map<String, Object> executor;
         String style;
         String modelId;
+        MlAgentUsage usage;
         String memoryId;
         String parent;
         int trace;
@@ -89,10 +90,6 @@ final class MlPlanRunner {
         run.agent = agent;
         run.chain = chain;
         run.params = new LinkedHashMap<>();
-        if (agent.get("parameters") instanceof Map<?, ?> p) {
-            p.forEach((k, v) -> run.params.put(String.valueOf(k), MlAgentRunner.text(v)));
-            run.system = p.get("system_prompt") == null ? null : MlAgentRunner.text(p.get("system_prompt"));
-        }
         Map<String, Object> llm = agent.get("llm") instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
         if (llm.get("parameters") instanceof Map<?, ?> p) {
             p.forEach((k, v) -> run.params.put(String.valueOf(k), MlAgentRunner.text(v)));
@@ -104,9 +101,20 @@ final class MlPlanRunner {
                 run.system = MlAgentRunner.text(p.get("system_prompt"));
             }
         }
+        if (agent.get("parameters") instanceof Map<?, ?> p) {
+            p.forEach((k, v) -> run.params.put(String.valueOf(k), MlAgentRunner.text(v)));
+            if (p.get("system_prompt") != null) run.system = MlAgentRunner.text(p.get("system_prompt"));
+        }
+        if (Boolean.parseBoolean(run.params.get("include_token_usage"))) run.usage = new MlAgentUsage();
         run.style = MlChatRunner.style(run.params.get("_llm_interface"));
         if (run.style == null) {
             throw new IllegalArgumentException("Invalid _llm_interface");
+        }
+        if (run.params.getOrDefault("llm_response_filter", "").isEmpty()) {
+            switch (run.style) {
+                case "openai" -> run.params.put("llm_response_filter", "$.choices[0].message.content");
+                case "bedrock", "deepseek" -> run.params.put("llm_response_filter", "$.output.message.content[0].text");
+            }
         }
         String question = run.params.get("question");
         if (question == null) {
@@ -166,6 +174,14 @@ final class MlPlanRunner {
 
     /** Asks the planner: the first plan when nothing has run, a revision after each step. */
     private void plan(Run run, String question, ActionListener<Map<String, Object>> listener) {
+        if (run.executed >= run.max) {
+            if (run.completed.isEmpty()) {
+                finish(run, "Max Steps Limit (" + run.max + ") Reached. Use memory_id with same task to restart.", listener);
+            } else {
+                exhausted(run, question, listener);
+            }
+            return;
+        }
         Map<String, String> params = new LinkedHashMap<>(run.params);
         params.put("system_prompt", plannerSystemPrompt(run.params, run.system));
         params.putIfAbsent("planner_prompt", PROMPTS.get("planner_prompt"));
@@ -182,7 +198,7 @@ final class MlPlanRunner {
         }
         params.put("prompt", substitute(template, params));
         params.putIfAbsent("no_escape_params", "tool_configs,_tools");
-        model(run, params, ActionListener.wrap(text -> {
+        model(run, params, null, ActionListener.wrap(text -> {
             Map<String, Object> parsed = parse(text);
             Object result = parsed.get("result");
             Object steps = parsed.get("steps");
@@ -197,19 +213,27 @@ final class MlPlanRunner {
             if (run.plan.isEmpty()) {
                 throw new java.util.NoSuchElementException();
             }
-            if (run.executed >= run.max) {
-                exhausted(run, question, listener);
-                return;
-            }
             execute(run, question, listener);
         }, listener::onFailure));
     }
 
     @SuppressWarnings("unchecked")
-    private void model(Run run, Map<String, String> params, ActionListener<String> listener) {
+    private void model(Run run, Map<String, String> params, String fallback, ActionListener<String> listener) {
         MlActions.predictAsCaller(ml, null, run.modelId, Map.of("parameters", new LinkedHashMap<String, Object>(params)), ActionListener.wrap(answer -> {
             Map<String, Object> first = (Map<String, Object>) ((List<?>) ((Map<String, Object>) ((List<?>) answer.get("inference_results")).get(0)).get("output")).get(0);
-            listener.onResponse(MlChatRunner.answer(run.style, (Map<String, Object>) first.get("dataAsMap")));
+            Map<String, Object> data = (Map<String, Object>) first.get("dataAsMap");
+            if (run.usage != null) run.usage.record(run.modelId, run.style, data);
+            String filter = run.params.get("llm_response_filter");
+            if (fallback != null) {
+                listener.onResponse(MlChatRunner.summary(data, filter, "Max Steps Limit (" + run.max + ") Reached", fallback));
+            } else if (data.size() == 1 && data.get("response") instanceof String text) {
+                listener.onResponse(text.trim());
+            } else if (filter == null || filter.isEmpty()) {
+                throw new IllegalArgumentException("llm_response_filter not found. Please provide the path to the model output.");
+            } else {
+                String text = com.jayway.jsonpath.JsonPath.read(data, filter);
+                listener.onResponse(text.trim());
+            }
         }, listener::onFailure));
     }
 
@@ -222,6 +246,7 @@ final class MlPlanRunner {
         params.put("prompt", step);
         String executorPrompt = run.params.getOrDefault("executor_system_prompt", PROMPTS.get("executor_system_prompt"));
         params.put("system_prompt", injectDatetime(run.params) ? executorPrompt + "\n\n" + datetime(run.params) : executorPrompt);
+        if (run.params.containsKey("llm_response_filter")) params.put("llm_response_filter", run.params.get("llm_response_filter"));
         params.put("max_iteration", run.params.getOrDefault("executor_max_iterations", DEFAULT_EXECUTOR_ITERATIONS));
         params.put("message_history_limit", run.params.getOrDefault("executor_message_history_limit", DEFAULT_HISTORY));
         if (run.executorMemory != null) {
@@ -229,7 +254,7 @@ final class MlPlanRunner {
         }
         Map<String, Object> request = new LinkedHashMap<>();
         request.put("parameters", new LinkedHashMap<String, Object>(params));
-        chat.run(run.executor, request, run.chain, ActionListener.wrap(answer -> {
+        chat.run(run.executor, request, run.chain, run.usage, ActionListener.wrap(answer -> {
             List<Map<String, Object>> output = (List<Map<String, Object>>) ((Map<String, Object>) ((List<?>) answer.get("inference_results")).get(0)).get("output");
             String result = "";
             for (Map<String, Object> o : output) {
@@ -254,11 +279,7 @@ final class MlPlanRunner {
             trace.put("parent_message_id", run.parent);
             trace.put("trace_number", ++run.trace);
             ml.memory().addMessage(run.memoryId, trace, ActionListener.wrap(id -> {
-                if (run.executed >= run.max) {
-                    exhausted(run, question, listener);
-                } else {
-                    plan(run, question, listener);
-                }
+                plan(run, question, listener);
             }, listener::onFailure));
         }, listener::onFailure));
     }
@@ -272,8 +293,7 @@ final class MlPlanRunner {
         params.putIfAbsent("no_escape_params", "tool_configs,_tools");
         String text = "Max Steps Limit (" + run.max + ") Reached. Use memory_id with same task to restart. \n Last executed step: " + run.lastStep
             + ", \n Last executed step result: " + run.lastResult;
-        ActionListener<String> done = ActionListener.wrap(t -> finish(run, text, listener), listener::onFailure);
-        model(run, params, ActionListener.wrap(summary -> done.onResponse(text), e -> done.onResponse(text)));
+        model(run, params, text, ActionListener.wrap(summary -> finish(run, summary, listener), e -> finish(run, text, listener)));
     }
 
     private void finish(Run run, String result, ActionListener<Map<String, Object>> listener) {
@@ -291,7 +311,8 @@ final class MlPlanRunner {
             response.put("name", "response");
             response.put("dataAsMap", Map.of("response", result));
             output.add(response);
-            listener.onResponse(Map.of("inference_results", List.of(Map.of("output", output))));
+            if (run.usage != null) run.usage.respond(ml, output, listener);
+            else listener.onResponse(Map.of("inference_results", List.of(Map.of("output", output))));
         }, listener::onFailure));
     }
 

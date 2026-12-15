@@ -100,9 +100,12 @@ dependencies {
     testImplementation fileTree(dir: opensearchLib, include: '*.jar')
     // Painless's SPI, which the k-NN allowlist (knn/script/KnnAllowlistExtension) implements.
     def painlessSpi = files("${opensearchLib}/../modules/lang-painless/opensearch-scripting-painless-spi-${opensearchVersion}.jar")
-    compileOnly fileTree(dir: "${opensearchLib}/../modules/transport-grpc", include: '*.jar')
     compileOnly painlessSpi
     testImplementation painlessSpi
+    // OpenSearch supplies both the transport SPI and its protobuf messages.
+    def grpc = fileTree(dir: "${opensearchLib}/../modules/transport-grpc", include: ['transport-grpc-spi-*.jar', 'protobufs-*.jar', 'grpc-api-*.jar'])
+    compileOnly grpc
+    testImplementation grpc
     // Painless itself (and the jars its front end needs), whose IR the native Painless runtime
     // runs (painless/PainlessIr): the plugin extends lang-painless, so the node provides them.
     def painless = fileTree(dir: "${opensearchLib}/../modules/lang-painless", include: ['lang-painless-*.jar', 'antlr4-runtime-*.jar', 'asm-*.jar'])

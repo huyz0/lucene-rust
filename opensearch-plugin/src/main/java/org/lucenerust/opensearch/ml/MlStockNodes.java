@@ -151,12 +151,17 @@ final class MlStockNodes {
 
     /** Runs the prediction on {@code node}, answering with the JSON of the result. */
     void predict(DiscoveryNode node, String modelId, String function, String bodyJson, ActionListener<MlActions.Response> listener) {
+        predict(node, modelId, function, bodyJson, false, listener);
+    }
+
+    void predict(DiscoveryNode node, String modelId, String function, String bodyJson, boolean batch, ActionListener<MlActions.Response> listener) {
         TransportService t = transport;
         if (t == null) {
             listener.onFailure(new IllegalStateException("the transport service is not available"));
             return;
         }
-        MlActions.Request request = new MlActions.Request(Map.of("model_id", modelId), bodyJson.getBytes(StandardCharsets.UTF_8), function,
+        var params = batch ? Map.of("model_id", modelId, "action_type", "batch_predict") : Map.of("model_id", modelId);
+        MlActions.Request request = new MlActions.Request(params, bodyJson.getBytes(StandardCharsets.UTF_8), function,
             MlResourceAccess.caller(MlCommons.get().client()));
         t.sendRequest(
             node,

@@ -393,6 +393,10 @@ def execution(c, ours, stock, rc):
         one(f"mapping {label}", {"type": IM}, {"parameters": p})
     q = lambda index, query: json.dumps({"index": index, "query": query})
     for label, p in {
+        "direct": {"index": "ag1", "query": {"query": {"term": {"n": 2}}}},
+        "direct text": {"index": "ag1", "query": json.dumps({"query": {"term": {"n": 2}}})},
+        "raw": {"input": q("ag1", {"query": {"term": {"n": 2}}}), "return_raw_response": "true"},
+        "wrapped first": {"input": q("ag1", {"size": 0}), "index": "no-such-index", "query": {"size": 1}},
         "match all": {"input": q("ag1", {"query": {"match_all": {}}})},
         "size zero": {"input": q("ag1", {"query": {"match_all": {}}, "size": 0})},
         "size one": {"input": q("ag1", {"query": {"match_all": {}}, "size": 1})},
@@ -980,6 +984,8 @@ SCENARIOS = {
     "react_direct": [{"thought": "done", "final_answer": "direct"}],
     "plain": [final("hello")],
     "quoted": [final("a \"quoted\"\nline \\ end")],
+    "empty_summary": [calls(LISTING), {"response": ""}],
+    "metered": [calls(LISTING), final("the index is ag1")],
     "tool": [calls(LISTING), final("the index is ag1")],
     "loop": [calls(LISTING)],
     "summary": [calls(LISTING), calls(LISTING), final("steps one and two")],
@@ -1026,6 +1032,17 @@ def llm_server():
             else:
                 steps = SCENARIOS[scenario]
                 out = shape(style, steps[min(len(seen[key]) - 1, len(steps) - 1)])
+                if scenario == "metered":
+                    count = len(seen[key])
+                    if style == "gemini":
+                        out["usageMetadata"] = dict(promptTokenCount=count, candidatesTokenCount=11, totalTokenCount=11 + count,
+                                                    cachedContentInputTokenCount=1, thoughtsTokenCount=3)
+                    elif style == "bedrock":
+                        out["usage"] = dict(inputTokens=count, outputTokens=11, totalTokens=11 + count,
+                                            cacheReadInputTokens=1, cacheWriteInputTokens=3)
+                    else:
+                        out["usage"] = dict(prompt_tokens=str(count), completion_tokens=11, total_tokens=11 + count,
+                                            prompt_tokens_details={"cached_tokens": 1}, completion_tokens_details={"reasoning_tokens": 3})
             data = json.dumps(out).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
@@ -1132,6 +1149,7 @@ def mcp_server():
             body = json.loads(self.rfile.read(n) or b"{}")
             node = self.path.strip("/").split("/")[0]
             log.setdefault(node, []).append({"path": self.path.replace("/" + node, ""), "body": body, "authorization": self.headers.get("Authorization"),
+                                             "routing": [self.headers.get(k) for k in ("aws-region", "aws-service-name", "x-local-test")],
                                              "session": self.headers.get("Mcp-Session-Id")})
             out, headers = respond(body)
             if "/message" in self.path:
@@ -1170,12 +1188,20 @@ def chat(c, ours, stock):
     ids = {"ours": [], "stock": []}
     counter = [0]
 
-    def setup(name, n, scenario, run, extra=None, tools=None, memory=True, parameters=None, style="openai", atype="conversational"):
+    def setup(name, n, scenario, run, extra=None, tools=None, memory=True, parameters=None, style="openai", atype="conversational", standalone=False):
         n.ok("PUT", "/_cluster/settings", {"persistent": {"plugins.ml_commons.trusted_connector_endpoints_regex": [".*"],
                                                           "plugins.ml_commons.connector.private_ip_enabled": True}})
         con = {"name": "llm", "description": "d", "version": "1", "protocol": "http", "parameters": {"endpoint": "x", "model": "gpt-x"}, "credential": {"k": "v"},
                "actions": [{"action_type": "predict", "method": "POST", "url": f"http://127.0.0.1:{LLM_PORT}/{scenario}/{style}/{name}/{run}", "headers": {"a": "b"}, "request_body": BODIES[style].replace("parameters.question", "parameters.prompt") if atype not in ("conversational", "ag_ui") else BODIES[style]}]}
-        model = n.ok("POST", "/_plugins/_ml/models/_register?deploy=true", {"name": "m", "function_name": "remote", "connector": con})["model_id"]
+        model_spec = {"name": "m", "function_name": "remote"}
+        if standalone:
+            action = con["actions"][0]
+            con["parameters"]["endpoint"] = action["url"]
+            action["url"] = "${parameters.endpoint}"
+            model_spec["connector_id"] = n.ok("POST", "/_plugins/_ml/connectors/_create", con)["connector_id"]
+        else:
+            model_spec["connector"] = con
+        model = n.ok("POST", "/_plugins/_ml/models/_register?deploy=true", model_spec)["model_id"]
         deadline = time.monotonic() + 30
         while True:
             state = n.ok("GET", f"/_plugins/_ml/models/{model}").get("model_state")
@@ -1242,6 +1268,15 @@ def chat(c, ours, stock):
                 result["status"] = s
             if s == 200:
                 out = o["inference_results"][0]["output"]
+                for tensor in out:
+                    if tensor["name"] == "token_usage":
+                        usage = tensor["dataAsMap"]
+                        for entry in usage["per_turn_usage"] + usage["per_model_usage"]:
+                            c.same(f"{label} {name} model", entry["model_id"], model)
+                            c.same(f"{label} {name} endpoint", entry["model_url"], f"http://127.0.0.1:{LLM_PORT}/{scenario}/{style}/{name}/{run}")
+                            entry["model_url"] = "<verified>"
+                    if tensor["name"] == "response" and tensor.get("result", "").startswith("{"):
+                        tensor["result"] = json.loads(tensor["result"])
                 mem = next((x["result"] for x in out if x["name"] == "memory_id"), None)
                 par = next((x["result"] for x in out if x["name"] == "parent_interaction_id"), None)
                 ids[name] += [x for x in (mem, par) if x]
@@ -1262,7 +1297,7 @@ def chat(c, ours, stock):
             else:
                 result["body"] = run_mask(o, ids[name])
             result["llm"] = requests(name, scenario, run)
-            if style == "deepseek" and scenario == "tool" and len(result["llm"]) >= 2:
+            if style == "deepseek" and scenario in ("tool", "metered") and len(result["llm"]) >= 2:
                 # Stock uses Map.of with JVM-dependent key order inside this JSON string.
                 block = result["llm"][1]["messages"][-1]["content"][0]
                 payload = json.loads(block["text"])
@@ -1274,6 +1309,26 @@ def chat(c, ours, stock):
             got[name] = result
             # Each case uses a separate mock model. Release its slot before the next case.
             n.ok("POST", f"/_plugins/_ml/models/{model}/_undeploy")
+        if label in {"zero step", "registered budget", "registered usage", "planner subagent flag"}:
+            for name, result in got.items():
+                c.same(f"{label} {name} completed", result.get("status"), 200)
+                c.same(f"{label} {name} predictions", len(result["llm"]), int(label in {"registered usage", "planner subagent flag"}))
+                tensors = result["body"]["inference_results"][0]["output"]
+                c.same(f"{label} {name} reports usage", any(t["name"] == "token_usage" for t in tensors), label == "registered usage")
+        if label in {"usage totals", "partial usage", "standalone usage", "subagent usage", "plan usage",
+                     "plan single iteration", "plan summary", "one iteration", "two iterations", "filtered summary"}:
+            for name, result in got.items():
+                c.same(f"{label} {name} completed", result.get("status"), 200)
+                if result.get("status") == 200:
+                    outputs = result["body"]["inference_results"][0]["output"]
+                    usage = [t["dataAsMap"] for t in outputs if t["name"] == "token_usage"]
+                    c.same(f"{label} {name} usage tensors", len(usage), 1)
+                    if usage:
+                        counts = [m["call_count"] for m in usage[0]["per_model_usage"]]
+                        turns = [t["turn"] for t in usage[0]["per_turn_usage"]]
+                        c.same(f"{label} {name} sequence", turns, list(range(1, sum(counts)+1)))
+                        if label == "usage totals":
+                            c.same(f"{style} {name} both calls", counts, [2])
         if label == "ag ui history":
             expected = ['first "turn"', 'a "quoted"\nline \\ end', 'second']
             for name, result in got.items():
@@ -1291,7 +1346,7 @@ def chat(c, ours, stock):
             c.true("exact tool name", "TOOL RESPONSE of ListIndexTool:" in got["ours"]["llm"][-1]["prompt"])
         if style in ("react", "deepseek"):
             c.same(label + " status", got["ours"].get("status"), 200)
-            expected_calls = 1 + int(scenario in ("tool", "react_call")) + int(again is not None)
+            expected_calls = 1 + int(scenario in ("tool", "react_call", "metered", "empty_summary")) + int(again is not None)
             c.same(label + " model calls", len(got["ours"].get("llm", [])), expected_calls)
         c.same(f"agents chat {style} {label}" if style != "openai" else f"agents chat {label}", got["ours"], got["stock"])
 
@@ -1378,6 +1433,19 @@ def chat(c, ours, stock):
          parameters={"prompt": "${parameters.examples} ${parameters.opensearch_indices} ${parameters.context}",
                      "examples": '["query one","query two"]', "opensearch_indices": '["ag1"]', "context": "context"})
     case("prompt plan", "pe_done", q("one"), style="react", atype="plan_execute_and_reflect")
+    for style in ("openai", "bedrock", "gemini", "deepseek"):
+        case("usage totals", "metered", q("which?", include_token_usage=True, verbose=True), style=style)
+    case("empty summary", "empty_summary", q("which?", max_iteration=1), style="react")
+    case("verbose hidden traces", "tool", q("which?", verbose=True, disable_trace=True))
+    case("one iteration", "metered", q("which?", include_token_usage=True, verbose=True, max_iteration=1))
+    case("two iterations", "metered", q("which?", include_token_usage=True, verbose=True, max_iteration=2))
+    case("filtered summary", "metered", q("which?", include_token_usage=True, max_iteration=1,
+                                           llm_response_filter="$.output.message.content[0].text"), style="bedrock")
+    case("partial usage", "tool", q("which?", include_token_usage=True), memory=False)
+    case("standalone usage", "plain", q("hi", include_token_usage=True), standalone=True)
+    case("subagent usage", "plain", q("hi", _is_sub_agent=True))
+    case("verbose without usage", "tool", q("which?", verbose=True), memory=False, style="react")
+    case("verbose missing usage", "plain", q("hi", include_token_usage=True, verbose=True), style="gemini")
     case("plain", "plain", q("hi"))
     case("ag ui plain", "plain", q("hi"), atype="ag_ui")
     case("ag ui tool", "tool", q("which index?"), atype="ag_ui")
@@ -1413,6 +1481,15 @@ def chat(c, ours, stock):
     flow_memory(c, ours, stock)
     pe = dict(atype="plan_execute_and_reflect")
     q = lambda t, **p: {"parameters": dict({"question": t}, **p)}
+    case("zero step", "pe_done", q("q", max_steps=0, include_token_usage=True), **pe)
+    case("registered budget", "pe_done", q("q", max_steps=2, include_token_usage=True),
+         parameters={"max_steps": "0", "include_token_usage": "false"}, **pe)
+    case("registered usage", "pe_done", q("q", max_steps=0, include_token_usage=False),
+         parameters={"max_steps": "1", "include_token_usage": "true"}, **pe)
+    case("planner subagent flag", "pe_done", q("q", _is_sub_agent=True), **pe)
+    case("plan single iteration", "pe_tool", q("q", include_token_usage=True), parameters={"executor_max_iterations": "1"}, **pe)
+    case("plan summary", "pe_max", q("q", include_token_usage=True), style="bedrock", parameters={"max_steps": "2"}, **pe)
+    case("plan usage", "pe_tool", q("q", include_token_usage=True), **pe)
     case("plan tool", "pe_tool", q("q"), **pe)
     case("plan fenced", "pe_fenced", q("q"), **pe)
     case("plan invalid json", "pe_invalid", q("q"), **pe)
@@ -1429,6 +1506,47 @@ def chat(c, ours, stock):
     case("plan no question", "pe_tool", {"parameters": {}}, **pe)
     case("plan unknown memory", "pe_tool", q("q", memory_id="nope"), **pe)
     mcp_rows(c, ours, stock, case, ids, mcp_log)
+
+
+def mcp_headers(c, side, ids, log, cid):
+    """Use synthetic routing metadata. Ordinary client headers must stay local."""
+    flag = "plugins.ml_commons.mcp_header_passthrough_enabled"
+    got = {}
+    for name, n in side:
+        agent = {"name": "mcp-header-flow", "type": "flow", "tools": [{"type": "McpStreamableHttpTool", "name": "add"}],
+                 "parameters": {"mcp_connectors": json.dumps([{"mcp_connector_id": cid[name]}])}}
+        aid = n.ok("POST", "/_plugins/_ml/agents/_register", agent)["agent_id"]
+        ids[name].append(aid)
+        path = f"/_plugins/_ml/agents/{aid}/_execute"
+        request = {"parameters": {"input": json.dumps({"a": 1, "b": 2})}}
+        prior = n.ok("GET", "/_cluster/settings?flat_settings=true")["transient"].get(flag)
+        got[name] = []
+        try:
+            for enabled, suffix, region in [(False, "", "test-west-1"), (False, "/stream", "test-west-1"),
+                                            (True, "", "test-west-1"), (True, "", "test-east-2"), (True, "", None)]:
+                n.ok("PUT", "/_cluster/settings", {"transient": {flag: enabled}})
+                log[name].clear()
+                headers = {"X-Local-Test": "local-only"}
+                if region:
+                    headers.update({"Aws-Region": region, "Aws-Service-Name": "example"})
+                status, response = n.call("POST", path + suffix, request, headers=headers)
+                seen = [(e["body"]["method"], e.get("routing")) for e in log[name]]
+                got[name].append((status, response.get("error", {}).get("reason"), seen))
+                if enabled:
+                    c.true(f"{name} MCP execution {region}", status == 200 and any(m == "tools/call" for m, _ in seen),
+                           str((status, seen)))
+                    c.true(f"{name} MCP request isolation {region}",
+                           all(h == [region, "example" if region else None, None] for _, h in seen), str(seen))
+                else:
+                    c.true(f"{name} MCP headers rejected {suffix}", status == 400 and not seen, str((status, seen)))
+            if name == "ours":
+                for blocked in ("aws-access-key-id", "aws-secret-access-key", "aws-session-token", "opensearch-url"):
+                    log[name].clear()
+                    status, _ = n.call("POST", path, request, headers={blocked: "synthetic"})
+                    c.true(f"blocked MCP request field {blocked}", status == 403 and not log[name], str(status))
+        finally:
+            n.ok("PUT", "/_cluster/settings", {"transient": {flag: prior}})
+    c.same("MCP header propagation by request", got["ours"], got["stock"])
 
 
 def mcp_rows(c, ours, stock, case, ids, mcp_log):
@@ -1475,6 +1593,8 @@ def mcp_rows(c, ours, stock, case, ids, mcp_log):
         s, o = n.call("GET", f"/_plugins/_ml/connectors/{sse[name]}/tools")
         got[name] = {"status": s, "body": mask(o, ids[name]) if s == 200 else o["error"]["reason"], "mcp": mcp_traffic(mcp_log[name])}
     c.same("agents mcp sse list tools", got["ours"], got["stock"])
+
+    mcp_headers(c, side, ids, mcp_log, cid)
 
     def entries(*specs):
         return lambda name: {"mcp_connectors": json.dumps([dict(s, mcp_connector_id=cid[name]) for s in specs])}

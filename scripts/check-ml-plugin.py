@@ -35,7 +35,7 @@ finds or downloads its own the same way, unless --our-libtorch names one
 (scripts/fetch-libtorch.sh fetches it), given as PYTORCH_LIBRARY_PATH.
 
   scripts/check-ml-plugin.py [--stock http://localhost:9200] [--libtorch DIR] [--our-libtorch DIR]
-                             [--keep] [--proxy-truststore P12] [--only groups,sparse,encoding,similarity,asymmetric,torchscript,models,tasks,remote,pretrained,modelops,placement,highlighter,agents]
+                             [--keep] [--proxy-truststore P12] [--only groups,sparse,encoding,similarity,asymmetric,torchscript,models,tasks,remote,pretrained,modelops,placement,extractive,disk,limits,highlighter,agents]
 
 Needs the plugin zip in opensearch-plugin/build/distributions
 (`gradle -p opensearch-plugin bundlePlugin`).
@@ -85,10 +85,10 @@ class Node:
     def __init__(self, url):
         self.url = url.rstrip("/")
 
-    def call(self, method, path, body=None):
+    def call(self, method, path, body=None, headers=None):
         """(status, json) of one call."""
         r = urllib.request.Request(self.url + path, data=None if body is None else json.dumps(body).encode(),
-                                   method=method, headers={"Content-Type": "application/json"})
+                                   method=method, headers={"Content-Type": "application/json", **(headers or {})})
         try:
             with urllib.request.urlopen(r, timeout=300) as f:
                 return f.status, json.loads(f.read() or b"null")
@@ -410,6 +410,133 @@ def groups(c, ours, stock):
         c.same(f"groups {k}", rs["ours"][k], rs["stock"][k])
 
 
+def extractive(c, ours, stock, zips):
+    config = {"model_type": "bert", "framework_type": "huggingface_transformers"}
+    cases = [("a b c", "a b c"), ("the quick brown fox", "the quick brown"), ("unrecognized letters", "unr"),
+             ("xxx y z", "xxx"), ("a, b c", "a , b"), ("\u6771\u4eac a b", "[UNK] [UNK] a"), ("x", None)]
+    for name, fmt in (("tiny-qa", "ONNX"), ("tiny-qa-ts", "TORCH_SCRIPT")):
+        for side, n in (("stock", stock), ("ours", ours)):
+            mid, rows = onnx_model(n, name, "QUESTION_ANSWERING", zips[name], config, fmt)
+            path = f"/_plugins/_ml/models/{mid}"
+            label = f"{side} {name}"
+            try:
+                c.same(label + " deploy", rows[1]["state"], "COMPLETED")
+                for context, expected in cases:
+                    result = answer(n.call("POST", f"/_plugins/_ml/_predict/question_answering/{mid}",
+                                           {"question": "q", "context": context}))
+                    want = ((200, {"inference_results": [{"output": [{"result": expected}]}]}) if expected else
+                            (500, "m_l_exception", f"Failed to inference QUESTION_ANSWERING model: {mid}"))
+                    c.same(label + " " + context, result, want)
+            finally:
+                n.call("POST", path + "/_undeploy")
+                n.call("DELETE", path)
+
+
+def task_limits(c, ours, stock, z):
+    base = "/_plugins/_ml/"
+    root = "plugins.ml_commons."
+    keys = [root + f"max_{kind}_model_tasks_per_node" for kind in ("deploy", "register")]
+    trust = root + "trusted_connector_endpoints_regex"
+    auto = root + "model_auto_deploy.enable"
+    private = root + "connector.private_ip_enabled"
+    url = f"http://localhost:{remote_check.MOCK}/mock"
+    error = "exceed max running task limit"
+    for side, n in (("stock", stock), ("ours", ours)):
+        def settings(values):
+            n.ok("PUT", "/_cluster/settings", {"transient": values})
+
+        def submit():
+            return n.task(register(n, "tiny-bert", z, "bert", "mean", True)["task_id"])
+
+        prior = n.ok("GET", "/_cluster/settings?flat_settings=true")["transient"]
+        original = {key: prior.get(key) for key in keys}
+        original[trust] = prior.get(trust)
+        original[private] = prior.get(private)
+        original[auto] = prior.get(auto)
+        path = base + "models/" + submit()["model_id"]
+        try:
+            settings({keys[0]: 0})
+            failed = n.task(n.ok("POST", path + "/_deploy")["task_id"])
+            c.same(side + " deployment slots", failed["state"], "FAILED")
+            c.same(side + " deployment worker refusal", json.loads(failed.get("error", "{}")), {failed["worker_node"][0]: error})
+            settings({keys[0]: 1})
+            c.same(side + " deployment slot recovery", n.task(n.ok("POST", path + "/_deploy")["task_id"])["state"], "COMPLETED")
+            settings({keys[0]: 0, keys[1]: 0, trust: [url], private: True})
+            repeated = n.task(n.ok("POST", path + "/_deploy")["task_id"])
+            c.same(side + " warm deployment bypasses slots", repeated["state"], "COMPLETED")
+            c.same(side + " warm model remains deployed", n.ok("GET", path)["model_state"], "DEPLOYED")
+            task = submit()
+            c.same(side + " registration slots", (task["state"], task.get("error")), ("FAILED", error))
+            connector = {"name": "remote", "version": "1", "protocol": "http", "credential": {"key": "dummy"},
+                         "actions": [{"action_type": "predict", "method": "POST", "url": url, "request_body": "{}"}]}
+            status, result = n.call("POST", base + "models/_register", {"name": f"limit-{RUN}", "function_name": "remote",
+                                                                        "connector": connector})
+            details = result.get("error", {})
+            c.same(side + " synchronous registration refusal", (status, details.get("type"), details.get("reason")),
+                   (500, "m_l_limit_exceeded_exception", error))
+            settings({keys[1]: 1})
+            reg = n.ok("POST", base + "models/_register", {"name": f"auto-{RUN}", "function_name": "remote",
+                                                           "connector": connector})
+            remote = base + "models/" + reg["model_id"]
+            try:
+                settings({auto: False})
+                status, result = n.call("POST", remote + "/_predict", {"parameters": {"q": "x"}})
+                c.same(side + " cluster disables implicit deployment", (status, result.get("error", {}).get("reason")),
+                       (400, "Model not ready yet. Please deploy the model first."))
+                settings({auto: True})
+                status, result = n.call("POST", remote + "/_predict", {"parameters": {"q": "x"}})
+                c.same(side + " implicit deployment bypasses slots", (status, bool(result.get("inference_results"))), (200, True))
+            finally:
+                n.call("POST", remote + "/_undeploy")
+                n.call("DELETE", remote)
+            reg = n.ok("POST", base + "models/_register", {"name": f"manual-{RUN}", "function_name": "remote",
+                       "connector": connector, "deploy_setting": {"is_auto_deploy_enabled": False}})
+            remote = base + "models/" + reg["model_id"]
+            try:
+                status, result = n.call("POST", remote + "/_predict", {"parameters": {"q": "x"}})
+                c.same(side + " model disables implicit deployment", (status, result.get("error", {}).get("reason")),
+                       (400, "Auto deployment disabled for this model, please deploy model first Model ID: " + reg["model_id"]))
+            finally:
+                n.call("POST", remote + "/_undeploy")
+                n.call("DELETE", remote)
+            task = submit()
+            c.same(side + " registration slot recovery", task["state"], "COMPLETED")
+            if "model_id" in task:
+                n.call("DELETE", base + "models/" + task["model_id"])
+        finally:
+            settings(original)
+            n.call("POST", path + "/_undeploy")
+            n.call("DELETE", path)
+
+
+def disk_breaker(c, ours, stock, z):
+    key = "plugins.ml_commons.disk_free_space_threshold"
+    error = "Disk Circuit Breaker is open, please check your resources!"
+    for side, n in (("stock", stock), ("ours", ours)):
+        prior = n.ok("GET", "/_cluster/settings?flat_settings=true")["transient"].get(key)
+        mid = n.task(register(n, "tiny-bert", z, "bert", "mean", True)["task_id"])["model_id"]
+        path = f"/_plugins/_ml/models/{mid}"
+        try:
+            n.task(n.ok("POST", path + "/_deploy")["task_id"])
+            n.ok("PUT", "/_cluster/settings", {"transient": {key: "100tb"}})
+            status, body = n.call("POST", path + "/_predict", {"text_docs": ["hello"]})
+            c.same(side + " disk predict", (status, body.get("error", {}).get("reason")), (429, error))
+            c.same(side + " disk exception", body.get("error", {}).get("type"), "circuit_breaking_exception")
+            n.ok("POST", path + "/_undeploy")
+            task = n.task(n.ok("POST", path + "/_deploy")["task_id"])
+            c.same(side + " disk deploy", task["state"], "FAILED")
+            c.same(side + " disk worker", json.loads(task.get("error", "{}")), {task["worker_node"][0]: error})
+            task = n.task(register(n, "tiny-bert", z, "bert", "mean", True)["task_id"])
+            c.same(side + " disk register", (task["state"], task.get("error")), ("FAILED", error))
+            n.ok("PUT", "/_cluster/settings", {"transient": {key: "0b"}})
+            c.same(side + " restored deployment", n.task(n.ok("POST", path + "/_deploy")["task_id"])["state"], "COMPLETED")
+            c.same(side + " restored prediction", n.call("POST", path + "/_predict", {"text_docs": ["hello"]})[0], 200)
+        finally:
+            n.ok("PUT", "/_cluster/settings", {"transient": {key: prior}})
+            n.call("POST", path + "/_undeploy")
+            n.call("DELETE", path)
+
+
 def placement(c, ours, stock, z):
     key = "plugins.ml_commons.allow_custom_deployment_plan"
     for side, n in (("ours", ours), ("stock", stock)):
@@ -578,6 +705,12 @@ def main():
     ours = Node(f"http://localhost:{OURS[1]}")
     zips = {name: golden.model_zip(name) for name, _ in golden.MODELS}
     zips["sparse"] = sparse_zip()
+    zips["tiny-qa"] = golden.model_zip("tiny-qa")
+    zips["tiny-qa-ts"] = torch_zip("tiny-qa-ts")
+    zips["tiny-highlight"] = torch_zip("tiny-highlight")
+    highlight = dict(highlighter_check.REGISTER, name=f"tiny-highlight-{RUN}",
+                     url=f"http://localhost:{SERVE}/tiny-highlight.zip",
+                     model_content_hash_value=hashlib.sha256(zips["tiny-highlight"]).hexdigest())
     for name in (golden.SPARSE, golden.CROSS):
         zips[name] = golden.model_zip(name)
     zips["tiny-bert-prefixed"] = zips["tiny-bert-plain"] = zips["tiny-bert"]
@@ -604,13 +737,17 @@ def main():
             "models": lambda: models(c, ours, stock, zips),
             "tasks": lambda: tasks(c, ours, stock),
             "remote": lambda: remote_check.remote(c, ours, stock, RUN),
+            "limits": lambda: task_limits(c, ours, stock, zips["tiny-bert"]),
+            "disk": lambda: disk_breaker(c, ours, stock, zips["tiny-bert"]),
+            "extractive": lambda: extractive(c, ours, stock, zips),
             "placement": lambda: placement(c, ours, stock, zips["tiny-bert"]),
             "pretrained": lambda: pretrained_check.pretrained(c, ours, stock, close),
             "agents": lambda: agents_check.agents(c, ours, stock, remote_check),
+            "sentences": lambda: highlighter_check.highlighter(c, ours, stock, close, highlight, remote_check, RUN),
             "highlighter": lambda: highlighter_check.highlighter(c, ours, stock, close),
         }
         selected = (a.only.split(",") if a.only else [k for k in sections if k not in ("pretrained", "highlighter")])
-        if {'agents', 'remote'}.intersection(selected):
+        if {'agents', 'remote', 'limits', 'sentences'}.intersection(selected):
             remote_check.serve_mock()
         for name in selected:
             c.section(name, sections[name])

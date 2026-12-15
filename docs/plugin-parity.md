@@ -8,17 +8,57 @@ including optional production features. Track experimental features separately.
 
 | Contract | Existing comparisons in scripts/ | Remaining evidence required |
 | --- | --- | --- |
-| Groups, models and tasks | check-ml-plugin.py groups, models, tasks, modelops and the secure tests below | Mixed-node controller accounting, distributed training, task and chunk compatibility |
-| Local inference | encoding, sparse, similarity, asymmetric, torchscript, models | Local artifacts deployed before and during a rolling update, compatible result filters, worker routing and restart |
+| Groups, models and tasks | check-ml-plugin.py groups, models, tasks, modelops and the secure tests below | Mixed-node controller accounting and interrupted tasks |
+| Local inference | encoding, sparse, similarity, asymmetric, torchscript, models, extractive, disk, limits | Local artifacts deployed before and during a rolling update, compatible result filters, worker routing and restart |
 | Connectors and remote inference | remote, check-ml-batch.py and the secure rolling test | Online batching, public job polling and cancellation, streaming |
 | Agents and memory | agents, check-ml-v2.py, check-ml-mcp.py | Execution of every supported type, tool and memory operation, ownership, context management and MCP server |
 | Ingest and search processors | check-neural-plugin.py | Positive multimodal cases, nested and optional inference mappings, RAG history, model-based field and late-interaction workflows |
-| Retrieval and pipelines | check-hybrid.py, check-neural-plugin.py, check-sparse-plugin.py | Ties, DLS aggregation windows, semantic highlighting, native sparse engine and agentic search |
+| Retrieval and pipelines | check-hybrid.py, check-neural-plugin.py, check-sparse-plugin.py | Ties, DLS aggregation windows, mixed-node highlighting, native sparse engine and agentic search |
 
-The default ML comparison excludes pretrained downloads and the sentence
-highlighter. Run those explicitly with `python3 scripts/check-ml-plugin.py
---only pretrained,highlighter` in a network-enabled environment. Sentence
-model output alone does not establish semantic highlighting in search.
+The default `sentences` comparison runs a small TorchScript model that echoes
+sentence IDs on both nodes. It checks the returned text and offsets, including
+Unicode, punctuation, whitespace and long contexts. The pretrained model and
+the published semantic highlighter require separate downloads. Run those explicitly with `python3 scripts/check-ml-plugin.py
+--only pretrained,highlighter` in a network-enabled environment.
+
+### Semantic highlights and hybrid gRPC
+
+`python3 scripts/check-ml-plugin.py --only sentences` also compares search
+fragments and the actual request bodies sent to a local HTTP service.
+The fetch phase runs one inference per hit. The system response processor
+runs after user processors and batches the field texts on the coordinator.
+Enable `semantic-highlighter` in `cluster.search.enabled_system_generated_factories`
+and use either `ext.semantic_highlighting_batch` or the field option
+`batch_inference`. Only remote models support batches. The accelerated
+processor rejects a nonpositive batch size so each slice makes progress.
+Stock 3.9 resolves the first target's model ID for the whole batch. The
+accelerated processor groups top-level and inner hits by model and verifies
+all model types before sending any text. Each model receives only its
+own fields. Empty results retain their positions, including leading nulls.
+
+`python3 scripts/check-hybrid-grpc.py` uses the OpenSearch distribution's
+Java client to send protobuf searches to two disposable loopback nodes.
+It checks the order of two weighted hits, a filtered page, and the error
+codes for zero and six clauses. It does not exercise TLS or other gRPC
+services. The test assigns a default pipeline to the index. In the
+sandbox, specifying it only in the protobuf request left stock hits
+unnormalized. The accelerated node must discover the hybrid converter
+through the transport module's Java service registry.
+
+The Linux sandbox passed 66 comparisons and a zero-size rejection check,
+including single and batch counters, HTML encoding, custom tags, nested
+inner hits, the no-match snippet and a two-plus-one batch split. The
+previous build failed 11 comparisons. A build without the gRPC service
+entry rejected the first valid query. With the entry present, both nodes
+returned IDs 1 and 2, then only 2 after filtering, and returned
+`INVALID_ARGUMENT` for both invalid queries.
+
+Before comparing updates to a deployed predictor, `modelops` requires
+a completed task and a model marked `DEPLOYED` with one active worker.
+A stock version conflict once left the task completed before the routing
+state settled. Updating the model during that interval left the worker's
+rate limiter unchanged. The test waits up to 30 seconds for placement
+before the first update and compares every prediction status.
 
 Remote blueprint comparisons allow up to 25 seconds for routing to
 reconcile a failed deployment that still reports active workers. They
@@ -29,6 +69,31 @@ single-node fixtures. This isolates the model state written by each API
 from periodic routing updates. The tests restore the prior transient
 setting before testing refusals. Use the rolling tests below to verify
 routing synchronization across nodes.
+
+### Local question answering and disk limits
+
+Run `python3 scripts/check-ml-plugin.py --only extractive,disk,limits` with
+both libtorch paths configured. The tiny models select tokens three
+and one of the encoded pair. Both implementations must return tokens
+one through three, join continuations, keep punctuation and unknown
+tokens and reject an out-of-range span. This measures translator behavior
+with fixed logits. It does not measure model quality.
+
+On each disposable node the disk test raises the transient
+`plugins.ml_commons.disk_free_space_threshold` above the capacity of
+the sandbox. Prediction must return 429. Deployment and registration
+must finish with failed tasks. The test clears the pressure, checks that
+the same model serves predictions again and restores the original setting.
+
+The worker tests set `max_register_model_tasks_per_node` and
+`max_deploy_model_tasks_per_node` to zero separately. Local tasks fail
+with the same worker error as stock. Synchronous remote registration
+returns HTTP 500 with `m_l_limit_exceeded_exception`. Raising each
+limit to one permits new work. At zero deployment slots, repeating a
+successful deployment keeps the model available. The first remote prediction
+can deploy its model unless the cluster or model disables automatic deployment. The unit test also lowers a limit while
+jobs are running and checks that releasing a slot twice cannot admit a
+second job.
 
 ## Training and batch jobs
 
@@ -46,10 +111,18 @@ The forest tests require a positive score after warmup. The test checks each sav
 Training uses the distribution's Tribuo, libsvm and Random Cut Forest
 libraries. The accelerated plugin implements the handlers and storage.
 
-The training script also starts two accelerated nodes on HTTP ports
+The training script starts two accelerated nodes and then a stock and
+an accelerated node on HTTP ports
 19263 and 19264 and transport ports 19363 and 19364. It excludes each
 coordinator from ML execution in turn, checks the asynchronous task's
-worker ID and compares predictions through both coordinators.
+worker ID and compares predictions through both coordinators. The
+mixed pair exercises the stock train, train-and-predict and prediction
+actions with data frames and index-backed training. Independent worker
+predictions must agree for a polynomial SVM with explicit parameters and
+one-epoch regressions with a 64-bit seed. A second seed must change at
+least one logistic classification. The rolling test's
+Java fixture also checks the parameter layouts with the bundled 3.9
+classes. The concurrent batch limit test runs on the accelerated pair.
 
 The batch test records requests to a loopback HTTP provider, checks the job
 ID, remote metadata and limit rejection, and verifies text and image input
@@ -73,12 +146,54 @@ mappings and compares error cases. Response fixtures check that
 cancellation accepts HTTP 200 and rejects 202, 204 and missing model
 outputs, following stock's `CancelBatchJobTransportAction`. The live loopback submission checks
 Bedrock's processed job ARN on both nodes. A successful
-provider status change, cancellation and failover during submission
-still need validation. The two-node training test submits six concurrent
+provider status change and cancellation are tested at the response
+handler boundary. `StockBatchReply.java` invokes the bundled task handlers
+and `MlBatchReplyCheck.java` runs the same seven status and four cancellation
+replies through the accelerated handlers with simulated storage. The checks
+compare returned and persisted states and remote metadata. Live loopback
+calls still exercise the stock refusal to fetch status or cancel against a
+private address.
+
+Run `python3 scripts/check-ml-batch.py --failover` separately on a disposable
+host with HTTP ports 19266-19268 and transport ports 19366-19368 free. It
+starts three stock nodes, then three accelerated nodes. It interrupts the
+sole eligible worker while the provider holds a submission open. The
+acknowledged job must survive, the interrupted request must fail without
+automatic replay, and the spare must accept the next submission under the
+same limit. A provider may have accepted work before the worker died.
+Reconcile that request with the provider before submitting it again.
+
+The mixed training test also submits through each coordinator with its
+peer as the only eligible worker. It checks the provider request, queue
+metadata, task ID, worker and stored job through both nodes. The two-node training test submits six concurrent
 batch requests across both coordinators with a two-job limit. It checks
-that only the two accepted submissions reach the local provider. The streaming tests cover the disabled route, decoding OpenAI-compatible
+that only the two accepted submissions reach the local provider.
+
+The test then pins two other models to different workers and raises the
+limit to three. The provider holds one submission. A request through the
+other coordinator must return 429 before the held job is persisted and
+again after it is visible. For accelerated workers, the eligible accelerated
+node with the lowest ID reserves capacity across model plans. The selected
+worker runs the provider call. The reservation lasts through the immediate
+refresh of the task index. Reservations are in memory and assume a stable
+set of eligible nodes. Stock workers still perform their own admission.
+
+The streaming tests cover the disabled route, decoding OpenAI-compatible
 SSE text and tool-call deltas, explicit provider errors and stream truncation.
 The experimental streaming HTTP transport still needs a live proof.
+
+The S3 dead-letter tests compare the same synthetic PUT signature with
+the S3 signer in the bundled AWS SDK and the native bridge. They cover a
+dotted bucket name, repeated slashes, escaped key characters and a session
+token. JVM tests check the contents for failed and unreachable jobs.
+The tests make no S3 request. Actual delivery, permissions and regional
+endpoint behavior require a live bucket.
+
+Stock 3.9 builds the failure key from `TransformJobName` or `job_name`.
+Both implementations use `BatchJobFailure_null` when neither is set,
+even when the provider supplies a `TransformJobArn` for polling. Such jobs
+can overwrite one another's failure records. Include the job name in the
+stored provider response to keep each key distinct.
 
 **Training access on 3.9.** Both implementations save newly trained,
 ungrouped tabular models without an owner. A user with the ML prediction
@@ -116,6 +231,20 @@ serialize keys in either order. No hosted inference is involved.
 The accelerated parser checks exact tool names before substring matches.
 It accepts a leading reasoning block before the DeepSeek text block.
 Stock 3.9 returns HTTP 500 for that fixture. The test checks both outcomes.
+
+With `include_token_usage`, V1 chat and planning return a `token_usage`
+tensor. The agents suite compares per-turn counters and per-model totals
+for OpenAI, Gemini, Bedrock Claude and DeepSeek R1. It checks the model ID
+and resolved endpoint before masking run-specific values. A call without
+a usage object adds no turn. A planner includes calls from its executor.
+The suite exercises one and two iterations, including a filtered summary.
+It compares verbose output independently of the stored traces and checks
+`disable_trace` with verbose output enabled.
+
+The V2 test checks partial OpenAI counts, explicit zero totals, cache
+reads and Bedrock cache writes. A missing total is derived only when
+both input and output counts are available. The mock supplies the counts.
+These tests check reporting and aggregation, not a provider's billing.
 
 For V1 agents registered with an `llm` and agentic memory, the V2 suite
 also checks question-and-answer pairs. It creates local and remote
@@ -228,19 +357,61 @@ a model before replacing its inline connector and provide the complete new
 connector, including credentials. Every node must confirm undeployment before replacement. A deployed
 model or mixed cluster returns 409.
 
+## Remote connector limits and client certificates
+
+The remote section of `scripts/check-ml-plugin.py` sends four concurrent
+predictions to a loopback service. It compares completed replies, call
+counts and the maximum number of overlapping provider requests with
+`client_config.max_connection` set to one and two. The limit applies
+per deployed connector handle and includes a streaming response until
+its body closes. Retries release the slot before sleeping.
+The endpoint test enables private addresses and permits one URL on
+the mock host. It checks both responses and the provider log. A unit
+test supplies multiple resolved addresses, including a restricted one.
+
+A second provider requires a client certificate signed by a disposable
+test CA. The test compares the presented certificate with the fixture
+for PEM and PKCS12 inputs. It exercises the cluster switch, unsupported
+protocols and cleartext action URLs. It does not contact a public CA.
+
+### MCP request headers
+
+The agent comparison sends synthetic routing metadata to a loopback MCP
+server. With `plugins.ml_commons.mcp_header_passthrough_enabled` disabled,
+agent execution and the streaming endpoint return 400 before calling a
+tool. With the setting enabled, the accelerated agent forwards only the
+request's `aws-region` and `aws-service-name`. The test changes the region
+and then omits both headers. Each MCP request must reflect just the
+current execution.
+
+**Compatibility limit.** Stock also accepts AWS credential headers and
+`opensearch-url`. The accelerated REST handler returns 403 for these
+headers when passthrough is enabled. Four accelerated-only checks confirm
+these requests produce no MCP traffic. This is a production difference.
+
 ## Hosted MCP and pipeline mappings
 
 Run `python3 scripts/check-ml-mcp.py` on ports 19257 and 19357. It registers
 a tool on stock, reopens and updates it on the accelerated node and checks
-that stock can read the update and invoke the tool on rollback. This test
-uses a single index-listing tool. Multi-node acknowledgements, schema
-validation and tool-specific argument handling need wider coverage.
+that stock can read the update and invoke the tool on rollback. The same script then starts a mixed pair on ports 19257 and 19258.
+It registers, updates and removes tools from each coordinator. The
+response must name only the coordinator, and the other node must see
+the change immediately. It checks mapping and search results, omitted and extra
+arguments and requests that mix valid and absent tool names. Stock
+looks up all requested IDs before writing. This prevents partial
+changes when an ID is already missing or duplicated. Concurrent changes
+can still cause individual writes to fail after validation.
 The secured access test exercises mean and max pooling during ingest and
 response-level `ext.ml_inference` output alongside ordinary per-hit output.
+Nested ingest writes update the object. In search responses a dotted
+destination is a literal key. An absent field in an optional output map
+still raises a model output error by default. With `ignore_missing`
+enabled the destination receives the whole model output map. The
+test compares these cases with two simultaneous ingest mappings and
+a request processor followed by a per-hit response processor.
 
-These checks leave mixed-node training, interrupted jobs, snapshots,
-authorization during replacement, agentic memory and remaining
-pipeline combinations open. They do not establish complete production parity.
+The registry checks do not cover interrupted jobs or pipeline combinations.
+The secured tests below cover migration separately.
 
 ## Security-enabled resource checks
 
@@ -308,6 +479,11 @@ runs at two seconds, a stock sync after the last node rolled back marked
 a model partially deployed while a stock worker was loading it. The worker
 then refused to finish because it required the deploying state. Both modes
 require all three workers for each local model, with no manual redeployment.
+
+The rolling test trains an ungrouped K-means model before replacement
+and at every change. It checks the assigned worker and replays every
+saved task and model through each coordinator as the owner, a peer and
+a user in a different backend role with ML prediction permission.
 
 The same local ONNX fixture is uploaded in two chunks on stock and again
 on accelerated nodes. Both IDs must produce the original stock vector to

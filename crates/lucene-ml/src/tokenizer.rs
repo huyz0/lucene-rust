@@ -68,12 +68,16 @@ pub fn encode_pair(tokenizer: &Tokenizer, first: &str, second: &str) -> Result<E
 
 fn encoded(encoding: tokenizers::Result<tokenizers::Encoding>) -> Result<Encoded> {
     let encoding = encoding.map_err(|e| MlError::Tokenizer(e.to_string()))?;
+    Ok(from_encoding(&encoding))
+}
+
+pub(crate) fn from_encoding(encoding: &tokenizers::Encoding) -> Encoded {
     let widen = |v: &[u32]| v.iter().map(|&x| i64::from(x)).collect::<Vec<_>>();
-    Ok(Encoded {
+    Encoded {
         ids: widen(encoding.get_ids()),
         attention_mask: widen(encoding.get_attention_mask()),
         type_ids: widen(encoding.get_type_ids()),
-    })
+    }
 }
 
 #[cfg(test)]

@@ -19,6 +19,9 @@
 //!   answered, into `{"output":[tensor, ..]}` (as `ModelTensor` writes
 //!   them), or `{"script":..}` for a post-process script.
 //!
+//! - `{"op":"s3_failure","region":R,"bucket":B,"job":J,"body":S,"amz_date":T}`
+//!   prepares a signed S3 PUT for a batch failure.
+//!
 //! - `{"op":"google_token_request","now":T,"key":K?}`, for a `google_cloud`
 //!   connector, answers `{"token_uri","body"}` (a service-account assertion
 //!   to post, form-encoded) or, for application default credentials without
@@ -27,7 +30,7 @@
 //!   `{"adc":true,"scope"}`.
 //!
 //! An input `I` is `{"text_docs":[..]}`, `{"query_text":q,"text_docs":[..]}`
-//! or `{"parameters":{..}}`. Answers are UTF-8 JSON in a buffer to free with
+//! or `{"question":q,"context":c}` or `{"parameters":{..}}`. Answers are UTF-8 JSON in a buffer to free with
 //! [`crate::ffm_bridge::ffi_jvm_free_bytes`].
 
 use std::sync::Arc;
@@ -211,6 +214,22 @@ pub unsafe extern "C" fn ffi_ml_remote_call_alloc(
     })
 }
 
+fn request_json(r: &lucene_ml::remote::connector::Request) -> Result<Json, FfiStatus> {
+    let body =
+        String::from_utf8(r.body.clone()).map_err(|_| invalid("the request body is not UTF-8"))?;
+    let headers = r
+        .headers
+        .iter()
+        .map(|(k, v)| Json::Array(vec![Json::String(k.clone()), Json::String(v.clone())]))
+        .collect();
+    Ok(Json::Object(vec![
+        ("method".into(), Json::String(r.method.clone())),
+        ("url".into(), Json::String(r.url.clone())),
+        ("headers".into(), Json::Array(headers)),
+        ("body".into(), Json::String(body)),
+    ]))
+}
+
 fn call(connector: &Connector, request: &str) -> Result<String, FfiStatus> {
     let req = Json::parse(request).ok_or_else(|| invalid("the remote call request is not JSON"))?;
     let text = |k: &str| match req.get(k) {
@@ -219,6 +238,19 @@ fn call(connector: &Connector, request: &str) -> Result<String, FfiStatus> {
     };
     let action = text("action").unwrap_or("predict");
     let answer = match text("op") {
+        Some("s3_failure") => {
+            let required = |k: &str| text(k).ok_or_else(|| invalid("missing batch failure field"));
+            let request = lucene_ml::remote::sigv4::batch_failure(
+                required("region")?,
+                required("bucket")?,
+                required("job")?,
+                required("body")?,
+                &connector.credential,
+                required("amz_date")?,
+            )
+            .ok_or_else(|| invalid("invalid S3 destination or missing batch credentials"))?;
+            request_json(&request)?
+        }
         Some("split") => {
             let inputs = connector
                 .split(action, input(req.get("input"))?)
@@ -243,16 +275,6 @@ fn call(connector: &Connector, request: &str) -> Result<String, FfiStatus> {
             match prepared {
                 Prepared::Script(s) => script_json(&s),
                 Prepared::Call(c) => {
-                    let r = &c.request;
-                    let body = String::from_utf8(r.body.clone())
-                        .map_err(|_| invalid("the request body is not UTF-8"))?;
-                    let headers = r
-                        .headers
-                        .iter()
-                        .map(|(k, v)| {
-                            Json::Array(vec![Json::String(k.clone()), Json::String(v.clone())])
-                        })
-                        .collect();
                     let mut parameters: Vec<(String, Json)> = c
                         .parameters
                         .iter()
@@ -260,15 +282,7 @@ fn call(connector: &Connector, request: &str) -> Result<String, FfiStatus> {
                         .collect();
                     parameters.sort_by(|a, b| a.0.cmp(&b.0));
                     Json::Object(vec![
-                        (
-                            "request".into(),
-                            Json::Object(vec![
-                                ("method".into(), Json::String(r.method.clone())),
-                                ("url".into(), Json::String(r.url.clone())),
-                                ("headers".into(), Json::Array(headers)),
-                                ("body".into(), Json::String(body)),
-                            ]),
-                        ),
+                        ("request".into(), request_json(&c.request)?),
                         ("parameters".into(), Json::Object(parameters)),
                     ])
                 }
@@ -392,6 +406,15 @@ fn input(v: Option<&Json>) -> Result<Input, FfiStatus> {
     if let Some(p) = v.get("parameters") {
         return Ok(Input::Remote(params(Some(p))));
     }
+    if let Some(Json::String(question)) = v.get("question") {
+        let Some(Json::String(context)) = v.get("context") else {
+            return Err(invalid("question answering requires context"));
+        };
+        return Ok(Input::QuestionAnswering {
+            question: question.clone(),
+            context: context.clone(),
+        });
+    }
     let docs: Vec<Option<String>> = match v.get("text_docs") {
         Some(Json::Array(a)) => a
             .iter()
@@ -422,6 +445,10 @@ fn input_json(i: &Input) -> Json {
         Input::TextSimilarity { query, docs: d } => Json::Object(vec![
             ("query_text".into(), Json::String(query.clone())),
             docs(d.iter().cloned().map(Json::String).collect()),
+        ]),
+        Input::QuestionAnswering { question, context } => Json::Object(vec![
+            ("question".into(), Json::String(question.clone())),
+            ("context".into(), Json::String(context.clone())),
         ]),
         Input::Remote(p) => Json::Object(vec![(
             "parameters".into(),

@@ -30,6 +30,44 @@ import java.util.stream.Stream;
  * SSE).
  */
 final class MlMcp {
+    private static final List<String> ROUTING = List.of("aws-region", "aws-service-name");
+    private static final List<String> BLOCKED = List.of(
+        "aws-access-key-id", "aws-secret-access-key", "aws-session-token", "opensearch-url"
+    );
+
+    static void checkHeaders(org.opensearch.rest.RestRequest request, org.opensearch.transport.client.Client client) {
+        boolean blocked = BLOCKED.stream().anyMatch(name -> request.header(name) != null);
+        if (!blocked && ROUTING.stream().noneMatch(name -> request.header(name) != null)) return;
+        if (!MlCommons.get().setting(MlSettings.ML_COMMONS_MCP_HEADER_PASSTHROUGH_ENABLED)) {
+            throw new IllegalArgumentException("MCP header passthrough is not enabled. To enable, please update the setting: "
+                + MlSettings.ML_COMMONS_MCP_HEADER_PASSTHROUGH_ENABLED.getKey());
+        }
+        if (blocked) {
+            throw new org.opensearch.OpenSearchStatusException("MCP credential and endpoint headers are disabled",
+                org.opensearch.core.rest.RestStatus.FORBIDDEN);
+        }
+        for (String name : ROUTING) {
+            String value = request.header(name);
+            if (value != null && !value.isEmpty()) client.threadPool().getThreadContext().putHeader(name, value);
+        }
+    }
+
+    private static Map<String, Object> forAgent(MlCommons ml, Map<String, Object> connector) {
+        if (!ml.setting(MlSettings.ML_COMMONS_MCP_HEADER_PASSTHROUGH_ENABLED)) return connector;
+        var context = ml.client().threadPool().getThreadContext();
+        Map<String, String> headers = new java.util.TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        if (connector.get("headers") instanceof Map<?, ?> configured) {
+            configured.forEach((key, value) -> headers.put(key.toString(), value.toString()));
+        }
+        for (String name : ROUTING) {
+            String value = context.getHeader(name);
+            if (value != null && !value.isEmpty()) headers.put(name, value);
+        }
+        var session = new LinkedHashMap<>(connector);
+        session.put("headers", headers);
+        return session;
+    }
+
     static final String HTTP_TOOL = "McpStreamableHttpTool";
     static final String SSE_TOOL = "McpSseTool";
 
@@ -451,7 +489,7 @@ final class MlMcp {
         String id = String.valueOf(entry.get("mcp_connector_id"));
         ml.remote().mcpConnector(id, ActionListener.wrap(connector -> ml.remoteWork(() -> {
             try {
-                Session session = open(connector);
+                Session session = open(forAgent(ml, connector));
                 found.sessions.add(session);
                 String type = "mcp_sse".equals(connector.get("protocol")) ? SSE_TOOL : HTTP_TOOL;
                 List<Tool> tools = session.tools(type);

@@ -511,7 +511,20 @@ def compare_models(failures):
             break
         time.sleep(.1)
     assert doc["state"] == "failed" and doc["error"], doc
-    ck.req(OURS[1], "DELETE", MODELS + "/" + assigned)
+    # GET can see the failed document before the cluster manager publishes
+    # that same training attempt's final catalogue entry. Require both
+    # before the single conditional delete, keeping conflicts observable.
+    for _ in range(100):
+        meta = ck.req(OURS[1], "GET", "/_cluster/state/metadata/.opensearch-knn-models")
+        catalogue = meta["metadata"]["indices"][".opensearch-knn-models"].get("knn-models", {})
+        entry = catalogue.get(assigned, "").split(",", 5)
+        if entry[3:5] == ["failed", doc["timestamp"]]:
+            break
+        time.sleep(.1)
+    else:
+        raise RuntimeError(f"model {assigned} failed without publishing matching metadata: {entry[:5]}")
+    deleted = ck.req(OURS[1], "DELETE", MODELS + "/" + assigned)
+    assert deleted == {"model_id": assigned, "result": "deleted"}, deleted
     return len(calls) + 9
 
 

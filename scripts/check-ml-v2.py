@@ -56,6 +56,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             text = {"text": "Media accepted"}
             if self.path == "/media/bedrock":
                 result = {"output": {"message": {"role": "assistant", "content": [text]}}, "stopReason": "end_turn"}
+                result["usage"] = {"inputTokens": "7", "outputTokens": 2, "cacheReadInputTokens": 3, "cacheWriteInputTokens": 1}
                 if getattr(self.server, "decision", None):
                     result["decision"] = self.server.decision.pop(0)
             else:
@@ -143,9 +144,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         decision = getattr(self.server, "decision", None)
         if isinstance(decision, list):
             decision = decision.pop(0)
+        usage = getattr(self.server, "usage", {"prompt_tokens": 1 if tool else 8, "completion_tokens": 2,
+                                               "total_tokens": 3 if tool else 10})
         data = json.dumps({**({"decision": decision} if decision else {}), "choices": [{"message": message, "finish_reason": "tool_calls" if tool else "stop"}],
-                           "usage": {"prompt_tokens": 1 if tool else 8, "completion_tokens": 2,
-                                     "total_tokens": 3 if tool else 10}}).encode()
+                           "usage": usage}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(data)))
@@ -347,6 +349,9 @@ def media(n, srv, url, stage, reference, runs):
                 continue
             if code != 200 or result["message"] != {"role": "assistant", "content": [{"text": "Media accepted"}]}:
                 raise AssertionError((label, code, result))
+            if label == "bedrock" and result["metrics"]["total_usage"] != {
+                    "inputTokens": 7, "outputTokens": 2, "totalTokens": 9, "cacheReadInputTokens": 3, "cacheCreationInputTokens": 1}:
+                raise AssertionError(result)
             query = {"query": {"term": {"session_id": result["memory_id"]}}, "sort": [{"message_id": "asc"}]}
             docs = n.ok("POST", base+"memory_containers/"+cid+"/memories/working/_search", query)["hits"]["hits"]
             expected = [{"type": p["type"].upper(), p["type"]: dict(p["source"], type=p["source"]["type"].upper())}
@@ -1101,6 +1106,20 @@ def check(srv, data):
                 if (status != 400 or result["error"]["details"] != "path can not be null or empty"
                         or len(srv.requests) != 1):
                     raise AssertionError((status, result, srv.requests))
+                try:
+                    for usage, expected_usage in [
+                            ({"prompt_tokens": "5", "completion_tokens": "bad"},
+                             {"inputTokens": 5, "outputTokens": None, "totalTokens": None}),
+                            ({"prompt_tokens": 3, "completion_tokens": 2, "total_tokens": 0,
+                              "prompt_tokens_details": {"cached_tokens": 2}},
+                             {"inputTokens": 3, "outputTokens": 2, "totalTokens": 0, "cacheReadInputTokens": 2})]:
+                        srv.usage = usage
+                        srv.ask = False
+                        result = n.ok("POST", agent[0]+"/_execute", {"input": "count tokens"})
+                        if result["metrics"]["total_usage"] != expected_usage:
+                            raise AssertionError(result)
+                finally:
+                    del srv.usage
                 filtered(n, srv, agent[0])
                 limits(n, srv, agent, runs[-1][1], stage)
                 multiple(n, srv, agent[0])

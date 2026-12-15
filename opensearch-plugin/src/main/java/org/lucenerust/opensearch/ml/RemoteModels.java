@@ -36,8 +36,6 @@ import org.opensearch.search.builder.SearchSourceBuilder;
 import org.opensearch.transport.client.Client;
 
 import java.io.IOException;
-import java.net.Inet6Address;
-import java.net.InetAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -91,14 +89,16 @@ final class RemoteModels {
      */
     private static final class Connection {
         final HttpClient http;
+        final java.util.concurrent.Semaphore permits;
         /** {@code null}: no read timeout. */
         final Duration readTimeout;
         final int maxRetries;
         final long retryTimeoutMillis;
         final long backoffMillis;
         final String backoffPolicy;
-        final boolean privateIp;
+        final MlEndpointPolicy endpoints;
         final boolean google;
+        final boolean mutualTls;
         /** Guarded by this. */
         String token;
         /** When {@link #token} expires, epoch millis; guarded by this. */
@@ -106,26 +106,35 @@ final class RemoteModels {
 
         Connection(
             HttpClient http,
+            int maxConnections,
             Duration readTimeout,
             int maxRetries,
             long retryTimeoutMillis,
             long backoffMillis,
             String backoffPolicy,
-            boolean privateIp,
-            boolean google
+            MlEndpointPolicy endpoints,
+            boolean google,
+            boolean mutualTls
         ) {
             this.http = http;
+            this.permits = new java.util.concurrent.Semaphore(maxConnections, true);
             this.readTimeout = readTimeout;
             this.maxRetries = maxRetries;
             this.retryTimeoutMillis = retryTimeoutMillis;
             this.backoffMillis = backoffMillis;
             this.backoffPolicy = backoffPolicy;
-            this.privateIp = privateIp;
+            this.endpoints = endpoints;
             this.google = google;
+            this.mutualTls = mutualTls;
         }
 
-        HttpClient http() {
-            return http;
+        <T> HttpResponse<T> send(HttpRequest request, HttpResponse.BodyHandler<T> handler) throws IOException, InterruptedException {
+            permits.acquire();
+            try {
+                return http.send(request, handler);
+            } finally {
+                permits.release();
+            }
         }
 
         /** {@code b} with the read timeout, if there is one. */
@@ -145,9 +154,6 @@ final class RemoteModels {
             return backoffPolicy;
         }
 
-        boolean privateIp() {
-            return privateIp;
-        }
     }
 
     /** Stock's exception for AWS's throttling header; its name is the error type a caller sees. */
@@ -231,8 +237,12 @@ final class RemoteModels {
      * and the create action check it, credentials still in clear; {@code standalone} for a
      * connector of its own (which must have credentials), not one inside a model.
      */
-    @SuppressWarnings("unchecked")
     Map<String, Object> connectorDoc(Map<String, Object> body, boolean standalone) {
+        return connectorDoc(body, standalone, Map.of());
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> connectorDoc(Map<String, Object> body, boolean standalone, Map<String, Object> prior) {
         Object protocol = body.get("protocol");
         if (protocol == null) {
             throw new IllegalArgumentException("Connector protocol is null");
@@ -244,6 +254,7 @@ final class RemoteModels {
         if (google && setting(MlSettings.ML_COMMONS_VERTEXAI_CONNECTOR_ENABLED) == false) {
             throw new OpenSearchStatusException(MlSettings.ML_COMMONS_VERTEXAI_CONNECTOR_DISABLED_MESSAGE, RestStatus.FORBIDDEN);
         }
+        MlMutualTls.validate(body, prior, setting(MlSettings.ML_COMMONS_MUTUAL_TLS_ENABLED));
         if (String.valueOf(protocol).startsWith("mcp_")) {
             return mcpDoc(body);
         }
@@ -392,7 +403,21 @@ final class RemoteModels {
     }
 
     /** {@code ${parameters.x}} in {@code url} filled from {@code parameters}. */
-    private static String fill(String url, Map<String, String> parameters) {
+    static String predictEndpoint(Map<?, ?> doc) {
+        if (doc.get("actions") instanceof List<?> actions) {
+            for (Object item : actions) {
+                if (item instanceof Map<?, ?> action && "predict".equalsIgnoreCase(String.valueOf(action.get("action_type")))
+                    && action.get("url") instanceof String url) {
+                    Map<String, String> params = strings(doc.get("parameters"));
+                    params.values().removeIf(java.util.Objects::isNull);
+                    return fill(url, params);
+                }
+            }
+        }
+        return null;
+    }
+
+    static String fill(String url, Map<String, String> parameters) {
         String out = url;
         for (Map.Entry<String, String> e : parameters.entrySet()) {
             out = out.replace("${parameters." + e.getKey() + "}", e.getValue());
@@ -401,7 +426,7 @@ final class RemoteModels {
     }
 
     /** A map of strings, a value that is not a string as its JSON, as {@code getParameterMap} keeps it. */
-    private static Map<String, String> strings(Object value) {
+    static Map<String, String> strings(Object value) {
         Map<String, String> out = new LinkedHashMap<>();
         if (value instanceof Map<?, ?> m) {
             for (Map.Entry<?, ?> e : m.entrySet()) {
@@ -558,7 +583,12 @@ final class RemoteModels {
             // Without a new credential the stored (encrypted) one stays, and is what a google_cloud
             // connector's key check sees.
             merged.putAll(body);
-            Map<String, Object> doc = connectorDoc(merged, false);
+            if (body.get("parameters") instanceof Map<?, ?>) {
+                var parameters = strings(current.get("parameters"));
+                parameters.putAll(strings(body.get("parameters")));
+                merged.put("parameters", parameters);
+            }
+            Map<String, Object> doc = connectorDoc(merged, false, current);
             access().update(current, body, doc);
             ActionListener<Map<String, Object>> write = ActionListener.wrap(d -> {
                 if (body.containsKey("credential") == false && current.get("credential") != null) {
@@ -607,10 +637,10 @@ final class RemoteModels {
     @SuppressWarnings("unchecked")
     void open(Map<String, Object> model, ActionListener<Long> listener) {
         ActionListener<Map<String, Object>> withConnector = ActionListener.wrap(connector -> masterKey(ActionListener.wrap(key -> {
-            Connection connection = connection(connector.get("client_config"), "google_cloud".equals(connector.get("protocol")));
+            Connection connection = connection(connector, key);
             long[] handle = new long[1];
             if (NativeMl.mlRemoteOpen(MlCommons.json(connector), key, handle) != NativeBridge.OK) {
-                connection.http().shutdownNow();
+                connection.http.shutdownNow();
                 throw new IllegalArgumentException(NativeBridge.lastError());
             }
             connections.put(handle[0], connection);
@@ -632,7 +662,8 @@ final class RemoteModels {
      * or less is none), retries until {@code max_retry_times} ({@code -1}: no limit) or {@code
      * retry_timeout_seconds} has passed.
      */
-    private Connection connection(Object config, boolean google) {
+    private Connection connection(Map<String, Object> connector, String key) {
+        Object config = connector.get("client_config");
         Map<?, ?> c = config instanceof Map<?, ?> m ? m : Map.of();
         long connect = number(c.get("connection_timeout"), 30);
         long read = number(c.get("read_timeout"), 30);
@@ -644,8 +675,15 @@ final class RemoteModels {
         if (connect > 0) {
             http.connectTimeout(Duration.ofSeconds(connect));
         }
-        return new Connection(http.build(), read > 0 ? Duration.ofSeconds(read) : null, retries < 0 ? Integer.MAX_VALUE : retries,
-            Math.max(0, retryTimeout) * 1000, backoff, policy, setting(MlSettings.ML_COMMONS_CONNECTOR_PRIVATE_IP_ENABLED), google);
+        MlMutualTls.configure(http, connector, key);
+        int max = Math.toIntExact(number(c.get("max_connection"), 30));
+        if (max < 1) throw new IllegalArgumentException("max_connection must be positive");
+        return new Connection(http.build(), max, read > 0 ? Duration.ofSeconds(read) : null, retries < 0 ? Integer.MAX_VALUE : retries,
+            Math.max(0, retryTimeout) * 1000, backoff, policy,
+            new MlEndpointPolicy(setting(MlSettings.ML_COMMONS_CONNECTOR_PRIVATE_IP_ENABLED),
+                setting(MlSettings.ML_COMMONS_CONNECTOR_RESTRICTED_IP_PATTERNS).stream().map(Pattern::compile).toList(),
+                setting(MlSettings.ML_COMMONS_TRUSTED_CONNECTOR_PRIVATE_ENDPOINTS_REGEX).stream().map(Pattern::compile).toList()),
+            "google_cloud".equals(connector.get("protocol")), MlMutualTls.enabled(connector));
     }
 
     private static long number(Object v, long otherwise) {
@@ -663,7 +701,7 @@ final class RemoteModels {
         Connection c = connections.remove(handle);
         if (c != null) {
             // Calls in flight fail now rather than holding the undeploy.
-            c.http().shutdownNow();
+            c.http.shutdownNow();
         }
     }
 
@@ -701,6 +739,10 @@ final class RemoteModels {
                 m.put("query_text", s.getKey());
                 m.put("text_docs", s.getValue());
                 yield m;
+            }
+            case "QUESTION_ANSWERING" -> {
+                var qa = MlInputs.questionAnsweringInput(body);
+                yield Map.of("question", qa.getKey(), "context", qa.getValue());
             }
             default -> Map.of("text_docs", MlInputs.textDocs(body));
         };
@@ -743,7 +785,7 @@ final class RemoteModels {
         }
         Map<String, Object> request = (Map<String, Object>) prepared.get("request");
         if ("batch_predict_status".equals(action) || "cancel_batch_predict".equals(action)) {
-            checkPublic(URI.create(String.valueOf(request.get("url"))).getHost());
+            MlEndpointPolicy.PUBLIC.check(URI.create(String.valueOf(request.get("url"))));
         }
         if (connection.google) {
             authorize(request, "Bearer " + googleToken(handle, connection));
@@ -755,7 +797,18 @@ final class RemoteModels {
     void stream(long handle, Map<String, Object> parameters, java.util.function.Consumer<String> token) throws Exception {
         Connection connection = connections.get(handle);
         var prepared = prepareRequest(handle, connection, "REMOTE", "predict", Map.of("parameters", parameters));
-        var response = connection.http().send(httpRequest(connection, (Map<String, Object>) prepared.get("request")), HttpResponse.BodyHandlers.ofInputStream());
+        // Hold the slot through consumption. The HTTP client returns at the headers.
+        var request = httpRequest(connection, (Map<String, Object>) prepared.get("request"));
+        connection.permits.acquire();
+        try {
+            consumeStream(connection, request, token);
+        } finally {
+            connection.permits.release();
+        }
+    }
+
+    private static void consumeStream(Connection connection, HttpRequest request, java.util.function.Consumer<String> token) throws Exception {
+        var response = connection.http.send(request, HttpResponse.BodyHandlers.ofInputStream());
         try (var body = response.body()) {
             if (response.statusCode() / 100 != 2) throw new IOException("Streaming provider returned HTTP " + response.statusCode());
             // BodyHandlers.ofInputStream completes at the headers. Bound the body read as well.
@@ -891,7 +944,7 @@ final class RemoteModels {
         String iss = email == null ? "" : ", iss: " + email;
         HttpResponse<String> response;
         try {
-            response = c.http().send(r, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            response = c.send(r, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         } catch (IOException e) {
             throw new MLException(failed + e.getMessage() + iss, e);
         }
@@ -912,7 +965,7 @@ final class RemoteModels {
         HttpRequest r = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(2)).header("Metadata-Flavor", "Google").GET().build();
         HttpResponse<String> response;
         try {
-            response = c.http().send(r, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            response = c.send(r, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         } catch (IOException e) {
             throw new MLException("Failed to initialize Google credentials (ADC/Workload Identity): " + NO_ADC, e);
         }
@@ -984,6 +1037,15 @@ final class RemoteModels {
         return httpRequest(connection, request, false);
     }
 
+    void putFailure(long handle, MlBatchFailure failure) throws Exception {
+        Connection connection = connections.get(handle);
+        var request = call(handle, Map.of("op", "s3_failure", "bucket", failure.bucket(), "region", failure.region(),
+            "job", failure.job(), "body", failure.body(), "amz_date", ZonedDateTime.now(ZoneOffset.UTC).format(AMZ_DATE)));
+        MlEndpointPolicy.PUBLIC.check(URI.create(String.valueOf(request.get("url"))));
+        var response = connection.send(httpRequest(connection, request), HttpResponse.BodyHandlers.discarding());
+        if (response.statusCode() != 200) throw new IOException("Failed to write batch failure record");
+    }
+
     /** Remote memory searches use GET with a signed JSON query body. Generic GET connectors have no body. */
     @SuppressWarnings("unchecked")
     Map<String, Object> memoryRequest(long handle, String action, Map<String, Object> body) throws Exception {
@@ -999,7 +1061,7 @@ final class RemoteModels {
         var input = Map.<String, Object>of("parameters", parameters);
         var prepared = prepareRequest(handle, connection, "REMOTE", action, input);
         var request = (Map<String, Object>) prepared.get("request");
-        var response = connection.http().send(httpRequest(connection, request, body != null), HttpResponse.BodyHandlers.ofByteArray());
+        var response = connection.send(httpRequest(connection, request, body != null), HttpResponse.BodyHandlers.ofByteArray());
         if (response.statusCode() < 200 || response.statusCode() >= 300) {
             RestStatus status = RestStatus.fromCode(response.statusCode());
             throw new OpenSearchStatusException("Remote memory operation failed: " + action, status == null ? RestStatus.BAD_GATEWAY : status);
@@ -1010,9 +1072,10 @@ final class RemoteModels {
     @SuppressWarnings("unchecked")
     private HttpRequest httpRequest(Connection connection, Map<String, Object> request, boolean sendGetBody) throws Exception {
         URI uri = URI.create(String.valueOf(request.get("url")));
-        if (connection.privateIp() == false) {
-            checkPublic(uri.getHost());
+        if (connection.mutualTls && !"https".equalsIgnoreCase(uri.getScheme())) {
+            throw new IllegalArgumentException("Mutual TLS requires an HTTPS endpoint");
         }
+        connection.endpoints.check(uri);
         String method = String.valueOf(request.get("method"));
         String body = String.valueOf(request.getOrDefault("body", ""));
         HttpRequest.Builder b = connection.timed(HttpRequest.newBuilder(uri));
@@ -1033,7 +1096,7 @@ final class RemoteModels {
         for (int attempt = 0;; attempt++) {
             HttpResponse<String> response;
             try {
-                response = connection.http().send(r, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                response = connection.send(r, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
             } catch (java.net.http.HttpTimeoutException e) {
                 throw new OpenSearchStatusException("Error communicating with remote model: Read timed out", RestStatus.INTERNAL_SERVER_ERROR, e);
             } catch (IOException e) {
@@ -1069,15 +1132,5 @@ final class RemoteModels {
             case "exponential_full_jitter" -> ThreadLocalRandom.current().nextLong(exponential + 1);
             default -> base;
         };
-    }
-
-    /** Refuses a host that resolves to a private address, as {@code MLHttpClientFactory} does. */
-    private static void checkPublic(String host) throws IOException {
-        for (InetAddress a : InetAddress.getAllByName(host)) {
-            boolean uniqueLocal = a instanceof Inet6Address && (a.getAddress()[0] & 0xfe) == 0xfc;
-            if (a.isLoopbackAddress() || a.isSiteLocalAddress() || a.isLinkLocalAddress() || a.isAnyLocalAddress() || uniqueLocal) {
-                throw new IllegalArgumentException("Remote inference host name has private ip address: " + host);
-            }
-        }
     }
 }

@@ -14,6 +14,44 @@ import org.opensearch.OpenSearchStatusException;
 import org.opensearch.core.rest.RestStatus;
 
 public class MlLimitsTest {
+    @Test
+    public void scheduledFailureRecordsMatchStock() {
+        var job = new java.util.LinkedHashMap<String, Object>();
+        job.put("job_name", "fallback");
+        assertNull(MlBatchFailure.prepare(job, "FAILED", null));
+        job.put("dlq", java.util.Map.of("bucket", "test.bucket", "region", "us-east-1"));
+        assertNull(MlBatchFailure.prepare(job, "RUNNING", null));
+        assertNull(MlBatchFailure.prepare(job, "COMPLETED", null));
+        assertNull(MlBatchFailure.prepare(job, "UNREACHABLE", null));
+        var error = new IllegalArgumentException("provider unavailable");
+        var lost = MlBatchFailure.prepare(job, "UNREACHABLE", error);
+        assertEquals("Unable to reach the Job: fallback. Error Message: provider unavailable", lost.body());
+        job.put("TransformJobName", "preferred");
+        job.put("status", "Failed");
+        assertEquals(new MlBatchFailure("test.bucket", "us-east-1", "preferred",
+            "{job_name=fallback, TransformJobName=preferred, status=Failed}"), MlBatchFailure.prepare(job, "FAILED", null));
+        assertTrue(job.containsKey("dlq"));
+    }
+
+    @Test
+    public void modelTaskSlotsFollowChangedLimitsAndReleaseOnce() {
+        var slots = new MlTaskActivity();
+        assertTrue(slots.register("a", 1));
+        org.junit.Assert.assertFalse(slots.register("b", 1));
+        assertTrue(slots.register("b", 2));
+        slots.finish("a");
+        slots.finish("a");
+        org.junit.Assert.assertFalse(slots.register("c", 1));
+        slots.finish("b");
+        assertTrue(slots.register("c", 1));
+        slots.acquireDeployment(1);
+        assertThrows(MlTaskActivity.MLLimitExceededException.class, () -> slots.acquireDeployment(1));
+        slots.releaseDeployment();
+        assertThrows(MlTaskActivity.MLLimitExceededException.class, () -> slots.acquireDeployment(0));
+        slots.acquireDeployment(1);
+        slots.releaseDeployment();
+    }
+
     private static final long GB = 1L << 30;
 
     @Test
@@ -45,7 +83,7 @@ public class MlLimitsTest {
     @Test
     public void theModelCountRefusesTheOneOverTheLimitWith429() {
         AtomicInteger trips = new AtomicInteger();
-        MlLimits limits = new MlLimits(() -> 100, () -> 100, () -> 2, trips);
+        MlLimits limits = new MlLimits(() -> 100, () -> 100, () -> 2, trips, () -> 0, () -> 0);
         limits.checkModelCount(false, 1);
         OpenSearchStatusException e = assertThrows(OpenSearchStatusException.class, () -> limits.checkModelCount(false, 2));
         assertEquals(RestStatus.TOO_MANY_REQUESTS, e.status());
@@ -55,9 +93,24 @@ public class MlLimitsTest {
     }
 
     @Test
+    public void diskThresholdIsDynamicAndEqualityIsAllowed() {
+        AtomicInteger trips = new AtomicInteger();
+        AtomicInteger threshold = new AtomicInteger(42);
+        MlLimits limits = new MlLimits(() -> 100, () -> 100, () -> 10, trips, threshold::get, () -> 42);
+        limits.checkBreakers();
+        threshold.incrementAndGet();
+        var error = assertThrows(org.opensearch.core.common.breaker.CircuitBreakingException.class, limits::checkBreakers);
+        assertEquals(MlLimits.DISK_OPEN, error.getMessage());
+        assertEquals(RestStatus.TOO_MANY_REQUESTS, error.status());
+        threshold.set(0);
+        limits.checkBreakers();
+        assertEquals(1, trips.get());
+    }
+
+    @Test
     public void aHugeAnswerOpensTheBreakerBeforeItIsBuilt() {
         AtomicInteger trips = new AtomicInteger();
-        MlLimits limits = new MlLimits(() -> 1, () -> 100, () -> 10, trips);
+        MlLimits limits = new MlLimits(() -> 1, () -> 100, () -> 10, trips, () -> 0, () -> 0);
         OpenSearchStatusException e = assertThrows(OpenSearchStatusException.class, () -> limits.checkBreakers(Long.MAX_VALUE / 2));
         assertEquals(MlLimits.HEAP_OPEN, e.getMessage());
         assertEquals(1, trips.get());

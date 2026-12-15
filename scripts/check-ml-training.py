@@ -19,6 +19,9 @@ def frame(algo, training):
     columns = [{"name": name, "column_type": kind} for name, kind in zip(names, types)]
     rows = []
     series = (1., 2., 3., 8., 9., 10.)
+    if algo == "logistic_regression" and not training:
+        # Sample around the learned decision boundary, including near-zero values.
+        series = [i / 16 for i in range(-32, 161)]
     if algo in ("fit_rcf", "batch_rcf"):
         series = [float(i % 9) for i in range(95)] + [1000.]
     for i, x in enumerate(series):
@@ -44,8 +47,10 @@ def predict(n, algo, mid):
     return result
 
 
-def train(n, algo):
+def train(n, algo, parameters=None):
     body = frame(algo, True)
+    if parameters:
+        body.setdefault("parameters", {}).update(parameters)
     if algo in ("kmeans", "fit_rcf", "batch_rcf", "rcf_summarize"):
         combined = n.ok("POST", base + "_train_predict/" + algo, body)
         if combined["status"] != "COMPLETED" or len(combined["prediction_result"]["rows"]) != len(body["input_data"]["rows"]):
@@ -76,7 +81,7 @@ def from_index(n, worker=None):
     return "kmeans", mid, predict(n, "kmeans", mid)
 
 
-def distributed():
+def distributed(variants=("plugin", "plugin")):
     """Force both coordinators to train and predict through the other node."""
     prefix = "train-" + secrets.token_hex(5)
     names = [prefix + "-a", prefix + "-b"]
@@ -85,25 +90,47 @@ def distributed():
                 "cluster.initial_cluster_manager_nodes=" + ",".join(names)]
     try:
         for i, name in enumerate(names):
-            ml.nodectl.run(name, "plugin", 19263+i, transport=19363+i, heap="1g", settings=settings, wait=False)
+            ml.nodectl.run(name, variants[i], 19263+i, transport=19363+i, heap="1g", settings=settings, wait=False)
         for n in nodes:
             ml.wait(n)
             if n.ok("GET", "/_cluster/health?wait_for_nodes=2&timeout=60s")["number_of_nodes"] != 2:
                 raise AssertionError("training cluster did not form")
         ids = {v["name"]: k for k, v in nodes[0].ok("GET", "/_nodes")["nodes"].items()}
         saved = []
+        configured = {}
+        differences = []
+        for_seed = {"epochs": 1, "seed": 4294967303}
+        cases = {"ad_libsvm": {"kernel": "POLY", "gamma": 0.01, "nu": 0.3, "degree": 2,
+                              "coeff": 1.5, "cost": 0.25, "epsilon": 0.001},
+                 "linear_regression": for_seed, "logistic_regression": for_seed}
         for i, n in enumerate(nodes):
             cluster = dict(ml.SETTINGS["persistent"])
             cluster["plugins.ml_commons.exclude_nodes._name"] = names[i]
             n.ok("PUT", "/_cluster/settings", {"persistent": cluster})
             for algo in algorithms:
                 saved.append(train(n, algo))
+            for algo, params in cases.items():
+                item = train(n, algo, params)
+                saved.append(item)
+                rows = item[2]["prediction_result"]["rows"]
+                if rows != configured.setdefault(algo, rows):
+                    differences.append(algo)
+                    print(algo, "first difference", next((a, b) for a, b in zip(configured[algo], rows) if a != b), flush=True)
+            alternate = train(n, "logistic_regression", {"epochs": 1, "seed": 42})
+            if alternate[2]["prediction_result"]["rows"] == configured["logistic_regression"]:
+                raise AssertionError("the logistic regression fixture did not distinguish the seeds")
             saved.append(from_index(n, ids[names[1-i]]))
             for algo, mid, result in saved:
                 if predict(nodes[1-i], algo, mid) != result or predict(n, algo, mid) != result:
                     raise AssertionError((algo, "prediction differs across coordinators"))
             print(names[i], "remote training and prediction checked", len(saved), flush=True)
-        runpy.run_path(str(Path(__file__).with_name("check-ml-batch.py")))["distributed"](nodes)
+        if differences:
+            raise AssertionError(("configured worker predictions differ", differences))
+        batch = runpy.run_path(str(Path(__file__).with_name("check-ml-batch.py")))
+        if variants == ("plugin", "plugin"):
+            batch["distributed"](nodes)
+        else:
+            batch["mixed"](nodes, variants)
     finally:
         for name in names:
             ml.nodectl.rm(name)
@@ -147,3 +174,4 @@ def main():
 if __name__ == "__main__":
     main()
     distributed()
+    distributed(("stock", "plugin"))
