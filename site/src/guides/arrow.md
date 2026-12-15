@@ -83,5 +83,5 @@ Polars and DuckDB. Report: [Arrow source](../reference/benchmarks/arrow-source.m
 
 ## Over the network: Flight SQL
 
-For a managed shard, the experimental [Flight SQL gateway](flight.md) opens a searcher through OpenSearch and streams its authorized result. Keep the local library for committed copies that you control.
+For a managed shard, the experimental [Flight SQL service](flight.md) opens a searcher through OpenSearch and streams its authorized result. Keep the local library for committed copies that you control.
 

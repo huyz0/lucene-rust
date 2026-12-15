@@ -1,7 +1,6 @@
 # Arrow Flight SQL transport
 
-The Java listener and its Arrow and Netty dependencies live outside the
-OpenSearch plugin class loader. The producer in this directory takes a host
+OpenSearch owns the secure gRPC listener. The `-Pflight` build loads Arrow and protobuf 4 in a private class loader inside the node JVM. The producer in this directory takes a host
 that authenticates each RPC, authorizes statements, and supplies a leased
 Arrow IPC input stream. It accepts no filesystem paths from clients.
 
@@ -11,7 +10,7 @@ authorization before and after pulling each bounded IPC fragment, and closes
 the acquired snapshot once. The loopback test supplies runnable fixtures for
 both interfaces.
 
-See the [gateway guide](../../site/src/guides/flight.md) for startup, permissions and limits.
+See the [node guide](../../site/src/guides/flight.md) for startup, permissions and limits.
 
 ## Check the Java transport
 
@@ -27,7 +26,7 @@ of both host leases and Arrow allocations.
 
 This test uses a synthetic identity provider and a fixed IPC payload. It
 does not establish compatibility with the OpenSearch Security plugin, BYOK
-or external TLS connections. A second test exercises mTLS and HTTPS with a synthetic backend and an ephemeral OpenSSL certificate. It runs the standalone JDBC driver in a separate JVM and verifies a real ADBC result through PyArrow, DuckDB and Polars.
+or external TLS connections. A second test exercises mTLS with a synthetic node session and an ephemeral OpenSSL certificate. It runs the standalone JDBC driver in a separate JVM and verifies a real ADBC result through PyArrow, DuckDB and Polars.
 
 ## Query lifetime
 

@@ -66,6 +66,6 @@ with stock Lucene. The plugin's [native Faiss implementation](guides/vector-sear
 |---|---|
 | [OpenSearch plugin](using.md) | The engine behind a shard's search, aggregations and indexing, in OpenSearch 3.9.0. |
 | [SQL](guides/sql.md) and [Arrow, Python and Spark](guides/arrow.md) | Reading an index with SQL, pyarrow, Polars, DuckDB or Spark. |
-| Library (no JVM) | `lucene-engine` and the crates below it as a library with no JVM. The experimental [Flight SQL gateway](guides/flight.md) runs separately and requires a JVM. |
+| Library (no JVM) | `lucene-engine` and the crates below it as a library with no JVM. The experimental [Flight SQL service](guides/flight.md) runs in the OpenSearch JVM. |
 
 How the engine is configured outside OpenSearch: [Engine settings](engine-settings.md).

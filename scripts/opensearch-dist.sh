@@ -29,6 +29,7 @@ for module in core math common-sgd common-libsvm clustering-core clustering-kmea
 done
 REST_CLIENT="opensearch-rest-client-${VERSION}.jar"
 complete=true
+[[ -f "$OUT/modules/transport-grpc/transport-grpc-spi-$VERSION.jar" ]] || complete=false
 [[ -f "$OUT/compile-only/$REST_CLIENT" ]] || complete=false
 for jar in "${SHARED[@]}"; do
     [[ -f "$OUT/shared/$jar" ]] || complete=false
@@ -36,15 +37,20 @@ done
 if [[ -f "$OUT/lib/opensearch-${VERSION}.jar" && -f "$OUT/$SPI" && -f "$OUT/$PAINLESS" && "$complete" == true ]]; then
     echo "opensearch-dist: $OUT/lib already present"
 else
-    src=$(python3 - <<PY
+    if [[ -n "${OPENSEARCH_DIST_SRC:-}" ]]; then
+        src="$OPENSEARCH_DIST_SRC"
+    else
+        src=$(python3 - <<PY
 import sys
 sys.path.insert(0, "opensearch-plugin/e2e")
 import nodectl
 print(nodectl.pristine("${VERSION}"))
 PY
 )
+    fi
     rm -rf "$OUT"
     mkdir -p "$OUT/modules"
+    cp -r "$src/modules/transport-grpc" "$OUT/modules/"
     cp -r "$src/lib" "$OUT/lib"
     # Painless (its SPI, which the k-NN allowlist extension compiles against, and the module itself,
     # whose front end the native Painless runtime takes its IR from).

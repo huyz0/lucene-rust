@@ -31,6 +31,12 @@ public final class RestStatsAction extends BaseRestHandler {
     private final SearchStats stats;
     private final NativeReaders readers;
     private final String libraryPath;
+    private java.util.function.Supplier<Map<String, Long>> flightStats = Map::of;
+
+    RestStatsAction withFlightStats(java.util.function.Supplier<Map<String, Long>> source) {
+        flightStats = source;
+        return this;
+    }
 
     RestStatsAction(SearchStats stats, NativeReaders readers, String libraryPath) {
         this.stats = stats;
@@ -53,6 +59,8 @@ public final class RestStatsAction extends BaseRestHandler {
         b.field("accelerated_queries", stats.nativeCount());
         b.field("live_queries", stats.liveCount());
         b.field("direct_searches", stats.directCount());
+        var flight = flightStats.get();
+        if (!flight.isEmpty()) b.field("flight", flight);
         b.field("sql_statements", stats.sqlCount());
         b.field("sql_time_in_nanos", stats.sqlTimeNanos());
         b.field("sql_direct_statements", stats.sqlDirectCount());

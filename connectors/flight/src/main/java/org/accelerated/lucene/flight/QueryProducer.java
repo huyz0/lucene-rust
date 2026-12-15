@@ -358,12 +358,16 @@ public final class QueryProducer extends FlightMetadata implements FlightMetrics
             });
             while (true) {
                 long start = System.nanoTime();
+                // Some transports serialize readiness callbacks behind this RPC.
+                // Poll briefly after a write, then back off for genuinely slow readers.
+                int pollMillis = 1;
                 synchronized (ready) {
                     while (!listener.isReady() && !q.cancelled && !listener.isCancelled()) {
                         if (System.nanoTime() - start >= TimeUnit.SECONDS.toNanos(30)) {
                             throw CallStatus.TIMED_OUT.toRuntimeException();
                         }
-                        ready.wait(100);
+                        ready.wait(pollMillis);
+                        pollMillis = Math.min(100, pollMillis * 2);
                     }
                 }
                 if (q.cancelled || listener.isCancelled()) throw CallStatus.CANCELLED.toRuntimeException();
@@ -375,6 +379,9 @@ public final class QueryProducer extends FlightMetadata implements FlightMetrics
                 batches.increment();
                 rows.add(count);
             }
+            // A client can submit its next query as soon as it observes completion.
+            // Release both admission slots before that RPC can arrive.
+            finish(q);
             listener.completed();
             completed.increment();
         } catch (FlightRuntimeException e) {

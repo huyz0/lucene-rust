@@ -7,7 +7,7 @@ import java.nio.file.Path;
 import java.sql.DriverManager;
 import java.util.Properties;
 
-/** Launched by GatewayTest with only the standalone JDBC driver on the classpath. */
+/** Launched by NodeServiceTest with only the standalone JDBC driver on the classpath. */
 public final class JdbcClientTest {
     public static void main(String[] args) throws Exception {
         Path directory = Path.of(args[1]);

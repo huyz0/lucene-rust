@@ -6,7 +6,6 @@ package org.lucenerust.opensearch;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -33,24 +32,19 @@ import org.opensearch.core.common.io.stream.StreamOutput;
 import org.opensearch.core.common.io.stream.Writeable;
 import org.opensearch.core.index.shard.ShardId;
 import org.opensearch.core.rest.RestStatus;
-import org.opensearch.core.xcontent.XContentParser;
 import org.opensearch.index.IndexService;
 import org.opensearch.index.shard.IndexShard;
 import org.opensearch.indices.IndicesService;
-import org.opensearch.rest.BaseRestHandler;
-import org.opensearch.rest.BytesRestResponse;
-import org.opensearch.rest.RestRequest;
-import org.opensearch.rest.action.RestActionListener;
 import org.opensearch.threadpool.ThreadPool;
 import org.opensearch.transport.TransportService;
-import org.opensearch.transport.client.node.NodeClient;
 
 /** An authenticated pull protocol between a Flight listener and a single OpenSearch node. */
 public final class AcceleratedArrow {
     static final Setting<Boolean> ENABLED = Setting.boolSetting("plugins.accelerated.sql.arrow.enabled", false, Setting.Property.NodeScope);
+    static final Setting<List<String>> TABLES = Setting.listSetting("plugins.accelerated.sql.arrow.tables", List.of(),
+        java.util.function.Function.identity(), Setting.Property.NodeScope);
     private static final String NAME = "accelerated_arrow";
     static final String POOL = NAME;
-    private static final String PATH = AcceleratedSql.PATH + "/arrow";
     private static final int MAX_SQL = 65536;
 
     private AcceleratedArrow() {}
@@ -212,10 +206,7 @@ public final class AcceleratedArrow {
             ArrowLeases.Owner owner = new ArrowLeases.Owner(info, id.getIndex().getUUID(), request.table, request.sql, policy);
             return switch (request.operation) {
                 case CHECK -> new Response(new ArrowLeases.Page("", new byte[0]));
-                case CLOSE -> {
-                    leases.cancel(owner, request.lease);
-                    yield new Response(new ArrowLeases.Page("", new byte[0]));
-                }
+                case CLOSE -> await(leases.cancel(owner, request.lease));
                 case NEXT -> await(leases.next(owner, request.lease, request.sequence, context.newRestorableContext(false)));
                 case OPEN -> await(leases.open(owner, pool.executor(POOL), (cancelled, pulls) ->
                     AcceleratedSql.Runner.stream(shard, service, request.table, request.sql, cancelled, pulls)));
@@ -236,42 +227,6 @@ public final class AcceleratedArrow {
                 }
                 throw new OpenSearchStatusException("Arrow query failed", RestStatus.INTERNAL_SERVER_ERROR);
             }
-        }
-    }
-
-    public static final class Rest extends BaseRestHandler {
-        @Override
-        public String getName() {
-            return NAME;
-        }
-
-        @Override
-        public List<Route> routes() {
-            return List.of(new Route(RestRequest.Method.POST, PATH));
-        }
-
-        @Override
-        protected RestChannelConsumer prepareRequest(RestRequest request, NodeClient client) throws IOException {
-            Map<String, Object> body;
-            try (XContentParser parser = request.contentParser()) {
-                body = parser.map();
-            }
-            if (!(body.get("query") instanceof String sql) || !(body.get("operation") instanceof String operation)) {
-                throw new IllegalArgumentException("Arrow needs a query and operation");
-            }
-            String lease = body.get("lease") instanceof String value ? value : "";
-            long sequence = body.get("sequence") instanceof Number number ? number.longValue() : 0;
-            if (sequence < 0 || lease.length() > 64) throw new IllegalArgumentException("invalid Arrow cursor");
-            Request execute = new Request(sql, Operation.valueOf(operation), lease, sequence);
-            return channel -> client.execute(Action.INSTANCE, execute, new RestActionListener<>(channel) {
-                @Override
-                protected void processResponse(Response result) {
-                    BytesRestResponse response = new BytesRestResponse(RestStatus.OK, "application/octet-stream", result.page.bytes());
-                    response.addHeader("Cache-Control", "no-store");
-                    if (!result.page.lease().isEmpty()) response.addHeader("X-Arrow-Lease", result.page.lease());
-                    channel.sendResponse(response);
-                }
-            });
         }
     }
 }

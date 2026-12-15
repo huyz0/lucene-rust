@@ -61,6 +61,36 @@ public class ArrowLeasesTest {
     }
 
     @Test
+    public void closeAcknowledgesOnlyAfterWorkerCleanupAndCapacityRelease() throws Exception {
+        var closing = new CountDownLatch(1);
+        var finish = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(4); var leases = new ArrowLeases(TIMEOUT, TIMEOUT)) {
+            ArrowLeases.Worker worker = (cancelled, stream) -> stream.consume(() -> new byte[] {1});
+            var first = leases.open(OWNER, pool, (cancelled, stream) -> {
+                stream.consume(() -> new byte[] {1});
+                closing.countDown();
+                try {
+                    if (!finish.await(5, TimeUnit.SECONDS)) throw new IOException("cleanup timed out");
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException(e);
+                }
+            }).get(5, TimeUnit.SECONDS);
+            for (int i = 0; i < 3; i++) leases.open(OWNER, pool, worker).get(5, TimeUnit.SECONDS);
+            var closed = leases.cancel(OWNER, first.lease());
+            try {
+                assertTrue(closing.await(5, TimeUnit.SECONDS));
+                org.junit.Assert.assertFalse(closed.isDone());
+                assertThrows(OpenSearchStatusException.class, () -> leases.open(OWNER, pool, worker));
+            } finally {
+                finish.countDown();
+            }
+            closed.get(5, TimeUnit.SECONDS);
+            assertArrayEquals(new byte[] {1}, leases.open(OWNER, pool, worker).get(5, TimeUnit.SECONDS).bytes());
+        }
+    }
+
+    @Test
     public void shutdownDefersCallbackReleaseThroughAnOutstandingPull() throws Exception {
         var entered = new CountDownLatch(1);
         var resume = new CountDownLatch(1);

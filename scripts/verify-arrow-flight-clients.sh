@@ -23,4 +23,4 @@ openssl pkcs12 -export -out "$work/fixture.p12" -in "$work/cert.pem" -inkey "$wo
 "$jdk/bin/java" -Xmx256m -XX:MaxDirectMemorySize=256m -XX:ActiveProcessorCount=2 \
     --sun-misc-unsafe-memory-access=allow -Dio.netty.tryUnsafe=true \
     --add-opens=java.base/java.nio=ALL-UNNAMED --enable-native-access=ALL-UNNAMED \
-    -cp "$work/classes:$work/lib/*" org.accelerated.lucene.flight.GatewayTest "$work" "${FLIGHT_PYTHON:-python3}" "$work/jdbc/flight-sql-jdbc-driver-19.0.0.jar"
+    -cp "$work/classes:$work/lib/*" org.accelerated.lucene.flight.NodeServiceTest "$work" "${FLIGHT_PYTHON:-python3}" "$work/jdbc/flight-sql-jdbc-driver-19.0.0.jar"
