@@ -799,6 +799,14 @@ impl Job {
     fn work(&self, k: usize, step: usize, tx: &std::sync::mpsc::SyncSender<Msg>) {
         let snapshot = self.scan.snapshot.clone();
         let mut cols = Columns::new(&snapshot);
+        for &c in &self.scan.projection {
+            let filtered = self.scan.conds.iter().any(|f| match f {
+                Cond::Doc { column, .. } | Cond::Search { column, .. } => *column == c,
+            });
+            if !filtered {
+                cols.first_value_of(c);
+            }
+        }
         let mut dicts: HashMap<(usize, usize), Arc<StringArray>> = HashMap::new();
         let mut windows: HashMap<usize, Window> = HashMap::new();
         for idx in (k..self.windows.len()).step_by(step) {

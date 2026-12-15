@@ -18,13 +18,13 @@ keywords or text) and is read as of the commit it was opened at.
 
 ## What a column can hold
 
-- A column holds one value per document. A scan that reaches a segment where a
-  `long` or `keyword` field has several values for some document stops with a
-  "multi-valued" error, possibly after earlier batches; a segment whose
-  documents all have one value reads fine, so whether it fails depends on the
-  data. SQL over the same table does read multi-valued fields.
-- The declaration is not checked against the index. A field the index does not
-  have, or a `long` declared over a keyword field, reads as all `NULL`. A
+- A column holds one value per document. A field with several values reads as
+  its smallest value (a keyword's first term in order), so an array shows one
+  element. A filter on such a field is refused with a "multi-valued" error,
+  because it would test one value of several; a segment whose documents all
+  have one value filters fine, so this depends on the data.
+- A `long` declared over a field with string doc values is refused when the
+  table opens, but a field the index does not have reads as all `NULL`. A
   `long` declared over a `double` field returns the sortable-long bits, not
   the number. Dates arrive as epoch milliseconds in `Int64`, booleans as 0 and 1.
 - `batch_rows` is capped at 16,777,216, a column may be listed once, and
