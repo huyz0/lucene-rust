@@ -243,7 +243,7 @@ final class NativeExecution {
             DeferredAggregationProcessor.rebuild(ctx);
             return true;
         }
-        NativeReaders.Acquired acquired = readers.acquire(searcher.getIndexReader());
+        NativeReaders.Acquired acquired = readers.acquireCommit(searcher.getIndexReader());
         if (acquired.fallbackReason() != null) {
             // No native reader of the commit: nothing reads the buffers, natively or not.
             logger.debug("accelerated-search: the buffers cannot be read without a native reader ({})", acquired.fallbackReason());

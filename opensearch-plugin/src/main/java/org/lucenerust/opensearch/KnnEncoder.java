@@ -200,7 +200,7 @@ final class KnnEncoder {
         if (live == null || live.readsLucene()) {
             return;
         }
-        NativeReaders.Acquired acquired = readers.acquire(reader);
+        NativeReaders.Acquired acquired = readers.acquireCommit(reader);
         if (acquired.handle() == 0) {
             return;
         }
