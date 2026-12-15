@@ -18,7 +18,7 @@ fn call(
 ) -> Result<Call> {
     match c.prepare("predict", algorithm, input, extra, None, "20261111T022922Z")? {
         Prepared::Call(call) => Ok(*call),
-        Prepared::Script(s) => panic!("script {s:?}"),
+        other => panic!("unexpected preparation {other:?}"),
     }
 }
 

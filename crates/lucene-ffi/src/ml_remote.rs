@@ -13,11 +13,13 @@
 //!   "script_output":S?,"amz_date":D}` answers
 //!   `{"request":{"method","url","headers":[[k,v],..],"body"},"parameters":{..}}`,
 //!   or `{"script":{"source","params"}}` when a pre-process script must run
-//!   first (prepare again with its result as `script_output`);
+//!   first (prepare again with its result as `script_output`), or
+//!   `{"payload":B,"parameters":{..}}` for JVM input processors. Resume with
+//!   `op=finish`, the processed body, parameters, action and signing time;
 //! - `{"op":"parse","action":A,"parameters":{..},"body":B,"script_output":S?}`
 //!   reads a successful response, with the `parameters` its `prepare`
 //!   answered, into `{"output":[tensor, ..]}` (as `ModelTensor` writes
-//!   them), or `{"script":..}` for a post-process script.
+//!   them), a script or `{"response":S,"tensors":bool}` for output processors.
 //!
 //! - `{"op":"s3_failure","region":R,"bucket":B,"job":J,"body":S,"amz_date":T}`
 //!   prepares a signed S3 PUT for a batch failure.
@@ -260,33 +262,41 @@ fn call(connector: &Connector, request: &str) -> Result<String, FfiStatus> {
                 Json::Array(inputs.iter().map(input_json).collect()),
             )])
         }
-        Some("prepare") => {
+        Some("prepare" | "finish") => {
             let extra = params(req.get("parameters"));
-            let prepared = connector
-                .prepare(
+            let date = text("amz_date").unwrap_or("");
+            let prepared = if text("op") == Some("finish") {
+                connector.finish_request(
+                    action,
+                    extra.into_iter().collect(),
+                    text("body").map(str::to_owned),
+                    date,
+                )
+            } else {
+                connector.prepare(
                     action,
                     text("algorithm").unwrap_or("REMOTE"),
                     &input(req.get("input"))?,
                     &extra,
                     text("script_output"),
-                    text("amz_date").unwrap_or(""),
+                    date,
                 )
-                .map_err(ml_failure)?;
-            match prepared {
-                Prepared::Script(s) => script_json(&s),
-                Prepared::Call(c) => {
-                    let mut parameters: Vec<(String, Json)> = c
-                        .parameters
-                        .iter()
-                        .map(|(k, v)| (k.clone(), v.clone().map_or(Json::Null, Json::String)))
-                        .collect();
-                    parameters.sort_by(|a, b| a.0.cmp(&b.0));
-                    Json::Object(vec![
-                        ("request".into(), request_json(&c.request)?),
-                        ("parameters".into(), Json::Object(parameters)),
-                    ])
-                }
             }
+            .map_err(ml_failure)?;
+            let (first, parameters) = match prepared {
+                Prepared::Script(s) => return Ok(script_json(&s).to_compact()),
+                Prepared::Process { payload, parameters } => (
+                    ("payload".into(), payload.map_or(Json::Null, Json::String)),
+                    parameters,
+                ),
+                Prepared::Call(c) => (("request".into(), request_json(&c.request)?), c.parameters),
+            };
+            let mut parameters: Vec<_> = parameters
+                .into_iter()
+                .map(|(k, v)| (k, v.map_or(Json::Null, Json::String)))
+                .collect();
+            parameters.sort_by(|a, b| a.0.cmp(&b.0));
+            Json::Object(vec![first, ("parameters".into(), Json::Object(parameters))])
         }
         Some("parse") => {
             let parameters = params(req.get("parameters")).into_iter().collect();
@@ -305,6 +315,10 @@ fn call(connector: &Connector, request: &str) -> Result<String, FfiStatus> {
                 .map_err(ml_failure)?
             {
                 Parsed::Script(s) => script_json(&s),
+                Parsed::Process { response, tensors } => Json::Object(vec![
+                    ("response".into(), Json::String(response)),
+                    ("tensors".into(), Json::Bool(tensors)),
+                ]),
                 Parsed::Tensors(t) => Json::Object(vec![(
                     "output".into(),
                     Json::Array(t.iter().map(|t| t.to_json()).collect()),

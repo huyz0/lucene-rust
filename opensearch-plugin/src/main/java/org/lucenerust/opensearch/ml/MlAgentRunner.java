@@ -278,7 +278,18 @@ final class MlAgentRunner {
         return (write ? "Scratchpad updated. Full content:\n- " : "Notes from scratchpad:\n- ") + String.join("\n- ", notes);
     }
 
-    void tool(String type, Map<String, String> params, List<String> chain, ActionListener<Answer> listener) {
+    void tool(String type, Map<String, String> params, List<String> chain, ActionListener<Answer> result) {
+        List<?> steps = switch (type) {
+            case "ListIndexTool", "IndexMappingTool", "QueryPlanningTool", "SearchIndexTool",
+                "MLModelTool", "ConnectorTool", "AgentTool" -> MlProcessors.configs(params.get("output_processors"));
+            default -> List.of();
+        };
+        ActionListener<Answer> listener = steps.isEmpty() ? result : ActionListener.wrap(answer -> {
+            Object source = answer.text() == null ? answer.tensors() : answer.text();
+            if ("QueryPlanningTool".equals(type)) source = json(output(answer));
+            Object processed = MlProcessors.apply(source, steps);
+            result.onResponse(Answer.of(MlProcessors.text(processed)));
+        }, result::onFailure);
         switch (type) {
             case "ListIndexTool" -> listIndices(params, listener);
             case "IndexMappingTool" -> indexMapping(params, listener);

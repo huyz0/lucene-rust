@@ -28,6 +28,36 @@ final class MlProcessors {
         return config instanceof List<?> list ? list : List.of();
     }
 
+    static Map<String, Object> finish(Map<String, Object> rendered, Map<String, Object> request) {
+        var params = (Map<?, ?>) rendered.get("parameters");
+        Object payload = apply(rendered.get("payload"), configs(params.get("input_processors")));
+        return Map.of("op", "finish", "action", request.get("action"), "parameters", params,
+            "body", text(payload), "amz_date", request.get("amz_date"));
+    }
+
+    static List<?> response(Map<String, Object> reply, Map<?, ?> params) {
+        Object value = reply.get("response");
+        if (params.get("response_filter") instanceof String path) {
+            try {
+                Object filtered = JsonPath.read((String) value, path);
+                if (filtered != null) value = filtered;
+            } catch (PathNotFoundException missing) {
+                // Stock processes the full body when the response filter misses.
+            }
+        }
+        value = apply(value, configs(params.get("output_processors")));
+        if (Boolean.TRUE.equals(reply.get("tensors"))) {
+            Object tensors = MlAgentRunner.json((String) value);
+            return tensors instanceof List<?> list ? list : List.of(tensors);
+        }
+        if (value instanceof String s) {
+            Object decoded = MlAgentRunner.json(s);
+            if (decoded instanceof Map || decoded instanceof List) value = decoded;
+        }
+        Object result = value instanceof Map ? value : java.util.Collections.singletonMap("response", value);
+        return List.of(Map.of("name", "response", "dataAsMap", result));
+    }
+
     static Object apply(Object input, List<?> config) {
         return compile(config).apply(input);
     }
