@@ -132,6 +132,41 @@ impl WildcardPattern {
         Self { tokens }
     }
 
+    /// Grams ([`crate::term_ngram`]) every matching term contains: the literal
+    /// runs between wildcards, with the term's start and end as boundary
+    /// symbols where a run touches them (`*ing` needs `ing` then the end).
+    /// Empty when no run is long enough to form a gram. A superset filter:
+    /// each candidate is still confirmed by [`Self::matches`].
+    pub(crate) fn required_grams(&self) -> Vec<u32> {
+        use crate::term_ngram::{gram_key, BOUNDARY};
+        fn flush(run: &mut Vec<u32>, keys: &mut Vec<u32>) {
+            if run.len() >= 3 {
+                keys.extend(run.windows(3).map(gram_key));
+            } else if run.len() == 2 {
+                keys.push(gram_key(run));
+            }
+            run.clear();
+        }
+        let mut keys = Vec::new();
+        let mut run: Vec<u32> = Vec::new();
+        if matches!(self.tokens.first(), Some(Token::Literal(_))) {
+            run.push(BOUNDARY);
+        }
+        for t in &self.tokens {
+            match t {
+                Token::Literal(b) => run.push(u32::from(*b)),
+                _ => flush(&mut run, &mut keys),
+            }
+        }
+        if matches!(self.tokens.last(), Some(Token::Literal(_))) {
+            run.push(BOUNDARY);
+        }
+        flush(&mut run, &mut keys);
+        keys.sort_unstable();
+        keys.dedup();
+        keys
+    }
+
     /// Tests whether `term` matches this pattern in full (the entire term
     /// must be consumed — `matches` is not a "contains" or "starts with"
     /// test unless the pattern itself ends in `*`).
