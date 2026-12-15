@@ -21,6 +21,44 @@ Unicode, punctuation, whitespace and long contexts. The pretrained model and
 the published semantic highlighter require separate downloads. Run those explicitly with `python3 scripts/check-ml-plugin.py
 --only pretrained,highlighter` in a network-enabled environment.
 
+### Native sparse fields
+
+Run `python3 scripts/check-native-sparse.py --benchmark` on Linux. Stock
+and accelerated nodes write the same documents in two segments. Compare
+IDs and scores for the exact, shared and per-block layouts, including a
+second field, a filter, deletion, force merge and restarts with each data
+directory opened by the opposite implementation and then its original one.
+Check default rejection and dynamic disablement on each node.
+
+For each layout the benchmark alternates implementations in ABBA order.
+Each pass warms 20 requests and measures 100 uncached searches, checking
+every hit against stock. CPU and resident memory cover the whole node.
+This small corpus checks execution overhead. It cannot establish large
+index memory use or a production speedup.
+
+Stock's `SparseAnnQueryBuilder.preprocessQueryTokens` folds tokens modulo
+32768 before passing the raw query map to the native scorer. The live
+comparison checks documents for 0, 32768, 32767 and 65535 separately.
+The writer retains 16-bit posting IDs. Java copies the native buffer in
+chunks of at most 64 KiB. Native encoding still builds the file in RAM.
+
+In the 100 GB sandbox all 80 results matched across flush, deletion,
+merge, exchanged implementations and rollback. Before passing the current
+live mask to the scorer, deleting document 241 returned 120 in place of
+230. Both nodes rejected disabled mapping, search and writes with HTTP 400.
+The separate `check-sparse-plugin.py` run matched 216 exact queries and
+268 request counts after deferring parser events on direct-search handoff
+(previously 396 versus 264, before adding size and deletion probes).
+
+For 242 documents on one shard, these are both passes in execution order
+on each node. Times include HTTP. RSS is process-wide, in MiB.
+
+| Layout | p95 ms stock | p95 ms accelerated | CPU ms/request stock | CPU ms/request accelerated | Median RSS stock | Median RSS accelerated |
+| --- | --- | --- | --- | --- | --- | --- |
+| Exact | 9.56 / 9.66 | 7.03 / 6.42 | 12.0 / 9.3 | 6.6 / 6.9 | 1447 / 1449 | 1347 / 1348 |
+| Shared | 7.70 / 6.76 | 5.77 / 5.49 | 7.5 / 7.1 | 5.2 / 4.0 | 1452 / 1454 | 1349 / 1350 |
+| Per block | 6.37 / 6.56 | 4.23 / 4.66 | 7.0 / 6.4 | 4.2 / 6.1 | 1456 / 1457 | 1351 / 1351 |
+
 ### Semantic highlights and hybrid gRPC
 
 `python3 scripts/check-ml-plugin.py --only sentences` also compares search
@@ -376,18 +414,23 @@ protocols and cleartext action URLs. It does not contact a public CA.
 
 ### MCP request headers
 
-The agent comparison sends synthetic routing metadata to a loopback MCP
-server. With `plugins.ml_commons.mcp_header_passthrough_enabled` disabled,
-agent execution and the streaming endpoint return 400 before calling a
-tool. With the setting enabled, the accelerated agent forwards only the
-request's `aws-region` and `aws-service-name`. The test changes the region
-and then omits both headers. Each MCP request must reflect just the
-current execution.
+Stock 3.9 and accelerated-search leave
+`plugins.ml_commons.mcp_header_passthrough_enabled` off by default.
+Agent execution and its streaming endpoint reject MCP headers with
+HTTP 400 while disabled. When enabled, the six nonempty caller headers
+are applied to the agent's MCP session. They are `aws-region`,
+`aws-service-name`, `aws-access-key-id`, `aws-secret-access-key`,
+`aws-session-token` and `opensearch-url`. The connector configuration
+is copied for that execution. HTTP redirects are disabled. Accelerated
+search requires the configured origin for both the initial endpoint and
+the SSE message endpoint.
 
-**Compatibility limit.** Stock also accepts AWS credential headers and
-`opensearch-url`. The accelerated REST handler returns 403 for these
-headers when passthrough is enabled. Four accelerated-only checks confirm
-these requests produce no MCP traffic. This is a production difference.
+The Docker sandbox ran 1,238 agent comparisons, including synthetic
+values on streamable HTTP and SSE loopback mocks. Each transport
+verified two distinct header sets, then a request without headers,
+the absence of unrelated client headers and separate rejection of
+each header while disabled. The mock records only a fixture label.
+No real credentials were used.
 
 ## Hosted MCP and pipeline mappings
 

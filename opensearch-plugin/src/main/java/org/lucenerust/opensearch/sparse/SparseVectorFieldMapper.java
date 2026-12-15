@@ -4,6 +4,10 @@
 package org.lucenerust.opensearch.sparse;
 
 import org.apache.lucene.document.FeatureField;
+import org.lucenerust.opensearch.neural.NeuralSearchSettings;
+import org.opensearch.cluster.service.ClusterService;
+import org.opensearch.common.settings.Settings;
+import org.opensearch.index.IndexModule;
 import org.apache.lucene.document.Field;
 import org.apache.lucene.document.FieldType;
 import org.apache.lucene.index.DocValuesType;
@@ -54,11 +58,13 @@ public final class SparseVectorFieldMapper extends ParametrizedFieldMapper {
     }
 
     private final SparseMethod method;
+    private final TypeParser gate;
     private final FieldType vectorType;
 
-    private SparseVectorFieldMapper(String simpleName, MappedFieldType type, MultiFields multiFields, CopyTo copyTo, SparseMethod method) {
+    private SparseVectorFieldMapper(String simpleName, MappedFieldType type, MultiFields multiFields, CopyTo copyTo, SparseMethod method, TypeParser gate) {
         super(simpleName, type, multiFields, copyTo);
         this.method = method;
+        this.gate = gate;
         FieldType ft = new FieldType(DEFAULT_FIELD_TYPE);
         ft.setDocValuesType(DocValuesType.BINARY);
         for (Map.Entry<String, String> a : method.attributes().entrySet()) {
@@ -86,8 +92,11 @@ public final class SparseVectorFieldMapper extends ParametrizedFieldMapper {
             b.endObject();
         }, SparseMethod::toString);
 
-        Builder(String name) {
+        private final TypeParser gate;
+
+        Builder(String name, TypeParser gate) {
             super(name);
+            this.gate = gate;
             builder = this;
         }
 
@@ -100,32 +109,60 @@ public final class SparseVectorFieldMapper extends ParametrizedFieldMapper {
         public ParametrizedFieldMapper build(BuilderContext context) {
             return new SparseVectorFieldMapper(
                 name,
-                new SparseVectorFieldType(buildFullName(context), method.getValue()),
+                new SparseVectorFieldType(buildFullName(context), method.getValue(), gate),
                 multiFieldsBuilder.build(this, context),
                 copyTo.build(),
-                method.getValue()
+                method.getValue(),
+                gate
             );
         }
     }
 
     /** {@code SparseVectorFieldMapper.SparseTypeParser}. */
     public static final class TypeParser implements Mapper.TypeParser {
+        private final Settings settings;
+        private final Supplier<ClusterService> service;
+
+        public TypeParser(Settings settings, Supplier<ClusterService> service) {
+            this.settings = settings;
+            this.service = service;
+        }
+
+        private String disabledReason() {
+            ClusterService cluster = service.get();
+            if (NeuralSearchSettings.SPARSE_NATIVE_ENGINE_FEATURE_ENABLED.get(settings) == false
+                || cluster == null
+                || cluster.getClusterSettings().get(NeuralSearchSettings.SPARSE_NATIVE_ENGINE_ENABLED) == false) {
+                return "the native sparse engine is disabled: both [" + NeuralSearchSettings.SPARSE_NATIVE_ENGINE_FEATURE_ENABLED.getKey()
+                    + "] and [" + NeuralSearchSettings.SPARSE_NATIVE_ENGINE_ENABLED.getKey() + "] must be enabled";
+            }
+            if (IndexModule.NODE_STORE_ALLOW_MMAP.get(settings) == false) {
+                return "the native sparse engine requires mmap, which this node disallows via [" + IndexModule.NODE_STORE_ALLOW_MMAP.getKey() + "]";
+            }
+            return null;
+        }
+
         @Override
         public Mapper.Builder<?> parse(String name, Map<String, Object> node, ParserContext parserContext) {
-            Builder builder = new Builder(name);
+            Builder builder = new Builder(name, this);
             builder.parse(name, parserContext, node);
             SparseMethod method = builder.method.getValue();
             if (method == null) {
                 throw new MapperParsingException("[" + CONTENT_TYPE + "] requires [method] parameter");
             }
             method.validate();
+            if ("native".equalsIgnoreCase(method.engine)) {
+                String reason = disabledReason();
+                if (reason != null) throw new MapperParsingException("[engine]: " + reason);
+                if (name.contains("/") || name.contains("\\")) throw new MapperParsingException("invalid native sparse field name");
+            }
             return builder;
         }
     }
 
     @Override
     public ParametrizedFieldMapper.Builder getMergeBuilder() {
-        return new Builder(simpleName()).init(this);
+        return new Builder(simpleName(), gate).init(this);
     }
 
     @Override
@@ -148,6 +185,13 @@ public final class SparseVectorFieldMapper extends ParametrizedFieldMapper {
     protected void parseCreateField(ParseContext context) throws IOException {
         if (context.externalValueSet()) {
             throw new IllegalArgumentException("[" + CONTENT_TYPE + "] fields can't be used in multi-fields");
+        }
+        boolean nativeField = "native".equalsIgnoreCase(method.engine);
+        if (nativeField) {
+            String reason = gate.disabledReason();
+            if (reason != null) {
+                throw new IllegalArgumentException("[" + CONTENT_TYPE + "] field [" + name() + "] cannot be indexed: " + reason);
+            }
         }
         XContentParser parser = context.parser();
         if (parser.currentToken() != XContentParser.Token.START_OBJECT) {
@@ -175,7 +219,9 @@ public final class SparseVectorFieldMapper extends ParametrizedFieldMapper {
                             + "] in the same document"
                     );
                 }
-                context.doc().addWithKey(key, new FeatureField(name(), feature, value));
+                if (nativeField == false) {
+                    context.doc().addWithKey(key, new FeatureField(name(), feature, value));
+                }
                 try {
                     int tokenIndex = Integer.parseInt(feature);
                     if (tokenIndex < 0) {
@@ -203,9 +249,16 @@ public final class SparseVectorFieldMapper extends ParametrizedFieldMapper {
     public static final class SparseVectorFieldType extends MappedFieldType {
         final SparseMethod method;
 
-        SparseVectorFieldType(String name, SparseMethod method) {
+        private final TypeParser gate;
+
+        String disabledReason() {
+            return "native".equalsIgnoreCase(method.engine) ? gate.disabledReason() : null;
+        }
+
+        SparseVectorFieldType(String name, SparseMethod method, TypeParser gate) {
             super(name, false, false, false, TextSearchInfo.NONE, Map.of());
             this.method = method;
+            this.gate = gate;
         }
 
         @Override

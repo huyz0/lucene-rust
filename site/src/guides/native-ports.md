@@ -54,7 +54,7 @@ Guide: [Neural, sparse and hybrid search](neural-and-sparse.md).
 | `semantic` highlighter | Single-hit and remote batch inference | Set `options.model_id` on a semantic highlight field. For remote batches enable `semantic-highlighter` in `cluster.search.enabled_system_generated_factories` and send `ext.semantic_highlighting_batch: true`. |
 | Hybrid query and its normalization and combination processors | REST and gRPC | The whole shard phase runs natively, including aggregations, sorting, `post_filter`, `terminate_after` and collapse. |
 | `semantic` field and its ingest and search processors | same | A `dense_embedding_config` with no `engine` is stored with `faiss`, as in stock, where the compatible `faiss` engine can serve the field, and with `lucene` where it cannot. |
-| `sparse_vector` field, Seismic approximate retrieval (`method`, `method_parameters`) | same, needs `index.sparse: true` | Seismic parameters keep stock's names: `n_postings`, `cluster_ratio`, `summary_prune_ratio`, `top_n`, `heap_factor`. Only the `lucene` sparse engine is served; `native` is refused. |
+| `sparse_vector` field, Seismic approximate retrieval (`method`, `method_parameters`) | same, needs `index.sparse: true` | Seismic parameters keep stock's names: `n_postings`, `cluster_ratio`, `summary_prune_ratio`, `top_n`, `heap_factor`. Both `lucene` and opt-in `native` sparse engines are available. |
 | Rerank (`ml_opensearch`, `by_field`), two-phase processor, and the text embedding and sparse encoding ingest processors | same | |
 | `neural_search` circuit breaker | not registered | An OpenSearch plugin may register one breaker, and the plugin's slot is used by the engine's own accounting. |
 
@@ -75,10 +75,17 @@ has every row.
 | MCP | Hosted tools and agent connectors | The stateless server uses the shared tool registry. Agents can call external tools through `mcp_sse` and `mcp_streamable_http` connectors. |
 
 For agent calls to MCP tools, `plugins.ml_commons.mcp_header_passthrough_enabled`
-defaults to false. When enabled, the accelerated REST endpoint accepts
-`aws-region` and `aws-service-name` for that request. It rejects AWS credential
-headers and `opensearch-url` with HTTP 403. Workflows that rely on forwarding
-those values need stock ML Commons.
+defaults to false. Enabling it sends any of the following caller-supplied
+headers to the agent's configured MCP service for that execution.
+
+- `aws-access-key-id`, `aws-secret-access-key` and `aws-session-token`
+- `aws-region` and `aws-service-name`
+- `opensearch-url`
+
+Enable this only for trusted connectors. The remote service receives
+the supplied credentials. Keep the setting off if the agent does not
+need them. The accelerated plugin requires the SSE message endpoint
+to share the connector's origin.
 
 ## SQL
 

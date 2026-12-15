@@ -101,19 +101,21 @@ public final class NativeSparse {
     }
 
     /**
-     * Clusters the fields of {@code handles} (in field-name order, each released whatever the
-     * outcome) and encodes the segment's {@code .sit} and {@code .sip}: the {@code .sit} length as
-     * a little-endian {@code u64}, then {@code .sit}, then {@code .sip}. {@code null} on failure,
-     * with the reason in {@link #lastError}.
+     * Consumes all handles and lends the encoded postings to the writer only for the
+     * duration of the callback. The native allocation is freed even if the output fails.
      */
-    public static byte[] sparsePostingsWrite(long[] handles, byte[] segmentId) {
+    public static int sparsePostingsWrite(long[] handles, byte[] segmentId, Borrowed writer) throws IOException {
         try (Scratch s = Scratch.open()) {
             MemorySegment slot = ownedSlot(s);
             MemorySegment hs = handles.length == 0 ? s.alloc(Long.BYTES) : s.longs(handles);
-            int rc = (int) H.SPARSE_POSTINGS_WRITE.invokeExact(hs, (long) handles.length, s.bytes(segmentId), ptrOf(slot), lenOf(slot));
-            return rc == OK ? take(slot) : null;
-        } catch (Throwable t) {
-            throw rethrow(t);
+            int rc;
+            try {
+                rc = (int) H.SPARSE_POSTINGS_WRITE.invokeExact(hs, (long) handles.length, s.bytes(segmentId), ptrOf(slot), lenOf(slot));
+            } catch (Throwable t) {
+                throw rethrow(t);
+            }
+            if (rc == OK) lend(owned(slot), writer);
+            return rc;
         }
     }
 }

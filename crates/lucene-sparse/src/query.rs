@@ -41,6 +41,29 @@ fn clustered_postings(reader: &SegmentReader) -> lucene_search::Result<Arc<Segme
     })
 }
 
+#[derive(Default)]
+struct NativeFields(Mutex<HashMap<i32, Arc<crate::nsparse::NativeIndex>>>);
+
+fn native_field(
+    reader: &SegmentReader,
+    field: &SeismicField,
+) -> lucene_search::Result<Arc<crate::nsparse::NativeIndex>> {
+    let cache =
+        reader.core_attachment(|_| Ok::<_, lucene_search::Error>(NativeFields::default()))?;
+    let mut fields = cache.0.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(index) = fields.get(&field.number) {
+        return Ok(Arc::clone(index));
+    }
+    let name = format!("_101_{}.nsparse", field.name);
+    let bytes = reader
+        .codec_file(&name)
+        .or_else(|| reader.codec_file(&format!("{name}c")))
+        .ok_or_else(|| error(format!("missing native sparse index for [{}]", field.name)))?;
+    let index = Arc::new(crate::nsparse::NativeIndex::open(bytes, reader.max_doc).map_err(error)?);
+    fields.insert(field.number, Arc::clone(&index));
+    Ok(index)
+}
+
 /// A segment's quantized forward indexes, by field number, each read the
 /// first time a query scores the field there.
 #[derive(Default)]
@@ -109,6 +132,12 @@ impl DocumentQuery for SparseAnnQuery {
         Some(&self.field)
     }
 
+    // NRT deletes and soft deletes can be newer than the core's masks.
+    // Select k live documents before the scorer tree filters the result.
+    fn needs_live_docs(&self) -> bool {
+        true
+    }
+
     fn constant_score(&self) -> bool {
         false
     }
@@ -164,10 +193,19 @@ impl DocumentQuery for SparseAnnQuery {
             return Ok(());
         };
         if field.native_engine {
-            return Err(error(format!(
-                "field [{}] uses the native engine, which this node does not search",
-                field.name
-            )));
+            let index = native_field(reader, &field)?;
+            for (doc, score) in index
+                .search(
+                    self,
+                    field.ceiling_search,
+                    leaf.live_docs.or_else(|| reader.live_docs()),
+                    filter,
+                )
+                .map_err(error)?
+            {
+                collector.collect(doc, score * boost);
+            }
+            return Ok(());
         }
         let postings = clustered_postings(reader)?;
         let Some(postings) = &postings.0 else {
@@ -176,7 +214,7 @@ impl DocumentQuery for SparseAnnQuery {
         let forward = forward_vectors(reader, &field)?;
         let view = SegmentView {
             max_doc: reader.max_doc,
-            live_docs: reader.live_docs(),
+            live_docs: leaf.live_docs.or_else(|| reader.live_docs()),
             forward: forward.as_deref(),
             postings,
         };

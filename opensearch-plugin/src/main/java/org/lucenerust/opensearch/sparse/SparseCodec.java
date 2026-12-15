@@ -40,6 +40,11 @@ public final class SparseCodec extends FilterCodec {
     }
 
     @Override
+    public org.apache.lucene.codecs.CompoundFormat compoundFormat() {
+        return new SparseCompoundFormat(delegate.compoundFormat());
+    }
+
+    @Override
     public DocValuesFormat docValuesFormat() {
         return docValues;
     }

@@ -18,8 +18,8 @@ import java.util.Objects;
 
 /**
  * A {@code sparse_vector} field's {@code method}: neural-search's {@code SparseMethodContext} and
- * {@code MethodComponentContext}, with {@code Seismic.validateMethod}'s checks. Only the
- * {@code lucene} engine is served: the Rust engine writes and searches its clustered postings.
+ * {@code MethodComponentContext}, with {@code Seismic.validateMethod}'s checks. Both layouts
+ * are served, with native availability checked by the mapper.
  */
 public final class SparseMethod {
     static final String NAME_FIELD = "name";
@@ -141,7 +141,7 @@ public final class SparseMethod {
             throw new MapperParsingException(sb.toString());
         }
         if (ENGINE_NATIVE.equalsIgnoreCase(engine)) {
-            throw new MapperParsingException("[" + ENGINE_FIELD + "]: the native engine is not supported by the accelerated-search engine");
+            return;
         }
         if (DEFAULT_FORWARD_INDEX.equals(forwardIndex()) == false) {
             throw new MapperParsingException("[" + FORWARD_INDEX + "]: " + forwardIndex() + " is only supported with the native engine");

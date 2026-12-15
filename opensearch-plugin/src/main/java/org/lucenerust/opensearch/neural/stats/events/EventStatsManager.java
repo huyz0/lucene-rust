@@ -18,6 +18,26 @@ import java.util.Map;
 public class EventStatsManager {
     private static final EventStatsManager INSTANCE = new EventStatsManager();
     private volatile NeuralSearchSettingsAccessor settingsAccessor;
+    private static final ThreadLocal<java.util.List<EventStatName>> pending = new ThreadLocal<>();
+
+    public static boolean enabled() {
+        NeuralSearchSettingsAccessor settings = instance().settingsAccessor;
+        return settings != null && settings.isStatsEnabled();
+    }
+
+    /** A direct search may hand the same body back to the REST action. Collect
+     * parser events on this thread until the caller knows who will answer. */
+    public static <T> T captureParserEvents(java.util.List<EventStatName> events,
+                                            org.opensearch.common.CheckedSupplier<T, Exception> parse) throws Exception {
+        var previous = pending.get();
+        pending.set(events);
+        try {
+            return parse.get();
+        } finally {
+            if (previous == null) pending.remove();
+            else pending.set(previous);
+        }
+    }
 
     /**
      * Returns the singleton instance of EventStatsManager.
@@ -55,7 +75,9 @@ public class EventStatsManager {
         // Nothing is counted before the node wires the settings in.
         NeuralSearchSettingsAccessor settings = settingsAccessor;
         if (settings != null && settings.isStatsEnabled()) {
-            eventStatName.getEventStat().increment();
+            var events = pending.get();
+            if (events != null) events.add(eventStatName);
+            else eventStatName.getEventStat().increment();
         }
     }
 

@@ -22,6 +22,7 @@
 //! [`SparseCodec`] writes the same files: an index writer given it clusters
 //! each flushed and merged segment's postings ([`writer`]).
 
+pub mod nsparse;
 pub mod postings;
 pub mod query;
 pub mod search;
@@ -45,7 +46,12 @@ pub const CODEC_NAME: &str = "Sparse10010Codec";
 pub fn register_codec() {
     if let Some(base) = lucene_codecs::codecs::for_name("Lucene101") {
         lucene_codecs::codecs::register(lucene_codecs::codecs::CodecFormats {
-            extra_files: &[postings::TERMS_EXTENSION, postings::POSTINGS_EXTENSION],
+            extra_files: &[
+                postings::TERMS_EXTENSION,
+                postings::POSTINGS_EXTENSION,
+                "*.nsparse",
+                "*.nsparsec",
+            ],
             ..lucene_codecs::codecs::renamed(base, CODEC_NAME)
         });
     }
