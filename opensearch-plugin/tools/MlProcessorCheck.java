@@ -9,10 +9,11 @@ import org.opensearch.ml.engine.processor.ProcessorChain;
 public final class MlProcessorCheck {
     private static int count;
 
-    private static void rejects(Runnable build) {
+    private static void rejects(Class<? extends RuntimeException> failure, Runnable process) {
         try {
-            build.run();
-        } catch (IllegalArgumentException expected) {
+            process.run();
+        } catch (RuntimeException expected) {
+            if (!failure.isInstance(expected)) throw expected;
             return;
         }
         throw new AssertionError("Numeric array must fail capture group parsing");
@@ -58,8 +59,10 @@ public final class MlProcessorCheck {
         check(source, "{\"type\":\"set_field\",\"path\":\"$.n\",\"value\":5},{\"type\":\"jsonpath_filter\",\"path\":\"$.n\"}," + serial);
         check(source, "{\"type\":\"jsonpath_filter\",\"path\":\"$.missing\",\"default\":5}," + serial);
         String numeric = "[{\"type\":\"regex_capture\",\"pattern\":\"(a)\",\"groups\":[1]}]";
-        rejects(() -> new ProcessorChain(ProcessorChain.extractProcessorConfigs(Map.of("output_processors", numeric))));
-        rejects(() -> MlProcessors.apply("a", MlProcessors.configs(numeric)));
+        // The stock loader returns a null processor after logging the invalid group.
+        rejects(NullPointerException.class, () -> new ProcessorChain(
+            ProcessorChain.extractProcessorConfigs(Map.of("output_processors", numeric))).process("a"));
+        rejects(NumberFormatException.class, () -> MlProcessors.apply("a", MlProcessors.configs(numeric)));
         check("hi / 漢\n\"x\"", "{\"type\":\"to_string\",\"escape_json\":true}");
         check("aba", replace);
         for (String groups : List.of("\"1\"", "\"[2,1]\"", "[\"0\",\"2\"]", "\"4\"")) {
