@@ -11,6 +11,7 @@ use std::sync::Arc;
 
 use lucene_aggs::bucket_aggs::segment_cache::SegmentIdentity;
 use lucene_codecs::doc_values::SortedSetKind;
+use lucene_codecs::field_infos::DocValuesType;
 use lucene_codecs::stored_fields::{DocumentVisitor, FieldValue};
 use lucene_codecs::terms_dict::TermsDict;
 use lucene_search::directory_reader::{DirectoryReader, SegmentReader};
@@ -69,7 +70,19 @@ impl Snapshot {
             let mut numbers = Vec::with_capacity(spec.columns().len());
             let mut terms = Vec::with_capacity(spec.columns().len());
             for c in spec.columns() {
-                numbers.push(leaf.field_infos().field_by_name(&c.name).map(|f| f.number));
+                let info = leaf.field_infos().field_by_name(&c.name);
+                if let (ColumnKind::Long, Some(f)) = (&c.kind, info) {
+                    if !matches!(
+                        f.doc_values_type,
+                        DocValuesType::None | DocValuesType::Numeric | DocValuesType::SortedNumeric
+                    ) {
+                        return Err(Error::unsupported(format!(
+                            "long column `{}` has {:?} doc values: declare it keyword",
+                            c.name, f.doc_values_type
+                        )));
+                    }
+                }
+                numbers.push(info.map(|f| f.number));
                 terms.push(match c.kind {
                     ColumnKind::Keyword => keyword_terms_of(leaf, &c.name)?,
                     _ => Vec::new(),

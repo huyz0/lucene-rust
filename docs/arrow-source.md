@@ -16,6 +16,26 @@ keywords or text) and is read as of the commit it was opened at.
 | `key` | `Utf8` | stored field (one stored-fields read per row; slow for a full scan) |
 | `text`, `vector` | not readable | searched by `match_text` and `knn` in SQL |
 
+## What a column can hold
+
+- A column holds one value per document. A field with several values reads as
+  its smallest value (a keyword's first term in order), so an array shows one
+  element. A filter on such a field is refused with a "multi-valued" error,
+  because it would test one value of several; a segment whose documents all
+  have one value filters fine, so this depends on the data.
+- A `long` declared over a field with string doc values is refused when the
+  table opens, but a field the index does not have reads as all `NULL`. A
+  `long` declared over a `double` field returns the sortable-long bits, not
+  the number. Dates arrive as epoch milliseconds in `Int64`, booleans as 0 and 1.
+- `batch_rows` is capped at 16,777,216, a column may be listed once, and
+  `limit` applies to each partition, so `partitions` readers return up to
+  `partitions * limit` rows.
+- Opening a table reads every term of every `keyword` column into memory:
+  about 80 bytes per distinct term (5 million distinct 24-byte ids: about 400 MB
+  more resident, 0.6 s to open). Declare a high-cardinality column as `key` or leave it out.
+- The scan reads the files in the directory: it applies no document or field
+  security, so point it only at copies the reader may see in full.
+
 ## From Python
 
 ```python

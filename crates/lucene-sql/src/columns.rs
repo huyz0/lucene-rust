@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use arrow::array::{ArrayRef, BooleanArray, Float32Array, Int64Array, StringArray, StringBuilder};
-use lucene_codecs::doc_values::NumericReader;
+use lucene_codecs::doc_values::{NumericReader, SortedNumericReader};
 use lucene_search::global_ords::{keyword_column, Ords};
 
 use crate::error::{Error, Result};
@@ -18,6 +18,8 @@ enum Slot<'s> {
     Unopened,
     Absent,
     Values(Box<NumericReader<'s>>),
+    /// A multi-valued field read as its smallest value per document.
+    First(Box<SortedNumericReader<'s>>),
 }
 
 /// Doc-values readers of a snapshot, opened the first time a segment's column
@@ -26,6 +28,8 @@ pub struct Columns<'s> {
     snapshot: &'s Snapshot,
     slots: Vec<Slot<'s>>,
     columns: usize,
+    /// Columns a multi-valued field may be read from as its smallest value.
+    first_value: Vec<bool>,
 }
 
 impl<'s> Columns<'s> {
@@ -38,7 +42,26 @@ impl<'s> Columns<'s> {
             snapshot,
             slots,
             columns,
+            first_value: vec![false; columns],
         }
+    }
+
+    /// Lets `column` read a multi-valued field as its smallest value per
+    /// document (a keyword's first term in order) instead of failing. Only
+    /// for columns nothing filters on: a filter would see one value of
+    /// several.
+    pub(crate) fn first_value_of(&mut self, column: usize) {
+        if let Some(f) = self.first_value.get_mut(column) {
+            *f = true;
+        }
+    }
+
+    fn opened(&mut self, segment: usize, column: usize) -> Result<&mut Slot<'s>> {
+        let at = segment * self.columns + column;
+        if matches!(self.slots[at], Slot::Unopened) {
+            self.slots[at] = self.open(segment, column)?;
+        }
+        Ok(&mut self.slots[at])
     }
 
     fn reader(&mut self, segment: usize, column: usize) -> Result<Option<&mut NumericReader<'s>>> {
@@ -46,10 +69,14 @@ impl<'s> Columns<'s> {
         if matches!(self.slots[at], Slot::Unopened) {
             self.slots[at] = self.open(segment, column)?;
         }
-        Ok(match &mut self.slots[at] {
-            Slot::Values(r) => Some(r),
-            _ => None,
-        })
+        match &mut self.slots[at] {
+            Slot::Values(r) => Ok(Some(r)),
+            Slot::First(_) => Err(Error::unsupported(format!(
+                "column `{}` is multi-valued",
+                self.snapshot.spec().columns()[column].name
+            ))),
+            _ => Ok(None),
+        }
     }
 
     fn open(&self, segment: usize, column: usize) -> Result<Slot<'s>> {
@@ -74,6 +101,9 @@ impl<'s> Columns<'s> {
                     Some(entry) if entry.addresses.is_none() => {
                         Slot::Values(Box::new(NumericReader::new(data, &entry.numeric)))
                     }
+                    Some(entry) if self.first_value[column] => {
+                        Slot::First(Box::new(SortedNumericReader::new(data, entry)))
+                    }
                     Some(_) => {
                         return Err(Error::unsupported(format!(
                             "long column `{}` is multi-valued",
@@ -85,6 +115,7 @@ impl<'s> Columns<'s> {
             }
             ColumnKind::Keyword => match keyword_column(leaf, &col.name)? {
                 Some((Ords::Single(r), _, _)) => Slot::Values(r),
+                Some((Ords::Multi(r), _, _)) if self.first_value[column] => Slot::First(r),
                 Some((Ords::Multi(_), _, _)) => {
                     return Err(Error::unsupported(format!(
                         "keyword column `{}` is multi-valued",
@@ -112,6 +143,19 @@ impl<'s> Columns<'s> {
         vals: &mut [i64],
         present: &mut [u64],
     ) -> Result<bool> {
+        if let Slot::First(r) = self.opened(segment, column)? {
+            vals.fill(0);
+            present.fill(0);
+            let end = start.saturating_add(i32::try_from(vals.len()).unwrap_or(i32::MAX));
+            r.for_each_doc(start, end, |doc, values| {
+                if let (Some(&v), Ok(i)) = (values.first(), usize::try_from(doc - start)) {
+                    vals[i] = v;
+                    present[i / 64] |= 1 << (i % 64);
+                }
+            })
+            .map_err(lucene_search::Error::from)?;
+            return Ok(true);
+        }
         match self.reader(segment, column)? {
             Some(r) => {
                 r.fill_window(start, vals, present)
