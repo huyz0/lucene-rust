@@ -510,7 +510,7 @@ def chains(call, mid, aid):
         doc = {"label": f"rank-{score}", "extra": "hidden", "audience": "other" if score == 9 else "peer"}
         call("PUT", f"ranked/_doc/{score}?refresh=true", doc, status=201)
     api = "_plugins/_security/api/"
-    perm = {"index_patterns": ["ranked"], "allowed_actions": ["read"], "fls": ["label"],
+    perm = {"index_patterns": ["ranked"], "allowed_actions": ["read"], "fls": ["label", "audience"],
             "dls": json.dumps({"term": {"audience": "peer"}})}
     call("PUT", api + "roles/ranked", {"index_permissions": [perm]}, status=201)
     call("PUT", api + "rolesmapping/ranked", {"users": ["peer"]}, status=201)
@@ -526,7 +526,7 @@ def chains(call, mid, aid):
     call("PUT", "_search/pipeline/visible", {"response_processors": processors})
     result = call("POST", "ranked/_search?search_pipeline=visible", {"query": {"match_all": {}}}, "peer")
     hits = [(h["_id"], h["_score"], h["_source"]) for h in result["hits"]["hits"]]
-    if hits != [("4", 4, {"label": "rank-4"}), ("1", 1, {"label": "rank-1"})]:
+    if hits != [(str(n), n, {"label": f"rank-{n}", "audience": "peer"}) for n in (4, 1)]:
         raise AssertionError(("restricted reranking", result))
     print("Verified chained ingest, translation, inference, context and restricted reranking", flush=True)
 
