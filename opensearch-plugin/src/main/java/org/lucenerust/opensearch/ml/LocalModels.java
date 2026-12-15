@@ -67,7 +67,7 @@ public final class LocalModels {
     private final Map<String, RateLimit> limits = new ConcurrentHashMap<>();
     /** The listeners of each deploy in flight here, by model id; guarded by itself. */
     private record Waiter(java.util.function.BooleanSupplier present, ActionListener<Void> listener) {}
-    private final Map<String, List<Waiter>> deploying = new java.util.HashMap<>();
+    private final Loads deploying = new Loads();
     private volatile boolean runtimeLoaded;
     private volatile boolean torchLoaded;
     /** Guards loading libtorch, apart from this object so its download holds up no ONNX deploy. */
@@ -89,14 +89,14 @@ public final class LocalModels {
     /** Snapshot pending loads before reading completed handles. */
     String[] deployingIds() {
         synchronized (deploying) {
-            return deploying.keySet().toArray(String[]::new);
+            return deploying.pending.keySet().toArray(String[]::new);
         }
     }
 
     /** A worker must not have an active handle or an outstanding load for the previous connector. */
     void checkUndeployed(String modelId) {
         synchronized (deploying) {
-            if (models.containsKey(modelId) || deploying.containsKey(modelId)) {
+            if (models.containsKey(modelId) || deploying.pending.containsKey(modelId)) {
                 throw new OpenSearchStatusException("Undeploy the model before replacing its inline connector", RestStatus.CONFLICT);
             }
         }
@@ -175,12 +175,8 @@ public final class LocalModels {
             listener.onResponse(null);
             return;
         }
-        synchronized (deploying) {
-            var waiting = deploying.computeIfAbsent(modelId, id -> new ArrayList<>());
-            waiting.add(new Waiter(present, listener));
-            if (waiting.size() > 1) return;
-        }
-        ActionListener<Void> all = ActionListener.wrap(v -> finishDeploy(modelId, null), e -> finishDeploy(modelId, e));
+        var all = deploying.begin(modelId, present, listener);
+        if (all == null) return;
         MlIndices.system(client, l -> client.get(new GetRequest(MlIndices.MODEL, modelId), l), onDeployPool(ActionListener.<GetResponse>wrap(r -> {
             if (r.isExists() == false) {
                 throw new IllegalArgumentException("Failed to find model");
@@ -218,20 +214,34 @@ public final class LocalModels {
         }, all::onFailure)));
     }
 
-    private void finishDeploy(String modelId, Exception failure) {
-        List<Waiter> waiting;
-        synchronized (deploying) {
-            waiting = deploying.remove(modelId);
+    static final class Loads {
+        private final Map<String, List<Waiter>> pending = new java.util.HashMap<>();
+
+        synchronized ActionListener<Void> begin(String id, java.util.function.BooleanSupplier present, ActionListener<Void> listener) {
+            var waiting = pending.computeIfAbsent(id, key -> new ArrayList<>());
+            waiting.add(new Waiter(present, listener));
+            if (waiting.size() > 1) return null;
+            return ActionListener.wrap(v -> finish(id, waiting, null), e -> finish(id, waiting, e));
         }
-        if (waiting == null) {
-            return;
+
+        void checkCoordinator(String id, Runnable close) {
+            synchronized (this) {
+                var waiting = pending.get(id);
+                if (waiting == null || waiting.stream().anyMatch(w -> w.present().getAsBoolean())) return;
+                // Detach before native cleanup. A retry starts a distinct load with its own listeners.
+                pending.remove(id);
+            }
+            close.run();
+            throw new IllegalStateException("deployment coordinator left the cluster");
         }
-        for (Waiter waiter : waiting) {
-            var l = waiter.listener();
-            if (failure == null) {
-                l.onResponse(null);
-            } else {
-                l.onFailure(failure);
+
+        private void finish(String id, List<Waiter> waiting, Exception failure) {
+            synchronized (this) {
+                if (pending.get(id) == waiting) pending.remove(id);
+            }
+            for (Waiter waiter : waiting) {
+                if (failure == null) waiter.listener().onResponse(null);
+                else waiter.listener().onFailure(failure);
             }
         }
     }
@@ -502,16 +512,7 @@ public final class LocalModels {
     }
 
     private void put(String modelId, Deployed deployed) {
-        // A load can serve several requests. Keep it if any coordinator can still accept completion.
-        boolean abandoned;
-        synchronized (deploying) {
-            var waiting = deploying.get(modelId);
-            abandoned = waiting != null && waiting.stream().noneMatch(w -> w.present().getAsBoolean());
-        }
-        if (abandoned) {
-            close(deployed);
-            throw new IllegalStateException("deployment coordinator left the cluster");
-        }
+        deploying.checkCoordinator(modelId, () -> close(deployed));
         Deployed previous = models.put(modelId, deployed);
         if (previous != null) {
             close(previous);

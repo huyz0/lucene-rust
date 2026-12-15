@@ -52,6 +52,32 @@ public class MlLimitsTest {
         slots.releaseDeployment();
     }
 
+    @Test
+    public void retryDuringNativeCleanupKeepsItsOwnCompletion() {
+        var loads = new LocalModels.Loads();
+        var slots = new MlTaskActivity();
+        var events = new java.util.ArrayList<String>();
+        slots.acquireDeployment(2);
+        var first = loads.begin("model", () -> false, org.opensearch.core.action.ActionListener.wrap(
+            ignored -> events.add("unexpected"), e -> events.add("abandoned")));
+        var next = new java.util.concurrent.atomic.AtomicReference<org.opensearch.core.action.ActionListener<Void>>();
+        var failure = assertThrows(IllegalStateException.class, () -> loads.checkCoordinator("model", () -> {
+            // Synchronously inject the retry while the old handle is closing.
+            slots.acquireDeployment(2);
+            next.set(loads.begin("model", () -> true, org.opensearch.core.action.ActionListener.wrap(
+                ignored -> events.add("retry"), e -> events.add("wrong failure"))));
+        }));
+        first.onFailure(failure);
+        slots.releaseDeployment();
+        assertEquals(java.util.List.of("abandoned"), events);
+        org.junit.Assert.assertNull(loads.begin("model", () -> false, org.opensearch.core.action.ActionListener.wrap(
+            ignored -> events.add("shared"), e -> events.add("wrong failure"))));
+        loads.checkCoordinator("model", () -> org.junit.Assert.fail("live coordinator"));
+        next.get().onResponse(null);
+        slots.releaseDeployment();
+        assertEquals(java.util.List.of("abandoned", "retry", "shared"), events);
+    }
+
     private static final long GB = 1L << 30;
 
     @Test
