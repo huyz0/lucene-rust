@@ -332,7 +332,9 @@ def connectors(call, template):
 
 
 def agentic(call, url):
-    model = {"name": "translator", "function_name": "remote",
+    group = call("POST", "_plugins/_ml/model_groups/_register",
+                 {"name": "translator-shared", "add_all_backend_roles": True}, "owner")["model_group_id"]
+    model = {"name": "translator", "function_name": "remote", "model_group_id": group,
              "connector": {"name": "translator", "description": "test", "version": "1", "protocol": "http",
                            "credential": {"k": "v"}, "parameters": {"model": "mock"},
                            "actions": [{"action_type": "predict", "method": "POST", "url": url,
@@ -523,6 +525,8 @@ def chains(call, mid, aid):
         raise AssertionError(("ranked context", result))
     if [(h["_id"], h["_score"]) for h in result["hits"]["hits"]] != [("9", 9), ("4", 4), ("1", 1)]:
         raise AssertionError(("ranked order", result))
+    call("GET", "_plugins/_ml/models/" + mid, user="peer")
+    call("GET", "_plugins/_ml/models/" + mid, user="other", status=403)
     call("PUT", "_search/pipeline/visible", {"response_processors": processors})
     result = call("POST", "ranked/_search?search_pipeline=visible", {"query": {"match_all": {}}}, "peer")
     hits = [(h["_id"], h["_score"], h["_source"]) for h in result["hits"]["hits"]]
