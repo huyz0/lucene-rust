@@ -9,7 +9,7 @@ including optional production features. Track experimental features separately.
 | Contract | Existing comparisons in scripts/ | Remaining evidence required |
 | --- | --- | --- |
 | Groups, models and tasks | check-ml-plugin.py groups, models, tasks, modelops and the secure tests below | Interrupted tasks and quota accounting across coordinators |
-| Local inference | encoding, sparse, similarity, asymmetric, torchscript, models, extractive, disk, limits | Additional output filters and deployment failure recovery |
+| Local inference | encoding, sparse, similarity, asymmetric, torchscript, models, extractive, disk, limits | Worker interruption during model loading |
 | Connectors and remote inference | remote, check-ml-batch.py and the secure rolling test | Live experimental streaming transport (separate from production) |
 | Agents and memory | agents, check-ml-v2.py, check-ml-mcp.py | Tenant-aware operations and secured combinations of tools and processors |
 | Ingest and search processors | check-neural-plugin.py | Further processor chains with mapped model outputs |
@@ -114,6 +114,23 @@ single-node fixtures. This isolates the model state written by each API
 from periodic routing updates. The tests restore the prior transient
 setting before testing refusals. Use the rolling tests below to verify
 routing synchronization across nodes.
+
+### Local result filters and failed deployments
+
+The asymmetric, encoding and torchscript sections compare top-level and
+nested filters on two documents. They cover projection by name or position,
+overlap, missing targets, metadata-only results, byte buffers, string
+coercion and malformed inputs. Stock 3.9 returns HTTP 500 for a scalar
+instead of a target list. Invalid flags and nonnumeric positions return
+HTTP 400. The expanded suite initially found 30 differences in 247 checks.
+
+At stage two of the secure rolling test, a new ONNX model targets one
+worker. With deployment slots set to zero, the task must fail on that
+worker and the model must have no active routes. After restoring the
+setting, the test deploys the same model ID on the same worker. Each
+coordinator checks four filters as a peer against the initial stock
+responses and requires HTTP 403 for an unrelated user. The test repeats
+this for both worker types and checks that undeployment clears routing.
 
 ### Local question answering and disk limits
 
