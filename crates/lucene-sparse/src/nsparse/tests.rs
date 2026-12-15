@@ -69,7 +69,7 @@ fn stock_scores() {
 }
 
 #[test]
-fn native_tokens_retain_all_sixteen_bits() {
+fn stock_preprocesses_query_ids_but_keeps_native_postings_distinct() {
     use lucene_codecs::field_infos::FieldInfo;
     let info = FieldInfo::new("emb", 1).with_attributes(
         [
@@ -88,10 +88,10 @@ fn native_tokens_retain_all_sixteen_bits() {
     }
     let bytes = builder.finish(&[0; 16]).unwrap();
     let index = NativeIndex::open(&bytes, 4).unwrap();
-    for (doc, id) in ids.into_iter().enumerate() {
+    for (id, doc) in ids.into_iter().zip([0, 0, 2, 2]) {
         let q = query(&format!("{id}:1"));
         let hits = index.search(&q, 16., None, None).unwrap();
-        assert_eq!(hits, [(doc as i32, 1.)]);
+        assert_eq!(hits, [(doc, 1.)]);
     }
 }
 

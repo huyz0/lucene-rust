@@ -84,7 +84,9 @@ def compare(ports, stage):
         for port in ports:
             reply = req(port, "POST", "/raw/_search", query(tokens={token: 1.0}))
             hits = [(h["_id"], h["_score"]) for h in reply["hits"]["hits"]]
-            if reply["_shards"]["failed"] or hits != [(token, 1.0)]:
+            # SparseAnnQueryBuilder.preprocessQueryTokens folds IDs before constructing
+            # the raw query map. The native index itself stores the original 16 bits.
+            if reply["_shards"]["failed"] or hits != [(str(int(token) % 32768), 1.0)]:
                 raise AssertionError((stage, token, port, hits))
         count += 1
     for index in LAYOUTS:
