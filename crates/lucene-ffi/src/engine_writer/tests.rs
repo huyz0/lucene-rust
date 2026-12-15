@@ -2469,6 +2469,68 @@ fn search_live(reader: u64, view: u64, query: &[u8]) -> Option<(Vec<(i32, f32)>,
     })
 }
 
+#[test]
+fn live_id_returns_an_owned_source_only_on_request() {
+    let tmp = empty_index("engine-writer-live-id");
+    let h = open_with(&tmp, 64.0, OPEN_LIVE_SEARCH, i32::MAX);
+    let id = register(h, &field("_id", 1, 1, 0, 0)).unwrap();
+    let source = register(h, &field("_source", 0, 0, 0, 0)).unwrap();
+    let mut b = Blob::default()
+        .u8(OP_ADD)
+        .i32(1)
+        .i32(1)
+        .i32(source)
+        .u8(1)
+        .bytes(b"{}")
+        .i32(1)
+        .i32(id)
+        .u8(0)
+        .i32(1)
+        .bytes(b"key")
+        .i32(1)
+        .u8(0)
+        .i32(3);
+    for (name, value) in [("_version", 7), ("_seq_no", 11), ("_primary_term", 2)] {
+        let n = register(h, &field(name, 0, 0, 1, 0)).unwrap();
+        b = b.i32(n).u8(0).i64(value);
+    }
+    assert_eq!(apply(h, &b.i32(0).0), 0);
+    let mut expected: Vec<_> = [7_i64, 11, 2]
+        .into_iter()
+        .flat_map(i64::to_le_bytes)
+        .collect();
+    for (key, fetch) in [(b"key", false), (b"key", true), (b"bad", true)] {
+        let (mut ptr, mut len) = (std::ptr::null_mut(), 0);
+        // SAFETY: input lives through the call and both output slots are writable.
+        let rc = unsafe {
+            crate::live::ffi_engine_writer_live_id(
+                h,
+                key.as_ptr(),
+                key.len(),
+                fetch,
+                -1,
+                &mut ptr,
+                &mut len,
+            )
+        };
+        assert_eq!(rc, 0);
+        if key == b"bad" {
+            assert!(ptr.is_null() && len == 0);
+        } else {
+            if fetch {
+                expected.extend_from_slice(b"{}");
+            }
+            assert!(!ptr.is_null());
+            // SAFETY: read the returned allocation within its length and release it once.
+            unsafe {
+                assert_eq!(std::slice::from_raw_parts(ptr, len), expected);
+                crate::ffm_bridge::ffi_jvm_free_bytes(ptr, len);
+            }
+        }
+    }
+    ffi_engine_writer_close(h);
+}
+
 /// A doc-values range and set on a `_seq_no` with a skip index and no
 /// points find the buffered documents as they find committed ones.
 #[test]

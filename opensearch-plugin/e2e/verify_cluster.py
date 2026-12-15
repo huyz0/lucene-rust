@@ -251,13 +251,18 @@ def realtime_docrep():
         counts = {name: out["aggregations"][name]["doc_count"] for name in query["aggs"]}
         check(counts == {name: sum(doc["tag"] == name for doc in expected.values()) for name in query["aggs"]},
               f"{action}: unexpected replica term counts {counts}")
+        repeated = must("POST", f"/{index}/_search?preference=_replica&request_cache=false&allow_partial_search_results=false",
+                        query, node="os3")
+        check(repeated["hits"]["total"] == hits["total"] and
+              {h["_id"]: h["_source"] for h in repeated["hits"]["hits"]} == expected and
+              repeated["aggregations"] == out["aggregations"], f"{action}: repeated replica search changed")
         after = stats()
         check(len(before) == 4 and before.keys() == after.keys(), f"{action}: same four shard copies")
         metric = "delete_total" if action == "delete" else "index_total"
         for key, old in before.items():
             new = after[key]
             queries = new["search"]["query_total"] - old["search"]["query_total"]
-            check(queries == (0 if key[1] else 1), f"{action} {key}: replica-only query count delta {queries}")
+            check(queries == (0 if key[1] else 2), f"{action} {key}: replica-only query count delta {queries}")
             check(new["indexing"][metric] > old["indexing"][metric], f"{action} {key}: received mutations")
             for counter in ("total", "external_total"):
                 check(new["refresh"][counter] == old["refresh"][counter], f"{result} {key}: no refresh ({counter})")
@@ -266,10 +271,27 @@ def realtime_docrep():
         return after
 
     created = mutate(stats(), "index", ids, {"tag": "pending", "revision": "first"}, "created")
+    usage = must("GET", f"/{index}/_stats/segments")["_all"]["total"]["segments"]
+    check(usage["version_map_memory_in_bytes"] == 0, f"ordinary IDs use writer buffers: {usage}")
+    original = must("GET", f"/{index}/_doc/0", node="os3")
+    check(original["_version"] == 1 and original["_source"] == expected["0"], "buffered GET after insert")
     replaced = mutate(created, "index", ids, {"tag": "replaced", "revision": "second"}, "updated")
+    stale = f"if_seq_no={original['_seq_no']}&if_primary_term={original['_primary_term']}"
+    status, _ = req("PUT", f"/{index}/_doc/0?{stale}", {"tag": "stale"}, node="os3")
+    check(status == 409, f"stale buffered write returned {status}")
     updated = mutate(replaced, "update", ids, {"doc": {"tag": "updated"}}, "updated")
-    mutate(updated, "delete", ids[::2], None, "deleted")
+    deleted = mutate(updated, "delete", ids[::2], None, "deleted")
+    check(req("GET", f"/{index}/_doc/0", node="os3")[0] == 404, "tombstone masks buffered source")
+    recreated = mutate(deleted, "index", ids[::2], {"tag": "pending", "revision": "again"}, "created")
+    current = must("GET", f"/{index}/_doc/0", node="os3")
+    check(current["_version"] == 5 and current["_source"] == expected["0"], "recreated ID and version")
+    mutate(recreated, "delete", ids[::2], None, "deleted")
     must("POST", f"/{index}/_refresh")
+    # Prime the empty view. The next replacement must invalidate it on both replicas.
+    for _ in range(2):
+        out = must("POST", f"/{index}/_search?preference=_replica&request_cache=false&allow_partial_search_results=false",
+                   query, node="os3")
+        check({h["_id"]: h["_source"] for h in out["hits"]["hits"]} == expected, "replicas after refresh")
     refreshed = stats()
     check(len(refreshed) == 4 and all(c["files"] for c in refreshed.values()), "explicit refresh writes every copy")
     # Exercise the new version map and mask the previous versions in refreshed segments.
@@ -279,12 +301,43 @@ def realtime_docrep():
     must("DELETE", f"/{index}")
 
 
+def realtime_reader_handoff():
+    """GET must use the installed reader even while external searches retain older buffers."""
+    for disabled in (False, True):
+        index = f"handoff-{int(disabled)}"
+        must("PUT", f"/{index}", {"settings": {
+            "number_of_shards": 1, "number_of_replicas": 1, "index.replication.type": "DOCUMENT",
+            "index.routing.allocation.include._name": "os1,os2", "index.engine.accelerated": True,
+            "index.search.realtime.enabled": True, "refresh_interval": "-1"},
+            "mappings": {"_source": {"enabled": not disabled}}})
+        try:
+            wait(lambda: health(index, "green"), "handoff replicas")
+            for boundary in ("_refresh", "_flush"):
+                path = f"/{index}/_doc/{boundary[1:]}"
+                if not disabled:
+                    path += "?routing=route42"
+                must("PUT", path, {"tag": boundary})
+                must("POST", f"/{index}/{boundary}")
+                for preference in ("_primary", "_replica"):
+                    url = path + ("?" if disabled else "&") + "preference=" + preference
+                    doc = must("GET", url, node="os3")
+                    check(doc["found"] and doc["_version"] == 1, f"{boundary} {preference} missing document")
+                    if disabled:
+                        check("_source" not in doc, f"{boundary} {preference} unexpected source")
+                    else:
+                        check(doc.get("_routing") == "route42" and doc.get("_source") == {"tag": boundary},
+                              f"{boundary} {preference} routed GET: {doc}")
+        finally:
+            must("DELETE", f"/{index}")
+
+
 def main():
     wait(lambda: must("GET", "/_cluster/health")["number_of_nodes"] == 3, "three nodes", 300)
     for idx in ("docrep", "segrep", "segrep_rust", "realtime_docrep"):
         req("DELETE", f"/{idx}")
 
     realtime_docrep()
+    realtime_reader_handoff()
 
     # 1. Document replication: a Rust primary and a Rust replica.
     must("PUT", "/docrep", {"settings": {

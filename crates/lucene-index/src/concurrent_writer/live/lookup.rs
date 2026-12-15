@@ -1,0 +1,187 @@
+//! A point read for an engine holding the document's keyed lock.
+use super::*;
+
+/// The live root document's version fields and optionally its stored source.
+#[derive(Debug, PartialEq)]
+pub struct LiveId {
+    pub version: i64,
+    pub seq_no: i64,
+    pub primary_term: i64,
+    pub source: Option<Vec<u8>>,
+}
+
+impl ConcurrentIndexWriter<'_> {
+    /// Look up an encoded OpenSearch ID without opening a search view. The
+    /// caller serializes writes to this ID, including delete tombstones.
+    /// Slots can be visited separately: a flush moves a document only
+    /// forward, from a slot to the flushing list and then to the reader.
+    /// The caller consults the current internal reader on a miss.
+    pub fn live_id(
+        &self,
+        uid: &[u8],
+        source: bool,
+        reader_version: Option<i64>,
+    ) -> Result<Option<LiveId>> {
+        let cfg = self.check_live()?;
+        let Some(id) = cfg.field_by_name("_id") else {
+            return Ok(None);
+        };
+        if let Some(hot) = self.hot.get().filter(|h| h.term_field() == Some("_id")) {
+            if let Some(hit) = hot.with_row(uid, |op| {
+                let root = op.docs.last()?;
+                let dv = &root.fields.doc_values;
+                if cfg
+                    .soft_deletes_field()
+                    .is_some_and(|s| dv.iter().any(|v| v.field_number == s.number))
+                {
+                    return None;
+                }
+                let [Some(version), Some(seq_no), Some(primary_term)] = version_fields(&cfg, dv)
+                else {
+                    return None;
+                };
+                let source = source
+                    .then(|| {
+                        let n = cfg.field_by_name("_source")?.number;
+                        root.stored.iter().find_map(|v| match &v.value {
+                            FieldValue::Binary(bytes) if v.field_number == n => Some(bytes.clone()),
+                            _ => None,
+                        })
+                    })
+                    .flatten();
+                Some(LiveId {
+                    version,
+                    seq_no,
+                    primary_term,
+                    source,
+                })
+            }) {
+                return Ok(hit);
+            }
+        }
+        let mut docs = Vec::new();
+        let mut find = |postings: &PendingPostings,
+                        columns: &LiveColumns,
+                        fields: &PackedFields,
+                        slice: Option<usize>| {
+            let Some(terms) = postings.live_field(id.number) else {
+                return Ok(None);
+            };
+            docs.clear();
+            terms.live_docs_of(uid, 0, &mut docs);
+            if docs.is_empty() {
+                return Ok(None);
+            }
+            // Apply only on a hit. The normal case is an empty tail.
+            let tail = {
+                let log = lock(&self.log);
+                log.since(slice.unwrap_or(log.handed))
+            };
+            let mut pending = Deletes::default();
+            pending.apply(&tail, i32::MAX, postings, &cfg);
+            if pending.by_query || columns.deletes.by_query {
+                return Err(Error::LiveSearch(
+                    "unresolved query delete during ID lookup".into(),
+                ));
+            }
+            for &(doc, _) in docs.iter().rev() {
+                let at = usize::try_from(doc).expect("nonnegative posting");
+                let deleted = |bits: &Bits| {
+                    bits.0
+                        .get(at / 64)
+                        .is_some_and(|w| w & (1 << (at % 64)) != 0)
+                };
+                if [&pending, &columns.deletes]
+                    .iter()
+                    .any(|d| deleted(&d.hard) || deleted(&d.soft))
+                {
+                    continue;
+                }
+                if let Some(hit) = columns.root(&cfg, fields, doc, at, source)? {
+                    return Ok(Some(hit));
+                }
+            }
+            Ok(None)
+        };
+        for slot in &self.slots {
+            let d = read_slot(slot);
+            if let Some(hit) = find(&d.postings, &d.live, &d.explicit, Some(d.slice))? {
+                return Ok(Some(hit));
+            }
+        }
+        let live = self.live_flushes();
+        // Internal refresh retires the version map before external searches
+        // release their older buffers. Read only what the internal reader lacks.
+        // A forgotten commit has already advanced the release boundary.
+        let from = reader_version
+            .and_then(|v| live.commit(v).ok())
+            .map_or(live.released, |c| c.held.max(live.released));
+        for f in live
+            .flushing
+            .values()
+            .rev()
+            .chain(live.retained.range(from..).rev().map(|(_, f)| f))
+        {
+            if let Some(hit) = find(&f.postings, &f.columns, &f.explicit, None)? {
+                return Ok(Some(hit));
+            }
+        }
+        Ok(None)
+    }
+}
+
+impl LiveColumns {
+    fn root(
+        &self,
+        cfg: &IndexingConfig,
+        fields: &PackedFields,
+        doc: i32,
+        at: usize,
+        source: bool,
+    ) -> Result<Option<LiveId>> {
+        let field = |name| cfg.field_by_name(name).map(|f| f.number);
+        let names = ["_version", "_seq_no", "_primary_term"];
+        let mut values = names.map(|name| self.doc_values.numeric(field(name)?, doc));
+        // Published buffers and buffers without chunk columns retain packed fields.
+        if values.iter().any(Option::is_none) {
+            fields.for_each_range(at, at.saturating_add(1), |_, f| {
+                values = version_fields(cfg, &f.doc_values);
+                Ok(())
+            })?;
+        }
+        // Nested children share the ID but have no primary term.
+        let [Some(version), Some(seq_no), Some(primary_term)] = values else {
+            return Ok(None);
+        };
+        let source = if source {
+            let n = field("_source");
+            self.stored.document(at).and_then(|stored| {
+                stored.into_iter().find_map(|v| match v.value {
+                    FieldValue::Binary(bytes) if Some(v.field_number) == n => Some(bytes),
+                    _ => None,
+                })
+            })
+        } else {
+            None
+        };
+        Ok(Some(LiveId {
+            version,
+            seq_no,
+            primary_term,
+            source,
+        }))
+    }
+}
+
+fn version_fields(
+    cfg: &IndexingConfig,
+    dv: &[lucene_codecs::stored_fields::StoredField],
+) -> [Option<i64>; 3] {
+    ["_version", "_seq_no", "_primary_term"].map(|name| {
+        let n = cfg.field_by_name(name)?.number;
+        dv.iter().find_map(|v| match v.value {
+            FieldValue::Long(x) if v.field_number == n => Some(x),
+            _ => None,
+        })
+    })
+}

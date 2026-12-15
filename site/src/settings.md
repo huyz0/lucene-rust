@@ -60,7 +60,7 @@ Feature guide: [Realtime search](guides/realtime.md), internals in
 | Setting | Scope | Default | What it does and when to change it |
 |---|---|---|---|
 | `index.search.realtime.enabled` | index, final | `false` | A search reads the writer's buffers next to the refreshed segments, subject to the view age limit below. Refused together with an index sort. |
-| `index.search.realtime.max_staleness` | index, final | `20ms` (0 to 1 s) | How old a view of the buffers a search may read. `0` gives every search a view of every acknowledged write, at higher search latency while indexing. Raise it to trade freshness for latency. |
+| `index.search.realtime.max_staleness` | index, final | `20ms` (0 to 1 s) | How old a view of the buffers a search may read. `0` includes all prior acknowledgements and reuses unchanged views. Positive values allow reuse across writes. See [measured indexing and search costs](guides/realtime.md#cost-of-immediate-visibility). |
 
 ## Partitions and index sorting
 

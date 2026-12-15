@@ -26,7 +26,7 @@ import java.util.function.Function;
  * index.search.realtime.enabled}): each searcher supplier -- one search request, its query and
  * fetch phases, or a point in time -- opens one view of the buffers beside its reader as it is
  * made, so every phase numbers the buffered documents alike, and closes it with the supplier.
- * Under a staleness bound the searches sharing a view share its reader too ({@link
+ * Searches sharing a view share its reader too ({@link
  * SharedLiveReader}), kept until the next refresh or a newer view: a search Lucene answers that
  * gives it the buffered documents ({@link LiveDirectoryReader#readByLucene}) gives them to the
  * searches reading it beside, as it does to the pages of a point in time.
@@ -122,28 +122,40 @@ final class LiveSearchers {
     }
 
     private OpenSearchDirectoryReader open(OpenSearchDirectoryReader reader) {
+        LiveSearchState state = writer.live();
+        SharedLiveReader cache = state.sharedLive();
+        boolean strict = state.stalenessNanos() == 0;
+        // Sample before opening. A concurrent mutation makes this stamp unusable by later searches.
+        long stamp = cache.generation();
+        if (strict) {
+            SharedLiveReader.Entry hit = cache.take(stamp, 0, reader);
+            if (hit != null) {
+                return hit.reader();
+            }
+        }
         long version = AcceleratedReaderManager.version(reader);
-        // A search on this segment list asks: the buffers older lists lacked can go.
-        writer.live().release(version);
-        LiveSearchState.ViewHandle handle = writer.live().openView(version);
+        state.release(version);
+        LiveSearchState.ViewHandle handle = state.openView(version);
         if (handle == null) {
             return null;
         }
-        // Under a staleness bound searches share a view, by one handle: the reader over it is
-        // shared too.
-        boolean shared = writer.live().stalenessNanos() > 0;
-        if (shared) {
-            OpenSearchDirectoryReader kept = writer.live().sharedLive().take(handle.id(), reader);
-            if (kept != null) {
-                // This open's count of the handle: the kept reader's view holds its own.
+        if (strict == false) {
+            SharedLiveReader.Entry hit = cache.take(stamp, handle.id(), reader);
+            if (hit != null) {
                 NativeLive.liveViewClose(handle.id());
-                return kept;
+                return hit.reader();
             }
         }
         LiveView view = LiveView.of(handle.id(), handle.blob());
-        // After the view: every field of its documents is registered by now.
-        FieldInfos infos = writer.live().fieldInfos();
-        if (view.maxDoc() == 0 || infos == null) {
+        if (view.maxDoc() == 0) {
+            view.close();
+            if (strict) {
+                release(cache.keep(stamp, 0, reader, null));
+            }
+            return null;
+        }
+        FieldInfos infos = state.fieldInfos();
+        if (infos == null) {
             view.close();
             return null;
         }
@@ -153,9 +165,7 @@ final class LiveSearchers {
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
-        if (shared) {
-            release(writer.live().sharedLive().keep(handle.id(), reader, wrapped));
-        }
+        release(cache.keep(stamp, strict ? 0 : handle.id(), reader, wrapped));
         return wrapped;
     }
 

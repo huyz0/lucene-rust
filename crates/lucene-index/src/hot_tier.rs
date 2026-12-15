@@ -828,6 +828,15 @@ impl HotTier {
         self.term_field.get().map(String::as_str)
     }
 
+    /// Read under the row lock so a concurrent spill finishes applying a
+    /// removed row before the caller looks in the writer slots.
+    pub(crate) fn with_row<T>(&self, key: &[u8], read: impl FnOnce(&HeldOp) -> T) -> Option<T> {
+        lock(&self.shards[(hash(key) as usize) % SHARDS])
+            .rows
+            .get(key)
+            .map(read)
+    }
+
     /// Applies the held operation of the row keyed `key`, if there is one:
     /// what a plain add of that row does first, so the add lands after the
     /// held update that came before it and no delete of that update reaches

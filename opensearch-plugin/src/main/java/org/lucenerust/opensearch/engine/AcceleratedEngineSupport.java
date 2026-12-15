@@ -836,6 +836,7 @@ public final class AcceleratedEngineSupport {
             }
             writer.setIndexFormat(IndexFormatSettings.resolve(indexSettings.getSettings()));
             long hotTierBytes = HOT_TIER_MAX_MEMORY.get(indexSettings.getSettings()).getBytes();
+            writer.live().configureIdLookup(indexSettings);
             if (hotTierBytes > 0) {
                 writer.setHotTier(
                     hotTierBytes,

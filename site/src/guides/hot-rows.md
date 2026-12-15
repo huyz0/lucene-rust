@@ -19,16 +19,18 @@ Settings: [Hot rows](../settings.md#hot-rows).
 - Rows updated once, bulk updates and slow trickles never enter it. A shard that nothing updates holds
   nothing: the heat sketch is allocated only as updates arrive and is freed when the counts decay (about
   7 KB for the first update of a row on a shard).
-- An operation that does not fit the budget is written through at once, so a small budget gives less of
-  the gain and never a slowdown.
-- **Visibility.** A held update is applied at the next refresh, flush, commit or realtime view. A
-  refresh is when any update becomes searchable anyway, so search results equal those without the tier.
-  `GET` by id reads the version map as before.
+- The writer applies an operation immediately if it does not fit the budget. A smaller
+  budget leaves fewer opportunities to combine updates.
+- **Visibility.** A refresh, flush, commit or new realtime view applies held updates.
+  A realtime `GET` by ID can read the latest acknowledged source directly from a held row.
+  Ordinary searches see the last refresh. With [realtime search](realtime.md), a search
+  can see newer writes, subject to the configured view age.
 - **History.** Each update the tier drops leaves a small no-op with its sequence number and primary
   term, hidden by the soft-deletes field, so replicas and cross-cluster replication read a history with
   no gap. The intermediate versions themselves are not in the segments: do not rely on them for
   point-in-time history of those rows.
-- **What can observe a version.** `GET` by id after acknowledgement sees the newest one. A search sees whatever the last refresh applied. If every intermediate state must be searchable, index an append-only event stream with one ID per event. A one-off bulk load sees little benefit, and a stream of distinct IDs cannot be coalesced. A realtime view can force earlier application.
+- **Intermediate versions.** If every intermediate state must be searchable, index an
+  append-only event stream with one ID per event. The tier cannot combine writes to distinct IDs.
 - **Failures.** The documents a held update will add count against the document limit when it is
   acknowledged. If applying one fails later, the shard fails as it does for any writer error.
 

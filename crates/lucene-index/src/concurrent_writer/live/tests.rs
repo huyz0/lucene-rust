@@ -210,6 +210,90 @@ fn buffered_documents_are_read_with_their_statistics() {
     assert_eq!(field.sum_total_term_freq, field.sum_doc_freq);
 }
 
+#[test]
+fn live_id_across_slots_flush_and_deletes() {
+    use crate::nrt::NrtSource;
+
+    let tmp = TempDir::new("live-id");
+    let dir = FsDirectory::open(tmp.path());
+    let (w, f) = open(&dir, 2, true);
+    let [version, seq, primary] = ["_version", "_seq_no", "_primary_term"].map(|name| {
+        w.register_field(FieldInfo::new(name, 0).with_doc_values(
+            DocValuesType::Numeric,
+            DocValuesSkipIndexType::None,
+            -1,
+        ))
+        .unwrap()
+    });
+    let source = w.register_field(FieldInfo::new("_source", 0)).unwrap();
+    let make = |n: i64| {
+        let mut d = doc(&f, 4);
+        for (field_number, value) in [(version, n), (seq, n + 10), (primary, 3)] {
+            d.fields.doc_values.push(StoredField {
+                field_number,
+                value: FieldValue::Long(value),
+            });
+        }
+        d.stored.push(StoredField {
+            field_number: source,
+            value: FieldValue::Binary(n.to_le_bytes().to_vec()),
+        });
+        d
+    };
+    let lookup = || w.live_id(b"d4", true, None).unwrap();
+    assert_eq!(lookup(), None);
+    w.rotate_slots.store(true, Ordering::Relaxed);
+    w.add_explicit_documents(vec![doc(&f, 4), make(1)]).unwrap();
+    assert_eq!(
+        w.live_id(b"d4", false, None).unwrap().unwrap(),
+        LiveId {
+            version: 1,
+            seq_no: 11,
+            primary_term: 3,
+            source: None
+        }
+    );
+    assert_eq!(w.live_id(b"missing", true, None).unwrap(), None);
+    let batch = {
+        let mut slot = write_slot(&w.slots[0]);
+        w.begin_flush(0, &mut slot).unwrap()
+    };
+    assert_eq!(lookup().unwrap().version, 1);
+    w.complete_flush(batch).unwrap();
+    assert_eq!(lookup().unwrap().source.unwrap(), 1i64.to_le_bytes());
+    let reader = w.nrt_snapshot(true, true).unwrap().segment_infos.version;
+    assert_eq!(w.live_id(b"d4", true, Some(reader)).unwrap(), None);
+    assert_eq!(lookup().unwrap().version, 1);
+    assert!(w.enable_hot_tier(crate::hot_tier::HotTierConfig::with_budget(8 << 20)));
+    for n in 2..=30 {
+        w.soft_update_explicit_documents(id(4), vec![make(n)], &[soft_delete(4)])
+            .unwrap();
+        assert_eq!(lookup().unwrap().source.unwrap(), n.to_le_bytes());
+    }
+    assert_eq!(w.live_id(b"d4", false, None).unwrap().unwrap().source, None);
+    assert_eq!(w.drain_hot_tier().unwrap(), 1);
+    assert_eq!(lookup().unwrap().version, 30);
+    let mut tombstone = make(31);
+    tombstone.fields.doc_values.push(StoredField {
+        field_number: f.soft,
+        value: FieldValue::Long(1),
+    });
+    w.soft_update_explicit_documents(id(4), vec![tombstone], &[soft_delete(4)])
+        .unwrap();
+    assert_eq!(lookup(), None);
+    w.drain_hot_tier().unwrap();
+    assert_eq!(lookup(), None);
+    w.add_explicit_documents(vec![make(32)]).unwrap();
+    assert_eq!(lookup().unwrap().version, 32);
+    w.delete_documents_by_term(&[id(4)]).unwrap();
+    assert_eq!(lookup(), None);
+    w.add_explicit_documents(vec![make(33)]).unwrap();
+    assert_eq!(lookup().unwrap().version, 33);
+    w.delete_documents_by_query(&[DeleteQuery::Term(id(4))])
+        .unwrap();
+    assert!(w.live_id(b"d4", false, None).is_err());
+}
+
 /// A soft update hides the copy it replaces, in its own buffer or in
 /// another; a document added soft-deleted (a tombstone) and a delete by
 /// term hide theirs. Each document is in the cut once.

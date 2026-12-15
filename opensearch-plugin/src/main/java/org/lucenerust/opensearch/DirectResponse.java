@@ -11,6 +11,7 @@ import java.util.function.Function;
 import org.apache.lucene.document.Document;
 import org.apache.lucene.document.DocumentStoredFieldVisitor;
 import org.apache.lucene.index.IndexReader;
+import org.apache.lucene.index.StoredFields;
 import org.apache.lucene.util.BytesRef;
 import org.opensearch.common.xcontent.XContentHelper;
 import org.opensearch.common.xcontent.json.JsonXContent;
@@ -67,11 +68,13 @@ final class DirectResponse {
         }
         out.append("\"max_score\":").append(maxScore(hits, found, size)).append(",\"hits\":[");
         String[] fields = hits.fields() == null ? null : hits.fields().render(reader, hits.docs(), from, found);
+        // StoredFields is thread-confined. Reuse its per-leaf readers only within this response.
+        StoredFields stored = from < found && (shape.ids() || shape.source()) ? reader.storedFields() : null;
         for (int i = from; i < found; i++) {
             if (i > from && out.charAt(out.length() - 1) != '[') {
                 out.append(',');
             }
-            if (hit(out, index, reader, hits, i, shape, fields == null ? null : fields[i - from]) == false) {
+            if (hit(out, index, stored, hits, i, shape, fields == null ? null : fields[i - from]) == false) {
                 return null;
             }
         }
@@ -90,15 +93,15 @@ final class DirectResponse {
         return hits.sort() == null ? Float.toString(hits.scores()[0]) : hits.maxScore();
     }
 
-    private static boolean hit(StringBuilder out, String index, IndexReader reader, Hits hits, int i, Shape shape, String fields) throws IOException {
+    private static boolean hit(StringBuilder out, String index, StoredFields stored, Hits hits, int i, Shape shape, String fields) throws IOException {
         Document doc = null;
         BytesRef id = null;
         BytesRef sourceBytes = null;
-        if (shape.ids() || shape.source()) {
+        if (stored != null) {
             DocumentStoredFieldVisitor visitor = shape.source()
                 ? new DocumentStoredFieldVisitor("_id", "_source", "_routing", "_ignored")
                 : new DocumentStoredFieldVisitor("_id", "_routing", "_ignored");
-            reader.storedFields().document(hits.docs()[i], visitor);
+            stored.document(hits.docs()[i], visitor);
             doc = visitor.getDocument();
             id = doc.getBinaryValue("_id");
             sourceBytes = doc.getBinaryValue("_source");

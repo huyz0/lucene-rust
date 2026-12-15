@@ -35,6 +35,10 @@ public final class NativeLive {
     private NativeLive() {}
 
     private static final class H {
+        static final MethodHandle LIVE_ID = bind(
+            "ffi_engine_writer_live_id",
+            FunctionDescriptor.of(JAVA_INT, JAVA_LONG, ADDRESS, JAVA_LONG, JAVA_BOOLEAN, JAVA_LONG, ADDRESS, ADDRESS)
+        );
         static final MethodHandle LIVE_VIEW_OPEN = bind(
             "ffi_engine_writer_live_view_open",
             FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_LONG, ADDRESS, ADDRESS, ADDRESS)
@@ -228,6 +232,26 @@ public final class NativeLive {
     public static int writerSetLiveStaleness(long writer, long millis) {
         try {
             return (int) H.WRITER_SET_LIVE_STALENESS.invokeExact(writer, millis);
+        } catch (Throwable t) {
+            throw rethrow(t);
+        }
+    }
+
+    /** Encoded ID lookup. An empty response means the current reader should be consulted. */
+    public static int liveId(long writer, org.apache.lucene.util.BytesRef id, boolean source, long readerVersion, byte[][] out) {
+        if (id == null || out == null || out.length == 0) {
+            return fail(INVALID_ARGUMENT, "liveId needs an ID and an output slot");
+        }
+        try (Scratch s = Scratch.open()) {
+            MemorySegment key = s.alloc(id.length);
+            MemorySegment.copy(id.bytes, id.offset, key, JAVA_BYTE, 0, id.length);
+            MemorySegment result = ownedSlot(s);
+            int rc = (int) H.LIVE_ID.invokeExact(writer, key, (long) id.length, source, readerVersion, ptrOf(result), lenOf(result));
+            if (rc == OK) {
+                out[0] = take(result);
+                if (out[0] == null) return tooLarge("buffered document");
+            }
+            return rc;
         } catch (Throwable t) {
             throw rethrow(t);
         }

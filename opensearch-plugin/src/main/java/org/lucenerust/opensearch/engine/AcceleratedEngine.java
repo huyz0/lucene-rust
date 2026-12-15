@@ -658,7 +658,7 @@ public class AcceleratedEngine extends Engine {
                 VersionValue versionValue = null;
                 try (Releasable ignore = versionMap.acquireLock(get.uid().bytes())) {
                     // we need to lock here to access the version map to do this truly in RT
-                    versionValue = getVersionFromMap(get.uid().bytes());
+                    versionValue = getVersionFromMap(get.uid().bytes(), get.isReadFromTranslog());
                 }
                 if (versionValue != null) {
                     if (versionValue.isDelete()) {
@@ -686,9 +686,9 @@ public class AcceleratedEngine extends Engine {
                         // _GET calls deployed due to an update request will attempt to read from the translog first to guarantee the most
                         // recent version.
                         // _GET calls invoked by API will also attempt to read from translog when realtime=true (which is the default).
-                        if (versionValue.getLocation() != null) {
+                        if (versionValue instanceof BufferedVersion || versionValue.getLocation() != null) {
                             try {
-                                Translog.Operation operation = translogManager.readOperation(versionValue.getLocation());
+                                Translog.Operation operation = versionValue instanceof BufferedVersion hit ? hit.operation(get.id()) : translogManager.readOperation(versionValue.getLocation());
                                 if (operation != null) {
                                     // in the case of a already pruned translog generation we might get null here - yet very unlikely
                                     final Translog.Index index = (Translog.Index) operation;
@@ -757,7 +757,7 @@ public class AcceleratedEngine extends Engine {
     private OpVsEngineDocStatus compareOpToLuceneDocBasedOnSeqNo(final Operation op) throws IOException {
         assert op.seqNo() != SequenceNumbers.UNASSIGNED_SEQ_NO : "resolving ops based on seq# but no seqNo is found";
         final OpVsEngineDocStatus status;
-        VersionValue versionValue = getVersionFromMap(op.uid().bytes());
+        VersionValue versionValue = getVersionFromMap(op.uid().bytes(), false);
         assert incrementVersionLookup();
         boolean segRepEnabled = engineConfig.getIndexSettings().isSegRepEnabledOrRemoteNode();
         if (versionValue != null) {
@@ -786,7 +786,7 @@ public class AcceleratedEngine extends Engine {
     /** resolves the current version of the document, returning null if not found */
     protected VersionValue resolveDocVersion(final Operation op, boolean loadSeqNo) throws IOException {
         assert incrementVersionLookup(); // used for asserting in tests
-        VersionValue versionValue = getVersionFromMap(op.uid().bytes());
+        VersionValue versionValue = getVersionFromMap(op.uid().bytes(), false);
         if (versionValue == null) {
             assert incrementIndexVersionLookup(); // used for asserting in tests
             final VersionsAndSeqNoResolver.DocIdAndVersion docIdAndVersion;
@@ -830,7 +830,7 @@ public class AcceleratedEngine extends Engine {
         return versionValue;
     }
 
-    private VersionValue getVersionFromMap(BytesRef id) {
+    private VersionValue getVersionFromMap(BytesRef id, boolean source) {
         if (versionMap.isUnsafe()) {
             synchronized (versionMap) {
                 // we are switching from an unsafe map to a safe map. This might happen concurrently
@@ -842,7 +842,8 @@ public class AcceleratedEngine extends Engine {
                 versionMap.enforceSafeAccess();
             }
         }
-        return versionMap.getUnderLock(id);
+        VersionValue value = versionMap.getUnderLock(id);
+        return value == null && documentIndexWriter instanceof AcceleratedIndexWriter w ? BufferedVersion.lookup(w, internalReaderManager, id, source) : value;
     }
 
     /**
@@ -998,11 +999,7 @@ public class AcceleratedEngine extends Engine {
                 }
                 recordIndexOperation(index, indexResult);
                 if (plan.executeOpOnEngine && indexResult.getResultType() == Result.Type.SUCCESS) {
-                    boolean live = documentIndexWriter instanceof AcceleratedIndexWriter w && w.liveSearch();
-                    Translog.Location translogLocation = live || trackTranslogLocation.get() ? indexResult.getTranslogLocation() : null;
-                    IndexVersionValue value = new IndexVersionValue(translogLocation, plan.version, index.seqNo(), index.primaryTerm());
-                    if (live) versionMap.putIndexUnderLock(index.uid().bytes(), value);
-                    else versionMap.maybePutIndexUnderLock(index.uid().bytes(), value);
+                    BufferedVersion.record(documentIndexWriter, versionMap, index, indexResult, trackTranslogLocation.get());
                 }
                 localCheckpointTracker.markSeqNoAsProcessed(indexResult.getSeqNo());
                 if (indexResult.getTranslogLocation() == null
