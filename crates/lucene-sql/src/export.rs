@@ -41,6 +41,9 @@ use crate::spec::{ColumnKind, SCORE_COLUMN};
 /// Rows per batch unless [`ScanOptions::batch_rows`] says otherwise.
 pub const DEFAULT_BATCH_ROWS: usize = 65_536;
 
+/// The most rows a batch may hold, whatever a caller asks for.
+pub const MAX_BATCH_ROWS: usize = 1 << 24;
+
 /// Batches each decoding thread keeps ready ahead of the consumer.
 const READY_BATCHES: usize = 2;
 
@@ -226,6 +229,14 @@ impl Scan {
                 Field::new(&col.name, ty, true)
             })
             .collect();
+        for (i, &c) in projection.iter().enumerate() {
+            if projection[..i].contains(&c) {
+                return Err(Error::unsupported(format!(
+                    "column `{}` is listed twice",
+                    spec.columns()[c].name
+                )));
+            }
+        }
         let conds = options
             .filters
             .iter()
@@ -237,7 +248,10 @@ impl Scan {
             conds,
             schema: Arc::new(Schema::new(fields)),
             limit: options.limit,
-            batch_rows: options.batch_rows.max(1).next_multiple_of(64),
+            batch_rows: options
+                .batch_rows
+                .clamp(1, MAX_BATCH_ROWS)
+                .next_multiple_of(64),
             dictionary,
             threads: options.threads,
         })
@@ -658,8 +672,12 @@ fn coalesce(mut set: Vec<Interval>) -> Vec<Interval> {
             let end = i128::from(last.lo) + i128::from(last.width);
             if i128::from(iv.lo) <= end {
                 let new_end = (i128::from(iv.lo) + i128::from(iv.width)).max(end);
-                last.width = u64::try_from(new_end - i128::from(last.lo)).unwrap_or(u64::MAX);
-                continue;
+                // An interval holds at most 2^64 - 1 values, so the union
+                // that covers every `i64` stays two intervals.
+                if let Ok(width) = u64::try_from(new_end - i128::from(last.lo)) {
+                    last.width = width;
+                    continue;
+                }
             }
         }
         out.push(iv);
@@ -1233,5 +1251,31 @@ fn validity(present: &[u64], absent: bool, n: usize) -> Option<NullBuffer> {
             0,
             n,
         )))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn holds(op: Op, x: i64, v: i64) -> bool {
+        coalesce(intervals(op, x).to_vec())
+            .iter()
+            .any(|iv| iv.holds(v))
+    }
+
+    #[test]
+    fn comparisons_hold_at_the_ends_of_the_i64_range() {
+        let probes = [i64::MIN, i64::MIN + 1, -1, 0, 1, i64::MAX - 1, i64::MAX];
+        for x in probes {
+            for v in probes {
+                assert_eq!(holds(Op::Eq, x, v), v == x, "{v} = {x}");
+                assert_eq!(holds(Op::Ne, x, v), v != x, "{v} <> {x}");
+                assert_eq!(holds(Op::Lt, x, v), v < x, "{v} < {x}");
+                assert_eq!(holds(Op::Le, x, v), v <= x, "{v} <= {x}");
+                assert_eq!(holds(Op::Gt, x, v), v > x, "{v} > {x}");
+                assert_eq!(holds(Op::Ge, x, v), v >= x, "{v} >= {x}");
+            }
+        }
     }
 }

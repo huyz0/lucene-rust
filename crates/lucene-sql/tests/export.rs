@@ -289,3 +289,17 @@ fn a_sql_stream_returns_what_the_statement_returns() {
     assert!(engine.stream_blocking("SELEC nope").is_err());
     assert!(engine.stream_blocking("DROP TABLE t").is_err());
 }
+
+#[test]
+fn an_oversized_batch_and_a_repeated_column_are_handled() {
+    let f = fixture_gaps();
+    let mut o = options(vec![], true);
+    o.batch_rows = usize::MAX;
+    let scan = Scan::new(f.snapshot().clone(), &o).unwrap();
+    let n: usize = scan.open().map(|b| b.unwrap().num_rows()).sum();
+    assert_eq!(n, 700 - 4);
+
+    let mut o = options(vec![], true);
+    o.columns = Some(vec!["price".into(), "price".into()]);
+    assert!(Scan::new(f.snapshot().clone(), &o).is_err());
+}
