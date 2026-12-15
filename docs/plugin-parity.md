@@ -10,7 +10,7 @@ including optional production features. Track experimental features separately.
 | --- | --- | --- |
 | Groups, models and tasks | check-ml-plugin.py groups, models, tasks, modelops and the secure tests below | Interrupted tasks and quota accounting across coordinators |
 | Local inference | encoding, sparse, similarity, asymmetric, torchscript, models, extractive, disk, limits | Additional output filters and deployment failure recovery |
-| Connectors and remote inference | remote, check-ml-batch.py and the secure rolling test | Streaming transport and partial provider failures |
+| Connectors and remote inference | remote, check-ml-batch.py and the secure rolling test | Live experimental streaming transport (separate from production) |
 | Agents and memory | agents, check-ml-v2.py, check-ml-mcp.py | Tenant-aware operations and secured combinations of tools and processors |
 | Ingest and search processors | check-neural-plugin.py | Further processor chains with mapped model outputs |
 | Retrieval and pipelines | check-hybrid.py, check-neural-plugin.py, check-sparse-plugin.py | Additional combinations of agentic requests, reranking and restricted fields |
@@ -101,7 +101,8 @@ before the first update and compares every prediction status.
 Online embedding comparisons exercise step sizes of one, two, eight and
 the maximum signed Java integer with four and five documents. The mock
 delays the first chunk. The test compares each request body and requires
-the returned vectors in input order. It checks that zero, negative and
+the returned vectors in input order. A rejected middle chunk must return
+the provider error for the entire request. The test checks that zero, negative and
 out-of-range steps fail before the mock receives any documents.
 
 Remote blueprint comparisons allow up to 25 seconds for routing to

@@ -83,6 +83,8 @@ def respond(path, body):
     if path.endswith("/embeddings") and "openai" in path or path.startswith("/mistral/v1/embeddings"):
         inputs = req.get("input", [])
         if path.startswith("/split/"):
+            if "reject" in inputs:
+                return 400, {"error": {"message": "invalid document"}}
             if inputs[0] == "slow":
                 time.sleep(0.2)
             return 200, {"data": [{"index": i, "embedding": vec(len(doc))} for i, doc in enumerate(inputs)]}
@@ -348,6 +350,9 @@ for step in (1, 2, 8, 2147483647, 2147483648, 0, -1):
     ])
 
 
+BLUEPRINTS["step 2"][1].append(("text_embedding", {"text_docs": ["slow", "ok", "reject", "ok", "end"]}))
+
+
 def answer(r):
     s, o = r
     if s != 200 and isinstance(o, dict) and "error" in o:
@@ -424,8 +429,13 @@ def blueprints(c, ours, stock, run):
                     else:
                         chunks = [docs[i:i + step] for i in range(0, len(docs), step)]
                         bodies = [json.loads(row[-1])["input"] for row in requests]
-                        if result[0] != 200 or sorted(bodies) != sorted(chunks):
+                        expected_status = 400 if "reject" in docs else 200
+                        if result[0] != expected_status or sorted(bodies) != sorted(chunks):
                             raise AssertionError((side, label, result, bodies))
+                        if expected_status == 400:
+                            if "invalid document" not in result[-1]:
+                                raise AssertionError((side, result))
+                            continue
                         outputs = result[1]["inference_results"]
                         if [len(row["output"]) for row in outputs] != list(map(len, chunks)):
                             raise AssertionError((side, label, outputs))
