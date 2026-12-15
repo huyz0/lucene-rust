@@ -1,10 +1,10 @@
 # CI: how the run is shaped, and why
 
-A pull request can pass `ci-ok` with several jobs marked skipped. The workflow in
-`.github/workflows/ci.yml` selects checks by changed paths and event. For example,
-a documentation change runs the repository checks while a code change can also
-trigger the x64 gate. Pushes to `main` add coverage and release tests for relevant
-changes. The heavier cross-platform checks run on demand.
+A pull request that changes only skills, documentation or workspace crates
+runs the [selected checks](development-speed.md#gate-selection) in `focused`.
+The workflow compares the PR merge tree with its first parent. Other PRs
+and pushes use the job filters below. Relevant pushes to `main` retain
+workspace coverage and release tests.
 
 The cost estimates below come from the runs of 2026-10-28/29 (PR #51's run: 66 minutes end to end, ~216 runner
 minutes, 10 jobs).
@@ -24,18 +24,18 @@ change that legitimately skips it.
 
 ## What runs for which change
 
-The `changes` job (dorny/paths-filter) sets four flags; `workflow_dispatch`
+For broader runs, `changes` uses dorny/paths-filter to set job flags. `workflow_dispatch`
 turns them all on.
 
 | flag | turned on by | jobs |
 |---|---|---|
-| (always) | every change | `checks` |
-| `rust` | `crates/`, `fixtures/`, `scripts/`, `benchmarks/rust-runner/`, the root manifest, toolchain, `.cargo/`, `.config/nextest.toml`, `ci.yml` | `gate (x64)`, `gate (arm64)`, `lucene-search in release`, `write-path`, `fuzz` |
+| (baseline) | every broader run | `checks` |
+| `rust` | `crates/`, `fixtures/`, `scripts/`, `benchmarks/rust-runner/`, the root manifest and lockfile, toolchain, `.cargo/`, `.config/nextest.toml`, `ci.yml` | `gate (x64)`, `gate (arm64)`, `lucene-search in release`, `write-path`, `fuzz` |
 | `plugin` | the `rust` paths except the benchmarks, plus `opensearch-plugin/`, `docker/` (the optional capped test container) | `opensearch plugin`, `opensearch engine`, `opensearch 2.x upgrade` |
 | `fixtures` | `fixtures/`, `scripts/`, `crates/lucene-analysis/`, `crates/lucene-test-framework/`, `ci.yml` | `fixtures are Java-produced` |
 | `snowball` | `crates/lucene-util/`, `crates/lucene-analysis/`, `scripts/`, the root files | `snowball vocabularies` |
 
-So a change to `docs/`, a `*.md` file or the licence files runs `checks` only:
+On a push to main, a change to `docs/`, a `*.md` file or the licence files runs `checks` only:
 the parity ledger and its size budget, the port inventory, the licence table,
 the arithmetic and port-invariant gates. A change only under
 `opensearch-plugin/` runs `checks` and the three OpenSearch jobs.

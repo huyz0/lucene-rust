@@ -15,9 +15,9 @@ leaves the tree green.
   `feat(index): parse segments_N commit files`.
 - **End with the trailer** `Co-Authored-By: Claude <noreply@anthropic.com>`
   (adjust the name to whichever model authored the change).
-- **Gate before done.** `cargo fmt --all --check`, `cargo clippy --workspace
-  -- -D warnings`, and `scripts/coverage.sh --workspace -- --fail-under-lines 95` must
-  all pass before a task is considered complete (see `test-coverage`).
+- **Gate before done.** Run `scripts/docker-test.sh gate` for the
+  [selected checks](../../../docs/development-speed.md#gate-selection).
+  Use `gate --full` for explicit workspace verification.
   Commit/push only when the user asks.
 - **Update docs/skills in the same commit** as the code they describe — see
   the `parity-tracking` and `manage-skills` skills. Drift is a bug.
@@ -25,8 +25,7 @@ leaves the tree green.
 ## Enforced by
 
 - `.githooks/commit-msg` — validates the subject format and trailer presence.
-- `.githooks/pre-commit` — runs fmt/clippy/coverage-gated tests, blocks on
-  failure.
+- `.githooks/pre-commit` — runs the selected checks on staged paths.
 - Install once: `git config core.hooksPath .githooks` (or run
   `scripts/setup-hooks.sh`).
 

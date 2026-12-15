@@ -2,7 +2,16 @@
 
 When a check fails, identify the rule it enforces and what still needs human review. The [arithmetic gate](arithmetic-gate.md) checks arithmetic on values read from disk. Other checks cover indexing, slicing, allocation and the records that track the port.
 
-Both [the local gate](../scripts/gate.sh) and [CI](ci.md) run [the invariant checker](../scripts/check-port-invariants.py), [the parity checker](../scripts/check-parity.py) and rustdoc.
+Both [the full local gate](../scripts/gate.sh) and [CI](ci.md) run [the invariant checker](../scripts/check-port-invariants.py), [the parity checker](../scripts/check-parity.py) and rustdoc.
+
+## Change selection
+
+[Gate selection](development-speed.md#gate-selection) narrows local and PR
+runs. `scripts/test-change-gate.py` exercises the selector in temporary Git
+repositories. A malformed skill trigger must fail. A rename out of a crate
+must keep that crate in scope. The selector cannot infer downstream consumers,
+resolve generated routes, validate heading fragments or prove a skill gives good advice. Full coverage and
+release tests remain on relevant pushes to main.
 
 ## Why the blind spots are written down first
 

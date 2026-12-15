@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The gate, in one place.
+# Full verification for shared changes and explicit full runs.
 #
 # AGENTS.md's "Commands" table, `.githooks/pre-commit` and
 # `scripts/docker-test.sh gate` all defer to this script, so the definition
@@ -10,6 +10,9 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 echo "gate: preflight (room under the target dir; runaway incremental dirs trimmed)"
 scripts/preflight.sh container
+
+python3 scripts/change-gate.py --skills
+python3 scripts/test-change-gate.py
 
 echo "gate: cargo fmt --check"
 cargo fmt --all --check

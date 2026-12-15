@@ -50,8 +50,8 @@ layers**, and both are required, not either/or:
 ## Enforced by
 
 - `scripts/coverage.sh --workspace -- --fail-under-lines 95` — part of
-  `scripts/gate.sh` (so `.githooks/pre-commit`), blocks the commit below
-  threshold.
+  `scripts/gate.sh` and main CI. Focused crate runs test the changed
+  packages without measuring coverage.
 - `scripts/coverage.sh --workspace -- --summary-only` — per-file breakdown;
   read it, don't just check the aggregate passed. `--show-missing-lines`
   names the lines, and is the truth when a file's summary disagrees with it.

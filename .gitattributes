@@ -1,0 +1,6 @@
+# Bash and Linux shebangs require LF even with core.autocrlf=true.
+*.sh text eol=lf
+*.py text eol=lf
+/.githooks/* text eol=lf
+/scripts/lr text eol=lf
+/deps/gradlew text eol=lf

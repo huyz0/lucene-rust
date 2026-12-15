@@ -53,6 +53,10 @@ ready.
 
 ## Enforced by
 
+- [Change selection](../../../docs/development-speed.md#gate-selection)
+  determines which checks run locally and on PRs. The full gate includes
+  the checks below.
+
 - `cargo fmt --all --check`, `cargo clippy --workspace -- -D warnings`,
   `scripts/coverage.sh --workspace -- --fail-under-lines 95` (see `git-workflow`,
   `test-coverage`).
