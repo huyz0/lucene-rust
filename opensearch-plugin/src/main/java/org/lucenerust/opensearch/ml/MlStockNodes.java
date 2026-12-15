@@ -72,7 +72,27 @@ final class MlStockNodes {
             TransportRequestOptions.EMPTY, new ActionListenerResponseHandler<>(listener, RestoreResponse::new));
     }
 
-    void deploy(DiscoveryNode coordinator, String id, String[] nodes, boolean automatic,
+    void coordinateDeployment(MlCommons ml, String function, String modelId, List<String> nodeIds, boolean automatic,
+                              ActionListener<Map<String, Object>> listener,
+                              java.util.function.BiConsumer<List<String>, Boolean> local) {
+        boolean allNodes = nodeIds == null || nodeIds.isEmpty();
+        if (allNodes == false && ml.setting(MlSettings.ML_COMMONS_ALLOW_CUSTOM_DEPLOYMENT_PLAN) == false) {
+            throw new IllegalArgumentException("Don't allow custom deployment plan");
+        }
+        List<DiscoveryNode> eligible = ml.eligibleNodes(function, true);
+        List<String> targets = deploymentTargets(eligible, allNodes ? null : nodeIds);
+        // Stock workers report completion to a stock deploy coordinator. Keep one task
+        // for the whole plan and forward the original caller after model authorization.
+        for (DiscoveryNode node : eligible) {
+            if (!ours(node) && targets.contains(node.getId())) {
+                deploy(node, modelId, allNodes ? null : targets.toArray(String[]::new), automatic, listener);
+                return;
+            }
+        }
+        local.accept(targets, allNodes);
+    }
+
+    private void deploy(DiscoveryNode coordinator, String id, String[] nodes, boolean automatic,
                 ActionListener<Map<String, Object>> listener) {
         ActionListener<RestoreResponse> result = ActionListener.wrap(response -> listener.onResponse(
             Map.of("task_id", response.taskId, "task_type", "DEPLOY_MODEL", "status", response.status)), listener::onFailure);

@@ -1283,40 +1283,32 @@ public final class MlCommons {
             if (isRemote ? remote.enabled() == false : setting(MlSettings.ML_COMMONS_LOCAL_MODEL_ENABLED) == false) {
                 throw new IllegalArgumentException(isRemote ? RemoteModels.DISABLED : LOCAL_MODEL_DISABLED);
             }
-            boolean allNodes = nodeIds == null || nodeIds.isEmpty();
-            if (allNodes == false && setting(MlSettings.ML_COMMONS_ALLOW_CUSTOM_DEPLOYMENT_PLAN) == false) {
-                throw new IllegalArgumentException("Don't allow custom deployment plan");
-            }
-            List<DiscoveryNode> eligible = eligibleNodes(function, true);
-            List<String> targets = MlStockNodes.deploymentTargets(eligible, allNodes ? null : nodeIds);
-            // Stock workers report completion to a stock deploy coordinator. Keep one task
-            // for the whole plan and forward the original caller after model authorization.
-            for (DiscoveryNode node : eligible) {
-                if (!MlStockNodes.ours(node) && targets.contains(node.getId())) {
-                    stockNodes.deploy(node, modelId, allNodes ? null : targets.toArray(String[]::new), automatic, listener);
-                    return;
+            stockNodes.coordinateDeployment(this, function, modelId, nodeIds, automatic, listener, (targets, allNodes) ->
+                deployHere(modelId, function, isRemote, automatic, targets, allNodes, listener));
+        }, listener::onFailure));
+    }
+
+    private void deployHere(String modelId, String function, boolean isRemote, boolean automatic, List<String> targets,
+                            boolean allNodes, ActionListener<Map<String, Object>> listener) {
+        createTask("DEPLOY_MODEL", function, modelId, targets, ActionListener.wrap(taskId -> {
+            Map<String, Object> response = new LinkedHashMap<>();
+            response.put("task_id", taskId);
+            response.put("task_type", "DEPLOY_MODEL");
+            response.put("status", isRemote ? "COMPLETED" : "CREATED");
+            Map<String, Object> fields = new LinkedHashMap<>();
+            fields.put("model_state", "DEPLOYING");
+            fields.put("planning_worker_node_count", targets.size());
+            fields.put("planning_worker_nodes", targets);
+            fields.put("deploy_to_all_nodes", allNodes);
+            fields.put("last_updated_time", now());
+            updateDoc(MlIndices.MODEL, modelId, fields, ActionListener.wrap(u -> {
+                if (isRemote) {
+                    // A remote model deploys in moments; stock answers once it has.
+                    runDeploy(modelId, taskId, targets, automatic, ActionListener.wrap(v -> listener.onResponse(response), listener::onFailure));
+                } else {
+                    listener.onResponse(response);
+                    runDeploy(modelId, taskId, targets, false, logged("deploy"));
                 }
-            }
-            createTask("DEPLOY_MODEL", function, modelId, targets, ActionListener.wrap(taskId -> {
-                Map<String, Object> response = new LinkedHashMap<>();
-                response.put("task_id", taskId);
-                response.put("task_type", "DEPLOY_MODEL");
-                response.put("status", isRemote ? "COMPLETED" : "CREATED");
-                Map<String, Object> fields = new LinkedHashMap<>();
-                fields.put("model_state", "DEPLOYING");
-                fields.put("planning_worker_node_count", targets.size());
-                fields.put("planning_worker_nodes", targets);
-                fields.put("deploy_to_all_nodes", allNodes);
-                fields.put("last_updated_time", now());
-                updateDoc(MlIndices.MODEL, modelId, fields, ActionListener.wrap(u -> {
-                    if (isRemote) {
-                        // A remote model deploys in moments; stock answers once it has.
-                        runDeploy(modelId, taskId, targets, automatic, ActionListener.wrap(v -> listener.onResponse(response), listener::onFailure));
-                    } else {
-                        listener.onResponse(response);
-                        runDeploy(modelId, taskId, targets, false, logged("deploy"));
-                    }
-                }, listener::onFailure));
             }, listener::onFailure));
         }, listener::onFailure));
     }
