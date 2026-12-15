@@ -229,7 +229,7 @@ final class MlStockNodeActions {
             threadPool.executor(MlCommons.DEPLOY_THREAD_POOL).execute(() -> {
                 String error = null;
                 try {
-                    MlCommons.get().onNode(MlNodes.Op.DEPLOY, request.modelId, new byte[0]);
+                    MlCommons.get().onNode(MlNodes.Op.DEPLOY, request.modelId, request.coordinatingNodeId.getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 } catch (Exception e) {
                     LOGGER.warn("accelerated-search ml: stock deploy of {} failed", request.modelId, e);
                     error = e.getMessage() == null ? e.toString() : e.getMessage();

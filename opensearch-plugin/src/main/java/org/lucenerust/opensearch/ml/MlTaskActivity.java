@@ -120,14 +120,17 @@ final class MlTaskActivity {
         return true;
     }
 
-    void deploy(MlCommons ml, LocalModels local, MlStats stats, String modelId, boolean automatic) {
+    void deploy(MlCommons ml, LocalModels local, MlStats stats, String modelId, byte[] payload) {
+        // Empty and single-byte messages retain their existing explicit and automatic meanings.
+        boolean automatic = payload.length == 1 && payload[0] == 1;
+        String coordinator = payload.length > 1 ? new String(payload, java.nio.charset.StandardCharsets.UTF_8) : null;
         String function = local.function(modelId);
         boolean counted = !automatic && !local.isDeployed(modelId);
         if (counted) acquireDeployment(ml.setting(MlSettings.ML_COMMONS_MAX_DEPLOY_MODEL_TASKS_PER_NODE));
         stats.executing.incrementAndGet();
         try {
             PlainActionFuture<Void> f = PlainActionFuture.newFuture();
-            local.deploy(modelId, f);
+            local.deploy(modelId, () -> coordinator == null || ml.clusterState().nodes().nodeExists(coordinator), f);
             f.actionGet(TimeValue.timeValueMinutes(10));
             stats.request(String.valueOf(local.function(modelId)), modelId, "deploy");
         } catch (RuntimeException e) {

@@ -12,31 +12,40 @@ ml = runpy.run_path(str(Path(__file__).with_name("bench-neural-plugin.py")))["cn
 base = "/_plugins/_ml/"
 
 
-def prove(variant, archive):
+def prove(variant, archive, lose_coordinator=False):
     prefix = "deploy-" + secrets.token_hex(5)
     names = [prefix + suffix for suffix in ("-manager", "-worker", "-spare")]
     nodes = [ml.Node(f"http://localhost:{19266+i}") for i in range(3)]
     coord, _, spare = nodes
+    if lose_coordinator:
+        names.append(prefix + "-coordinator")
+        nodes.append(ml.Node("http://localhost:19269"))
     settings = ["cluster.name=" + prefix, "discovery.seed_hosts=127.0.0.1:19366,127.0.0.1:19367,127.0.0.1:19368",
                 "cluster.initial_cluster_manager_nodes=" + ",".join((names[0], names[2]))]
     try:
         for i, name in enumerate(names):
             # Keep both copies of ML metadata on the surviving data nodes.
-            roles = ["node.roles=ml"] if i == 1 else []
-            ml.nodectl.run(name, variant, 19266+i, transport=19366+i, heap="1g", settings=settings + roles, wait=False)
+            roles = ["node.roles=ml"] if i == 1 else ["node.roles=[]"] if i == 3 else []
+            kind = ("plugin" if i == 1 else "stock") if variant == "mixed" else variant
+            ml.nodectl.run(name, kind, 19266+i, transport=19366+i, heap="1g", settings=settings + roles, wait=False)
         for node in nodes:
             ml.wait(node)
-        health = coord.ok("GET", "/_cluster/health?wait_for_nodes=3&timeout=60s")
+        health = coord.ok("GET", f"/_cluster/health?wait_for_nodes={len(nodes)}&timeout=60s")
         if health["timed_out"]:
             raise AssertionError(health)
         ids = {n["name"]: key for key, n in coord.ok("GET", "/_nodes")["nodes"].items()}
         coord.ok("PUT", "/_cluster/settings", {"persistent": {**ml.SETTINGS["persistent"],
             "plugins.ml_commons.allow_custom_deployment_plan": True,
+            "plugins.ml_commons.max_deploy_model_tasks_per_node": 1,
             "plugins.ml_commons.model_auto_redeploy.enable": False,
             "plugins.ml_commons.ml_task_timeout_in_seconds": 8,
             "plugins.ml_commons.sync_up_job_interval_in_seconds": 2}})
-        task = ml.register(coord, "tiny-bert", archive, "bert", "mean", True)
-        mid = coord.task(task["task_id"])["model_id"]
+        # Isolate deployment from registration dispatch. The mixed worker owns the model upload.
+        task = ml.register(nodes[1] if variant == "mixed" else coord, "tiny-bert", archive, "bert", "mean", True)
+        registration = coord.task(task["task_id"])
+        if "model_id" not in registration:
+            raise AssertionError(registration)
+        mid = registration["model_id"]
         path = base + "models/" + mid
         health = coord.ok("GET", "/_cluster/health?wait_for_status=green&timeout=60s")
         if health["timed_out"]:
@@ -45,7 +54,8 @@ def prove(variant, archive):
             worker = ml.nodectl.pid(names[1])
             os.kill(worker, signal.SIGSTOP)
             try:
-                future = pool.submit(coord.call, "POST", path + "/_deploy", {"node_ids": [ids[names[1]]]})
+                sender = nodes[3] if lose_coordinator else coord
+                future = pool.submit(sender.call, "POST", path + "/_deploy", {"node_ids": [ids[names[1]]]})
                 for _ in range(100):
                     state = spare.ok("GET", path)
                     if state["model_state"] == "DEPLOYING":
@@ -55,9 +65,50 @@ def prove(variant, archive):
                     time.sleep(.05)
                 else:
                     raise AssertionError(("deployment did not start", state["model_state"]))
+                if lose_coordinator:
+                    code, ack = future.result(timeout=20)
+                    if code != 200:
+                        raise AssertionError((code, ack))
+                    ml.nodectl.kill(names[3])
             finally:
-                ml.nodectl.kill(names[1])
+                if lose_coordinator:
+                    os.kill(worker, signal.SIGCONT)
+                else:
+                    ml.nodectl.kill(names[1])
             code, ack = future.result(timeout=60)
+        if lose_coordinator:
+            health = coord.ok("GET", "/_cluster/health?wait_for_nodes=3&timeout=60s")
+            if health["timed_out"]:
+                raise AssertionError(health)
+            task_path = base + "tasks/" + ack["task_id"]
+            for _ in range(90):
+                model = coord.ok("GET", path)
+                if model["model_state"] == "DEPLOY_FAILED":
+                    break
+                time.sleep(.5)
+            task = spare.ok("GET", task_path)
+            print(variant, "coordinator loss", model["model_state"], model.get("current_worker_node_count"),
+                  task["state"], task.get("error"), flush=True)
+            if (model["model_state"], model.get("current_worker_node_count"), task["state"], task.get("error")) != (
+                    "DEPLOY_FAILED", 0, "CREATED", None):
+                raise AssertionError((model["model_state"], task))
+            predict = base + "_predict/text_embedding/" + mid
+            for caller in nodes[:3]:
+                code, _ = caller.call("POST", predict, {"text_docs": ["hello"]})
+                if code != 400:
+                    raise AssertionError(("orphan prediction", code))
+            retry = spare.ok("POST", path + "/_deploy", {"node_ids": [ids[names[1]]]})
+            done = coord.task(retry["task_id"])
+            if done["state"] != "COMPLETED" or done["worker_node"] != [ids[names[1]]]:
+                raise AssertionError(done)
+            for caller in nodes[:3]:
+                answer = caller.ok("POST", predict, {"text_docs": ["hello"]})
+                if len(answer["inference_results"][0]["output"][0]["data"]) != 32:
+                    raise AssertionError(answer)
+            if coord.ok("GET", task_path)["state"] != "CREATED":
+                raise AssertionError("retry changed the original coordinator's task")
+            print(variant, "same worker retry succeeded through all three survivors", flush=True)
+            return
         if code != 200:
             raise AssertionError((variant, code, ack))
         health = coord.ok("GET", "/_cluster/health?wait_for_nodes=2&timeout=60s")
@@ -101,3 +152,5 @@ if __name__ == "__main__":
     ml.serve({"tiny-bert": archive})
     for variant in ("stock", "plugin"):
         prove(variant, archive)
+        prove(variant, archive, True)
+    prove("mixed", archive, True)
