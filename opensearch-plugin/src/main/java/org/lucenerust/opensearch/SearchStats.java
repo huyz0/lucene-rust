@@ -15,7 +15,8 @@ import java.util.concurrent.atomic.LongAdder;
 public final class SearchStats {
     private final LongAdder nativeQueries = new LongAdder();
     private final LongAdder nativeErrors = new LongAdder();
-    private final LongAdder nativeFetches = new LongAdder();
+    private final LongAdder singleFetches = new LongAdder();
+    private final LongAdder batchedFetches = new LongAdder();
     private final ConcurrentHashMap<String, LongAdder> fallbacks = new ConcurrentHashMap<>();
 
     public void nativeQuery() {
@@ -90,7 +91,11 @@ public final class SearchStats {
      * when through the fetch phase's sequential reader (a run of adjacent hits).
      */
     public void nativeFetch(boolean sequential) {
-        nativeFetches.increment();
+        nativeFetch(sequential, false);
+    }
+
+    void nativeFetch(boolean sequential, boolean batched) {
+        (batched ? batchedFetches : singleFetches).increment();
         if (sequential) {
             nativeSequentialFetches.increment();
         }
@@ -134,7 +139,12 @@ public final class SearchStats {
     }
 
     public long fetchCount() {
-        return nativeFetches.sum();
+        return singleFetches.sum() + batchedFetches.sum();
+    }
+
+    /** Documents actually replayed from complete batch frames, excluding speculative reads. */
+    public long batchedFetchCount() {
+        return batchedFetches.sum();
     }
 
     private final LongAdder fetchNativeNanos = new LongAdder();

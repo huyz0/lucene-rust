@@ -550,17 +550,16 @@ public class AcceleratedSearchPlugin extends Plugin implements
                         if (context.storedFieldsContext() != null && context.storedFieldsContext().fetchFields() == false) {
                             return;
                         }
-                        try {
-                            NativeStoredFieldsReader.prefetch(
-                                context.searcher().getIndexReader(),
-                                context.docIdsToLoad(),
-                                context.docIdsToLoadFrom(),
-                                context.docIdsToLoadSize(),
-                                context::isCancelled
-                            );
-                        } catch (RuntimeException e) {
-                            // Only a hint: the fetch phase reads every document itself.
-                            logger.debug("accelerated-search: stored-fields prefetch failed", e);
+                        // Distributed fetch already has its IDs. For query-and-fetch,
+                        // SearchService.shortcutDocIdsToLoad runs after this listener.
+                        if (context.docIdsToLoadSize() <= 0 && NativeStoredFieldsReader.outerFetch()) {
+                            NativeDocumentBatch.defer(() -> {
+                                if (context.docIdsToLoadSize() > 1) {
+                                    prefetch(context);
+                                }
+                            });
+                        } else {
+                            prefetch(context);
                         }
                     }
 
@@ -584,6 +583,21 @@ public class AcceleratedSearchPlugin extends Plugin implements
                     }
                 });
             }
+        }
+    }
+
+    private static void prefetch(SearchContext context) {
+        try {
+            NativeStoredFieldsReader.prefetch(
+                context.searcher().getIndexReader(),
+                context.docIdsToLoad(),
+                context.docIdsToLoadFrom(),
+                context.docIdsToLoadSize(),
+                context::isCancelled
+            );
+        } catch (RuntimeException e) {
+            // Only a hint: the fetch phase reads every document itself.
+            logger.debug("accelerated-search: stored-fields prefetch failed", e);
         }
     }
 

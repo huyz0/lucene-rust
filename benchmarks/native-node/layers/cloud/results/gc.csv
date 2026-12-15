@@ -1,0 +1,5 @@
+variant,collections,pause_ms,committed_kib,malloc_peak_kib
+base,7,305.875,2519552,180912
+combined,8,396.237,2523191,183914
+early,8,390.416,2528153,178819
+heap,7,488.926,2526404,182606

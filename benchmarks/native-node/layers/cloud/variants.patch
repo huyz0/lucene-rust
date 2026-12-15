@@ -1,0 +1,741 @@
+diff --git a/crates/lucene-engine/src/fetch.rs b/crates/lucene-engine/src/fetch.rs
+index f04653211..76b7be0b7 100644
+--- a/crates/lucene-engine/src/fetch.rs
++++ b/crates/lucene-engine/src/fetch.rs
+@@ -105,6 +105,13 @@ pub fn document_blob_reusing(
+ /// Empty destination for one stored document. A bounded writer must track
+ /// overflow and discard the entire document when it does not fit.
+ pub trait Output {
++    /// Experimental batch encoding only. The ordinary blob stays unchanged.
++    fn compact(&self) -> bool {
++        false
++    }
++    fn defer_at(&self) -> usize {
++        DEFER_BYTES
++    }
+     /// Append field data.
+     fn extend_from_slice(&mut self, src: &[u8]);
+     fn push(&mut self, b: u8) {
+@@ -134,34 +141,53 @@ pub fn encode_document<T: Output>(
+     h: &JvmReaderHandle,
+     segment: i32,
+     doc: i32,
+-    mut out: T,
++    out: T,
+ ) -> Result<T, Status> {
+-    const WHAT: &str = "ffi_jvm_reader_document";
+-    let reader = segment_reader(h, segment, WHAT)?;
+-    check_doc(reader, doc, WHAT)?;
+-    out.extend_from_slice(&0i32.to_le_bytes());
+-    let mut blob = Blob {
+-        out,
+-        count: 0,
+-        derived_source: reader.derived_source_number(),
+-        ordinal: -1,
+-    };
+-    let stored = reader.visit_stored_document(doc, &mut blob).map_err(|e| {
+-        set_last_error(format!("reading stored fields: {e}"));
+-        Status::Decode
+-    })?;
+-    if !stored {
+-        // Java's reader has stored-fields files for every segment (an empty
+-        // one when nothing is stored); without them the plugin must ask
+-        // Lucene rather than replay a document with no fields.
+-        set_last_error(format!(
+-            "ffi_jvm_reader_document: segment {segment} has no stored-fields files"
+-        ));
+-        return Err(Status::Decode);
++    DocumentEncoder::new(h, segment)?.encode(doc, false, out)
++}
++
++/// Resolve the segment once, retaining the borrow of the looked-up handle.
++pub struct DocumentEncoder<'a> {
++    reader: &'a lucene_search::directory_reader::SegmentReader,
++    segment: i32,
++}
++impl<'a> DocumentEncoder<'a> {
++    pub fn new(h: &'a JvmReaderHandle, segment: i32) -> Result<Self, Status> {
++        Ok(Self {
++            reader: segment_reader(h, segment, "ffi_jvm_reader_document")?,
++            segment,
++        })
++    }
++    pub fn encode<T: Output>(&self, doc: i32, dense: bool, mut out: T) -> Result<T, Status> {
++        const WHAT: &str = "ffi_jvm_reader_document";
++        let Self { reader, segment } = *self;
++        check_doc(reader, doc, WHAT)?;
++        out.extend_from_slice(&0i32.to_le_bytes());
++        let mut blob = Blob {
++            out,
++            count: 0,
++            derived_source: reader.derived_source_number(),
++            ordinal: -1,
++        };
++        let stored = reader
++            .visit_planned_document(doc, &mut blob, dense)
++            .map_err(|e| {
++                set_last_error(format!("reading stored fields: {e}"));
++                Status::Decode
++            })?;
++        if !stored {
++            // Java's reader has stored-fields files for every segment (an empty
++            // one when nothing is stored); without them the plugin must ask
++            // Lucene rather than replay a document with no fields.
++            set_last_error(format!(
++                "ffi_jvm_reader_document: segment {segment} has no stored-fields files"
++            ));
++            return Err(Status::Decode);
++        }
++        let Blob { mut out, count, .. } = blob;
++        out.patch(count);
++        Ok(out)
+     }
+-    let Blob { mut out, count, .. } = blob;
+-    out.patch(count);
+-    Ok(out)
+ }
+
+ /// Segment `segment`'s document `doc` (segment-local) of the handle's reader:
+@@ -414,7 +440,7 @@ impl<T: Output> StoredFieldVisitor for Blob<T> {
+     }
+
+     fn defer_values_from(&self) -> usize {
+-        DEFER_BYTES
++        self.out.defer_at()
+     }
+
+     /// A large value as [`DEFERRED`], or a large derived `_source` as [`DERIVED_SOURCE`]: the
+@@ -462,6 +488,15 @@ impl<T: Output> StoredFieldVisitor for Blob<T> {
+         {
+             return self.field(number, DERIVED_SOURCE);
+         }
++        // Ordinary _id and _source are binary. Keep the actual field number
++        // and visit order, including for segments with additional fields.
++        if self.out.compact() && (0..2048).contains(&number) && value.len() < (1 << 20) {
++            self.count = self.count.checked_add(1).ok_or_else(too_large)?;
++            let header = i32::MIN | (number << 20) | value.len() as i32;
++            self.out.extend_from_slice(&header.to_le_bytes());
++            self.out.extend_from_slice(value);
++            return Ok(());
++        }
+         self.bytes(number, BINARY, value)
+     }
+
+diff --git a/crates/lucene-ffi/src/jvm_fetch.rs b/crates/lucene-ffi/src/jvm_fetch.rs
+index bb8cf2286..0f13ab23f 100644
+--- a/crates/lucene-ffi/src/jvm_fetch.rs
++++ b/crates/lucene-ffi/src/jvm_fetch.rs
+@@ -134,8 +134,8 @@ pub unsafe extern "C" fn ffi_jvm_reader_prefetch_documents(
+     })
+ }
+
+-const FETCH_BATCH_DOCS: usize = 32;
+-const FETCH_BATCH_BYTES: usize = 65536;
++const FETCH_BATCH_DOCS: usize = 256;
++const FETCH_BATCH_BYTES: usize = 524288;
+
+ /// Write a bounded prefix of a leaf's fetch plan. The first little-endian u32
+ /// is the number of complete frames, each a little-endian u32 length followed
+@@ -153,6 +153,23 @@ pub unsafe extern "C" fn ffi_jvm_reader_documents(
+     count: usize,
+     out: *mut u8,
+     cap: usize,
++) -> i32 {
++    // SAFETY: same input/output contract, legacy frame format.
++    unsafe { ffi_jvm_reader_planned_documents(handle, segment, docs, count, out, cap, 0) }
++}
++
++/// Planned documents. Flags select compact binary headers, lookahead and lazy values.
++/// # Safety
++/// Same disjoint input and output ranges as ffi_jvm_reader_documents.
++#[no_mangle]
++pub unsafe extern "C" fn ffi_jvm_reader_planned_documents(
++    handle: u64,
++    segment: i32,
++    docs: *const i32,
++    count: usize,
++    out: *mut u8,
++    cap: usize,
++    flags: i32,
+ ) -> i32 {
+     crate::error::guard(|| {
+         if docs.is_null() || out.is_null() {
+@@ -171,8 +188,19 @@ pub unsafe extern "C" fn ffi_jvm_reader_documents(
+         struct Sink<'a> {
+             bytes: &'a mut [MaybeUninit<u8>],
+             used: usize,
++            flags: i32,
+         }
+         impl lucene_engine::fetch::Output for Sink<'_> {
++            fn compact(&self) -> bool {
++                self.flags & 1 != 0
++            }
++            fn defer_at(&self) -> usize {
++                if self.flags & 4 != 0 {
++                    128
++                } else {
++                    lucene_engine::fetch::DEFER_BYTES
++                }
++            }
+             fn extend_from_slice(&mut self, src: &[u8]) {
+                 let end = self.used.saturating_add(src.len());
+                 if let Some(dst) = self.bytes.get_mut(self.used..end) {
+@@ -191,17 +219,25 @@ pub unsafe extern "C" fn ffi_jvm_reader_documents(
+         let dst = unsafe { std::slice::from_raw_parts_mut(out.cast::<MaybeUninit<u8>>(), cap) };
+         let mut at = 4usize;
+         let mut frames = 0u32;
+-        for &doc in docs {
++        let encoder = lucene_engine::fetch::DocumentEncoder::new(&reader, segment)?;
++        for (i, &doc) in docs.iter().enumerate() {
+             lucene_util::memory::checkpoint().map_err(|e| lucene_engine::memory::exceeded(&e))?;
+             if cap.saturating_sub(at) < 4 {
+                 break;
+             }
+             let (size, bytes) = dst[at..].split_at_mut(4);
+-            let sink = lucene_engine::fetch::encode_document(
+-                &reader,
+-                segment,
++            let dense = flags & 2 != 0
++                && docs
++                    .get(i.saturating_add(1))
++                    .is_some_and(|&next| next > doc && next.saturating_sub(doc) <= 8);
++            let sink = encoder.encode(
+                 doc,
+-                Sink { bytes, used: 0 },
++                dense,
++                Sink {
++                    bytes,
++                    used: 0,
++                    flags,
++                },
+             )?;
+             if sink.used > sink.bytes.len() {
+                 break;
+diff --git a/crates/lucene-ffi/src/jvm_fetch/tests.rs b/crates/lucene-ffi/src/jvm_fetch/tests.rs
+index b0dc37772..9aba03647 100644
+--- a/crates/lucene-ffi/src/jvm_fetch/tests.rs
++++ b/crates/lucene-ffi/src/jvm_fetch/tests.rs
+@@ -151,6 +151,15 @@ fn decode(blob: &[u8]) -> Vec<(i32, FieldValue)> {
+     let mut fields = Vec::new();
+     for _ in 0..n {
+         let number = i32_at(blob, &mut at);
++        if number < 0 {
++            let len = (number & 0xfffff) as usize;
++            fields.push((
++                (number >> 20) & 2047,
++                FieldValue::Binary(blob[at..at + len].to_vec()),
++            ));
++            at += len;
++            continue;
++        }
+         let ty = blob[at];
+         at += 1;
+         let (value, len) = match ty {
+@@ -511,7 +520,7 @@ fn batch_matches_single_documents_and_publishes_only_complete_frames() {
+             pos += one.len();
+         }
+     }
+-    for invalid in [&[][..], &[0; 33], &[0, -1]] {
++    for invalid in [&[][..], &[0; 257], &[0, -1]] {
+         assert_eq!(run(h, invalid, &mut out), FfiStatus::InvalidArgument.code());
+     }
+     assert_eq!(
+@@ -544,3 +553,39 @@ fn batch_matches_single_documents_and_publishes_only_complete_frames() {
+     crate::jvm_reader::ffi_close_jvm_reader(h);
+     assert_ne!(run(h, &docs, &mut out), 0);
+ }
++
++#[test]
++fn planned_batch_matches_java_fixture_for_repeated_and_reordered_ids() {
++    let (_tmp, h) = open_copy(|_, _| {});
++    let docs: Vec<i32> = [0, 1, 2, 1].into_iter().cycle().take(256).collect();
++    let mut out = vec![0xaa; FETCH_BATCH_BYTES];
++    let run = |out: &mut [u8]| {
++        // SAFETY: nonoverlapping slices of exactly the specified lengths.
++        unsafe {
++            ffi_jvm_reader_planned_documents(
++                h,
++                0,
++                docs.as_ptr(),
++                docs.len(),
++                out.as_mut_ptr(),
++                out.len(),
++                3,
++            )
++        }
++    };
++    assert_eq!(run(&mut out), 0);
++    let mut at = 0;
++    let frames = i32_at(&out, &mut at);
++    assert!(frames > 0 && frames <= 256);
++    for &doc in &docs[..frames as usize] {
++        let size = i32_at(&out, &mut at) as usize;
++        assert_eq!(
++            decode(&out[at..at + size]),
++            decode(&document_blob(h, 0, doc).unwrap())
++        );
++        at += size;
++    }
++    out.push(0);
++    assert_eq!(run(&mut out), FfiStatus::InvalidArgument.code());
++    crate::jvm_reader::ffi_close_jvm_reader(h);
++}
+diff --git a/crates/lucene-search/src/directory_reader.rs b/crates/lucene-search/src/directory_reader.rs
+index b932de722..c13db37be 100644
+--- a/crates/lucene-search/src/directory_reader.rs
++++ b/crates/lucene-search/src/directory_reader.rs
+@@ -1650,6 +1650,16 @@ impl SegmentReader {
+         &self,
+         doc: i32,
+         visitor: &mut dyn lucene_codecs::stored_fields::StoredFieldVisitor,
++    ) -> Result<bool> {
++        self.visit_planned_document(doc, visitor, false)
++    }
++
++    /// Like visit_stored_document, with a bounded whole-block hint from a sorted plan.
++    pub fn visit_planned_document(
++        &self,
++        doc: i32,
++        visitor: &mut dyn lucene_codecs::stored_fields::StoredFieldVisitor,
++        dense: bool,
+     ) -> Result<bool> {
+         if let Some(core) = &self.simpletext {
+             return core.visit_stored_document(doc, visitor);
+@@ -1658,7 +1668,7 @@ impl SegmentReader {
+             return Ok(false);
+         };
+         match &self.hidden {
+-            None => self.visit_run(f, doc, visitor)?,
++            None => self.visit_run(f, doc, visitor, dense)?,
+             Some(hidden) => self.visit_run(
+                 f,
+                 doc,
+@@ -1666,6 +1676,7 @@ impl SegmentReader {
+                     inner: visitor,
+                     hidden,
+                 },
++                dense,
+             )?,
+         }
+         Ok(true)
+@@ -1678,6 +1689,7 @@ impl SegmentReader {
+         files: &StoredFiles,
+         doc: i32,
+         visitor: &mut dyn lucene_codecs::stored_fields::StoredFieldVisitor,
++        dense: bool,
+     ) -> Result<()> {
+         let mut st = SEQ_FETCH.with(|s| std::mem::take(&mut *s.borrow_mut()));
+         let result = (|| {
+@@ -1695,7 +1707,7 @@ impl SegmentReader {
+                 return Ok(visit_document(n, bytes, visitor)?);
+             }
+             let reader = files.reader_for(&self.segment_id, doc)?;
+-            st.chunk = if near {
++            st.chunk = if dense || near {
+                 reader.read_small_chunk_reusing(doc, SEQ_FETCH_MAX_CHUNK, st.chunk.take())?
+             } else {
+                 None
+diff --git a/opensearch-plugin/src/main/java/org/lucenerust/opensearch/AcceleratedSearchPlugin.java b/opensearch-plugin/src/main/java/org/lucenerust/opensearch/AcceleratedSearchPlugin.java
+index aa71e67d0..694c5528b 100644
+--- a/opensearch-plugin/src/main/java/org/lucenerust/opensearch/AcceleratedSearchPlugin.java
++++ b/opensearch-plugin/src/main/java/org/lucenerust/opensearch/AcceleratedSearchPlugin.java
+@@ -550,18 +550,15 @@ public class AcceleratedSearchPlugin extends Plugin implements
+                         if (context.storedFieldsContext() != null && context.storedFieldsContext().fetchFields() == false) {
+                             return;
+                         }
+-                        try {
+-                            NativeStoredFieldsReader.prefetch(
+-                                context.searcher().getIndexReader(),
+-                                context.docIdsToLoad(),
+-                                context.docIdsToLoadFrom(),
+-                                context.docIdsToLoadSize(),
+-                                context::isCancelled
+-                            );
+-                        } catch (RuntimeException e) {
+-                            // Only a hint: the fetch phase reads every document itself.
+-                            logger.debug("accelerated-search: stored-fields prefetch failed", e);
++                        // SearchService.executeFetchPhase invokes this listener before
++                        // shortcutDocIdsToLoad on a single shard. Wait for the first actual
++                        // stored read in that case. Distributed fetch already has its IDs.
++                        if (context.docIdsToLoadSize() <= 0 && NativeStoredFieldsReader.outerFetch()
++                            && !Boolean.getBoolean("fetch.earlyOnly")) {
++                            NativeStoredFieldsReader.deferPlan(context);
++                            return;
+                         }
++                        NativeStoredFieldsReader.planFetch(context);
+                     }
+
+                     @Override
+diff --git a/opensearch-plugin/src/main/java/org/lucenerust/opensearch/NativeDocumentBatch.java b/opensearch-plugin/src/main/java/org/lucenerust/opensearch/NativeDocumentBatch.java
+index 15c123744..c3646b831 100644
+--- a/opensearch-plugin/src/main/java/org/lucenerust/opensearch/NativeDocumentBatch.java
++++ b/opensearch-plugin/src/main/java/org/lucenerust/opensearch/NativeDocumentBatch.java
+@@ -4,6 +4,9 @@
+ package org.lucenerust.opensearch;
+
+ import java.io.IOException;
++import java.lang.foreign.Arena;
++import java.util.concurrent.atomic.AtomicInteger;
++import java.util.concurrent.atomic.LongAdder;
+ import java.lang.foreign.FunctionDescriptor;
+ import java.lang.foreign.MemorySegment;
+ import java.lang.foreign.ValueLayout;
+@@ -17,18 +20,41 @@ import static java.lang.foreign.ValueLayout.JAVA_INT;
+ import static java.lang.foreign.ValueLayout.JAVA_LONG;
+
+ /** Lazy fetch only. A plan belongs to one outer fetch phase and one exact leaf wrapper.
+- * No native pointer survives a downcall. The visitor borrows the heap buffer synchronously.
++ * No native pointer survives a downcall. The visitor borrows the Java-owned buffer synchronously.
+  */
+ final class NativeDocumentBatch {
+-    // Frame limits shared with jvm_fetch.rs.
+-    private static final int FETCH_BATCH_DOCS = 32;
+-    private static final int FETCH_BATCH_BYTES = 65536;
++    // Experimental JVM switches for the isolated benchmark plugin only.
++    static final boolean PROFILE = Boolean.getBoolean("fetch.profile");
++    static final boolean NO_HINT = Boolean.getBoolean("fetch.noHint");
++    static final boolean PLAN = Boolean.getBoolean("fetch.plan");
++    static final boolean LAZY = Boolean.getBoolean("fetch.lazy");
++    private static final boolean DIRECT = Boolean.getBoolean("fetch.direct");
++    private static final boolean ADAPT = Boolean.getBoolean("fetch.adapt");
++    private static final int FLAGS = (Boolean.getBoolean("fetch.compact") ? 1 : 0)
++        | (Boolean.getBoolean("fetch.block") ? 2 : 0);
++    private static final int DOCS = Math.clamp(Integer.getInteger("fetch.docs", 32), 1, 256);
++    private static final int BYTES = Math.clamp(Integer.getInteger("fetch.kib", 64), 64, 512) * 1024;
++    private static final AtomicInteger ACTIVE = new AtomicInteger();
++    static final LongAdder fills = new LongAdder(), framesRead = new LongAdder(), singles = new LongAdder(),
++        copied = new LongAdder(), downcall = new LongAdder(), replay = new LongAdder(), offered = new LongAdder(),
++        prefetch = new LongAdder(), deferred = new LongAdder(), output = new LongAdder();
++    private int capacity;
++    private int estimate = 1152;
++    private boolean lazy;
++    private Arena arena;
++    private MemorySegment direct;
++
++    static void lazySource() {
++        NativeDocumentBatch batch = CURRENT.get();
++        if (batch != null) batch.lazy = true;
++    }
++
+     private static final ValueLayout.OfInt WORD = ValueLayout.JAVA_INT_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN);
+     private static final ThreadLocal<NativeDocumentBatch> CURRENT = new ThreadLocal<>();
+     private static final class Binding {
+-        private static final String SYMBOL = "ffi_jvm_reader_documents";
++        private static final String SYMBOL = "ffi_jvm_reader_planned_documents";
+         private static final MethodHandle READ = NativeLibrary.lookup().find(SYMBOL).isEmpty() ? null :
+-            NativeCall.bind(SYMBOL, FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_INT, ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG));
++            NativeCall.bind(SYMBOL, FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_INT, ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG, JAVA_INT));
+     }
+
+     // A fetch visits at most PREFETCH_BATCH ids. Reuse primitive storage only.
+@@ -86,7 +112,14 @@ final class NativeDocumentBatch {
+             Arrays.fill(batch.leaves, 0, batch.size, null);
+             batch.size = batch.planned = 0;
+             batch.active = -1;
+-            batch.charged = false;
++            if (batch.charged && ADAPT) ACTIVE.decrementAndGet();
++            batch.charged = batch.lazy = false;
++            if (batch.arena != null) {
++                batch.arena.close();
++                batch.arena = null;
++                batch.direct = null;
++            }
++            if (DIRECT || (batch.buffer != null && batch.buffer.capacity() > 65536)) batch.buffer = null;
+         }
+     }
+
+@@ -122,7 +155,7 @@ final class NativeDocumentBatch {
+                 return false;
+             }
+         }
+-        if (next == end && (next + 1 == limit || !fill(handle, segment))) {
++        if (next == end && ((!PLAN && next + 1 == limit) || !fill(handle, segment))) {
+             return false;
+         }
+         buffer.clear();
+@@ -132,47 +165,79 @@ final class NativeDocumentBatch {
+         offset += length;
+         next++;
+         NativeMemory.chargeHeap(2L * length);
++        long start = PROFILE ? System.nanoTime() : 0;
+         visitor.read(buffer);
++        if (PROFILE) {
++            replay.add(System.nanoTime() - start);
++            framesRead.increment();
++        }
+         return true;
+     }
+
+     private boolean fill(long handle, int segment) {
+         if (!charged) {
+-            NativeMemory.chargeHeap(FETCH_BATCH_BYTES + (long) ids.length * Integer.BYTES);
++            capacity = BYTES;
++            if (ADAPT) {
++                int pressure = ACTIVE.get();
++                int limit = pressure >= 32 ? 65536 : pressure >= 8 ? 131072 : 524288;
++                long target = (long) estimate * Math.min(DOCS, planned) + 4;
++                capacity = 65536;
++                while (capacity < Math.min(BYTES, limit) && capacity < target) capacity *= 2;
++                capacity = Math.min(capacity, BYTES);
++            }
++            NativeMemory.chargeHeap((DIRECT ? 1L : 2L) * capacity + (long) (ids.length + DOCS) * Integer.BYTES);
+             charged = true;
++            if (ADAPT) ACTIVE.incrementAndGet();
++            if (DIRECT) {
++                arena = Arena.ofConfined();
++                direct = arena.allocate(capacity, 8);
++                buffer = direct.asByteBuffer().order(ByteOrder.LITTLE_ENDIAN);
++            }
+         }
+-        int count = Math.min(FETCH_BATCH_DOCS, starts[active + 1] - next);
++        int count = Math.min(DOCS, starts[active + 1] - next);
+         try (NativeCall.Scratch scratch = NativeCall.Scratch.open()) {
+             MemorySegment docs = scratch.alloc((long) count * Integer.BYTES);
+-            MemorySegment bytes = scratch.alloc(FETCH_BATCH_BYTES);
++            MemorySegment bytes = DIRECT ? direct : scratch.alloc(capacity);
+             MemorySegment.copy(ids, next, docs, JAVA_INT, 0, count);
++            long start = PROFILE ? System.nanoTime() : 0;
+             int rc;
+             try {
+-                rc = (int) Binding.READ.invokeExact(handle, segment, docs, (long) count, bytes, (long) FETCH_BATCH_BYTES);
++                rc = (int) Binding.READ.invokeExact(handle, segment, docs, (long) count, bytes, (long) capacity, FLAGS | (lazy ? 4 : 0));
+             } catch (Throwable t) {
+                 throw NativeCall.rethrow(t);
+             }
++            if (PROFILE) {
++                fills.increment();
++                offered.add(count);
++                downcall.add(System.nanoTime() - start);
++            }
+             NativeMemory.check(rc);
+             if (rc != NativeBridge.OK) {
+                 return false; // No visitor ran. Retry only the requested document.
+             }
+             int frames = bytes.get(WORD, 0);
++            if (ADAPT && frames == 0) estimate = capacity;
+             if (frames <= 0 || frames > count) {
+                 return false;
+             }
+             int used = Integer.BYTES;
+             for (int i = 0; i < frames; i++) {
+                 int length = bytes.get(WORD, used);
+-                if (length < Integer.BYTES || length > FETCH_BATCH_BYTES - used - Integer.BYTES) {
++                if (length < Integer.BYTES || length > capacity - used - Integer.BYTES) {
+                     return false;
+                 }
+                 used += Integer.BYTES + length;
+             }
+-            if (buffer == null || buffer.capacity() < used) {
+-                int capacity = Math.max(4096, Integer.highestOneBit(used - 1) << 1);
+-                buffer = ByteBuffer.allocate(capacity).order(ByteOrder.LITTLE_ENDIAN);
++            if (ADAPT) estimate = (used - 4) / frames;
++            if (PROFILE) output.add(used);
++            if (!DIRECT && (buffer == null || buffer.capacity() < used)) {
++                int allocation = Math.min(capacity, Math.max(4096, Integer.highestOneBit(used - 1) << 1));
++                buffer = ByteBuffer.allocate(allocation).order(ByteOrder.LITTLE_ENDIAN);
++            }
++            if (!DIRECT) {
++                MemorySegment.copy(bytes, ValueLayout.JAVA_BYTE, 0, buffer.array(), 0, used);
++                if (PROFILE) copied.add(used);
+             }
+-            MemorySegment.copy(bytes, ValueLayout.JAVA_BYTE, 0, buffer.array(), 0, used);
+             offset = Integer.BYTES;
+             end = next + frames;
+             return true;
+diff --git a/opensearch-plugin/src/main/java/org/lucenerust/opensearch/NativeStoredFieldsReader.java b/opensearch-plugin/src/main/java/org/lucenerust/opensearch/NativeStoredFieldsReader.java
+index e00b00d08..144ec8beb 100644
+--- a/opensearch-plugin/src/main/java/org/lucenerust/opensearch/NativeStoredFieldsReader.java
++++ b/opensearch-plugin/src/main/java/org/lucenerust/opensearch/NativeStoredFieldsReader.java
+@@ -27,6 +27,7 @@ import org.apache.lucene.store.ByteBuffersDataInput;
+ import org.opensearch.common.lucene.index.SequentialStoredFieldsLeafReader;
+
+ import java.io.IOException;
++import org.opensearch.search.internal.SearchContext;
+ import java.lang.foreign.MemorySegment;
+ import java.lang.foreign.ValueLayout;
+ import java.nio.ByteBuffer;
+@@ -135,6 +136,31 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
+      */
+     private static final ThreadLocal<long[]> FETCHING = ThreadLocal.withInitial(() -> new long[2]);
+
++    private static final ThreadLocal<SearchContext> PENDING = new ThreadLocal<>();
++
++    static void deferPlan(SearchContext context) {
++        PENDING.set(context);
++    }
++
++    static void planFetch(SearchContext context) {
++        try {
++            prefetch(
++                context.searcher().getIndexReader(),
++                context.docIdsToLoad(),
++                context.docIdsToLoadFrom(),
++                context.docIdsToLoadSize(),
++                context::isCancelled
++            );
++            if (NativeDocumentBatch.LAZY && context.fetchSourceContext() != null
++                && !context.fetchSourceContext().fetchSource() && outerFetch()) {
++                NativeDocumentBatch.lazySource();
++            }
++        } catch (RuntimeException e) {
++            // Only a hint: the fetch phase reads every document itself.
++            logger.debug("accelerated-search: stored-fields prefetch failed", e);
++        }
++    }
++
+     /** A fetch phase starts on this thread; {@code vectorsDropped}: its output never shows a k-NN vector. */
+     static void fetchStarted(boolean vectorsDropped) {
+         long[] n = FETCHING.get();
+@@ -147,6 +173,7 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
+         long[] n = FETCHING.get();
+         if (n[0] > 0) {
+             if (--n[0] == 0) {
++                PENDING.remove();
+                 NativeDocumentBatch.clear();
+             }
+             n[1] >>>= 1;
+@@ -154,6 +181,8 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
+     }
+
+     /** Whether the fetch phase running on this thread drops every k-NN vector from its output. */
++    static boolean outerFetch() { return FETCHING.get()[0] == 1; }
++
+     static boolean vectorsDropped() {
+         long[] n = FETCHING.get();
+         return n[0] > 0 && (n[1] & 1) != 0;
+@@ -430,6 +459,8 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
+             if (!shared.derivedSource && FETCHING.get()[0] == 1) {
+                 NativeDocumentBatch.plan(this, docs, from, count);
+             }
++            if (NativeDocumentBatch.NO_HINT) return;
++            if (NativeDocumentBatch.PROFILE) NativeDocumentBatch.prefetch.increment();
+             int rc = NativeSearch.prefetchDocuments(h, ord, docs, from, count);
+             if (rc != NativeBridge.OK) {
+                 // Only a hint: the reads that follow fetch what they need and report their own errors.
+@@ -449,11 +480,19 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
+                 return false;
+             }
+             boolean derived = shared.derivedSource;
++            if (!derived && outerFetch()) {
++                SearchContext pending = PENDING.get();
++                if (pending != null) {
++                    PENDING.remove();
++                    planFetch(pending);
++                }
++            }
+             if (!derived && FETCHING.get()[0] == 1 && NativeDocumentBatch.read(this, h, ord, docID, bytes ->
+                 replay(fieldInfos, bytes, visitor, (fi, v) -> derivedSource(h, docID, fi, v, lucene), values(h, docID, lucene)))) {
+                 shared.stats.nativeFetch(sequential);
+                 return true;
+             }
++            if (NativeDocumentBatch.PROFILE) NativeDocumentBatch.singles.increment();
+             int rc = NativeSearch.document(h, ord, docID, bytes -> {
+                 // The replay copies the document onto the heap, and the response copies it again.
+                 NativeMemory.chargeHeap(2 * bytes.byteSize());
+@@ -506,6 +545,7 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
+         ) throws IOException {
+             NativeMemory.chargeHeap(2L * len);
+             boolean[] read = new boolean[1];
++            if (NativeDocumentBatch.PROFILE) NativeDocumentBatch.deferred.increment();
+             int rc = NativeStore.storedValue(h, ord, docID, ordinal, bytes -> {
+                 if (bytes.byteSize() != len) {
+                     return;
+@@ -629,7 +669,7 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
+         while (size > 0) {
+             int count = Math.min(size, capacity);
+             System.arraycopy(docIds, from, docs, 0, count);
+-            Arrays.sort(docs, 0, count);
++            if (!NativeDocumentBatch.PLAN || !sorted(docs, 0, count)) Arrays.sort(docs, 0, count);
+             int at = 0;
+             while (at < count) {
+                 if (cancelled.getAsBoolean()) {
+@@ -742,7 +782,19 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
+         b.order(ByteOrder.LITTLE_ENDIAN);
+         int n = b.getInt();
+         for (int i = 0; i < n; i++) {
+-            FieldInfo fi = infos.fieldInfo(b.getInt());
++            int header = b.getInt();
++            if (header < 0) {
++                FieldInfo binaryField = infos.fieldInfo((header >>> 20) & 2047);
++                int size = header & 0xfffff;
++                StoredFieldVisitor.Status decision = visitor.needsField(binaryField);
++                if (decision == StoredFieldVisitor.Status.STOP) return;
++                if (decision == StoredFieldVisitor.Status.YES) {
++                    visitor.binaryField(binaryField, binary(b, b.position(), size));
++                }
++                b.position(b.position() + size);
++                continue;
++            }
++            FieldInfo fi = infos.fieldInfo(header);
+             byte type = b.get();
+             if (type == DERIVED_SOURCE) {
+                 StoredFieldVisitor.Status status = visitor.needsField(fi);
+@@ -837,12 +889,45 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
+         return new String(scratch, 0, len, StandardCharsets.UTF_8);
+     }
+
++    private static final boolean VIEW = Boolean.getBoolean("fetch.view");
++
++    /** Synchronous, bounded input. Keep the read cursor independent of the batch. */
++    private static final class BinaryView extends org.apache.lucene.store.DataInput {
++        private final ByteBuffer buffer;
++        private final int end;
++        private int at;
++
++        BinaryView(ByteBuffer buffer, int at, int length) {
++            java.util.Objects.checkFromIndexSize(at, length, buffer.limit());
++            this.buffer = buffer;
++            this.at = at;
++            this.end = at + length;
++        }
++
++        @Override public byte readByte() throws IOException {
++            if (at == end) throw new java.io.EOFException();
++            return buffer.get(at++);
++        }
++
++        @Override public void readBytes(byte[] dst, int offset, int length) throws IOException {
++            if (length < 0 || length > end - at) throw new java.io.EOFException();
++            buffer.get(at, dst, offset, length);
++            at += length;
++        }
++
++        @Override public void skipBytes(long count) throws IOException {
++            if (count < 0 || count > end - at) throw new java.io.EOFException();
++            at += (int) count;
++        }
++    }
++
+     /** The binary value at {@code [at, at + len)} of {@code b}, read in place. */
+     private static StoredFieldDataInput binary(ByteBuffer b, int at, int len) {
+         if (b.hasArray()) {
+             // Two arguments: `ByteArrayDataInput.length()` is its limit (offset + len), not len.
+             return new StoredFieldDataInput(new ByteArrayDataInput(b.array(), b.arrayOffset() + at, len), len);
+         }
++        if (VIEW) return new StoredFieldDataInput(new BinaryView(b, at, len), len);
+         return new StoredFieldDataInput(new ByteBuffersDataInput(List.of(b.slice(at, len))), len);
+     }
+ }
+diff --git a/opensearch-plugin/src/main/java/org/lucenerust/opensearch/RestStatsAction.java b/opensearch-plugin/src/main/java/org/lucenerust/opensearch/RestStatsAction.java
+index dfb4583ae..cecfd0287 100644
+--- a/opensearch-plugin/src/main/java/org/lucenerust/opensearch/RestStatsAction.java
++++ b/opensearch-plugin/src/main/java/org/lucenerust/opensearch/RestStatsAction.java
+@@ -61,6 +61,18 @@ public final class RestStatsAction extends BaseRestHandler {
+         b.field("accelerated_errors", stats.errorCount());
+         b.field("script_errors", stats.scriptErrorCount());
+         b.field("accelerated_fetches", stats.fetchCount());
++        if (NativeDocumentBatch.PROFILE) {
++            b.field("fetch_fills", NativeDocumentBatch.fills.sum());
++            b.field("fetch_framesRead", NativeDocumentBatch.framesRead.sum());
++            b.field("fetch_singles", NativeDocumentBatch.singles.sum());
++            b.field("fetch_copied", NativeDocumentBatch.copied.sum());
++            b.field("fetch_downcall", NativeDocumentBatch.downcall.sum());
++            b.field("fetch_replay", NativeDocumentBatch.replay.sum());
++            b.field("fetch_offered", NativeDocumentBatch.offered.sum());
++            b.field("fetch_prefetch", NativeDocumentBatch.prefetch.sum());
++            b.field("fetch_deferred", NativeDocumentBatch.deferred.sum());
++            b.field("fetch_output", NativeDocumentBatch.output.sum());
++        }
+         b.field("accelerated_sequential_fetches", stats.sequentialFetchCount());
+         b.field("accelerated_doc_values", stats.docValuesCount());
+         b.field("accelerated_highlights", stats.highlightCount());

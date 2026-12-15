@@ -1,0 +1,5 @@
+fork,variant,layer,clients,shape,pairs,wins,ratio,low,high,p95_ratio,p99_ratio,java_cpu_ms,native_cpu_ms,java_rps,native_rps
+1,base,https,32,page,5,2,1.0125,0.9827,1.0433,0.9749,0.979,0.5632,0.5449,3618.5324,3739.6195
+1,base,https,32,count,1,0,0.8123,,,1.3364,1.2175,0.362,0.5035,6985.9292,5674.644
+2,base,https,32,page,5,0,0.9776,0.9678,0.9878,1.0269,1.0167,0.5184,0.5365,3945.1091,3846.6686
+2,base,https,32,count,1,1,1.0901,,,0.8519,0.9598,0.492,0.3766,5778.3569,6299.1425

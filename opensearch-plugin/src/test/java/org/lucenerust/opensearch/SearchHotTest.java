@@ -28,6 +28,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 public class SearchHotTest {
     @BeforeClass
@@ -155,6 +156,50 @@ public class SearchHotTest {
                     }
                 }
                 assertEquals(9, stats.fetchCount());
+                assertEquals(0, stats.batchedFetchCount());
+                var fields = wrapped.storedFields();
+                AtomicInteger plans = new AtomicInteger();
+                int[] lateIds = new int[3];
+                NativeStoredFieldsReader.fetchStarted(false);
+                try {
+                    NativeDocumentBatch.defer(() -> {
+                        plans.incrementAndGet();
+                        NativeStoredFieldsReader.prefetch(wrapped, lateIds, 0, 3, () -> false);
+                    });
+                    // An inner fetch must neither consume nor forget the pending outer plan.
+                    NativeStoredFieldsReader.fetchStarted(false);
+                    try {
+                        assertFalse(NativeStoredFieldsReader.outerFetch());
+                        assertEquals(4, fields.document(4).getField("value").numericValue().intValue());
+                    } finally {
+                        NativeStoredFieldsReader.fetchEnded();
+                    }
+                    assertTrue(NativeStoredFieldsReader.outerFetch());
+                    assertEquals(0, plans.get());
+                    lateIds[1] = 1;
+                    lateIds[2] = 2;
+                    for (int id : lateIds) {
+                        assertEquals(id, fields.document(id).getField("value").numericValue().intValue());
+                    }
+                    assertEquals(1, plans.get());
+                    assertEquals(3, stats.batchedFetchCount());
+                    assertEquals(13, stats.fetchCount());
+                } finally {
+                    NativeStoredFieldsReader.fetchEnded();
+                }
+                NativeStoredFieldsReader.fetchStarted(false);
+                try {
+                    NativeDocumentBatch.defer(() -> fail("stale plan"));
+                } finally {
+                    NativeStoredFieldsReader.fetchEnded();
+                }
+                NativeStoredFieldsReader.fetchStarted(false);
+                try {
+                    assertEquals(1, fields.document(1).getField("value").numericValue().intValue());
+                    assertEquals(3, stats.batchedFetchCount());
+                } finally {
+                    NativeStoredFieldsReader.fetchEnded();
+                }
                 int[] many = new int[NativeStoredFieldsReader.PREFETCH_BATCH + 1];
                 Arrays.fill(many, 1);
                 AtomicInteger polls = new AtomicInteger();

@@ -249,7 +249,7 @@ This is per node. Its counters are totals since the node started:
 | `fallbacks.<reason>` | searches OpenSearch answered, by reason ([the list](feature-matrix.md#falls-back-and-why)) | stable; a reason you did not expect is a query shape to look at |
 | `accelerated_errors` | accelerated calls that failed and were re-run on the fallback path | **0**. Each one is logged; see [Failure signatures](#failure-signatures) |
 | `open_accelerated_readers` | accelerated readers held (one per open searcher reader) | tracks refreshes; steady growth under steady traffic is a leak |
-| `accelerated_fetches`, `accelerated_sequential_fetches`, `fetch_nanos` (`accelerated`, `fallback`) | accelerated stored-field reads and the time on each path | |
+| `accelerated_fetches`, `accelerated_batched_fetches` (documents replayed from batches), `accelerated_sequential_fetches`, `fetch_nanos` (`accelerated`, `fallback`) | accelerated stored-field reads and the time on each path | |
 | `query_phase_nanos` (`accelerated`, `fallback`), `analyzed_values` (`accelerated`, `fallback`) | query-phase time and analyzed text values, per path | |
 | `engines.accelerated`, `engines.standard`, `engines.nrt_replica`, `engines.accelerated_indexer` | engines built on this node, by kind | `accelerated` matches the accelerated-engine shard copies placed here |
 

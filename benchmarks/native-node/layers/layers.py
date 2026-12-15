@@ -36,13 +36,15 @@ def launch(mode):
         segments,=path.glob('segments_*')
         cmd=['./engine',str(path),segments.name]
     elif mode in LOCAL:
-        cmd=java+['-cp',CLASSPATH,'org.lucenerust.opensearch.LocalLayer',mode,str(path)]
+        main = ('org.lucenerust.opensearch.SequentialLayer' if mode == 'sequential'
+                else 'org.lucenerust.opensearch.LocalLayer')
+        cmd=java+['-cp',CLASSPATH,main,mode,str(path)]
     else:
         node=start(mode)
         cmd=java[:-1]+['-XX:ActiveProcessorCount=2','-cp','runner:node34:lib/*:modules/transport-grpc/*',
                         'bench.Wire','stock-sec/config/root-ca.pem']
     try:
-        with subprocess.Popen(['taskset','-c','6,7' if node else '0-5',*cmd],stdin=subprocess.PIPE,
+        with subprocess.Popen(['taskset','-c',os.getenv('WIRE_CPU','6,7') if node else os.getenv('LAYER_CPU','0-5'),*cmd],stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE,text=True,bufsize=1) as runner:
             try:
                 yield node,runner

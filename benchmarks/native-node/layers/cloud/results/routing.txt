@@ -1,0 +1,20 @@
+combined node 1151 115100 0 {'fetch_fills': 0, 'fetch_framesRead': 0, 'fetch_singles': 115100, 'fetch_copied': 0, 'fetch_downcall': 0, 'fetch_replay': 0, 'fetch_offered': 0, 'fetch_prefetch': 0, 'fetch_deferred': 0, 'fetch_output': 0}
+combined https 57 5700 0 {'fetch_fills': 0, 'fetch_framesRead': 0, 'fetch_singles': 5700, 'fetch_copied': 0, 'fetch_downcall': 0, 'fetch_replay': 0, 'fetch_offered': 0, 'fetch_prefetch': 0, 'fetch_deferred': 0, 'fetch_output': 0}
+combined grpc 99 9900 0 {'fetch_fills': 0, 'fetch_framesRead': 0, 'fetch_singles': 9900, 'fetch_copied': 0, 'fetch_downcall': 0, 'fetch_replay': 0, 'fetch_offered': 0, 'fetch_prefetch': 0, 'fetch_deferred': 0, 'fetch_output': 0}
+standard fetch security parity passed
+heap node 1009 100900 0 {'fetch_fills': 0, 'fetch_framesRead': 0, 'fetch_singles': 100900, 'fetch_copied': 0, 'fetch_downcall': 0, 'fetch_replay': 0, 'fetch_offered': 0, 'fetch_prefetch': 0, 'fetch_deferred': 0, 'fetch_output': 0}
+heap https 60 6000 0 {'fetch_fills': 0, 'fetch_framesRead': 0, 'fetch_singles': 6000, 'fetch_copied': 0, 'fetch_downcall': 0, 'fetch_replay': 0, 'fetch_offered': 0, 'fetch_prefetch': 0, 'fetch_deferred': 0, 'fetch_output': 0}
+heap grpc 94 9400 0 {'fetch_fills': 0, 'fetch_framesRead': 0, 'fetch_singles': 9400, 'fetch_copied': 0, 'fetch_downcall': 0, 'fetch_replay': 0, 'fetch_offered': 0, 'fetch_prefetch': 0, 'fetch_deferred': 0, 'fetch_output': 0}
+standard fetch security parity passed
+combined node 939 93900 0 {'fetch_fills': 939, 'fetch_framesRead': 93900, 'fetch_singles': 0, 'fetch_copied': 0, 'fetch_downcall': 166036582, 'fetch_replay': 142508465, 'fetch_offered': 93900, 'fetch_prefetch': 0, 'fetch_deferred': 0, 'fetch_output': 102044886}
+combined https 48 4800 0 {'fetch_fills': 48, 'fetch_framesRead': 4800, 'fetch_singles': 0, 'fetch_copied': 0, 'fetch_downcall': 5545627, 'fetch_replay': 2336980, 'fetch_offered': 4800, 'fetch_prefetch': 0, 'fetch_deferred': 0, 'fetch_output': 5216352}
+combined grpc 75 7500 0 {'fetch_fills': 75, 'fetch_framesRead': 7500, 'fetch_singles': 0, 'fetch_copied': 0, 'fetch_downcall': 13255048, 'fetch_replay': 6247046, 'fetch_offered': 7500, 'fetch_prefetch': 0, 'fetch_deferred': 0, 'fetch_output': 8150550}
+standard fetch security parity passed
+heap node 1029 102900 0 {'fetch_fills': 1029, 'fetch_framesRead': 102900, 'fetch_singles': 0, 'fetch_copied': 111825546, 'fetch_downcall': 152131241, 'fetch_replay': 92614811, 'fetch_offered': 102900, 'fetch_prefetch': 0, 'fetch_deferred': 0, 'fetch_output': 111825546}
+heap https 60 6000 0 {'fetch_fills': 60, 'fetch_framesRead': 6000, 'fetch_singles': 0, 'fetch_copied': 6520440, 'fetch_downcall': 10380919, 'fetch_replay': 2442320, 'fetch_offered': 6000, 'fetch_prefetch': 0, 'fetch_deferred': 0, 'fetch_output': 6520440}
+heap grpc 117 11700 0 {'fetch_fills': 117, 'fetch_framesRead': 11700, 'fetch_singles': 0, 'fetch_copied': 12714858, 'fetch_downcall': 14522383, 'fetch_replay': 2841179, 'fetch_offered': 11700, 'fetch_prefetch': 0, 'fetch_deferred': 0, 'fetch_output': 12714858}
+standard fetch security parity passed
+base node 1116 111600 0 {'fetch_fills': 4464, 'fetch_framesRead': 111600, 'fetch_singles': 0, 'fetch_copied': 122409576, 'fetch_downcall': 197524712, 'fetch_replay': 137133212, 'fetch_offered': 111600, 'fetch_prefetch': 1116, 'fetch_deferred': 0, 'fetch_output': 122409576}
+base https 56 5600 0 {'fetch_fills': 224, 'fetch_framesRead': 5600, 'fetch_singles': 0, 'fetch_copied': 6142416, 'fetch_downcall': 6165215, 'fetch_replay': 1798326, 'fetch_offered': 5600, 'fetch_prefetch': 56, 'fetch_deferred': 0, 'fetch_output': 6142416}
+base grpc 97 9700 0 {'fetch_fills': 388, 'fetch_framesRead': 9700, 'fetch_singles': 0, 'fetch_copied': 10639542, 'fetch_downcall': 20519646, 'fetch_replay': 1718147, 'fetch_offered': 9700, 'fetch_prefetch': 97, 'fetch_deferred': 0, 'fetch_output': 10639542}
+standard fetch security parity passed

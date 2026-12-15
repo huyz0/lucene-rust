@@ -153,6 +153,10 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
         }
     }
 
+    static boolean outerFetch() {
+        return FETCHING.get()[0] == 1;
+    }
+
     /** Whether the fetch phase running on this thread drops every k-NN vector from its output. */
     static boolean vectorsDropped() {
         long[] n = FETCHING.get();
@@ -427,7 +431,7 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
             if (h == 0) {
                 return;
             }
-            if (!shared.derivedSource && FETCHING.get()[0] == 1) {
+            if (!shared.derivedSource && outerFetch()) {
                 NativeDocumentBatch.plan(this, docs, from, count);
             }
             int rc = NativeSearch.prefetchDocuments(h, ord, docs, from, count);
@@ -449,9 +453,9 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
                 return false;
             }
             boolean derived = shared.derivedSource;
-            if (!derived && FETCHING.get()[0] == 1 && NativeDocumentBatch.read(this, h, ord, docID, bytes ->
+            if (!derived && outerFetch() && NativeDocumentBatch.read(this, h, ord, docID, bytes ->
                 replay(fieldInfos, bytes, visitor, (fi, v) -> derivedSource(h, docID, fi, v, lucene), values(h, docID, lucene)))) {
-                shared.stats.nativeFetch(sequential);
+                shared.stats.nativeFetch(sequential, true);
                 return true;
             }
             int rc = NativeSearch.document(h, ord, docID, bytes -> {

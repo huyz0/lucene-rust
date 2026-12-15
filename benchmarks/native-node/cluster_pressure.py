@@ -306,14 +306,23 @@ def interrupt(disconnect, native=False):
     body = HEAVY if not native else dict(size=0, aggs={
         't' + str(i): {'terms': {'field': ('n' if i%2 else 'price'), 'size': 5+i, 'shard_size': 50+i}}
         for i in range(32)})
+    if TLS and native:
+        # TLS task polling includes authorization and a handshake. Keep enough
+        # work in flight to observe the task and a native scope before cancelling.
+        body['size'] = 1000
+        body['aggs'].update({'wide'+str(i): {'terms': {
+            'field': 'price', 'size': 1000 + i, 'shard_size': 1500 + i}} for i in range(24)})
     ports = [0,1,2]
     tag = 'pressure-' + uuid.uuid4().hex
     base = resources(ports)
     old = sum(s['off_heap_memory']['cancelled_mid_call'] for s in stats())
     with POOL(1) as pool:
         if disconnect:
-            con = http.client.HTTPConnection('127.0.0.1', BASE, timeout=60)
-            con.request("POST", SEARCH, json.dumps(body), {'X-Opaque-Id': tag, 'Content-Type':'application/json'})
+            con = connection()
+            headers = {'X-Opaque-Id': tag, 'Content-Type':'application/json'}
+            if TLS:
+                headers['Authorization'] = AUTH['pressure_reader']
+            con.request("POST", SEARCH, json.dumps(body), headers)
         else:
             pending = pool.submit(call, SEARCH, body, tag=tag, accept_error=True)
         parent, children = wait(lambda: in_flight(tag), 5, .002)
@@ -392,7 +401,7 @@ def counter(snapshot, name):
     return sum(s[name] for s in snapshot)
 
 
-def measure_case(nodes, engine, body, clients, count, phase, paced=True, rate=None):
+def measure_case(nodes, engine, body, clients, count, phase, paced=True, rate=None, fetch_enabled=None):
     assert count % clients == 0
     slow = body == SLOW
     encoded = json.dumps(body).encode()
@@ -485,7 +494,9 @@ def measure_case(nodes, engine, body, clients, count, phase, paced=True, rate=No
     errors = delta('accelerated_errors')
     assert not errors and accelerated == (4 * count if engine == 'native' else 0), (engine, accelerated, count, errors)
     if slow:
-        if TLS and not ENGINE:
+        if fetch_enabled is not None:
+            assert fetches == (count * body['size'] if fetch_enabled else 0), (engine, fetches)
+        elif TLS and not ENGINE:
             assert fetches == 0, (engine, fetches)
         else:
             assert (fetches > 0) == (engine == 'native'), (engine, fetches)

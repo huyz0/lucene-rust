@@ -1,5 +1,7 @@
 # Direct search spike handoff
 
+The [cloud fetch follow-up](layers/cloud/README.md) explains why single-shard searches still made one native read per hit and measures deferred batching. The earlier results below are unchanged.
+
 Checkpoint on `huy/direc-spike` from `20979b9e2`. Keep the base revision available for comparisons. This branch is experimental. The replacement has not met the requirement to beat standard accelerated search across every representative workload on throughput, tail latency, allocations and peak memory.
 
 The [secured fetch follow-up](layers/secured-fetch/README.md) tests the first item below on the same standard-engine index. The original checkpoint and layer measurements predate this change.

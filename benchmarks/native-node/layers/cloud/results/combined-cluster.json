@@ -1,0 +1,270 @@
+{
+  "cancel": [
+    {
+      "disconnect": false,
+      "children_seen": 4,
+      "cleanup_ms": 105.45,
+      "native_cancels": 4,
+      "before": {
+        "pressure1": [
+          0,
+          0,
+          0
+        ],
+        "pressure0": [
+          0,
+          0,
+          0
+        ],
+        "pressure2": [
+          0,
+          0,
+          0
+        ]
+      },
+      "after": {
+        "pressure1": [
+          0,
+          0,
+          0
+        ],
+        "pressure0": [
+          0,
+          0,
+          0
+        ],
+        "pressure2": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "disconnect": false,
+      "children_seen": 4,
+      "cleanup_ms": 115.88,
+      "native_cancels": 3,
+      "before": {
+        "pressure1": [
+          0,
+          0,
+          0
+        ],
+        "pressure0": [
+          0,
+          0,
+          0
+        ],
+        "pressure2": [
+          0,
+          0,
+          0
+        ]
+      },
+      "after": {
+        "pressure1": [
+          0,
+          0,
+          0
+        ],
+        "pressure0": [
+          0,
+          0,
+          0
+        ],
+        "pressure2": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "disconnect": false,
+      "children_seen": 4,
+      "cleanup_ms": 81.41,
+      "native_cancels": 1,
+      "before": {
+        "pressure1": [
+          0,
+          0,
+          0
+        ],
+        "pressure0": [
+          0,
+          0,
+          0
+        ],
+        "pressure2": [
+          0,
+          0,
+          0
+        ]
+      },
+      "after": {
+        "pressure1": [
+          0,
+          0,
+          0
+        ],
+        "pressure0": [
+          0,
+          0,
+          0
+        ],
+        "pressure2": [
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  ],
+  "disconnect": [
+    {
+      "disconnect": true,
+      "children_seen": 4,
+      "cleanup_ms": 199.9,
+      "native_cancels": 2,
+      "before": {
+        "pressure1": [
+          0,
+          0,
+          0
+        ],
+        "pressure0": [
+          0,
+          0,
+          0
+        ],
+        "pressure2": [
+          0,
+          0,
+          0
+        ]
+      },
+      "after": {
+        "pressure1": [
+          0,
+          0,
+          0
+        ],
+        "pressure0": [
+          0,
+          0,
+          0
+        ],
+        "pressure2": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "disconnect": true,
+      "children_seen": 4,
+      "cleanup_ms": 154.38,
+      "native_cancels": 4,
+      "before": {
+        "pressure1": [
+          0,
+          0,
+          0
+        ],
+        "pressure0": [
+          0,
+          0,
+          0
+        ],
+        "pressure2": [
+          0,
+          0,
+          0
+        ]
+      },
+      "after": {
+        "pressure1": [
+          0,
+          0,
+          0
+        ],
+        "pressure0": [
+          0,
+          0,
+          0
+        ],
+        "pressure2": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "disconnect": true,
+      "children_seen": 4,
+      "cleanup_ms": 152.66,
+      "native_cancels": 4,
+      "before": {
+        "pressure1": [
+          0,
+          0,
+          0
+        ],
+        "pressure0": [
+          0,
+          0,
+          0
+        ],
+        "pressure2": [
+          0,
+          0,
+          0
+        ]
+      },
+      "after": {
+        "pressure1": [
+          0,
+          0,
+          0
+        ],
+        "pressure0": [
+          0,
+          0,
+          0
+        ],
+        "pressure2": [
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  ],
+  "retry": {
+    "failed": "pressure1",
+    "promoted_shards": [
+      "0",
+      "2"
+    ],
+    "children_seen": 4,
+    "survivor_executions": 4,
+    "retry_ms": 346.18,
+    "promotion_ms": 365.15,
+    "after": {
+      "pressure0": [
+        0,
+        0,
+        0
+      ],
+      "pressure2": [
+        0,
+        0,
+        0
+      ]
+    },
+    "recovered": "green"
+  }
+}

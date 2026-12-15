@@ -54,7 +54,7 @@ public final class Meter {
                 pool.execute(context.apply(job));
             }
             var batches = new java.util.ArrayList<long[]>();
-            for (var job: jobs) batches.add(job.get(100,TimeUnit.SECONDS));
+            for (var job: jobs) batches.add(job.get(Math.max(100L, millis/1000L + 60L),TimeUnit.SECONDS));
             long elapsed=last.get()-start[0], usage=cpu()-start[1];
             long[] times=batches.stream().flatMapToLong(Arrays::stream).sorted().toArray();
             int len=times.length;

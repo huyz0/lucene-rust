@@ -1,5 +1,7 @@
 # Native stored fields under Security on the standard engine
 
+The [cloud fetch follow-up](../cloud/README.md) explains why single-shard searches still made one native read per hit and measures deferred batching. The earlier results below are unchanged.
+
 The change activates native fetch on the secured standard engine. The measurements do not support promoting it to main for performance.
 
 The [routing checks](verification.txt) report plugin jar, route, accelerated queries, accelerated stored-field reads and errors. The original jar recorded zero accelerated reads. The updated jar recorded exactly 100 per request across NodeClient, HTTPS and gRPC. The [security test](../../../../opensearch-plugin/e2e/standard_fetch.py) also compared Java and accelerated results for an administrator and a reader with document filtering, field exclusions and masking. It checked denied access, concurrent readers, explicit sorting and switching fetch off again. Both jars passed. This check uses a separate two-batch index.

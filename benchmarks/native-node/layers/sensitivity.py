@@ -11,6 +11,8 @@ source=source.replace('var bytes=stored.document(i).getBinaryValue("_source");\n
 assert 'seq.document' in source and 'getMergeInstance' in source
 Path('SequentialLayer.java').write_text(source)
 subprocess.run(['javac','-proc:none','-cp',layers.CLASSPATH,'-d','runner','SequentialLayer.java'],check=True)
+if sys.argv[1:] == ["--compile-only"]:
+    sys.exit(0)
 # Keep seeds and warmup thresholds. Extend the cap for the two flagged comparator sessions.
 program=Path('layers.py').read_text().replace("else 'measurements'", "else 'sensitivity'")
 program=program.replace("range(4):","range(8):").replace("'lucene','engine','ffm'","'lucene','engine','ffm','sequential'")

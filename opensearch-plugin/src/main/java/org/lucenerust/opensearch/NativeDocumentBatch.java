@@ -45,16 +45,28 @@ final class NativeDocumentBatch {
     private int offset;
     private boolean busy;
     private boolean charged;
+    private Runnable pending;
 
-    static void plan(Object leaf, int[] ids, int from, int count) {
-        if (count < 2 || Binding.READ == null) {
-            return;
-        }
+    // The single-shard shortcut fills docIdsToLoad after onPreFetchPhase.
+    // Hold the context only until the first eligible read or fetchEnded.
+    static void defer(Runnable plan) {
+        current().pending = plan;
+    }
+
+    private static NativeDocumentBatch current() {
         NativeDocumentBatch batch = CURRENT.get();
         if (batch == null) {
             batch = new NativeDocumentBatch();
             CURRENT.set(batch);
         }
+        return batch;
+    }
+
+    static void plan(Object leaf, int[] ids, int from, int count) {
+        if (count < 2 || Binding.READ == null) {
+            return;
+        }
+        NativeDocumentBatch batch = current();
         if (count > batch.ids.length - batch.planned || batch.find(leaf) >= 0) {
             return;
         }
@@ -86,6 +98,7 @@ final class NativeDocumentBatch {
             Arrays.fill(batch.leaves, 0, batch.size, null);
             batch.size = batch.planned = 0;
             batch.active = -1;
+            batch.pending = null;
             batch.charged = false;
         }
     }
@@ -100,13 +113,15 @@ final class NativeDocumentBatch {
         if (batch == null || batch.busy) {
             return false;
         }
-        int slot = batch.find(leaf);
-        if (slot < 0) {
-            return false;
-        }
         batch.busy = true;
         try {
-            return batch.visit(slot, handle, segment, doc, visitor);
+            Runnable plan = batch.pending;
+            if (plan != null) {
+                batch.pending = null;
+                plan.run();
+            }
+            int slot = batch.find(leaf);
+            return slot >= 0 && batch.visit(slot, handle, segment, doc, visitor);
         } finally {
             batch.busy = false;
         }

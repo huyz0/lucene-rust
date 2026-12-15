@@ -55,9 +55,9 @@ def start(mode):
     if mode=='standard':
         opts.append('-Esearch.accelerated.direct.enabled=false')
     with open('node.log','w') as log:
-        p=subprocess.Popen(['taskset','-c','0-5',*opts],cwd=home,stdout=log,stderr=subprocess.STDOUT,
+        p=subprocess.Popen(['taskset','-c',os.getenv('LAYER_CPU','0-5'),*opts],cwd=home,stdout=log,stderr=subprocess.STDOUT,
              env=dict(os.environ,OPENSEARCH_JAVA_HOME=str(home/'jdk'),
-                OPENSEARCH_JAVA_OPTS='-Xms2g -Xmx2g -XX:ActiveProcessorCount=6 -XX:-UseContainerSupport --enable-native-access=ALL-UNNAMED -Xlog:disable'))
+                OPENSEARCH_JAVA_OPTS='-Xms2g -Xmx2g -XX:ActiveProcessorCount=6 -XX:-UseContainerSupport --enable-native-access=ALL-UNNAMED -Xlog:disable '+os.getenv('LAYER_JVM','')))
     def ready():
         if p.poll()!=None: raise AssertionError('node exited')
         h=cp.health()

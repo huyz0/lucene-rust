@@ -61,6 +61,7 @@ public final class RestStatsAction extends BaseRestHandler {
         b.field("accelerated_errors", stats.errorCount());
         b.field("script_errors", stats.scriptErrorCount());
         b.field("accelerated_fetches", stats.fetchCount());
+        b.field("accelerated_batched_fetches", stats.batchedFetchCount());
         b.field("accelerated_sequential_fetches", stats.sequentialFetchCount());
         b.field("accelerated_doc_values", stats.docValuesCount());
         b.field("accelerated_highlights", stats.highlightCount());

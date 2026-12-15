@@ -1,0 +1,1 @@
+base 90554 9055400 {'total': 6875, 'lucene_ffi': 1173, 'NativeMemory': 730, 'FetchPhase': 3241, 'SecurityFilter': 791, 'NativeStoredFieldsReader': 2491, 'DlsFls': 2849, 'NativeDocumentBatch': 2021, 'Visitor': 696, 'decompress': 730, 'SearchHit': 263}

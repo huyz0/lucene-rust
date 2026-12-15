@@ -1,5 +1,7 @@
 # Where accelerated search gains and loses throughput
 
+The [cloud fetch follow-up](cloud/README.md) explains why single-shard searches still made one native read per hit and measures deferred batching. The earlier results below are unchanged.
+
 **The 100-hit advantage largely disappears between the Java bridge and the secured OpenSearch search action.** At 64 clients, standalone Rust achieved 4.27× the throughput of Java Lucene with sequential reads. The FFM path retained 2.84×. Enhanced OpenSearch achieved 0.98× stock in process, 0.83× over HTTPS and 0.90× over gRPC. The in-process interval is wide, so the data supports no reliable win there.
 
 **Exact Boolean counts have a different problem.** With the native segment query cache disabled, the standalone reader achieved 0.90× Java at one client and 0.98× at 64. There is no 2× advantage to preserve on this query. The enhanced OpenSearch count ratio fell to 0.60× at 64 clients before client transport, losing all five paired comparisons. The 95% paired interval was 0.53–0.67. Replacing client transport cannot by itself explain that result.

@@ -15,7 +15,7 @@ GET /_nodes/stats/jvm,breaker,indices,fs
 | Coverage | Deltas of `accelerated_queries` and `fallbacks` by reason | Compare like request mixes and count shard work separately from client calls |
 | Failures | `accelerated_errors`, node logs, 429s | Investigate failed native work separately from unsupported requests |
 | Readers | `open_accelerated_readers`, refresh rate, retained contexts | Short peaks can follow refresh. A persistent rise deserves investigation |
-| Fetch | `accelerated_fetches`, `fetch_nanos` and source sizes | Split retrieval cost from matching cost |
+| Fetch | `accelerated_fetches`, `accelerated_batched_fetches` (documents replayed from batches), `fetch_nanos` and source sizes | Split retrieval cost from matching cost |
 | Memory | `off_heap_memory`, JVM occupancy, page cache, breaker trips | Compare with concurrent request counts |
 | Vectors | `knn_recall`, application recall and storage reads | Check sample volume and explicit overrides |
 
