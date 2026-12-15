@@ -33,6 +33,7 @@ def prove(variant, archive):
         coord.ok("PUT", "/_cluster/settings", {"persistent": {**ml.SETTINGS["persistent"],
             "plugins.ml_commons.allow_custom_deployment_plan": True,
             "plugins.ml_commons.model_auto_redeploy.enable": False,
+            "plugins.ml_commons.ml_task_timeout_in_seconds": 8,
             "plugins.ml_commons.sync_up_job_interval_in_seconds": 2}})
         task = ml.register(coord, "tiny-bert", archive, "bert", "mean", True)
         mid = coord.task(task["task_id"])["model_id"]
@@ -62,6 +63,8 @@ def prove(variant, archive):
         health = coord.ok("GET", "/_cluster/health?wait_for_nodes=2&timeout=60s")
         if health["timed_out"]:
             raise AssertionError(health)
+        early = spare.ok("GET", base + "tasks/" + ack["task_id"])
+        print(variant, "initial state", early["state"], flush=True)
         for _ in range(90):
             current = coord.ok("GET", path)
             failed = spare.ok("GET", base + "tasks/" + ack["task_id"])
