@@ -187,6 +187,8 @@ public final class LocalModels {
             }
             memory.checkModelCount(isRemote, models.values().stream().filter(d -> "REMOTE".equals(d.functionName()) == isRemote).count());
             if (isRemote) {
+                // Internal deployment and restart recovery may have no REST context.
+                if (model.get("tenant_id") instanceof String tenant) MlTenant.receive(MlCommons.get(), tenant);
                 remote.open(model, ActionListener.wrap(handle -> {
                     put(modelId, new Deployed(handle, function, model));
                     all.onResponse(null);

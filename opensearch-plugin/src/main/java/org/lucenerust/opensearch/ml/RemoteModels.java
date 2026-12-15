@@ -649,8 +649,10 @@ final class RemoteModels {
     /** Opens the connector of remote model document {@code model} in Rust; the handle. */
     @SuppressWarnings("unchecked")
     void open(Map<String, Object> model, ActionListener<Long> listener) {
-        String tenant = (String) model.get("tenant_id");
-        if (tenant != null) MlTenant.receive(MlCommons.get(), tenant);
+        String tenant = MlTenant.current(client);
+        if (!java.util.Objects.equals(tenant, model.getOrDefault("tenant_id", tenant))) {
+            throw new OpenSearchStatusException("Invalid tenant for remote model", RestStatus.FORBIDDEN);
+        }
         ActionListener<Map<String, Object>> withConnector = ActionListener.wrap(connector -> masterKey(tenant, ActionListener.wrap(key -> {
             Connection connection = connection(connector, key);
             long[] handle = new long[1];

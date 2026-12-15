@@ -3,6 +3,8 @@ import http.server
 import json
 import threading
 import tempfile
+import zipfile
+from pathlib import Path
 import secrets
 import urllib.error
 import urllib.request
@@ -27,7 +29,7 @@ def exercise(variant, port):
         with response:
             reply = json.load(response)
             if response.status != status:
-                raise AssertionError((variant, method, path, tenant, status, response.status, str(reply)[:350]))
+                raise AssertionError((variant, method, path, tenant, status, response.status, str(reply)[:750]))
             return reply
 
     def search(collection, tenant):
@@ -73,6 +75,7 @@ def exercise(variant, port):
                 "plugins.ml_commons.agentic_memory_enabled=true",
                 "plugins.ml_commons.connector.private_ip_enabled=true",
                 "plugins.ml_commons.trusted_connector_endpoints_regex=" + endpoint.replace(".", "[.]")]
+
     def predict(tenant, model):
         model_path = "models/" + model
         call("POST", model_path + "/_deploy", tenant, {})
@@ -89,12 +92,25 @@ def exercise(variant, port):
     data = tempfile.TemporaryDirectory(dir=nodectl.NODE_HOME)
     try:
         nodectl.run(name, variant, port, settings=settings, data=data.name)
-        # Local multi-tenancy expects metadata storage to be provisioned.
-        config = urllib.request.Request(f"http://127.0.0.1:{port}/.plugins-ml-config", b'{}',
-                                        {"Content-Type": "application/json"}, method="PUT")
-        with urllib.request.urlopen(config, timeout=20) as response:
-            if not json.load(response)["acknowledged"]:
-                raise AssertionError("config index creation failed")
+        # With multi-tenancy enabled stock expects provisioned metadata. Use the
+        # mappings from the bundled stock jar for both fresh installations.
+        jar = Path(nodectl.dist("stock")) / "plugins/opensearch-ml/opensearch-ml-common-3.9.0.0.jar"
+        with zipfile.ZipFile(jar) as archive:
+            for table in ("config", "model_group", "model", "connector", "task", "agent",
+                          "index_insight_config", "index_insight_storage", "memory_container"):
+                template = archive.read("index-mappings/ml_" + table + ".json")
+                # Match stock IndexUtils.replacePlaceholders using its own resources.
+                for field in ("user", "connector"):
+                    token = (field.upper() + "_MAPPING_PLACEHOLDER").encode()
+                    template = template.replace(token, archive.read("index-mappings/placeholders/" + field + ".json"))
+                mapping = json.loads(template)
+                suffix = "am-memory-container" if table == "memory_container" else table.replace("_", "-")
+                config = urllib.request.Request(f"http://127.0.0.1:{port}/.plugins-ml-" + suffix,
+                                                json.dumps({"mappings": mapping}).encode(),
+                                                {"Content-Type": "application/json"}, method="PUT")
+                with urllib.request.urlopen(config, timeout=20) as response:
+                    if not json.load(response)["acknowledged"]:
+                        raise AssertionError(("metadata index creation failed", table))
         register = "model_groups/_register"
         call("POST", register, None, {"name": "same"}, 403)
         groups = {}
@@ -139,6 +155,10 @@ def exercise(variant, port):
             if stage:
                 nodectl.stop(name)
                 nodectl.run(name, variant, port, settings=settings, data=data.name)
+                health = f"http://127.0.0.1:{port}/_cluster/health?wait_for_status=yellow&timeout=90s"
+                with urllib.request.urlopen(health, timeout=100) as response:
+                    if json.load(response)["timed_out"]:
+                        raise AssertionError((variant, "incomplete metadata recovery"))
             for tenant, key in models.items():
                 enabled = call("GET", "index_insight_config", tenant)["is_enable"]
                 if enabled != (tenant == "blue"):

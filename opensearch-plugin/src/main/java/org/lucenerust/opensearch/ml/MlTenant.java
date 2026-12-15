@@ -31,7 +31,7 @@ final class MlTenant {
         String name = action.name().substring(MlActions.ML.length());
         boolean required = switch (name) {
             case "register_model_group", "update_model_group", "register_model", "create_connector", "update_connector",
-                "deploy_model", "undeploy_models", "predict", "mcp/connector/list_tools", "config/get" -> true;
+                "register_model_meta", "upload_model_chunk", "deploy_model", "undeploy_models", "predict", "predict/stream", "mcp/connector/list_tools", "config/get" -> true;
             default -> name.startsWith("model_groups/") || name.startsWith("models/") || name.startsWith("connectors/")
                 || name.startsWith("agents/") || name.startsWith("tasks/") || name.startsWith("memory_containers/")
                 || name.startsWith("index_insight");
@@ -110,6 +110,11 @@ final class MlTenant {
     static void filter(Client client, String index, SearchSourceBuilder source) {
         String tenant = current(client);
         if (tenant == null || !RESOURCES.contains(index)) return;
+        // A global aggregation and suggestions run outside the main query.
+        if (source.suggest() != null || (source.aggregations() != null
+            && source.aggregations().getAggregatorFactories().stream().anyMatch(agg -> "global".equals(agg.getType())))) {
+            throw forbidden();
+        }
         var scoped = QueryBuilders.boolQuery().filter(QueryBuilders.termQuery(FIELD, tenant));
         if (source.query() != null) scoped.must(source.query());
         source.query(scoped);
