@@ -230,6 +230,8 @@ def models(call, ids):
                     label = "blue" if "chat-blue" in question else "red"
                     answer = {"dsl_query": {"query": {"term": {"label": label}}}}
                     output = {"response": json.dumps(answer)}
+                if "no-dsl" in question:
+                    output = {"response": json.dumps({"query": {"match_all": {}}})}
                 if question.startswith("rank-"):
                     output["priority"] = int(question.split("-")[1])
                 data = json.dumps(output).encode()
@@ -344,12 +346,6 @@ def agentic(call, url):
                            "actions": [{"action_type": "predict", "method": "POST", "url": url,
                                         "headers": {"content-type": "application/json"},
                                         "request_body": '{"question": "${parameters.question}"}'}]}}
-    implicit = dict(model, name="implicit-translator")
-    implicit.pop("model_group_id")
-    automatic = call("POST", "_plugins/_ml/models/_register?deploy=true", implicit)["model_id"]
-    info = call("GET", "_plugins/_ml/models/" + automatic)
-    auto_group = call("GET", "_plugins/_ml/model_groups/" + info["model_group_id"])
-    print("Implicit group", auto_group.get("access"), auto_group.get("owner", {}).get("name"), flush=True)
     mid = call("POST", "_plugins/_ml/models/_register?deploy=true", model)["model_id"]
     for _ in range(60):
         if call("GET", "_plugins/_ml/models/" + mid)["model_state"] == "DEPLOYED":
@@ -402,7 +398,14 @@ def agentic(call, url):
             raise AssertionError(("conversational result", result))
         if memory and memory != ext["memory_id"]:
             raise AssertionError(("conversation changed", ext))
+        if json.loads(ext["dsl_query"]) != {"query": {"term": {"label": label}}}:
+            raise AssertionError(("conversation context", ext))
         memory = ext["memory_id"]
+    failure = call("POST", "items/_search?search_pipeline=chat-translate",
+                   {"query": {"agentic": {"query_text": "no-dsl"}}}, status=400)
+    if "No valid 'dsl_query' found in conversational agent response" not in failure["error"]["reason"]:
+        raise AssertionError(("invalid conversational response", failure))
+    print("Verified conversational DSL, memory reuse and invalid responses", flush=True)
     return rag(call, url.replace("translate", "answer"))
 
 
