@@ -171,7 +171,8 @@ def controller(calls, mid, stage):
     predict = "_plugins/_ml/_predict/text_embedding/" + mid
     body = {"text_docs": ["hello"], "return_number": True, "target_response": ["sentence_embedding"]}
     for i, caller in enumerate(calls):
-        if caller("GET", api, user="owner")["user_rate_limiter"] != rules["user_rate_limiter"]:
+        stored = caller("GET", api, user="owner")["user_rate_limiter"]
+        if {user: stored[user] for user in PROBES} != rules["user_rate_limiter"]:
             raise AssertionError(("controller changed", i, stage))
         caller("GET", api, user="other", status=403)
         user = f"quota-{stage}-{i}"
@@ -181,6 +182,16 @@ def controller(calls, mid, stage):
     # Repeat each mutation on both sides of the roll. Every coordinator must
     # enforce the new per-worker allowance, including workers of the other type.
     for index, allowance in ((0, 2), (2, 1)):
+        pending = f"pending-{stage}-{index}"
+        calls[index]("PUT", api, {"user_rate_limiter": {pending: {"limit": "3"}}}, "owner")
+        for i, caller in enumerate(calls):
+            caller("POST", predict, body, f"quota-{stage}-{i}", 429)
+        calls[index]("PUT", api, {"user_rate_limiter": {pending: {"unit": "DAYS"}}}, "owner")
+        for i, caller in enumerate(calls):
+            user = f"quota-{stage}-{i}"
+            for _ in range(1 if index == 0 else 2):
+                caller("POST", predict, body, user)
+            caller("POST", predict, body, user, 429)
         patch = {"user_rate_limiter": {f"quota-{stage}-{i}": {"limit": str(3 * allowance), "unit": "DAYS"}
                                        for i in range(3)}}
         limits = {user: {"limit": rule["limit"]} for user, rule in patch["user_rate_limiter"].items()}
