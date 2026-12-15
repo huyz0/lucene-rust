@@ -348,6 +348,7 @@ public final class MlRestHandlers {
 
         @Override
         protected RestChannelConsumer prepareRequest(RestRequest request, NodeClient client) throws IOException {
+            MlTenant.accept(request, client, action);
             if (action == MlActions.EXECUTE_AGENT || action == MlActions.EXECUTE_STREAM) MlMcp.checkHeaders(request, client);
             Map<String, String> params = new LinkedHashMap<>();
             for (String p : PATH) {

@@ -73,7 +73,7 @@ final class MlStockWire {
     /** What a stock prediction request holds, as this plugin's predict action takes it: the model and the input JSON. */
     private static final List<String> REMOTE_ACTIONS = List.of("PREDICT", "EXECUTE", "BATCH_PREDICT", "CANCEL_BATCH_PREDICT", "BATCH_PREDICT_STATUS");
 
-    record Predict(String modelId, String function, Map<String, Object> body, User user, boolean batch) {
+    record Predict(String modelId, String function, Map<String, Object> body, User user, boolean batch, String tenant) {
         Map<String, String> params() {
             Map<String, String> result = new LinkedHashMap<>();
             if (batch) result.put("action_type", "batch_predict");
@@ -182,29 +182,26 @@ final class MlStockWire {
     private static Predict readCaller(StreamInput in, String modelId, String function, Map<String, Object> body, boolean batch) throws IOException {
         User user = in.readBoolean() ? new User(in) : null;
         String tenant = in.readOptionalString();
-        if (tenant != null && !tenant.isEmpty()) {
-            throw new IOException("tenant-scoped predictions are not supported across nodes");
-        }
-        return new Predict(modelId, function, body, user, batch);
+        return new Predict(modelId, function, body, user, batch, tenant);
     }
 
     /** {@code MLPredictionTaskRequest.writeTo} after the parent task id: {@code body} is the predict input as JSON. */
     static void writeRequest(StreamOutput out, String modelId, String function, Map<String, Object> body) throws IOException {
-        writeRequest(out, modelId, function, body, null, false);
+        writeRequest(out, modelId, function, body, null, false, null);
     }
 
     static void writeRequest(StreamOutput out, String modelId, String function, Map<String, Object> body, User user) throws IOException {
-        writeRequest(out, modelId, function, body, user, false);
+        writeRequest(out, modelId, function, body, user, false, null);
     }
 
     @SuppressWarnings("unchecked")
-    static void writeRequest(StreamOutput out, String modelId, String function, Map<String, Object> body, User user, boolean batch) throws IOException {
+    static void writeRequest(StreamOutput out, String modelId, String function, Map<String, Object> body, User user, boolean batch, String tenant) throws IOException {
         out.writeString(java.util.UUID.randomUUID().toString());
         out.writeBoolean(false);
         out.writeOptionalString(modelId);
         if (MlTraining.ALGORITHMS.contains(function)) {
             MlTrainingWire.writeInput(out, function, body);
-            writeCaller(out, user);
+            writeCaller(out, user, tenant);
             return;
         }
         name(FUNCTIONS, out, function, "function");
@@ -282,15 +279,15 @@ final class MlStockWire {
         }
         out.writeInt(1);
         out.writeBoolean(false);
-        writeCaller(out, user);
+        writeCaller(out, user, tenant);
     }
 
-    private static void writeCaller(StreamOutput out, User user) throws IOException {
+    private static void writeCaller(StreamOutput out, User user, String tenant) throws IOException {
         out.writeBoolean(user != null);
         if (user != null) {
             user.writeTo(out);
         }
-        out.writeOptionalString(null);
+        out.writeOptionalString(tenant);
     }
 
     // ---- response --------------------------------------------------------------------------

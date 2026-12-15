@@ -477,7 +477,7 @@ final class RemoteModels {
             long t = System.currentTimeMillis();
             d.put("created_time", t);
             d.put("last_updated_time", t);
-            IndexRequest request = new IndexRequest(MlIndices.CONNECTOR).source(d).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
+            IndexRequest request = new IndexRequest(MlIndices.CONNECTOR).source(MlTenant.stamp(client, MlIndices.CONNECTOR, d)).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
             indices.ensure(MlIndices.CONNECTOR, ActionListener.wrap(v -> MlIndices.system(client, l -> client.index(request, l), ActionListener.<IndexResponse>wrap(r -> {
                 listener.onResponse(Map.of("connector_id", r.getId()));
             }, listener::onFailure)), listener::onFailure));
@@ -486,13 +486,13 @@ final class RemoteModels {
 
     /** The stored connector {@code id}, credentials as stored. */
     void stored(String id, ActionListener<GetResponse> listener) {
-        MlIndices.system(client, l -> client.get(new GetRequest(MlIndices.CONNECTOR, id), l), ActionListener.<GetResponse>wrap(r -> {
+        MlIndices.system(client, l -> client.get(new GetRequest(MlIndices.CONNECTOR, id), l), MlTenant.checked(client, MlIndices.CONNECTOR, ActionListener.<GetResponse>wrap(r -> {
             if (r.isExists() == false) {
                 throw missing(id);
             }
             access().check(r.getSourceAsMap());
             listener.onResponse(r);
-        }, e -> listener.onFailure(e instanceof org.opensearch.index.IndexNotFoundException ? missing(id) : e)));
+        }, e -> listener.onFailure(e instanceof org.opensearch.index.IndexNotFoundException ? missing(id) : e))));
     }
 
     /** Whether MCP connectors may be used. */
@@ -560,6 +560,7 @@ final class RemoteModels {
         }
         SearchRequest request = new SearchRequest(MlIndices.MODEL).source(new SearchSourceBuilder().query(query).fetchSource(false).size(10_000))
             .indicesOptions(IndicesOptions.lenientExpandOpen());
+        MlTenant.filter(client, MlIndices.MODEL, request.source());
         MlIndices.system(client, l -> client.search(request, l), ActionListener.<SearchResponse>wrap(r -> {
             List<String> ids = new ArrayList<>();
             for (SearchHit h : r.getHits().getHits()) {

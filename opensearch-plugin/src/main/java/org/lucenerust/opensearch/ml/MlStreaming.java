@@ -51,6 +51,7 @@ public final class MlStreaming extends BaseRestHandler {
 
     @Override
     protected RestChannelConsumer prepareRequest(RestRequest request, NodeClient client) throws IOException {
+        MlTenant.accept(request, client, MlActions.PREDICT);
         var params = Map.of("model_id", request.param("model_id"));
         byte[] initial = request.hasContent() ? BytesReference.toBytes(request.content()) : new byte[0];
         var context = client.threadPool().getThreadContext().newRestorableContext(true);

@@ -308,11 +308,11 @@ public final class MlCommons {
     // ---- Documents --------------------------------------------------------------------------
 
     void getDoc(String index, String id, ActionListener<GetResponse> listener) {
-        MlIndices.system(client, l -> client.get(new GetRequest(index, id), l), listener);
+        MlIndices.system(client, l -> client.get(new GetRequest(index, id), l), MlTenant.checked(client, index, listener));
     }
 
     void indexDoc(String index, String id, Map<String, Object> source, ActionListener<IndexResponse> listener) {
-        IndexRequest request = new IndexRequest(index).source(source).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
+        IndexRequest request = new IndexRequest(index).source(MlTenant.stamp(client, index, source)).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
         if (id != null) request.id(id);
         indices.ensure(index, ActionListener.wrap(v -> MlIndices.system(client, l -> client.index(request, l), listener), listener::onFailure));
     }
@@ -323,12 +323,7 @@ public final class MlCommons {
     }
 
     void searchDocs(SearchRequest request, ActionListener<SearchResponse> listener) {
-        String index = request.indices()[0];
-        if (clusterService.state().metadata().hasIndex(index) == false) {
-            // ml-commons answers a search of a missing system index with no hits.
-            request.indicesOptions(org.opensearch.action.support.IndicesOptions.lenientExpandOpen());
-        }
-        MlIndices.system(client, l -> client.search(request, l), listener);
+        MlTenant.search(client, clusterService, request, listener);
     }
 
     private static <T> ActionListener<T> logged(String what) {
@@ -1356,7 +1351,7 @@ public final class MlCommons {
 
     /** {@code POST _plugins/_ml/models/<id>/_undeploy}: per node, the model's state there. */
     public void undeployModel(String modelId, ActionListener<Map<String, Object>> listener) {
-        if (MlResourceAccess.current(this).unrestricted()) {
+        if (MlTenant.current(client) == null && MlResourceAccess.current(this).unrestricted()) {
             undeployAuthorized(modelId, listener);
         } else {
             getModel(modelId, ActionListener.wrap(model -> undeployAuthorized(modelId, listener), listener::onFailure));
@@ -1432,7 +1427,7 @@ public final class MlCommons {
                 validateInput(function, body);
             }
             if (local.isDeployed(modelId)) {
-                if (MlResourceAccess.current(this).unrestricted() && controllers.canSkip(clusterService)) {
+                if (MlTenant.current(client) == null && MlResourceAccess.current(this).unrestricted() && controllers.canSkip(clusterService)) {
                     runLocal(route, modelId, body, listener);
                 } else {
                     controllers.predictionModel(modelId, mayDeploy, ActionListener.wrap(model -> runLocal(route, modelId, body, listener), listener::onFailure));

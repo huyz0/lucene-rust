@@ -96,7 +96,7 @@ final class MlStockNodes {
                 ActionListener<Map<String, Object>> listener) {
         ActionListener<RestoreResponse> result = ActionListener.wrap(response -> listener.onResponse(
             Map.of("task_id", response.taskId, "task_type", "DEPLOY_MODEL", "status", response.status)), listener::onFailure);
-        transport.sendRequest(coordinator, MlActions.DEPLOY_MODEL.name(), new RestoreRequest(id, nodes, !automatic),
+        transport.sendRequest(coordinator, MlActions.DEPLOY_MODEL.name(), new RestoreRequest(id, nodes, !automatic, MlTenant.current(MlCommons.get().client())),
             TransportRequestOptions.EMPTY, new ActionListenerResponseHandler<>(result, RestoreResponse::new));
     }
 
@@ -106,12 +106,14 @@ final class MlStockNodes {
         private final String requestId = java.util.UUID.randomUUID().toString();
 
         private final boolean userInitiated;
+        private final String tenant;
 
         RestoreRequest(String model, String[] targets) {
-            this(model, targets, false);
+            this(model, targets, false, null);
         }
 
-        RestoreRequest(String model, String[] targets, boolean userInitiated) {
+        RestoreRequest(String model, String[] targets, boolean userInitiated, String tenant) {
+            this.tenant = tenant;
             this.userInitiated = userInitiated;
             this.model = model;
             this.targets = targets;
@@ -131,7 +133,7 @@ final class MlStockNodes {
             out.writeOptionalStringArray(targets);
             out.writeBoolean(false); // async
             out.writeBoolean(userInitiated);
-            out.writeOptionalString(null); // tenant
+            out.writeOptionalString(tenant);
         }
     }
 
@@ -201,6 +203,7 @@ final class MlStockNodes {
         var params = batch ? Map.of("model_id", modelId, "action_type", "batch_predict") : Map.of("model_id", modelId);
         MlActions.Request request = new MlActions.Request(params, bodyJson.getBytes(StandardCharsets.UTF_8), function,
             MlResourceAccess.caller(MlCommons.get().client()));
+        request.tenant = MlTenant.current(MlCommons.get().client());
         t.sendRequest(
             node,
             MlActions.PREDICT.name(),

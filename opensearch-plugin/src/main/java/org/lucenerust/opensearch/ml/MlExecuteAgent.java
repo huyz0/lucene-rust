@@ -35,6 +35,7 @@ public final class MlExecuteAgent extends MlActions.Base {
                 .filter(node -> MlStockNodes.eligibleRole(node, false, roles, excluded)).toList();
             if (workers.isEmpty()) throw new IllegalArgumentException("no eligible node found");
             if (workers.stream().noneMatch(node -> node.getId().equals(ml.localNodeId()))) {
+                r.tenant = MlTenant.current(ml.client());
                 transport.sendRequest(workers.getFirst(), MlExecuteWire.Execute.INSTANCE.name(), new MlExecuteWire.Request(r),
                     org.opensearch.transport.TransportRequestOptions.EMPTY,
                     new org.opensearch.action.ActionListenerResponseHandler<>(

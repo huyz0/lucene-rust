@@ -592,6 +592,10 @@ final class MlAgents {
 
     /** {@code DELETE _plugins/_ml/agents/<id>}. */
     void delete(String id, ActionListener<DeleteResponse> listener) {
+        ml.getDoc(MlIndices.AGENT, id, ActionListener.wrap(found -> deleteChecked(id, listener), listener::onFailure));
+    }
+
+    private void deleteChecked(String id, ActionListener<DeleteResponse> listener) {
         DeleteRequest request = new DeleteRequest(MlIndices.AGENT, id).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
         MlIndices.system(ml.client(), l -> ml.client().delete(request, l), ActionListener.<DeleteResponse>wrap(r -> {
             if (r.getResult() == org.opensearch.action.DocWriteResponse.Result.NOT_FOUND) {
