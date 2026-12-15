@@ -683,6 +683,17 @@ mod tests {
         }
     }
     #[test]
+    fn text_budget_allows_repeats_but_declines_another_distinct_term() {
+        let mut counts = Ordered::default();
+        let key = vec![b'a'; 8 << 20];
+        counts.add(key.clone(), 2).unwrap();
+        counts.add(key, 3).unwrap();
+        assert!(counts.add(vec![b'b'], 1).is_none());
+        assert_eq!(counts.items.len(), 1);
+        assert_eq!(counts.items[0].1, 5);
+    }
+
+    #[test]
     fn prefix_pages_finish_the_leading_bucket() {
         use lucene_codecs::points::{IntersectVisitor, Relation};
         let col = Field {
@@ -715,6 +726,9 @@ mod tests {
             &lead.page(&col, 4, &CompositeValues::Long).unwrap()[..4],
             &3i32.to_le_bytes()
         );
+        lead.values.reverse();
+        assert!(lead.page(&col, 1, &CompositeValues::Long).is_none());
+        lead.values.reverse();
         lead.values.resize(PREFIX, (8, 3));
         lead.total = PREFIX + 1;
         assert!(matches!(lead.compare(&[], &[]), Relation::CellOutsideQuery));
@@ -865,6 +879,7 @@ mod tests {
         );
         assert!(cols.collect(r, &significant(true), 1, None).is_none());
         assert!(cols.field(r, "unmapped").is_none());
+        assert!(cols.field(r, &"x".repeat(4097)).is_none());
         let raw = cols.collect(r, &significant(false), 2, Some(&[5])).unwrap();
         assert_eq!(&raw[16..24], &1_u64.to_le_bytes());
         assert_eq!(&raw[24..], &2_u64.to_le_bytes());

@@ -421,6 +421,18 @@ fn reverse_windows_agree_with_individual_hits() {
         last: Default::default(),
         dense_last: Vec::new(),
     };
+    let mut empty = make();
+    empty.parents.clear();
+    let mut untouched = vec![3];
+    empty.count_parents(&[0], &[0], &mut untouched);
+    assert_eq!(untouched, [3]);
+    assert_eq!(empty.new_parent(0, 0), None);
+    let mut sparse = make();
+    assert_eq!(sparse.new_parent(0, u32::MAX), Some(2));
+    assert_eq!(sparse.new_parent(1, u32::MAX), None);
+    assert_eq!(sparse.new_parent(3, u32::MAX), Some(5));
+    assert!(sparse.dense_last.is_empty());
+
     let mut block = make();
     block.children = vec![0, 1, 3, 4, 5, 7, 8, 10, 14, 18];
     let mut totals = Vec::new();

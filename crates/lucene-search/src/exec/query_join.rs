@@ -628,10 +628,8 @@ fn target_column<'a>(
     let mut scores = Vec::new();
     for (i, &(doc, ord)) in rows.iter().enumerate() {
         if i & 1023 == 0 {
+            // Only the collector may truncate on timeout. A cached scorer must be complete.
             lucene_util::memory::checkpoint()?;
-            if lucene_util::memory::past_deadline() {
-                break;
-            }
         }
         if let Some(s) = score(i64::from(ord)) {
             docs.push(doc);

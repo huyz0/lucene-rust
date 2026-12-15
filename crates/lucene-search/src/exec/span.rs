@@ -799,10 +799,8 @@ fn score_positions(
         let mut remaining = 0usize;
         while doc < end {
             if remaining == 0 {
+                // Only the collector may truncate on timeout. A cached scorer must be complete.
                 lucene_util::memory::checkpoint()?;
-                if lucene_util::memory::past_deadline() {
-                    break;
-                }
                 remaining = 1024;
             }
             remaining = remaining.saturating_sub(1);
