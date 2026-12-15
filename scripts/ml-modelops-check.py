@@ -63,6 +63,21 @@ def normalize(doc, ids):
     return walk(out)
 
 
+def profile_after_deployment(n, path, model_id):
+    """Wait for the worker to evict this model's completed deployment from its live task cache."""
+    deadline = time.monotonic() + 30
+    while True:
+        status, reply = n.call("GET", "/_plugins/_ml" + path.replace("{id}", model_id))
+        if path != "/profile" or status != 200:
+            return status, reply
+        tasks = (t for node in reply.get("nodes", {}).values() for t in node.get("tasks", {}).values())
+        if not any(t.get("task_type") == "DEPLOY_MODEL" and t.get("model_id") == model_id for t in tasks):
+            return status, reply
+        if time.monotonic() >= deadline:
+            raise AssertionError(("deployment still in live profile", reply))
+        time.sleep(0.2)
+
+
 def modelops(c, ours, stock, zips, register, run):
     for n in (ours, stock):
         n.ok("PUT", "/_cluster/settings", {"persistent": {"plugins.ml_commons.allow_registering_model_via_local_file": True}})
@@ -135,7 +150,9 @@ def modelops(c, ours, stock, zips, register, run):
     # Deployed: the enable switch and the rate limiter reach the node the model runs on.
     for side, n in (("ours", ours), ("stock", stock)):
         d = n.ok("POST", f"/_plugins/_ml/models/{ids[side]}/_deploy")
-        n.task(d["task_id"])
+        deployed = n.task(d["task_id"])
+        if deployed["state"] != "COMPLETED":
+            raise AssertionError((side, deployed))
     time.sleep(1)
 
     def predict(n, side):
@@ -181,7 +198,7 @@ def modelops(c, ours, stock, zips, register, run):
                  "/profile?view=model"):
         got = {}
         for side, n in (("ours", ours), ("stock", stock)):
-            s, r = n.call("GET", "/_plugins/_ml" + path.replace("{id}", ids[side]))
+            s, r = profile_after_deployment(n, path, ids[side])
             got[side] = (s, normalize(r, pid) if s == 200 else reason(r))
         c.same(f"profile {path}", got["ours"], got["stock"])
 
