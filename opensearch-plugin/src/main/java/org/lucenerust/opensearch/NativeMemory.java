@@ -274,9 +274,20 @@ public final class NativeMemory {
         if (s == null || s.breaker == null || bytes <= 0) {
             return;
         }
-        s.breaker.addEstimateBytesAndMaybeBreak(bytes, s.label);
-        s.charged.addAndGet(bytes);
+        // The parent breaker's real-memory check reads the JVM's heap usage on every charge, so the per-document
+        // copies of a fetch are charged in chunks: a request overshoots the bound by less than one chunk.
+        s.pendingHeap += bytes;
+        if (s.pendingHeap < HEAP_CHARGE_CHUNK) {
+            return;
+        }
+        long charge = s.pendingHeap;
+        s.pendingHeap = 0;
+        s.breaker.addEstimateBytesAndMaybeBreak(charge, s.label);
+        s.charged.addAndGet(charge);
     }
+
+    /** The bytes of document copies a request gathers before the request breaker is asked for them. */
+    private static final long HEAP_CHARGE_CHUNK = 64 * 1024;
 
     private static CircuitBreaker requestBreaker(SearchContext ctx) {
         try {
@@ -366,6 +377,8 @@ public final class NativeMemory {
         volatile CircuitBreakingException tripped;
         volatile boolean cancelSent;
         boolean opened = true;
+        /** Heap copies not yet charged to the breaker; touched only by the thread that runs the scope. */
+        long pendingHeap;
         Scope outer;
         private boolean closed;
         private long peak;
