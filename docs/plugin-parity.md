@@ -258,6 +258,31 @@ The secured test in `opensearch-plugin/e2e/ml_access.py` verifies separate
 results for two users with different document visibility. Wildcard mapping conflicts,
 tenant-specific resources and custom output processors need further tests.
 
+### Local tenant metadata and rollback
+
+Run `python3 opensearch-plugin/e2e/ml_tenant.py` after building the plugin.
+It provisions nine metadata indices from the stock jar, including the
+user and connector mapping fragments. Two tenants use the same model
+group name and distinct synthetic connector values. The test compares
+reads, searches and filtered counts for groups, models, tasks, agents,
+connectors and memory containers. It checks missing tenant headers and
+reads from a third tenant. Each implementation starts once with new data,
+reopens the other implementation's data and reopens its original data on
+rollback. Each stage checks opposite insight settings, deploys both models,
+checks each loopback prediction and undeploys both models.
+
+The accelerated run also requires a foreign model group or agent deletion
+to fail. Stock allowed a foreign group deletion in the local fixture with
+security disabled. The accelerated implementation keeps the ownership check.
+It rejects global aggregations and suggestions on scoped metadata searches.
+This fixture supplies tenant headers directly. It does not establish identity
+binding, external metadata service compatibility or mixed-node enforcement.
+
+A rollback exposed a merge failure when all documents carrying a keyword
+column had been deleted. The index merge test
+`deleted_only_sorted_set_column_keeps_its_schema` checks that the new
+segment preserves the sorted-set type and contains no deleted values.
+
 ### Conversational requests and tool outputs
 
 The agents comparison also runs V1 requests with no `_llm_interface`.
@@ -524,7 +549,7 @@ The accelerated coordinator prefers local execution when eligible and
 otherwise dispatches to an eligible worker. Nested calls stay with the
 parent to preserve recursion checks. `MlExecuteWireCheck.java` reads
 and writes requests and responses with the bundled 3.9 classes. This
-covers the AGENT function without a tenant ID. It does not cover
+covers the AGENT function with and without a tenant ID. It does not cover
 streaming transport or other ML execute functions.
 
 The sandbox run also compared two disjoint document-level filters on a

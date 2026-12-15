@@ -44,6 +44,15 @@ to all eligible workers. To select specific workers, enable
 `plugins.ml_commons.allow_custom_deployment_plan` first. The default is
 `false`. A targeted deployment omits `deploy_to_all_nodes` from the model response.
 
+With `plugins.ml_commons.multi_tenancy_enabled` enabled, provision local
+metadata indices with stock mappings before switching nodes. Use a trusted
+gateway to set `x-tenant-id` from the authenticated identity and prevent
+clients from overriding it. A caller-supplied header alone cannot establish
+tenant identity. Keep the tenant ID stable across migration and rollback
+because it selects the encryption key for stored connectors. The local
+rollback check covers model deployments, predictions and insight settings.
+External metadata stores and mixed-cluster tenant enforcement remain unverified.
+
 For Conversational V2 text agents using local agentic memory, pass the
 returned `memory_id` under `parameters` on the next request. A top-level
 `memory_id` starts a new session. A loopback test checks that stock can
