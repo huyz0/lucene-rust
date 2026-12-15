@@ -82,6 +82,10 @@ def respond(path, body):
         return 200, {"ok": True, "attempts": n + 1}
     if path.endswith("/embeddings") and "openai" in path or path.startswith("/mistral/v1/embeddings"):
         inputs = req.get("input", [])
+        if path.startswith("/split/"):
+            if inputs[0] == "slow":
+                time.sleep(0.2)
+            return 200, {"data": [{"index": i, "embedding": vec(len(doc))} for i, doc in enumerate(inputs)]}
         return 200, {"object": "list", "data": [{"object": "embedding", "index": i, "embedding": vec(i)} for i in range(len(inputs))],
                      "model": req.get("model"), "usage": {"prompt_tokens": 3, "total_tokens": 3}}
     if "amazon.titan-embed" in path:
@@ -332,6 +336,18 @@ BLUEPRINTS = {
 }
 
 
+# Keep the first response slow to exercise sequence ordering across concurrent chunks.
+for step in (2, 8, 2147483648):
+    template, _ = BLUEPRINTS["openai embedding"]
+    split = json.loads(json.dumps(template))
+    split["name"] += "-split-" + str(step)
+    split["parameters"].update(input_docs_processed_step_size=str(step), endpoint=H + "/split/openai")
+    BLUEPRINTS[f"step {step}"] = (split, [
+        ("text_embedding", {"text_docs": ["slow", "second", "third", "fourth", "last"]}),
+        ("text_embedding", {"text_docs": ["slow", "second", "third", "fourth"]}),
+    ])
+
+
 def answer(r):
     s, o = r
     if s != 200 and isinstance(o, dict) and "error" in o:
@@ -398,6 +414,21 @@ def blueprints(c, ours, stock, run):
             for route, payload in calls:
                 path = f"/_plugins/_ml/models/{mid}/_predict" if route == "remote" else f"/_plugins/_ml/_predict/{route}/{mid}"
                 out.append((answer(n.call("POST", path, payload)), seen(take())))
+                if label.startswith("step "):
+                    result, requests = out[-1]
+                    step = int(label.split()[1])
+                    docs = payload["text_docs"]
+                    if step > 2147483647:
+                        if requests or result[0] < 400:
+                            raise AssertionError((side, label, result, requests))
+                    else:
+                        chunks = [docs[i:i + step] for i in range(0, len(docs), step)]
+                        bodies = [json.loads(row[-1])["input"] for row in requests]
+                        if result[0] != 200 or sorted(bodies) != sorted(chunks):
+                            raise AssertionError((side, label, result, bodies))
+                        outputs = result[1]["inference_results"]
+                        if [len(row["output"]) for row in outputs] != list(map(len, chunks)):
+                            raise AssertionError((side, label, outputs))
                 if label == "processors":
                     result, requests = out[-1]
                     if result[0] != 200 or len(requests) != 1:
