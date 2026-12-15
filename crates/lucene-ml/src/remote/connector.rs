@@ -73,6 +73,13 @@ pub enum Input {
         /// The documents.
         docs: Vec<String>,
     },
+    /// A question and its source passage for a semantic highlighter.
+    QuestionAnswering {
+        /// Text extracted from the search query.
+        question: String,
+        /// Field contents for one hit.
+        context: String,
+    },
     /// Parameters for the connector's templates (a remote model's own input).
     Remote(Vec<(String, Option<String>)>),
 }
@@ -816,6 +823,10 @@ fn ml_input_json(algorithm: &str, input: &Input) -> Json {
         )
     };
     match input {
+        Input::QuestionAnswering { question, context } => {
+            m.push(("question".into(), Json::String(question.clone())));
+            m.push(("context".into(), Json::String(context.clone())));
+        }
         Input::TextDocs(d) if !d.is_empty() => m.push(("text_docs".into(), docs(d))),
         Input::TextSimilarity { query, docs: d } => {
             m.push(("query_text".into(), Json::String(query.clone())));

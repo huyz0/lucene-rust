@@ -34,6 +34,12 @@ def respond(path, body):
     except ValueError:
         req = {}
     vec = lambda i: [0.125 * (i + 1), -0.5, 1.0e-3 * (i + 1), 2]
+    if path == "/highlights":
+        def offsets(pair):
+            text = pair["context"]
+            return [] if "No snow." in text else [{"start": 0, "end": text.index(".") + 1}]
+        batch = req.get("inputs")
+        return 200, {"highlights": [offsets(pair) for pair in batch] if batch else offsets(req)}
     if path.startswith("/status/"):
         return int(path.split("/")[2]), {"error": {"message": "mock " + path.split("/")[2]}}
     if path == "/query-planner":

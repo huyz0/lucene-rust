@@ -127,6 +127,13 @@ def groups = [
     'lucene-analysis-common-sources': ['org.apache.lucene:lucene-analysis-common:10.5.0:sources'],
     'lucene-test-framework-10.5.0': ['org.apache.lucene:lucene-test-framework:10.5.0'],
     // scripts/fetch-onnxruntime.sh and scripts/fetch-libtorch.sh.
+    // scripts/check-ml-batch.py: isolate provider replies and persistence in both job handlers.
+    batchoracle: [
+        'org.mockito:mockito-core:5.20.0',
+        'net.bytebuddy:byte-buddy:1.17.7',
+        'net.bytebuddy:byte-buddy-agent:1.17.7',
+        'org.objenesis:objenesis:3.3',
+    ],
     onnxruntime: ['com.microsoft.onnxruntime:onnxruntime:1.23.2'],
     'libtorch-x86_64': ['ai.djl.pytorch:pytorch-native-cpu-precxx11:2.5.1:linux-x86_64'],
     'libtorch-aarch64': ['ai.djl.pytorch:pytorch-native-cpu-precxx11:2.5.1:linux-aarch64'],

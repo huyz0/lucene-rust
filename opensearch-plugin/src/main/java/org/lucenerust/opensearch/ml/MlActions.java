@@ -305,14 +305,7 @@ public final class MlActions {
                 MlStockWire.Predict p = MlStockWire.readRequest(in);
                 this.stockFunction = p.function();
                 this.stockUser = p.user();
-                Map<String, String> read = new java.util.LinkedHashMap<>();
-                if (p.modelId() != null) {
-                    read.put("model_id", p.modelId());
-                }
-                if (p.function() != null) {
-                    read.put("algorithm", p.function());
-                }
-                params = read;
+                params = p.params();
                 body = MlActions.Response.of(p.body()).json;
             } else {
                 this.stockFunction = null;
@@ -328,7 +321,7 @@ public final class MlActions {
             if (training) {
                 MlTrainingWire.write(out, this);
             } else if (stockPredict) {
-                MlStockWire.writeRequest(out, params.get("model_id"), stockFunction, json(), stockUser);
+                MlStockWire.writeRequest(out, params.get("model_id"), stockFunction, json(), stockUser, "batch_predict".equals(params.get("action_type")));
             } else {
                 out.writeMap(params, StreamOutput::writeString, StreamOutput::writeString);
                 out.writeByteArray(body);

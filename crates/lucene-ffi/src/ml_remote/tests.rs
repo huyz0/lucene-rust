@@ -27,6 +27,34 @@ fn remote_call(handle: u64, req: &str) -> Result<String, i32> {
 }
 
 #[test]
+fn batch_failure_is_a_scoped_s3_put() {
+    let connector = Connector::from_json(
+        r#"{"protocol":"aws_sigv4","credential":{"access_key":"AKIDEXAMPLE","secret_key":"example-secret","session_token":"example-session"}}"#,
+    )
+    .unwrap();
+    let request = r#"{"op":"s3_failure","region":"us-east-1","bucket":"test.bucket","job":"group//job #?","body":"{status=Failed}","amz_date":"20261111T022922Z"}"#;
+    let result = call(&connector, request).unwrap();
+    let put = Json::parse(&result).unwrap();
+    assert_eq!(put.get("method"), Some(&Json::String("PUT".into())));
+    assert_eq!(
+        put.get("url"),
+        Some(&Json::String(
+            "https://s3.us-east-1.amazonaws.com/test.bucket/BatchJobFailure_group//job%20%23%3F"
+                .into()
+        ))
+    );
+    assert_eq!(
+        put.get("body"),
+        Some(&Json::String("{status=Failed}".into()))
+    );
+    // The same synthetic example is signed by the bundled SDK in MlBatchProviderCheck.
+    assert!(result.contains("AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261111/us-east-1/s3/aws4_request, SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date;x-amz-security-token, Signature=26e39fecfdfae20bc377402390d1e3963a9529b92ea7c7a3cf9e114130417389"));
+    assert!(!result.contains("example-secret"));
+    assert!(call(&connector, &request.replace("test.bucket", "a/b")).is_err());
+    assert!(call(&connector, r#"{"op":"s3_failure"}"#).is_err());
+}
+
+#[test]
 fn a_credential_decrypts_to_what_was_encrypted() {
     // SAFETY: valid buffers.
     let stored = alloc(|p, n| unsafe {
@@ -77,6 +105,13 @@ fn runs_a_call_through_the_handle() {
         },
         0
     );
+    let qa = remote_call(
+        handle,
+        r#"{"op":"split","input":{"question":"where","context":"here"}}"#,
+    )
+    .unwrap();
+    assert_eq!(qa, r#"{"inputs":[{"question":"where","context":"here"}]}"#);
+    assert!(remote_call(handle, r#"{"op":"split","input":{"question":"where"}}"#).is_err());
     let split = remote_call(handle, r#"{"op":"split","input":{"text_docs":["a","b"]}}"#).unwrap();
     assert_eq!(split, r#"{"inputs":[{"text_docs":["a","b"]}]}"#);
     let prepared = remote_call(

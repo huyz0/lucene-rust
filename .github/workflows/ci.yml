@@ -953,7 +953,9 @@ jobs:
       - name: _plugins/_knn stats, warmup and clear_cache against a stock k-NN node
         run: python3 scripts/check-knn-rest.py
       - name: hybrid search and its pipelines against a stock neural-search node
-        run: python3 scripts/check-hybrid.py
+        run: |
+          python3 scripts/check-hybrid.py
+          python3 scripts/check-hybrid-grpc.py
       - name: neural queries, query_text and ingest processors against a stock neural-search node
         run: python3 scripts/check-neural-plugin.py
       - name: ML Commons registry, local models, remote connectors and agents against stock

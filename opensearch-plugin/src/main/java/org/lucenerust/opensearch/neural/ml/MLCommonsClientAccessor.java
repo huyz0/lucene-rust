@@ -23,6 +23,7 @@ import java.util.function.Supplier;
 import org.lucenerust.opensearch.ml.MlCommons;
 import org.lucenerust.opensearch.neural.processor.EmbeddingContentType;
 import org.lucenerust.opensearch.neural.processor.InferenceRequest;
+import org.lucenerust.opensearch.neural.processor.highlight.SentenceHighlightingRequest;
 import org.lucenerust.opensearch.neural.processor.MapInferenceRequest;
 import org.lucenerust.opensearch.neural.processor.SimilarityInferenceRequest;
 import org.lucenerust.opensearch.neural.processor.TextInferenceRequest;
@@ -201,6 +202,36 @@ public class MLCommonsClientAccessor {
     }
 
     /** A predict call: the algorithm route and the REST body. */
+    public void inferenceSentenceHighlighting(SentenceHighlightingRequest request, ActionListener<List<Map<String, Object>>> listener) {
+        retryableInference(request, 0, () -> new Input("question_answering",
+            Map.of("question", request.getQuestion(), "context", request.getContext())),
+            output -> HighlightInference.single(tensors(output)), listener);
+    }
+
+    public void batchInferenceSentenceHighlighting(
+        String modelId,
+        List<SentenceHighlightingRequest> requests,
+        FunctionName type,
+        ActionListener<List<List<Map<String, Object>>>> listener
+    ) {
+        if (type != FunctionName.REMOTE) {
+            listener.onFailure(new IllegalArgumentException("Model [" + modelId + "] with type [" + type
+                + "] does not support batch inference. Batch inference is only supported for REMOTE models. "
+                + "Please set 'batch_inference' to false or use a remote model."));
+            return;
+        }
+        for (var request : requests) {
+            if (!modelId.equals(request.getModelId())) {
+                listener.onFailure(new IllegalArgumentException("Mixed model IDs in semantic highlight batch"));
+                return;
+            }
+        }
+        InferenceRequest batch = new InferenceRequest() {};
+        batch.setModelId(modelId);
+        retryableInference(batch, 0, () -> new Input("remote", HighlightInference.body(requests)),
+            output -> HighlightInference.batch(tensors(output), requests.size()), listener);
+    }
+
     private record Input(String algorithm, Map<String, Object> body) {}
 
     private <T> void retryableInference(

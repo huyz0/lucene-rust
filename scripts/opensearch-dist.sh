@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Extracts lib/ (and the lang-painless module) of the pinned OpenSearch distribution, for
+# Extracts lib/ and the Painless and gRPC compile dependencies of the pinned OpenSearch distribution, for
 # opensearch-plugin/'s build to compile against. No Docker: the distribution is the release
 # tarball (downloaded once into $NODE_HOME, ~/os-native by default, by nodectl.py).
 #
@@ -29,6 +29,9 @@ for module in core math common-sgd common-libsvm clustering-core clustering-kmea
 done
 REST_CLIENT="opensearch-rest-client-${VERSION}.jar"
 complete=true
+GRPC="modules/transport-grpc"
+[[ -f "$OUT/$GRPC/transport-grpc-spi-${VERSION}.jar" ]] || complete=false
+compgen -G "$OUT/$GRPC/protobufs-*.jar" > /dev/null || complete=false
 [[ -f "$OUT/compile-only/$REST_CLIENT" ]] || complete=false
 for jar in "${SHARED[@]}"; do
     [[ -f "$OUT/shared/$jar" ]] || complete=false
@@ -49,6 +52,8 @@ PY
     # Painless (its SPI, which the k-NN allowlist extension compiles against, and the module itself,
     # whose front end the native Painless runtime takes its IR from).
     cp -r "$src/modules/lang-painless" "$OUT/modules/lang-painless"
+    mkdir -p "$OUT/$GRPC"
+    cp "$src/$GRPC/transport-grpc-spi-${VERSION}.jar" "$src/$GRPC"/protobufs-*.jar "$OUT/$GRPC/"
     # Shared libraries for the identity codec, JSONPath and training. No stock plugin classes.
     mkdir -p "$OUT/shared"
     mkdir -p "$OUT/compile-only"

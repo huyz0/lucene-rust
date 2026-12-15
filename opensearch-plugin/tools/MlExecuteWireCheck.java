@@ -124,8 +124,49 @@ public final class MlExecuteWireCheck {
         }
     }
 
+    private static void batch() throws Exception {
+        var queue = Map.of("bucket", "test.bucket", "region", "us-east-1");
+        var body = Map.of("parameters", Map.of("TransformJobName", "job"), "dlq", queue);
+        var params = Map.of("action_type", "batch_predict", "model_id", "batch");
+        var request = new MlActions.Request(params, MlActions.Response.of(body).json, "REMOTE", null);
+        try (var out = new BytesStreamOutput(); var echoed = new BytesStreamOutput()) {
+            request.writeTo(out);
+            try (var stream = out.bytes().streamInput()) {
+                var stock = new org.opensearch.ml.common.transport.prediction.MLPredictionTaskRequest(stream);
+                var data = (org.opensearch.ml.common.dataset.remote.RemoteInferenceInputDataSet) stock.getMlInput().getInputDataset();
+                equal("BATCH_PREDICT", data.getActionType().name());
+                equal(queue, data.getDlq());
+                equal(0, stream.available());
+                stock.writeTo(echoed);
+            }
+            try (var stream = echoed.bytes().streamInput()) {
+                var decoded = new MlActions.Request(stream, true);
+                equal("batch_predict", decoded.param("action_type"));
+                equal(body, decoded.json());
+                equal(0, stream.available());
+            }
+        }
+        var job = Map.of("TransformJobArn", "local/job", "dlq", queue);
+        var response = Map.of("task_id", "t", "status", "CREATED", "remote_job", job);
+        try (var out = new BytesStreamOutput(); var echoed = new BytesStreamOutput()) {
+            MlActions.Response.of(response).asStockPredict().writeTo(out);
+            try (var stream = out.bytes().streamInput()) {
+                var stock = new org.opensearch.ml.common.transport.MLTaskResponse(stream);
+                var prediction = (org.opensearch.ml.common.output.MLPredictionOutput) stock.getOutput();
+                equal(job, prediction.getRemoteJob());
+                equal(0, stream.available());
+                stock.writeTo(echoed);
+            }
+            try (var stream = echoed.bytes().streamInput()) {
+                equal(response, MlStockWire.readResponse(stream));
+                equal(0, stream.available());
+            }
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         localModels();
+        batch();
         request(Map.of("parameters", Map.of("question", "hello")));
         request(Map.of("input", "question", "parameters", Map.of("memory_id", "session")));
         var blocks = List.of(Map.of("type", "text", "text", "hi"),

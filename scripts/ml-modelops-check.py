@@ -153,7 +153,17 @@ def modelops(c, ours, stock, zips, register, run):
         deployed = n.task(d["task_id"])
         if deployed["state"] != "COMPLETED":
             raise AssertionError((side, deployed))
-    time.sleep(1)
+        # Stock can complete the task before the model update wins its version
+        # race. Until routing reconciles it, updates skip the live predictor.
+        deadline = time.monotonic() + 30
+        while True:
+            model = n.ok("GET", f"/_plugins/_ml/models/{ids[side]}")
+            if model.get("model_state") == "DEPLOYED" and model.get("current_worker_node_count") == 1:
+                break
+            if time.monotonic() >= deadline:
+                raise AssertionError((side, "deployment did not converge", model.get("model_state"),
+                                      model.get("current_worker_node_count")))
+            time.sleep(0.2)
 
     def predict(n, side):
         s, r = n.call("POST", f"/_plugins/_ml/_predict/text_embedding/{ids[side]}", {"text_docs": ["hello"]})

@@ -77,7 +77,12 @@ pub fn sign(
     let mut request = String::new();
     request.push_str(&method.to_ascii_uppercase());
     request.push('\n');
-    request.push_str(&canonical_path(url.path));
+    // S3 signs the encoded object key verbatim, including repeated slashes.
+    if signing.service == "s3" {
+        request.push_str(if url.path.is_empty() { "/" } else { url.path });
+    } else {
+        request.push_str(&canonical_path(url.path));
+    }
     request.push('\n');
     request.push_str(&canonical_query(url.query));
     request.push('\n');
@@ -92,7 +97,7 @@ pub fn sign(
     request.push('\n');
     request.push_str(&payload_hash);
 
-    let date = &amz_date[..8.min(amz_date.len())];
+    let date = amz_date.get(..8).unwrap_or(amz_date);
     let scope = format!("{date}/{}/{}/aws4_request", signing.region, signing.service);
     let to_sign = format!(
         "AWS4-HMAC-SHA256\n{amz_date}\n{scope}\n{}",
@@ -113,6 +118,76 @@ pub fn sign(
             signing.access_key
         ),
     ));
+}
+
+/// Prepare an S3 PutObject for the failure record of an offline batch job.
+/// Use a regional HTTPS endpoint with path-style addressing, including for
+/// dotted bucket names. The job name is object key data, never a host or query.
+pub fn batch_failure(
+    region: &str,
+    bucket: &str,
+    job: &str,
+    body: &str,
+    credentials: &std::collections::HashMap<String, String>,
+    amz_date: &str,
+) -> Option<super::connector::Request> {
+    let label = |s: &str| {
+        !s.is_empty()
+            && !s.starts_with('-')
+            && !s.ends_with('-')
+            && s.bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    };
+    if !label(region)
+        || region.len() > 63
+        || !(3..=63).contains(&bucket.len())
+        || !bucket.split('.').all(label)
+        || bucket.parse::<std::net::Ipv4Addr>().is_ok()
+        || job.split('/').any(|s| matches!(s, "." | ".."))
+        || amz_date.len() != 16
+        || !amz_date.is_ascii()
+    {
+        return None;
+    }
+    let suffix = if region.starts_with("cn-") {
+        "amazonaws.com.cn"
+    } else {
+        "amazonaws.com"
+    };
+    let key = format!("BatchJobFailure_{job}");
+    if key.len() > 1024 {
+        return None;
+    }
+    let url = format!(
+        "https://s3.{region}.{suffix}/{bucket}/{}",
+        encode(&key, true)
+    );
+    let signing = Signing {
+        access_key: credentials.get("access_key")?,
+        secret_key: credentials.get("secret_key")?,
+        session_token: credentials.get("session_token").map(String::as_str),
+        service: "s3",
+        region,
+    };
+    let mut headers = vec![(
+        "Content-Type".to_string(),
+        "text/plain; charset=UTF-8".to_string(),
+    )];
+    // SENTINEL-OK: this module's SigV4 signer modifies headers and returns ().
+    sign(
+        "PUT",
+        &url_parts::Url::parse(&url)?,
+        &mut headers,
+        body.as_bytes(),
+        &signing,
+        amz_date,
+    );
+    Some(super::connector::Request {
+        method: "PUT".into(),
+        url,
+        headers,
+        body: body.as_bytes().to_vec(),
+    })
 }
 
 fn mac(key: &[u8], data: &[u8]) -> Vec<u8> {
@@ -302,6 +377,39 @@ mod tests {
 
     fn header<'a>(h: &'a [(String, String)], k: &str) -> &'a str {
         &h.iter().find(|(n, _)| n.eq_ignore_ascii_case(k)).unwrap().1
+    }
+
+    #[test]
+    fn failure_records_use_only_regional_s3_endpoints() {
+        let mut credentials = std::collections::HashMap::new();
+        let date = "20261111T022922Z";
+        assert!(batch_failure("us-east-1", "abc", "x", "y", &credentials, date).is_none());
+        credentials.insert("access_key".into(), "AKIDEXAMPLE".into());
+        credentials.insert("secret_key".into(), "example-secret".into());
+        let put =
+            |region, bucket, job| batch_failure(region, bucket, job, "test", &credentials, date);
+        let china = put("cn-north-1", "abc", "job").unwrap();
+        assert_eq!(
+            china.url,
+            "https://s3.cn-north-1.amazonaws.com.cn/abc/BatchJobFailure_job"
+        );
+        assert_eq!(china.method, "PUT");
+        assert_eq!(china.body, b"test");
+        assert!(!china
+            .headers
+            .iter()
+            .any(|(name, _)| name == "X-Amz-Security-Token"));
+        for (region, bucket, job) in [
+            ("us-east-1", "bad..bucket", "x"),
+            ("us-east-1", "bucket", "a/../b"),
+            ("us-east-1", "127.0.0.1", "x"),
+            ("us-east-1", "no", "x"),
+            ("us-east-1", "bucket", &"x".repeat(1024)),
+            ("a/b", "bucket", "x"),
+            ("test.invalid", "bucket", "x"),
+        ] {
+            assert!(put(region, bucket, job).is_none());
+        }
     }
 
     #[test]

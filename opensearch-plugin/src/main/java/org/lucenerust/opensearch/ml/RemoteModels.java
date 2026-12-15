@@ -740,6 +740,10 @@ final class RemoteModels {
                 m.put("text_docs", s.getValue());
                 yield m;
             }
+            case "QUESTION_ANSWERING" -> {
+                var qa = MlInputs.questionAnsweringInput(body);
+                yield Map.of("question", qa.getKey(), "context", qa.getValue());
+            }
             default -> Map.of("text_docs", MlInputs.textDocs(body));
         };
         Map<String, Object> split = call(handle, Map.of("op", "split", "action", action, "input", input));
@@ -1031,6 +1035,15 @@ final class RemoteModels {
     @SuppressWarnings("unchecked")
     private HttpRequest httpRequest(Connection connection, Map<String, Object> request) throws Exception {
         return httpRequest(connection, request, false);
+    }
+
+    void putFailure(long handle, MlBatchFailure failure) throws Exception {
+        Connection connection = connections.get(handle);
+        var request = call(handle, Map.of("op", "s3_failure", "bucket", failure.bucket(), "region", failure.region(),
+            "job", failure.job(), "body", failure.body(), "amz_date", ZonedDateTime.now(ZoneOffset.UTC).format(AMZ_DATE)));
+        MlEndpointPolicy.PUBLIC.check(URI.create(String.valueOf(request.get("url"))));
+        var response = connection.send(httpRequest(connection, request), HttpResponse.BodyHandlers.discarding());
+        if (response.statusCode() != 200) throw new IOException("Failed to write batch failure record");
     }
 
     /** Remote memory searches use GET with a signed JSON query body. Generic GET connectors have no body. */
