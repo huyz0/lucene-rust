@@ -106,6 +106,7 @@ def semantic(c, ours, stock, local_ids, remote, run):
     index = f"/semantic-highlight-{run}".lower()
     factory = "cluster.search.enabled_system_generated_factories"
     texts = [WEATHER, "The weather <today> & tomorrow. It is raining.", "The weather is calm. No snow."]
+    nested_texts = ["Passage " + text for text in texts]
     nodes = {"ours": ours, "stock": stock}
     remote_ids = {}
     for side, n in nodes.items():
@@ -113,7 +114,7 @@ def semantic(c, ours, stock, local_ids, remote, run):
                             "mappings": {"properties": {"body": {"type": "text"}, "rank": {"type": "integer"},
                                 "parts": {"type": "nested", "properties": {"text": {"type": "text"}}}}}})
         for i, text in enumerate(texts):
-            status, doc = n.call("PUT", f"{index}/_doc/{i}", {"rank": i, "body": text, "parts": [{"text": text}]})
+            status, doc = n.call("PUT", f"{index}/_doc/{i}", {"rank": i, "body": text, "parts": [{"text": nested_texts[i]}]})
             assert status == 201, doc
         n.ok("POST", index + "/_refresh")
         n.ok("PUT", "/_cluster/settings", {"persistent": {
@@ -170,7 +171,8 @@ def semantic(c, ours, stock, local_ids, remote, run):
             if label == "no match snippet":
                 c.true("empty row uses snippet", texts[-1][:12] in json.dumps(rows[-1]), str(rows))
             c.same(label + " provider batches", [len(p.get("inputs") or [p]) for p in payloads], calls)
-            c.same(label + " provider contexts", [v["context"] for p in payloads for v in p.get("inputs") or [p]], texts)
+            c.same(label + " provider contexts", [v["context"] for p in payloads for v in p.get("inputs") or [p]],
+                   nested_texts if nested else texts)
 
     try:
         compare("local", local_ids)
@@ -223,10 +225,10 @@ def semantic(c, ours, stock, local_ids, remote, run):
         assert ours.task(task["task_id"])["state"] == "COMPLETED"
         status, reply, events = mixed(second)
         groups = [(next((v for k, v in e["headers"].items() if k.lower() == "x-highlight-group"), "body"),
-                   len(json.loads(e["body"])["inputs"])) for e in events if e["path"] == "/highlights"]
+                   [row["context"] for row in json.loads(e["body"])["inputs"]]) for e in events if e["path"] == "/highlights"]
         hits = reply.get("hits", {}).get("hits", [])
         c.true("separate top-level and nested highlight models", status == 200 and len(hits) == 3 and
-               sorted(groups) == [("body", 3), ("nested", 3)] and
+               sorted(groups) == [("body", texts), ("nested", nested_texts)] and
                all(h.get("highlight", {}).get("body") and
                    h["inner_hits"]["passages"]["hits"]["hits"][0].get("highlight") for h in hits[:2]) and
                not hits[2].get("highlight") and not hits[2]["inner_hits"]["passages"]["hits"]["hits"][0].get("highlight"),
