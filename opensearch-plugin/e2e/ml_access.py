@@ -360,6 +360,7 @@ def agentic(call, url):
     if result["hits"]["total"]["value"] != 2 or "dsl_query" in result.get("ext", {}):
         raise AssertionError("context carried over to ordinary search")
     inference(call, mid)
+    chains(call, mid, aid)
     return rag(call, url.replace("translate", "answer"))
 
 
@@ -468,6 +469,39 @@ def check_trained(call, trained):
         result = call("POST", base + "_predict/kmeans/" + mid, data, user)
         if len(result["prediction_result"]["rows"]) != 4:
             raise AssertionError((user, "training prediction"))
+
+
+def chains(call, mid, aid):
+    def infer(src, dest, field="lower", **options):
+        return {"ml_inference": {"model_id": mid, "input_map": [{"question": src}],
+                                 "output_map": [{dest: field}], **options}}
+
+    path = "$.inference_results[0].output[0].dataAsMap.lower"
+    steps = [infer("label", "normalized"), infer("normalized", "item.value", path, full_response_path=True)]
+    docs = [{"_source": {"label": label}} for label in ("RED", "BLUE")]
+    rows = call("POST", "_ingest/pipeline/_simulate", {"pipeline": {"processors": steps}, "docs": docs})["docs"]
+    expected = [{"label": s, "normalized": s.lower(), "item": {"value": s.lower()}} for s in ("RED", "BLUE")]
+    if [row.get("doc", {}).get("_source") for row in rows] != expected:
+        raise AssertionError(("chained ingest", rows))
+
+    # Preserve the agent context and the filtered source through both inference stages.
+    pipeline = {
+        "request_processors": [{"agentic_query_translator": {"agent_id": aid}},
+                               infer("query.term.label.value", "query.term.label.value")],
+        "response_processors": [infer("label", "normalized", one_to_one=True),
+                                infer("normalized", "copy", path, full_response_path=True, one_to_one=True),
+                                {"agentic_context": {"dsl_query": True}}],
+    }
+    call("PUT", "_search/pipeline/chained", pipeline)
+    for label in ("BLUE", "RED"):
+        result = call("POST", "items/_search?search_pipeline=chained",
+                      {"query": {"agentic": {"query_text": label}}, "_source": ["label"]})
+        hits = [hit["_source"] for hit in result["hits"]["hits"]]
+        if hits != [{"label": label.lower(), "normalized": label.lower(), "copy": label.lower()}]:
+            raise AssertionError(("chained source", result))
+        if json.loads(result["ext"]["dsl_query"]) != {"query": {"term": {"label": label}}}:
+            raise AssertionError(("chained context", result))
+    print("Verified chained ingest, translation, inference and context", flush=True)
 
 
 def inference(call, mid):
