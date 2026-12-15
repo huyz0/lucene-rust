@@ -226,10 +226,10 @@ def models(call, ids):
                 question = body["question"]
                 query = {"match_all": {}} if question == "everything" else {"term": {"label": question}}
                 output = {"response": json.dumps({"query": query}), "vectors": [[1, -3], [3, -1]], "lower": question.lower()}
-                if question.startswith("chat-"):
-                    label = question.removeprefix("chat-")
+                if "chat-" in question:
+                    label = "blue" if "chat-blue" in question else "red"
                     answer = {"dsl_query": {"query": {"term": {"label": label}}}}
-                    output = {"response": json.dumps({"final_answer": "Result: " + json.dumps(answer) + " (done)"})}
+                    output = {"response": json.dumps(answer)}
                 if question.startswith("rank-"):
                     output["priority"] = int(question.split("-")[1])
                 data = json.dumps(output).encode()
