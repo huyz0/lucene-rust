@@ -5,7 +5,7 @@ Hugging Face tokenizers, ONNX Runtime and libtorch. `scripts/check-ml-plugin.py`
 compares the plugin's REST API with stock. `MlTraining` persists Tribuo,
 libsvm and RCF models. `MlTrainingWire` and `MlTrainingParameters` encode 3.9 task inputs, frames and outputs. `MlBatch` submits remote jobs and refreshes status
 on GET and once a minute on accelerated clusters. `MlBatchProvider` derives provider requests and maps status. Hosted MCP uses the shared tool index. See [restart tests and limits](../plugin-parity.md#training-and-batch-jobs).
-`LocalModels` discards new loads when all waiting coordinators have left. See [deployment recovery](../plugin-parity.md#interrupted-local-deployments).
+[Coordinator loss](../plugin-parity.md#interrupted-local-deployments) cancels orphan loads.
 Tests cover `MlCommons.deployModel` (explicit targets require
 `allow_custom_deployment_plan`) and removal of completed remote
 registrations from the active task profile. See [resource checks](../plugin-parity.md#security-enabled-resource-checks).
