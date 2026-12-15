@@ -18,7 +18,7 @@ fn call(
 ) -> Result<Call> {
     match c.prepare("predict", algorithm, input, extra, None, "20261111T022922Z")? {
         Prepared::Call(call) => Ok(*call),
-        Prepared::Script(s) => panic!("script {s:?}"),
+        other => panic!("unexpected preparation {other:?}"),
     }
 }
 
@@ -265,6 +265,18 @@ fn splits_and_reranks() {
     assert!(
         matches!(&t[0], Tensor::Numbers { name, data, .. } if name == "similarity" && data[0] == Json::Number("0.25".into()))
     );
+    let c = connector(
+        "http",
+        rerank,
+        r#","input_docs_processed_step_size":"2147483647""#,
+    );
+    assert_eq!(c.split("predict", docs(&["a", "b"])).unwrap().len(), 1);
+    let c = connector(
+        "http",
+        rerank,
+        r#","input_docs_processed_step_size":"2147483648""#,
+    );
+    assert!(c.split("predict", docs(&["a"])).is_err());
     let c = connector("http", rerank, r#","input_docs_processed_step_size":"0""#);
     assert!(c.split("predict", docs(&["a"])).is_err());
 }

@@ -48,8 +48,16 @@ final class NativeComposite {
     private NativeComposite() {}
 
     /** One source: its field, how it reads values, and its order. */
-    private record Source(String field, byte values, byte valueKind, double interval, long[] rounding, int reverseMul,
+    private record Source(String field, byte values, byte valueKind, double interval, NativeAggregationTree.DateCode rounding, int reverseMul,
         boolean missingBucket, MissingOrder missingOrder, Object after) {}
+
+    /** An unpaginated keyword product for a bounded multi_terms request. */
+    static Node keywordProduct(AggregatorBase agg, List<String> fields, int size, int leaves) {
+        List<Source> sources = fields.stream()
+            .map(field -> new Source(field, (byte) 0, (byte) 0, 0, null, 1, false, MissingOrder.DEFAULT, null))
+            .toList();
+        return new Node(agg, List.of(), sources, size, false, new boolean[leaves], false);
+    }
 
     /** The node for a built {@code CompositeAggregator}, or null when one of its sources is not supported. */
     static NativeAggregationTree.Node node(SearchContext ctx, AggregatorBase agg, List<NativeAggregationTree.Node> subs)
@@ -155,7 +163,7 @@ final class NativeComposite {
                     return null;
                 }
                 if (vsCls.equals("RoundingValuesSource")) {
-                    long[] r = NativeAggregationTree.roundingCode((Rounding) get(vs, "rounding"));
+                    NativeAggregationTree.DateCode r = NativeAggregationTree.roundingCode((Rounding) get(vs, "rounding"));
                     return r == null ? null : new Source(field, (byte) 4, kind, 0, r, reverseMul, missingBucket, missingOrder, after);
                 }
                 return new Source(field, (byte) 1, kind, 0, null, reverseMul, missingBucket, missingOrder, after);
@@ -265,10 +273,18 @@ final class NativeComposite {
                 throw new IllegalStateException("composite under " + n + " buckets");
             }
             int m = in.getInt();
-            long[] docs = new long[m];
-            List<Object> keys = new ArrayList<>(m);
+            List<String> names = (List<String>) get(agg, "sourceNames");
+            List<DocValueFormat> formats = (List<DocValueFormat>) get(agg, "formats");
+            int[] reverseMuls = (int[]) get(agg, "reverseMuls");
+            MissingOrder[] missingOrders = (MissingOrder[]) get(agg, "missingOrders");
+            List<Object> buckets = new ArrayList<>(m);
+            // Without children each bucket is complete as soon as its key is decoded.
+            boolean flat = subs.isEmpty();
+            long[] docs = flat ? null : new long[m];
+            Object[] keys = flat ? null : new Object[m];
+            Object last = null;
             for (int b = 0; b < m; b++) {
-                docs[b] = in.getLong();
+                long count = in.getLong();
                 Comparable<?>[] values = new Comparable<?>[sources.size()];
                 for (int i = 0; i < values.length; i++) {
                     values[i] = switch (in.get()) {
@@ -283,18 +299,20 @@ final class NativeComposite {
                         default -> throw new IllegalStateException("composite value tag");
                     };
                 }
-                keys.add(KEY_CTOR.newInstance((Object) values));
+                last = KEY_CTOR.newInstance((Object) values);
+                if (flat) {
+                    buckets.add(BUCKET_CTOR.newInstance(names, formats, last, reverseMuls, missingOrders, count, InternalAggregations.EMPTY));
+                } else {
+                    docs[b] = count;
+                    keys[b] = last;
+                }
             }
-            List<InternalAggregations> subAggs = readSubs(in, m);
-            List<String> names = (List<String>) get(agg, "sourceNames");
-            List<DocValueFormat> formats = (List<DocValueFormat>) get(agg, "formats");
-            int[] reverseMuls = (int[]) get(agg, "reverseMuls");
-            MissingOrder[] missingOrders = (MissingOrder[]) get(agg, "missingOrders");
-            List<Object> buckets = new ArrayList<>(m);
-            for (int b = 0; b < m; b++) {
-                buckets.add(BUCKET_CTOR.newInstance(names, formats, keys.get(b), reverseMuls, missingOrders, docs[b], subAggs.get(b)));
+            if (flat == false) {
+                List<InternalAggregations> subAggs = readSubs(in, m);
+                for (int b = 0; b < m; b++) {
+                    buckets.add(BUCKET_CTOR.newInstance(names, formats, keys[b], reverseMuls, missingOrders, docs[b], subAggs.get(b)));
+                }
             }
-            Object last = m > 0 ? keys.get(m - 1) : null;
             return List.of(
                 (InternalAggregation) COMPOSITE_CTOR.newInstance(
                     agg.name(),

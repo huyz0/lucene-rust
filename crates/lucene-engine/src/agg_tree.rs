@@ -16,6 +16,10 @@
 //! nodes    := count:u8 node*                  (at most MAX_NODES in all)
 //! global   := 0 | 1 query:bytes nodes         (the global pass: its query and nodes)
 //! node     := METRIC value_kind:u8 source:u8 needs:u8 field
+//!           | WEIGHTED_AVG value_kind:u8 field weight_kind:u8 weight_field
+//!           | GEO_POINTS field
+//!           | GEO_GRID grid:u8 precision:u8 field  (0 geohash, 1 geotile)
+//!           | GEO_DISTANCE field lat:f64 lon:f64 meters_per_unit:f64 count:i32 (from:f64 to:f64)* nodes
 //!           | SCRIPT_METRIC needs:u8 script   (a metric over a Painless
 //!                                              script's doubles; the script in
 //!                                              `jvm_painless_score`'s layout)
@@ -38,7 +42,7 @@
 //!           | NUMERIC_TERMS field value_kind:u8 shard_size:i32 order:u8 nodes
 //!           | HISTOGRAM field value_kind:u8 interval:f64 offset:f64 bounds_f64 nodes
 //!           | DATE_HISTOGRAM field unit:u8 [interval:i64 when unit = UNIT_INTERVAL]
-//!                            zone_ms:i64 offset:i64 bounds_i64 nodes
+//!                            zone_ms:i64 offset:i64 [region] bounds_i64 nodes
 //!           | RANGE field value_kind:u8 count:i32 (from:f64 to:f64)* nodes
 //!           | FILTERS count:i32 query:bytes* other:u8 nodes
 //!           | GLOBAL nodes
@@ -57,13 +61,18 @@
 //!              2 last)
 //! values   := 0 (keyword) | 1 (long) | 2 value_kind:u8 (double)
 //!           | 3 value_kind:u8 interval:f64 (histogram)
-//!           | 4 unit:u8 [interval:i64] zone_ms:i64 offset:i64 (date_histogram)
+//!           | 4 unit:u8 [interval:i64] zone_ms:i64 offset:i64 [region] (date_histogram)
 //! part     := 0 (missing) | 1 key:i64 | 2 term:bytes
 //! bounds_*  := flags:u8 [min] [max]           (flag 1: a minimum, 2: a maximum)
 //! ```
 //!
 //! Queries are query blobs ([`crate::query_blob::decode_query`]); the slices
 //! are `reader_search`'s.
+//!
+//! Standalone MATCHES request: [1, 24, scores:0|1, 0]. For each leaf in
+//! reader order return its max_doc:i32 followed by either ceil(max_doc/64)
+//! little-endian live match words or count:i32 (local_doc:i32 score:f32)*.
+//! The caller partitions the leaves among its own aggregation collectors.
 //!
 //! # The result
 //!
@@ -72,6 +81,10 @@
 //! A node's result, recursively (`n` the owning bucket count, 1 at the top):
 //!
 //! ```text
+//! WEIGHTED_AVG n:i32 (sum:f64 weight:f64)*n
+//! GEO_GRID     as SIGNIFICANT with numeric keys and no children
+//! GEO_DISTANCE as RANGE
+//! GEO_POINTS   n:i32 (count:i64 lat_sum lat_delta lon_sum lon_delta top bottom pos_left pos_right neg_left neg_right:f64)*n
 //! METRIC       n:i32 (count:i64 sum delta min max min_of_mins max_of_maxes:f64)*n
 //! PERCENTILES  n:i32 nan:u8 (0 | 1 digest)*n   each bucket's `MergingDigest` (0: the
 //!                                              bucket collected nothing; `nan` 1: a
@@ -154,6 +167,15 @@ pub const AGG_SCRIPT_METRIC: u8 = 18;
 /// A prefix: the next node reads a Painless script's values (a long-valued
 /// one when the byte after it is `1`) in place of its field's.
 pub const AGG_SCRIPT_VALUES: u8 = 19;
+pub const AGG_WEIGHTED_AVG: u8 = 20;
+pub const AGG_GEO_POINTS: u8 = 21;
+pub const AGG_GEO_GRID: u8 = 22;
+pub const AGG_GEO_DISTANCE: u8 = 23;
+pub const AGG_MATCHES: u8 = 24;
+/// Single-leaf shard request: [1, 25, kind, parameters...].
+pub const AGG_SHARD: u8 = 25;
+pub(crate) mod columns;
+pub(crate) mod shard;
 /// The most source fields a `significant_text` may read.
 pub const MAX_SOURCE_FIELDS: i32 = 1024;
 /// The largest t-digest compression a tree may ask for: a digest holds
@@ -183,6 +205,8 @@ pub const MAX_WIDTH: usize = 4096;
 
 /// A decoded tree blob: the main nodes, the global pass, the slices.
 pub struct DecodedTree {
+    /// Standalone collector input, with or without scores.
+    pub matches: Option<bool>,
     pub nodes: Vec<AggNode>,
     pub global: Option<(BooleanQuery, Vec<AggNode>)>,
     pub slices: Vec<Vec<usize>>,
@@ -231,7 +255,8 @@ pub fn f64_of(c: &mut Cursor<'_>) -> Result<f64, Status> {
     Ok(f64::from_bits(c.i64()? as u64))
 }
 
-/// A `date_histogram`'s rounding: `unit [interval] zone_ms offset`.
+/// A `date_histogram`'s rounding: `unit [interval] zone_ms offset [region]`.
+/// A zone of `i64::MIN` requires a field-encoded IANA region name.
 pub fn date_rounding(c: &mut Cursor<'_>) -> Result<DateRounding, Status> {
     let unit = c.u8()?;
     let kind = match unit {
@@ -250,6 +275,13 @@ pub fn date_rounding(c: &mut Cursor<'_>) -> Result<DateRounding, Status> {
     };
     let zone_ms = c.i64()?;
     let offset = c.i64()?;
+    // No UTC offset can equal i64::MIN. The region name follows the offset.
+    if zone_ms == i64::MIN {
+        let id = field(c)?;
+        let region = bucket_aggs::RegionZone::named(&id)
+            .ok_or_else(|| bad("aggregation tree: unknown time zone".to_string()))?;
+        return Ok(DateRounding::in_region(kind, region, offset));
+    }
     Ok(DateRounding {
         kind,
         zone_ms,
@@ -339,6 +371,9 @@ pub fn node(c: &mut Cursor<'_>, depth: usize, count: &mut usize) -> Result<AggNo
             k => break k,
         }
     };
+    if matches!(kind, AGG_GEO_GRID | AGG_GEO_DISTANCE) && (value.is_some() || script.is_some()) {
+        return Err(bad("aggregation tree: prefix on geo source".to_string()));
+    }
     let mut n = node_of(kind, c, depth, count)?;
     if let Some(value) = value {
         match &mut n {
@@ -392,6 +427,33 @@ pub fn node_of(
     count: &mut usize,
 ) -> Result<AggNode, Status> {
     Ok(match kind {
+        AGG_GEO_GRID => {
+            use lucene_aggs::geo_aggs::Grid;
+            let grid = match (c.u8()?, c.u8()?) {
+                (0, p @ 1..=3) => Grid::Hash(p),
+                (1, z @ 0..=7) => Grid::Tile(z),
+                _ => return Err(bad("aggregation tree: unsupported grid".to_string())),
+            };
+            AggNode::SignificantTerms {
+                field: field(c)?,
+                numeric: true,
+                terms: false,
+                missing_term: None,
+                missing: None,
+                text: None,
+                cells: Some(Arc::new(grid)),
+                subs: Vec::new(),
+            }
+        }
+        AGG_GEO_POINTS => AggNode::GeoPoints { field: field(c)? },
+        AGG_WEIGHTED_AVG => AggNode::WeightedAvg {
+            kind: value_kind(c.u8()?)?,
+            field: field(c)?,
+            weight_kind: value_kind(c.u8()?)?,
+            weight: field(c)?,
+            missing: None,
+            weight_missing: None,
+        },
         AGG_METRIC => {
             let kind = wide_value_kind(c)?;
             let source = match c.u8()? {
@@ -765,16 +827,37 @@ pub fn node_of(
                 subs: nodes(c, depth.saturating_add(1), count)?,
             }
         }
-        AGG_RANGE => {
+        AGG_RANGE | AGG_GEO_DISTANCE => {
             let field = field(c)?;
-            let kind = value_kind(c.u8()?)?;
+            let mut script: Option<Arc<dyn bucket_aggs::ScriptValuesSource>> = None;
+            let kind = if kind == AGG_GEO_DISTANCE {
+                let lat = f64_of(c)?;
+                let lon = f64_of(c)?;
+                let meters_per_unit = f64_of(c)?;
+                if !(-90.0..=90.0).contains(&lat)
+                    || !(-180.0..=180.0).contains(&lon)
+                    || !meters_per_unit.is_finite()
+                    || meters_per_unit <= 0.0
+                {
+                    return Err(bad("aggregation tree: invalid distance source".to_string()));
+                }
+                script = Some(Arc::new(lucene_aggs::geo_aggs::ArcDistances {
+                    field: field.clone(),
+                    lat,
+                    lon,
+                    meters_per_unit,
+                }));
+                ValueKind::Double
+            } else {
+                value_kind(c.u8()?)?
+            };
             let n = width(c)?;
             let mut ranges = Vec::new();
             for _ in 0..n {
                 ranges.push((f64_of(c)?, f64_of(c)?));
             }
             AggNode::Range {
-                script: None,
+                script,
                 missing: None,
                 field,
                 kind,
@@ -832,6 +915,15 @@ pub fn node_of(
 
 /// Decodes a tree blob (see the module doc).
 pub fn decode_tree(blob: &[u8]) -> Result<DecodedTree, Status> {
+    if let [1, AGG_MATCHES, scores @ 0..=1, 0] = blob {
+        return Ok(DecodedTree {
+            matches: Some(*scores == 1),
+            nodes: Vec::new(),
+            global: None,
+            slices: Vec::new(),
+            bucket_limit: 0,
+        });
+    }
     let mut c = Cursor::new(blob);
     let mut count = 0;
     let main = nodes(&mut c, 0, &mut count)?;
@@ -870,6 +962,7 @@ pub fn decode_tree(blob: &[u8]) -> Result<DecodedTree, Status> {
         return Err(bad("aggregation tree: no aggregations".to_string()));
     }
     Ok(DecodedTree {
+        matches: None,
         nodes: main,
         global,
         slices,
@@ -949,12 +1042,14 @@ pub fn encode_result(r: &AggResult, out: &mut Vec<u8>) -> Result<(), Status> {
                 }
             }
         }
-        // Java reads a count of -1 as its aggregator's refusal. No node this
-        // module decodes is a `weighted_avg`, so its result is never asked
-        // of the codec: refused alike.
-        AggResult::Refused(_) | AggResult::Weighted(_) => {
-            out.extend_from_slice(&(-1i32).to_le_bytes())
+        AggResult::Weighted(states) => {
+            put_i32(out, states.len())?;
+            for (sum, weight) in states {
+                out.extend_from_slice(&sum.to_le_bytes());
+                out.extend_from_slice(&weight.to_le_bytes());
+            }
         }
+        AggResult::Refused(_) => out.extend_from_slice(&(-1i32).to_le_bytes()),
         AggResult::Significant { buckets, subs } => {
             put_i32(out, buckets.len())?;
             for (subset, listed) in buckets {
@@ -1166,7 +1261,30 @@ pub fn aggregate_tree_blobs_cached(
 ) -> Result<Vec<u8>, Status> {
     let (query, min_score, sim) = crate::query_blob::decode_request(query_blob)?;
     let sim = sim.as_ref();
-    let tree = decode_tree(tree_blob)?;
+    let shard = tree_blob.strip_prefix(&[1, AGG_SHARD]);
+    // A full-column date request needs no scorers, norms, or match mask.
+    if let (Some([3, spec @ ..]), None, [reader], [None]) = (
+        shard,
+        min_score,
+        h.reader.segment_readers(),
+        h.live_docs.as_slice(),
+    ) {
+        let q = crate::query_blob::boolean_of(&query);
+        if matches!(
+            lucene_search::segment_match::lone_clause(&q),
+            lucene_search::query::Clause::MatchAllDocs(_)
+        ) {
+            if let Some(result) = h.dates.all(reader, spec)? {
+                return Ok(result);
+            }
+        }
+    }
+    let tree = if let Some(spec) = shard {
+        let scores = matches!(spec.first(), Some(5 | 6));
+        decode_tree(&[1, AGG_MATCHES, u8::from(scores), 0])?
+    } else {
+        decode_tree(tree_blob)?
+    };
     let query = crate::query_blob::similarity_checked(sim, crate::join::resolve(h, query, sim))?;
     let mut opened = h.reader.open_segments().map_err(|e| {
         set_last_error(format!("opening segment postings: {e}"));
@@ -1219,6 +1337,61 @@ pub fn aggregate_tree_blobs_cached(
     } else {
         tree.slices
     };
+    if let ([reader], [seg], [slice], [node], None, None) = (
+        readers,
+        segments.as_slice(),
+        slices.as_slice(),
+        tree.nodes.as_slice(),
+        min_score,
+        &tree.global,
+    ) {
+        if slice.as_slice() == [0]
+            && !cached
+            && !reader.has_masked_fields()
+            && reader.hidden_fields().is_none()
+            && reader.field_infos().field_by_name("_doc_count").is_none()
+            && matches!(
+                node,
+                AggNode::SignificantTerms { .. }
+                    | AggNode::Composite { .. }
+                    | AggNode::Nested { .. }
+            )
+        {
+            if let Some(bytes) = h.columns.nested(reader, seg, node, &q, tree.bucket_limit) {
+                return crate::query_blob::similarity_checked(sim, Ok(bytes));
+            }
+            let all_live = seg.live_docs.is_none()
+                && matches!(
+                    lucene_search::segment_match::lone_clause(&q),
+                    lucene_search::query::Clause::MatchAllDocs(_)
+                );
+            if all_live {
+                if let Some(bytes) = h.columns.point_page(reader, seg, node, tree.bucket_limit) {
+                    return Ok(bytes);
+                }
+                if let Some(bytes) = h.columns.collect(reader, node, tree.bucket_limit, None) {
+                    return Ok(bytes);
+                }
+            } else if let AggNode::SignificantTerms {
+                subs,
+                numeric: false,
+                cells: None,
+                ..
+            } = node
+            {
+                if subs.is_empty() {
+                    let matches =
+                        collector_matches(&segments, &q, None).map_err(map_search_error)?;
+                    if let Some(bytes) =
+                        h.columns
+                            .collect(reader, node, tree.bucket_limit, Some(&matches[4..]))
+                    {
+                        return crate::query_blob::similarity_checked(sim, Ok(bytes));
+                    }
+                }
+            }
+        }
+    }
     let mut fields = Vec::new();
     for n in tree
         .nodes
@@ -1238,7 +1411,7 @@ pub fn aggregate_tree_blobs_cached(
     let globals = Globals::new(&ords).with_bucket_limit(tree.bucket_limit);
     // A pass scores its query behind `min_score`, or for a `top_hits`
     // (behind none: `-inf`), with the norms of the fields it scores.
-    let main_scores = tree.nodes.iter().any(AggNode::needs_scores);
+    let main_scores = tree.matches == Some(true) || tree.nodes.iter().any(AggNode::needs_scores);
     let global_scores = tree
         .global
         .as_ref()
@@ -1273,6 +1446,20 @@ pub fn aggregate_tree_blobs_cached(
     let min = min_score
         .or(main_scores.then_some(f32::NEG_INFINITY))
         .map(|min| MinScore { min, norms: &norms });
+    if tree.matches.is_some() {
+        if min_score.is_some() {
+            return Err(bad("aggregation matches: unexpected min_score".into()));
+        }
+        let result = collector_matches(&segments, &q, min.as_ref()).map_err(map_search_error);
+        let matches = crate::query_blob::similarity_checked(sim, result)?;
+        if let Some(spec) = shard {
+            if let ([reader], [seg]) = (readers, segments.as_slice()) {
+                return shard::run(spec, reader, seg.live_docs, &matches, &h.joins);
+            }
+            return Ok(Vec::new());
+        }
+        return Ok(matches);
+    }
     let global_min = global_scores.then_some(MinScore {
         min: f32::NEG_INFINITY,
         norms: &norms,
@@ -1330,6 +1517,87 @@ pub fn aggregate_tree_blobs_cached(
     crate::query_blob::similarity_checked(sim, Ok(out))
 }
 
+/// Match once per leaf. Scores are only materialized for collectors that
+/// request them. A dense non-scoring request costs one bit per document.
+fn collector_matches(
+    segments: &[OpenSegment<'_>],
+    query: &BooleanQuery,
+    min: Option<&MinScore<'_, '_>>,
+) -> lucene_search::Result<Vec<u8>> {
+    use lucene_search::segment_match::{self, ScoredRanges};
+    let global = lucene_search::multi_segment::leaf_stats(segments, query, min.is_some(), None)?;
+    let clause = segment_match::lone_clause(query);
+    let mut out = Vec::new();
+    let mut words = Vec::new();
+    let mut docs = Vec::new();
+    let mut values = Vec::new();
+    for (i, seg) in segments.iter().enumerate() {
+        let ctx = segment_match::plain_context(seg).with_global(global.as_ref());
+        let max = seg.max_doc.filter(|n| *n >= 0).ok_or_else(|| {
+            lucene_search::Error::IllegalArgument("missing collector leaf size".to_string())
+        })?;
+        out.extend_from_slice(&max.to_le_bytes());
+        if let (Some(m), Some(g)) = (min, global.as_ref()) {
+            let scored = ctx.with_scoring(m.norms.get(i).copied().flatten(), g);
+            let mut ranges = ScoredRanges::open(&scored, query, seg.live_docs, m.min, 0)?;
+            let pos = out.len();
+            out.extend_from_slice(&0i32.to_le_bytes());
+            let mut count = 0i32;
+            while ranges.next(4096, max, &mut docs, &mut values)? {
+                count = count.saturating_add(docs.len() as i32);
+                for (doc, value) in docs.iter().zip(&values) {
+                    out.extend_from_slice(&doc.to_le_bytes());
+                    out.extend_from_slice(&value.to_le_bytes());
+                }
+            }
+            out[pos..][..4].copy_from_slice(&count.to_le_bytes());
+        } else {
+            let hits = segment_match::segment_match_bits(
+                &ctx,
+                query,
+                &clause,
+                seg.live_docs,
+                max,
+                &mut words,
+            )?;
+            let mask = match hits {
+                None => None,
+                Some(true) => Some(words.as_slice()),
+                Some(false) => seg.live_docs.map(|live| live.words()),
+            };
+            let fill = if hits.is_none() { 0 } else { u64::MAX };
+            write_mask(&mut out, mask.unwrap_or_default(), fill, max as usize);
+        }
+    }
+    Ok(out)
+}
+
+// A mask uses all 64 bits. The count encoder saturates at i64::MAX.
+fn write_mask(out: &mut Vec<u8>, words: &[u64], fill: u64, mut remaining: usize) {
+    for bits in words
+        .iter()
+        .copied()
+        .chain(std::iter::repeat(fill))
+        .take(remaining.div_ceil(64))
+    {
+        let used = u64::MAX >> 64usize.saturating_sub(remaining);
+        out.extend_from_slice(&(bits & used).to_le_bytes());
+        remaining = remaining.saturating_sub(64);
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn match_masks_preserve_bit_63_without_filling_deleted_documents() {
+    let mut out = Vec::new();
+    write_mask(&mut out, &[1 << 63, u64::MAX], 0, 65);
+    assert_eq!(&out[..8], &(1_u64 << 63).to_le_bytes());
+    assert_eq!(&out[8..], &1_u64.to_le_bytes());
+    out.clear();
+    write_mask(&mut out, &[], u64::MAX, 64);
+    assert_eq!(out, [255; 8]);
+}
+
 #[cfg(test)]
 mod geo_tests {
     use super::*;
@@ -1354,12 +1622,77 @@ mod geo_tests {
         assert_eq!(&out[44..52], &40.0f64.to_bits().to_le_bytes());
     }
 
-    /// A `weighted_avg` result, which no decoded node asks for, encodes as
-    /// the refusal Java reads.
     #[test]
-    fn a_weighted_result_encodes_as_a_refusal() {
+    fn weighted_and_geo_sources_and_results() {
+        let mut blob = vec![AGG_WEIGHTED_AVG, 1];
+        put_i32(&mut blob, 1).unwrap();
+        blob.extend_from_slice(b"v\0");
+        put_i32(&mut blob, 1).unwrap();
+        blob.push(b'w');
+        for len in 0..blob.len() {
+            assert!(node(&mut Cursor::new(&blob[..len]), 0, &mut 0).is_err());
+        }
+        assert!(matches!(
+            node(&mut Cursor::new(&blob), 0, &mut 0).unwrap(),
+            AggNode::WeightedAvg { field, weight, .. } if field == "v" && weight == "w"
+        ));
         let mut out = Vec::new();
         encode_result(&AggResult::Weighted(vec![(1.0, 2.0)]), &mut out).unwrap();
-        assert_eq!(out, (-1i32).to_le_bytes());
+        let mut c = Cursor::new(&out);
+        assert_eq!(c.i32().unwrap(), 1);
+        assert_eq!((c.f64().unwrap(), c.f64().unwrap()), (1.0, 2.0));
+        assert_eq!(c.remaining(), 0);
+        assert!(matches!(
+            node(&mut Cursor::new(b"\x15\x01\0\0\0g"), 0, &mut 0).unwrap(),
+            AggNode::GeoPoints { field } if field == "g"
+        ));
+    }
+
+    #[test]
+    fn geo_wire_rejects_excessive_precision_and_invalid_distance() {
+        for kind in [AGG_GEO_GRID, AGG_GEO_DISTANCE] {
+            let mut b = vec![AGG_MISSING];
+            b.extend_from_slice(&0_i64.to_le_bytes());
+            b.push(kind);
+            assert!(node(&mut Cursor::new(&b), 0, &mut 0).is_err());
+        }
+        for (tag, precision) in [(0, 0), (0, 4), (1, 8), (2, 1)] {
+            let b = [AGG_GEO_GRID, tag, precision, 1, 0, 0, 0, b'g'];
+            assert!(node(&mut Cursor::new(&b), 0, &mut 0).is_err());
+        }
+        for (tag, precision) in [(0, 3), (1, 5)] {
+            let b = [AGG_GEO_GRID, tag, precision, 1, 0, 0, 0, b'g'];
+            assert!(matches!(
+                node(&mut Cursor::new(&b), 0, &mut 0).unwrap(),
+                AggNode::SignificantTerms { cells: Some(_), .. }
+            ));
+        }
+        for unit in [0.0_f64, f64::NAN, 1000.0] {
+            let mut b = vec![AGG_GEO_DISTANCE, 1, 0, 0, 0, b'g'];
+            for v in [10.0, 20.0, unit] {
+                b.extend_from_slice(&v.to_le_bytes());
+            }
+            put_i32(&mut b, 1).unwrap();
+            b.extend_from_slice(&0.0_f64.to_le_bytes());
+            b.extend_from_slice(&500.0_f64.to_le_bytes());
+            b.push(0);
+            assert_eq!(node(&mut Cursor::new(&b), 0, &mut 0).is_ok(), unit > 0.0);
+        }
+    }
+
+    #[test]
+    fn named_zone_is_checked() {
+        let mut blob = vec![UNIT_INTERVAL];
+        blob.extend_from_slice(&21_600_000_i64.to_le_bytes());
+        blob.extend_from_slice(&i64::MIN.to_le_bytes());
+        blob.extend_from_slice(&0_i64.to_le_bytes());
+        let id = "America/New_York";
+        put_i32(&mut blob, id.len()).unwrap();
+        blob.extend_from_slice(id.as_bytes());
+        let r = date_rounding(&mut Cursor::new(&blob)).unwrap();
+        assert_eq!(r.region.unwrap().id(), id);
+        blob.pop();
+        blob.push(b'?');
+        assert!(date_rounding(&mut Cursor::new(&blob)).is_err());
     }
 }

@@ -62,6 +62,40 @@ docs[0] = ('quo"te\\backé\n', docs[0][1])
 mapping = {"properties": {"tag": {"type": "keyword"}, "n": {"type": "long"}, "title": {"type": "text"}, "d": {"type": "date"}, "loc": {"type": "geo_point"}}}
 put("dc", {}, mapping, docs)
 ok = True
+def request_cache(index):
+    return bn.req("GET", "/%s/_stats/request_cache" % index)["_all"]["total"]["request_cache"]
+
+
+def cache_check():
+    """A direct size-0 aggregation goes through the shard request cache like OpenSearch's own: miss, then hit, same answer,
+    nothing cached with request_cache=false, and a refresh that adds a document is not answered stale."""
+    agg = {"size": 0, "aggs": {"t": {"terms": {"field": "tag"}}, "s": {"stats": {"field": "n"}}}, "query": {"term": {"tag": "t3"}}}
+
+    def body(r):
+        return {k: v for k, v in r.items() if k != "took"}
+    bn.req("POST", "/dc/_cache/clear?request=true")
+    base = request_cache("dc")
+    d0 = direct()
+    first = bn.req("POST", "/dc/_search", agg)
+    second = bn.req("POST", "/dc/_search", agg)
+    if direct() - d0 != 2:
+        print("skip cache checks: the aggregation is not answered directly on this node (concurrent segment search on)")
+        return True
+    after = request_cache("dc")
+    ok = body(first) == body(second)
+    ok &= after["miss_count"] - base["miss_count"] == 1 and after["hit_count"] - base["hit_count"] == 1
+    bn.req("POST", "/dc/_search?request_cache=false", agg)
+    off = request_cache("dc")
+    ok &= off["hit_count"] == after["hit_count"] and off["miss_count"] == after["miss_count"]
+    bn.req("POST", "/dc/_bulk?refresh=true", (json.dumps({"index": {"_id": "cache-extra"}}) + "\n" + json.dumps({"tag": "t3", "n": 1, "title": "x"}) + "\n").encode(), ndjson=True)
+    third = bn.req("POST", "/dc/_search", agg)
+    ok &= third["aggregations"]["t"]["buckets"][0]["doc_count"] == first["aggregations"]["t"]["buckets"][0]["doc_count"] + 1
+    bn.req("POST", "/dc/_cache/clear?request=true")
+    ok &= request_cache("dc")["memory_size_in_bytes"] == 0
+    print("%-4s direct size-0 aggregation uses the shard request cache (miss, hit, bypass, refresh, clear)" % ("ok" if ok else "FAIL"))
+    return ok
+
+
 P = "/dc/_search?request_cache=false"
 for label, body in [
     ("term", {"query": {"term": {"tag": "t3"}}}),
@@ -161,5 +195,6 @@ except Exception:  # noqa: BLE001
     print("ok   read-blocked index is refused as OpenSearch refuses it")
 put("dco", {"index.search.accelerated": False}, mapping, docs[:100])
 ok &= check("index with accelerated search off", "/dco/_search?request_cache=false", {"query": {"match_all": {}}}, False)
+ok &= cache_check()
 print("ALL OK" if ok else "FAILURES")
 sys.exit(0 if ok else 1)

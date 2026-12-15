@@ -90,9 +90,164 @@ impl GeoState {
     }
 }
 
+/// Sorted packed points need not map to sorted cells. Group duplicates
+/// before the collector counts a document once per distinct cell.
+pub(crate) fn map_cells(points: &mut Vec<i64>, grid: &dyn crate::bucket_aggs::CellKey) {
+    points.retain_mut(|v| match grid.key(*v) {
+        Some(key) => {
+            *v = key;
+            true
+        }
+        None => false,
+    });
+    points.sort_unstable();
+}
+
+/// OpenSearch's unbounded point grids. The planner only requests grids with
+/// at most 32,768 possible keys, so the complete set fits in the shard reply.
+#[derive(Debug, Clone, Copy)]
+pub enum Grid {
+    Hash(u8),
+    Tile(u8),
+}
+
+impl crate::bucket_aggs::CellKey for Grid {
+    fn key(&self, packed: i64) -> Option<i64> {
+        match *self {
+            // Geohash.longEncode: the doc values already hold the encoded
+            // coordinates. Flip the signs, then interleave longitude first.
+            Self::Hash(p @ 1..=3) => {
+                let lat = (packed >> 32) as i32 ^ i32::MIN;
+                let lon = packed as i32 ^ i32::MIN;
+                let code = lucene_util::bit_util::interleave(lat, lon) as u64;
+                let shift = 64 - 5 * u32::from(p);
+                Some(((code >> shift) << 4) as i64 | i64::from(p))
+            }
+            // GeoTileUtils.longEncode, including its clipping at both poles.
+            Self::Tile(z @ 0..=7) => {
+                use std::f64::consts::{FRAC_PI_2, PI};
+                let (lat, lon) = decode_point(packed);
+                let tiles = f64::from(1_u32 << z);
+                let sin = lucene_util::sloppy_math::cos(FRAC_PI_2 - lat.to_radians());
+                let y = 0.5 - ((1.0 + sin) / (1.0 - sin)).ln() / (4.0 * PI);
+                let tile = |v: f64| (v * tiles).floor().clamp(0.0, tiles - 1.0) as i64;
+                Some((i64::from(z) << 58) | (tile((lon + 180.0) / 360.0) << 29) | tile(y))
+            }
+            _ => None,
+        }
+    }
+}
+
+/// GeoDistanceRangeAggregatorFactory.DistanceSource, for arc distances.
+/// Uses the range collector's per-document numeric values interface.
+#[derive(Debug, Clone)]
+pub struct ArcDistances {
+    pub field: String,
+    pub lat: f64,
+    pub lon: f64,
+    pub meters_per_unit: f64,
+}
+
+struct Distances<'a> {
+    source: ArcDistances,
+    points: Box<dyn lucene_search::reader::SortedNumericDocValues + 'a>,
+}
+
+impl crate::bucket_aggs::ScriptValuesSource for ArcDistances {
+    fn open<'a>(
+        &self,
+        reader: &'a lucene_search::directory_reader::SegmentReader,
+    ) -> lucene_search::Result<Box<dyn crate::bucket_aggs::ScriptValues + 'a>> {
+        Ok(Box::new(Distances {
+            source: self.clone(),
+            points: lucene_search::reader::doc_values::get_sorted_numeric(reader, &self.field)?,
+        }))
+    }
+}
+
+impl crate::bucket_aggs::ScriptValues for Distances<'_> {
+    fn values(&mut self, doc: i32, out: &mut Vec<i64>) -> lucene_search::Result<()> {
+        if self.points.advance_exact(doc)? {
+            let start = out.len();
+            for _ in 0..self.points.doc_value_count() {
+                let (lat, lon) = decode_point(self.points.next_value()?);
+                let meters = lucene_util::sloppy_math::haversin_meters(
+                    self.source.lat,
+                    self.source.lon,
+                    lat,
+                    lon,
+                );
+                out.push(lucene_util::numeric_utils::double_to_sortable_long(
+                    meters / self.source.meters_per_unit,
+                ));
+            }
+            out[start..].sort_unstable();
+        }
+        Ok(())
+    }
+
+    fn mapped(&mut self, _: i32, _: &[f64], _: &mut Vec<i64>) -> lucene_search::Result<()> {
+        Err(lucene_search::Error::TermsAggType(
+            "distance source requires packed points".to_string(),
+        ))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn arc_distances_sort_each_documents_values_in_the_requested_unit() {
+        use crate::bucket_aggs::ScriptValuesSource;
+        use lucene_index::document::{Document, SortedNumericDocValuesField};
+        use lucene_index::index_writer::IndexWriter;
+        use lucene_index::merge_policy::upgrade::LATEST;
+        use lucene_search::directory_reader::DirectoryReader;
+        use lucene_util::numeric_utils::sortable_long_to_double;
+
+        let dir = lucene_store::ByteBuffersDirectory::new();
+        {
+            let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+            let mut doc = Document::new();
+            for lat in [-1.0, 0.0] {
+                doc.add(SortedNumericDocValuesField::new("loc", pack(lat, 0.0)));
+            }
+            writer.add_fields_document(&doc).unwrap();
+            writer.add_fields_document(&Document::new()).unwrap();
+            writer.commit().unwrap();
+        }
+        let reader = DirectoryReader::open(&dir).unwrap();
+        let source = ArcDistances {
+            field: "loc".into(),
+            lat: 0.0,
+            lon: 0.0,
+            meters_per_unit: 1000.0,
+        };
+        let readers = reader.segment_readers();
+        let mut distances = source.open(&readers[0]).unwrap();
+        let mut out = vec![42];
+        distances.values(0, &mut out).unwrap();
+        distances.values(1, &mut out).unwrap();
+        assert_eq!(out.len(), 3);
+        assert_eq!(&out[..2], &[42, 0]);
+        assert!((sortable_long_to_double(out[2]) - 111.195).abs() < 0.001);
+        assert!(distances.mapped(0, &[], &mut out).is_err());
+    }
+
+    #[test]
+    fn grid_keys_use_signed_coordinates_and_clip_poles() {
+        use crate::bucket_aggs::CellKey;
+        assert_eq!(Grid::Hash(1).key(pack(0.0, 0.0)), Some((24 << 4) | 1));
+        assert_eq!(Grid::Hash(3).key(pack(-90.0, -180.0)), Some(3));
+        assert_eq!(Grid::Tile(0).key(pack(0.0, 0.0)), Some(0));
+        assert_eq!(Grid::Tile(5).key(pack(-90.0, -180.0)), Some((5 << 58) | 31));
+        assert_eq!(
+            Grid::Tile(1).key(pack(89.0, 1.0)),
+            Some((1 << 58) | (1 << 29))
+        );
+        assert_eq!(Grid::Tile(8).key(0), None);
+    }
 
     fn pack(lat: f64, lon: f64) -> i64 {
         (i64::from(GeoEncodingUtils::encode_latitude(lat).unwrap()) << 32)

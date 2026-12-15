@@ -4,6 +4,23 @@ When adding an accelerated node to an OpenSearch 3.9.0 cluster, check two things
 
 Check [stock plugin replacements](native-ports.md) before installation. The [compatibility reference](../reference/compatibility.md) gives the feature-by-feature evidence.
 
+## Checking an ML connector before migration
+
+If your connector uses `input_processors`, compare the request body at the
+model endpoint on both clusters. For `output_processors`, compare the returned
+model output and the final tool result. Test a missing `response_filter` path
+as well. In that case the processor chain can see the full response.
+
+For online embedding requests, keep `input_docs_processed_step_size` between
+1 and 2,147,483,647. Check that the final short batch returns the remaining
+vectors in input order.
+
+Local text models accept tensor filters at the top level or in
+`result_filter`. If you provide both, the nested filter takes precedence.
+Use arrays for `target_response` and `target_response_positions`. Stock 3.9
+returns HTTP 500 for scalar targets. During migration, verify that setting
+`return_number` to false suppresses tensor data through every coordinator.
+
 ## Dropping it into a stock cluster
 
 - **Moving shards.** A stock node needs compatible settings, mappings and segment formats. Check the [migration guide](../learn/migration.md) before moving a shard or removing the plugin. Plugin-only settings can prevent opening an index even when the files are readable.
@@ -54,6 +71,13 @@ rollback check covers model deployments, predictions and insight settings.
 For training with tenant isolation, keep an eligible accelerated worker
 available. Batch inference slots are shared across tenants.
 External metadata stores and mixed-cluster tenant enforcement remain unverified.
+
+During a rolling change, either coordinator type can create, update or
+delete a user rate limiter on a deployed local model. Updating just the
+limit preserves its time unit. A new rule takes effect when it has both
+a limit and a unit. Workers share the configured rate by
+dividing it among themselves. A user can exhaust one worker's allowance
+while another worker still has capacity.
 
 For Conversational V2 text agents using local agentic memory, pass the
 returned `memory_id` under `parameters` on the next request. A top-level

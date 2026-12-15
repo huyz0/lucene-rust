@@ -4,9 +4,9 @@ import json
 
 def setup(call, replicas=0):
     call("PUT", "windows", {
-        # Stock breaks score ties by local doc ID. Publish all records at once
-        # so independently timed refresh and merge cycles cannot reorder IDs.
-        "settings": {"number_of_shards": 1, "number_of_replicas": replicas, "refresh_interval": -1},
+        # Stock breaks score ties by local doc ID. Recover every replica
+        # from the same committed segment instead of replaying the writes.
+        "settings": {"number_of_shards": 1, "number_of_replicas": 0, "refresh_interval": -1},
         "mappings": {"properties": {"audience": {"type": "keyword"}, "n": {"type": "integer"}}}})
     api = "_plugins/_security/api/"
     for user in ("owner", "other"):
@@ -19,6 +19,9 @@ def setup(call, replicas=0):
         for user in ("owner", "other"):
             call("PUT", f"windows/_doc/{user}-{n}", {"audience": user, "n": n}, status=201)
     call("POST", "windows/_refresh")
+    if replicas:
+        call("POST", "windows/_flush?force=true")
+        call("PUT", "windows/_settings", {"index.number_of_replicas": replicas})
     for name, processor in [
         ("scaled", {"normalization-processor": {"normalization": {"technique": "min_max"},
                                                "combination": {"technique": "arithmetic_mean"}}}),

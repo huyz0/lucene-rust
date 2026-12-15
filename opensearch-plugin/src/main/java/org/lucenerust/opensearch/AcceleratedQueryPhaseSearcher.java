@@ -205,11 +205,12 @@ public final class AcceleratedQueryPhaseSearcher implements QueryPhaseSearcher {
             stats.nativeTime(System.nanoTime() - start);
             return false;
         }
-        // Anything else -- bucket aggregations, sub-aggregations, global -- as a native tree.
-        NativeAggregationTree.Tree tree = aggs != null || ctx.queryCollectorManagers().isEmpty() || SearchFlags.of(ctx).enabled() == false
-            ? null
-            : NativeAggregationTree.plan(ctx, field -> true);
-        String reason = SearchEligibility.ineligible(ctx, collectors, hasFilterCollector, aggs != null || tree != null);
+        // Select before tree planning asks the manager for its first collector.
+        // A stateful script must not be initialized for a discarded slice.
+        NativeCollectorInput input = aggs == null && !hasTimeout ? NativeCollectorInput.plan(ctx, query) : null;
+        NativeAggregationTree.Tree tree = aggs != null || input != null || ctx.queryCollectorManagers().isEmpty()
+            || SearchFlags.of(ctx).enabled() == false ? null : NativeAggregationTree.plan(ctx, field -> true);
+        String reason = SearchEligibility.ineligible(ctx, collectors, hasFilterCollector, aggs != null || tree != null || input != null);
         if (reason == null || FallbackReason.SEARCH_AFTER.key().equals(reason)) {
             // A request Lucene's collector refuses: its error, as QueryPhase raises it.
             RuntimeException refused = SortEncoder.searchAfterRefusal(ctx.sort() == null ? null : ctx.sort().sort, ctx.searchAfter(), ctx.size(), searcher.getIndexReader());
@@ -218,6 +219,7 @@ public final class AcceleratedQueryPhaseSearcher implements QueryPhaseSearcher {
             }
         }
         PlainSearch plan = new PlainSearch(ctx, searcher, query);
+        plan.collectorInput = input;
         if (reason == null) {
             reason = plan.encodeQuery();
         }

@@ -696,6 +696,82 @@ pub struct OpenSearchFunctionScore {
     pub key: String,
 }
 
+// For a small sum of filtered constants, carry one bit per function per
+// document. Each mask indexes the sum in function order (including the
+// score factor of one when all matching weights are zero).
+struct WeightSums {
+    masks: Vec<u8>,
+    sums: Vec<f64>,
+    capped: Vec<f64>,
+}
+impl WeightSums {
+    fn build(
+        source: &OpenSearchFunctionScore,
+        ctx: &ValuesContext<'_>,
+        max: i32,
+    ) -> Result<Option<Self>> {
+        if source.score_mode != ScoreMode::Sum
+            || !(2..=8).contains(&source.functions.len())
+            || !(1..=4_194_304).contains(&max)
+        {
+            return Ok(None);
+        }
+        let mut masks = vec![0u8; max as usize];
+        let mut sums = vec![0.0];
+        for (i, f) in source.functions.iter().enumerate() {
+            let Function::Weight { inner, weight } = &f.function else {
+                return Ok(None);
+            };
+            if !matches!(**inner, Function::One) {
+                return Ok(None);
+            }
+            let Some(filter) = &f.filter else {
+                return Ok(None);
+            };
+            let simple = match filter {
+                Clause::Term(_) | Clause::PointsRange(_) => true,
+                Clause::Extended(q) => matches!(
+                    **q,
+                    ExtendedQuery::PointRange(_) | ExtendedQuery::IndexOrDocValues(_)
+                ),
+                _ => false,
+            };
+            if !simple {
+                return Ok(None);
+            }
+            let Some(words) = ctx.filter_words(filter)? else {
+                return Ok(None);
+            };
+            for (chunk, mut word) in masks.chunks_mut(64).zip(words) {
+                while word != 0 {
+                    if let Some(m) = chunk.get_mut(word.trailing_zeros() as usize) {
+                        *m |= 1 << i
+                    }
+                    word &= word.wrapping_sub(1);
+                }
+            }
+            for j in 0..sums.len() {
+                sums.push(sums[j] + f64::from(*weight))
+            }
+        }
+        for s in &mut sums {
+            if *s == 0.0 {
+                *s = 1.0
+            }
+        }
+        // The clamp depends only on the function mask and request.
+        let capped = sums
+            .iter()
+            .map(|&v| java_min(v, f64::from(source.max_boost)))
+            .collect();
+        Ok(Some(Self {
+            masks,
+            sums,
+            capped,
+        }))
+    }
+}
+
 impl DoubleValuesSource for OpenSearchFunctionScore {
     fn get_values<'c>(
         &self,
@@ -704,8 +780,9 @@ impl DoubleValuesSource for OpenSearchFunctionScore {
         scores: Option<BoxDoubleValues<'c>>,
     ) -> Result<BoxDoubleValues<'c>> {
         let reader = ctx.leaf_reader(leaf)?;
+        let weights_by_doc = WeightSums::build(self, ctx, reader.max_doc)?;
         let mut functions = Vec::new();
-        for f in &self.functions {
+        for f in self.functions.iter().filter(|_| weights_by_doc.is_none()) {
             let filter = match &f.source {
                 Some(s) => Some(s.get_values(ctx, leaf, None)?),
                 None => None,
@@ -713,6 +790,7 @@ impl DoubleValuesSource for OpenSearchFunctionScore {
             functions.push((filter, LeafFunction::new(&f.function, ctx, leaf, reader)?));
         }
         Ok(Box::new(FunctionScoreValues {
+            weights_by_doc,
             scripted: self.scripted,
             needs_sub: self.needs_sub,
             combine: self.combine,
@@ -1014,6 +1092,9 @@ impl<'c> LeafFunction<'c> {
                 numeric,
                 salted_seed,
             } => random(if values.advance_exact(doc)? {
+                if values.doc_value_count() == 1 && *numeric == Numeric::Long {
+                    return Ok(random(hash_long(values.next_value()?, *salted_seed)));
+                }
                 // `FieldData.toString`: every value as text, sorted as bytes
                 // (`SortingBinaryDocValues`) -- the first is the bytewise
                 // smallest string, not the smallest number.
@@ -1112,12 +1193,34 @@ pub fn mix(key: i32, seed: i32) -> i32 {
     (k ^ (k >> 16)) as i32
 }
 
+/// Hash the decimal representation OpenSearch uses for a singleton
+/// integral field. The sign and the magnitude of i64::MIN fit in 20 bytes.
+fn hash_long(value: i64, seed: i32) -> i32 {
+    let mut bytes = [0u8; 20];
+    let mut n = value.unsigned_abs();
+    let mut start = bytes.len();
+    loop {
+        start = start.saturating_sub(1);
+        bytes[start] = b'0'.wrapping_add((n % 10) as u8);
+        n /= 10;
+        if n == 0 {
+            break;
+        }
+    }
+    if value < 0 {
+        start = start.saturating_sub(1);
+        bytes[start] = b'-';
+    }
+    lucene_util::string_helper::murmurhash3_x86_32(&bytes[start..], seed)
+}
+
 /// `(hash & 0x00FFFFFF) / (float) (1 << 24)`: a float in `[0, 1)`.
 pub fn random(hash: i32) -> f64 {
     f64::from((hash & 0x00FF_FFFF) as f32 / (1u32 << 24) as f32)
 }
 
 pub struct FunctionScoreValues<'c> {
+    weights_by_doc: Option<WeightSums>,
     pub scripted: bool,
     pub needs_sub: bool,
     pub combine: Combine,
@@ -1141,6 +1244,9 @@ impl FunctionScoreValues<'_> {
 
     /// `FunctionFactorScorer.computeScore(doc, subQueryScore)`.
     pub fn compute(&mut self, doc: i32, sub: f32) -> Result<f64> {
+        if let Some(t) = &self.weights_by_doc {
+            return Ok(t.sums[t.masks[doc as usize] as usize]);
+        }
         let scripted = self.scripted;
         let mut factor = 1.0f64;
         match self.score_mode {
@@ -1260,6 +1366,25 @@ impl DoubleValues for FunctionScoreValues<'_> {
         out: &mut [f64],
         has: &mut [bool],
     ) -> Result<()> {
+        if let (Some(t), Combine::Multiply, true) =
+            (&self.weights_by_doc, self.combine, self.needs_sub)
+        {
+            let mut valid = true;
+            for (i, &doc) in docs.iter().enumerate() {
+                let factor = t.capped[t.masks[doc as usize] as usize];
+                let value = (f64::from(scores[i]) * factor) as f32;
+                valid &= value >= 0.;
+                out[i] = f64::from(value);
+            }
+            if valid {
+                has[..docs.len()].fill(true);
+                if let Some(&last) = out[..docs.len()].last() {
+                    self.value = last;
+                }
+                return Ok(());
+            }
+            // Replay the scalar check to report the first invalid doc.
+        }
         for (i, &doc) in docs.iter().enumerate() {
             let sub = if self.needs_sub { scores[i] } else { 0.0 };
             out[i] = self.score_of(doc, sub)?;
@@ -1275,6 +1400,18 @@ impl DoubleValues for FunctionScoreValues<'_> {
 #[cfg(test)]
 mod numeric_tests {
     use super::*;
+
+    #[test]
+    fn decimal_hash_matches_field_data() {
+        for n in [i64::MIN, -100, -9, 0, 9, 10, 999999, i64::MAX] {
+            for seed in [-13, 0, 7] {
+                assert_eq!(
+                    super::hash_long(n, seed),
+                    lucene_util::string_helper::murmurhash3_x86_32(n.to_string().as_bytes(), seed)
+                );
+            }
+        }
+    }
 
     #[test]
     fn half_floats_decode_like_java() {

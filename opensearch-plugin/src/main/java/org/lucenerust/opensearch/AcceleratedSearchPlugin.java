@@ -1112,6 +1112,12 @@ public class AcceleratedSearchPlugin extends Plugin implements
         return List.of(new org.lucenerust.opensearch.join.PluginOnlyIndexDecider());
     }
 
+    /** Gives {@link DirectRequestCache} the node's indices service, which the plugin is not otherwise handed. */
+    @Override
+    public java.util.Collection<org.opensearch.common.inject.Module> createGuiceModules() {
+        return List.of(binder -> binder.bind(DirectRequestCache.Holder.class).asEagerSingleton());
+    }
+
     @Override
     public List<org.opensearch.action.support.ActionFilter> getActionFilters() {
         return List.of(

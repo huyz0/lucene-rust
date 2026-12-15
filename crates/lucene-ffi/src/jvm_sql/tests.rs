@@ -715,16 +715,22 @@ fn a_masked_stream_and_a_jvm_fetch_share_a_reader_without_sharing_visibility() {
 #[test]
 fn a_mismatched_live_docs_list_cannot_become_a_sql_snapshot() {
     let s = shard(&[]);
-    let path = s._dir.path_str();
-    let held = JvmReaderHandle {
-        reader: lucene_search::directory_reader::DirectoryReader::open(&FsDirectory::open(path))
-            .unwrap(),
-        live_docs: Vec::new(),
-        deleted: Vec::new(),
-        commit_live: Mutex::new(None),
-        cacheable: 0,
-        agg_identities: OnceLock::new(),
-        path: path.into(),
-    };
+    let base = lucene_engine::registry::lookup_jvm_reader(s.handle, "base").unwrap();
+    let expected: Vec<_> = base
+        .reader
+        .segment_readers()
+        .iter()
+        .map(|r| r.max_doc)
+        .collect();
+    let mut held = lucene_engine::reader_handle::open_view(
+        &base,
+        &vec![Default::default(); expected.len()],
+        &HashMap::new(),
+        &expected,
+        None,
+        &[],
+    )
+    .unwrap();
+    held.live_docs.clear();
     assert_eq!(snapshot_of(&held, &table()).err(), Some(FfiStatus::Decode));
 }

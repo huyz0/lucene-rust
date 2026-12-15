@@ -123,6 +123,13 @@ pub struct Call {
 pub enum Prepared {
     /// The request is ready.
     Call(Box<Call>),
+    /// Run the input processors on the rendered body before validation and signing.
+    Process {
+        /// Templated body, absent for a bodyless request.
+        payload: Option<String>,
+        /// Resolved parameters including the processor configuration.
+        parameters: HashMap<String, Option<String>>,
+    },
     /// A pre-process script must run first; prepare again with its result.
     Script(Script),
 }
@@ -178,6 +185,13 @@ impl Tensor {
 /// What reading a response needs next.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Parsed {
+    /// Apply response filtering and the JVM processor chain after any script.
+    Process {
+        /// The provider body or script result.
+        response: String,
+        /// Whether the script produced serialized model tensors.
+        tensors: bool,
+    },
     /// The response's tensors.
     Tensors(Vec<Tensor>),
     /// A post-process script must run on the response (its parameters are
@@ -394,7 +408,7 @@ impl Connector {
             return Ok(vec![input]);
         };
         let step = if let Some(s) = self.parameters.get("input_docs_processed_step_size") {
-            let s: i64 = s
+            let s: i32 = s
                 .parse()
                 .map_err(|_| arg(format!("For input string: \"{s}\"")))?;
             if s <= 0 {
@@ -454,6 +468,24 @@ impl Connector {
         params.extend(input_params);
 
         let payload = self.payload(act, &mut params)?;
+        if has_processors(&params, "input_processors") {
+            return Ok(Prepared::Process {
+                payload,
+                parameters: params,
+            });
+        }
+        self.finish_request(action, params, payload, amz_date)
+    }
+
+    /// Validate and sign only the final body, including changes made by input processors.
+    pub fn finish_request(
+        &self,
+        action: &str,
+        params: HashMap<String, Option<String>>,
+        payload: Option<String>,
+        amz_date: &str,
+    ) -> Result<Prepared> {
+        let act = self.action(action)?;
         if !flag(&params, "skip_validating_missing_parameters") {
             validate_payload(payload.as_deref())?;
         }
@@ -705,6 +737,12 @@ impl Connector {
             (Some(_), Some(out)) => (out.to_string(), true),
             (None, _) => (body.to_string(), false),
         };
+        if has_processors(params, "output_processors") {
+            return Ok(Parsed::Process {
+                tensors: from_script && is_json(&response),
+                response,
+            });
+        }
         if from_script && is_json(&response) {
             let v = Json::parse_lenient(&response).unwrap_or(Json::Null);
             let tensors = match v {
@@ -740,6 +778,13 @@ fn response_tensor(v: Json) -> Result<Tensor> {
         Json::String(s) if is_json(&s) => as_map(Json::parse_lenient(&s).unwrap_or(Json::Null)),
         other => as_map(other),
     }))
+}
+
+fn has_processors(params: &HashMap<String, Option<String>>, key: &str) -> bool {
+    matches!(
+        params.get(key).and_then(Option::as_deref).and_then(Json::parse),
+        Some(Json::Array(steps)) if !steps.is_empty()
+    )
 }
 
 /// Whether a parameter is `true` (Java's `Boolean.parseBoolean`).

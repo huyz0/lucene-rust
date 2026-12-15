@@ -57,6 +57,7 @@ public final class RestStatsAction extends BaseRestHandler {
     /** The plain counters, in the order the endpoint has always listed them. */
     private void counters(XContentBuilder b) throws java.io.IOException {
         b.field("accelerated_queries", stats.nativeCount());
+        b.field("opensearch_collector_queries", stats.collectorCount());
         b.field("live_queries", stats.liveCount());
         b.field("direct_searches", stats.directCount());
         var flight = flightStats.get();

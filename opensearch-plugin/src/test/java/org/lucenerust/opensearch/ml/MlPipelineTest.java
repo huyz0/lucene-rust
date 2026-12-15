@@ -126,10 +126,28 @@ public class MlPipelineTest {
     }
 
     @Test
+    public void incompleteControllerPatchesPreserveExistingBudgets() {
+        var active = Map.of("limit", "3", "unit", "DAYS");
+        var pending = Map.of("limit", "3");
+        var users = Map.of("a", active, "b", pending);
+        assertEquals(Map.of("a", active), MlControllers.completeRules(users));
+        assertEquals(false, MlControllers.requiresDeployment(users, Map.of("a", pending)));
+        assertEquals(false, MlControllers.requiresDeployment(users, Map.of("c", pending)));
+        assertEquals(false, MlControllers.requiresDeployment(users, Map.of("b", Map.of("limit", "6"))));
+        assertEquals(true, MlControllers.requiresDeployment(users, Map.of("b", Map.of("unit", "DAYS"))));
+        assertEquals(true, MlControllers.requiresDeployment(users, Map.of("a", Map.of("limit", "6"))));
+        assertEquals(true, MlControllers.requiresDeployment(users, Map.of("c", active)));
+    }
+
+    @Test
     public void controllerUsesPathIdAndValidatesEveryUserBudget() {
         var rule = Map.of("limit", "1", "unit", "DAYS");
         var body = Map.<String, Object>of("model_id", "ignored", "user_rate_limiter", Map.of("peer", rule));
         assertEquals(Map.of("model_id", "model", "user_rate_limiter", Map.of("peer", rule)), MlControllers.document("model", body));
+        for (String part : rule.keySet()) {
+            var patch = Map.of("peer", Map.of(part, rule.get(part)));
+            assertEquals(patch, MlControllers.document("model", Map.of("user_rate_limiter", patch)).get("user_rate_limiter"));
+        }
         for (String invalid : List.of("Infinity", "NaN", "-1", "bad")) {
             var rules = Map.of("peer", rule, "other", Map.of("limit", invalid, "unit", "HOURS"));
             assertThrows(IllegalArgumentException.class, () -> MlControllers.document("model", Map.of("user_rate_limiter", rules)));

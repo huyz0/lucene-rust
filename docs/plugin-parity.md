@@ -8,10 +8,10 @@ including optional production features. Track experimental features separately.
 
 | Contract | Existing comparisons in scripts/ | Remaining evidence required |
 | --- | --- | --- |
-| Groups, models and tasks | check-ml-plugin.py groups, models, tasks, modelops and the secure tests below | Controller updates during mixed operation and interrupted tasks |
-| Local inference | encoding, sparse, similarity, asymmetric, torchscript, models, extractive, disk, limits | Additional output filters and deployment failure recovery |
-| Connectors and remote inference | remote, check-ml-batch.py and the secure rolling test | Additional online batch combinations and streaming transport |
-| Agents and memory | agents, check-ml-v2.py, check-ml-mcp.py | Tenant-aware operations, output processors and secured tool combinations |
+| Groups, models and tasks | check-ml-plugin.py groups, models, tasks, modelops and the secure tests below | Interrupted tasks and quota accounting across coordinators |
+| Local inference | encoding, sparse, similarity, asymmetric, torchscript, models, extractive, disk, limits | Worker interruption during model loading |
+| Connectors and remote inference | remote, check-ml-batch.py and the secure rolling test | Live experimental streaming transport (separate from production) |
+| Agents and memory | agents, check-ml-v2.py, check-ml-mcp.py | Tenant-aware operations and secured combinations of tools and processors |
 | Ingest and search processors | check-neural-plugin.py | Further processor chains with mapped model outputs |
 | Retrieval and pipelines | check-hybrid.py, check-neural-plugin.py, check-sparse-plugin.py | Additional combinations of agentic requests, reranking and restricted fields |
 
@@ -98,6 +98,13 @@ state settled. Updating the model during that interval left the worker's
 rate limiter unchanged. The test waits up to 30 seconds for placement
 before the first update and compares every prediction status.
 
+Online embedding comparisons exercise step sizes of one, two, eight and
+the maximum signed Java integer with four and five documents. The mock
+delays the first chunk. The test compares each request body and requires
+the returned vectors in input order. A rejected middle chunk must return
+the provider error for the entire request. The test checks that zero, negative and
+out-of-range steps fail before the mock receives any documents.
+
 Remote blueprint comparisons allow up to 25 seconds for routing to
 reconcile a failed deployment that still reports active workers. They
 compare the final state and worker counts even on timeout.
@@ -107,6 +114,23 @@ single-node fixtures. This isolates the model state written by each API
 from periodic routing updates. The tests restore the prior transient
 setting before testing refusals. Use the rolling tests below to verify
 routing synchronization across nodes.
+
+### Local result filters and failed deployments
+
+The asymmetric, encoding and torchscript sections compare top-level and
+nested filters on two documents. They cover projection by name or position,
+overlap, missing targets, metadata-only results, byte buffers, string
+coercion and malformed inputs. Stock 3.9 returns HTTP 500 for a scalar
+instead of a target list. Invalid flags and nonnumeric positions return
+HTTP 400. The expanded suite initially found 30 differences in 247 checks.
+
+At stage two of the secure rolling test, a new ONNX model targets one
+worker. With deployment slots set to zero, the task must fail on that
+worker and the model must have no active routes. After restoring the
+setting, the test deploys the same model ID on the same worker. Each
+coordinator checks four filters as a peer against the initial stock
+responses and requires HTTP 403 for an unrelated user. The test repeats
+this for both worker types and checks that undeployment clears routing.
 
 ### Local question answering and disk limits
 
@@ -256,7 +280,17 @@ Recreating the source index forces a fresh calculation. Accelerated nodes
 only persist insights for concrete indices without a caller identity.
 The secured test in `opensearch-plugin/e2e/ml_access.py` verifies separate
 results for two users with different document visibility. Wildcard mapping conflicts,
-tenant-specific resources and custom output processors need further tests.
+tenant-specific resources and combinations of restricted fields with tool
+output processors need further tests.
+
+### Connector and tool processors
+
+The reply check in `scripts/check-ml-batch.py` runs `MlProcessorCheck` against
+the bundled 3.9 ProcessorChain. It compares all ten processor types, including
+nested chains. Run `scripts/check-ml-plugin.py --only remote,agents` to check
+the HTTP payload captured by the mock, response filtering, tool results and
+query planning on both implementations. These comparisons use loopback HTTP
+and synthetic model responses.
 
 ### Local tenant metadata and rollback
 
@@ -564,8 +598,8 @@ The sandbox run also compared two disjoint document-level filters on a
 single shard with two replicas. It used normalization and reciprocal rank
 fusion, 12 tied or partially tied results per user, three four-hit pages
 and an aggregation-only request. The test checks exact IDs, scores, counts
-and sums against the initial stock response. One refresh fixes the document
-order because independent segment merges can change local tie breaks.
+and sums against the initial stock response. The fixture flushes the original primary before creating replicas so
+every copy starts with identical local document IDs for breaking ties.
 Each coordinator queries a local copy and a designated copy during the six
 changes. For highlights each coordinator requests the next node's copy,
 comparing all three fragments and provider inputs both individually and
@@ -586,7 +620,20 @@ coordinator probes uses a fresh user, checks one success followed by HTTP
 429 and checks an unrestricted peer. A different worker can consume part
 of the same user's allowance during stock dispatch. These probes check
 enforcement on each coordinator, not a global count for a shared user.
-Removing the controller restores access to all three final users.
+In each of the seven stages, coordinator 0 raises the daily limit to six
+and coordinator 2 restores three. Updates only supply the limit. Each
+coordinator reads the retained time unit and verifies two successes then
+HTTP 429, followed by one success then HTTP 429 after the second update.
+During all four mixed stages, one implementation deletes the controller
+and the other recreates identical rules. A worker stays idle between
+removal and recreation, then must receive a fresh allowance. Final removal
+restores access to all three users. Stock workers reload
+limits on controller notifications. Before each rate change the test
+stages a limit for a new user, confirms all three exhausted users still
+receive HTTP 429, then adds the missing unit and verifies a fresh allowance.
+Accelerated workers compare complete rules on each new document revision.
+Partial rules alone leave active budgets intact. The test waits for the
+stock model flag after controller creation and deletion.
 
 The test leaves the sync interval at the stock default of ten seconds.
 To stress the faster cadence, set `ML_ROLLING_SYNC_SECONDS=2`. In sandbox

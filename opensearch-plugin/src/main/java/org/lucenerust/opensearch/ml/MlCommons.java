@@ -110,7 +110,7 @@ public final class MlCommons {
     final MlControllers controllers = new MlControllers(this);
     final ModelGroups groups;
     private final Client client;
-    private final ClusterService clusterService;
+    final ClusterService clusterService;
     private final ThreadPool threadPool;
     private final MlIndices indices;
     private final MlAgents agents;
@@ -260,7 +260,7 @@ public final class MlCommons {
                 threadPool.executor(REMOTE_PREDICT_THREAD_POOL).execute(() -> {
                     try {
                         Map<String, Object> answer = remote.predict(handle, null, action, Map.of("parameters", parameters));
-                        listener.onResponse(((Map<?, ?>) ((List<?>) answer.get("inference_results")).get(0)).get("output"));
+                        listener.onResponse(answer.get("inference_results"));
                     } catch (RuntimeException e) {
                         listener.onFailure(e);
                     } catch (Exception e) {
@@ -1423,24 +1423,20 @@ public final class MlCommons {
         try {
             String route = algorithm == null ? null : algorithm.toUpperCase(Locale.ROOT);
             String function = route != null ? route : local.function(modelId);
-            if (function != null) {
-                validateInput(function, body);
-            }
+            var validated = function == null ? body : validateInput(function, body);
             if (local.isDeployed(modelId)) {
                 if (MlTenant.current(client) == null && MlResourceAccess.current(this).unrestricted() && controllers.canSkip(clusterService)) {
-                    runLocal(route, modelId, body, listener);
+                    runLocal(route, modelId, validated, listener);
                 } else {
-                    controllers.predictionModel(modelId, mayDeploy, ActionListener.wrap(model -> runLocal(route, modelId, body, listener), listener::onFailure));
+                    controllers.predictionModel(modelId, mayDeploy, ActionListener.wrap(model -> runLocal(route, modelId, validated, listener), listener::onFailure));
                 }
                 return;
             }
             controllers.predictionModel(modelId, mayDeploy, ActionListener.wrap(model -> {
-                if (function == null) {
-                    validateInput(String.valueOf(model.get("algorithm")), body);
-                }
+                var routed = function == null ? validateInput(String.valueOf(model.get("algorithm")), body) : validated;
                 List<String> workers = stockNodes.predictionWorkers(clusterService.state().nodes(), modelId, model);
                 if (workers.isEmpty() && mayDeploy && remote.enabled() && activity.autoDeploy(this, modelId, model)) {
-                    deployModel(modelId, null, true, ActionListener.wrap(d -> predict(algorithm, modelId, body, false, listener), listener::onFailure));
+                    deployModel(modelId, null, true, ActionListener.wrap(d -> predict(algorithm, modelId, routed, false, listener), listener::onFailure));
                     return;
                 }
                 if (workers.isEmpty()) {
@@ -1449,12 +1445,12 @@ public final class MlCommons {
                 String node = workers.get(Math.floorMod(roundRobin.getAndIncrement(), workers.size()));
                 DiscoveryNode target = clusterService.state().nodes().get(node);
                 if (target != null && MlStockNodes.ours(target) == false) {
-                    stockNodes.predict(target, modelId, route != null ? route : String.valueOf(model.get("algorithm")), json(body), ActionListener.wrap(r -> listener.onResponse(parse(r.json)), listener::onFailure));
+                    stockNodes.predict(target, modelId, route != null ? route : String.valueOf(model.get("algorithm")), json(routed), ActionListener.wrap(r -> listener.onResponse(parse(r.json)), listener::onFailure));
                     return;
                 }
                 Map<String, Object> call = new LinkedHashMap<>();
                 call.put("route", route);
-                call.put("body", body);
+                call.put("body", routed);
                 byte[] payload = json(call).getBytes(java.nio.charset.StandardCharsets.UTF_8);
                 MlNodes.Request request = new MlNodes.Request(MlNodes.Op.PREDICT, modelId, payload, node);
                 ActionType<MlNodes.Response> action = "REMOTE".equals(model.get("algorithm"))
@@ -1486,18 +1482,21 @@ public final class MlCommons {
     }
 
     /** Parses {@code body} as the input of {@code function}, as stock's REST layer does before running anything. */
-    private static void validateInput(String function, Map<String, Object> body) {
+    private static Map<String, Object> validateInput(String function, Map<String, Object> body) {
         if ("REMOTE".equals(function)) {
             // A remote model's own input is its parameters, whatever they hold.
-            return;
+            return body;
         }
         if ("TEXT_SIMILARITY".equals(function)) {
             MlInputs.similarityInput(body);
         } else if ("QUESTION_ANSWERING".equals(function)) {
             MlInputs.questionAnsweringInput(body);
         } else {
-            MlInputs.textDocs(body);
+            var filtered = MlInputs.filteredInput(body);
+            MlInputs.textDocs(filtered);
+            return filtered;
         }
+        return body;
     }
 
     /**

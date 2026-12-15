@@ -800,6 +800,9 @@ public final class QueryEncoder {
         }
         String core;
         try {
+            if (depth == 0 && q instanceof org.apache.lucene.queries.function.FunctionScoreQuery fs) {
+                q = BoostingEncoder.translate(fs);
+            }
             core = CoreNodes.ROWS.encode(q, new CoreNodes.Walk(cx, out, fieldOk, depth, nodes));
         } catch (ReflectiveOperationException e) {
             return FallbackReason.EXTENDED_REFLECT.key();

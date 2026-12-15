@@ -73,7 +73,7 @@ def embedding(call, mid):
     return vector
 
 
-def register_local(call, group, archive, name):
+def register_local(call, group, archive, name, worker=None):
     spec = {"name": name, "version": "1.0.0", "model_format": "ONNX",
             "model_group_id": group, "model_content_size_in_bytes": len(archive),
             "model_content_hash_value": hashlib.sha256(archive).hexdigest(),
@@ -84,7 +84,27 @@ def register_local(call, group, archive, name):
     split = len(archive) // 2
     for number, chunk in enumerate((archive[:split], archive[split:])):
         call("POST", f"_plugins/_ml/models/{mid}/upload_chunk/{number}", chunk)
-    completed(call, call("POST", f"_plugins/_ml/models/{mid}/_deploy", {}))
+    plan = {"node_ids": [worker]} if worker else {}
+    path = f"_plugins/_ml/models/{mid}/_deploy"
+    if worker:
+        key = "plugins.ml_commons.max_deploy_model_tasks_per_node"
+        previous = call("GET", "_cluster/settings?flat_settings=true")["transient"].get(key)
+        call("PUT", "_cluster/settings", {"transient": {key: 0}})
+        try:
+            task = call("POST", path, plan)["task_id"]
+            for _ in range(90):
+                failed = call("GET", "_plugins/_ml/tasks/" + task)
+                if failed["state"] in ("COMPLETED", "FAILED", "COMPLETED_WITH_ERROR"):
+                    break
+                time.sleep(1)
+            if failed["state"] != "FAILED" or json.loads(failed["error"]) != {worker: "exceed max running task limit"}:
+                raise AssertionError(("expected pinned worker refusal", failed))
+            await_workers(call, [(mid, None)], absent=True)
+        finally:
+            call("PUT", "_cluster/settings", {"transient": {key: previous}})
+    completed(call, call("POST", path, plan))
+    if worker:
+        await_workers(call, [(mid, None)], worker)
     return mid, embedding(call, mid)
 
 
@@ -166,22 +186,72 @@ PROBES = [f"quota-{stage}-{i}" for stage in range(7) for i in range(3)]
 def controller(calls, mid, stage):
     api = "_plugins/_ml/controllers/" + mid
     rules = {"user_rate_limiter": {user: {"limit": "3", "unit": "DAYS"} for user in PROBES}}
+
+    def await_flag(enabled):
+        # Stock starts a separate model update when it creates or deletes a
+        # controller. Wait for that write without consuming a prediction.
+        for _ in range(100):
+            if all(c("GET", "_plugins/_ml/models/" + mid, user="owner").get("is_controller_enabled") is enabled
+                   for c in calls):
+                return
+            time.sleep(.1)
+        raise AssertionError(("controller flag did not converge", stage, enabled))
+
     if stage == 0:
         calls[0]("POST", api, rules, "owner")
+        await_flag(True)
     predict = "_plugins/_ml/_predict/text_embedding/" + mid
     body = {"text_docs": ["hello"], "return_number": True, "target_response": ["sentence_embedding"]}
     for i, caller in enumerate(calls):
-        if caller("GET", api, user="owner")["user_rate_limiter"] != rules["user_rate_limiter"]:
+        stored = caller("GET", api, user="owner")["user_rate_limiter"]
+        if {user: stored[user] for user in PROBES} != rules["user_rate_limiter"]:
             raise AssertionError(("controller changed", i, stage))
         caller("GET", api, user="other", status=403)
         user = f"quota-{stage}-{i}"
         caller("POST", predict, body, user)
         caller("POST", predict, body, user, 429)
         caller("POST", predict, body, "peer")
-    if stage == 6:
-        calls[0]("DELETE", api, user="owner")
+    # Repeat each mutation on both sides of the roll. Every coordinator must
+    # enforce the new per-worker allowance, including workers of the other type.
+    for index, allowance in ((0, 2), (2, 1)):
+        pending = f"pending-{stage}-{index}"
+        calls[index]("PUT", api, {"user_rate_limiter": {pending: {"limit": "3"}}}, "owner")
         for i, caller in enumerate(calls):
-            caller("POST", predict, body, f"quota-{stage}-{i}")
+            caller("POST", predict, body, f"quota-{stage}-{i}", 429)
+        calls[index]("PUT", api, {"user_rate_limiter": {pending: {"unit": "DAYS"}}}, "owner")
+        for i, caller in enumerate(calls):
+            user = f"quota-{stage}-{i}"
+            for _ in range(1 if index == 0 else 2):
+                caller("POST", predict, body, user)
+            caller("POST", predict, body, user, 429)
+        patch = {"user_rate_limiter": {f"quota-{stage}-{i}": {"limit": str(3 * allowance), "unit": "DAYS"}
+                                       for i in range(3)}}
+        limits = {user: {"limit": rule["limit"]} for user, rule in patch["user_rate_limiter"].items()}
+        calls[index]("PUT", api, {"user_rate_limiter": limits}, "owner")
+        for i, caller in enumerate(calls):
+            user = f"quota-{stage}-{i}"
+            if caller("GET", api, user="owner")["user_rate_limiter"][user] != patch["user_rate_limiter"][user]:
+                raise AssertionError(("stale controller", stage, index, i))
+            for _ in range(allowance):
+                caller("POST", predict, body, user)
+            caller("POST", predict, body, user, 429)
+    if stage in (1, 2, 4, 5, 6):
+        coordinator = 2 if stage in (2, 4) else 0
+        original = calls[coordinator]("GET", api, user="owner")["user_rate_limiter"]
+        calls[coordinator]("DELETE", api, user="owner")
+        await_flag(False)
+        for i, caller in enumerate(calls):
+            # Keep a worker idle during removal. At stages 2 and 4 the
+            # accelerated worker at index 1 must handle a stock removal.
+            if stage == 6 or i != 1:
+                caller("POST", predict, body, f"quota-{stage}-{i}")
+        if stage != 6:
+            calls[2 - coordinator]("POST", api, {"user_rate_limiter": original}, "owner")
+            await_flag(True)
+            for i, caller in enumerate(calls):
+                user = f"quota-{stage}-{i}"
+                caller("POST", predict, body, user)
+                caller("POST", predict, body, user, 429)
     print("Verified controller at stage", stage, flush=True)
 
 
@@ -371,6 +441,51 @@ def highlights(calls, names, mid, requests, reference=None, worker=None):
     return reference
 
 
+def filtered_embeddings(call, mid):
+    path = "_plugins/_ml/_predict/text_embedding/" + mid
+    cases = [
+        {"return_number": False},
+        {"target_response_positions": [99]},
+        {"result_filter": {"target_response_positions": ["0"], "return_number": "false"}},
+        {"target_response": ["missing"], "result_filter": {"return_number": False}},
+    ]
+    answers = []
+    for i, options in enumerate(cases):
+        body = {"text_docs": ["hello", "the model"], **options}
+        call("POST", path, body, "other", 403)
+        rows = call("POST", path, body, "peer")["inference_results"]
+        if len(rows) != 2:
+            raise AssertionError(("filter lost document", i, rows))
+        for row in rows:
+            tensors = row.get("output", [])
+            if len(tensors) != (0 if i == 1 else 1) or any("data" in t or "byte_buffer" in t for t in tensors):
+                raise AssertionError(("filter lost in transit", i, rows))
+        answers.append(rows)
+    return answers
+
+
+def pinned_filters(calls, names, group, archive, expected):
+    call = calls[0]
+    workers = {node["name"]: nid for nid, node in call("GET", "_nodes")["nodes"].items()}
+    flag = "plugins.ml_commons.allow_custom_deployment_plan"
+    call("PUT", "_cluster/settings", {"transient": {flag: True}})
+    try:
+        for pos in (0, 2):
+            worker = workers[names[pos]]
+            mid, _ = register_local(call, group, archive, f"filter-{pos}", worker)
+            for caller in calls:
+                await_workers(caller, [(mid, None)], worker)
+                if filtered_embeddings(caller, mid) != expected:
+                    raise AssertionError(("filtered tensors differ from stock", names[pos]))
+                await_workers(caller, [(mid, None)], worker)
+            call("POST", f"_plugins/_ml/models/{mid}/_undeploy", {})
+            for caller in calls:
+                await_workers(caller, [(mid, None)], absent=True)
+            print("Verified local filters on sole worker", names[pos], flush=True)
+    finally:
+        call("PUT", "_cluster/settings", {"transient": {flag: None}})
+
+
 def pinned_highlights(calls, names, highlighter, requests, reference):
     # Each index copy serves one search. A single deployment also pins the
     # prediction, even when the shard node prefers local model execution.
@@ -495,6 +610,7 @@ def run():
             chat = register_chat(calls[0], f"http://127.0.0.1:{server.server_port}/chat")
             chats(calls, chat, sessions, captured, 0)
             local = [register_local(calls[0], resources[0], archive, "tiny-bert-stock")]
+            filters = filtered_embeddings(calls[0], local[0][0])
             trained = [training(calls[0])]
             check(calls, resources, seen, 0, local)
             controller(calls, local[0][0], 0)
@@ -519,7 +635,8 @@ def run():
                     if any(abs(a - b) > 1e-5 for a, b in zip(vector, local[0][1])):
                         raise AssertionError("accelerated upload differs from original stock vector")
                     local.append((mid, local[0][1]))
-                await_workers(calls[0], local)
+                for caller in calls:
+                    await_workers(caller, local)
                 check(calls, resources, seen, stage, local)
                 controller(calls, local[0][0], stage)
                 for caller in calls:
@@ -527,6 +644,7 @@ def run():
                         ml_windows.compare(caller, reference, "&preference=" + preference)
                 highlights(calls, names, highlighter, highlight_requests, fragments)
                 if stage == 2:
+                    pinned_filters(calls, names, resources[0], archive, filters)
                     pinned_highlights(calls, names, highlighter, highlight_requests, fragments)
                 print("Verified hybrid DLS windows and highlights at stage", stage, flush=True)
                 # The exclusion also affects stock remote inference. Wait until each

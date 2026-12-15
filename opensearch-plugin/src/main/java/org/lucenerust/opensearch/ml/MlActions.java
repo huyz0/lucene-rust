@@ -224,6 +224,8 @@ public final class MlActions {
             new ActionHandler<>(MlNodes.Action.INSTANCE, MlNodes.TransportAction.class),
             new ActionHandler<>(MlNodes.PredictAction.INSTANCE, MlNodes.PredictTransportAction.class),
             new ActionHandler<>(MlNodes.RemotePredictAction.INSTANCE, MlNodes.RemotePredictTransportAction.class),
+            new ActionHandler<>(MlControllerNodes.DEPLOY, MlControllerNodes.Deploy.class),
+            new ActionHandler<>(MlControllerNodes.UNDEPLOY, MlControllerNodes.Undeploy.class),
             new ActionHandler<>(MlStockNodeActions.DeployAction.INSTANCE, MlStockNodeActions.DeployTransport.class),
             new ActionHandler<>(MlStockNodeActions.UndeployAction.INSTANCE, MlStockNodeActions.UndeployTransport.class),
             new ActionHandler<>(MlStockNodeActions.SyncUpAction.INSTANCE, MlStockNodeActions.SyncUpTransport.class)
