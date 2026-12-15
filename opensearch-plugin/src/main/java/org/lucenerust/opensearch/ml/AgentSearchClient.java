@@ -63,7 +63,7 @@ public final class AgentSearchClient {
             params.put("index_name", flow ? indices[0] : Arrays.toString(indices));
         }
         if (query.getQueryFields() != null && !query.getQueryFields().isEmpty()) {
-            params.put("query_fields", MlCommons.json(query.getQueryFields()));
+            params.put("query_fields", MlAgentRunner.gson(query.getQueryFields()));
         }
         if (embedding != null) {
             params.put("embedding_model_id", embedding);
@@ -101,7 +101,7 @@ public final class AgentSearchClient {
                 if ("memory_id".equals(item.get("name"))) memory = text;
                 if (!"response".equals(item.get("name"))) continue;
                 var message = object(text);
-                if (message.get("dsl_query") != null) dsl = MlCommons.json(message.get("dsl_query"));
+                if (message.get("dsl_query") != null) dsl = MlAgentRunner.gson(withoutNullFields(message.get("dsl_query")));
                 String index = trace(message, style, steps);
                 if (index != null) selected = index;
             }
@@ -113,6 +113,19 @@ public final class AgentSearchClient {
                     + "Please check the agent configuration and prompts.");
         }
         return new Result(normalize(dsl), steps.isEmpty() ? null : String.join("\n", steps), memory, selected);
+    }
+
+    // Default Gson omits null object properties but preserves nulls inside arrays.
+    private static Object withoutNullFields(Object value) {
+        if (value instanceof Map<?, ?> fields) {
+            var clean = new LinkedHashMap<String, Object>();
+            fields.forEach((key, child) -> {
+                if (child != null) clean.put((String) key, withoutNullFields(child));
+            });
+            return clean;
+        }
+        if (value instanceof List<?> items) return items.stream().map(AgentSearchClient::withoutNullFields).toList();
+        return value;
     }
 
     private static String normalize(String dsl) {

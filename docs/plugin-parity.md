@@ -570,8 +570,8 @@ with an inline remote connector and no group ID. The accelerated node
 created a private admin-owned group. Use an explicit group for consistent
 permissions. No existing model permissions are changed by these tests.
 
-The conversational translator reads verbose response tensors. A two-turn
-test checks memory reuse, hits and the DSL in both responses. A bare query
+The conversational translator reads verbose response tensors. A three-turn
+test checks memory reuse, hits, omitted null fields and an escaped ampersand. A bare query
 without the `dsl_query` wrapper and a `conversational_flow` translator both
 return HTTP 400. The two default prompts in `agentic_prompts.json` are
 from Neural Search 3.9.0.0. Unit tests cover OpenAI and Claude tool steps,
