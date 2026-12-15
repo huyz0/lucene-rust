@@ -2247,9 +2247,7 @@ fn collect_window(
             State::Fixed {
                 docs: counts, subs, ..
             },
-        ) => {
-            parent_window(node, counts, subs, leaf, docs, owners)?;
-        }
+        ) => return parent_window(node, counts, subs, leaf, docs, owners),
         (
             AggNode::ReverseNested { .. },
             State::Fixed {
@@ -2259,6 +2257,7 @@ fn collect_window(
             if let Some(n) = leaf.nested.as_deref_mut() {
                 n.count_parents(docs, owners, counts);
             }
+            return Ok(());
         }
         (AggNode::Metric { kind, needs, .. }, State::Metric(states)) if prefetched => {
             // `collect_needs`'s dispatch, once for the window: the state

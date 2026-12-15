@@ -3787,6 +3787,23 @@ fn nested_joins_each_parents_children_and_reverse_nested_their_parents() {
         parents: parents.clone(),
         subs: vec![],
     };
+    // A window with one matching parent leaves it buffered. Replaying
+    // the scalar collector would append its owner twice before the flush.
+    let node = nested(vec![]);
+    let mut leaf = windowed(vec![], None);
+    leaf.nested = nested_leaf(&node, &segments[0]).unwrap();
+    let block = leaf.nested.as_mut().unwrap();
+    block.parents = vec![1];
+    block.children = vec![0];
+    let mut state = State::Fixed {
+        width: 1,
+        docs: Vec::new(),
+        subs: Vec::new(),
+    };
+    collect_window(&node, &mut state, &mut leaf, &[1], &[0]).unwrap();
+    end_segment(&node, &mut state, &mut leaf).unwrap();
+    assert!(matches!(state, State::Fixed { docs, .. } if docs == [1]));
+
     // Per filter (an owning bucket): children joined, parents reached.
     let filters = [all(), body("w3")];
     let mut want = vec![(0u64, 0u64); filters.len()];
