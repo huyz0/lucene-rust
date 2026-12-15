@@ -144,6 +144,8 @@ JAVA_ONLY = {
     ("MoreLikeThisEncoder.java", "DEFAULT_MAX_NUM_TOKENS_PARSED"): "stock's default max_num_tokens_parsed of more_like_this, applied in Java when the query is encoded",
     ("KnnQueryBuilder.java", "MAX_GROUP_SIZE"): "knn group_size's upper bound, checked when the query is parsed; Rust takes any positive size",
     ("DocumentEncoder.java", "MAX_KNOWN_FIELDS"): "how many field names an encoding thread remembers state for, in Java only",
+    ("NativeStoredFieldsReader.java", "TIME_EVERY"): "how often the Java fetch counters time a document (one in N); only the Java stats use it",
+    ("NativeStoredFieldsReader.java", "PREFETCH_BATCH"): "how many hit ids Java plans for native fetch at once; the native call takes any count up to its own frame bounds",
     ("JsScripts.java", "CACHE_LIMIT"): "the plugin's cache of js check results, in Java only",
     ("MlAgents.java", "MAX_NAME"): "the longest agent name ml-commons accepts, checked in Java when an agent is registered or updated",
     ("MlInsightData.java", "TERM_SIZE"): "number of leading terms in the Java statistical insight aggregation",
