@@ -27,6 +27,16 @@ final class LiveSearchState {
     private final AcceleratedIndexWriter writer;
     /** Whether searches read the buffered documents ({@code index.search.realtime.enabled}). */
     private volatile boolean enabled;
+    private boolean idLookup;
+
+    void configureIdLookup(org.opensearch.index.IndexSettings settings) {
+        idLookup = enabled && settings.isDerivedSourceEnabled() == false
+            && settings.isPluggableDataFormatEnabled() == false && settings.isContextAwareEnabled() == false;
+    }
+
+    boolean idLookup() {
+        return idLookup;
+    }
     /** How old a view of the buffers a search may read ({@code index.search.realtime.max_staleness}). */
     private volatile long stalenessNanos;
     /** The reader over the view searches share under {@link #stalenessNanos}, kept until a refresh. */
@@ -115,7 +125,13 @@ final class LiveSearchState {
     /** An open view: {@link NativeLive#liveViewClose} it once nothing reads it. */
     record ViewHandle(long id, byte[] blob) {}
 
-    /** The reader over the view searches share, kept until the next refresh. */
+    /** Invalidate strict views on either indexing path, including tombstones and held updates. */
+    void applied() {
+        if (enabled && stalenessNanos == 0) {
+            sharedLive.changed();
+        }
+    }
+
     SharedLiveReader sharedLive() {
         return sharedLive;
     }

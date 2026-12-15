@@ -49,6 +49,46 @@ pub extern "C" fn ffi_engine_writer_live_refresh_shared(writer: u64) -> i32 {
     })
 }
 
+/// Lookup under the caller's ID lock. Empty on miss, otherwise three
+/// little-endian i64s (version, sequence number, primary term) and the
+/// stored source bytes when requested and available.
+///
+/// # Safety
+/// `id` readable for `len` bytes, output pointers valid for one write each.
+#[no_mangle]
+pub unsafe extern "C" fn ffi_engine_writer_live_id(
+    writer: u64,
+    id: *const u8,
+    len: usize,
+    source: bool,
+    reader_version: i64,
+    out_ptr: *mut *mut u8,
+    out_len: *mut usize,
+) -> i32 {
+    guard(|| {
+        // SAFETY: the caller supplies writable output slots.
+        unsafe { crate::ffm_bridge::clear_out(out_ptr, out_len)? };
+        // SAFETY: borrowed only for this downcall.
+        let uid = unsafe { bytes_from_raw(id, len)? };
+        let w = engine_writer::lookup(writer)?;
+        if let Some(hit) = w
+            .writer()
+            .live_id(uid, source, (reader_version >= 0).then_some(reader_version))
+            .map_err(live_error)?
+        {
+            let bytes = hit.source.unwrap_or_default();
+            let mut out = crate::raw::try_with_capacity(24usize.saturating_add(bytes.len()))?;
+            for v in [hit.version, hit.seq_no, hit.primary_term] {
+                out.extend_from_slice(&v.to_le_bytes());
+            }
+            out.extend_from_slice(&bytes);
+            // SAFETY: output slots checked above, the caller frees the owned result.
+            unsafe { crate::ffm_bridge::give(out, out_ptr, out_len) };
+        }
+        Ok(())
+    })
+}
+
 /// Opens a view of every buffered document a reader of the segment list at
 /// version `reader_version` (a commit's or an NRT snapshot's) lacks (`-1`:
 /// the documents in no published segment),

@@ -503,7 +503,9 @@ A request is answered directly when all of these hold, and otherwise goes to Ope
   `terminate_after`, `timeout`, rescore, collapse ...), and the native encoder accepts the query and the sort;
 - the query string holds only `size`, `from`, `track_total_hits`, `_source`, `_source_includes`, `_source_excludes`,
   `rest_total_hits_as_int` (with an exact total), `preference` (not `_only_nodes`, `_shards` or the like), `routing`,
-  `typed_keys` or the other parameters that cannot change one shard's answer;
+  `typed_keys`, `request_cache`, `allow_partial_search_results` (explicit `true` or `false`)
+  or the other parameters that cannot change one shard's answer. A direct response includes the sole
+  shard. OpenSearch handles invalid values and requests the plugin cannot answer.
 
 What a direct search does not go through: request authorization (so it is never on when the security plugin is
 installed), the task manager (no cancel or task listing), the index's search statistics (`query_total` and the like) and

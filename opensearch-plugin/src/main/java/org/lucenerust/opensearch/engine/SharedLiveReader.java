@@ -4,58 +4,54 @@
 package org.lucenerust.opensearch.engine;
 
 import org.opensearch.common.lucene.index.OpenSearchDirectoryReader;
+import java.util.concurrent.atomic.AtomicLong;
 
-/**
- * The reader over the view of the buffers searches share under a staleness bound ({@code
- * index.search.realtime.max_staleness}): the native engine gives every search of a shared
- * view the same handle, so a search that gets the handle the kept reader reads, over the same
- * commit's reader, takes that reader instead of wrapping its own.
- */
+/** One reader per writer. Strict searches validate a write generation before opening a native
+ * view. With bounded staleness the native handle decides which searches can share a reader. */
 final class SharedLiveReader {
-    private long view;
-    private OpenSearchDirectoryReader base;
-    /** The kept reader, with the reference this holds on it; null when none is kept. */
-    private OpenSearchDirectoryReader reader;
-    /** Set once the writer closed: nothing is kept after. */
+    private final AtomicLong generation = new AtomicLong();
+    private Entry kept;
     private boolean closed;
 
-    /**
-     * The kept reader of view handle {@code view} over {@code base}, with a reference taken for the
-     * caller, or null.
-     */
-    synchronized OpenSearchDirectoryReader take(long view, OpenSearchDirectoryReader base) {
-        if (reader != null && this.view == view && this.base == base && reader.tryIncRef()) {
-            return reader;
-        }
-        return null;
+    /** A null reader records a successful empty view. The supplier already owns its base. */
+    record Entry(long generation, long handle, OpenSearchDirectoryReader base, OpenSearchDirectoryReader reader) {}
+
+    long generation() {
+        return generation.get();
     }
 
-    /**
-     * Keeps {@code reader}, view handle {@code view} over {@code base}, taking a reference on it,
-     * unless the writer closed. Returns the reader it kept before, whose reference the caller drops,
-     * or null.
-     */
-    synchronized OpenSearchDirectoryReader keep(long view, OpenSearchDirectoryReader base, OpenSearchDirectoryReader reader) {
-        if (closed) {
+    /** Called after native application and before acknowledging the write. */
+    void changed() {
+        generation.incrementAndGet();
+    }
+
+    /** Returns a reference for the caller, or null on a miss. Handle zero denotes strict mode. */
+    synchronized Entry take(long stamp, long handle, OpenSearchDirectoryReader base) {
+        if (kept == null || kept.generation != stamp || kept.handle != handle || kept.base != base) {
             return null;
         }
-        reader.incRef();
-        OpenSearchDirectoryReader old = this.reader;
-        this.view = view;
-        this.base = base;
-        this.reader = reader;
+        return kept.reader == null || kept.reader.tryIncRef() ? kept : null;
+    }
+
+    /** Never install a view opened across a write or refresh. Release the old reference outside the lock. */
+    synchronized OpenSearchDirectoryReader keep(long stamp, long handle, OpenSearchDirectoryReader base,
+                                               OpenSearchDirectoryReader reader) {
+        if (closed || stamp != generation()) {
+            return null;
+        }
+        if (reader != null) {
+            reader.incRef();
+        }
+        OpenSearchDirectoryReader old = kept == null ? null : kept.reader;
+        kept = new Entry(stamp, handle, base, reader);
         return old;
     }
 
-    /**
-     * Forgets the kept reader, and keeps none from now on when {@code close}. Returns it, whose
-     * reference the caller drops, or null.
-     */
     synchronized OpenSearchDirectoryReader clear(boolean close) {
         closed |= close;
-        OpenSearchDirectoryReader old = reader;
-        reader = null;
-        base = null;
+        changed();
+        OpenSearchDirectoryReader old = kept == null ? null : kept.reader;
+        kept = null;
         return old;
     }
 }

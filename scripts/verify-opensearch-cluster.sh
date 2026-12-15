@@ -8,7 +8,7 @@
 # and a Rust primary through failover, promotion and a force merge -- every copy
 # checked against a model of what was acknowledged.
 #
-#   scripts/verify-opensearch-cluster.sh [--keep] [--no-build]
+#   scripts/verify-opensearch-cluster.sh [--keep] [--no-build] [--bench-id]
 #
 # Needs a JDK 25 (Gradle's toolchain; scripts/opensearch-dist.sh registers the tarball's own),
 # Gradle and cargo; the nodes are plain processes (opensearch-plugin/e2e/nodectl.py), no Docker.
@@ -24,9 +24,11 @@ nodectl() { python3 opensearch-plugin/e2e/nodectl.py "$@"; }
 VARIANT="${OS_VARIANT:-plugin}"
 KEEP=0
 BUILD=1
+SUITE=verify_cluster.py
 for a in "$@"; do
     case "$a" in
         --keep) KEEP=1 ;;
+        --bench-id) SUITE=bench_realtime_id.py ;;
         --no-build) BUILD=0 ;;
         *) echo "unknown argument $a" >&2; exit 2 ;;
     esac
@@ -58,4 +60,4 @@ start os1 9201 9301 true
 start os2 9202 9302 true
 start os3 9203 9303 false
 
-python3 opensearch-plugin/e2e/verify_cluster.py
+python3 "opensearch-plugin/e2e/$SUITE"

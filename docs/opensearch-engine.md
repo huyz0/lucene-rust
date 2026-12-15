@@ -205,13 +205,50 @@ false` on such indices, or add their fields to the creation mapping:
 replicas both run the accelerated engine on enabled nodes. Each applies mutations to its own
 writer. With realtime search and zero staleness, a replica can search acknowledged writes
 before a search refresh. The three-node test in `verify_cluster.py::realtime_docrep` checks
-the first replica-only search after inserts, replacements, partial updates and deletes.
+the first and repeated replica-only searches after inserts, replacements, partial updates and deletes.
 It verifies the live IDs, sources and term counts and checks every copy for internal
-and external refreshes and new segment files. Realtime writers retain each buffered
-ID's version and available translog location, including on append-only replica writes.
-This costs version-map memory but lets replacements check versions and partial updates
-read the prior source without opening an internal reader. The normal refresh fallback
-remains available if the translog record is unavailable.
+and external refreshes and new segment files.
+
+Under the per-ID lock, realtime writers look up the encoded `_id` in buffered
+postings on a version-map miss. The lookup checks delete masks and pending
+deletes, reads `_version`, `_seq_no` and `_primary_term`, and retrieves stored
+`_source` only for a source read. It checks held hot-tier rows before writer slots
+and includes flushing buffers until the internal reader takes over.
+An ID lookup skips retained rows that the installed internal reader already
+covers, even if external searches still need them. It bypasses shared search
+views and their staleness window.
+This avoids a Java map entry per ordinary write on both copies. Deletes retain
+tombstones. Routed or multi-document writes, sources that differ from the
+original, and writers using derived source, pluggable formats or context keep
+version entries and available translog locations. If a required translog record
+is unavailable the internal refresh fallback still applies.
+
+Run `scripts/verify-opensearch-cluster.sh --bench-id` on each build to measure
+the cost. The benchmark sends 20 sequential bulks of 500 explicit IDs per phase
+through the coordinating node. Each round uses two fresh shards, one document
+replica, zero search staleness and no scheduled refresh. After each phase it
+checks refresh counters and counts the new tag on replicas outside the timer.
+
+Local OpenSearch 3.9.0 results with 768 MiB heaps, in documents per second.
+The eager build used the engine from `9efeb6c6` with the same release native
+library and bridge. The order was eager, native, native, eager. Each cluster
+ran seven rounds. These are medians over ten samples per variant after dropping
+two warmups per cluster. Memory columns sum the reported writer and version-map
+bytes across both copies, in decimal MB.
+
+| Phase | Eager docs/s | Native docs/s | Eager MB | Native MB |
+|---|---:|---:|---:|---:|
+| Insert | 30,855 | 33,155 | 9.80 | 6.80 |
+| Replace | 29,862 | 30,143 | 13.85 | 10.76 |
+| Partial update | 27,550 | 25,867 | 15.27 | 12.19 |
+
+The version map alone fell from 2,999,800 bytes to zero for 10,000 IDs in
+all three phases. This measures retained indexing structures, excluding
+transient allocations and other process memory. Throughput varied between
+runs. Partial updates were 6.1% slower by the pooled median, though the
+native median was slightly higher within each pair. These short runs do
+not establish a consistent throughput advantage. They do not measure
+concurrent clients or long pending delete queues across writer slots.
 
 With segment replication, the primary runs
 the accelerated engine and its replicas run OpenSearch's `NRTReplicationEngine`,

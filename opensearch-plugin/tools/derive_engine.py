@@ -426,20 +426,23 @@ def derive_engine(src: str) -> str:
         "                internalReaderManager.searchesLeft(referenceToRefresh);\n"
         "                return newReader; // steal the reference\n",
     )
-    # The append-only replica path can omit versions, and translog tracking normally
-    # starts on the first realtime GET. Either shortcut can force a buffered write
-    # into a segment on update. Keep both records across version-map rotations.
+    # Keep delete tombstones and exceptional sources in Java. A point lookup
+    # reads the current writer under the same keyed lock as the version map.
+    p.sub("getVersionFromMap(get.uid().bytes())", "getVersionFromMap(get.uid().bytes(), get.isReadFromTranslog())")
+    p.sub("getVersionFromMap(op.uid().bytes())", "getVersionFromMap(op.uid().bytes(), false)", 2)
+    p.sub("private VersionValue getVersionFromMap(BytesRef id)", "private VersionValue getVersionFromMap(BytesRef id, boolean source)")
+    p.sub("        return versionMap.getUnderLock(id);", """        VersionValue value = versionMap.getUnderLock(id);
+        return value == null && documentIndexWriter instanceof AcceleratedIndexWriter w ? BufferedVersion.lookup(w, internalReaderManager, id, source) : value;""")
+    p.sub("if (versionValue.getLocation() != null) {", "if (versionValue instanceof BufferedVersion || versionValue.getLocation() != null) {")
+    p.sub("Translog.Operation operation = translogManager.readOperation(versionValue.getLocation());",
+          "Translog.Operation operation = versionValue instanceof BufferedVersion hit ? hit.operation(get.id()) : translogManager.readOperation(versionValue.getLocation());")
     p.sub(
         """                    final Translog.Location translogLocation = trackTranslogLocation.get() ? indexResult.getTranslogLocation() : null;
                     versionMap.maybePutIndexUnderLock(
                         index.uid().bytes(),
                         new IndexVersionValue(translogLocation, plan.version, index.seqNo(), index.primaryTerm())
                     );""",
-        """                    boolean live = documentIndexWriter instanceof AcceleratedIndexWriter w && w.liveSearch();
-                    Translog.Location translogLocation = live || trackTranslogLocation.get() ? indexResult.getTranslogLocation() : null;
-                    IndexVersionValue value = new IndexVersionValue(translogLocation, plan.version, index.seqNo(), index.primaryTerm());
-                    if (live) versionMap.putIndexUnderLock(index.uid().bytes(), value);
-                    else versionMap.maybePutIndexUnderLock(index.uid().bytes(), value);""",
+        """                    BufferedVersion.record(documentIndexWriter, versionMap, index, indexResult, trackTranslogLocation.get());""",
     )
     p.sub(
         '        refresh("write indexing buffer", SearcherScope.INTERNAL, false);\n',

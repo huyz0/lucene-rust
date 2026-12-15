@@ -389,6 +389,7 @@ final class AcceleratedIndexWriter implements DocumentIndexWriter {
             } else {
                 check(NativeWriter.writerApply(handle, op.array(), op.length()), "indexing");
             }
+            live.applied();
             docsSinceCommit.addAndGet(docs);
         } finally {
             if (prepared != 0) {
@@ -441,6 +442,7 @@ final class AcceleratedIndexWriter implements DocumentIndexWriter {
                 return false;
             }
             check(rc, "indexing");
+            live.applied();
             docsSinceCommit.addAndGet(docs.size());
             return true;
         } finally {
@@ -1292,17 +1294,8 @@ final class AcceleratedIndexWriter implements DocumentIndexWriter {
      * it replaced.
      */
     org.apache.lucene.search.ReferenceManager.RefreshListener externalRefreshListener() {
-        return new org.apache.lucene.search.ReferenceManager.RefreshListener() {
-            @Override
-            public void beforeRefresh() {}
-
-            @Override
-            public void afterRefresh(boolean didRefresh) {
-                if (didRefresh) {
-                    live.releaseShared(false);
-                }
-            }
-        };
+        // Both managers invalidate the same view. The callback has no per-manager state.
+        return this;
     }
 
     @Override

@@ -4,10 +4,11 @@ For a simple lookup, routing the request and preparing the response can take lon
 
 Direct search handles eligible requests in the REST layer. OpenSearch parses and builds the query. The native engine runs it and reads the hits' `_id` and `_source` before the plugin writes the JSON response.
 
-On cheap shapes (term, keyword, range, ids, wildcard, prefix, exists, filters) it takes the
-plugin from 1.0 to 1.4 times stock's speed to 2 to 3 times; on 1M documents a frequent term went from
-6.7 ms (stock) to 1.6-1.9 ms and a range on a long from 1.9 to 0.5 ms. Ids, scores, totals and sources
-are the same. It is on by default.
+Direct search is on by default. The speedup depends on the query and the index.
+On 1M documents a frequent term took 6.7 ms on stock and 1.6–1.9 ms with direct search.
+A range on a long took 1.9 ms and 0.5 ms respectively. On [10,000 documents during writes](../reference/realtime-search.md#realtime-off-with-direct-search),
+a keyword query returning ten sources took 0.57 ms on stock and 0.46 ms with direct search
+(medians). Throughput increased from 1,600 to 1,972 searches/s.
 
 Settings: [Direct search](../settings.md#direct-search). `search.accelerated.direct.enabled` is a node
 setting read at start; `false` turns it off.
@@ -29,7 +30,9 @@ error:
   `terms` on keyword fields, with concurrent segment search set to `mode: none`.
 - No `post_filter`, highlighting, script fields, `track_scores`, `terminate_after`, `timeout`, rescore or
   collapse, and the query string holds only the parameters that cannot change one shard's answer
-  (`size`, `from`, `track_total_hits`, `_source*`, `preference`, `routing`, `typed_keys` and similar).
+  (`size`, `from`, `track_total_hits`, `_source*`, `preference`, `routing`, `typed_keys`, `request_cache` and similar).
+  Both `allow_partial_search_results=false` and `allow_partial_search_results=true` qualify.
+  A direct response always includes the single shard. OpenSearch handles invalid values.
 
 The exact list is under [Direct search in Operating it](../reference/operations.md#direct-search).
 

@@ -2397,7 +2397,9 @@ fn decode_chunks() -> bool {
 }
 
 mod doc_values;
+mod lookup;
 pub(crate) use doc_values::DocValuesRun;
 pub use doc_values::KeywordRun;
+pub use lookup::LiveId;
 #[cfg(test)]
 mod tests;

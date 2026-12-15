@@ -2,7 +2,12 @@
 
 How can a query find a document before the next segment is available? With [realtime search](../site/src/guides/realtime.md) enabled (`index.search.realtime.enabled`), a query can also read a view of the writer's buffers. Searches can share that view for up to 20 ms by default, so a recent
 write can be missing even after acknowledgement. Set
-`index.search.realtime.max_staleness` to zero for a fresh view on each search.
+`index.search.realtime.max_staleness` to zero to prevent reuse of a view across writes.
+When a shard can open its buffers, that view includes writes acknowledged
+before the search starts. If the writer is busy with a force merge or the
+native view cannot open, the shard searches its refreshed reader alone.
+That search can miss unrefreshed changes even at zero staleness. The cache
+does not retain this fallback, so a later search can try again.
 
 Follow a document from the indexing thread to the query thread to see which
 structures searches share and which each query has to build.
@@ -90,7 +95,16 @@ then held once uncompressed only while it is being indexed. With 100 MB
 documents this cut realtime's extra peak RSS over realtime off from about
 0.08 GiB to 0.02 GiB.
 
-Under `index.search.realtime.max_staleness` (20 ms by default),
+At zero staleness, `LiveSearchers` checks the writer's mutation counter and the
+identity of the base reader before opening a native view. `SharedLiveReader`
+keeps one result, including the case where the base reader already has every
+document. The writer increments the counter after applying a mutation and before
+acknowledgement. A search records the counter before opening the view, so a
+concurrent write prevents later searches from reusing the old result. Refresh
+and close clear the cache. Existing searches retain their own reader references.
+Concurrent misses can open separate views. The cache does not store query results.
+
+With a positive `index.search.realtime.max_staleness` (20 ms by default),
 searches share one view instead of opening their own, and the warmer opens
 the next shared view (writing its tails and making the reads of recent
 requests) ahead of them. It replaces a shared view with one holding later
@@ -102,12 +116,158 @@ went down 1-4% with 60 searches/s and 5% with 20 searches/s, with the same
 search latency; the median time to visibility went from 4-5 ms to 7-8 ms,
 within the bound.
 
-On the Java side, a search over the buffers reads a new reader, so anything
-OpenSearch caches per reader (global ordinals, for one) is built again for it.
+On the Java side, searches that reuse a reader can reuse its cached data,
+including global ordinals. A new reader needs its own per-reader caches.
 The plugin's aggregation processor therefore builds the aggregators of a
 search over the buffers only when their collector is first asked for; a
 natively answered `terms` aggregation never builds the global ordinals
 OpenSearch's aggregator would (about 1 ms per search at 1M).
+
+## Local document benchmark
+
+Use these measurements to choose a view age for keyword searches. The
+[vector benchmark](#end-to-end-on-opensearch) uses different data and queries.
+The accelerated engine's [buffered ID lookup comparison](opensearch-engine.md)
+isolates version tracking within realtime search. The comparison here measures
+the cost of enabling the whole feature.
+
+### Indexing throughput
+
+One client sent 20 sequential bulks of 500 documents per phase, using explicit
+IDs and two short keyword fields. It inserted 10,000 documents, replaced each
+one, then changed one field on every document with a partial update. Each phase
+ended with an explicit refresh outside the timer. No search client ran during
+these phases. Rates include HTTP and response handling.
+
+| Configuration | Inserts/s | Replacements/s | Partial updates/s |
+|---|---:|---:|---:|
+| Stock OpenSearch | 73,672 | 73,233 | 45,232 |
+| Accelerated, off | 78,530 | 72,109 | 40,359 |
+| Accelerated, `20ms` | 69,202 | 61,576 | 34,581 |
+| Accelerated, `0ms` | 76,382 | 68,197 | 36,459 |
+
+At `0ms` the rates were 2.7% lower for inserts, 5.4% lower for replacements
+and 9.7% lower for partial updates than with realtime off. Partial updates
+were 19.4% below stock. Reusing a view helps repeated searches. These
+write-only phases have no searches to benefit from reuse, and indexing
+rates varied between runs.
+
+### Keyword search latency
+
+One client cycled through 100 keyword values. Each search counted 100 matches
+and fetched ten sources. After 100 warmup queries it sent 500 timed searches
+against the refreshed index. It then searched continuously for six seconds
+while a second client replaced 50 documents every 100 ms. Replacements changed
+a tag but preserved the queried keyword. Stock and realtime-off searches read
+the last refresh, so matching counts were equal even though source revisions
+could differ. Query and request caches were disabled.
+
+### Realtime off with direct search
+
+The benchmark sends `allow_partial_search_results=false`. Previously that
+parameter sent every request through OpenSearch's search action. On an
+eligible single-shard index, a successful direct response covers the entire
+shard. The plugin now accepts either boolean value and reuses one stored
+fields reader to fetch the ten hits in each response.
+
+| Configuration | Refreshed p50 / p95 / p99 (ms) | During writes p50 / p95 / p99 (ms) | During writes, searches/s |
+|---|---:|---:|---:|
+| Stock OpenSearch | 0.561 / 0.790 / 0.983 | 0.568 / 0.845 / 1.078 | 1,600 |
+| Accelerated, previous search action | 0.598 / 0.938 / 1.215 | 0.562 / 0.882 / 1.207 | 1,617 |
+| Accelerated, direct routing alone | 0.479 / 0.762 / 0.953 | 0.483 / 0.801 / 1.035 | 1,802 |
+| Accelerated, direct routing and reader reuse | 0.470 / 0.754 / 1.038 | 0.458 / 0.731 / 0.952 | 1,972 |
+
+During writes, direct search with reader reuse reduced median latency by
+19% and increased throughput by 23% over stock. Stock ranged from 1,505 to
+1,790 searches/s across the two run medians. The optimized build ranged from
+1,813 to 1,998. Reader reuse added little throughput in the first run and
+more in the second. The direct search counter covered all 145,892 measured
+requests on the optimized build and none of 117,060 on the previous build.
+This optimization affects search and fetch. It leaves the write path unchanged.
+
+### Realtime search through the search action
+
+The following earlier comparison isolates view reuse. All configurations
+used the search action, including realtime off. Realtime queries still take
+that path. Use the direct search table above for eligible realtime-off requests.
+
+| Configuration | Refreshed p50 / p95 / p99 (ms) | During writes p50 / p95 / p99 (ms) | During writes, searches/s |
+|---|---:|---:|---:|
+| Stock OpenSearch | 0.56 / 0.71 / 0.85 | 0.54 / 0.70 / 0.89 | 1,702 |
+| Accelerated, off | 0.62 / 0.92 / 1.19 | 0.65 / 1.16 / 1.44 | 1,329 |
+| Accelerated, `20ms` | 0.63 / 0.93 / 1.21 | 0.77 / 1.20 / 1.56 | 1,171 |
+| Accelerated, `0ms` | 0.63 / 0.88 / 1.02 | 0.70 / 1.12 / 1.65 | 1,296 |
+| Earlier `0ms`, opening a view per search | 3.13 / 3.73 / 4.44 | 1.19 / 2.25 / 2.75 | 767 |
+
+Reusing unchanged strict views cut median latency by 80% after refresh
+and 42% during writes. Search throughput during writes increased 69%.
+The writer applied replacements in batches 100 ms apart. Many searches
+could use the same view between batches. With a mutation between every
+pair of searches, each search still needs to open a view.
+
+The `stages` run checks strict searches after each refresh. Median latency
+was 0.69 ms after inserts, 0.73 ms after replacements and 0.66 ms after
+partial updates. With one more replacement buffered it was 0.78 ms.
+Each stage used 100 warmup and 300 measured queries. These are medians of
+three runs after one warmup. They measure repeated searches on an unchanged
+index. The first search after a write still needs to open a view.
+
+### Acknowledgement to visible result
+
+A separate client wrote one document at a time and immediately searched for
+its unique keyword. It checked the ID and full source, or zero hits for a delete.
+After a stale response it waited 0.5 ms before retrying. The timer started when
+the client received the complete write acknowledgement and ended when it received
+the first correct search response. It includes loopback HTTP, search and retries.
+There was no other traffic, refresh or new segment during measurement.
+
+| View age | Correct on first search | p50 (ms) | p95 (ms) | p99 (ms) |
+|---|---:|---:|---:|---:|
+| `20ms` | 1,786 / 4,000 | 2.13 to 2.36 | 7.41 to 7.47 | 8.20 to 8.26 |
+| `0ms` | 4,000 / 4,000 | 1.54 to 2.31 | 3.03 to 3.65 | 4.39 to 4.96 |
+
+The ranges show the two runs per setting. Each run measured 500 cycles of
+insert, replace, partial update and delete after 50 warmup cycles. The order
+was `0ms`, `20ms`, `20ms`, `0ms`. At `20ms` the first search saw only 27 of
+1,000 deletes. The fixed operation order and polling affect these counts.
+They are workload observations, not probabilities for other traffic.
+
+### Reproduce the measurements
+
+[bench_realtime_local.py](../opensearch-plugin/e2e/bench_realtime_local.py)
+runs against one dedicated local OpenSearch 3.9.0 node at a time. The test
+used WSL2 on an Intel Core i5-13600KF, a 1 GiB heap, one primary shard, zero
+replicas and scheduled refresh disabled. Both distributions included the
+custom codecs plugin. Only the accelerated build included accelerated search.
+The benchmark creates and removes its own indices.
+
+Run the first command against stock. Stop that node and start the accelerated
+build on the same port for the remaining commands.
+
+```sh
+python3 opensearch-plugin/e2e/bench_realtime_local.py 9200 stock
+python3 opensearch-plugin/e2e/bench_realtime_local.py 9200 routes
+python3 opensearch-plugin/e2e/bench_realtime_local.py 9200 off
+python3 opensearch-plugin/e2e/bench_realtime_local.py 9200 accelerated
+python3 opensearch-plugin/e2e/bench_realtime_local.py 9200 visibility
+python3 opensearch-plugin/e2e/bench_realtime_local.py 9200 stages
+```
+
+The `routes` suite checks the direct search counter and compares IDs, scores,
+totals and sources with a search forced through the search action. For the
+direct comparison we ran `stock`, then `off` on each of the three builds in
+table order and repeated in reverse. Each build had two runs of six timed
+trials after discarding trial zero. Each cell gives the median of 12 values.
+
+For the earlier view comparison we ran stock, the earlier plugin, the
+optimized plugin, then the same three in reverse order. Both plugins used
+the same native library. Each run discarded trial zero and measured six
+trials per configuration on fresh indices, rotating the accelerated modes.
+The tables give medians across the resulting 12 measurements per metric.
+Only the earlier plugin's strict results are shown. Latency arrays contain
+p50, p95 and p99 in milliseconds. For phase timings, start the accelerated
+node with `ACCELERATED_LIVE_TIMING=1` and run the `profile` suite. Read the
+five-second reports from the node's standard error.
 
 ## Vector fields
 
@@ -230,8 +390,8 @@ after the last refresh.
 | extended hnsw rabitq | refresh 1s | 2.0 / 1.6 ms | 0.805 | 545 ms | 56.7 s |
 | extended hnsw rabitq | realtime | 2.7 / 2.7 ms | 0.808 | 4.9 ms | 54.6 s |
 
-Realtime indexes with no more CPU (the flush writes the graph kept over the
-buffer) and the same memory. k-NN derived source works under realtime: a
+In this k-NN workload, indexing CPU and memory were similar with realtime on
+and off. The flush writes the graph kept over the buffer. k-NN derived source works under realtime: a
 buffered document's `_source` is stored masked, as a flushed one's is, and its
 vectors are put back from the buffer when it is read; a `_source` in another
 content type than JSON is stored whole while buffered. With the same segments

@@ -611,6 +611,13 @@ pub(in crate::concurrent_writer) struct DocValuesColumns {
 }
 
 impl DocValuesColumns {
+    pub(super) fn numeric(&self, field: i32, doc: i32) -> Option<i64> {
+        let Column::Numeric { docs, values } = self.columns.get(&field)? else {
+            return None;
+        };
+        values.get(docs.binary_search(&doc).ok()?).copied()
+    }
+
     /// Whether the columns stopped: the buffer's chunks are decoded.
     pub(in crate::concurrent_writer) fn refused(&self) -> bool {
         self.refused

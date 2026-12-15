@@ -122,8 +122,8 @@ mod tracking;
 pub(crate) use live::DocValuesRun;
 pub use live::{
     FieldTotals, KeywordRun, LeanSegment, LiveBuffer, LiveBufferField, LiveDocValue,
-    LiveDocumentVectors, LiveFieldRequest, LivePattern, LiveRequest, LiveSnapshot, LiveView,
-    PointBounds, ViewBuffer,
+    LiveDocumentVectors, LiveFieldRequest, LiveId, LivePattern, LiveRequest, LiveSnapshot,
+    LiveView, PointBounds, ViewBuffer,
 };
 use tracking::{RetireGraphs, TrackingDirectory};
 

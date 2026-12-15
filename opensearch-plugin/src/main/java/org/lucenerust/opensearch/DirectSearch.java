@@ -69,7 +69,7 @@ final class DirectSearch {
         "query", "size", "from", "track_total_hits", "sort", "_source", "search_after", "min_score", "aggs", "aggregations", "docvalue_fields", "stored_fields"
     );
     private static final java.util.Set<String> PLAIN_PARAMS = java.util.Set.of(
-        "index", "request_cache", "preference", "routing", "ignore_unavailable", "allow_no_indices", "expand_wildcards",
+        "index", "request_cache", "allow_partial_search_results", "preference", "routing", "ignore_unavailable", "allow_no_indices", "expand_wildcards",
         "ccs_minimize_roundtrips", "max_concurrent_shard_requests", "pre_filter_shard_size", "batched_reduce_size", "typed_keys",
         "rest_total_hits_as_int", "size", "from", "track_total_hits", "_source", "_source_includes", "_source_excludes",
         "_source_include", "_source_exclude"
@@ -387,10 +387,17 @@ final class DirectSearch {
             || request.hasParam("pre_filter_shard_size") && request.paramAsInt("pre_filter_shard_size", 1) < 1) {
             return false;
         }
+        // A successful direct response covers the sole shard. On failure the
+        // search action still decides whether partial results are allowed.
+        String partial = request.param("allow_partial_search_results");
+        if (partial != null && "true".equals(partial) == false && "false".equals(partial) == false) {
+            return false;
+        }
         request.paramAsBoolean("request_cache", true);
         request.paramAsBoolean("ccs_minimize_roundtrips", true);
         String preference = request.param("preference");
-        return preference == null || preference.startsWith("_") == false || preference.equals("_local") || preference.startsWith("_primary");
+        return preference == null || preference.startsWith("_") == false || preference.equals("_local")
+            || preference.equals("_primary") || preference.equals("_primary_first") || preference.equals("_primaryFirst");
     }
 
     /** The query-string parameters that override the body (size, from, track_total_hits, _source) and the response's shape. */

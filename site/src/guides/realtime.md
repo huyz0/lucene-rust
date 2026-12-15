@@ -5,12 +5,14 @@ Enable realtime search on an accelerated index to include writes still in memory
 Searches share a view of those writes. With the default `20ms` setting, a query
 can miss a write that just succeeded.
 
-If every search on the shard must see all earlier acknowledged writes, set
-`index.search.realtime.max_staleness` to `0` at creation. The example below
-allows a short delay to keep searches cheaper while indexing.
+Use `0ms` to invalidate the shared view on every write.
+If a shard cannot open its buffers, [the last refresh still applies](#staleness).
+Keep `20ms` when a short delay is acceptable. If only a few writes need immediate
+visibility, use `refresh=wait_for` on those writes. For a single known ID, a
+realtime `GET` can read the latest document without a search.
 
-Settings: [Realtime search](../settings.md#realtime-search). Internals: [Realtime search: where the
-data comes from](../reference/realtime-search.md).
+The example uses the default shared view. See [realtime settings](../settings.md#realtime-search)
+and [how searches read buffered data](../reference/realtime-search.md).
 
 ```json
 PUT /orders
@@ -21,7 +23,41 @@ PUT /orders
 
 Both settings are fixed at creation.
 
-## What you get
+## Cost of immediate visibility
+
+On a single node, the first keyword search saw the correct result after **4,000 of
+4,000** acknowledged mutations at `0ms`. At `20ms`, the first search was current
+after **1,786 of 4,000** mutations. The fraction depends on when writes arrive
+relative to the shared view. The test covered inserts, replacements, partial
+updates and deletes without a refresh.
+
+With realtime off, [direct search](direct-search.md) now handles eligible
+queries with `allow_partial_search_results=false`. While replacing 500 documents
+per second, the accelerated engine served **1,972 searches/s at 0.46 ms median**
+and stock served **1,600 at 0.57 ms**. Each query matched 100 of 10,000
+documents and returned ten hits. See the [direct comparison](../reference/realtime-search.md#realtime-off-with-direct-search).
+
+Realtime queries use OpenSearch's search action. The earlier test below used
+that same path for realtime off to isolate the cost of realtime visibility.
+
+| Engine and realtime setting | Median search | p95 search | Searches/s |
+|---|---:|---:|---:|
+| Stock OpenSearch | 0.54 ms | 0.70 ms | 1,702 |
+| Accelerated, off | 0.65 ms | 1.16 ms | 1,329 |
+| Accelerated, `20ms` | 0.77 ms | 1.20 ms | 1,171 |
+| Accelerated, `0ms` | 0.70 ms | 1.12 ms | 1,296 |
+
+Stock and realtime-off searches read the last refresh. At `0ms`, median
+latency was 7% higher than with realtime off through the search action. Replacements arrived in batches
+every 100 ms, so many strict searches reused an unchanged view. If every
+search follows a new write, expect less benefit from reuse.
+
+**Indexing cost.** With `0ms`, bulk throughput was 3% lower for inserts,
+5% lower for replacements and 10% lower for partial updates than with
+realtime off. See the [local benchmark](../reference/realtime-search.md#local-document-benchmark)
+for the stock comparison, p99 latency and measurements before view reuse.
+
+## Vector search
 
 k-NN on GloVe-100 with 100,000 vectors flushed while 100,000 more were indexed at 1,500 per second
 and two clients searched (4 cores). Write to visible, at the median:
@@ -32,29 +68,39 @@ and two clients searched (4 cores). Write to visible, at the median:
 | `extended` IVF | 535 ms | 4.5 ms |
 | `extended` HNSW on RaBitQ codes | 545 ms | 4.9 ms |
 
-Indexing CPU was equal (the flush writes the graph kept over the buffer) and so was memory. A search
-took 0.2 to 0.7 ms more while indexing (for example 2.3 to 2.8 ms on IVF). With the same segments and
-nothing buffered, the realtime path costs 0.1 ms over the plugin's normal path. Full text works the
-same way: plain scored queries, filters, sorts and aggregations over buffered documents run natively.
+In this vector workload, indexing CPU and memory were similar. The flush writes the
+graph already built over the buffer. Mean search time rose by 0.2 to 0.7 ms during
+indexing, and by 0.1 ms with nothing buffered. See the [vector benchmark](../reference/realtime-search.md#end-to-end-on-opensearch)
+for recall and CPU measurements.
 
 ## Staleness
 
-The writer periodically opens a view of its buffers. A search can reuse that view
-until it reaches `max_staleness` (0 to 1 s). At zero each search needs a fresh
-view, which can increase latency while indexing. If only one write needs this
-guarantee, use `refresh=wait_for` on that write to make later searches read a fresh view.
+At `0ms`, consecutive searches can reuse the same view while the writer and
+base reader are unchanged. A write invalidates that view before acknowledgement.
+The first search after a change may therefore cost more than subsequent searches.
+
+If a force merge holds the writer lock or the shard cannot open a native
+view, it searches the last refreshed reader alone. Even at `0ms`, that search
+can miss acknowledged changes. The next search can try again.
+
+With a positive `max_staleness` (up to 1 s), searches can reuse a view even
+after a write. The limit applies when search starts. Query execution and
+response delivery take additional time. With `refresh=wait_for`, the accelerated
+engine makes the write visible to later searches before acknowledging it.
 
 ## Replicas
 
 With document replication, each accelerated replica applies the primary's mutations to its own
-writer. A distributed search can read those buffers on the replicas before refresh. For immediate
-read-after-write visibility, wait for the write acknowledgement and set
-`index.search.realtime.max_staleness` to `0ms` when creating the index.
+writer. A distributed search can read those buffers on the replicas before refresh. To avoid reusing a
+view from before the write, set `index.search.realtime.max_staleness` to `0ms`
+at index creation and wait for acknowledgement before searching. The same
+[buffer availability limits](#staleness) apply on each replica.
 
-Each realtime writer keeps version information and the location of the latest buffered
-write in the translog. This uses extra heap on primaries and replicas. It lets updates
-check the version and read the previous document without forcing a segment flush while
-the translog record is available. Normal refreshes and indexing memory limits still apply.
+For ordinary documents, primaries and document replicas look up the ID in the writer
+buffers to check versions and read the previous source without forcing a refresh.
+Deletes keep tombstones. Writes with routing, nested documents or a different stored
+source still use the version map and available translog locations. Normal refreshes
+and indexing memory limits still apply.
 
 With segment replication or remote storage, replicas copy refreshed segments and have no local
 writer buffer. The plugin routes searches to primaries by default. An explicit `preference`
@@ -73,4 +119,5 @@ overrides that routing, so a search forced onto a replica can miss unrefreshed w
 - The buffers are memory: `breaker.indexing_buffers.limit` and `indices.memory.index_buffer_size`
   bound them as for any indexing.
 
-A realtime `GET` by id reads the version map and can find a document that a search misses: a search reuses the shared view for up to `max_staleness`, so a query that opened it just before a write cannot see that write. Index sorting conflicts with realtime buffers because a flush would renumber documents. None of this replaces the durability or replication policy.
+A realtime `GET` by ID checks the latest write, even when a search reuses a view
+opened before that write. Realtime search leaves durability and replication policies unchanged.
