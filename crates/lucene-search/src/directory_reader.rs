@@ -159,8 +159,8 @@ pub struct SegmentReader {
     /// chunk cache of a run of nearby documents ([`Self::visit_stored_document`]).
     stored_serial: u64,
     /// The files the segment's codec adds beside the native ones
-    /// ([`lucene_codecs::codecs::CodecFormats::extra_files`]), by extension.
-    codec_files: Arc<Vec<(&'static str, Arc<Input>)>>,
+    /// ([`lucene_codecs::codecs::CodecFormats::extra_files`]), by extension or per-field suffix.
+    codec_files: Arc<Vec<(String, Arc<Input>)>>,
     /// State other crates derive from this segment's core, one value per type
     /// ([`Self::core_attachment`]), shared by every reopen that keeps the core.
     attachments: Arc<Attachments>,
@@ -785,7 +785,7 @@ impl SegmentReader {
     pub fn codec_file(&self, ext: &str) -> Option<&Arc<Input>> {
         self.codec_files
             .iter()
-            .find(|(e, _)| *e == ext)
+            .find(|(e, _)| e == ext)
             .map(|(_, input)| input)
     }
 

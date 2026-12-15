@@ -511,7 +511,7 @@ fn sparse_ann_query_edges() {
     }
     assert!(query("nat").scores_leaf(&leaves[0]).unwrap());
     let err = search_all(&leaves, &query("nat")).unwrap_err().to_string();
-    assert!(err.contains("native engine"), "{err}");
+    assert!(err.contains("missing native sparse index"), "{err}");
 
     let l = &leaves[0];
     let bare = [OpenSegment {
@@ -532,4 +532,91 @@ fn sparse_ann_query_edges() {
     assert!(query("emb").scores_leaf(&bare[0]).unwrap());
     let err = search_all(&bare, &query("emb")).unwrap_err().to_string();
     assert!(err.contains("reader"), "{err}");
+}
+
+#[test]
+fn native_sparse_segments_are_searchable_before_and_after_merge() {
+    use lucene_search::document::search_all;
+    use lucene_sparse::SparseAnnQuery;
+    lucene_sparse::register_codec();
+    let tmp = TempDir::new("native-sparse-writer");
+    let dir = FsDirectory::open(tmp.path());
+    let mut w = IndexWriter::open(&dir, Vec::new(), lucene_sparse::CODEC_NAME, VERSION).unwrap();
+    w.set_codec(Some(Arc::new(lucene_sparse::SparseCodec)))
+        .unwrap();
+    w.enable_explicit_documents().unwrap();
+    let id_field = w
+        .register_field(
+            FieldInfo::new("_id", 0)
+                .with_index_options(IndexOptions::Docs)
+                .with_omit_norms(true),
+        )
+        .unwrap();
+
+    let mut fields = Vec::new();
+    for (name, layout) in [("emb", "shared"), ("nested.vec", "per_block")] {
+        let mut attributes = attrs();
+        for (key, value) in &mut attributes {
+            match key.as_str() {
+                "engine" => *value = "native".into(),
+                "forward_index" => *value = layout.into(),
+                "clustering_batch_size" => *value = "3".into(),
+                "n_postings" => *value = "25".into(),
+                _ => {}
+            }
+        }
+        fields.push(
+            w.register_field(
+                FieldInfo::new(name, 0)
+                    .with_doc_values(DocValuesType::Binary, DocValuesSkipIndexType::None, -1)
+                    .with_attributes(attributes),
+            )
+            .unwrap(),
+        );
+    }
+    for batch in 0..2 {
+        w.set_use_compound_file(batch == 1);
+        let mut docs = Vec::new();
+        for i in 0..40 {
+            let id = i + 40 * batch;
+            let vector = [(2, 0.5 + id as f32 / 40.), (4, 0.15)];
+            let mut doc = document(id, &vector, id_field, fields[0]);
+            doc.fields.inverted.pop();
+            doc.fields
+                .doc_values
+                .extend(document(id, &vector, id_field, fields[1]).fields.doc_values);
+            docs.push(doc);
+        }
+        w.add_explicit_documents(docs).unwrap();
+        w.commit().unwrap();
+    }
+    for merged in [false, true] {
+        if merged {
+            w.force_merge(1).unwrap();
+            w.commit().unwrap();
+        }
+        let reader = DirectoryReader::open(&dir).unwrap();
+        let opened = reader.open_segments().unwrap();
+        let mut leaves = opened.as_open_segments();
+        let mut live = lucene_util::fixed_bit_set::FixedBitSet::new(80);
+        live.set_range(0, 80);
+        live.clear(if merged { 79 } else { 39 });
+        leaves.last_mut().unwrap().live_docs = Some(&live);
+        assert_eq!(leaves.len(), if merged { 1 } else { 2 });
+        for name in ["emb", "nested.vec"] {
+            let q = SparseAnnQuery {
+                field: name.into(),
+                tokens: vec![(2, 1.)],
+                top_n: 1,
+                k: 5,
+                heap_factor: 1.,
+            };
+            for _ in 0..2 {
+                let hits = search_all(&leaves, &q).unwrap();
+                assert!(lucene_search::document::DocumentQuery::needs_live_docs(&q));
+                assert!(hits.iter().all(|h| h.doc_id != 79));
+                assert_eq!(hits.len(), if merged { 5 } else { 10 });
+            }
+        }
+    }
 }

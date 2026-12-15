@@ -59,7 +59,12 @@ pub struct ClusteredPostingsWriter;
 
 impl SegmentFilesWriter for ClusteredPostingsWriter {
     fn extensions(&self) -> &'static [&'static str] {
-        &[postings::TERMS_EXTENSION, postings::POSTINGS_EXTENSION]
+        &[
+            postings::TERMS_EXTENSION,
+            postings::POSTINGS_EXTENSION,
+            "nsparse",
+            "nsparsec",
+        ]
     }
 
     fn write(&self, segment: SegmentWrite<'_>) -> std::io::Result<Vec<String>> {
@@ -118,7 +123,7 @@ impl ClusteringParams {
 }
 
 /// SplitMix64: a small generator for cluster centers.
-struct SplitMix(u64);
+pub(crate) struct SplitMix(pub(crate) u64);
 
 impl SplitMix {
     fn next(&mut self) -> u64 {
@@ -130,7 +135,7 @@ impl SplitMix {
     }
 
     /// Uniform in `0..bound` (`bound > 0`), by rejection.
-    fn below(&mut self, bound: usize) -> usize {
+    pub(crate) fn below(&mut self, bound: usize) -> usize {
         let bound = bound as u64;
         let Some(rem) = u64::MAX.checked_rem(bound) else {
             return 0;
@@ -147,7 +152,7 @@ impl SplitMix {
 }
 
 /// The seed for one term's centers: FNV-1a over the segment id and the term.
-fn seed(segment_id: &[u8], field: i32, term: &[u8]) -> u64 {
+pub(crate) fn seed(segment_id: &[u8], field: i32, term: &[u8]) -> u64 {
     let mut h: u64 = 0xCBF2_9CE4_8422_2325;
     for &b in segment_id.iter().chain(&field.to_le_bytes()).chain(term) {
         h = (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01B3);
@@ -395,12 +400,33 @@ fn doc_values_files(segment: &str, info: &FieldInfo) -> Option<(String, String, 
     ))
 }
 
-/// The clustered postings of one field of `segment`.
-fn field_clusters(segment: &SegmentWrite<'_>, info: &FieldInfo) -> Result<FieldClusters> {
-    let out = FieldClusters {
-        number: info.number,
-        terms: Vec::new(),
-    };
+/// Builder shared by the segment writer and the Java doc-values consumer.
+#[derive(Debug)]
+pub enum SparseBuilder {
+    Lucene(FieldClusterer),
+    Native(crate::nsparse::NativeBuilder),
+}
+
+impl SparseBuilder {
+    pub fn new(info: &FieldInfo, max_doc: i32) -> Result<Self> {
+        if attribute(info, "engine").is_some_and(|v| v.eq_ignore_ascii_case("native")) {
+            Ok(Self::Native(crate::nsparse::NativeBuilder::new(
+                info, max_doc,
+            )?))
+        } else {
+            Ok(Self::Lucene(FieldClusterer::new(info, max_doc)?))
+        }
+    }
+    pub fn add(&mut self, doc: i32, bytes: &[u8]) -> Result<()> {
+        match self {
+            Self::Lucene(builder) => builder.add(doc, bytes),
+            Self::Native(builder) => builder.add(doc, bytes),
+        }
+    }
+}
+
+fn read_field(segment: &SegmentWrite<'_>, info: &FieldInfo) -> Result<SparseBuilder> {
+    let mut out = SparseBuilder::new(info, segment.max_doc)?;
     let Some((dvm_name, dvd_name, suffix)) = doc_values_files(segment.segment, info) else {
         return Ok(out);
     };
@@ -413,14 +439,14 @@ fn field_clusters(segment: &SegmentWrite<'_>, info: &FieldInfo) -> Result<FieldC
     let Some(entry) = meta.binary_entry(info.number) else {
         return Ok(out);
     };
-    let mut clusterer = FieldClusterer::new(info, segment.max_doc)?;
+
     let mut values = doc_values::BinaryReader::new(&dvd, entry);
     for doc in 0..segment.max_doc {
         if let Some(bytes) = values.value(doc)? {
-            clusterer.add(doc, bytes)?;
+            out.add(doc, bytes)?;
         }
     }
-    Ok(clusterer.finish(segment.id))
+    Ok(out)
 }
 
 /// `SparsePostingsConsumer`: `.sit`/`.sip` for `segment`, with the clustered
@@ -430,18 +456,29 @@ pub fn write_segment(segment: SegmentWrite<'_>) -> Result<Vec<String>> {
     let mut fields: Vec<(&FieldInfo, SeismicField)> = Vec::new();
     for info in segment.field_infos {
         if let Some(field) = SeismicField::from_field_info(info)? {
-            if !field.native_engine && field.is_seismic_segment(segment.max_doc) {
+            if field.native_engine || field.is_seismic_segment(segment.max_doc) {
                 fields.push((info, field));
             }
         }
     }
     fields.sort_by(|a, b| a.0.name.cmp(&b.0.name));
-    let clusters = fields
-        .iter()
-        .map(|(info, _)| field_clusters(&segment, info))
-        .collect::<Result<Vec<_>>>()?;
+    let mut clusters = Vec::new();
+    let mut names = Vec::new();
+    for (info, _) in fields {
+        match read_field(&segment, info)? {
+            SparseBuilder::Lucene(field) => clusters.push(field.finish(segment.id)),
+            SparseBuilder::Native(field) => {
+                let bytes = field.finish(segment.id)?;
+                let name = format!("{}_101_{}.nsparse", segment.segment, info.name);
+                let mut out = segment.directory.create_output(&name)?;
+                lucene_store::DataOutput::write_bytes(&mut out, &bytes);
+                out.close()?;
+                names.push(name);
+            }
+        }
+    }
     let (sit, sip) = postings::write(segment.id, &clusters);
-    let mut names = Vec::with_capacity(2);
+
     for (ext, bytes) in [
         (postings::TERMS_EXTENSION, &sit),
         (postings::POSTINGS_EXTENSION, &sip),

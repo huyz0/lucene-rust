@@ -99,7 +99,7 @@ format (neural-search opens them unchanged), and the `neural_sparse` query by
 `query_tokens` or by `query_text` (a model, an analyzer, or `bert-uncased` by
 default), with `method_parameters` (`top_n`, `k`, `heap_factor`, `filter`),
 also on `rank_features` fields. `scripts/check-neural-plugin.py` compares them
-with stock. The `native` sparse engine is refused. Model inference runs on
+with stock. The optional `native` sparse engine needs mmap and both stock enable settings. Model inference runs on
 the plugin's own ml-commons, so with `opensearch-ml` installed the model-backed
 queries and processors fail with a message saying so.
 

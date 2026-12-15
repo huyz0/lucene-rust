@@ -148,3 +148,56 @@ fn no_fields_still_write_a_pair_and_bad_handles_fail() {
     assert_eq!(rc, 0);
     assert_eq!(ffi_sparse_clusterer_close(h), 0);
 }
+
+#[test]
+fn single_native_handle_emits_a_complete_index() {
+    let a = attrs(&[
+        ("sparse_vector_field", "true"),
+        ("engine", "native"),
+        ("approximate_threshold", "1"),
+    ]);
+    let id = [3; ID_LENGTH];
+    let mut ptr = std::ptr::null_mut();
+    let mut len = 0;
+    for count in [1usize, 2] {
+        let mut handles = Vec::new();
+        for _ in 0..count {
+            // SAFETY: a is live throughout the call.
+            let (rc, h) = unsafe { open("emb", 1, &a, 3) };
+            assert_eq!(rc, 0);
+            let bytes = forward(&[(2, 1.25)]);
+            // SAFETY: the buffer has the length passed.
+            let rc = unsafe { ffi_sparse_clusterer_add(h, 1, bytes.as_ptr(), bytes.len()) };
+            assert_eq!(rc, 0);
+            handles.push(h);
+        }
+        // SAFETY: handles and id have the requested lengths and outputs are writable.
+        let rc = unsafe {
+            ffi_sparse_postings_write_alloc(
+                handles.as_ptr(),
+                handles.len(),
+                id.as_ptr(),
+                &mut ptr,
+                &mut len,
+            )
+        };
+        if count == 1 {
+            assert_eq!(rc, 0);
+            // SAFETY: successful allocation above, read before freeing.
+            let bytes = unsafe { std::slice::from_raw_parts(ptr, len) };
+            let result = lucene_sparse::nsparse::NativeIndex::open(bytes, 3);
+            // SAFETY: returned buffer freed exactly once.
+            unsafe { crate::ffm_bridge::ffi_jvm_free_bytes(ptr, len) };
+            result.unwrap();
+        } else {
+            assert_eq!(rc, FfiStatus::InvalidArgument.code());
+            assert!(ptr.is_null());
+        }
+        for h in handles {
+            assert_eq!(
+                ffi_sparse_clusterer_close(h),
+                FfiStatus::InvalidHandle.code()
+            );
+        }
+    }
+}

@@ -16,6 +16,10 @@ spatial-extras module depends on, both under the Apache License, Version 2.0
  - The S2 Geometry Library for Java, as published in
    io.sgr:s2-geometry-library-java 1.0.0, Copyright 2005 Google Inc.
 
+The native sparse format and scorer in crates/lucene-sparse/src/nsparse
+are adapted from OpenSearch nsparse 2da4627f3c54bf961bb460a857cf4f2e44d80a47,
+Copyright OpenSearch Contributors, under the Apache License, Version 2.0.
+
 Parts of the plugin's agentic query, search processors and generative
 question answering code, memory mappings, prompts, structured output schemas,
 template mappings, Mustache template analysis, query planning prompts,

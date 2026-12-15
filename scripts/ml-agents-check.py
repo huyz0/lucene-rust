@@ -1062,6 +1062,28 @@ def llm_server():
 
 
 MCP_PORT = 8769
+MCP_HEADERS = ("aws-region", "aws-service-name", "aws-access-key-id", "aws-secret-access-key",
+               "aws-session-token", "opensearch-url")
+
+
+def mcp_sample(label):
+    # Deliberately invalid synthetic inputs. Never read a host profile or environment.
+    return [label, "example", "fixture-id-" + label, "fixture-secret-" + label,
+            "fixture-token-" + label, "https://" + label + ".invalid"]
+
+
+def mcp_observation(headers):
+    # Do not retain any received value in the mock log.
+    values = [headers.get(k) for k in MCP_HEADERS]
+    if headers.get("x-local-test") is not None:
+        return "unrelated header"
+    if not any(values):
+        return None
+    for label in ("test-west-1", "test-east-2"):
+        if values == mcp_sample(label):
+            return label
+    return "unexpected header set"
+
 MCP_TOOLS = [
     {"name": "add", "description": "Add two numbers", "inputSchema": {"type": "object", "properties": {"a": {"type": "number"}, "b": {"type": "number"}}, "required": ["a", "b"]}},
     {"name": "echo", "description": "Echo text", "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}}}},
@@ -1117,7 +1139,9 @@ def mcp_server():
             if self.path.endswith("/sse"):
                 node = self.path.strip("/").split("/")[0]
                 out = streams[node] = queue.Queue()
-                log.setdefault(node, []).append({"path": "GET /sse", "accept": self.headers.get("Accept"), "authorization": self.headers.get("Authorization")})
+                log.setdefault(node, []).append({"path": "GET /sse", "accept": self.headers.get("Accept"),
+                                                "routing": mcp_observation(self.headers),
+                                                "authorization": self.headers.get("Authorization")})
                 self.send_response(200)
                 self.send_header("Content-Type", "text/event-stream")
                 self.send_header("Cache-Control", "no-cache")
@@ -1149,7 +1173,7 @@ def mcp_server():
             body = json.loads(self.rfile.read(n) or b"{}")
             node = self.path.strip("/").split("/")[0]
             log.setdefault(node, []).append({"path": self.path.replace("/" + node, ""), "body": body, "authorization": self.headers.get("Authorization"),
-                                             "routing": [self.headers.get(k) for k in ("aws-region", "aws-service-name", "x-local-test")],
+                                             "routing": mcp_observation(self.headers),
                                              "session": self.headers.get("Mcp-Session-Id")})
             out, headers = respond(body)
             if "/message" in self.path:
@@ -1164,7 +1188,7 @@ def mcp_server():
             pass
 
     try:
-        server = http.server.ThreadingHTTPServer(("0.0.0.0", MCP_PORT), Handler)
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", MCP_PORT), Handler)
     except OSError:
         return log
     server.daemon_threads = True
@@ -1508,12 +1532,12 @@ def chat(c, ours, stock):
     mcp_rows(c, ours, stock, case, ids, mcp_log)
 
 
-def mcp_headers(c, side, ids, log, cid):
-    """Use synthetic routing metadata. Ordinary client headers must stay local."""
+def mcp_headers(c, side, ids, log, cid, protocol):
+    """Use only synthetic header values against a loopback mock. Ordinary client headers must stay local."""
     flag = "plugins.ml_commons.mcp_header_passthrough_enabled"
     got = {}
     for name, n in side:
-        agent = {"name": "mcp-header-flow", "type": "flow", "tools": [{"type": "McpStreamableHttpTool", "name": "add"}],
+        agent = {"name": "mcp-header-flow", "type": "flow", "tools": [{"type": protocol, "name": "add"}],
                  "parameters": {"mcp_connectors": json.dumps([{"mcp_connector_id": cid[name]}])}}
         aid = n.ok("POST", "/_plugins/_ml/agents/_register", agent)["agent_id"]
         ids[name].append(aid)
@@ -1528,25 +1552,25 @@ def mcp_headers(c, side, ids, log, cid):
                 log[name].clear()
                 headers = {"X-Local-Test": "local-only"}
                 if region:
-                    headers.update({"Aws-Region": region, "Aws-Service-Name": "example"})
+                    headers.update(zip((k.title() for k in MCP_HEADERS), mcp_sample(region)))
                 status, response = n.call("POST", path + suffix, request, headers=headers)
-                seen = [(e["body"]["method"], e.get("routing")) for e in log[name]]
+                seen = [(e.get("body", {}).get("method", "GET"), e.get("routing")) for e in log[name]]
                 got[name].append((status, response.get("error", {}).get("reason"), seen))
                 if enabled:
                     c.true(f"{name} MCP execution {region}", status == 200 and any(m == "tools/call" for m, _ in seen),
                            str((status, seen)))
                     c.true(f"{name} MCP request isolation {region}",
-                           all(h == [region, "example" if region else None, None] for _, h in seen), str(seen))
+                           all(h == region for _, h in seen), str(seen))
                 else:
                     c.true(f"{name} MCP headers rejected {suffix}", status == 400 and not seen, str((status, seen)))
-            if name == "ours":
-                for blocked in ("aws-access-key-id", "aws-secret-access-key", "aws-session-token", "opensearch-url"):
-                    log[name].clear()
-                    status, _ = n.call("POST", path, request, headers={blocked: "synthetic"})
-                    c.true(f"blocked MCP request field {blocked}", status == 403 and not log[name], str(status))
+            n.ok("PUT", "/_cluster/settings", {"transient": {flag: False}})
+            for field in MCP_HEADERS:
+                log[name].clear()
+                status, _ = n.call("POST", path, request, headers={field: "fixture-only"})
+                c.true(f"{name} {protocol} disabled {field}", status == 400 and not log[name], str(status))
         finally:
             n.ok("PUT", "/_cluster/settings", {"transient": {flag: prior}})
-    c.same("MCP header propagation by request", got["ours"], got["stock"])
+    c.same("MCP header propagation by request " + protocol, got["ours"], got["stock"])
 
 
 def mcp_rows(c, ours, stock, case, ids, mcp_log):
@@ -1594,7 +1618,8 @@ def mcp_rows(c, ours, stock, case, ids, mcp_log):
         got[name] = {"status": s, "body": mask(o, ids[name]) if s == 200 else o["error"]["reason"], "mcp": mcp_traffic(mcp_log[name])}
     c.same("agents mcp sse list tools", got["ours"], got["stock"])
 
-    mcp_headers(c, side, ids, mcp_log, cid)
+    mcp_headers(c, side, ids, mcp_log, cid, "McpStreamableHttpTool")
+    mcp_headers(c, side, ids, mcp_log, sse, "McpSseTool")
 
     def entries(*specs):
         return lambda name: {"mcp_connectors": json.dumps([dict(s, mcp_connector_id=cid[name]) for s in specs])}

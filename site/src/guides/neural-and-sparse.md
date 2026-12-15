@@ -90,7 +90,9 @@ GET /passages/_search
 | `summary_prune_ratio` | `0.4` | Target share of summary weight to retain. Smaller values can skip more relevant clusters. |
 | `approximate_threshold` | `1000000` | Minimum segment size for clustered postings |
 
-The plugin supports the `lucene` sparse engine. A `native` sparse mapping is rejected. The mapping also accepts `forward_index`, `clustering_batch_size` and the two `quantization_ceiling_*` parameters. See [how the query chooses clusters](../learn/seismic.md#which-clusters-can-the-search-skip) before changing the search settings.
+The default sparse engine is `lucene`. For `method.engine: native`, enable `plugins.neural_search.sparse.native_engine_enabled` on the cluster. Each node also needs `plugins.neural_search.sparse.native_engine_feature_enabled` and `node.store.allow_mmap`, both enabled by default. Turning the cluster setting off blocks new native mappings, indexing and searches on native fields.
+
+Below `approximate_threshold`, a native field uses exact inverted lists. Larger segments use 8-bit weights with a shared or per-block forward index. The accelerated reader caches decoded vectors on the segment core, so measure resident memory before adopting the per-block layout for large fields. The mapping also accepts `forward_index`, `clustering_batch_size` and the two `quantization_ceiling_*` parameters. See [how the query chooses clusters](../learn/seismic.md#which-clusters-can-the-search-skip) before changing the search settings.
 
 ## Hybrid
 

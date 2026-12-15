@@ -743,15 +743,17 @@ pub fn create_compound_file(
     let si_name = format!("{segment_name}.si");
     let mut sub_files = Vec::with_capacity(info.files.len());
     let mut packed = Vec::with_capacity(info.files.len());
-    let mut stock_faiss = Vec::new();
+    let mut external_indexes = Vec::new();
     for file in &info.files {
         if *file == si_name {
             continue;
         }
-        if is_stock_faiss_file(file, segment_name) {
+        if is_stock_faiss_file(file, segment_name)
+            || (file.starts_with(&format!("{segment_name}_101_")) && file.ends_with(".nsparse"))
+        {
             let compound_name = format!("{file}c");
             dir.rename(file, &compound_name)?;
-            stock_faiss.push(compound_name);
+            external_indexes.push(compound_name);
             continue;
         }
         let bytes = dir.open(file)?.to_vec();
@@ -769,7 +771,7 @@ pub fn create_compound_file(
     }
     let lists_si = info.files.contains(&si_name);
     info.files = vec![cfs_name.clone(), cfe_name.clone()];
-    info.files.extend(stock_faiss);
+    info.files.extend(external_indexes);
     if lists_si {
         info.files.push(si_name);
     }
