@@ -143,9 +143,11 @@ public final class MlBatch {
         Set<String> pending = reserve(taskId);
         ActionListener<Response> done = ActionListener.runAfter(listener, () -> release(taskId));
         try {
-            ml.count(MlIndices.TASK, QueryBuilders.boolQuery()
+            // Stock admission counts all tenants, like the pending reservations.
+            var query = QueryBuilders.boolQuery()
                 .mustNot(QueryBuilders.idsQuery().addIds(pending.toArray(String[]::new)))
-                .filter(QueryBuilders.termQuery("task_type", TYPE)).filter(QueryBuilders.termsQuery("state", "CREATED", "RUNNING")),
+                .filter(QueryBuilders.termQuery("task_type", TYPE)).filter(QueryBuilders.termsQuery("state", "CREATED", "RUNNING"));
+            MlIndices.<Long>system(ml.client(), l -> ml.count(MlIndices.TASK, query, l),
                 ActionListener.wrap(count -> {
                     int limit = ml.setting(MlSettings.ML_COMMONS_MAX_BATCH_INFERENCE_TASKS);
                     if (count + pending.size() > limit) {

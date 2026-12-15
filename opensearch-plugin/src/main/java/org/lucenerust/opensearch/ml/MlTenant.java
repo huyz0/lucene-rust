@@ -33,10 +33,11 @@ final class MlTenant {
         String name = action.name().substring(MlActions.ML.length());
         boolean required = switch (name) {
             case "register_model_group", "update_model_group", "register_model", "create_connector", "update_connector",
-                "register_model_meta", "upload_model_chunk", "deploy_model", "undeploy_models", "predict", "predict/stream", "mcp/connector/list_tools", "config/get" -> true;
+                "register_model_meta", "upload_model_chunk", "deploy_model", "undeploy_models", "predict", "predict/stream",
+                "train", "mcp/connector/list_tools", "config/get" -> true;
             default -> name.startsWith("model_groups/") || name.startsWith("models/") || name.startsWith("connectors/")
                 || name.startsWith("agents/") || name.startsWith("tasks/") || name.startsWith("memory_containers/")
-                || name.startsWith("index_insight");
+                || name.startsWith("controllers/") || name.startsWith("index_insight");
         };
         String tenant = request.header(HEADER);
         if (tenant == null || tenant.isBlank()) {

@@ -3,6 +3,8 @@ import http.server
 import json
 import threading
 import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
 import zipfile
 from pathlib import Path
 import secrets
@@ -51,13 +53,84 @@ def exercise(variant, port):
                 raise AssertionError((variant, collection, "unexpected tenant result"))
         print(variant, collection, "passed", flush=True)
 
-    observed = []
+    observed, polled = [], []
+    entered, release = threading.Event(), threading.Event()
+
+    def tenant_jobs(models):
+        data = {"input_data": {"column_metas": [{"name": "x", "column_type": "DOUBLE"}],
+                               "rows": [{"values": [{"column_type": "DOUBLE", "value": x}]} for x in (1., 2., 10., 11.)]}}
+        training = dict(data, parameters={"centroids": 2})
+        route = "_train/kmeans?async=true"
+        call("POST", route, None, training, 403)
+        job = call("POST", route, "blue", training)
+        path = "tasks/" + job["task_id"]
+        for _ in range(100):
+            task = call("GET", path, "blue")
+            if task["state"] == "COMPLETED":
+                break
+            if task["state"] == "FAILED":
+                raise AssertionError(task.get("error"))
+            time.sleep(.2)
+        else:
+            raise AssertionError("tenant training timed out")
+        call("GET", path, "red", status=403)
+        predict_path = "_predict/kmeans/" + task["model_id"]
+        result = call("POST", predict_path, "blue", data)
+        if len(result["prediction_result"]["rows"]) != 4:
+            raise AssertionError("missing training predictions")
+        call("POST", predict_path, "red", data, 403)
+        call("GET", "controllers/" + models["blue"], None, status=403)
+        print("Tenant training and controller checks passed", flush=True)
+
+        def submit(tenant, label, status=200):
+            return call("POST", "models/" + models[tenant] + "/_batch_predict", tenant,
+                        {"parameters": {"TransformJobName": label}}, status)
+
+        for tenant, model in models.items():
+            call("POST", "models/" + model + "/_deploy", tenant, {})
+        jobs = {"blue": submit("blue", "first")}
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pending = pool.submit(submit, "red", "held")
+            try:
+                if not entered.wait(12):
+                    raise AssertionError("no pending batch")
+                submit("blue", "overlap", 429)
+            finally:
+                release.set()
+            jobs["red"] = pending.result()
+        submit("red", "persisted", 429)
+        # Task GET itself refreshes remote jobs. Read persisted state directly.
+        for _ in range(100):
+            states = {}
+            for tenant, reply in jobs.items():
+                url = f"http://127.0.0.1:{port}/.plugins-ml-task/_doc/" + reply["task_id"]
+                with urllib.request.urlopen(url, timeout=5) as response:
+                    doc = json.load(response)["_source"]
+                if doc.get("tenant_id") != tenant or doc["remote_job"].get("num_of_retries", 0):
+                    raise AssertionError((tenant, doc["state"], "tenant or retry mismatch"))
+                states[tenant] = doc["state"]
+            if set(states.values()) == {"COMPLETED"}:
+                break
+            time.sleep(1)
+        else:
+            raise AssertionError(states)
+        if sorted(polled) != ["blue", "red"]:
+            raise AssertionError(("unexpected background calls", polled))
+        print("Shared batch limit and scheduled tenant completion passed", flush=True)
 
     class Provider(http.server.BaseHTTPRequestHandler):
         def do_POST(self):
-            self.rfile.read(int(self.headers["Content-Length"]))
+            payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
             observed.append(self.headers.get("X-Fixture") in ("blue", "red") and self.headers["X-Fixture"])
             data = b'{"result":"ok"}'
+            if payload.get("operation") == "batch_predict":
+                if payload["name"] == "held":
+                    entered.set()
+                    release.wait(20)
+                data = json.dumps({"TransformJobArn": "local/" + payload["name"]}).encode()
+            elif payload.get("operation") == "batch_predict_status":
+                polled.append(self.headers.get("X-Fixture"))
+                data = b'{"status":"completed"}'
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(data)))
@@ -73,6 +146,9 @@ def exercise(variant, port):
     settings = ["plugins.ml_commons.multi_tenancy_enabled=true",
                 "plugins.ml_commons.index_insight_feature_enabled=true",
                 "plugins.ml_commons.agentic_memory_enabled=true",
+                "plugins.ml_commons.only_run_on_ml_node=false",
+                "plugins.ml_commons.offline_batch_inference_enabled=true",
+                "plugins.ml_commons.max_batch_inference_tasks=2",
                 "plugins.ml_commons.connector.private_ip_enabled=true",
                 "plugins.ml_commons.trusted_connector_endpoints_regex=" + endpoint.replace(".", "[.]")]
 
@@ -131,6 +207,9 @@ def exercise(variant, port):
                      "parameters": {}, "credential": {"key": "fixture"}, "actions": [{
                          "action_type": "predict", "method": "POST",
                          "url": endpoint, "headers": {"X-Fixture": "${credential.key}"}, "request_body": "{}"}]}
+        for operation in ("batch_predict", "batch_predict_status"):
+            connector["actions"].append(dict(connector["actions"][0], action_type=operation,
+                request_body=json.dumps({"operation": operation, "name": "${parameters.TransformJobName}"})))
         for tenant, group in groups.items():
             connector["credential"]["key"] = tenant
             cid = call("POST", "connectors/_create", tenant, connector)["connector_id"]
@@ -165,6 +244,8 @@ def exercise(variant, port):
                     raise AssertionError((variant, tenant, enabled))
                 predict(tenant, key)
             print(variant, "tenant predictions passed at stage", stage, flush=True)
+        if variant == "plugin":
+            tenant_jobs(models)
         for tenant, key in agents.items():
             if variant == "plugin":
                 call("DELETE", "agents/" + key, "orange", status=403)
