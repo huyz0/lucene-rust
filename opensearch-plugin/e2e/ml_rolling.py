@@ -501,6 +501,9 @@ def run():
             calls[0]("PUT", "_snapshot/migration", {"type": "fs", "settings": {"location": "migration"}})
             snapshot(calls[0], 0)
             for stage, i in enumerate((0, 1, 2, 2, 1, 0), 1):
+                # Training, controllers and snapshots can add indices after the
+                # last restart. Do not stop a primary before its replica is ready.
+                await_cluster(names, calls)
                 nodectl.stop(names[i])
                 survivors = [call for j, call in enumerate(calls) if j != i]
                 for j, call in enumerate(survivors):
