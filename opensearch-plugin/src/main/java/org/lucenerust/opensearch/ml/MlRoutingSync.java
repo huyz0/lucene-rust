@@ -7,6 +7,10 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import org.opensearch.action.update.UpdateRequest;
+import org.opensearch.action.update.UpdateResponse;
+import org.opensearch.action.support.WriteRequest;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.apache.logging.log4j.LogManager;
@@ -37,6 +41,19 @@ final class MlRoutingSync implements AutoCloseable {
     private final AtomicBoolean polling = new AtomicBoolean();
     private final AtomicBoolean running = new AtomicBoolean();
     private long lastRun;
+    // Only a complete scan publishes revisions. The next worker collection then postdates these plans.
+    private Map<String, Revision> observed = Map.of();
+
+    record Revision(long managerTerm, long seqNo, long primaryTerm) {
+        int confirmedWorkers(Revision prior, Map<String, Object> model, List<String> reports) {
+            if (!equals(prior)) return -1;
+            if (Boolean.TRUE.equals(model.get("deploy_to_all_nodes"))) return reports.size();
+            if (!(model.get("planning_worker_nodes") instanceof List<?> plan)) return 0;
+            int count = 0;
+            for (String worker : reports) if (plan.contains(worker)) count++;
+            return count;
+        }
+    }
     private int batchOffset;
     private final Map<String, Attempt> attempts = new java.util.concurrent.ConcurrentHashMap<>();
     private record Attempt(String instance, int count, long next) {}
@@ -114,7 +131,7 @@ final class MlRoutingSync implements AutoCloseable {
     private void tick() {
         var state = cluster.state();
         int interval = ml.setting(MlSettings.ML_COMMONS_SYNC_UP_JOB_INTERVAL_IN_SECONDS);
-        if (interval <= 0 || !state.nodes().isLocalNodeElectedClusterManager() || state.nodes().getSize() < 2
+        if (interval <= 0 || !state.nodes().isLocalNodeElectedClusterManager()
             || state.routingTable().index(MlIndices.MODEL) == null || MlCommons.now() - lastRun < interval * 1000L
             || !running.compareAndSet(false, true)) {
             return;
@@ -135,6 +152,7 @@ final class MlRoutingSync implements AutoCloseable {
             running.set(false);
             return;
         }
+        Set<String> deploying = new java.util.HashSet<>();
         Map<String, List<String>> routing = new LinkedHashMap<>();
         for (var node : response.getNodes()) {
             String id = node.getNode().getId();
@@ -142,6 +160,7 @@ final class MlRoutingSync implements AutoCloseable {
                 running.set(false);
                 return;
             }
+            if (node.deploying != null) java.util.Collections.addAll(deploying, node.deploying);
             if (node.deployed != null) {
                 for (String model : node.deployed) {
                     routing.computeIfAbsent(model, ignored -> new ArrayList<>()).add(id);
@@ -149,31 +168,60 @@ final class MlRoutingSync implements AutoCloseable {
             }
         }
         send(new SyncUpRequest(ids, routing), ActionListener.wrap(r -> {
-            if (r.hasFailures()) {
+            if (r.hasFailures() || r.getNodes().size() != ids.length) {
                 running.set(false);
             } else {
-                restoreNewWorkers(term, routing);
+                restoreNewWorkers(term, routing, deploying, state.nodes());
             }
         }, this::failed));
     }
 
     /** Compare persisted plans with actual deployments, including a sole worker that restarted. */
-    private void restoreNewWorkers(long term, Map<String, List<String>> routing) {
+    private void restoreNewWorkers(long term, Map<String, List<String>> routing, Set<String> deploying,
+                                   org.opensearch.cluster.node.DiscoveryNodes members) {
         var state = cluster.state();
         var stock = state.nodes().getNodes().values().stream().filter(n -> !MlStockNodes.ours(n)).toList();
-        if (stock.isEmpty() || !ml.setting(MlSettings.ML_COMMONS_MODEL_AUTO_REDEPLOY_ENABLE)
-            || !(ml.setting(MlSettings.ML_COMMONS_LOCAL_MODEL_ENABLED) || ml.remote().enabled())) {
-            attempts.clear();
-            running.set(false);
-            return;
-        }
-        var scan = new PlanScan(term, stock, routing, 256);
-        SearchSourceBuilder source = new SearchSourceBuilder().size(scan.pageSize).sort("_doc")
-            .query(QueryBuilders.boolQuery()
-                .filter(QueryBuilders.termsQuery("model_state", "DEPLOYED", "PARTIALLY_DEPLOYED"))
+        boolean restore = !stock.isEmpty() && ml.setting(MlSettings.ML_COMMONS_MODEL_AUTO_REDEPLOY_ENABLE);
+        var scan = new PlanScan(term, restore ? stock : List.of(), routing, deploying, members, 256);
+        var states = restore ? List.of("DEPLOYING", "DEPLOYED", "PARTIALLY_DEPLOYED") : List.of("DEPLOYING");
+        SearchSourceBuilder source = new SearchSourceBuilder().size(scan.pageSize).sort("_doc").seqNoAndPrimaryTerm(true)
+            .query(QueryBuilders.boolQuery().filter(QueryBuilders.termsQuery("model_state", states))
                 .mustNot(QueryBuilders.existsQuery("chunk_number")))
-            .fetchSource(new String[] { "planning_worker_nodes", "deploy_to_all_nodes", "algorithm", "tenant_id" }, null);
+            .fetchSource(new String[] { "planning_worker_nodes", "deploy_to_all_nodes", "algorithm", "tenant_id",
+                "model_state", "last_updated_time", "planning_worker_node_count" }, null);
         ml.searchDocs(new SearchRequest(MlIndices.MODEL).source(source).scroll(TimeValue.timeValueMinutes(1)), scan.listener());
+    }
+
+    static boolean inGrace(Object stamp, long now) {
+        long updated;
+        if (stamp instanceof Number n) updated = n.longValue();
+        else if (stamp instanceof String s) {
+            try {
+                updated = Long.parseLong(s);
+            } catch (NumberFormatException e) {
+                try {
+                    updated = java.time.Instant.parse(s).toEpochMilli();
+                } catch (java.time.DateTimeException | ArithmeticException invalid) {
+                    return false;
+                }
+            }
+        } else return false;
+        return updated > now - 20_000L && updated < now + 20_000L;
+    }
+
+    private void reconcile(org.opensearch.search.SearchHit hit, Map<String, Object> model, int count) {
+        long now = MlCommons.now();
+        if (count == 0 && inGrace(model.get("last_updated_time"), now)) return;
+        int planned = model.get("planning_worker_node_count") instanceof Number n ? n.intValue() : 0;
+        if (count > 0 && planned <= 0) return;
+        String state = count == 0 ? "DEPLOY_FAILED" : count < planned ? "PARTIALLY_DEPLOYED" : "DEPLOYED";
+        var request = new UpdateRequest(hit.getIndex(), hit.getId())
+            .setIfSeqNo(hit.getSeqNo()).setIfPrimaryTerm(hit.getPrimaryTerm())
+            .doc(Map.of("model_state", state, "current_worker_node_count", count, "last_updated_time", now))
+            .setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
+        // A concurrent worker completion wins. Never retry against a newer deployment.
+        MlIndices.<UpdateResponse>system(ml.client(), l -> ml.client().update(request, l),
+            ActionListener.wrap(done -> {}, e -> LogManager.getLogger(MlRoutingSync.class).debug("Deployment state changed", e)));
     }
 
     /** Read a consistent set of plans without exceeding the model index's result window. */
@@ -183,13 +231,19 @@ final class MlRoutingSync implements AutoCloseable {
         private final List<DiscoveryNode> stock;
         private final Map<String, List<String>> routing;
         private final java.util.Set<String> pending = new java.util.HashSet<>();
+        private final Set<String> deploying;
+        private final Map<String, Revision> revisions = new LinkedHashMap<>();
+        private final org.opensearch.cluster.node.DiscoveryNodes members;
         private String scrollId;
 
-        PlanScan(long term, List<DiscoveryNode> stock, Map<String, List<String>> routing, int pageSize) {
+        PlanScan(long term, List<DiscoveryNode> stock, Map<String, List<String>> routing, Set<String> deploying,
+                 org.opensearch.cluster.node.DiscoveryNodes members, int pageSize) {
+            this.members = members;
             this.pageSize = pageSize;
             this.term = term;
             this.stock = stock;
             this.routing = routing;
+            this.deploying = deploying;
         }
 
         ActionListener<SearchResponse> listener() {
@@ -203,10 +257,18 @@ final class MlRoutingSync implements AutoCloseable {
             scrollId = response.getScrollId();
             var current = cluster.state();
             if (!job.isCancelled() && current.term() == term && current.nodes().isLocalNodeElectedClusterManager()
+                && current.nodes().getNodes().equals(members.getNodes())
                 && response.getFailedShards() == 0 && !response.isTimedOut()) {
                 for (var hit : response.getHits()) {
                     var model = hit.getSourceAsMap();
                     String id = hit.getId();
+                    if ("DEPLOYING".equals(model.get("model_state"))) {
+                        var revision = new Revision(term, hit.getSeqNo(), hit.getPrimaryTerm());
+                        revisions.put(id, revision);
+                        int count = revision.confirmedWorkers(observed.get(id), model, routing.getOrDefault(id, List.of()));
+                        if (count >= 0 && !deploying.contains(id)) reconcile(hit, model, count);
+                        continue;
+                    }
                     if (model.get("tenant_id") != null) continue;
                     String function = String.valueOf(model.get("algorithm"));
                     boolean remote = "REMOTE".equals(function);
@@ -236,6 +298,7 @@ final class MlRoutingSync implements AutoCloseable {
                     MlIndices.system(ml.client(), l -> ml.client().searchScroll(next, l), listener());
                     return;
                 }
+                observed = revisions;
                 attempts.keySet().retainAll(pending);
             }
             clear();
