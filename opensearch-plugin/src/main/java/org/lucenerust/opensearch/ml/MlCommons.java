@@ -1287,7 +1287,16 @@ public final class MlCommons {
             if (allNodes == false && setting(MlSettings.ML_COMMONS_ALLOW_CUSTOM_DEPLOYMENT_PLAN) == false) {
                 throw new IllegalArgumentException("Don't allow custom deployment plan");
             }
-            List<String> targets = MlStockNodes.deploymentTargets(eligibleNodes(function), allNodes ? null : nodeIds);
+            List<DiscoveryNode> eligible = eligibleNodes(function, true);
+            List<String> targets = MlStockNodes.deploymentTargets(eligible, allNodes ? null : nodeIds);
+            // Stock workers report completion to a stock deploy coordinator. Keep one task
+            // for the whole plan and forward the original caller after model authorization.
+            for (DiscoveryNode node : eligible) {
+                if (!MlStockNodes.ours(node) && targets.contains(node.getId())) {
+                    stockNodes.deploy(node, modelId, allNodes ? null : targets.toArray(String[]::new), automatic, listener);
+                    return;
+                }
+            }
             createTask("DEPLOY_MODEL", function, modelId, targets, ActionListener.wrap(taskId -> {
                 Map<String, Object> response = new LinkedHashMap<>();
                 response.put("task_id", taskId);
@@ -1364,14 +1373,12 @@ public final class MlCommons {
 
     private void undeployAuthorized(String modelId, ActionListener<Map<String, Object>> listener) {
         String[] nodes = clusterService.state().nodes().getNodes().keySet().toArray(String[]::new);
-        MlNodes.Request request = new MlNodes.Request(MlNodes.Op.UNDEPLOY, modelId, new byte[0], nodes);
-        client.execute(MlNodes.Action.INSTANCE, request, ActionListener.wrap(r -> {
+        var request = new MlStockNodeActions.UndeployRequest(nodes, modelId);
+        client.execute(MlStockNodeActions.UndeployAction.INSTANCE, request, ActionListener.wrap(r -> {
+            if (!r.failures().isEmpty()) throw r.failures().getFirst();
             Map<String, Object> response = new LinkedHashMap<>();
-            for (MlNodes.NodeResponse n : r.getNodes()) {
-                if (n.payload != null) {
-                    String status = new String(n.payload, java.nio.charset.StandardCharsets.UTF_8);
-                    response.put(n.getNode().getId(), Map.of("stats", Map.of(modelId, status)));
-                }
+            for (var n : r.getNodes()) {
+                response.put(n.getNode().getId(), Map.of("stats", n.status));
             }
             Map<String, Object> fields = new LinkedHashMap<>();
             fields.put("model_state", "UNDEPLOYED");

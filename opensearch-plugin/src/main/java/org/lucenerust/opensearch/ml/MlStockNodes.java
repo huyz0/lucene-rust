@@ -72,12 +72,27 @@ final class MlStockNodes {
             TransportRequestOptions.EMPTY, new ActionListenerResponseHandler<>(listener, RestoreResponse::new));
     }
 
+    void deploy(DiscoveryNode coordinator, String id, String[] nodes, boolean automatic,
+                ActionListener<Map<String, Object>> listener) {
+        ActionListener<RestoreResponse> result = ActionListener.wrap(response -> listener.onResponse(
+            Map.of("task_id", response.taskId, "task_type", "DEPLOY_MODEL", "status", response.status)), listener::onFailure);
+        transport.sendRequest(coordinator, MlActions.DEPLOY_MODEL.name(), new RestoreRequest(id, nodes, !automatic),
+            TransportRequestOptions.EMPTY, new ActionListenerResponseHandler<>(result, RestoreResponse::new));
+    }
+
     static final class RestoreRequest extends org.opensearch.action.ActionRequest {
         private final String model;
         private final String[] targets;
         private final String requestId = java.util.UUID.randomUUID().toString();
 
+        private final boolean userInitiated;
+
         RestoreRequest(String model, String[] targets) {
+            this(model, targets, false);
+        }
+
+        RestoreRequest(String model, String[] targets, boolean userInitiated) {
+            this.userInitiated = userInitiated;
             this.model = model;
             this.targets = targets;
         }
@@ -95,16 +110,19 @@ final class MlStockNodes {
             out.writeString(model);
             out.writeOptionalStringArray(targets);
             out.writeBoolean(false); // async
-            out.writeBoolean(false); // user initiated
+            out.writeBoolean(userInitiated);
             out.writeOptionalString(null); // tenant
         }
     }
 
     static final class RestoreResponse extends org.opensearch.core.action.ActionResponse {
+        final String taskId;
+        final String status;
+
         RestoreResponse(org.opensearch.core.common.io.stream.StreamInput in) throws java.io.IOException {
-            in.readString();
+            taskId = in.readString();
             in.readVInt();
-            in.readString();
+            status = in.readString();
         }
 
         @Override
