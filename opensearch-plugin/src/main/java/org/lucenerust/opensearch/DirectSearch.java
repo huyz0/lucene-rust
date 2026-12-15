@@ -284,7 +284,14 @@ final class DirectSearch {
         long countLimit = tracked == null ? TOTAL_HITS_THRESHOLD : tracked < 0 ? 0 : tracked == Integer.MAX_VALUE ? Long.MAX_VALUE : tracked;
         return () -> {
             try (Engine.Searcher searcher = shard.acquireSearcher("direct_search")) {
-                DirectResponse.Hits hits = search(service, searcher.getIndexReader(), source, from + size, countLimit, request);
+                DirectResponse.Hits hits = DirectRequestCache.eligible(service, source, request, from + size)
+                    ? DirectRequestCache.answer(
+                        shard,
+                        searcher.getDirectoryReader(),
+                        DirectRequestCache.key(source, request),
+                        () -> search(service, searcher.getIndexReader(), source, from + size, countLimit, request)
+                    )
+                    : search(service, searcher.getIndexReader(), source, from + size, countLimit, request);
                 if (hits == null) {
                     return false;
                 }
