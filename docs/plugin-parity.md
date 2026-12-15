@@ -539,6 +539,14 @@ comparing all three fragments and provider inputs both individually and
 in one batch. Before the wire fix a stock coordinator could pass an empty
 context to the provider through an accelerated worker.
 
+In the second mixed stage an accelerated coordinator submits three
+additional plans for a remote model. One selects an accelerated worker,
+one selects a stock worker and one selects all nodes. Plans involving a
+stock worker use a stock deployment coordinator to receive completion
+reports. All-accelerated plans run independently. The test checks access
+denial before deployment, worker profiles before and after individual and
+batched requests and removal through the same coordinator.
+
 The original stock controller limits a local embedding model to three
 predictions per day per test user across three workers. Each of 21
 coordinator probes uses a fresh user, checks one success followed by HTTP

@@ -100,6 +100,9 @@ public class MlStockNodeActionsTest {
         BytesStreamInput in = new BytesStreamInput(BytesReference.toBytes(out.bytes()));
         MlStockNodeActions.UndeployRequest r = new MlStockNodeActions.UndeployRequest(in);
         assertArrayEquals(new String[] { "m1", "m2" }, r.modelIds);
+        BytesStreamOutput encoded = new BytesStreamOutput();
+        r.writeTo(encoded);
+        assertArrayEquals(BytesReference.toBytes(out.bytes()), BytesReference.toBytes(encoded.bytes()));
         assertEquals(0, in.available());
     }
 

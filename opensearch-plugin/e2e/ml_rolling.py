@@ -185,8 +185,10 @@ def controller(calls, mid, stage):
     print("Verified controller at stage", stage, flush=True)
 
 
-def await_workers(call, local, worker=None):
+def await_workers(call, local, worker=None, absent=False):
     expected = {worker} if worker else set(call("GET", "_nodes")["nodes"])
+    if absent:
+        expected = set()
     for _ in range(90):
         profiles = call("GET", "_plugins/_ml/profile/models?view=model").get("models", {})
         actual = {mid: set(profiles.get(mid, {}).get("worker_nodes", [])) for mid, _ in local}
@@ -379,20 +381,26 @@ def pinned_highlights(calls, names, highlighter, requests, reference):
     flag = "plugins.ml_commons.allow_custom_deployment_plan"
     call("PUT", "_cluster/settings", {"transient": {flag: True}})
     try:
-        for position in (0, 2):
-            worker = workers[names[position]]
+        for position in (0, 2, None):
+            worker = workers[names[position]] if position is not None else None
             model = {"name": f"pinned-{position}", "function_name": "remote",
                      "model_group_id": original["model_group_id"], "connector_id": original["connector_id"]}
             registered = call("POST", api + "_register", model, "owner")
             mid = registered["model_id"]
-            completed(call, call("POST", api + mid + "/_deploy", {"node_ids": [worker]}, "owner"))
+            plan = {"node_ids": [worker]} if worker else None
+            call("POST", api + mid + "/_deploy", plan, "other", 403)
+            completed(call, call("POST", api + mid + "/_deploy", plan, "owner"))
             for caller in calls:
                 await_workers(caller, [(mid, None)], worker)
             highlights(calls, names, mid, requests, reference, worker)
             for caller in calls:
                 await_workers(caller, [(mid, None)], worker)
             call("POST", api + mid + "/_undeploy", {}, "owner")
-            print("Verified highlights with sole worker", names[position], flush=True)
+            for caller in calls:
+                await_workers(caller, [(mid, None)], absent=True)
+                if caller("GET", api + mid, user="owner")["model_state"] != "UNDEPLOYED":
+                    raise AssertionError(("incomplete undeployment", mid))
+            print("Verified highlight deployment and removal", names[position] if worker else "all workers", flush=True)
     finally:
         call("PUT", "_cluster/settings", {"transient": {flag: None}})
 
