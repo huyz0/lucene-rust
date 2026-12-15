@@ -168,13 +168,16 @@ final class RemoteModels {
     private final MlIndices indices;
     private final ScriptService scripts;
     private final Map<Long, Connection> connections = new ConcurrentHashMap<>();
-    private volatile String masterKey;
+    private final org.opensearch.common.cache.Cache<String, String> masterKeys;
 
     RemoteModels(Client client, ClusterService clusterService, MlIndices indices, ScriptService scripts) {
         this.client = client;
         this.clusterService = clusterService;
         this.indices = indices;
         this.scripts = scripts;
+        int minutes = setting(MlSettings.ML_COMMONS_MASTER_KEY_CACHE_TTL_MINUTES);
+        this.masterKeys = org.opensearch.common.cache.CacheBuilder.<String, String>builder().setMaximumWeight(1000)
+            .setExpireAfterWrite(org.opensearch.common.unit.TimeValue.timeValueMinutes(minutes)).build();
     }
 
     private <T> T setting(Setting<T> s) {
@@ -189,19 +192,27 @@ final class RemoteModels {
 
     /** The cluster's master key, created on first use as {@code MLEngine} does. */
     void masterKey(ActionListener<String> listener) {
-        String key = masterKey;
+        masterKey(MlTenant.current(client), listener);
+    }
+
+    private void masterKey(String tenant, ActionListener<String> listener) {
+        String id = MlTenant.keyId(tenant);
+        String key = masterKeys.get(id);
         if (key != null) {
             listener.onResponse(key);
             return;
         }
-        indices.ensure(MlIndices.CONFIG, ActionListener.wrap(v -> readOrCreateKey(listener, 3), listener::onFailure));
+        indices.ensure(MlIndices.CONFIG, ActionListener.wrap(v -> readOrCreateKey(tenant, id, listener, 3), listener::onFailure));
     }
 
-    private void readOrCreateKey(ActionListener<String> listener, int attempts) {
-        GetRequest get = new GetRequest(MlIndices.CONFIG, "master_key");
+    private void readOrCreateKey(String tenant, String id, ActionListener<String> listener, int attempts) {
+        GetRequest get = new GetRequest(MlIndices.CONFIG, id);
         MlIndices.system(client, l -> client.get(get, l), ActionListener.<GetResponse>wrap(r -> {
             if (r.isExists() && r.getSourceAsMap().get("master_key") instanceof String k) {
-                masterKey = k;
+                if (tenant != null && !tenant.equals(r.getSourceAsMap().get("tenant_id"))) {
+                    throw new OpenSearchStatusException("Invalid tenant for encrypted metadata", RestStatus.FORBIDDEN);
+                }
+                masterKeys.put(id, k);
                 listener.onResponse(k);
                 return;
             }
@@ -212,17 +223,18 @@ final class RemoteModels {
             Map<String, Object> doc = new LinkedHashMap<>();
             doc.put("master_key", generated);
             doc.put("create_time", System.currentTimeMillis());
-            IndexRequest index = new IndexRequest(MlIndices.CONFIG).id("master_key")
+            if (tenant != null) doc.put("tenant_id", tenant);
+            IndexRequest index = new IndexRequest(MlIndices.CONFIG).id(id)
                 .source(doc)
                 .opType(DocWriteRequest.OpType.CREATE)
                 .setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
             MlIndices.system(client, l -> client.index(index, l), ActionListener.<IndexResponse>wrap(w -> {
-                masterKey = generated;
+                masterKeys.put(id, generated);
                 listener.onResponse(generated);
             }, e -> {
                 // Another node wrote the key first: read that one.
                 if (org.opensearch.ExceptionsHelper.unwrapCause(e) instanceof VersionConflictEngineException && attempts > 1) {
-                    readOrCreateKey(listener, attempts - 1);
+                    readOrCreateKey(tenant, id, listener, attempts - 1);
                 } else {
                     listener.onFailure(e);
                 }
@@ -637,7 +649,9 @@ final class RemoteModels {
     /** Opens the connector of remote model document {@code model} in Rust; the handle. */
     @SuppressWarnings("unchecked")
     void open(Map<String, Object> model, ActionListener<Long> listener) {
-        ActionListener<Map<String, Object>> withConnector = ActionListener.wrap(connector -> masterKey(ActionListener.wrap(key -> {
+        String tenant = (String) model.get("tenant_id");
+        if (tenant != null) MlTenant.receive(MlCommons.get(), tenant);
+        ActionListener<Map<String, Object>> withConnector = ActionListener.wrap(connector -> masterKey(tenant, ActionListener.wrap(key -> {
             Connection connection = connection(connector, key);
             long[] handle = new long[1];
             if (NativeMl.mlRemoteOpen(MlCommons.json(connector), key, handle) != NativeBridge.OK) {

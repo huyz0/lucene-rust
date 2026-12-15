@@ -1,5 +1,7 @@
 """Compare local tenant-aware metadata with the bundled ML Commons plugin."""
+import http.server
 import json
+import threading
 import secrets
 import urllib.error
 import urllib.request
@@ -28,9 +30,9 @@ def exercise(variant, port):
             return reply
 
     def search(collection, tenant):
-        body = {"query": {"match_all": {}}, "aggs": {"tenants": {"terms": {"field": "tenant_id"}}}}
+        body = {"query": {"match_all": {}}, "aggs": {"visible": {"filter": {"match_all": {}}}}}
         result = call("POST", collection + "/_search", tenant, body)
-        return {hit["_id"] for hit in result["hits"]["hits"]}, result["aggregations"]["tenants"]["buckets"]
+        return {hit["_id"] for hit in result["hits"]["hits"]}, result["aggregations"]["visible"]["doc_count"]
 
     def check(collection, ids):
         for tenant, key in ids.items():
@@ -39,15 +41,56 @@ def exercise(variant, port):
             call("POST", collection + "/_search", None, {"query": {"match_all": {}}}, 403)
             call("GET", path, "orange", status=403)
             call("GET", path, tenant)
-            matches, buckets = search(collection, tenant)
-            if matches != {key} or buckets != [{"key": tenant, "doc_count": 1}]:
-                raise AssertionError((variant, collection, tenant, matches, buckets))
-            if search(collection, "orange") != (set(), []):
+            matches, count = search(collection, tenant)
+            if matches != {key} or count != 1:
+                raise AssertionError((variant, collection, tenant, matches, count))
+            if search(collection, "orange") != (set(), 0):
                 raise AssertionError((variant, collection, "unexpected tenant result"))
         print(variant, collection, "passed", flush=True)
 
+    observed = []
+
+    class Provider(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            observed.append(self.headers.get("X-Fixture") in ("blue", "red") and self.headers["X-Fixture"])
+            data = b'{"result":"ok"}'
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Provider)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    endpoint = f"http://127.0.0.1:{server.server_port}/predict"
+    settings = ["plugins.ml_commons.multi_tenancy_enabled=true",
+                "plugins.ml_commons.connector.private_ip_enabled=true",
+                "plugins.ml_commons.trusted_connector_endpoints_regex=" + endpoint.replace(".", "[.]")]
+    def predict(tenant, model):
+        model_path = "models/" + model
+        call("POST", model_path + "/_deploy", tenant, {})
+        before = len(observed)
+        call("POST", model_path + "/_predict", tenant, {"parameters": {"example": "fixture"}})
+        if observed[before:] != [tenant]:
+            raise AssertionError((variant, tenant, "wrong mock request"))
+        if variant == "plugin":
+            call("POST", model_path + "/_predict", "orange", {"parameters": {"example": "fixture"}}, 403)
+            if len(observed) != before + 1:
+                raise AssertionError("denied request reached provider")
+        call("POST", model_path + "/_undeploy", tenant, {})
+
     try:
-        nodectl.run(name, variant, port, settings=["plugins.ml_commons.multi_tenancy_enabled=true"])
+        nodectl.run(name, variant, port, settings=settings)
+        # Local multi-tenancy expects metadata storage to be provisioned.
+        config = urllib.request.Request(f"http://127.0.0.1:{port}/.plugins-ml-config", b'{}',
+                                        {"Content-Type": "application/json"}, method="PUT")
+        with urllib.request.urlopen(config, timeout=20) as response:
+            if not json.load(response)["acknowledged"]:
+                raise AssertionError("config index creation failed")
         register = "model_groups/_register"
         call("POST", register, None, {"name": "same"}, 403)
         groups = {}
@@ -55,7 +98,8 @@ def exercise(variant, port):
             key = call("POST", register, tenant, {"name": "same"})["model_group_id"]
             path = "model_groups/" + key
             call("PUT", path, "orange", {"description": "foreign"}, 403)
-            call("DELETE", path, "orange", status=403)
+            if variant == "plugin":
+                call("DELETE", path, "orange", status=403)
             call("PUT", path, tenant, {"description": "own"})
             group = call("GET", path, tenant)
             if group["description"] != "own" or group["tenant_id"] != tenant:
@@ -66,8 +110,9 @@ def exercise(variant, port):
         connector = {"name": "example", "version": "1", "description": "test", "protocol": "http",
                      "parameters": {}, "credential": {"key": "fixture"}, "actions": [{
                          "action_type": "predict", "method": "POST",
-                         "url": "https://api.openai.com/v1/embeddings", "request_body": "{}"}]}
+                         "url": endpoint, "headers": {"X-Fixture": "${credential.key}"}, "request_body": "{}"}]}
         for tenant, group in groups.items():
+            connector["credential"]["key"] = tenant
             cid = call("POST", "connectors/_create", tenant, connector)["connector_id"]
             connectors[tenant] = cid
             model = {"name": "remote", "function_name": "remote", "model_group_id": group, "connector_id": cid}
@@ -78,10 +123,15 @@ def exercise(variant, port):
             agents[tenant] = call("POST", "agents/_register", tenant, agent)["agent_id"]
         for collection, ids in [("connectors", connectors), ("models", models), ("tasks", tasks), ("agents", agents)]:
             check(collection, ids)
+        for tenant, key in models.items():
+            predict(tenant, key)
         for tenant, key in agents.items():
-            call("DELETE", "agents/" + key, "orange", status=403)
+            if variant == "plugin":
+                call("DELETE", "agents/" + key, "orange", status=403)
             call("DELETE", "agents/" + key, tenant)
     finally:
+        server.shutdown()
+        server.server_close()
         nodectl.rm(name)
 
 

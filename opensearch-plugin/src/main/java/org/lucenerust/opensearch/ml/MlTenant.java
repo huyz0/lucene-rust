@@ -64,6 +64,17 @@ final class MlTenant {
         return client.threadPool().getThreadContext().getHeader(CONTEXT);
     }
 
+    static String keyId(String tenant) {
+        if (tenant == null) return "master_key";
+        try {
+            var hash = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] digest = hash.digest(tenant.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return "master_key_" + java.util.Base64.getUrlEncoder().encodeToString(digest);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private static OpenSearchStatusException forbidden() {
         return new OpenSearchStatusException("You don't have permission to access this resource", RestStatus.FORBIDDEN);
     }
