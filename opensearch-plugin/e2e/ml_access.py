@@ -226,6 +226,10 @@ def models(call, ids):
                 question = body["question"]
                 query = {"match_all": {}} if question == "everything" else {"term": {"label": question}}
                 output = {"response": json.dumps({"query": query}), "vectors": [[1, -3], [3, -1]], "lower": question.lower()}
+                if question.startswith("chat-"):
+                    label = question.removeprefix("chat-")
+                    answer = {"dsl_query": {"query": {"term": {"label": label}}}}
+                    output = {"response": json.dumps({"final_answer": "Result: " + json.dumps(answer) + " (done)"})}
                 if question.startswith("rank-"):
                     output["priority"] = int(question.split("-")[1])
                 data = json.dumps(output).encode()
@@ -378,9 +382,18 @@ def agentic(call, url):
                            "tools": [tool], "memory": {"type": "conversation_index"}})["agent_id"]
     pipeline["request_processors"][0]["agentic_query_translator"]["agent_id"] = conversational
     call("PUT", "_search/pipeline/chat-translate", pipeline)
+    failed = call("POST", "items/_search?search_pipeline=chat-translate",
+                  {"query": {"agentic": {"query_text": "blue"}}}, status=400)
+    if "Unsupported agent type: conversational_flow" not in failed["error"]["reason"]:
+        raise AssertionError(("unsupported translator", failed))
+    chat = call("POST", "_plugins/_ml/agents/_register", {
+        "name": "chat", "type": "conversational", "llm": {"model_id": mid, "parameters": {"max_iteration": "2"}},
+        "tools": [{"type": "ListIndexTool"}], "memory": {"type": "conversation_index"}})["agent_id"]
+    pipeline["request_processors"][0]["agentic_query_translator"]["agent_id"] = chat
+    call("PUT", "_search/pipeline/chat-translate", pipeline)
     memory = None
     for label in ("red", "blue"):
-        query = {"query_text": label}
+        query = {"query_text": "chat-" + label}
         if memory:
             query["memory_id"] = memory
         result = call("POST", "items/_search?search_pipeline=chat-translate", {"query": {"agentic": query}})
