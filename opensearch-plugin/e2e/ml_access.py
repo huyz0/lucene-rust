@@ -223,8 +223,18 @@ def models(call, ids):
                 return
             if self.path == "/translate":
                 body = json.loads(self.rfile.read(int(self.headers["content-length"])))
-                data = json.dumps({"response": json.dumps({"query": {"term": {"label": body["question"]}}}),
-                                   "vectors": [[1, -3], [3, -1]], "lower": body["question"].lower()}).encode()
+                question = body["question"]
+                query = {"match_all": {}} if question == "everything" else {"term": {"label": question}}
+                output = {"response": json.dumps({"query": query}), "vectors": [[1, -3], [3, -1]], "lower": question.lower()}
+                if "chat-" in question:
+                    label = "red&blue" if "chat-mixed" in question else "blue" if "chat-blue" in question else "red"
+                    answer = {"dsl_query": {"query": {"term": {"label": label}}, "size": None}}
+                    output = {"response": json.dumps(answer)}
+                if "no-dsl" in question:
+                    output = {"response": json.dumps({"query": {"match_all": {}}})}
+                if question.startswith("rank-"):
+                    output["priority"] = int(question.split("-")[1])
+                data = json.dumps(output).encode()
                 self.send_response(200)
                 self.send_header("content-type", "application/json")
                 self.send_header("content-length", str(len(data)))
@@ -328,7 +338,9 @@ def connectors(call, template):
 
 
 def agentic(call, url):
-    model = {"name": "translator", "function_name": "remote",
+    group = call("POST", "_plugins/_ml/model_groups/_register",
+                 {"name": "translator-shared", "add_all_backend_roles": True}, "owner")["model_group_id"]
+    model = {"name": "translator", "function_name": "remote", "model_group_id": group,
              "connector": {"name": "translator", "description": "test", "version": "1", "protocol": "http",
                            "credential": {"k": "v"}, "parameters": {"model": "mock"},
                            "actions": [{"action_type": "predict", "method": "POST", "url": url,
@@ -360,6 +372,45 @@ def agentic(call, url):
     if result["hits"]["total"]["value"] != 2 or "dsl_query" in result.get("ext", {}):
         raise AssertionError("context carried over to ordinary search")
     inference(call, mid)
+    chains(call, mid, aid)
+    conversational = call("POST", "_plugins/_ml/agents/_register",
+                          {"name": "chat-translate", "type": "conversational_flow",
+                           "tools": [tool], "memory": {"type": "conversation_index"}})["agent_id"]
+    pipeline["request_processors"][0]["agentic_query_translator"]["agent_id"] = conversational
+    call("PUT", "_search/pipeline/chat-translate", pipeline)
+    failed = call("POST", "items/_search?search_pipeline=chat-translate",
+                  {"query": {"agentic": {"query_text": "blue"}}}, status=400)
+    if "Unsupported agent type: conversational_flow" not in failed["error"]["reason"]:
+        raise AssertionError(("unsupported translator", failed))
+    chat = call("POST", "_plugins/_ml/agents/_register", {
+        "name": "chat", "type": "conversational", "llm": {"model_id": mid, "parameters": {"max_iteration": "2"}},
+        "tools": [{"type": "ListIndexTool"}], "memory": {"type": "conversation_index"}})["agent_id"]
+    pipeline["request_processors"][0]["agentic_query_translator"]["agent_id"] = chat
+    call("PUT", "_search/pipeline/chat-translate", pipeline)
+    call("PUT", "items/_doc/mixed?refresh=true", {"label": "red&blue"}, status=201)
+    memory = None
+    for label in ("red", "blue", "mixed"):
+        query = {"query_text": "chat-" + label}
+        if memory:
+            query["memory_id"] = memory
+        result = call("POST", "items/_search?search_pipeline=chat-translate", {"query": {"agentic": query}})
+        ext = result.get("ext", {})
+        if [h["_id"] for h in result["hits"]["hits"]] != [label] or not ext.get("memory_id"):
+            raise AssertionError(("conversational result", result))
+        if memory and memory != ext["memory_id"]:
+            raise AssertionError(("conversation changed", ext))
+        expected = "red&blue" if label == "mixed" else label
+        if json.loads(ext["dsl_query"]) != {"query": {"term": {"label": expected}}}:
+            raise AssertionError(("conversation context", ext))
+        if label == "mixed" and r"\u0026" not in ext["dsl_query"]:
+            raise AssertionError(("unescaped keyword", ext))
+        memory = ext["memory_id"]
+    call("DELETE", "items/_doc/mixed?refresh=true")
+    failure = call("POST", "items/_search?search_pipeline=chat-translate",
+                   {"query": {"agentic": {"query_text": "no-dsl"}}}, status=400)
+    if "No valid 'dsl_query' found in conversational agent response" not in failure["error"]["reason"]:
+        raise AssertionError(("invalid conversational response", failure))
+    print("Verified conversational DSL, memory reuse and invalid responses", flush=True)
     return rag(call, url.replace("translate", "answer"))
 
 
@@ -468,6 +519,64 @@ def check_trained(call, trained):
         result = call("POST", base + "_predict/kmeans/" + mid, data, user)
         if len(result["prediction_result"]["rows"]) != 4:
             raise AssertionError((user, "training prediction"))
+
+
+def chains(call, mid, aid):
+    def infer(src, dest, field="lower", **options):
+        return {"ml_inference": {"model_id": mid, "input_map": [{"question": src}],
+                                 "output_map": [{dest: field}], **options}}
+
+    path = "$.inference_results[0].output[0].dataAsMap.lower"
+    steps = [infer("label", "normalized"), infer("normalized", "item.value", path, full_response_path=True)]
+    docs = [{"_source": {"label": label}} for label in ("RED", "BLUE")]
+    rows = call("POST", "_ingest/pipeline/_simulate", {"pipeline": {"processors": steps}, "docs": docs})["docs"]
+    expected = [{"label": s, "normalized": s.lower(), "item": {"value": s.lower()}} for s in ("RED", "BLUE")]
+    if [row.get("doc", {}).get("_source") for row in rows] != expected:
+        raise AssertionError(("chained ingest", rows))
+
+    # Preserve the agent context and the filtered source through both inference stages.
+    pipeline = {
+        "request_processors": [{"agentic_query_translator": {"agent_id": aid}},
+                               infer("query.term.label.value", "query.term.label.value")],
+        "response_processors": [infer("label", "normalized", one_to_one=True),
+                                infer("normalized", "copy", path, full_response_path=True, one_to_one=True),
+                                {"agentic_context": {"dsl_query": True}}],
+    }
+    call("PUT", "_search/pipeline/chained", pipeline)
+    for label in ("BLUE", "RED"):
+        result = call("POST", "items/_search?search_pipeline=chained",
+                      {"query": {"agentic": {"query_text": label}}, "_source": ["label"]})
+        hits = [hit["_source"] for hit in result["hits"]["hits"]]
+        if hits != [{"label": label.lower(), "normalized": label.lower(), "copy": label.lower()}]:
+            raise AssertionError(("chained source", result))
+        if json.loads(result["ext"]["dsl_query"]) != {"query": {"term": {"label": label}}}:
+            raise AssertionError(("chained context", result))
+    call("PUT", "ranked", {"mappings": {"properties": {"audience": {"type": "keyword"}}}})
+    for score in (1, 9, 4):
+        doc = {"label": f"rank-{score}", "extra": "hidden", "audience": "other" if score == 9 else "peer"}
+        call("PUT", f"ranked/_doc/{score}?refresh=true", doc, status=201)
+    api = "_plugins/_security/api/"
+    perm = {"index_patterns": ["ranked"], "allowed_actions": ["read"], "fls": ["label", "audience"],
+            "dls": json.dumps({"term": {"audience": "peer"}})}
+    call("PUT", api + "roles/ranked", {"index_permissions": [perm]}, status=201)
+    call("PUT", api + "rolesmapping/ranked", {"users": ["peer"]}, status=201)
+    rerank = {"rerank": {"by_field": {"target_field": "priority", "remove_target_field": True}}}
+    processors = [infer("label", "priority", "priority", one_to_one=True), rerank]
+    call("PUT", "_search/pipeline/ranked", {"request_processors": [pipeline["request_processors"][0]],
+         "response_processors": [*processors, pipeline["response_processors"][-1]]})
+    result = call("POST", "ranked/_search?search_pipeline=ranked", {"query": {"agentic": {"query_text": "everything"}}})
+    if json.loads(result["ext"]["dsl_query"]) != {"query": {"match_all": {}}}:
+        raise AssertionError(("ranked context", result))
+    if [(h["_id"], h["_score"]) for h in result["hits"]["hits"]] != [("9", 9), ("4", 4), ("1", 1)]:
+        raise AssertionError(("ranked order", result))
+    call("GET", "_plugins/_ml/models/" + mid, user="peer")
+    call("GET", "_plugins/_ml/models/" + mid, user="other", status=403)
+    call("PUT", "_search/pipeline/visible", {"response_processors": processors})
+    result = call("POST", "ranked/_search?search_pipeline=visible", {"query": {"match_all": {}}}, "peer")
+    hits = [(h["_id"], h["_score"], h["_source"]) for h in result["hits"]["hits"]]
+    if hits != [(str(n), n, {"label": f"rank-{n}", "audience": "peer"}) for n in (4, 1)]:
+        raise AssertionError(("restricted reranking", result))
+    print("Verified chained ingest, translation, inference, context and restricted reranking", flush=True)
 
 
 def inference(call, mid):

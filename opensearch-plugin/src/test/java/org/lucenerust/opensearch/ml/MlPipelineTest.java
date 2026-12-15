@@ -165,17 +165,29 @@ public class MlPipelineTest {
     }
 
     @Test
-    public void agentResultPreservesKeywordAndUsesFinalTool() {
+    public void agentResultUsesFirstFlowOutputAndVerboseChatTensors() {
         String dsl = "{\"query\":{\"term\":{\"version\":\"2.0\"}}}";
-        var tools = List.of(Map.of("name", "first", "result", "intermediate"), Map.of("name", "last", "result", dsl));
-        var flow = AgentSearchClient.result(Map.of("inference_results", List.of(Map.of("output", tools))), true);
-        assertEquals(dsl, flow.dslQuery());
-        var chat = List.of(Map.of("name", "memory_id", "result", "memory"),
-            Map.of("name", "response", "dataAsMap", Map.of("response", "{\"dsl_query\":" + dsl + "}")));
-        var result = AgentSearchClient.result(Map.of("inference_results", List.of(Map.of("output", chat))), false);
-        assertEquals("memory", result.memoryId());
-        assertEquals(dsl, result.dslQuery());
-        assertThrows(IllegalArgumentException.class, () -> AgentSearchClient.result(Map.of(), true));
+        var tools = List.of(Map.of("result", dsl), Map.of("result", "later"));
+        var flow = AgentSearchClient.result(Map.of("inference_results", List.of(Map.of("output", tools))), true, "");
+        assertEquals(dsl.replace("2.0", "2"), flow.dslQuery());
+        for (String style : List.of("openai/v1/chat/completions", "bedrock/converse/claude")) {
+            var args = Map.of("index_name", "products");
+            var function = Map.of("name", "QueryPlanningTool", "arguments", MlCommons.json(args));
+            var openai = Map.of("choices", List.of(Map.of("message", Map.of("content", "plan", "tool_calls", List.of(Map.of("function", function))))));
+            var claude = Map.of("output", Map.of("message", Map.of("content", List.of(Map.of("text", "plan"),
+                Map.of("toolUse", Map.of("name", "QueryPlanningTool", "input", args))))));
+            var chat = List.of(Map.of("name", "memory_id", "result", "memory"),
+                Map.of("name", "response", "result", "intermediate"),
+                Map.of("name", "response", "result", MlCommons.json(style.startsWith("openai") ? openai : claude)),
+                Map.of("name", "response", "result", "prefix {\"dsl_query\":" + dsl + "} suffix"));
+            var result = AgentSearchClient.result(Map.of("inference_results", List.of(Map.of("output", chat))), false, style);
+            assertEquals("memory", result.memoryId());
+            assertEquals("products", result.selectedIndex());
+            assertEquals("plan", result.agentStepsSummary());
+            assertEquals(flow.dslQuery(), result.dslQuery());
+        }
+        assertThrows(IllegalArgumentException.class, () -> AgentSearchClient.result(Map.of(), true, ""));
+        assertThrows(IllegalArgumentException.class, () -> AgentSearchClient.result(Map.of(), false, ""));
     }
 
     @Test

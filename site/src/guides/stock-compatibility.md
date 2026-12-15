@@ -21,6 +21,12 @@ Use arrays for `target_response` and `target_response_positions`. Stock 3.9
 returns HTTP 500 for scalar targets. During migration, verify that setting
 `return_number` to false suppresses tensor data through every coordinator.
 
+For agentic query translation use a `flow` or `conversational` agent.
+Conversational agents must return a JSON object with a `dsl_query` field.
+Pass the response memory ID into the next query to keep the conversation.
+Assign the remote model an explicit model group so users have consistent
+access when a pipeline reranks results during migration.
+
 ## Dropping it into a stock cluster
 
 - **Moving shards.** A stock node needs compatible settings, mappings and segment formats. Check the [migration guide](../learn/migration.md) before moving a shard or removing the plugin. Plugin-only settings can prevent opening an index even when the files are readable.
