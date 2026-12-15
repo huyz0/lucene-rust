@@ -78,7 +78,7 @@ final class NativeTermSets {
                 count(in, 1);
                 in.getLong();
                 int total = in.getInt();
-                // Use the aggregator's seeded, breaker-accounted filter for this slice.
+                // Use the aggregator's seeded, breaker-accounted filter for each search slice.
                 var filter = (SetBackedScalingCuckooFilter) get(agg.buildEmptyAggregation(), "filter");
                 List<StringRareTerms.Bucket> rare = new ArrayList<>();
                 for (int i = 0; i < total; i++) {
