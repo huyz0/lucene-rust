@@ -166,22 +166,72 @@ PROBES = [f"quota-{stage}-{i}" for stage in range(7) for i in range(3)]
 def controller(calls, mid, stage):
     api = "_plugins/_ml/controllers/" + mid
     rules = {"user_rate_limiter": {user: {"limit": "3", "unit": "DAYS"} for user in PROBES}}
+
+    def await_flag(enabled):
+        # Stock starts a separate model update when it creates or deletes a
+        # controller. Wait for that write without consuming a prediction.
+        for _ in range(100):
+            if all(c("GET", "_plugins/_ml/models/" + mid, user="owner").get("is_controller_enabled") is enabled
+                   for c in calls):
+                return
+            time.sleep(.1)
+        raise AssertionError(("controller flag did not converge", stage, enabled))
+
     if stage == 0:
         calls[0]("POST", api, rules, "owner")
+        await_flag(True)
     predict = "_plugins/_ml/_predict/text_embedding/" + mid
     body = {"text_docs": ["hello"], "return_number": True, "target_response": ["sentence_embedding"]}
     for i, caller in enumerate(calls):
-        if caller("GET", api, user="owner")["user_rate_limiter"] != rules["user_rate_limiter"]:
+        stored = caller("GET", api, user="owner")["user_rate_limiter"]
+        if {user: stored[user] for user in PROBES} != rules["user_rate_limiter"]:
             raise AssertionError(("controller changed", i, stage))
         caller("GET", api, user="other", status=403)
         user = f"quota-{stage}-{i}"
         caller("POST", predict, body, user)
         caller("POST", predict, body, user, 429)
         caller("POST", predict, body, "peer")
-    if stage == 6:
-        calls[0]("DELETE", api, user="owner")
+    # Repeat each mutation on both sides of the roll. Every coordinator must
+    # enforce the new per-worker allowance, including workers of the other type.
+    for index, allowance in ((0, 2), (2, 1)):
+        pending = f"pending-{stage}-{index}"
+        calls[index]("PUT", api, {"user_rate_limiter": {pending: {"limit": "3"}}}, "owner")
         for i, caller in enumerate(calls):
-            caller("POST", predict, body, f"quota-{stage}-{i}")
+            caller("POST", predict, body, f"quota-{stage}-{i}", 429)
+        calls[index]("PUT", api, {"user_rate_limiter": {pending: {"unit": "DAYS"}}}, "owner")
+        for i, caller in enumerate(calls):
+            user = f"quota-{stage}-{i}"
+            for _ in range(1 if index == 0 else 2):
+                caller("POST", predict, body, user)
+            caller("POST", predict, body, user, 429)
+        patch = {"user_rate_limiter": {f"quota-{stage}-{i}": {"limit": str(3 * allowance), "unit": "DAYS"}
+                                       for i in range(3)}}
+        limits = {user: {"limit": rule["limit"]} for user, rule in patch["user_rate_limiter"].items()}
+        calls[index]("PUT", api, {"user_rate_limiter": limits}, "owner")
+        for i, caller in enumerate(calls):
+            user = f"quota-{stage}-{i}"
+            if caller("GET", api, user="owner")["user_rate_limiter"][user] != patch["user_rate_limiter"][user]:
+                raise AssertionError(("stale controller", stage, index, i))
+            for _ in range(allowance):
+                caller("POST", predict, body, user)
+            caller("POST", predict, body, user, 429)
+    if stage in (1, 2, 4, 5, 6):
+        coordinator = 2 if stage in (2, 4) else 0
+        original = calls[coordinator]("GET", api, user="owner")["user_rate_limiter"]
+        calls[coordinator]("DELETE", api, user="owner")
+        await_flag(False)
+        for i, caller in enumerate(calls):
+            # Keep a worker idle during removal. At stages 2 and 4 the
+            # accelerated worker at index 1 must handle a stock removal.
+            if stage == 6 or i != 1:
+                caller("POST", predict, body, f"quota-{stage}-{i}")
+        if stage != 6:
+            calls[2 - coordinator]("POST", api, {"user_rate_limiter": original}, "owner")
+            await_flag(True)
+            for i, caller in enumerate(calls):
+                user = f"quota-{stage}-{i}"
+                caller("POST", predict, body, user)
+                caller("POST", predict, body, user, 429)
     print("Verified controller at stage", stage, flush=True)
 
 
@@ -519,7 +569,8 @@ def run():
                     if any(abs(a - b) > 1e-5 for a, b in zip(vector, local[0][1])):
                         raise AssertionError("accelerated upload differs from original stock vector")
                     local.append((mid, local[0][1]))
-                await_workers(calls[0], local)
+                for caller in calls:
+                    await_workers(caller, local)
                 check(calls, resources, seen, stage, local)
                 controller(calls, local[0][0], stage)
                 for caller in calls:

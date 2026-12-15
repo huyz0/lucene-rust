@@ -28,33 +28,49 @@ public final class MlControllers {
     static final MlActions.Type DELETE_CONTROLLER = new MlActions.Type(MlActions.ML + "controllers/delete");
     private static final String RULES = "user_rate_limiter";
     private final MlCommons ml;
-    private record Key(String model, String user) {}
-    private record Bucket(long sequence, int workers, LocalModels.RateLimit limit) {
-        boolean reusable(long revision, int count) {
-            return sequence > revision || (sequence == revision && workers == count);
+    private record Budgets(long sequence, int workers, Map<String, Map<String, String>> rules,
+                           Map<String, LocalModels.RateLimit> users) {
+        Budgets refresh(long revision, int count, Map<?, ?> source) {
+            if (sequence > revision || (sequence == revision && workers == count)) return this;
+            var next = completeRules(source);
+            return new Budgets(revision, count, next, workers == count && rules.equals(next) ? users : new ConcurrentHashMap<>());
         }
     }
-    private final Map<Key, Bucket> buckets = new ConcurrentHashMap<>();
+    private final Map<String, Budgets> budgets = new ConcurrentHashMap<>();
+
+    static Map<String, Map<String, String>> completeRules(Map<?, ?> source) {
+        var complete = new LinkedHashMap<String, Map<String, String>>();
+        source.forEach((user, value) -> {
+            var parts = rule(value);
+            if (parts.size() == 2) complete.put(user.toString(), parts);
+        });
+        return complete;
+    }
 
     MlControllers(MlCommons ml) {
         this.ml = ml;
     }
 
     private static Map<String, String> rule(Object value) {
-        if (value instanceof Map<?, ?> fields) {
+        if (!(value instanceof Map<?, ?> fields)) throw new IllegalArgumentException("Expected user rate limiter");
+        var parts = new LinkedHashMap<String, String>();
+        if (fields.containsKey("limit")) {
             String limit = String.valueOf(fields.get("limit"));
             double number = Double.parseDouble(limit);
-            if (Double.isFinite(number) && number >= 0) {
-                return Map.of("limit", limit, "unit", TimeUnit.valueOf(String.valueOf(fields.get("unit"))).name());
-            }
+            if (!Double.isFinite(number) || number < 0) throw new IllegalArgumentException("Expected a non-negative limit");
+            parts.put("limit", limit);
         }
-        throw new IllegalArgumentException("Expected a non-negative limit and a time unit");
+        if (fields.containsKey("unit")) parts.put("unit", TimeUnit.valueOf(String.valueOf(fields.get("unit"))).name());
+        return parts;
     }
 
     static Map<String, Object> document(String id, Map<String, Object> body) {
         if (body.get(RULES) instanceof Map<?, ?> users) {
             Map<String, Object> rules = new LinkedHashMap<>();
-            users.forEach((user, value) -> rules.put(user.toString(), rule(value)));
+            users.forEach((user, value) -> {
+                var parts = rule(value);
+                if (!parts.isEmpty()) rules.put(user.toString(), parts);
+            });
             return Map.of("model_id", id, RULES, rules);
         }
         throw new IllegalArgumentException("Expected user_rate_limiter");
@@ -81,27 +97,69 @@ public final class MlControllers {
             }
             switch (method) {
                 case "POST" -> ml.indexDoc(MlIndices.CONTROLLER, id, document(id, request.json()), ActionListener.wrap(r ->
-                    mark(id, true, Response.of(Map.of("model_id", id, "status", r.getResult().name())), listener), listener::onFailure));
-                case "PUT" -> ml.updateDoc(MlIndices.CONTROLLER, id, document(id, request.json()), ActionListener.wrap(r ->
-                    listener.onResponse(Response.of((ToXContent) r)), listener::onFailure));
+                    mark(id, model, true, Response.of(Map.of("model_id", id, "status", r.getResult().name())), listener), listener::onFailure));
+                case "PUT" -> update(id, model, document(id, request.json()), listener, 5);
                 case "DELETE" -> {
                     DeleteRequest delete = new DeleteRequest(MlIndices.CONTROLLER, id).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
                     MlIndices.system(ml.client(), l -> ml.client().delete(delete, l), ActionListener.<DeleteResponse>wrap(r ->
-                        mark(id, false, Response.of((ToXContent) r), listener), listener::onFailure));
+                        mark(id, model, false, Response.of((ToXContent) r), listener), listener::onFailure));
                 }
                 default -> throw new IllegalArgumentException(method);
             }
         }, listener::onFailure));
     }
 
-    private void mark(String id, boolean enabled, Response result, ActionListener<Response> listener) {
-        buckets.keySet().removeIf(key -> key.model().equals(id));
+    private void update(String id, Map<String, Object> model, Map<String, Object> patch,
+                        ActionListener<Response> listener, int retries) {
+        ml.getDoc(MlIndices.CONTROLLER, id, ActionListener.wrap(current -> {
+            if (!current.isExists()) throw new OpenSearchStatusException("Failed to find model controller", RestStatus.NOT_FOUND);
+            var users = current.getSourceAsMap().get(RULES) instanceof Map<?, ?> existing ? existing : Map.of();
+            boolean deploy = requiresDeployment(users, (Map<?, ?>) patch.get(RULES));
+            // Compare against the exact revision being updated. Concurrent partial
+            // updates may together complete a rule that neither contains alone.
+            var update = new org.opensearch.action.update.UpdateRequest(MlIndices.CONTROLLER, id).doc(patch)
+                .setIfSeqNo(current.getSeqNo()).setIfPrimaryTerm(current.getPrimaryTerm())
+                .setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
+            MlIndices.system(ml.client(), l -> ml.client().update(update, l),
+                ActionListener.<org.opensearch.action.update.UpdateResponse>wrap(r -> {
+                    Response result = Response.of((ToXContent) r);
+                    if (deploy && r.getResult() == org.opensearch.action.DocWriteResponse.Result.UPDATED) {
+                        MlControllerNodes.notifyWorkers(ml, id, model, true, result, listener);
+                    } else {
+                        listener.onResponse(result);
+                    }
+                }, e -> {
+                    if (retries > 0 && org.opensearch.ExceptionsHelper.status(e) == RestStatus.CONFLICT) {
+                        update(id, model, patch, listener, retries - 1);
+                    } else {
+                        listener.onFailure(e);
+                    }
+                }));
+        }, listener::onFailure));
+    }
+
+    static boolean requiresDeployment(Map<?, ?> users, Map<?, ?> patch) {
+        for (var entry : patch.entrySet()) {
+            var old = users.containsKey(entry.getKey()) ? rule(users.get(entry.getKey())) : Map.<String, String>of();
+            var merged = new LinkedHashMap<>(old);
+            merged.putAll(rule(entry.getValue()));
+            if (merged.size() == 2 && !merged.equals(old)) return true;
+        }
+        return false;
+    }
+
+    private void mark(String id, Map<String, Object> model, boolean enabled, Response result, ActionListener<Response> listener) {
+        budgets.remove(id);
         ml.updateDoc(MlIndices.MODEL, id, Map.of("is_controller_enabled", enabled), ActionListener.wrap(
-            ignored -> listener.onResponse(result), listener::onFailure));
+            ignored -> MlControllerNodes.notifyWorkers(ml, id, model, enabled, result, listener), listener::onFailure));
+    }
+
+    void removed(String id) {
+        budgets.remove(id);
     }
 
     void modelDeleted(String id, DeleteResponse result, ActionListener<DeleteResponse> listener) {
-        buckets.keySet().removeIf(key -> key.model().equals(id));
+        budgets.remove(id);
         DeleteRequest delete = new DeleteRequest(MlIndices.CONTROLLER, id).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
         MlIndices.system(ml.client(), l -> ml.client().delete(delete, l), ActionListener.<DeleteResponse>wrap(
             ignored -> listener.onResponse(result), e -> {
@@ -122,22 +180,25 @@ public final class MlControllers {
     void predictionModel(String id, boolean charge, ActionListener<Map<String, Object>> listener) {
         String user = MlResourceAccess.username(ml.client());
         ml.getModel(id, ActionListener.wrap(model -> {
+            if (!Boolean.TRUE.equals(model.get("is_controller_enabled"))) budgets.remove(id);
             if (!charge || user == null || !ml.setting(MlSettings.ML_COMMONS_CONTROLLER_ENABLED)
                 || !Boolean.TRUE.equals(model.get("is_controller_enabled"))) {
                 listener.onResponse(model);
                 return;
             }
             ml.getDoc(MlIndices.CONTROLLER, id, ActionListener.wrap(r -> {
-                if (r.isExists() && r.getSourceAsMap().get(RULES) instanceof Map<?, ?> users && users.containsKey(user)) {
-                    Map<String, String> rule = rule(users.get(user));
+                if (r.isExists() && r.getSourceAsMap().get(RULES) instanceof Map<?, ?> users) {
                     int workers = model.get("current_worker_node_count") instanceof Number n ? Math.max(1, n.intValue()) : 1;
-                    double limit = Double.parseDouble(rule.get("limit")) / workers;
-                    // Stock rebuilds the complete budget map when the controller changes.
-                    // A delayed read of an older revision must never replenish a newer bucket.
-                    Bucket bucket = buckets.compute(new Key(id, user), (key, old) ->
-                        old != null && old.reusable(r.getSeqNo(), workers) ? old : new Bucket(r.getSeqNo(), workers, new LocalModels.RateLimit(
-                            id, Math.max(1, limit), limit, TimeUnit.valueOf(rule.get("unit")).toNanos(1))));
-                    if (!bucket.limit().take()) {
+                    // Compare effective rules once per revision, sharing the budget
+                    // map across updates that only stage incomplete rules.
+                    Budgets current = budgets.compute(id, (key, old) -> old == null
+                        ? new Budgets(r.getSeqNo(), workers, completeRules(users), new ConcurrentHashMap<>())
+                        : old.refresh(r.getSeqNo(), workers, users));
+                    var rule = current.rules().get(user);
+                    if (rule != null && !current.users().computeIfAbsent(user, key -> {
+                        double limit = Double.parseDouble(rule.get("limit")) / current.workers();
+                        return new LocalModels.RateLimit(id, Math.max(1, limit), limit, TimeUnit.valueOf(rule.get("unit")).toNanos(1));
+                    }).take()) {
                         throw new OpenSearchStatusException(
                             "Request is throttled at user level. If you think there's an issue, please contact your cluster admin.",
                             RestStatus.TOO_MANY_REQUESTS);

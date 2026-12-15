@@ -110,7 +110,7 @@ public final class MlCommons {
     final MlControllers controllers = new MlControllers(this);
     final ModelGroups groups;
     private final Client client;
-    private final ClusterService clusterService;
+    final ClusterService clusterService;
     private final ThreadPool threadPool;
     private final MlIndices indices;
     private final MlAgents agents;
