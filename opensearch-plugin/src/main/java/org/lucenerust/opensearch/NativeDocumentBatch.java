@@ -28,7 +28,7 @@ final class NativeDocumentBatch {
     private static final class Binding {
         private static final String SYMBOL = "ffi_jvm_reader_documents";
         private static final MethodHandle READ = NativeLibrary.lookup().find(SYMBOL).isEmpty() ? null :
-            NativeCall.bind(SYMBOL, FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_INT, ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG));
+            NativeCall.bind(SYMBOL, FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_INT, ADDRESS, JAVA_LONG, JAVA_INT, ADDRESS, JAVA_LONG));
     }
 
     // A fetch visits at most PREFETCH_BATCH ids. Reuse primitive storage only.
@@ -47,8 +47,10 @@ final class NativeDocumentBatch {
     private boolean charged;
     /** A frame did not fit or a read failed: the rest of this fetch reads one document at a time, not retrying the batch. */
     private boolean refused;
+    /** The frames leave {@code _source} out: only a read whose visitor wants none is served from them. */
+    private boolean skipSource;
 
-    static void plan(Object leaf, int[] ids, int from, int count) {
+    static void plan(Object leaf, int[] ids, int from, int count, boolean skipSource) {
         if (count < 2 || Binding.READ == null) {
             return;
         }
@@ -63,6 +65,11 @@ final class NativeDocumentBatch {
         if (batch.size == batch.leaves.length) {
             batch.leaves = Arrays.copyOf(batch.leaves, batch.size * 2);
             batch.starts = Arrays.copyOf(batch.starts, batch.leaves.length + 1);
+        }
+        if (batch.size == 0) {
+            batch.skipSource = skipSource;
+        } else if (batch.skipSource != skipSource) {
+            return;
         }
         System.arraycopy(ids, from, batch.ids, batch.planned, count);
         batch.leaves[batch.size++] = leaf;
@@ -90,6 +97,7 @@ final class NativeDocumentBatch {
             batch.active = -1;
             batch.charged = false;
             batch.refused = false;
+            batch.skipSource = false;
         }
     }
 
@@ -98,9 +106,9 @@ final class NativeDocumentBatch {
         void read(ByteBuffer bytes) throws IOException;
     }
 
-    static boolean read(Object leaf, long handle, int segment, int doc, Visitor visitor) throws IOException {
+    static boolean read(Object leaf, long handle, int segment, int doc, boolean sourceUnwanted, Visitor visitor) throws IOException {
         NativeDocumentBatch batch = CURRENT.get();
-        if (batch == null || batch.busy || batch.refused) {
+        if (batch == null || batch.busy || batch.refused || batch.skipSource && !sourceUnwanted) {
             return false;
         }
         int slot = batch.find(leaf);
@@ -156,7 +164,7 @@ final class NativeDocumentBatch {
             MemorySegment.copy(ids, next, docs, JAVA_INT, 0, count);
             int rc;
             try {
-                rc = (int) Binding.READ.invokeExact(handle, segment, docs, (long) count, bytes, (long) FETCH_BATCH_BYTES);
+                rc = (int) Binding.READ.invokeExact(handle, segment, docs, (long) count, skipSource ? NativeCall.SKIP_SOURCE : 0, bytes, (long) FETCH_BATCH_BYTES);
             } catch (Throwable t) {
                 throw NativeCall.rethrow(t);
             }

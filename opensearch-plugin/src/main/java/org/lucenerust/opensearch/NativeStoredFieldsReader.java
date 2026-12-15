@@ -24,6 +24,7 @@ import org.apache.lucene.index.StoredFields;
 import org.apache.lucene.store.ByteArrayDataInput;
 import org.apache.lucene.store.ByteBuffersDataInput;
 
+import org.opensearch.search.internal.SearchContext;
 import org.opensearch.common.lucene.index.SequentialStoredFieldsLeafReader;
 
 import java.io.IOException;
@@ -158,11 +159,73 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
     private static final int TIME_EVERY = 8;
     private static final ThreadLocal<Tally> TALLY = ThreadLocal.withInitial(Tally::new);
 
-    /** A fetch phase starts on this thread; {@code vectorsDropped}: its output never shows a k-NN vector. */
-    static void fetchStarted(boolean vectorsDropped) {
+    /**
+     * A running fetch phase's claim on {@code _source}: {@code unused} when nothing in the request
+     * reads it, and then {@code main}, the visitor of its first read, the only one served without
+     * it. A sub phase that loads {@code _source} on its own reads with another visitor.
+     */
+    private static final class SourceUse {
+        final boolean unused;
+        StoredFieldVisitor main;
+
+        SourceUse(boolean unused) {
+            this.unused = unused;
+        }
+    }
+
+    private static final ThreadLocal<java.util.ArrayDeque<SourceUse>> SOURCE_USE = ThreadLocal.withInitial(java.util.ArrayDeque::new);
+
+    /**
+     * A visitor that says itself whether it wants {@code _source}: the direct search's, which knows
+     * its request. OpenSearch's own visitors cannot be asked, since {@code needsField} consumes what
+     * they still require.
+     */
+    interface SourceNeed {
+        boolean sourceWanted();
+    }
+
+    /** Whether nothing in {@code context}'s fetch phase reads {@code _source}: not the hits, a field, a highlight, a script or an inner hit. */
+    static boolean sourceUnused(SearchContext context) {
+        if (context.sourceRequested()
+            || context.fetchFieldsContext() != null
+            || context.highlight() != null
+            || context.hasScriptFields()
+            || (context.innerHits() != null && context.innerHits().getInnerHits().isEmpty() == false)) {
+            return false;
+        }
+        var stored = context.storedFieldsContext();
+        return stored == null || stored.fieldNames() == null || stored.fieldNames().contains("_source") == false;
+    }
+
+    /** Whether this read of a document may leave {@code _source} out of what native sends. */
+    static boolean skipsSource(StoredFieldVisitor visitor) {
+        if (visitor instanceof SourceNeed need) {
+            return need.sourceWanted() == false;
+        }
+        SourceUse use = SOURCE_USE.get().peek();
+        if (use == null || use.unused == false) {
+            return false;
+        }
+        if (use.main == null) {
+            use.main = visitor;
+        }
+        return use.main == visitor;
+    }
+
+    private static boolean fetchSkipsSource() {
+        SourceUse use = SOURCE_USE.get().peek();
+        return use != null && use.unused;
+    }
+
+    /**
+     * A fetch phase starts on this thread; {@code vectorsDropped}: its output never shows a k-NN
+     * vector; {@code sourceUnused}: see {@link #sourceUnused}.
+     */
+    static void fetchStarted(boolean vectorsDropped, boolean sourceUnused) {
         long[] n = FETCHING.get();
         n[0]++;
         n[1] = (n[1] << 1) | (vectorsDropped ? 1 : 0);
+        SOURCE_USE.get().push(new SourceUse(sourceUnused));
     }
 
     /** A fetch phase ends on this thread, done or failed. */
@@ -174,6 +237,7 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
                 TALLY.get().flush();
             }
             n[1] >>>= 1;
+            SOURCE_USE.get().poll();
         }
     }
 
@@ -464,7 +528,7 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
                 return;
             }
             if (!shared.derivedSource && FETCHING.get()[0] == 1) {
-                NativeDocumentBatch.plan(this, docs, from, count);
+                NativeDocumentBatch.plan(this, docs, from, count, fetchSkipsSource());
             }
             int rc = NativeSearch.prefetchDocuments(h, ord, docs, from, count);
             if (rc != NativeBridge.OK) {
@@ -485,13 +549,16 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
                 return false;
             }
             boolean derived = shared.derivedSource;
-            if (!derived && FETCHING.get()[0] == 1 && NativeDocumentBatch.read(this, h, ord, docID, bytes ->
+            // A derived _source is rebuilt from the fields around it, and the same blob serves the
+            // reads that follow, so it is never left out.
+            boolean skipSource = !derived && skipsSource(visitor);
+            if (!derived && FETCHING.get()[0] == 1 && NativeDocumentBatch.read(this, h, ord, docID, skipSource, bytes ->
                 replay(fieldInfos, bytes, visitor, (fi, v) -> derivedSource(h, docID, fi, v, lucene), values(h, docID, lucene)))) {
                 tally.docs++;
                 tally.sequential += sequential ? 1 : 0;
                 return true;
             }
-            int rc = NativeSearch.document(h, ord, docID, bytes -> {
+            int rc = NativeSearch.document(h, ord, docID, skipSource ? NativeCall.SKIP_SOURCE : 0, bytes -> {
                 // The replay copies the document onto the heap, and the response copies it again.
                 NativeMemory.chargeHeap(2 * bytes.byteSize());
                 SourceLoader source = (fi, v) -> derivedSource(h, docID, fi, v, lucene);

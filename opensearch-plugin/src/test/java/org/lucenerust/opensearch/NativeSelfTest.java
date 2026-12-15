@@ -567,8 +567,8 @@ public final class NativeSelfTest {
         check(NativeSearch.aggregate(1, blob, new byte[0], new long[1], new double[6], null, 0, new long[2], null) == 10, "null aggregate terms slot -> InvalidArgument");
         check(NativeSearch.aggregateTree(1, blob, new byte[0], new byte[0][]) == 10, "empty aggregateTree out -> InvalidArgument");
         boolean[] lent = new boolean[1];
-        check(NativeSearch.document(12345L, 0, 0, bytes -> lent[0] = true) == NativeBridge.INVALID_HANDLE && lent[0] == false, "document on a fabricated handle");
-        check(NativeSearch.document(12345L, 0, 0, null) == 10, "null document reader -> InvalidArgument");
+        check(NativeSearch.document(12345L, 0, 0, 0, bytes -> lent[0] = true) == NativeBridge.INVALID_HANDLE && lent[0] == false, "document on a fabricated handle");
+        check(NativeSearch.document(12345L, 0, 0, 0, null) == 10, "null document reader -> InvalidArgument");
         check(NativeSearch.derivedSource(12345L, 0, 0, bytes -> lent[0] = true) == NativeBridge.INVALID_HANDLE && lent[0] == false, "lent _source on a fabricated handle");
         check(NativeSearch.countTerminates(1, blob, null, new long[1]) == 10, "null count spec -> InvalidArgument");
         check(NativeSearch.docFreq(12345L, f, f, new long[1]) == NativeBridge.INVALID_HANDLE, "docFreq on a fabricated handle");
@@ -1834,12 +1834,12 @@ public final class NativeSelfTest {
                 DirectoryReader plain = NativeStoredFieldsReader.wrap(lucene, readers, stats, () -> true, false);
                 org.apache.lucene.index.LeafReader leaf0 = plain.leaves().get(0).reader();
                 check(leaf0.getSortedNumericDocValues("num") instanceof NativeDocValues.Numbers == false, "plain index: Lucene's doc values");
-                NativeStoredFieldsReader.fetchStarted(true);
+                NativeStoredFieldsReader.fetchStarted(true, false);
                 try {
                     check(leaf0.getSortedSetDocValues("kw") instanceof NativeDocValues.Terms, "fetch phase: native doc values");
                     check(NativeStoredFieldsReader.vectorsDropped(), "a fetch phase dropping vectors");
                     // A fetch phase run inside another (inner hits, top hits) has its own filter.
-                    NativeStoredFieldsReader.fetchStarted(false);
+                    NativeStoredFieldsReader.fetchStarted(false, false);
                     check(NativeStoredFieldsReader.vectorsDropped() == false, "an inner fetch phase keeping vectors");
                     NativeStoredFieldsReader.fetchEnded();
                     check(NativeStoredFieldsReader.vectorsDropped(), "the outer fetch phase again");
@@ -1894,11 +1894,41 @@ public final class NativeSelfTest {
                 // A lent document holds its bytes for the call only: a view kept past it fails
                 // instead of reading the freed buffer.
                 java.lang.foreign.MemorySegment[] kept = new java.lang.foreign.MemorySegment[1];
-                int lentRc = NativeSearch.document(storedHandle, 0, 0, bytes -> {
+                int lentRc = NativeSearch.document(storedHandle, 0, 0, 0, bytes -> {
                     kept[0] = bytes;
                     check(bytes.byteSize() > 4 && bytes.get(java.lang.foreign.ValueLayout.JAVA_INT_UNALIGNED, 0) > 0, "a lent document holds fields");
                 });
                 check(lentRc == NativeBridge.OK && kept[0] != null, "lent document: " + lentRc);
+                int[] fullFields = new int[2];
+                long[] fullSize = new long[1];
+                check(NativeSearch.document(storedHandle, 0, 1, 0, bytes -> {
+                    fullFields[0] = bytes.get(java.lang.foreign.ValueLayout.JAVA_INT_UNALIGNED, 0);
+                    fullSize[0] = bytes.byteSize();
+                }) == NativeBridge.OK, "a document with its _source");
+                check(NativeSearch.document(storedHandle, 0, 1, NativeCall.SKIP_SOURCE, bytes -> {
+                    fullFields[1] = bytes.get(java.lang.foreign.ValueLayout.JAVA_INT_UNALIGNED, 0);
+                    check(bytes.byteSize() < fullSize[0], "a document without its _source is smaller");
+                }) == NativeBridge.OK, "a document without its _source");
+                check(fullFields[1] == fullFields[0] - 1, "skipping _source leaves out exactly that field: " + fullFields[0] + " vs " + fullFields[1]);
+                for (boolean wanted : new boolean[] { true, false }) {
+                    DirectoryReader wrapped = NativeStoredFieldsReader.wrap(lucene, readers, new SearchStats(), () -> true, false);
+                    java.util.List<String> seen = new java.util.ArrayList<>();
+                    class Names extends org.apache.lucene.index.StoredFieldVisitor implements NativeStoredFieldsReader.SourceNeed {
+                        @Override
+                        public Status needsField(org.apache.lucene.index.FieldInfo field) {
+                            seen.add(field.name);
+                            return Status.NO;
+                        }
+
+                        @Override
+                        public boolean sourceWanted() {
+                            return wanted;
+                        }
+                    }
+                    wrapped.storedFields().document(1, new Names());
+                    check(seen.contains("_source") == wanted, "a visitor that " + (wanted ? "wants" : "does not want") + " _source: " + seen);
+                    check(seen.contains("id") && seen.contains("l"), "the other fields still arrive: " + seen);
+                }
                 try {
                     kept[0].get(java.lang.foreign.ValueLayout.JAVA_BYTE, 0);
                     check(false, "a lent document read after its call");

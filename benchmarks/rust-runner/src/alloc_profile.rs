@@ -200,6 +200,7 @@ extern "C" {
         handle: u64,
         segment: i32,
         doc: i32,
+        flags: u32,
         out_ptr: *mut *mut u8,
         out_len: *mut usize,
     ) -> i32;
@@ -628,7 +629,7 @@ fn run() {
             // SAFETY: live out-pointers; the buffer goes back to the library.
             unsafe {
                 check(
-                    ffi_jvm_reader_document_alloc(r, 0, doc, &mut ptr, &mut len),
+                    ffi_jvm_reader_document_alloc(r, 0, doc, 0, &mut ptr, &mut len),
                     "fetch",
                 );
                 ffi_jvm_free_bytes(ptr, len);

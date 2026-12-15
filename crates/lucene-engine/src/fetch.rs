@@ -87,8 +87,22 @@ pub const DV_SORTED_SET: u8 = 2;
 /// Segment `segment`'s document `doc` (segment-local) of the handle's reader,
 /// encoded (see the module doc).
 pub fn document_blob(h: &JvmReaderHandle, segment: i32, doc: i32) -> Result<Vec<u8>, Status> {
-    document_blob_reusing(h, segment, doc, Vec::new())
+    document_blob_with(h, segment, doc, 0)
 }
+
+/// [`document_blob`] with `flags` ([`SKIP_SOURCE`]).
+pub fn document_blob_with(
+    h: &JvmReaderHandle,
+    segment: i32,
+    doc: i32,
+    flags: u32,
+) -> Result<Vec<u8>, Status> {
+    document_blob_reusing(h, segment, doc, flags, Vec::new())
+}
+
+/// Fetch flag: leave the `_source` field out of the blob. The plugin sets it when no part of the
+/// fetch phase reads `_source`, so its bytes are neither copied into the frame nor sent over.
+pub const SKIP_SOURCE: u32 = 1;
 
 /// Encode one document, recycling only the allocation from the preceding hit.
 /// A fresh visitor resets field ordinals, counts, and derived-source metadata.
@@ -96,10 +110,11 @@ pub fn document_blob_reusing(
     h: &JvmReaderHandle,
     segment: i32,
     doc: i32,
+    flags: u32,
     mut out: Vec<u8>,
 ) -> Result<Vec<u8>, Status> {
     out.clear();
-    encode_document(h, segment, doc, out)
+    encode_document(h, segment, doc, flags, out)
 }
 
 /// Empty destination for one stored document. A bounded writer must track
@@ -134,6 +149,7 @@ pub fn encode_document<T: Output>(
     h: &JvmReaderHandle,
     segment: i32,
     doc: i32,
+    flags: u32,
     mut out: T,
 ) -> Result<T, Status> {
     const WHAT: &str = "ffi_jvm_reader_document";
@@ -144,6 +160,14 @@ pub fn encode_document<T: Output>(
         out,
         count: 0,
         derived_source: reader.derived_source_number(),
+        skip: (flags & SKIP_SOURCE != 0)
+            .then(|| {
+                reader
+                    .field_infos()
+                    .field_by_name("_source")
+                    .map(|f| f.number)
+            })
+            .flatten(),
         ordinal: -1,
     };
     let stored = reader.visit_stored_document(doc, &mut blob).map_err(|e| {
@@ -382,6 +406,8 @@ pub struct Blob<T = Vec<u8>> {
     pub count: i32,
     /// The `_source` field number in a derived-source segment: written as [`DERIVED_SOURCE`].
     pub derived_source: Option<i32>,
+    /// A field number the blob leaves out ([`SKIP_SOURCE`]'s `_source`).
+    pub skip: Option<i32>,
     /// The position of the field being read, counted from 0.
     pub ordinal: i32,
 }
@@ -408,8 +434,11 @@ fn too_large() -> stored_fields::Error {
 }
 
 impl<T: Output> StoredFieldVisitor for Blob<T> {
-    fn needs_field(&mut self, _field_number: i32) -> stored_fields::Result<VisitStatus> {
+    fn needs_field(&mut self, field_number: i32) -> stored_fields::Result<VisitStatus> {
         self.ordinal = self.ordinal.checked_add(1).ok_or_else(too_large)?;
+        if self.skip == Some(field_number) {
+            return Ok(VisitStatus::No);
+        }
         Ok(VisitStatus::Yes)
     }
 

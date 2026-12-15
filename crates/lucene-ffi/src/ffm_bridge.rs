@@ -534,13 +534,14 @@ pub unsafe extern "C" fn ffi_jvm_reader_document_alloc(
     handle: u64,
     segment: i32,
     doc: i32,
+    flags: u32,
     out_ptr: *mut *mut u8,
     out_len: *mut usize,
 ) -> i32 {
     guard(|| {
         // SAFETY: caller contract.
         unsafe { clear_out(out_ptr, out_len)? };
-        let encoded = crate::jvm_fetch::document_blob(handle, segment, doc)?;
+        let encoded = crate::jvm_fetch::document_blob_with(handle, segment, doc, flags)?;
         // SAFETY: caller contract.
         unsafe { give(encoded, out_ptr, out_len) };
         Ok(())

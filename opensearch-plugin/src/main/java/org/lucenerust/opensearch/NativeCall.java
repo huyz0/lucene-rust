@@ -244,6 +244,29 @@ final class NativeCall {
         return OK;
     }
 
+    /** Fetch flag of {@code fetch.rs}: leave {@code _source} out of the blob. */
+    static final int SKIP_SOURCE = 1;
+
+    /** {@link #lendOwned} for a call that also takes fetch {@code flags} after the document. */
+    static int lendOwned(MethodHandle call, long handle, int segment, int doc, int flags, NativeBridge.Borrowed use) throws IOException {
+        if (use == null) {
+            return nullArgument("use");
+        }
+        MemorySegment bytes;
+        try (Scratch s = Scratch.open()) {
+            MemorySegment result = ownedSlot(s);
+            int rc = (int) call.invokeExact(handle, segment, doc, flags, ptrOf(result), lenOf(result));
+            if (rc != OK) {
+                return rc;
+            }
+            bytes = owned(result);
+        } catch (Throwable t) {
+            throw rethrow(t);
+        }
+        lend(bytes, use);
+        return OK;
+    }
+
     /** The largest {@code byte[]} every JVM allocates. */
     static final long MAX_ARRAY = Integer.MAX_VALUE - 8;
 

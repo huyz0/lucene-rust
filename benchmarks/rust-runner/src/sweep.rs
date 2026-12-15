@@ -163,6 +163,7 @@ extern "C" {
         handle: u64,
         segment: i32,
         doc: i32,
+        flags: u32,
         out_ptr: *mut *mut u8,
         out_len: *mut usize,
     ) -> i32;
@@ -818,7 +819,7 @@ fn main() {
                     // SAFETY: live out-pointers; the buffer goes back.
                     unsafe {
                         check(
-                            ffi_jvm_reader_document_alloc(r, s, d, &mut ptr, &mut len),
+                            ffi_jvm_reader_document_alloc(r, s, d, 0, &mut ptr, &mut len),
                             "fetch",
                         );
                         h = h.wrapping_mul(31) ^ hash(std::slice::from_raw_parts(ptr, len));

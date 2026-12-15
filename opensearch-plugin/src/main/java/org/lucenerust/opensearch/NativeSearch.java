@@ -189,7 +189,7 @@ public final class NativeSearch {
         );
         static final MethodHandle DOCUMENT = bind(
             "ffi_jvm_reader_document_alloc",
-            FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_INT, ADDRESS, ADDRESS)
+            FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_INT, ADDRESS, ADDRESS)
         );
         static final MethodHandle DOC_VALUES = bind(
             "ffi_jvm_reader_doc_values_alloc",
@@ -981,11 +981,11 @@ public final class NativeSearch {
 
     /**
      * Segment {@code segment}'s document {@code doc} (segment-local): its stored fields, in stored
-     * order, encoded as {@code fetch.rs} documents ({@link NativeStoredFieldsReader} reads them),
+     * order, encoded as {@code fetch.rs} documents ({@link NativeStoredFieldsReader} reads them; {@code flags}: {@link NativeCall#SKIP_SOURCE} leaves {@code _source} out),
      * lent to {@code use} in native memory and freed when it returns.
      */
-    public static int document(long handle, int segment, int doc, Borrowed use) throws IOException {
-        return lendOwned(H.DOCUMENT, handle, segment, doc, use);
+    public static int document(long handle, int segment, int doc, int flags, Borrowed use) throws IOException {
+        return lendOwned(H.DOCUMENT, handle, segment, doc, flags, use);
     }
 
     /**

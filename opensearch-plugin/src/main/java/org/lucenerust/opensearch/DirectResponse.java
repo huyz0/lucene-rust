@@ -96,7 +96,7 @@ final class DirectResponse {
     }
 
     /** The stored fields of one hit, read into buffers the next hit reuses: no {@code Document} per hit. */
-    private static final class HitFields extends StoredFieldVisitor {
+    private static final class HitFields extends StoredFieldVisitor implements NativeStoredFieldsReader.SourceNeed {
         private final boolean wantSource;
         byte[] id = new byte[64];
         int idLength = -1;
@@ -107,6 +107,11 @@ final class DirectResponse {
 
         HitFields(boolean wantSource) {
             this.wantSource = wantSource;
+        }
+
+        @Override
+        public boolean sourceWanted() {
+            return wantSource;
         }
 
         void reset() {

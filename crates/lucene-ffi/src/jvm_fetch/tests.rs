@@ -438,6 +438,7 @@ fn a_document_with_more_fields_than_an_i32_counts_is_refused() {
         out: Vec::new(),
         count: i32::MAX,
         derived_source: None,
+        skip: None,
         ordinal: -1,
     };
     let e = b.int_field(1, 1).unwrap_err();
@@ -450,6 +451,7 @@ fn every_value_type_encodes_as_documented() {
         out: 0i32.to_le_bytes().to_vec(),
         count: 0,
         derived_source: Some(7),
+        skip: None,
         ordinal: -1,
     };
     assert_eq!(b.needs_field(3).unwrap(), VisitStatus::Yes);
@@ -496,6 +498,7 @@ fn batch_matches_single_documents_and_publishes_only_complete_frames() {
                 0,
                 docs.as_ptr(),
                 docs.len(),
+                0,
                 out.as_mut_ptr(),
                 out.len(),
             )
@@ -520,7 +523,9 @@ fn batch_matches_single_documents_and_publishes_only_complete_frames() {
     );
     // SAFETY: null input is rejected before any reads.
     assert_eq!(
-        unsafe { ffi_jvm_reader_documents(h, 0, std::ptr::null(), 1, out.as_mut_ptr(), out.len()) },
+        unsafe {
+            ffi_jvm_reader_documents(h, 0, std::ptr::null(), 1, 0, out.as_mut_ptr(), out.len())
+        },
         FfiStatus::NullPointer.code()
     );
     // Cancellation must abort the batch before publishing even the first frame.
@@ -543,4 +548,41 @@ fn batch_matches_single_documents_and_publishes_only_complete_frames() {
     assert!(out.iter().all(|b| *b == 0xaa));
     crate::jvm_reader::ffi_close_jvm_reader(h);
     assert_ne!(run(h, &docs, &mut out), 0);
+}
+
+#[test]
+fn a_skipped_field_is_left_out_of_the_blob_and_the_others_keep_their_order() {
+    let (tmp, h) = open_copy(|_, _| {});
+    let reader = lucene_search::directory_reader::DirectoryReader::open(
+        &lucene_store::directory::FsDirectory::open(tmp.path_str()),
+    )
+    .unwrap();
+    let seg = &reader.segment_readers()[0];
+    let skipped = seg.field_infos().field_by_name("bin").unwrap().number;
+    for doc in 0..seg.max_doc {
+        let mut blob = lucene_engine::fetch::Blob {
+            out: 0i32.to_le_bytes().to_vec(),
+            count: 0,
+            derived_source: None,
+            skip: Some(skipped),
+            ordinal: -1,
+        };
+        assert!(seg.visit_stored_document(doc, &mut blob).unwrap());
+        let n = blob.count;
+        let mut out = blob.out;
+        out[..4].copy_from_slice(&n.to_le_bytes());
+        let want: Vec<_> = decode(&document_blob(h, 0, doc).unwrap())
+            .into_iter()
+            .filter(|(number, _)| *number != skipped)
+            .collect();
+        assert_eq!(decode(&out), want, "document {doc}");
+        assert!(want.len() < decode(&document_blob(h, 0, doc).unwrap()).len());
+    }
+    // The flag names `_source`, which this segment does not have: nothing is left out.
+    for doc in 0..seg.max_doc {
+        let flagged =
+            crate::jvm_fetch::document_blob_with(h, 0, doc, lucene_engine::fetch::SKIP_SOURCE);
+        assert_eq!(flagged.unwrap(), document_blob(h, 0, doc).unwrap());
+    }
+    crate::jvm_reader::ffi_close_jvm_reader(h);
 }

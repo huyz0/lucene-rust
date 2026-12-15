@@ -16,7 +16,22 @@ macro_rules! handle {
 /// Segment `segment`'s document `doc` (segment-local) of `handle`'s reader,
 /// encoded ([`lucene_engine::fetch::document_blob`]).
 pub(crate) fn document_blob(h: u64, segment: i32, doc: i32) -> Result<Vec<u8>, FfiStatus> {
-    lucene_engine::fetch::document_blob(&*handle!(h, "ffi_jvm_reader_document")?, segment, doc)
+    document_blob_with(h, segment, doc, 0)
+}
+
+/// [`document_blob`] with the fetch `flags` of [`lucene_engine::fetch::SKIP_SOURCE`].
+pub(crate) fn document_blob_with(
+    h: u64,
+    segment: i32,
+    doc: i32,
+    flags: u32,
+) -> Result<Vec<u8>, FfiStatus> {
+    lucene_engine::fetch::document_blob_with(
+        &*handle!(h, "ffi_jvm_reader_document")?,
+        segment,
+        doc,
+        flags,
+    )
 }
 
 /// [`lucene_engine::fetch::doc_values_blob`] over `handle`'s reader.
@@ -151,6 +166,7 @@ pub unsafe extern "C" fn ffi_jvm_reader_documents(
     segment: i32,
     docs: *const i32,
     count: usize,
+    flags: u32,
     out: *mut u8,
     cap: usize,
 ) -> i32 {
@@ -201,6 +217,7 @@ pub unsafe extern "C" fn ffi_jvm_reader_documents(
                 &reader,
                 segment,
                 doc,
+                flags,
                 Sink { bytes, used: 0 },
             )?;
             if sink.used > sink.bytes.len() {
