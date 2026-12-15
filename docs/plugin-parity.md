@@ -9,7 +9,7 @@ including optional production features. Track experimental features separately.
 | Contract | Existing comparisons in scripts/ | Remaining evidence required |
 | --- | --- | --- |
 | Groups, models and tasks | check-ml-plugin.py groups, models, tasks, modelops and the secure tests below | Interrupted tasks and quota accounting across coordinators |
-| Local inference | encoding, sparse, similarity, asymmetric, torchscript, models, extractive, disk, limits | Worker interruption during model loading |
+| Local inference | encoding, sparse, similarity, asymmetric, torchscript, models, extractive, disk, limits | Recovery when the coordinator itself is lost |
 | Connectors and remote inference | remote, check-ml-batch.py and the secure rolling test | Live experimental streaming transport (separate from production) |
 | Agents and memory | agents, check-ml-v2.py, check-ml-mcp.py | Tenant-aware operations and secured combinations of tools and processors |
 | Ingest and search processors | check-neural-plugin.py | Cross-node pipeline migration with mapped outputs |
@@ -131,6 +131,26 @@ setting, the test deploys the same model ID on the same worker. Each
 coordinator checks four filters as a peer against the initial stock
 responses and requires HTTP 403 for an unrelated user. The test repeats
 this for both worker types and checks that undeployment clears routing.
+
+### Interrupted local deployments
+
+Run `python3 scripts/check-ml-deployment.py` by itself on a disposable
+Linux host. It uses ports 19266 through 19268 and 19366 through 19368.
+First on stock and then on accelerated nodes, the test pauses a dedicated
+ML worker, submits a pinned deployment, waits for the other data node to
+see `DEPLOYING` and kills the worker. This interrupts dispatch before
+the worker can finish loading. With automatic redeployment off and an
+eight-second task timeout, the task changes from `RUNNING` to `FAILED`
+with the timeout error. The model reaches `DEPLOY_FAILED`. Both surviving
+coordinators predict after retrying the same ID on the spare. The original
+task must still be failed.
+
+The `interrupted` section of `scripts/check-ml-plugin.py` also seeds
+deployment metadata on each test node. A fresh record is protected for
+20 seconds when no worker is serving. Old and far-future timestamps
+expire. A worker serving the model restores the deployed state. Updates
+use the observed sequence number and primary term. The tests do not
+kill a coordinator or interrupt native model initialization mid-call.
 
 ### Local question answering and disk limits
 
