@@ -83,8 +83,5 @@ Polars and DuckDB. Report: [Arrow source](../reference/benchmarks/arrow-source.m
 
 ## Over the network: Flight SQL
 
-The current reader runs inside the process that opens the index. If the data lives
-on another machine, give the process access to a stable copy. There is no Flight SQL
-endpoint to connect to today. The [proposed service](../reference/arrow-source.md#over-the-network-flight-sql-design)
-would stream Arrow IPC batches from segment groups once authentication and TLS are available.
+For a managed shard, the experimental [Flight SQL gateway](flight.md) opens a searcher through OpenSearch and streams its authorized result. Keep the local library for committed copies that you control.
 

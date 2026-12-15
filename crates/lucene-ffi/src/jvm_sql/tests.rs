@@ -268,6 +268,64 @@ fn a_changed_table_replaces_the_engine() {
 }
 
 #[test]
+fn invalid_mappings_do_not_leave_a_reader_with_a_cached_plan() {
+    let s = shard(&[]);
+    let mapping = |kind: u8, field: &[u8], dim| {
+        let mut bytes = Vec::new();
+        put(&mut bytes, TABLE_VERSION);
+        put_bytes(&mut bytes, b"t");
+        put(&mut bytes, 1);
+        bytes.push(kind);
+        put_bytes(&mut bytes, field);
+        put(&mut bytes, dim);
+        put_bytes(&mut bytes, b"");
+        bytes
+    };
+    let vector = mapping(VECTOR, b"embedding", 8);
+    let spec = decode_table(&vector).unwrap();
+    assert_eq!(
+        spec.columns()[0].kind,
+        lucene_sql::spec::ColumnKind::Vector { dim: 8 }
+    );
+    let mut trailing = table();
+    trailing.push(0);
+    for (blob, expected) in [
+        (mapping(KEY, &[0xff], 0), "UTF-8"),
+        (mapping(99, b"id", 0), "kind 99"),
+        (mapping(VECTOR, b"embedding", 0), "dimensions"),
+        (trailing, "trailing bytes"),
+    ] {
+        let error = run(&s, &blob, "SELECT count(*) FROM t").unwrap_err();
+        assert!(error.contains(expected), "{error}");
+        assert!(!lock(engines()).contains_key(&s.handle));
+        let result = run(&s, &table(), "SELECT count(*) FROM t").unwrap();
+        assert_eq!(rows(&result)[0][0], DOCS);
+    }
+}
+
+#[test]
+fn host_can_supply_the_default_limits_explicitly() {
+    // Use the same limits as concurrent readers in this process.
+    let defaults = SqlConfig::default();
+    assert_eq!(
+        ffi_jvm_sql_configure(
+            defaults.max_rows as u64,
+            defaults.memory_limit as u64,
+            u32::try_from(defaults.worker_threads).unwrap(),
+        ),
+        0
+    );
+    let actual = config();
+    assert_eq!(actual.max_rows, defaults.max_rows);
+    assert_eq!(actual.memory_limit, defaults.memory_limit);
+    assert_eq!(actual.worker_threads, defaults.worker_threads);
+    assert_eq!(actual.target_partitions, defaults.target_partitions);
+    // SAFETY: a null output is rejected before either counter is written.
+    let status = unsafe { ffi_jvm_sql_stats(std::ptr::null_mut()) };
+    assert_eq!(status, FfiStatus::NullPointer.code());
+}
+
+#[test]
 fn bad_input_is_a_status_with_a_message_never_a_panic() {
     let s = shard(&[]);
     let err = run(&s, &table_with("t", 9), "SELECT 1 FROM t").unwrap_err();
@@ -396,4 +454,277 @@ fn sql_overhead() {
         });
         println!("{name:14} {a:>10.1} {b:>12.1} {c:>12.1} {d:>12.1}");
     }
+}
+
+#[test]
+fn arrow_stream_respects_host_visibility_and_rejects_invalid_requests() {
+    use super::ipc::{ffi_jvm_sql_close, ffi_jvm_sql_next, ffi_jvm_sql_stream};
+    use lucene_sql::arrow::array::Int64Array;
+    use lucene_sql::arrow::ipc::reader::StreamReader;
+
+    let s = shard(&[0, 7, 24, 59]);
+    let t = table();
+    let open = |handle: u64, sql: &str, out: *mut u64| {
+        // SAFETY: inputs stay live and out is null or a fresh output slot below.
+        unsafe {
+            ffi_jvm_sql_stream(
+                handle,
+                t.as_ptr(),
+                t.len(),
+                sql.as_ptr().cast(),
+                sql.len(),
+                out,
+            )
+        }
+    };
+    let sql = "SELECT price FROM t ORDER BY price";
+    let mut stream = 0;
+    assert_eq!(
+        open(s.handle, sql, std::ptr::null_mut()),
+        FfiStatus::NullPointer.code()
+    );
+    assert_eq!(open(0, sql, &mut stream), FfiStatus::InvalidHandle.code());
+    for invalid in ["DELETE FROM t", "SELECT price FROM other"] {
+        assert_eq!(
+            open(s.handle, invalid, &mut stream),
+            FfiStatus::InvalidArgument.code()
+        );
+        assert_eq!(stream, 0);
+    }
+    assert_eq!(
+        open(s.handle, sql, &mut stream),
+        0,
+        "{}",
+        lucene_engine::status::last_error()
+    );
+    let mut bytes = Vec::new();
+    let mut sizes = Vec::new();
+    loop {
+        let mut ptr = std::ptr::null_mut();
+        let mut len = 0;
+        // SAFETY: both output slots live until the buffer is returned.
+        let rc = unsafe { ffi_jvm_sql_next(stream, &mut ptr, &mut len) };
+        assert_eq!(rc, 0, "{}", lucene_engine::status::last_error());
+        if len == 0 {
+            assert!(ptr.is_null());
+            break;
+        }
+        sizes.push(len);
+        // SAFETY: only this call owns the returned bytes.
+        unsafe {
+            bytes.extend_from_slice(std::slice::from_raw_parts(ptr, len));
+            crate::ffm_bridge::ffi_jvm_free_bytes(ptr, len);
+        }
+    }
+    assert!(sizes.len() >= 3);
+    assert_eq!(sizes.last(), Some(&8));
+    assert_eq!(ffi_jvm_sql_close(stream), 0);
+    assert_eq!(ffi_jvm_sql_close(stream), FfiStatus::InvalidHandle.code());
+    let reader = StreamReader::try_new(bytes.as_slice(), None).unwrap();
+    let mut prices = Vec::new();
+    for batch in reader {
+        let batch = batch.unwrap();
+        let price = batch
+            .column(0)
+            .as_any()
+            .downcast_ref::<Int64Array>()
+            .unwrap();
+        prices.extend_from_slice(price.values());
+    }
+    let expected: Vec<i64> = (0..DOCS as i64)
+        .filter(|p| ![0, 7, 24, 59].contains(p))
+        .collect();
+    assert_eq!(prices, expected);
+    // Closing before a pull must release the cursor without draining it.
+    assert_eq!(open(s.handle, sql, &mut stream), 0);
+    assert_eq!(ffi_jvm_sql_close(stream), 0);
+    let pull_error = |stream| {
+        let mut ptr = std::ptr::null_mut();
+        let mut len = usize::MAX;
+        // SAFETY: both outputs are valid and must be cleared on error.
+        let rc = unsafe { ffi_jvm_sql_next(stream, &mut ptr, &mut len) };
+        assert!(ptr.is_null());
+        assert_eq!(len, 0);
+        rc
+    };
+    assert_eq!(pull_error(stream), FfiStatus::InvalidHandle.code());
+    assert_ne!(open(s.handle, "SELECT absent FROM t", &mut stream), 0);
+    assert_eq!(stream, 0);
+    assert_eq!(open(s.handle, sql, &mut stream), 0);
+    // Expiry and cancellation also apply to the pending schema, before a batch is polled.
+    for deadline in [true, false] {
+        let token = 0x4152524f57;
+        // SAFETY: the empty label has no bytes to read.
+        let rc = unsafe { crate::memory::ffi_memory_scope_begin(token, 0, std::ptr::null(), 0) };
+        assert_eq!(rc, 0);
+        let rc = if deadline {
+            crate::memory::ffi_memory_scope_set_deadline(token, -1)
+        } else {
+            crate::memory::ffi_memory_scope_cancel(token)
+        };
+        assert_eq!(rc, 0);
+        let stopped = pull_error(stream);
+        // SAFETY: no statistics requested.
+        let rc = unsafe { crate::memory::ffi_memory_scope_end(std::ptr::null_mut(), 0) };
+        assert_eq!(rc, 0);
+        assert_eq!(stopped, FfiStatus::Cancelled.code());
+        assert_eq!(pull_error(stream), FfiStatus::InvalidHandle.code());
+        assert_eq!(ffi_jvm_sql_close(stream), 0);
+        assert_eq!(open(s.handle, sql, &mut stream), 0);
+    }
+    // A withdrawn reader must prevent publication even of a buffered schema.
+    drop(s);
+    assert_ne!(pull_error(stream), 0);
+    assert_eq!(pull_error(stream), FfiStatus::InvalidHandle.code());
+    assert_eq!(ffi_jvm_sql_close(stream), 0);
+}
+
+#[test]
+fn a_masked_stream_and_a_jvm_fetch_share_a_reader_without_sharing_visibility() {
+    use crate::ffm_bridge::{ffi_jvm_free_bytes, ffi_jvm_reader_doc_values_alloc};
+    use crate::jvm_reader::ffi_open_jvm_reader_view;
+    use ipc::{ffi_jvm_sql_close, ffi_jvm_sql_next, ffi_jvm_sql_stream};
+    use lucene_sql::arrow::array::StringArray;
+    use lucene_sql::arrow::ipc::reader::StreamReader;
+
+    // The first buffer is deliberately too short. Only the retry can return the value.
+    unsafe extern "C" fn mask(
+        _: *const u8,
+        _: usize,
+        _: *const u8,
+        _: usize,
+        out: *mut u8,
+        capacity: usize,
+    ) -> i64 {
+        if capacity >= 512 {
+            // SAFETY: the host contract gives us capacity writable bytes.
+            unsafe { out.write_bytes(b'x', 512) };
+        }
+        512
+    }
+
+    let base = shard_of(4, 1);
+    let held = lucene_engine::registry::lookup_jvm_reader(base.handle, "base").unwrap();
+    let leaf = &held.reader.segment_readers()[0];
+    let cat = leaf.field_infos().field_by_name("cat").unwrap().number;
+    let names = |field: &[u8]| {
+        let mut blob = Vec::new();
+        put(&mut blob, 1);
+        put_bytes(&mut blob, field);
+        blob
+    };
+    let hidden = names(b"body");
+    let masked = names(b"cat");
+    let mut view = 0;
+    let mut open = |fields: &[u8], callback| {
+        // SAFETY: one segment of four documents, one live-doc word, and a static callback.
+        unsafe {
+            ffi_open_jvm_reader_view(
+                base.handle,
+                hidden.as_ptr(),
+                hidden.len(),
+                fields.as_ptr(),
+                fields.len(),
+                callback,
+                &4,
+                1,
+                &0b1010,
+                &1,
+                &mut view,
+            )
+        }
+    };
+    assert_ne!(open(&masked, None), 0);
+    assert_ne!(open(&masked[..6], Some(mask)), 0);
+    assert_ne!(open(&names(&[0xff]), Some(mask)), 0);
+    assert_ne!(open(&[0; 5], Some(mask)), 0);
+    assert_eq!(open(&masked, Some(mask)), 0);
+    let t = table();
+    let sql = "SELECT cat FROM t";
+    let mut stream = 0;
+    // SAFETY: both inputs live through the call and stream is writable.
+    let rc = unsafe {
+        ffi_jvm_sql_stream(
+            view,
+            t.as_ptr(),
+            t.len(),
+            sql.as_ptr().cast(),
+            sql.len(),
+            &mut stream,
+        )
+    };
+    assert_eq!(rc, 0, "{}", lucene_engine::status::last_error());
+    let mut bytes = Vec::new();
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            for (handle, expected) in [(base.handle, "c1".to_owned()), (view, "x".repeat(512))] {
+                let mut ptr = std::ptr::null_mut();
+                let mut len = 0;
+                // SAFETY: cat is one live field number and the output slots are writable.
+                let rc = unsafe {
+                    ffi_jvm_reader_doc_values_alloc(handle, 0, 1, &cat, 1, &mut ptr, &mut len)
+                };
+                assert_eq!(rc, 0);
+                // SAFETY: copy the only owned result and return it to the host allocator.
+                let blob = unsafe {
+                    let data = std::slice::from_raw_parts(ptr, len).to_vec();
+                    ffi_jvm_free_bytes(ptr, len);
+                    data
+                };
+                assert!(blob.ends_with(expected.as_bytes()));
+            }
+        });
+        loop {
+            let mut ptr = std::ptr::null_mut();
+            let mut len = 0;
+            // SAFETY: the output slots are live until the owned bytes are consumed.
+            let rc = unsafe { ffi_jvm_sql_next(stream, &mut ptr, &mut len) };
+            assert_eq!(rc, 0, "{}", lucene_engine::status::last_error());
+            if len == 0 {
+                break;
+            }
+            // SAFETY: copy exactly the returned bytes and release once.
+            unsafe {
+                bytes.extend_from_slice(std::slice::from_raw_parts(ptr, len));
+                ffi_jvm_free_bytes(ptr, len);
+            }
+        }
+    });
+    assert_eq!(ffi_jvm_sql_close(stream), 0);
+    assert_eq!(ffi_close_jvm_reader(view), 0);
+    let mut seen = 0;
+    for batch in StreamReader::try_new(bytes.as_slice(), None).unwrap() {
+        let batch = batch.unwrap();
+        let cat = batch
+            .column(0)
+            .as_any()
+            .downcast_ref::<StringArray>()
+            .unwrap();
+        for value in cat {
+            assert_eq!(value.unwrap(), "x".repeat(512));
+            seen += 1;
+        }
+    }
+    assert_eq!(seen, 2);
+    assert_eq!(
+        rows(&run(&base, &t, "SELECT count(*) FROM t").unwrap())[0][0],
+        4
+    );
+}
+
+#[test]
+fn a_mismatched_live_docs_list_cannot_become_a_sql_snapshot() {
+    let s = shard(&[]);
+    let path = s._dir.path_str();
+    let held = JvmReaderHandle {
+        reader: lucene_search::directory_reader::DirectoryReader::open(&FsDirectory::open(path))
+            .unwrap(),
+        live_docs: Vec::new(),
+        deleted: Vec::new(),
+        commit_live: Mutex::new(None),
+        cacheable: 0,
+        agg_identities: OnceLock::new(),
+        path: path.into(),
+    };
+    assert_eq!(snapshot_of(&held, &table()).err(), Some(FfiStatus::Decode));
 }

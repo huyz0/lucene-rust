@@ -24,6 +24,12 @@ public final class NativeSql {
             "ffi_jvm_sql_query",
             FunctionDescriptor.of(JAVA_INT, JAVA_LONG, ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG, ADDRESS, ADDRESS)
         );
+        static final MethodHandle STREAM = bind(
+            "ffi_jvm_sql_stream",
+            FunctionDescriptor.of(JAVA_INT, JAVA_LONG, ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG, ADDRESS)
+        );
+        static final MethodHandle NEXT = bind("ffi_jvm_sql_next", FunctionDescriptor.of(JAVA_INT, JAVA_LONG, ADDRESS, ADDRESS));
+        static final MethodHandle CLOSE = bind("ffi_jvm_sql_close", FunctionDescriptor.of(JAVA_INT, JAVA_LONG));
         static final MethodHandle CONFIGURE = bind("ffi_jvm_sql_configure", FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_LONG, JAVA_INT));
         static final MethodHandle STATS = bind("ffi_jvm_sql_stats", FunctionDescriptor.of(JAVA_INT, ADDRESS));
     }
@@ -107,6 +113,73 @@ public final class NativeSql {
                 throw new Failure(BUFFER_TOO_SMALL, "the result is larger than a Java array holds");
             }
             return json;
+        } catch (Failure e) {
+            throw e;
+        } catch (Throwable t) {
+            throw rethrow(t);
+        }
+    }
+
+    /** A single search worker pulls this stream and closes it before releasing its searcher. */
+    static final class Stream implements AutoCloseable {
+        private long handle;
+
+        private Stream(long handle) {
+            this.handle = handle;
+        }
+
+        /** The next IPC fragment, empty after the end marker. */
+        byte[] next() {
+            if (handle == 0) {
+                throw new IllegalStateException("SQL stream is closed");
+            }
+            try (Scratch s = Scratch.open()) {
+                MemorySegment result = ownedSlot(s);
+                int rc = (int) H.NEXT.invokeExact(handle, ptrOf(result), lenOf(result));
+                if (rc != OK) {
+                    throw failure(rc);
+                }
+                byte[] chunk = take(result);
+                if (chunk == null) {
+                    throw new Failure(BUFFER_TOO_SMALL, "the IPC chunk is larger than a Java array holds");
+                }
+                return chunk;
+            } catch (Failure e) {
+                throw e;
+            } catch (Throwable t) {
+                throw rethrow(t);
+            }
+        }
+
+        @Override
+        public void close() {
+            if (handle == 0) {
+                return;
+            }
+            long active = handle;
+            handle = 0;
+            try {
+                int rc = (int) H.CLOSE.invokeExact(active);
+                if (rc != OK) {
+                    throw failure(rc);
+                }
+            } catch (Failure e) {
+                throw e;
+            } catch (Throwable t) {
+                throw rethrow(t);
+            }
+        }
+    }
+
+    static Stream stream(long handle, byte[] table, String sql) {
+        byte[] utf8 = sql.getBytes(StandardCharsets.UTF_8);
+        try (Scratch s = Scratch.open()) {
+            MemorySegment output = s.alloc(Long.BYTES);
+            int rc = (int) H.STREAM.invokeExact(handle, s.bytes(table), (long) table.length, s.bytes(utf8), (long) utf8.length, output);
+            if (rc != OK) {
+                throw failure(rc);
+            }
+            return new Stream(output.get(JAVA_LONG, 0));
         } catch (Failure e) {
             throw e;
         } catch (Throwable t) {

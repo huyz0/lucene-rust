@@ -47,12 +47,17 @@ final class SqlTables {
     record Table(byte[] blob, List<Column> columns) {}
 
     static Table of(String table, MapperService mapper) {
+        return of(table, mapper, field -> true);
+    }
+
+    /** Restrict the declared schema as well as the values read from an authorized reader. */
+    static Table of(String table, MapperService mapper, java.util.function.Predicate<String> visible) {
         List<Column> columns = new ArrayList<>();
         ByteArrayOutputStream body = new ByteArrayOutputStream();
         int count = 0;
         for (MappedFieldType type : mapper.fieldTypes()) {
             String name = type.name();
-            if (name.startsWith("_") || mapper.documentMapper().mappers().isMultiField(name)) {
+            if (!visible.test(name) || name.startsWith("_") || mapper.documentMapper().mappers().isMultiField(name)) {
                 continue;
             }
             int kind = kindOf(type);

@@ -106,6 +106,7 @@ Feature guide: [SQL](guides/sql.md). The SQL engine's library defaults are on [E
 | Setting | Scope | Default | What it does and when to change it |
 |---|---|---|---|
 | `plugins.accelerated.sql.enabled` | node | `true` | Serve `/_plugins/accelerated/sql`. |
+| `plugins.accelerated.sql.arrow.enabled` | node | `false` | Enable the authenticated [Arrow Flight SQL](guides/flight.md) pull route and worker pool on this node. |
 | `plugins.accelerated.sql.direct` | node | `true` | Run statements from the REST layer when the node holds the index; never with the security plugin, where statements go through a security-checked transport action. |
 | `plugins.accelerated.sql.max_rows` | node | `10000` | The most rows a statement may return; a statement that returns more fails, so add a `LIMIT`. |
 | `plugins.accelerated.sql.memory_limit` | node | `512mb` | What one table's sorts and aggregations may hold; also bounds the groups of a group-by (256 bytes each). |

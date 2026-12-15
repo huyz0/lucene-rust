@@ -1,6 +1,6 @@
 ---
 name: ffi-safety
-description: "WHAT: The C-ABI/FFM boundary contract — handles, panics, unsafe scope. USE WHEN: touching crates/lucene-ffi, adding an exported function, or writing any `unsafe` block anywhere in the workspace."
+description: "WHAT: The C-ABI/FFM boundary contract — handles, panics, unsafe scope. USE WHEN: touching crates/lucene-ffi, connectors/flight or AcceleratedArrow.java, adding an exported function, or writing any `unsafe` block anywhere in the workspace."
 ---
 
 # FFI safety (the JVM-facing boundary)
@@ -72,6 +72,11 @@ test. This boundary gets more scrutiny than anything else in the workspace.
   (`crates/lucene-ffi/fuzz/`, CI job `fuzz`): a *caught* panic counts as a
   finding, since every input must get a status the caller can act on.
 - `scripts/verify-opensearch.sh` fails if the node's JVM crashes.
+- For [managed Flight SQL](../../../site/src/guides/flight.md), keep the host
+  searcher and memory scope alive until stream close. Run `bash scripts/verify-arrow-flight.sh`
+  for policy changes, refresh, merge and encrypted readers. Run
+  `bash scripts/verify-arrow-flight-clients.sh` for disconnect cleanup.
+  The disposable provider cannot verify cloud KMS behavior.
 
 ## Deep dive
 

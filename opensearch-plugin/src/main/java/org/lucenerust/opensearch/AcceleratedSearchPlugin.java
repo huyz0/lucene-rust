@@ -261,6 +261,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
     private final DirectSearch directSearch;
     /** SQL answered from the REST layer; null with the security plugin or {@link AcceleratedSql#DIRECT} off. */
     private final AcceleratedSql.Direct sqlDirect;
+    private final ArrowLeases arrowLeases;
     /** The node's settings, for the highlighters that read node settings. */
     private final Settings nodeSettings;
     private final String libraryPath;
@@ -322,6 +323,12 @@ public class AcceleratedSearchPlugin extends Plugin implements
         // The index's one reader wrapper is the security plugin's when it is installed: stored
         // fields are then read natively one layer lower, in the engine's searchers, under it.
         this.fetchWrapper = nativeFetch && security == false;
+        if (AcceleratedArrow.ENABLED.get(settings) && (!security || settings.getAsBoolean("plugins.security.disabled", false))) {
+            throw new IllegalArgumentException("Arrow SQL requires the Security plugin");
+        }
+        this.arrowLeases = AcceleratedArrow.ENABLED.get(settings)
+            ? new ArrowLeases(java.util.concurrent.TimeUnit.SECONDS.toNanos(30), java.util.concurrent.TimeUnit.SECONDS.toNanos(60))
+            : null;
         AcceleratedSql.install(readers, stats);
         AcceleratedSql.configureTimeout(AcceleratedSql.TIMEOUT.get(settings));
         NativeSql.configure(AcceleratedSql.MAX_ROWS.get(settings), AcceleratedSql.MEMORY_LIMIT.get(settings).getBytes(), 0);
@@ -766,6 +773,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
             AcceleratedQueryPhaseSearcher.ENABLED,
             DirectSearch.ENABLED,
             AcceleratedSql.ENABLED,
+            AcceleratedArrow.ENABLED,
             AcceleratedSql.DIRECT,
             AcceleratedSql.MAX_ROWS,
             AcceleratedSql.MEMORY_LIMIT,
@@ -1059,7 +1067,11 @@ public class AcceleratedSearchPlugin extends Plugin implements
             Path runtime = Path.of(libraryPath).resolveSibling(System.mapLibraryName("onnxruntime"));
             MlCommons.initialize(client, clusterService, threadPool, scriptService, environment.dataFiles()[0], runtime);
         }
-        return org.lucenerust.opensearch.neural.NeuralStats.initialize(clusterService, indexNameExpressionResolver, environment.settings());
+        List<Object> components = new ArrayList<>(
+            org.lucenerust.opensearch.neural.NeuralStats.initialize(clusterService, indexNameExpressionResolver, environment.settings())
+        );
+        if (arrowLeases != null) components.add(arrowLeases);
+        return components;
     }
 
     /**
@@ -1120,25 +1132,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
 
     @Override
     public List<org.opensearch.threadpool.ExecutorBuilder<?>> getExecutorBuilders(Settings settings) {
-        List<org.opensearch.threadpool.ExecutorBuilder<?>> builders = new ArrayList<>();
-        builders.add(HybridSearch.executorBuilder(settings));
-        if (stockKnn == false) {
-            builders.add(new org.opensearch.threadpool.FixedExecutorBuilder(settings, "training", 1, 1, "knn", false));
-        }
-        builders.add(
-            new org.opensearch.threadpool.FixedExecutorBuilder(
-                settings,
-                org.lucenerust.opensearch.sparse.SparseShardsTransport.THREAD_POOL,
-                org.lucenerust.opensearch.neural.NeuralSearchSettings.SPARSE_ALGO_PARAM_INDEX_THREAD_QTY.getDefault(Settings.EMPTY),
-                -1,
-                org.lucenerust.opensearch.sparse.SparseShardsTransport.THREAD_POOL,
-                false
-            )
-        );
-        if (stockMl == false) {
-            builders.addAll(MlCommons.executorBuilders(settings));
-        }
-        return builders;
+        return AcceleratedExecutors.builders(settings, arrowLeases != null, stockKnn, stockMl);
     }
 
     /** k-NN's concurrent search decider: {@code auto} mode searches a knn query's segments concurrently. */
@@ -1186,6 +1180,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
     ) {
         List<RestHandler> handlers = new ArrayList<>();
         handlers.add(new RestStatsAction(stats, readers, libraryPath));
+        if (arrowLeases != null) handlers.add(new AcceleratedArrow.Rest());
         if (AcceleratedSql.ENABLED.get(settings)) {
             handlers.add(new AcceleratedSql.Rest(sqlDirect));
         }
@@ -1205,6 +1200,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
     @Override
     public List<ActionHandler<? extends ActionRequest, ? extends ActionResponse>> getActions() {
         List<ActionHandler<? extends ActionRequest, ? extends ActionResponse>> actions = new ArrayList<>();
+        if (arrowLeases != null) actions.add(new ActionHandler<>(AcceleratedArrow.Action.INSTANCE, AcceleratedArrow.Transport.class));
         actions.add(new ActionHandler<>(AcceleratedSql.Action.INSTANCE, AcceleratedSql.TransportAction.class));
         actions.add(org.lucenerust.opensearch.neural.NeuralStats.actionHandler());
         actions.add(
@@ -1242,7 +1238,8 @@ public class AcceleratedSearchPlugin extends Plugin implements
 
     @Override
     public void close() {
-        readers.closeAll();
+        if (arrowLeases == null) readers.closeAll();
+        else arrowLeases.closeAfterDrain(readers::closeAll, java.util.concurrent.TimeUnit.SECONDS.toNanos(5));
         if (stockMl == false) {
             MlCommons.closeIfInitialized();
         }

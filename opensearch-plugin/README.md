@@ -9,6 +9,19 @@ on OpenSearch and Lucene as usual.
 What runs native: [`docs/accelerated-queries.md`](../docs/accelerated-queries.md);
 the engine: [`docs/opensearch-engine.md`](../docs/opensearch-engine.md).
 
+## Read an authorized shard with Flight SQL
+
+The optional [Flight SQL gateway](../site/src/guides/flight.md) runs in a
+separate JVM. The plugin holds a pinned searcher, reapplies Security on
+each pull, and streams native Arrow IPC fragments. Unsupported policies
+or storage errors stop the request. The route is off by default.
+
+After building the zip, run `bash scripts/verify-arrow-flight.sh` on Linux
+with the [client dependencies](../connectors/flight/README.md). This starts
+a disposable node and exercises the Security plugin, encrypted stores and a
+test key provider. See the [benchmark report](../docs/benchmarks/arrow-flight.md)
+for the workload and limits.
+
 ## Build
 
 ```
