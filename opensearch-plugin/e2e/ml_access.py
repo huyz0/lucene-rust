@@ -227,8 +227,8 @@ def models(call, ids):
                 query = {"match_all": {}} if question == "everything" else {"term": {"label": question}}
                 output = {"response": json.dumps({"query": query}), "vectors": [[1, -3], [3, -1]], "lower": question.lower()}
                 if "chat-" in question:
-                    label = "blue" if "chat-blue" in question else "red"
-                    answer = {"dsl_query": {"query": {"term": {"label": label}}}}
+                    label = "red&blue" if "chat-mixed" in question else "blue" if "chat-blue" in question else "red"
+                    answer = {"dsl_query": {"query": {"term": {"label": label}}, "size": None}}
                     output = {"response": json.dumps(answer)}
                 if "no-dsl" in question:
                     output = {"response": json.dumps({"query": {"match_all": {}}})}
@@ -387,8 +387,9 @@ def agentic(call, url):
         "tools": [{"type": "ListIndexTool"}], "memory": {"type": "conversation_index"}})["agent_id"]
     pipeline["request_processors"][0]["agentic_query_translator"]["agent_id"] = chat
     call("PUT", "_search/pipeline/chat-translate", pipeline)
+    call("PUT", "items/_doc/mixed?refresh=true", {"label": "red&blue"}, status=201)
     memory = None
-    for label in ("red", "blue"):
+    for label in ("red", "blue", "mixed"):
         query = {"query_text": "chat-" + label}
         if memory:
             query["memory_id"] = memory
@@ -398,9 +399,13 @@ def agentic(call, url):
             raise AssertionError(("conversational result", result))
         if memory and memory != ext["memory_id"]:
             raise AssertionError(("conversation changed", ext))
-        if json.loads(ext["dsl_query"]) != {"query": {"term": {"label": label}}}:
+        expected = "red&blue" if label == "mixed" else label
+        if json.loads(ext["dsl_query"]) != {"query": {"term": {"label": expected}}}:
             raise AssertionError(("conversation context", ext))
+        if label == "mixed" and r"\u0026" not in ext["dsl_query"]:
+            raise AssertionError(("unescaped keyword", ext))
         memory = ext["memory_id"]
+    call("DELETE", "items/_doc/mixed?refresh=true")
     failure = call("POST", "items/_search?search_pipeline=chat-translate",
                    {"query": {"agentic": {"query_text": "no-dsl"}}}, status=400)
     if "No valid 'dsl_query' found in conversational agent response" not in failure["error"]["reason"]:
