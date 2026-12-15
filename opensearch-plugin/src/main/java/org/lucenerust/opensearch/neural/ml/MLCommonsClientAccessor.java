@@ -220,10 +220,16 @@ public class MLCommonsClientAccessor {
                 + "Please set 'batch_inference' to false or use a remote model."));
             return;
         }
+        for (var request : requests) {
+            if (!modelId.equals(request.getModelId())) {
+                listener.onFailure(new IllegalArgumentException("Mixed model IDs in semantic highlight batch"));
+                return;
+            }
+        }
         InferenceRequest batch = new InferenceRequest() {};
         batch.setModelId(modelId);
         retryableInference(batch, 0, () -> new Input("remote", HighlightInference.body(requests)),
-            output -> HighlightInference.batch(tensors(output)), listener);
+            output -> HighlightInference.batch(tensors(output), requests.size()), listener);
     }
 
     private record Input(String algorithm, Map<String, Object> body) {}

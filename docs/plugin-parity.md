@@ -31,6 +31,10 @@ Enable `semantic-highlighter` in `cluster.search.enabled_system_generated_factor
 and use either `ext.semantic_highlighting_batch` or the field option
 `batch_inference`. Only remote models support batches. The accelerated
 processor rejects a nonpositive batch size so each slice makes progress.
+Stock 3.9 resolves the first target's model ID for the whole batch. The
+accelerated processor groups top-level and inner hits by model and verifies
+all model types before sending any text. Each model receives only its
+own fields. Empty results retain their positions, including leading nulls.
 
 `python3 scripts/check-hybrid-grpc.py` uses the OpenSearch distribution's
 Java client to send protobuf searches to two disposable loopback nodes.

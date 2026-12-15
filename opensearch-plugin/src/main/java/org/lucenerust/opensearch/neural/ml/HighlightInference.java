@@ -45,6 +45,10 @@ final class HighlightInference {
     }
 
     static List<List<Map<String, Object>>> batch(List<Map<String, Object>> tensors) {
+        return batch(tensors, 1);
+    }
+
+    static List<List<Map<String, Object>>> batch(List<Map<String, Object>> tensors, int expected) {
         List<List<Map<String, Object>>> results = new ArrayList<>();
         for (var tensor : tensors) {
             Object raw = tensor.get("dataAsMap") instanceof Map<?, ?> map ? map.get("highlights") : null;
@@ -52,17 +56,16 @@ final class HighlightInference {
                 results.add(List.of());
             } else if (!(raw instanceof List<?> list)) {
                 throw new IllegalStateException("Expected highlights to be a List, but got: " + raw.getClass().getSimpleName());
-            } else if (list.isEmpty() || list.getFirst() == null) {
-                results.add(List.of());
-            } else if (list.getFirst() instanceof List) {
-                for (Object entry : list) {
-                    results.add(document(entry));
-                }
-            } else if (list.getFirst() instanceof Map) {
-                results.add(document(list));
             } else {
-                throw new IllegalStateException("Expected highlights to be a list of lists or list of maps, but got list of: "
-                    + list.getFirst().getClass().getSimpleName());
+                Object first = list.stream().filter(java.util.Objects::nonNull).findFirst().orElse(null);
+                if (first instanceof List || (first == null && tensors.size() == 1 && expected > 1 && list.size() == expected)) {
+                    for (Object entry : list) results.add(document(entry));
+                } else if (first == null || first instanceof Map) {
+                    results.add(document(list));
+                } else {
+                    throw new IllegalStateException("Expected highlights to be a list of lists or list of maps, but got list of: "
+                        + first.getClass().getSimpleName());
+                }
             }
         }
         return results;

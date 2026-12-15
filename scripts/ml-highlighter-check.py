@@ -195,6 +195,42 @@ def semantic(c, ours, stock, local_ids, remote, run):
         c.same("semantic highlight counters", counters["ours"], counters["stock"])
         c.true("nonzero batch and single counters", len(counters["stock"]) == 2 and
                all(counters["stock"].values()), str(counters))
+        # The stock builder takes the first ID. Never send a local field to
+        # another model, even if that first target uses a valid remote model.
+        def mixed(inner_id):
+            def highlight(name, model):
+                return {"fields": {name: {"type": "semantic"}}, "options": {"model_id": model}}
+            body = {"query": {"nested": {"path": "parts", "query": {"match": {"parts.text": "weather"}},
+                        "inner_hits": {"name": "passages", "highlight": highlight("parts.text", inner_id)}}},
+                    "sort": ["rank"], "ext": {"semantic_highlighting_batch": True},
+                    "highlight": highlight("body", remote_ids["ours"])}
+            remote.take()
+            status, reply = ours.call("POST", index + "/_search", body)
+            events = remote.take()
+            return status, reply, events
+
+        status, reply, events = mixed(local_ids["ours"])
+        c.true("validate all highlight models before dispatch", status >= 400 and
+               "does not support batch inference" in str(reply) and not events, str((reply, events)))
+        action = remote.act(f"http://{remote.H}/highlights",
+                            '{"inputs":${parameters.inputs}}',
+                            {"Content-Type": "application/json", "X-Highlight-Group": "nested"}, pre=pre)
+        conn = remote.connector(f"nested-highlights-{run}", "http", {}, [action], {"key": "test"})
+        cid = ours.ok("POST", "/_plugins/_ml/connectors/_create", conn)["connector_id"]
+        second = ours.ok("POST", "/_plugins/_ml/models/_register",
+                         {"name": f"nested-highlight-{run}", "function_name": "remote", "connector_id": cid})["model_id"]
+        task = ours.ok("POST", f"/_plugins/_ml/models/{second}/_deploy")
+        assert ours.task(task["task_id"])["state"] == "COMPLETED"
+        status, reply, events = mixed(second)
+        groups = [(next((v for k, v in e["headers"].items() if k.lower() == "x-highlight-group"), "body"),
+                   len(json.loads(e["body"])["inputs"])) for e in events if e["path"] == "/highlights"]
+        hits = reply.get("hits", {}).get("hits", [])
+        c.true("separate top-level and nested highlight models", status == 200 and len(hits) == 3 and
+               sorted(groups) == [("body", 3), ("nested", 3)] and
+               all(h.get("highlight", {}).get("body") and
+                   h["inner_hits"]["passages"]["hits"]["hits"][0].get("highlight") for h in hits[:2]) and
+               not hits[2].get("highlight") and not hits[2]["inner_hits"]["passages"]["hits"]["hits"][0].get("highlight"),
+               str((reply, groups)))
         # A zero-sized slice cannot advance. Never ask a stock worker to repeat it.
         remote.take()
         invalid = {"query": {"match": {"body": "weather"}}, "ext": {"semantic_highlighting_batch": True},

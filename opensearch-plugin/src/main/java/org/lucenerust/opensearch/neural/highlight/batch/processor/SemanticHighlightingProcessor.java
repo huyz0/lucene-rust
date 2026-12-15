@@ -81,40 +81,35 @@ public class SemanticHighlightingProcessor implements SearchResponseProcessor, S
 
             EventStatsManager.increment(EventStatName.SEMANTIC_HIGHLIGHTING_BATCH_REQUEST_COUNT);
 
-            HighlightContext context = contextBuilder.build(config, response, startTime);
-            if (context.isEmpty()) {
-                log.debug("No valid hits/inner hits with text to highlight");
+            List<HighlightContext> batches = contextBuilder.groups(config, response, startTime);
+            if (batches.isEmpty()) {
                 responseListener.onResponse(response);
                 return;
             }
-
-            // Resolve the model's actual function type before dispatching, so a local model
-            // configured for batch surfaces a clear error instead of an opaque cast failure
-            // from inside ml-commons.
-            mlCommonsClientAccessor.getModel(context.getModelId(), ActionListener.wrap(mlModel -> {
-                FunctionName modelType = mlModel.getFunctionName();
-                if (modelType != FunctionName.REMOTE) {
-                    responseListener.onFailure(
-                        new IllegalArgumentException(
-                            String.format(
-                                java.util.Locale.ROOT,
-                                "Model [%s] with type [%s] does not support batch inference. "
-                                    + "Batch inference is only supported for REMOTE models. "
-                                    + "Please set 'batch_inference' to false or use a remote model.",
-                                context.getModelId(),
-                                modelType
-                            )
-                        )
-                    );
-                    return;
-                }
-                HighlightContext typed = context.toBuilder().modelType(modelType).build();
-                new BatchExecutor(typed, new HighlightResultApplier(), responseListener).execute();
-            }, err -> handleError(err, response, responseListener)));
+            validateModels(batches, 0, responseListener);
         } catch (Exception e) {
             log.error("Error in semantic highlighting processor", e);
             handleError(e, response, responseListener);
         }
+    }
+
+    /** Resolve every model before any provider receives a document. */
+    private void validateModels(List<HighlightContext> batches, int index, ActionListener<SearchResponse> listener) {
+        if (index == batches.size()) {
+            new BatchExecutor(batches, new HighlightResultApplier(), listener).execute();
+            return;
+        }
+        HighlightContext context = batches.get(index);
+        mlCommonsClientAccessor.getModel(context.getModelId(), ActionListener.wrap(model -> {
+            FunctionName type = model.getFunctionName();
+            if (type != FunctionName.REMOTE) {
+                listener.onFailure(new IllegalArgumentException("Model [" + context.getModelId() + "] with type [" + type
+                    + "] does not support batch inference. Batch inference is only supported for REMOTE models. "
+                    + "Please set 'batch_inference' to false or use a remote model."));
+                return;
+            }
+            validateModels(batches, index + 1, listener);
+        }, err -> handleError(err, context.getOriginalResponse(), listener)));
     }
 
     private void completeProcessing(HighlightContext context, ActionListener<SearchResponse> responseListener) {
@@ -162,17 +157,16 @@ public class SemanticHighlightingProcessor implements SearchResponseProcessor, S
 
     /** Serial pagination — processes the context one slice at a time, up to {@code max_inference_batch_size} per slice. */
     private class BatchExecutor {
-        private final HighlightContext context;
+        private final List<HighlightContext> batches;
+        private int group;
         private final HighlightResultApplier applier;
         private final ActionListener<SearchResponse> responseListener;
-        private final List<SentenceHighlightingRequest> allRequests;
         private int currentIndex = 0;
 
-        BatchExecutor(HighlightContext context, HighlightResultApplier applier, ActionListener<SearchResponse> responseListener) {
-            this.context = context;
+        BatchExecutor(List<HighlightContext> batches, HighlightResultApplier applier, ActionListener<SearchResponse> responseListener) {
+            this.batches = batches;
             this.applier = applier;
             this.responseListener = responseListener;
-            this.allRequests = context.getRequests();
         }
 
         void execute() {
@@ -180,7 +174,14 @@ public class SemanticHighlightingProcessor implements SearchResponseProcessor, S
         }
 
         private void processNextBatch() {
+            HighlightContext context = batches.get(group);
+            List<SentenceHighlightingRequest> allRequests = context.getRequests();
             if (currentIndex >= allRequests.size()) {
+                if (++group < batches.size()) {
+                    currentIndex = 0;
+                    processNextBatch();
+                    return;
+                }
                 completeProcessing(context, responseListener);
                 return;
             }
@@ -198,7 +199,7 @@ public class SemanticHighlightingProcessor implements SearchResponseProcessor, S
             mlCommonsClientAccessor.batchInferenceSentenceHighlighting(
                 context.getModelId(),
                 slice,
-                context.getModelType(),
+                FunctionName.REMOTE,
                 ActionListener.wrap(batchResults -> {
                     try {
                         log.debug("Batch [{}, {}) completed in {}ms", startIdx, endIdx, System.currentTimeMillis() - batchStart);

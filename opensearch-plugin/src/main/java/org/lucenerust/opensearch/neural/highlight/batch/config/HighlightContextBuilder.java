@@ -24,6 +24,25 @@ import org.opensearch.search.SearchHits;
 public class HighlightContextBuilder {
     private static final org.apache.logging.log4j.Logger log = org.apache.logging.log4j.LogManager.getLogger(HighlightContextBuilder.class);
 
+    /** Group targets before expansion so a context can only address its own model. */
+    public List<HighlightContext> groups(HighlightConfig config, SearchResponse response, long startTime) {
+        Map<String, List<SemanticHighlightTarget>> groups = new java.util.LinkedHashMap<>();
+        for (SemanticHighlightTarget target : config.getTargetsOrEmpty()) {
+            String id = stringOption(target, SemanticHighlightingConstants.MODEL_ID, null);
+            groups.computeIfAbsent(id, ignored -> new ArrayList<>()).add(target);
+        }
+        List<HighlightContext> result = new ArrayList<>();
+        for (var targets : groups.values()) {
+            HighlightContext context = build(config.toBuilder().targets(targets).build(), response, startTime);
+            if (context.isEmpty()) continue;
+            if (context.getMaxBatchSize() <= 0) {
+                throw new IllegalArgumentException("max_inference_batch_size must be positive");
+            }
+            result.add(context);
+        }
+        return result;
+    }
+
     /**
      * Expands every target in {@code config} against the hits in {@code response}.
      *

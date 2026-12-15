@@ -37,6 +37,18 @@ public class HighlightInferenceTest {
     }
 
     @Test
+    public void leadingNullDoesNotDiscardLaterRows() {
+        assertEquals(List.of(List.of(), List.of(SPAN)),
+            HighlightInference.batch(List.of(tensor(Arrays.asList(null, List.of(SPAN)))), 2));
+        assertEquals(List.of(List.of(), List.of()),
+            HighlightInference.batch(List.of(tensor(Arrays.asList(null, null))), 2));
+        assertEquals(List.of(List.of(SPAN)),
+            HighlightInference.batch(List.of(tensor(Arrays.asList(null, SPAN))), 1));
+        assertEquals(List.of(List.of()),
+            HighlightInference.batch(List.of(tensor(Arrays.asList(null, null))), 1));
+    }
+
+    @Test
     public void malformedProviderResultsFailBeforeApplication() {
         for (Object value : List.of(4, List.of(1), List.of(List.of(), 3), List.of(List.of("bad")))) {
             assertThrows(IllegalStateException.class, () -> HighlightInference.batch(List.of(tensor(value))));
