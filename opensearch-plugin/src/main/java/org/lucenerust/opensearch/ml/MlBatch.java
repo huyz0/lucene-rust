@@ -189,8 +189,17 @@ public final class MlBatch {
         task(ml, id, cancel, false, listener);
     }
 
-    static void poll(MlCommons ml, String id, ActionListener<Response> listener) {
-        task(ml, id, false, true, listener);
+    static void poll(MlCommons ml, String id, String tenant, ActionListener<Response> listener) {
+        // Restore the scheduler's context before moving on to the next tenant,
+        // including when a provider fails asynchronously.
+        MlIndices.<Response>system(ml.client(), scoped -> {
+            try {
+                MlTenant.receive(ml, tenant);
+                task(ml, id, false, true, scoped);
+            } catch (Exception e) {
+                scoped.onFailure(e);
+            }
+        }, listener);
     }
 
     private static void task(MlCommons ml, String id, boolean cancel, boolean background, ActionListener<Response> listener) {

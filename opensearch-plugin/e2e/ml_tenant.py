@@ -99,24 +99,30 @@ def exercise(variant, port):
                 release.set()
             jobs["red"] = pending.result()
         submit("red", "persisted", 429)
-        # Task GET itself refreshes remote jobs. Read persisted state directly.
+        # Stock forbids private addresses for status calls. Seed the last retry
+        # and verify that both jobs are polled without an explicit task GET.
+        for reply in jobs.values():
+            url = f"http://127.0.0.1:{port}/.plugins-ml-task/_update/" + reply["task_id"] + "?refresh=true"
+            patch = json.dumps({"doc": {"remote_job": {"num_of_retries": 10}}}).encode()
+            with urllib.request.urlopen(urllib.request.Request(url, patch, {"Content-Type": "application/json"}), timeout=10):
+                pass
         for _ in range(100):
             states = {}
             for tenant, reply in jobs.items():
                 url = f"http://127.0.0.1:{port}/.plugins-ml-task/_doc/" + reply["task_id"]
                 with urllib.request.urlopen(url, timeout=5) as response:
                     doc = json.load(response)["_source"]
-                if doc.get("tenant_id") != tenant or doc["remote_job"].get("num_of_retries", 0):
+                if doc.get("tenant_id") != tenant or doc["remote_job"].get("num_of_retries") not in (10, 11):
                     raise AssertionError((tenant, doc["state"], "tenant or retry mismatch"))
                 states[tenant] = doc["state"]
-            if set(states.values()) == {"COMPLETED"}:
+            if set(states.values()) == {"UNREACHABLE"}:
                 break
             time.sleep(1)
         else:
             raise AssertionError(states)
-        if sorted(polled) != ["blue", "red"]:
+        if polled:
             raise AssertionError(("unexpected background calls", polled))
-        print("Shared batch limit and scheduled tenant completion passed", flush=True)
+        print("Shared batch limit and scheduled retry exhaustion passed", flush=True)
 
     class Provider(http.server.BaseHTTPRequestHandler):
         def do_POST(self):

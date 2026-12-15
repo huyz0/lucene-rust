@@ -102,16 +102,7 @@ final class MlRoutingSync implements AutoCloseable {
         }
         try {
             Job job = jobs.get(position);
-            // Each poll gets an isolated context. The next callback runs back in
-            // the scheduler context even when a provider fails asynchronously.
-            MlIndices.<MlActions.Response>system(ml.client(), listener -> {
-                try {
-                    MlTenant.receive(ml, job.tenant());
-                    MlBatch.poll(ml, job.id(), listener);
-                } catch (Exception e) {
-                    listener.onFailure(e);
-                }
-            }, ActionListener.wrap(done -> pollNext(jobs, position + 1, term), failure -> {
+            MlBatch.poll(ml, job.id(), job.tenant(), ActionListener.wrap(done -> pollNext(jobs, position + 1, term), failure -> {
                 LogManager.getLogger(MlRoutingSync.class).debug("Batch task [{}] refresh failed", job.id());
                 pollNext(jobs, position + 1, term);
             }));
