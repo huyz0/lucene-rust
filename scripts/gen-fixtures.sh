@@ -407,12 +407,12 @@ BWC_OWNED='^bwc(-big|-quantized|-completion)?/'
 # scripts/check-date-locales-jdk25.sh in CI's JDK 25 step.
 JDK25_OWNED='^analysis_date_locales/(dates_jdk25\.txt|numbers_jdk25\.tsv)$'
 # Written by a real OpenSearch node with the neural-search plugin, through
-# scripts/gen-seismic-fixture.py (Docker), not by a Lucene generator; and by
+# scripts/gen-seismic-fixture.py and scripts/gen-nsparse-fixture.py, and by
 # OpenSearch's custom-codecs plugin through scripts/check-zstd-stored-fields.sh
 # --fixture; and by OpenSearch's own Painless engine through
 # opensearch-plugin/tools/painless-corpus/ScoreCorpus.java (an index and the
 # scores OpenSearch gives it, verified by painless_score.rs).
-OPENSEARCH_OWNED='^(seismic|opensearch_zstd|painless-score|painless-moving)/'
+OPENSEARCH_OWNED='^((seismic|opensearch_zstd|painless-score|painless-moving)/|nsparse/(inline|inverted|shared)[.](nsparse|tsv)$)'
 # Written by the real Faiss library (python faiss-cpu, not linked into any
 # build) through scripts/gen-faiss-fixtures.py, with the results Faiss itself
 # returns; crates/lucene-faiss reads them.

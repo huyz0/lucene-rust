@@ -36,13 +36,19 @@ every hit against stock. CPU and resident memory cover the whole node.
 This small corpus checks execution overhead. It cannot establish large
 index memory use or a production speedup.
 
-In the 100 GB sandbox all 60 results matched across flush, deletion,
+Stock's `SparseAnnQueryBuilder.preprocessQueryTokens` folds tokens modulo
+32768 before passing the raw query map to the native scorer. The live
+comparison checks documents for 0, 32768, 32767 and 65535 separately.
+The writer retains 16-bit posting IDs. Java copies the native buffer in
+chunks of at most 64 KiB. Native encoding still builds the file in RAM.
+
+In the 100 GB sandbox all 80 results matched across flush, deletion,
 merge, exchanged implementations and rollback. Before passing the current
 live mask to the scorer, deleting document 241 returned 120 in place of
 230. Both nodes rejected disabled mapping, search and writes with HTTP 400.
 The separate `check-sparse-plugin.py` run matched 216 exact queries and
-266 request counts after deferring parser events on direct-search handoff
-(previously 396 versus 264, before adding two size-boundary probes).
+268 request counts after deferring parser events on direct-search handoff
+(previously 396 versus 264, before adding size and deletion probes).
 
 For 242 documents on one shard, these are both passes in execution order
 on each node. Times include HTTP. RSS is process-wide, in MiB.
