@@ -72,7 +72,60 @@ public final class MlExecuteWireCheck {
         }
     }
 
+    private static void training(String function, Map<String, Object> parameters) throws Exception {
+        var types = List.of("SHORT", "LONG", "INTEGER", "FLOAT", "DOUBLE", "BOOLEAN", "STRING");
+        var values = List.of(1, 12345678901L, 4, 1.5, 2.5, true, "label");
+        var columns = types.stream().map(t -> Map.of("name", "col" + t, "column_type", t)).toList();
+        var cells = java.util.stream.IntStream.range(0, types.size())
+            .mapToObj(i -> Map.of("column_type", types.get(i), "value", values.get(i))).toList();
+        var frame = Map.of("column_metas", columns, "rows", List.of(Map.of("values", cells)));
+        var body = Map.of("parameters", parameters, "input_data", frame);
+        var request = new MlActions.Request(Map.of("algorithm", function, "async", "true"), MlActions.Response.of(body).json).asTraining();
+        try (var out = new BytesStreamOutput(); var echoed = new BytesStreamOutput()) {
+            request.writeTo(out);
+            try (var stream = out.bytes().streamInput()) {
+                var stock = new org.opensearch.ml.common.transport.training.MLTrainingTaskRequest(stream);
+                equal(0, stream.available());
+                equal(FunctionName.valueOf(function), stock.getMlInput().getAlgorithm());
+                equal(true, stock.isAsync());
+                stock.writeTo(echoed);
+            }
+            try (var in = echoed.bytes().streamInput()) {
+                var decoded = MlActions.Request.readTraining(in);
+                equal(0, in.available());
+                equal(true, decoded.assigned);
+                equal(request.json(), decoded.json());
+            }
+        }
+    }
+
+    private static void localModels() throws Exception {
+        training("KMEANS", Map.of("centroids", 2, "distance_type", "L1", "iterations", 11));
+        training("AD_LIBSVM", Map.of("kernel", "RBF", "gamma", 1.2, "nu", 0.7, "degree", 3));
+        training("RCF_SUMMARIZE", Map.of("distance_type", "L2", "parallel", false, "phase1_reassign", true, "max_k", 4));
+        training("FIT_RCF", Map.of("number_of_trees", 50, "time_field", "timestamp", "time_decay", 0.01));
+        training("BATCH_RCF", Map.of("training_data_size", 10, "anomaly_score_threshold", 0.7));
+        for (String regression : List.of("LINEAR_REGRESSION", "LOGISTIC_REGRESSION")) {
+            training(regression, Map.of("target", "label", "optimiser", "ADAM", "momentum_type", "NESTEROV",
+                "epsilon", 0.001, "learning_rate", 0.02, "momentum_factor", 0.3, "seed", 7));
+        }
+        Map<String, Object> pair = Map.of("question", "q", "context", "a b c");
+        var qa = new MlActions.Request(Map.of("model_id", "span"), MlActions.Response.of(pair).json, "QUESTION_ANSWERING", null);
+        try (var out = new BytesStreamOutput(); var echoed = new BytesStreamOutput()) {
+            qa.writeTo(out);
+            try (var stream = out.bytes().streamInput()) {
+                new org.opensearch.ml.common.transport.prediction.MLPredictionTaskRequest(stream).writeTo(echoed);
+                equal(0, stream.available());
+            }
+            try (var stream = echoed.bytes().streamInput()) {
+                equal(pair, new MlActions.Request(stream, true).json());
+                equal(0, stream.available());
+            }
+        }
+    }
+
     public static void main(String[] args) throws Exception {
+        localModels();
         request(Map.of("parameters", Map.of("question", "hello")));
         request(Map.of("input", "question", "parameters", Map.of("memory_id", "session")));
         var blocks = List.of(Map.of("type", "text", "text", "hi"),

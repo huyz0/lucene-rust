@@ -342,7 +342,14 @@ public final class LocalModels {
             return;
         }
         if ("QUESTION_ANSWERING".equals(function)) {
-            throw new IllegalArgumentException("accelerated-search runs the question answering function on TorchScript models only");
+            if (isHighlighter(model)) throw new IllegalArgumentException("sentence highlighting requires a TorchScript model");
+            loadRuntime();
+            long[] handle = new long[1];
+            if (NativeMl.mlExtractiveOpen(onnx.toString(), Files.readAllBytes(tokenizer), handle) != NativeBridge.OK) {
+                throw new IllegalArgumentException(NativeBridge.lastError());
+            }
+            put(modelId, new Deployed(handle[0], function, model));
+            return;
         }
         if ("SPARSE_ENCODING".equals(function) || "TEXT_SIMILARITY".equals(function)) {
             loadRuntime();
@@ -377,13 +384,14 @@ public final class LocalModels {
         Map<String, Object> config = (Map<String, Object>) model.getOrDefault("model_config", Map.of());
         String pooling = String.valueOf(config.getOrDefault("pooling_mode", "MEAN"));
         boolean normalize = Boolean.TRUE.equals(config.get("normalize_result"));
-        if ("QUESTION_ANSWERING".equals(function)) {
+        if ("QUESTION_ANSWERING".equals(function) && isHighlighter(model)) {
             openHighlighter(modelId, model, config, file, tokenizer);
             return;
         }
         int kind = switch (function) {
             case "SPARSE_ENCODING" -> NativeMl.TORCH_SPARSE_ENCODING;
             case "TEXT_SIMILARITY" -> NativeMl.TORCH_TEXT_SIMILARITY;
+            case "QUESTION_ANSWERING" -> NativeMl.TORCH_EXTRACTIVE;
             default -> "sentence_transformers".equalsIgnoreCase(String.valueOf(config.get("framework_type")))
                 ? NativeMl.TORCH_SENTENCE_TRANSFORMERS
                 : NativeMl.TORCH_HUGGING_FACE;
@@ -406,9 +414,6 @@ public final class LocalModels {
     @SuppressWarnings("unchecked")
     private void openHighlighter(String modelId, Map<String, Object> model, Map<String, Object> config, Path file, Path tokenizer)
         throws IOException {
-        if ("sentence_highlighting".equalsIgnoreCase(String.valueOf(config.get("model_type"))) == false) {
-            throw new IllegalArgumentException("accelerated-search runs the sentence_highlighting question answering model only");
-        }
         Map<String, Object> extra = config.get("additional_config") instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
         int maxLength = configInt(config, extra, "token_max_length", 512);
         int stride = configInt(config, extra, "token_overlap_stride", 128);
@@ -437,6 +442,27 @@ public final class LocalModels {
 
     private static boolean configFlag(Map<String, Object> config, Map<String, Object> extra, String key, boolean fallback) {
         return configValue(config, extra, key) instanceof Boolean b ? b : fallback;
+    }
+
+    private static boolean isHighlighter(Map<String, Object> model) {
+        return model.get("model_config") instanceof Map<?, ?> config
+            && "sentence_highlighting".equalsIgnoreCase(String.valueOf(config.get("model_type")));
+    }
+
+    Map<String, Object> answer(String modelId, String question, String context) {
+        Deployed d = deployed(modelId);
+        Map<String, Object> tensor;
+        if (isHighlighter(d.model())) {
+            List<Map<String, Object>> highlights = new ArrayList<>();
+            for (Highlight h : highlight(modelId, question, context)) {
+                highlights.add(Map.of("text", h.text(), "position", h.position(), "start", h.start(), "end", h.end()));
+            }
+            tensor = Map.of("name", "highlights", "dataAsMap", Map.of("highlights", highlights));
+        } else {
+            ByteBuffer bytes = result(NativeMl.mlAnswer(d.handle(), question, context));
+            tensor = Map.of("result", StandardCharsets.UTF_8.decode(bytes).toString());
+        }
+        return Map.of("inference_results", List.of(Map.of("output", List.of(tensor))));
     }
 
     /** A sentence of a context that answers a question: its index, offsets in the context and text. */

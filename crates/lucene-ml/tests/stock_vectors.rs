@@ -41,6 +41,27 @@ fn expected() -> Value {
 }
 
 #[test]
+fn matches_stock_extractive_answers() {
+    if !runtime_loaded() {
+        return;
+    }
+    let tokenizer = std::fs::read(fixtures().join("tokenizer.json")).unwrap();
+    let model =
+        lucene_ml::extractive::ExtractiveModel::load(&fixtures().join("tiny-qa.onnx"), &tokenizer)
+            .unwrap();
+    for (context, expected) in [
+        ("a b c", "a b c"),
+        ("the quick brown fox", "the quick brown"),
+        ("a, b c", "a , b"),
+        ("unrecognized letters", "unr"),
+        ("\u{6771}\u{4eac} a b", "[UNK] [UNK] a"),
+    ] {
+        assert_eq!(model.answer("q", context).unwrap(), expected);
+    }
+    assert!(model.answer("q", "x").is_err());
+}
+
+#[test]
 fn matches_stock_for_every_model_and_pooling_mode() {
     if !runtime_loaded() {
         return;

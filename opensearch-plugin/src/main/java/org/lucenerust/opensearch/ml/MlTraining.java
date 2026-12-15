@@ -65,7 +65,7 @@ public final class MlTraining {
         private final TransportService transport;
 
         Training(MlActions.Type type, TransportService t, ActionFilters f, NamedXContentRegistry registry) {
-            super(type, t, f);
+            super(type, t, f, Request::readTraining);
             this.registry = registry;
             this.combined = type == TRAIN_PREDICT;
             this.transport = t;
@@ -75,31 +75,30 @@ public final class MlTraining {
         void run(MlCommons ml, Request request, ActionListener<Response> listener) throws IOException {
             String algorithm = request.param("algorithm");
             if (!ALGORITHMS.contains(algorithm)) throw new IllegalArgumentException("Unsupported algorithm: " + algorithm);
-            var workers = ml.eligibleNodes(algorithm);
+            var workers = ml.eligibleNodes(algorithm, true);
             if (workers.stream().noneMatch(node -> node.getId().equals(ml.localNodeId()))) {
-                if (request.param("forwarded") != null) throw new IllegalArgumentException("Training worker is no longer eligible");
-                Map<String, String> params = new LinkedHashMap<>(request.params);
-                params.put("forwarded", "true");
+                if (request.assigned) throw new IllegalArgumentException("Training worker is no longer eligible");
                 var action = combined ? TRAIN_PREDICT : TRAIN;
-                transport.sendRequest(workers.getFirst(), action.name(), new Request(params, request.body),
+                transport.sendRequest(workers.getFirst(), action.name(), new Request(request.params, request.body).asTraining(),
                     org.opensearch.transport.TransportRequestOptions.EMPTY,
-                    new org.opensearch.action.ActionListenerResponseHandler<>(listener, Response::new));
+                    new org.opensearch.action.ActionListenerResponseHandler<>(listener, Response::stockPredict));
                 return;
             }
+            ml.checkLocalResources();
             Map<String, Object> body = request.json();
             TrainingFrame.load(ml, body, registry, ActionListener.wrap(frame -> {
                 var model = new TabularModels(algorithm, frame, parameters(body));
                 if (!combined && Boolean.parseBoolean(request.param("async"))) {
                     ml.createTask("TRAINING", algorithm, null, List.of(ml.localNodeId()), true,
                         ActionListener.wrap(id -> {
-                            listener.onResponse(Response.of(Map.of("task_id", id, "status", "CREATED")));
+                            listener.onResponse(Response.of(Map.of("task_id", id, "status", "CREATED")).asStockPredict());
                             MlTraining.execute(ml, model, combined, ActionListener.wrap(
                                 result -> ml.finishTask(id, "COMPLETED", result.containsKey("model_id")
                                     ? Map.of("model_id", result.get("model_id")) : Map.of()),
                                 e -> ml.finishTask(id, "FAILED", Map.of("error", String.valueOf(e.getMessage())))));
                         }, listener::onFailure));
                 } else {
-                    MlTraining.execute(ml, model, combined, ActionListener.wrap(result -> listener.onResponse(Response.of(result)), listener::onFailure));
+                    MlTraining.execute(ml, model, combined, ActionListener.wrap(result -> listener.onResponse(Response.of(result).asStockPredict()), listener::onFailure));
                 }
             }, listener::onFailure));
         }
@@ -152,11 +151,23 @@ public final class MlTraining {
             ml.predict(route, id, body, ActionListener.wrap(m -> listener.onResponse(Response.of(m).asStockPredict()), listener::onFailure));
             return;
         }
-        var workers = ml.eligibleNodes(batch ? "REMOTE" : route);
+        var workers = ml.eligibleNodes(batch ? "REMOTE" : route, !batch);
         // A stable worker serializes batch admissions across accelerated coordinators.
         var worker = workers.stream().min(java.util.Comparator.comparing(org.opensearch.cluster.node.DiscoveryNode::getId)).orElseThrow();
         if (batch ? !worker.getId().equals(ml.localNodeId()) : workers.stream().noneMatch(n -> n.getId().equals(ml.localNodeId()))) {
-            if (forwarded) throw new IllegalArgumentException("Prediction worker is no longer eligible");
+            if (forwarded || r.assigned) throw new IllegalArgumentException("Prediction worker is no longer eligible");
+            if (!batch) {
+                if (route != null) {
+                    ml.stockNodes.predict(worker, id, route, MlCommons.json(body), listener);
+                } else {
+                    ml.getModel(id, true, ActionListener.wrap(model -> {
+                        String algorithm = String.valueOf(model.get("algorithm"));
+                        if (!ALGORITHMS.contains(algorithm)) throw new IllegalArgumentException("Model algorithm does not match request");
+                        ml.stockNodes.predict(worker, id, algorithm, MlCommons.json(body), listener);
+                    }, listener::onFailure));
+                }
+                return;
+            }
             transport.sendRequest(worker, WORKER.name(), new Request(r.params, r.body),
                 org.opensearch.transport.TransportRequestOptions.EMPTY,
                 new org.opensearch.action.ActionListenerResponseHandler<>(listener, Response::new));
@@ -180,12 +191,13 @@ public final class MlTraining {
                 || java.util.Collections.disjoint(roles, caller.getBackendRoles()))) {
                 throw new org.opensearch.OpenSearchException("User: " + caller.getName() + " does not have permissions to run predict by model: " + id);
             }
+            ml.checkLocalResources();
             TrainingFrame.load(ml, body, registry, ActionListener.wrap(frame ->
                 ml.client().threadPool().executor(MlCommons.PREDICT_THREAD_POOL).execute(() -> {
                     try {
                         var model = new TabularModels(algorithm, frame, parameters(body));
                         byte[] bytes = Base64.getDecoder().decode((String) doc.get("model_content"));
-                        listener.onResponse(Response.of(model.predict(bytes)));
+                        listener.onResponse(Response.of(model.predict(bytes)).asStockPredict());
                     } catch (Exception e) {
                         listener.onFailure(e);
                     }

@@ -131,6 +131,7 @@ final class MlReact {
         if (run.params.containsKey("llm_response_exclude_path")) {
             data = exclude(data, run.params.get("llm_response_exclude_path"));
         }
+        run.lastThought = null;
         String raw = MlCommons.json(data);
         Map<?, ?> result = data;
         if (data.size() == 1 && data.containsKey("response")) {
@@ -155,6 +156,7 @@ final class MlReact {
         } else if (run.params.containsKey("tool_calls_path")) {
             return filtered(run, data, raw);
         }
+        if (result.get("thought") instanceof String thought) run.lastThought = thought;
         String answer = result.get("final_answer") == null ? null : text(result.get("final_answer"));
         String action = result.get("action") == null ? null : text(result.get("action"));
         String input = result.get("action_input") == null ? "null" : text(result.get("action_input"));

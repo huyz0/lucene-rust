@@ -24,12 +24,7 @@ final class MlV2Runner {
     private int saved;
     private int prior;
     private int round;
-    private long input;
-    private long output;
-    private long total;
-    private boolean measured;
-    private long cacheRead;
-    private long cacheCreated;
+    private Map<String, Long> counters;
 
     MlV2Runner(MlCommons ml, MlAgentRunner tools, MlChatRunner.Run run, String configs, ActionListener<Map<String, Object>> listener) {
         this.ml = ml;
@@ -348,25 +343,12 @@ final class MlV2Runner {
         throw new IllegalArgumentException("Missing model response field " + key);
     }
 
-    private static long tokens(Map<?, ?> usage, String... names) {
-        for (String name : names) {
-            if (usage.get(name) instanceof Number value) {
-                return value.longValue();
-            }
-        }
-        return 0;
-    }
-
     @SuppressWarnings("unchecked")
     private void respond(Map<?, ?> data) {
-        Object counters = data.get("usage") != null ? data.get("usage") : data.get("usageMetadata");
-        if (counters instanceof Map<?, ?> usage) {
-            measured = true;
-            cacheRead += tokens(usage, "cacheReadInputTokens");
-            cacheCreated += tokens(usage, "cacheCreationInputTokens");
-            input += tokens(usage, "prompt_tokens", "inputTokens", "promptTokenCount");
-            output += tokens(usage, "completion_tokens", "outputTokens", "candidatesTokenCount");
-            total += tokens(usage, "total_tokens", "totalTokens", "totalTokenCount");
+        Map<String, Long> current = MlAgentUsage.extract(run.style, data);
+        if (current != null) {
+            if (counters == null) counters = current;
+            else current.forEach((key, value) -> counters.merge(key, value, Long::sum));
         }
         // V2 builds the request with the registered provider. An interface override
         // affects response handling only. DeepSeek reads its filter from the request.
@@ -403,10 +385,16 @@ final class MlV2Runner {
 
     private void finish(String reason, Map<String, Object> message) {
         Map<String, Long> usage = new LinkedHashMap<>();
-        if (measured) {
+        if (counters != null) {
+            Long input = counters.get("input_tokens");
+            Long output = counters.get("output_tokens");
+            Long total = counters.get("total_tokens");
+            if (total == null && input != null && output != null) total = input + output;
+            long cacheRead = counters.getOrDefault("cache_read_input_tokens", 0L);
+            long cacheCreated = counters.getOrDefault("cache_creation_input_tokens", 0L);
             usage.put("inputTokens", input);
             usage.put("outputTokens", output);
-            usage.put("totalTokens", total == 0 ? input + output : total);
+            usage.put("totalTokens", total);
             if (cacheRead > 0) usage.put("cacheReadInputTokens", cacheRead);
             if (cacheCreated > 0) usage.put("cacheCreationInputTokens", cacheCreated);
         }

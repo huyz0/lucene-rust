@@ -69,10 +69,10 @@ def answer(n, mid, path, body):
     return {"status": s, "body": json.loads(json.dumps(o).replace(mid, "<id>"))}
 
 
-def highlighter(c, ours, stock, close):
+def highlighter(c, ours, stock, close, registration=REGISTER):
     ids = {}
     for side, n in (("ours", ours), ("stock", stock)):
-        s, r = n.call("POST", "/_plugins/_ml/models/_register", REGISTER)
+        s, r = n.call("POST", "/_plugins/_ml/models/_register", registration)
         assert s == 200, r
         t = n.task(r["task_id"])
         assert t.get("model_id"), t
@@ -87,6 +87,9 @@ def highlighter(c, ours, stock, close):
     }
     for label, body in CASES.items():
         got = {side: answer(n, ids[side], paths["predict"], body) for side, n in (("ours", ours), ("stock", stock))}
+        if label == "weather" and registration is not REGISTER:
+            c.true("sentence fixture returned both ends of the context", got["stock"]["status"] == 200
+                   and all(text in json.dumps(got["stock"]) for text in ("The weather is nice", "The sky is blue")), str(got["stock"]))
         c.same(f"highlighter {label}", got["ours"], got["stock"])
     body = {"question": "How is the weather?", "context": WEATHER}
     for label in ("predict by model path",):

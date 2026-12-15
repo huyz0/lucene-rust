@@ -4,7 +4,8 @@
 package org.lucenerust.opensearch.ml;
 
 import org.opensearch.OpenSearchStatusException;
-import org.opensearch.common.settings.Setting;
+import org.opensearch.core.common.breaker.CircuitBreaker;
+import org.opensearch.core.common.breaker.CircuitBreakingException;
 import org.opensearch.core.rest.RestStatus;
 
 import java.io.IOException;
@@ -14,6 +15,7 @@ import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.IntSupplier;
+import java.util.function.LongSupplier;
 
 /**
  * What a node refuses to start for lack of memory: ml-commons' memory circuit breakers (the JVM heap
@@ -24,18 +26,24 @@ import java.util.function.IntSupplier;
  */
 final class MlLimits {
     static final String HEAP_OPEN = "Memory Circuit Breaker is open, please check your resources!";
+    static final String DISK_OPEN = "Disk Circuit Breaker is open, please check your resources!";
     static final String NATIVE_OPEN = "Native Memory Circuit Breaker is open, please check your resources!";
     /** Bytes of heap one float of an answer costs at its peak: a boxed list element, the JSON builder, and the byte copies the response goes through. */
     static final long HEAP_PER_FLOAT = 100;
     private static final long COLLECT_EVERY_MILLIS = 5_000;
 
+    private final LongSupplier diskThreshold;
+    private final LongSupplier freeBytes;
     private final IntSupplier heapThreshold;
     private final IntSupplier nativeThreshold;
     private final IntSupplier maxModels;
     private final AtomicInteger trips;
     private final AtomicLong lastCollection = new AtomicLong(Long.MIN_VALUE / 2);
 
-    MlLimits(IntSupplier heapThreshold, IntSupplier nativeThreshold, IntSupplier maxModels, AtomicInteger trips) {
+    MlLimits(IntSupplier heapThreshold, IntSupplier nativeThreshold, IntSupplier maxModels, AtomicInteger trips,
+             LongSupplier diskThreshold, LongSupplier freeBytes) {
+        this.diskThreshold = diskThreshold;
+        this.freeBytes = freeBytes;
         this.heapThreshold = heapThreshold;
         this.nativeThreshold = nativeThreshold;
         this.maxModels = maxModels;
@@ -43,12 +51,14 @@ final class MlLimits {
     }
 
     /** The limits of a node, read from its settings. */
-    static MlLimits of(java.util.function.Function<Setting<Integer>, Integer> setting, AtomicInteger trips) {
+    static MlLimits of(MlCommons ml, Path dataDir, AtomicInteger trips) {
         return new MlLimits(
-            () -> setting.apply(MlSettings.ML_COMMONS_JVM_HEAP_MEM_THRESHOLD),
-            () -> setting.apply(MlSettings.ML_COMMONS_NATIVE_MEM_THRESHOLD),
-            () -> setting.apply(MlSettings.ML_COMMONS_MAX_MODELS_PER_NODE),
-            trips
+            () -> ml.setting(MlSettings.ML_COMMONS_JVM_HEAP_MEM_THRESHOLD),
+            () -> ml.setting(MlSettings.ML_COMMONS_NATIVE_MEM_THRESHOLD),
+            () -> ml.setting(MlSettings.ML_COMMONS_MAX_MODELS_PER_NODE),
+            trips,
+            () -> ml.setting(MlSettings.ML_COMMONS_DISK_FREE_SPACE_THRESHOLD).getBytes(),
+            dataDir.toFile()::getFreeSpace
         );
     }
 
@@ -59,6 +69,11 @@ final class MlLimits {
 
     /** As {@link #checkBreakers()}, counting {@code heapNeeded} more bytes of heap as already used. */
     void checkBreakers(long heapNeeded) {
+        long threshold = diskThreshold.getAsLong();
+        if (threshold > 0 && freeBytes.getAsLong() < threshold) {
+            trips.incrementAndGet();
+            throw new CircuitBreakingException(DISK_OPEN, CircuitBreaker.Durability.TRANSIENT);
+        }
         String open = open(heapNeeded);
         if (HEAP_OPEN.equals(open) && collectIfDue()) {
             // The heap counts garbage: a refusal is for live data, so collect once and look again.

@@ -113,7 +113,7 @@ public final class MlCommons {
     private final ClusterService clusterService;
     private final ThreadPool threadPool;
     private final MlIndices indices;
-    private final MlAgents agents = new MlAgents(this);
+    private final MlAgents agents;
     private final MlMemoryContainers containers = new MlMemoryContainers(this);
     private final MlMemory memory = new MlMemory(this);
     private final LocalModels local;
@@ -123,7 +123,7 @@ public final class MlCommons {
     private final MlStats stats = new MlStats();
     private final MlLimits limits;
     /** The tasks this node created that have not finished, for the profile API. */
-    private final Map<String, Map<String, Object>> activeTasks = new java.util.concurrent.ConcurrentHashMap<>();
+    private final MlTaskActivity activity = new MlTaskActivity();
     /** The function of each register task in flight, for the stats' failure counts. */
     private final Map<String, String> registering = new java.util.concurrent.ConcurrentHashMap<>();
     private final AtomicBoolean redeployed = new AtomicBoolean();
@@ -133,16 +133,19 @@ public final class MlCommons {
         ClusterService clusterService,
         ThreadPool threadPool,
         org.opensearch.script.ScriptService scripts,
-        Path cacheDir,
-        Path runtimeLibrary
+        Path dataDir,
+        Path runtimeLibrary,
+        org.opensearch.core.xcontent.NamedXContentRegistry registry
     ) {
         this.client = client;
+        this.agents = new MlAgents(this, registry);
         this.groups = new ModelGroups(this, clusterService);
         this.clusterService = clusterService;
         this.threadPool = threadPool;
         this.indices = new MlIndices(client, clusterService);
         this.remote = new RemoteModels(client, clusterService, indices, scripts);
-        this.limits = MlLimits.of(this::setting, stats.breakerTrips);
+        Path cacheDir = dataDir.resolve("ml_cache").resolve("models_cache");
+        this.limits = MlLimits.of(this, dataDir, stats.breakerTrips);
         this.local = new LocalModels(client, remote, cacheDir, runtimeLibrary, limits);
         this.cacheDir = cacheDir;
     }
@@ -159,9 +162,10 @@ public final class MlCommons {
         ThreadPool threadPool,
         org.opensearch.script.ScriptService scripts,
         Path dataDir,
-        Path runtimeLibrary
+        Path runtimeLibrary,
+        org.opensearch.core.xcontent.NamedXContentRegistry registry
     ) {
-        MlCommons ml = new MlCommons(client, clusterService, threadPool, scripts, dataDir.resolve("ml_cache").resolve("models_cache"), runtimeLibrary);
+        MlCommons ml = new MlCommons(client, clusterService, threadPool, scripts, dataDir, runtimeLibrary, registry);
         instance = ml;
         clusterService.addListener(ml.redeployListener());
         ml.routingSync = new MlRoutingSync(ml, clusterService, threadPool);
@@ -338,27 +342,11 @@ public final class MlCommons {
     }
 
     void createTask(String type, String function, String modelId, List<String> workers, boolean async, ActionListener<String> listener) {
-        Map<String, Object> task = new LinkedHashMap<>();
-        if (modelId != null) task.put("model_id", modelId);
-        task.put("task_type", type);
-        task.put("function_name", function);
-        task.put("state", "TRAINING".equals(type) ? "RUNNING" : "CREATED");
-        task.put("worker_node", workers);
-        long t = now();
-        task.put("create_time", t);
-        task.put("last_update_time", t);
-        task.put("is_async", async);
-        indexDoc(MlIndices.TASK, null, task, ActionListener.wrap(r -> {
-            Map<String, Object> active = new LinkedHashMap<>();
-            active.put("task_id", r.getId());
-            active.putAll(task);
-            activeTasks.put(r.getId(), active);
-            listener.onResponse(r.getId());
-        }, listener::onFailure));
+        activity.create(this, type, function, modelId, workers, async, listener);
     }
 
     void finishTask(String taskId, String state, Map<String, Object> extra) {
-        activeTasks.remove(taskId);
+        activity.finish(taskId);
         registering.remove(taskId);
         Map<String, Object> fields = new LinkedHashMap<>(extra);
         fields.put("state", state);
@@ -366,7 +354,7 @@ public final class MlCommons {
         updateDoc(MlIndices.TASK, taskId, fields, logged("task update"));
     }
 
-    private void failTask(String taskId, Exception e) {
+    void failTask(String taskId, Exception e) {
         String function = registering.get(taskId);
         if (function != null && "model content changed".equals(e.getMessage()) == false) {
             stats.failure(function, null, "register");
@@ -494,7 +482,7 @@ public final class MlCommons {
                 response.put("task_id", taskId);
                 response.put("status", "CREATED");
                 listener.onResponse(response);
-                threadPool.executor(REGISTER_THREAD_POOL).execute(() -> registerPretrained(taskId, body, deploy));
+                activity.startRegistration(this, taskId, () -> registerPretrained(taskId, body, deploy));
             }, listener::onFailure));
             return;
         }
@@ -517,7 +505,7 @@ public final class MlCommons {
             response.put("task_id", taskId);
             response.put("status", "CREATED");
             listener.onResponse(response);
-            threadPool.executor(REGISTER_THREAD_POOL).execute(() -> register(taskId, function, body, deploy));
+            activity.startRegistration(this, taskId, () -> register(taskId, function, body, deploy));
         }, listener::onFailure));
     }
 
@@ -626,11 +614,16 @@ public final class MlCommons {
                     failTask(taskId, e);
                     listener.onFailure(e);
                 });
+                if (!activity.register(taskId, setting(MlSettings.ML_COMMONS_MAX_REGISTER_MODEL_TASKS_PER_NODE))) {
+                    failed.onFailure(new MlTaskActivity.MLLimitExceededException());
+                    return;
+                }
                 groups.groupAndVersion(body, ActionListener.wrap(gv -> {
                     Map<String, Object> model = new LinkedHashMap<>();
                     model.put("name", body.get("name"));
                     model.put("model_group_id", gv.getKey());
                     model.put("algorithm", "REMOTE");
+                    MlTaskActivity.copyDeploySetting(body, model);
                     model.put("model_version", gv.getValue());
                     if (body.get("description") != null) {
                         model.put("description", body.get("description"));
@@ -653,7 +646,7 @@ public final class MlCommons {
                             @Override
                             public void onResponse(UpdateResponse u) {
                                 // Synchronous remote registration persists completion here instead of in finishTask.
-                                activeTasks.remove(taskId);
+                                activity.finish(taskId);
                                 Map<String, Object> response = new LinkedHashMap<>();
                                 response.put("task_id", taskId);
                                 response.put("status", "CREATED");
@@ -1249,13 +1242,17 @@ public final class MlCommons {
      * or the local role list; {@code data} means a hot data node; {@code exclude_nodes._name} drops nodes.
      */
     List<DiscoveryNode> eligibleNodes(String function) {
+        return eligibleNodes(function, false);
+    }
+
+    List<DiscoveryNode> eligibleNodes(String function, boolean includeStock) {
         boolean onlyMl = MlStockNodes.nonLocal(function) == false && setting(MlSettings.ML_COMMONS_ONLY_RUN_ON_ML_NODE);
         List<String> roles = setting(
             MlStockNodes.nonLocal(function) ? MlSettings.ML_COMMONS_REMOTE_MODEL_ELIGIBLE_NODE_ROLES : MlSettings.ML_COMMONS_LOCAL_MODEL_ELIGIBLE_NODE_ROLES
         );
         List<DiscoveryNode> nodes = new ArrayList<>();
         for (DiscoveryNode n : clusterService.state().nodes()) {
-            if (MlStockNodes.eligible(n, onlyMl, roles, setting(MlSettings.ML_COMMONS_EXCLUDE_NODE_NAMES))) {
+            if ((includeStock || MlStockNodes.ours(n)) && MlStockNodes.eligibleRole(n, onlyMl, roles, setting(MlSettings.ML_COMMONS_EXCLUDE_NODE_NAMES))) {
                 nodes.add(n);
             }
         }
@@ -1275,6 +1272,10 @@ public final class MlCommons {
      * eligible node (or {@code nodeIds}) and records the outcome in the model and task documents.
      */
     public void deployModel(String modelId, List<String> nodeIds, ActionListener<Map<String, Object>> listener) {
+        deployModel(modelId, nodeIds, false, listener);
+    }
+
+    private void deployModel(String modelId, List<String> nodeIds, boolean automatic, ActionListener<Map<String, Object>> listener) {
         getModel(modelId, ActionListener.wrap(model -> {
             String function = String.valueOf(model.get("algorithm"));
             MlTraining.checkDeployment(model);
@@ -1301,18 +1302,18 @@ public final class MlCommons {
                 updateDoc(MlIndices.MODEL, modelId, fields, ActionListener.wrap(u -> {
                     if (isRemote) {
                         // A remote model deploys in moments; stock answers once it has.
-                        runDeploy(modelId, taskId, targets, ActionListener.wrap(v -> listener.onResponse(response), listener::onFailure));
+                        runDeploy(modelId, taskId, targets, automatic, ActionListener.wrap(v -> listener.onResponse(response), listener::onFailure));
                     } else {
                         listener.onResponse(response);
-                        runDeploy(modelId, taskId, targets, logged("deploy"));
+                        runDeploy(modelId, taskId, targets, false, logged("deploy"));
                     }
                 }, listener::onFailure));
             }, listener::onFailure));
         }, listener::onFailure));
     }
 
-    private void runDeploy(String modelId, String taskId, List<String> targets, ActionListener<Void> done) {
-        MlNodes.Request request = new MlNodes.Request(MlNodes.Op.DEPLOY, modelId, new byte[0], targets.toArray(String[]::new));
+    private void runDeploy(String modelId, String taskId, List<String> targets, boolean automatic, ActionListener<Void> done) {
+        MlNodes.Request request = new MlNodes.Request(MlNodes.Op.DEPLOY, modelId, automatic ? new byte[] { 1 } : new byte[0], targets.toArray(String[]::new));
         client.execute(MlNodes.Action.INSTANCE, request, ActionListener.wrap(r -> {
             Map<String, Object> errors = new LinkedHashMap<>();
             int ok = 0;
@@ -1444,8 +1445,8 @@ public final class MlCommons {
                     validateInput(String.valueOf(model.get("algorithm")), body);
                 }
                 List<String> workers = stockNodes.predictionWorkers(clusterService.state().nodes(), modelId, model);
-                if (workers.isEmpty() && mayDeploy && "REMOTE".equals(model.get("algorithm")) && remote.enabled()) {
-                    deployModel(modelId, null, ActionListener.wrap(d -> predict(algorithm, modelId, body, false, listener), listener::onFailure));
+                if (workers.isEmpty() && mayDeploy && remote.enabled() && activity.autoDeploy(this, modelId, model)) {
+                    deployModel(modelId, null, true, ActionListener.wrap(d -> predict(algorithm, modelId, body, false, listener), listener::onFailure));
                     return;
                 }
                 if (workers.isEmpty()) {
@@ -1544,7 +1545,7 @@ public final class MlCommons {
             if ("QUESTION_ANSWERING".equals(function) == false || (route != null && "QUESTION_ANSWERING".equals(route) == false)) {
                 throw new MLException("Failed to inference " + function + " model: " + modelId);
             }
-            return highlight(modelId, MlInputs.questionAnsweringInput(body));
+            return answerQuestion(modelId, MlInputs.questionAnsweringInput(body));
         }
         boolean similarity = "TEXT_SIMILARITY".equals(function);
         if (route != null && "TEXT_SIMILARITY".equals(route) != similarity) {
@@ -1821,30 +1822,16 @@ public final class MlCommons {
         return Map.of("inference_results", results);
     }
 
-    /**
-     * {@code QuestionAnsweringModel} with its {@code SentenceHighlightingQATranslator}: one {@code
-     * highlights} tensor listing the relevant sentences of the context in order.
-     */
-    private Map<String, Object> highlight(String modelId, Map.Entry<String, String> input) {
-        List<LocalModels.Highlight> hits;
+    private Map<String, Object> answerQuestion(String modelId, Map.Entry<String, String> input) {
         try {
-            hits = local.highlight(modelId, input.getKey(), input.getValue());
+            return local.answer(modelId, input.getKey(), input.getValue());
         } catch (LocalModels.InferenceException e) {
             throw new MLException("Failed to inference QUESTION_ANSWERING model: " + modelId, e.getCause());
         }
-        List<Object> highlights = new ArrayList<>(hits.size());
-        for (LocalModels.Highlight h : hits) {
-            Map<String, Object> hit = new LinkedHashMap<>();
-            hit.put("text", h.text());
-            hit.put("position", h.position());
-            hit.put("start", h.start());
-            hit.put("end", h.end());
-            highlights.add(hit);
-        }
-        Map<String, Object> tensor = new LinkedHashMap<>();
-        tensor.put("name", "highlights");
-        tensor.put("dataAsMap", Map.of("highlights", highlights));
-        return Map.of("inference_results", List.of(Map.of("output", List.of(tensor))));
+    }
+
+    void checkLocalResources() {
+        limits.checkBreakers();
     }
 
     /** The embeddings of {@code texts}, for the neural query, processors and semantic field. */
@@ -1924,20 +1911,7 @@ public final class MlCommons {
     byte[] onNode(MlNodes.Op op, String modelId, byte[] payload) throws Exception {
         switch (op) {
             case DEPLOY -> {
-                String function = local.function(modelId);
-                stats.executing.incrementAndGet();
-                try {
-                    PlainActionFuture<Void> f = PlainActionFuture.newFuture();
-                    local.deploy(modelId, f);
-                    f.actionGet(TimeValue.timeValueMinutes(10));
-                    stats.request(String.valueOf(local.function(modelId)), modelId, "deploy");
-                } catch (RuntimeException e) {
-                    stats.request(String.valueOf(function == null ? "unknown" : function), modelId, "deploy");
-                    stats.failure(String.valueOf(function == null ? "unknown" : function), modelId, "deploy");
-                    throw e;
-                } finally {
-                    stats.executing.decrementAndGet();
-                }
+                activity.deploy(this, local, stats, modelId, payload.length == 1 && payload[0] == 1);
                 return new byte[0];
             }
             case UNDEPLOY -> {
@@ -1986,7 +1960,7 @@ public final class MlCommons {
                     }
                     deployed.put(id, entry);
                 }
-                return json(Map.of("tasks", new ArrayList<>(activeTasks.values()), "models", deployed)).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                return json(Map.of("tasks", activity.profile(), "models", deployed)).getBytes(java.nio.charset.StandardCharsets.UTF_8);
             }
         }
         throw new IllegalArgumentException("unknown operation " + op);

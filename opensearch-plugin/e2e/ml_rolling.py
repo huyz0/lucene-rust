@@ -18,7 +18,7 @@ import zipfile
 
 import nodectl
 from mixed_cluster import H
-from ml_access import client, configure, create_users
+from ml_access import check_trained, client, configure, create_users, training
 
 
 def await_cluster(names, calls, count=3):
@@ -361,6 +361,7 @@ def run():
             chat = register_chat(calls[0], f"http://127.0.0.1:{server.server_port}/chat")
             chats(calls, chat, sessions, captured, 0)
             local = [register_local(calls[0], resources[0], archive, "tiny-bert-stock")]
+            trained = [training(calls[0])]
             check(calls, resources, seen, 0, local)
             calls[0]("PUT", "_snapshot/migration", {"type": "fs", "settings": {"location": "migration"}})
             snapshot(calls[0], 0)
@@ -394,6 +395,13 @@ def run():
                 try:
                     chats(calls, chat, sessions, captured, stage)
                     index = 2 if worker == 0 else 0
+                    ids = calls[0]("GET", "_nodes")["nodes"]
+                    selected = next(nid for nid, node in ids.items() if node["name"] == names[worker])
+                    trained.append(training(calls[index], selected))
+                    for caller in calls:
+                        for model in trained:
+                            check_trained(caller, model)
+                    print("Verified", len(trained), "trained models through all coordinators at stage", stage, flush=True)
                     sid = observe_worker(calls, chat[0], captured, names[worker], index, entered, release)
                     query = {"query": {"term": {"session_id": sid}}, "sort": [{"message_id": "asc"}]}
                     docs = calls[index]("POST", chat[1], query, "owner")["hits"]["hits"]

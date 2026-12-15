@@ -29,8 +29,7 @@ import java.util.Map;
  * tool runs, its answer goes back to the model, until the model answers in words or {@code max_iteration} calls
  * have been made. The turns and every step are written to the conversation memory.
  *
- * <p>The openai, bedrock converse and gemini function-calling interfaces are ported; the other interfaces and the
- * text ReAct prompt answer 501.
+ * <p>Supports prompt-based ReAct and OpenAI, Bedrock Claude, DeepSeek R1 and Gemini tool calls.
  */
 final class MlChatRunner {
     /** Stock's default for {@code max_iteration}. */
@@ -69,9 +68,14 @@ final class MlChatRunner {
         String modelId;
         String memoryId;
         String parent;
+        MlAgentUsage usage;
+        boolean reportUsage;
+        boolean verbose;
+        final List<String> steps = new ArrayList<>();
         int trace;
         int max;
         String question;
+        String lastThought;
         final List<String> interactions = new ArrayList<>();
         Map<?, ?> hooks = Map.of();
         List<String> chain;
@@ -87,8 +91,13 @@ final class MlChatRunner {
     /** What the model answered: words, or a tool to run. */
     record Reply(String text, String id, String name, String arguments, Object message) {}
 
-    @SuppressWarnings("unchecked")
     void run(Map<String, Object> agent, Map<String, Object> request, List<String> chain, ActionListener<Map<String, Object>> listener) {
+        run(agent, request, chain, null, listener);
+    }
+
+    @SuppressWarnings("unchecked")
+    void run(Map<String, Object> agent, Map<String, Object> request, List<String> chain, MlAgentUsage parentUsage,
+             ActionListener<Map<String, Object>> listener) {
         Run run = new Run();
         run.agui = "ag_ui".equals(agent.get("type"));
         run.chain = chain;
@@ -109,6 +118,11 @@ final class MlChatRunner {
         if (run.style == null) throw new IllegalArgumentException("Invalid _llm_interface");
         run.question = run.params.get("question");
         boolean v2 = "conversational_v2".equalsIgnoreCase(String.valueOf(agent.get("type")));
+        if (!v2) {
+            run.reportUsage = parentUsage == null && MlAgentUsage.requested(run.params);
+            run.usage = run.reportUsage ? new MlAgentUsage() : parentUsage;
+            run.verbose = Boolean.parseBoolean(run.params.get("verbose"));
+        }
         if (v2 && iface == null) {
             throw new IllegalStateException("V2 agents require function calling. LLM interface not configured. "
                 + "Ensure _llm_interface parameter is set in agent configuration.");
@@ -278,7 +292,9 @@ final class MlChatRunner {
         call.putIfAbsent("system_prompt", inject ? "You are a helpful assistant.\n\n" + datetime : "You are a helpful assistant.");
         call.putIfAbsent("no_escape_params", "deepseek".equals(run.style) ? "_chat_history,_interactions" : NO_ESCAPE);
         call.put("_interactions", interactions);
-        if ("react".equals(run.style)) MlReact.prepare(run, call, datetime);
+        if ("react".equals(run.style)) {
+            if (base == run.params) MlReact.prepare(run, call, datetime);
+        }
         else call.put("deepseek".equals(run.style) ? "_tools" : "tool_configs", toolConfigs(run, run.style));
         MlActions.predictAsCaller(ml, null, run.modelId, Map.of("parameters", call), ActionListener.wrap(answer -> {
             Map<String, Object> first = (Map<String, Object>) ((List<?>) ((Map<String, Object>) ((List<?>) answer.get("inference_results")).get(0)).get("output")).get(0);
@@ -289,6 +305,7 @@ final class MlChatRunner {
     @SuppressWarnings("unchecked")
     private void handle(Run run, Map<String, Object> data, int round, ActionListener<Map<String, Object>> listener) {
         {
+            if (run.usage != null) run.usage.record(run.modelId, run.style, data);
             Reply reply = parse(run, data);
             String raw = "react".equals(run.style) ? String.valueOf(reply.message()) : MlCommons.json(data);
             if (reply.text() != null) {
@@ -302,9 +319,10 @@ final class MlChatRunner {
             }
             String name = reply.name();
             ActionListener<Void> traced = ActionListener.wrap(v -> {
+                if (run.specs.containsKey(name)) run.steps.add(raw);
                 if (run.specs.containsKey(name) == false) {
                     finish(run, raw, listener);
-                } else if (round >= run.max - 1) {
+                } else if (round >= run.max) {
                     exhausted(run, listener);
                 } else {
                     runTool(run, name, reply.id(), reply.arguments(), reply.message(), round, listener);
@@ -321,8 +339,11 @@ final class MlChatRunner {
     /** The model kept asking for tools: it is asked to summarise the steps, and that is the answer. */
     private void exhausted(Run run, ActionListener<Map<String, Object>> listener) {
         String plain = "Agent reached maximum iterations (" + run.max + ") without completing the task";
+        String fallback = run.lastThought == null || run.lastThought.isEmpty() || "null".equals(run.lastThought)
+            ? plain : plain + ". Last thought: " + run.lastThought;
         Map<String, String> base = new LinkedHashMap<>(run.params);
         base.put("system_prompt", SUMMARY_PROMPT);
+        base.put("prompt", "Question: " + run.question + "\n\nCompleted Steps:\n" + String.join("\n", run.steps));
         ActionListener<String> done = ActionListener.wrap(
             text -> {
                 if (run.agui) {
@@ -333,7 +354,24 @@ final class MlChatRunner {
             },
             listener::onFailure
         );
-        call(run, base, ActionListener.wrap(data -> done.onResponse(plain), e -> done.onResponse(plain)));
+        call(run, base, ActionListener.wrap(data -> {
+            if (run.usage != null) run.usage.record(run.modelId, run.style, data);
+            done.onResponse(summary(data, base.get("llm_response_filter"), plain, fallback));
+        }, e -> done.onResponse(fallback)));
+    }
+
+    static String summary(Map<String, Object> data, String filter, String prefix, String fallback) {
+        Object value = data.get("response");
+        if (value == null && data.containsKey("output") && filter != null) {
+            value = com.jayway.jsonpath.JsonPath.read(data, filter);
+        }
+        return value == null || value.toString().isBlank() ? fallback
+            : prefix + ". Here's a summary of the steps completed so far:\n\n" + value.toString().trim();
+    }
+
+    private void afterTool(Run run, int round, ActionListener<Map<String, Object>> listener) {
+        if (round + 1 >= run.max) exhausted(run, listener);
+        else iterate(run, round + 2, listener);
     }
 
     @SuppressWarnings("unchecked")
@@ -359,7 +397,7 @@ final class MlChatRunner {
         if (type.equals("IndexMappingTool") && params.containsKey("index") == false) {
             trace(run, arguments, "Failed to run the tool " + name + " due to wrong input " + arguments + ".", name, ActionListener.wrap(v -> {
                 run.interactions.add(assistant);
-                iterate(run, round + 1, listener);
+                afterTool(run, round, listener);
             }, listener::onFailure));
             return;
         }
@@ -372,7 +410,7 @@ final class MlChatRunner {
                     run.interactions.add(assistant);
                     run.interactions.add(toolResult(run, id, name, out, false));
                 }
-                iterate(run, round + 1, listener);
+                afterTool(run, round, listener);
             }, listener::onFailure));
         }, e -> {
             String text = "Tool " + name + " failed: " + e.getMessage();
@@ -383,7 +421,7 @@ final class MlChatRunner {
                     run.interactions.add(assistant);
                     run.interactions.add(toolResult(run, id, name, text, true));
                 }
-                iterate(run, round + 1, listener);
+                afterTool(run, round, listener);
             }, listener::onFailure));
         });
         try {
@@ -590,7 +628,8 @@ final class MlChatRunner {
     }
 
     private void trace(Run run, String input, String response, String origin, ActionListener<Void> next) {
-        if (!run.memory || run.structured != null) {
+        if (!"LLM".equals(origin)) run.steps.add(response);
+        if (!run.memory || run.structured != null || Boolean.parseBoolean(run.params.get("disable_trace"))) {
             next.onResponse(null);
             return;
         }
@@ -620,8 +659,14 @@ final class MlChatRunner {
             Map<String, Object> response = new LinkedHashMap<>();
             response.put("name", "response");
             response.put("dataAsMap", data);
-            output.add(response);
-            listener.onResponse(Map.of("inference_results", List.of(Map.of("output", output))));
+            if (run.verbose) {
+                for (String step : run.steps) output.add(Map.of("name", "response", "result", step));
+                output.add(Map.of("name", "response", "result", text));
+            } else {
+                output.add(response);
+            }
+            if (run.reportUsage) run.usage.respond(ml, output, listener);
+            else listener.onResponse(Map.of("inference_results", List.of(Map.of("output", output))));
         };
         if (run.turns != null) {
             run.turns.finish(text, ActionListener.wrap(ignored -> reply.run(), listener::onFailure));
