@@ -398,7 +398,7 @@ def rag(call, url):
         if (saved["input"] != question or saved["response"] != prompt or question not in prompt
                 or "assistant: answer-0" not in prompt or "user: previous-0" not in prompt
                 or (i == 0 and "previous-1" in prompt)
-                or (i == 1 and ("previous-1" not in prompt or history[-1] not in prompt))):
+                or (i == 1 and ("previous-1" not in prompt or json.dumps(history[-1])[1:-1] not in prompt))):
             raise AssertionError(("RAG history", saved, output))
         history.append(prompt)
     return [answer, *history]

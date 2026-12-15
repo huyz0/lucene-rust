@@ -4,7 +4,9 @@ import json
 
 def setup(call, replicas=0):
     call("PUT", "windows", {
-        "settings": {"number_of_shards": 1, "number_of_replicas": replicas},
+        # Stock breaks score ties by local doc ID. Publish all records at once
+        # so independently timed refresh and merge cycles cannot reorder IDs.
+        "settings": {"number_of_shards": 1, "number_of_replicas": replicas, "refresh_interval": -1},
         "mappings": {"properties": {"audience": {"type": "keyword"}, "n": {"type": "integer"}}}})
     api = "_plugins/_security/api/"
     for user in ("owner", "other"):
