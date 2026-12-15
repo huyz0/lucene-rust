@@ -39,6 +39,11 @@ public abstract class MlInsights extends MlActions.Base {
     static final String CONFIG = ".plugins-ml-index-insight-config";
     static final String STORAGE = ".plugins-ml-index-insight-storage";
     private static final String DEFAULT_ID = "03000200-0400-0500-0006-000700080009";
+    private static String configId(MlCommons ml) {
+        String tenant = MlTenant.current(ml.client());
+        return tenant == null ? DEFAULT_ID : tenant;
+    }
+
     private static final String CONFIG_PATH = MlRestHandlers.BASE + "/index_insight_config";
     private static final String INSIGHT_PATH = MlRestHandlers.BASE + "/insights/{index_name}/{insight_type}";
     private static final MlActions.Type FETCH = new MlActions.Type(MlActions.ML + "index_insight/get");
@@ -121,12 +126,12 @@ public abstract class MlInsights extends MlActions.Base {
             Object value = r.json().get("is_enable");
             if (!(value instanceof Boolean enabled)) throw new IllegalArgumentException("is_enable is required");
             var ack = Response.of(Map.of("acknowledged", true));
-            ml.indexDoc(CONFIG, DEFAULT_ID, Map.of("is_enable", enabled), ActionListener.wrap(result -> {
+            ml.indexDoc(CONFIG, configId(ml), Map.of("is_enable", enabled), ActionListener.wrap(result -> {
                 if (enabled) ml.indices().ensure(STORAGE, ActionListener.wrap(v -> listener.onResponse(ack), listener::onFailure));
                 else listener.onResponse(ack);
             }, listener::onFailure));
         } else if (action == READ) {
-            ml.getDoc(CONFIG, DEFAULT_ID, ActionListener.wrap(doc -> {
+            ml.getDoc(CONFIG, configId(ml), ActionListener.wrap(doc -> {
                 if (!doc.isExists()) throw new RuntimeException("Failed to get index insight config");
                 listener.onResponse(Response.of(Map.of("is_enable", doc.getSourceAsMap().get("is_enable"))));
             }, e -> listener.onFailure(new OpenSearchStatusException("Failed to get data object from index " + CONFIG,
@@ -150,7 +155,7 @@ public abstract class MlInsights extends MlActions.Base {
             this.ml = ml;
             this.index = index;
             var metadata = ml.clusterState().metadata().index(index);
-            uuid = metadata == null || MlResourceAccess.caller(ml.client()) != null ? null : metadata.getIndexUUID();
+            uuid = metadata == null || MlTenant.current(ml.client()) != null || MlResourceAccess.caller(ml.client()) != null ? null : metadata.getIndexUUID();
             created = metadata == null ? 0 : metadata.getCreationDate();
             this.data = new MlInsightData(index, ml, chain);
         }
@@ -168,7 +173,7 @@ public abstract class MlInsights extends MlActions.Base {
                 }
                 ml.client().search(new SearchRequest(index).source(new SearchSourceBuilder().size(1)).allowPartialSearchResults(false), ActionListener.wrap(hit -> {
                     MlInsightData.requireComplete(hit);
-                    ml.getDoc(CONFIG, DEFAULT_ID, ActionListener.wrap(config -> {
+                    ml.getDoc(CONFIG, configId(ml), ActionListener.wrap(config -> {
                         if (!config.isExists() || !Boolean.TRUE.equals(config.getSourceAsMap().get("is_enable"))) {
                             throw new RuntimeException("You are not enabled to use index insight yet, please firstly enable it.");
                         }

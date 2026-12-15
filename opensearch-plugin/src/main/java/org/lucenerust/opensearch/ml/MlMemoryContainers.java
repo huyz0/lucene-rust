@@ -164,7 +164,7 @@ final class MlMemoryContainers {
             boolean system = (boolean) configuration.get("use_system_index");
             ml.indices().ensure(CONTAINER, ActionListener.wrap(a -> ensure(index(configuration, "working"), "am_working.json", system ? "0-all" : "0-all", ActionListener.wrap(b -> {
                 ActionListener<Void> store = ActionListener.wrap(c -> {
-                    IndexRequest request = new IndexRequest(CONTAINER).source(doc).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
+                    IndexRequest request = new IndexRequest(CONTAINER).source(MlTenant.stamp(ml.client(), CONTAINER, doc)).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
                     MlIndices.system(ml.client(), l -> ml.client().index(request, l), ActionListener.<IndexResponse>wrap(r -> {
                         Map<String, Object> out = new LinkedHashMap<>();
                         out.put("memory_container_id", r.getId());

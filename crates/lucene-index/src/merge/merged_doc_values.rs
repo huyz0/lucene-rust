@@ -44,22 +44,18 @@ impl MergedDocValuesField {
 /// Every merged field number some source has data of this kind for, ascending
 /// -- the candidate list every `merge_*_doc_values` function starts from.
 ///
-/// A source with no live documents is skipped: it contributes nothing to the
-/// merged output, so whatever doc-values fields it happens to carry cannot
-/// affect it (the same exemption is applied again when checking whether a
-/// source is missing a field the merge needs).
+/// SegmentMerger retains the field schema of every input. A column found
+/// only in a fully deleted source must still be written, empty, or a later
+/// reader sees incompatible types for the same field. Only the value lookup
+/// in `index_source_fields` skips sources without live documents.
 pub(super) fn doc_values_candidates<'a, T: 'a>(
     sources: &'a [MergeSource<'a>],
     per_source_maps: &[HashMap<i32, i32>],
-    per_source_live_ids: &[Vec<i32>],
     per_source_fields: impl Fn(&'a MergeSource<'a>) -> &'a [T],
     field_number: impl Fn(&T) -> i32,
 ) -> Vec<i32> {
     let mut candidates: Vec<i32> = Vec::new();
-    for ((source, map), live_ids) in sources.iter().zip(per_source_maps).zip(per_source_live_ids) {
-        if live_ids.is_empty() {
-            continue;
-        }
+    for (source, map) in sources.iter().zip(per_source_maps) {
         for field in per_source_fields(source) {
             if let Some(&merged_number) = map.get(&field_number(field)) {
                 candidates.push(merged_number);
@@ -131,7 +127,6 @@ pub(super) fn merge_numeric_doc_values(
     let candidates = doc_values_candidates(
         sources,
         per_source_maps,
-        per_source_live_ids,
         |s| s.numeric_doc_values,
         |f| f.entry.field_number,
     );
@@ -264,40 +259,34 @@ pub(super) const DOC_VALUES_MERGE_WINDOW: usize = 4;
 pub(super) fn merged_doc_values_field_numbers(
     sources: &[MergeSource],
     per_source_maps: &[HashMap<i32, i32>],
-    per_source_live_ids: &[Vec<i32>],
 ) -> Vec<i32> {
     let mut numbers = doc_values_candidates(
         sources,
         per_source_maps,
-        per_source_live_ids,
         |s| s.numeric_doc_values,
         |f| f.entry.field_number,
     );
     numbers.extend(doc_values_candidates(
         sources,
         per_source_maps,
-        per_source_live_ids,
         |s| s.binary_doc_values,
         |f| f.entry.field_number,
     ));
     numbers.extend(doc_values_candidates(
         sources,
         per_source_maps,
-        per_source_live_ids,
         |s| s.sorted_doc_values,
         |f| f.entry.field_number,
     ));
     numbers.extend(doc_values_candidates(
         sources,
         per_source_maps,
-        per_source_live_ids,
         |s| s.sorted_numeric_doc_values,
         |f| f.entry.field_number,
     ));
     numbers.extend(doc_values_candidates(
         sources,
         per_source_maps,
-        per_source_live_ids,
         |s| s.sorted_set_doc_values,
         |f| f.entry.field_number,
     ));
@@ -346,7 +335,6 @@ pub(super) fn merge_binary_doc_values(
     let candidates = doc_values_candidates(
         sources,
         per_source_maps,
-        per_source_live_ids,
         |s| s.binary_doc_values,
         |f| f.entry.field_number,
     );
@@ -518,7 +506,6 @@ pub(super) fn merge_sorted_doc_values(
     let candidates = doc_values_candidates(
         sources,
         per_source_maps,
-        per_source_live_ids,
         |s| s.sorted_doc_values,
         |f| f.entry.field_number,
     );
@@ -613,7 +600,6 @@ pub(super) fn merge_sorted_numeric_doc_values(
     let candidates = doc_values_candidates(
         sources,
         per_source_maps,
-        per_source_live_ids,
         |s| s.sorted_numeric_doc_values,
         |f| f.entry.field_number,
     );
@@ -748,7 +734,6 @@ pub(super) fn merge_sorted_set_doc_values(
     let candidates = doc_values_candidates(
         sources,
         per_source_maps,
-        per_source_live_ids,
         |s| s.sorted_set_doc_values,
         |f| f.entry.field_number,
     );

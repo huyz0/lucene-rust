@@ -22,16 +22,23 @@ public final class MlExecuteWireCheck {
     }
 
     private static void request(Map<String, Object> body) throws Exception {
+        request(body, null);
+        request(body, "blue");
+    }
+
+    private static void request(Map<String, Object> body, String tenant) throws Exception {
         String json = MlCommons.json(body);
         try (var parser = JsonXContent.jsonXContent.createParser(NamedXContentRegistry.EMPTY, DeprecationHandler.IGNORE_DEPRECATIONS, json);
              var out = new BytesStreamOutput()) {
             parser.nextToken();
             var input = new AgentMLInput(parser, FunctionName.AGENT);
             input.setAgentId("agent");
+            input.setTenantId(tenant);
             new MLExecuteTaskRequest(FunctionName.AGENT, input, false).writeTo(out);
             try (var stream = out.bytes().streamInput()) {
                 var decoded = new MlExecuteWire.Request(stream);
                 equal("agent", decoded.agent.param("agent_id"));
+                equal(tenant, decoded.agent.tenant);
                 equal(body, decoded.agent.json());
                 equal(0, stream.available());
                 try (var reverse = new BytesStreamOutput(); var echoed = new BytesStreamOutput()) {
@@ -43,7 +50,9 @@ public final class MlExecuteWireCheck {
                         task.writeTo(echoed);
                     }
                     try (var back = echoed.bytes().streamInput()) {
-                        equal(body, new MlExecuteWire.Request(back).agent.json());
+                        var roundTrip = new MlExecuteWire.Request(back).agent;
+                        equal(body, roundTrip.json());
+                        equal(tenant, roundTrip.tenant);
                         equal(0, back.available());
                     }
                 }

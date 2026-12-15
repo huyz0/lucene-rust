@@ -111,6 +111,15 @@ public class MlStockWireTest {
     }
 
     @Test
+    public void tenantSurvivesPredictionTransport() throws IOException {
+        var out = new BytesStreamOutput();
+        MlStockWire.writeRequest(out, "m", "TEXT_EMBEDDING", Map.of("text_docs", List.of("hello")), null, false, "blue");
+        var in = new BytesStreamInput(BytesReference.toBytes(out.bytes()));
+        assertEquals("blue", MlStockWire.readRequest(in).tenant());
+        assertEquals(0, in.available());
+    }
+
+    @Test
     public void stockUserSurvivesPredictionTransport() throws IOException {
         BytesStreamOutput out = new BytesStreamOutput();
         var user = org.opensearch.commons.authuser.User.parse("owner|team1,team2|ml_test|");

@@ -41,6 +41,7 @@ public final class MlExecuteWire extends HandledTransportAction<MlExecuteWire.Re
 
     @Override
     protected void doExecute(Task task, Request request, ActionListener<Result> listener) {
+        MlTenant.receive(MlCommons.get(), request.agent.tenant);
         MlCommons.get().client().execute(MlActions.EXECUTE_AGENT, request.agent,
             ActionListener.wrap(response -> listener.onResponse(new Result(MlCommons.parse(response.json))), listener::onFailure));
     }
@@ -70,7 +71,6 @@ public final class MlExecuteWire extends HandledTransportAction<MlExecuteWire.Re
             if (in.readBoolean()) in.readVInt(); // caller algorithm
             String id = in.readString();
             String tenant = in.readOptionalString();
-            if (tenant != null && !tenant.isEmpty()) throw new IOException("Tenant-scoped agent execution is unsupported");
             boolean async = Boolean.TRUE.equals(in.readOptionalBoolean());
             if (in.readBoolean()) {
                 Object value = switch (in.readString()) {
@@ -83,6 +83,7 @@ public final class MlExecuteWire extends HandledTransportAction<MlExecuteWire.Re
             }
             agent = new MlActions.Request(Map.of("agent_id", id, "async", Boolean.toString(async)),
                 MlCommons.json(body).getBytes(StandardCharsets.UTF_8));
+            agent.tenant = tenant;
             agent.assigned = true;
         }
 
@@ -112,7 +113,7 @@ public final class MlExecuteWire extends HandledTransportAction<MlExecuteWire.Re
             out.writeInt(1);
             out.writeBoolean(false); // caller algorithm
             out.writeString(agent.param("agent_id"));
-            out.writeOptionalString(null);
+            out.writeOptionalString(agent.tenant);
             out.writeOptionalBoolean(Boolean.parseBoolean(agent.param("async")));
             Object value = body.get("input");
             out.writeBoolean(value != null);

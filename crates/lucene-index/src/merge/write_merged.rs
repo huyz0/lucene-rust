@@ -96,8 +96,7 @@ pub(super) fn merge_segments_mapped_inner(
         &per_source_live_ids,
         &doc_order,
     );
-    let doc_values_field_numbers =
-        merged_doc_values_field_numbers(sources, &per_source_maps, &per_source_live_ids);
+    let doc_values_field_numbers = merged_doc_values_field_numbers(sources, &per_source_maps);
 
     let writer = SegmentWriter {
         dir,

@@ -249,6 +249,7 @@ public final class MlActions {
         private final boolean stockPredict;
         final org.opensearch.commons.authuser.User stockUser;
         org.opensearch.rest.StreamingRestChannel streamingChannel;
+        String tenant;
         boolean assigned; // Already dispatched by the coordinator.
         private boolean training;
 
@@ -303,6 +304,7 @@ public final class MlActions {
             } else if (stockPredict) {
                 assigned = true;
                 MlStockWire.Predict p = MlStockWire.readRequest(in);
+                tenant = p.tenant();
                 this.stockFunction = p.function();
                 this.stockUser = p.user();
                 params = p.params();
@@ -321,7 +323,7 @@ public final class MlActions {
             if (training) {
                 MlTrainingWire.write(out, this);
             } else if (stockPredict) {
-                MlStockWire.writeRequest(out, params.get("model_id"), stockFunction, json(), stockUser, "batch_predict".equals(params.get("action_type")));
+                MlStockWire.writeRequest(out, params.get("model_id"), stockFunction, json(), stockUser, "batch_predict".equals(params.get("action_type")), tenant);
             } else {
                 out.writeMap(params, StreamOutput::writeString, StreamOutput::writeString);
                 out.writeByteArray(body);
@@ -435,6 +437,7 @@ public final class MlActions {
         @Override
         protected final void doExecute(Task task, Request request, ActionListener<Response> listener) {
             try {
+                if (request.stockPredict || request.tenant != null) MlTenant.receive(MlCommons.get(), request.tenant);
                 run(MlCommons.get(), request, listener);
             } catch (Exception e) {
                 listener.onFailure(e);

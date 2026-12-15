@@ -35,14 +35,20 @@ public final class MlBatchReplyCheck {
 
     private static Map<String, Object> run(Map<String, Object> job, String previous, Map<String, Object> data,
                                            boolean cancel, int status, boolean scheduled, boolean conflict) throws Exception {
+        return run(job, previous, data, cancel, status, scheduled, conflict, null, new ThreadContext(Settings.EMPTY));
+    }
+
+    private static Map<String, Object> run(Map<String, Object> job, String previous, Map<String, Object> data,
+                                           boolean cancel, int status, boolean scheduled, boolean conflict,
+                                           String tenant, ThreadContext context) throws Exception {
         var ml = mock(MlCommons.class);
         var client = mock(Client.class);
         var pool = mock(ThreadPool.class);
-        var context = new ThreadContext(Settings.EMPTY);
+        Settings settings = Settings.builder().put("plugins.ml_commons.multi_tenancy_enabled", tenant != null).build();
         when(client.threadPool()).thenReturn(pool);
         when(pool.getThreadContext()).thenReturn(context);
         when(ml.client()).thenReturn(client);
-        when(ml.setting(any())).thenAnswer(call -> call.<Setting<?>>getArgument(0).get(Settings.EMPTY));
+        when(ml.setting(any())).thenAnswer(call -> call.<Setting<?>>getArgument(0).get(settings));
         var remote = mock(RemoteModels.class);
         when(ml.remote()).thenReturn(remote);
         when(remote.enabled()).thenReturn(true);
@@ -54,6 +60,7 @@ public final class MlBatchReplyCheck {
         when(record.getSourceAsMap()).thenReturn(Map.of("task_type", "BATCH_PREDICTION", "function_name", "REMOTE",
             "model_id", "provider", "state", previous, "remote_job", job));
         doAnswer(call -> {
+            check(tenant, MlTenant.current(client));
             call.<ActionListener<GetResponse>>getArgument(2).onResponse(record);
             return null;
         }).when(ml).getDoc(eq(MlIndices.TASK), eq("job-1"), any());
@@ -64,6 +71,7 @@ public final class MlBatchReplyCheck {
             return null;
         }).when(ml).getModel(eq("provider"), any());
         doAnswer(call -> {
+            check(tenant, MlTenant.current(client));
             var model = call.<Map<String, Object>>getArgument(0);
             var source = (Map<?, ?>) model.get("connector");
             call.<ActionListener<Long>>getArgument(1).onResponse(source.containsKey("actions") ? 17L : 18L);
@@ -99,7 +107,10 @@ public final class MlBatchReplyCheck {
             call.<ActionListener<Map<String, Object>>>getArgument(1).onResponse(Map.of("state", "COMPLETED"));
             return null;
         }).when(ml).getTask(eq("job-1"), any());
-        if (scheduled) MlBatch.poll(ml, "job-1", answer);
+        if (scheduled) MlBatch.poll(ml, "job-1", tenant, ActionListener.wrap(response -> {
+            check(null, MlTenant.current(client));
+            answer.onResponse(response);
+        }, answer::onFailure));
         else MlBatch.task(ml, "job-1", cancel, answer);
         verify(ml).closeConnector(17L);
         if (cancel) check(Map.of(), persisted);
@@ -108,7 +119,8 @@ public final class MlBatchReplyCheck {
             check(Map.of(), persisted);
             return MlCommons.parse(answer.actionGet(TimeValue.timeValueSeconds(3)).json);
         }
-        if (scheduled) {
+        check(null, MlTenant.current(client));
+        if (scheduled && tenant == null) {
             var failure = org.mockito.ArgumentCaptor.forClass(MlBatchFailure.class);
             verify(remote).putFailure(eq(18L), failure.capture());
             verify(ml).closeConnector(18L);
@@ -136,6 +148,13 @@ public final class MlBatchReplyCheck {
 
     public static void main(String[] args) throws Exception {
         Map<String, Object> job = Map.of("TransformJobArn", "local/job-1", "starting", "retained");
+        var context = new ThreadContext(Settings.EMPTY);
+        for (String tenant : List.of("blue", "red")) {
+            Map<String, Object> data = Map.of("TransformJobStatus", "Completed", "label", tenant);
+            var result = run(job, "RUNNING", data, false, 200, true, false, tenant, context);
+            check("COMPLETED", result.get("state"));
+            check(StockBatchReply.refresh(job, "RUNNING", data), result);
+        }
         for (String step : List.of("InProgress", "Stopping", "Stopped", "PartiallyCompleted", "TIMEOUT", "Failed", "unknown")) {
             String previous = step.equals("Stopped") ? "CANCELLING" : "RUNNING";
             Map<String, Object> data = Map.of("TransformJobStatus", step, "count", 4);

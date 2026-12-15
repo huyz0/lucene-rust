@@ -6479,6 +6479,57 @@ fn sorted_set_doc_values_merge_with_disjoint_terms_contains_all_terms_from_both_
 }
 
 #[test]
+fn deleted_only_sorted_set_column_keeps_its_schema() {
+    let tmp = tempdir();
+    let dir = FsDirectory::open(&tmp);
+    let id = [1u8; ID_LENGTH];
+    let field = sorted_set_field("workers", 0);
+    let old = flush(&dir, &tmp, "_0", id, &[field], &[doc_with(0, "old")]);
+    let new = flush(
+        &dir,
+        &tmp,
+        "_1",
+        [2u8; ID_LENGTH],
+        &[FieldInfo::new("name", 0)],
+        &[doc_with(0, "new")],
+    );
+    let old_reader = open_reader(&old);
+    let new_reader = open_reader(&new);
+    let deleted = FixedBitSet::new(1);
+    let column = flush_sorted_set_dv(0, &[vec![b"old".to_vec()]], id);
+    let columns = [column.source()];
+    let mut dead = MergeSource::stored_only(&old.fields, &old_reader, Some(&deleted), None);
+    dead.sorted_set_doc_values = &columns;
+    let live = MergeSource::stored_only(&new.fields, &new_reader, None, None);
+    let merged_id = [9u8; ID_LENGTH];
+    merge_stored_only_segments(
+        &dir,
+        &[dead, live],
+        "_workers",
+        merged_id,
+        "Lucene104",
+        version(),
+    )
+    .unwrap();
+    let fnm = std::fs::read(tmp.join("_workers.fnm")).unwrap();
+    let infos = field_infos::parse(&fnm, &merged_id, "").unwrap();
+    let workers = infos.fields.iter().find(|f| f.name == "workers").unwrap();
+    assert_eq!(workers.doc_values_type, DocValuesType::SortedSet);
+    let segment = per_field_segment("_workers", DOC_VALUES_FORMAT_NAME);
+    let dvm = std::fs::read(tmp.join(format!("{segment}.dvm"))).unwrap();
+    let dvd = std::fs::read(tmp.join(format!("{segment}.dvd"))).unwrap();
+    let (_, meta) = doc_values::parse_meta(
+        &dvm,
+        &merged_id,
+        &per_field_codec_suffix(DOC_VALUES_FORMAT_NAME),
+        &infos,
+    )
+    .unwrap();
+    let entry = meta.sorted_set_entry(workers.number).unwrap();
+    assert!(sorted_set_doc_ordinals(&dvd, entry, 0).unwrap().is_empty());
+}
+
+#[test]
 fn sorted_set_doc_values_missing_in_a_live_contributing_source_merges_sparse() {
     let seg0_id = [1u8; ID_LENGTH];
     let dv0 = flush_sorted_set_dv(0, &[vec![b"x".to_vec()]], seg0_id);

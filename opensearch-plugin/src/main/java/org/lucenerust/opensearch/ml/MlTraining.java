@@ -76,6 +76,13 @@ public final class MlTraining {
             String algorithm = request.param("algorithm");
             if (!ALGORITHMS.contains(algorithm)) throw new IllegalArgumentException("Unsupported algorithm: " + algorithm);
             var workers = ml.eligibleNodes(algorithm, true);
+            if (!combined && ml.setting(MlSettings.ML_COMMONS_MULTI_TENANCY_ENABLED)) {
+                // The stock training wire has no tenant field. Accelerated workers
+                // retain the coordinating node's tenant through ThreadContext.
+                MlTenant.receive(ml, MlTenant.current(ml.client()));
+                workers.removeIf(node -> !MlStockNodes.ours(node));
+                if (workers.isEmpty()) throw new IllegalArgumentException("No eligible tenant-aware training worker");
+            }
             if (workers.stream().noneMatch(node -> node.getId().equals(ml.localNodeId()))) {
                 if (request.assigned) throw new IllegalArgumentException("Training worker is no longer eligible");
                 var action = combined ? TRAIN_PREDICT : TRAIN;

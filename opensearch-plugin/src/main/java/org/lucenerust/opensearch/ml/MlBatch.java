@@ -143,9 +143,11 @@ public final class MlBatch {
         Set<String> pending = reserve(taskId);
         ActionListener<Response> done = ActionListener.runAfter(listener, () -> release(taskId));
         try {
-            ml.count(MlIndices.TASK, QueryBuilders.boolQuery()
+            // Stock admission counts all tenants, like the pending reservations.
+            var query = QueryBuilders.boolQuery()
                 .mustNot(QueryBuilders.idsQuery().addIds(pending.toArray(String[]::new)))
-                .filter(QueryBuilders.termQuery("task_type", TYPE)).filter(QueryBuilders.termsQuery("state", "CREATED", "RUNNING")),
+                .filter(QueryBuilders.termQuery("task_type", TYPE)).filter(QueryBuilders.termsQuery("state", "CREATED", "RUNNING"));
+            MlIndices.<Long>system(ml.client(), l -> ml.count(MlIndices.TASK, query, l),
                 ActionListener.wrap(count -> {
                     int limit = ml.setting(MlSettings.ML_COMMONS_MAX_BATCH_INFERENCE_TASKS);
                     if (count + pending.size() > limit) {
@@ -187,8 +189,17 @@ public final class MlBatch {
         task(ml, id, cancel, false, listener);
     }
 
-    static void poll(MlCommons ml, String id, ActionListener<Response> listener) {
-        task(ml, id, false, true, listener);
+    static void poll(MlCommons ml, String id, String tenant, ActionListener<Response> listener) {
+        // Restore the scheduler's context before moving on to the next tenant,
+        // including when a provider fails asynchronously.
+        MlIndices.<Response>system(ml.client(), scoped -> {
+            try {
+                MlTenant.receive(ml, tenant);
+                task(ml, id, false, true, scoped);
+            } catch (Exception e) {
+                scoped.onFailure(e);
+            }
+        }, listener);
     }
 
     private static void task(MlCommons ml, String id, boolean cancel, boolean background, ActionListener<Response> listener) {

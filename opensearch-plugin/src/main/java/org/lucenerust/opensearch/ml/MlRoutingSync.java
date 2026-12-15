@@ -65,6 +65,8 @@ final class MlRoutingSync implements AutoCloseable {
             && state.nodes().getNodes().values().stream().allMatch(MlStockNodes::ours);
     }
 
+    private record Job(String id, String tenant) {}
+
     private void poll() {
         long term = cluster.state().term();
         if (!canPoll(term) || !polling.compareAndSet(false, true)) return;
@@ -74,13 +76,13 @@ final class MlRoutingSync implements AutoCloseable {
                 .filter(QueryBuilders.termsQuery("state", "RUNNING", "CANCELLING"));
             // Rotate through the task window so a page of long jobs cannot starve the next page.
             var source = new SearchSourceBuilder().query(query).sort("create_time", org.opensearch.search.sort.SortOrder.ASC)
-                .from(batchOffset).size(100).trackTotalHits(true).fetchSource(false);
+                .from(batchOffset).size(100).trackTotalHits(true).fetchSource(new String[] { "tenant_id" }, null);
             ml.searchDocs(new SearchRequest(MlIndices.TASK).source(source), ActionListener.wrap(result -> {
-                List<String> ids = new ArrayList<>();
-                for (var hit : result.getHits()) ids.add(hit.getId());
-                int next = batchOffset + ids.size();
-                batchOffset = !ids.isEmpty() && next < Math.min(10000L, result.getHits().getTotalHits().value()) ? next : 0;
-                pollNext(ids, 0, term);
+                List<Job> jobs = new ArrayList<>();
+                for (var hit : result.getHits()) jobs.add(new Job(hit.getId(), (String) hit.getSourceAsMap().get("tenant_id")));
+                int next = batchOffset + jobs.size();
+                batchOffset = !jobs.isEmpty() && next < Math.min(10000L, result.getHits().getTotalHits().value()) ? next : 0;
+                pollNext(jobs, 0, term);
             }, this::pollFailed));
         } catch (Exception e) {
             pollFailed(e);
@@ -93,16 +95,16 @@ final class MlRoutingSync implements AutoCloseable {
         LogManager.getLogger(MlRoutingSync.class).debug("Batch task scan failed", failure);
     }
 
-    private void pollNext(List<String> ids, int position, long term) {
-        if (position == ids.size() || !canPoll(term)) {
+    private void pollNext(List<Job> jobs, int position, long term) {
+        if (position == jobs.size() || !canPoll(term)) {
             polling.set(false);
             return;
         }
         try {
-            String id = ids.get(position);
-            MlBatch.poll(ml, id, ActionListener.wrap(done -> pollNext(ids, position + 1, term), failure -> {
-                LogManager.getLogger(MlRoutingSync.class).debug("Batch task [{}] refresh failed", id);
-                pollNext(ids, position + 1, term);
+            Job job = jobs.get(position);
+            MlBatch.poll(ml, job.id(), job.tenant(), ActionListener.wrap(done -> pollNext(jobs, position + 1, term), failure -> {
+                LogManager.getLogger(MlRoutingSync.class).debug("Batch task [{}] refresh failed", job.id());
+                pollNext(jobs, position + 1, term);
             }));
         } catch (Exception e) {
             pollFailed(e);

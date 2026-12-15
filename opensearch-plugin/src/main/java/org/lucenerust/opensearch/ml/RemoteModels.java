@@ -168,13 +168,16 @@ final class RemoteModels {
     private final MlIndices indices;
     private final ScriptService scripts;
     private final Map<Long, Connection> connections = new ConcurrentHashMap<>();
-    private volatile String masterKey;
+    private final org.opensearch.common.cache.Cache<String, String> masterKeys;
 
     RemoteModels(Client client, ClusterService clusterService, MlIndices indices, ScriptService scripts) {
         this.client = client;
         this.clusterService = clusterService;
         this.indices = indices;
         this.scripts = scripts;
+        int minutes = setting(MlSettings.ML_COMMONS_MASTER_KEY_CACHE_TTL_MINUTES);
+        this.masterKeys = org.opensearch.common.cache.CacheBuilder.<String, String>builder().setMaximumWeight(1000)
+            .setExpireAfterWrite(org.opensearch.common.unit.TimeValue.timeValueMinutes(minutes)).build();
     }
 
     private <T> T setting(Setting<T> s) {
@@ -189,19 +192,27 @@ final class RemoteModels {
 
     /** The cluster's master key, created on first use as {@code MLEngine} does. */
     void masterKey(ActionListener<String> listener) {
-        String key = masterKey;
+        masterKey(MlTenant.current(client), listener);
+    }
+
+    private void masterKey(String tenant, ActionListener<String> listener) {
+        String id = MlTenant.keyId(tenant);
+        String key = masterKeys.get(id);
         if (key != null) {
             listener.onResponse(key);
             return;
         }
-        indices.ensure(MlIndices.CONFIG, ActionListener.wrap(v -> readOrCreateKey(listener, 3), listener::onFailure));
+        indices.ensure(MlIndices.CONFIG, ActionListener.wrap(v -> readOrCreateKey(tenant, id, listener, 3), listener::onFailure));
     }
 
-    private void readOrCreateKey(ActionListener<String> listener, int attempts) {
-        GetRequest get = new GetRequest(MlIndices.CONFIG, "master_key");
+    private void readOrCreateKey(String tenant, String id, ActionListener<String> listener, int attempts) {
+        GetRequest get = new GetRequest(MlIndices.CONFIG, id);
         MlIndices.system(client, l -> client.get(get, l), ActionListener.<GetResponse>wrap(r -> {
             if (r.isExists() && r.getSourceAsMap().get("master_key") instanceof String k) {
-                masterKey = k;
+                if (tenant != null && !tenant.equals(r.getSourceAsMap().get("tenant_id"))) {
+                    throw new OpenSearchStatusException("Invalid tenant for encrypted metadata", RestStatus.FORBIDDEN);
+                }
+                masterKeys.put(id, k);
                 listener.onResponse(k);
                 return;
             }
@@ -212,17 +223,18 @@ final class RemoteModels {
             Map<String, Object> doc = new LinkedHashMap<>();
             doc.put("master_key", generated);
             doc.put("create_time", System.currentTimeMillis());
-            IndexRequest index = new IndexRequest(MlIndices.CONFIG).id("master_key")
+            if (tenant != null) doc.put("tenant_id", tenant);
+            IndexRequest index = new IndexRequest(MlIndices.CONFIG).id(id)
                 .source(doc)
                 .opType(DocWriteRequest.OpType.CREATE)
                 .setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
             MlIndices.system(client, l -> client.index(index, l), ActionListener.<IndexResponse>wrap(w -> {
-                masterKey = generated;
+                masterKeys.put(id, generated);
                 listener.onResponse(generated);
             }, e -> {
                 // Another node wrote the key first: read that one.
                 if (org.opensearch.ExceptionsHelper.unwrapCause(e) instanceof VersionConflictEngineException && attempts > 1) {
-                    readOrCreateKey(listener, attempts - 1);
+                    readOrCreateKey(tenant, id, listener, attempts - 1);
                 } else {
                     listener.onFailure(e);
                 }
@@ -477,7 +489,7 @@ final class RemoteModels {
             long t = System.currentTimeMillis();
             d.put("created_time", t);
             d.put("last_updated_time", t);
-            IndexRequest request = new IndexRequest(MlIndices.CONNECTOR).source(d).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
+            IndexRequest request = new IndexRequest(MlIndices.CONNECTOR).source(MlTenant.stamp(client, MlIndices.CONNECTOR, d)).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
             indices.ensure(MlIndices.CONNECTOR, ActionListener.wrap(v -> MlIndices.system(client, l -> client.index(request, l), ActionListener.<IndexResponse>wrap(r -> {
                 listener.onResponse(Map.of("connector_id", r.getId()));
             }, listener::onFailure)), listener::onFailure));
@@ -486,13 +498,13 @@ final class RemoteModels {
 
     /** The stored connector {@code id}, credentials as stored. */
     void stored(String id, ActionListener<GetResponse> listener) {
-        MlIndices.system(client, l -> client.get(new GetRequest(MlIndices.CONNECTOR, id), l), ActionListener.<GetResponse>wrap(r -> {
+        MlIndices.system(client, l -> client.get(new GetRequest(MlIndices.CONNECTOR, id), l), MlTenant.checked(client, MlIndices.CONNECTOR, ActionListener.<GetResponse>wrap(r -> {
             if (r.isExists() == false) {
                 throw missing(id);
             }
             access().check(r.getSourceAsMap());
             listener.onResponse(r);
-        }, e -> listener.onFailure(e instanceof org.opensearch.index.IndexNotFoundException ? missing(id) : e)));
+        }, e -> listener.onFailure(e instanceof org.opensearch.index.IndexNotFoundException ? missing(id) : e))));
     }
 
     /** Whether MCP connectors may be used. */
@@ -560,6 +572,7 @@ final class RemoteModels {
         }
         SearchRequest request = new SearchRequest(MlIndices.MODEL).source(new SearchSourceBuilder().query(query).fetchSource(false).size(10_000))
             .indicesOptions(IndicesOptions.lenientExpandOpen());
+        MlTenant.filter(client, MlIndices.MODEL, request.source());
         MlIndices.system(client, l -> client.search(request, l), ActionListener.<SearchResponse>wrap(r -> {
             List<String> ids = new ArrayList<>();
             for (SearchHit h : r.getHits().getHits()) {
@@ -636,7 +649,11 @@ final class RemoteModels {
     /** Opens the connector of remote model document {@code model} in Rust; the handle. */
     @SuppressWarnings("unchecked")
     void open(Map<String, Object> model, ActionListener<Long> listener) {
-        ActionListener<Map<String, Object>> withConnector = ActionListener.wrap(connector -> masterKey(ActionListener.wrap(key -> {
+        String tenant = MlTenant.current(client);
+        if (!java.util.Objects.equals(tenant, model.getOrDefault("tenant_id", tenant))) {
+            throw new OpenSearchStatusException("Invalid tenant for remote model", RestStatus.FORBIDDEN);
+        }
+        ActionListener<Map<String, Object>> withConnector = ActionListener.wrap(connector -> masterKey(tenant, ActionListener.wrap(key -> {
             Connection connection = connection(connector, key);
             long[] handle = new long[1];
             if (NativeMl.mlRemoteOpen(MlCommons.json(connector), key, handle) != NativeBridge.OK) {
