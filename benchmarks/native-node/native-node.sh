@@ -75,7 +75,7 @@ native_start() {
   fi
   env -u JAVA_HOME -u JAVA_TOOL_OPTIONS OPENSEARCH_JAVA_HOME="$home/jdk" OPENSEARCH_JAVA_OPTS="-Xms$HEAP -Xmx$HEAP" nohup "${pre[@]}" "$home/bin/opensearch" \
     -E discovery.type=single-node -E http.port=$PORT -E path.data="$data" -E path.logs="$NODE_HOME/logs-$kind" \
-    -E cluster.routing.allocation.disk.threshold_enabled=false $sec ${NODE_ARGS:-} > "$NODE_HOME/$kind.out" 2>&1 &
+    -E cluster.routing.allocation.disk.threshold_enabled=false $sec ${NODE_ARGS:-} $([ "$kind" = plugin ] && printf "%s" "${PLUGIN_ARGS:-}") > "$NODE_HOME/$kind.out" 2>&1 &
   echo $! > "$NODE_HOME/node.pid"
   for i in $(seq 120); do curl -sf "$U/_cluster/health?wait_for_status=yellow" >/dev/null 2>&1 && return 0; sleep 2; done
   echo "node did not start, see $NODE_HOME/$kind.out" >&2; return 1
