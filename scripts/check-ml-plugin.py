@@ -459,7 +459,8 @@ def interrupted(c, ours, stock, z):
     # Seed the durable record left between starting deployment and writing its outcome.
     key = "plugins.ml_commons.sync_up_job_interval_in_seconds"
     for side, node in (("stock", stock), ("ours", ours)):
-        prior = node.ok("GET", "/_cluster/settings?flat_settings=true")["transient"].get(key)
+        auto = "plugins.ml_commons.model_auto_redeploy.enable"
+        prior = node.ok("GET", "/_cluster/settings?flat_settings=true")["transient"]
         mid = node.task(register(node, "tiny-bert", z, "bert", "mean", True)["task_id"])["model_id"]
         model = "/_plugins/_ml/models/" + mid
         doc = "/.plugins-ml-model/_update/" + mid + "?refresh=true"
@@ -475,7 +476,7 @@ def interrupted(c, ours, stock, z):
             raise AssertionError((side, state, workers, current.get("model_state"), current.get("current_worker_node_count")))
 
         try:
-            node.ok("PUT", "/_cluster/settings", {"transient": {key: 2}})
+            node.ok("PUT", "/_cluster/settings", {"transient": {key: 2, auto: False}})
             node.ok("POST", doc, {"doc": dict(plan, last_updated_time=int(time.time() * 1000))})
             time.sleep(4)
             c.same(side + " deployment grace", node.ok("GET", model)["model_state"], "DEPLOYING")
@@ -491,7 +492,7 @@ def interrupted(c, ours, stock, z):
             c.same(side + " prediction after recovery", len(output["inference_results"][0]["output"][0]["data"]), 32)
             print(side, "interrupted deployment states matched", flush=True)
         finally:
-            node.ok("PUT", "/_cluster/settings", {"transient": {key: prior}})
+            node.ok("PUT", "/_cluster/settings", {"transient": {key: prior.get(key), auto: prior.get(auto)}})
             node.call("POST", model + "/_undeploy")
             node.call("DELETE", model)
 
