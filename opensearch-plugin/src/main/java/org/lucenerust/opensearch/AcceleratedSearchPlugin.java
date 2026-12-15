@@ -558,18 +558,12 @@ public class AcceleratedSearchPlugin extends Plugin implements
                         if (context.storedFieldsContext() != null && context.storedFieldsContext().fetchFields() == false) {
                             return;
                         }
-                        try {
-                            NativeStoredFieldsReader.prefetch(
-                                context.searcher().getIndexReader(),
-                                context.docIdsToLoad(),
-                                context.docIdsToLoadFrom(),
-                                context.docIdsToLoadSize(),
-                                context::isCancelled
-                            );
-                        } catch (RuntimeException e) {
-                            // Only a hint: the fetch phase reads every document itself.
-                            logger.debug("accelerated-search: stored-fields prefetch failed", e);
+                        if (context.docIdsToLoadSize() == 0) {
+                            // A query and fetch on one shard picks its documents after this call: announce them at the first read.
+                            NativeStoredFieldsReader.deferPrefetch(context);
+                            return;
                         }
+                        NativeStoredFieldsReader.prefetchFor(context);
                     }
 
                     @Override
