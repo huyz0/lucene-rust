@@ -48,3 +48,18 @@ Rust: `lucene-ffi/src/ml_remote.rs::{ffi_ml_master_key_alloc, ffi_ml_credential_
 **rust-only**. A connector handle answering JSON requests (`split`, `prepare`, `parse`, `google_token_request`). Tests: unit tests.
 
 Other features: [all features](../site/src/guides.md).
+
+## Offline batch failures
+
+A batch request can include `"dlq":{"bucket":"example-bucket","region":"us-east-1"}`.
+When a scheduled poll changes the task to `FAILED` or exhausts the retry
+budget and marks it `UNREACHABLE`, the worker that saved the update attempts
+a single S3 PUT. Manual task reads and cancellation do not upload anything.
+
+The object key is `BatchJobFailure_<name>`, using `TransformJobName` or
+`job_name`. The body contains the remote job details without the queue
+settings, or the final error for an unreachable job. The connector needs
+AWS credentials with permission to put objects under that prefix. The
+request uses the regional S3 HTTPS endpoint and supports temporary session
+credentials. Delivery is best effort. An upload failure leaves the task
+in its terminal state.

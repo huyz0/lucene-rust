@@ -19,7 +19,8 @@ spatial-extras module depends on, both under the Apache License, Version 2.0
 Parts of the plugin's agentic query, search processors and generative
 question answering code, memory mappings, prompts, structured output schemas,
 template mappings, Mustache template analysis, query planning prompts,
-conversational prompt templates, response parsing and
+conversational prompt templates, response parsing, semantic highlighting,
+hybrid gRPC query conversion and
 index insight tasks are adapted from OpenSearch Neural Search and
 ML Commons 3.9.0.0, Copyright OpenSearch Contributors and Copyright 2023
 Aryn, under the Apache License, Version 2.0. The plugin bundles OpenSearch

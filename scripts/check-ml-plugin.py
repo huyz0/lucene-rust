@@ -85,10 +85,10 @@ class Node:
     def __init__(self, url):
         self.url = url.rstrip("/")
 
-    def call(self, method, path, body=None):
+    def call(self, method, path, body=None, headers=None):
         """(status, json) of one call."""
         r = urllib.request.Request(self.url + path, data=None if body is None else json.dumps(body).encode(),
-                                   method=method, headers={"Content-Type": "application/json"})
+                                   method=method, headers={"Content-Type": "application/json", **(headers or {})})
         try:
             with urllib.request.urlopen(r, timeout=300) as f:
                 return f.status, json.loads(f.read() or b"null")
@@ -743,11 +743,11 @@ def main():
             "placement": lambda: placement(c, ours, stock, zips["tiny-bert"]),
             "pretrained": lambda: pretrained_check.pretrained(c, ours, stock, close),
             "agents": lambda: agents_check.agents(c, ours, stock, remote_check),
-            "sentences": lambda: highlighter_check.highlighter(c, ours, stock, close, highlight),
+            "sentences": lambda: highlighter_check.highlighter(c, ours, stock, close, highlight, remote_check, RUN),
             "highlighter": lambda: highlighter_check.highlighter(c, ours, stock, close),
         }
         selected = (a.only.split(",") if a.only else [k for k in sections if k not in ("pretrained", "highlighter")])
-        if {'agents', 'remote', 'limits'}.intersection(selected):
+        if {'agents', 'remote', 'limits', 'sentences'}.intersection(selected):
             remote_check.serve_mock()
         for name in selected:
             c.section(name, sections[name])

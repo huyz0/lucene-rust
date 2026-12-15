@@ -71,7 +71,17 @@ final class MlStockWire {
     // ---- request ---------------------------------------------------------------------------
 
     /** What a stock prediction request holds, as this plugin's predict action takes it: the model and the input JSON. */
-    record Predict(String modelId, String function, Map<String, Object> body, User user) {}
+    private static final List<String> REMOTE_ACTIONS = List.of("PREDICT", "EXECUTE", "BATCH_PREDICT", "CANCEL_BATCH_PREDICT", "BATCH_PREDICT_STATUS");
+
+    record Predict(String modelId, String function, Map<String, Object> body, User user, boolean batch) {
+        Map<String, String> params() {
+            Map<String, String> result = new LinkedHashMap<>();
+            if (batch) result.put("action_type", "batch_predict");
+            if (modelId != null) result.put("model_id", modelId);
+            if (function != null) result.put("algorithm", function);
+            return result;
+        }
+    }
 
     /** {@code MLPredictionTaskRequest(StreamInput)} after the parent task id: {@code MLTaskRequest}'s request id and dispatch flag, then the request's own fields. */
     static Predict readRequest(StreamInput in) throws IOException {
@@ -80,9 +90,10 @@ final class MlStockWire {
         String modelId = in.readOptionalString();
         String function = name(FUNCTIONS, in, "function");
         if (MlTraining.ALGORITHMS.contains(function)) {
-            return readCaller(in, modelId, function, MlTrainingWire.readInput(in, function));
+            return readCaller(in, modelId, function, MlTrainingWire.readInput(in, function), false);
         }
         Map<String, Object> body = new LinkedHashMap<>();
+        boolean batch = false;
         Map<String, Object> parameters = null;
         if (in.readBoolean()) {
             // MLAlgoParams: only the text-embedding family carries any.
@@ -146,10 +157,12 @@ final class MlStockWire {
                         body.put("parameters", new LinkedHashMap<>(in.readMap(StreamInput::readString, StreamInput::readOptionalString)));
                     }
                     if (in.readBoolean()) {
-                        in.readVInt();
+                        String action = name(REMOTE_ACTIONS, in, "remote action");
+                        batch = "BATCH_PREDICT".equals(action);
+                        if (!batch && !"PREDICT".equals(action)) throw new IOException("Unsupported prediction action " + action);
                     }
                     if (in.readBoolean()) {
-                        in.readMap(StreamInput::readString, StreamInput::readString);
+                        body.put("dlq", in.readMap(StreamInput::readString, StreamInput::readString));
                     }
                 }
                 default -> throw new IOException("unsupported input data type [" + type + "]");
@@ -160,25 +173,29 @@ final class MlStockWire {
             name(FUNCTIONS, in, "function");
         }
         if (parameters != null) body.put("parameters", parameters);
-        return readCaller(in, modelId, function, body);
+        return readCaller(in, modelId, function, body, batch);
     }
 
-    private static Predict readCaller(StreamInput in, String modelId, String function, Map<String, Object> body) throws IOException {
+    private static Predict readCaller(StreamInput in, String modelId, String function, Map<String, Object> body, boolean batch) throws IOException {
         User user = in.readBoolean() ? new User(in) : null;
         String tenant = in.readOptionalString();
         if (tenant != null && !tenant.isEmpty()) {
             throw new IOException("tenant-scoped predictions are not supported across nodes");
         }
-        return new Predict(modelId, function, body, user);
+        return new Predict(modelId, function, body, user, batch);
     }
 
     /** {@code MLPredictionTaskRequest.writeTo} after the parent task id: {@code body} is the predict input as JSON. */
     static void writeRequest(StreamOutput out, String modelId, String function, Map<String, Object> body) throws IOException {
-        writeRequest(out, modelId, function, body, null);
+        writeRequest(out, modelId, function, body, null, false);
+    }
+
+    static void writeRequest(StreamOutput out, String modelId, String function, Map<String, Object> body, User user) throws IOException {
+        writeRequest(out, modelId, function, body, user, false);
     }
 
     @SuppressWarnings("unchecked")
-    static void writeRequest(StreamOutput out, String modelId, String function, Map<String, Object> body, User user) throws IOException {
+    static void writeRequest(StreamOutput out, String modelId, String function, Map<String, Object> body, User user, boolean batch) throws IOException {
         out.writeString(java.util.UUID.randomUUID().toString());
         out.writeBoolean(false);
         out.writeOptionalString(modelId);
@@ -214,8 +231,14 @@ final class MlStockWire {
             } else {
                 out.writeBoolean(false);
             }
-            out.writeBoolean(false);
-            out.writeBoolean(false);
+            out.writeBoolean(batch);
+            if (batch) name(REMOTE_ACTIONS, out, "BATCH_PREDICT", "remote action");
+            if (batch && body.get("dlq") instanceof Map<?, ?> queue) {
+                out.writeBoolean(true);
+                out.writeMap(queue, (o, k) -> o.writeString(k.toString()), (o, v) -> o.writeString(v.toString()));
+            } else {
+                out.writeBoolean(false);
+            }
         } else if (function.equals("QUESTION_ANSWERING")) {
             var pair = MlInputs.questionAnsweringInput(body);
             name(INPUT_TYPES, out, "QUESTION_ANSWERING", "input data type");

@@ -36,7 +36,7 @@ prepare() {
     cd - >/dev/null
     export JAVA_HOME_25_X64="$SOAK_DIR/dist39/jdk"
     D=target/opensearch-dist/$OS
-    mkdir -p $D/modules && cp -r "$SOAK_DIR/dist39/lib" $D/lib && cp -r "$SOAK_DIR/dist39/modules/lang-painless" $D/modules/
+    mkdir -p $D/modules && cp -r "$SOAK_DIR/dist39/lib" $D/lib && cp -r "$SOAK_DIR/dist39/modules/"{lang-painless,transport-grpc} $D/modules/
     gradle --no-daemon -q -p opensearch-plugin bundlePlugin -PcargoProfile=release
     ZIP=$(ls opensearch-plugin/build/distributions/accelerated-search-*.zip)
     cp -r "$SOAK_DIR/dist39" "$SOAK_DIR/dist39p"

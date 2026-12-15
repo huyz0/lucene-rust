@@ -15,6 +15,25 @@ import org.opensearch.core.rest.RestStatus;
 
 public class MlLimitsTest {
     @Test
+    public void scheduledFailureRecordsMatchStock() {
+        var job = new java.util.LinkedHashMap<String, Object>();
+        job.put("job_name", "fallback");
+        assertNull(MlBatchFailure.prepare(job, "FAILED", null));
+        job.put("dlq", java.util.Map.of("bucket", "test.bucket", "region", "us-east-1"));
+        assertNull(MlBatchFailure.prepare(job, "RUNNING", null));
+        assertNull(MlBatchFailure.prepare(job, "COMPLETED", null));
+        assertNull(MlBatchFailure.prepare(job, "UNREACHABLE", null));
+        var error = new IllegalArgumentException("provider unavailable");
+        var lost = MlBatchFailure.prepare(job, "UNREACHABLE", error);
+        assertEquals("Unable to reach the Job: fallback. Error Message: provider unavailable", lost.body());
+        job.put("TransformJobName", "preferred");
+        job.put("status", "Failed");
+        assertEquals(new MlBatchFailure("test.bucket", "us-east-1", "preferred",
+            "{job_name=fallback, TransformJobName=preferred, status=Failed}"), MlBatchFailure.prepare(job, "FAILED", null));
+        assertTrue(job.containsKey("dlq"));
+    }
+
+    @Test
     public void modelTaskSlotsFollowChangedLimitsAndReleaseOnce() {
         var slots = new MlTaskActivity();
         assertTrue(slots.register("a", 1));

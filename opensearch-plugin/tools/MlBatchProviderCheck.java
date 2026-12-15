@@ -72,7 +72,26 @@ public final class MlBatchProviderCheck {
         }
     }
 
+    /** Sign one synthetic failure at a fixed instant with the bundled S3 SDK. */
+    private static void failureSignature() {
+        var builder = software.amazon.awssdk.auth.signer.params.AwsS3V4SignerParams.builder();
+        builder.enablePayloadSigning(true).enableChunkedEncoding(false);
+        builder.doubleUrlEncode(false).normalizePath(false)
+            .awsCredentials(software.amazon.awssdk.auth.credentials.AwsSessionCredentials.create("AKIDEXAMPLE", "example-secret", "example-session"))
+            .signingName("s3").signingRegion(software.amazon.awssdk.regions.Region.US_EAST_1)
+            .signingClockOverride(java.time.Clock.fixed(java.time.Instant.parse("2026-11-11T02:29:22Z"), java.time.ZoneOffset.UTC));
+        var request = software.amazon.awssdk.http.SdkHttpFullRequest.builder()
+            .method(software.amazon.awssdk.http.SdkHttpMethod.PUT)
+            .uri(java.net.URI.create("https://s3.us-east-1.amazonaws.com/test.bucket/BatchJobFailure_group//job%20%23%3F"))
+            .putHeader("Content-Type", "text/plain; charset=UTF-8")
+            .contentStreamProvider(() -> new java.io.ByteArrayInputStream("{status=Failed}".getBytes(java.nio.charset.StandardCharsets.UTF_8)))
+            .build();
+        var signed = software.amazon.awssdk.auth.signer.AwsS3V4Signer.create().sign(request, builder.build());
+        check("AWS4-HMAC-SHA256 Credential=AKIDEXAMPLE/20261111/us-east-1/s3/aws4_request, SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date;x-amz-security-token, Signature=26e39fecfdfae20bc377402390d1e3963a9529b92ea7c7a3cf9e114130417389", signed.firstMatchingHeader("Authorization").orElseThrow());
+    }
+
     public static void main(String[] args) {
+        failureSignature();
         states();
         String cancelAction = "cancel_batch_predict";
         check(Map.of(), MlBatchProvider.result(cancelAction, Map.of("inference_results", List.of(Map.of("status_code", 200)))));

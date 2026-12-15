@@ -20,7 +20,6 @@ import org.lucenerust.opensearch.knn.search.processor.KNNSourceExcludesProcessor
 import org.lucenerust.opensearch.knn.search.processor.mmr.MMRKnnQueryTransformer;
 import org.lucenerust.opensearch.knn.search.processor.mmr.MMROverSampleProcessor;
 import org.lucenerust.opensearch.knn.search.processor.mmr.MMRQueryTransformer;
-import org.lucenerust.opensearch.knn.search.processor.mmr.MMRRerankProcessor;
 import org.lucenerust.opensearch.neural.processor.mmr.MMRNeuralQueryTransformer;
 import org.lucenerust.opensearch.neural.mapper.SemanticFieldMapper;
 import org.lucenerust.opensearch.neural.mappingtransformer.SemanticMappingTransformer;
@@ -83,6 +82,7 @@ import org.lucenerust.opensearch.neural.ml.MLCommonsClientAccessor;
 import org.lucenerust.opensearch.neural.processor.factory.RerankProcessorFactory;
 import org.lucenerust.opensearch.neural.processor.rerank.RerankProcessor;
 import org.lucenerust.opensearch.neural.query.ext.RerankSearchExtBuilder;
+import org.lucenerust.opensearch.neural.query.ext.SemanticHighlighterExtBuilder;
 import org.lucenerust.opensearch.neural.query.ext.AgentStepsSearchExtBuilder;
 import org.lucenerust.opensearch.neural.query.AgenticSearchQueryBuilder;
 import org.lucenerust.opensearch.neural.processor.AgenticContextResponseProcessor;
@@ -751,14 +751,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
     /** OpenSearch's {@code unified}, {@code plain} and {@code fvh} highlighters run natively, which {@link #HIGHLIGHT_ENABLED} routes to. */
     @Override
     public Map<String, org.opensearch.search.fetch.subphase.highlight.Highlighter> getHighlighters() {
-        return Map.of(
-            org.lucenerust.opensearch.highlight.NativeUnifiedHighlighter.NAME,
-            new org.lucenerust.opensearch.highlight.NativeUnifiedHighlighter(readers, stats),
-            org.lucenerust.opensearch.highlight.NativePlainHighlighter.NAME,
-            new org.lucenerust.opensearch.highlight.NativePlainHighlighter(stats),
-            org.lucenerust.opensearch.highlight.NativeFvhHighlighter.NAME,
-            new org.lucenerust.opensearch.highlight.NativeFvhHighlighter(nodeSettings, readers, stats)
-        );
+        return SearchHighlighters.highlighters(readers, stats, nodeSettings, mlClient());
     }
 
     @Override
@@ -947,6 +940,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
             exts.add(new SearchExtSpec<>(InferenceProcessors.TYPE, InferenceExtension::new, InferenceExtension::parse));
             exts.add(new SearchExtSpec<>(GenerativeQAParamExtBuilder.PARAMETER_NAME, GenerativeQAParamExtBuilder::new, GenerativeQAParamExtBuilder::parse));
         }
+        exts.add(new SearchExtSpec<>(SemanticHighlighterExtBuilder.NAME, SemanticHighlighterExtBuilder::new, SemanticHighlighterExtBuilder::parse));
         exts.add(new SearchExtSpec<>(RerankSearchExtBuilder.PARAM_FIELD_NAME, RerankSearchExtBuilder::new, RerankSearchExtBuilder::parse));
         exts.add(new SearchExtSpec<>(AgentStepsSearchExtBuilder.AGENT_STEPS_FIELD_NAME, AgentStepsSearchExtBuilder::new, parser -> {
             throw new UnsupportedOperationException("AgentStepsSearchExtBuilder should not be parsed from request");
@@ -987,7 +981,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
     public Map<String, org.opensearch.search.pipeline.SystemGeneratedProcessor.SystemGeneratedFactory<org.opensearch.search.pipeline.SearchResponseProcessor>> getSystemGeneratedResponseProcessors(
         Parameters parameters
     ) {
-        return stockKnn ? Map.of() : Map.of(MMRRerankProcessor.MMRRerankProcessorFactory.TYPE, new MMRRerankProcessor.MMRRerankProcessorFactory());
+        return SearchHighlighters.processors(stockKnn, mlClient());
     }
 
     /** neural-search's {@code neural_query_enricher} and {@code neural_sparse_two_phase_processor}. */

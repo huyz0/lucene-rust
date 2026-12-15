@@ -156,15 +156,18 @@ final class MlTrainingWire {
     }
 
     static void writeOutput(StreamOutput out, Map<String, Object> result) throws IOException {
-        boolean prediction = result.containsKey("prediction_result");
+        boolean prediction = result.containsKey("prediction_result") || result.containsKey("remote_job");
         MlStockWire.name(MlStockWire.OUTPUT_TYPES, out, prediction ? "PREDICTION" : "TRAINING", "output type");
         if (!prediction) out.writeOptionalString((String) result.get("model_id"));
         out.writeOptionalString((String) result.get("task_id"));
         out.writeOptionalString((String) result.get("status"));
         if (prediction) {
-            out.writeBoolean(true);
-            writeFrame(out, (Map<?, ?>) result.get("prediction_result"));
-            out.writeBoolean(false);
+            out.writeBoolean(result.containsKey("prediction_result"));
+            if (result.get("prediction_result") instanceof Map<?, ?> frame) writeFrame(out, frame);
+            out.writeBoolean(result.containsKey("remote_job"));
+            if (result.get("remote_job") instanceof Map<?, ?> job) {
+                out.writeMap(job, (o, k) -> o.writeString(k.toString()), StreamOutput::writeGenericValue);
+            }
         }
     }
 }

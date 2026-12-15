@@ -126,8 +126,11 @@ def distributed(variants=("plugin", "plugin")):
             print(names[i], "remote training and prediction checked", len(saved), flush=True)
         if differences:
             raise AssertionError(("configured worker predictions differ", differences))
+        batch = runpy.run_path(str(Path(__file__).with_name("check-ml-batch.py")))
         if variants == ("plugin", "plugin"):
-            runpy.run_path(str(Path(__file__).with_name("check-ml-batch.py")))["distributed"](nodes)
+            batch["distributed"](nodes)
+        else:
+            batch["mixed"](nodes, variants)
     finally:
         for name in names:
             ml.nodectl.rm(name)

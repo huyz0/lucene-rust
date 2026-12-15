@@ -493,3 +493,15 @@ fn remote_payload_defaults_and_invalid_endpoints() {
     c.actions[0].method = "PATCH".into();
     assert!(call(&c, "REMOTE", &input, &[]).is_err());
 }
+
+#[test]
+fn semantic_question_and_context_are_raw_script_fields() {
+    let input = Input::QuestionAnswering {
+        question: "what?".into(),
+        context: "a \"quoted\" field".into(),
+    };
+    assert_eq!(
+        ml_input_json("QUESTION_ANSWERING", &escape_input(&input)).to_compact(),
+        r#"{"algorithm":"QUESTION_ANSWERING","question":"what?","context":"a \"quoted\" field"}"#
+    );
+}

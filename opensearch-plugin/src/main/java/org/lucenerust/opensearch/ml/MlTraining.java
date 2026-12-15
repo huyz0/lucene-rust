@@ -151,30 +151,23 @@ public final class MlTraining {
             ml.predict(route, id, body, ActionListener.wrap(m -> listener.onResponse(Response.of(m).asStockPredict()), listener::onFailure));
             return;
         }
-        var workers = ml.eligibleNodes(batch ? "REMOTE" : route, !batch);
-        // A stable worker serializes batch admissions across accelerated coordinators.
-        var worker = workers.stream().min(java.util.Comparator.comparing(org.opensearch.cluster.node.DiscoveryNode::getId)).orElseThrow();
-        if (batch ? !worker.getId().equals(ml.localNodeId()) : workers.stream().noneMatch(n -> n.getId().equals(ml.localNodeId()))) {
-            if (forwarded || r.assigned) throw new IllegalArgumentException("Prediction worker is no longer eligible");
-            if (!batch) {
-                if (route != null) {
-                    ml.stockNodes.predict(worker, id, route, MlCommons.json(body), listener);
-                } else {
-                    ml.getModel(id, true, ActionListener.wrap(model -> {
-                        String algorithm = String.valueOf(model.get("algorithm"));
-                        if (!ALGORITHMS.contains(algorithm)) throw new IllegalArgumentException("Model algorithm does not match request");
-                        ml.stockNodes.predict(worker, id, algorithm, MlCommons.json(body), listener);
-                    }, listener::onFailure));
-                }
-                return;
-            }
-            transport.sendRequest(worker, WORKER.name(), new Request(r.params, r.body),
-                org.opensearch.transport.TransportRequestOptions.EMPTY,
-                new org.opensearch.action.ActionListenerResponseHandler<>(listener, Response::new));
+        if (batch) {
+            MlBatch.dispatch(ml, r, body, transport, forwarded, listener);
             return;
         }
-        if (batch) {
-            MlBatch.submit(ml, id, body, listener);
+        var workers = ml.eligibleNodes(route, true);
+        if (workers.stream().noneMatch(n -> n.getId().equals(ml.localNodeId()))) {
+            if (forwarded || r.assigned) throw new IllegalArgumentException("Prediction worker is no longer eligible");
+            var worker = workers.stream().min(java.util.Comparator.comparing(org.opensearch.cluster.node.DiscoveryNode::getId)).orElseThrow();
+            if (route != null) {
+                ml.stockNodes.predict(worker, id, route, MlCommons.json(body), listener);
+            } else {
+                ml.getModel(id, true, ActionListener.wrap(model -> {
+                    String algorithm = String.valueOf(model.get("algorithm"));
+                    if (!ALGORITHMS.contains(algorithm)) throw new IllegalArgumentException("Model algorithm does not match request");
+                    ml.stockNodes.predict(worker, id, algorithm, MlCommons.json(body), listener);
+                }, listener::onFailure));
+            }
             return;
         }
         var caller = MlResourceAccess.caller(ml.client());

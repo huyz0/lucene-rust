@@ -3,6 +3,7 @@
  */
 package org.lucenerust.opensearch.ml;
 
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,6 +14,7 @@ import org.lucenerust.opensearch.ml.MlActions.Response;
 import org.opensearch.OpenSearchStatusException;
 import org.opensearch.action.support.ActionFilters;
 import org.opensearch.common.inject.Inject;
+import org.opensearch.cluster.node.DiscoveryNode;
 import org.opensearch.core.action.ActionListener;
 import org.opensearch.core.rest.RestStatus;
 import org.opensearch.index.query.QueryBuilders;
@@ -76,53 +78,109 @@ public final class MlBatch {
         if (!ml.remote().enabled()) throw new IllegalArgumentException(RemoteModels.DISABLED);
     }
 
-    static void submit(MlCommons ml, String id, Map<String, Object> body, ActionListener<Response> listener) {
+    static void dispatch(MlCommons ml, Request request, Map<String, Object> body, TransportService transport,
+                         boolean forwarded, ActionListener<Response> listener) {
         enabled(ml);
-        ml.controllers.predictionModel(id, true, ActionListener.wrap(model -> {
-            // Every pending job already has its final task ID. Exclude this exact
-            // snapshot from the persisted count, even if a write becomes visible
-            // while our asynchronous search is in flight.
-            String task = org.opensearch.common.UUIDs.randomBase64UUID();
-            Set<String> pending = reserve(task);
-            ActionListener<Response> done = ActionListener.runAfter(listener, () -> release(task));
-            try {
-                admit(ml, id, body, model, task, pending, done);
-            } catch (Exception e) {
-                done.onFailure(e);
+        String id = request.param("model_id");
+        if (body.get("dlq") instanceof Map<?, ?> queue && (queue.get("bucket") == null || queue.get("region") == null)) {
+            // Stock maps the validation failure in the model-access callback to 403.
+            throw new OpenSearchStatusException("Failed to Validate Access for ModelId " + id, RestStatus.FORBIDDEN);
+        }
+        ActionListener<Response> result = request.assigned
+            ? ActionListener.wrap(r -> listener.onResponse(r.asStockPredict()), listener::onFailure) : listener;
+        ml.getModel(id, true, ActionListener.wrap(model -> {
+            var workers = ml.eligibleNodes("REMOTE", true);
+            // Elect the same admission node for all models, before applying the
+            // deployment plan. Only the provider call runs on the selected worker.
+            var order = Comparator.comparing(DiscoveryNode::getId);
+            var owner = workers.stream().filter(MlStockNodes::ours).min(order);
+            if (!Boolean.TRUE.equals(model.get("deploy_to_all_nodes"))
+                && model.get("planning_worker_nodes") instanceof List<?> plan && !plan.isEmpty()) {
+                workers.removeIf(node -> !plan.contains(node.getId()));
             }
-        }, listener::onFailure));
+            String target = forwarded ? request.param("batch_worker") : null;
+            if (request.assigned || forwarded && target == null) target = ml.localNodeId();
+            if (target != null) {
+                String selected = target;
+                workers.removeIf(node -> !selected.equals(node.getId()));
+            }
+            var worker = workers.stream().min(order)
+                .orElseThrow(() -> new IllegalArgumentException("Prediction worker is no longer eligible"));
+            if (!MlStockNodes.ours(worker)) {
+                ml.stockNodes.predict(worker, id, "REMOTE", MlCommons.json(body), true, result);
+                return;
+            }
+            if (forwarded && "execute".equals(request.param("batch_phase"))) {
+                if (!worker.getId().equals(ml.localNodeId())) throw new IllegalArgumentException("Batch worker changed");
+                execute(ml, id, body, result);
+                return;
+            }
+            DiscoveryNode admission = owner.orElseThrow();
+            if (!admission.getId().equals(ml.localNodeId())) {
+                if (forwarded && target != null && request.param("batch_phase") != null) {
+                    throw new IllegalArgumentException("Batch admission node changed");
+                }
+                send(transport, admission, "admit", worker, id, body, result);
+                return;
+            }
+            admit(ml, transport, worker, id, body, result);
+        }, result::onFailure));
     }
 
-    private static void admit(MlCommons ml, String id, Map<String, Object> body, Map<String, Object> model,
-                              String taskId, Set<String> pending, ActionListener<Response> done) {
-        ml.count(MlIndices.TASK, QueryBuilders.boolQuery()
-            .mustNot(QueryBuilders.idsQuery().addIds(pending.toArray(String[]::new)))
-            .filter(QueryBuilders.termQuery("task_type", TYPE)).filter(QueryBuilders.termsQuery("state", "CREATED", "RUNNING")),
-            ActionListener.wrap(count -> {
-                int limit = ml.setting(MlSettings.ML_COMMONS_MAX_BATCH_INFERENCE_TASKS);
-                if (count + pending.size() > limit) {
-                    throw new OpenSearchStatusException("Exceeded maximum limit for BATCH_PREDICTION tasks. To increase the limit, update the plugins.ml_commons.max_batch_inference_tasks setting.", RestStatus.TOO_MANY_REQUESTS);
-                }
-                ActionListener<Map<String, Object>> received = ActionListener.wrap(data -> {
-                    Map<String, Object> job = new LinkedHashMap<>(data);
-                    job.put("dlq", body.get("dlq"));
-                    long now = MlCommons.now();
-                    Map<String, Object> task = Map.of("model_id", id, "task_type", TYPE, "state", "RUNNING",
-                        "worker_node", List.of(ml.localNodeId()), "function_name", "REMOTE", "is_async", true,
-                        "create_time", now, "last_update_time", now, "remote_job", job);
-                    ml.indexDoc(MlIndices.TASK, taskId, task, ActionListener.wrap(r -> done.onResponse(Response.of(
-                        Map.of("task_id", r.getId(), "status", "CREATED", "remote_job", job))), done::onFailure));
-                }, done::onFailure);
-                try {
-                    if (Boolean.FALSE.equals(model.get("is_enabled"))) {
-                        throw new OpenSearchStatusException("Model is disabled.", RestStatus.FORBIDDEN);
+    private static void send(TransportService transport, DiscoveryNode destination, String phase, DiscoveryNode worker,
+                             String id, Map<String, Object> body, ActionListener<Response> listener) {
+        var request = new Request(Map.of("model_id", id, "action_type", "batch_predict", "batch_phase", phase,
+            "batch_worker", worker.getId()), MlCommons.json(body).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        transport.sendRequest(destination, MlTraining.WORKER.name(), request, org.opensearch.transport.TransportRequestOptions.EMPTY,
+            new org.opensearch.action.ActionListenerResponseHandler<>(listener, Response::new));
+    }
+
+    private static void admit(MlCommons ml, TransportService transport, DiscoveryNode worker, String id,
+                              Map<String, Object> body, ActionListener<Response> listener) {
+        // Keep the reservation through the immediate refresh. Exclude every
+        // reserved ID from this count even if a write completes during the search.
+        String taskId = org.opensearch.common.UUIDs.randomBase64UUID();
+        Set<String> pending = reserve(taskId);
+        ActionListener<Response> done = ActionListener.runAfter(listener, () -> release(taskId));
+        try {
+            ml.count(MlIndices.TASK, QueryBuilders.boolQuery()
+                .mustNot(QueryBuilders.idsQuery().addIds(pending.toArray(String[]::new)))
+                .filter(QueryBuilders.termQuery("task_type", TYPE)).filter(QueryBuilders.termsQuery("state", "CREATED", "RUNNING")),
+                ActionListener.wrap(count -> {
+                    int limit = ml.setting(MlSettings.ML_COMMONS_MAX_BATCH_INFERENCE_TASKS);
+                    if (count + pending.size() > limit) {
+                        throw new OpenSearchStatusException("Exceeded maximum limit for BATCH_PREDICTION tasks. To increase the limit, update the plugins.ml_commons.max_batch_inference_tasks setting.", RestStatus.TOO_MANY_REQUESTS);
                     }
-                    ml.local().admit(id);
-                    invoke(ml, model, "batch_predict", body, received);
-                } catch (Exception e) {
-                    done.onFailure(e);
-                }
-            }, done::onFailure));
+                    ActionListener<Response> received = ActionListener.wrap(reply -> {
+                        Map<String, Object> job = new LinkedHashMap<>(MlCommons.parse(reply.json));
+                        job.put("dlq", body.get("dlq"));
+                        long now = MlCommons.now();
+                        Map<String, Object> task = Map.of("model_id", id, "task_type", TYPE, "state", "RUNNING",
+                            "worker_node", List.of(worker.getId()), "function_name", "REMOTE", "is_async", false,
+                            "create_time", now, "last_update_time", now, "remote_job", job);
+                        ml.indexDoc(MlIndices.TASK, taskId, task, ActionListener.wrap(r -> done.onResponse(Response.of(
+                            Map.of("task_id", r.getId(), "status", "CREATED", "remote_job", job))), done::onFailure));
+                    }, done::onFailure);
+                    if (worker.getId().equals(ml.localNodeId())) {
+                        execute(ml, id, body, received);
+                    } else {
+                        send(transport, worker, "execute", worker, id, body, received);
+                    }
+                }, done::onFailure));
+        } catch (Exception e) {
+            done.onFailure(e);
+        }
+    }
+
+    private static void execute(MlCommons ml, String id, Map<String, Object> body, ActionListener<Response> listener) {
+        ml.controllers.predictionModel(id, true, ActionListener.wrap(model -> {
+            if (Boolean.FALSE.equals(model.get("is_enabled"))) {
+                throw new OpenSearchStatusException("Model is disabled.", RestStatus.FORBIDDEN);
+            }
+            ml.local().admit(id);
+            invoke(ml, model, "batch_predict", body, ActionListener.wrap(
+                data -> listener.onResponse(Response.of(data)), listener::onFailure));
+        }, listener::onFailure));
     }
 
     static void task(MlCommons ml, String id, boolean cancel, ActionListener<Response> listener) {
@@ -153,7 +211,7 @@ public final class MlBatch {
             Map<String, Object> job = new LinkedHashMap<>();
             ((Map<?, ?>) task.get("remote_job")).forEach((k, v) -> job.put(k.toString(), v));
             // Count lookup and action derivation failures against the same budget as HTTP failures.
-            java.util.function.Consumer<Exception> failed = failure -> {
+            java.util.function.BiConsumer<Map<String, Object>, Exception> failed = (model, failure) -> {
                 if (!background) {
                     listener.onFailure(failure);
                     return;
@@ -161,7 +219,10 @@ public final class MlBatch {
                 int retries = job.get("num_of_retries") instanceof Number n ? n.intValue() : 0;
                 job.put("num_of_retries", retries + 1);
                 String state = retries >= 10 ? "UNREACHABLE" : (String) task.get("state");
-                save(ml, record, job, state, ActionListener.wrap(ignored -> listener.onFailure(failure), listener::onFailure));
+                MlBatchFailure delivery = model == null ? null : MlBatchFailure.prepare(job, state, failure);
+                if (delivery != null) job.remove("dlq");
+                save(ml, record, job, state, delivery == null ? null : () -> delivery.deliver(ml, model),
+                    ActionListener.wrap(ignored -> listener.onFailure(failure), listener::onFailure));
             };
             batchModel(ml, (String) task.get("model_id"), ActionListener.wrap(model -> {
                 var parameters = MlBatchProvider.parameters(job);
@@ -174,16 +235,18 @@ public final class MlBatch {
                             listener.onResponse(Response.of(Map.of("status", "OK")));
                             return;
                         }
-                        job.putAll(data);
+                        // Only the submitted task can choose the destination.
+                        data.forEach((k, v) -> { if (!"dlq".equals(k)) job.put(k, v); });
                         String state = state(ml, connector, job, (String) task.get("state"));
-                        save(ml, record, job, state, listener);
-                    }, failed::accept));
-            }, failed::accept));
+                        MlBatchFailure delivery = background ? MlBatchFailure.prepare(job, state, null) : null;
+                        save(ml, record, job, state, delivery == null ? null : () -> delivery.deliver(ml, model), listener);
+                    }, failure -> failed.accept(model, failure)));
+            }, failure -> failed.accept(null, failure)));
         }, e -> listener.onFailure(MlCommons.missingIndex(e, missing))));
     }
 
     private static void save(MlCommons ml, org.opensearch.action.get.GetResponse record, Map<String, Object> job,
-                             String state, ActionListener<Response> listener) {
+                             String state, Runnable afterCommit, ActionListener<Response> listener) {
         String id = record.getId();
         Map<String, Object> fields = Map.of("remote_job", job, "state", state, "last_update_time", MlCommons.now());
         // A stale poll must never overwrite another coordinator's update.
@@ -192,6 +255,7 @@ public final class MlBatch {
             .setRefreshPolicy(org.opensearch.action.support.WriteRequest.RefreshPolicy.IMMEDIATE);
         MlIndices.system(ml.client(), l -> ml.client().update(update, l),
             ActionListener.<org.opensearch.action.update.UpdateResponse>wrap(updated -> {
+                if (afterCommit != null) afterCommit.run();
                 var task = new LinkedHashMap<>(record.getSourceAsMap());
                 task.putAll(fields);
                 listener.onResponse(Response.of(task));

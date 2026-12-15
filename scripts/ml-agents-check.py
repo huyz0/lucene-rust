@@ -1149,6 +1149,7 @@ def mcp_server():
             body = json.loads(self.rfile.read(n) or b"{}")
             node = self.path.strip("/").split("/")[0]
             log.setdefault(node, []).append({"path": self.path.replace("/" + node, ""), "body": body, "authorization": self.headers.get("Authorization"),
+                                             "routing": [self.headers.get(k) for k in ("aws-region", "aws-service-name", "x-local-test")],
                                              "session": self.headers.get("Mcp-Session-Id")})
             out, headers = respond(body)
             if "/message" in self.path:
@@ -1507,6 +1508,47 @@ def chat(c, ours, stock):
     mcp_rows(c, ours, stock, case, ids, mcp_log)
 
 
+def mcp_headers(c, side, ids, log, cid):
+    """Use synthetic routing metadata. Ordinary client headers must stay local."""
+    flag = "plugins.ml_commons.mcp_header_passthrough_enabled"
+    got = {}
+    for name, n in side:
+        agent = {"name": "mcp-header-flow", "type": "flow", "tools": [{"type": "McpStreamableHttpTool", "name": "add"}],
+                 "parameters": {"mcp_connectors": json.dumps([{"mcp_connector_id": cid[name]}])}}
+        aid = n.ok("POST", "/_plugins/_ml/agents/_register", agent)["agent_id"]
+        ids[name].append(aid)
+        path = f"/_plugins/_ml/agents/{aid}/_execute"
+        request = {"parameters": {"input": json.dumps({"a": 1, "b": 2})}}
+        prior = n.ok("GET", "/_cluster/settings?flat_settings=true")["transient"].get(flag)
+        got[name] = []
+        try:
+            for enabled, suffix, region in [(False, "", "test-west-1"), (False, "/stream", "test-west-1"),
+                                            (True, "", "test-west-1"), (True, "", "test-east-2"), (True, "", None)]:
+                n.ok("PUT", "/_cluster/settings", {"transient": {flag: enabled}})
+                log[name].clear()
+                headers = {"X-Local-Test": "local-only"}
+                if region:
+                    headers.update({"Aws-Region": region, "Aws-Service-Name": "example"})
+                status, response = n.call("POST", path + suffix, request, headers=headers)
+                seen = [(e["body"]["method"], e.get("routing")) for e in log[name]]
+                got[name].append((status, response.get("error", {}).get("reason"), seen))
+                if enabled:
+                    c.true(f"{name} MCP execution {region}", status == 200 and any(m == "tools/call" for m, _ in seen),
+                           str((status, seen)))
+                    c.true(f"{name} MCP request isolation {region}",
+                           all(h == [region, "example" if region else None, None] for _, h in seen), str(seen))
+                else:
+                    c.true(f"{name} MCP headers rejected {suffix}", status == 400 and not seen, str((status, seen)))
+            if name == "ours":
+                for blocked in ("aws-access-key-id", "aws-secret-access-key", "aws-session-token", "opensearch-url"):
+                    log[name].clear()
+                    status, _ = n.call("POST", path, request, headers={blocked: "synthetic"})
+                    c.true(f"blocked MCP request field {blocked}", status == 403 and not log[name], str(status))
+        finally:
+            n.ok("PUT", "/_cluster/settings", {"transient": {flag: prior}})
+    c.same("MCP header propagation by request", got["ours"], got["stock"])
+
+
 def mcp_rows(c, ours, stock, case, ids, mcp_log):
     """Agents that use the tools of an MCP server."""
     side = (("ours", ours), ("stock", stock))
@@ -1551,6 +1593,8 @@ def mcp_rows(c, ours, stock, case, ids, mcp_log):
         s, o = n.call("GET", f"/_plugins/_ml/connectors/{sse[name]}/tools")
         got[name] = {"status": s, "body": mask(o, ids[name]) if s == 200 else o["error"]["reason"], "mcp": mcp_traffic(mcp_log[name])}
     c.same("agents mcp sse list tools", got["ours"], got["stock"])
+
+    mcp_headers(c, side, ids, mcp_log, cid)
 
     def entries(*specs):
         return lambda name: {"mcp_connectors": json.dumps([dict(s, mcp_connector_id=cid[name]) for s in specs])}
