@@ -1,0 +1,50 @@
+{
+  "and": {
+    "requests": 20,
+    "accelerated": 20,
+    "fallback_reasons": {},
+    "java_controls": 20
+  },
+  "or": {
+    "requests": 20,
+    "accelerated": 20,
+    "fallback_reasons": {},
+    "java_controls": 20
+  },
+  "exclude": {
+    "requests": 20,
+    "accelerated": 20,
+    "fallback_reasons": {},
+    "java_controls": 20
+  },
+  "range32": {
+    "requests": 20,
+    "accelerated": 20,
+    "fallback_reasons": {},
+    "java_controls": 20
+  },
+  "range1024": {
+    "requests": 20,
+    "accelerated": 20,
+    "fallback_reasons": {},
+    "java_controls": 20
+  },
+  "term_range": {
+    "requests": 20,
+    "accelerated": 20,
+    "fallback_reasons": {},
+    "java_controls": 20
+  },
+  "full_domain": {
+    "requests": 20,
+    "accelerated": 20,
+    "fallback_reasons": {},
+    "java_controls": 20
+  },
+  "match_all": {
+    "requests": 20,
+    "accelerated": 20,
+    "fallback_reasons": {},
+    "java_controls": 20
+  }
+}

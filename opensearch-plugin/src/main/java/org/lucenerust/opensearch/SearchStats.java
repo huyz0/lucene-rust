@@ -22,17 +22,6 @@ public final class SearchStats {
         nativeQueries.increment();
     }
 
-    private final LongAdder directSearches = new LongAdder();
-
-    /** A search {@link DirectSearch} answered without OpenSearch's search action; also counted as native. */
-    public void directSearch() {
-        directSearches.increment();
-    }
-
-    public long directCount() {
-        return directSearches.sum();
-    }
-
     private final LongAdder sqlStatements = new LongAdder();
     private final LongAdder sqlNanos = new LongAdder();
 

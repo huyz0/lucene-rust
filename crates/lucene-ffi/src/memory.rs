@@ -13,8 +13,9 @@
 //! plugin throws the breaker's own exception. Work the request hands to the
 //! library's thread pool carries the scope with it.
 
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex, OnceLock, Weak};
+mod scopes;
+
+use std::sync::{Arc, OnceLock};
 
 use lucene_util::memory::{self, Entered, Scope};
 
@@ -28,13 +29,9 @@ pub type MemoryUpcall = unsafe extern "C" fn(i64, i64) -> i32;
 static UPCALL: OnceLock<MemoryUpcall> = OnceLock::new();
 
 /// Scopes open now, by token, for [`ffi_memory_scope_cancel`].
-fn open_scopes() -> &'static Mutex<HashMap<i64, Weak<Scope>>> {
-    static OPEN: OnceLock<Mutex<HashMap<i64, Weak<Scope>>>> = OnceLock::new();
-    OPEN.get_or_init(Mutex::default)
-}
-
-fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+fn open_scopes() -> &'static scopes::Registry<32> {
+    static OPEN: OnceLock<scopes::Registry<32>> = OnceLock::new();
+    OPEN.get_or_init(scopes::Registry::new)
 }
 
 thread_local! {
@@ -82,7 +79,7 @@ pub unsafe extern "C" fn ffi_memory_scope_begin(
             }) as Box<memory::Grant>
         });
         let scope = Scope::new(label, hard_limit, grant);
-        lock(open_scopes()).insert(token, Arc::downgrade(&scope));
+        open_scopes().register(token, &scope);
         let entered = memory::enter(scope);
         ENTERED.with(|e| e.borrow_mut().push((token, entered)));
         Ok(())
@@ -108,7 +105,7 @@ pub unsafe extern "C" fn ffi_memory_scope_end(out: *mut i64, n: usize) -> i32 {
         };
         let scope = Arc::clone(entered.scope());
         drop(entered);
-        lock(open_scopes()).remove(&token);
+        open_scopes().remove(token);
         let values = [
             scope.granted(),
             scope.peak(),
@@ -129,7 +126,7 @@ pub unsafe extern "C" fn ffi_memory_scope_end(out: *mut i64, n: usize) -> i32 {
 #[no_mangle]
 pub extern "C" fn ffi_memory_scope_cancel(token: i64) -> i32 {
     guard(|| {
-        let scope = lock(open_scopes()).get(&token).and_then(Weak::upgrade);
+        let scope = open_scopes().lookup(token);
         if let Some(s) = scope {
             s.cancel();
         }
@@ -144,7 +141,7 @@ pub extern "C" fn ffi_memory_scope_cancel(token: i64) -> i32 {
 #[no_mangle]
 pub extern "C" fn ffi_memory_scope_set_deadline(token: i64, nanos: i64) -> i32 {
     guard(|| {
-        let scope = lock(open_scopes()).get(&token).and_then(Weak::upgrade);
+        let scope = open_scopes().lookup(token);
         if let Some(s) = scope {
             s.set_deadline(std::time::Duration::from_nanos(
                 u64::try_from(nanos).unwrap_or(0),

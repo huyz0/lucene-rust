@@ -15,6 +15,5 @@ If you want to predict what clients will see, start with the plugin running insi
 | [Arrow and SQL](benchmarks/arrow-sql.md) | Columnar export and scans | 2 reports |
 | [Defaults](benchmarks/defaults.md) | The evidence behind each default setting | 1 report |
 
-Two areas have no report of their own: the hot tier's update coalescing and direct search. Their figures
-are in the guides ([Hot rows](guides/hot-rows.md), [Direct search](guides/direct-search.md)). The SQL
+See [Hot rows](guides/hot-rows.md) for update coalescing. The SQL
 endpoint against stock `_plugins/_sql` is in [SQL against stock](reference/benchmarks/sql.md).

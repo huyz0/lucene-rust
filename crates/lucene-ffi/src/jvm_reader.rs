@@ -11,7 +11,6 @@ use lucene_aggs::metric_aggs::MetricState;
 use crate::error::{guard, set_last_error, FfiStatus};
 use crate::raw::{bytes_from_raw, str_from_raw};
 use crate::registry::{jvm_readers, lock_recovering, JvmReaderHandle};
-use lucene_engine::query_blob::{decode_request, similarity_checked};
 use std::sync::Arc;
 
 pub(crate) use lucene_engine::reader_search::*;
@@ -443,22 +442,7 @@ pub unsafe extern "C" fn ffi_jvm_reader_search(
         }
         // SAFETY: caller contract.
         let blob = unsafe { bytes_from_raw(query, query_len)? };
-        let (query, min_score, sim) = decode_request(blob)?;
-        let sim = sim.as_ref();
-        // No lock is held while searching: a slow query must not block a
-        // refresh's open or close, and through it every other search.
-        let h = lookup(
-            handle,
-            "ffi_jvm_reader_search: unknown or already-closed handle",
-        )?;
-        let query = similarity_checked(sim, lucene_engine::join::resolve(&h, query, sim))?;
-        let (hits, total, lower_bound) = similarity_checked(
-            sim,
-            match min_score {
-                Some(min) => search_min_score(&h, &query, top_n, count_limit, min, sim),
-                None => search(&h, &query, top_n, count_limit, sim),
-            },
-        )?;
+        let (hits, total, lower_bound) = search_blob(handle, blob, top_n, count_limit)?;
         // SAFETY: caller contract; `hits.len() <= top_n <= buf_len`.
         unsafe {
             for (i, hit) in hits.iter().enumerate() {

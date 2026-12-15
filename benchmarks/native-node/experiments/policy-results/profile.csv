@@ -1,0 +1,1256 @@
+variant,policy,node,event,category,weight,percent
+cache,all,0,ExecutionSample,transport/stream,152,29.06
+cache,all,0,ExecutionSample,netty,95,18.16
+cache,all,0,ExecutionSample,security,89,17.02
+cache,all,0,ExecutionSample,TLS,74,14.15
+cache,all,0,ExecutionSample,coordinator,72,13.77
+cache,all,0,ExecutionSample,JSON write,19,3.63
+cache,all,0,ExecutionSample,JSON parse,8,1.53
+cache,all,0,ExecutionSample,lucene,4,0.76
+cache,all,0,ExecutionSample,other plugin,4,0.76
+cache,all,0,ExecutionSample,fetch,3,0.57
+cache,all,0,ExecutionSample,other,3,0.57
+cache,all,cluster,ExecutionSample,security,344,23.1
+cache,all,cluster,ExecutionSample,transport/stream,288,19.34
+cache,all,cluster,ExecutionSample,netty,156,10.48
+cache,all,cluster,ExecutionSample,JSON write,129,8.66
+cache,all,cluster,ExecutionSample,TLS,108,7.25
+cache,all,cluster,ExecutionSample,other,99,6.65
+cache,all,cluster,ExecutionSample,coordinator,89,5.98
+cache,all,cluster,ExecutionSample,other plugin,88,5.91
+cache,all,cluster,ExecutionSample,lucene,73,4.9
+cache,all,cluster,ExecutionSample,JSON parse,57,3.83
+cache,all,cluster,ExecutionSample,fetch,30,2.01
+cache,all,cluster,ExecutionSample,batch/replay,24,1.61
+cache,all,cluster,ExecutionSample,query encoding,2,0.13
+cache,all,cluster,ExecutionSample,sort,2,0.13
+cache,all,0,NativeMethodSample,netty,217,66.56
+cache,all,0,NativeMethodSample,transport/stream,107,32.82
+cache,all,0,NativeMethodSample,coordinator,1,0.31
+cache,all,0,NativeMethodSample,security,1,0.31
+cache,all,cluster,NativeMethodSample,netty,1032,76.33
+cache,all,cluster,NativeMethodSample,transport/stream,120,8.88
+cache,all,cluster,NativeMethodSample,other plugin,87,6.43
+cache,all,cluster,NativeMethodSample,other,60,4.44
+cache,all,cluster,NativeMethodSample,lucene,46,3.4
+cache,all,cluster,NativeMethodSample,batch/replay,4,0.3
+cache,all,cluster,NativeMethodSample,security,2,0.15
+cache,all,cluster,NativeMethodSample,coordinator,1,0.07
+cache,all,0,bytes,TLS,4255996560,67.36
+cache,all,0,bytes,other,829610840,13.13
+cache,all,0,bytes,transport/stream,470392040,7.44
+cache,all,0,bytes,security,319181008,5.05
+cache,all,0,bytes,lucene,117505256,1.86
+cache,all,0,bytes,coordinator,108618920,1.72
+cache,all,0,bytes,netty,99328704,1.57
+cache,all,0,bytes,JSON write,76391896,1.21
+cache,all,0,bytes,fetch,39291088,0.62
+cache,all,0,bytes,JSON parse,1450456,0.02
+cache,all,0,bytes,other plugin,544320,0.01
+cache,all,cluster,bytes,security,4669991912,23.72
+cache,all,cluster,bytes,TLS,4310015848,21.9
+cache,all,cluster,bytes,lucene,3556652296,18.07
+cache,all,cluster,bytes,other,2105644712,10.7
+cache,all,cluster,bytes,JSON write,1370679584,6.96
+cache,all,cluster,bytes,JSON parse,1250834400,6.35
+cache,all,cluster,bytes,transport/stream,1034899848,5.26
+cache,all,cluster,bytes,other plugin,898597904,4.57
+cache,all,cluster,bytes,fetch,131509608,0.67
+cache,all,cluster,bytes,coordinator,128023640,0.65
+cache,all,cluster,bytes,netty,121669744,0.62
+cache,all,cluster,bytes,sort,67024968,0.34
+cache,all,cluster,bytes,batch/replay,37796184,0.19
+cache,all,cluster,bytes,query encoding,523688,0.0
+cache,all,0,contended_ms,monitor,234,100.0
+cache,all,cluster,contended_ms,monitor,246,100.0
+cache,all,0,gc_ms,total,94,100.0
+cache,all,cluster,gc_ms,total,509,100.0
+cache,all,1,ExecutionSample,security,117,27.15
+cache,all,1,ExecutionSample,transport/stream,60,13.92
+cache,all,1,ExecutionSample,JSON write,48,11.14
+cache,all,1,ExecutionSample,other plugin,39,9.05
+cache,all,1,ExecutionSample,other,38,8.82
+cache,all,1,ExecutionSample,lucene,30,6.96
+cache,all,1,ExecutionSample,JSON parse,27,6.26
+cache,all,1,ExecutionSample,netty,20,4.64
+cache,all,1,ExecutionSample,batch/replay,17,3.94
+cache,all,1,ExecutionSample,fetch,13,3.02
+cache,all,1,ExecutionSample,TLS,12,2.78
+cache,all,1,ExecutionSample,coordinator,8,1.86
+cache,all,1,ExecutionSample,query encoding,1,0.23
+cache,all,1,ExecutionSample,sort,1,0.23
+cache,all,1,NativeMethodSample,netty,381,75.45
+cache,all,1,NativeMethodSample,other plugin,46,9.11
+cache,all,1,NativeMethodSample,lucene,40,7.92
+cache,all,1,NativeMethodSample,other,31,6.14
+cache,all,1,NativeMethodSample,transport/stream,5,0.99
+cache,all,1,NativeMethodSample,batch/replay,1,0.2
+cache,all,1,NativeMethodSample,security,1,0.2
+cache,all,1,bytes,security,2360959904,37.37
+cache,all,1,bytes,JSON parse,1024094280,16.21
+cache,all,1,bytes,JSON write,1001290776,15.85
+cache,all,1,bytes,other plugin,851902432,13.49
+cache,all,1,bytes,other,598504720,9.47
+cache,all,1,bytes,lucene,326570368,5.17
+cache,all,1,bytes,sort,40850872,0.65
+cache,all,1,bytes,fetch,28503176,0.45
+cache,all,1,bytes,TLS,28021360,0.44
+cache,all,1,bytes,transport/stream,26006080,0.41
+cache,all,1,bytes,netty,13603872,0.22
+cache,all,1,bytes,batch/replay,10049792,0.16
+cache,all,1,bytes,coordinator,6892656,0.11
+cache,all,1,contended_ms,monitor,12,100.0
+cache,all,1,gc_ms,total,260,100.0
+cache,all,2,ExecutionSample,security,138,25.79
+cache,all,2,ExecutionSample,transport/stream,76,14.21
+cache,all,2,ExecutionSample,JSON write,62,11.59
+cache,all,2,ExecutionSample,other,58,10.84
+cache,all,2,ExecutionSample,other plugin,45,8.41
+cache,all,2,ExecutionSample,netty,41,7.66
+cache,all,2,ExecutionSample,lucene,39,7.29
+cache,all,2,ExecutionSample,JSON parse,22,4.11
+cache,all,2,ExecutionSample,TLS,22,4.11
+cache,all,2,ExecutionSample,fetch,14,2.62
+cache,all,2,ExecutionSample,coordinator,9,1.68
+cache,all,2,ExecutionSample,batch/replay,7,1.31
+cache,all,2,ExecutionSample,query encoding,1,0.19
+cache,all,2,ExecutionSample,sort,1,0.19
+cache,all,2,NativeMethodSample,netty,434,83.3
+cache,all,2,NativeMethodSample,other plugin,41,7.87
+cache,all,2,NativeMethodSample,other,29,5.57
+cache,all,2,NativeMethodSample,transport/stream,8,1.54
+cache,all,2,NativeMethodSample,lucene,6,1.15
+cache,all,2,NativeMethodSample,batch/replay,3,0.58
+cache,all,2,bytes,lucene,3112576672,44.16
+cache,all,2,bytes,security,1989851000,28.23
+cache,all,2,bytes,other,677529152,9.61
+cache,all,2,bytes,transport/stream,538501728,7.64
+cache,all,2,bytes,JSON write,292996912,4.16
+cache,all,2,bytes,JSON parse,225289664,3.2
+cache,all,2,bytes,fetch,63715344,0.9
+cache,all,2,bytes,other plugin,46151152,0.65
+cache,all,2,bytes,batch/replay,27746392,0.39
+cache,all,2,bytes,sort,26174096,0.37
+cache,all,2,bytes,TLS,25997928,0.37
+cache,all,2,bytes,coordinator,12512064,0.18
+cache,all,2,bytes,netty,8737168,0.12
+cache,all,2,bytes,query encoding,523688,0.01
+cache,all,2,gc_ms,total,155,100.0
+cache,dls,0,ExecutionSample,transport/stream,183,26.18
+cache,dls,0,ExecutionSample,security,154,22.03
+cache,dls,0,ExecutionSample,netty,118,16.88
+cache,dls,0,ExecutionSample,TLS,100,14.31
+cache,dls,0,ExecutionSample,coordinator,89,12.73
+cache,dls,0,ExecutionSample,JSON write,23,3.29
+cache,dls,0,ExecutionSample,other,10,1.43
+cache,dls,0,ExecutionSample,lucene,9,1.29
+cache,dls,0,ExecutionSample,JSON parse,8,1.14
+cache,dls,0,ExecutionSample,other plugin,3,0.43
+cache,dls,0,ExecutionSample,fetch,2,0.29
+cache,dls,cluster,ExecutionSample,transport/stream,482,25.12
+cache,dls,cluster,ExecutionSample,security,388,20.22
+cache,dls,cluster,ExecutionSample,netty,282,14.7
+cache,dls,cluster,ExecutionSample,other,189,9.85
+cache,dls,cluster,ExecutionSample,TLS,169,8.81
+cache,dls,cluster,ExecutionSample,coordinator,123,6.41
+cache,dls,cluster,ExecutionSample,lucene,122,6.36
+cache,dls,cluster,ExecutionSample,other plugin,94,4.9
+cache,dls,cluster,ExecutionSample,JSON write,23,1.2
+cache,dls,cluster,ExecutionSample,fetch,22,1.15
+cache,dls,cluster,ExecutionSample,batch/replay,16,0.83
+cache,dls,cluster,ExecutionSample,JSON parse,8,0.42
+cache,dls,cluster,ExecutionSample,sort,1,0.05
+cache,dls,0,NativeMethodSample,netty,173,58.25
+cache,dls,0,NativeMethodSample,transport/stream,122,41.08
+cache,dls,0,NativeMethodSample,TLS,1,0.34
+cache,dls,0,NativeMethodSample,other,1,0.34
+cache,dls,cluster,NativeMethodSample,netty,936,78.46
+cache,dls,cluster,NativeMethodSample,transport/stream,149,12.49
+cache,dls,cluster,NativeMethodSample,other plugin,92,7.71
+cache,dls,cluster,NativeMethodSample,batch/replay,12,1.01
+cache,dls,cluster,NativeMethodSample,other,3,0.25
+cache,dls,cluster,NativeMethodSample,TLS,1,0.08
+cache,dls,0,bytes,TLS,1232596864,39.7
+cache,dls,0,bytes,other,848352872,27.32
+cache,dls,0,bytes,transport/stream,461353176,14.86
+cache,dls,0,bytes,security,185010888,5.96
+cache,dls,0,bytes,lucene,120390800,3.88
+cache,dls,0,bytes,JSON write,80908088,2.61
+cache,dls,0,bytes,coordinator,75321808,2.43
+cache,dls,0,bytes,netty,68613272,2.21
+cache,dls,0,bytes,fetch,31334904,1.01
+cache,dls,0,bytes,JSON parse,523688,0.02
+cache,dls,0,bytes,other plugin,341728,0.01
+cache,dls,cluster,bytes,other,2341955488,31.82
+cache,dls,cluster,bytes,lucene,1327626584,18.04
+cache,dls,cluster,bytes,TLS,1283165152,17.44
+cache,dls,cluster,bytes,security,797038240,10.83
+cache,dls,cluster,bytes,transport/stream,703494144,9.56
+cache,dls,cluster,bytes,coordinator,204958352,2.79
+cache,dls,cluster,bytes,sort,201971544,2.74
+cache,dls,cluster,bytes,batch/replay,166362664,2.26
+cache,dls,cluster,bytes,fetch,119827288,1.63
+cache,dls,cluster,bytes,netty,89831488,1.22
+cache,dls,cluster,bytes,JSON write,80908088,1.1
+cache,dls,cluster,bytes,other plugin,38138720,0.52
+cache,dls,cluster,bytes,query encoding,3141368,0.04
+cache,dls,cluster,bytes,JSON parse,523688,0.01
+cache,dls,0,gc_ms,total,54,100.0
+cache,dls,cluster,gc_ms,total,349,100.0
+cache,dls,1,ExecutionSample,transport/stream,134,23.06
+cache,dls,1,ExecutionSample,security,125,21.51
+cache,dls,1,ExecutionSample,other,85,14.63
+cache,dls,1,ExecutionSample,netty,71,12.22
+cache,dls,1,ExecutionSample,lucene,58,9.98
+cache,dls,1,ExecutionSample,TLS,38,6.54
+cache,dls,1,ExecutionSample,other plugin,36,6.2
+cache,dls,1,ExecutionSample,coordinator,19,3.27
+cache,dls,1,ExecutionSample,batch/replay,8,1.38
+cache,dls,1,ExecutionSample,fetch,7,1.2
+cache,dls,1,NativeMethodSample,netty,404,87.45
+cache,dls,1,NativeMethodSample,other plugin,45,9.74
+cache,dls,1,NativeMethodSample,transport/stream,7,1.52
+cache,dls,1,NativeMethodSample,batch/replay,5,1.08
+cache,dls,1,NativeMethodSample,other,1,0.22
+cache,dls,1,bytes,other,671983864,32.57
+cache,dls,1,bytes,lucene,508126992,24.63
+cache,dls,1,bytes,security,332406272,16.11
+cache,dls,1,bytes,sort,160380816,7.77
+cache,dls,1,bytes,batch/replay,138148680,6.7
+cache,dls,1,bytes,coordinator,113401808,5.5
+cache,dls,1,bytes,transport/stream,41570768,2.02
+cache,dls,1,bytes,fetch,39663072,1.92
+cache,dls,1,bytes,TLS,26708352,1.29
+cache,dls,1,bytes,other plugin,15574976,0.75
+cache,dls,1,bytes,netty,12329968,0.6
+cache,dls,1,bytes,query encoding,2617664,0.13
+cache,dls,1,contended_ms,monitor,48,100.0
+cache,dls,cluster,contended_ms,monitor,58,100.0
+cache,dls,1,gc_ms,total,174,100.0
+cache,dls,2,ExecutionSample,transport/stream,165,25.82
+cache,dls,2,ExecutionSample,security,109,17.06
+cache,dls,2,ExecutionSample,other,94,14.71
+cache,dls,2,ExecutionSample,netty,93,14.55
+cache,dls,2,ExecutionSample,lucene,55,8.61
+cache,dls,2,ExecutionSample,other plugin,55,8.61
+cache,dls,2,ExecutionSample,TLS,31,4.85
+cache,dls,2,ExecutionSample,coordinator,15,2.35
+cache,dls,2,ExecutionSample,fetch,13,2.03
+cache,dls,2,ExecutionSample,batch/replay,8,1.25
+cache,dls,2,ExecutionSample,sort,1,0.16
+cache,dls,2,NativeMethodSample,netty,359,82.72
+cache,dls,2,NativeMethodSample,other plugin,47,10.83
+cache,dls,2,NativeMethodSample,transport/stream,20,4.61
+cache,dls,2,NativeMethodSample,batch/replay,7,1.61
+cache,dls,2,NativeMethodSample,other,1,0.23
+cache,dls,2,bytes,other,821618752,37.49
+cache,dls,2,bytes,lucene,699108792,31.9
+cache,dls,2,bytes,security,279621080,12.76
+cache,dls,2,bytes,transport/stream,200570200,9.15
+cache,dls,2,bytes,fetch,48829312,2.23
+cache,dls,2,bytes,sort,41590728,1.9
+cache,dls,2,bytes,batch/replay,28213984,1.29
+cache,dls,2,bytes,TLS,23859936,1.09
+cache,dls,2,bytes,other plugin,22222016,1.01
+cache,dls,2,bytes,coordinator,16234736,0.74
+cache,dls,2,bytes,netty,8888248,0.41
+cache,dls,2,bytes,query encoding,523704,0.02
+cache,dls,2,contended_ms,monitor,10,100.0
+cache,dls,2,gc_ms,total,121,100.0
+cache,fls,0,ExecutionSample,transport/stream,170,27.69
+cache,fls,0,ExecutionSample,security,122,19.87
+cache,fls,0,ExecutionSample,netty,97,15.8
+cache,fls,0,ExecutionSample,TLS,85,13.84
+cache,fls,0,ExecutionSample,coordinator,79,12.87
+cache,fls,0,ExecutionSample,JSON write,31,5.05
+cache,fls,0,ExecutionSample,JSON parse,10,1.63
+cache,fls,0,ExecutionSample,other,9,1.47
+cache,fls,0,ExecutionSample,lucene,6,0.98
+cache,fls,0,ExecutionSample,other plugin,3,0.49
+cache,fls,0,ExecutionSample,fetch,2,0.33
+cache,fls,cluster,ExecutionSample,transport/stream,397,22.34
+cache,fls,cluster,ExecutionSample,security,374,21.05
+cache,fls,cluster,ExecutionSample,netty,227,12.77
+cache,fls,cluster,ExecutionSample,other,137,7.71
+cache,fls,cluster,ExecutionSample,TLS,130,7.32
+cache,fls,cluster,ExecutionSample,JSON write,124,6.98
+cache,fls,cluster,ExecutionSample,coordinator,116,6.53
+cache,fls,cluster,ExecutionSample,other plugin,107,6.02
+cache,fls,cluster,ExecutionSample,lucene,62,3.49
+cache,fls,cluster,ExecutionSample,JSON parse,57,3.21
+cache,fls,cluster,ExecutionSample,fetch,26,1.46
+cache,fls,cluster,ExecutionSample,batch/replay,17,0.96
+cache,fls,cluster,ExecutionSample,sort,2,0.11
+cache,fls,cluster,ExecutionSample,query encoding,1,0.06
+cache,fls,0,NativeMethodSample,netty,203,62.46
+cache,fls,0,NativeMethodSample,transport/stream,122,37.54
+cache,fls,cluster,NativeMethodSample,netty,1004,83.25
+cache,fls,cluster,NativeMethodSample,transport/stream,142,11.77
+cache,fls,cluster,NativeMethodSample,other plugin,48,3.98
+cache,fls,cluster,NativeMethodSample,batch/replay,9,0.75
+cache,fls,cluster,NativeMethodSample,other,2,0.17
+cache,fls,cluster,NativeMethodSample,security,1,0.08
+cache,fls,0,bytes,transport/stream,1641818952,39.28
+cache,fls,0,bytes,security,1185531416,28.36
+cache,fls,0,bytes,other,876906928,20.98
+cache,fls,0,bytes,JSON write,85286920,2.04
+cache,fls,0,bytes,TLS,85143128,2.04
+cache,fls,0,bytes,lucene,84686896,2.03
+cache,fls,0,bytes,coordinator,77855984,1.86
+cache,fls,0,bytes,netty,77738648,1.86
+cache,fls,0,bytes,fetch,64236456,1.54
+cache,fls,0,bytes,other plugin,415472,0.01
+cache,fls,cluster,bytes,other,3205058480,28.64
+cache,fls,cluster,bytes,security,2454836384,21.93
+cache,fls,cluster,bytes,transport/stream,1733495496,15.49
+cache,fls,cluster,bytes,lucene,840524936,7.51
+cache,fls,cluster,bytes,sort,575380272,5.14
+cache,fls,cluster,bytes,JSON write,553942040,4.95
+cache,fls,cluster,bytes,coordinator,450837096,4.03
+cache,fls,cluster,bytes,TLS,414185248,3.7
+cache,fls,cluster,bytes,JSON parse,396838952,3.55
+cache,fls,cluster,bytes,other plugin,277301504,2.48
+cache,fls,cluster,bytes,fetch,149108176,1.33
+cache,fls,cluster,bytes,netty,92456344,0.83
+cache,fls,cluster,bytes,batch/replay,47120640,0.42
+cache,fls,cluster,bytes,query encoding,523704,0.0
+cache,fls,0,gc_ms,total,115,100.0
+cache,fls,cluster,gc_ms,total,361,100.0
+cache,fls,1,ExecutionSample,security,119,21.17
+cache,fls,1,ExecutionSample,transport/stream,115,20.46
+cache,fls,1,ExecutionSample,other,68,12.1
+cache,fls,1,ExecutionSample,netty,66,11.74
+cache,fls,1,ExecutionSample,other plugin,52,9.25
+cache,fls,1,ExecutionSample,JSON write,42,7.47
+cache,fls,1,ExecutionSample,lucene,24,4.27
+cache,fls,1,ExecutionSample,JSON parse,20,3.56
+cache,fls,1,ExecutionSample,coordinator,20,3.56
+cache,fls,1,ExecutionSample,TLS,16,2.85
+cache,fls,1,ExecutionSample,fetch,9,1.6
+cache,fls,1,ExecutionSample,batch/replay,8,1.42
+cache,fls,1,ExecutionSample,sort,2,0.36
+cache,fls,1,ExecutionSample,query encoding,1,0.18
+cache,fls,1,NativeMethodSample,netty,414,90.39
+cache,fls,1,NativeMethodSample,other plugin,27,5.9
+cache,fls,1,NativeMethodSample,transport/stream,13,2.84
+cache,fls,1,NativeMethodSample,batch/replay,2,0.44
+cache,fls,1,NativeMethodSample,other,1,0.22
+cache,fls,1,NativeMethodSample,security,1,0.22
+cache,fls,1,bytes,other,1400566560,41.28
+cache,fls,1,bytes,security,580102664,17.1
+cache,fls,1,bytes,coordinator,362144152,10.67
+cache,fls,1,bytes,other plugin,253517224,7.47
+cache,fls,1,bytes,JSON write,232154360,6.84
+cache,fls,1,bytes,lucene,222105464,6.55
+cache,fls,1,bytes,JSON parse,172151440,5.07
+cache,fls,1,bytes,transport/stream,47900208,1.41
+cache,fls,1,bytes,sort,41799848,1.23
+cache,fls,1,bytes,fetch,39737928,1.17
+cache,fls,1,bytes,TLS,20580072,0.61
+cache,fls,1,bytes,batch/replay,10996656,0.32
+cache,fls,1,bytes,netty,8296552,0.24
+cache,fls,1,bytes,query encoding,523704,0.02
+cache,fls,1,contended_ms,monitor,21,100.0
+cache,fls,cluster,contended_ms,monitor,55,100.0
+cache,fls,1,gc_ms,total,124,100.0
+cache,fls,2,ExecutionSample,security,133,22.13
+cache,fls,2,ExecutionSample,transport/stream,112,18.64
+cache,fls,2,ExecutionSample,netty,64,10.65
+cache,fls,2,ExecutionSample,other,60,9.98
+cache,fls,2,ExecutionSample,other plugin,52,8.65
+cache,fls,2,ExecutionSample,JSON write,51,8.49
+cache,fls,2,ExecutionSample,lucene,32,5.32
+cache,fls,2,ExecutionSample,TLS,29,4.83
+cache,fls,2,ExecutionSample,JSON parse,27,4.49
+cache,fls,2,ExecutionSample,coordinator,17,2.83
+cache,fls,2,ExecutionSample,fetch,15,2.5
+cache,fls,2,ExecutionSample,batch/replay,9,1.5
+cache,fls,2,NativeMethodSample,netty,387,91.49
+cache,fls,2,NativeMethodSample,other plugin,21,4.96
+cache,fls,2,NativeMethodSample,batch/replay,7,1.65
+cache,fls,2,NativeMethodSample,transport/stream,7,1.65
+cache,fls,2,NativeMethodSample,other,1,0.24
+cache,fls,2,bytes,other,927584992,25.63
+cache,fls,2,bytes,security,689202304,19.04
+cache,fls,2,bytes,lucene,533732576,14.75
+cache,fls,2,bytes,sort,533580424,14.74
+cache,fls,2,bytes,TLS,308462048,8.52
+cache,fls,2,bytes,JSON write,236500760,6.53
+cache,fls,2,bytes,JSON parse,224687512,6.21
+cache,fls,2,bytes,fetch,45133792,1.25
+cache,fls,2,bytes,transport/stream,43776336,1.21
+cache,fls,2,bytes,batch/replay,36123984,1.0
+cache,fls,2,bytes,other plugin,23368808,0.65
+cache,fls,2,bytes,coordinator,10836960,0.3
+cache,fls,2,bytes,netty,6421144,0.18
+cache,fls,2,contended_ms,monitor,34,100.0
+cache,fls,2,gc_ms,total,122,100.0
+cache,mask,0,ExecutionSample,transport/stream,177,30.31
+cache,mask,0,ExecutionSample,security,120,20.55
+cache,mask,0,ExecutionSample,TLS,82,14.04
+cache,mask,0,ExecutionSample,netty,79,13.53
+cache,mask,0,ExecutionSample,coordinator,71,12.16
+cache,mask,0,ExecutionSample,JSON write,31,5.31
+cache,mask,0,ExecutionSample,lucene,10,1.71
+cache,mask,0,ExecutionSample,other,6,1.03
+cache,mask,0,ExecutionSample,JSON parse,4,0.68
+cache,mask,0,ExecutionSample,fetch,2,0.34
+cache,mask,0,ExecutionSample,other plugin,2,0.34
+cache,mask,cluster,ExecutionSample,security,361,22.11
+cache,mask,cluster,ExecutionSample,transport/stream,319,19.53
+cache,mask,cluster,ExecutionSample,netty,172,10.53
+cache,mask,cluster,ExecutionSample,other plugin,142,8.7
+cache,mask,cluster,ExecutionSample,other,133,8.14
+cache,mask,cluster,ExecutionSample,TLS,118,7.23
+cache,mask,cluster,ExecutionSample,JSON write,113,6.92
+cache,mask,cluster,ExecutionSample,coordinator,101,6.18
+cache,mask,cluster,ExecutionSample,lucene,69,4.23
+cache,mask,cluster,ExecutionSample,JSON parse,52,3.18
+cache,mask,cluster,ExecutionSample,fetch,36,2.2
+cache,mask,cluster,ExecutionSample,batch/replay,14,0.86
+cache,mask,cluster,ExecutionSample,query encoding,2,0.12
+cache,mask,cluster,ExecutionSample,sort,1,0.06
+cache,mask,0,NativeMethodSample,netty,311,74.05
+cache,mask,0,NativeMethodSample,transport/stream,109,25.95
+cache,mask,cluster,NativeMethodSample,netty,1256,84.64
+cache,mask,cluster,NativeMethodSample,transport/stream,130,8.76
+cache,mask,cluster,NativeMethodSample,other,51,3.44
+cache,mask,cluster,NativeMethodSample,other plugin,40,2.7
+cache,mask,cluster,NativeMethodSample,batch/replay,6,0.4
+cache,mask,cluster,NativeMethodSample,security,1,0.07
+cache,mask,0,bytes,TLS,3229925952,61.39
+cache,mask,0,bytes,other,862626392,16.39
+cache,mask,0,bytes,transport/stream,470343816,8.94
+cache,mask,0,bytes,security,263111888,5.0
+cache,mask,0,bytes,coordinator,142138576,2.7
+cache,mask,0,bytes,JSON write,91348592,1.74
+cache,mask,0,bytes,netty,84281344,1.6
+cache,mask,0,bytes,lucene,78293632,1.49
+cache,mask,0,bytes,fetch,39023152,0.74
+cache,mask,0,bytes,other plugin,482384,0.01
+cache,mask,cluster,bytes,other,4508900496,29.12
+cache,mask,cluster,bytes,TLS,3284373136,21.21
+cache,mask,cluster,bytes,security,1901681192,12.28
+cache,mask,cluster,bytes,other plugin,1570425176,10.14
+cache,mask,cluster,bytes,lucene,1221649792,7.89
+cache,mask,cluster,bytes,transport/stream,1135106648,7.33
+cache,mask,cluster,bytes,JSON write,628949272,4.06
+cache,mask,cluster,bytes,netty,440366328,2.84
+cache,mask,cluster,bytes,JSON parse,417318040,2.7
+cache,mask,cluster,bytes,coordinator,154526032,1.0
+cache,mask,cluster,bytes,fetch,112184808,0.72
+cache,mask,cluster,bytes,sort,63915856,0.41
+cache,mask,cluster,bytes,batch/replay,45342136,0.29
+cache,mask,0,gc_ms,total,74,100.0
+cache,mask,cluster,gc_ms,total,413,100.0
+cache,mask,1,ExecutionSample,security,119,23.52
+cache,mask,1,ExecutionSample,transport/stream,70,13.83
+cache,mask,1,ExecutionSample,other plugin,64,12.65
+cache,mask,1,ExecutionSample,other,62,12.25
+cache,mask,1,ExecutionSample,netty,50,9.88
+cache,mask,1,ExecutionSample,JSON write,41,8.1
+cache,mask,1,ExecutionSample,lucene,31,6.13
+cache,mask,1,ExecutionSample,coordinator,17,3.36
+cache,mask,1,ExecutionSample,JSON parse,14,2.77
+cache,mask,1,ExecutionSample,TLS,14,2.77
+cache,mask,1,ExecutionSample,fetch,14,2.77
+cache,mask,1,ExecutionSample,batch/replay,9,1.78
+cache,mask,1,ExecutionSample,query encoding,1,0.2
+cache,mask,1,NativeMethodSample,netty,476,88.97
+cache,mask,1,NativeMethodSample,other,26,4.86
+cache,mask,1,NativeMethodSample,other plugin,19,3.55
+cache,mask,1,NativeMethodSample,transport/stream,9,1.68
+cache,mask,1,NativeMethodSample,batch/replay,4,0.75
+cache,mask,1,NativeMethodSample,security,1,0.19
+cache,mask,1,bytes,other plugin,1542961608,31.84
+cache,mask,1,bytes,security,994722648,20.52
+cache,mask,1,bytes,lucene,825194824,17.03
+cache,mask,1,bytes,other,646730392,13.34
+cache,mask,1,bytes,JSON write,276124488,5.7
+cache,mask,1,bytes,transport/stream,238050504,4.91
+cache,mask,1,bytes,JSON parse,198885128,4.1
+cache,mask,1,bytes,fetch,37088112,0.77
+cache,mask,1,bytes,TLS,29069856,0.6
+cache,mask,1,bytes,sort,27160792,0.56
+cache,mask,1,bytes,batch/replay,13089344,0.27
+cache,mask,1,bytes,netty,10182752,0.21
+cache,mask,1,bytes,coordinator,7154664,0.15
+cache,mask,1,contended_ms,monitor,13,100.0
+cache,mask,cluster,contended_ms,monitor,80,100.0
+cache,mask,1,gc_ms,total,174,100.0
+cache,mask,2,ExecutionSample,security,122,22.47
+cache,mask,2,ExecutionSample,other plugin,76,14.0
+cache,mask,2,ExecutionSample,transport/stream,72,13.26
+cache,mask,2,ExecutionSample,other,65,11.97
+cache,mask,2,ExecutionSample,netty,43,7.92
+cache,mask,2,ExecutionSample,JSON write,41,7.55
+cache,mask,2,ExecutionSample,JSON parse,34,6.26
+cache,mask,2,ExecutionSample,lucene,28,5.16
+cache,mask,2,ExecutionSample,TLS,22,4.05
+cache,mask,2,ExecutionSample,fetch,20,3.68
+cache,mask,2,ExecutionSample,coordinator,13,2.39
+cache,mask,2,ExecutionSample,batch/replay,5,0.92
+cache,mask,2,ExecutionSample,query encoding,1,0.18
+cache,mask,2,ExecutionSample,sort,1,0.18
+cache,mask,2,NativeMethodSample,netty,469,88.66
+cache,mask,2,NativeMethodSample,other,25,4.73
+cache,mask,2,NativeMethodSample,other plugin,21,3.97
+cache,mask,2,NativeMethodSample,transport/stream,12,2.27
+cache,mask,2,NativeMethodSample,batch/replay,2,0.38
+cache,mask,2,bytes,other,2999543712,55.79
+cache,mask,2,bytes,security,643846656,11.97
+cache,mask,2,bytes,transport/stream,426712328,7.94
+cache,mask,2,bytes,netty,345902232,6.43
+cache,mask,2,bytes,lucene,318161336,5.92
+cache,mask,2,bytes,JSON write,261476192,4.86
+cache,mask,2,bytes,JSON parse,218432912,4.06
+cache,mask,2,bytes,sort,36755064,0.68
+cache,mask,2,bytes,fetch,36073544,0.67
+cache,mask,2,bytes,batch/replay,32252792,0.6
+cache,mask,2,bytes,other plugin,26981184,0.5
+cache,mask,2,bytes,TLS,25377328,0.47
+cache,mask,2,bytes,coordinator,5232792,0.1
+cache,mask,2,contended_ms,monitor,67,100.0
+cache,mask,2,gc_ms,total,165,100.0
+cache,read,0,ExecutionSample,transport/stream,281,27.12
+cache,read,0,ExecutionSample,netty,236,22.78
+cache,read,0,ExecutionSample,security,187,18.05
+cache,read,0,ExecutionSample,TLS,126,12.16
+cache,read,0,ExecutionSample,coordinator,121,11.68
+cache,read,0,ExecutionSample,JSON write,46,4.44
+cache,read,0,ExecutionSample,JSON parse,13,1.25
+cache,read,0,ExecutionSample,lucene,9,0.87
+cache,read,0,ExecutionSample,other,9,0.87
+cache,read,0,ExecutionSample,fetch,5,0.48
+cache,read,0,ExecutionSample,other plugin,3,0.29
+cache,read,cluster,ExecutionSample,transport/stream,633,23.8
+cache,read,cluster,ExecutionSample,netty,500,18.8
+cache,read,cluster,ExecutionSample,security,490,18.42
+cache,read,cluster,ExecutionSample,TLS,311,11.69
+cache,read,cluster,ExecutionSample,other,199,7.48
+cache,read,cluster,ExecutionSample,coordinator,186,6.99
+cache,read,cluster,ExecutionSample,other plugin,110,4.14
+cache,read,cluster,ExecutionSample,lucene,106,3.98
+cache,read,cluster,ExecutionSample,JSON write,46,1.73
+cache,read,cluster,ExecutionSample,fetch,38,1.43
+cache,read,cluster,ExecutionSample,batch/replay,22,0.83
+cache,read,cluster,ExecutionSample,JSON parse,13,0.49
+cache,read,cluster,ExecutionSample,sort,6,0.23
+cache,read,0,NativeMethodSample,netty,311,65.47
+cache,read,0,NativeMethodSample,transport/stream,161,33.89
+cache,read,0,NativeMethodSample,security,2,0.42
+cache,read,0,NativeMethodSample,coordinator,1,0.21
+cache,read,cluster,NativeMethodSample,netty,1477,79.41
+cache,read,cluster,NativeMethodSample,transport/stream,204,10.97
+cache,read,cluster,NativeMethodSample,other,72,3.87
+cache,read,cluster,NativeMethodSample,other plugin,55,2.96
+cache,read,cluster,NativeMethodSample,security,32,1.72
+cache,read,cluster,NativeMethodSample,lucene,10,0.54
+cache,read,cluster,NativeMethodSample,batch/replay,9,0.48
+cache,read,cluster,NativeMethodSample,coordinator,1,0.05
+cache,read,0,bytes,other,1232755480,50.14
+cache,read,0,bytes,transport/stream,497975648,20.25
+cache,read,0,bytes,TLS,240871424,9.8
+cache,read,0,bytes,security,157866016,6.42
+cache,read,0,bytes,lucene,94153384,3.83
+cache,read,0,bytes,JSON write,81428088,3.31
+cache,read,0,bytes,coordinator,58425784,2.38
+cache,read,0,bytes,fetch,50999704,2.07
+cache,read,0,bytes,netty,43931288,1.79
+cache,read,0,bytes,other plugin,288880,0.01
+cache,read,cluster,bytes,other,2974397528,51.03
+cache,read,cluster,bytes,lucene,776779448,13.33
+cache,read,cluster,bytes,security,614474304,10.54
+cache,read,cluster,bytes,transport/stream,588127008,10.09
+cache,read,cluster,bytes,TLS,293937000,5.04
+cache,read,cluster,bytes,fetch,142742776,2.45
+cache,read,cluster,bytes,sort,112939336,1.94
+cache,read,cluster,bytes,JSON write,81428088,1.4
+cache,read,cluster,bytes,coordinator,78566864,1.35
+cache,read,cluster,bytes,netty,65435192,1.12
+cache,read,cluster,bytes,other plugin,56055944,0.96
+cache,read,cluster,bytes,batch/replay,42887320,0.74
+cache,read,cluster,bytes,query encoding,523712,0.01
+cache,read,0,gc_ms,total,317,100.0
+cache,read,cluster,gc_ms,total,932,100.0
+cache,read,1,ExecutionSample,transport/stream,197,23.07
+cache,read,1,ExecutionSample,security,164,19.2
+cache,read,1,ExecutionSample,netty,140,16.39
+cache,read,1,ExecutionSample,TLS,112,13.11
+cache,read,1,ExecutionSample,other,87,10.19
+cache,read,1,ExecutionSample,lucene,50,5.85
+cache,read,1,ExecutionSample,other plugin,48,5.62
+cache,read,1,ExecutionSample,coordinator,31,3.63
+cache,read,1,ExecutionSample,batch/replay,16,1.87
+cache,read,1,ExecutionSample,fetch,8,0.94
+cache,read,1,ExecutionSample,sort,1,0.12
+cache,read,1,NativeMethodSample,netty,587,81.3
+cache,read,1,NativeMethodSample,other,49,6.79
+cache,read,1,NativeMethodSample,other plugin,26,3.6
+cache,read,1,NativeMethodSample,security,26,3.6
+cache,read,1,NativeMethodSample,transport/stream,23,3.19
+cache,read,1,NativeMethodSample,lucene,8,1.11
+cache,read,1,NativeMethodSample,batch/replay,3,0.42
+cache,read,1,bytes,other,887100552,52.95
+cache,read,1,bytes,lucene,344575032,20.57
+cache,read,1,bytes,security,209599064,12.51
+cache,read,1,bytes,sort,55238480,3.3
+cache,read,1,bytes,transport/stream,46353128,2.77
+cache,read,1,bytes,fetch,42407424,2.53
+cache,read,1,bytes,TLS,25619840,1.53
+cache,read,1,bytes,other plugin,22322616,1.33
+cache,read,1,bytes,batch/replay,18043128,1.08
+cache,read,1,bytes,netty,13455520,0.8
+cache,read,1,bytes,coordinator,10044168,0.6
+cache,read,1,bytes,query encoding,523712,0.03
+cache,read,1,contended_ms,monitor,70,100.0
+cache,read,cluster,contended_ms,monitor,203,100.0
+cache,read,1,gc_ms,total,295,100.0
+cache,read,2,ExecutionSample,transport/stream,155,20.13
+cache,read,2,ExecutionSample,security,139,18.05
+cache,read,2,ExecutionSample,netty,124,16.1
+cache,read,2,ExecutionSample,other,103,13.38
+cache,read,2,ExecutionSample,TLS,73,9.48
+cache,read,2,ExecutionSample,other plugin,59,7.66
+cache,read,2,ExecutionSample,lucene,47,6.1
+cache,read,2,ExecutionSample,coordinator,34,4.42
+cache,read,2,ExecutionSample,fetch,25,3.25
+cache,read,2,ExecutionSample,batch/replay,6,0.78
+cache,read,2,ExecutionSample,sort,5,0.65
+cache,read,2,NativeMethodSample,netty,579,87.33
+cache,read,2,NativeMethodSample,other plugin,29,4.37
+cache,read,2,NativeMethodSample,other,23,3.47
+cache,read,2,NativeMethodSample,transport/stream,20,3.02
+cache,read,2,NativeMethodSample,batch/replay,6,0.9
+cache,read,2,NativeMethodSample,security,4,0.6
+cache,read,2,NativeMethodSample,lucene,2,0.3
+cache,read,2,bytes,other,854541496,50.44
+cache,read,2,bytes,lucene,338051032,19.95
+cache,read,2,bytes,security,247009224,14.58
+cache,read,2,bytes,sort,57700856,3.41
+cache,read,2,bytes,fetch,49335648,2.91
+cache,read,2,bytes,transport/stream,43798232,2.59
+cache,read,2,bytes,other plugin,33444448,1.97
+cache,read,2,bytes,TLS,27445736,1.62
+cache,read,2,bytes,batch/replay,24844192,1.47
+cache,read,2,bytes,coordinator,10096912,0.6
+cache,read,2,bytes,netty,8048384,0.48
+cache,read,2,contended_ms,monitor,133,100.0
+cache,read,2,gc_ms,total,320,100.0
+opt,all,0,ExecutionSample,transport/stream,137,28.9
+opt,all,0,ExecutionSample,security,95,20.04
+opt,all,0,ExecutionSample,netty,77,16.24
+opt,all,0,ExecutionSample,TLS,69,14.56
+opt,all,0,ExecutionSample,coordinator,59,12.45
+opt,all,0,ExecutionSample,JSON write,21,4.43
+opt,all,0,ExecutionSample,other plugin,5,1.05
+opt,all,0,ExecutionSample,lucene,4,0.84
+opt,all,0,ExecutionSample,other,4,0.84
+opt,all,0,ExecutionSample,JSON parse,3,0.63
+opt,all,cluster,ExecutionSample,security,302,22.06
+opt,all,cluster,ExecutionSample,transport/stream,254,18.55
+opt,all,cluster,ExecutionSample,netty,127,9.28
+opt,all,cluster,ExecutionSample,other,113,8.25
+opt,all,cluster,ExecutionSample,other plugin,109,7.96
+opt,all,cluster,ExecutionSample,JSON write,106,7.74
+opt,all,cluster,ExecutionSample,TLS,106,7.74
+opt,all,cluster,ExecutionSample,lucene,85,6.21
+opt,all,cluster,ExecutionSample,coordinator,71,5.19
+opt,all,cluster,ExecutionSample,JSON parse,58,4.24
+opt,all,cluster,ExecutionSample,fetch,20,1.46
+opt,all,cluster,ExecutionSample,batch/replay,14,1.02
+opt,all,cluster,ExecutionSample,sort,3,0.22
+opt,all,cluster,ExecutionSample,query encoding,1,0.07
+opt,all,0,NativeMethodSample,netty,149,55.39
+opt,all,0,NativeMethodSample,transport/stream,100,37.17
+opt,all,0,NativeMethodSample,other,19,7.06
+opt,all,0,NativeMethodSample,coordinator,1,0.37
+opt,all,cluster,NativeMethodSample,netty,683,75.05
+opt,all,cluster,NativeMethodSample,transport/stream,110,12.09
+opt,all,cluster,NativeMethodSample,other plugin,61,6.7
+opt,all,cluster,NativeMethodSample,other,46,5.05
+opt,all,cluster,NativeMethodSample,batch/replay,8,0.88
+opt,all,cluster,NativeMethodSample,coordinator,1,0.11
+opt,all,cluster,NativeMethodSample,security,1,0.11
+opt,all,0,bytes,TLS,4339492704,69.4
+opt,all,0,bytes,other,705373304,11.28
+opt,all,0,bytes,transport/stream,587786856,9.4
+opt,all,0,bytes,security,255137432,4.08
+opt,all,0,bytes,lucene,142617464,2.28
+opt,all,0,bytes,netty,76030776,1.22
+opt,all,0,bytes,JSON write,63045296,1.01
+opt,all,0,bytes,coordinator,48807208,0.78
+opt,all,0,bytes,fetch,33983912,0.54
+opt,all,0,bytes,other plugin,462864,0.01
+opt,all,cluster,bytes,TLS,4407900584,21.74
+opt,all,cluster,bytes,other plugin,4265344104,21.03
+opt,all,cluster,bytes,lucene,3535851544,17.44
+opt,all,cluster,bytes,security,3272554400,16.14
+opt,all,cluster,bytes,other,1861175344,9.18
+opt,all,cluster,bytes,sort,1062549248,5.24
+opt,all,cluster,bytes,transport/stream,661242512,3.26
+opt,all,cluster,bytes,JSON write,528292736,2.61
+opt,all,cluster,bytes,JSON parse,352640040,1.74
+opt,all,cluster,bytes,fetch,110904024,0.55
+opt,all,cluster,bytes,netty,103785280,0.51
+opt,all,cluster,bytes,coordinator,74361544,0.37
+opt,all,cluster,bytes,batch/replay,41876440,0.21
+opt,all,cluster,bytes,query encoding,1047400,0.01
+opt,all,0,gc_ms,total,61,100.0
+opt,all,cluster,gc_ms,total,410,100.0
+opt,all,1,ExecutionSample,security,103,22.2
+opt,all,1,ExecutionSample,other,67,14.44
+opt,all,1,ExecutionSample,transport/stream,65,14.01
+opt,all,1,ExecutionSample,other plugin,57,12.28
+opt,all,1,ExecutionSample,lucene,40,8.62
+opt,all,1,ExecutionSample,JSON write,33,7.11
+opt,all,1,ExecutionSample,netty,30,6.47
+opt,all,1,ExecutionSample,JSON parse,25,5.39
+opt,all,1,ExecutionSample,TLS,20,4.31
+opt,all,1,ExecutionSample,fetch,10,2.16
+opt,all,1,ExecutionSample,batch/replay,8,1.72
+opt,all,1,ExecutionSample,coordinator,5,1.08
+opt,all,1,ExecutionSample,sort,1,0.22
+opt,all,1,NativeMethodSample,netty,265,83.6
+opt,all,1,NativeMethodSample,other plugin,27,8.52
+opt,all,1,NativeMethodSample,other,14,4.42
+opt,all,1,NativeMethodSample,transport/stream,7,2.21
+opt,all,1,NativeMethodSample,batch/replay,3,0.95
+opt,all,1,NativeMethodSample,security,1,0.32
+opt,all,1,bytes,other plugin,2905853776,43.58
+opt,all,1,bytes,security,1467528552,22.01
+opt,all,1,bytes,lucene,1140659352,17.11
+opt,all,1,bytes,other,573709712,8.6
+opt,all,1,bytes,JSON write,203462376,3.05
+opt,all,1,bytes,JSON parse,181567088,2.72
+opt,all,1,bytes,fetch,41326760,0.62
+opt,all,1,bytes,TLS,38749304,0.58
+opt,all,1,bytes,sort,37704168,0.57
+opt,all,1,bytes,transport/stream,25193072,0.38
+opt,all,1,bytes,batch/replay,25134088,0.38
+opt,all,1,bytes,netty,14964736,0.22
+opt,all,1,bytes,coordinator,12568616,0.19
+opt,all,1,gc_ms,total,192,100.0
+opt,all,2,ExecutionSample,security,104,24.13
+opt,all,2,ExecutionSample,JSON write,52,12.06
+opt,all,2,ExecutionSample,transport/stream,52,12.06
+opt,all,2,ExecutionSample,other plugin,47,10.9
+opt,all,2,ExecutionSample,other,42,9.74
+opt,all,2,ExecutionSample,lucene,41,9.51
+opt,all,2,ExecutionSample,JSON parse,30,6.96
+opt,all,2,ExecutionSample,netty,20,4.64
+opt,all,2,ExecutionSample,TLS,17,3.94
+opt,all,2,ExecutionSample,fetch,10,2.32
+opt,all,2,ExecutionSample,coordinator,7,1.62
+opt,all,2,ExecutionSample,batch/replay,6,1.39
+opt,all,2,ExecutionSample,sort,2,0.46
+opt,all,2,ExecutionSample,query encoding,1,0.23
+opt,all,2,NativeMethodSample,netty,269,83.02
+opt,all,2,NativeMethodSample,other plugin,34,10.49
+opt,all,2,NativeMethodSample,other,13,4.01
+opt,all,2,NativeMethodSample,batch/replay,5,1.54
+opt,all,2,NativeMethodSample,transport/stream,3,0.93
+opt,all,2,bytes,lucene,2252574728,30.61
+opt,all,2,bytes,security,1549888416,21.06
+opt,all,2,bytes,other plugin,1359027464,18.47
+opt,all,2,bytes,sort,1024845080,13.93
+opt,all,2,bytes,other,582092328,7.91
+opt,all,2,bytes,JSON write,261785064,3.56
+opt,all,2,bytes,JSON parse,171072952,2.32
+opt,all,2,bytes,transport/stream,48262584,0.66
+opt,all,2,bytes,fetch,35593352,0.48
+opt,all,2,bytes,TLS,29658576,0.4
+opt,all,2,bytes,batch/replay,16742352,0.23
+opt,all,2,bytes,coordinator,12985720,0.18
+opt,all,2,bytes,netty,12789768,0.17
+opt,all,2,bytes,query encoding,1047400,0.01
+opt,all,2,gc_ms,total,157,100.0
+opt,dls,0,ExecutionSample,transport/stream,189,31.03
+opt,dls,0,ExecutionSample,netty,120,19.7
+opt,dls,0,ExecutionSample,security,94,15.44
+opt,dls,0,ExecutionSample,coordinator,80,13.14
+opt,dls,0,ExecutionSample,TLS,72,11.82
+opt,dls,0,ExecutionSample,JSON write,30,4.93
+opt,dls,0,ExecutionSample,lucene,7,1.15
+opt,dls,0,ExecutionSample,fetch,6,0.99
+opt,dls,0,ExecutionSample,other,4,0.66
+opt,dls,0,ExecutionSample,other plugin,4,0.66
+opt,dls,0,ExecutionSample,JSON parse,3,0.49
+opt,dls,cluster,ExecutionSample,transport/stream,414,25.88
+opt,dls,cluster,ExecutionSample,security,284,17.75
+opt,dls,cluster,ExecutionSample,netty,266,16.62
+opt,dls,cluster,ExecutionSample,other,137,8.56
+opt,dls,cluster,ExecutionSample,coordinator,126,7.88
+opt,dls,cluster,ExecutionSample,TLS,119,7.44
+opt,dls,cluster,ExecutionSample,other plugin,97,6.06
+opt,dls,cluster,ExecutionSample,lucene,84,5.25
+opt,dls,cluster,ExecutionSample,JSON write,30,1.88
+opt,dls,cluster,ExecutionSample,fetch,26,1.62
+opt,dls,cluster,ExecutionSample,batch/replay,11,0.69
+opt,dls,cluster,ExecutionSample,JSON parse,3,0.19
+opt,dls,cluster,ExecutionSample,query encoding,2,0.12
+opt,dls,cluster,ExecutionSample,sort,1,0.06
+opt,dls,0,NativeMethodSample,netty,144,62.34
+opt,dls,0,NativeMethodSample,transport/stream,87,37.66
+opt,dls,cluster,NativeMethodSample,netty,658,69.12
+opt,dls,cluster,NativeMethodSample,lucene,123,12.92
+opt,dls,cluster,NativeMethodSample,transport/stream,102,10.71
+opt,dls,cluster,NativeMethodSample,other plugin,52,5.46
+opt,dls,cluster,NativeMethodSample,batch/replay,10,1.05
+opt,dls,cluster,NativeMethodSample,other,5,0.53
+opt,dls,cluster,NativeMethodSample,security,2,0.21
+opt,dls,0,bytes,TLS,1272450984,41.5
+opt,dls,0,bytes,other,731428888,23.86
+opt,dls,0,bytes,transport/stream,449149176,14.65
+opt,dls,0,bytes,security,208409512,6.8
+opt,dls,0,bytes,lucene,140544152,4.58
+opt,dls,0,bytes,coordinator,78892224,2.57
+opt,dls,0,bytes,JSON write,74057800,2.42
+opt,dls,0,bytes,netty,57517240,1.88
+opt,dls,0,bytes,fetch,52727088,1.72
+opt,dls,0,bytes,JSON parse,523704,0.02
+opt,dls,0,bytes,other plugin,333472,0.01
+opt,dls,cluster,bytes,other,1843427112,25.87
+opt,dls,cluster,bytes,TLS,1445804208,20.29
+opt,dls,cluster,bytes,lucene,1115268264,15.65
+opt,dls,cluster,bytes,security,759831528,10.66
+opt,dls,cluster,bytes,transport/stream,733578736,10.3
+opt,dls,cluster,bytes,sort,470012408,6.6
+opt,dls,cluster,bytes,fetch,396894280,5.57
+opt,dls,cluster,bytes,coordinator,101659864,1.43
+opt,dls,cluster,bytes,netty,83212520,1.17
+opt,dls,cluster,bytes,JSON write,74057800,1.04
+opt,dls,cluster,bytes,batch/replay,49749168,0.7
+opt,dls,cluster,bytes,other plugin,49124184,0.69
+opt,dls,cluster,bytes,query encoding,2094704,0.03
+opt,dls,cluster,bytes,JSON parse,523704,0.01
+opt,dls,0,contended_ms,monitor,11,100.0
+opt,dls,cluster,contended_ms,monitor,35,100.0
+opt,dls,0,gc_ms,total,50,100.0
+opt,dls,cluster,gc_ms,total,200,100.0
+opt,dls,1,ExecutionSample,transport/stream,115,22.95
+opt,dls,1,ExecutionSample,security,97,19.36
+opt,dls,1,ExecutionSample,netty,84,16.77
+opt,dls,1,ExecutionSample,other,66,13.17
+opt,dls,1,ExecutionSample,other plugin,44,8.78
+opt,dls,1,ExecutionSample,lucene,36,7.19
+opt,dls,1,ExecutionSample,TLS,19,3.79
+opt,dls,1,ExecutionSample,coordinator,19,3.79
+opt,dls,1,ExecutionSample,fetch,13,2.59
+opt,dls,1,ExecutionSample,batch/replay,5,1.0
+opt,dls,1,ExecutionSample,query encoding,2,0.4
+opt,dls,1,ExecutionSample,sort,1,0.2
+opt,dls,1,NativeMethodSample,netty,262,73.8
+opt,dls,1,NativeMethodSample,lucene,43,12.11
+opt,dls,1,NativeMethodSample,other plugin,30,8.45
+opt,dls,1,NativeMethodSample,transport/stream,10,2.82
+opt,dls,1,NativeMethodSample,batch/replay,6,1.69
+opt,dls,1,NativeMethodSample,other,3,0.85
+opt,dls,1,NativeMethodSample,security,1,0.28
+opt,dls,1,bytes,other,581997312,28.87
+opt,dls,1,bytes,lucene,426788832,21.17
+opt,dls,1,bytes,security,409297168,20.3
+opt,dls,1,bytes,fetch,294418800,14.6
+opt,dls,1,bytes,sort,163559288,8.11
+opt,dls,1,bytes,transport/stream,41781000,2.07
+opt,dls,1,bytes,TLS,29211552,1.45
+opt,dls,1,bytes,other plugin,23925936,1.19
+opt,dls,1,bytes,batch/replay,20948000,1.04
+opt,dls,1,bytes,netty,12267328,0.61
+opt,dls,1,bytes,coordinator,10473808,0.52
+opt,dls,1,bytes,query encoding,1571040,0.08
+opt,dls,1,contended_ms,monitor,13,100.0
+opt,dls,1,gc_ms,total,68,100.0
+opt,dls,2,ExecutionSample,transport/stream,110,22.45
+opt,dls,2,ExecutionSample,security,93,18.98
+opt,dls,2,ExecutionSample,other,67,13.67
+opt,dls,2,ExecutionSample,netty,62,12.65
+opt,dls,2,ExecutionSample,other plugin,49,10.0
+opt,dls,2,ExecutionSample,lucene,41,8.37
+opt,dls,2,ExecutionSample,TLS,28,5.71
+opt,dls,2,ExecutionSample,coordinator,27,5.51
+opt,dls,2,ExecutionSample,fetch,7,1.43
+opt,dls,2,ExecutionSample,batch/replay,6,1.22
+opt,dls,2,NativeMethodSample,netty,252,68.85
+opt,dls,2,NativeMethodSample,lucene,80,21.86
+opt,dls,2,NativeMethodSample,other plugin,22,6.01
+opt,dls,2,NativeMethodSample,transport/stream,5,1.37
+opt,dls,2,NativeMethodSample,batch/replay,4,1.09
+opt,dls,2,NativeMethodSample,other,2,0.55
+opt,dls,2,NativeMethodSample,security,1,0.27
+opt,dls,2,bytes,lucene,547935280,26.82
+opt,dls,2,bytes,other,530000912,25.94
+opt,dls,2,bytes,sort,306453120,15.0
+opt,dls,2,bytes,transport/stream,242648560,11.88
+opt,dls,2,bytes,TLS,144141672,7.06
+opt,dls,2,bytes,security,142124848,6.96
+opt,dls,2,bytes,fetch,49748392,2.44
+opt,dls,2,bytes,batch/replay,28801168,1.41
+opt,dls,2,bytes,other plugin,24864776,1.22
+opt,dls,2,bytes,netty,13427952,0.66
+opt,dls,2,bytes,coordinator,12293832,0.6
+opt,dls,2,bytes,query encoding,523664,0.03
+opt,dls,2,contended_ms,monitor,11,100.0
+opt,dls,2,gc_ms,total,82,100.0
+opt,fls,0,ExecutionSample,transport/stream,156,29.66
+opt,fls,0,ExecutionSample,netty,100,19.01
+opt,fls,0,ExecutionSample,security,83,15.78
+opt,fls,0,ExecutionSample,TLS,74,14.07
+opt,fls,0,ExecutionSample,coordinator,64,12.17
+opt,fls,0,ExecutionSample,JSON write,25,4.75
+opt,fls,0,ExecutionSample,other,10,1.9
+opt,fls,0,ExecutionSample,lucene,9,1.71
+opt,fls,0,ExecutionSample,fetch,3,0.57
+opt,fls,0,ExecutionSample,JSON parse,2,0.38
+opt,fls,cluster,ExecutionSample,transport/stream,342,21.81
+opt,fls,cluster,ExecutionSample,security,320,20.41
+opt,fls,cluster,ExecutionSample,netty,191,12.18
+opt,fls,cluster,ExecutionSample,JSON write,133,8.48
+opt,fls,cluster,ExecutionSample,other,126,8.04
+opt,fls,cluster,ExecutionSample,TLS,113,7.21
+opt,fls,cluster,ExecutionSample,coordinator,99,6.31
+opt,fls,cluster,ExecutionSample,other plugin,90,5.74
+opt,fls,cluster,ExecutionSample,lucene,56,3.57
+opt,fls,cluster,ExecutionSample,JSON parse,54,3.44
+opt,fls,cluster,ExecutionSample,fetch,36,2.3
+opt,fls,cluster,ExecutionSample,batch/replay,4,0.26
+opt,fls,cluster,ExecutionSample,sort,3,0.19
+opt,fls,cluster,ExecutionSample,query encoding,1,0.06
+opt,fls,0,NativeMethodSample,netty,129,57.59
+opt,fls,0,NativeMethodSample,transport/stream,95,42.41
+opt,fls,cluster,NativeMethodSample,netty,708,82.04
+opt,fls,cluster,NativeMethodSample,transport/stream,111,12.86
+opt,fls,cluster,NativeMethodSample,other plugin,29,3.36
+opt,fls,cluster,NativeMethodSample,batch/replay,10,1.16
+opt,fls,cluster,NativeMethodSample,security,3,0.35
+opt,fls,cluster,NativeMethodSample,other,2,0.23
+opt,fls,0,bytes,TLS,2305040392,56.82
+opt,fls,0,bytes,other,658609288,16.24
+opt,fls,0,bytes,transport/stream,492865960,12.15
+opt,fls,0,bytes,security,237913832,5.86
+opt,fls,0,bytes,lucene,106314928,2.62
+opt,fls,0,bytes,JSON write,87357904,2.15
+opt,fls,0,bytes,fetch,68513376,1.69
+opt,fls,0,bytes,netty,52561520,1.3
+opt,fls,0,bytes,coordinator,47090200,1.16
+opt,fls,0,bytes,other plugin,381312,0.01
+opt,fls,cluster,bytes,TLS,2366268208,21.63
+opt,fls,cluster,bytes,other,2127161048,19.44
+opt,fls,cluster,bytes,security,1978247640,18.08
+opt,fls,cluster,bytes,lucene,1681495680,15.37
+opt,fls,cluster,bytes,transport/stream,552233120,5.05
+opt,fls,cluster,bytes,JSON write,529577768,4.84
+opt,fls,cluster,bytes,netty,423064712,3.87
+opt,fls,cluster,bytes,JSON parse,418751368,3.83
+opt,fls,cluster,bytes,coordinator,305852680,2.8
+opt,fls,cluster,bytes,batch/replay,287453536,2.63
+opt,fls,cluster,bytes,fetch,140875176,1.29
+opt,fls,cluster,bytes,sort,86829848,0.79
+opt,fls,cluster,bytes,other plugin,41996928,0.38
+opt,fls,0,gc_ms,total,49,100.0
+opt,fls,cluster,gc_ms,total,359,100.0
+opt,fls,1,ExecutionSample,security,131,24.62
+opt,fls,1,ExecutionSample,transport/stream,93,17.48
+opt,fls,1,ExecutionSample,other,61,11.47
+opt,fls,1,ExecutionSample,other plugin,50,9.4
+opt,fls,1,ExecutionSample,netty,45,8.46
+opt,fls,1,ExecutionSample,JSON write,44,8.27
+opt,fls,1,ExecutionSample,lucene,25,4.7
+opt,fls,1,ExecutionSample,JSON parse,22,4.14
+opt,fls,1,ExecutionSample,TLS,22,4.14
+opt,fls,1,ExecutionSample,fetch,17,3.2
+opt,fls,1,ExecutionSample,coordinator,16,3.01
+opt,fls,1,ExecutionSample,batch/replay,3,0.56
+opt,fls,1,ExecutionSample,sort,2,0.38
+opt,fls,1,ExecutionSample,query encoding,1,0.19
+opt,fls,1,NativeMethodSample,netty,293,90.99
+opt,fls,1,NativeMethodSample,other plugin,15,4.66
+opt,fls,1,NativeMethodSample,transport/stream,8,2.48
+opt,fls,1,NativeMethodSample,batch/replay,4,1.24
+opt,fls,1,NativeMethodSample,other,1,0.31
+opt,fls,1,NativeMethodSample,security,1,0.31
+opt,fls,1,bytes,security,1121609328,34.11
+opt,fls,1,bytes,lucene,781708712,23.77
+opt,fls,1,bytes,other,587479264,17.87
+opt,fls,1,bytes,coordinator,240433320,7.31
+opt,fls,1,bytes,JSON parse,183520528,5.58
+opt,fls,1,bytes,JSON write,182039120,5.54
+opt,fls,1,bytes,sort,44626560,1.36
+opt,fls,1,bytes,TLS,37052560,1.13
+opt,fls,1,bytes,fetch,35184264,1.07
+opt,fls,1,bytes,transport/stream,29567320,0.9
+opt,fls,1,bytes,netty,21112464,0.64
+opt,fls,1,bytes,other plugin,17121208,0.52
+opt,fls,1,bytes,batch/replay,6808120,0.21
+opt,fls,1,gc_ms,total,119,100.0
+opt,fls,2,ExecutionSample,security,106,20.78
+opt,fls,2,ExecutionSample,transport/stream,93,18.24
+opt,fls,2,ExecutionSample,JSON write,64,12.55
+opt,fls,2,ExecutionSample,other,55,10.78
+opt,fls,2,ExecutionSample,netty,46,9.02
+opt,fls,2,ExecutionSample,other plugin,40,7.84
+opt,fls,2,ExecutionSample,JSON parse,30,5.88
+opt,fls,2,ExecutionSample,lucene,22,4.31
+opt,fls,2,ExecutionSample,coordinator,19,3.73
+opt,fls,2,ExecutionSample,TLS,17,3.33
+opt,fls,2,ExecutionSample,fetch,16,3.14
+opt,fls,2,ExecutionSample,batch/replay,1,0.2
+opt,fls,2,ExecutionSample,sort,1,0.2
+opt,fls,2,NativeMethodSample,netty,286,90.22
+opt,fls,2,NativeMethodSample,other plugin,14,4.42
+opt,fls,2,NativeMethodSample,transport/stream,8,2.52
+opt,fls,2,NativeMethodSample,batch/replay,6,1.89
+opt,fls,2,NativeMethodSample,security,2,0.63
+opt,fls,2,NativeMethodSample,other,1,0.32
+opt,fls,2,bytes,other,881072496,24.51
+opt,fls,2,bytes,lucene,793472040,22.07
+opt,fls,2,bytes,security,618724480,17.21
+opt,fls,2,bytes,netty,349390728,9.72
+opt,fls,2,bytes,batch/replay,280645416,7.81
+opt,fls,2,bytes,JSON write,260180744,7.24
+opt,fls,2,bytes,JSON parse,235230840,6.54
+opt,fls,2,bytes,sort,42203288,1.17
+opt,fls,2,bytes,fetch,37177536,1.03
+opt,fls,2,bytes,transport/stream,29799840,0.83
+opt,fls,2,bytes,other plugin,24494408,0.68
+opt,fls,2,bytes,TLS,24175256,0.67
+opt,fls,2,bytes,coordinator,18329160,0.51
+opt,fls,2,gc_ms,total,191,100.0
+opt,mask,0,ExecutionSample,transport/stream,113,23.64
+opt,mask,0,ExecutionSample,security,97,20.29
+opt,mask,0,ExecutionSample,netty,87,18.2
+opt,mask,0,ExecutionSample,coordinator,64,13.39
+opt,mask,0,ExecutionSample,TLS,62,12.97
+opt,mask,0,ExecutionSample,JSON write,38,7.95
+opt,mask,0,ExecutionSample,JSON parse,8,1.67
+opt,mask,0,ExecutionSample,fetch,4,0.84
+opt,mask,0,ExecutionSample,other,2,0.42
+opt,mask,0,ExecutionSample,other plugin,2,0.42
+opt,mask,0,ExecutionSample,lucene,1,0.21
+opt,mask,cluster,ExecutionSample,security,288,20.95
+opt,mask,cluster,ExecutionSample,transport/stream,255,18.55
+opt,mask,cluster,ExecutionSample,netty,146,10.62
+opt,mask,cluster,ExecutionSample,JSON write,129,9.38
+opt,mask,cluster,ExecutionSample,other plugin,123,8.95
+opt,mask,cluster,ExecutionSample,other,103,7.49
+opt,mask,cluster,ExecutionSample,TLS,90,6.55
+opt,mask,cluster,ExecutionSample,coordinator,83,6.04
+opt,mask,cluster,ExecutionSample,JSON parse,53,3.85
+opt,mask,cluster,ExecutionSample,lucene,51,3.71
+opt,mask,cluster,ExecutionSample,fetch,39,2.84
+opt,mask,cluster,ExecutionSample,batch/replay,9,0.65
+opt,mask,cluster,ExecutionSample,sort,5,0.36
+opt,mask,cluster,ExecutionSample,query encoding,1,0.07
+opt,mask,0,NativeMethodSample,netty,153,64.02
+opt,mask,0,NativeMethodSample,transport/stream,86,35.98
+opt,mask,cluster,NativeMethodSample,netty,728,84.16
+opt,mask,cluster,NativeMethodSample,transport/stream,102,11.79
+opt,mask,cluster,NativeMethodSample,other plugin,33,3.82
+opt,mask,cluster,NativeMethodSample,batch/replay,2,0.23
+opt,mask,0,bytes,TLS,1846401856,35.92
+opt,mask,0,bytes,netty,1541655480,29.99
+opt,mask,0,bytes,other,658306496,12.81
+opt,mask,0,bytes,transport/stream,442114816,8.6
+opt,mask,0,bytes,security,283740616,5.52
+opt,mask,0,bytes,coordinator,126743176,2.47
+opt,mask,0,bytes,lucene,111105176,2.16
+opt,mask,0,bytes,JSON write,91558416,1.78
+opt,mask,0,bytes,fetch,38074432,0.74
+opt,mask,0,bytes,other plugin,418192,0.01
+opt,mask,cluster,bytes,other plugin,3763107064,24.45
+opt,mask,cluster,bytes,security,3140775920,20.4
+opt,mask,cluster,bytes,TLS,1898187760,12.33
+opt,mask,cluster,bytes,other,1666286488,10.82
+opt,mask,cluster,bytes,netty,1567341504,10.18
+opt,mask,cluster,bytes,JSON write,1112431352,7.23
+opt,mask,cluster,bytes,transport/stream,814596848,5.29
+opt,mask,cluster,bytes,lucene,556089984,3.61
+opt,mask,cluster,bytes,JSON parse,425774304,2.77
+opt,mask,cluster,bytes,fetch,166472192,1.08
+opt,mask,cluster,bytes,coordinator,147148296,0.96
+opt,mask,cluster,bytes,batch/replay,69320928,0.45
+opt,mask,cluster,bytes,sort,66440936,0.43
+opt,mask,0,gc_ms,total,56,100.0
+opt,mask,cluster,gc_ms,total,356,100.0
+opt,mask,1,ExecutionSample,security,96,21.57
+opt,mask,1,ExecutionSample,transport/stream,78,17.53
+opt,mask,1,ExecutionSample,other plugin,63,14.16
+opt,mask,1,ExecutionSample,other,57,12.81
+opt,mask,1,ExecutionSample,JSON write,37,8.31
+opt,mask,1,ExecutionSample,netty,31,6.97
+opt,mask,1,ExecutionSample,lucene,25,5.62
+opt,mask,1,ExecutionSample,fetch,18,4.04
+opt,mask,1,ExecutionSample,JSON parse,12,2.7
+opt,mask,1,ExecutionSample,TLS,11,2.47
+opt,mask,1,ExecutionSample,batch/replay,7,1.57
+opt,mask,1,ExecutionSample,coordinator,7,1.57
+opt,mask,1,ExecutionSample,sort,2,0.45
+opt,mask,1,ExecutionSample,query encoding,1,0.22
+opt,mask,1,NativeMethodSample,netty,286,91.37
+opt,mask,1,NativeMethodSample,other plugin,19,6.07
+opt,mask,1,NativeMethodSample,transport/stream,7,2.24
+opt,mask,1,NativeMethodSample,batch/replay,1,0.32
+opt,mask,1,bytes,other plugin,1775237664,36.31
+opt,mask,1,bytes,security,1524781976,31.19
+opt,mask,1,bytes,other,495279976,10.13
+opt,mask,1,bytes,transport/stream,340103544,6.96
+opt,mask,1,bytes,JSON write,209503472,4.28
+opt,mask,1,bytes,lucene,207487568,4.24
+opt,mask,1,bytes,JSON parse,164554984,3.37
+opt,mask,1,bytes,fetch,53918488,1.1
+opt,mask,1,bytes,sort,39250136,0.8
+opt,mask,1,bytes,TLS,35573192,0.73
+opt,mask,1,bytes,batch/replay,25890656,0.53
+opt,mask,1,bytes,netty,9314816,0.19
+opt,mask,1,bytes,coordinator,8360608,0.17
+opt,mask,1,gc_ms,total,150,100.0
+opt,mask,2,ExecutionSample,security,95,21.02
+opt,mask,2,ExecutionSample,transport/stream,64,14.16
+opt,mask,2,ExecutionSample,other plugin,58,12.83
+opt,mask,2,ExecutionSample,JSON write,54,11.95
+opt,mask,2,ExecutionSample,other,44,9.73
+opt,mask,2,ExecutionSample,JSON parse,33,7.3
+opt,mask,2,ExecutionSample,netty,28,6.19
+opt,mask,2,ExecutionSample,lucene,25,5.53
+opt,mask,2,ExecutionSample,TLS,17,3.76
+opt,mask,2,ExecutionSample,fetch,17,3.76
+opt,mask,2,ExecutionSample,coordinator,12,2.65
+opt,mask,2,ExecutionSample,sort,3,0.66
+opt,mask,2,ExecutionSample,batch/replay,2,0.44
+opt,mask,2,NativeMethodSample,netty,289,92.33
+opt,mask,2,NativeMethodSample,other plugin,14,4.47
+opt,mask,2,NativeMethodSample,transport/stream,9,2.88
+opt,mask,2,NativeMethodSample,batch/replay,1,0.32
+opt,mask,2,bytes,other plugin,1987451208,37.05
+opt,mask,2,bytes,security,1332253328,24.83
+opt,mask,2,bytes,JSON write,811369464,15.12
+opt,mask,2,bytes,other,512700016,9.56
+opt,mask,2,bytes,JSON parse,261219320,4.87
+opt,mask,2,bytes,lucene,237497240,4.43
+opt,mask,2,bytes,fetch,74479272,1.39
+opt,mask,2,bytes,batch/replay,43430272,0.81
+opt,mask,2,bytes,transport/stream,32378488,0.6
+opt,mask,2,bytes,sort,27190800,0.51
+opt,mask,2,bytes,netty,16371208,0.31
+opt,mask,2,bytes,TLS,16212712,0.3
+opt,mask,2,bytes,coordinator,12044512,0.22
+opt,mask,2,gc_ms,total,150,100.0
+opt,read,0,ExecutionSample,transport/stream,240,26.76
+opt,read,0,ExecutionSample,netty,198,22.07
+opt,read,0,ExecutionSample,security,184,20.51
+opt,read,0,ExecutionSample,coordinator,106,11.82
+opt,read,0,ExecutionSample,TLS,100,11.15
+opt,read,0,ExecutionSample,JSON write,39,4.35
+opt,read,0,ExecutionSample,lucene,11,1.23
+opt,read,0,ExecutionSample,other,7,0.78
+opt,read,0,ExecutionSample,fetch,6,0.67
+opt,read,0,ExecutionSample,JSON parse,3,0.33
+opt,read,0,ExecutionSample,other plugin,3,0.33
+opt,read,cluster,ExecutionSample,transport/stream,588,25.3
+opt,read,cluster,ExecutionSample,security,445,19.15
+opt,read,cluster,ExecutionSample,netty,428,18.42
+opt,read,cluster,ExecutionSample,TLS,236,10.15
+opt,read,cluster,ExecutionSample,other,160,6.88
+opt,read,cluster,ExecutionSample,coordinator,147,6.33
+opt,read,cluster,ExecutionSample,other plugin,111,4.78
+opt,read,cluster,ExecutionSample,lucene,91,3.92
+opt,read,cluster,ExecutionSample,fetch,50,2.15
+opt,read,cluster,ExecutionSample,JSON write,39,1.68
+opt,read,cluster,ExecutionSample,batch/replay,20,0.86
+opt,read,cluster,ExecutionSample,sort,5,0.22
+opt,read,cluster,ExecutionSample,JSON parse,3,0.13
+opt,read,cluster,ExecutionSample,query encoding,1,0.04
+opt,read,0,NativeMethodSample,netty,246,67.77
+opt,read,0,NativeMethodSample,transport/stream,116,31.96
+opt,read,0,NativeMethodSample,security,1,0.28
+opt,read,cluster,NativeMethodSample,netty,1154,85.29
+opt,read,cluster,NativeMethodSample,transport/stream,154,11.38
+opt,read,cluster,NativeMethodSample,other plugin,33,2.44
+opt,read,cluster,NativeMethodSample,batch/replay,8,0.59
+opt,read,cluster,NativeMethodSample,other,3,0.22
+opt,read,cluster,NativeMethodSample,security,1,0.07
+opt,read,0,bytes,other,1016734856,44.98
+opt,read,0,bytes,transport/stream,499177400,22.09
+opt,read,0,bytes,TLS,252639352,11.18
+opt,read,0,bytes,security,167574424,7.41
+opt,read,0,bytes,lucene,97782984,4.33
+opt,read,0,bytes,JSON write,78238040,3.46
+opt,read,0,bytes,netty,56642680,2.51
+opt,read,0,bytes,coordinator,48898872,2.16
+opt,read,0,bytes,fetch,42257640,1.87
+opt,read,0,bytes,other plugin,290112,0.01
+opt,read,cluster,bytes,other,2439174656,46.03
+opt,read,cluster,bytes,lucene,710618912,13.41
+opt,read,cluster,bytes,security,639529464,12.07
+opt,read,cluster,bytes,transport/stream,600908160,11.34
+opt,read,cluster,bytes,TLS,310268280,5.85
+opt,read,cluster,bytes,fetch,171292976,3.23
+opt,read,cluster,bytes,sort,106652200,2.01
+opt,read,cluster,bytes,JSON write,78238040,1.48
+opt,read,cluster,bytes,netty,77797496,1.47
+opt,read,cluster,bytes,coordinator,66719088,1.26
+opt,read,cluster,bytes,other plugin,50803832,0.96
+opt,read,cluster,bytes,batch/replay,47011928,0.89
+opt,read,cluster,bytes,query encoding,523712,0.01
+opt,read,0,gc_ms,total,180,100.0
+opt,read,cluster,gc_ms,total,667,100.0
+opt,read,1,ExecutionSample,transport/stream,174,24.17
+opt,read,1,ExecutionSample,security,123,17.08
+opt,read,1,ExecutionSample,netty,118,16.39
+opt,read,1,ExecutionSample,TLS,76,10.56
+opt,read,1,ExecutionSample,other,71,9.86
+opt,read,1,ExecutionSample,other plugin,63,8.75
+opt,read,1,ExecutionSample,lucene,43,5.97
+opt,read,1,ExecutionSample,fetch,17,2.36
+opt,read,1,ExecutionSample,batch/replay,16,2.22
+opt,read,1,ExecutionSample,coordinator,16,2.22
+opt,read,1,ExecutionSample,sort,3,0.42
+opt,read,1,NativeMethodSample,netty,461,92.38
+opt,read,1,NativeMethodSample,other plugin,17,3.41
+opt,read,1,NativeMethodSample,transport/stream,17,3.41
+opt,read,1,NativeMethodSample,batch/replay,2,0.4
+opt,read,1,NativeMethodSample,other,2,0.4
+opt,read,1,bytes,other,724532032,47.97
+opt,read,1,bytes,lucene,292273024,19.35
+opt,read,1,bytes,security,234017600,15.49
+opt,read,1,bytes,fetch,65150032,4.31
+opt,read,1,bytes,sort,53871352,3.57
+opt,read,1,bytes,transport/stream,49533944,3.28
+opt,read,1,bytes,TLS,27785568,1.84
+opt,read,1,bytes,other plugin,25854224,1.71
+opt,read,1,bytes,batch/replay,17998448,1.19
+opt,read,1,bytes,netty,10976040,0.73
+opt,read,1,bytes,coordinator,7870368,0.52
+opt,read,1,bytes,query encoding,523712,0.03
+opt,read,1,gc_ms,total,257,100.0
+opt,read,2,ExecutionSample,transport/stream,174,24.61
+opt,read,2,ExecutionSample,security,138,19.52
+opt,read,2,ExecutionSample,netty,112,15.84
+opt,read,2,ExecutionSample,other,82,11.6
+opt,read,2,ExecutionSample,TLS,60,8.49
+opt,read,2,ExecutionSample,other plugin,45,6.36
+opt,read,2,ExecutionSample,lucene,37,5.23
+opt,read,2,ExecutionSample,fetch,27,3.82
+opt,read,2,ExecutionSample,coordinator,25,3.54
+opt,read,2,ExecutionSample,batch/replay,4,0.57
+opt,read,2,ExecutionSample,sort,2,0.28
+opt,read,2,ExecutionSample,query encoding,1,0.14
+opt,read,2,NativeMethodSample,netty,447,91.04
+opt,read,2,NativeMethodSample,transport/stream,21,4.28
+opt,read,2,NativeMethodSample,other plugin,16,3.26
+opt,read,2,NativeMethodSample,batch/replay,6,1.22
+opt,read,2,NativeMethodSample,other,1,0.2
+opt,read,2,bytes,other,697907768,45.65
+opt,read,2,bytes,lucene,320562904,20.97
+opt,read,2,bytes,security,237937440,15.56
+opt,read,2,bytes,fetch,63885304,4.18
+opt,read,2,bytes,sort,52780848,3.45
+opt,read,2,bytes,transport/stream,52196816,3.41
+opt,read,2,bytes,TLS,29843360,1.95
+opt,read,2,bytes,batch/replay,29013480,1.9
+opt,read,2,bytes,other plugin,24659496,1.61
+opt,read,2,bytes,netty,10178776,0.67
+opt,read,2,bytes,coordinator,9949848,0.65
+opt,read,2,contended_ms,monitor,10,100.0
+opt,read,cluster,contended_ms,monitor,10,100.0
+opt,read,2,gc_ms,total,230,100.0

@@ -397,9 +397,7 @@ public final class NativeSearch {
                 (long) query.length,
                 (long) topN,
                 countLimit,
-                docs,
-                scores,
-                (long) topN,
+                docs, scores, (long) topN,
                 counts,
                 counts.asSlice(Long.BYTES),
                 counts.asSlice(2 * Long.BYTES)
@@ -411,8 +409,10 @@ public final class NativeSearch {
             return rc;
         }
         int n = Math.toIntExact(counts.get(JAVA_LONG, 0));
-        MemorySegment.copy(docs, JAVA_INT, 0, outDocs, 0, n);
-        MemorySegment.copy(scores, JAVA_FLOAT, 0, outScores, 0, n);
+        if (n != 0) {
+            MemorySegment.copy(docs, JAVA_INT, 0, outDocs, 0, n);
+            MemorySegment.copy(scores, JAVA_FLOAT, 0, outScores, 0, n);
+        }
         outCounts[0] = n;
         outCounts[1] = counts.get(JAVA_LONG, Long.BYTES);
         outCounts[2] = counts.get(JAVA_BOOLEAN, 2 * Long.BYTES) ? 1 : 0;
@@ -1029,12 +1029,12 @@ public final class NativeSearch {
      * segment}: their stored-fields chunks fetched together where the segment is read by range, so
      * the fetch phase's reads one at a time find them local. Nothing to do for files on local disk.
      */
-    public static int prefetchDocuments(long handle, int segment, int[] docs) {
+    static int prefetchDocuments(long handle, int segment, int[] docs, int from, int count) {
         if (docs == null) {
             return nullArgument("docs");
         }
         try (Scratch s = Scratch.open()) {
-            return (int) H.PREFETCH_DOCUMENTS.invokeExact(handle, segment, s.ints(docs), (long) docs.length);
+            return (int) H.PREFETCH_DOCUMENTS.invokeExact(handle, segment, s.ints(docs, from, count), (long) count);
         } catch (Throwable t) {
             throw rethrow(t);
         }

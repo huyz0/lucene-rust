@@ -1483,6 +1483,58 @@ pub fn encode_terms(keys: &[SortField], hits: &[FieldDoc]) -> Result<Vec<u8>, St
     Ok(out)
 }
 
+/// Search the encoded request. Decode before lookup so malformed requests keep
+/// their original error even if a concurrent refresh closed the handle.
+pub fn search_blob(
+    handle: u64,
+    blob: &[u8],
+    top_n: usize,
+    count_limit: i64,
+) -> Result<(Vec<ScoreDoc>, i64, bool), Status> {
+    let reader = || {
+        crate::registry::lookup_jvm_reader(
+            handle,
+            "ffi_jvm_reader_search: unknown or already-closed handle",
+        )
+    };
+    if top_n == 0 && count_limit > 0 {
+        if let Some((field, term)) = crate::query_blob::plain_term(blob)? {
+            let h = reader()?;
+            if h.live_docs.iter().all(Option::is_none) {
+                return term_total(&h, field, term, count_limit);
+            }
+            // Masked segments need a live count, even for a plain term.
+            let query = JvmQuery::Term(TermQuery::new(field, term));
+            return search(&h, &query, 0, count_limit, None);
+        }
+    }
+    let (query, min_score, sim) = decode_request(blob)?;
+    let sim = sim.as_ref();
+    let h = reader()?;
+    let query = similarity_checked(sim, crate::join::resolve(&h, query, sim))?;
+    similarity_checked(
+        sim,
+        match min_score {
+            Some(min) => search_min_score(&h, &query, top_n, count_limit, min, sim),
+            None => search(&h, &query, top_n, count_limit, sim),
+        },
+    )
+}
+
+/// Only for a reader without live-doc masks.
+fn term_total(
+    h: &JvmReaderHandle,
+    field: &str,
+    term: &[u8],
+    limit: i64,
+) -> Result<(Vec<ScoreDoc>, i64, bool), Status> {
+    let total = h
+        .reader
+        .doc_freq(field, term)
+        .map_err(|e| map_search_error(e.into()))?;
+    Ok((Vec::new(), total, total > limit))
+}
+
 /// The search behind `ffi_jvm_reader_search_sorted`.
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn search_sorted(
@@ -1665,6 +1717,13 @@ pub fn search(
     count_limit: i64,
     sim: Option<&PerFieldSimilarity>,
 ) -> Result<(Vec<ScoreDoc>, i64, bool), Status> {
+    // With no JVM live-doc masks a term's lower bound is its exact count.
+    // Avoid opening postings and seeking the same term again in count_segment.
+    if top_n == 0 && count_limit > 0 && h.live_docs.iter().all(Option::is_none) {
+        if let JvmQuery::Term(q) = query {
+            return term_total(h, &q.field, &q.term, count_limit);
+        }
+    }
     let mut opened = h.reader.open_segments().map_err(|e| {
         set_last_error(format!("opening segment postings: {e}"));
         Status::Decode
@@ -2748,17 +2807,21 @@ pub fn total_hits_with(
     count_limit: i64,
     known: &[Option<u64>],
 ) -> Result<(i64, bool), Status> {
-    let mut bound = 0i64;
-    for (i, seg) in segments.iter().enumerate() {
-        let deleted = h.deleted.get(i).copied().unwrap_or(0);
-        let lb = match query {
-            JvmQuery::Term(q) => term_lower_bound(seg, deleted, q)?,
-            JvmQuery::Boolean(q) => lower_bound_boolean(seg, deleted, q)?,
-        };
-        bound = bound.saturating_add(lb);
-    }
-    if bound > count_limit {
-        return Ok((bound, true));
+    // Exact totals cannot terminate at a lower bound. Avoid seeking each
+    // disjunct twice, especially across many small leaves.
+    if count_limit != i64::MAX {
+        let mut bound = 0i64;
+        for (i, seg) in segments.iter().enumerate() {
+            let deleted = h.deleted.get(i).copied().unwrap_or(0);
+            let lb = match query {
+                JvmQuery::Term(q) => term_lower_bound(seg, deleted, q)?,
+                JvmQuery::Boolean(q) => lower_bound_boolean(seg, deleted, q)?,
+            };
+            bound = bound.saturating_add(lb);
+        }
+        if bound > count_limit {
+            return Ok((bound, true));
+        }
     }
     // A function query's reader-wide preparation, once for every segment.
     let counted = (0..segments.len()).all(|i| known.get(i).copied().flatten().is_some());

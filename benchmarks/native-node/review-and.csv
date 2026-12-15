@@ -1,0 +1,9 @@
+round,engine,query,workers,ns_per_op,worker_jvm_bytes_per_op
+1,before,and,1,45953.4,136.0
+1,after,and,1,45303.6,136.0
+2,after,and,1,44813.8,136.0
+2,before,and,1,46693.3,136.0
+3,before,and,1,47313.7,136.0
+3,after,and,1,45330.8,136.0
+4,after,and,1,44766.1,136.0
+4,before,and,1,45706.9,136.0

@@ -1,5 +1,7 @@
 # Stock Lucene, stock OpenSearch, the plugin and the core engine
 
+> Historical search results include the retired REST shortcut. The current plugin always uses the OpenSearch search action.
+
 This report puts four things side by side: Apache Lucene 10.6 on its own, stock OpenSearch 3.9.0, the
 plugin running inside OpenSearch 3.9.0, and the core engine on its own with no JVM and no OpenSearch.
 The gap between the plugin and the core engine is the cost of OpenSearch's own request path, which the

@@ -41,10 +41,12 @@ field level security:
   security plugin's exact hash, salt and regex. Queries and ordering use the raw values, as the plugin's
   own wrapper does, so a masked field still matches and sorts as it would without masking.
   A compressed substring field refuses when masked.
-- Stored fields are read natively beneath the security plugin's wrapper, which still filters and masks
-  what is returned (`indices.fetch.accelerated_reader`).
+- With Security installed, the accelerated engine can read stored fields beneath the security
+  wrapper (`indices.fetch.accelerated_reader`). The wrapper still filters and masks each hit.
+  On the standard engine, Security occupies the reader slot and stored fields use Java even
+  when the query runs natively.
 - The aggregation segment cache is off for masked views.
-- [Direct search](direct-search.md) and the [SQL](sql.md) direct mode are never used with the
+- The [SQL](sql.md) direct mode is never used with the
   security plugin; SQL goes through a security-checked transport action instead.
 - **Wrappers over the security plugin's reader.** OpenSearch puts a cancellation check over the reader the
   security plugin returns; the native side looks through such layers, so searches under security stay

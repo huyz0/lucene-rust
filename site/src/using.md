@@ -16,5 +16,5 @@ An unsupported query can still run through standard OpenSearch. The plugin recor
 | [Plugin settings](settings.md) | every setting the plugin adds, by feature: default, scope, what it does, when to change it, and how it differs from stock |
 | [Operating it](reference/operations.md) | install, configure, watch, failure signatures, upgrading onto the plugin and rolling back |
 | [Performance](performance.md) | measured results against stock on search, logs, indexing and vectors |
-| [Direct search](guides/direct-search.md) | answering plain searches from the REST layer: when it applies and what it skips |
+| [Search execution and upgrades](guides/direct-search.md) | task management, shard acceleration and migration |
 | [What replaces which stock plugin](guides/native-ports.md) | per stock plugin, what is served natively, what differs, what is opt-in and what is not provided |

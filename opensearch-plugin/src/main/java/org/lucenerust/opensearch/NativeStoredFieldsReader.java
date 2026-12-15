@@ -146,7 +146,9 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
     static void fetchEnded() {
         long[] n = FETCHING.get();
         if (n[0] > 0) {
-            n[0]--;
+            if (--n[0] == 0) {
+                NativeDocumentBatch.clear();
+            }
             n[1] >>>= 1;
         }
     }
@@ -417,7 +419,7 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
         }
 
         /** Announces that {@code docs} (segment-local, sorted) are about to be read natively. */
-        void prefetchNative(int[] docs) {
+        void prefetchNative(int[] docs, int from, int count) {
             if (live || docs.length == 0 || shared.enabled.getAsBoolean() == false) {
                 return;
             }
@@ -425,7 +427,10 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
             if (h == 0) {
                 return;
             }
-            int rc = NativeSearch.prefetchDocuments(h, ord, docs);
+            if (!shared.derivedSource && FETCHING.get()[0] == 1) {
+                NativeDocumentBatch.plan(this, docs, from, count);
+            }
+            int rc = NativeSearch.prefetchDocuments(h, ord, docs, from, count);
             if (rc != NativeBridge.OK) {
                 // Only a hint: the reads that follow fetch what they need and report their own errors.
                 logger.debug("accelerated-search: native stored-fields prefetch failed ({}): {}", rc, NativeBridge.lastError());
@@ -444,6 +449,11 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
                 return false;
             }
             boolean derived = shared.derivedSource;
+            if (!derived && FETCHING.get()[0] == 1 && NativeDocumentBatch.read(this, h, ord, docID, bytes ->
+                replay(fieldInfos, bytes, visitor, (fi, v) -> derivedSource(h, docID, fi, v, lucene), values(h, docID, lucene)))) {
+                shared.stats.nativeFetch(sequential);
+                return true;
+            }
             int rc = NativeSearch.document(h, ord, docID, bytes -> {
                 // The replay copies the document onto the heap, and the response copies it again.
                 NativeMemory.chargeHeap(2 * bytes.byteSize());
@@ -590,39 +600,68 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
         }
     }
 
+    static final int PREFETCH_BATCH = 1024;
+
     /**
-     * The fetch phase's documents announced before it reads them one at a time
-     * ({@code SearchOperationListener.onPreFetchPhase}): the global {@code docIds} grouped by the
-     * leaf of {@code reader} that holds them, each group handed to that leaf's native reader in one
-     * call, so a segment read by range fetches their stored fields together. Leaves not read
-     * natively are skipped.
+     * Bound the scratch array and the FFM copy independently of the result window. Sort only
+     * the private batch, then convert each leaf range in place. The fetch phase still visits
+     * hits in its original order through the authorized reader.
      */
-    static void prefetch(IndexReader reader, int[] docIds, int from, int size) {
-        if (size <= 0) {
+    static void prefetch(IndexReader reader, int[] docIds, int from, int size, java.util.function.BooleanSupplier cancelled) {
+        if (size <= 0 || cancelled.getAsBoolean()) {
             return;
         }
-        int[] docs = Arrays.copyOfRange(docIds, from, from + size);
-        Arrays.sort(docs);
+        java.util.Objects.checkFromIndexSize(from, size, docIds.length);
         List<LeafReaderContext> leaves = reader.leaves();
-        int at = 0;
-        while (at < docs.length) {
-            int index = ReaderUtil.subIndex(docs[at], leaves);
-            LeafReaderContext ctx = leaves.get(index);
-            int end = ctx.docBase + ctx.reader().maxDoc();
-            int stop = at;
-            while (stop < docs.length && docs[stop] < end) {
-                stop++;
-            }
-            Leaf leaf = unwrapLeaf(ctx.reader());
+        // A sorted window in the first leaf already contains segment-local IDs. The
+        // downcall copies that slice synchronously and never mutates the caller's array.
+        if (size <= PREFETCH_BATCH && !leaves.isEmpty() && docIds[from] >= 0
+            && docIds[from + size - 1] < leaves.getFirst().reader().maxDoc() && sorted(docIds, from, size)) {
+            Leaf leaf = unwrapLeaf(leaves.getFirst().reader());
             if (leaf != null) {
-                int[] local = new int[stop - at];
-                for (int i = 0; i < local.length; i++) {
-                    local[i] = docs[at + i] - ctx.docBase;
-                }
-                leaf.prefetchNative(local);
+                leaf.prefetchNative(docIds, from, size);
             }
-            at = Math.max(stop, at + 1);
+            return;
         }
+        int capacity = Math.min(size, PREFETCH_BATCH);
+        NativeMemory.chargeHeap((long) capacity * Integer.BYTES);
+        int[] docs = new int[capacity];
+        while (size > 0) {
+            int count = Math.min(size, capacity);
+            System.arraycopy(docIds, from, docs, 0, count);
+            Arrays.sort(docs, 0, count);
+            int at = 0;
+            while (at < count) {
+                if (cancelled.getAsBoolean()) {
+                    return;
+                }
+                LeafReaderContext ctx = leaves.get(ReaderUtil.subIndex(docs[at], leaves));
+                int end = ctx.docBase + ctx.reader().maxDoc();
+                int stop = at;
+                while (stop < count && docs[stop] < end) {
+                    docs[stop++] -= ctx.docBase;
+                }
+                if (stop == at) {
+                    return; // Invalid document ID. The actual fetch reports the failure.
+                }
+                Leaf leaf = unwrapLeaf(ctx.reader());
+                if (leaf != null) {
+                    leaf.prefetchNative(docs, at, stop - at);
+                }
+                at = stop;
+            }
+            size -= count;
+            from += count;
+        }
+    }
+
+    private static boolean sorted(int[] docs, int from, int size) {
+        for (int i = from + 1; i < from + size; i++) {
+            if (docs[i - 1] > docs[i]) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** This reader's leaf under {@code reader}'s filter wrappers, or null when it has none. */
@@ -676,9 +715,10 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
             try {
                 if (scratch.bytes.length < n) {
                     scratch.bytes = new byte[Math.min(SCRATCH_BYTES, Math.max(n, scratch.bytes.length * 2))];
+                    scratch.buffer = ByteBuffer.wrap(scratch.bytes);
                 }
                 MemorySegment.copy(blob, ValueLayout.JAVA_BYTE, 0, scratch.bytes, 0, n);
-                replay(infos, ByteBuffer.wrap(scratch.bytes, 0, n), visitor, source, values);
+                replay(infos, scratch.buffer.clear().limit(n), visitor, source, values);
             } finally {
                 scratch.busy = false;
             }
@@ -690,6 +730,7 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
     /** A thread's copy of the document being replayed, while it is. */
     private static final class ReplayScratch {
         byte[] bytes = new byte[4096];
+        ByteBuffer buffer = ByteBuffer.wrap(bytes);
         /** A replay inside the visitor's callbacks reads in place, the buffer being in use. */
         boolean busy;
     }

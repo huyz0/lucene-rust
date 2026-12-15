@@ -41,4 +41,4 @@ that is so, the last column says so.
 | [Logs preset](reference/logs-preset.md) | the component templates for log indices and what they set | |
 | [Realtime search internals](reference/realtime-search.md) | where each piece of search data lives and what it costs | |
 
-Two guides exist only because of OpenSearch, [Direct search](guides/direct-search.md) and [What replaces which stock plugin](guides/native-ports.md). They are in the [OpenSearch plugin](using.md) section.
+Two guides exist only because of OpenSearch, [Search execution and upgrades](guides/direct-search.md) and [What replaces which stock plugin](guides/native-ports.md). They are in the [OpenSearch plugin](using.md) section.

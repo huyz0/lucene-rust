@@ -915,6 +915,37 @@ fn estimate_range_point_count_rejects_mis_sized_bounds() {
     );
 }
 
+#[test]
+fn byte_suffix_counts_match_per_value_comparison() {
+    let (kdm, kdi, kdd, id) = single_dim_index();
+    let reader = open(&kdm, &kdi, &kdd, &id, "").unwrap();
+    let values: Vec<u8> = (0..=255).rev().chain([0, 255, 17]).collect();
+    for (lo, hi) in [(-270, 333), (15, 17), (0, 255), (-1, 0), (12, 12)] {
+        let matcher = reader
+            .range_matcher(0, &long_sortable_bytes(lo), &long_sortable_bytes(hi))
+            .unwrap();
+        for base in [-768, -512, -256, 0, 256, 512] {
+            let packed = long_sortable_bytes(base);
+            let expected = values
+                .iter()
+                .filter(|&&v| matcher.matches(&long_sortable_bytes(base + i64::from(v))))
+                .count();
+            assert_eq!(
+                matcher.count_byte_suffixes(&packed[..7], &values),
+                Some(expected)
+            );
+            let (start, end) = matcher.byte_suffix_bounds(&packed[..7]).unwrap();
+            for &v in &values {
+                assert_eq!(
+                    start <= v && v <= end,
+                    matcher.matches(&long_sortable_bytes(base + i64::from(v)))
+                );
+            }
+            assert_eq!(matcher.count_byte_suffixes(&packed[..6], &values), None);
+        }
+    }
+}
+
 /// `count_points` is exact: the inside cells' sizes plus what the
 /// visitor accepts of the crossing leaves is the number of points
 /// `range_query` finds, for ranges inside one leaf, across many, over
@@ -936,13 +967,16 @@ fn count_points_counts_what_range_query_finds() {
         1_367_000,
         i64::MAX,
     ];
+    let mut scratch = super::PointsScratch::default();
     let (mut saw_inside, mut saw_crossing) = (false, false);
     for &lo in &bounds {
         for &hi in bounds.iter().filter(|&&h| h >= lo) {
             let (lower, upper) = (long_sortable_bytes(lo), long_sortable_bytes(hi));
             let want = reader.range_query(0, &lower, &upper).unwrap().len() as i64;
             let mut visitor = reader.range_visitor(field, &lower, &upper).unwrap();
-            let inside = reader.count_points(0, &mut visitor).unwrap();
+            let inside = reader
+                .count_points_in(0, &mut visitor, &mut scratch)
+                .unwrap();
             let crossing = visitor.docs.len() as i64;
             assert_eq!(inside + crossing, want, "[{lo}, {hi}]");
             saw_inside |= inside > 0;

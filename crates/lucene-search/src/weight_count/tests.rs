@@ -231,3 +231,124 @@ fn the_rewrite_needs_every_leaf_and_reads_the_top_level_reader_for_norms() {
     // A reader with no leaves has no documents, so the two queries agree.
     assert!(field_exists_rewrites_to_match_all_docs(&[], None, 0));
 }
+
+#[test]
+fn pair_counts_match_normal_scorers_on_java_postings() {
+    use crate::directory_reader::DirectoryReader;
+    use crate::query::{BooleanQuery, Clause, PointsRangeQuery};
+    let dir = lucene_store::FsDirectory::open(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/data/mixed_boolean_scoring_index"
+    ));
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let mut opened = reader.open_segments().unwrap();
+    opened.open_points().unwrap();
+    let a = Clause::Term(TermQuery::new("body", "w0"));
+    let b = Clause::Term(TermQuery::new("body", "w1"));
+    let missing = Clause::Term(TermQuery::new("body", "absent"));
+    let range = Clause::PointsRange(PointsRangeQuery::new("n", 1001, 22000));
+    let rare = Clause::Term(TermQuery::new("body", "w59"));
+    let queries = [
+        BooleanQuery {
+            should: vec![rare.clone(), rare.clone()],
+            ..Default::default()
+        },
+        BooleanQuery {
+            must: vec![rare.clone(), rare.clone()],
+            ..Default::default()
+        },
+        BooleanQuery {
+            must: vec![rare.clone(), b.clone()],
+            ..Default::default()
+        },
+        BooleanQuery {
+            should: vec![a.clone(), rare.clone()],
+            ..Default::default()
+        },
+        BooleanQuery {
+            must: vec![rare.clone()],
+            must_not: vec![rare.clone()],
+            ..Default::default()
+        },
+        BooleanQuery {
+            filter: vec![rare, range.clone()],
+            ..Default::default()
+        },
+        BooleanQuery {
+            must: vec![a.clone(), b.clone()],
+            ..Default::default()
+        },
+        BooleanQuery {
+            should: vec![a.clone(), b.clone()],
+            minimum_should_match: 1,
+            ..Default::default()
+        },
+        BooleanQuery {
+            filter: vec![a.clone()],
+            must_not: vec![b.clone()],
+            ..Default::default()
+        },
+        BooleanQuery {
+            filter: vec![range.clone(), a.clone()],
+            ..Default::default()
+        },
+        BooleanQuery {
+            must: vec![a.clone()],
+            filter: vec![range.clone()],
+            ..Default::default()
+        },
+    ];
+    for mut seg in opened.as_open_segments() {
+        seg.cache = None;
+        let size = usize::try_from(seg.max_doc.unwrap()).unwrap();
+        let mut all = FixedBitSet::new(size);
+        all.set_range(0, size);
+        let mut partial = FixedBitSet::new(size);
+        for id in (0..size).step_by(3) {
+            partial.set(id);
+        }
+        let empty = FixedBitSet::new(size);
+        let lone = BooleanQuery {
+            filter: vec![range.clone()],
+            ..Default::default()
+        };
+        for mask in [None, Some(&all), Some(&partial), Some(&empty)] {
+            seg.live_docs = mask;
+            for query in queries.iter().chain([&lone]) {
+                // A required wrapper is transparent to lone_leaf. A single
+                // SHOULD with minimum one forces the ordinary scorer instead.
+                let nested = BooleanQuery {
+                    should: vec![Clause::Boolean(Box::new(query.clone()))],
+                    minimum_should_match: 1,
+                    ..Default::default()
+                };
+                assert_eq!(
+                    crate::count_boolean_query_shortcut(&seg, &nested).unwrap(),
+                    None
+                );
+                assert_eq!(count_pair(&seg, &nested).unwrap(), None);
+                let expected = crate::count_boolean_query_segment(&seg, &nested).unwrap();
+                let actual = if std::ptr::eq(query, &lone) {
+                    crate::count_boolean_query_shortcut(&seg, query).unwrap()
+                } else {
+                    count_pair(&seg, query).unwrap()
+                };
+                assert_eq!(actual, Some(expected));
+            }
+        }
+        seg.live_docs = None;
+        for query in [
+            BooleanQuery {
+                must: vec![a.clone(), missing.clone()],
+                ..Default::default()
+            },
+            BooleanQuery {
+                should: vec![a.clone(), b.clone()],
+                minimum_should_match: 2,
+                ..Default::default()
+            },
+        ] {
+            assert_eq!(count_pair(&seg, &query).unwrap(), None);
+        }
+    }
+}

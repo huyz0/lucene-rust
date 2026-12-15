@@ -248,6 +248,33 @@ impl<'a> Cursor<'a> {
         let n = self.length()?;
         self.take(n)
     }
+
+    fn term_pair(&mut self) -> Result<(&'a str, &'a [u8]), Status> {
+        let field = std::str::from_utf8(self.bytes()?).map_err(|_| Status::InvalidUtf8)?;
+        Ok((field, self.bytes()?))
+    }
+
+    fn finish(&self) -> Result<(), Status> {
+        if self.pos != self.buf.len() {
+            set_last_error(format!(
+                "query blob: {} trailing bytes after the query",
+                self.buf.len().saturating_sub(self.pos)
+            ));
+            return Err(Status::InvalidArgument);
+        }
+        Ok(())
+    }
+}
+
+/// Borrow only an unprefixed term. Every other shape needs full request decoding.
+pub(crate) fn plain_term(blob: &[u8]) -> Result<Option<(&str, &[u8])>, Status> {
+    let [QUERY_TERM, ..] = blob else {
+        return Ok(None);
+    };
+    let mut c = Cursor { buf: blob, pos: 1 };
+    let pair = c.term_pair()?;
+    c.finish()?;
+    Ok(Some(pair))
 }
 
 /// Decodes a query blob. Little-endian throughout; every length is an `i32`
@@ -270,8 +297,7 @@ pub fn decode_query(blob: &[u8]) -> Result<JvmQuery, Status> {
     let mut c = Cursor { buf: blob, pos: 0 };
     let query = match c.u8()? {
         QUERY_TERM => {
-            let field = std::str::from_utf8(c.bytes()?).map_err(|_| Status::InvalidUtf8)?;
-            let term = c.bytes()?;
+            let (field, term) = c.term_pair()?;
             JvmQuery::Term(TermQuery::new(field, term.to_vec()))
         }
         QUERY_BOOLEAN => {
@@ -324,13 +350,7 @@ pub fn decode_query(blob: &[u8]) -> Result<JvmQuery, Status> {
             return Err(Status::InvalidArgument);
         }
     };
-    if c.pos != blob.len() {
-        set_last_error(format!(
-            "query blob: {} trailing bytes after the query",
-            blob.len().saturating_sub(c.pos)
-        ));
-        return Err(Status::InvalidArgument);
-    }
+    c.finish()?;
     Ok(query)
 }
 

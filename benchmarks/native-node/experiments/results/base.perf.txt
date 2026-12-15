@@ -1,0 +1,44 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+# dso: base28.so
+#
+# Total Lost Samples: 109
+#
+# Samples: 2K of event 'cpu-clock:u'
+# Event count (approx.): 7238093320
+#
+# Overhead  Symbol                                                                                                                                                                                                                       IPC   [IPC Coverage]
+# ........  ...........................................................................................................................................................................................................................  ....................
+#
+     1.56%  [.] _RNvMs5_NtCs9ZE0bmgVIp_13lucene_search16directory_readerNtB5_13SegmentReader9visit_run.llvm.1266237776303627315                                                                                                          -      -
+     1.25%  [.] _RNvNtCsakVIaJpyONI_13lucene_engine5fetch21document_blob_reusing                                                                                                                                                         -      -
+     1.25%  [.] _RNvNtCskCh0eMXOIwO_13lucene_codecs13stored_fields14visit_document                                                                                                                                                       -      -
+     1.04%  [.] _RINvNtCsaZkrlvJZIZQ_10lucene_ffi5error5guardNCNvNtB4_9jvm_fetch24ffi_jvm_reader_documents0EB4_                                                                                                                          -      -
+     0.76%  [.] _RINvMs2_NtNtCs2AWtUsOyxgP_3std6thread5localINtB6_8LocalKeyINtNtCs4NRVxsYgnAr_4core4cell7RefCellNtNtCs9ZE0bmgVIp_13lucene_search16directory_reader8SeqFetchEE4withNCNvMs5_B1x_NtB1x_13SegmentReader9visit_runs0_0uEB1z_  -      -
+     0.69%  [.] _RNvNtCskCh0eMXOIwO_13lucene_codecs3lz416decompress_slice                                                                                                                                                                -      -
+     0.59%  [.] _RNvMs0_NtCsakVIaJpyONI_13lucene_engine5fetchNtB5_4Blob5bytes                                                                                                                                                            -      -
+     0.48%  [.] _RINvNtCskCh0eMXOIwO_13lucene_codecs13stored_fields17read_value_lengthNtNtCs2lDNN8mnGw3_12lucene_store10data_input10SliceInputEB4_                                                                                       -      -
+     0.45%  [.] _RNvMs5_NtCs9ZE0bmgVIp_13lucene_search16directory_readerNtB5_13SegmentReader21visit_stored_document                                                                                                                      -      -
+     0.31%  [.] _RNvNtCskCh0eMXOIwO_13lucene_codecs11compression17decompress_preset                                                                                                                                                      -      -
+     0.28%  [.] _RINvNtCsaYWlYXYMbcI_11lucene_util6memory10with_scopeuNCNvB2_10checkpoint0ECsaZkrlvJZIZQ_10lucene_ffi                                                                                                                    -      -
+     0.28%  [.] _RINvXs4_NtCskCh0eMXOIwO_13lucene_codecs13stored_fieldsNtNtCs2lDNN8mnGw3_12lucene_store10data_input10SliceInputNtB6_8DocInput11with_windowxNCINvB6_12visit_fieldsBQ_E0EB8_                                               -      -
+     0.28%  [.] _RNvNtCskCh0eMXOIwO_13lucene_codecs16direct_monotonic3get                                                                                                                                                                -      -
+     0.24%  [.] _RNvMs8_NtCskCh0eMXOIwO_13lucene_codecs13stored_fieldsNtB5_17DecompressedChunk8document                                                                                                                                  -      -
+     0.21%  [.] _RNvMs1_NtCskCh0eMXOIwO_13lucene_codecs13stored_fieldsNtB5_18StoredFieldsReader15chunk_header_at                                                                                                                         -      -
+     0.21%  [.] _RNvNtCskCh0eMXOIwO_13lucene_codecs13stored_fields19read_bulk_ints_into                                                                                                                                                  -      -
+     0.17%  [.] _RNvXs1_NtCsakVIaJpyONI_13lucene_engine5fetchNtB5_4BlobNtNtCskCh0eMXOIwO_13lucene_codecs13stored_fields18StoredFieldVisitor13document_size                                                                               -      -
+     0.14%  [.] _RINvNtCs4NRVxsYgnAr_4core3ptr9drop_glueNtNtCs9ZE0bmgVIp_13lucene_search16directory_reader8SeqFetchEBF_.llvm.14382050662182472958                                                                                        -      -
+     0.14%  [.] _RNvNtCsakVIaJpyONI_13lucene_engine8registry17lookup_jvm_reader                                                                                                                                                          -      -
+     0.14%  [.] _RNvXs1_NtCsakVIaJpyONI_13lucene_engine5fetchNtB5_4BlobNtNtCskCh0eMXOIwO_13lucene_codecs13stored_fields18StoredFieldVisitor12binary_field                                                                                -      -
+     0.14%  [.] _RNvXs1_NtCsakVIaJpyONI_13lucene_engine5fetchNtB5_4BlobNtNtCskCh0eMXOIwO_13lucene_codecs13stored_fields18StoredFieldVisitor17defer_values_from                                                                           -      -
+     0.14%  [.] _RNvYNCNKNvNtCs9ZE0bmgVIp_13lucene_search16directory_reader9SEQ_FETCH00INtNtNtCs4NRVxsYgnAr_4core3ops8function6FnOnceTINtNtB1d_6option6OptionQIB1S_INtNtB1d_4cell7RefCellNtB8_8SeqFetchEEEEE9call_onceBa_                -      -
+     0.14%  [.] _mi_theap_realloc_zero                                                                                                                                                                                                   -      -
+     0.10%  [.] _RNvMNtNtCskCh0eMXOIwO_13lucene_codecs13stored_fields11small_chunkNtB4_18StoredFieldsReader24read_small_chunk_reusing                                                                                                    -      -
+     0.10%  [.] _RNvMs1_NtCskCh0eMXOIwO_13lucene_codecs13stored_fieldsNtB5_18StoredFieldsReader17read_chunk_header                                                                                                                       -      -
+     0.10%  [.] _mi_page_malloc_zero                                                                                                                                                                                                     -      -
+     0.10%  [.] mi_free                                                                                                                                                                                                                  -      -
+
+
+#
+# (Tip: To group events which need to be collected together for accuracy use {}: perf record -e {cycles,branches}' ...)
+#

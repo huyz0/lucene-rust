@@ -257,8 +257,6 @@ public class AcceleratedSearchPlugin extends Plugin implements
 
     private final NativeReaders readers = new NativeReaders();
     private final SearchStats stats = new SearchStats();
-    /** Direct search for eligible plain searches; null unless {@link DirectSearch#ENABLED} and the security plugin is absent. */
-    private final DirectSearch directSearch;
     /** SQL answered from the REST layer; null with the security plugin or {@link AcceleratedSql#DIRECT} off. */
     private final AcceleratedSql.Direct sqlDirect;
     /** The node's settings, for the highlighters that read node settings. */
@@ -327,7 +325,6 @@ public class AcceleratedSearchPlugin extends Plugin implements
         NativeSql.configure(AcceleratedSql.MAX_ROWS.get(settings), AcceleratedSql.MEMORY_LIMIT.get(settings).getBytes(), 0);
         this.sqlDirect = AcceleratedSql.DIRECT.get(settings) && security == false
             ? new AcceleratedSql.Direct(clusterService::get, resolver::get) : null;
-        this.directSearch = DirectSearch.ENABLED.get(settings) && security == false ? new DirectSearch(readers, stats, clusterService::get, resolver::get) : null;
         if (nativeFetch) {
             org.lucenerust.opensearch.engine.EngineFetchLayer.install(
                 (indexSettings, reader) -> NativeStoredFieldsReader.wrap(
@@ -500,9 +497,6 @@ public class AcceleratedSearchPlugin extends Plugin implements
     @Override
     public void onIndexModule(IndexModule indexModule) {
         AcceleratedIndexerFactory.install(indexModule);
-        if (directSearch != null) {
-            directSearch.track(indexModule);
-        }
         if (sqlDirect != null) {
             sqlDirect.track(indexModule);
         }
@@ -561,7 +555,8 @@ public class AcceleratedSearchPlugin extends Plugin implements
                                 context.searcher().getIndexReader(),
                                 context.docIdsToLoad(),
                                 context.docIdsToLoadFrom(),
-                                context.docIdsToLoadSize()
+                                context.docIdsToLoadSize(),
+                                context::isCancelled
                             );
                         } catch (RuntimeException e) {
                             // Only a hint: the fetch phase reads every document itself.
@@ -764,7 +759,6 @@ public class AcceleratedSearchPlugin extends Plugin implements
         List<Setting<?>> settings = new ArrayList<>(AcceleratedEncryptedDirectoryFactory.settings());
         settings.addAll(List.of(
             AcceleratedQueryPhaseSearcher.ENABLED,
-            DirectSearch.ENABLED,
             AcceleratedSql.ENABLED,
             AcceleratedSql.DIRECT,
             AcceleratedSql.MAX_ROWS,
@@ -1038,9 +1032,6 @@ public class AcceleratedSearchPlugin extends Plugin implements
             clusterService.getClusterSettings().addSettingsUpdateConsumer(KnnSettings.FAISS_STOCK_LAYOUT, KnnSettings::setFaissStockLayout);
         }
         HybridSearch.initialize(threadPool);
-        if (directSearch != null) {
-            directSearch.executor(threadPool.executor(org.opensearch.threadpool.ThreadPool.Names.SEARCH));
-        }
         org.lucenerust.opensearch.store.PageCacheAccounting.start(threadPool);
         NeuralQueryBuilder.initialize(mlClient());
         NeuralSparseQueryBuilder.initialize(mlClient());
@@ -1059,38 +1050,6 @@ public class AcceleratedSearchPlugin extends Plugin implements
             MlCommons.initialize(client, clusterService, threadPool, scriptService, environment.dataFiles()[0], runtime);
         }
         return org.lucenerust.opensearch.neural.NeuralStats.initialize(clusterService, indexNameExpressionResolver, environment.settings());
-    }
-
-    /**
-     * The REST layer's hook for {@link DirectSearch}: the one place a request can be answered before the search
-     * action exists. Deprecated in OpenSearch with no replacement for this; the wrapper only forwards unless the
-     * node setting is on.
-     */
-    @Override
-    @SuppressWarnings("removal")
-    public java.util.function.UnaryOperator<org.opensearch.rest.RestHandler> getRestHandlerWrapper(
-        org.opensearch.common.util.concurrent.ThreadContext threadContext
-    ) {
-        if (directSearch == null) {
-            return null;
-        }
-        return handler -> new org.opensearch.rest.RestHandler() {
-            @Override
-            public void handleRequest(
-                org.opensearch.rest.RestRequest request,
-                org.opensearch.rest.RestChannel channel,
-                org.opensearch.transport.client.node.NodeClient client
-            ) throws Exception {
-                if (directSearch.handle(request, channel, () -> handler.handleRequest(request, channel, client)) == false) {
-                    handler.handleRequest(request, channel, client);
-                }
-            }
-
-            @Override
-            public java.util.List<Route> routes() {
-                return handler.routes();
-            }
-        };
     }
 
     /**
@@ -1155,7 +1114,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
     public Map<String, org.opensearch.search.pipeline.Processor.Factory<org.opensearch.search.pipeline.SearchPhaseResultsProcessor>> getSearchPhaseResultsProcessors(
         Parameters parameters
     ) {
-        return HybridSearch.phaseResultsProcessors();
+        return CoordinatorProbe.register(HybridSearch.phaseResultsProcessors());
     }
 
     @Override

@@ -1,9 +1,4 @@
-"""direct_check.py BASE: the direct search path (`search.accelerated.direct.enabled`) against OpenSearch's own path.
-
-Run on a node with the plugin (the path is on by default). Builds small
-accelerated indices, sends each request twice -- as is, and with a `"profile": false` the direct path leaves to OpenSearch --
-and requires equal totals, ids, scores and sources; checks `direct_searches` moved for eligible requests and did not for the
-ineligible ones (alias, sort by score/script, search_after, aggregations, routing, a request parameter, nested, multi-shard, opt-out index)."""
+"""Compare searches with an independent STOCK_BASE on disposable nodes."""
 import json
 import sys
 
@@ -11,56 +6,54 @@ here = __import__("os").path.dirname(__import__("os").path.abspath(__file__))
 sys.path.insert(0, here + "/../../opensearch-plugin/e2e")
 import bench_nodes as bn  # noqa: E402
 
+from search_pair import accelerated, stock, fixture
+
 bn.BASE = sys.argv[1]
 ACC = {"index.engine.accelerated": True}
 
 
 def put(index, settings, mappings, docs, routing=None):
     try:
-        bn.req("DELETE", "/" + index)
+        fixture("DELETE", "/" + index)
     except Exception:  # noqa: BLE001
         pass
-    bn.req("PUT", "/" + index, {"settings": {**ACC, "index.number_of_shards": 1, "index.number_of_replicas": 0, **settings}, "mappings": mappings})
+    fixture("PUT", "/" + index, {"settings": {**ACC, "index.number_of_shards": 1, "index.number_of_replicas": 0, **settings}, "mappings": mappings})
     lines = []
     for i, d in docs:
         meta = {"_id": i}
         if routing:
             meta["routing"] = routing
         lines += [json.dumps({"index": meta}), json.dumps(d)]
-    bn.req("POST", "/%s/_bulk?refresh=true" % index, ("\n".join(lines) + "\n").encode(), ndjson=True)
-    bn.req("POST", "/%s/_forcemerge?max_num_segments=1" % index)
+    fixture("POST", "/%s/_bulk?refresh=true" % index, ("\n".join(lines) + "\n").encode(), ndjson=True)
+    fixture("POST", "/%s/_forcemerge?max_num_segments=1" % index)
 
 
-def direct():
-    return bn.req("GET", "/_plugins/accelerated/stats")["direct_searches"]
+start_count = accelerated()
 
 
-def check(label, path, body, expect_direct, same_total=True):
-    before = direct()
+def check(label, path, body):
     a = bn.req("POST", path, body)
-    moved = direct() - before
-    std = dict(body)
-    std["profile"] = False
-    b = bn.req("POST", path, std)
+    b = stock("POST", path, body)
 
     def key(r):
-        return ([(h["_index"], h.get("_id"), h.get("fields"), round(h["_score"] or 0, 4), json.dumps(h.get("_source"), sort_keys=True), h.get("sort"), h.get("_routing"), h.get("_ignored")) for h in r["hits"]["hits"]],
+        return ([(h["_index"], h.get("_id"), h.get("fields"), round(h["_score"] or 0, 4), json.dumps(h.get("_source"), sort_keys=True), h.get("sort"), h.get("_routing"), h.get("_ignored"), h.get("highlight")) for h in r["hits"]["hits"]],
                 r["hits"].get("total"), r["hits"]["max_score"] and round(r["hits"]["max_score"], 4), r["_shards"])
-    ok = key(a) == key(b) and (moved == 1) == expect_direct and moved in (0, 1)
-    print("%-4s %-44s direct=%d expected=%s hits=%d total=%s" % ("ok" if ok else "FAIL", label, moved, expect_direct, len(a["hits"]["hits"]), a["hits"].get("total")))
+    ok = key(a) == key(b) and a.get("aggregations") == b.get("aggregations")
+    print("ok" if ok else "FAIL", label, len(a["hits"]["hits"]))
     return ok
 
 
 for left_over in ("dcb", "dcr", "dcm", "dcn", "dco"):
     try:
-        bn.req("PUT", "/%s/_settings" % left_over, {"index.blocks.read": False})
-        bn.req("DELETE", "/" + left_over)
+        fixture("PUT", "/%s/_settings" % left_over, {"index.blocks.read": False})
+        fixture("DELETE", "/" + left_over)
     except Exception:  # noqa: BLE001
         pass
 docs = [(i, {"tag": "t%d" % (i % 7), "n": i, "title": "word%d common" % (i % 13), "d": "2024-01-%02d" % (i % 28 + 1), "loc": {"lat": i % 90, "lon": i % 180}}) for i in range(1, 30001)]
 docs[0] = ('quo"te\\backé\n', docs[0][1])
 mapping = {"properties": {"tag": {"type": "keyword"}, "n": {"type": "long"}, "title": {"type": "text"}, "d": {"type": "date"}, "loc": {"type": "geo_point"}}}
-put("dc", {}, mapping, docs)
+# Independent merges can reorder equal-score hits. Pin the document order on both nodes.
+put("dc", {"index.sort.field": "n", "index.sort.order": "asc"}, mapping, docs)
 ok = True
 P = "/dc/_search?request_cache=false"
 for label, body in [
@@ -104,7 +97,7 @@ for label, body in [
     ("min_score with sort", {"min_score": 0.9, "sort": [{"n": "desc"}], "query": {"match": {"title": "word3 common"}}}),
     ("track_total_hits 5000 exact below", {"track_total_hits": 5000, "query": {"term": {"tag": "t3"}}}),
 ]:
-    ok &= check(label, P, body, True)
+    ok &= check(label, P, body)
 for label, path, body in [
     ("URL size", P + "&size=3", {"query": {"term": {"tag": "t3"}}}),
     ("URL size overrides body", P + "&size=2", {"size": 7, "query": {"term": {"tag": "t3"}}}),
@@ -125,41 +118,46 @@ for label, path, body in [
     ("stored_fields none with docvalue", P, {"stored_fields": "_none_", "docvalue_fields": ["n"], "query": {"term": {"tag": "t3"}}}),
     ("stored_fields unstored name", P, {"stored_fields": ["nothing"], "query": {"term": {"tag": "t3"}}}),
 ]:
-    ok &= check(label, path, body, True)
+    ok &= check(label, path, body)
 for label, path, body in [
     ("from + size above 100", P, {"from": 95, "size": 10, "query": {"term": {"tag": "t3"}}}),
-    
+
     ("aggregation", P, {"aggs": {"a": {"terms": {"field": "tag"}}}, "query": {"term": {"tag": "t3"}}}),
     ("size above 100", P, {"size": 101, "query": {"term": {"tag": "t3"}}}),
     ("highlight", P, {"highlight": {"fields": {"title": {}}}, "query": {"match": {"title": "word3"}}}),
     ("request param", "/dc/_search?request_cache=false&search_type=dfs_query_then_fetch", {"query": {"term": {"tag": "t3"}}}),
 ]:
-    ok &= check(label, path, body, False)
-bn.req("POST", "/_aliases", {"actions": [{"add": {"index": "dc", "alias": "dca"}}]})
-ok &= check("alias", "/dca/_search?request_cache=false", {"query": {"term": {"tag": "t3"}}}, True)
-bn.req("POST", "/_aliases", {"actions": [{"add": {"index": "dc", "alias": "dcf", "filter": {"term": {"tag": "t3"}}}}]})
-ok &= check("filtered alias", "/dcf/_search?request_cache=false", {"query": {"match_all": {}}}, False)
-ok &= check("alias with a filtered sibling on the index", "/dca/_search?request_cache=false", {"query": {"match_all": {}}}, False)
-bn.req("POST", "/_aliases", {"actions": [{"remove": {"index": "dc", "alias": "dcf"}}]})
+    ok &= check(label, path, body)
+fixture("POST", "/_aliases", {"actions": [{"add": {"index": "dc", "alias": "dca"}}]})
+ok &= check("alias", "/dca/_search?request_cache=false", {"query": {"term": {"tag": "t3"}}})
+fixture("POST", "/_aliases", {"actions": [{"add": {"index": "dc", "alias": "dcf", "filter": {"term": {"tag": "t3"}}}}]})
+ok &= check("filtered alias", "/dcf/_search?request_cache=false", {"query": {"match_all": {}}})
+ok &= check("alias with a filtered sibling on the index", "/dca/_search?request_cache=false", {"query": {"match_all": {}}})
+fixture("POST", "/_aliases", {"actions": [{"remove": {"index": "dc", "alias": "dcf"}}]})
 put("uniq1", {}, mapping, docs[:500])
-ok &= check("wildcard to one index", "/uniq*/_search?request_cache=false", {"query": {"term": {"tag": "t3"}}}, True)
-ok &= check("wildcard matching several indices", "/dc*,uniq*/_search?request_cache=false", {"query": {"term": {"tag": "t3"}}}, False)
-ok &= check("list of two indices", "/dc,uniq1/_search?request_cache=false", {"query": {"term": {"tag": "t3"}}}, False)
-bn.req("POST", "/_aliases", {"actions": [{"add": {"index": "dc", "alias": "dcboth"}}, {"add": {"index": "uniq1", "alias": "dcboth"}}]})
-ok &= check("alias over two indices", "/dcboth/_search?request_cache=false", {"query": {"term": {"tag": "t3"}}}, False)
+ok &= check("wildcard to one index", "/uniq*/_search?request_cache=false", {"query": {"term": {"tag": "t3"}}})
+ok &= check("wildcard matching several indices", "/dc*,uniq*/_search?request_cache=false", {"query": {"term": {"tag": "t3"}}})
+ok &= check("list of two indices", "/dc,uniq1/_search?request_cache=false", {"query": {"term": {"tag": "t3"}}})
+fixture("POST", "/_aliases", {"actions": [{"add": {"index": "dc", "alias": "dcboth"}}, {"add": {"index": "uniq1", "alias": "dcboth"}}]})
+ok &= check("alias over two indices", "/dcboth/_search?request_cache=false", {"query": {"term": {"tag": "t3"}}})
 put("dcr", {}, mapping, docs[:200], routing="r1")
-ok &= check("hits with _routing", "/dcr/_search?request_cache=false", {"query": {"match_all": {}}}, True)
+ok &= check("hits with _routing", "/dcr/_search?request_cache=false", {"query": {"match_all": {}}})
 put("dcm", {"index.number_of_shards": 3}, mapping, docs[:300])
-ok &= check("three shards", "/dcm/_search?request_cache=false", {"query": {"match_all": {}}}, False)
+ok &= check("three shards", "/dcm/_search?request_cache=false", {"query": {"match_all": {}}})
 put("dcn", {}, {"properties": {"c": {"type": "nested", "properties": {"x": {"type": "keyword"}}}}}, [(1, {"c": [{"x": "a"}]})])
-ok &= check("nested mapping", "/dcn/_search?request_cache=false", {"query": {"match_all": {}}}, False)
+ok &= check("nested mapping", "/dcn/_search?request_cache=false", {"query": {"match_all": {}}})
 put("dcb", {"index.blocks.read": True}, mapping, docs[:100])
-try:
-    bn.req("POST", "/dcb/_search", {"query": {"match_all": {}}})
-    print("FAIL read block answered"); ok = False
-except Exception:  # noqa: BLE001
-    print("ok   read-blocked index is refused as OpenSearch refuses it")
+for request in (bn.req, stock):
+    try:
+        request("POST", "/dcb/_search", {"query": {"match_all": {}}})
+    except RuntimeError as error:
+        if "403" not in str(error) or "cluster_block_exception" not in str(error):
+            raise
+    else:
+        raise AssertionError("read-blocked index answered a search")
+print("ok   read-blocked index is refused by both nodes")
 put("dco", {"index.search.accelerated": False}, mapping, docs[:100])
-ok &= check("index with accelerated search off", "/dco/_search?request_cache=false", {"query": {"match_all": {}}}, False)
+ok &= check("index with accelerated search off", "/dco/_search?request_cache=false", {"query": {"match_all": {}}})
+ok &= accelerated() > start_count
 print("ALL OK" if ok else "FAILURES")
 sys.exit(0 if ok else 1)

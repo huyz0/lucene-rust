@@ -44,14 +44,6 @@ on or off.
 | `index.engine.accelerated_source_parsing` | index, final | `true` | Read `_source` of plain documents in the library instead of the document mapper: 1.14 times stock's documents per second on a logs bulk at 0.83 times its CPU, 1.19 times on text, 1.14 times on nested. Documents it cannot reproduce exactly go to the mapper. `false` turns it off. |
 | `index.codec.index_format` (node default `accelerated_search.index_format`) | index | `auto` | Which Lucene release's index files to write. `auto` writes the newest format the node's Lucene reads; `10.5` and `10.6` pin it. Pin it during a rolling upgrade so older nodes can still open new segments. |
 
-## Direct search
-
-Feature guide: [Direct search](guides/direct-search.md). Not in stock.
-
-| Setting | Scope | Default | What it does and when to change it |
-|---|---|---|---|
-| `search.accelerated.direct.enabled` | node, at start | `true` | Answer plain searches on a single-shard accelerated index from the REST layer: 2 to 3 times faster on cheap shapes. It skips the search action's tasks, search statistics and request authorization, so it is never used when the security plugin is installed. `false` if you rely on the tasks API or `query_total` for those requests. |
-
 ## Realtime search
 
 Feature guide: [Realtime search](guides/realtime.md), internals in

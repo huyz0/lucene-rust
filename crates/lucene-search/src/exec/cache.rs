@@ -604,6 +604,10 @@ impl SegmentQueryCache {
         }
     }
 
+    pub(crate) fn query_results_disabled(&self) -> bool {
+        self.query_results_disabled.load(Relaxed) || self.node.budget.load(Relaxed) == 0
+    }
+
     pub(crate) fn disable_query_results(&self) {
         self.query_results_disabled.store(true, Relaxed);
     }
@@ -643,7 +647,7 @@ impl SegmentQueryCache {
         skip: impl FnOnce() -> Result<bool>,
         uncached: impl FnOnce() -> Result<Option<BoxScorer<'a>>>,
     ) -> Result<Option<CacheResult>> {
-        if self.query_results_disabled.load(Relaxed) || self.node.budget.load(Relaxed) == 0 {
+        if self.query_results_disabled() {
             return Ok(None);
         }
         let (costly, composite, never) = shape(clause);

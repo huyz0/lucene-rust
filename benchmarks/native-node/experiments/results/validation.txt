@@ -1,0 +1,35 @@
+base borrowing=false
+JUnit version 4.13.2
+.Dec 15, 2026 2:46:40 AM org.apache.lucene.internal.vectorization.VectorizationProvider lookup
+WARNING: Java vector incubator module is not readable. For optimal vector performance, pass '--add-modules jdk.incubator.vector' to enable Vector API.
+.......
+Time: 1.625
+
+OK (8 tests)
+
+base borrowing=true
+JUnit version 4.13.2
+.Dec 15, 2026 2:46:42 AM org.apache.lucene.internal.vectorization.VectorizationProvider lookup
+WARNING: Java vector incubator module is not readable. For optimal vector performance, pass '--add-modules jdk.incubator.vector' to enable Vector API.
+.......
+Time: 1.574
+
+OK (8 tests)
+
+sink borrowing=false
+JUnit version 4.13.2
+.Dec 15, 2026 2:46:43 AM org.apache.lucene.internal.vectorization.VectorizationProvider lookup
+WARNING: Java vector incubator module is not readable. For optimal vector performance, pass '--add-modules jdk.incubator.vector' to enable Vector API.
+.......
+Time: 1.644
+
+OK (8 tests)
+
+sink borrowing=true
+JUnit version 4.13.2
+.Dec 15, 2026 2:46:45 AM org.apache.lucene.internal.vectorization.VectorizationProvider lookup
+WARNING: Java vector incubator module is not readable. For optimal vector performance, pass '--add-modules jdk.incubator.vector' to enable Vector API.
+.......
+Time: 1.413
+
+OK (8 tests)

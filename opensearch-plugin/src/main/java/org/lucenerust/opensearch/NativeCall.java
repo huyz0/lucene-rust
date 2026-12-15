@@ -149,8 +149,13 @@ final class NativeCall {
         }
 
         MemorySegment ints(int[] a) {
-            MemorySegment s = alloc((long) a.length * Integer.BYTES);
-            MemorySegment.copy(a, 0, s, JAVA_INT, 0, a.length);
+            return ints(a, 0, a.length);
+        }
+
+        MemorySegment ints(int[] a, int from, int count) {
+            java.util.Objects.checkFromIndexSize(from, count, a.length);
+            MemorySegment s = alloc((long) count * Integer.BYTES);
+            MemorySegment.copy(a, from, s, JAVA_INT, 0, count);
             return s;
         }
 

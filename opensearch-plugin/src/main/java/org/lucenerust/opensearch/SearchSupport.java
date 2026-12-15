@@ -133,7 +133,9 @@ final class SearchSupport {
     static int shortcutTotalHitCount(IndexReader reader, Query query, long handle) throws IOException {
         query = unwrapShortcut(query);
         if (query.getClass() == MatchAllDocsQuery.class) {
-            return reader.numDocs();
+            // A Security leaf may retain the physical numDocs while its
+            // live bits expose a smaller set. Let native count the view.
+            return hasWrappedMask(reader) ? -1 : reader.numDocs();
         }
         Term term = shortcutTerm(reader, query);
         if (term != null) {
@@ -153,7 +155,7 @@ final class SearchSupport {
             }
             return Math.toIntExact(out[0]);
         }
-        if (query.getClass() == org.apache.lucene.search.FieldExistsQuery.class && reader.hasDeletions() == false) {
+        if (query.getClass() == org.apache.lucene.search.FieldExistsQuery.class && canUseDocFreq(reader)) {
             // The documents with an indexed value: the points' or terms' doc count.
             String field = ((org.apache.lucene.search.FieldExistsQuery) query).getField();
             int count = 0;
@@ -189,10 +191,24 @@ final class SearchSupport {
      */
     static Term shortcutTerm(IndexReader reader, Query query) {
         query = unwrapShortcut(query);
-        if (query.getClass() == TermQuery.class && reader.hasDeletions() == false) {
+        if (query.getClass() == TermQuery.class && canUseDocFreq(reader)) {
             return ((TermQuery) query).getTerm();
         }
         return null;
+    }
+
+    static boolean canUseDocFreq(IndexReader reader) {
+        return !reader.hasDeletions() && !hasWrappedMask(reader);
+    }
+
+    private static boolean hasWrappedMask(IndexReader reader) {
+        for (LeafReaderContext context : reader.leaves()) {
+            var leaf = context.reader();
+            if (leaf instanceof org.apache.lucene.index.FilterLeafReader && leaf.getLiveDocs() != null) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The wrappers {@code shortcutTotalHitCount} looks through. */

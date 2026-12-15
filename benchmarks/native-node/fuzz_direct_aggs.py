@@ -1,17 +1,16 @@
-"""fuzz_direct_aggs.py BASE SEED REQUESTS: size-0 aggregation requests the direct path answers against the same requests
-sent with `"profile": false` (which it leaves to OpenSearch's own path): equal aggregations, totals, and counts of direct answers.
-
-A multi-segment index with deletions, missing values and doubles whose sums round differently by order."""
+"""Compare searches with an independent STOCK_BASE on disposable nodes."""
 import json, os, random, sys
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, here + "/../../opensearch-plugin/e2e")
 import bench_nodes as bn
+from search_pair import accelerated, stock, fixture
+
 bn.BASE = sys.argv[1]
 rnd = random.Random(int(sys.argv[2]))
 N = int(sys.argv[3])
-try: bn.req("DELETE", "/da")
+try: fixture("DELETE", "/da")
 except Exception: pass
-bn.req("PUT", "/da", {"settings": {"index.engine.accelerated": True, "index.number_of_shards": 1, "index.number_of_replicas": 0, "index.search.concurrent_segment_search.mode": "none"},
+fixture("PUT", "/da", {"settings": {"index.engine.accelerated": True, "index.number_of_shards": 1, "index.number_of_replicas": 0, "index.search.concurrent_segment_search.mode": "none"},
     "mappings": {"properties": {"body": {"type": "text"}, "f": {"type": "float"}, "i": {"type": "integer"}, "n": {"type": "long"}, "price": {"type": "double"},
     "tag": {"type": "keyword"}, "tags": {"type": "keyword"}, "ts": {"type": "date"}, "sc": {"type": "scaled_float", "scaling_factor": 100}, "h": {"type": "half_float"}, "flag": {"type": "boolean"}, "ip": {"type": "ip"}, "loc": {"type": "geo_point"}, "ts2": {"type": "date_nanos"}}}})
 words = "alpha beta gamma delta dog fox quick lazy".split()
@@ -33,13 +32,12 @@ for seg in range(4):
         if rnd.random() < .5: d["ts2"] = 1600000000000 + rnd.randint(0, 10**10)
         if rnd.random() < .5: d["tags"] = rnd.sample(["x", "y", "z", "w"], rnd.randint(1, 3))
         lines += [json.dumps({"index": {"_id": str(i)}}), json.dumps(d)]
-    bn.req("POST", "/da/_bulk?refresh=true", ("\n".join(lines) + "\n").encode(), ndjson=True)
-bn.req("POST", "/da/_delete_by_query?refresh=true", {"query": {"term": {"tag": "m"}}})
-bn.req("POST", "/da/_refresh")
-def safe(*a):
-    try: return bn.req(*a)
+    fixture("POST", "/da/_bulk?refresh=true", ("\n".join(lines) + "\n").encode(), ndjson=True)
+fixture("POST", "/da/_delete_by_query?refresh=true", {"query": {"term": {"tag": "m"}}})
+fixture("POST", "/da/_refresh")
+def safe(request, *a):
+    try: return request(*a)
     except RuntimeError as e: return {"error": str(e)[:160].split(" {")[0]}
-def direct(): return bn.req("GET", "/_plugins/accelerated/stats")["direct_searches"]
 def agg():
     kind = rnd.choice(["min", "max", "sum", "avg", "value_count", "stats", "extended_stats", "terms"])
     f = rnd.choice(["n", "price", "f", "i", "ts", "sc", "h", "tag", "tags", "body", "nothing"])
@@ -73,15 +71,17 @@ for t in range(N):
     if qq: body["query"] = qq
     if rnd.random() < .15: body["track_total_hits"] = rnd.choice([True, False, 7, 100000])
     url = "/da/_search?request_cache=false" + rnd.choice(["", "", "&typed_keys=true"])
-    before = direct()
-    a = safe("POST", url, body)
-    moved = direct() - before
+    before = accelerated()
+    a = safe(bn.req, "POST", url, body)
+    moved = accelerated() - before
     used += moved
-    b = safe("POST", url, {**body, "profile": False})
+    b = safe(stock, "POST", url, body)
     def key(r):
         if "error" in r: return ("error", str(r["error"])[:60])
         return (r["hits"].get("total"), r["hits"]["max_score"], r.get("aggregations"))
     if key(a) != key(b):
         bad += 1
-        print("DIFF", json.dumps(body)[:300]); print("  direct", str(key(a))[:300]); print("  std   ", str(key(b))[:300])
-print("requests", N, "answered directly", used, "diffs", bad)
+        print("DIFF", json.dumps(body)[:300]); print("  candidate", str(key(a))[:300]); print("  std   ", str(key(b))[:300])
+print("requests", N, "accelerated shards", used, "diffs", bad)
+
+sys.exit(1 if bad or not used else 0)

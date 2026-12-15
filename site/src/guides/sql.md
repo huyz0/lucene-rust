@@ -49,7 +49,7 @@ With the security plugin installed, a statement goes through a transport action 
 checked as for a search, and the statement reads through the user's document and field level security
 (masked fields show masked), or is refused when the native side cannot honour the wrapper. Without
 the security plugin, `plugins.accelerated.sql.direct` (default `true`) answers from the REST layer when
-the node holds the index, skipping the task manager, as [direct search](direct-search.md) does.
+the node holds the index, skipping the task manager.
 
 ## SQL outside OpenSearch
 

@@ -46,7 +46,9 @@ use lucene_store::data_output::DataOutput;
 use crate::bkd_writer;
 
 mod metadata;
+mod packed;
 pub use metadata::parse_meta;
+use packed::FixedWidthRange;
 
 /// Default `BKDConfig`/`Lucene90PointsWriter` leaf size.
 pub const DEFAULT_MAX_POINTS_IN_LEAF_NODE: i32 = 512;
@@ -974,44 +976,6 @@ impl<'d> PointsReader<'d> {
         add_all(&mut input, node.node_id, node.fp, &mut ctx, visitor)
     }
 
-    /// `PointRangeQuery`'s `Weight.count` walk (its private `pointCount`),
-    /// exact: a cell entirely inside the query adds its point count
-    /// (`BKDPointTree.size()`) without reading a leaf, a cell outside adds
-    /// nothing, and a leaf the query crosses is decoded and handed to the
-    /// visitor value by value ([`IntersectVisitor::visit_with_value`]).
-    /// Returns the inside cells' points; the visitor counts what it accepted
-    /// of the crossing leaves.
-    ///
-    /// One-dimension fields only, the only ones Java runs `pointCount` on
-    /// (`numDims == 1`): a multi-dimension leaf is related by its own box
-    /// first, so it could be skipped or handed over whole through
-    /// [`IntersectVisitor::visit_many`] -- where Java's counting visitor
-    /// throws `UnsupportedOperationException` -- rather than value by value.
-    ///
-    /// # Errors
-    /// [`Error::MultiDimensionCount`] for a field of more than one
-    /// dimension, or corrupt index bytes.
-    pub fn count_points<V: IntersectVisitor>(
-        &self,
-        field_number: i32,
-        visitor: &mut V,
-    ) -> Result<i64> {
-        let field = self
-            .field(field_number)
-            .ok_or(Error::IllegalFieldNumber(field_number))?;
-        if field.num_dims != 1 {
-            return Err(Error::MultiDimensionCount {
-                field_number,
-                num_dims: field.num_dims,
-            });
-        }
-        let inner_nodes = self.inner_nodes(field)?;
-        let mut input = SliceInput::new(inner_nodes);
-        let mut ctx = IntersectCtx::new(field, self.kdd, true);
-        let root_fp = input.read_vlong()?;
-        count_node(&mut input, 1, root_fp, &mut ctx, visitor, 0)
-    }
-
     /// [`estimate_point_count_bounded`](Self::estimate_point_count_bounded)
     /// walking with `scratch`'s buffers -- see [`intersect_in`](Self::intersect_in).
     pub fn estimate_point_count_bounded_in<V: IntersectVisitor>(
@@ -1158,6 +1122,16 @@ pub trait IntersectVisitor {
         for &doc_id in doc_ids {
             self.visit_with_value(doc_id, packed_value);
         }
+    }
+    /// As [`Self::visit_byte_suffixes`], with one document per suffix in the
+    /// same order. A visitor may test the shared prefix once for the run.
+    fn visit_doc_byte_suffixes(&mut self, _docs: &[i32], prefix: &[u8], suffixes: &[u8]) -> bool {
+        self.visit_byte_suffixes(prefix, suffixes)
+    }
+    /// Accept a one-dimensional run with one final byte per point, when
+    /// document ids are irrelevant. False requests the usual point visits.
+    fn visit_byte_suffixes(&mut self, _prefix: &[u8], _suffixes: &[u8]) -> bool {
+        false
     }
     /// `IntersectVisitor.visit(DocIdSetIterator.range(start, start +
     /// count))`: a leaf entirely inside the query whose ids are the
@@ -2009,18 +1983,6 @@ pub struct RangeMatcher {
 }
 
 impl RangeMatcher {
-    fn new(field: &PointsField, lower: &[u8], upper: &[u8]) -> Self {
-        let (num_index_dims, bytes_per_dim) =
-            (field.num_index_dims as usize, field.bytes_per_dim as usize);
-        Self {
-            lower: lower.to_vec(),
-            upper: upper.to_vec(),
-            num_index_dims,
-            bytes_per_dim,
-            fixed: FixedWidthRange::new(num_index_dims, bytes_per_dim, lower, upper),
-        }
-    }
-
     /// How the cell `[min_packed, max_packed]` relates to the box.
     pub fn compare(&self, min_packed: &[u8], max_packed: &[u8]) -> Relation {
         let mut crosses = false;
@@ -2073,57 +2035,6 @@ impl RangeMatcher {
 struct RangeVisitor {
     matcher: RangeMatcher,
     docs: Vec<i32>,
-}
-
-/// `ArrayUtil.getUnsignedComparator`'s specialisation, which
-/// `PointRangeQuery`'s visitor compares with: a 4- or 8-byte value (`int`,
-/// `float`, `long`, `double` points) is one unsigned big-endian integer
-/// comparison, which orders exactly as the byte-wise one does. Compared as
-/// `[u8]` slices, each point cost two `memcmp` calls -- a fifth of a
-/// `num:[1000 TO 2000]` query.
-#[derive(Clone, Copy)]
-struct FixedWidthRange {
-    width: usize,
-    lower: u64,
-    upper: u64,
-}
-
-impl FixedWidthRange {
-    fn new(
-        num_index_dims: usize,
-        bytes_per_dim: usize,
-        lower: &[u8],
-        upper: &[u8],
-    ) -> Option<Self> {
-        if num_index_dims != 1 || !matches!(bytes_per_dim, 4 | 8) {
-            return None;
-        }
-        Some(Self {
-            width: bytes_per_dim,
-            lower: Self::key(lower, bytes_per_dim)?,
-            upper: Self::key(upper, bytes_per_dim)?,
-        })
-    }
-
-    /// The first `width` (4 or 8) bytes, big-endian; `None` if too short.
-    #[inline]
-    fn key(bytes: &[u8], width: usize) -> Option<u64> {
-        if width == 8 {
-            Some(u64::from_be_bytes(bytes.get(..8)?.try_into().ok()?))
-        } else {
-            Some(u64::from(u32::from_be_bytes(
-                bytes.get(..4)?.try_into().ok()?,
-            )))
-        }
-    }
-
-    /// Whether `packed` (at least `width` bytes) is inside the range; `None`
-    /// if it is too short to say.
-    #[inline]
-    fn contains(&self, packed: &[u8]) -> Option<bool> {
-        let v = Self::key(packed, self.width)?;
-        Some(self.lower <= v && v <= self.upper)
-    }
 }
 
 impl IntersectVisitor for RangeVisitor {
@@ -2313,6 +2224,10 @@ fn read_suffix_bytes(
 /// leaf, which is `BKDReader.visitDocValues` -- one reused scratch value,
 /// handed to the visitor point by point, never copied.
 trait LeafSink {
+    fn byte_suffixes(&mut self, _docs: &[i32], _prefix: &[u8], _suffixes: &[u8]) -> bool {
+        false
+    }
+
     fn point(&mut self, doc_id: i32, packed_value: &[u8]);
 
     /// Every document of `doc_ids` has the value `packed_value`.
@@ -2354,6 +2269,10 @@ impl LeafSink for Vec<Point> {
 struct VisitSink<'v, V>(&'v mut V);
 
 impl<V: IntersectVisitor> LeafSink for VisitSink<'_, V> {
+    fn byte_suffixes(&mut self, docs: &[i32], prefix: &[u8], suffixes: &[u8]) -> bool {
+        self.0.visit_doc_byte_suffixes(docs, prefix, suffixes)
+    }
+
     #[inline]
     fn point(&mut self, doc_id: i32, packed_value: &[u8]) {
         self.0.visit_with_value(doc_id, packed_value);
@@ -2594,6 +2513,16 @@ fn read_leaf_block_into<S: LeafSink>(
             // ARITH: `run_len <= count - i`, so `end <= count`.
             #[allow(clippy::arithmetic_side_effects)]
             let end = i + run_len;
+            if num_dims == 1 && prefix.checked_add(2) == Some(bytes_per_dim) {
+                let head = &scratch_value[..common_prefix_lengths[0]];
+                if let Some(bytes) = input.as_slice().get(..run_len) {
+                    if out.byte_suffixes(&doc_ids[i..end], head, bytes) {
+                        input.skip(run_len)?;
+                        i = end;
+                        continue;
+                    }
+                }
+            }
             for &doc_id in &doc_ids[i..end] {
                 read_suffix_bytes(input, common_prefix_lengths, bytes_per_dim, scratch_value)?;
                 out.point(doc_id, scratch_value);

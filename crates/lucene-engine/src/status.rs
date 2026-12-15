@@ -138,10 +138,17 @@ mod tests {
     }
 }
 
+struct CallShards {
+    active: Vec<std::sync::Arc<str>>,
+    // Move the last path between consecutive calls instead of contending
+    // on its shared reference count for every hit. Never retain a reader.
+    spare: Option<std::sync::Arc<str>>,
+}
+
 thread_local! {
     /// The shard paths the running call read through ([`note_shard`]).
-    static CALL_SHARDS: std::cell::RefCell<Vec<std::sync::Arc<str>>> =
-        const { std::cell::RefCell::new(Vec::new()) };
+    static CALL_SHARDS: std::cell::RefCell<CallShards> =
+        const { std::cell::RefCell::new(CallShards { active: Vec::new(), spare: None }) };
 }
 
 /// Notes that the running call reads the shard at `path`: if a page of a
@@ -157,18 +164,55 @@ pub fn note_shard(path: &std::sync::Arc<str>) {
     lucene_store::read_failures::set_checked(true);
     CALL_SHARDS.with(|c| {
         let mut shards = c.borrow_mut();
-        if !shards.iter().any(|s| std::sync::Arc::ptr_eq(s, path)) {
-            shards.push(std::sync::Arc::clone(path));
+        if !shards
+            .active
+            .iter()
+            .any(|s| std::sync::Arc::ptr_eq(s, path))
+        {
+            let next = shards
+                .spare
+                .take()
+                .filter(|s| std::sync::Arc::ptr_eq(s, path))
+                .unwrap_or_else(|| std::sync::Arc::clone(path));
+            shards.active.push(next);
         }
     });
 }
 
 /// Runs `f` over the shards the running call has noted.
 pub fn call_shards<R>(f: impl FnOnce(&[std::sync::Arc<str>]) -> R) -> R {
-    CALL_SHARDS.with(|c| f(&c.borrow()))
+    CALL_SHARDS.with(|c| f(&c.borrow().active))
 }
 
 /// Forgets the noted shards, as a call begins.
 pub fn clear_call_shards() {
-    CALL_SHARDS.with(|c| c.borrow_mut().clear());
+    CALL_SHARDS.with(|c| {
+        let mut shards = c.borrow_mut();
+        shards.spare = shards.active.pop();
+        shards.active.clear();
+    });
+}
+
+#[test]
+fn only_current_shards_are_checked_even_when_the_last_path_is_reused() {
+    use std::sync::Arc;
+    let a: Arc<str> = Arc::from("a");
+    let b: Arc<str> = Arc::from("b");
+    clear_call_shards();
+    note_shard(&a);
+    note_shard(&a);
+    call_shards(|paths| assert_eq!(paths, std::slice::from_ref(&a)));
+    clear_call_shards();
+    call_shards(|paths| assert!(paths.is_empty()));
+    note_shard(&a);
+    note_shard(&b);
+    call_shards(|paths| assert_eq!(paths, &[a.clone(), b.clone()]));
+    clear_call_shards();
+    note_shard(&a);
+    call_shards(|paths| assert_eq!(paths, std::slice::from_ref(&a)));
+    assert_eq!(Arc::strong_count(&b), 1);
+    clear_call_shards();
+    clear_call_shards();
+    assert_eq!(Arc::strong_count(&a), 1);
+    lucene_store::read_failures::set_checked(false);
 }

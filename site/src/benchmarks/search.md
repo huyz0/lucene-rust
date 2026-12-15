@@ -1,6 +1,6 @@
 # Search
 
-If a dashboard is slow, isolate whether the expensive step is matching documents, ordering the best hits or calculating bucket totals. Pick the report that exercises that step. For the settings behind these, see [Direct search](../guides/direct-search.md) and [Which searches run natively](../reference/accelerated-queries.md).
+If a dashboard is slow, isolate whether the expensive step is matching documents, ordering the best hits or calculating bucket totals. Pick the report that exercises that step. For the settings behind these, see [Search execution and upgrades](../guides/direct-search.md) and [Which searches run natively](../reference/accelerated-queries.md).
 
 | Report | What it measures |
 |---|---|

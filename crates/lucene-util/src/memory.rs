@@ -316,6 +316,8 @@ pub struct Scope {
     /// The most the request may use whatever the host grants; `0` is none.
     hard_limit: i64,
     stop: AtomicU8,
+    // Count a host cancellation only once a worker actually observes it.
+    cancel_observed: AtomicBool,
     /// When the request should stop collecting, in [`now_nanos`]; `0` is
     /// never.
     deadline: AtomicU64,
@@ -348,6 +350,7 @@ impl Scope {
             granted: AtomicI64::new(0),
             hard_limit: hard_limit.max(0),
             stop: AtomicU8::new(0),
+            cancel_observed: AtomicBool::new(false),
             deadline: AtomicU64::new(0),
             timed_out: AtomicBool::new(false),
             grant,
@@ -414,20 +417,33 @@ impl Scope {
             .stop
             .compare_exchange(0, reason as u8, Relaxed, Relaxed);
         match reason {
-            Reason::Request => TRIPS_REQUEST.fetch_add(1, Relaxed),
-            Reason::Process => TRIPS_PROCESS.fetch_add(1, Relaxed),
-            Reason::Cancelled => CANCELLED.fetch_add(1, Relaxed),
+            Reason::Request => {
+                TRIPS_REQUEST.fetch_add(1, Relaxed);
+            }
+            Reason::Process => {
+                TRIPS_PROCESS.fetch_add(1, Relaxed);
+            }
+            Reason::Cancelled => self.observe_cancel(),
         };
         Exceeded { reason, message }
+    }
+
+    fn observe_cancel(&self) {
+        if !self.cancel_observed.swap(true, Relaxed) {
+            CANCELLED.fetch_add(1, Relaxed);
+        }
     }
 
     fn check_stop(&self) -> Result<(), Exceeded> {
         match self.stop.load(Relaxed) {
             0 => Ok(()),
-            r if r == Reason::Cancelled as u8 => Err(Exceeded {
-                reason: Reason::Cancelled,
-                message: format!("[{}] cancelled", self.label),
-            }),
+            r if r == Reason::Cancelled as u8 => {
+                self.observe_cancel();
+                Err(Exceeded {
+                    reason: Reason::Cancelled,
+                    message: format!("[{}] cancelled", self.label),
+                })
+            }
             r => Err(Exceeded {
                 reason: if r == Reason::Process as u8 {
                     Reason::Process
@@ -773,7 +789,13 @@ mod tests {
         assert!(checkpoint().is_ok());
         let other = Arc::clone(&s);
         std::thread::spawn(move || other.cancel()).join().unwrap();
+        assert!(!s.cancel_observed.load(Relaxed));
+        let before = stats().cancelled;
         assert_eq!(checkpoint().unwrap_err().reason, Reason::Cancelled);
+        assert!(s.cancel_observed.load(Relaxed));
+        s.cancel();
+        assert_eq!(checkpoint().unwrap_err().reason, Reason::Cancelled);
+        assert_eq!(stats().cancelled, before + 1);
     }
 
     #[test]

@@ -1175,6 +1175,25 @@ fn index_sort_flags_decode_and_leave_an_unsorted_prefix_alone() {
 }
 
 #[test]
+fn borrowed_counts_match_scored_search_for_binary_and_empty_terms() {
+    let h = open();
+    let mut binary = term_blob("body", "x");
+    *binary.last_mut().unwrap() = 0xff;
+    for blob in [binary, term_blob("body", ""), term_blob("body", "fox")] {
+        let (_, expected) = run(h, &blob, 8, true).unwrap();
+        assert_eq!(
+            run_limit(h, &blob, 0, i64::MAX).unwrap(),
+            (Vec::new(), expected, false)
+        );
+    }
+    assert_eq!(ffi_close_jvm_reader(h), 0);
+    assert_eq!(
+        run_limit(h, &term_blob("body", "fox"), 0, 1).unwrap_err(),
+        FfiStatus::InvalidHandle.code()
+    );
+}
+
+#[test]
 fn doc_freq_is_the_exact_count_of_a_term() {
     let h = open();
     let (_, total) = run(h, &term_blob("body", "fox"), 8, true).unwrap();
@@ -2757,6 +2776,19 @@ fn decode_query_rejects_malformed_blobs() {
     bad_utf8.push(0xff);
     bad_utf8.extend_from_slice(&0i32.to_le_bytes());
     assert_eq!(status(&bad_utf8), Err(FfiStatus::InvalidUtf8));
+    // The count-only borrowed decoder must reject the same bytes before
+    // resolving a handle, including an invalid field and a trailing suffix.
+    for blob in [&trailing, &negative, &huge, &bad_utf8] {
+        let expected = status(blob).unwrap_err().code();
+        assert_eq!(run_limit(0, blob, 0, 10).unwrap_err(), expected);
+    }
+    for end in 0..term.len() {
+        let b = &term[..end];
+        assert_eq!(
+            run_limit(0, b, 0, 10).unwrap_err(),
+            status(b).unwrap_err().code()
+        );
+    }
     // The clause rules are `read_boolean_query`'s: an unknown occur, a
     // forward parent reference, and too many clauses.
     assert_eq!(status(&bool_blob(0, &[(9, 0, -1, 0, "f", "t")])), invalid);

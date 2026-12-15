@@ -17,8 +17,7 @@ OpenSearch's own code, as [About the plugin](using.md) describes.
 - **Aggregations**: metrics, percentiles, `terms`, histograms, ranges, `filter(s)`, `composite`,
   `top_hits`, `significant_terms`, `cardinality`, pipeline aggregations, `nested`; an opt-in cache
   that makes a repeated dashboard collect only the segments added since
-  ([settings](settings.md#aggregation-cache)). Plain searches on a single-shard index can skip
-  OpenSearch's request path: [Direct search](guides/direct-search.md).
+  ([settings](settings.md#aggregation-cache)).
 - **Indexing** ([settings](settings.md#doc-values-codecs-and-merges)): bulk indexing 1.3x to 1.5x faster than stock on warm log, text and nested documents ([Performance](performance.md#indexing)), refresh that does not stop writers, merges on the
   engine's own threads, document and segment replication, peer recovery, mixed clusters.
   Rows updated often are coalesced ([Hot rows](guides/hot-rows.md)), numeric columns are stored

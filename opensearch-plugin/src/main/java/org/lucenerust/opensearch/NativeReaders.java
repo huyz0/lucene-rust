@@ -501,7 +501,7 @@ public final class NativeReaders {
             java.lang.reflect.Field field = layer.getClass().getDeclaredField("fmRule");
             field.setAccessible(true);
             Object rule = field.get(layer);
-            if (Boolean.TRUE.equals(call(rule, "isAllowAll"))) {
+            if (Boolean.TRUE.equals(ALLOW_ALL.call(rule))) {
                 return new Masking(Set.of(), java.util.Map.of());
             }
             java.lang.reflect.Field metaField = layer.getClass().getDeclaredField("metaFields");
@@ -510,7 +510,7 @@ public final class NativeReaders {
             Set<String> hidden = new java.util.HashSet<>();
             java.util.Map<String, Object> shown = new java.util.HashMap<>();
             for (FieldInfo fi : bottom.getFieldInfos()) {
-                if (meta.contains(fi.name) || Boolean.TRUE.equals(call(rule, "isMasked", fi.name)) == false) {
+                if (meta.contains(fi.name) || Boolean.TRUE.equals(IS_MASKED.call(rule, fi.name)) == false) {
                     continue;
                 }
                 switch (fi.getDocValuesType()) {
@@ -520,7 +520,7 @@ public final class NativeReaders {
                             hidden.add(fi.name);
                             continue;
                         }
-                        Object masking = call(rule, "get", fi.name);
+                        Object masking = MASK.call(rule, fi.name);
                         if (masking == null) {
                             return null;
                         }
@@ -535,19 +535,39 @@ public final class NativeReaders {
         }
     }
 
-    private static Object call(Object target, String name, String... args) throws ReflectiveOperationException {
-        Class<?>[] types = new Class<?>[args.length];
-        java.util.Arrays.fill(types, String.class);
-        for (Class<?> c = target.getClass(); c != null; c = c.getSuperclass()) {
-            try {
-                java.lang.reflect.Method m = c.getDeclaredMethod(name, types);
-                m.setAccessible(true);
-                return m.invoke(target, (Object[]) args);
-            } catch (NoSuchMethodException e) {
-                // The superclass declares it.
-            }
+    // Resolve inherited accessors once per exact runtime class. Never retain a
+    // rule instance, user, field, decision or masking result across requests.
+    private static final MaskingMethod ALLOW_ALL = new MaskingMethod("isAllowAll");
+    private static final MaskingMethod IS_MASKED = new MaskingMethod("isMasked", String.class);
+    private static final MaskingMethod MASK = new MaskingMethod("get", String.class);
+
+    static final class MaskingMethod extends ClassValue<java.lang.reflect.Method> {
+        private final String name;
+        private final Class<?>[] parameters;
+
+        MaskingMethod(String name, Class<?>... parameters) {
+            this.name = name;
+            this.parameters = parameters.clone();
         }
-        throw new NoSuchMethodException(name);
+
+        @Override
+        protected java.lang.reflect.Method computeValue(Class<?> type) {
+            for (Class<?> c = type; c != null; c = c.getSuperclass()) {
+                try {
+                    java.lang.reflect.Method method = c.getDeclaredMethod(name, parameters);
+                    method.setAccessible(true);
+                    return method;
+                } catch (NoSuchMethodException missing) {
+                    // The superclass may declare it.
+                }
+            }
+            // Unknown Security version. maskedFields returns null for the usual fallback.
+            throw new IllegalStateException("missing masking accessor " + name);
+        }
+
+        Object call(Object rule, Object... args) throws ReflectiveOperationException {
+            return get(rule.getClass()).invoke(rule, args);
+        }
     }
 
     /**

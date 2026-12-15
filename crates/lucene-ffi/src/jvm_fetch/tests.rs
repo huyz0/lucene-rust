@@ -480,3 +480,67 @@ fn every_value_type_encodes_as_documented() {
         ]
     );
 }
+
+#[test]
+fn batch_matches_single_documents_and_publishes_only_complete_frames() {
+    let h = crate::jvm_reader::tests::open_bwc("10.4.0");
+    let docs = [0, 0];
+    let one = document_blob(h, 0, 0).unwrap();
+    let frame = one.len() + 4;
+    let mut out = vec![0xff; 4 + 2 * frame];
+    let run = |id, docs: &[i32], out: &mut [u8]| {
+        // SAFETY: disjoint borrowed slices span the supplied lengths.
+        unsafe {
+            ffi_jvm_reader_documents(
+                id,
+                0,
+                docs.as_ptr(),
+                docs.len(),
+                out.as_mut_ptr(),
+                out.len(),
+            )
+        }
+    };
+    for (cap, n) in [(4, 0), (3 + frame, 0), (4 + frame, 1), (4 + 2 * frame, 2)] {
+        assert_eq!(run(h, &docs, &mut out[..cap]), 0);
+        let mut pos = 0;
+        assert_eq!(i32_at(&out, &mut pos), n);
+        for _ in 0..n {
+            assert_eq!(i32_at(&out, &mut pos) as usize, one.len());
+            assert_eq!(&out[pos..pos + one.len()], one.as_slice());
+            pos += one.len();
+        }
+    }
+    for invalid in [&[][..], &[0; 33], &[0, -1]] {
+        assert_eq!(run(h, invalid, &mut out), FfiStatus::InvalidArgument.code());
+    }
+    assert_eq!(
+        run(h, &docs, &mut out[..3]),
+        FfiStatus::InvalidArgument.code()
+    );
+    // SAFETY: null input is rejected before any reads.
+    assert_eq!(
+        unsafe { ffi_jvm_reader_documents(h, 0, std::ptr::null(), 1, out.as_mut_ptr(), out.len()) },
+        FfiStatus::NullPointer.code()
+    );
+    // Cancellation must abort the batch before publishing even the first frame.
+    let token = 0x4645544348;
+    let label = b"batch";
+    // SAFETY: the label is live for the call.
+    assert_eq!(
+        unsafe { crate::memory::ffi_memory_scope_begin(token, 0, label.as_ptr(), label.len()) },
+        0
+    );
+    assert_eq!(crate::memory::ffi_memory_scope_cancel(token), 0);
+    out.fill(0xaa);
+    let status = run(h, &docs, &mut out);
+    // SAFETY: no output requested.
+    assert_eq!(
+        unsafe { crate::memory::ffi_memory_scope_end(std::ptr::null_mut(), 0) },
+        0
+    );
+    assert_eq!(status, FfiStatus::Cancelled.code());
+    assert!(out.iter().all(|b| *b == 0xaa));
+    crate::jvm_reader::ffi_close_jvm_reader(h);
+    assert_ne!(run(h, &docs, &mut out), 0);
+}

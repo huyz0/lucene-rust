@@ -1,0 +1,86 @@
+0,ExecutionSample,JSON parse,8
+0,ExecutionSample,JSON write,23
+0,ExecutionSample,TLS,100
+0,ExecutionSample,coordinator,89
+0,ExecutionSample,fetch,2
+0,ExecutionSample,lucene,9
+0,ExecutionSample,netty,118
+0,ExecutionSample,other,10
+0,ExecutionSample,other plugin,3
+0,ExecutionSample,security,154
+0,ExecutionSample,transport/stream,183
+0,NativeMethodSample,TLS,1
+0,NativeMethodSample,netty,173
+0,NativeMethodSample,other,1
+0,NativeMethodSample,transport/stream,122
+0,bytes,JSON parse,523688
+0,bytes,JSON write,80908088
+0,bytes,TLS,1232596864
+0,bytes,coordinator,75321808
+0,bytes,fetch,31334904
+0,bytes,lucene,120390800
+0,bytes,netty,68613272
+0,bytes,other,848352872
+0,bytes,other plugin,341728
+0,bytes,security,185010888
+0,bytes,transport/stream,461353176
+0,gc_ms,total,54
+1,ExecutionSample,TLS,38
+1,ExecutionSample,batch/replay,8
+1,ExecutionSample,coordinator,19
+1,ExecutionSample,fetch,7
+1,ExecutionSample,lucene,58
+1,ExecutionSample,netty,71
+1,ExecutionSample,other,85
+1,ExecutionSample,other plugin,36
+1,ExecutionSample,security,125
+1,ExecutionSample,transport/stream,134
+1,NativeMethodSample,batch/replay,5
+1,NativeMethodSample,netty,404
+1,NativeMethodSample,other,1
+1,NativeMethodSample,other plugin,45
+1,NativeMethodSample,transport/stream,7
+1,bytes,TLS,26708352
+1,bytes,batch/replay,138148680
+1,bytes,coordinator,113401808
+1,bytes,fetch,39663072
+1,bytes,lucene,508126992
+1,bytes,netty,12329968
+1,bytes,other,671983864
+1,bytes,other plugin,15574976
+1,bytes,query encoding,2617664
+1,bytes,security,332406272
+1,bytes,sort,160380816
+1,bytes,transport/stream,41570768
+1,contended_ms,monitor,48
+1,gc_ms,total,174
+2,ExecutionSample,TLS,31
+2,ExecutionSample,batch/replay,8
+2,ExecutionSample,coordinator,15
+2,ExecutionSample,fetch,13
+2,ExecutionSample,lucene,55
+2,ExecutionSample,netty,93
+2,ExecutionSample,other,94
+2,ExecutionSample,other plugin,55
+2,ExecutionSample,security,109
+2,ExecutionSample,sort,1
+2,ExecutionSample,transport/stream,165
+2,NativeMethodSample,batch/replay,7
+2,NativeMethodSample,netty,359
+2,NativeMethodSample,other,1
+2,NativeMethodSample,other plugin,47
+2,NativeMethodSample,transport/stream,20
+2,bytes,TLS,23859936
+2,bytes,batch/replay,28213984
+2,bytes,coordinator,16234736
+2,bytes,fetch,48829312
+2,bytes,lucene,699108792
+2,bytes,netty,8888248
+2,bytes,other,821618752
+2,bytes,other plugin,22222016
+2,bytes,query encoding,523704
+2,bytes,security,279621080
+2,bytes,sort,41590728
+2,bytes,transport/stream,200570200
+2,contended_ms,monitor,10
+2,gc_ms,total,121

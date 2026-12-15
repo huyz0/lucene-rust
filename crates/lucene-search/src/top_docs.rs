@@ -218,15 +218,16 @@ fn tie_break_less_than(
 
 /// The part of `mergeAux` shared by both queues: totals, the heap walk from
 /// `start` to `start + size`, and the shard-index consistency check. Returns
-/// the chosen `(shard, hit)` positions.
-fn merge_aux(
+/// the chosen hits directly, with no intermediate array of shard positions.
+fn merge_aux<T>(
     start: usize,
     size: usize,
     shard_totals: &[TotalHits],
     shard_lens: &[usize],
     shard_index_of: impl Fn(usize, usize) -> i32,
     less: impl Fn(&ShardRef, &ShardRef) -> bool,
-) -> Result<(TotalHits, Vec<(usize, usize)>)> {
+    select: impl Fn(usize, usize) -> T,
+) -> Result<(TotalHits, Vec<T>)> {
     let mut queue = MergeQueue::new(shard_lens.len());
     let mut total_value: u64 = 0;
     let mut relation = TotalHitsRelation::EqualTo;
@@ -247,7 +248,8 @@ fn merge_aux(
             );
         }
     }
-    let mut hits = Vec::new();
+    // Bound by actual candidates even for a caller requesting usize::MAX.
+    let mut hits = Vec::with_capacity(size.min(avail.saturating_sub(start)));
     if avail > start {
         let window = start.saturating_add(size);
         let iterations = avail.min(window);
@@ -264,7 +266,7 @@ fn merge_aux(
             }
             unset_shard_index |= shard_index == -1;
             if hit_upto >= start {
-                hits.push((shard, hit));
+                hits.push(select(shard, hit));
             }
             if hit + 1 < shard_lens[shard] {
                 queue.update_top(&less);
@@ -317,13 +319,11 @@ pub fn merge(
         &lens,
         |s, h| shard_hits[s].score_docs[h].shard_index,
         less,
+        |s, h| shard_hits[s].score_docs[h],
     )?;
     Ok(TopDocs {
         total_hits,
-        score_docs: picked
-            .into_iter()
-            .map(|(s, h)| shard_hits[s].score_docs[h])
-            .collect(),
+        score_docs: picked,
     })
 }
 
@@ -379,13 +379,11 @@ pub fn merge_field_docs(
         &lens,
         |s, h| shard_hits[s].hits[h].shard_index,
         less,
+        |s, h| shard_hits[s].hits[h].clone(),
     )?;
     Ok(ShardTopFieldDocs {
         total_hits,
-        hits: picked
-            .into_iter()
-            .map(|(s, h)| shard_hits[s].hits[h].clone())
-            .collect(),
+        hits: picked,
     })
 }
 
@@ -475,6 +473,18 @@ mod tests {
         let out = merge(0, 10, &[], &TieBreaker::Default).unwrap();
         assert!(out.score_docs.is_empty());
         assert_eq!(out.total_hits, eq(0));
+    }
+
+    #[test]
+    fn enormous_window_only_reserves_available_hits_after_offset() {
+        let shard = TopDocs {
+            total_hits: eq(7),
+            score_docs: vec![ShardScoreDoc::new(1, 2.0), ShardScoreDoc::new(3, 1.0)],
+        };
+        let out = merge(1, usize::MAX, &[shard], &TieBreaker::Default).unwrap();
+        assert_eq!(out.score_docs, [ShardScoreDoc::new(3, 1.0)]);
+        assert_eq!(out.score_docs.capacity(), 1);
+        assert_eq!(out.total_hits, eq(7));
     }
 
     #[test]

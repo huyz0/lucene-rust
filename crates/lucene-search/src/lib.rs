@@ -2457,7 +2457,10 @@ pub fn count_boolean_query_segment_with(
     }
     // `CachingWrapperWeight`: a count's weight is built without scores, so
     // the whole query asks the segment's query cache before it runs.
-    if let (Some(cache), Some(max_doc)) = (ctx.cache, ctx.max_doc) {
+    if let (Some(cache), Some(max_doc)) = (
+        ctx.cache.filter(|c| !c.query_results_disabled()),
+        ctx.max_doc,
+    ) {
         let clause = Clause::Boolean(Box::new(query.clone()));
         let cacheable = segment_cacheable::is_cacheable(&clause, ctx.reader);
         // The core's matches, before deletions.
@@ -2477,6 +2480,9 @@ pub fn count_boolean_query_segment_with(
             Some(exec::cache::CacheResult::Empty) => return Ok(0),
             None => {}
         }
+    }
+    if let Some(n) = weight_count::count_pair(seg, query)? {
+        return Ok(n);
     }
     let mut count = Count(0);
     if let Some(mut bulk) = exec::bulk_boolean(&ctx, query, 1.0, exec::Mode::NoScores)? {
@@ -2541,6 +2547,20 @@ pub(crate) fn count_boolean_query_shortcut(
                 #[cfg(any(test, feature = "asserting"))]
                 exec::asserting::check_count(n, seg.max_doc, seg.live_docs);
                 return Ok(Some(u64::try_from(n).unwrap_or(0)));
+            }
+        }
+        (Some(Clause::PointsRange(q)), _) if seg.live_docs.is_some() && q.min <= q.max => {
+            if let (Some(points), Some(live), Some(max)) = (seg.points, seg.live_docs, seg.max_doc)
+            {
+                if usize::try_from(max).ok() == Some(live.len()) {
+                    return exec::ranges::masked_long_count(
+                        points,
+                        live,
+                        &q.field,
+                        &points_query::pack_i64(q.min),
+                        &points_query::pack_i64(q.max),
+                    );
+                }
             }
         }
         // `PointRangeQuery.count`, on a segment without deletions.

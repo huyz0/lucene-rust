@@ -80,7 +80,6 @@ written), `method.engine` picks the k-NN engine. `extended` needs
 | `index.codec.stored_fields.recompress_on_merge` | index | `off` | accelerated engine, `index.codec: default`: merges write stored fields with a high-compression LZ4 match finder. Same LZ4 format, so OpenSearch's engine and stock Lucene read it; merged stored fields 9-28% smaller and fetches up to 30% faster, for about 1.4 CPU-s more per million log events indexed (see [benchmarks/settings-defaults.md](benchmarks/settings-defaults.md)). `false` writes stock's fast LZ4 (the default: on a warmed node recompression cost 6 CPU-s per 1M log docs, about 14% of indexing throughput). Values: `non_force` (every merge except an explicitly forced one, force merge and `_upgrade`, which copy chunks like stock), `on` (every merge; a force merge of 1M documents then takes 19.6 s instead of 5.9 s, 3.6x, for 434 instead of 479 MiB), `off` (default); `true` and `false` are accepted as `on` and `off`. With a 1 s refresh the force-merged index is 452 MiB (`non_force`) against 441 MiB (`on`), the force merge 8.1 s against 12.2 s. |
 | `index.codec.index_format` | index (node default `accelerated_search.index_format` in `opensearch.yml`) | `auto` | accelerated engine: which Lucene release's index files are written. `auto` writes the newest format the Lucene on the node reads (10.5.x hosts such as OpenSearch 3.9 get 10.5 files; a 10.6 host gets doc-values format 3 with `.dvp` files and `segments_N` version 11, which a 10.5 node cannot open). `10.5` and `10.6` pin it; a value newer than the node's Lucene is refused. Read when the shard opens; segments already written keep their format and every node reads both. |
 | `indices.engine.accelerated.node_enabled` | node | `true` | `false`: this node builds OpenSearch's engine even for accelerated-engine indices. Used for rolling back and for mixed clusters |
-| `search.accelerated.direct.enabled` | node, at start | `true` | answer plain searches on a single-shard accelerated index straight from the REST layer, skipping the search action: see [Direct search](#direct-search) |
 | `breaker.indexing_buffers.limit` | node | 3 × `indices.memory.index_buffer_size` + `indices.store.page_cache.size` | circuit breaker for the accelerated writer's buffered documents, which the page cache's resident bytes are also charged to (never refused). A trip is a 429 on the indexing request |
 | `-Daccelerated.library.path=FILE` | JVM system property | the zip's `native/<os>-<arch>/` | load `liblucene_ffi.so` from elsewhere; for testing a custom build |
 
@@ -188,7 +187,10 @@ beyond `-Xmx` for it:
   with a 429 until memory is freed; indexing goes on under its own breaker.
   `GET /_plugins/accelerated/stats` reports it under `off_heap_memory`: bytes
   held and the most held, the requests each bound stopped, the query caches'
-  bytes and evictions, and the largest request seen.
+  bytes and evictions, and the largest request seen. `active_scopes` reports
+  live registrations on that node. `cancelled_mid_call` counts each scope once
+  when a native checkpoint observes cancellation. A task may span several scopes
+  or finish before a checkpoint, so the counters do not count HTTP requests.
 - **Indexing**, per Rust-engine shard: the buffered documents until the next
   refresh. The writer flushes at `indices.memory.index_buffer_size` and
   stalls indexing at twice that, as Lucene's does; the `indexing_buffers`
@@ -435,7 +437,8 @@ The rehearsal found two defects, both fixed before these numbers:
   answering what it collected, flagged `timed_out` (see
   [the details](accelerated-queries.md#known-limits)). A task cancelled
   while the call runs (the tasks API, search backpressure) stops at the call's
-  next checkpoint, within about 100 ms.
+  next checkpoint after cancellation reaches the native scope. The watcher polls
+  every 20 ms. Scheduling, propagation and checkpoint spacing affect the total delay.
 - **The native query cache** takes `indices.queries.cache.size` as its node
   budget, but its sets are not in the `query_cache` section of
   `_nodes/stats`; the plugin's stats report them.
@@ -474,35 +477,20 @@ Before rolling a new build out, run the proofs a release is held to:
 | `scripts/verify-opensearch-cluster.sh` | three nodes: replication, recovery, failover, relocation between the engines |
 | `scripts/verify-rollback.sh` | this page's upgrade and rollback |
 
-## Direct search
+## Direct search migration
 
-A cheap search spends most of its time in OpenSearch's request path: about 0.3 ms of REST and netty and 0.6 ms of the
-search action (index resolution, shard iterators, the query phase's hand-off to the search pool, the fetch phase, the
-response objects), on every engine. `search.accelerated.direct.enabled` (node setting, read at start, default `true`; `false` turns it off) answers eligible searches in the REST layer instead: OpenSearch's own code parses and builds the query, the
-native engine runs it and reads the hits' `_id` and `_source`, and the response is written as JSON. On cheap
-shapes (term, keyword, range, ids, wildcard, prefix, exists, filters) that takes the plugin from 1.0-1.4x to 2-3x
-of OpenSearch's time; results are the same ids, scores, totals and sources.
+Every `_search` request uses the OpenSearch search action. OpenSearch owns authorization,
+routing, task registration, replica selection, partial results and final response delivery.
+The plugin accelerates eligible shard work. The Security plugin retains its reader wrapper.
 
-A request is answered directly when all of these hold, and otherwise goes to OpenSearch unchanged:
+Remove `search.accelerated.direct.enabled` from node configuration before upgrading, even
+when set to `false`. Remove `direct_searches` from dashboards. Older nodes can still use
+the shortcut during a rolling upgrade. The independent SQL setting and counter are unchanged.
 
-- the URL is `/<index>/_search` where the index expression is a concrete name, or an alias, wildcard or list that
-  resolves to exactly one index with no filtered alias on it (several indices, remote clusters and filtered aliases go
-  to OpenSearch), with only the query-string parameters listed below;
-- the index is a one-shard accelerated-engine index with `index.search.accelerated` on, no realtime search, no derived
-  source and no nested fields;
-- the index has no read block and no default search pipeline;
-- the body is only `query`, `size`, `from`, `track_total_hits`, `_source`, `min_score`, `search_after` (with `from` 0),
-  `docvalue_fields` (named fields, not patterns, not `use_field_mapping`), `stored_fields` (`_none_`, or names that are not stored fields; not
-  next to a body `_source`) and a
-  `sort` of field, `_score`, script or geo-distance keys (not nested ones), with `from` + `size` at most 100, or a
-  `size: 0` request whose `aggs` are only top-level `min`, `max`, `sum`, `avg`, `value_count`, `stats` or `extended_stats`
-  on numeric or date fields and `terms` on keyword fields (default order, no `include`/`exclude`, no script, `missing` or
-  sub-aggregation; concurrent segment search switched off with `mode: none`, because OpenSearch's default `auto` mode runs aggregations concurrently and reports per-slice `terminated_early` and terms error bounds), with the total counted in the same pass (no `post_filter`, highlight, stored fields that are mapped `store: true`, script fields, `track_scores`,
-  `terminate_after`, `timeout`, rescore, collapse ...), and the native encoder accepts the query and the sort;
-- the query string holds only `size`, `from`, `track_total_hits`, `_source`, `_source_includes`, `_source_excludes`,
-  `rest_total_hits_as_int` (with an exact total), `preference` (not `_only_nodes`, `_shards` or the like), `routing`,
-  `typed_keys` or the other parameters that cannot change one shard's answer;
+Use `GET /_plugins/accelerated/stats` on each data node to inspect `accelerated_queries`,
+fallback reasons and `accelerated_fetches`. These count shard work and fetches, not HTTP requests.
+List running searches with `GET /_tasks?actions=indices:data/read/search*&detailed=true`.
+Cancel a search with `POST /_tasks/<node_id>:<task_id>/_cancel`. Cancellation is cooperative.
 
-What a direct search does not go through: request authorization (so it is never on when the security plugin is
-installed), the task manager (no cancel or task listing), the index's search statistics (`query_total` and the like) and
-the request circuit breaker. It does write the query slow log at the index's thresholds. `GET /_plugins/accelerated/stats` counts them as `direct_searches`.
+Stored-field prefetch processes up to 1,024 document IDs per batch. The Java transport still
+buffers the final response. Limit result sizes when handling many concurrent clients.

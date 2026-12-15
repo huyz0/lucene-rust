@@ -1,0 +1,48 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+# dso: sink28.so
+#
+# Total Lost Samples: 0
+#
+# Samples: 2K of event 'cpu-clock:u'
+# Event count (approx.): 7210524405
+#
+# Overhead  Symbol                                                                                                                                                                                                                               IPC   [IPC Coverage]
+# ........  ...................................................................................................................................................................................................................................  ....................
+#
+     1.77%  [.] _RNvMs5_NtCs9ZE0bmgVIp_13lucene_search16directory_readerNtB5_13SegmentReader9visit_run.llvm.1266237776303627315                                                                                                                  -      -
+     1.29%  [.] _RNvNtCskCh0eMXOIwO_13lucene_codecs13stored_fields14visit_document                                                                                                                                                               -      -
+     1.11%  [.] _RINvNtCsaZkrlvJZIZQ_10lucene_ffi5error5guardNCNvNtB4_9jvm_fetch24ffi_jvm_reader_documents0EB4_                                                                                                                                  -      -
+     1.11%  [.] _RINvNtCsakVIaJpyONI_13lucene_engine5fetch15encode_documentNtNCNvNtCsaZkrlvJZIZQ_10lucene_ffi9jvm_fetch24ffi_jvm_reader_documents04SinkEB12_                                                                                     -      -
+     1.11%  [.] _RNvMs1_NtCsakVIaJpyONI_13lucene_engine5fetchINtB5_4BlobNtNCNvNtCsaZkrlvJZIZQ_10lucene_ffi9jvm_fetch24ffi_jvm_reader_documents04SinkE5bytesBZ_                                                                                   -      -
+     1.08%  [.] _RINvMs2_NtNtCs2AWtUsOyxgP_3std6thread5localINtB6_8LocalKeyINtNtCs4NRVxsYgnAr_4core4cell7RefCellNtNtCs9ZE0bmgVIp_13lucene_search16directory_reader8SeqFetchEE4withNCNvMs5_B1x_NtB1x_13SegmentReader9visit_runs0_0uEB1z_          -      -
+     0.56%  [.] _RNvXs2_NtCsakVIaJpyONI_13lucene_engine5fetchINtB5_4BlobNtNCNvNtCsaZkrlvJZIZQ_10lucene_ffi9jvm_fetch24ffi_jvm_reader_documents04SinkENtNtCskCh0eMXOIwO_13lucene_codecs13stored_fields18StoredFieldVisitor11needs_fieldBZ_        -      -
+     0.52%  [.] _RNvNtCskCh0eMXOIwO_13lucene_codecs3lz416decompress_slice                                                                                                                                                                        -      -
+     0.45%  [.] _RINvNtCskCh0eMXOIwO_13lucene_codecs13stored_fields17read_value_lengthNtNtCs2lDNN8mnGw3_12lucene_store10data_input10SliceInputEB4_                                                                                               -      -
+     0.45%  [.] _RNvMs8_NtCskCh0eMXOIwO_13lucene_codecs13stored_fieldsNtB5_17DecompressedChunk8document                                                                                                                                          -      -
+     0.45%  [.] _RNvXs2_NtCsakVIaJpyONI_13lucene_engine5fetchINtB5_4BlobNtNCNvNtCsaZkrlvJZIZQ_10lucene_ffi9jvm_fetch24ffi_jvm_reader_documents04SinkENtNtCskCh0eMXOIwO_13lucene_codecs13stored_fields18StoredFieldVisitor12binary_fieldBZ_       -      -
+     0.45%  [.] _RNvYNCNKNvNtCs9ZE0bmgVIp_13lucene_search16directory_reader9SEQ_FETCH00INtNtNtCs4NRVxsYgnAr_4core3ops8function6FnOnceTINtNtB1d_6option6OptionQIB1S_INtNtB1d_4cell7RefCellNtB8_8SeqFetchEEEEE9call_onceBa_                        -      -
+     0.35%  [.] _RNvNtCskCh0eMXOIwO_13lucene_codecs16direct_monotonic3get                                                                                                                                                                        -      -
+     0.28%  [.] _RNvNtCsakVIaJpyONI_13lucene_engine5fetch14segment_reader                                                                                                                                                                        -      -
+     0.24%  [.] _RNvNtCskCh0eMXOIwO_13lucene_codecs11compression17decompress_preset                                                                                                                                                              -      -
+     0.21%  [.] _RINvNtCs4NRVxsYgnAr_4core3ptr9drop_glueNtNtCs9ZE0bmgVIp_13lucene_search16directory_reader8SeqFetchEBF_.llvm.14382050662182472958                                                                                                -      -
+     0.21%  [.] _RINvNtCsaYWlYXYMbcI_11lucene_util6memory10with_scopeuNCNvB2_10checkpoint0ECsaZkrlvJZIZQ_10lucene_ffi                                                                                                                            -      -
+     0.21%  [.] _RINvXs4_NtCskCh0eMXOIwO_13lucene_codecs13stored_fieldsNtNtCs2lDNN8mnGw3_12lucene_store10data_input10SliceInputNtB6_8DocInput11with_windowxNCINvB6_12visit_fieldsBQ_E0EB8_                                                       -      -
+     0.21%  [.] _RNvMs5_NtCs9ZE0bmgVIp_13lucene_search16directory_readerNtB5_13SegmentReader21visit_stored_document                                                                                                                              -      -
+     0.21%  [.] _RNvNtCsakVIaJpyONI_13lucene_engine8registry17lookup_jvm_reader                                                                                                                                                                  -      -
+     0.17%  [.] _RNvNtCsakVIaJpyONI_13lucene_engine5fetch9check_doc                                                                                                                                                                              -      -
+     0.17%  [.] _RNvNtCskCh0eMXOIwO_13lucene_codecs13stored_fields19read_bulk_ints_into                                                                                                                                                          -      -
+     0.14%  [.] _RINvNtCs4NRVxsYgnAr_4core3ptr9drop_glueNtNtCskCh0eMXOIwO_13lucene_codecs13stored_fields18StoredFieldsReaderECs9ZE0bmgVIp_13lucene_search                                                                                        -      -
+     0.14%  [.] _RNvMNtNtCskCh0eMXOIwO_13lucene_codecs13stored_fields11small_chunkNtB4_18StoredFieldsReader24read_small_chunk_reusing                                                                                                            -      -
+     0.14%  [.] _RNvNtCsakVIaJpyONI_13lucene_engine6status17clear_call_shards                                                                                                                                                                    -      -
+     0.14%  [.] _RNvXs2_NtCsakVIaJpyONI_13lucene_engine5fetchINtB5_4BlobNtNCNvNtCsaZkrlvJZIZQ_10lucene_ffi9jvm_fetch24ffi_jvm_reader_documents04SinkENtNtCskCh0eMXOIwO_13lucene_codecs13stored_fields18StoredFieldVisitor17defer_values_fromBZ_  -      -
+     0.10%  [.] _RINvNtCs4NRVxsYgnAr_4core3ptr9drop_glueNtNtCs2lDNN8mnGw3_12lucene_store5error5ErrorECskCh0eMXOIwO_13lucene_codecs                                                                                                               -      -
+     0.10%  [.] _RNvNtCsakVIaJpyONI_13lucene_engine6status10note_shard                                                                                                                                                                           -      -
+     0.10%  [.] _RNvNtCskCh0eMXOIwO_13lucene_codecs11compression10decompress                                                                                                                                                                     -      -
+     0.10%  [.] _RNvXs2_NtCsakVIaJpyONI_13lucene_engine5fetchINtB5_4BlobNtNCNvNtCsaZkrlvJZIZQ_10lucene_ffi9jvm_fetch24ffi_jvm_reader_documents04SinkENtNtCskCh0eMXOIwO_13lucene_codecs13stored_fields18StoredFieldVisitor13document_sizeBZ_      -      -
+     0.10%  [.] __tls_get_addr@plt                                                                                                                                                                                                               -      -
+
+
+#
+# (Tip: To show inline functions in call traces add --inline to perf report)
+#

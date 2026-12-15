@@ -1,0 +1,90 @@
+base 0 parse_body 2928 2733 3914 1680 -
+base 0 render_materialized 748142 747490 759580 1200000 -
+base 0 render_stream 566460 565192 569980 448 -
+base 0 rows 30389 27118 31902 123008 -
+base 0 rows_scratch 29220 28930 29666 110688 -
+base 0 flat 9945 9771 10012 36976 -
+base 0 flat_scratch 8569 8485 8799 24656 -
+base 0 flat_no_objects 3952 3864 4079 3136 -
+base 0 encode_term 286 283 294 176 0
+base 0 java_count 3772 3754 4108 5096 0
+base 0 native_count 1400 570 1445 240 0
+base 0 java_fetch 365948 347651 405354 1742464 0
+base 0 scalar_fetch 167900 166982 170179 383056 617715
+base 0 planned_fetch 140911 135277 150289 354448 91595
+base 1 planned_fetch 153132 149597 157121 428088 91595
+sink 0 planned_fetch 137193 136257 140983 342160 83187
+sink 1 planned_fetch 152889 150114 165777 428088 83187
+variant engine request clients pace req/s p95_ms p99_ms peak_MiB jvm_KiB native_KiB combined_KiB
+plain-base java count 8 False 209.5 81.46 126.78 3321.13 1771.59 0.0 1771.59
+plain-base native count 8 False 423.27 38.31 46.88 3304.95 726.01 552.13 1278.14
+plain-base java count 64 False 459.19 307.48 320.95 3309.86 1591.19 0.0 1591.19
+plain-base native count 64 False 595.29 210.38 243.36 3309.17 582.7 552.13 1134.83
+plain-base java slow_fetch 8 False 98.76 116.29 150.09 3311.52 4063.22 0.57 4063.79
+plain-base native slow_fetch 8 False 101.77 99.55 110.16 3310.93 3125.9 637.8 3763.7
+plain-base java slow_fetch 64 False 232.77 413.28 480.34 3312.34 3250.65 0.57 3251.22
+plain-base native slow_fetch 64 False 232.78 403.94 445.09 3311.97 2349.73 632.07 2981.81
+plain-base java slow_fetch 8 True 79.42 120.42 138.06 3313.11 4041.01 0.57 4041.58
+plain-base native slow_fetch 8 True 83.52 109.94 122.32 3312.61 3140.03 640.99 3781.02
+plain-base java slow_fetch 64 True 230.88 371.24 431.64 3313.47 3618.23 0.57 3618.8
+plain-base native slow_fetch 64 True 224.67 371.35 437.32 3313.31 2412.38 627.61 3039.99
+plain-pair-sink-reuse java count 8 False 334.09 50.55 75.48 3327.79 1814.78 0.0 1814.78
+plain-pair-sink-reuse native count 8 False 536.22 26.43 31.82 3303.93 742.59 552.13 1294.71
+plain-pair-sink-reuse java count 64 False 648.63 182.72 218.24 3305.31 1669.11 0.0 1669.11
+plain-pair-sink-reuse native count 64 False 898.81 144.27 174.11 3304.8 573.65 552.13 1125.78
+plain-pair-sink-reuse java slow_fetch 8 False 124.46 85.35 94.03 3307.09 4070.52 0.57 4071.09
+plain-pair-sink-reuse native slow_fetch 8 False 133.51 75.09 81.4 3306.42 3138.01 627.96 3765.97
+plain-pair-sink-reuse java slow_fetch 64 False 313.16 291.97 330.83 3310.61 3313.52 0.57 3314.09
+plain-pair-sink-reuse native slow_fetch 64 False 335.09 254.31 285.04 3310.1 2359.31 630.51 2989.82
+plain-pair-sink-reuse java slow_fetch 8 True 99.46 87.93 106.17 3311.88 4061.7 0.57 4062.27
+plain-pair-sink-reuse native slow_fetch 8 True 96.48 96.32 110.17 3311.13 3121.91 619.05 3740.96
+plain-pair-sink-reuse java slow_fetch 64 True 277.98 296.1 334.52 3312.64 3430.88 0.57 3431.45
+plain-pair-sink-reuse native slow_fetch 64 True 280.26 298.43 355.4 3312.19 2520.26 604.4 3124.66
+tls-base java count 8 False 207.62 83.83 136.34 3490.67 2104.65 0.01 2104.66
+tls-base native count 8 False 281.21 51.33 57.61 3489.0 1741.54 316.91 2058.44
+tls-base java count 64 False 394.17 268.96 296.68 3492.27 1895.94 0.0 1895.94
+tls-base native count 64 False 405.2 254.2 272.32 3491.38 1539.17 316.91 1856.08
+tls-base java slow_fetch 8 False 96.3 120.54 143.53 3494.72 8503.16 0.57 8503.72
+tls-base native slow_fetch 8 False 100.73 107.68 131.0 3493.73 8329.69 671.2 9000.89
+tls-base java slow_fetch 64 False 169.12 563.84 662.83 3497.84 7620.95 0.57 7621.52
+tls-base native slow_fetch 64 False 140.54 738.93 888.0 3497.21 7425.99 652.69 8078.68
+tls-base java slow_fetch 8 True 77.96 140.94 160.32 3508.88 8582.06 0.57 8582.63
+tls-base native slow_fetch 8 True 81.39 117.96 137.83 3498.49 8385.81 659.08 9044.88
+tls-base java slow_fetch 64 True 193.92 463.81 523.57 3509.8 7693.55 0.57 7694.12
+tls-base native slow_fetch 64 True 173.39 521.32 648.23 3509.54 7467.65 664.18 8131.83
+tls-base-pool java count 8 False 197.28 93.72 111.42 3502.24 2050.04 0.0 2050.04
+tls-base-pool native count 8 False 300.45 53.67 67.86 3501.66 1743.98 316.91 2060.89
+tls-base-pool java count 64 False 511.09 217.63 266.53 3504.07 1882.96 0.0 1882.96
+tls-base-pool native count 64 False 470.73 262.86 357.6 3503.14 1494.01 316.91 1810.91
+tls-base-pool java slow_fetch 8 False 105.33 117.14 145.23 3510.06 8509.78 0.57 8510.35
+tls-base-pool native slow_fetch 8 False 106.28 107.33 130.26 3505.8 8309.84 658.43 8968.27
+tls-base-pool java slow_fetch 64 False 175.44 640.37 766.04 3511.45 7566.04 0.57 7566.61
+tls-base-pool native slow_fetch 64 False 177.72 549.1 599.87 3510.72 7391.14 664.18 8055.32
+tls-base-pool java slow_fetch 8 True 84.56 119.65 144.17 3512.87 8526.93 0.57 8527.5
+tls-base-pool native slow_fetch 8 True 86.96 110.69 126.29 3512.07 8308.31 662.27 8970.57
+tls-base-pool java slow_fetch 64 True 212.35 423.22 481.09 3514.08 7628.4 0.57 7628.96
+tls-base-pool native slow_fetch 64 True 206.1 414.85 479.34 3513.74 7445.8 651.41 8097.22
+tls-pair-large-auto java slow_fetch 64 False 110.72 1064.39 1194.72 5040.31 4618.08 0.57 4618.65
+tls-pair-large-auto native slow_fetch 64 False 137.74 694.17 840.4 5035.12 4434.35 657.16 5091.51
+tls-pair-large-auto java slow_fetch 64 True 158.24 563.02 621.03 5054.31 4605.95 0.57 4606.51
+tls-pair-large-auto native slow_fetch 64 True 144.43 632.91 783.84 5050.84 4405.01 663.54 5068.55
+tls-pair-large-auto-sink-reuse java slow_fetch 64 False 111.23 1027.6 1146.9 5052.53 4659.83 0.57 4660.4
+tls-pair-large-auto-sink-reuse native slow_fetch 64 False 133.76 736.57 817.8 5049.99 4495.8 625.43 5121.22
+tls-pair-large-auto-sink-reuse java slow_fetch 64 True 159.11 605.79 713.06 5065.79 4627.34 0.57 4627.91
+tls-pair-large-auto-sink-reuse native slow_fetch 64 True 150.59 571.99 645.93 5062.73 4363.68 631.81 4995.49
+tls-pair-large-forced java slow_fetch 64 False 90.28 1192.65 1356.25 5034.89 7672.53 0.57 7673.1
+tls-pair-large-forced native slow_fetch 64 False 99.58 964.92 1136.92 5027.92 7537.71 655.88 8193.59
+tls-pair-large-forced java slow_fetch 64 True 117.27 705.85 780.05 5044.21 7607.7 0.57 7608.26
+tls-pair-large-forced native slow_fetch 64 True 104.8 844.88 981.23 5037.21 7408.53 659.71 8068.24
+tls-pair-sink-reuse java count 8 False 225.11 78.31 105.68 3478.25 2160.14 0.0 2160.14
+tls-pair-sink-reuse native count 8 False 258.98 55.91 74.33 3477.56 1748.74 316.91 2065.65
+tls-pair-sink-reuse java count 64 False 431.63 250.2 348.01 3479.21 1902.75 0.0 1902.75
+tls-pair-sink-reuse native count 64 False 439.69 241.96 286.38 3478.69 1543.99 316.91 1860.89
+tls-pair-sink-reuse java slow_fetch 8 False 95.0 126.09 152.01 3486.92 8516.99 0.57 8517.56
+tls-pair-sink-reuse native slow_fetch 8 False 76.45 166.42 201.89 3480.74 8304.31 646.49 8950.8
+tls-pair-sink-reuse java slow_fetch 64 False 179.49 509.02 554.51 3488.06 7530.14 0.57 7530.71
+tls-pair-sink-reuse native slow_fetch 64 False 130.97 833.05 953.78 3487.42 7575.91 627.98 8203.89
+tls-pair-sink-reuse java slow_fetch 8 True 72.59 164.09 188.59 3489.4 8527.47 0.57 8528.04
+tls-pair-sink-reuse native slow_fetch 8 True 73.05 156.21 192.92 3488.55 8371.25 643.3 9014.56
+tls-pair-sink-reuse java slow_fetch 64 True 168.09 595.78 709.48 3490.18 7755.59 0.57 7756.16
+tls-pair-sink-reuse native slow_fetch 64 True 158.56 641.41 712.56 3489.76 7538.36 642.66 8181.03

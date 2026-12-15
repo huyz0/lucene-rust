@@ -63,7 +63,7 @@ final class TermsDocFreqShortcut {
      * segment cannot be answered this way.
      */
     static byte[] result(IndexReader reader, String field, int shardSize, int[][] slices) throws IOException {
-        if (reader.hasDeletions()) {
+        if (!SearchSupport.canUseDocFreq(reader)) {
             return null;
         }
         List<LeafReaderContext> leaves = reader.leaves();
@@ -148,16 +148,18 @@ final class TermsDocFreqShortcut {
         if (helper == null) {
             return null;
         }
+        // A field-hidden or masked view can share its delegate's core key.
+        // Ask the current leaf before consulting cached frequencies.
+        Terms terms = leaf.terms(field);
+        if (terms == null) {
+            return null;
+        }
         Key key = new Key(helper.getKey(), field);
         synchronized (CACHE) {
             Freqs hit = CACHE.get(key);
             if (hit != null) {
                 return hit;
             }
-        }
-        Terms terms = leaf.terms(field);
-        if (terms == null) {
-            return null;
         }
         long n = terms.size();
         if (n < 0 || n > MAX_TERMS) {

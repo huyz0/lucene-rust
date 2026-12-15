@@ -296,6 +296,29 @@ tasks.register('nativeBench', JavaExec) {
     args findProperty('docs') ?: '500000'
 }
 
+// Reuse the Java-written index across fresh JVMs for count and fetch microbenchmarks.
+tasks.register('booleanRangeBench', JavaExec) {
+    description = 'Exact Boolean and long range counts against Lucene.'
+    dependsOn tasks.named('testClasses'), cargoBuild
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'org.lucenerust.opensearch.BooleanRangeBench'
+    systemProperty 'accelerated.library.path', nativeLib.absolutePath
+    jvmArgs nativeAccess, '-Xms512m', '-Xmx512m', '-XX:ActiveProcessorCount=6'
+    args '.', (project.findProperty('rangeIndex') ?: layout.buildDirectory.dir('boolean-range-index').get().asFile.absolutePath)
+}
+
+tasks.register('searchHotBench', JavaExec) {
+    description = 'Search scopes, counts, prefetch and stored fields with per-thread JVM allocations.'
+    dependsOn tasks.named('testClasses'), cargoBuild
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'org.lucenerust.opensearch.SearchHotBench'
+    systemProperty 'accelerated.library.path', nativeLib.absolutePath
+    systemProperty 'search.countsOnly', project.findProperty('searchCountsOnly') ?: 'false'
+    systemProperty 'search.probe', project.findProperty('searchProbe') ?: 'false'
+    jvmArgs nativeAccess, '-Xms512m', '-Xmx512m', '-XX:ActiveProcessorCount=6'
+    args '.', (project.findProperty('hotIndex') ?: layout.buildDirectory.dir('search-hot-index').get().asFile.absolutePath)
+}
+
 // The indexing path stage by stage (encode, native prepare, AcceleratedIndexWriter) against Lucene's
 // IndexWriter on OpenSearch-shaped documents. A measurement, not part of `check`.
 tasks.register('indexingBench', JavaExec) {

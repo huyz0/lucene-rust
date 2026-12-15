@@ -1,5 +1,19 @@
 # Native-node benches (no Docker)
 
+[Direct search spike handoff](direct-spike.md) summarizes the latest findings, release blockers and next experiments.
+
+[Phase attribution](attribution/README.md) covers stock, standard accelerated, legacy direct and the enhanced path, including the HTTP send-buffer control.
+
+[Distributed fetch, DLS, FLS and masking](experiments/policy.md) compares Java and accelerated execution under load in sbx.
+
+[Distributed search under backpressure](cluster-pressure.md) covers replica retry, failover, cancellation, slow HTTP readers and allocation measurements.
+
+[Search review](review.md) covers the corrected shortcut checks, masked range benchmarks and outstanding release work.
+
+See [search hot paths in sbx](search-hot.md) for scope contention, counts, prefetch and fetch measurements. See the [follow-up](search-followup.md) for the latest count and fetch optimizations. The [generic count comparison](search-count.md) covers the borrowed decoder at 1, 8, 32 and 64 workers.
+
+[Boolean and range counts](boolean-range.md) compares exact counts with both query caches disabled. [Sparse counts](sparse-count.md) covers 16 segments, allocation traffic and peak process memory. [Secured counts](secure-count.md) adds DLS, FLS, masking and shard fallback checks.
+
 Runs stock OpenSearch 3.9.0 and the plugin as plain processes, for hosts without a container
 runtime (cloud sandboxes, CI boxes) and for A/B runs that need a quiet machine. Tested on a
 4-core / 15 GB Linux box as root: the node gets cores 0-2, the driver core 3.
@@ -68,7 +82,10 @@ A search on the fast paths takes 0.3-3 ms, and a client that costs 1-4 ms per re
 
 ## Where a request's time goes
 
-`split.py BASE LABEL OUT [N]` runs every shape of `ab.py` and `families.py` (plus two floor shapes: `match_none`, a size-0 term count) serially on one keep-alive connection and records per shape the round-trip p50, the node's CPU per request (`/proc`), and, on the plugin, the native query-phase and fetch time per request, the number of requests that fell back to Java and why, the disk read volume and major page faults per request. The Java request path is the round trip minus native and fetch time; `SHAPES=a,b` selects by substring of `family/name`, and a shape slower than 50 ms gets fewer samples (about 3 s each). `loop.py BASE SHAPE SECS [CLIENTS]` is a closed loop of one shape for a profiler. `direct_check.py BASE` compares the direct-search path with OpenSearch's own on a node started with `NODE_ARGS="-E search.accelerated.direct.enabled=true"`: equal ids, scores, totals and sources, and which requests were answered directly.
+`split.py BASE LABEL OUT [N]` runs every shape of `ab.py` and `families.py` (plus two floor shapes: `match_none`, a size-0 term count) serially on one keep-alive connection and records per shape the round-trip p50, the node's CPU per request (`/proc`), and, on the plugin, the native query-phase and fetch time per request, the number of requests that fell back to Java and why, the disk read volume and major page faults per request. The Java request path is the round trip minus native and fetch time; `SHAPES=a,b` selects by substring of `family/name`, and a shape slower than 50 ms gets fewer samples (about 3 s each). `loop.py BASE SHAPE SECS [CLIENTS]` is a closed loop of one shape for a profiler. Use disposable nodes for the following checks. They recreate fixture indices on both nodes.
+
+- Set `STOCK_BASE` to the URL of an independent stock node. Run `direct_check.py BASE`, `fuzz_direct_aggs.py BASE 47 100` and then `fuzz_direct_fields.py BASE 47 100` against the candidate URL. The field check reuses the aggregation fixture. Use quiet nodes for shard counters.
+- Run `distributed_search.py BASE` on a separate three-node test cluster with the plugin. It creates temporary indices with replicas, checks sorted hits and sums, induces one failed shard, and cancels a tagged search through the Tasks API. The elapsed time includes polling and does not establish a latency percentile.
 
 A bare `GET /` costs about 0.3 ms through this client and a one-shard search about 0.9-1.0 ms on both engines, so cheap shapes are bound by the request path, not the engine. An async-profiler run of that path (`-e cpu`, `-t`) shows no hot spot: netty, REST parsing, the search action, shard context, the query phase's pool hand-off, the fetch phase and the response objects each take 5-15%.
 
@@ -83,3 +100,11 @@ python3 benchmarks/native-node/neural-ab.py report out.json
 ```
 
 `SHAPES="neural|rerank"` narrows it, `SIDES=plugin` skips stock. The mmr shape alone turns on the system-generated search processors (`enabled_system_generated_factories`): left on for every shape they slow `neural` on both nodes by about 2x and hid the engines' difference.
+
+## Enhanced search
+
+See the [feasibility report](enhanced-search.md) and [raw trials](enhanced-search.jsonl).
+Run `python3 opensearch-plugin/e2e/search_access.py NODE_HOME SECURITY_PLUGIN_DIR`
+from the repository root with a clean test distribution containing the candidate and custom codecs,
+then repeat with stock. Supply the matching OpenSearch Security plugin directory separately.
+The test configures three temporary loopback TLS nodes on ports 19860â€“19862 and 19960â€“19962.

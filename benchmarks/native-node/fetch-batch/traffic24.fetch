@@ -1,0 +1,4 @@
+stride=1 batch=false bytes/page=617715 batched=0 checksum=27874560
+stride=1 batch=true bytes/page=91595 batched=25600 checksum=27874560
+stride=7 batch=false bytes/page=617715 batched=0 checksum=27874560
+stride=7 batch=true bytes/page=91595 batched=25600 checksum=27874560

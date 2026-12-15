@@ -8,6 +8,8 @@ To run the query phase natively, the plugin must be able to encode the clauses, 
 
 OpenSearch then fetches the selected hits. It can use the native reader for stored fields such as `_source` independently of the query path. The index setting `index.fetch.accelerated` controls those reads.
 
+When OpenSearch supplies the hit IDs in advance, the first stored-field read can fetch up to 32 documents from the same leaf in one call. Each batch holds at most 64 KiB of encoded data. The visitor still reads one hit at a time. The plugin discards the plan when the fetch phase ends or fails. Live documents, derived source and hits too large for the buffer keep their individual read paths. OpenSearch handles JSON output and the HTTP connection.
+
 ## Find the boundary
 
 Start with a term filter and `size: 0`. Repeat with hits and then with highlighting. Compare deltas in `GET /_plugins/accelerated/stats` around each request on a quiet node. A working REST response alone cannot distinguish accelerated execution from standard execution. Use the [request matrix](../reference/accelerated-queries.md) to identify unsupported combinations.

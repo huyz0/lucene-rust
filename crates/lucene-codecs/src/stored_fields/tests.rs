@@ -1253,6 +1253,32 @@ fn write_best_speed_spans_many_chunks_and_every_doc_still_reads_back() {
     let reader = open(&fdt, &fdx, &fdm, &id_write(), "seg").unwrap();
     assert_eq!(reader.max_doc(), N as i32);
 
+    // Replacing a full chunk with a short tail must discard old offsets
+    // and payload bytes while keeping its allocation.
+    let first = reader.read_small_chunk(0, usize::MAX).unwrap().unwrap();
+    let storage = first.bytes.as_ptr();
+    let last = (N - 1) as i32;
+    let tail = reader
+        .read_small_chunk_reusing(last, usize::MAX, Some(first))
+        .unwrap()
+        .unwrap();
+    assert_eq!(tail.bytes.as_ptr(), storage);
+    assert_eq!(tail.document(0), None);
+    let fresh = reader.read_chunk(last).unwrap();
+    assert_eq!(tail.bytes, fresh.bytes);
+    assert_eq!(tail.document(last), fresh.document(last));
+    let full_len = reader.read_chunk(0).unwrap().bytes.len();
+    let grown = reader
+        .read_small_chunk_reusing(0, full_len, Some(fresh))
+        .unwrap()
+        .unwrap();
+    assert_eq!(grown.bytes.len(), full_len);
+    assert_eq!(grown.document(0), reader.read_chunk(0).unwrap().document(0));
+    assert!(reader
+        .read_small_chunk_reusing(0, 1, Some(tail))
+        .unwrap()
+        .is_none());
+
     for i in 0..N {
         let doc = reader.document(i as i32).unwrap();
         assert_eq!(doc.fields.len(), 2, "doc {i}");
@@ -1730,6 +1756,12 @@ fn writer_produced_sliced_chunk_round_trips_through_the_reader() {
     probe.read_vint().unwrap(); // docBase
     let token = probe.read_vint().unwrap();
     assert_eq!(token & 1, 1, "expected the first chunk to be marked sliced");
+    let small = reader.read_small_chunk(1, usize::MAX).unwrap();
+    assert!(small.is_some());
+    assert!(reader
+        .read_small_chunk_reusing(0, usize::MAX, small)
+        .unwrap()
+        .is_none());
 
     assert_eq!(reader.max_doc(), 2);
     let doc0 = reader.document(0).unwrap();
@@ -2386,6 +2418,13 @@ fn a_chunk_holding_only_empty_documents_decompresses_to_nothing() {
     let reader = open(&fdt, &fdx, &fdm, &id_write(), "").unwrap();
     let chunk = reader.read_chunk(0).unwrap();
     assert_eq!(chunk.num_docs(), 5);
+    let mut previous = chunk.clone();
+    previous.bytes.push(42);
+    let cleared = reader
+        .read_small_chunk_reusing(0, 0, Some(previous))
+        .unwrap()
+        .unwrap();
+    assert!(cleared.bytes.is_empty());
     for i in 0..5 {
         let (n, bytes) = chunk.document(i).unwrap();
         assert_eq!(n, 0);

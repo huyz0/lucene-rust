@@ -59,7 +59,7 @@ without it.
 
 | | OpenSearch to plugin | Engine alone |
 |---|---|---|
-| Search, 195 request shapes (geometric mean) | 1.76x faster, 1.83x less CPU (1.27x with direct search off) | 2.8x over OpenSearch for the engine's share of a request; 2.7x over Lucene on 87 query shapes |
+| Search, 195 request shapes (geometric mean) | Historical 1.27x with the retired shortcut disabled | 2.8x over OpenSearch for the engine's share of a request; 2.7x over Lucene on 87 query shapes |
 | Indexing, log documents (warm) | 1.4x docs/s, 0.64x the CPU | 2.2-2.9x Lucene's writer, same index size |
 | k-NN, neural, hybrid, rerank | 1.15-3.2x | HNSW 1.4-1.9x Lucene |
 | Highlight on long documents | 19x | |

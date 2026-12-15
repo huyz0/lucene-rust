@@ -1657,11 +1657,10 @@ impl SegmentReader {
         let Some(f) = self.stored.as_deref() else {
             return Ok(false);
         };
-        let reader = f.reader_for(&self.segment_id, doc)?;
         match &self.hidden {
-            None => self.visit_run(&reader, doc, visitor)?,
+            None => self.visit_run(f, doc, visitor)?,
             Some(hidden) => self.visit_run(
-                &reader,
+                f,
                 doc,
                 &mut VisibleFields {
                     inner: visitor,
@@ -1672,11 +1671,11 @@ impl SegmentReader {
         Ok(true)
     }
 
-    /// `reader`'s document `doc`, from the thread's decompressed chunk when it has the document's, and
-    /// loading the chunk when this read follows a nearby earlier one (see [`SeqFetch`]).
+    /// Reuse a cached document before opening the reader. Load a bounded chunk
+    /// when this read follows a nearby earlier one (see [`SeqFetch`]).
     fn visit_run(
         &self,
-        reader: &lucene_codecs::stored_fields::StoredFieldsReader<'_>,
+        files: &StoredFiles,
         doc: i32,
         visitor: &mut dyn lucene_codecs::stored_fields::StoredFieldVisitor,
     ) -> Result<()> {
@@ -1691,17 +1690,18 @@ impl SegmentReader {
             }
             let near = st.last_doc >= 0 && doc > st.last_doc && doc - st.last_doc <= SEQ_FETCH_GAP;
             st.last_doc = doc;
-            if st.chunk.as_ref().is_none_or(|c| !c.contains(doc)) {
-                st.chunk = if near {
-                    reader.read_small_chunk(doc, SEQ_FETCH_MAX_CHUNK)?
-                } else {
-                    None
-                };
-            }
+            use lucene_codecs::stored_fields::visit_document;
             if let Some((n, bytes)) = st.chunk.as_ref().and_then(|c| c.document(doc)) {
-                return Ok(lucene_codecs::stored_fields::visit_document(
-                    n, bytes, visitor,
-                )?);
+                return Ok(visit_document(n, bytes, visitor)?);
+            }
+            let reader = files.reader_for(&self.segment_id, doc)?;
+            st.chunk = if near {
+                reader.read_small_chunk_reusing(doc, SEQ_FETCH_MAX_CHUNK, st.chunk.take())?
+            } else {
+                None
+            };
+            if let Some((n, bytes)) = st.chunk.as_ref().and_then(|c| c.document(doc)) {
+                return Ok(visit_document(n, bytes, visitor)?);
             }
             Ok(reader.visit_document(doc, visitor)?)
         })();
@@ -2727,13 +2727,12 @@ impl StoredRun<'_> {
         let near =
             self.last_doc >= 0 && doc > self.last_doc && doc - self.last_doc <= SEQ_FETCH_GAP;
         self.last_doc = doc;
-        if self.chunk.as_ref().is_none_or(|c| !c.contains(doc)) {
-            self.chunk = if near {
-                f.reader_for(&seg.segment_id, doc)?
-                    .read_small_chunk(doc, SEQ_FETCH_MAX_CHUNK)?
-            } else {
-                None
-            };
+        // A sparse read still uses the single-document path. Keep this
+        // run's one bounded chunk available for the next dense stretch.
+        if near && self.chunk.as_ref().is_none_or(|c| !c.contains(doc)) {
+            self.chunk = f
+                .reader_for(&seg.segment_id, doc)?
+                .read_small_chunk_reusing(doc, SEQ_FETCH_MAX_CHUNK, self.chunk.take())?;
         }
         if let Some((n, bytes)) = self.chunk.as_ref().and_then(|c| c.document(doc)) {
             match &seg.hidden {

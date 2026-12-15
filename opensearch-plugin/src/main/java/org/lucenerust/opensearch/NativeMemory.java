@@ -71,9 +71,14 @@ public final class NativeMemory {
     static final long MIN_AUTO_LIMIT = 256L << 20;
 
     /** How often running scopes are checked for a cancelled task. */
-    static final long CANCEL_POLL_MILLIS = 100;
+    static final long CANCEL_POLL_MILLIS = 20;
+    private static final long FIELD_DATA_POLLS = 100 / CANCEL_POLL_MILLIS;
 
     private static final ConcurrentHashMap<Long, Scope> OPEN = new ConcurrentHashMap<>();
+    // The ABI copies labels during begin and writes all four counters before end returns.
+    private static final byte[] SEARCH_LABEL = "accelerated_search".getBytes(StandardCharsets.UTF_8);
+    private static final byte[] FETCH_LABEL = "accelerated_fetch".getBytes(StandardCharsets.UTF_8);
+    private static final ThreadLocal<long[]> END_COUNTERS = ThreadLocal.withInitial(() -> new long[4]);
     private static final AtomicLong TOKENS = new AtomicLong();
     /** The innermost scope open on this thread. */
     private static final ThreadLocal<Scope> CURRENT = new ThreadLocal<>();
@@ -227,24 +232,46 @@ public final class NativeMemory {
         return breakers;
     }
 
+    /** Live registrations, including a scope being opened or unwound. */
+    static int activeScopes() {
+        return OPEN.size();
+    }
+
     private static Scope begin(CircuitBreaker breaker, java.util.function.BooleanSupplier cancelled, String label) {
+        byte[] encoded = switch (label) {
+            case "accelerated_search" -> SEARCH_LABEL;
+            case "accelerated_fetch" -> FETCH_LABEL;
+            default -> label.getBytes(StandardCharsets.UTF_8);
+        };
         long token = TOKENS.incrementAndGet();
         Scope s = new Scope(token, cancelled, breaker, label);
         s.outer = CURRENT.get();
         CURRENT.set(s);
-        OPEN.put(token, s);
-        int rc = NativeLimits.memoryScopeBegin(token, 0, label.getBytes(StandardCharsets.UTF_8));
-        if (rc != NativeBridge.OK) {
-            OPEN.remove(token);
-            logger.warn("accelerated-search: cannot open a memory scope ({}): {}", rc, NativeBridge.lastError());
-            s.opened = false;
-        } else {
-            long deadline = DEADLINE.get()[0];
-            if (deadline != 0) {
-                NativeLimits.memoryScopeSetDeadline(token, deadline - System.nanoTime());
+        try {
+            OPEN.put(s.token, s);
+            int rc = NativeLimits.memoryScopeBegin(token, 0, encoded);
+            if (rc != NativeBridge.OK) {
+                OPEN.remove(s.token);
+                logger.warn("accelerated-search: cannot open a memory scope ({}): {}", rc, NativeBridge.lastError());
+            } else {
+                s.opened = true;
+                s.registered = true;
+                long deadline = DEADLINE.get()[0];
+                if (deadline != 0) {
+                    NativeLimits.memoryScopeSetDeadline(token, deadline - System.nanoTime());
+                }
             }
+            return s;
+        } catch (RuntimeException | Error failure) {
+            // No caller received this scope to close it. Unwind only a successful
+            // native begin, otherwise ending it would pop the outer registration.
+            try {
+                s.close();
+            } catch (RuntimeException | Error cleanup) {
+                failure.addSuppressed(cleanup);
+            }
+            throw failure;
         }
-        return s;
     }
 
     /**
@@ -315,15 +342,20 @@ public final class NativeMemory {
     }
 
     private static void watchCancels() {
+        int polls = 0;
         while (true) {
             try {
                 Thread.sleep(CANCEL_POLL_MILLIS);
-                syncFielddata();
                 for (Scope s : OPEN.values()) {
-                    if (s.cancelSent == false && s.cancelled.getAsBoolean()) {
-                        s.cancelSent = true;
-                        NativeLimits.memoryScopeCancel(s.token);
+                    try {
+                        s.pollCancellation(NativeLimits::memoryScopeCancel);
+                    } catch (RuntimeException e) {
+                        logger.debug("accelerated-search: cancellation check failed", e);
                     }
+                }
+                if (++polls >= FIELD_DATA_POLLS) {
+                    polls = 0;
+                    syncFielddata();
                 }
             } catch (InterruptedException e) {
                 return;
@@ -358,14 +390,25 @@ public final class NativeMemory {
 
     /** One request's native calls on one thread. */
     public static final class Scope implements AutoCloseable {
-        final long token;
+        // Use the same boxed map key at registration and removal.
+        final Long token;
         final java.util.function.BooleanSupplier cancelled;
         final CircuitBreaker breaker;
         final String label;
         final AtomicLong charged = new AtomicLong();
         volatile CircuitBreakingException tripped;
-        volatile boolean cancelSent;
-        boolean opened = true;
+        // OPEN must be visible to breaker upcalls during begin. Cancellation must wait
+        // until the token actually exists in the native registry.
+        volatile boolean registered;
+        private boolean cancelSent;
+
+        void pollCancellation(java.util.function.LongToIntFunction cancel) {
+            if (registered && !cancelSent && cancelled.getAsBoolean()) {
+                cancelSent = cancel.applyAsInt(token) == NativeBridge.OK;
+            }
+        }
+
+        boolean opened;
         Scope outer;
         private boolean closed;
         private long peak;
@@ -421,17 +464,21 @@ public final class NativeMemory {
             if (CURRENT.get() == this) {
                 CURRENT.set(outer);
             }
-            if (opened) {
-                long[] out = new long[4];
-                if (NativeLimits.memoryScopeEnd(out) == NativeBridge.OK) {
-                    peak = out[1];
-                    timedOut = out[3] != 0;
+            registered = false;
+            try {
+                if (opened) {
+                    long[] out = END_COUNTERS.get();
+                    if (NativeLimits.memoryScopeEnd(out) == NativeBridge.OK) {
+                        peak = out[1];
+                        timedOut = out[3] != 0;
+                    }
                 }
+            } finally {
                 OPEN.remove(token);
-            }
-            long c = charged.getAndSet(0);
-            if (c != 0 && breaker != null) {
-                breaker.addWithoutBreaking(-c);
+                long c = charged.getAndSet(0);
+                if (c != 0 && breaker != null) {
+                    breaker.addWithoutBreaking(-c);
+                }
             }
         }
     }

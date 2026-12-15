@@ -32,6 +32,10 @@ import java.util.List;
 final class NativeHits {
     private static final Logger logger = LogManager.getLogger(NativeHits.class);
 
+    private static final int[] NO_DOCS = new int[0];
+    private static final float[] NO_SCORES = new float[0];
+    private static final ScoreDoc[] NO_HITS = new ScoreDoc[0];
+
     private final SearchStats stats;
 
     NativeHits(SearchStats stats) {
@@ -41,8 +45,8 @@ final class NativeHits {
     /**
      * Runs the blob and stores the result; returns null, or the fallback reason when it did not.
      *
-     * <p>Cancellation is checked before the call, not during it: a native search runs to completion
-     * (see docs/accelerated-queries.md, Known limits).
+     * <p>Check cancellation before collection. The native memory scope forwards cancellation
+     * to cooperative checkpoints during collection.
      */
     String searchNative(
         SearchContext ctx,
@@ -226,6 +230,18 @@ final class NativeHits {
         return reason;
     }
 
+    /** The downcall copies its input synchronously. A whole term needs no intermediate copy. */
+    static int termHits(long handle, byte[] blob, long countLimit, Term term, int[] docs, float[] scores, long[] counts) {
+        BytesRef bytes = term.bytes();
+        byte[] value = bytes.offset == 0 && bytes.length == bytes.bytes.length
+            ? bytes.bytes
+            : java.util.Arrays.copyOfRange(bytes.bytes, bytes.offset, bytes.offset + bytes.length);
+        return NativeSearch.searchDocFreq(
+            handle, blob, docs.length, countLimit, term.field().getBytes(java.nio.charset.StandardCharsets.UTF_8),
+            value, docs, scores, counts
+        );
+    }
+
     /** The unsorted half of {@link #searchNative}. */
     String searchUnsorted(
         SearchContext ctx,
@@ -238,8 +254,8 @@ final class NativeHits {
         long[] counted,
         long[] segCounts
     ) {
-        int[] docs = new int[numDocs];
-        float[] scores = new float[numDocs];
+        int[] docs = numDocs == 0 ? NO_DOCS : new int[numDocs];
+        float[] scores = numDocs == 0 ? NO_SCORES : new float[numDocs];
         long[] counts = new long[4];
         if (counted != null) {
             // Counted in the aggregations' pass: no hits to find, nothing left to search.
@@ -248,18 +264,7 @@ final class NativeHits {
         } else if (shortcutTerm != null) {
             // The total from the term's document frequency, the hits (if any are asked for) from
             // the same native call.
-            BytesRef bytes = shortcutTerm.bytes();
-            int rc = NativeSearch.searchDocFreq(
-                handle,
-                blob,
-                numDocs,
-                countLimit,
-                shortcutTerm.field().getBytes(java.nio.charset.StandardCharsets.UTF_8),
-                java.util.Arrays.copyOfRange(bytes.bytes, bytes.offset, bytes.offset + bytes.length),
-                docs,
-                scores,
-                counts
-            );
+            int rc = termHits(handle, blob, countLimit, shortcutTerm, docs, scores, counts);
             if (rc != NativeBridge.OK) {
                 NativeMemory.check(rc);
                 stats.nativeError();
@@ -280,7 +285,7 @@ final class NativeHits {
             }
         }
         int n = (int) counts[0];
-        ScoreDoc[] hits = new ScoreDoc[n];
+        ScoreDoc[] hits = n == 0 ? NO_HITS : new ScoreDoc[n];
         for (int i = 0; i < n; i++) {
             hits[i] = new ScoreDoc(docs[i], scores[i]);
         }
@@ -302,7 +307,7 @@ final class NativeHits {
             // A sorted search with no hits asked for (size 0): what EmptyTopDocsCollectorContext
             // stores, a TopFieldDocs carrying the sort -- the coordinator reads the class.
             ctx.queryResult().topDocs(
-                new TopDocsAndMaxScore(new TopFieldDocs(total, new ScoreDoc[0], ctx.sort().sort.getSort()), Float.NaN),
+                new TopDocsAndMaxScore(new TopFieldDocs(total, NO_HITS, ctx.sort().sort.getSort()), Float.NaN),
                 null
             );
             return null;
@@ -553,49 +558,51 @@ final class NativeHits {
         int shortcut
     ) {
         SortField[] fields = sort.getSort();
-        int[] docs = new int[numDocs];
-        long[] values = new long[numDocs * fields.length];
-        long[] counts = new long[5];
-        byte[][] terms = new byte[1][];
-        int rc = NativeSearch.searchSorted(handle, blob, sortBlob, numDocs, countLimit, docs, values, counts, terms);
-        if (rc != NativeBridge.OK) {
-            NativeMemory.check(rc);
-            stats.nativeError();
-            logger.warn("accelerated-search: native sorted search failed ({}), re-running on Lucene: {}", rc, NativeBridge.lastError());
-            return FallbackReason.ACCELERATED_ERROR.key();
-        }
-        int n = (int) counts[0];
-        FieldDoc[] hits = SortEncoder.hits(fields, n, docs, values, terms[0]);
-        TotalHits total = shortcut >= 0 ? new TotalHits(shortcut, TotalHits.Relation.EQUAL_TO)
-            : countLimit == 0 ? new TotalHits(0, TotalHits.Relation.GREATER_THAN_OR_EQUAL_TO)
-            : new TotalHits(counts[1], counts[2] != 0 ? TotalHits.Relation.GREATER_THAN_OR_EQUAL_TO : TotalHits.Relation.EQUAL_TO);
-        if (ctx.terminateAfter() != SearchContext.DEFAULT_TERMINATE_AFTER) {
-            // QueryPhase: true when EarlyTerminatingCollector threw, false otherwise.
-            ctx.queryResult().terminatedEarly(counts[4] != 0);
-        }
-        if (ctx.size() == 0) {
-            // terminate_after without hits: EmptyTopDocsCollectorContext's answer, the count.
-            ScoreDoc[] none = new ScoreDoc[0];
-            TopDocs empty = ctx.sort() != null ? new TopFieldDocs(total, none, ctx.sort().sort.getSort()) : new TopDocs(total, none);
-            ctx.queryResult().topDocs(new TopDocsAndMaxScore(empty, Float.NaN), null);
-            return null;
-        }
-        if (scoreDocs) {
-            // By score: the ScoreDocs TopScoreDocCollector gives, the max score its first (a
-            // scroll's later page gets the first page's back from store()).
-            ScoreDoc[] scored = new ScoreDoc[n];
-            for (int i = 0; i < n; i++) {
-                scored[i] = new ScoreDoc(hits[i].doc, (float) hits[i].fields[0]);
+        try (SortedHitScratch scratch = SortedHitScratch.acquire(numDocs, fields.length)) {
+            int[] docs = scratch.docs;
+            long[] values = scratch.values;
+            long[] counts = scratch.counts;
+            byte[][] terms = scratch.terms;
+            int rc = NativeSearch.searchSorted(handle, blob, sortBlob, numDocs, countLimit, docs, values, counts, terms);
+            if (rc != NativeBridge.OK) {
+                NativeMemory.check(rc);
+                stats.nativeError();
+                logger.warn("accelerated-search: native sorted search failed ({}), re-running on Lucene: {}", rc, NativeBridge.lastError());
+                return FallbackReason.ACCELERATED_ERROR.key();
             }
-            store(ctx, new TopDocsAndMaxScore(new TopDocs(total, scored), n == 0 ? Float.NaN : scored[0].score), null);
+            int n = (int) counts[0];
+            TotalHits total = shortcut >= 0 ? new TotalHits(shortcut, TotalHits.Relation.EQUAL_TO)
+                : countLimit == 0 ? new TotalHits(0, TotalHits.Relation.GREATER_THAN_OR_EQUAL_TO)
+                : new TotalHits(counts[1], counts[2] != 0 ? TotalHits.Relation.GREATER_THAN_OR_EQUAL_TO : TotalHits.Relation.EQUAL_TO);
+            if (ctx.terminateAfter() != SearchContext.DEFAULT_TERMINATE_AFTER) {
+                // QueryPhase: true when EarlyTerminatingCollector threw, false otherwise.
+                ctx.queryResult().terminatedEarly(counts[4] != 0);
+            }
+            if (ctx.size() == 0) {
+                // terminate_after without hits: EmptyTopDocsCollectorContext's answer, the count.
+                ScoreDoc[] none = new ScoreDoc[0];
+                TopDocs empty = ctx.sort() != null ? new TopFieldDocs(total, none, ctx.sort().sort.getSort()) : new TopDocs(total, none);
+                ctx.queryResult().topDocs(new TopDocsAndMaxScore(empty, Float.NaN), null);
+                return null;
+            }
+            if (scoreDocs) {
+                // By score: the ScoreDocs TopScoreDocCollector gives, the max score its first (a
+                // scroll's later page gets the first page's back from store()).
+                ScoreDoc[] scored = new ScoreDoc[n];
+                for (int i = 0; i < n; i++) {
+                    scored[i] = new ScoreDoc(docs[i], Float.intBitsToFloat((int) values[i * fields.length]));
+                }
+                store(ctx, new TopDocsAndMaxScore(new TopDocs(total, scored), n == 0 ? Float.NaN : scored[0].score), null);
+                return null;
+            }
+            FieldDoc[] hits = SortEncoder.hits(fields, n, docs, values, terms[0]);
+            // The score leading the sort: its first hit's; a tracked max score (track_scores
+            // behind another key): the native MaxScoreCollector's, NaN without matches.
+            float maxScore = n > 0 && SearchSupport.sortByScore(ctx.sort().sort) ? (float) hits[0].fields[0]
+                : ctx.trackScores() ? Float.intBitsToFloat((int) counts[3])
+                : Float.NaN;
+            store(ctx, new TopDocsAndMaxScore(new TopFieldDocs(total, hits, fields), maxScore), ctx.sort().formats);
             return null;
         }
-        // The score leading the sort: its first hit's; a tracked max score (track_scores
-        // behind another key): the native MaxScoreCollector's, NaN without matches.
-        float maxScore = n > 0 && SearchSupport.sortByScore(ctx.sort().sort) ? (float) hits[0].fields[0]
-            : ctx.trackScores() ? Float.intBitsToFloat((int) counts[3])
-            : Float.NaN;
-        store(ctx, new TopDocsAndMaxScore(new TopFieldDocs(total, hits, fields), maxScore), ctx.sort().formats);
-        return null;
     }
 }

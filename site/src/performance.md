@@ -19,7 +19,7 @@ The plugin replaces the work inside a shard: the query phase, aggregations, fetc
 It cannot replace what OpenSearch does around that work, and that part is the same on both sides: parsing
 the REST request, the search action, shard and task bookkeeping, the thread-pool hand-off, building the
 response, and for indexing the bulk parser, the document mapper and the translog. On a 1M-document index this costs
-about 0.4 ms per search at the median with direct search on, 1.5 ms with it off and, for indexing, about 12 CPU-seconds per million documents.
+historically about 1.5 ms per search at the median with the shortcut disabled and, for indexing, about 12 CPU-seconds per million documents.
 So a request that the engine answers in 0.1 ms still takes about 0.5-1 ms through OpenSearch, and the
 plugin's ratio on cheap requests is bounded by that floor.
 
@@ -40,7 +40,7 @@ Rows measured on 2026-11-20 are fresh runs. The others were not re-run for this 
 
 | Section | Status as of 2026-11-20 |
 |---|---|
-| Search, 195 shapes, OpenSearch / plugin / plugin with direct search off / core in plugin | measured 2026-11-20 on the current main |
+| Search, 195 shapes, OpenSearch / plugin / plugin with direct search off / core in plugin | measured 2026-11-20 before shortcut removal |
 | Lucene against core engine, 87 shapes | measured 2026-11-20 |
 | Indexing: OpenSearch against plugin (logs, text, nested) | measured 2026-11-20 |
 | Indexing: Lucene writer against core engine writer, 1M log documents | measured 2026-11-20 |
@@ -59,7 +59,7 @@ within about 10% of 1.0 is noise. The full tables and the method are in
 
 | Workload | OpenSearch to plugin | Core engine on its own or in plugin |
 |---|---|---|
-| Search, 195 request shapes (geometric mean) | **1.76x** faster with defaults (1.27x with direct search off); 114 shapes at 1.5x or better | 2.8x over OpenSearch for the engine's share (measured, 173 shapes) |
+| Search, 195 request shapes (geometric mean) | Historical 1.27x with the shortcut disabled | 2.8x over OpenSearch for the engine's share (measured, 173 shapes) |
 | Search CPU per request | 1.83x less | |
 | Indexing, logs (warm) | **1.4x** docs/s, 0.64x the CPU | 200,000+ docs/s and 20 CPU-s per million documents against Lucene's 78,000-93,000 and 44-51 |
 | Indexing, text and nested (warm) | 1.5x and 1.3x docs/s | |
@@ -68,6 +68,8 @@ within about 10% of 1.0 is noise. The full tables and the method are in
 | Long-document highlight (PDF-style) | 19x | |
 
 ## Searches: OpenSearch, plugin and core engine
+
+These historical results predate removal of the REST shortcut. Only the “direct off” column used the standard search action throughout. Re-run benchmarks before sizing a new deployment.
 
 A selection from the 195 shapes on a 1M-document index, one segment, milliseconds at the median over REST:
 
@@ -111,18 +113,6 @@ the repository's own microbenchmarks.
 Taking the same shape through the three layers on this machine (term on a frequent word): Lucene 1.15 ms, core engine
 0.31 ms, core in plugin 0.59 ms, plugin 0.94 ms over REST, OpenSearch 3.42 ms over REST. The two corpora hold different documents, so compare ratios
 between the columns of one corpus, not milliseconds across them.
-
-### The direct search path
-
-A cheap search spends most of its time in OpenSearch's request path. `search.accelerated.direct.enabled` (on by default) answers eligible searches
-(single-shard accelerated indices; plain `query`, `size`, `from`, `track_total_hits`, `_source` and field sorts, see
-[Operating it](reference/operations.md#direct-search)) in the REST layer instead of OpenSearch's search action. It is
-what lifts cheap shapes from level with OpenSearch to 1.8x or more:
-
-| | All 195 shapes | Native shapes under 4.5 ms of stock time | Native shapes of 4.5 ms or more |
-|---|---:|---:|---:|
-| Direct search off | 1.27x | 0.98x | 1.58x |
-| Direct search on (default) | 1.76x | 1.77x | 1.93x |
 
 ## Log analytics
 

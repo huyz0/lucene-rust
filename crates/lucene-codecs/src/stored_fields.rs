@@ -1023,6 +1023,17 @@ impl<'d> StoredFieldsReader<'d> {
         want_start: usize,
         want_end: usize,
     ) -> Result<Vec<u8>> {
+        self.decompress_into(header, input, want_start, want_end, Vec::new())
+    }
+
+    fn decompress_into(
+        &self,
+        header: &ChunkHeader,
+        input: &mut SliceInput<'d>,
+        want_start: usize,
+        want_end: usize,
+        mut doc_bytes: Vec<u8>,
+    ) -> Result<Vec<u8>> {
         // ARITH: the invariant the whole function rests on is that `header` can
         // only have come from `read_chunk_header`, which established that
         // `offsets` is non-decreasing from 0 and that its last entry (this
@@ -1039,7 +1050,8 @@ impl<'d> StoredFieldsReader<'d> {
         #[allow(clippy::arithmetic_side_effects)]
         let wanted = want_end - want_start;
         let sliced = header.sliced;
-        let mut doc_bytes = Vec::with_capacity(wanted);
+        doc_bytes.clear();
+        doc_bytes.reserve_exact(wanted);
         if sliced {
             // A `sliced` chunk is several independent `chunk_size`-plaintext
             // units back to back (`Lucene90CompressingStoredFieldsWriter.flush`
@@ -1174,30 +1186,6 @@ impl<'d> StoredFieldsReader<'d> {
             self.decompress_range(&header, &mut input, 0, total)?
         };
         Ok(DecompressedChunk { header, bytes })
-    }
-
-    /// [`Self::read_chunk`] for a chunk that is not sliced (no document of at least twice the chunk
-    /// size) and holds at most `max_bytes` plain bytes; `None` for any other, which a caller reads
-    /// document by document.
-    ///
-    /// # Errors
-    /// Those of [`Self::read_chunk`].
-    pub fn read_small_chunk(
-        &self,
-        doc_id: i32,
-        max_bytes: usize,
-    ) -> Result<Option<DecompressedChunk>> {
-        let (header, mut input) = self.read_chunk_header(doc_id)?;
-        let total = header.total_length() as usize;
-        if header.sliced || total > max_bytes {
-            return Ok(None);
-        }
-        let bytes = if total == 0 {
-            Vec::new()
-        } else {
-            self.decompress_range(&header, &mut input, 0, total)?
-        };
-        Ok(Some(DecompressedChunk { header, bytes }))
     }
 
     /// The `.fdt` codec name, which names the format that wrote it -- a
@@ -3838,6 +3826,7 @@ fn read_scalar(input: &mut SliceInput, bpv: u8) -> Result<i64> {
 }
 
 mod header_pool;
+mod small_chunk;
 
 #[cfg(test)]
 mod tests;

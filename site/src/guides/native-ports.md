@@ -23,7 +23,7 @@ neural-search cannot run beside it
 | [SQL](#sql) | read-only `/_plugins/accelerated/sql` | response shape of the SQL plugin | one single-shard index per statement | writes, joins, `WITH`, several tables |
 | [Painless and scripting](#painless-and-scripting) | Painless runs natively where a static check passes | script semantics | `lang: js` is opt-in | falls back to OpenSearch for what the check refuses |
 | [Parent-join and nested](#joins-and-nested) | `has_child`, `has_parent`, `nested`, `inner_hits` | request shapes | a join under some wrappers still runs in Java | |
-| [Security plugin](#security-plugin) | document and field level security, field masking in native search | what a user sees | native fetch reads beneath the plugin's wrapper | direct search and direct SQL are off |
+| [Security plugin](#security-plugin) | document and field level security, field masking in native search | what a user sees | native fetch reads beneath the plugin's wrapper | direct SQL is off |
 | [Cross-cluster replication](#cross-cluster-replication) | leader side | | opt-in accelerated follower | requires an explicitly accelerated leader index |
 
 ## k-NN
@@ -102,8 +102,7 @@ a realtime view or a profiled search runs in Java. Details:
 Document-level and field-level security apply to native searches: each user's view of the index is
 keyed by what the wrapper hides, two users never share a handle, and **field masking** runs natively
 (bucket keys, sort values, top hits and scripts see masked values, queries and ordering use the raw
-ones). Fetch reads stored bytes natively beneath the plugin's own wrapper. Direct search and direct
-SQL are never used with the security plugin installed.
+ones). Fetch reads stored bytes natively beneath the plugin's own wrapper. Direct SQL is never used with the security plugin installed.
 
 ## Cross-cluster replication
 

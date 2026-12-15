@@ -13,9 +13,8 @@ If you already have a Lucene index, start with its file format. Lucene-RS reads 
 
 ## Why use it
 
-Inside OpenSearch 3.9.0, the plugin answers searches faster and indexes with less CPU. On a 1M-document index on
-one 4-core machine, 195 search request shapes ran at a geometric mean of **1.76x** stock's speed, with 1.83x
-less CPU per request. Bulk indexing was **1.3x to 1.5x** faster on log, text and nested documents. On a
+A historical comparison of 195 search shapes on a 1M-document index with the REST shortcut
+disabled measured a geometric mean of **1.27x** stock's speed. Bulk indexing was **1.3x to 1.5x** faster on log, text and nested documents. On a
 4.6M-document log index with columnar doc values, aggregations over numeric fields ran **3.6x to 9x** faster
 with matching answers.
 

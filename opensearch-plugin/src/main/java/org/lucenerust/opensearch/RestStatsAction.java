@@ -52,7 +52,6 @@ public final class RestStatsAction extends BaseRestHandler {
     private void counters(XContentBuilder b) throws java.io.IOException {
         b.field("accelerated_queries", stats.nativeCount());
         b.field("live_queries", stats.liveCount());
-        b.field("direct_searches", stats.directCount());
         b.field("sql_statements", stats.sqlCount());
         b.field("sql_time_in_nanos", stats.sqlTimeNanos());
         b.field("sql_direct_statements", stats.sqlDirectCount());
@@ -82,6 +81,33 @@ public final class RestStatsAction extends BaseRestHandler {
                 e.addSuppressed(io);
             }
         }));
+    }
+
+    private void writeMemoryStats(XContentBuilder b) throws java.io.IOException {
+        // Memory the library holds outside the heap, its bound, and the requests it stopped.
+        long[] memory = NativeMemory.stats();
+        if (memory != null) {
+            long[] requests = stats.requestMemory();
+            b.startObject("off_heap_memory");
+            b.field("used_in_bytes", memory[0]);
+            b.field("peak_in_bytes", memory[1]);
+            b.field("limit_in_bytes", memory[2]);
+            b.field("request_breaker_trips", memory[3]);
+            b.field("limit_trips", memory[4]);
+            b.field("cancelled_mid_call", memory[5]);
+            b.field("active_scopes", NativeMemory.activeScopes());
+            b.field("request_peak_in_bytes", requests[0]);
+            b.field("request_peaks_sum_in_bytes", requests[1]);
+            b.field("requests", requests[2]);
+            b.startObject("query_cache");
+            b.field("memory_size_in_bytes", memory[6]);
+            b.field("limit_in_bytes", memory[7]);
+            b.field("evictions", memory[8]);
+            b.endObject();
+            b.field("sort_columns_in_bytes", memory[9]);
+            b.field("global_ordinals_in_bytes", memory[10]);
+            b.endObject();
+        }
     }
 
     private RestChannelConsumer page() {
@@ -144,29 +170,7 @@ public final class RestStatsAction extends BaseRestHandler {
             b.field("fallback", analyzed[1]);
             b.endObject();
             org.lucenerust.opensearch.engine.NativeIngest.stats(b);
-            // Memory the library holds outside the heap, its bound, and the requests it stopped.
-            long[] memory = NativeMemory.stats();
-            if (memory != null) {
-                long[] requests = stats.requestMemory();
-                b.startObject("off_heap_memory");
-                b.field("used_in_bytes", memory[0]);
-                b.field("peak_in_bytes", memory[1]);
-                b.field("limit_in_bytes", memory[2]);
-                b.field("request_breaker_trips", memory[3]);
-                b.field("limit_trips", memory[4]);
-                b.field("cancelled_mid_call", memory[5]);
-                b.field("request_peak_in_bytes", requests[0]);
-                b.field("request_peaks_sum_in_bytes", requests[1]);
-                b.field("requests", requests[2]);
-                b.startObject("query_cache");
-                b.field("memory_size_in_bytes", memory[6]);
-                b.field("limit_in_bytes", memory[7]);
-                b.field("evictions", memory[8]);
-                b.endObject();
-                b.field("sort_columns_in_bytes", memory[9]);
-                b.field("global_ordinals_in_bytes", memory[10]);
-                b.endObject();
-            }
+            writeMemoryStats(b);
             // The page cache (page_cache and encrypted shards): its memory is native, outside
             // the heap OpenSearch measures; resident bytes are also charged to the indexing_buffers
             // breaker (PageCacheAccounting).

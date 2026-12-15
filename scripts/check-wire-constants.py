@@ -128,13 +128,13 @@ RENAMES = {
 
 # Constants with no Rust counterpart, and why.
 JAVA_ONLY = {
+    ("NativeStoredFieldsReader.java", "PREFETCH_BATCH"): "Java scratch capacity for document IDs. The native call accepts any slice length.",
     ("GenerativeQAParameters.java", "SIZE_NULL_VALUE"): "unset context size in the Java generative QA request",
     ("AgenticQueryTranslatorProcessor.java", "MAX_ML_RESOURCE_ID_LENGTH"): "stock processor validation limit for an agent ID",
     ("AgenticSearchQueryBuilder.java", "MAX_QUERY_LENGTH"): "stock query builder validation limit for agentic text",
     ("MlStockNodeActions.java", "DEPLOY_MODEL_DONE"): "the ordinal of MLForwardRequestType.DEPLOY_MODEL_DONE in stock ml-commons' forward request, used only by the Java wire codec",
     ("AcceleratedSql.java", "MAX_REMEMBERED_STATEMENT"): "the longest statement the plugin remembers a table name for, so its map stays small; Java only",
     ("NativeIngest.java", "MAX_CHILDREN"): "how many nested children's object indices the per-thread prepare buffer has room for; a source with more is left to the document mapper",
-    ("DirectSearch.java", "MAX_SIZE"): "the most hits (from + size) the REST-layer direct search collects, checked in Java before the search is built",
     ("MlStockWire.java", "MODEL_TENSOR"): "the ordinal of MLOutputType.MODEL_TENSOR in stock ml-commons' predict answer, used only by the Java wire codec",
     ("MlLimits.java", "HEAP_PER_FLOAT"): "the heap estimate of one float of an ML answer, used by the Java memory check before an answer is built",
     ("KNN1040HnswHalfFloatVectorsFormat.java", "ALIGNMENT"): "the padding of the Java-side half-float flat writer; the native writer starts vector data on a page (VECTOR_DATA_ALIGNMENT) and readers follow the recorded offset",
@@ -218,7 +218,6 @@ JAVA_ONLY = {
     ("MultiVectorFieldMapper.java", "MAX_POOLED_DIMENSION"): "the mapping's validation, at Lucene's KnnVectorsFormat limit",
     ("MaxSimQueryBuilder.java", "MIN_SEARCH_WIDTH"): "the query's HNSW width, k-NN's default ef_search",
     ("MaxSimQueryBuilder.java", "MAX_CANDIDATES"): "the query's validation, at k-NN's limit on k",
-    ("DirectAggs.java", "MAX_BUCKETS"): "stock's default search.max_buckets, checked in Java while the shard result is reduced",
 }
 
 JAVA_CONST = re.compile(

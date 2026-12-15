@@ -102,7 +102,7 @@
 - [About the plugin](using.md)
   - [Identify the execution path](learn/learn-eligible.md)
   - [What the plugin runs natively](features.md)
-  - [Direct search](guides/direct-search.md)
+  - [Search execution and upgrades](guides/direct-search.md)
   - [The accelerated engine](reference/opensearch-engine.md)
   - [Replication and recovery](learn/replication.md)
   - [Models and connectors](reference/ml-commons-remote.md)
