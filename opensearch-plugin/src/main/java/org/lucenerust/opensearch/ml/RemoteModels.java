@@ -800,6 +800,7 @@ final class RemoteModels {
             prepare.put("script_output", run((Map<String, Object>) script));
             prepared = call(handle, prepare);
         }
+        if (prepared.containsKey("payload")) prepared = call(handle, MlProcessors.finish(prepared, prepare));
         Map<String, Object> request = (Map<String, Object>) prepared.get("request");
         if ("batch_predict_status".equals(action) || "cancel_batch_predict".equals(action)) {
             MlEndpointPolicy.PUBLIC.check(URI.create(String.valueOf(request.get("url"))));
@@ -878,7 +879,8 @@ final class RemoteModels {
             parsed = call(handle, parse);
         }
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("output", parsed.get("output"));
+        result.put("output", parsed.containsKey("response")
+            ? MlProcessors.response(parsed, (Map<?, ?>) prepared.get("parameters")) : parsed.get("output"));
         result.put("status_code", status);
         return result;
     }

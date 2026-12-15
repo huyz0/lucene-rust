@@ -280,7 +280,7 @@ def execution(c, ours, stock, rc):
         c.same(f"agents execute {label}", got["ours"], got["stock"])
         if label.startswith("output "):
             c.same(label + " success", got["ours"]["status"], 200)
-        if label in ("planner generated", "planner json input", "planner empty", "planner malformed",
+        if label in ("planner generated", "planner processed", "planner json input", "planner empty", "planner malformed",
                      "planner select template", "visualization prefix", "visualization nested", "visualization parameter"):
             c.same(label + " success", got["ours"]["status"], 200)
         return made
@@ -319,6 +319,8 @@ def execution(c, ours, stock, rc):
                  "search_templates": [{"template_id": "sales-plan", "template_description": "sales"}]}
     for label, opts, request, count in [
         ("generated", {}, {"question": "sales", "index_name": "ag1"}, 1),
+        ("processed", {"output_processors": json.dumps([{"type": "set_field", "path": "$.size", "value": "5"}])},
+         {"question": "sales", "index_name": "ag1"}, 1),
         ("json input", {}, {"input": '{"question":"sales","index_name":"ag1"}'}, 1),
         ("empty", {"fallback_query": '{"query":{"match":{"t":"${parameters.question}"}}}'},
          {"question": "empty", "index_name": "ag1"}, 1),
@@ -434,6 +436,21 @@ def execution(c, ours, stock, rc):
     one("model id in request", {"type": "MLModelTool"}, {"parameters": {"model_id": "<model>", "question": "hi"}})
     CT = {"type": "ConnectorTool", "parameters": {"connector_id": "<connector>", "connector_action": "predict"}}
     one("connector", CT, {"parameters": {"question": "hi"}})
+    for label, tool, given, steps in [
+        ("mapping", {"type": "IndexMappingTool"}, {"index": ["ag1"]},
+         [{"type": "regex_replace", "pattern": "ag1", "replacement": "changed"}]),
+        ("list", {"type": "ListIndexTool"}, {"indices": ["ag1"]},
+         [{"type": "regex_capture", "pattern": "(ag1)"}]),
+        ("search", {"type": "SearchIndexTool"}, {"input": q("ag1", {"size": 1})},
+         [{"type": "regex_replace", "pattern": "doc", "replacement": "item"}]),
+        ("model", {"type": "MLModelTool", "parameters": {"model_id": "<model>"}}, {"question": "hi"},
+         [{"type": "jsonpath_filter", "path": "$.nested.vals[2]"}]),
+        ("connector", CT, {"question": "hi"}, [{"type": "to_string"}]),
+        ("connector status", CT, {"question": "hi"},
+         [{"type": "jsonpath_filter", "path": "$.mlModelOutputs[0].statusCode"}]),
+    ]:
+        params = {**tool.get("parameters", {}), "output_processors": json.dumps(steps)}
+        one("output processor " + label, {**tool, "parameters": params}, {"parameters": given})
     one("connector newline", CT, {"parameters": {"question": "a\nb\"c\\d"}})
     one("connector bool and number", CT, {"parameters": {"question": True}})
     one("connector number", CT, {"parameters": {"question": 1.50}})
@@ -445,6 +462,10 @@ def execution(c, ours, stock, rc):
     one("connector missing", {"type": "ConnectorTool", "parameters": {"connector_id": "zz", "connector_action": "predict"}}, {"parameters": {}})
     one("connector blank", {"type": "ConnectorTool", "parameters": {"connector_id": " "}}, {"parameters": {}})
     one("agent tool", {"type": "AgentTool", "parameters": {"agent_id": "<inner>"}}, {"parameters": {}})
+    one("output nested tool", {"type": "AgentTool", "parameters": {
+        "agent_id": "<inner>", "output_processors": json.dumps([{
+            "type": "jsonpath_filter", "path": "$.mlModelOutputs[0].mlModelTensors[0].name", "default": "missing"
+        }])}}, {"parameters": {}})
     one("agent tool missing", {"type": "AgentTool", "parameters": {"agent_id": "zz"}}, {"parameters": {}})
     one("agent tool blank", {"type": "AgentTool"}, {"parameters": {}})
     one("scratch write", {"type": "WriteToScratchPadTool"}, {"parameters": {"notes": "a\nb"}})

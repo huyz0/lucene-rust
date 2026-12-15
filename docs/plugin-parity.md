@@ -11,7 +11,7 @@ including optional production features. Track experimental features separately.
 | Groups, models and tasks | check-ml-plugin.py groups, models, tasks, modelops and the secure tests below | Interrupted tasks and quota accounting across coordinators |
 | Local inference | encoding, sparse, similarity, asymmetric, torchscript, models, extractive, disk, limits | Additional output filters and deployment failure recovery |
 | Connectors and remote inference | remote, check-ml-batch.py and the secure rolling test | Additional online batch combinations and streaming transport |
-| Agents and memory | agents, check-ml-v2.py, check-ml-mcp.py | Tenant-aware operations, output processors and secured tool combinations |
+| Agents and memory | agents, check-ml-v2.py, check-ml-mcp.py | Tenant-aware operations and secured combinations of tools and processors |
 | Ingest and search processors | check-neural-plugin.py | Further processor chains with mapped model outputs |
 | Retrieval and pipelines | check-hybrid.py, check-neural-plugin.py, check-sparse-plugin.py | Additional combinations of agentic requests, reranking and restricted fields |
 
@@ -256,7 +256,17 @@ Recreating the source index forces a fresh calculation. Accelerated nodes
 only persist insights for concrete indices without a caller identity.
 The secured test in `opensearch-plugin/e2e/ml_access.py` verifies separate
 results for two users with different document visibility. Wildcard mapping conflicts,
-tenant-specific resources and custom output processors need further tests.
+tenant-specific resources and combinations of restricted fields with tool
+output processors need further tests.
+
+### Connector and tool processors
+
+The reply check in `scripts/check-ml-batch.py` runs `MlProcessorCheck` against
+the bundled 3.9 ProcessorChain. It compares all ten processor types, including
+nested chains. Run `scripts/check-ml-plugin.py --only remote,agents` to check
+the HTTP payload captured by the mock, response filtering, tool results and
+query planning on both implementations. These comparisons use loopback HTTP
+and synthetic model responses.
 
 ### Local tenant metadata and rollback
 

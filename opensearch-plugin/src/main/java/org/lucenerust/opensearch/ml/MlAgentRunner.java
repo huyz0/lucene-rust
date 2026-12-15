@@ -278,7 +278,18 @@ final class MlAgentRunner {
         return (write ? "Scratchpad updated. Full content:\n- " : "Notes from scratchpad:\n- ") + String.join("\n- ", notes);
     }
 
-    void tool(String type, Map<String, String> params, List<String> chain, ActionListener<Answer> listener) {
+    void tool(String type, Map<String, String> params, List<String> chain, ActionListener<Answer> result) {
+        List<?> steps = switch (type) {
+            case "ListIndexTool", "IndexMappingTool", "QueryPlanningTool", "SearchIndexTool",
+                "MLModelTool", "ConnectorTool", "AgentTool" -> MlProcessors.configs(params.get("output_processors"));
+            default -> List.of();
+        };
+        ActionListener<Answer> listener = steps.isEmpty() ? result : ActionListener.wrap(answer -> {
+            Object source = answer.text() == null ? answer.tensors() : answer.text();
+            if ("QueryPlanningTool".equals(type)) source = json(output(answer));
+            Object processed = MlProcessors.apply(source, steps);
+            result.onResponse(Answer.of(MlProcessors.text(processed)));
+        }, result::onFailure);
         switch (type) {
             case "ListIndexTool" -> listIndices(params, listener);
             case "IndexMappingTool" -> indexMapping(params, listener);
@@ -516,7 +527,12 @@ final class MlAgentRunner {
             throw new IllegalArgumentException("Connector ID can't be null or empty");
         }
         String action = params.getOrDefault("connector_action", "EXECUTE");
-        ml.executeConnector(id, action, new LinkedHashMap<String, Object>(params), ActionListener.wrap(tensors -> listener.onResponse(new Answer(null, tensors)), listener::onFailure));
+        ml.executeConnector(id, action, new LinkedHashMap<String, Object>(params), ActionListener.wrap(results -> {
+            List<?> rows = (List<?>) results;
+            Object tensors = MlProcessors.configs(params.get("output_processors")).isEmpty()
+                ? ((Map<?, ?>) rows.getFirst()).get("output") : MlProcessors.connectorOutput(rows);
+            listener.onResponse(new Answer(null, tensors));
+        }, listener::onFailure));
     }
 
     @SuppressWarnings("unchecked")
@@ -528,7 +544,12 @@ final class MlAgentRunner {
         Map<String, Object> input = new LinkedHashMap<>();
         input.put("parameters", new LinkedHashMap<String, Object>(params));
         nested(ml, id, input, chain, ActionListener.wrap(answer -> {
-            Map<String, Object> first = (Map<String, Object>) ((List<?>) ((Map<String, Object>) ((List<?>) answer.get("inference_results")).get(0)).get("output")).get(0);
+            var rows = (List<?>) answer.get("inference_results");
+            if (!MlProcessors.configs(params.get("output_processors")).isEmpty()) {
+                listener.onResponse(new Answer(null, MlProcessors.connectorOutput(rows)));
+                return;
+            }
+            Map<String, Object> first = (Map<String, Object>) ((List<?>) ((Map<?, ?>) rows.getFirst()).get("output")).getFirst();
             listener.onResponse(first.get("result") instanceof String s ? Answer.of(s) : new Answer(null, first.get("dataAsMap")));
         }, listener::onFailure));
     }

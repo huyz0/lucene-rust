@@ -271,6 +271,19 @@ BLUEPRINTS = {
              "  return \"[{\\\"name\\\":\\\"\" + name + \"\\\",\\\"data_type\\\":\\\"\" + dataType + \"\\\",\\\"shape\\\":[2],\\\"data\\\":[\" + v[0] + \",\" + v[1] + \"]}]\";")],
         {"k": "v"}),
         [("text_embedding", {"text_docs": ["hi \"there\""]})]),
+    "processors": (connector("processors", "http", {"endpoint": H},
+        [act("http://${parameters.endpoint}/gen/x", '{"q":"${parameters.q}","drop":0}')], {"k": "v"}),
+        [("remote", {"parameters": {"q": "abc", **opts}}) for opts in [
+            {"input_processors": [{"type": "remove_jsonpath", "paths": ["$.drop"]},
+                                  {"type": "set_field", "path": "$.copy", "source_path": "$.q"}]},
+            {"output_processors": [{"type": "jsonpath_filter", "path": "$.nested.vals"}]},
+            {"response_filter": "$.nested", "output_processors": [{"type": "jsonpath_filter", "path": "$.vals[1]"}]},
+            {"response_filter": "$.absent", "output_processors": [{"type": "jsonpath_filter", "path": "$.nested"}]},
+            {"input_processors": json.dumps([{"type": "regex_replace", "pattern": "abc", "replacement": "def"}]),
+             "output_processors": json.dumps([{"type": "remove_jsonpath", "paths": ["$.nested"]}])},
+            {"output_processors": [{"type": "process_and_set", "path": "$.s",
+                                    "processors": {"type": "jsonpath_filter", "path": "$.nested.vals[2]"}}]},
+        ]]),
     "generic": (connector("generic", "http", {"endpoint": H},
         [act("http://${parameters.endpoint}/gen/x",
              "{ \"q\": \"${parameters.q}\", \"n\": ${parameters.n:-null}, \"d\": \"${parameters.d:-dflt}\" }")], {"k": "v"}),
@@ -385,6 +398,19 @@ def blueprints(c, ours, stock, run):
             for route, payload in calls:
                 path = f"/_plugins/_ml/models/{mid}/_predict" if route == "remote" else f"/_plugins/_ml/_predict/{route}/{mid}"
                 out.append((answer(n.call("POST", path, payload)), seen(take())))
+                if label == "processors":
+                    result, requests = out[-1]
+                    if result[0] != 200 or len(requests) != 1:
+                        raise AssertionError((side, label, result, requests))
+                    rendered = json.loads(requests[0][-1])
+                    actual = result[1]["inference_results"][0]["output"][0]["dataAsMap"]
+                    case = len(out) - 4
+                    if case == 0 and rendered != {"q": "abc", "copy": "abc"}:
+                        raise AssertionError((side, rendered))
+                    if case == 4 and (rendered["q"] != "def" or "nested" in actual):
+                        raise AssertionError((side, rendered, actual))
+                    if case == 5 and actual.get("s") != "s":
+                        raise AssertionError((side, actual))
             out.append(pick(settled(n, mid), MODEL_FIELDS))
             n.call("POST", f"/_plugins/_ml/models/{mid}/_undeploy")
             n.call("DELETE", f"/_plugins/_ml/models/{mid}")
