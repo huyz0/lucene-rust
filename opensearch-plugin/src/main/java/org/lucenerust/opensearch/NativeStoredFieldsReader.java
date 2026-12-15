@@ -230,8 +230,31 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
         SOURCE_USE.get().push(new SourceUse(sourceUnused));
     }
 
+    private static final ThreadLocal<SearchContext> DEFERRED_PREFETCH = new ThreadLocal<>();
+
+    /** The documents of {@code context} are not chosen yet: announce them at this thread's first read. */
+    static void deferPrefetch(SearchContext context) {
+        DEFERRED_PREFETCH.set(context);
+    }
+
+    /** Announce the documents {@code context} will fetch; only a hint, the fetch phase reads every document itself. */
+    static void prefetchFor(SearchContext context) {
+        try {
+            prefetch(
+                context.searcher().getIndexReader(),
+                context.docIdsToLoad(),
+                context.docIdsToLoadFrom(),
+                context.docIdsToLoadSize(),
+                context::isCancelled
+            );
+        } catch (RuntimeException e) {
+            logger.debug("accelerated-search: stored-fields prefetch failed", e);
+        }
+    }
+
     /** A fetch phase ends on this thread, done or failed. */
     static void fetchEnded() {
+        DEFERRED_PREFETCH.remove();
         long[] n = FETCHING.get();
         if (n[0] > 0) {
             if (--n[0] == 0) {
@@ -491,6 +514,11 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
 
         /** Document {@code docID}, natively when enabled and possible, else by Lucene; timed either way. */
         private void read(int docID, StoredFieldVisitor visitor, LuceneDocument lucene, boolean sequential) throws IOException {
+            SearchContext deferred = DEFERRED_PREFETCH.get();
+            if (deferred != null) {
+                DEFERRED_PREFETCH.remove();
+                prefetchFor(deferred);
+            }
             LastDocument l = last;
             if (l != null && l.doc == docID && l.thread == Thread.currentThread() && shared.enabled.getAsBoolean()) {
                 // The same document again, for another field a derived _source rebuilds from:
