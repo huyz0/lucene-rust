@@ -373,6 +373,23 @@ def agentic(call, url):
         raise AssertionError("context carried over to ordinary search")
     inference(call, mid)
     chains(call, mid, aid)
+    conversational = call("POST", "_plugins/_ml/agents/_register",
+                          {"name": "chat-translate", "type": "conversational_flow",
+                           "tools": [tool], "memory": {"type": "conversation_index"}})["agent_id"]
+    pipeline["request_processors"][0]["agentic_query_translator"]["agent_id"] = conversational
+    call("PUT", "_search/pipeline/chat-translate", pipeline)
+    memory = None
+    for label in ("red", "blue"):
+        query = {"query_text": label}
+        if memory:
+            query["memory_id"] = memory
+        result = call("POST", "items/_search?search_pipeline=chat-translate", {"query": {"agentic": query}})
+        ext = result.get("ext", {})
+        if [h["_id"] for h in result["hits"]["hits"]] != [label] or not ext.get("memory_id"):
+            raise AssertionError(("conversational result", result))
+        if memory and memory != ext["memory_id"]:
+            raise AssertionError(("conversation changed", ext))
+        memory = ext["memory_id"]
     return rag(call, url.replace("translate", "answer"))
 
 
