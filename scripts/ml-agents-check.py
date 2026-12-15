@@ -462,6 +462,10 @@ def execution(c, ours, stock, rc):
     one("connector missing", {"type": "ConnectorTool", "parameters": {"connector_id": "zz", "connector_action": "predict"}}, {"parameters": {}})
     one("connector blank", {"type": "ConnectorTool", "parameters": {"connector_id": " "}}, {"parameters": {}})
     one("agent tool", {"type": "AgentTool", "parameters": {"agent_id": "<inner>"}}, {"parameters": {}})
+    one("output nested tool", {"type": "AgentTool", "parameters": {
+        "agent_id": "<inner>", "output_processors": json.dumps([{
+            "type": "jsonpath_filter", "path": "$.mlModelOutputs[0].mlModelTensors[0].name", "default": "missing"
+        }])}}, {"parameters": {}})
     one("agent tool missing", {"type": "AgentTool", "parameters": {"agent_id": "zz"}}, {"parameters": {}})
     one("agent tool blank", {"type": "AgentTool"}, {"parameters": {}})
     one("scratch write", {"type": "WriteToScratchPadTool"}, {"parameters": {"notes": "a\nb"}})

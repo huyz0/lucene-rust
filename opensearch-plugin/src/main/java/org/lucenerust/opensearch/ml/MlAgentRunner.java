@@ -544,7 +544,12 @@ final class MlAgentRunner {
         Map<String, Object> input = new LinkedHashMap<>();
         input.put("parameters", new LinkedHashMap<String, Object>(params));
         nested(ml, id, input, chain, ActionListener.wrap(answer -> {
-            Map<String, Object> first = (Map<String, Object>) ((List<?>) ((Map<String, Object>) ((List<?>) answer.get("inference_results")).get(0)).get("output")).get(0);
+            var rows = (List<?>) answer.get("inference_results");
+            if (!MlProcessors.configs(params.get("output_processors")).isEmpty()) {
+                listener.onResponse(new Answer(null, MlProcessors.connectorOutput(rows)));
+                return;
+            }
+            Map<String, Object> first = (Map<String, Object>) ((List<?>) ((Map<?, ?>) rows.getFirst()).get("output")).getFirst();
             listener.onResponse(first.get("result") instanceof String s ? Answer.of(s) : new Answer(null, first.get("dataAsMap")));
         }, listener::onFailure));
     }

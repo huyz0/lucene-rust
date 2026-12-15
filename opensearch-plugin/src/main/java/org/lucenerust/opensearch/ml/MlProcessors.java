@@ -24,8 +24,20 @@ final class MlProcessors {
     }
 
     static List<?> configs(Object config) {
-        if (config instanceof String s) config = MlAgentRunner.json(s);
+        if (config instanceof String s) config = configValue(MlAgentRunner.json(s));
         return config instanceof List<?> list ? list : List.of();
+    }
+
+    // Stock decodes numbers as doubles only when parsing an untyped JSON configuration.
+    private static Object configValue(Object value) {
+        if (value instanceof Number n) return n.doubleValue();
+        if (value instanceof List<?> list) return list.stream().map(MlProcessors::configValue).toList();
+        if (value instanceof Map<?, ?> map) {
+            var result = new java.util.LinkedHashMap<Object, Object>();
+            map.forEach((key, item) -> result.put(key, configValue(item)));
+            return result;
+        }
+        return value;
     }
 
     static Map<String, Object> finish(Map<String, Object> rendered, Map<String, Object> request) {
@@ -231,7 +243,10 @@ final class MlProcessors {
             };
         }
         Object raw = spec.containsKey("groups") ? spec.get("groups") : "1";
-        if (raw instanceof String s && s.trim().startsWith("[")) raw = configs(s);
+        if (raw instanceof String s && s.trim().startsWith("[") && s.trim().endsWith("]")) {
+            String trimmed = s.trim();
+            raw = List.of(trimmed.substring(1, trimmed.length() - 1).split(","));
+        }
         var groups = new ArrayList<Integer>();
         for (var group : raw instanceof List<?> list ? list : List.of(raw)) groups.add(Integer.parseInt(group.toString().trim()));
         if (groups.isEmpty()) throw new IllegalArgumentException("Expected capture groups");
