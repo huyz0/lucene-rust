@@ -85,7 +85,24 @@ def register_local(call, group, archive, name, worker=None):
     for number, chunk in enumerate((archive[:split], archive[split:])):
         call("POST", f"_plugins/_ml/models/{mid}/upload_chunk/{number}", chunk)
     plan = {"node_ids": [worker]} if worker else {}
-    completed(call, call("POST", f"_plugins/_ml/models/{mid}/_deploy", plan))
+    path = f"_plugins/_ml/models/{mid}/_deploy"
+    if worker:
+        key = "plugins.ml_commons.max_deploy_model_tasks_per_node"
+        previous = call("GET", "_cluster/settings?flat_settings=true")["transient"].get(key)
+        call("PUT", "_cluster/settings", {"transient": {key: 0}})
+        try:
+            task = call("POST", path, plan)["task_id"]
+            for _ in range(90):
+                failed = call("GET", "_plugins/_ml/tasks/" + task)
+                if failed["state"] in ("COMPLETED", "FAILED", "COMPLETED_WITH_ERROR"):
+                    break
+                time.sleep(1)
+            if failed["state"] != "FAILED" or json.loads(failed["error"]) != {worker: "exceed max running task limit"}:
+                raise AssertionError(("expected pinned worker refusal", failed))
+            await_workers(call, [(mid, None)], absent=True)
+        finally:
+            call("PUT", "_cluster/settings", {"transient": {key: previous}})
+    completed(call, call("POST", path, plan))
     if worker:
         await_workers(call, [(mid, None)], worker)
     return mid, embedding(call, mid)
