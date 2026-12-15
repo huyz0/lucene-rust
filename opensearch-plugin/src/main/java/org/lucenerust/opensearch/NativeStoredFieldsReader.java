@@ -135,6 +135,29 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
      */
     private static final ThreadLocal<long[]> FETCHING = ThreadLocal.withInitial(() -> new long[2]);
 
+    /**
+     * Native fetch counters of this thread, folded into {@link SearchStats} once per fetch phase
+     * instead of with three atomic adds and two clock reads per document. Every {@value #TIME_EVERY}th
+     * document is timed and stands for the others.
+     */
+    private static final class Tally {
+        SearchStats stats;
+        long docs;
+        long sequential;
+        long nanos;
+        int tick;
+
+        void flush() {
+            if (stats != null && (docs | nanos) != 0) {
+                stats.nativeFetches(docs, sequential, nanos);
+            }
+            docs = sequential = nanos = 0;
+        }
+    }
+
+    private static final int TIME_EVERY = 8;
+    private static final ThreadLocal<Tally> TALLY = ThreadLocal.withInitial(Tally::new);
+
     /** A fetch phase starts on this thread; {@code vectorsDropped}: its output never shows a k-NN vector. */
     static void fetchStarted(boolean vectorsDropped) {
         long[] n = FETCHING.get();
@@ -148,6 +171,7 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
         if (n[0] > 0) {
             if (--n[0] == 0) {
                 NativeDocumentBatch.clear();
+                TALLY.get().flush();
             }
             n[1] >>>= 1;
         }
@@ -409,11 +433,23 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
                 replay(fieldInfos, l.blob, visitor, (fi, v) -> derivedSource(h, docID, fi, v, lucene), values(h, docID, lucene));
                 return;
             }
-            long start = System.nanoTime();
-            if (shared.enabled.getAsBoolean() && nativeDocument(docID, visitor, sequential, lucene)) {
-                shared.stats.fetchTime(true, System.nanoTime() - start);
+            Tally tally = TALLY.get();
+            if (tally.stats != shared.stats) {
+                tally.flush();
+                tally.stats = shared.stats;
+            }
+            boolean timed = (++tally.tick % TIME_EVERY) == 0;
+            long start = timed ? System.nanoTime() : 0;
+            if (shared.enabled.getAsBoolean() && nativeDocument(docID, visitor, sequential, lucene, tally)) {
+                if (timed) {
+                    tally.nanos += (System.nanoTime() - start) * TIME_EVERY;
+                }
+                if (FETCHING.get()[0] == 0) {
+                    tally.flush();
+                }
                 return;
             }
+            start = System.nanoTime();
             lucene.document(docID, visitor);
             shared.stats.fetchTime(false, System.nanoTime() - start);
         }
@@ -438,7 +474,7 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
         }
 
         /** Document {@code docID} replayed into {@code visitor} from the native reader; false when it cannot be. */
-        private boolean nativeDocument(int docID, StoredFieldVisitor visitor, boolean sequential, LuceneDocument lucene)
+        private boolean nativeDocument(int docID, StoredFieldVisitor visitor, boolean sequential, LuceneDocument lucene, Tally tally)
             throws IOException {
             if (live) {
                 // The writer's buffered documents: the leaf reads them from its view itself.
@@ -451,7 +487,8 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
             boolean derived = shared.derivedSource;
             if (!derived && FETCHING.get()[0] == 1 && NativeDocumentBatch.read(this, h, ord, docID, bytes ->
                 replay(fieldInfos, bytes, visitor, (fi, v) -> derivedSource(h, docID, fi, v, lucene), values(h, docID, lucene)))) {
-                shared.stats.nativeFetch(sequential);
+                tally.docs++;
+                tally.sequential += sequential ? 1 : 0;
                 return true;
             }
             int rc = NativeSearch.document(h, ord, docID, bytes -> {
@@ -479,7 +516,8 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
                 logger.warn("accelerated-search: native stored fields failed ({}), reading with Lucene: {}", rc, NativeBridge.lastError());
                 return false;
             }
-            shared.stats.nativeFetch(sequential);
+            tally.docs++;
+            tally.sequential += sequential ? 1 : 0;
             return true;
         }
 

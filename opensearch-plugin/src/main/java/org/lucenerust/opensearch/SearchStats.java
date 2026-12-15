@@ -96,6 +96,15 @@ public final class SearchStats {
         }
     }
 
+    /** The native fetch counters of one fetch phase, kept by the thread that ran it. */
+    void nativeFetches(long docs, long sequential, long nanos) {
+        nativeFetches.add(docs);
+        if (sequential != 0) {
+            nativeSequentialFetches.add(sequential);
+        }
+        fetchNativeNanos.add(nanos);
+    }
+
     private final LongAdder sourcesWithoutVectors = new LongAdder();
 
     /** A derived {@code _source} read without its vectors, for a fetch whose filter drops them. */
