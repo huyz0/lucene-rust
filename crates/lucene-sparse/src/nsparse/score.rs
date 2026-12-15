@@ -1,6 +1,6 @@
 //! NativeIndexScorer with nsparse's cut, heap and block budget semantics.
 use super::{Layout, NativeIndex, Quantized};
-use crate::{vector::TOKEN_MODULUS, Error, Result, SparseAnnQuery};
+use crate::{Error, Result, SparseAnnQuery};
 use lucene_util::fixed_bit_set::FixedBitSet;
 use std::{
     cmp::Ordering,
@@ -69,10 +69,10 @@ impl NativeIndex {
                 "invalid native sparse search parameters".into(),
             ));
         }
-        let mut folded = BTreeMap::<usize, f32>::new();
+        let mut weights = BTreeMap::<usize, f32>::new();
         for &(id, w) in &query.tokens {
-            folded
-                .entry((id % TOKEN_MODULUS) as usize)
+            weights
+                .entry(id as usize)
                 .and_modify(|v| *v = v.max(w))
                 .or_insert(w);
         }
@@ -89,7 +89,7 @@ impl NativeIndex {
             let scale = match &self.layout {
                 Layout::Inverted(lists) => {
                     let mut scores = BTreeMap::new();
-                    for (&term, &w) in &folded {
+                    for (&term, &w) in &weights {
                         if let Some(list) = lists.get(term) {
                             for &(id, value) in list {
                                 if accepts(id) {
@@ -106,7 +106,7 @@ impl NativeIndex {
                 Layout::Clustered(index) => {
                     let mut dense = vec![0u8; index.lists.len()];
                     let mut cut = Vec::new();
-                    for (&token, &value) in &folded {
+                    for (&token, &value) in &weights {
                         let code = (value * (255.0 / ceiling)).round() as u8;
                         if let Some(slot) = dense.get_mut(token) {
                             *slot = code;

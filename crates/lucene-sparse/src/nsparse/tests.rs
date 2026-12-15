@@ -69,6 +69,33 @@ fn stock_scores() {
 }
 
 #[test]
+fn native_tokens_retain_all_sixteen_bits() {
+    use lucene_codecs::field_infos::FieldInfo;
+    let info = FieldInfo::new("emb", 1).with_attributes(
+        [
+            ("sparse_vector_field", "true"),
+            ("engine", "native"),
+            ("approximate_threshold", "1000"),
+        ]
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .to_vec(),
+    );
+    let ids = [0u32, 32768, 32767, 65535];
+    let mut builder = NativeBuilder::new(&info, 4).unwrap();
+    for (doc, id) in ids.into_iter().enumerate() {
+        let value = [id.to_be_bytes(), 1f32.to_be_bytes()].concat();
+        builder.add(doc as i32, &value).unwrap();
+    }
+    let bytes = builder.finish(&[0; 16]).unwrap();
+    let index = NativeIndex::open(&bytes, 4).unwrap();
+    for (doc, id) in ids.into_iter().enumerate() {
+        let q = query(&format!("{id}:1"));
+        let hits = index.search(&q, 16., None, None).unwrap();
+        assert_eq!(hits, [(doc as i32, 1.)]);
+    }
+}
+
+#[test]
 fn live_and_explicit_filters() {
     let mut live = FixedBitSet::new(121);
     for i in 1..=80 {

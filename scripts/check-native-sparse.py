@@ -67,8 +67,26 @@ def query(field="emb", tokens=None, tag=None):
         "query_tokens": tokens or {"0": 1.5}, "method_parameters": params}}}}
 
 
+RAW_IDS = ("0", "32768", "32767", "65535")
+
+
+def raw_tokens(port):
+    req(port, "PUT", "/raw", mapping("exact"))
+    for token in RAW_IDS:
+        req(port, "PUT", f"/raw/_doc/{token}", {"emb": {token: 1.0}})
+    req(port, "POST", "/raw/_flush")
+    req(port, "POST", "/raw/_refresh")
+
+
 def compare(ports, stage):
     count = 0
+    for token in RAW_IDS:
+        for port in ports:
+            reply = req(port, "POST", "/raw/_search", query(tokens={token: 1.0}))
+            hits = [(h["_id"], h["_score"]) for h in reply["hits"]["hits"]]
+            if reply["_shards"]["failed"] or hits != [(token, 1.0)]:
+                raise AssertionError((stage, token, port, hits))
+        count += 1
     for index in LAYOUTS:
         for body in [query(), query("x_emb"), query(tokens={"0": 4.25, "2": 0.5}), query(tag=2)]:
             hits = []
@@ -138,6 +156,7 @@ def run(root):
         assert disabled[0] == disabled[1], disabled
         for port in ports:
             enable(port, True)
+            raw_tokens(port)
             for index in LAYOUTS:
                 populate(port, index)
         compare(ports, "flushed")

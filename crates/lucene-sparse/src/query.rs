@@ -214,7 +214,7 @@ impl DocumentQuery for SparseAnnQuery {
         let forward = forward_vectors(reader, &field)?;
         let view = SegmentView {
             max_doc: reader.max_doc,
-            live_docs: reader.live_docs(),
+            live_docs: leaf.live_docs.or_else(|| reader.live_docs()),
             forward: forward.as_deref(),
             postings,
         };

@@ -21,6 +21,8 @@ import org.lucenerust.opensearch.NativeSparse;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.lang.foreign.MemorySegment;
+import java.lang.foreign.ValueLayout;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
@@ -239,29 +241,34 @@ final class ClusteringDocValuesFormat extends DocValuesFormat {
             for (String field : nativeFields) {
                 if (field.contains("/") || field.contains("\\")) throw new IOException("invalid native sparse field name");
                 long handle = clusterers.remove(field);
-                byte[] index = NativeSparse.sparsePostingsWrite(new long[] { handle }, state.segmentInfo.getId());
-                if (index == null) throw failure("native field [" + field + "]");
                 String name = state.segmentInfo.name + "_101_" + field + ".nsparse";
-                try (IndexOutput out = state.directory.createOutput(name, state.context)) {
-                    out.writeBytes(index, 0, index.length);
-                }
+                int rc = NativeSparse.sparsePostingsWrite(new long[] { handle }, state.segmentInfo.getId(),
+                    index -> write(name, index));
+                if (rc != 0) throw failure("native field [" + field + "]");
             }
             long[] handles = clusterers.values().stream().mapToLong(Long::longValue).toArray();
             // The write takes the handles, whatever its outcome.
             clusterers.clear();
-            byte[] files = NativeSparse.sparsePostingsWrite(handles, state.segmentInfo.getId());
-            if (files == null) {
-                throw failure("segment [" + state.segmentInfo.name + "]");
-            }
-            int sitLength = Math.toIntExact(ByteBuffer.wrap(files, 0, Long.BYTES).order(ByteOrder.LITTLE_ENDIAN).getLong());
-            write(TERMS_EXTENSION, files, Long.BYTES, sitLength);
-            write(POSTINGS_EXTENSION, files, Long.BYTES + sitLength, files.length - Long.BYTES - sitLength);
+            int rc = NativeSparse.sparsePostingsWrite(handles, state.segmentInfo.getId(), files -> {
+                long sitLength = files.get(ValueLayout.JAVA_LONG_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN), 0);
+                String segment = state.segmentInfo.name;
+                write(IndexFileNames.segmentFileName(segment, state.segmentSuffix, TERMS_EXTENSION),
+                    files.asSlice(Long.BYTES, sitLength));
+                write(IndexFileNames.segmentFileName(segment, state.segmentSuffix, POSTINGS_EXTENSION),
+                    files.asSlice(Long.BYTES + sitLength));
+            });
+            if (rc != 0) throw failure("segment [" + state.segmentInfo.name + "]");
         }
 
-        private void write(String extension, byte[] bytes, int offset, int length) throws IOException {
-            String name = IndexFileNames.segmentFileName(state.segmentInfo.name, state.segmentSuffix, extension);
+        private void write(String name, MemorySegment bytes) throws IOException {
             try (IndexOutput out = state.directory.createOutput(name, state.context)) {
-                out.writeBytes(bytes, offset, length);
+                byte[] buffer = new byte[(int) Math.min(64 * 1024, bytes.byteSize())];
+                for (long offset = 0; offset < bytes.byteSize();) {
+                    int count = (int) Math.min(buffer.length, bytes.byteSize() - offset);
+                    MemorySegment.copy(bytes, ValueLayout.JAVA_BYTE, offset, buffer, 0, count);
+                    out.writeBytes(buffer, 0, count);
+                    offset += count;
+                }
             }
         }
     }
