@@ -3167,11 +3167,7 @@ impl FieldTerms {
         &'a self,
         pattern: &'a WildcardPattern,
     ) -> impl Iterator<Item = Result<(Vec<u8>, SeekedTerm)>> + 'a {
-        Intersect::new(
-            self,
-            DfaFiltered::new(PrefixMatcher(pattern), pattern.to_dfa_cached()),
-            pattern.literal_prefix(),
-        )
+        wildcard_walk::open(self, pattern)
     }
 
     /// `CompiledAutomaton.getTermsEnum(terms)`: by the automaton's type,
@@ -5766,6 +5762,8 @@ pub fn open_shared(
 
     Ok(BlockTreeFields { fields })
 }
+
+mod wildcard_walk;
 
 #[cfg(test)]
 mod tests;

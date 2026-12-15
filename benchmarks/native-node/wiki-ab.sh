@@ -29,7 +29,7 @@ run_node() {  # label kind data lib
   done
 }
 for r in $(seq $ROUNDS_AB); do
-  run_node stock stock "$D/stock" ""
+  [ -z "${SKIP_STOCK:-}" ] && run_node stock stock "$D/stock" ""
   for b in "${B[@]}"; do run_node ${b%%=*} plugin "$D/plugin" "${b#*=}"; done
 done
 native_stop

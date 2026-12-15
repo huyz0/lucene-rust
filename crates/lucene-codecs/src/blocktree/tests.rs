@@ -3622,3 +3622,32 @@ fn every_resigned_single_byte_terms_dict_corruption_is_an_error_or_a_clean_decod
         "only {rejected} of {total} re-signed .tim/.tip/.tmd corruptions were rejected"
     );
 }
+
+#[test]
+fn leading_wildcard_uses_the_ngram_index_and_agrees_with_the_scan() {
+    let b = Builder::new();
+    let words: Vec<String> = (0..400)
+        .map(|i| format!("w{i:04}{}", ["ing", "ed", "xz"][i % 3]))
+        .collect();
+    let rows: Vec<(&str, u32, u64)> = words.iter().map(|w| (w.as_str(), 1, 1)).collect();
+    let (tim, tip, tmd) = b.build(IndexOptions::DocsAndFreqs, &rows);
+    let fis = FieldInfos {
+        fields: vec![field_info(0, "text", IndexOptions::DocsAndFreqs)],
+    };
+    let fields = open(&tim, &tip, &tmd, &fis, &b.id, &b.suffix, 5).unwrap();
+    let field = fields.field("text").unwrap();
+    for pat in [&b"*0123xz"[..], b"*xz", b"*w00?1ing", b"*12*ed"] {
+        let pattern = WildcardPattern::new(pat);
+        let want: Vec<Vec<u8>> = words
+            .iter()
+            .map(|w| w.as_bytes().to_vec())
+            .filter(|w| pattern.matches(w))
+            .collect();
+        // The first walks run before the index exists; later ones use it.
+        for _ in 0..4 {
+            let got: Vec<Vec<u8>> = field.intersect(&pattern).map(|r| r.unwrap().0).collect();
+            assert_eq!(got, want, "pattern {:?}", String::from_utf8_lossy(pat));
+        }
+    }
+    assert!(field.ngram_index_built());
+}
