@@ -11,6 +11,10 @@ model endpoint on both clusters. For `output_processors`, compare the returned
 model output and the final tool result. Test a missing `response_filter` path
 as well. In that case the processor chain can see the full response.
 
+For online embedding requests, keep `input_docs_processed_step_size` between
+1 and 2,147,483,647. Check that the final short batch returns the remaining
+vectors in input order.
+
 ## Dropping it into a stock cluster
 
 - **Moving shards.** A stock node needs compatible settings, mappings and segment formats. Check the [migration guide](../learn/migration.md) before moving a shard or removing the plugin. Plugin-only settings can prevent opening an index even when the files are readable.

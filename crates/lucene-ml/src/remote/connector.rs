@@ -408,7 +408,7 @@ impl Connector {
             return Ok(vec![input]);
         };
         let step = if let Some(s) = self.parameters.get("input_docs_processed_step_size") {
-            let s: i64 = s
+            let s: i32 = s
                 .parse()
                 .map_err(|_| arg(format!("For input string: \"{s}\"")))?;
             if s <= 0 {
