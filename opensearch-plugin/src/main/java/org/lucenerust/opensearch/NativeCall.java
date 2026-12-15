@@ -149,8 +149,13 @@ final class NativeCall {
         }
 
         MemorySegment ints(int[] a) {
-            MemorySegment s = alloc((long) a.length * Integer.BYTES);
-            MemorySegment.copy(a, 0, s, JAVA_INT, 0, a.length);
+            return ints(a, 0, a.length);
+        }
+
+        MemorySegment ints(int[] a, int from, int count) {
+            java.util.Objects.checkFromIndexSize(from, count, a.length);
+            MemorySegment s = alloc((long) count * Integer.BYTES);
+            MemorySegment.copy(a, from, s, JAVA_INT, 0, count);
             return s;
         }
 
@@ -228,6 +233,29 @@ final class NativeCall {
         try (Scratch s = Scratch.open()) {
             MemorySegment result = ownedSlot(s);
             int rc = (int) call.invokeExact(handle, segment, doc, ptrOf(result), lenOf(result));
+            if (rc != OK) {
+                return rc;
+            }
+            bytes = owned(result);
+        } catch (Throwable t) {
+            throw rethrow(t);
+        }
+        lend(bytes, use);
+        return OK;
+    }
+
+    /** Fetch flag of {@code fetch.rs}: leave {@code _source} out of the blob. */
+    static final int SKIP_SOURCE = 1;
+
+    /** {@link #lendOwned} for a call that also takes fetch {@code flags} after the document. */
+    static int lendOwned(MethodHandle call, long handle, int segment, int doc, int flags, NativeBridge.Borrowed use) throws IOException {
+        if (use == null) {
+            return nullArgument("use");
+        }
+        MemorySegment bytes;
+        try (Scratch s = Scratch.open()) {
+            MemorySegment result = ownedSlot(s);
+            int rc = (int) call.invokeExact(handle, segment, doc, flags, ptrOf(result), lenOf(result));
             if (rc != OK) {
                 return rc;
             }

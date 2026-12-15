@@ -87,13 +87,87 @@ pub const DV_SORTED_SET: u8 = 2;
 /// Segment `segment`'s document `doc` (segment-local) of the handle's reader,
 /// encoded (see the module doc).
 pub fn document_blob(h: &JvmReaderHandle, segment: i32, doc: i32) -> Result<Vec<u8>, Status> {
+    document_blob_with(h, segment, doc, 0)
+}
+
+/// [`document_blob`] with `flags` ([`SKIP_SOURCE`]).
+pub fn document_blob_with(
+    h: &JvmReaderHandle,
+    segment: i32,
+    doc: i32,
+    flags: u32,
+) -> Result<Vec<u8>, Status> {
+    document_blob_reusing(h, segment, doc, flags, Vec::new())
+}
+
+/// Fetch flag: leave the `_source` field out of the blob. The plugin sets it when no part of the
+/// fetch phase reads `_source`, so its bytes are neither copied into the frame nor sent over.
+pub const SKIP_SOURCE: u32 = 1;
+
+/// Encode one document, recycling only the allocation from the preceding hit.
+/// A fresh visitor resets field ordinals, counts, and derived-source metadata.
+pub fn document_blob_reusing(
+    h: &JvmReaderHandle,
+    segment: i32,
+    doc: i32,
+    flags: u32,
+    mut out: Vec<u8>,
+) -> Result<Vec<u8>, Status> {
+    out.clear();
+    encode_document(h, segment, doc, flags, out)
+}
+
+/// Empty destination for one stored document. A bounded writer must track
+/// overflow and discard the entire document when it does not fit.
+pub trait Output {
+    /// Append field data.
+    fn extend_from_slice(&mut self, src: &[u8]);
+    fn push(&mut self, b: u8) {
+        self.extend_from_slice(&[b]);
+    }
+    fn reserve(&mut self, _n: usize) {}
+    /// Replace the initial four bytes with the final field count.
+    fn patch(&mut self, n: i32);
+}
+impl Output for Vec<u8> {
+    fn extend_from_slice(&mut self, src: &[u8]) {
+        Vec::extend_from_slice(self, src);
+    }
+    fn push(&mut self, b: u8) {
+        Vec::push(self, b);
+    }
+    fn reserve(&mut self, n: usize) {
+        Vec::reserve(self, n);
+    }
+    fn patch(&mut self, n: i32) {
+        self[..4].copy_from_slice(&n.to_le_bytes());
+    }
+}
+
+/// Visit a single document into an empty writer, returning it on success.
+pub fn encode_document<T: Output>(
+    h: &JvmReaderHandle,
+    segment: i32,
+    doc: i32,
+    flags: u32,
+    mut out: T,
+) -> Result<T, Status> {
     const WHAT: &str = "ffi_jvm_reader_document";
     let reader = segment_reader(h, segment, WHAT)?;
     check_doc(reader, doc, WHAT)?;
+    out.extend_from_slice(&0i32.to_le_bytes());
     let mut blob = Blob {
-        out: 0i32.to_le_bytes().to_vec(),
+        out,
         count: 0,
         derived_source: reader.derived_source_number(),
+        skip: (flags & SKIP_SOURCE != 0)
+            .then(|| {
+                reader
+                    .field_infos()
+                    .field_by_name("_source")
+                    .map(|f| f.number)
+            })
+            .flatten(),
         ordinal: -1,
     };
     let stored = reader.visit_stored_document(doc, &mut blob).map_err(|e| {
@@ -110,7 +184,7 @@ pub fn document_blob(h: &JvmReaderHandle, segment: i32, doc: i32) -> Result<Vec<
         return Err(Status::Decode);
     }
     let Blob { mut out, count, .. } = blob;
-    out[..4].copy_from_slice(&count.to_le_bytes());
+    out.patch(count);
     Ok(out)
 }
 
@@ -327,16 +401,18 @@ impl StoredFieldVisitor for SourceOnly {
 /// Encodes every field it is shown (see the module doc), straight from the
 /// decompressed bytes: no [`lucene_codecs::stored_fields::Document`] in
 /// between. `out` starts with room for the count, written last.
-pub struct Blob {
-    pub out: Vec<u8>,
+pub struct Blob<T = Vec<u8>> {
+    pub out: T,
     pub count: i32,
     /// The `_source` field number in a derived-source segment: written as [`DERIVED_SOURCE`].
     pub derived_source: Option<i32>,
+    /// A field number the blob leaves out ([`SKIP_SOURCE`]'s `_source`).
+    pub skip: Option<i32>,
     /// The position of the field being read, counted from 0.
     pub ordinal: i32,
 }
 
-impl Blob {
+impl<T: Output> Blob<T> {
     fn field(&mut self, number: i32, ty: u8) -> stored_fields::Result<()> {
         self.count = self.count.checked_add(1).ok_or_else(too_large)?;
         self.out.extend_from_slice(&number.to_le_bytes());
@@ -357,9 +433,12 @@ fn too_large() -> stored_fields::Error {
     lucene_store::Error::Corrupted("a document too large for the JVM".into()).into()
 }
 
-impl StoredFieldVisitor for Blob {
-    fn needs_field(&mut self, _field_number: i32) -> stored_fields::Result<VisitStatus> {
+impl<T: Output> StoredFieldVisitor for Blob<T> {
+    fn needs_field(&mut self, field_number: i32) -> stored_fields::Result<VisitStatus> {
         self.ordinal = self.ordinal.checked_add(1).ok_or_else(too_large)?;
+        if self.skip == Some(field_number) {
+            return Ok(VisitStatus::No);
+        }
         Ok(VisitStatus::Yes)
     }
 

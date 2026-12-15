@@ -547,7 +547,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
                 indexModule.addSearchOperationListener(new SearchOperationListener() {
                     @Override
                     public void onPreFetchPhase(SearchContext context) {
-                        NativeStoredFieldsReader.fetchStarted(stockKnn == false && DerivedSource.vectorsDropped(context));
+                        NativeStoredFieldsReader.fetchStarted(stockKnn == false && DerivedSource.vectorsDropped(context), NativeStoredFieldsReader.sourceUnused(context));
                         // What the fetch phase's native reads hold is the request's: charged to its
                         // request breaker, under the node's off-heap bound, and stopped by a cancel.
                         FETCH_MEMORY.get().push(NativeMemory.open(context, "accelerated_fetch"));
@@ -563,7 +563,8 @@ public class AcceleratedSearchPlugin extends Plugin implements
                                 context.searcher().getIndexReader(),
                                 context.docIdsToLoad(),
                                 context.docIdsToLoadFrom(),
-                                context.docIdsToLoadSize()
+                                context.docIdsToLoadSize(),
+                                context::isCancelled
                             );
                         } catch (RuntimeException e) {
                             // Only a hint: the fetch phase reads every document itself.

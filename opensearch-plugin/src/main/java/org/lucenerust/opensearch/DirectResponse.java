@@ -4,18 +4,19 @@
 package org.lucenerust.opensearch;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.function.Function;
 
-import org.apache.lucene.document.Document;
-import org.apache.lucene.document.DocumentStoredFieldVisitor;
+import org.apache.lucene.index.FieldInfo;
+import org.apache.lucene.index.StoredFieldDataInput;
+import org.apache.lucene.index.StoredFieldVisitor;
 import org.apache.lucene.index.IndexReader;
 import org.apache.lucene.index.StoredFields;
 import org.apache.lucene.util.BytesRef;
 import org.opensearch.common.xcontent.XContentHelper;
 import org.opensearch.common.xcontent.json.JsonXContent;
 import org.opensearch.core.common.bytes.BytesArray;
+import org.opensearch.core.common.bytes.BytesReference;
 import org.opensearch.core.xcontent.MediaTypeRegistry;
 import org.opensearch.core.xcontent.XContentBuilder;
 import org.opensearch.index.mapper.Uid;
@@ -48,11 +49,11 @@ final class DirectResponse {
 
     private DirectResponse() {}
 
-    /** The response's JSON, or null when a hit holds something a direct search leaves to OpenSearch. */
-    static String write(String index, IndexReader reader, long start, int from, int size, long countLimit, Hits hits, Shape shape) throws IOException {
+    /** The response's JSON as UTF-8 bytes, or null when a hit holds something a direct search leaves to OpenSearch. */
+    static BytesReference write(String index, IndexReader reader, long start, int from, int size, long countLimit, Hits hits, Shape shape) throws IOException {
         long[] counts = hits.counts();
         int found = (int) counts[0];
-        StringBuilder out = new StringBuilder(512 + Math.max(found - from, 0) * 512);
+        JsonOut out = new JsonOut(512 + Math.max(found - from, 0) * 512);
         out.append("{\"took\":").append((System.nanoTime() - start) / 1_000_000)
             .append(",\"timed_out\":false,\"_shards\":{\"total\":1,\"successful\":1,\"skipped\":0,\"failed\":0},\"hits\":{");
         if (countLimit == 0 && shape.totalAsInt()) {
@@ -70,11 +71,12 @@ final class DirectResponse {
         String[] fields = hits.fields() == null ? null : hits.fields().render(reader, hits.docs(), from, found);
         // StoredFields is thread-confined. Reuse its per-leaf readers only within this response.
         StoredFields stored = from < found && (shape.ids() || shape.source()) ? reader.storedFields() : null;
+        HitFields visitor = stored == null ? null : new HitFields(shape.source());
         for (int i = from; i < found; i++) {
-            if (i > from && out.charAt(out.length() - 1) != '[') {
+            if (i > from && out.last() != '[') {
                 out.append(',');
             }
-            if (hit(out, index, stored, hits, i, shape, fields == null ? null : fields[i - from]) == false) {
+            if (hit(out, index, stored, visitor, hits, i, shape, fields == null ? null : fields[i - from]) == false) {
                 return null;
             }
         }
@@ -83,7 +85,7 @@ final class DirectResponse {
             out.append(',').append(hits.aggregations());
         }
         out.append('}');
-        return out.toString();
+        return out.toBytes();
     }
 
     private static String maxScore(Hits hits, int found, int size) {
@@ -93,19 +95,76 @@ final class DirectResponse {
         return hits.sort() == null ? Float.toString(hits.scores()[0]) : hits.maxScore();
     }
 
-    private static boolean hit(StringBuilder out, String index, StoredFields stored, Hits hits, int i, Shape shape, String fields) throws IOException {
-        Document doc = null;
-        BytesRef id = null;
-        BytesRef sourceBytes = null;
+    /** The stored fields of one hit, read into buffers the next hit reuses: no {@code Document} per hit. */
+    private static final class HitFields extends StoredFieldVisitor implements NativeStoredFieldsReader.SourceNeed {
+        private final boolean wantSource;
+        byte[] id = new byte[64];
+        int idLength = -1;
+        byte[] source = new byte[1024];
+        int sourceLength = -1;
+        String routing;
+        java.util.ArrayList<String> ignored = new java.util.ArrayList<>(0);
+
+        HitFields(boolean wantSource) {
+            this.wantSource = wantSource;
+        }
+
+        @Override
+        public boolean sourceWanted() {
+            return wantSource;
+        }
+
+        void reset() {
+            idLength = -1;
+            sourceLength = -1;
+            routing = null;
+            ignored.clear();
+        }
+
+        @Override
+        public Status needsField(FieldInfo fieldInfo) {
+            return switch (fieldInfo.name) {
+                case "_id", "_routing", "_ignored" -> Status.YES;
+                case "_source" -> wantSource ? Status.YES : Status.NO;
+                default -> Status.NO;
+            };
+        }
+
+        @Override
+        public void binaryField(FieldInfo fieldInfo, StoredFieldDataInput value) throws IOException {
+            int n = value.length();
+            if ("_id".equals(fieldInfo.name)) {
+                if (id.length < n) {
+                    id = new byte[Math.max(n, id.length * 2)];
+                }
+                value.in().readBytes(id, 0, n);
+                idLength = n;
+            } else if ("_source".equals(fieldInfo.name)) {
+                if (source.length < n) {
+                    source = new byte[(int) Math.min(Integer.MAX_VALUE - 8L, Math.max((long) n, (long) source.length * 2))];
+                }
+                value.in().readBytes(source, 0, n);
+                sourceLength = n;
+            } else {
+                value.in().skipBytes(n);
+            }
+        }
+
+        @Override
+        public void stringField(FieldInfo fieldInfo, String value) {
+            if ("_routing".equals(fieldInfo.name)) {
+                routing = value;
+            } else if ("_ignored".equals(fieldInfo.name)) {
+                ignored.add(value);
+            }
+        }
+    }
+
+    private static boolean hit(JsonOut out, String index, StoredFields stored, HitFields visitor, Hits hits, int i, Shape shape, String fields) throws IOException {
         if (stored != null) {
-            DocumentStoredFieldVisitor visitor = shape.source()
-                ? new DocumentStoredFieldVisitor("_id", "_source", "_routing", "_ignored")
-                : new DocumentStoredFieldVisitor("_id", "_routing", "_ignored");
+            visitor.reset();
             stored.document(hits.docs()[i], visitor);
-            doc = visitor.getDocument();
-            id = doc.getBinaryValue("_id");
-            sourceBytes = doc.getBinaryValue("_source");
-            if (id == null || sourceBytes == null && shape.source()) {
+            if (visitor.idLength < 0 || visitor.sourceLength < 0 && shape.source()) {
                 return false;
             }
         }
@@ -113,22 +172,22 @@ final class DirectResponse {
         json(out, index);
         if (shape.ids()) {
             out.append(",\"_id\":");
-            json(out, Uid.decodeId(id.bytes, id.offset, id.length));
+            json(out, Uid.decodeId(visitor.id, 0, visitor.idLength));
         }
         out.append(",\"_score\":").append(hits.scores() == null ? "null" : Float.toString(hits.scores()[i]));
-        String routing = shape.ids() ? doc.get("_routing") : null;
+        String routing = shape.ids() ? visitor.routing : null;
         if (routing != null) {
             out.append(",\"_routing\":");
             json(out, routing);
         }
-        String[] ignored = shape.ids() ? doc.getValues("_ignored") : new String[0];
-        if (ignored.length > 0) {
+        java.util.List<String> ignored = shape.ids() ? visitor.ignored : java.util.List.of();
+        if (ignored.isEmpty() == false) {
             out.append(",\"_ignored\":[");
-            for (int k = 0; k < ignored.length; k++) {
+            for (int k = 0; k < ignored.size(); k++) {
                 if (k > 0) {
                     out.append(',');
                 }
-                json(out, ignored[k]);
+                json(out, ignored.get(k));
             }
             out.append(']');
         }
@@ -136,7 +195,12 @@ final class DirectResponse {
             out.append(",\"fields\":").append(fields);
         }
         if (shape.source()) {
-            out.append(",\"_source\":").append(source(sourceBytes, shape.filter()));
+            out.append(",\"_source\":");
+            if (shape.filter() == null) {
+                out.append(visitor.source, 0, visitor.sourceLength);
+            } else {
+                out.append(source(new BytesRef(visitor.source, 0, visitor.sourceLength), shape.filter()));
+            }
         }
         if (hits.sort() != null) {
             out.append(',').append(hits.sort()[i]);
@@ -147,9 +211,6 @@ final class DirectResponse {
 
     /** The stored source, filtered by {@code _source} includes and excludes as the fetch phase does. */
     private static String source(BytesRef bytes, Function<Map<String, ?>, Map<String, Object>> filter) throws IOException {
-        if (filter == null) {
-            return new String(bytes.bytes, bytes.offset, bytes.length, StandardCharsets.UTF_8);
-        }
         Map<String, Object> map = XContentHelper.convertToMap(new BytesArray(bytes.bytes, bytes.offset, bytes.length), true, MediaTypeRegistry.JSON).v2();
         try (XContentBuilder builder = JsonXContent.contentBuilder()) {
             builder.map(filter.apply(map));
@@ -158,7 +219,7 @@ final class DirectResponse {
     }
 
     /** {@code s} as a JSON string literal. */
-    static void json(StringBuilder out, String s) {
+    static void json(JsonOut out, String s) {
         out.append('"');
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
@@ -171,6 +232,9 @@ final class DirectResponse {
                 default -> {
                     if (c < 0x20) {
                         out.append(String.format("\\u%04x", (int) c));
+                    } else if (Character.isHighSurrogate(c) && i + 1 < s.length() && Character.isLowSurrogate(s.charAt(i + 1))) {
+                        out.append(s.substring(i, i + 2));
+                        i++;
                     } else {
                         out.append(c);
                     }

@@ -599,12 +599,12 @@ fn aggregate_tree_and_document_hand_back_their_encodings() {
     assert!(p.is_null() && n == 0);
 
     let expected = crate::jvm_fetch::document_blob(h, 0, 0).unwrap();
-    let rc = unsafe { ffi_jvm_reader_document_alloc(h, 0, 0, &mut p, &mut n) };
+    let rc = unsafe { ffi_jvm_reader_document_alloc(h, 0, 0, 0, &mut p, &mut n) };
     assert_eq!(rc, 0, "{}", last_error());
     assert_eq!(take(p, n), expected);
-    let rc = unsafe { ffi_jvm_reader_document_alloc(h, 0, 0, &mut p, std::ptr::null_mut()) };
+    let rc = unsafe { ffi_jvm_reader_document_alloc(h, 0, 0, 0, &mut p, std::ptr::null_mut()) };
     assert_eq!(rc, FfiStatus::NullPointer.code());
-    let rc = unsafe { ffi_jvm_reader_document_alloc(h, 9, 0, &mut p, &mut n) };
+    let rc = unsafe { ffi_jvm_reader_document_alloc(h, 9, 0, 0, &mut p, &mut n) };
     assert_ne!(rc, 0);
     assert!(p.is_null() && n == 0);
     assert_eq!(ffi_close_jvm_reader(h), 0);
