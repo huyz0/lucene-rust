@@ -366,3 +366,24 @@ fn stored_longs_become_the_doubles_an_aggregation_reads() {
     let sortable = ibits ^ ((ibits >> 31) & 0x7fff_ffff);
     assert_eq!(to_double(ValueKind::Float, i64::from(sortable)), 2.25);
 }
+
+#[test]
+fn dense_stats_keep_compensation_signed_zero_and_exceptional_values() {
+    use super::{dense_stats, MetricState, NEED_ALL};
+    let mut state = MetricState::default();
+    let mut expected = state;
+    for vals in [[-0.0, 0.0, 0.0], [1e17, 1., 2.], [-1e17, 0.3, 0.5]] {
+        for v in vals {
+            expected.one::<NEED_ALL>(v)
+        }
+        assert!(dense_stats(&vals.map(enc), &mut state));
+        assert_eq!(state, expected);
+        assert_eq!(state.min.to_bits(), expected.min.to_bits());
+        assert_eq!(state.max.to_bits(), expected.max.to_bits());
+    }
+    for v in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, f64::MAX] {
+        assert!(!dense_stats(&[enc(v); 2], &mut state));
+        assert_eq!(state, expected);
+    }
+    assert!(!dense_stats(&[], &mut state));
+}

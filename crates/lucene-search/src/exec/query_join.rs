@@ -335,7 +335,9 @@ pub(crate) fn point_in_set_including_score<'a>(
 /// would be most of the scorer's time.
 enum OrdinalMatch {
     /// `GlobalOrdinalsQuery`: the found ordinals, at the constant score.
-    Found(FixedBitSet, f32),
+    Found(Arc<FixedBitSet>, f32),
+    /// Single-leaf segment ordinals already are global ordinals.
+    Direct(Arc<CollectedOrdinals>, f32),
     /// `GlobalOrdinalsWithScoreQuery`: the collector's `match`, its
     /// `score` per ordinal, and the boost it is multiplied by.
     Scored(FixedBitSet, Vec<f32>, f32),
@@ -388,6 +390,14 @@ impl GlobalOrdinalScorer<'_> {
             OrdinalMatch::Found(found, score) => {
                 self.score = *score;
                 bit(found, ord)
+            }
+            OrdinalMatch::Direct(c, boost) => {
+                if c.matches(ord) {
+                    self.score = c.score(ord) * boost;
+                    true
+                } else {
+                    false
+                }
             }
             OrdinalMatch::Scored(found, scores, boost) => {
                 if bit(found, ord) {
@@ -551,6 +561,86 @@ fn leaf_ord(ctx: &LeafContext<'_>, leaves: &crate::join::query_time::LeafOrds) -
     })
 }
 
+/// A single-segment join against a relation term needs no ordinal
+/// mapping. Build its target column with deleted documents included, like
+/// postings, and leave live-doc filtering to the caller. Only the relation
+/// and join field identify the column, never the from-query or its scores.
+fn target_column<'a>(
+    ctx: &LeafContext<'a>,
+    field: &str,
+    target: &crate::query::Clause,
+    score: impl Fn(i64) -> Option<f32>,
+) -> Result<Option<BoxScorer<'a>>> {
+    use super::cache::SortColumn;
+    use crate::query::Clause;
+    let (Some(cache), Some(max), Some(reader)) = (ctx.cache, ctx.max_doc, ctx.reader) else {
+        return Ok(None);
+    };
+    let term = match target {
+        Clause::ConstantScore(q) => q.inner.as_ref(),
+        _ => target,
+    };
+    let Clause::Term(t) = term else {
+        return Ok(None);
+    };
+    if t.term.len() > 256
+        || field.len() > 256
+        || t.field.len() > 256
+        || max > 4000000
+        || super::profile::active()
+    {
+        return Ok(None);
+    }
+    let key = format!("join:{field:?}:{:?}:{:?}", t.field, t.term);
+    let Some(col) = cache.sort_column(&key, max, &mut || {
+        let core = LeafContext {
+            live_docs: None,
+            cache: None,
+            ..*ctx
+        };
+        let mut rows = Vec::new();
+        if let Some(mut it) = build::build(&core, term, 1.0, Mode::NoScores, false)? {
+            let mut values = SortedOrds::open(reader, field)?;
+            let mut visited = 0usize;
+            loop {
+                if visited & 1023 == 0 {
+                    lucene_util::memory::checkpoint()?;
+                }
+                visited = visited.saturating_add(1);
+                let doc = exact_next(it.as_mut())?;
+                if doc == NO_MORE_DOCS {
+                    break;
+                }
+                if let Some(ord) = values.ord(doc)? {
+                    rows.push((doc, ord))
+                }
+            }
+        }
+        Ok(SortColumn::Join(rows))
+    })?
+    else {
+        return Ok(None);
+    };
+    let SortColumn::Join(rows) = col.as_ref() else {
+        return Ok(None);
+    };
+    let mut docs = Vec::new();
+    let mut scores = Vec::new();
+    for (i, &(doc, ord)) in rows.iter().enumerate() {
+        if i & 1023 == 0 {
+            lucene_util::memory::checkpoint()?;
+            if lucene_util::memory::past_deadline() {
+                break;
+            }
+        }
+        if let Some(s) = score(i64::from(ord)) {
+            docs.push(doc);
+            scores.push(s);
+        }
+    }
+    Ok(Some(Box::new(super::leaf::DocList::new(docs, scores))))
+}
+
 /// `GlobalOrdinalsQuery.W.scorerSupplier(context)`: a `ConstantScoreWeight`'s
 /// `ConstantScoreScorer` over the two-phase iterator -- which, collecting
 /// the top hits, empties itself once the minimum competitive score passes
@@ -569,7 +659,16 @@ pub(crate) fn global_ordinals<'a>(
         return Ok(None);
     };
     let ord = leaf_ord(ctx, &q.leaves)?;
-    let accept = if translate_up_front(&approximation, values.dict()) {
+    if q.ordinal_map.is_none() {
+        if let Some(it) = target_column(ctx, &q.join_field, &q.to_query, |g| {
+            bit(&q.found_ords, g).then_some(boost)
+        })? {
+            return Ok(Some(it));
+        }
+    }
+    let accept = if q.ordinal_map.is_none() {
+        OrdinalMatch::Found(Arc::clone(&q.found_ords), boost)
+    } else if translate_up_front(&approximation, values.dict()) {
         let found = segment_ordinals(
             values.dict(),
             q.ordinal_map.as_ref(),
@@ -578,7 +677,7 @@ pub(crate) fn global_ordinals<'a>(
             None,
             |_| 0.0,
         )?;
-        OrdinalMatch::Found(found, boost)
+        OrdinalMatch::Found(Arc::new(found), boost)
     } else {
         OrdinalMatch::PerDocument {
             map: q.ordinal_map.clone(),
@@ -623,8 +722,17 @@ pub(crate) fn global_ordinals_with_score<'a>(
         return Ok(None);
     };
     let ord = leaf_ord(ctx, &q.leaves)?;
+    if q.ordinal_map.is_none() {
+        if let Some(it) = target_column(ctx, &q.join_field, &q.to_query, |g| {
+            q.collected.matches(g).then(|| q.collected.score(g) * boost)
+        })? {
+            return Ok(Some(it));
+        }
+    }
     let c = &q.collected;
-    let accept = if translate_up_front(&approximation, values.dict()) {
+    let accept = if q.ordinal_map.is_none() {
+        OrdinalMatch::Direct(Arc::clone(c), boost)
+    } else if translate_up_front(&approximation, values.dict()) {
         let mut scores = Vec::new();
         let found = segment_ordinals(
             values.dict(),

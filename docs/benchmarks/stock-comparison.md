@@ -131,6 +131,304 @@ on the whole-sweep geometric mean.
 With defaults, 114 shapes are 1.5x or faster and 28 are slower than stock. The cheap shapes show what direct search is for: with it off, shapes under 4.5 ms of stock time are level with stock (0.98x), because the OpenSearch request path is most of their time; with it on they are 1.77x. The engine's own time (core in plugin) against stock's round trip is 2.79x
 over the 173 shapes where it is reported. The median time left in a native-run request outside the engine is 0.4 ms with direct search and 1.5 ms without it.
 
+The 195 rows count benchmark labels. `core/composite category+tag` and `core/composite category+tag 100` send the same
+request to the same index in `split.py` (100 buckets, no children). Their ratios of 0.79x and 1.25x show run-to-run
+variation within this sweep. The native time is a batch mean and REST time is a median, so their difference cannot
+measure bucket construction alone.
+
+### Two-keyword composite rerun, 14 December 2026
+
+The 100-bucket `category` + `tag` request was **1.18x faster** by median REST time
+when alternating requests between stock OpenSearch 3.9.0 and the plugin built on `e5098f649`.
+All 3,000 plugin requests ran natively. Every response matched the stock keys, counts and `after_key`.
+
+| Node | Median (ms) | p90 (ms) | p99 (ms) |
+|---|---:|---:|---:|
+| Stock | 3.653 | 4.772 | 6.745 |
+| Accelerated | 3.092 | 4.163 | 5.993 |
+
+Run `python3 benchmarks/native-node/composite_repeat.py STOCK_URL OUTPUT.json PLUGIN_URL`
+with separate copies of the same merged 1M-document `bench` segment. Both nodes ran locally
+under WSL2 with 2 GiB heaps on CPUs 0-2 and the client on CPU 3. The client disabled request caching,
+warmed both nodes for at least 10 seconds and 200 pairs, then alternated stock-first and
+plugin-first pairs, one request at a time.
+
+**Why interleave?** Timings varied when the nodes ran separately on this shared host.
+The plugin was slower in one of six pairs. These runs warmed each node for at least 5 seconds
+and 100 requests, then timed 500 requests. To reproduce, run the same command once per node,
+omitting the third argument for the first stock run and passing its JSON file as the third argument thereafter.
+
+| Base commit | First node | Stock median (ms) | Accelerated median (ms) | Stock / accelerated |
+|---|---|---:|---:|---:|
+| `ea9a6a6a6` | Stock | 2.052 | 1.694 | 1.21x |
+| `ea9a6a6a6` | Accelerated | 1.942 | 1.459 | 1.33x |
+| `ea9a6a6a6` | Stock | 2.004 | 1.432 | 1.40x |
+| `e5098f649` | Stock | 2.944 | 2.609 | 1.13x |
+| `e5098f649` | Accelerated | 1.859 | 1.441 | 1.29x |
+| `e5098f649` | Stock | 1.987 | 3.280 | 0.61x |
+
+Both builds decode flat buckets directly into the result, skipping temporary key, count and
+child lists. The comparison with stock cannot isolate this change's effect. The 195-label
+timings below are still the November sweep.
+
+### Native shard collectors, 15 December 2026
+
+The nine requests that previously needed OpenSearch collectors now use native matching
+and native shard collection on the merged benchmark indices. All **540** measured plugin
+responses matched stock on hits and aggregations. The query counters recorded 540 accelerated
+requests, zero fallbacks and zero uses of OpenSearch collectors. The coordinating node
+still reduces shard results. See [supported requests](../feature-matrix.md) for the script,
+field and segment restrictions.
+
+Median REST time in milliseconds, with speedup calculated as stock divided by accelerated.
+Eight requests were faster. The geometric mean across all nine was **1.88x**.
+
+| Request | Stock | Accelerated | Speedup |
+|---|---:|---:|---:|
+| `terms agg with script` | 153.555 | 26.275 | 5.84x |
+| `scripted_metric` | 19.215 | 12.406 | 1.55x |
+| `matrix_stats` | 23.702 | 21.497 | 1.10x |
+| `auto_date_histogram 50` | 2.130 | 2.133 | 1.00x |
+| `variable_width_histogram` | 54.913 | 41.425 | 1.33x |
+| `sampler > terms` | 16.192 | 12.976 | 1.25x |
+| `diversified_sampler` | 26.150 | 23.991 | 1.09x |
+| `children agg` | 35.843 | 4.568 | 7.85x |
+| `parent agg` | 8.052 | 3.854 | 2.09x |
+
+Automatic date bucketing was effectively tied over 60 pairs. In a separate **3,000-pair**
+run on the same nodes, the median fell from 1.247 ms stock to 1.160 ms accelerated
+(**1.08x**). All six consecutive 500-pair blocks had lower accelerated medians. The
+accelerated p99 was higher (2.974 vs 2.778 ms). All 3,000 plugin responses matched stock
+and used native collection. The long run is excluded from the nine-request mean.
+
+For a dense single-valued date field with no deletions, a match-all search counts entire
+point-index cells that fit in one bucket. Only boundary cells need individual values.
+A reader can retain daily frequencies for one field spanning up to 4,096 UTC days and
+choose a new interval on each request. The join collectors retain up to two projections
+of relation, parent ID and keyword ordinals per reader on segments of at most two million
+documents. Each search applies its own matches and live documents before counting.
+
+These are warm measurements. The first request for each shape on newly started nodes
+took 105 ms stock vs 145 ms accelerated for automatic dates, 180 vs 90 ms for children
+and 51 vs 68 ms for parents. These single observations include JVM startup effects and
+building the reader data. They do not estimate a typical cold latency.
+
+Run `python3 benchmarks/native-node/shard_repeat.py STOCK_URL PLUGIN_URL OUTPUT.json`.
+We used separate stock and accelerated OpenSearch 3.9.0 nodes with copies of the same
+single-segment indices, one shard and no replicas. The core index held 1,000,000 documents.
+The join index held 333,333 parents and 999,999 children. Both nodes used 2 GiB heaps
+and CPUs 0-2 under WSL2, with the client on CPU 3. Each request warmed up for at least
+five pairs and three seconds. We measured 60 pairs per request, alternating which node
+went first and disabling the request cache.
+
+### Paired rerun across the 195 published labels
+
+On 15 December we also ran the requests from `split.all_shapes()` on the same two nodes,
+warming each for at least one second and four pairs, then timing 20 alternating pairs per
+label. Across the November report's 195 labels, the accelerated node had a lower median
+for **163**, with **1.41x** geometric mean speedup. Both labels for the 100-bucket
+two-keyword composite were faster (1.06x and 1.24x). Automatic dates measured 1.20x,
+children 12.29x and parent 2.26x in this shorter sweep. One nested terms request
+(`core/terms tag > terms num 10`) exceeded the default bucket limit. We measured that
+label with `search.max_buckets` set to 1,200,000 on both nodes.
+
+The 191 labels that reached the query phase recorded 3,820 native executions, no
+OpenSearch collector calls and no fallbacks. Four suggestion requests bypassed the
+query counters. We compared hits, aggregations and suggestions once per label before
+timing. Only `range/range date 1 month` differed, returning different top hits tied at
+score 1.0. In an earlier check with exact hit tracking both nodes returned 82,207 matches and identical
+top ten IDs, with and without explicit `_doc` sorting.
+
+### Follow-up on the 32 slower requests
+
+The last 1M sweep used the same 195 labels, 20 alternating pairs and disabled request
+cache. The accelerated node won **165 of 195** comparisons with a **1.51x** geometric
+mean. Among the 32 previously slower labels, 14 beat stock. Their geometric mean rose
+from 0.80x to 1.17x. Twelve previous winners fell below 1.0x. Of the 30 losses,
+22 were under one millisecond. The largest gaps were reverse nesting (5.52 ms),
+simple query strings (3.19 ms) and plain highlighting (2.30 ms).
+
+The 191 query-phase labels again recorded 3,820 native executions and zero fallbacks
+or OpenSearch collectors. Four suggestion requests bypassed those counters. The
+first responses agreed for 194 labels. The same one-month date range differed on
+tied hits. Automatic dates measured 1.29x, children 12.18x and parent 3.43x.
+The two labels for the same 100-bucket keyword composite measured 1.094x and 1.146x.
+
+The accelerated path now merges positions for unordered term pairs, reuses per-reader
+join ordinals, and reduces independently analyzed text ranges in document order.
+The keyword path retains at most three dense singleton columns per reader, each
+limited to two million documents, 4,096 terms and 1 MiB of key bytes. It recomputes
+the requested pairs and filtered counts on each call. These warmed measurements
+include reuse of those columns.
+
+The table keeps the original group fixed. The middle ratio comes from the sweep
+before restricting the constant-score cache to top-level queries. Across all 195 labels,
+27 changed sides between those last two sweeps. The timings include REST overhead.
+
+| Original label | Baseline | Before cache correction | Final stock ms | Final accelerated ms | Final ratio |
+|---|---:|---:|---:|---:|---:|
+| `core/span_near over span_or` | 0.904x | 5.558x | 367.621 | 58.040 | 6.334x |
+| `core/composite num+category (long first)` | 0.879x | 0.870x | 1.051 | 1.289 | 0.815x |
+| `core/composite ts day+category (date first)` | 0.857x | 0.794x | 1.152 | 1.542 | 0.747x |
+| `core/composite tag+category after` | 0.988x | 0.971x | 1.748 | 1.647 | 1.061x |
+| `core/date_histogram by month` | 0.855x | 0.860x | 0.731 | 0.791 | 0.924x |
+| `wildcard/wildcard keyword *5` | 0.888x | 1.033x | 0.904 | 0.909 | 0.994x |
+| `wildcard/wildcard case-insensitive` | 0.716x | 1.172x | 0.993 | 0.620 | 1.601x |
+| `regexp/regexp keyword g.5.*` | 0.978x | 1.040x | 1.199 | 1.023 | 1.171x |
+| `fuzzy/fuzzy body t2s fuzziness 1` | 0.984x | 1.005x | 15.038 | 15.372 | 0.978x |
+| `terms/terms keyword 20 values` | 0.902x | 0.887x | 0.676 | 0.754 | 0.896x |
+| `terms/terms long 50 values` | 0.838x | 1.238x | 0.950 | 0.567 | 1.677x |
+| `query_string/simple_query_string` | 0.833x | 0.936x | 13.288 | 16.481 | 0.806x |
+| `bool/bool must+should+must_not+filter` | 0.986x | 0.940x | 3.024 | 3.356 | 0.901x |
+| `bool/multi_match most_fields` | 0.957x | 1.132x | 1.792 | 1.435 | 1.249x |
+| `bool/combined_fields` | 0.988x | 1.170x | 12.068 | 11.180 | 1.079x |
+| `function_score/function_score weight+filter x3` | 0.725x | 1.077x | 20.146 | 20.870 | 0.965x |
+| `script/sort by script` | 0.541x | 1.026x | 27.182 | 28.443 | 0.956x |
+| `highlight/unified highlight body top 10` | 0.823x | 0.784x | 7.865 | 9.896 | 0.795x |
+| `highlight/plain highlight body` | 0.832x | 0.782x | 7.281 | 9.581 | 0.760x |
+| `suggest/completion prefix` | 0.877x | 0.980x | 0.546 | 0.576 | 0.948x |
+| `agg/range price 5 ranges` | 0.927x | 0.789x | 2.320 | 2.209 | 1.051x |
+| `agg/date_range 4` | 0.936x | 0.826x | 1.435 | 2.037 | 0.704x |
+| `agg/terms size 1000 on tag` | 0.912x | 0.781x | 1.557 | 1.389 | 1.121x |
+| `agg/rare_terms tag` | 0.107x | 1.010x | 1.188 | 1.338 | 0.888x |
+| `agg/multi_terms category+tag` | 0.869x | 12.569x | 49.118 | 3.917 | 12.539x |
+| `agg/significant_terms tag (fg t8)` | 0.804x | 1.147x | 8.193 | 6.996 | 1.171x |
+| `agg/significant_text body (fg t8)` | 0.758x | 2.389x | 6727.583 | 2786.165 | 2.415x |
+| `nested/nested agg terms > reverse_nested` | 0.889x | 0.952x | 79.624 | 85.142 | 0.935x |
+| `join/has_child term` | 0.562x | 2.320x | 4.442 | 1.730 | 2.568x |
+| `join/has_child score_mode sum` | 0.847x | 1.251x | 12.323 | 12.008 | 1.026x |
+| `other-types/ip term` | 0.996x | 0.943x | 0.862 | 1.761 | 0.489x |
+| `floor/floor size0 term count` | 0.879x | 0.965x | 0.337 | 0.373 | 0.903x |
+
+### Follow-up on the 30 slower requests
+
+We kept the 30 labels below 1.0x in the preceding run fixed and repeated the
+1M comparison three times as the implementation changed. All runs used 20
+alternating pairs after warmup, with request caching disabled. Each ratio is
+the stock median divided by the accelerated median. The last column uses the
+last run for every row.
+
+| Sweep | Faster out of 195 | Geometric mean | Faster out of 30 | Group geometric mean |
+|---|---:|---:|---:|---:|
+| Baseline | 165 | 1.513x | 0 | 0.855x |
+| Nested counts and dense ranges | 169 | 1.485x | 10 | 1.027x |
+| Sorted point prefixes | 175 | 1.537x | 14 | 1.061x |
+| Script and score batches | 172 | 1.549x | 11 | 1.063x |
+
+In the last run 19 of the original 30 and 4 other labels were slower.
+The median gap was under 1 ms for 19 of the 23 losses. All 3,820 timed requests
+that entered the query phase ran natively. The four suggestion-only requests
+bypassed that phase. Their timing changes do not measure native code changes.
+The first responses agreed on 194 labels. The one-month date range still differed
+on tied top hits.
+
+Nested terms count child documents and distinct parents together. The single-leaf
+path keeps one sparse singleton column for up to 4,194,304 documents. For numeric
+and date composites it can keep the first 16,384 raw points on each of two fields.
+A page needing an incomplete final bucket uses the normal scan. The price range
+test measures a single pass over the range values and the values being averaged.
+
+| Label | Baseline | First | Second | Stock ms | Accelerated ms | Final |
+|---|---:|---:|---:|---:|---:|---:|
+| `core/count, track_total_hits` | 0.963x | 0.869x | 0.868x | 1.568 | 1.533 | 1.023x |
+| `core/terms agg on category` | 0.933x | 1.070x | 1.034x | 2.404 | 2.158 | 1.114x |
+| `core/composite num+category (long first)` | 0.815x | 0.854x | 1.041x | 1.344 | 1.321 | 1.017x |
+| `core/composite ts day+category (date first)` | 0.747x | 0.815x | 1.186x | 3.945 | 3.579 | 1.102x |
+| `core/date_histogram by month` | 0.924x | 0.924x | 0.874x | 1.222 | 1.160 | 1.054x |
+| `core/stats on price` | 0.850x | 0.863x | 1.020x | 3.355 | 3.648 | 0.920x |
+| `core/range num 4 > avg price` | 0.974x | 1.616x | 1.744x | 12.740 | 6.504 | 1.959x |
+| `wildcard/wildcard keyword *5` | 0.994x | 0.907x | 0.973x | 2.492 | 2.676 | 0.931x |
+| `fuzzy/fuzzy body t2s fuzziness 1` | 0.978x | 0.976x | 0.996x | 15.635 | 16.438 | 0.951x |
+| `terms/terms keyword 20 values` | 0.896x | 0.980x | 0.924x | 1.285 | 1.386 | 0.927x |
+| `range/bool filter date + term` | 0.989x | 0.940x | 2.037x | 3.145 | 3.159 | 0.996x |
+| `query_string/simple_query_string` | 0.806x | 0.828x | 0.871x | 14.307 | 17.023 | 0.840x |
+| `bool/bool must+should+must_not+filter` | 0.901x | 0.941x | 0.831x | 4.348 | 4.449 | 0.977x |
+| `bool/boosting` | 0.944x | 0.964x | 0.951x | 20.857 | 20.974 | 0.994x |
+| `function_score/function_score weight+filter x3` | 0.965x | 0.970x | 0.871x | 21.386 | 22.006 | 0.972x |
+| `function_score/function_score random_score` | 0.965x | 1.106x | 1.066x | 39.698 | 36.544 | 1.086x |
+| `script/sort by script` | 0.956x | 0.971x | 0.814x | 23.182 | 24.278 | 0.955x |
+| `highlight/unified highlight body top 10` | 0.795x | 0.764x | 0.806x | 7.684 | 10.191 | 0.754x |
+| `highlight/plain highlight body` | 0.760x | 0.749x | 0.781x | 7.431 | 10.033 | 0.741x |
+| `suggest/completion prefix` | 0.948x | 0.936x | 1.018x | 1.113 | 1.173 | 0.948x |
+| `suggest/completion fuzzy` | 0.973x | 0.869x | 1.043x | 0.833 | 0.857 | 0.972x |
+| `suggest/term suggester` | 0.950x | 1.131x | 1.015x | 0.376 | 0.402 | 0.937x |
+| `suggest/phrase suggester` | 0.719x | 0.909x | 0.962x | 0.437 | 0.447 | 0.977x |
+| `agg/date_range 4` | 0.704x | 1.095x | 0.901x | 3.282 | 3.649 | 0.899x |
+| `agg/rare_terms tag` | 0.888x | 1.078x | 1.087x | 2.520 | 2.721 | 0.926x |
+| `nested/nested agg terms > reverse_nested` | 0.935x | 7.097x | 7.763x | 84.484 | 10.930 | 7.729x |
+| `join/parent_id` | 0.981x | 1.020x | 0.692x | 0.633 | 0.574 | 1.104x |
+| `other-types/ip term` | 0.489x | 0.923x | 1.123x | 0.510 | 0.510 | 1.000x |
+| `other-types/ip cidr` | 0.426x | 1.066x | 1.107x | 0.719 | 0.629 | 1.143x |
+| `floor/floor size0 term count` | 0.903x | 1.035x | 0.844x | 0.639 | 0.643 | 0.994x |
+
+### Remaining work after the 1M rerun
+
+These are all 23 requests where stock had the lower median on 15 December
+2026. The measurements predate the review fixes and the update to main.
+The gap uses unrounded medians. A positive gap is time the accelerated node
+would need to save to draw level.
+
+| Request | Stock ms | Accelerated ms | Gap ms |
+|---|---:|---:|---:|
+| `query_string/simple_query_string` | 14.307 | 17.023 | 2.716 |
+| `highlight/plain highlight body` | 7.431 | 10.033 | 2.602 |
+| `highlight/unified highlight body top 10` | 7.684 | 10.191 | 2.507 |
+| `script/sort by script` | 23.182 | 24.278 | 1.096 |
+| `fuzzy/fuzzy body t2s fuzziness 1` | 15.635 | 16.438 | 0.803 |
+| `function_score/function_score weight+filter x3` | 21.386 | 22.006 | 0.620 |
+| `agg/date_range 4` | 3.282 | 3.649 | 0.367 |
+| `core/stats on price` | 3.355 | 3.648 | 0.293 |
+| `agg/rare_terms tag` | 2.520 | 2.721 | 0.202 |
+| `wildcard/wildcard keyword *5` | 2.492 | 2.676 | 0.184 |
+| `bool/boosting` | 20.857 | 20.974 | 0.117 |
+| `terms/terms keyword 20 values` | 1.285 | 1.386 | 0.101 |
+| `bool/bool must+should+must_not+filter` | 4.348 | 4.449 | 0.100 |
+| `nested/nested bool author+stars` | 2.150 | 2.226 | 0.076 |
+| `core/bool match + range filter` | 7.073 | 7.139 | 0.066 |
+| `suggest/completion prefix` | 1.113 | 1.173 | 0.061 |
+| `suggest/term suggester` | 0.376 | 0.402 | 0.025 |
+| `suggest/completion fuzzy` | 0.833 | 0.857 | 0.024 |
+| `core/term, mid (t2s)` | 3.281 | 3.301 | 0.020 |
+| `regexp/regexp keyword c[1-3][0-9]` | 7.076 | 7.092 | 0.016 |
+| `range/bool filter date + term` | 3.145 | 3.159 | 0.014 |
+| `suggest/phrase suggester` | 0.437 | 0.447 | 0.010 |
+| `floor/floor size0 term count` | 0.639 | 0.643 | 0.004 |
+
+1. Profile the four gaps above 1 ms first. Separate parsing and rewrite from
+   scoring for `simple_query_string`. Measure fetch and text analysis separately
+   for both highlighters. For script sort, count script evaluations and time
+   sort-key extraction separately from top-hit collection.
+2. Repeat the other 19 comparisons before changing code. Measure the four
+   `suggest/` requests in the OpenSearch suggestion phase. They bypass the
+   accelerated query path. For the other 15, compare phase times across runs
+   to see which differences persist.
+3. Reproduce the tied hits in `range/range date 1 month` with the default hit
+   limit and with exact hit tracking. Compare hit IDs, scores and tie order
+   against stock. Keep this response check independent of the timing result.
+4. Recheck the full 195 on the merged code with the same 1M documents, warmup,
+   disabled request cache and 20 alternating pairs per label. Report all medians,
+   first-response differences and fallback counts. Check multiple segments and
+   deletions separately before extending the single-leaf optimizations.
+
+### Routing replay
+
+A smaller replay (5,000 core documents and 3,000 family documents plus join parents)
+matched all 20 former fallbacks with acceleration off and on. All 20 ran with native
+query and aggregation collection. The two additional suggesters with blank engine times
+bypass the query phase. The sweep reports the subset of accelerated queries that use
+OpenSearch collectors as `opensearch_collector_n`.
+
+| Requests | Count | Routing and reason |
+|---|---:|---|
+| Two-term `boosting`, keyword `terms` ordered by average | 2 | Native filtered weight and bounded bucket ranking |
+| `weighted_avg`, New York `date_histogram`, `rare_terms`, `multi_terms` | 4 | Native field metrics, named-zone rounding and bounded keyword sets |
+| Bounds with centroid, distance rings, geohash and geotile grids, IP ranges | 5 | Native point collectors and IP range filters |
+| Scripted string `terms`, `scripted_metric` | 2 | Native keyword expressions and double accumulation |
+| `matrix_stats`, `auto_date_histogram`, `variable_width_histogram` | 3 | Native joint moments and adaptive bucket selection |
+| Both samplers, children and parent aggregations | 4 | Native score selection and parent ID matching |
+
+### November results by family
+
 | Family | Shapes | Plugin vs OpenSearch |
 |---|---:|---:|
 | floor | 2 | 4.03x |

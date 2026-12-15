@@ -175,10 +175,14 @@ public final class NativeAggregations {
     ) {
         /** Its entry in the aggregations blob: the field and the effective {@code shard_size}. */
         void write(ByteArrayOutputStream out) {
+            write(out, thresholds.getShardSize());
+        }
+
+        void write(ByteArrayOutputStream out, int candidates) {
             byte[] f = field.getBytes(StandardCharsets.UTF_8);
             writeInt(out, f.length);
             out.writeBytes(f);
-            writeInt(out, thresholds.getShardSize());
+            writeInt(out, candidates);
         }
 
         /**
@@ -572,13 +576,23 @@ public final class NativeAggregations {
      * exclude} is the caller's ({@link #hasIncludeExclude}).
      */
     static Terms termsSpec(SearchContext ctx, AggregatorFactory f, ValuesSourceConfig config) throws IllegalAccessException {
+        return termsSpec(ctx, f, config, null);
+    }
+
+    /** Only the keyword tree can rank a complete candidate set by its average. */
+    static Terms termsSpec(SearchContext ctx, AggregatorFactory f, ValuesSourceConfig config, String avg) throws IllegalAccessException {
         BucketOrder order = (BucketOrder) declared(f, "order");
         TermsAggregator.BucketCountThresholds declaredThresholds = (TermsAggregator.BucketCountThresholds) declared(
             f,
             "bucketCountThresholds"
         );
         Boolean showError = (Boolean) declared(f, "showTermDocCountError");
-        if (orderCode(order) < 0 || declaredThresholds == null || showError == null) {
+        if (declaredThresholds == null || showError == null) {
+            return null;
+        }
+        if (orderCode(order) < 0 && (avg == null
+            || (BucketOrder.compound(BucketOrder.aggregation(avg, true)).equals(order) == false
+                && BucketOrder.compound(BucketOrder.aggregation(avg, false)).equals(order) == false))) {
             return null;
         }
         // TermsAggregatorFactory.doCreateInternal: the shard_size heuristic (not for a key order,

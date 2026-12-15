@@ -1319,6 +1319,35 @@ fn fold_windows<const N: u8>(
     Ok(())
 }
 
+/// Fold a dense double column in document order. Sortable integers
+/// order finite doubles, including signed zero. A non-finite input or
+/// overflow leaves the original state untouched for the general fold.
+fn dense_stats(values: &[i64], s: &mut MetricState) -> bool {
+    let (mut sum, mut delta) = (s.sum, s.delta);
+    let (mut min, mut max) = (i64::MAX, i64::MIN);
+    for &raw in values {
+        let corrected = to_double(ValueKind::Double, raw) + delta;
+        let next = sum + corrected;
+        delta = corrected - (next - sum);
+        sum = next;
+        min = min.min(raw);
+        max = max.max(raw);
+    }
+    if !sum.is_finite() || !delta.is_finite() || values.is_empty() {
+        return false;
+    }
+    let lo = to_double(ValueKind::Double, min);
+    let hi = to_double(ValueKind::Double, max);
+    s.sum = sum;
+    s.delta = delta;
+    s.count = s.count.saturating_add(values.len() as u64);
+    s.min = java_min(s.min, lo);
+    s.max = java_max(s.max, hi);
+    s.min_of_mins = java_min(s.min_of_mins, lo);
+    s.max_of_maxes = java_max(s.max_of_maxes, hi);
+    true
+}
+
 /// One window's `values` (documents `64 base..`) that are `present` and
 /// `accept`ed into `state`, in ascending order. Kept out of line: inlined
 /// into [`fold_windows`], the compensated sum's running value went through
@@ -1335,6 +1364,15 @@ fn fold_window_values<const N: u8>(
     state: &mut MetricState,
     kind: ValueKind,
 ) {
+    if N == NEED_ALL
+        && kind == ValueKind::Double
+        && all_accepted(accept, base, values.len())
+        && values.len().is_multiple_of(64)
+        && present[..values.len() / 64].iter().all(|&w| w == u64::MAX)
+        && dense_stats(values, state)
+    {
+        return;
+    }
     let integer_extreme = kind == ValueKind::Long && (N == NEED_MIN || N == NEED_MAX);
     let mut best = if N == NEED_MIN { i64::MAX } else { i64::MIN };
     let mut any = false;

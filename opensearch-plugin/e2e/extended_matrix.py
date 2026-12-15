@@ -211,6 +211,9 @@ def join_rows():
     Java rewrite); parent_id is a boolean of term queries."""
     q = []
     add = lambda name, body, expect: q.append((name, body, expect))
+    for kind in ("parent", "children"):
+        add(kind + " buckets", {"size": 0, "query": {"term": {"body": "alpha"}},
+            "aggs": {"j": {kind: {"type": "answer"}, "aggs": {"ids": {"terms": {"field": "rel#question"}}}}}}, "collector")
     child = lambda mode, **kw: {"query": {"has_child": {"type": "answer", "query": {"match": {"body": "alpha"}}, "score_mode": mode, **kw}}}
     for mode in ("none", "avg", "max", "sum", "min"):
         add(f"has_child {mode}", child(mode), "native")

@@ -31,7 +31,9 @@ which OpenSearch's own engine can take over at any time
 ## How much of *your* workload runs native
 
 Every search the plugin sees is counted: `accelerated_queries`, or a fallback under
-its reason.
+its reason. The subset `opensearch_collector_queries` counts accelerated queries that supply
+matches and scores to OpenSearch aggregation collectors. A zero fallback count alone
+does not tell you where the buckets were built.
 
 ```
 GET /_plugins/accelerated/stats
@@ -62,6 +64,7 @@ OpenSearch's answer on the same shard:
 | `prefix`, `wildcard`, `regexp`, `fuzzy` | ✅ | `regexp` with non-default flags (e.g. `case_insensitive`) and `wildcard` with a `\` escape fall back |
 | `range` on every numeric type, `date` and `ip` | ✅ | OpenSearch's approximate range (an early-terminating range that `track_total_hits` allows) runs natively with the exact top hits (`index.search.approximation.exact`, on by default); `false` keeps OpenSearch's approximate answer |
 | `exists` | ✅ | on a vector field it falls back |
+| Top-level `boosting` | ✅ | Requires two Lucene term queries and `0 < negative_boost <= 1`. Other combinations fall back. |
 | any other query | ? | runs native when OpenSearch rewrites it into the Lucene queries the rows above produce (term, boolean, constant-score, boost, disjunction-max, match-all/none, phrase, prefix/wildcard/regexp/fuzzy/terms, 8-byte point range, exists) -- e.g. `simple_query_string`, `match_bool_prefix` -- and falls back otherwise, counted as `query_<Class>`/`clause_<Class>` (`nested`, `geo_*`, `knn`, `script_score`, `function_score`, `span_*`, `intervals`, ...). Not verified per query type: measure with the stats below |
 
 Each field scores with its mapping's similarity: `BM25` with any
@@ -97,15 +100,48 @@ it; a plugin's similarity or a refused script falls back (`field_similarity`), a
 | `percentiles`, `percentile_ranks` (t-digest and `hdr`) | ✅ | a `script`; the field types the metrics refuse; a t-digest compression above 10 000 |
 | `top_hits` by score or with a `sort` (score, `_doc`, numeric, date and keyword keys, `missing`, `track_scores`), with every fetch option (`_source`, `docvalue_fields`, `highlight`, `explain`, `version`, ...) | ✅ | a `rescore` on the request (unsorted); a sort key with a `mode` other than `min`/`max`, a `nested` or geo-distance key; `track_scores` under `global` |
 | `significant_terms` on `keyword`, whole-number and date fields, every heuristic, `background_filter`, `include`/`exclude`, `missing`, `execution_hint: map`, sub-aggregations | ✅ | `include`/`exclude` under `execution_hint: map` or on a numeric field; floating-point and `unsigned_long` fields |
-| `terms` on `keyword`, numeric fields and dates | ✅ | `unsigned_long`/`half_float`/`scaled_float` `terms`, a numeric `missing` the metrics would refuse, `include`/`exclude` on a numeric field (or under `execution_hint: map`), an order other than `_count` or `_key` alone, ascending or descending (by a sub-aggregation, or compound), `min_doc_count: 0` on a numeric field or over sub-aggregations |
-| `histogram`, `date_histogram` | ✅ | a time zone with daylight saving; `missing` as for the metrics |
+| `terms` on `keyword`, numeric fields and dates | ✅ | `unsigned_long`/`half_float`/`scaled_float` `terms`, a numeric `missing` the metrics would refuse, `include`/`exclude` on a numeric field (or under `execution_hint: map`), orders other than `_count`, `_key` or the bounded keyword `avg` case below, `min_doc_count: 0` on a numeric field or over sub-aggregations |
+| `weighted_avg` over numeric fields | partial | scripts, missing overrides or unsupported numeric encodings |
+| Top-level keyword `rare_terms` and two-keyword `multi_terms` | partial | children, scripts, missing overrides, include/exclude filters, over 4,096 rare keys or 65,535 candidate pairs (using summed segment cardinalities), non-default multi-term order or shard minimum |
+| `geo_bounds`, `geo_centroid`, `geo_distance`, `geohash_grid`, `geotile_grid` | partial | requires plain geo points, arc distance, grids without bounds or children and geohash precision up to 3 or tile zoom up to 7 |
+| `ip_range` | partial | requires indexed IP fields with doc values and no script or missing override |
+| `histogram`, `date_histogram` | ✅ | `missing` as for the metrics |
 | `range`, `date_range` | ✅ | `missing` as for the metrics |
 | `filter`, `filters`, `global` | ✅ | |
 | any nesting of the above | ✅ | |
-| `composite` (top level) over `terms`, `histogram` and `date_histogram` sources, with `after`, `missing_bucket`, `missing_order` and sub-aggregations | ✅ | nested under another aggregation; a `script`; an `ip`, `geotile_grid` or other source type, or `terms` on a field type the numeric `terms` refuse; a `date_histogram` time zone with daylight saving; documents with `_doc_count`; an index sort led by the first source's field; a range query on the first source's field over its points; and, unless `accelerated_shapes: all`, the shapes OpenSearch answers faster: a lone `date_histogram` source its filter rewrite counts from the points, and a first source read sorted under a match-all or `exists` query with more than `size` values (any points field, a keyword with more terms) |
+| `composite` (top level) over `terms`, `histogram` and `date_histogram` sources, with `after`, `missing_bucket`, `missing_order` and sub-aggregations | ✅ | nested under another aggregation; a `script`; an `ip`, `geotile_grid` or other source type, or `terms` on a field type the numeric `terms` refuse; documents with `_doc_count`; an index sort led by the first source's field; a range query on the first source's field over its points; and, unless `accelerated_shapes: all`, the shapes OpenSearch answers faster: a lone `date_histogram` source its filter rewrite counts from the points, and a first source read sorted under a match-all or `exists` query with more than `size` values (any points field, a keyword with more terms) |
 | pipeline aggregations (`avg_bucket`, `derivative`, `bucket_script`, `bucket_sort`, ...) | ✅ | they run at the coordinating node's reduce, over whichever shard results their parents produced |
 | `nested`, `reverse_nested` | ✅ | a `top_hits` below them (a child document's score is its parent's); an unmapped path |
-| everything else (`significant_text`, `sampler`, ...) | ↩ | `aggregations` |
+| Script-only string `terms`, `scripted_metric`, `matrix_stats`, `auto_date_histogram`, `variable_width_histogram`, `sampler`, `diversified_sampler`, `children`, `parent` | native or mixed | native shard collection for the cases below |
+| everything else | ↩ | `aggregations` |
+
+**Native shard collection.** On a single segment without a mapped `_doc_count`, the following
+requests can also collect in the accelerated engine. OpenSearch constructs the response and
+performs coordinator reduction, including the final reduce script.
+
+- Script-only string `terms` can concatenate a keyword, a short literal and an integer remainder.
+  The supported inline Painless `scripted_metric` initializes a double to zero, adds a double
+  field per match and returns the sum from the combine script.
+- `matrix_stats` takes two numeric fields. Automatic date buckets use UTC with default
+  roundings and up to 4,096 target buckets. Variable-width histograms support a shard size
+  up to 4,096 and an initial buffer up to 100,000.
+- Samplers and parent/child aggregations take a keyword `terms` child ordered by descending
+  count. Diversification keeps one document per keyword. Sample and terms shard sizes are
+  capped at 65,535.
+
+**Shared limits and mixed execution.** For one supported top-level aggregation on a
+`size: 0` match-all or term query, native search can also supply each segment's live
+match bits or scored document IDs to OpenSearch's collector. This covers multiple
+segments and cases outside the native collectors' limits, including other scripts.
+Both paths require a reader with at most
+4,194,304 documents including deletions, whole-segment slices and no buffered writer
+view. It excludes profiling, timeouts, streaming, star-tree execution, `post_filter`,
+`min_score` and `terminate_after`. Other shapes go through the usual planner.
+
+Top-level keyword `terms` can order by its sole field-based `avg` child in either direction with the default ascending key tie-breaker.
+The keyword field must have no `missing` replacement and its segment dictionaries must total at most 1,024 entries.
+This upper bound counts repeated terms across segments. The engine collects all candidates, then the plugin uses OpenSearch's
+comparator to keep `shard_size` buckets and adds the discarded counts to `sum_other_doc_count`.
 
 ## Indexing: the accelerated engine
 

@@ -2841,6 +2841,13 @@ impl MaxScore {
         max: i32,
     ) -> Result<()> {
         let inner_max = max.min(inner_min.saturating_add(INNER_WINDOW_SIZE));
+        // For two frequent terms their overlap is unpredictable. Clear
+        // just the active part of the score buffer once, then add without
+        // branching on whether the other term already hit this document.
+        let dense = matches!(legs,[a,b] if a.leg_cost()>=50000 && b.leg_cost()>=50000);
+        if dense {
+            self.window_scores[..inner_max.saturating_sub(inner_min) as usize].fill(0.);
+        }
         // `collectEssentialScoresIntoWindow`: drain every essential clause's
         // documents below `inner_max` into the window bitset.
         loop {
@@ -2852,6 +2859,14 @@ impl MaxScore {
                 legs[top].next_docs_and_scores(inner_max, live_docs, &mut self.single)?;
                 if self.single.docs.is_empty() {
                     break;
+                }
+                if dense {
+                    for (&doc, &score) in self.single.docs.iter().zip(&self.single.scores) {
+                        let slot = (doc - inner_min) as usize & (INNER_WINDOW_SIZE as usize - 1);
+                        self.window_matches.set(slot);
+                        self.window_scores[slot] += f64::from(score);
+                    }
+                    continue;
                 }
                 for (&doc, &score) in self.single.docs.iter().zip(&self.single.scores) {
                     let i = (doc - inner_min) as usize;

@@ -146,6 +146,14 @@ def rows():
     def gshape(shape_, relation="intersects", field="shape"):
         return {"geo_shape": {field: {"shape": shape_, "relation": relation}}}
 
+    add("bounds and centroid", {"size": 0, "aggs": {"b": {"geo_bounds": {"field": "loc"}}, "c": {"geo_centroid": {"field": "loc"}}}})
+    add("bounds no wrap", {"size": 0, "aggs": {"b": {"geo_bounds": {"field": "loc", "wrap_longitude": False}}}})
+    add("geohash grid", {"size": 0, "aggs": {"g": {"geohash_grid": {"field": "loc", "precision": 3}}}})
+    add("tile grid", {"size": 0, "aggs": {"g": {"geotile_grid": {"field": "loc", "precision": 5}}}})
+    add("arc distance rings", {"size": 0, "aggs": {"r": {"geo_distance": {"field": "loc", "origin": [20, 10], "unit": "km",
+        "ranges": [{"to": 500}, {"from": 500, "to": 2000}, {"from": 2000}]}}}})
+    add("tile grid high precision", {"size": 0, "aggs": {"g": {"geotile_grid": {"field": "loc", "precision": 12}}}}, "aggregations")
+
     # geo_point: geo_bounding_box (LatLonPoint.newBoxQuery in an IndexOrDocValuesQuery).
     add("bbox point", {"query": bbox(40, -10, -30, 60)})
     add("bbox point dateline", {"query": bbox(50, 150, -50, -150)})

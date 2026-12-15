@@ -267,6 +267,41 @@ fn require_payload_check_positions(ctx: &LeafContext<'_>, q: &SpanNode, mode: Mo
     }
 }
 
+/// The compact positional scorer accepts only unit-width alternatives
+/// on one field. Keep payloads, masks and negative slop on the spans API.
+fn unordered_terms(q: &SpanNode) -> Option<crate::query::SpanQuery> {
+    use crate::query::SpanQuery;
+    let SpanNode::Near {
+        clauses,
+        slop,
+        in_order: false,
+    } = q
+    else {
+        return None;
+    };
+    if clauses.len() != 2 {
+        return None;
+    }
+    let field = q.field()?;
+    let term = |n: &SpanNode| match n {
+        SpanNode::Term { field: f, term } if f == field => {
+            Some(SpanQuery::span_term(f, term.clone()))
+        }
+        _ => None,
+    };
+    let unit = |n: &SpanNode| match n {
+        SpanNode::Or { clauses } if clauses.len() == 2 => Some(SpanQuery::SpanOr {
+            clauses: clauses.iter().map(term).collect::<Option<_>>()?,
+        }),
+        _ => term(n),
+    };
+    Some(SpanQuery::SpanNear {
+        clauses: clauses.iter().map(unit).collect::<Option<_>>()?,
+        slop: u32::try_from(*slop).ok()?,
+        in_order: false,
+    })
+}
+
 /// `SpanWeight.scorerSupplier(context)`: `None` when the query has no spans
 /// in this segment. A payload score query's goes through
 /// [`build_scorer`]; every other query's scorer is monomorphised over its
@@ -277,6 +312,16 @@ pub(crate) fn span_node<'a>(
     boost: f32,
     mode: Mode,
 ) -> Result<Option<BoxScorer<'a>>> {
+    if mode.needs_scores()
+        && ctx
+            .max_doc
+            .is_some_and(|n| (150_000..=2_000_000).contains(&n))
+        && !super::profile::active()
+    {
+        if let Some(terms) = unordered_terms(q) {
+            return super::span::node_pair(ctx, &terms, boost);
+        }
+    }
     require_payload_check_positions(ctx, q, mode)?;
     if matches!(q, SpanNode::PayloadScore(_)) {
         return Ok(build_scorer(ctx, q, boost, mode)?.map(|s| -> BoxScorer<'a> { Box::new(s) }));

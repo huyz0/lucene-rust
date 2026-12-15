@@ -91,7 +91,8 @@ A selection from the 195 shapes on a 1M-document index, one segment, millisecond
 | `date_histogram` by day | 7.64 | 3.45 | 3.50 | 1.74 | 2.21x | 4.4x |
 | `percentiles` | 117.06 | 100.70 | 107.58 | 109.98 | 1.16x | 1.1x |
 | `post_filter` + `terms` | 33.77 | 6.04 | 6.90 | 5.42 | 5.59x | 6.2x |
-| `composite` two keywords | 3.54 | 4.50 | 4.32 | 1.98 | 0.79x | 1.8x |
+| `composite` two keywords, first measurement | 3.54 | 4.50 | 4.32 | 1.98 | 0.79x | 1.8x |
+| `composite` two keywords, repeat | 3.19 | 2.54 | 2.94 | 1.16 | 1.25x | 2.8x |
 | unified highlight, 100 hits | 10.45 | 7.24 | 11.24 | 3.49 | 1.44x | 3.0x |
 
 Single cheap shapes are noisy (a fresh node is still compiling Java for its first few shapes; a repeat can move a 1 ms row by 30%), so read the geometric means, not one row.
@@ -207,14 +208,35 @@ Where the plugin is level with or slower than OpenSearch, measured on the runs a
 
 - **Percentile-family aggregations** (`percentiles`, `percentile_ranks`, median absolute deviation) run at about 1.1x: the cost is building the digest itself, which
   the engine does at about the speed of the Java code.
-- **Cheap bucket aggregations over REST** (`date_histogram` by month 0.97x, `composite` on two keywords 0.83x, `range` 0.89x): the engine answers in 0.2-1.4 ms but
-  OpenSearch's conversion of the result into its own aggregation objects costs as much as the whole stock request.
+- **Cheap bucket aggregations over REST** can spend more time outside the engine than inside it. The sweep sent the same
+  100-bucket `category` + `tag` composite twice under different names. It measured 0.79x and 1.25x. The timings include
+  building OpenSearch buckets and serializing the response. In December the plugin was faster in five of six
+  separate 1M-document runs. Alternating requests between warmed nodes gave a median of 3.092 ms
+  accelerated and 3.653 ms stock (1.18x). All 3,000 timed plugin requests in that comparison ran natively.
 - **`date_histogram` with an hourly fixed interval and a time zone, and `date_histogram_hourly_with_filter` in big5**: 1.03x in the 195-shape run and 0.63x in big5 (reused); the hourly bucketing with a filter is not
   faster natively yet.
-- **Plain highlighter** 0.63x (the unified highlighter is 1.4-19x); **`has_child`, `has_parent` and `significant_terms`** 0.6-0.8x.
-- **Scripts**: sorting by a Painless script 0.61x; script queries run an interpreter per document on both sides.
-- **Aggregations handed back to OpenSearch**: 20 of the 195 shapes (`weighted_avg`, `matrix_stats`, `geo_bounds`, `auto_date_histogram`, `multi_terms`, `rare_terms`, the geo grids,
-  samplers and parent/child aggregations) run on OpenSearch's own implementation, so they are level with stock by design.
+- **Latest 1M sweep**. The accelerated node beat stock on 172 of 195 labels
+  (1.55x geometric mean). Of the previous 30 slower labels, 11 beat stock.
+  Nested terms with reverse nesting measured 7.729x.
+  The numeric-first and date-first composites measured 1.017x
+  and 1.102x. The one-month date range still differed on tied hits.
+  See [the three runs](reference/benchmarks/stock-comparison.md#follow-up-on-the-30-slower-requests)
+  and [the 23 remaining gaps](reference/benchmarks/stock-comparison.md#remaining-work-after-the-1m-rerun).
+- **Earlier December 1M follow-up**. The accelerated node was faster for 165 of 195 requests
+  (1.51x geometric mean), including 14 of the 32 previously slower requests. All 191
+  query-phase requests ran natively. Four suggesters bypassed the query phase.
+  The first responses agreed except for tied hits on a one-month date range.
+  See [the 32 comparisons](reference/benchmarks/stock-comparison.md#follow-up-on-the-32-slower-requests).
+- **Highlighting**. The plain and unified top-ten body requests measured 0.76x and 0.79x.
+  The unscored and sum-scored `has_child` queries reached 2.57x and 1.03x.
+  `significant_terms` reached 1.17x and sorting by a Painless script measured 0.96x.
+- **Fallbacks in the November sweep** accounted for 20 of 195 requests. Examples include `weighted_avg`, `matrix_stats`,
+  geo grids, samplers and parent/child aggregations. The geometric mean was 1.04x. On merged indices, all 20 now run natively.
+  In the 1M rerun the last nine had a geometric mean speedup of 1.88x. Children measured
+  7.85x and parent 2.09x. Automatic dates tied over 60 pairs and measured 1.08x over
+  3,000 pairs. The first date and parent requests were slower than stock.
+  See the [limits](reference/feature-matrix.md) and
+  [rerun details](reference/benchmarks/stock-comparison.md).
 - **Semantic field and `neural` queries** are 1.15-1.23x with small models; with a real model the shared inference time dominates and the ratio falls toward 1.0.
 - **Indexing** is capped near 1.3-1.5x end to end by OpenSearch's own bulk path, and is equal to stock on big5 (reused).
 - **Standalone engine**: queries with a `MUST_NOT` clause on a very frequent term (for example `+t2s -t0`) and a few large union phrase mixes are slower in the engine than in Lucene (0.03-0.5x).

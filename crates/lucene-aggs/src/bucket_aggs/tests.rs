@@ -562,7 +562,17 @@ fn window_collection_matches_collecting_each_document() {
         };
         (keys, counts, format!("{metrics:?}"))
     };
-    for subs in [vec![sub.clone()], Vec::new()] {
+    let mut double_sub = sub.clone();
+    if let AggNode::Metric { kind, .. } = &mut double_sub {
+        *kind = double;
+    }
+    let contiguous = vec![
+        (f64::NEG_INFINITY, 0.),
+        (0., 5.),
+        (5., 10.),
+        (10., f64::INFINITY),
+    ];
+    for subs in [vec![sub.clone()], vec![double_sub], Vec::new()] {
         let cases: Vec<(AggNode, &Vec<i64>)> = vec![
             (terms(long, &subs), &longs),
             (terms(double, &subs), &doubles),
@@ -576,6 +586,7 @@ fn window_collection_matches_collecting_each_document() {
             (range(double, overlapping.clone(), &subs), &doubles),
             (range(double, many.clone(), &subs), &doubles),
             (range(long, disjoint.clone(), &subs), &longs),
+            (range(long, contiguous.clone(), &subs), &longs),
         ];
         for (node, vals) in &cases {
             for owners in &owners_sets {
@@ -599,7 +610,18 @@ fn window_collection_matches_collecting_each_document() {
                             _ => Vec::new(),
                         };
                         if !subs.is_empty() {
-                            leaf.subs = vec![windowed((0..10).map(|v| v * 3).collect(), None)];
+                            let values = if matches!(
+                                subs.first(),
+                                Some(AggNode::Metric {
+                                    kind: ValueKind::Double,
+                                    ..
+                                })
+                            ) {
+                                (0..10).map(|v| dbl(f64::from(v) / 3.)).collect()
+                            } else {
+                                (0..10).map(|v| v * 3).collect()
+                            };
+                            leaf.subs = vec![windowed(values, None)];
                         }
                         leaf
                     };
@@ -4145,7 +4167,7 @@ impl CellKey for HighHalf {
 /// A grid node counts a document once for a run of points in one cell, once
 /// for each cell it has points in, and not at all for a point with no cell.
 #[test]
-fn a_node_with_cells_counts_the_cell_of_each_point_once_a_run() {
+fn a_node_with_cells_counts_nonadjacent_repeated_cells_once() {
     let node = AggNode::SignificantTerms {
         field: "g".into(),
         numeric: true,
@@ -4157,8 +4179,8 @@ fn a_node_with_cells_counts_the_cell_of_each_point_once_a_run() {
         subs: vec![],
     };
     let mut state = State::new(&node);
-    // Cells 5, 5, 6 and one point with no cell: two buckets, one document.
-    let mut leaf = windowed(vec![5 << 32, (5 << 32) | 1, 6 << 32, 0], Some(vec![0, 4]));
+    // Cells 5, 6, 5 and one point with no cell: two buckets, one document.
+    let mut leaf = windowed(vec![5 << 32, 6 << 32, (5 << 32) | 1, 0], Some(vec![0, 4]));
     collect(&node, &mut state, &mut leaf, 0, 0).unwrap();
     let mut leaf = windowed(vec![6 << 32], None);
     collect(&node, &mut state, &mut leaf, 0, 0).unwrap();

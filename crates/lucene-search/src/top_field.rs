@@ -2901,11 +2901,11 @@ fn cached_long(c: &SortColumn, doc: i32) -> Option<i64> {
 #[inline]
 fn cached_ord(c: &SortColumn, doc: i32) -> Option<i32> {
     match c {
-        // FBS: `v` is a `Vec<i32>`, not a bit set; `get` bounds the index.
-        SortColumn::Ords(v) => usize::try_from(doc).ok().and_then(|i| v.get(i)).copied(),
-        SortColumn::Terms { ords, .. } => {
+        // FBS: `ords` is a `Vec<i32>`, not a bit set; `get` bounds the index.
+        SortColumn::Ords(ords) | SortColumn::Terms { ords, .. } => {
             usize::try_from(doc).ok().and_then(|i| ords.get(i)).copied()
         }
+        SortColumn::Join(_) => None,
         SortColumn::Longs { .. } | SortColumn::Multi { .. } | SortColumn::Groups { .. } => None,
     }
 }

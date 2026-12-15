@@ -25,8 +25,9 @@ less CPU per request. Bulk indexing was **1.3x to 1.5x** faster on log, text and
 4.6M-document log index with columnar doc values, aggregations over numeric fields ran **3.6x to 9x** faster
 with matching answers.
 
-Some shapes are slower than stock: a `composite` aggregation on two keywords ran at about 0.8x, and 20 of
-the 195 shapes are handed back to OpenSearch. A ratio within about 10% of 1.0 is noise. The machines, data and
+The same two-keyword `composite` request measured 0.79x and 1.25x stock's speed in two entries in the sweep.
+An interleaved 1M-document rerun measured 1.18x. Of the 20 requests that fell back in
+November, all 20 now use native query and aggregation collection on the merged benchmark indices. The machines, data and
 method are in [Performance](performance.md) and the [benchmark reports](benchmarks.md). Rerun them on your
 hardware before you rely on a ratio.
 

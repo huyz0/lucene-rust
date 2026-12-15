@@ -1144,15 +1144,36 @@ impl ScoreEnv<'_> {
         if let Some(dv) = direct {
             col.counts.clear();
             col.firsts.clear();
-            for &doc in &self.batch {
-                match dv.value(doc)? {
-                    Some(v) => {
-                        col.counts.push(1);
-                        col.firsts.push(v as u64);
-                    }
-                    None => {
-                        col.counts.push(0);
-                        col.firsts.push(0);
+            // ColumnSort supplies contiguous windows. Let the codec unpack
+            // a whole block at a time, including its missing-value mask.
+            let n = self.batch.len();
+            if (16..=256).contains(&n)
+                && self
+                    .batch
+                    .windows(2)
+                    .all(|w| w[1] == w[0].saturating_add(1))
+            {
+                let mut raw = [0i64; 256];
+                let mut present = [0u64; 4];
+                dv.fill_window(self.batch[0], &mut raw[..n], &mut present)?;
+                col.counts.reserve(n);
+                col.firsts.reserve(n);
+                for (j, &v) in raw[..n].iter().enumerate() {
+                    let has = (present[j >> 6] >> (j & 63)) & 1;
+                    col.counts.push(has);
+                    col.firsts.push(if has == 1 { v as u64 } else { 0 });
+                }
+            } else {
+                for &doc in &self.batch {
+                    match dv.value(doc)? {
+                        Some(v) => {
+                            col.counts.push(1);
+                            col.firsts.push(v as u64);
+                        }
+                        None => {
+                            col.counts.push(0);
+                            col.firsts.push(0);
+                        }
                     }
                 }
             }
@@ -1854,6 +1875,30 @@ pub struct SortComparator(pub Arc<Spec>);
 impl FieldComparator for SortComparator {
     fn leaf<'a>(&self, ctx: LeafCtx<'a>) -> Result<Box<dyn LeafFieldComparator + 'a>> {
         let leaf = scripts(&self.0, ctx.reader, Leaf::Base(ctx.doc_base), None)?;
+        // Only the loop-free, score-independent numeric machine can
+        // speculate. Random-access singleton columns keep scalar cursors
+        // untouched if any lane fails (including a nonmatching document).
+        if !self.0.needs_score
+            && leaf
+                .typed
+                .as_ref()
+                .is_some_and(|(t, _)| t.batchable() && !t.returns_bool())
+            && !self.0.fields.is_empty()
+            && self.0.fields.iter().all(|f| {
+                matches!(
+                    f.kind,
+                    FieldKind::Long | FieldKind::Double | FieldKind::Float | FieldKind::HalfFloat
+                ) && (direct_sorted_numeric_singleton(ctx.reader, &f.read).is_some()
+                    || direct_numeric(ctx.reader, &f.read).is_some())
+            })
+        {
+            return Ok(Box::new(ColumnSort {
+                scalar: SortLeaf(leaf),
+                first: -1,
+                previous: -1,
+                values: Vec::new(),
+            }));
+        }
         Ok(Box::new(SortLeaf(leaf)))
     }
 
@@ -1881,6 +1926,59 @@ impl LeafFieldComparator for SortLeaf<'_> {
         s.env.doc = doc;
         s.env.score = f64::from(score);
         let v = s.run_value()?;
+        Ok(SortValue::Long(
+            lucene_util::numeric_utils::double_to_sortable_long(v),
+        ))
+    }
+}
+
+// Reuse a short window only while the scorer is visiting nearby docs.
+// Misses on sparse scorers cost one scalar invocation. A window with a
+// script error is discarded and the requested doc is replayed alone.
+struct ColumnSort<'a> {
+    scalar: SortLeaf<'a>,
+    first: i32,
+    previous: i32,
+    values: Vec<f64>,
+}
+impl LeafFieldComparator for ColumnSort<'_> {
+    fn value(&mut self, doc: i32, score: f32) -> Result<SortValue> {
+        let previous = std::mem::replace(&mut self.previous, doc);
+        let at = doc.wrapping_sub(self.first) as usize;
+        if at >= self.values.len() {
+            if previous < 0 || doc.wrapping_sub(previous) as u32 > 3 {
+                return self.scalar.value(doc, score);
+            }
+            const WIDTH: usize = 256;
+            let s = &mut self.scalar.0;
+            let n = WIDTH.min(s.env.reader.max_doc.saturating_sub(doc) as usize);
+            let mut docs = [0; WIDTH];
+            for (i, slot) in docs[..n].iter_mut().enumerate() {
+                *slot = doc.saturating_add(i as i32)
+            }
+            self.values.resize(n, 0.);
+            if s.fill_columns_with(
+                &docs[..n],
+                &[0.; WIDTH],
+                false,
+                &mut self.values,
+                &mut [false; WIDTH],
+            )
+            .is_err()
+            {
+                self.values.clear();
+                return self.scalar.value(doc, score);
+            }
+            self.first = doc;
+        }
+        let s = &mut self.scalar.0;
+        // A typed program with no back edges charges one step per call.
+        // Run the scalar path for the invocation that exhausts its budget.
+        if s.steps_left <= 1 {
+            return self.scalar.value(doc, score);
+        }
+        s.steps_left = s.steps_left.saturating_sub(1);
+        let v = self.values[doc.wrapping_sub(self.first) as usize];
         Ok(SortValue::Long(
             lucene_util::numeric_utils::double_to_sortable_long(v),
         ))

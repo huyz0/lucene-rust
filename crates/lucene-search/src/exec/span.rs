@@ -459,6 +459,85 @@ fn near(per: &[Vec<(i32, i32)>], slop: i64, in_order: bool, out: &mut Vec<Emissi
     }
 }
 
+/// Two unit-width span streams. Each stream can itself be the ordered
+/// merge of two posting lists. Repeated positions and repeated clauses
+/// remain distinct, as in SpanOrQuery.
+#[derive(Clone, Copy)]
+struct UnitSpans(usize, Option<usize>);
+
+impl UnitSpans {
+    fn from_clause(q: &Compiled) -> Option<Self> {
+        match q {
+            Compiled::Term(i) => Some(Self(*i, None)),
+            Compiled::Or(v) => match v.as_slice() {
+                [Compiled::Term(i), Compiled::Term(j)] => Some(Self(*i, Some(*j))),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+    fn positions(self, pos: &[Vec<i32>]) -> impl Iterator<Item = i32> + '_ {
+        let mut a = pos[self.0].iter().copied().peekable();
+        let mut b = self
+            .1
+            .map_or(&[][..], |i| pos[i].as_slice())
+            .iter()
+            .copied()
+            .peekable();
+        std::iter::from_fn(move || match (a.peek(), b.peek()) {
+            (Some(x), Some(y)) if y < x => b.next(),
+            (Some(_), _) => a.next(),
+            _ => b.next(),
+        })
+    }
+}
+
+fn unordered_pair(q: &Compiled) -> Option<(UnitSpans, UnitSpans, i64)> {
+    let Compiled::Near {
+        clauses,
+        slop,
+        in_order: false,
+    } = q
+    else {
+        return None;
+    };
+    let [a, b] = clauses.as_slice() else {
+        return None;
+    };
+    Some((
+        UnitSpans::from_clause(a)?,
+        UnitSpans::from_clause(b)?,
+        *slop,
+    ))
+}
+
+// The shorter-starting stream advances, left first on ties. With both
+// spans one position long their gap is the distance minus one.
+fn pair_freq((a, b, slop): (UnitSpans, UnitSpans, i64), pos: &[Vec<i32>], heap_ties: bool) -> f32 {
+    let mut a = a.positions(pos);
+    let mut b = b.positions(pos);
+    let (mut x, mut y) = (a.next(), b.next());
+    let mut freq = 0f32;
+    let mut left = true;
+    while let (Some(l), Some(r)) = (x, y) {
+        let distance = l.abs_diff(r);
+        if i64::from(distance).saturating_sub(1) <= slop {
+            let end = l.max(r).saturating_add(1);
+            let width = i64::from(end).saturating_sub(i64::from(l.min(r)));
+            freq = (f64::from(freq) + 1.0 / (1.0 + width as f64)) as f32;
+        }
+        // NearSpansUnordered keeps its previous heap top on equal positions.
+        // The compact query emitter always advances the left clause instead.
+        left = l < r || (l == r && (!heap_ties || left));
+        if left {
+            x = a.next()
+        } else {
+            y = b.next()
+        }
+    }
+    freq
+}
+
 /// The leaves of an in-order `SpanNearQuery` of terms alone (two or more):
 /// the shape [`ordered_terms_freq`] scores without materializing spans.
 fn ordered_term_leaves(c: &Compiled) -> Option<(Vec<usize>, i64)> {
@@ -621,6 +700,25 @@ pub(crate) fn span_doc_scores(
     boost: f32,
     needs_scores: bool,
 ) -> Result<Option<(Vec<i32>, Vec<f32>)>> {
+    score_positions(ctx, q, boost, needs_scores, false)
+}
+
+pub(super) fn node_pair<'a>(
+    ctx: &LeafContext<'a>,
+    q: &SpanQuery,
+    boost: f32,
+) -> Result<Option<BoxScorer<'a>>> {
+    Ok(score_positions(ctx, q, boost, true, true)?
+        .map(|(docs, scores)| -> BoxScorer<'a> { Box::new(DocList::new(docs, scores)) }))
+}
+
+fn score_positions(
+    ctx: &LeafContext<'_>,
+    q: &SpanQuery,
+    boost: f32,
+    needs_scores: bool,
+    heap_ties: bool,
+) -> Result<Option<(Vec<i32>, Vec<f32>)>> {
     let Some(field) = span_field(q) else {
         return Ok(None);
     };
@@ -678,62 +776,108 @@ pub(crate) fn span_doc_scores(
     let Some(pos_in) = ctx.pos_in else {
         return Err(crate::Error::MissingPosInput);
     };
-    let mut sources = Vec::with_capacity(leaves.len());
-    for (f, t) in &leaves {
-        sources.push(LeafPositions::open(ctx, pos_in, f, t)?);
-    }
-    let compiled = compile(q, &leaves);
-    let mut norms = norms_cursor(ctx, field);
-    let (mut docs, mut scores) = (Vec::new(), Vec::new());
-    let mut pos: Vec<Vec<i32>> = vec![Vec::new(); sources.len()];
-    let mut spans = Vec::new();
-    let mut scratch = Scratch::default();
-    // A query of terms and ors of terms emits only width-0 spans.
-    let term_counts = term_counts(&compiled, sources.len());
-    // An in-order near of terms is scored straight from the positions.
-    let ordered_terms = ordered_term_leaves(&compiled);
-    let mut doc = approximate(&compiled, 0, &mut sources)?;
-    while doc != NO_MORE_DOCS {
-        if ctx.live_docs.is_none_or(|live| live.get_doc(doc)) {
-            let freq = match &term_counts {
-                // Every span is a term's, `width() == 0`: each adds exactly
-                // 1 to the float sum, which is then the number of spans --
-                // each leaf's frequency, times how often the query names it.
-                Some(counts) => {
-                    let mut n = 0u64;
-                    for (source, &times) in sources.iter().zip(counts) {
-                        n = n.saturating_add(source.freq_at(doc).saturating_mul(times));
-                    }
-                    n as f32
+    // Dense positional conjunctions spend most of their time decoding
+    // independent blocks. Each worker seeks its own cursors and uses the
+    // same reader-wide statistics. Concatenate in document order.
+    let collect = |start: i32, end: i32| -> Result<(Vec<i32>, Vec<f32>)> {
+        let mut sources = Vec::with_capacity(leaves.len());
+        for (f, t) in &leaves {
+            sources.push(LeafPositions::open(ctx, pos_in, f, t)?);
+        }
+        let compiled = compile(q, &leaves);
+        let mut norms = norms_cursor(ctx, field);
+        let (mut docs, mut scores) = (Vec::new(), Vec::new());
+        let mut pos: Vec<Vec<i32>> = vec![Vec::new(); sources.len()];
+        let mut spans = Vec::new();
+        let mut scratch = Scratch::default();
+        // A query of terms and ors of terms emits only width-0 spans.
+        let term_counts = term_counts(&compiled, sources.len());
+        // An in-order near of terms is scored straight from the positions.
+        let ordered_terms = ordered_term_leaves(&compiled);
+        let pair = unordered_pair(&compiled);
+        let mut doc = approximate(&compiled, start, &mut sources)?;
+        let mut remaining = 0usize;
+        while doc < end {
+            if remaining == 0 {
+                lucene_util::memory::checkpoint()?;
+                if lucene_util::memory::past_deadline() {
+                    break;
                 }
-                None => {
-                    for (buf, source) in pos.iter_mut().zip(&mut sources) {
-                        buf.clear();
-                        source.positions_at(doc, buf)?;
+                remaining = 1024;
+            }
+            remaining = remaining.saturating_sub(1);
+            if ctx.live_docs.is_none_or(|live| live.get_doc(doc)) {
+                let freq = match &term_counts {
+                    // Every span is a term's, `width() == 0`: each adds exactly
+                    // 1 to the float sum, which is then the number of spans --
+                    // each leaf's frequency, times how often the query names it.
+                    Some(counts) => {
+                        let mut n = 0u64;
+                        for (source, &times) in sources.iter().zip(counts) {
+                            n = n.saturating_add(source.freq_at(doc).saturating_mul(times));
+                        }
+                        n as f32
                     }
-                    match &ordered_terms {
-                        Some((clauses, slop)) => ordered_terms_freq(clauses, *slop, &pos),
-                        None => {
-                            spans.clear();
-                            emit(&compiled, &pos, &mut spans, &mut scratch);
-                            freq_of(&spans)
+                    None => {
+                        for (buf, source) in pos.iter_mut().zip(&mut sources) {
+                            buf.clear();
+                            source.positions_at(doc, buf)?;
+                        }
+                        match (&ordered_terms, pair) {
+                            (Some((clauses, slop)), _) => ordered_terms_freq(clauses, *slop, &pos),
+                            (_, Some(pair)) => pair_freq(pair, &pos, heap_ties),
+                            _ => {
+                                spans.clear();
+                                emit(&compiled, &pos, &mut spans, &mut scratch);
+                                freq_of(&spans)
+                            }
                         }
                     }
-                }
-            };
-            if freq != 0.0 {
-                docs.push(doc);
-                if let Some(scorer) = &scorer {
-                    let norm = match norms.as_mut() {
-                        Some(n) => n.norm_long(doc)?.unwrap_or(1),
-                        None => 1,
-                    };
-                    scores.push(scorer.score(freq, norm));
+                };
+                if freq != 0.0 {
+                    docs.push(doc);
+                    if let Some(scorer) = &scorer {
+                        let norm = match norms.as_mut() {
+                            Some(n) => n.norm_long(doc)?.unwrap_or(1),
+                            None => 1,
+                        };
+                        scores.push(scorer.score(freq, norm));
+                    }
                 }
             }
+            doc = approximate(&compiled, doc.saturating_add(1), &mut sources)?;
         }
-        doc = approximate(&compiled, doc.saturating_add(1), &mut sources)?;
-    }
+        Ok((docs, scores))
+    };
+    let (docs, scores) = if let Some(max) = ctx.max_doc.filter(|&m| {
+        m >= 150_000
+            && matches!(q, SpanQuery::SpanNear { .. })
+            && term_stats.iter().all(|t| t.doc_freq >= 50000)
+            && !super::profile::active()
+    }) {
+        let step = max / 3;
+        let parts = crate::slices::run_slices(&[vec![0], vec![1], vec![2]], |part| {
+            let i = part[0] as i32;
+            collect(
+                i.saturating_mul(step),
+                if i == 2 {
+                    max
+                } else {
+                    i.saturating_add(1).saturating_mul(step)
+                },
+            )
+        });
+        let mut docs = Vec::new();
+        let mut scores = Vec::new();
+        for part in parts {
+            let (d, s) = part?;
+            docs.extend(d);
+            scores.extend(s);
+        }
+        (docs, scores)
+    } else {
+        collect(0, NO_MORE_DOCS)?
+    };
     if docs.is_empty() {
         return Ok(None);
     }
@@ -775,3 +919,43 @@ pub(crate) fn resolve_span(
 
 #[cfg(test)]
 mod tests;
+
+#[test]
+fn unordered_term_merges_keep_generic_frequency_bits() {
+    let cases = [vec![], vec![0], vec![1, 1, 4], vec![0, 1, 2, 7, 15]];
+    for slop in [-1, 0, 2, 20] {
+        for (i, j) in [(0, 1), (0, 0)] {
+            let q = Compiled::Near {
+                clauses: vec![
+                    Compiled::Or(vec![Compiled::Term(i), Compiled::Term(j)]),
+                    Compiled::Term(2),
+                ],
+                slop,
+                in_order: false,
+            };
+            let pair = unordered_pair(&q).unwrap();
+            for a in &cases {
+                for b in &cases {
+                    for c in &cases {
+                        let pos = vec![a.clone(), b.clone(), c.clone()];
+                        let mut spans = Vec::new();
+                        emit(&q, &pos, &mut spans, &mut Scratch::default());
+                        assert_eq!(
+                            pair_freq(pair, &pos, false).to_bits(),
+                            freq_of(&spans).to_bits()
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn unordered_heap_keeps_right_clause_on_tie() {
+    let pair = (UnitSpans(0, None), UnitSpans(1, None), 0);
+    let pos = [vec![2, 3], vec![1, 2]];
+    let expected = (1f32 / 3.) + 0.5;
+    assert_eq!(pair_freq(pair, &pos, true), expected);
+    assert!(pair_freq(pair, &pos, false) > expected);
+}

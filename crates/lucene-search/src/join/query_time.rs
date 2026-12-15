@@ -1544,7 +1544,7 @@ fn set_bit(bits: &mut FixedBitSet, ord: i64) {
 pub struct GlobalOrdinalsCollector<'a> {
     field: String,
     ordinal_map: Option<Arc<OrdinalMap>>,
-    values: Option<Box<dyn SortedDocValues + 'a>>,
+    values: Option<dv::SortedOrds<'a>>,
     /// The current leaf's position in `ordinal_map` (`None` without a map):
     /// its segment-to-global table is borrowed from the map per document
     /// rather than copied per segment.
@@ -1576,16 +1576,16 @@ impl<'a> SegmentCollector<'a> for GlobalOrdinalsCollector<'a> {
     }
 
     fn set_next_reader(&mut self, ord: usize, leaf: &OpenSegment<'a>) -> Result<()> {
-        self.values = Some(dv::get_sorted(leaf_reader(leaf)?, &self.field)?);
+        self.values = Some(dv::SortedOrds::open(leaf_reader(leaf)?, &self.field)?);
         self.seg = segment_map(self.ordinal_map.as_deref(), ord)?.map(|_| ord);
         Ok(())
     }
 
     fn collect(&mut self, doc: i32, _score: f32) -> Result<()> {
         if let Some(values) = self.values.as_mut() {
-            if values.advance_exact(doc)? {
+            if let Some(ord) = values.ord(doc)? {
                 let map = leaf_map(self.ordinal_map.as_deref(), self.seg);
-                let g = global_ord(map, values.ord_value())?;
+                let g = global_ord(map, ord)?;
                 set_bit(&mut self.collected, g);
             }
         }
@@ -1644,7 +1644,7 @@ impl CollectedOrdinals {
 pub struct GlobalOrdinalsWithScoreCollector<'a> {
     field: String,
     ordinal_map: Option<Arc<OrdinalMap>>,
-    values: Option<Box<dyn SortedDocValues + 'a>>,
+    values: Option<dv::SortedOrds<'a>>,
     /// As [`GlobalOrdinalsCollector`]'s.
     seg: Option<usize>,
     state: CollectedOrdinals,
@@ -1728,7 +1728,7 @@ impl<'a> SegmentCollector<'a> for GlobalOrdinalsWithScoreCollector<'a> {
     }
 
     fn set_next_reader(&mut self, ord: usize, leaf: &OpenSegment<'a>) -> Result<()> {
-        self.values = Some(dv::get_sorted(leaf_reader(leaf)?, &self.field)?);
+        self.values = Some(dv::SortedOrds::open(leaf_reader(leaf)?, &self.field)?);
         self.seg = segment_map(self.ordinal_map.as_deref(), ord)?.map(|_| ord);
         Ok(())
     }
@@ -1737,11 +1737,11 @@ impl<'a> SegmentCollector<'a> for GlobalOrdinalsWithScoreCollector<'a> {
         let Some(values) = self.values.as_mut() else {
             return Ok(());
         };
-        if !values.advance_exact(doc)? {
+        let Some(ord) = values.ord(doc)? else {
             return Ok(());
-        }
+        };
         let map = leaf_map(self.ordinal_map.as_deref(), self.seg);
-        let g = global_ord(map, values.ord_value())?;
+        let g = global_ord(map, ord)?;
         let s = &mut self.state;
         set_bit(&mut s.collected, g);
         let Ok(o) = usize::try_from(g) else {

@@ -183,6 +183,38 @@ pub(crate) fn build_unchecked<'a>(
     mode: Mode,
     top_level: bool,
 ) -> Result<Option<BoxScorer<'a>>> {
+    // These rewrites only score the outer boost. Reuse the same unscored
+    // segment matches as a filter, then apply the current boost. Never
+    // retain scores, live docs or competitive cutoffs in the cache.
+    // A child scorer also controls its parent's block pruning and thus
+    // the lower bound reported for track_total_hits.
+    if top_level && mode.needs_scores() && !super::profile::active() && constant_expansion(clause) {
+        if let (Some(cache), Some(max_doc)) = (ctx.cache, ctx.max_doc) {
+            let core = LeafContext {
+                live_docs: None,
+                cache: None,
+                ..*ctx
+            };
+            let cacheable = crate::segment_cacheable::is_cacheable(clause, ctx.reader);
+            match cache.scorer_if_cacheable(
+                clause,
+                max_doc,
+                cacheable,
+                || Ok(false),
+                || build_unchecked(&core, clause, 1.0, Mode::NoScores, false),
+            )? {
+                Some(super::cache::CacheResult::Hit(set)) => {
+                    return Ok(Some(Box::new(super::cache::CachedScorer::constant(
+                        set,
+                        boost,
+                        mode == Mode::TopScores,
+                    ))))
+                }
+                Some(super::cache::CacheResult::Empty) => return Ok(None),
+                None => {}
+            }
+        }
+    }
     match term_leg(ctx, clause, boost, mode)? {
         TermForm::Leg(leg) => {
             return Ok(Some(Box::new(TermScorer::at_level(
@@ -338,6 +370,31 @@ pub(crate) fn build_unchecked<'a>(
             Some(scorer) => Ok(scorer),
             None => materialized(ctx, other, boost, mode),
         },
+    }
+}
+
+fn constant_expansion(clause: &Clause) -> bool {
+    use crate::extended_query::{ExtendedQuery, RewriteMethod};
+    match clause {
+        Clause::PointsRange(_)
+        | Clause::TermInSet(_)
+        | Clause::Wildcard(_)
+        | Clause::Regexp(_)
+        | Clause::Prefix(_) => true,
+        Clause::Extended(q) => match &**q {
+            ExtendedQuery::PointInSet(_) | ExtendedQuery::PointRange(_) => true,
+            ExtendedQuery::IndexOrDocValues(q) => {
+                matches!(&*q.index_query,
+                    Clause::Extended(index) if matches!(&**index,ExtendedQuery::PointRange(_))
+                ) && matches!(&*q.dv_query,Clause::Extended(dv) if matches!(&**dv, ExtendedQuery::PointRange(_)))
+            }
+            ExtendedQuery::MultiTerm(t) => matches!(
+                t.rewrite,
+                RewriteMethod::ConstantScore | RewriteMethod::ConstantScoreBlended
+            ),
+            _ => false,
+        },
+        _ => false,
     }
 }
 
