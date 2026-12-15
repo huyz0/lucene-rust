@@ -8,7 +8,7 @@ including optional production features. Track experimental features separately.
 
 | Contract | Existing comparisons in scripts/ | Remaining evidence required |
 | --- | --- | --- |
-| Groups, models and tasks | check-ml-plugin.py groups, models, tasks, modelops and the secure tests below | Controller updates during mixed operation and interrupted tasks |
+| Groups, models and tasks | check-ml-plugin.py groups, models, tasks, modelops and the secure tests below | Interrupted tasks and quota accounting across coordinators |
 | Local inference | encoding, sparse, similarity, asymmetric, torchscript, models, extractive, disk, limits | Additional output filters and deployment failure recovery |
 | Connectors and remote inference | remote, check-ml-batch.py and the secure rolling test | Additional online batch combinations and streaming transport |
 | Agents and memory | agents, check-ml-v2.py, check-ml-mcp.py | Tenant-aware operations, output processors and secured tool combinations |
@@ -564,8 +564,8 @@ The sandbox run also compared two disjoint document-level filters on a
 single shard with two replicas. It used normalization and reciprocal rank
 fusion, 12 tied or partially tied results per user, three four-hit pages
 and an aggregation-only request. The test checks exact IDs, scores, counts
-and sums against the initial stock response. One refresh fixes the document
-order because independent segment merges can change local tie breaks.
+and sums against the initial stock response. The fixture flushes the original primary before creating replicas so
+every copy starts with identical local document IDs for breaking ties.
 Each coordinator queries a local copy and a designated copy during the six
 changes. For highlights each coordinator requests the next node's copy,
 comparing all three fragments and provider inputs both individually and
@@ -586,7 +586,15 @@ coordinator probes uses a fresh user, checks one success followed by HTTP
 429 and checks an unrestricted peer. A different worker can consume part
 of the same user's allowance during stock dispatch. These probes check
 enforcement on each coordinator, not a global count for a shared user.
-Removing the controller restores access to all three final users.
+In each of the seven stages, coordinator 0 raises the daily limit to six
+and coordinator 2 restores three. Updates only supply the limit. Each
+coordinator reads the retained time unit and verifies two successes then
+HTTP 429, followed by one success then HTTP 429 after the second update.
+During all four mixed stages, one implementation deletes the controller
+and the other recreates it. All coordinators check both changes. Final
+removal restores access to the three last users. Stock workers reload
+limits on controller notifications. Accelerated workers use the document
+revision on prediction so a late notification cannot reset the allowance.
 
 The test leaves the sync interval at the stock default of ten seconds.
 To stress the faster cadence, set `ML_ROLLING_SYNC_SECONDS=2`. In sandbox

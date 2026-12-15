@@ -55,6 +55,12 @@ For training with tenant isolation, keep an eligible accelerated worker
 available. Batch inference slots are shared across tenants.
 External metadata stores and mixed-cluster tenant enforcement remain unverified.
 
+During a rolling change, either coordinator type can create, update or
+delete a user rate limiter on a deployed local model. Updating just the
+limit preserves its time unit. Workers share the configured rate by
+dividing it among themselves. A user can exhaust one worker's allowance
+while another worker still has capacity.
+
 For Conversational V2 text agents using local agentic memory, pass the
 returned `memory_id` under `parameters` on the next request. A top-level
 `memory_id` starts a new session. A loopback test checks that stock can
