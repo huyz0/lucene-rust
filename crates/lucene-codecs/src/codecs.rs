@@ -59,6 +59,8 @@ pub struct CodecFormats {
     pub default_knn_vectors: &'static str,
     /// Extensions of the files a `FilterCodec`'s own formats add to each
     /// segment (`sit`, `sip`), which a reader opens beside the native ones.
+    /// A leading '*' declares per-field sidecars outside the compound file.
+    /// They are looked up by the complete suffix after the segment name.
     pub extra_files: &'static [&'static str],
 }
 

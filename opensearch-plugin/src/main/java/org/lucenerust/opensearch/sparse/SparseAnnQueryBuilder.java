@@ -156,6 +156,12 @@ public class SparseAnnQueryBuilder extends AbstractQueryBuilder<SparseAnnQueryBu
     public Query doToQuery(QueryShardContext context) throws IOException {
         final MappedFieldType fieldType = context.fieldMapper(fieldName);
         validateFieldType(fieldType);
+        if (fieldType instanceof SparseVectorFieldMapper.SparseVectorFieldType sparse) {
+            String reason = sparse.disabledReason();
+            if (reason != null) {
+                throw new IllegalArgumentException("[" + NAME + "] query on field [" + fieldName + "] cannot run: " + reason);
+            }
+        }
         Query filterQuery = filter == null ? null : filter.toQuery(context);
         return new SparseVectorQuery(
             fieldName,

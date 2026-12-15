@@ -73,7 +73,7 @@ final class ClusteringDocValuesFormat extends DocValuesFormat {
             return false;
         }
         if ("native".equalsIgnoreCase(field.getAttribute(ENGINE))) {
-            return false;
+            return true;
         }
         String threshold = field.getAttribute(APPROXIMATE_THRESHOLD);
         return threshold != null && maxDoc >= Integer.parseInt(threshold);
@@ -108,6 +108,7 @@ final class ClusteringDocValuesFormat extends DocValuesFormat {
         private final Map<String, Long> clusterers = new TreeMap<>();
         /** Whether a field failed, so the segment is being aborted and gets no postings. */
         private boolean failed;
+        private final java.util.Set<String> nativeFields = new java.util.TreeSet<>();
 
         Consumer(DocValuesConsumer delegate, SegmentWriteState state) {
             this.delegate = delegate;
@@ -208,6 +209,7 @@ final class ClusteringDocValuesFormat extends DocValuesFormat {
                 throw failure("field [" + field.name + "]");
             }
             clusterers.put(field.name, handle[0]);
+            if ("native".equalsIgnoreCase(field.getAttribute(ENGINE))) nativeFields.add(field.name);
             BinaryDocValues docs = values.getBinary(field);
             for (int doc = docs.nextDoc(); doc != DocIdSetIterator.NO_MORE_DOCS; doc = docs.nextDoc()) {
                 BytesRef v = docs.binaryValue();
@@ -234,6 +236,16 @@ final class ClusteringDocValuesFormat extends DocValuesFormat {
 
         /** {@code SparsePostingsConsumer}: the segment's {@code .sit}/{@code .sip}, fields in name order. */
         private void writePostings() throws IOException {
+            for (String field : nativeFields) {
+                if (field.contains("/") || field.contains("\\")) throw new IOException("invalid native sparse field name");
+                long handle = clusterers.remove(field);
+                byte[] index = NativeSparse.sparsePostingsWrite(new long[] { handle }, state.segmentInfo.getId());
+                if (index == null) throw failure("native field [" + field + "]");
+                String name = state.segmentInfo.name + "_101_" + field + ".nsparse";
+                try (IndexOutput out = state.directory.createOutput(name, state.context)) {
+                    out.writeBytes(index, 0, index.length);
+                }
+            }
             long[] handles = clusterers.values().stream().mapToLong(Long::longValue).toArray();
             // The write takes the handles, whatever its outcome.
             clusterers.clear();

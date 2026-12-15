@@ -30,23 +30,19 @@ import java.util.stream.Stream;
  * SSE).
  */
 final class MlMcp {
-    private static final List<String> ROUTING = List.of("aws-region", "aws-service-name");
-    private static final List<String> BLOCKED = List.of(
-        "aws-access-key-id", "aws-secret-access-key", "aws-session-token", "opensearch-url"
+    // ML Commons 3.9 AbstractConnectorExecutor. Only values explicitly
+    // supplied by the caller of this execution are eligible.
+    private static final List<String> PASSTHROUGH = List.of(
+        "aws-region", "aws-service-name", "aws-access-key-id", "aws-secret-access-key", "aws-session-token", "opensearch-url"
     );
 
     static void checkHeaders(org.opensearch.rest.RestRequest request, org.opensearch.transport.client.Client client) {
-        boolean blocked = BLOCKED.stream().anyMatch(name -> request.header(name) != null);
-        if (!blocked && ROUTING.stream().noneMatch(name -> request.header(name) != null)) return;
+        if (PASSTHROUGH.stream().noneMatch(name -> request.header(name) != null)) return;
         if (!MlCommons.get().setting(MlSettings.ML_COMMONS_MCP_HEADER_PASSTHROUGH_ENABLED)) {
             throw new IllegalArgumentException("MCP header passthrough is not enabled. To enable, please update the setting: "
                 + MlSettings.ML_COMMONS_MCP_HEADER_PASSTHROUGH_ENABLED.getKey());
         }
-        if (blocked) {
-            throw new org.opensearch.OpenSearchStatusException("MCP credential and endpoint headers are disabled",
-                org.opensearch.core.rest.RestStatus.FORBIDDEN);
-        }
-        for (String name : ROUTING) {
+        for (String name : PASSTHROUGH) {
             String value = request.header(name);
             if (value != null && !value.isEmpty()) client.threadPool().getThreadContext().putHeader(name, value);
         }
@@ -59,7 +55,7 @@ final class MlMcp {
         if (connector.get("headers") instanceof Map<?, ?> configured) {
             configured.forEach((key, value) -> headers.put(key.toString(), value.toString()));
         }
-        for (String name : ROUTING) {
+        for (String name : PASSTHROUGH) {
             String value = context.getHeader(name);
             if (value != null && !value.isEmpty()) headers.put(name, value);
         }
@@ -376,7 +372,11 @@ final class MlMcp {
 
         private void dispatch(String event, String data, URI base) {
             if (event.equals("endpoint")) {
-                endpoint.complete(base.resolve(data));
+                try {
+                    endpoint.complete(resolveEndpoint(base, data));
+                } catch (IllegalArgumentException e) {
+                    endpoint.completeExceptionally(e);
+                }
                 return;
             }
             Object parsed = MlCommons.parse(data.getBytes(StandardCharsets.UTF_8));
@@ -554,6 +554,22 @@ final class MlMcp {
         )));
     }
 
+    /** The configured origin is the recipient, including for SSE message posts. */
+    static URI resolveEndpoint(URI base, String path) {
+        URI target = base.resolve(path);
+        if (base.getHost() == null || !base.getHost().equalsIgnoreCase(target.getHost())
+            || !base.getScheme().equalsIgnoreCase(target.getScheme())
+            || port(base) != port(target) || target.getRawUserInfo() != null) {
+            throw new IllegalArgumentException("MCP endpoint must use the configured connector origin");
+        }
+        return target;
+    }
+
+    private static int port(URI uri) {
+        if (uri.getPort() >= 0) return uri.getPort();
+        return "https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80;
+    }
+
     /** A session on the MCP server of {@code connector} (as {@code RemoteModels.mcpConnector} gives it), initialised. */
     @SuppressWarnings("unchecked")
     static Session open(Map<String, Object> connector) throws Exception {
@@ -570,7 +586,7 @@ final class MlMcp {
         if (connect > 0) {
             http.connectTimeout(Duration.ofSeconds(connect));
         }
-        URI uri = URI.create(url).resolve(path);
+        URI uri = resolveEndpoint(URI.create(url), path);
         Session session = sse ? new Sse(http.build(), uri, headers) : new Http(http.build(), uri, headers);
         try {
             session.initialize(sse ? SSE_PROTOCOL_VERSION : PROTOCOL_VERSION);

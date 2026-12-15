@@ -103,7 +103,8 @@ public final class NativeSparse {
     /**
      * Clusters the fields of {@code handles} (in field-name order, each released whatever the
      * outcome) and encodes the segment's {@code .sit} and {@code .sip}: the {@code .sit} length as
-     * a little-endian {@code u64}, then {@code .sit}, then {@code .sip}. {@code null} on failure,
+     * a little-endian {@code u64}, then {@code .sit}, then {@code .sip}. A single native field
+     * returns its {@code .nsparse} file instead, including the checksum. {@code null} on failure,
      * with the reason in {@link #lastError}.
      */
     public static byte[] sparsePostingsWrite(long[] handles, byte[] segmentId) {

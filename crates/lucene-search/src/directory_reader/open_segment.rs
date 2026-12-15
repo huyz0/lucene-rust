@@ -853,15 +853,26 @@ fn check_metadata_footers(
 fn open_codec_extra_files(
     files: &SegmentFiles<'_>,
     commit: &segment_infos::SegmentCommitInfo,
-) -> Result<Vec<(&'static str, Arc<Input>)>> {
+) -> Result<Vec<(String, Arc<Input>)>> {
     let (dir, compound, si) = (files.dir, &files.compound, files.si);
     let mut codec_files = Vec::new();
     if let Some(codec) = lucene_codecs::codecs::for_name(&commit.codec_name) {
-        for ext in codec.extra_files {
+        for &ext in codec.extra_files {
+            if let Some(suffix) = ext.strip_prefix('*') {
+                for file in &si.files {
+                    if let Some(key) = file
+                        .strip_prefix(files.segment_name)
+                        .filter(|key| key.starts_with('_') && key.ends_with(suffix))
+                    {
+                        codec_files.push((key.to_owned(), Arc::new(dir.open(file)?)));
+                    }
+                }
+                continue;
+            }
             if let Some(input) =
                 open_segment_file(dir, compound.as_ref(), &si.files, &format!(".{ext}"))?
             {
-                codec_files.push((*ext, input));
+                codec_files.push((ext.to_owned(), input));
             }
         }
     }

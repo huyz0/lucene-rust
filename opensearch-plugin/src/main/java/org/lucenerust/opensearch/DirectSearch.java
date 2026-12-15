@@ -30,6 +30,8 @@ import org.opensearch.rest.BytesRestResponse;
 import org.opensearch.rest.RestChannel;
 import org.opensearch.rest.RestRequest;
 import org.opensearch.search.builder.SearchSourceBuilder;
+import org.lucenerust.opensearch.neural.stats.events.EventStatName;
+import org.lucenerust.opensearch.neural.stats.events.EventStatsManager;
 import org.opensearch.search.fetch.subphase.FetchSourceContext;
 import org.opensearch.search.searchafter.SearchAfterBuilder;
 import org.opensearch.search.sort.SortAndFormats;
@@ -249,7 +251,10 @@ final class DirectSearch {
         if (flags.enabled() == false || service.mapperService().hasNested() || open(service) == false) {
             return null;
         }
-        SearchSourceBuilder source = plainBody(request);
+        // If this attempt declines the request, the ordinary REST parser counts it.
+        var events = EventStatsManager.enabled() ? new java.util.ArrayList<EventStatName>() : null;
+        SearchSourceBuilder source = events == null ? plainBody(request)
+            : EventStatsManager.captureParserEvents(events, () -> plainBody(request));
         if (source == null) {
             return null;
         }
@@ -295,6 +300,7 @@ final class DirectSearch {
                 if (json == null) {
                     return false;
                 }
+                if (events != null) events.forEach(EventStatsManager::increment);
                 reply(channel, index, source, json, start, hits.counts()[1]);
                 return true;
             }

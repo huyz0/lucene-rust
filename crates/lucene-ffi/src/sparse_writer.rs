@@ -1,13 +1,15 @@
 //! Clustered postings for the segments OpenSearch's own engine writes in an
 //! `index.sparse` index: the plugin's Java codec hands each `sparse_vector`
-//! field's forward index to a [`FieldClusterer`] at flush and merge, then has
+//! field's forward index to a [`SparseBuilder`] at flush and merge, then has
 //! the segment's `.sit`/`.sip` encoded here, as the Rust writer writes them.
 
 use std::sync::{Mutex, OnceLock, PoisonError, RwLock};
 
 use lucene_codecs::field_infos::FieldInfo;
 use lucene_sparse::postings::FieldClusters;
+#[cfg(test)]
 use lucene_sparse::writer::FieldClusterer;
+use lucene_sparse::writer::SparseBuilder;
 use lucene_store::codec_util::ID_LENGTH;
 
 use crate::error::{guard, set_last_error, FfiStatus};
@@ -17,8 +19,8 @@ use crate::registry::{lock_recovering, read_recovering};
 use lucene_engine::handle::{RegistryTag, SlotMap};
 
 /// The open clusterers, by handle.
-fn clusterers() -> &'static RwLock<SlotMap<Mutex<FieldClusterer>>> {
-    static REGISTRY: OnceLock<RwLock<SlotMap<Mutex<FieldClusterer>>>> = OnceLock::new();
+fn clusterers() -> &'static RwLock<SlotMap<Mutex<SparseBuilder>>> {
+    static REGISTRY: OnceLock<RwLock<SlotMap<Mutex<SparseBuilder>>>> = OnceLock::new();
     REGISTRY.get_or_init(|| RwLock::new(SlotMap::new(RegistryTag::SparseClusterer)))
 }
 
@@ -87,7 +89,7 @@ pub unsafe extern "C" fn ffi_sparse_clusterer_open(
         // SAFETY: caller contract.
         let attrs = decode_attributes(unsafe { bytes_from_raw(attrs, attrs_len) }?)?;
         let info = FieldInfo::new(name, number).with_attributes(attrs);
-        let clusterer = FieldClusterer::new(&info, max_doc).map_err(invalid)?;
+        let clusterer = SparseBuilder::new(&info, max_doc).map_err(invalid)?;
         let handle = lock_recovering(clusterers()).insert_checked(Mutex::new(clusterer))?;
         // SAFETY: caller contract.
         unsafe { *out_handle = handle };
@@ -138,7 +140,8 @@ pub extern "C" fn ffi_sparse_clusterer_close(handle: u64) -> i32 {
 /// `.sit` and `.sip` for segment id `segment_id` (16 bytes). The owned
 /// buffer left at `*out_ptr`/`*out_len` holds the `.sit` length as a
 /// little-endian `u64`, then `.sit`, then `.sip`; free it with
-/// `ffi_jvm_free_bytes`.
+/// `ffi_jvm_free_bytes`. A single native field instead returns its complete
+/// `.nsparse` file, including the footer. Native handles cannot be combined.
 ///
 /// # Safety
 /// `handles` must be valid for `count` reads, `segment_id` for
@@ -162,7 +165,7 @@ pub unsafe extern "C" fn ffi_sparse_postings_write_alloc(
             // SAFETY: caller contract; non-null checked above.
             unsafe { std::slice::from_raw_parts(handles, count) }
         };
-        let taken: Vec<Option<FieldClusterer>> = {
+        let taken: Vec<Option<SparseBuilder>> = {
             let mut registry = lock_recovering(clusterers());
             handles
                 .iter()
@@ -178,7 +181,18 @@ pub unsafe extern "C" fn ffi_sparse_postings_write_alloc(
         let id: &[u8; ID_LENGTH] = id.try_into().map_err(|_| invalid("bad segment id"))?;
         let mut fields: Vec<FieldClusters> = try_with_capacity(taken.len())?;
         for clusterer in taken {
-            fields.push(clusterer.ok_or(FfiStatus::InvalidHandle)?.finish(id));
+            match clusterer.ok_or(FfiStatus::InvalidHandle)? {
+                SparseBuilder::Lucene(field) => fields.push(field.finish(id)),
+                SparseBuilder::Native(field) => {
+                    if count != 1 {
+                        return Err(invalid("write each native sparse field separately"));
+                    }
+                    let bytes = field.finish(id).map_err(invalid)?;
+                    // SAFETY: clear_out checked both outputs on entry.
+                    unsafe { give(bytes, out_ptr, out_len) };
+                    return Ok(());
+                }
+            }
         }
         let (sit, sip) = lucene_sparse::postings::write(id, &fields);
         let mut out = try_with_capacity(sit.len().saturating_add(sip.len()).saturating_add(8))?;

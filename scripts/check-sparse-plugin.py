@@ -168,6 +168,15 @@ def main():
         for index in ("exact", "merged", "fallback", "approx"):
             req(OURS[1], "DELETE", f"/{index}-os")
 
+        # Exercise both sides of DirectSearch's size bound. A speculative parse
+        # followed by the ordinary action must count one request, just like a direct hit.
+        for size in (10, 101):
+            body = {"size": size, "query": {"neural_sparse": {"emb": {
+                "query_tokens": queries[0], "method_parameters": exact_params[0]}}}}
+            for port in (OURS[1], STOCK[1]):
+                result = req(port, "POST", "/exact/_search", body)
+                assert result["hits"]["hits"] and not result["_shards"]["failed"], result
+
         # neural-search's stats: the queries counted, the sparse_vector fields found (the memory
         # stats are 0 here: no JVM sparse caches).
         path = "/_plugins/_neural/stats?flat_stat_paths=true&include_individual_nodes=false"
