@@ -73,7 +73,9 @@ test. This boundary gets more scrutiny than anything else in the workspace.
   finding, since every input must get a status the caller can act on.
 - `scripts/verify-opensearch.sh` fails if the node's JVM crashes.
 - For [managed Flight SQL](../../../site/src/guides/flight.md), keep the host
-  searcher and memory scope alive until stream close. Run `bash scripts/verify-arrow-flight.sh`
+  searcher and memory scope alive until stream close. Bind the in-process service
+  to secure-transport-grpc and run each pull through the authorized node action.
+  Build with `-Pflight`. Run `bash scripts/verify-arrow-flight.sh`
   for policy changes, refresh, merge and encrypted readers. Run
   `bash scripts/verify-arrow-flight-clients.sh` for disconnect cleanup.
   The disposable provider cannot verify cloud KMS behavior.

@@ -3,116 +3,56 @@
  */
 package org.accelerated.lucene.flight;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import org.accelerated.lucene.flight.NodeSession.Page;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Duration;
 import java.util.Arrays;
-import java.util.Map;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
-import org.apache.arrow.flight.CallHeaders;
 import org.apache.arrow.flight.CallStatus;
 import org.apache.arrow.flight.FlightProducer.CallContext;
 import org.apache.arrow.flight.FlightRuntimeException;
-import org.apache.arrow.flight.FlightServerMiddleware;
 
-/** Delegates both identity and index authorization to one TLS-verified OpenSearch node. */
-public final class OpenSearchHost implements QueryProducer.Host, AutoCloseable {
-    static final FlightServerMiddleware.Key<Credentials> KEY = FlightServerMiddleware.Key.of("opensearch");
-    private static final String ACTION = "/_plugins/accelerated/sql/arrow";
-    private static final ObjectMapper JSON = new ObjectMapper();
-    private static final int MAX_PAGE = 8 << 20;
-    private final URI node;
-    private final HttpClient client;
-
+/** Every fragment runs through the authorized OpenSearch action on this node. */
+public final class OpenSearchHost implements QueryProducer.Host {
     private final java.util.List<String> tables;
 
-    public OpenSearchHost(URI node) {
-        this(node, "");
+    public OpenSearchHost(java.util.List<String> candidates) {
+        tables = candidates.stream().map(String::strip).filter(s -> !s.isEmpty()).distinct().sorted().toList();
+        if (tables.size() > 128 || tables.stream().anyMatch(s -> s.length() > 255)) {
+            throw new IllegalArgumentException("Flight discovery accepts at most 128 index names of up to 255 characters");
+        }
     }
 
     @Override
     public java.util.List<String> candidates(CallContext context) {
-        credentials(context);
+        session();
         return tables;
     }
 
-    public OpenSearchHost(URI node, String candidates) {
-        tables = Arrays.stream(candidates.split(",")).map(String::strip).filter(s -> !s.isEmpty()).distinct().sorted().toList();
-        if (tables.size() > 128 || tables.stream().anyMatch(s -> s.length() > 255)) {
-            throw new IllegalArgumentException("Flight discovery accepts at most 128 index names of up to 255 characters");
-        }
-        if (!"https".equals(node.getScheme()) || node.getHost() == null || node.getUserInfo() != null ||
-            node.getQuery() != null || node.getFragment() != null || !node.getPath().matches("/?")) {
-            throw new IllegalArgumentException("expected one HTTPS OpenSearch origin");
-        }
-        this.node = node;
-        this.client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER)
-            .connectTimeout(Duration.ofSeconds(5)).version(HttpClient.Version.HTTP_1_1).build();
-    }
-
-    static final class Credentials implements FlightServerMiddleware {
-        final String authorization;
-        final QueryProducer.Identity identity;
-
-        Credentials(String authorization, QueryProducer.Identity identity) {
-            this.authorization = authorization;
-            this.identity = identity;
-        }
-
-        @Override public void onBeforeSendingHeaders(CallHeaders headers) {}
-        @Override public void onCallCompleted(CallStatus status) {}
-        @Override public void onCallErrored(Throwable error) {}
-    }
-
-    Credentials verify(CallHeaders headers) {
-        String value = headers.get("authorization");
-        if (value == null || value.length() > 16384 || !value.matches("(?i)(Bearer|Basic) [!-~]+")) {
-            throw CallStatus.UNAUTHENTICATED.toRuntimeException();
-        }
-        var values = headers.getAll("authorization").iterator();
-        if (!values.hasNext() || !value.equals(values.next()) || values.hasNext()) {
-            throw CallStatus.UNAUTHENTICATED.toRuntimeException();
-        }
-        try {
-            HttpRequest req = request("/_plugins/_security/authinfo", value).GET().build();
-            JsonNode user = JSON.readTree(send(req, 65536).data());
-            String name = user.path("user_name").asText("");
-            String tenant = user.path("user_requested_tenant").asText("");
-            return new Credentials(value, new QueryProducer.Identity(tenant.isBlank() ? "default" : "tenant/" + tenant, name));
-        } catch (IOException e) {
-            throw CallStatus.UNAVAILABLE.withDescription("Identity service unavailable").toRuntimeException();
-        }
-    }
-
-    private static Credentials credentials(CallContext context) {
-        Credentials c = context.getMiddleware(KEY);
-        if (c == null) throw CallStatus.UNAUTHENTICATED.toRuntimeException();
-        return c;
+    private static NodeSession session() {
+        NodeSession caller = NodeSession.CURRENT.get();
+        if (caller == null) throw CallStatus.UNAUTHENTICATED.toRuntimeException();
+        return caller;
     }
 
     @Override
     public QueryProducer.Identity authenticate(CallContext context) {
-        return credentials(context).identity;
+        return new QueryProducer.Identity(session().scope(), session().principal());
     }
 
     @Override
     public void redeem(CallContext context, String sql, InputStream input, QueryProducer.Budget budget) throws IOException {
-        Credentials current = credentials(context);
-        if (!(input instanceof RemoteStream stream) || !stream.caller.identity.equals(current.identity)
-            || !stream.caller.authorization.equals(current.authorization) || !stream.sql.equals(sql)) {
+        NodeSession current = session();
+        if (!(input instanceof LocalStream stream) || !stream.caller.principal().equals(current.principal())
+            || !stream.caller.scope().equals(current.scope()) || !stream.caller.grant().equals(current.grant()) || !stream.sql.equals(sql)) {
             throw CallStatus.UNAUTHORIZED.toRuntimeException();
         }
+        stream.caller = current;
         page(current, sql, "CHECK", "", 0, stream, budget);
         // Consume no rows yet. Require one fresh, lease-bound NEXT under the current
         // policy before Flight can publish the schema already cached by GetFlightInfo.
@@ -123,41 +63,22 @@ public final class OpenSearchHost implements QueryProducer.Host, AutoCloseable {
 
     @Override
     public InputStream open(CallContext context, String sql, QueryProducer.Budget budget) throws IOException {
-        Credentials caller = credentials(context);
+        NodeSession caller = session();
         page(caller, sql, "CHECK", "", 0, null, budget);
         Page first = page(caller, sql, "OPEN", "", 0, null, budget);
         if (!first.lease().matches("[A-Za-z0-9_-]{43}") || first.data().length == 0) {
+            if (!first.lease().isEmpty()) caller.execute(sql, "CLOSE", first.lease(), 0);
             throw new IOException("Missing Arrow lease or schema");
         }
-        return new RemoteStream(caller, sql, first);
+        return new LocalStream(caller, sql, first);
     }
 
-    private HttpRequest.Builder request(String path, String auth) {
-        return HttpRequest.newBuilder(node.resolve(path)).timeout(Duration.ofSeconds(60)).header("Authorization", auth);
-    }
-
-    private Page page(Credentials caller, String sql, String operation, String lease, long sequence,
-                      RemoteStream owner, QueryProducer.Budget budget)
+    private Page page(NodeSession caller, String sql, String operation, String lease, long sequence,
+                      LocalStream owner, QueryProducer.Budget budget)
         throws IOException {
-        byte[] body = JSON.writeValueAsBytes(Map.of("query", sql, "operation", operation, "lease", lease, "sequence", sequence));
-        HttpRequest req = request(ACTION, caller.authorization)
-            .timeout(budget == null ? Duration.ofSeconds(operation.equals("CLOSE") ? 5 : 60) : budget.remaining())
-            .header("Content-Type", "application/json")
-            .POST(HttpRequest.BodyPublishers.ofByteArray(body)).build();
-        return send(req, MAX_PAGE, owner, budget);
-    }
-
-    private record Page(String lease, byte[] data) {}
-
-    private Page send(HttpRequest req, int max) throws IOException {
-        return send(req, max, null, null);
-    }
-
-    private Page send(HttpRequest req, int max, RemoteStream owner, QueryProducer.Budget budget) throws IOException {
-        // Bound both the bytes and the time spent receiving a response body.
-        // Returning an InputStream after the headers would leave body reads unbounded in time.
-        var handler = HttpResponse.BodyHandlers.limiting(HttpResponse.BodyHandlers.ofByteArray(), max);
-        var pending = client.sendAsync(req, handler);
+        if (budget != null) budget.remaining();
+        var pending = caller.execute(sql, operation, lease, sequence);
+        boolean delivered = false;
         try {
             if (owner != null) {
                 owner.inFlight = pending;
@@ -168,24 +89,23 @@ public final class OpenSearchHost implements QueryProducer.Host, AutoCloseable {
                 try {
                     pending.get(nanos, TimeUnit.NANOSECONDS);
                 } catch (TimeoutException waiting) {
-                    // Check the caller again while the response body is pending.
+                    // Check the caller again while the node action is pending.
                 }
             }
-            var response = pending.get(req.timeout().orElseThrow().toNanos(), TimeUnit.NANOSECONDS);
-            switch (response.statusCode()) {
-                case 200 -> { }
-                case 400 -> throw CallStatus.INVALID_ARGUMENT.withDescription("Query refused").toRuntimeException();
-                case 401 -> throw CallStatus.UNAUTHENTICATED.toRuntimeException();
-                case 403 -> throw CallStatus.UNAUTHORIZED.toRuntimeException();
-                case 404 -> throw CallStatus.NOT_FOUND.toRuntimeException();
-                case 408 -> throw CallStatus.TIMED_OUT.toRuntimeException();
-                case 429 -> throw CallStatus.RESOURCE_EXHAUSTED.toRuntimeException();
-                default -> throw CallStatus.UNAVAILABLE.toRuntimeException();
-            }
-            return new Page(response.headers().firstValue("X-Arrow-Lease").orElse(""), response.body());
+            Page result = pending.get(operation.equals("CLOSE") ? 5 : 60, TimeUnit.SECONDS);
+            delivered = true;
+            return result;
         } catch (ExecutionException e) {
-            if (e.getCause() instanceof java.net.http.HttpTimeoutException) throw CallStatus.TIMED_OUT.toRuntimeException();
-            throw new IOException("Upstream request failed", e.getCause());
+            var status = switch (io.grpc.Status.fromThrowable(e.getCause()).getCode()) {
+                case INVALID_ARGUMENT -> CallStatus.INVALID_ARGUMENT;
+                case UNAUTHENTICATED -> CallStatus.UNAUTHENTICATED;
+                case PERMISSION_DENIED -> CallStatus.UNAUTHORIZED;
+                case NOT_FOUND -> CallStatus.NOT_FOUND;
+                case DEADLINE_EXCEEDED -> CallStatus.TIMED_OUT;
+                case RESOURCE_EXHAUSTED -> CallStatus.RESOURCE_EXHAUSTED;
+                default -> CallStatus.UNAVAILABLE;
+            };
+            throw status.toRuntimeException();
         } catch (TimeoutException e) {
             throw CallStatus.TIMED_OUT.toRuntimeException();
         } catch (CancellationException e) {
@@ -195,12 +115,18 @@ public final class OpenSearchHost implements QueryProducer.Host, AutoCloseable {
             throw CallStatus.CANCELLED.toRuntimeException();
         } finally {
             if (owner != null) owner.inFlight = null;
-            if (!pending.isDone()) pending.cancel(true);
+            if (!delivered && operation.equals("OPEN")) {
+                // An action can publish the lease while cancellation unwinds this call.
+                // Keep the response observable and close it on either side of that race.
+                pending.thenAccept(first -> caller.execute(sql, "CLOSE", first.lease(), 0));
+            } else if (!delivered) {
+                pending.cancel(true);
+            }
         }
     }
 
-    private final class RemoteStream extends InputStream {
-        private final Credentials caller;
+    private final class LocalStream extends InputStream {
+        private volatile NodeSession caller;
         private final String sql;
         private final String lease;
         private final AtomicBoolean closed = new AtomicBoolean();
@@ -210,7 +136,7 @@ public final class OpenSearchHost implements QueryProducer.Host, AutoCloseable {
         private boolean end;
         private volatile CompletableFuture<?> inFlight;
 
-        RemoteStream(Credentials caller, String sql, Page first) {
+        LocalStream(NodeSession caller, String sql, Page first) {
             this.caller = caller;
             this.sql = sql;
             this.lease = first.lease();
@@ -262,7 +188,4 @@ public final class OpenSearchHost implements QueryProducer.Host, AutoCloseable {
         }
     }
 
-    @Override public void close() {
-        client.close();
-    }
 }

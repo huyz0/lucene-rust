@@ -17,6 +17,7 @@ import urllib.request
 import zipfile
 
 import pyarrow as pa
+import pyarrow.flight as flight
 from adbc_driver_flightsql import DatabaseOptions as Option, dbapi
 
 import nodectl
@@ -37,14 +38,12 @@ def auth(user, password):
 
 
 def rest(origin, context, password):
-    def call(method, path, body=None, user="admin", *, ipc=False):
+    def call(method, path, body=None, user="admin"):
         payload = body if body is None or isinstance(body, bytes) else json.dumps(body).encode()
         media = "application/x-ndjson" if isinstance(body, bytes) else "application/json"
         headers = {"Content-Type": media, "Authorization": auth(user, password)}
         request = urllib.request.Request(origin + "/" + path, payload, headers, method=method)
         with urllib.request.urlopen(request, context=context, timeout=60) as response:
-            if ipc:
-                return response.headers.get("X-Arrow-Lease"), response.read()
             return json.load(response)
     return call
 
@@ -99,84 +98,15 @@ def seed(call, password, *, benchmark_provider=False):
         call("POST", f"{table}/_flush")
 
 
-def pinned_read(call, sql, change):
-    # ADBC drivers can read ahead. Hold the schema alone across a merge to prove
-    # the worker still owns the same reader at the first explicit batch demand.
-    def page(operation, lease="", sequence=0):
-        return call("POST", "_plugins/accelerated/sql/arrow", {
-            "operation": operation, "query": sql, "lease": lease, "sequence": sequence,
-        }, user="flight_reader", ipc=True)
-
-    lease, schema = page("OPEN")
-    assert lease and schema
-    try:
-        change()
-        chunks = [schema]
-        for sequence in range(1, 10):
-            token, data = page("NEXT", lease, sequence)
-            assert token == lease and data
-            chunks.append(data)
-            if data == b"\xff" * 4 + bytes(4):
-                break
-        else:
-            raise AssertionError("missing IPC end marker")
-        with pa.ipc.open_stream(b"".join(chunks)) as reader:
-            return reader.read_all()
-    finally:
-        page("CLOSE", lease)
-
-
-def snapshot_check(call, table, sql, expected):
-    def change():
-        call("PUT", f"{table}/_doc/3?refresh=true", {"team": "blue", "price": 103, "label": "raw-3"})
-        call("POST", f"{table}/_forcemerge?max_num_segments=1&wait_for_completion=true")
-        assert call("GET", f"{table}/_count", user="flight_reader")["count"] == 3
-
-    assert pinned_read(call, sql, change).equals(expected)
-
-
-def check_policy_change(call):
-    """A policy update can retain the same role name and user."""
-    path = "_plugins/accelerated/sql/arrow"
-    sql = "SELECT price FROM flight_java ORDER BY price"
-
-    def page(operation, token="", sequence=0):
-        return call("POST", path, {"query": sql, "operation": operation, "lease": token,
-                                   "sequence": sequence}, user="flight_reader", ipc=True)
-
-    token, schema = page("OPEN")
-    assert token and schema
-    try:
-        reader_role(call, "red")
-        assert call("GET", "flight_java/_count", user="flight_reader")["count"] == 1
-        try:
-            page("NEXT", token, 1)
-        except urllib.error.HTTPError as e:
-            if e.code not in (403, 404):
-                raise
-        else:
-            raise AssertionError("previous reader survived a change of document policy")
-    finally:
-        reader_role(call, "blue")
-        try:
-            page("CLOSE", token)
-        except urllib.error.HTTPError as e:
-            if e.code != 404:
-                raise
-    print("An updated role invalidated the prior authorized reader", flush=True)
-
-
-def check_schema_change(call, uri, options):
-    """Separate planning and DoGet to change field visibility between the two RPCs."""
-    import pyarrow.flight as flight
-
+def pinned_read(uri, options, sql, change):
+    """GetFlightInfo pins the reader. Delay DoGet until after the change."""
     # A protobuf Any wrapping CommandStatementQuery. Both fields have one-byte lengths.
     def field(number, data):
         assert len(data) < 128
         return bytes([(number << 3) | 2, len(data)]) + data
 
     name = b"type.googleapis.com/arrow.flight.protocol.sql.CommandStatementQuery"
-    query = field(1, b"SELECT price FROM flight_native")
+    query = field(1, sql.encode())
     descriptor = flight.FlightDescriptor.for_command(field(1, name) + field(2, query))
     rpc = flight.FlightCallOptions(timeout=15, headers=[
         (b"authorization", options[Option.AUTHORIZATION_HEADER.value].encode())
@@ -185,19 +115,35 @@ def check_schema_change(call, uri, options):
                              cert_chain=options[Option.MTLS_CERT_CHAIN.value].encode(),
                              private_key=options[Option.MTLS_PRIVATE_KEY.value].encode()) as client:
         info = client.get_flight_info(descriptor, rpc)
-        assert info.schema.names == ["price"]
-        try:
-            reader_role(call, "blue", hide_price=True)
-            try:
-                reader = client.do_get(info.endpoints[0].ticket, rpc)
-                schema = reader.schema
-            except (flight.FlightUnauthorizedError, pa.ArrowKeyError):
-                pass
-            else:
-                raise AssertionError(f"published a schema after field access changed: {schema}")
-        finally:
-            reader_role(call, "blue")
-    print("Field policy change refused DoGet before schema delivery", flush=True)
+        change()
+        return client.do_get(info.endpoints[0].ticket, rpc).read_all()
+
+
+def snapshot_check(call, uri, options, table, sql, expected):
+    def change():
+        call("PUT", f"{table}/_doc/3?refresh=true", {"team": "blue", "price": 103, "label": "raw-3"})
+        call("POST", f"{table}/_forcemerge?max_num_segments=1&wait_for_completion=true")
+        assert call("GET", f"{table}/_count", user="flight_reader")["count"] == 3
+
+    assert pinned_read(uri, options, sql, change).equals(expected)
+
+
+def check_policy_change(call, uri, options, *, fields=False):
+    def change():
+        reader_role(call, "blue" if fields else "red", hide_price=fields)
+        if not fields:
+            assert call("GET", "flight_java/_count", user="flight_reader")["count"] == 1
+
+    try:
+        table = "flight_native" if fields else "flight_java"
+        pinned_read(uri, options, f"SELECT price FROM {table}", change)
+    except (flight.FlightUnauthorizedError, pa.ArrowKeyError):
+        pass
+    else:
+        raise AssertionError("previous reader survived a policy change")
+    finally:
+        reader_role(call, "blue")
+    print("Changed field policy refused" if fields else "Changed document policy refused", flush=True)
 
 
 def check_queries(call, uri, options):
@@ -226,7 +172,7 @@ def check_queries(call, uri, options):
             assert grouped.to_pylist() == [{"team": "blue", "n": 2, "total": 202}]
             top = query(connection, f"SELECT price FROM {table} ORDER BY price DESC LIMIT 1")
             assert top.column(0).to_pylist() == [102]
-            snapshot_check(call, table, sql, result)
+            snapshot_check(call, uri, options, table, sql, result)
             assert query(connection, sql).column("price").to_pylist() == [100, 102, 103]
             print(table, "authorized rows, masking, aggregation and snapshot checks passed", flush=True)
         pools = call("GET", "_cat/thread_pool?format=json&h=name,completed,rejected")
@@ -238,9 +184,11 @@ def check_queries(call, uri, options):
             except dbapi.DatabaseError:
                 continue
             raise AssertionError("unexpected result for a denied statement")
+        stats = call("GET", "_plugins/accelerated/stats")["flight"]
+        assert stats["Completed"] > 0 and stats["Rows"] > 0 and stats["ActiveLeases"] == 0, stats
         check_denial_audit(call)
-        check_policy_change(call)
-        check_schema_change(call, uri, options)
+        check_policy_change(call, uri, options)
+        check_policy_change(call, uri, options, fields=True)
 
 
 def check_denial_audit(call):
@@ -325,13 +273,13 @@ def check_key_lifecycle(call, uri, options, home, node):
         expected = read(old)
         assert len(expected) == 1 and expected[0]["price"] == 41 and expected[0]["label"] != "raw"
         sql = f"SELECT price, label FROM {old}"
-        assert pinned_read(call, sql, lambda: mode("rotated")).to_pylist() == expected
+        assert pinned_read(uri, options, sql, lambda: mode("rotated")).to_pylist() == expected
         create(new)
         reopen(old)
         assert read(old) == expected and read(new) == expected
         # The open reader already holds the decrypted segment. Revocation
         # denies new unwraps, without retroactively erasing pinned data.
-        assert pinned_read(call, sql, lambda: mode("revoked")).to_pylist() == expected
+        assert pinned_read(uri, options, sql, lambda: mode("revoked")).to_pylist() == expected
         assert "flight fixture revoked version zero" not in nodectl._tail_errors(node, 2000)
         print("Pinned reader retained its authorized view across key rotation and revocation", flush=True)
         # Restore the provider while closing so any final commit can finish.
@@ -374,6 +322,7 @@ def cluster(*, java_client=False, key_fixture=False, benchmark_provider=False):
     try:
         cert, key = configure(home, password)
         http_port = port()
+        grpc_port = port()
         origin = f"https://127.0.0.1:{http_port}"
         os.environ["NODECTL_SECURITY"] = "1"
         java_opts = ["-XX:ActiveProcessorCount=2"]
@@ -384,6 +333,15 @@ def cluster(*, java_client=False, key_fixture=False, benchmark_provider=False):
         nodectl.run(name, name, http_port, transport=port(), wait=False,
                     java_opts=java_opts,
                     settings=["plugins.accelerated.sql.arrow.enabled=true",
+                              "plugins.accelerated.sql.arrow.tables=" + ",".join((*TABLES, "flight_private")),
+                              "aux.transport.types=secure-transport-grpc",
+                              f"aux.transport.secure-transport-grpc.port={grpc_port}",
+                              "grpc.host=127.0.0.1",
+                              "plugins.security.ssl.aux.secure-transport-grpc.enabled=true",
+                              "plugins.security.ssl.aux.secure-transport-grpc.clientauth_mode=REQUIRE",
+                              "plugins.security.ssl.aux.secure-transport-grpc.pemcert_filepath=flight.pem",
+                              "plugins.security.ssl.aux.secure-transport-grpc.pemkey_filepath=flight-key.pem",
+                              "plugins.security.ssl.aux.secure-transport-grpc.pemtrustedcas_filepath=flight.pem",
                               "plugins.security.ssl.http.pemcert_filepath=flight.pem",
                               "plugins.security.ssl.http.pemkey_filepath=flight-key.pem",
                               "plugins.security.ssl.http.pemtrustedcas_filepath=flight.pem",
@@ -402,50 +360,21 @@ def cluster(*, java_client=False, key_fixture=False, benchmark_provider=False):
         if benchmark_provider:
             (home / "config/flight-fixture-mode").write_text("initial", encoding="ascii")
         seed(call, password, benchmark_provider=benchmark_provider)
-        with tempfile.TemporaryDirectory(prefix="flight-proof-") as tmp:
-            trust = Path(tmp) / "trust.p12"
-            jdk = home / "jdk/bin"
-            subprocess.run([jdk / "keytool", "-importcert", "-noprompt", "-alias", "node", "-file", cert,
-                            "-keystore", trust, "-storepass", "fixture"], check=True)
-            gateway_port = port()
-            uri = f"grpc+tls://127.0.0.1:{gateway_port}"
-            classpath = os.environ["FLIGHT_CLASSPATH"]
-            command = [jdk / "java", "-Xmx512m", "-XX:ActiveProcessorCount=2", "-Dio.netty.tryUnsafe=true",
-                       "--sun-misc-unsafe-memory-access=allow", "--add-opens=java.base/java.nio=ALL-UNNAMED",
-                       "--enable-native-access=ALL-UNNAMED", f"-Djavax.net.ssl.trustStore={trust}",
-                       "-Djavax.net.ssl.trustStorePassword=fixture", "-cp", classpath,
-                       "org.accelerated.lucene.flight.Gateway", origin, cert, key, "127.0.0.1", str(gateway_port), cert]
-            gateway = subprocess.Popen(command, env=dict(os.environ, FLIGHT_TABLES=",".join((*TABLES, "flight_private"))))
-            try:
-                for _ in range(120):
-                    if gateway.poll() is not None:
-                        raise RuntimeError("Flight gateway exited before accepting connections")
-                    try:
-                        with socket.create_connection(("127.0.0.1", gateway_port), timeout=1):
-                            break
-                    except OSError:
-                        time.sleep(0.25)
-                else:
-                    raise RuntimeError("Flight gateway startup timed out")
-                options = {Option.AUTHORIZATION_HEADER.value: auth("flight_reader", password),
-                           Option.TLS_ROOT_CERTS.value: cert.read_text(),
-                           Option.MTLS_CERT_CHAIN.value: cert.read_text(),
-                           Option.MTLS_PRIVATE_KEY.value: key.read_text()}
-                if java_client:
-                    client = command[:command.index("org.accelerated.lucene.flight.Gateway")]
-                    subprocess.run([*client, "org.accelerated.lucene.flight.ManagedClientTest",
-                                    str(gateway_port), cert, key], timeout=90, check=True, text=True,
-                                   input=auth("flight_reader", password) + "\n")
-                yield call, uri, options
-                if key_fixture:
-                    check_key_lifecycle(call, uri, options, home, name)
-            finally:
-                gateway.terminate()
-                try:
-                    gateway.wait(timeout=15)
-                except subprocess.TimeoutExpired:
-                    gateway.kill()
-                    gateway.wait()
+        uri = f"grpc+tls://127.0.0.1:{grpc_port}"
+        options = {Option.AUTHORIZATION_HEADER.value: auth("flight_reader", password),
+                   Option.TLS_ROOT_CERTS.value: cert.read_text(),
+                   Option.MTLS_CERT_CHAIN.value: cert.read_text(),
+                   Option.MTLS_PRIVATE_KEY.value: key.read_text()}
+        if java_client:
+            subprocess.run([home / "jdk/bin/java", "-Xmx256m", "-XX:ActiveProcessorCount=2",
+                            "-Dio.netty.noUnsafe=false", "-Dio.netty.tryUnsafe=true", "--sun-misc-unsafe-memory-access=allow",
+                            "--add-opens=java.base/java.nio=ALL-UNNAMED", "--enable-native-access=ALL-UNNAMED",
+                            "-cp", os.environ["FLIGHT_CLASSPATH"], "org.accelerated.lucene.flight.ManagedClientTest",
+                            str(grpc_port), cert, key], timeout=90, check=True, text=True,
+                           input=auth("flight_reader", password) + "\n")
+        yield call, uri, options
+        if key_fixture:
+            check_key_lifecycle(call, uri, options, home, name)
     finally:
         nodectl.rm(name)
         shutil.rmtree(home)

@@ -68,7 +68,7 @@ The engine is the project. Everything else is a way to use it:
 |---|---|
 | **[OpenSearch plugin](using.md)** (`accelerated-search`) | Runs a shard's search, aggregations, indexing and merging on the engine inside OpenSearch 3.9.0, as a drop-in for stock k-NN, neural-search, sparse-search and ml-commons. Anything it does not handle runs on OpenSearch as before. |
 | **[SQL](guides/sql.md)** | Read-only SQL over an index: a fast route for common shapes and a general query engine for the rest. In OpenSearch it is `POST /_plugins/accelerated/sql`; the same engine runs in the library. |
-| **[Arrow, Python and Spark](guides/arrow.md)** | An index as an Arrow source for pyarrow, Polars, DuckDB and Spark 4.0, with filters and projections pushed into the index scan. [Flight SQL](guides/flight.md) provides an experimental gateway to a managed shard. |
+| **[Arrow, Python and Spark](guides/arrow.md)** | An index as an Arrow source for pyarrow, Polars, DuckDB and Spark 4.0, with filters and projections pushed into the index scan. [Flight SQL](guides/flight.md) provides an experimental gRPC service to a managed shard. |
 | **Library (no JVM)** | A Cargo workspace with one crate per Lucene module boundary, usable with no JVM and no OpenSearch. This is how the "core engine" numbers in [Performance](performance.md) are measured. |
 
 ## What the engine covers

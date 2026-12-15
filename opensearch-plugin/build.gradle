@@ -103,7 +103,7 @@ dependencies {
     compileOnly painlessSpi
     testImplementation painlessSpi
     // OpenSearch supplies both the transport SPI and its protobuf messages.
-    def grpc = fileTree(dir: "${opensearchLib}/../modules/transport-grpc", include: ['transport-grpc-spi-*.jar', 'protobufs-*.jar'])
+    def grpc = fileTree(dir: "${opensearchLib}/../modules/transport-grpc", include: ['transport-grpc-spi-*.jar', 'protobufs-*.jar', 'grpc-api-*.jar'])
     compileOnly grpc
     testImplementation grpc
     // Painless itself (and the jars its front end needs), whose IR the native Painless runtime
@@ -216,7 +216,25 @@ def torchShim = tasks.register('torchShim', Exec) {
     commandLine 'scripts/build-torch-shim.sh', torchShimDir.absolutePath
 }
 
+tasks.named('compileJava') { source(fileTree("${repoRoot}/connectors/flight/src/main/java") {
+    include '**/NodeSession.java'
+}) }
+
+def flightDir = layout.buildDirectory.dir('flight-runtime')
+def flightRuntime = tasks.register('flightRuntime', Exec) {
+    workingDir repoRoot
+    environment 'JAVA_HOME_25_X64', jdk25.get().metadata.installationPath.asFile.absolutePath
+    commandLine 'bash', 'scripts/build-flight.sh', flightDir.get().asFile.absolutePath
+    inputs.dir("${repoRoot}/connectors/flight/src/main")
+    inputs.files("${repoRoot}/scripts/build-flight.sh", "${repoRoot}/deps/build.gradle", "${repoRoot}/deps/gradle/verification-metadata.xml")
+    outputs.dir(flightDir)
+}
+
 tasks.register('bundlePlugin', Zip) {
+    if (project.hasProperty('flight')) {
+        dependsOn flightRuntime
+        from(flightDir) { into 'flight' }
+    }
     description = 'The installable plugin zip: jar, descriptor, and native/<platform>/liblucene_ffi.so.'
     dependsOn tasks.named('jar'), cargoBuild
     archiveFileName = fips ? "accelerated-search-fips-${version}.zip" : "accelerated-search-${version}.zip"

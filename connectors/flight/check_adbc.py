@@ -1,4 +1,4 @@
-"""Exercise the live mTLS gateway started by GatewayTest with an independent driver."""
+"""Exercise the live mTLS service started by NodeServiceTest with an independent driver."""
 import sys
 from pathlib import Path
 

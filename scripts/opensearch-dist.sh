@@ -31,6 +31,7 @@ REST_CLIENT="opensearch-rest-client-${VERSION}.jar"
 complete=true
 GRPC="modules/transport-grpc"
 [[ -f "$OUT/$GRPC/transport-grpc-spi-${VERSION}.jar" ]] || complete=false
+compgen -G "$OUT/$GRPC/grpc-api-*.jar" > /dev/null || complete=false
 compgen -G "$OUT/$GRPC/protobufs-*.jar" > /dev/null || complete=false
 [[ -f "$OUT/compile-only/$REST_CLIENT" ]] || complete=false
 for jar in "${SHARED[@]}"; do
@@ -39,13 +40,17 @@ done
 if [[ -f "$OUT/lib/opensearch-${VERSION}.jar" && -f "$OUT/$SPI" && -f "$OUT/$PAINLESS" && "$complete" == true ]]; then
     echo "opensearch-dist: $OUT/lib already present"
 else
-    src=$(python3 - <<PY
+    if [[ -n "${OPENSEARCH_DIST_SRC:-}" ]]; then
+        src="$OPENSEARCH_DIST_SRC"
+    else
+        src=$(python3 - <<PY
 import sys
 sys.path.insert(0, "opensearch-plugin/e2e")
 import nodectl
 print(nodectl.pristine("${VERSION}"))
 PY
 )
+    fi
     rm -rf "$OUT"
     mkdir -p "$OUT/modules"
     cp -r "$src/lib" "$OUT/lib"
@@ -53,7 +58,7 @@ PY
     # whose front end the native Painless runtime takes its IR from).
     cp -r "$src/modules/lang-painless" "$OUT/modules/lang-painless"
     mkdir -p "$OUT/$GRPC"
-    cp "$src/$GRPC/transport-grpc-spi-${VERSION}.jar" "$src/$GRPC"/protobufs-*.jar "$OUT/$GRPC/"
+    cp "$src/$GRPC/transport-grpc-spi-${VERSION}.jar" "$src/$GRPC"/grpc-api-*.jar "$src/$GRPC"/protobufs-*.jar "$OUT/$GRPC/"
     # Shared libraries for the identity codec, JSONPath and training. No stock plugin classes.
     mkdir -p "$OUT/shared"
     mkdir -p "$OUT/compile-only"

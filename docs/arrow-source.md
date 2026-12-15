@@ -94,14 +94,12 @@ range on a sorted column skips whole windows. Method and the Spark numbers:
 
 ## Over the network: Flight SQL
 
-The experimental [Java Flight SQL gateway](../site/src/guides/flight.md)
-sends authenticated HTTPS requests to one OpenSearch node. Each managed
-query uses a host searcher and its authorized native reader. The Rust SQL
-engine encodes guarded IPC fragments, which the gateway reads one at a time.
-The path-based library entry points above are independent of this route.
+The [Flight SQL service](../site/src/guides/flight.md) binds to the secure
+OpenSearch gRPC listener. Its local action acquires an authorized searcher.
+The native SQL engine returns one guarded IPC fragment at a time.
 
 The [Python Flight loopback measurements](benchmarks/arrow-source.md#flight-over-loopback)
-use a different server and exclude OpenSearch authorization and the HTTPS hop.
-They do not measure this gateway.
+use a different server and exclude OpenSearch authorization and the node action.
+They do not measure this service.
 
 Guide: [Arrow, Python and Spark](../site/src/guides/arrow.md); [all features](../site/src/guides.md).

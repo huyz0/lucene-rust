@@ -31,12 +31,13 @@ prepare() {
     mkdir -p dist2 dist39
     tar xzf opensearch-$OLD-linux-x64.tar.gz -C dist2 --strip-components=1
     tar xzf opensearch-$OS-linux-x64.tar.gz -C dist39 --strip-components=1
-    lean dist2; lean dist39
     tar xzf opensearch-$OS-linux-x64.tar.gz -C dist39 --strip-components=1 opensearch-$OS/agent
     cd - >/dev/null
     export JAVA_HOME_25_X64="$SOAK_DIR/dist39/jdk"
-    D=target/opensearch-dist/$OS
-    mkdir -p $D/modules && cp -r "$SOAK_DIR/dist39/lib" $D/lib && cp -r "$SOAK_DIR/dist39/modules/"{lang-painless,transport-grpc} $D/modules/
+    # Stage shared ML jars and transport modules before trimming the test nodes.
+    OPENSEARCH_VERSION="$OS" OPENSEARCH_DIST_SRC="$SOAK_DIR/dist39" bash scripts/opensearch-dist.sh
+    lean "$SOAK_DIR/dist2"
+    lean "$SOAK_DIR/dist39"
     gradle --no-daemon -q -p opensearch-plugin bundlePlugin -PcargoProfile=release
     ZIP=$(ls opensearch-plugin/build/distributions/accelerated-search-*.zip)
     cp -r "$SOAK_DIR/dist39" "$SOAK_DIR/dist39p"

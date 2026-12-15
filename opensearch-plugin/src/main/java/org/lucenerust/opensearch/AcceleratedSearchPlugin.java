@@ -261,7 +261,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
     private final DirectSearch directSearch;
     /** SQL answered from the REST layer; null with the security plugin or {@link AcceleratedSql#DIRECT} off. */
     private final AcceleratedSql.Direct sqlDirect;
-    private final ArrowLeases arrowLeases;
+    final FlightRuntime flight;
     /** The node's settings, for the highlighters that read node settings. */
     private final Settings nodeSettings;
     private final String libraryPath;
@@ -323,12 +323,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
         // The index's one reader wrapper is the security plugin's when it is installed: stored
         // fields are then read natively one layer lower, in the engine's searchers, under it.
         this.fetchWrapper = nativeFetch && security == false;
-        if (AcceleratedArrow.ENABLED.get(settings) && (!security || settings.getAsBoolean("plugins.security.disabled", false))) {
-            throw new IllegalArgumentException("Arrow SQL requires the Security plugin");
-        }
-        this.arrowLeases = AcceleratedArrow.ENABLED.get(settings)
-            ? new ArrowLeases(java.util.concurrent.TimeUnit.SECONDS.toNanos(30), java.util.concurrent.TimeUnit.SECONDS.toNanos(60))
-            : null;
+        flight = FlightRuntime.create(settings, security, pluginDir());
         AcceleratedSql.install(readers, stats);
         AcceleratedSql.configureTimeout(AcceleratedSql.TIMEOUT.get(settings));
         NativeSql.configure(AcceleratedSql.MAX_ROWS.get(settings), AcceleratedSql.MEMORY_LIMIT.get(settings).getBytes(), 0);
@@ -767,6 +762,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
             DirectSearch.ENABLED,
             AcceleratedSql.ENABLED,
             AcceleratedArrow.ENABLED,
+            AcceleratedArrow.TABLES,
             AcceleratedSql.DIRECT,
             AcceleratedSql.MAX_ROWS,
             AcceleratedSql.MEMORY_LIMIT,
@@ -1064,7 +1060,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
         List<Object> components = new ArrayList<>(
             org.lucenerust.opensearch.neural.NeuralStats.initialize(clusterService, indexNameExpressionResolver, environment.settings())
         );
-        if (arrowLeases != null) components.add(arrowLeases);
+        if (flight != null) components.add(flight.leases);
         return components;
     }
 
@@ -1126,7 +1122,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
 
     @Override
     public List<org.opensearch.threadpool.ExecutorBuilder<?>> getExecutorBuilders(Settings settings) {
-        return AcceleratedExecutors.builders(settings, arrowLeases != null, stockKnn, stockMl);
+        return AcceleratedExecutors.builders(settings, flight != null, stockKnn, stockMl);
     }
 
     /** k-NN's concurrent search decider: {@code auto} mode searches a knn query's segments concurrently. */
@@ -1173,8 +1169,8 @@ public class AcceleratedSearchPlugin extends Plugin implements
         Supplier<DiscoveryNodes> nodesInCluster
     ) {
         List<RestHandler> handlers = new ArrayList<>();
-        handlers.add(new RestStatsAction(stats, readers, libraryPath));
-        if (arrowLeases != null) handlers.add(new AcceleratedArrow.Rest());
+        handlers.add(new RestStatsAction(stats, readers, libraryPath)
+            .withFlightStats(() -> flight == null ? java.util.Map.of() : flight.service().stats()));
         if (AcceleratedSql.ENABLED.get(settings)) {
             handlers.add(new AcceleratedSql.Rest(sqlDirect));
         }
@@ -1194,7 +1190,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
     @Override
     public List<ActionHandler<? extends ActionRequest, ? extends ActionResponse>> getActions() {
         List<ActionHandler<? extends ActionRequest, ? extends ActionResponse>> actions = new ArrayList<>();
-        if (arrowLeases != null) actions.add(new ActionHandler<>(AcceleratedArrow.Action.INSTANCE, AcceleratedArrow.Transport.class));
+        if (flight != null) actions.add(new ActionHandler<>(AcceleratedArrow.Action.INSTANCE, AcceleratedArrow.Transport.class));
         actions.add(new ActionHandler<>(AcceleratedSql.Action.INSTANCE, AcceleratedSql.TransportAction.class));
         actions.add(org.lucenerust.opensearch.neural.NeuralStats.actionHandler());
         actions.add(
@@ -1232,8 +1228,8 @@ public class AcceleratedSearchPlugin extends Plugin implements
 
     @Override
     public void close() {
-        if (arrowLeases == null) readers.closeAll();
-        else arrowLeases.closeAfterDrain(readers::closeAll, java.util.concurrent.TimeUnit.SECONDS.toNanos(5));
+        if (flight == null) readers.closeAll();
+        else flight.shutdown(readers);
         if (stockMl == false) {
             MlCommons.closeIfInitialized();
         }

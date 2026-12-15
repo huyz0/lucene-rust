@@ -108,6 +108,7 @@ def groups = [
         'com.carrotsearch:hppc:0.7.2',
     ],
     icu: ['com.ibm.icu:icu4j:77.1'],
+    'flight-node-memory': ['org.apache.arrow:arrow-memory-unsafe:19.0.0'],
     'flight-jdbc': ['org.apache.arrow:flight-sql-jdbc-driver:19.0.0'],
     opennlp: ['org.apache.opennlp:opennlp-tools:2.5.3', 'org.slf4j:slf4j-api:2.0.16'],
     expressions: [

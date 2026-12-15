@@ -160,7 +160,7 @@ def main():
               "commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
               "dirty": bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT)),
               "rows": args.rows, "warmups": args.warmups, "repetitions": args.reps,
-              "transport": "ADBC mTLS to Flight and HTTPS to OpenSearch", "cases": [], "indexing": []}
+              "transport": "ADBC mTLS to OpenSearch secure-transport-grpc", "cases": [], "indexing": []}
     report["key_provider"] = "rotation_first uses a local CryptoKeyProviderPlugin with both TTLs zero"
     with cluster(benchmark_provider=True) as (call, uri, options):
         for table in (*TABLES, ROTATION[0]):

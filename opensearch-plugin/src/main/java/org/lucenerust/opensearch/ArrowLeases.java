@@ -84,10 +84,10 @@ final class ArrowLeases implements AutoCloseable {
                     lease.stop(e);
                 } finally {
                     lease.stop(unavailable());
-                    lease.drained.complete(null);
                     synchronized (ArrowLeases.this) {
                         active.remove(lease.key, lease);
                     }
+                    lease.drained.complete(null);
                 }
             });
         } catch (RuntimeException e) {
@@ -109,8 +109,10 @@ final class ArrowLeases implements AutoCloseable {
         return lookup(owner, key).request(sequence, java.util.Objects.requireNonNull(context));
     }
 
-    void cancel(Owner owner, String key) {
-        lookup(owner, key).stop(unavailable());
+    CompletableFuture<Page> cancel(Owner owner, String key) {
+        Lease lease = lookup(owner, key);
+        lease.stop(unavailable());
+        return lease.drained.thenApply(ignored -> new Page("", new byte[0]));
     }
 
     @Override

@@ -3,29 +3,18 @@
  */
 package org.accelerated.lucene.flight;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.sun.net.httpserver.HttpsConfigurator;
-import com.sun.net.httpserver.HttpsServer;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.InetSocketAddress;
-import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.KeyStore;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
-import javax.net.ssl.KeyManagerFactory;
-import javax.net.ssl.SSLContext;
-import javax.net.ssl.TrustManagerFactory;
 import org.apache.arrow.flight.FlightCallHeaders;
 import org.apache.arrow.flight.FlightClient;
 import org.apache.arrow.flight.FlightInfo;
 import org.apache.arrow.flight.FlightRuntimeException;
-import org.apache.arrow.flight.FlightServer;
 import org.apache.arrow.flight.FlightStatusCode;
 import org.apache.arrow.flight.FlightStream;
 import org.apache.arrow.flight.HeaderCallOption;
@@ -36,11 +25,10 @@ import org.apache.arrow.vector.BigIntVector;
 import org.apache.arrow.vector.VectorSchemaRoot;
 import org.apache.arrow.vector.ipc.ArrowStreamWriter;
 
-/** Real mTLS Flight and HTTPS with a synthetic Security plugin and guarded IPC pages. */
-public final class GatewayTest {
+/** Real mTLS Flight with a synthetic node session and guarded IPC pages. */
+public final class NodeServiceTest {
     private static final String SQL = "SELECT price FROM t";
     private static final String LEASE = "A".repeat(43);
-    private static final ObjectMapper JSON = new ObjectMapper();
 
     private static void require(boolean ok) {
         if (!ok) throw new AssertionError();
@@ -67,95 +55,118 @@ public final class GatewayTest {
         return pages;
     }
 
-    private static SSLContext tls(Path p12) throws Exception {
-        char[] password = "fixture".toCharArray();
-        KeyStore store = KeyStore.getInstance("PKCS12");
-        try (InputStream in = Files.newInputStream(p12)) {
-            store.load(in, password);
+    @SuppressWarnings("try")
+    private record Server(io.grpc.Server delegate) implements AutoCloseable {
+        int getPort() { return delegate.getPort(); }
+        @Override public void close() throws InterruptedException {
+            delegate.shutdownNow().awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS);
         }
-        KeyManagerFactory keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
-        keys.init(store, password);
-        TrustManagerFactory trust = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
-        trust.init(store);
-        SSLContext context = SSLContext.getInstance("TLS");
-        context.init(keys.getKeyManagers(), trust.getTrustManagers(), null);
-        return context;
+    }
+
+    private static Server listen(RootAllocator memory, QueryProducer producer, Path cert, Path key,
+                                 java.util.function.Function<String, NodeSession> sessions) throws IOException {
+        var tls = io.grpc.netty.GrpcSslContexts.forServer(cert.toFile(), key.toFile()).trustManager(cert.toFile())
+            .clientAuth(io.netty.handler.ssl.ClientAuth.REQUIRE).build();
+        var interceptor = new io.grpc.ServerInterceptor() {
+            @Override
+            public <Q, R> io.grpc.ServerCall.Listener<Q> interceptCall(io.grpc.ServerCall<Q, R> call,
+                    io.grpc.Metadata headers, io.grpc.ServerCallHandler<Q, R> next) {
+                String credential = headers.get(io.grpc.Metadata.Key.of("authorization", io.grpc.Metadata.ASCII_STRING_MARSHALLER));
+                if (credential == null) {
+                    call.close(io.grpc.Status.UNAUTHENTICATED, new io.grpc.Metadata());
+                    return new io.grpc.ServerCall.Listener<>() {};
+                }
+                var context = io.grpc.Context.current().withValue(NodeSession.CURRENT, sessions.apply(credential));
+                return io.grpc.Contexts.interceptCall(context, call, headers, next);
+            }
+        };
+        var binding = org.apache.arrow.flight.NodeBinding.bind(memory, producer, java.util.concurrent.ForkJoinPool.commonPool());
+        return new Server(io.grpc.netty.NettyServerBuilder.forAddress(new java.net.InetSocketAddress("127.0.0.1", 0))
+            .sslContext(tls).addService(io.grpc.ServerInterceptors.intercept(binding, interceptor)).build().start());
+    }
+
+    private static void cancelledOpen(boolean completeDuringCancellation) throws IOException {
+        var response = new java.util.concurrent.CompletableFuture<NodeSession.Page>();
+        var first = new NodeSession.Page(LEASE, new byte[] {1});
+        var started = new AtomicBoolean();
+        var closes = new java.util.concurrent.atomic.AtomicInteger();
+        NodeSession session = new NodeSession() {
+            @Override public String principal() { return "tester"; }
+            @Override public String scope() { return "default"; }
+            @Override public String grant() { return "test"; }
+            @Override public java.util.concurrent.CompletableFuture<Page> execute(String sql, String op, String lease, long sequence) {
+                if (op.equals("OPEN")) {
+                    started.set(true);
+                    return response;
+                }
+                if (op.equals("CLOSE")) {
+                    require(LEASE.equals(lease));
+                    closes.incrementAndGet();
+                }
+                return java.util.concurrent.CompletableFuture.completedFuture(new Page("", new byte[0]));
+            }
+        };
+        var context = io.grpc.Context.current().withValue(NodeSession.CURRENT, session);
+        var previous = context.attach();
+        try {
+            var budget = new QueryProducer.Budget(System.nanoTime(), () -> {
+                if (!started.get()) return false;
+                if (completeDuringCancellation) response.complete(first);
+                return true;
+            });
+            new OpenSearchHost(List.of()).open(null, SQL, budget);
+            throw new AssertionError("cancelled OPEN delivered a lease");
+        } catch (FlightRuntimeException e) {
+            require(e.status().code() == FlightStatusCode.CANCELLED);
+            if (!completeDuringCancellation) response.complete(first);
+            require(closes.get() == 1);
+        } finally {
+            context.detach(previous);
+        }
     }
 
     @SuppressWarnings("try")
     public static void main(String[] args) throws Exception {
+        cancelledOpen(true);
+        cancelledOpen(false);
         Path dir = Path.of(args[0]);
         Path cert = dir.resolve("cert.pem");
         Path key = dir.resolve("key.pem");
-        SSLContext context = tls(dir.resolve("fixture.p12"));
-        SSLContext.setDefault(context);
-        HttpsServer upstream = HttpsServer.create(new InetSocketAddress("127.0.0.1", 0), 8);
-        upstream.setHttpsConfigurator(new HttpsConfigurator(context));
-        upstream.setExecutor(command -> Thread.startVirtualThread(command));
         AtomicBoolean stall = new AtomicBoolean(true);
         var opening = new java.util.concurrent.atomic.AtomicReference<String>();
-        var releaseOpening = new java.util.concurrent.CountDownLatch(1);
         var bodyPending = new java.util.concurrent.CountDownLatch(1);
-        var releaseBody = new java.util.concurrent.CountDownLatch(1);
         try (RootAllocator memory = new RootAllocator(128L << 20)) {
             List<byte[]> pages = pages(memory);
             AtomicBoolean closed = new AtomicBoolean();
             List<String> received = new java.util.concurrent.CopyOnWriteArrayList<>();
-            upstream.createContext("/", exchange -> {
-                try (exchange) {
-                    String credential = exchange.getRequestHeaders().getFirst("Authorization");
-                    if (!"Bearer test-fixture".equals(credential) && !"Bearer different-grant".equals(credential)) {
-                        exchange.sendResponseHeaders(401, -1);
-                        return;
-                    }
-                    byte[] response;
-                    if (exchange.getRequestURI().getPath().equals("/_plugins/_security/authinfo")) {
-                        response = JSON.writeValueAsBytes(java.util.Map.of("user_name", "tester", "user_requested_tenant", "lab"));
-                    } else {
-                        require(exchange.getRequestURI().getPath().equals("/_plugins/accelerated/sql/arrow"));
-                        JsonNode request = JSON.readTree(exchange.getRequestBody());
-                        require(request.path("query").asText().equals(SQL));
-                        String op = request.path("operation").asText();
-                        received.add(op);
-                        if (op.equals(opening.get())) {
-                            try {
-                                releaseOpening.await(15, java.util.concurrent.TimeUnit.SECONDS);
-                            } catch (InterruptedException interrupted) {
-                                Thread.currentThread().interrupt();
-                            }
-                            return;
-                        }
-                        if (op.equals("NEXT") || op.equals("CLOSE")) require(LEASE.equals(request.path("lease").asText()));
-                        response = switch (op) {
-                            case "OPEN" -> pages.getFirst();
-                            case "CHECK" -> new byte[0];
-                            case "NEXT" -> pages.get(request.path("sequence").asInt());
-                            case "CLOSE" -> {
-                                closed.set(true);
-                                yield new byte[0];
-                            }
-                            default -> throw new AssertionError();
-                        };
-                        exchange.getResponseHeaders().add("X-Arrow-Lease", LEASE);
-                    }
-                    exchange.sendResponseHeaders(200, response.length);
-                    if (response == pages.get(1) && stall.get()) {
+            java.util.function.Function<String, NodeSession> sessions = credential -> new NodeSession() {
+                @Override public String principal() { return "tester"; }
+                @Override public String scope() { return "default"; }
+                @Override public String grant() { return credential; }
+                @Override public java.util.concurrent.CompletableFuture<Page> execute(String sql, String op, String lease, long sequence) {
+                    require(SQL.equals(sql));
+                    received.add(op);
+                    if (op.equals(opening.get())) return new java.util.concurrent.CompletableFuture<>();
+                    if (op.equals("NEXT") || op.equals("CLOSE")) require(LEASE.equals(lease));
+                    if (op.equals("NEXT") && stall.get()) {
                         bodyPending.countDown();
-                        try {
-                            releaseBody.await(15, java.util.concurrent.TimeUnit.SECONDS);
-                        } catch (InterruptedException e) {
-                            Thread.currentThread().interrupt();
-                            return;
-                        }
+                        return new java.util.concurrent.CompletableFuture<>();
                     }
-                    exchange.getResponseBody().write(response);
+                    byte[] response = switch (op) {
+                        case "OPEN" -> pages.getFirst();
+                        case "CHECK" -> new byte[0];
+                        case "NEXT" -> pages.get(Math.toIntExact(sequence));
+                        case "CLOSE" -> {
+                            closed.set(true);
+                            yield new byte[0];
+                        }
+                        default -> throw new AssertionError();
+                    };
+                    return java.util.concurrent.CompletableFuture.completedFuture(new Page(LEASE, response));
                 }
-            });
-            upstream.start();
-            URI node = URI.create("https://127.0.0.1:" + upstream.getAddress().getPort());
-            try (OpenSearchHost host = new OpenSearchHost(node);
-                 QueryProducer producer = new QueryProducer(host, memory);
-                 FlightServer server = Gateway.listener(memory, producer, host, "127.0.0.1", 0, cert.toFile(), key.toFile(), cert.toFile()).start();
+            };
+            try (QueryProducer producer = new QueryProducer(new OpenSearchHost(List.of()), memory);
+                 Server server = listen(memory, producer, cert, key, sessions);
                  InputStream ca = Files.newInputStream(cert);
                  InputStream chain = Files.newInputStream(cert);
                  InputStream privateKey = Files.newInputStream(key);
@@ -186,7 +197,6 @@ public final class GatewayTest {
                     }
                 } finally {
                     opening.set(null);
-                    releaseOpening.countDown();
                 }
                 FlightInfo bound = client.execute(SQL, auth);
                 FlightCallHeaders changed = new FlightCallHeaders();
@@ -201,8 +211,8 @@ public final class GatewayTest {
                 require(received.equals(List.of("CHECK", "OPEN", "CLOSE")));
                 received.clear();
                 closed.set(false);
-                // The node sent headers but no batch bytes. Disconnect must
-                // release the slot and send CLOSE before the body is unblocked.
+                // The node has a pending pull. Disconnect must
+                // release the slot and send CLOSE while it is pending.
                 FlightInfo waiting = client.execute(SQL, auth);
                 try (FlightStream stream = client.getStream(waiting.getEndpoints().getFirst().getTicket(), auth)) {
                     require(bodyPending.await(5, java.util.concurrent.TimeUnit.SECONDS));
@@ -215,7 +225,6 @@ public final class GatewayTest {
                     }
                 } finally {
                     stall.set(false);
-                    releaseBody.countDown();
                 }
                 require(received.equals(List.of("CHECK", "OPEN", "CHECK", "NEXT", "CLOSE")));
                 received.clear();
@@ -230,7 +239,7 @@ public final class GatewayTest {
                 if (args.length == 3) {
                     received.clear();
                     closed.set(false);
-                    String classes = Path.of(GatewayTest.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toString();
+                    String classes = Path.of(NodeServiceTest.class.getProtectionDomain().getCodeSource().getLocation().toURI()).toString();
                     Process child = new ProcessBuilder(
                         Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                         "-Xmx256m", "-XX:ActiveProcessorCount=2", "--add-opens=java.base/java.nio=ALL-UNNAMED",
@@ -264,9 +273,8 @@ public final class GatewayTest {
                 ? List.of("CHECK", "OPEN", "CLOSE", "CHECK", "OPEN", "CHECK", "NEXT", "NEXT", "CLOSE")
                 : List.of("CHECK", "OPEN", "CHECK", "NEXT", "NEXT", "CLOSE");
             if (!received.equals(expected)) throw new AssertionError(received);
-        } finally {
-            upstream.stop(0);
+
         }
-        System.out.println("Flight SQL mTLS and HTTPS bridge passed");
+        System.out.println("Flight SQL mTLS node binding passed");
     }
 }

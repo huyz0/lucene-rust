@@ -97,6 +97,7 @@ Node settings (static):
 |---|---|---|
 | `plugins.accelerated.sql.enabled` | `true` | serve the endpoint |
 | `plugins.accelerated.sql.arrow.enabled` | `false` | enable the experimental [Flight SQL pull route](../site/src/guides/flight.md) and worker pool on this node |
+| `plugins.accelerated.sql.arrow.tables` | `[]` | Concrete index names for authorized Flight metadata discovery. |
 | `plugins.accelerated.sql.direct` | `true` | answer from the REST layer when this node holds the index; never used with the security plugin, which sees the request through the transport action instead |
 | `plugins.accelerated.sql.max_rows` | `10000` | the most rows a statement may return; a statement that returns more fails |
 | `plugins.accelerated.sql.memory_limit` | `512mb` | what one table's operators (sorts, aggregations) may hold at once; also bounds the groups a group-by may make (256 bytes each) |
