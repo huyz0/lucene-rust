@@ -41,13 +41,20 @@ sandbox, specifying it only in the protobuf request left stock hits
 unnormalized. The accelerated node must discover the hybrid converter
 through the transport module's Java service registry.
 
-The Linux sandbox passed 66 comparisons in the sentences section,
+The Linux sandbox passed 66 comparisons and a zero-size rejection check,
 including single and batch counters, HTML encoding, custom tags, nested
 inner hits, the no-match snippet and a two-plus-one batch split. The
 previous build failed 11 comparisons. A build without the gRPC service
 entry rejected the first valid query. With the entry present, both nodes
 returned IDs 1 and 2, then only 2 after filtering, and returned
 `INVALID_ARGUMENT` for both invalid queries.
+
+Before comparing updates to a deployed predictor, `modelops` requires
+a completed task and a model marked `DEPLOYED` with one active worker.
+A stock version conflict once left the task completed before the routing
+state settled. Updating the model during that interval left the worker's
+rate limiter unchanged. The test waits up to 30 seconds for placement
+before the first update and compares every prediction status.
 
 Remote blueprint comparisons allow up to 25 seconds for routing to
 reconcile a failed deployment that still reports active workers. They
