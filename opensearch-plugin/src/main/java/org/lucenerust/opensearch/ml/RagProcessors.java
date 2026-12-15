@@ -191,6 +191,23 @@ public final class RagProcessors {
             + "Do not repeat yourself, and NEVER repeat anything in the chat history."
             + "If there are any necessary steps or procedures in your answer, enumerate them.";
 
+    /** Stock's plain prompts use JSON-escaped message content, including slashes and non-ASCII UTF-16 units. */
+    private static String escaped(Object value) {
+        String quoted = MlCommons.json(String.valueOf(value));
+        StringBuilder text = new StringBuilder();
+        for (int i = 1; i < quoted.length() - 1; i++) {
+            char c = quoted.charAt(i);
+            if (c > 0x7f) {
+                text.append("\\u");
+                for (int shift = 12; shift >= 0; shift -= 4) text.append("0123456789ABCDEF".charAt((c >> shift) & 15));
+            } else {
+                if (c == '/') text.append('\\');
+                text.append(c);
+            }
+        }
+        return text.toString();
+    }
+
     private static String template(String system, String user) {
         List<Object> messages = new ArrayList<>();
         if (system != null) messages.add(Map.of("role", "system", "content", system));
@@ -215,8 +232,8 @@ public final class RagProcessors {
             // PromptUtil reverses the flattened list of user and assistant messages.
             for (Object item : history.reversed()) {
                 if (item instanceof Map<?, ?> turn) {
-                    lines.add("assistant: " + turn.get("response"));
-                    lines.add("user: " + turn.get("input"));
+                    lines.add("assistant: " + escaped(turn.get("response")));
+                    lines.add("user: " + escaped(turn.get("input")));
                 }
             }
             lines.add("QUESTION: " + params.getLlmQuestion());

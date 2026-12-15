@@ -209,7 +209,12 @@ def models(call, ids):
             requests.append(self.path)
             if self.path == "/answer":
                 body = json.loads(self.rfile.read(int(self.headers["content-length"])))
-                data = json.dumps({"answer": body["context"]}).encode()
+                if "messages" in body:
+                    echoed = json.dumps(body, sort_keys=True)
+                    data = json.dumps({"choices": [{"message": {"role": "assistant", "content": echoed}}],
+                                       "output": {"message": {"content": [{"text": echoed}]}}}).encode()
+                else:
+                    data = json.dumps({"answer": body["context"]}).encode()
                 self.send_response(200)
                 self.send_header("content-type", "application/json")
                 self.send_header("content-length", str(len(data)))
@@ -401,6 +406,27 @@ def rag(call, url):
                 or (i == 1 and ("previous-1" not in prompt or json.dumps(history[-1])[1:-1] not in prompt))):
             raise AssertionError(("RAG history", saved, output))
         history.append(prompt)
+    for provider in ("openai", "bedrock-converse/mock"):
+        action = model["connector"]["actions"][0]
+        action["request_body"] = ('{"messages":${parameters.messages},"system":"${parameters.system_prompt:-}"}'
+                                  if provider.startswith("bedrock") else '{"messages":${parameters.messages},"model":"${parameters.model}"}')
+        model["name"] = model["connector"]["name"] = provider.split("/")[0]
+        mid = call("POST", "_plugins/_ml/models/_register?deploy=true", model)["model_id"]
+        for _ in range(60):
+            if call("GET", "_plugins/_ml/models/" + mid)["model_state"] == "DEPLOYED":
+                break
+            time.sleep(1)
+        else:
+            raise AssertionError("structured model did not deploy")
+        config.update(model_id=mid, llm_model=provider)
+        call("PUT", "_search/pipeline/structured", {"response_processors": [{"retrieval_augmented_generation": config}]})
+        options = {"memory_id": session, "message_size": 2, "llm_question": "Next?", "context_size": 1}
+        result = call("POST", "items/_search?search_pipeline=structured",
+                      {"query": {"term": {"label": "red"}}, "ext": {"generative_qa_parameters": options}})
+        payload = json.loads(result["ext"]["retrieval_augmented_generation"]["answer"])
+        if "answer-0" not in str(payload) or "answer-1" not in str(payload) or "Next?" not in str(payload):
+            raise AssertionError((provider, payload))
+        history.append(payload)
     return [answer, *history]
 
 
