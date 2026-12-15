@@ -5,17 +5,18 @@
 use crate::error::{set_last_error, FfiStatus};
 use crate::jvm_reader;
 
-fn handle(
-    handle: u64,
-    what: &str,
-) -> Result<std::sync::Arc<crate::registry::JvmReaderHandle>, FfiStatus> {
-    jvm_reader::lookup(handle, &format!("{what}: unknown or already-closed handle"))
+// A page of hits does this lookup for every document. Build the diagnostic
+// at compile time so even the successful path needs no formatted String.
+macro_rules! handle {
+    ($id:expr, $name:literal) => {
+        jvm_reader::lookup($id, concat!($name, ": unknown or already-closed handle"))
+    };
 }
 
 /// Segment `segment`'s document `doc` (segment-local) of `handle`'s reader,
 /// encoded ([`lucene_engine::fetch::document_blob`]).
 pub(crate) fn document_blob(h: u64, segment: i32, doc: i32) -> Result<Vec<u8>, FfiStatus> {
-    lucene_engine::fetch::document_blob(&*handle(h, "ffi_jvm_reader_document")?, segment, doc)
+    lucene_engine::fetch::document_blob(&*handle!(h, "ffi_jvm_reader_document")?, segment, doc)
 }
 
 /// [`lucene_engine::fetch::doc_values_blob`] over `handle`'s reader.
@@ -26,7 +27,7 @@ pub(crate) fn doc_values_blob(
     fields: &[i32],
 ) -> Result<Vec<u8>, FfiStatus> {
     lucene_engine::fetch::doc_values_blob(
-        &*handle(h, "ffi_jvm_reader_doc_values")?,
+        &*handle!(h, "ffi_jvm_reader_doc_values")?,
         segment,
         doc,
         fields,
@@ -41,7 +42,7 @@ pub(crate) fn source_blob(
     vectors: bool,
 ) -> Result<Vec<u8>, FfiStatus> {
     lucene_engine::fetch::source_blob(
-        &*handle(h, "ffi_jvm_reader_derived_source")?,
+        &*handle!(h, "ffi_jvm_reader_derived_source")?,
         segment,
         doc,
         vectors,
@@ -56,7 +57,7 @@ pub(crate) fn stored_value(
     ordinal: i32,
 ) -> Result<Vec<u8>, FfiStatus> {
     lucene_engine::fetch::stored_value(
-        &*handle(h, "ffi_jvm_reader_stored_value")?,
+        &*handle!(h, "ffi_jvm_reader_stored_value")?,
         segment,
         doc,
         ordinal,
@@ -66,7 +67,7 @@ pub(crate) fn stored_value(
 /// [`lucene_engine::fetch::prefetch_documents`] over `handle`'s reader.
 pub(crate) fn prefetch_documents(h: u64, segment: i32, docs: &[i32]) -> Result<(), FfiStatus> {
     lucene_engine::fetch::prefetch_documents(
-        &*handle(h, "ffi_jvm_reader_prefetch_documents")?,
+        &*handle!(h, "ffi_jvm_reader_prefetch_documents")?,
         segment,
         docs,
     )
@@ -130,6 +131,88 @@ pub unsafe extern "C" fn ffi_jvm_reader_prefetch_documents(
             unsafe { std::slice::from_raw_parts(docs, count) }
         };
         prefetch_documents(handle, segment, docs)
+    })
+}
+
+const FETCH_BATCH_DOCS: usize = 32;
+const FETCH_BATCH_BYTES: usize = 65536;
+
+/// Write a bounded prefix of a leaf's fetch plan. The first little-endian u32
+/// is the number of complete frames, each a little-endian u32 length followed
+/// by the usual document blob. Ignore all output on error. Zero frames means
+/// the first hit needs the single-document path.
+///
+/// # Safety
+/// The aligned input of count i32s and writable output of cap bytes must
+/// be valid, disjoint and exclusively held during this call.
+#[no_mangle]
+pub unsafe extern "C" fn ffi_jvm_reader_documents(
+    handle: u64,
+    segment: i32,
+    docs: *const i32,
+    count: usize,
+    out: *mut u8,
+    cap: usize,
+) -> i32 {
+    crate::error::guard(|| {
+        if docs.is_null() || out.is_null() {
+            return Err(FfiStatus::NullPointer);
+        }
+        if !(1..=FETCH_BATCH_DOCS).contains(&count) || !(4..=FETCH_BATCH_BYTES).contains(&cap) {
+            return Err(FfiStatus::InvalidArgument);
+        }
+        let reader = handle!(handle, "ffi_jvm_reader_documents")?;
+        // SAFETY: caller supplies count readable i32s and cap disjoint writable
+        // bytes. Initialise the output through raw writes only, never read it.
+        let docs = unsafe { std::slice::from_raw_parts(docs, count) };
+        use std::mem::MaybeUninit;
+        // Keep counting after overflow. Only frames that fit become visible
+        // to the caller, so no partially written field can escape.
+        struct Sink<'a> {
+            bytes: &'a mut [MaybeUninit<u8>],
+            used: usize,
+        }
+        impl lucene_engine::fetch::Output for Sink<'_> {
+            fn extend_from_slice(&mut self, src: &[u8]) {
+                let end = self.used.saturating_add(src.len());
+                if let Some(dst) = self.bytes.get_mut(self.used..end) {
+                    dst.write_copy_of_slice(src);
+                }
+                self.used = end;
+            }
+            fn patch(&mut self, n: i32) {
+                if let Some(dst) = self.bytes.get_mut(..4) {
+                    dst.write_copy_of_slice(&n.to_le_bytes());
+                }
+            }
+        }
+        // SAFETY: existing caller contract guarantees cap exclusive bytes, with no
+        // overlap with docs. The output can be uninitialised until each frame commits.
+        let dst = unsafe { std::slice::from_raw_parts_mut(out.cast::<MaybeUninit<u8>>(), cap) };
+        let mut at = 4usize;
+        let mut frames = 0u32;
+        for &doc in docs {
+            lucene_util::memory::checkpoint().map_err(|e| lucene_engine::memory::exceeded(&e))?;
+            if cap.saturating_sub(at) < 4 {
+                break;
+            }
+            let (size, bytes) = dst[at..].split_at_mut(4);
+            let sink = lucene_engine::fetch::encode_document(
+                &reader,
+                segment,
+                doc,
+                Sink { bytes, used: 0 },
+            )?;
+            if sink.used > sink.bytes.len() {
+                break;
+            }
+            let len = u32::try_from(sink.used).map_err(|_| FfiStatus::InvalidArgument)?;
+            size.write_copy_of_slice(&len.to_le_bytes());
+            at = at.saturating_add(4).saturating_add(sink.used);
+            frames = frames.saturating_add(1);
+        }
+        dst[..4].write_copy_of_slice(&frames.to_le_bytes());
+        Ok(())
     })
 }
 

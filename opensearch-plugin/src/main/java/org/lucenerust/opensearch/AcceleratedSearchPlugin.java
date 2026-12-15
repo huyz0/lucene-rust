@@ -563,7 +563,8 @@ public class AcceleratedSearchPlugin extends Plugin implements
                                 context.searcher().getIndexReader(),
                                 context.docIdsToLoad(),
                                 context.docIdsToLoadFrom(),
-                                context.docIdsToLoadSize()
+                                context.docIdsToLoadSize(),
+                                context::isCancelled
                             );
                         } catch (RuntimeException e) {
                             // Only a hint: the fetch phase reads every document itself.

@@ -1029,12 +1029,12 @@ public final class NativeSearch {
      * segment}: their stored-fields chunks fetched together where the segment is read by range, so
      * the fetch phase's reads one at a time find them local. Nothing to do for files on local disk.
      */
-    public static int prefetchDocuments(long handle, int segment, int[] docs) {
+    static int prefetchDocuments(long handle, int segment, int[] docs, int from, int count) {
         if (docs == null) {
             return nullArgument("docs");
         }
         try (Scratch s = Scratch.open()) {
-            return (int) H.PREFETCH_DOCUMENTS.invokeExact(handle, segment, s.ints(docs), (long) docs.length);
+            return (int) H.PREFETCH_DOCUMENTS.invokeExact(handle, segment, s.ints(docs, from, count), (long) count);
         } catch (Throwable t) {
             throw rethrow(t);
         }

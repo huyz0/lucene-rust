@@ -3,7 +3,6 @@
  */
 package org.lucenerust.opensearch;
 
-import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -296,7 +295,7 @@ final class DirectSearch {
                     }
                     hits = new DirectResponse.Hits(hits.docs(), hits.scores(), hits.counts(), hits.sort(), hits.maxScore(), hits.aggregations(), fields);
                 }
-                String json = DirectResponse.write(index, searcher.getIndexReader(), start, from, size, countLimit, hits, shape);
+                org.opensearch.core.common.bytes.BytesReference json = DirectResponse.write(index, searcher.getIndexReader(), start, from, size, countLimit, hits, shape);
                 if (json == null) {
                     return false;
                 }
@@ -436,13 +435,13 @@ final class DirectSearch {
         return new DirectResponse.Shape(fetch, totalAsInt, none == false);
     }
 
-    private void reply(RestChannel channel, String index, SearchSourceBuilder source, String json, long start, long totalHits) {
+    private void reply(RestChannel channel, String index, SearchSourceBuilder source, org.opensearch.core.common.bytes.BytesReference json, long start, long totalHits) {
         long took = System.nanoTime() - start;
         stats.nativeQuery();
         stats.directSearch();
         stats.nativeTime(took);
         slowLog(index, took, source, totalHits);
-        channel.sendResponse(new BytesRestResponse(RestStatus.OK, "application/json", json.getBytes(StandardCharsets.UTF_8)));
+        channel.sendResponse(new BytesRestResponse(RestStatus.OK, "application/json", json));
     }
 
     /** The query slow log, as the index's thresholds have it: the first level (warn down to trace) whose threshold the search took. */
