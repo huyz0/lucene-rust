@@ -2,6 +2,7 @@
 import http.server
 import json
 import threading
+import tempfile
 import secrets
 import urllib.error
 import urllib.request
@@ -68,6 +69,8 @@ def exercise(variant, port):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     endpoint = f"http://127.0.0.1:{server.server_port}/predict"
     settings = ["plugins.ml_commons.multi_tenancy_enabled=true",
+                "plugins.ml_commons.index_insight_feature_enabled=true",
+                "plugins.ml_commons.agentic_memory_enabled=true",
                 "plugins.ml_commons.connector.private_ip_enabled=true",
                 "plugins.ml_commons.trusted_connector_endpoints_regex=" + endpoint.replace(".", "[.]")]
     def predict(tenant, model):
@@ -83,8 +86,9 @@ def exercise(variant, port):
                 raise AssertionError("denied request reached provider")
         call("POST", model_path + "/_undeploy", tenant, {})
 
+    data = tempfile.TemporaryDirectory(dir=nodectl.NODE_HOME)
     try:
-        nodectl.run(name, variant, port, settings=settings)
+        nodectl.run(name, variant, port, settings=settings, data=data.name)
         # Local multi-tenancy expects metadata storage to be provisioned.
         config = urllib.request.Request(f"http://127.0.0.1:{port}/.plugins-ml-config", b'{}',
                                         {"Content-Type": "application/json"}, method="PUT")
@@ -123,8 +127,24 @@ def exercise(variant, port):
             agents[tenant] = call("POST", "agents/_register", tenant, agent)["agent_id"]
         for collection, ids in [("connectors", connectors), ("models", models), ("tasks", tasks), ("agents", agents)]:
             check(collection, ids)
-        for tenant, key in models.items():
-            predict(tenant, key)
+        containers = {}
+        for tenant in groups:
+            result = call("POST", "memory_containers/_create", tenant, {"name": "shared"})
+            containers[tenant] = result["memory_container_id"]
+            call("PUT", "index_insight_config", tenant, {"is_enable": tenant == "blue"})
+        check("memory_containers", containers)
+        original = variant
+        other = "stock" if original == "plugin" else "plugin"
+        for stage, variant in enumerate((original, other, original)):
+            if stage:
+                nodectl.stop(name)
+                nodectl.run(name, variant, port, settings=settings, data=data.name)
+            for tenant, key in models.items():
+                enabled = call("GET", "index_insight_config", tenant)["is_enable"]
+                if enabled != (tenant == "blue"):
+                    raise AssertionError((variant, tenant, enabled))
+                predict(tenant, key)
+            print(variant, "tenant predictions passed at stage", stage, flush=True)
         for tenant, key in agents.items():
             if variant == "plugin":
                 call("DELETE", "agents/" + key, "orange", status=403)
@@ -133,6 +153,7 @@ def exercise(variant, port):
         server.shutdown()
         server.server_close()
         nodectl.rm(name)
+        data.cleanup()
 
 
 if __name__ == "__main__":

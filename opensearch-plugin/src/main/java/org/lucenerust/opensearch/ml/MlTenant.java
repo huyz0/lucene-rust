@@ -21,7 +21,7 @@ final class MlTenant {
     private static final String FIELD = "tenant_id";
     private static final Set<String> RESOURCES = Set.of(
         MlIndices.MODEL_GROUP, MlIndices.MODEL, MlIndices.TASK, MlIndices.CONFIG, MlIndices.CONNECTOR, MlIndices.AGENT,
-        MlMemoryContainers.CONTAINER
+        MlInsights.CONFIG, MlMemoryContainers.CONTAINER
     );
 
     static void accept(RestRequest request, Client client, MlActions.Type action) {
