@@ -12,8 +12,8 @@ including optional production features. Track experimental features separately.
 | Local inference | encoding, sparse, similarity, asymmetric, torchscript, models, extractive, disk, limits | Worker interruption during model loading |
 | Connectors and remote inference | remote, check-ml-batch.py and the secure rolling test | Live experimental streaming transport (separate from production) |
 | Agents and memory | agents, check-ml-v2.py, check-ml-mcp.py | Tenant-aware operations and secured combinations of tools and processors |
-| Ingest and search processors | check-neural-plugin.py | Further processor chains with mapped model outputs |
-| Retrieval and pipelines | check-hybrid.py, check-neural-plugin.py, check-sparse-plugin.py | Additional combinations of agentic requests, reranking and restricted fields |
+| Ingest and search processors | check-neural-plugin.py | Cross-node pipeline migration with mapped outputs |
+| Retrieval and pipelines | check-hybrid.py, check-neural-plugin.py, check-sparse-plugin.py | Provider tool traces across mixed nodes |
 
 The default `sentences` comparison runs a small TorchScript model that echoes
 sentence IDs on both nodes. It checks the returned text and offsets, including
@@ -552,9 +552,30 @@ comparison exercises a flow agent, context returned in the response,
 `ml_inference` during ingest and both search stages, and retrieval-augmented
 generation using a loopback connector. The request processor
 `question_rewrite` checks the feature setting and passes the request
-through, matching 3.9.0.0. Conversational agent output formats, every
-inference mapping variant and provider-specific prompt formats still
-require broader comparisons.
+through, matching 3.9.0.0.
+
+### Agentic query translation and reranking
+
+The secure access check chains two ingest processors. The second consumes
+the first output and writes a nested field using a full tensor path. A flow
+agent translates uppercase terms, a request processor normalizes them and
+two response processors enrich the filtered source. The context retains the
+original translated query. Another pipeline reranks all hits using model
+output. A user with document and field restrictions sees two permitted
+documents in score order and neither the hidden field nor the temporary
+score field. The model uses an explicitly shared group.
+
+Stock created a public, ownerless group in a separate admin registration
+with an inline remote connector and no group ID. The accelerated node
+created a private admin-owned group. Use an explicit group for consistent
+permissions. No existing model permissions are changed by these tests.
+
+The conversational translator reads verbose response tensors. A two-turn
+test checks memory reuse, hits and the DSL in both responses. A bare query
+without the `dsl_query` wrapper and a `conversational_flow` translator both
+return HTTP 400. The two default prompts in `agentic_prompts.json` are
+from Neural Search 3.9.0.0. Unit tests cover OpenAI and Claude tool steps,
+index selection and stock's decimal normalization inside keyword strings.
 
 ### Saved RAG prompts
 
