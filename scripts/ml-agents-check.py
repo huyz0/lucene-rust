@@ -280,7 +280,7 @@ def execution(c, ours, stock, rc):
         c.same(f"agents execute {label}", got["ours"], got["stock"])
         if label.startswith("output "):
             c.same(label + " success", got["ours"]["status"], 200)
-        if label in ("planner generated", "planner json input", "planner empty", "planner malformed",
+        if label in ("planner generated", "planner processed", "planner json input", "planner empty", "planner malformed",
                      "planner select template", "visualization prefix", "visualization nested", "visualization parameter"):
             c.same(label + " success", got["ours"]["status"], 200)
         return made
@@ -319,6 +319,8 @@ def execution(c, ours, stock, rc):
                  "search_templates": [{"template_id": "sales-plan", "template_description": "sales"}]}
     for label, opts, request, count in [
         ("generated", {}, {"question": "sales", "index_name": "ag1"}, 1),
+        ("processed", {"output_processors": json.dumps([{"type": "set_field", "path": "$.size", "value": "5"}])},
+         {"question": "sales", "index_name": "ag1"}, 1),
         ("json input", {}, {"input": '{"question":"sales","index_name":"ag1"}'}, 1),
         ("empty", {"fallback_query": '{"query":{"match":{"t":"${parameters.question}"}}}'},
          {"question": "empty", "index_name": "ag1"}, 1),

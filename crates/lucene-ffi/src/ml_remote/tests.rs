@@ -30,7 +30,6 @@ fn remote_call(handle: u64, req: &str) -> Result<String, i32> {
 fn processors_run_after_rendering_and_before_final_validation() {
     let connector = Connector::from_json(
         r#"{"protocol":"http","actions":[{"action_type":"predict","method":"POST","url":"http://example.org/","request_body":"{\"a\":1}"}]}"#,
-        KEY,
     )
     .unwrap();
     let rendered = call(
@@ -39,10 +38,17 @@ fn processors_run_after_rendering_and_before_final_validation() {
     )
     .unwrap();
     let step = Json::parse(&rendered).unwrap();
-    assert_eq!(step.get("payload"), Some(&Json::String(r#"{"a":1}"#.into())));
+    assert_eq!(
+        step.get("payload"),
+        Some(&Json::String(r#"{"a":1}"#.into()))
+    );
     let done = call(&connector, r#"{"op":"finish","body":"{\"a\":12}"}"#).unwrap();
     assert!(done.contains(r#""body":"{\"a\":12}""#));
-    assert!(call(&connector, r#"{"op":"finish","body":"${parameters.missing}"}"#).is_err());
+    assert!(call(
+        &connector,
+        r#"{"op":"finish","body":"${parameters.missing}"}"#
+    )
+    .is_err());
     let output = call(
         &connector,
         r#"{"op":"parse","body":"raw","parameters":{"output_processors":[{"type":"to_string"}]}}"#,

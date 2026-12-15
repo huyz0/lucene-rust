@@ -285,7 +285,10 @@ fn call(connector: &Connector, request: &str) -> Result<String, FfiStatus> {
             .map_err(ml_failure)?;
             let (first, parameters) = match prepared {
                 Prepared::Script(s) => return Ok(script_json(&s).to_compact()),
-                Prepared::Process { payload, parameters } => (
+                Prepared::Process {
+                    payload,
+                    parameters,
+                } => (
                     ("payload".into(), payload.map_or(Json::Null, Json::String)),
                     parameters,
                 ),
