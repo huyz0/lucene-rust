@@ -166,8 +166,20 @@ PROBES = [f"quota-{stage}-{i}" for stage in range(7) for i in range(3)]
 def controller(calls, mid, stage):
     api = "_plugins/_ml/controllers/" + mid
     rules = {"user_rate_limiter": {user: {"limit": "3", "unit": "DAYS"} for user in PROBES}}
+
+    def await_flag(enabled):
+        # Stock starts a separate model update when it creates or deletes a
+        # controller. Wait for that write without consuming a prediction.
+        for _ in range(100):
+            if all(c("GET", "_plugins/_ml/models/" + mid, user="owner").get("is_controller_enabled") is enabled
+                   for c in calls):
+                return
+            time.sleep(.1)
+        raise AssertionError(("controller flag did not converge", stage, enabled))
+
     if stage == 0:
         calls[0]("POST", api, rules, "owner")
+        await_flag(True)
     predict = "_plugins/_ml/_predict/text_embedding/" + mid
     body = {"text_docs": ["hello"], "return_number": True, "target_response": ["sentence_embedding"]}
     for i, caller in enumerate(calls):
@@ -206,10 +218,12 @@ def controller(calls, mid, stage):
     if stage in (1, 2, 4, 5, 6):
         coordinator = 2 if stage in (2, 4) else 0
         calls[coordinator]("DELETE", api, user="owner")
+        await_flag(False)
         for i, caller in enumerate(calls):
             caller("POST", predict, body, f"quota-{stage}-{i}")
         if stage != 6:
             calls[2 - coordinator]("POST", api, rules, "owner")
+            await_flag(True)
             for i, caller in enumerate(calls):
                 user = f"quota-{stage}-{i}"
                 caller("POST", predict, body, user)
