@@ -183,7 +183,8 @@ def controller(calls, mid, stage):
     for index, allowance in ((0, 2), (2, 1)):
         patch = {"user_rate_limiter": {f"quota-{stage}-{i}": {"limit": str(3 * allowance), "unit": "DAYS"}
                                        for i in range(3)}}
-        calls[index]("PUT", api, patch, "owner")
+        limits = {user: {"limit": rule["limit"]} for user, rule in patch["user_rate_limiter"].items()}
+        calls[index]("PUT", api, {"user_rate_limiter": limits}, "owner")
         for i, caller in enumerate(calls):
             user = f"quota-{stage}-{i}"
             if caller("GET", api, user="owner")["user_rate_limiter"][user] != patch["user_rate_limiter"][user]:

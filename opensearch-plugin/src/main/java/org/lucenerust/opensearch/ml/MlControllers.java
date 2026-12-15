@@ -41,20 +41,25 @@ public final class MlControllers {
     }
 
     private static Map<String, String> rule(Object value) {
-        if (value instanceof Map<?, ?> fields) {
+        if (!(value instanceof Map<?, ?> fields)) throw new IllegalArgumentException("Expected user rate limiter");
+        var parts = new LinkedHashMap<String, String>();
+        if (fields.containsKey("limit")) {
             String limit = String.valueOf(fields.get("limit"));
             double number = Double.parseDouble(limit);
-            if (Double.isFinite(number) && number >= 0) {
-                return Map.of("limit", limit, "unit", TimeUnit.valueOf(String.valueOf(fields.get("unit"))).name());
-            }
+            if (!Double.isFinite(number) || number < 0) throw new IllegalArgumentException("Expected a non-negative limit");
+            parts.put("limit", limit);
         }
-        throw new IllegalArgumentException("Expected a non-negative limit and a time unit");
+        if (fields.containsKey("unit")) parts.put("unit", TimeUnit.valueOf(String.valueOf(fields.get("unit"))).name());
+        return parts;
     }
 
     static Map<String, Object> document(String id, Map<String, Object> body) {
         if (body.get(RULES) instanceof Map<?, ?> users) {
             Map<String, Object> rules = new LinkedHashMap<>();
-            users.forEach((user, value) -> rules.put(user.toString(), rule(value)));
+            users.forEach((user, value) -> {
+                var parts = rule(value);
+                if (!parts.isEmpty()) rules.put(user.toString(), parts);
+            });
             return Map.of("model_id", id, RULES, rules);
         }
         throw new IllegalArgumentException("Expected user_rate_limiter");
@@ -83,13 +88,13 @@ public final class MlControllers {
                 case "POST" -> ml.indexDoc(MlIndices.CONTROLLER, id, document(id, request.json()), ActionListener.wrap(r ->
                     mark(id, model, true, Response.of(Map.of("model_id", id, "status", r.getResult().name())), listener), listener::onFailure));
                 case "PUT" -> ml.updateDoc(MlIndices.CONTROLLER, id, document(id, request.json()), ActionListener.wrap(r -> {
-                        Response result = Response.of((ToXContent) r);
-                        if (r.getResult() == org.opensearch.action.DocWriteResponse.Result.UPDATED) {
-                            MlControllerNodes.notifyWorkers(ml, id, model, true, result, listener);
-                        } else {
-                            listener.onResponse(result);
-                        }
-                    }, listener::onFailure));
+                    Response result = Response.of((ToXContent) r);
+                    if (r.getResult() == org.opensearch.action.DocWriteResponse.Result.UPDATED) {
+                        MlControllerNodes.notifyWorkers(ml, id, model, true, result, listener);
+                    } else {
+                        listener.onResponse(result);
+                    }
+                }, listener::onFailure));
                 case "DELETE" -> {
                     DeleteRequest delete = new DeleteRequest(MlIndices.CONTROLLER, id).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
                     MlIndices.system(ml.client(), l -> ml.client().delete(delete, l), ActionListener.<DeleteResponse>wrap(r ->
@@ -136,6 +141,11 @@ public final class MlControllers {
             ml.getDoc(MlIndices.CONTROLLER, id, ActionListener.wrap(r -> {
                 if (r.isExists() && r.getSourceAsMap().get(RULES) instanceof Map<?, ?> users && users.containsKey(user)) {
                     Map<String, String> rule = rule(users.get(user));
+                    // Stock stores partial updates and only builds a bucket when both fields exist.
+                    if (rule.size() < 2) {
+                        listener.onResponse(model);
+                        return;
+                    }
                     int workers = model.get("current_worker_node_count") instanceof Number n ? Math.max(1, n.intValue()) : 1;
                     double limit = Double.parseDouble(rule.get("limit")) / workers;
                     // Stock rebuilds the complete budget map when the controller changes.
