@@ -43,6 +43,12 @@ listing), the index's search statistics (`query_total` does not move) or the req
 does write the query slow log at the index's thresholds. **It is never used when the security plugin is
 installed.** `GET /_plugins/accelerated/stats` counts them as `direct_searches`.
 
+A direct `size: 0` aggregation request goes through OpenSearch's shard request cache like any other: the same
+`index.requests.cache.enable` and `request_cache` rules, no caching of a request that uses `now`, the same statistics
+and `_cache/clear`, the same drop at a refresh. A repeated dashboard request is answered from it in about 1 ms
+instead of running again (4 ms for a terms aggregation under a query on 300,000 documents). Plain counts and searches with hits are not cached:
+the native pass is cheaper than the lookup.
+
 Turn it off (`search.accelerated.direct.enabled: false` in `opensearch.yml`, then restart) if you depend
 on the tasks API, `query_total` or the request breaker for these requests. The same limits apply to
 the [SQL endpoint's](sql.md) direct mode.
