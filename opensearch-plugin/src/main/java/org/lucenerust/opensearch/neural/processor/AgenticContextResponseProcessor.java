@@ -73,7 +73,7 @@ public final class AgenticContextResponseProcessor extends org.opensearch.search
             response.getSuggest(),
             response.isTimedOut(),
             response.isTerminatedEarly(),
-            new org.opensearch.search.profile.SearchProfileShardResults(response.getProfileResults()),
+            null,
             response.getNumReducePhases(),
             newExtensions
         );
