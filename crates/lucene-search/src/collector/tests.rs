@@ -511,6 +511,21 @@ fn a_negative_infinity_hit_is_counted_but_never_kept() {
     assert_eq!(c.total_hits().relation, TotalHitsRelation::EqualTo);
 }
 
+#[test]
+fn a_published_threshold_consumes_only_losing_runs() {
+    let mut c = TopDocsCollector::with_total_hits_threshold(1, 1);
+    c.collect(4, 2.);
+    c.collect(5, 1.);
+    let docs: Vec<_> = (6..39).collect();
+    let mut scores = [2.; 33];
+    scores[16] = 3.;
+    assert_eq!(c.collect_many(&docs, &scores, 0), 16);
+    assert_eq!(c.total_hits().value, 18);
+    assert_eq!(c.collect_many(&[2], &[2.], 0), 0);
+    assert_eq!(c.collect_many(&[6], &[f32::NAN], 0), 0);
+    assert_eq!(c.collect_many(&[2], &[2.], 10), 1);
+}
+
 /// `count_losing_hits` declines a NaN on either side: none of those hits
 /// would lose under `score <= topScore`.
 #[test]
