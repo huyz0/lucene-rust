@@ -208,13 +208,14 @@ def pick(doc, fields):
     return {f: doc.get(f) for f in fields if f in doc}
 
 
-def register(node, name, z, model_type, pooling, normalize, group=None):
+def register(node, name, z, model_type, pooling, normalize, group=None, **options):
     body = {"name": f"{name}-{RUN}", "version": "1.0.0", "model_format": "ONNX",
             "model_content_hash_value": hashlib.sha256(z).hexdigest(), "model_content_size_in_bytes": len(z),
             "url": f"http://localhost:{SERVE}/{name}.zip",
             "model_config": {"model_type": model_type, "embedding_dimension": 32,
                              "framework_type": "sentence_transformers", "pooling_mode": pooling,
                              "normalize_result": normalize}}
+    body.update(options)
     if group:
         body["model_group_id"] = group
     return node.ok("POST", "/_plugins/_ml/models/_register", body)

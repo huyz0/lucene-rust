@@ -62,6 +62,12 @@ final class MlStockNodes {
         });
     }
 
+    boolean canReport(MlCommons ml, String coordinator) {
+        if (coordinator == null || coordinator.equals(ml.localNodeId())) return true;
+        var node = ml.clusterState().nodes().get(coordinator);
+        return node != null && transport.nodeConnected(node);
+    }
+
     void use(TransportService transportService) {
         this.transport = transportService;
     }
@@ -70,6 +76,37 @@ final class MlStockNodes {
     void restore(DiscoveryNode coordinator, String id, String[] nodes, ActionListener<RestoreResponse> listener) {
         transport.sendRequest(coordinator, MlActions.DEPLOY_MODEL.name(), new RestoreRequest(id, nodes),
             TransportRequestOptions.EMPTY, new ActionListenerResponseHandler<>(listener, RestoreResponse::new));
+    }
+
+    void register(MlCommons ml, MlActions.Request request, ActionListener<MlActions.Response> listener) {
+        var body = request.json();
+        MlRegistrationWire.validateId(body);
+        if (body.get("connector") == null && body.get("connector_id") == null && body.get("name") != null
+            && body.get("model_format") != null && routeRegistration(ml, request, body, listener)) return;
+        ml.registerModel(body, Boolean.parseBoolean(request.param("deploy")), ActionListener.wrap(
+            value -> listener.onResponse(new MlActions.Response(MlCommons.json(value).getBytes(StandardCharsets.UTF_8))), listener::onFailure));
+    }
+
+    private boolean routeRegistration(MlCommons ml, MlActions.Request request, Map<String, Object> body,
+                              ActionListener<MlActions.Response> listener) {
+        String function = String.valueOf(body.getOrDefault("function_name", "TEXT_EMBEDDING")).toUpperCase(java.util.Locale.ROOT);
+        var workers = ml.eligibleNodes(function, true);
+        if (workers.stream().anyMatch(n -> n.getId().equals(ml.localNodeId()))) return false;
+        if ("true".equals(request.param("assigned_registration"))) {
+            throw new IllegalArgumentException("Registration worker is no longer eligible");
+        }
+        var target = workers.get(0);
+        boolean deploy = Boolean.parseBoolean(request.param("deploy"));
+        if (ours(target)) {
+            var params = Map.of("deploy", Boolean.toString(deploy), "assigned_registration", "true");
+            transport.sendRequest(target, MlActions.REGISTER_MODEL.name(), new MlActions.Request(params, request.body),
+                TransportRequestOptions.EMPTY, new ActionListenerResponseHandler<>(listener, MlActions.Response::new));
+        } else {
+            var stock = new MlRegistrationWire.StockRequest(body, function, deploy, MlTenant.current(ml.client()));
+            transport.sendRequest(target, MlActions.REGISTER_MODEL.name(), stock, TransportRequestOptions.EMPTY,
+                new ActionListenerResponseHandler<>(listener, MlRegistrationWire::stockResponse));
+        }
+        return true;
     }
 
     void coordinateDeployment(MlCommons ml, String function, String modelId, List<String> nodeIds, boolean automatic,

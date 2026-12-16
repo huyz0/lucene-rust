@@ -63,6 +63,126 @@ public final class MlRegistrationWire extends HandledTransportAction<MlRegistrat
         }, listener::onFailure));
     }
 
+    private static Map<String, Object> readGuardrails(StreamInput in) throws IOException {
+        String type = in.readString();
+        Map<String, Object> guards = new LinkedHashMap<>();
+        guards.put("type", type);
+        for (String side : List.of("input_guardrail", "output_guardrail")) {
+            if (!in.readBoolean()) continue;
+            if (!"local_regex".equals(type)) throw new IOException("Unsupported guardrail type " + type);
+            Map<String, Object> rules = new LinkedHashMap<>();
+            if (in.readBoolean()) {
+                int size = in.readInt();
+                if (size < 0 || size > in.available() / 2) throw new IOException("Invalid stop word count");
+                var words = new java.util.ArrayList<Map<String, Object>>();
+                for (int i = 0; i < size; i++) {
+                    words.add(Map.of("index_name", in.readString(), "source_fields", List.of(in.readStringArray())));
+                }
+                rules.put("stop_words", words);
+            }
+            var regex = in.readOptionalStringArray();
+            if (regex != null) rules.put("regex", List.of(regex));
+            guards.put(side, rules);
+        }
+        return guards;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void writeGuardrails(StreamOutput out, Map<String, Object> guards) throws IOException {
+        out.writeBoolean(guards != null);
+        if (guards == null) return;
+        out.writeString((String) guards.get("type"));
+        for (String side : List.of("input_guardrail", "output_guardrail")) {
+            var rules = (Map<String, Object>) guards.get(side);
+            out.writeBoolean(rules != null);
+            if (rules == null) continue;
+            if (!"local_regex".equals(guards.get("type"))) throw new IOException("Unsupported guardrail type");
+            var words = (List<Map<String, Object>>) rules.get("stop_words");
+            out.writeBoolean(words != null && !words.isEmpty());
+            if (words != null && !words.isEmpty()) {
+                out.writeInt(words.size());
+                for (var entry : words) {
+                    out.writeString((String) entry.get("index_name"));
+                    out.writeStringArray(((List<String>) entry.get("source_fields")).toArray(String[]::new));
+                }
+            }
+            var regex = (List<String>) rules.get("regex");
+            out.writeOptionalStringArray(regex == null ? null : regex.toArray(String[]::new));
+        }
+    }
+
+    static ActionListener<Map<String, Object>> remoteListener(MlCommons ml, String taskId, Object modelId,
+                                                               ActionListener<Map<String, Object>> listener) {
+        return ActionListener.wrap(listener::onResponse, failure -> {
+            Exception cause = registrationError(modelId, failure);
+            ml.failTask(taskId, cause);
+            listener.onFailure(cause);
+        });
+    }
+
+    static Exception registrationError(Object id, Exception failure) {
+        if (id != null && org.opensearch.ExceptionsHelper.unwrapCause(failure)
+            instanceof org.opensearch.index.engine.VersionConflictEngineException) {
+            return new org.opensearch.OpenSearchStatusException("model id '" + id + "' already exists", org.opensearch.core.rest.RestStatus.CONFLICT);
+        }
+        return failure;
+    }
+
+    static void validateId(Map<String, Object> body) {
+        String id = (String) body.get("model_id");
+        if (id == null) return;
+        if (id.isBlank()) throw new IllegalArgumentException("model id is invalid");
+        if (id.startsWith("_") || id.startsWith("-")) throw new IllegalArgumentException("model id must not start with '" + id.charAt(0) + "'");
+        if (id.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 256) {
+            throw new IllegalArgumentException("model id is too long, max length is 256");
+        }
+        if (!id.matches("[a-zA-Z0-9][a-zA-Z0-9_-]*")) {
+            throw new IllegalArgumentException("model id must contain only letters, digits, underscores, and hyphens, and must start with a letter or digit");
+        }
+        if ("METRICS_CORRELATION".equalsIgnoreCase(id)) throw new IllegalArgumentException("model id must not be a reserved id: " + id);
+        if (id.matches(".*_[0-9]+")) {
+            throw new IllegalArgumentException("model id must not end with '_<number>'; that form is reserved for model chunk documents");
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    static Map<String, Object> localModel(Map<String, Object> body, String function, String groupId, String version) {
+        Map<String, Object> model = new LinkedHashMap<>();
+        model.put("name", body.get("name"));
+        model.put("model_group_id", groupId);
+        if (body.get("description") != null) {
+            model.put("description", body.get("description"));
+        }
+        model.put("algorithm", function);
+        model.put("model_version", version);
+        model.put("model_format", String.valueOf(body.get("model_format")).toUpperCase(java.util.Locale.ROOT));
+        model.put("model_state", "REGISTERING");
+        Object config = body.get("model_config");
+        if (config instanceof Map<?, ?> c) {
+            model.put("model_config", MlCommons.modelConfig((Map<String, Object>) c));
+        }
+        if (body.get("model_content_hash_value") != null) {
+            model.put("model_content_hash_value", body.get("model_content_hash_value"));
+        }
+        long t = MlCommons.now();
+        model.put("created_time", t);
+        model.put("last_updated_time", t);
+        model.put("is_hidden", Boolean.TRUE.equals(body.get("is_hidden")));
+        metadata(body, model, false);
+        return model;
+    }
+
+    static void metadata(Map<String, Object> source, Map<String, Object> target, boolean chunk) {
+        for (String key : List.of("rate_limiter", "is_enabled", "interface", "guardrails")) {
+            if (source.get(key) != null) target.put(key, source.get(key));
+        }
+        if (!chunk) {
+            for (String key : List.of("deploy_setting", "batch_inference_config", "provisioned_by")) {
+                if (source.get(key) != null) target.put(key, source.get(key));
+            }
+        }
+    }
+
     static final class Request extends ActionRequest {
         private static final List<String> FRAMEWORKS = List.of("HUGGINGFACE_TRANSFORMERS", "SENTENCE_TRANSFORMERS",
             "HUGGINGFACE_TRANSFORMERS_NEURON");
@@ -99,20 +219,41 @@ public final class MlRegistrationWire extends HandledTransportAction<MlRegistrat
             if (in.readBoolean()) body.put("model_config", config(in));
             deploy = in.readBoolean();
             String[] targets = in.readOptionalStringArray();
-            if (targets != null && targets.length > 0) throw new IOException("Unsupported registration deployment targets");
+            if (targets != null) body.put("model_node_ids", List.of(targets));
             if (in.readBoolean() || in.readOptionalString() != null) throw new IOException("Unexpected connector");
             if (in.readBoolean()) in.readOptionalStringList();
             in.readOptionalBoolean();
             if (in.readBoolean()) in.readVInt(); // group access mode already applied
             in.readOptionalBoolean(); // doesVersionCreateModelGroup
             put("is_enabled", in.readOptionalBoolean());
-            if (in.readBoolean()) throw new IOException("Unsupported registration rate limiter");
+            if (in.readBoolean()) {
+                Map<String, Object> rate = new LinkedHashMap<>();
+                String limit = in.readOptionalString();
+                if (limit != null) rate.put("limit", limit);
+                if (in.readBoolean()) rate.put("unit", in.readEnum(java.util.concurrent.TimeUnit.class).name());
+                put("rate_limiter", rate);
+            }
             put("is_hidden", in.readOptionalBoolean());
-            if (in.readBoolean() || in.readBoolean()) throw new IOException("Unsupported guardrails or deployment settings");
+            if (in.readBoolean()) put("guardrails", readGuardrails(in));
+            if (in.readBoolean()) {
+                Map<String, Object> settings = new LinkedHashMap<>();
+                settings.put("is_auto_deploy_enabled", in.readOptionalBoolean());
+                settings.put("model_ttl_minutes", in.readOptionalLong());
+                settings.values().removeIf(java.util.Objects::isNull);
+                put("deploy_setting", settings);
+            }
             if (in.readBoolean()) put("interface", in.readMap(StreamInput::readString, StreamInput::readString));
             tenant = in.readOptionalString();
             put("provisioned_by", in.readOptionalString());
-            if (in.readOptionalString() != null || in.readBoolean()) throw new IOException("Unsupported custom ID or batch settings");
+            put("model_id", in.readOptionalString());
+            validateId(body);
+            if (in.readBoolean()) {
+                Map<String, Object> batch = new LinkedHashMap<>();
+                batch.put("max_items_per_request", in.readInt());
+                batch.put("max_bytes_per_request", in.readLong());
+                if (in.readBoolean()) batch.put("dynamic_batching", Map.of("enabled", in.readBoolean(), "flush_timeout_ms", in.readLong()));
+                put("batch_inference_config", batch);
+            }
             String outerTenant = in.readOptionalString();
             if (outerTenant != null && !outerTenant.equals(tenant)) throw new IOException("Inconsistent registration tenant");
         }
@@ -151,6 +292,126 @@ public final class MlRegistrationWire extends HandledTransportAction<MlRegistrat
         public void writeTo(StreamOutput out) {
             throw new UnsupportedOperationException("Only a stock coordinator sends this request");
         }
+    }
+
+    /** Keep caller authorization on the public action when a stock node must coordinate. */
+    static final class StockRequest extends ActionRequest {
+        final Map<String, Object> body;
+        final String function;
+        final boolean deploy;
+        final String tenant;
+
+        StockRequest(Map<String, Object> body, String function, boolean deploy, String tenant) {
+            this.body = body;
+            this.function = function;
+            this.deploy = deploy;
+            this.tenant = tenant;
+        }
+
+        @Override
+        public ActionRequestValidationException validate() {
+            return null;
+        }
+
+        @SuppressWarnings("unchecked")
+        @Override
+        public void writeTo(StreamOutput out) throws IOException {
+            super.writeTo(out);
+            MlStockWire.name(MlStockWire.FUNCTIONS, out, function, "function");
+            out.writeString((String) body.get("name"));
+            for (String key : List.of("model_group_id", "version", "description", "url", "model_content_hash_value")) {
+                out.writeOptionalString((String) body.get(key));
+            }
+            String format = (String) body.get("model_format");
+            out.writeBoolean(format != null);
+            if (format != null) MlStockWire.name(List.of("ONNX", "TORCH_SCRIPT"), out, format.toUpperCase(java.util.Locale.ROOT), "format");
+            var config = (Map<String, Object>) body.get("model_config");
+            out.writeBoolean(config != null);
+            if (config != null) writeConfig(out, config);
+            out.writeBoolean(deploy);
+            var ids = (List<String>) body.get("model_node_ids");
+            out.writeOptionalStringArray(ids == null ? null : ids.toArray(String[]::new));
+            out.writeBoolean(false); // inline connector
+            out.writeOptionalString(null);
+            var roles = (List<String>) body.get("backend_roles");
+            out.writeBoolean(roles != null);
+            if (roles != null) out.writeOptionalStringCollection(roles);
+            out.writeOptionalBoolean((Boolean) body.get("add_all_backend_roles"));
+            String mode = (String) body.get("access_mode");
+            out.writeBoolean(mode != null);
+            if (mode != null) MlStockWire.name(List.of("public", "private", "restricted"), out, mode.toLowerCase(java.util.Locale.ROOT), "access");
+            out.writeOptionalBoolean(null); // stock resolves the group
+            out.writeOptionalBoolean((Boolean) body.get("is_enabled"));
+            var limiter = (Map<String, Object>) body.get("rate_limiter");
+            out.writeBoolean(limiter != null);
+            if (limiter != null) {
+                out.writeOptionalString((String) limiter.get("limit"));
+                out.writeBoolean(limiter.get("unit") != null);
+                if (limiter.get("unit") != null) out.writeEnum(java.util.concurrent.TimeUnit.valueOf((String) limiter.get("unit")));
+            }
+            out.writeOptionalBoolean((Boolean) body.get("is_hidden"));
+            writeGuardrails(out, (Map<String, Object>) body.get("guardrails"));
+            var settings = (Map<String, Object>) body.get("deploy_setting");
+            out.writeBoolean(settings != null);
+            if (settings != null) {
+                out.writeOptionalBoolean((Boolean) settings.get("is_auto_deploy_enabled"));
+                Number ttl = (Number) settings.get("model_ttl_minutes");
+                out.writeOptionalLong(ttl == null ? null : ttl.longValue());
+            }
+            var schema = (Map<String, Object>) body.get("interface");
+            out.writeBoolean(schema != null);
+            if (schema != null) out.writeMap(schema, StreamOutput::writeString,
+                (stream, value) -> stream.writeString(value instanceof String s ? s : MlCommons.json(value)));
+            out.writeOptionalString(tenant);
+            out.writeOptionalString((String) body.get("provisioned_by"));
+            out.writeOptionalString((String) body.get("model_id"));
+            var batch = (Map<String, Object>) body.get("batch_inference_config");
+            out.writeBoolean(batch != null);
+            if (batch != null) {
+                out.writeInt(((Number) batch.getOrDefault("max_items_per_request", -1)).intValue());
+                out.writeLong(((Number) batch.getOrDefault("max_bytes_per_request", -1)).longValue());
+                var dynamic = (Map<String, Object>) batch.get("dynamic_batching");
+                out.writeBoolean(dynamic != null);
+                if (dynamic != null) {
+                    out.writeBoolean(Boolean.TRUE.equals(dynamic.get("enabled")));
+                    out.writeLong(((Number) dynamic.getOrDefault("flush_timeout_ms", 50L)).longValue());
+                }
+            }
+        }
+
+        private void writeConfig(StreamOutput out, Map<String, Object> config) throws IOException {
+            out.writeString((String) config.get("model_type"));
+            out.writeOptionalString((String) config.get("all_config"));
+            boolean qa = function.equals("QUESTION_ANSWERING");
+            if (!qa) {
+                out.writeGenericValue(config.get("additional_config"));
+                out.writeOptionalInt((Integer) config.get("embedding_dimension"));
+            }
+            var framework = (String) config.get("framework_type");
+            if (!qa) out.writeBoolean(framework != null);
+            if (qa || framework != null) MlStockWire.name(Request.FRAMEWORKS, out,
+                framework == null ? "HUGGINGFACE_TRANSFORMERS" : framework.toUpperCase(java.util.Locale.ROOT), "framework");
+            if (!qa) {
+                String pooling = (String) config.get("pooling_mode");
+                out.writeBoolean(pooling != null);
+                if (pooling != null) MlStockWire.name(Request.POOLING, out, pooling.toLowerCase(java.util.Locale.ROOT), "pooling");
+            }
+            out.writeBoolean(Boolean.TRUE.equals(config.get("normalize_result")));
+            out.writeOptionalInt((Integer) config.get("model_max_length"));
+            if (!qa) {
+                out.writeOptionalString((String) config.get("query_prefix"));
+                out.writeOptionalString((String) config.get("passage_prefix"));
+            }
+        }
+    }
+
+    static MlActions.Response stockResponse(StreamInput in) throws IOException {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("task_id", in.readString());
+        body.put("status", in.readString());
+        String model = in.readOptionalString();
+        if (model != null) body.put("model_id", model);
+        return new MlActions.Response(MlCommons.json(body).getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
     static final class Result extends ActionResponse {

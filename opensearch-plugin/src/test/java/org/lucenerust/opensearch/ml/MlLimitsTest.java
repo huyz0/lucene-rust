@@ -78,6 +78,17 @@ public class MlLimitsTest {
         assertEquals(java.util.List.of("abandoned", "retry", "shared"), events);
     }
 
+    @Test
+    public void customModelIdsReserveChunksAndSystemNames() {
+        for (String value : java.util.List.of("a", "ABC-42", "m".repeat(256), "x_1a")) {
+            MlRegistrationWire.validateId(java.util.Map.of("model_id", value));
+        }
+        MlRegistrationWire.validateId(java.util.Map.of());
+        for (String value : java.util.List.of("", "-a", "_foo", "m".repeat(257), "Metrics_Correlation", "a_0", "a/b")) {
+            assertThrows(IllegalArgumentException.class, () -> MlRegistrationWire.validateId(java.util.Map.of("model_id", value)));
+        }
+    }
+
     private static final long GB = 1L << 30;
 
     @Test

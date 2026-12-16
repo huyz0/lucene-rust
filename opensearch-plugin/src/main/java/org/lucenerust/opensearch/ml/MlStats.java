@@ -34,6 +34,15 @@ final class MlStats {
         }
     }
 
+    void predictionFailure(String function, String modelId, RuntimeException error) {
+        if ("REMOTE".equals(function)) {
+            if (error instanceof IllegalArgumentException) return;
+            if (error instanceof org.opensearch.OpenSearchException e && e.status() != null
+                && e.status().getStatus() / 100 == 4) return;
+        }
+        failure(function, modelId, "predict");
+    }
+
     synchronized void failure(String function, String modelId, String action) {
         failures++;
         bump(algorithms, function.toLowerCase(java.util.Locale.ROOT), action, 1);

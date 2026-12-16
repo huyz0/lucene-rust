@@ -8,7 +8,7 @@ including optional production features. Track experimental features separately.
 
 | Contract | Existing comparisons in scripts/ | Remaining evidence required |
 | --- | --- | --- |
-| Groups, models and tasks | check-ml-plugin.py groups, models, tasks, modelops and the secure tests below | Interrupted tasks and quota accounting across coordinators |
+| Groups, models and tasks | check-ml-plugin.py groups, models, tasks, modelops and the secure tests below | Concurrent registration limits and mixed secured dispatch |
 | Local inference | encoding, sparse, similarity, asymmetric, torchscript, models, extractive, disk, limits | Coordinator loss during concurrent shared loads |
 | Connectors and remote inference | remote, check-ml-batch.py and the secure rolling test | Live experimental streaming transport (separate from production) |
 | Agents and memory | agents, check-ml-v2.py, check-ml-mcp.py | Tenant-aware operations and secured combinations of tools and processors |
@@ -200,11 +200,42 @@ The model reaches `DEPLOY_FAILED` with zero workers. The original task
 remains `CREATED` even after the configured timeout and a successful retry.
 All three survivors reject prediction with HTTP 400 before retry and
 return a 32-value embedding afterwards. The retry targets the same worker
-with one deployment slot. The mixed case uploads directly on the accelerated
-worker and deploys through a stock coordinator. Forwarding registration
-from stock to the accelerated worker still fails on `mlinternal/forward`.
-This test does not interrupt native initialization
+with one deployment slot. The mixed case registers through a stock
+coordinator and deploys on an accelerated worker. This test does not interrupt native initialization
 mid-call or exercise simultaneous requests for the same model.
+
+### Registration across nodes
+
+The four-node cases in `scripts/check-ml-deployment.py` restrict ML execution
+to a dedicated worker. Check the worker ID in the registration task even
+when registration returns a successful response. The first attempt has no
+available registration slots. The second has one. Both mixed directions
+and both homogeneous clusters must return the same custom ID, rate limit,
+enabled flag, regex guardrail definition and deployment settings. A
+duplicate ID must fail with the same message and leave the model enabled.
+The reverse mixed case forwards registration to a stock worker, which also
+coordinates the deployment. It checks predictions on all four nodes.
+
+`MlRegistrationWire` reads 3.9.0.0 `MLForwardInput` with a nested task
+and `MLRegisterModelInput`. A stock coordinator creates the group and
+task. The receiving worker checks the task type, function, state and
+assignment before starting the upload. An accelerated coordinator outside
+the eligible roles routes the public registration action to an eligible
+node. These tests cover transport and stored metadata. They do not prove
+runtime guardrail enforcement, remote metadata storage or simultaneous
+quota contention.
+
+`scripts/check-ml-plugin.py --only remote` checks custom remote model IDs,
+conflicts, reserved IDs and a subsequent prediction through the original
+connector. The remote failure counter follows `MLPredictTaskRunner` and
+excludes argument errors and HTTP 4xx responses. Run `--only
+remote,limits,modelops` to repeat the cross-suite check. In the sandbox
+stock sometimes initialized a remote model twice on automatic deployment.
+After one undeploy it reported a positive deployed count despite an empty
+live profile and no model documents. The model operations test prints
+that starting offset, checks the live profiles and the accelerated
+absolute count at both ends, and requires the stock offset to stay
+unchanged. The raw stock and accelerated counters can differ in this case.
 
 ### Local question answering and disk limits
 
