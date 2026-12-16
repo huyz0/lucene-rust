@@ -80,8 +80,11 @@ def link_exists(path, target):
         match = re.fullmatch(r"(?:reference|contributing/gates)/(.+\.md)", relative)
         if match:
             summary = site / "SUMMARY.md"
-            return (summary.is_file() and (Path("docs") / match[1]).is_file()
-                    and f"]({relative})" in summary.read_text(encoding="utf-8"))
+            if not summary.is_file() or not (Path("docs") / match[1]).is_file():
+                return False
+            entry = re.compile(r" *- \[.+\]\(" + re.escape(relative) + r"\)")
+            return any(entry.fullmatch(line)
+                       for line in summary.read_text(encoding="utf-8").splitlines())
     return dest.exists()
 
 
