@@ -1676,7 +1676,7 @@ impl SegmentReader {
     }
 
     /// The segment's document `doc`, from the thread's decompressed chunk when it has the document's, and
-    /// loading the chunk when this read follows a nearby earlier one (see [`SeqFetch`]).
+    /// loading the chunk when this read follows a nearby earlier one (see [`SeqFetch`](stored_files::SeqFetch)).
     fn visit_run(
         &self,
         files: &StoredFiles,

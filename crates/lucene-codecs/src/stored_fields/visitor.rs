@@ -20,7 +20,7 @@ pub enum VisitStatus {
 /// a time and the caller decides -- *before the value is decoded* -- whether
 /// it wants it, does not want it, or is done.
 ///
-/// [`StoredFieldsReader::document`] materialises every field of a document
+/// [`StoredFieldsReader::document`](super::StoredFieldsReader::document) materialises every field of a document
 /// into an owned [`Document`], so retrieving one field of a wide document
 /// costs a `String`/`Vec` for every other field too. Java never pays that:
 /// `Lucene90CompressingStoredFieldsReader.document(docID, visitor)` asks
@@ -34,7 +34,7 @@ pub enum VisitStatus {
 ///
 /// **Fields are identified by number, not by `FieldInfo`.** This reader
 /// decodes `.fdt` alone and has never been handed a `FieldInfos` (see
-/// [`open`]'s signature); the field *number* is what the wire format
+/// [`open`](super::open)'s signature); the field *number* is what the wire format
 /// actually carries, and a caller that wants names already has the `.fnm`
 /// mapping that [`crate::field_infos`] produced.
 pub trait StoredFieldVisitor {
@@ -98,7 +98,7 @@ pub trait StoredFieldVisitor {
 /// into a [`Document`], skipping every other field's bytes.
 ///
 /// [`DocumentVisitor::all`] accepts everything and is exactly what
-/// [`parse_document`] runs; [`DocumentVisitor::for_fields`] accepts only the
+/// [`parse_document`](super::parse_document) runs; [`DocumentVisitor::for_fields`] accepts only the
 /// listed field numbers, which is the one-field-of-a-wide-document case.
 #[derive(Debug, Clone, Default)]
 pub struct DocumentVisitor {
