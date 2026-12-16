@@ -134,7 +134,7 @@ def prove(variant, archive, lose_coordinator=False):
                     # The paused worker holds up publication. Wait for the manager to start
                     # processing the departure before allowing the worker to receive queued work.
                     for _ in range(100):
-                        tasks = coord.ok("GET", "/_cluster/pending_tasks?local=true")["tasks"]
+                        tasks = coord.ok("GET", "/_cluster/pending_tasks")["tasks"]
                         if any(t["source"] == "node-left" and t["executing"] for t in tasks):
                             break
                         if ids[names[3]] not in coord.ok("GET", "/_cluster/state/nodes?local=true")["nodes"]:
