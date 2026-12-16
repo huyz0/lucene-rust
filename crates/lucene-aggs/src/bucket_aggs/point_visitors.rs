@@ -232,3 +232,156 @@ pub(super) fn countable_points<'s>(
         kind,
     ))
 }
+
+/// What [`count_from_points`] counted: a `date_histogram`'s non-empty
+/// buckets by key, or a `range`'s every range.
+pub(super) enum PointCounts {
+    Keyed(Vec<(i64, u64)>),
+    Fixed(Vec<u64>),
+}
+
+/// At most this many `date_histogram` buckets, empty ones included, are
+/// counted from the points in one segment's walk; past it the segment is
+/// read document by document.
+const MAX_POINT_BUCKETS: usize = 1 << 16;
+
+/// A top-level `date_histogram` or `range` without sub-aggregations, counted
+/// from a segment's points -- valid when every document of the segment is a
+/// match (the caller's check) and the field has one point per document, so
+/// that the points hold each document's one value. `None` otherwise.
+pub(super) fn count_from_points(
+    node: &AggNode,
+    seg: &OpenSegment<'_>,
+    clip: Option<(i64, i64)>,
+) -> Result<Option<PointCounts>> {
+    let Some((reader, num, pf, decode, kind)) = countable_points(node, seg) else {
+        return Ok(None);
+    };
+    // A clip (a points range on the histogram's own field) applies to a
+    // `date_histogram` over eight-byte points only.
+    if clip.is_some() && (!matches!(node, AggNode::DateHistogram { .. }) || pf.bytes_per_dim != 8) {
+        return Ok(None);
+    }
+    let (clip_lo, clip_hi) = clip.unwrap_or((i64::MIN, i64::MAX));
+    let count = |side: &dyn Fn(i64) -> std::cmp::Ordering| -> Result<u64> {
+        let mut v = CountIn {
+            decode,
+            side,
+            count: 0,
+        };
+        // `PointRangeQuery`'s count: a cell inside the bucket by its size.
+        let inside = reader.count_points(num, &mut v)?;
+        Ok(v.count.saturating_add(u64::try_from(inside).unwrap_or(0)))
+    };
+    match node {
+        AggNode::DateHistogram {
+            rounding,
+            hard_bounds,
+            ..
+        } => {
+            let (Some(min), Some(max)) = (
+                decode.decode(&pf.min_packed_value),
+                decode.decode(&pf.max_packed_value),
+            ) else {
+                return Ok(None);
+            };
+            // The buckets cover `min..=max` back to back, so one walk of the
+            // tree counts them all: a cell inside one bucket is counted by
+            // its size, a leaf crossing a boundary value by value, each leaf
+            // decoded once (as OpenSearch's filter rewrite walks the tree once
+            // for all its ranges).
+            // Only buckets that `hard_bounds` keep: those starting below the
+            // lower bound are dropped below, those at or past the upper one
+            // never built, and cells outside them never decoded.
+            let (min, max) = (min.max(clip_lo), max.min(clip_hi));
+            let first = hard_bounds.0.map_or(min, |m| min.max(m));
+            let mut starts = Vec::new();
+            let mut end = i64::MIN;
+            let mut at = first;
+            while at <= max && !hard_bounds.1.is_some_and(|m| at >= m) {
+                let Some((from, to)) = rounding.bucket(at) else {
+                    return Ok(None);
+                };
+                // Back to back: every bucket after the first starts where the
+                // last one ended.
+                if starts.len() >= MAX_POINT_BUCKETS
+                    || to <= from
+                    || from > at
+                    || (!starts.is_empty() && from != at)
+                {
+                    return Ok(None);
+                }
+                starts.push(from);
+                end = to;
+                at = to;
+            }
+            if starts.is_empty() {
+                return Ok(Some(PointCounts::Keyed(Vec::new())));
+            }
+            let mut v = CountInBuckets {
+                decode,
+                starts: &starts,
+                end,
+                current: None,
+                last: None,
+                counts: vec![0; starts.len()],
+                lo: clip_lo,
+                hi: clip_hi,
+            };
+            reader.count_points(num, &mut v)?;
+            let out = starts
+                .iter()
+                .zip(v.counts)
+                .filter(|&(&from, n)| {
+                    n > 0
+                        && !hard_bounds.1.is_some_and(|m| from >= m)
+                        && !hard_bounds.0.is_some_and(|m| from < m)
+                })
+                .map(|(&from, n)| (from, n))
+                .collect();
+            Ok(Some(PointCounts::Keyed(out)))
+        }
+        AggNode::Range { ranges, .. } => {
+            let mut out = Vec::with_capacity(ranges.len());
+            for &(from, to) in ranges {
+                out.push(count(&|v: i64| {
+                    let d = metric_aggs::to_double(kind, v);
+                    if d.is_nan() {
+                        std::cmp::Ordering::Greater
+                    } else if d < from {
+                        std::cmp::Ordering::Less
+                    } else if d < to {
+                        std::cmp::Ordering::Equal
+                    } else {
+                        std::cmp::Ordering::Greater
+                    }
+                })?);
+            }
+            Ok(Some(PointCounts::Fixed(out)))
+        }
+        _ => Ok(None),
+    }
+}
+
+/// Adds [`count_from_points`]' counts to the top-level state.
+pub(super) fn apply_counts(state: &mut State, counts: PointCounts) {
+    match (state, counts) {
+        (
+            State::Keyed {
+                ords, keys, docs, ..
+            },
+            PointCounts::Keyed(buckets),
+        ) => {
+            for (key, n) in buckets {
+                let ord = keyed_ord(ords, keys, 0, key);
+                *slot(docs, ord as usize) += n;
+            }
+        }
+        (State::Fixed { docs, .. }, PointCounts::Fixed(counts)) => {
+            for (i, n) in counts.into_iter().enumerate() {
+                *slot(docs, i) += n;
+            }
+        }
+        _ => {}
+    }
+}

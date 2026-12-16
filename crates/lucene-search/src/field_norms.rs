@@ -150,7 +150,14 @@ static NORM_LENGTH: std::sync::LazyLock<[f32; 256]> = std::sync::LazyLock::new(n
 /// The flat norm array for a dense, one-byte-per-norm field, or `None` when
 /// this field is not that shape.
 fn dense_norm_bytes<'a>(data: &'a [u8], entry: &NormsEntry) -> Option<&'a [u8]> {
-    if entry.is_empty_field() || !entry.is_dense() || entry.bytes_per_norm != 1 {
+    if !entry.is_dense() {
+        return None;
+    }
+    norm_bytes_by_ordinal(data, entry)
+}
+
+fn norm_bytes_by_ordinal<'a>(data: &'a [u8], entry: &NormsEntry) -> Option<&'a [u8]> {
+    if entry.is_empty_field() || entry.bytes_per_norm != 1 {
         return None;
     }
     let start = usize::try_from(entry.norms_offset).ok()?;
@@ -529,6 +536,15 @@ impl<'a> FieldNormsCursor<'_, 'a> {
             if doc < disi.doc_id() {
                 disi.reset();
             }
+            // Phrase scorers request one norm at a time. Reuse the loaded
+            // block and the same ordinal lookup as the batched term scorer.
+            if let Some(bytes) = norm_bytes_by_ordinal(self.norms.data, entry) {
+                match disi.advance_exact_in_block(doc) {
+                    Some(Some(ord)) if ord < bytes.len() => return Ok(Some(bytes[ord])),
+                    Some(None) => return Ok(None),
+                    _ => {}
+                }
+            }
             return Ok(match disi.advance_exact(doc)? {
                 Some(ordinal) => Some(norms::read_value_at_ordinal(
                     self.norms.data,
@@ -684,7 +700,7 @@ impl<'a> FieldNormsCursor<'_, 'a> {
     /// The dense one-byte field -- every ordinary analyzed field -- is a
     /// straight gather through the 256-entry table with the range established
     /// once for the whole batch (the documents are ascending, so the last one
-    /// bounds them all); anything else takes the per-document path.
+    /// bounds them all). Sparse byte norms use the same table by ordinal.
     pub fn norm_inverse_batch(&mut self, docs: &[i32], out: &mut Vec<f32>) -> norms::Result<()> {
         out.clear();
         if let (Some(bytes), Some(&first), Some(&last)) =
@@ -709,6 +725,46 @@ impl<'a> FieldNormsCursor<'_, 'a> {
             {
                 let v = self.norms.norm_inverse[entry.norms_offset as u8 as usize];
                 out.resize(docs.len(), v);
+                return Ok(());
+            }
+        }
+        // Nested documents often leave a norm only on the parent. Resolve
+        // the byte slice once and use the loaded DISI block for each hit.
+        // The scalar path handles block changes, rewinds and missing norms.
+        if self.disi.is_some() {
+            // A sparse constant still needs the presence check (nested
+            // children can all have the same length). No ordinal lookup
+            // or per-document norm decoding is needed for present docs.
+            if entry.bytes_per_norm == 0 {
+                let inverse = self.norms.norm_inverse[entry.norms_offset as u8 as usize];
+                out.reserve(docs.len());
+                for &doc in docs {
+                    let present = self
+                        .disi
+                        .as_mut()
+                        .and_then(|d| d.advance_exact_in_block(doc));
+                    out.push(if matches!(present, Some(Some(_))) {
+                        inverse
+                    } else {
+                        self.norm_inverse_slow(doc)?
+                    });
+                }
+                return Ok(());
+            }
+            if let Some(bytes) = norm_bytes_by_ordinal(self.norms.data, entry) {
+                out.reserve(docs.len());
+                for &doc in docs {
+                    let byte = self
+                        .disi
+                        .as_mut()
+                        .and_then(|d| d.advance_exact_in_block(doc))
+                        .flatten()
+                        .and_then(|ord| bytes.get(ord));
+                    out.push(match byte {
+                        Some(&b) => self.norms.norm_inverse[b as usize],
+                        None => self.norm_inverse_slow(doc)?,
+                    });
+                }
                 return Ok(());
             }
         }

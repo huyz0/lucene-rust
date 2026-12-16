@@ -108,6 +108,7 @@ pub use collapse::{
 use escalating::merge_top_docs;
 pub use escalating::search_sorted_escalating;
 pub use leaf_bound::numeric_bounds;
+use opensearch::decode_id;
 pub use opensearch::{HalfFloatSort, ScaledFloatSort, ShardDocSort, UnsignedLongSort};
 use skip_iter::{AdaptiveSkip, SkipIter, SkipState};
 
@@ -3493,48 +3494,6 @@ impl Dict<'_> {
     }
 }
 
-/// `Uid.decodeId`: an `_id` term as the id string's bytes. A first byte of `0xff` is followed by
-/// the id's UTF-8, `0xfe` by the digits of a numeric id (two to a byte, a low nibble of `0xf`
-/// padding an odd count), `0xfd` by the bytes of a base64 id whose own first byte would be
-/// taken for a marker; any other first byte starts the bytes of a base64 id (URL-safe
-/// alphabet, no padding).
-fn decode_id(term: &[u8]) -> Vec<u8> {
-    match term.first() {
-        Some(0xff) => term[1..].to_vec(),
-        Some(0xfe) => {
-            let mut out = Vec::with_capacity(term.len() * 2);
-            for &b in &term[1..] {
-                out.push(b'0' + (b >> 4));
-                if b & 0xf != 0xf {
-                    out.push(b'0' + (b & 0xf));
-                }
-            }
-            out
-        }
-        Some(0xfd) => base64_url(&term[1..]),
-        _ => base64_url(term),
-    }
-}
-
-fn base64_url(bytes: &[u8]) -> Vec<u8> {
-    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-    let mut out = Vec::with_capacity(bytes.len().div_ceil(3) * 4);
-    for c in bytes.chunks(3) {
-        let n = (u32::from(c[0]) << 16)
-            | (u32::from(*c.get(1).unwrap_or(&0)) << 8)
-            | u32::from(*c.get(2).unwrap_or(&0));
-        out.push(A[(n >> 18) as usize & 63]);
-        out.push(A[(n >> 12) as usize & 63]);
-        if c.len() > 1 {
-            out.push(A[(n >> 6) as usize & 63]);
-        }
-        if c.len() > 2 {
-            out.push(A[n as usize & 63]);
-        }
-    }
-    out
-}
-
 /// The `_id` terms of this segment as OpenSearch's uninverted fielddata holds them: each term
 /// decoded to its id ([`decode_id`]), the ids sorted as bytes, and each document's ordinal
 /// among them (a document with several terms takes its first).
@@ -4172,6 +4131,9 @@ impl<'a> Leaf<'a> {
                         }
                     }
                 }
+                // The key is already resolved, including its missing-value
+                // policy. Reuse it directly for the bottom comparison.
+                LeafKey::Numeric(n) => c.mul * cmp(c.bottom, n.value(doc)?),
                 _ => c.mul * cmp(c.bottom, self.value(i, doc, scorer)?),
             };
             if r != 0 {

@@ -3550,6 +3550,18 @@ fn must_not_bulk_scoring_matches_brute_force() {
             Clause::from(NumericDocValuesRangeQuery::new("ts", 10, 300)),
             Box::new(|i| (10..=300).contains(&(i / 100))),
         ),
+        // An exclusion on either side of a long gap exercises both mask
+        // reuse and windows that only need the segment's live documents.
+        (
+            "isolated",
+            Clause::Boolean(Box::new(BooleanQuery {
+                should: ["0", "4096", "32768", "39999"]
+                    .map(|id| Clause::Term(TermQuery::new("id", id)))
+                    .into(),
+                ..BooleanQuery::default()
+            })),
+            Box::new(|i| matches!(i, 0 | 4096 | 32768 | 39999)),
+        ),
         ("dense", terms("dense"), Box::new(|i| i % 128 != 0)),
         ("sparse", terms("sparse"), Box::new(|i| i % 128 == 0)),
     ];
@@ -3580,6 +3592,22 @@ fn must_not_bulk_scoring_matches_brute_force() {
         let top = searcher.search(&q, 10).unwrap();
         let got: Vec<i32> = top.score_docs.iter().map(|d| d.doc).collect();
         assert_eq!(got, want[..10], "{name}: top 10");
+        if name == "isolated" {
+            // Check both sides of the gap, including the last window.
+            let mut all = opened.as_open_segments();
+            all[0].live_docs = None;
+            let unmasked = IndexSearcher::new(&all, &norms).unwrap();
+            for (index, masked) in [(&searcher, true), (&unmasked, false)] {
+                let hits = index.search(&q, DOCS).unwrap();
+                let mut ids = hits.score_docs.iter().map(|d| d.doc);
+                for i in 0..DOCS {
+                    if !(excluded(i) || masked && deleted(i)) {
+                        assert_eq!(ids.next(), Some(i as i32), "masked={masked}");
+                    }
+                }
+                assert_eq!(ids.next(), None);
+            }
+        }
     }
 }
 
@@ -3895,6 +3923,45 @@ impl Scorer for Runs {
             .iter()
             .find(|&&(start, end)| start <= self.doc && self.doc < end)
             .map_or(self.doc.saturating_add(1), |&(_, end)| end)
+    }
+}
+
+#[test]
+fn nested_exclusions_keep_exact_batches_across_runs_and_deletions() {
+    use super::req::ReqExclScorer;
+    use crate::bulk_scorer::DocScores;
+    use lucene_util::fixed_bit_set::FixedBitSet;
+
+    let make = || {
+        let req = Runs::new(vec![(0, 100), (110, 400)], 1.5, false);
+        let excl = Runs::new(
+            vec![(64, 90), (99, 123), (140, 201), (360, 450)],
+            0.0,
+            false,
+        );
+        let mut s = ReqExclScorer::new(Box::new(req), Box::new(excl));
+        assert_eq!(s.next_doc().unwrap(), 0);
+        assert!(s.matches().unwrap());
+        s
+    };
+    let mut live = FixedBitSet::new(400);
+    live.set_range(10, 130);
+    live.set_range(250, live.len());
+    for mask in [None, Some(&live)] {
+        let (mut fast, mut reference) = (make(), make());
+        let (mut a, mut b) = (DocScores::default(), DocScores::default());
+        for end in [0, 64, 90, 99, 130, 160, 240, 400, NO_MORE_DOCS] {
+            loop {
+                fast.next_docs_and_scores(end, mask, &mut a).unwrap();
+                super::docs_and_scores_one_by_one(&mut reference, end, mask, &mut b).unwrap();
+                assert_eq!(a.docs, b.docs);
+                assert_eq!(a.scores, b.scores);
+                assert_eq!(fast.doc_id(), reference.doc_id());
+                if fast.doc_id() >= end {
+                    break;
+                }
+            }
+        }
     }
 }
 

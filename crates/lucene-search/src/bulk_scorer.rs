@@ -964,10 +964,7 @@ impl<'a> TermLeg<'a> {
         live_docs: Option<&FixedBitSet>,
         out: &mut DocScores,
     ) -> Result<()> {
-        if self.constant_scorer {
-            return self.constant_docs_and_scores(up_to, usize::MAX, live_docs, out);
-        }
-        self.next_docs_and_scores_where(up_to, live_docs, |_| Ok(true), out)
+        self.next_docs_and_scores_at_most(up_to, usize::MAX, live_docs, out)
     }
 
     /// [`Self::next_docs_and_scores`] without scoring: the live documents of the rest of the

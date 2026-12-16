@@ -1220,7 +1220,12 @@ impl FieldComparator for OpenSearchComparator {
         // `DocValues.getSortedNumeric(reader, field)`: empty without the
         // field, an error for another doc-values type.
         let values = GeoColumn::open(ctx.reader, &self.field)?;
+        let origin = match self.sort.origins.as_slice() {
+            &[(lat, lon)] if !self.sort.plane => Some(sloppy_math::HaversinOrigin::new(lat, lon)),
+            _ => None,
+        };
         Ok(Box::new(OpenSearchLeaf {
+            origin,
             sort: self.sort.clone(),
             values,
             buf: Vec::new(),
@@ -1237,6 +1242,7 @@ impl FieldComparator for OpenSearchComparator {
 }
 
 struct OpenSearchLeaf<'a> {
+    origin: Option<sloppy_math::HaversinOrigin>,
     sort: OpenSearchGeoDistanceSort,
     values: GeoColumn<'a>,
     buf: Vec<i64>,
@@ -1246,7 +1252,15 @@ struct OpenSearchLeaf<'a> {
 impl LeafFieldComparator for OpenSearchLeaf<'_> {
     fn value(&mut self, doc: i32, _score: f32) -> Result<SortValue> {
         self.values.read(doc, &mut self.buf)?;
-        let d = self.sort.value(&self.buf, &mut self.scratch);
+        // One point and one arc origin give the same nonnegative
+        // distance in every mode. Avoid building and sorting a singleton.
+        let d = if let (Some(origin), &[point]) = (&self.origin, self.buf.as_slice()) {
+            let lat = GeoEncodingUtils::decode_latitude(doc_value_high(point));
+            let lon = GeoEncodingUtils::decode_longitude(doc_value_low(point));
+            origin.meters(lat, lon) / self.sort.unit_meters
+        } else {
+            self.sort.value(&self.buf, &mut self.scratch)
+        };
         Ok(SortValue::Long(double_to_sortable_long(d)))
     }
 

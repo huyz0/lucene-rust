@@ -120,7 +120,10 @@ pub(crate) fn score_phrase<C: ScoringCollector>(
             // each position heads at most one match of weight at most 1).
             let competitive = min_competitive <= 0.0 || {
                 let max_freq = if slop == 0 {
-                    legs.iter().map(|l| l.cursor.freq()).min().unwrap_or(0) as f32
+                    match &legs[..] {
+                        [a, b] => a.cursor.freq().min(b.cursor.freq()) as f32,
+                        _ => legs.iter().map(|l| l.cursor.freq()).min().unwrap_or(0) as f32,
+                    }
                 } else {
                     legs.iter()
                         .fold(0.0f32, |sum, l| sum + l.cursor.freq() as f32)
@@ -136,23 +139,29 @@ pub(crate) fn score_phrase<C: ScoringCollector>(
                     // The document's `freq` positions, checked once per block.
                     leg.cursor.positions_into(buf).map_err(pe)?;
                 }
-                // Borrowed per candidate: a stack array for any ordinary phrase, a
-                // heap `Vec` only past eight terms.
-                let mut inline: [&[i32]; 8] = [&[]; 8];
-                let spilled: Vec<&[i32]>;
-                let slices: &[&[i32]] = if n <= inline.len() {
-                    for (slot, p) in inline.iter_mut().zip(&positions) {
-                        *slot = p.as_slice();
+                // The buffers are in phrase order even when the rarer term
+                // leads the conjunction. Avoid building a slice table for a pair.
+                let freq = if let (0, [first, second]) = (slop, &positions[..]) {
+                    crate::phrase_search::phrase_freq_exact_two_count(first, second) as f32
+                } else {
+                    // Borrowed per candidate: a stack array for any ordinary phrase, a
+                    // heap `Vec` only past eight terms.
+                    let mut inline: [&[i32]; 8] = [&[]; 8];
+                    let spilled: Vec<&[i32]>;
+                    let slices: &[&[i32]] = if n <= inline.len() {
+                        for (slot, p) in inline.iter_mut().zip(&positions) {
+                            *slot = p.as_slice();
+                        }
+                        &inline[..n]
+                    } else {
+                        spilled = positions.iter().map(|p| p.as_slice()).collect();
+                        &spilled
+                    };
+                    if slop == 0 {
+                        crate::phrase_freq_exact(slices) as f32
+                    } else {
+                        sloppy_phrase::sloppy_phrase_freq_in(&mut scratch, slices, repeats, slop)
                     }
-                    &inline[..n]
-                } else {
-                    spilled = positions.iter().map(|p| p.as_slice()).collect();
-                    &spilled
-                };
-                let freq = if slop == 0 {
-                    crate::phrase_freq_exact(slices) as f32
-                } else {
-                    sloppy_phrase::sloppy_phrase_freq_in(&mut scratch, slices, repeats, slop)
                 };
                 if freq > 0.0 {
                     let score = similarity::do_score(weight, freq, norm_inverse);

@@ -81,14 +81,6 @@ impl<'a> TermDisMaxScorer<'a> {
         self.propagator = Some(BlockBoundaryPropagator::new(&mut self.subs)?);
         Ok(self)
     }
-
-    fn min_doc(&self) -> i32 {
-        self.subs
-            .iter()
-            .map(Scorer::doc_id)
-            .min()
-            .unwrap_or(NO_MORE_DOCS)
-    }
 }
 
 impl Scorer for TermDisMaxScorer<'_> {
@@ -96,25 +88,29 @@ impl Scorer for TermDisMaxScorer<'_> {
         self.doc
     }
 
+    #[inline]
     fn next_doc(&mut self) -> Result<i32> {
-        let cur = self.doc;
+        let mut next = NO_MORE_DOCS;
         for s in &mut self.subs {
-            if s.doc_id() == cur {
-                s.next_doc()?;
-            }
+            let doc = s.doc_id();
+            next = next.min(if doc == self.doc { s.next_doc()? } else { doc });
         }
-        self.doc = self.min_doc();
-        Ok(self.doc)
+        self.doc = next;
+        Ok(next)
     }
 
     fn advance(&mut self, target: i32) -> Result<i32> {
+        let mut next = NO_MORE_DOCS;
         for s in &mut self.subs {
-            if s.doc_id() < target {
-                s.advance(target)?;
-            }
+            let doc = s.doc_id();
+            next = next.min(if doc < target {
+                s.advance(target)?
+            } else {
+                doc
+            });
         }
-        self.doc = self.min_doc();
-        Ok(self.doc)
+        self.doc = next;
+        Ok(next)
     }
 
     fn cost(&self) -> i64 {
@@ -263,7 +259,12 @@ impl Scorer for TermDisMaxScorer<'_> {
             others[i] = 0.0;
         });
         self.matches.clear_all();
-        self.doc = self.min_doc();
+        self.doc = self
+            .subs
+            .iter()
+            .map(Scorer::doc_id)
+            .min()
+            .unwrap_or(NO_MORE_DOCS);
         Ok(())
     }
 }

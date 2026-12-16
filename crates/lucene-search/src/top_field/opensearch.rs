@@ -370,5 +370,47 @@ impl<'a> Values<'a> {
     }
 }
 
+/// `Uid.decodeId`: an `_id` term as the id string's bytes. A first byte of `0xff` is followed by
+/// the id's UTF-8, `0xfe` by the digits of a numeric id (two to a byte, a low nibble of `0xf`
+/// padding an odd count), `0xfd` by the bytes of a base64 id whose own first byte would be
+/// taken for a marker; any other first byte starts the bytes of a base64 id (URL-safe
+/// alphabet, no padding).
+pub(super) fn decode_id(term: &[u8]) -> Vec<u8> {
+    match term.first() {
+        Some(0xff) => term[1..].to_vec(),
+        Some(0xfe) => {
+            let mut out = Vec::with_capacity(term.len() * 2);
+            for &b in &term[1..] {
+                out.push(b'0' + (b >> 4));
+                if b & 0xf != 0xf {
+                    out.push(b'0' + (b & 0xf));
+                }
+            }
+            out
+        }
+        Some(0xfd) => base64_url(&term[1..]),
+        _ => base64_url(term),
+    }
+}
+
+fn base64_url(bytes: &[u8]) -> Vec<u8> {
+    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut out = Vec::with_capacity(bytes.len().div_ceil(3) * 4);
+    for c in bytes.chunks(3) {
+        let n = (u32::from(c[0]) << 16)
+            | (u32::from(*c.get(1).unwrap_or(&0)) << 8)
+            | u32::from(*c.get(2).unwrap_or(&0));
+        out.push(A[(n >> 18) as usize & 63]);
+        out.push(A[(n >> 12) as usize & 63]);
+        if c.len() > 1 {
+            out.push(A[(n >> 6) as usize & 63]);
+        }
+        if c.len() > 2 {
+            out.push(A[n as usize & 63]);
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests;

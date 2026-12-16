@@ -314,6 +314,32 @@ fn sparse_norms_over_a_dense_indexed_disi_block_agree_with_the_general_path() {
         present.len()
     );
 
+    let mut cursor = n.cursor();
+    let mut batch = Vec::new();
+    for docs in [[0, 1, 2, 4321, 9998, 9999], [2, 2, 4, 6, 8, 9998]] {
+        cursor.norm_inverse_batch(&docs, &mut batch).unwrap();
+        assert_eq!(batch, docs.map(|doc| n.norm_inverse(doc).unwrap()));
+    }
+    assert!(cursor.norm_inverse_batch(&[-1], &mut batch).is_err());
+
+    // Same presence bits, but the length is stored in the entry itself.
+    let constant = FieldNorms::from_field_stats(
+        &disi,
+        NormsEntry {
+            bytes_per_norm: 0,
+            norms_offset: 6,
+            ..entry
+        },
+        30_000,
+        5000,
+    );
+    let mut cursor = constant.cursor();
+    for docs in [[0, 1, 2, 4, 9999], [2, 2, 3, 9998, 65536]] {
+        cursor.norm_inverse_batch(&docs, &mut batch).unwrap();
+        assert_eq!(batch, docs.map(|doc| constant.norm_inverse(doc).unwrap()));
+    }
+    assert!(cursor.norm_inverse_batch(&[-1], &mut batch).is_err());
+
     for doc in [0i32, 1, 2, 4321, 9998, 9999] {
         let general = norms::norm_value(n.data, &n.entry, doc).unwrap();
         match general {

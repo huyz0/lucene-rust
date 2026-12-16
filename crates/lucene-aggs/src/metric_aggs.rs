@@ -749,6 +749,18 @@ pub(crate) enum Values<'a> {
     Multi(Box<SortedNumericReader<'a>>),
 }
 
+/// A numeric or sorted numeric field with at most one value per document.
+/// Other fields need the caller's usual multi-value and type checks.
+pub fn single_column<'a>(
+    reader: &'a SegmentReader,
+    field: &str,
+) -> Result<Option<Box<NumericReader<'a>>>> {
+    Ok(match open_values(reader, field)? {
+        Values::Single(column) => Some(column),
+        _ => None,
+    })
+}
+
 pub(crate) fn open_values<'a>(reader: &'a SegmentReader, field: &str) -> Result<Values<'a>> {
     let Some(info) = reader.field_infos().fields.iter().find(|i| i.name == field) else {
         return Ok(Values::Absent);

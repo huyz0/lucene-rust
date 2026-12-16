@@ -27,29 +27,55 @@ fn positive(c: &mut Cursor<'_>, limit: i32) -> Result<usize> {
     Ok(v as usize)
 }
 
-struct Numbers<'a>(Box<dyn SortedNumericDocValues + 'a>, bool);
+enum Column<'a> {
+    Single(Box<lucene_codecs::doc_values::NumericReader<'a>>),
+    Other(Box<dyn SortedNumericDocValues + 'a>),
+}
+
+struct Numbers<'a>(Column<'a>, bool);
 impl<'a> Numbers<'a> {
     fn open(c: &mut Cursor<'_>, r: &'a SegmentReader) -> Result<Self> {
-        let col = get_sorted_numeric(r, &field(c)?).map_err(crate::clauses::map_search_error)?;
+        let name = field(c)?;
+        let col = match lucene_aggs::metric_aggs::single_column(r, &name)
+            .map_err(crate::clauses::map_search_error)?
+        {
+            Some(reader) => Column::Single(reader),
+            None => Column::Other(
+                get_sorted_numeric(r, &name).map_err(crate::clauses::map_search_error)?,
+            ),
+        };
         match c.u8()? {
             0 => Ok(Self(col, false)),
             1 => Ok(Self(col, true)),
             _ => Err(bad("unknown numeric encoding".into())),
         }
     }
+    #[inline]
     fn get(&mut self, doc: i32) -> Result<Option<f64>> {
-        if !self
-            .0
-            .advance_exact(doc)
-            .map_err(crate::clauses::map_search_error)?
-            || self.0.doc_value_count() != 1
-        {
-            return Ok(None);
-        }
-        let raw = self
-            .0
-            .next_value()
-            .map_err(crate::clauses::map_search_error)?;
+        let raw = match &mut self.0 {
+            Column::Single(reader) => {
+                if let Some(value) = reader.dense_value(doc) {
+                    value
+                } else if let Some(value) = reader
+                    .value(doc)
+                    .map_err(|e| crate::clauses::map_search_error(e.into()))?
+                {
+                    value
+                } else {
+                    return Ok(None);
+                }
+            }
+            Column::Other(col) => {
+                if !col
+                    .advance_exact(doc)
+                    .map_err(crate::clauses::map_search_error)?
+                    || col.doc_value_count() != 1
+                {
+                    return Ok(None);
+                }
+                col.next_value().map_err(crate::clauses::map_search_error)?
+            }
+        };
         let v = if self.1 {
             sortable_long_to_double(raw)
         } else {
@@ -130,6 +156,26 @@ fn terms(c: &mut Cursor<'_>, r: &SegmentReader, docs: &[i32]) -> Result<Vec<u8>>
     Ok(out)
 }
 
+// Each scored hit is two little-endian words. Validate the byte range
+// before allocating and retain the collector's checkpoint every 1024 hits.
+fn scored_hits(scored: &mut Cursor<'_>, count: usize) -> Result<Vec<(i32, f32)>> {
+    let bytes = scored.take(count.saturating_mul(8))?;
+    let mut hits = Vec::new();
+    for block in bytes.as_chunks::<8>().0.chunks(1024) {
+        check(hits.len())?;
+        if hits.is_empty() {
+            hits.reserve_exact(count);
+        }
+        hits.extend(block.iter().map(|&[a, b, c, d, e, f, g, h]| {
+            (
+                i32::from_le_bytes([a, b, c, d]),
+                f32::from_le_bytes([e, f, g, h]),
+            )
+        }));
+    }
+    Ok(hits)
+}
+
 // Sampler and DiversifiedSampler with a single competitive document per key.
 // Lower document ids win equal scores. Child collectors visit the winners in doc order.
 fn sample(
@@ -140,13 +186,13 @@ fn sample(
 ) -> Result<Vec<u8>> {
     let size = positive(c, 65535)?;
     let mut keys = if diverse { Some(keywords(c, r)?) } else { None };
-    let mut best = HashMap::<i64, (i32, f32)>::new();
-    let mut hits = Vec::new();
-    for i in 0..scored.i32()? {
-        check(i as usize)?;
-        let doc = scored.i32()?;
-        let score = f32::from_bits(scored.i32()? as u32);
-        if let Some(col) = &mut keys {
+    let count = scored.i32()?.max(0) as usize;
+    let mut hits = if let Some(col) = &mut keys {
+        let mut best = HashMap::<i64, (i32, f32)>::new();
+        for i in 0..count {
+            check(i)?;
+            let doc = scored.i32()?;
+            let score = f32::from_bits(scored.i32()? as u32);
             let Some(ord) = single(col.as_mut(), doc)? else {
                 return Ok(vec![]);
             };
@@ -157,11 +203,11 @@ fn sample(
             if best.len() > 65535 {
                 return Ok(vec![]);
             }
-        } else {
-            hits.push((doc, score));
         }
-    }
-    hits.extend(best.into_values());
+        best.into_values().collect()
+    } else {
+        scored_hits(scored, count)?
+    };
     if hits.len() > size {
         hits.select_nth_unstable_by(size, |a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
         hits.truncate(size);
@@ -901,6 +947,24 @@ pub(super) fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn scored_hits_preserve_bits_and_check_the_last_record() {
+        let mut bytes = Vec::new();
+        for doc in 0i32..1025 {
+            bytes.extend_from_slice(&doc.to_le_bytes());
+            bytes.extend_from_slice(&(-0.0f32).to_le_bytes());
+        }
+        let mut cursor = Cursor::new(&bytes);
+        let hits = scored_hits(&mut cursor, 1025).unwrap();
+        assert_eq!(cursor.remaining(), 0);
+        for (i, (doc, score)) in hits.into_iter().enumerate() {
+            assert_eq!(doc as usize, i);
+            assert_eq!(score.to_bits(), (-0.0f32).to_bits());
+        }
+        bytes.pop();
+        assert!(scored_hits(&mut Cursor::new(&bytes), 1025).is_err());
+    }
+
     #[test]
     fn closest_preserves_probe_order_on_midpoints() {
         for len in 1..=32 {

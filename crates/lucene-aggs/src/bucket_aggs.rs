@@ -2242,6 +2242,44 @@ fn collect_window(
     // multi-valued window goes document by document (through `Leaf::read`).
     let prefetched = leaf.pre_len > 0 && !leaf.pre_multi;
     match (node, &mut *state) {
+        (AggNode::GeoPoints { .. }, State::Geo(states)) if prefetched => {
+            if let Some(&owner) = owners.first().filter(|&&o| owners.iter().all(|&x| x == o)) {
+                if let Some(points) = leaf.whole_window(docs) {
+                    // Preserve document order for the compensated centroid sums.
+                    slot(states, owner as usize).collect(points);
+                    return Ok(());
+                }
+            }
+        }
+        (
+            AggNode::SignificantTerms {
+                cells: Some(grid),
+                text: None,
+                ..
+            },
+            State::Significant {
+                ords,
+                keys,
+                docs: counts,
+                subset,
+                subs,
+                ..
+            },
+        ) if prefetched && subs.is_empty() => {
+            // One point per document means there are no duplicate cells
+            // to sort and collapse. Every document still belongs to the
+            // subset, including points the grid declines to map.
+            if let Some(points) = leaf.whole_window(docs) {
+                for (&point, &owner) in points.iter().zip(owners) {
+                    *slot(subset, owner as usize) += 1;
+                    if let Some(key) = grid.key(point) {
+                        let ord = keyed_ord(ords, keys, owner, key);
+                        *slot(counts, ord as usize) += 1;
+                    }
+                }
+                return Ok(());
+            }
+        }
         (
             AggNode::Nested { .. },
             State::Fixed {
@@ -2258,6 +2296,44 @@ fn collect_window(
                 n.count_parents(docs, owners, counts);
             }
             return Ok(());
+        }
+        (
+            AggNode::SortedTopHits {
+                top_n,
+                sort,
+                track_scores,
+            },
+            State::SortedHits(states),
+        ) => {
+            return collect_sorted_hits(
+                states,
+                leaf,
+                *top_n,
+                sort,
+                *track_scores,
+                docs.iter().copied().zip(owners.iter().copied()),
+            );
+        }
+        (
+            AggNode::WeightedAvg {
+                kind, weight_kind, ..
+            },
+            State::Weighted(states),
+        ) if prefetched => {
+            // A full window of single values and weights needs neither
+            // scratch buffer. Preserve document order in both compensated sums.
+            if let (Some(values), Some(weights)) = (
+                leaf.whole_window(docs),
+                leaf.weight.as_deref().and_then(|w| w.whole_window(docs)),
+            ) {
+                for ((&v, &w), &owner) in values.iter().zip(weights).zip(owners) {
+                    slot(states, owner as usize).collect(
+                        std::iter::once(metric_aggs::to_double(*kind, v)),
+                        metric_aggs::to_double(*weight_kind, w),
+                    );
+                }
+                return Ok(());
+            }
         }
         (AggNode::Metric { kind, needs, .. }, State::Metric(states)) if prefetched => {
             // `collect_needs`'s dispatch, once for the window: the state
@@ -3347,6 +3423,77 @@ fn fold_targets(
     Ok(true)
 }
 
+/// Resolve the score source once for each sorted top-hits window.
+fn collect_sorted_hits(
+    states: &mut Vec<Option<Box<SortedState>>>,
+    leaf: &mut Leaf<'_>,
+    top_n: usize,
+    sort: &[lucene_search::top_field::SortField],
+    track_scores: bool,
+    docs: impl Iterator<Item = (i32, u32)>,
+) -> Result<()> {
+    let scores = match leaf.col {
+        Col::Scores(chunk, _) => Some(chunk.borrow()),
+        _ => None,
+    };
+    for (doc, owning) in docs {
+        let score = match &scores {
+            Some(chunk) => chunk.score(doc).ok_or_else(|| {
+                lucene_search::Error::TermsAggType(format!(
+                    "top_hits: document {doc} was not scored"
+                ))
+            })?,
+            _ => f32::NAN,
+        };
+        let entry = slot(states, owning as usize);
+        if entry.is_none() {
+            *entry = Some(Box::new(SortedState {
+                top: lucene_search::top_field::FedTopField::new(sort, top_n)?,
+                max_score: None,
+                scores: FastMap::default(),
+            }));
+        }
+        let Some(st) = entry.as_deref_mut() else {
+            continue;
+        };
+        if track_scores {
+            // `MaxScoreCollector`: `Math.max`, a NaN winning.
+            st.max_score = Some(match st.max_score {
+                Some(m) if m.is_nan() || score.is_nan() => f32::NAN,
+                Some(m) => m.max(score),
+                None => score,
+            });
+        }
+        let Some(fed) = leaf.fed.as_deref_mut() else {
+            return Err(lucene_search::Error::TermsAggType(
+                "top_hits without its segment".to_string(),
+            ));
+        };
+        let l = slot(&mut fed.leaves, owning as usize);
+        if l.is_none() {
+            *l = Some(st.top.leaf(fed.reader, fed.seg)?);
+        }
+        let entered = match l.as_mut() {
+            Some(l) => st.top.collect(l, doc, score)?,
+            None => false,
+        };
+        // Only the queue's documents' scores are read back (what
+        // `populateScores` scores again): a document's is kept when it
+        // enters the queue, and past twice the queue (and a floor) those
+        // of documents it since dropped go -- a bounded map over any
+        // number of collected documents.
+        if track_scores && entered {
+            st.scores
+                .insert(fed.seg.doc_base.saturating_add(doc), score);
+        }
+        if st.scores.len() >= top_n.saturating_mul(2).max(MIN_TRACKED_SCORES) {
+            let held: FastSet<i32> = st.top.held_docs().collect();
+            st.scores.retain(|d, _| held.contains(d));
+        }
+    }
+    Ok(())
+}
+
 /// `LeafBucketCollector.collect(doc, owningBucketOrd)` for `node`.
 fn collect(
     node: &AggNode,
@@ -3571,59 +3718,14 @@ fn collect(
             },
             State::SortedHits(states),
         ) => {
-            let score = match leaf.col {
-                Col::Scores(chunk, _) => chunk.borrow().score(doc).ok_or_else(|| {
-                    lucene_search::Error::TermsAggType(format!(
-                        "top_hits: document {doc} was not scored"
-                    ))
-                })?,
-                _ => f32::NAN,
-            };
-            let entry = slot(states, owning as usize);
-            if entry.is_none() {
-                *entry = Some(Box::new(SortedState {
-                    top: lucene_search::top_field::FedTopField::new(sort, *top_n)?,
-                    max_score: None,
-                    scores: FastMap::default(),
-                }));
-            }
-            let Some(st) = entry.as_deref_mut() else {
-                return Ok(());
-            };
-            if *track_scores {
-                // `MaxScoreCollector`: `Math.max`, a NaN winning.
-                st.max_score = Some(match st.max_score {
-                    Some(m) if m.is_nan() || score.is_nan() => f32::NAN,
-                    Some(m) => m.max(score),
-                    None => score,
-                });
-            }
-            let Some(fed) = leaf.fed.as_deref_mut() else {
-                return Err(lucene_search::Error::TermsAggType(
-                    "top_hits without its segment".to_string(),
-                ));
-            };
-            let l = slot(&mut fed.leaves, owning as usize);
-            if l.is_none() {
-                *l = Some(st.top.leaf(fed.reader, fed.seg)?);
-            }
-            let entered = match l.as_mut() {
-                Some(l) => st.top.collect(l, doc, score)?,
-                None => false,
-            };
-            // Only the queue's documents' scores are read back (what
-            // `populateScores` scores again): a document's is kept when it
-            // enters the queue, and past twice the queue (and a floor) those
-            // of documents it since dropped go -- a bounded map over any
-            // number of collected documents.
-            if *track_scores && entered {
-                st.scores
-                    .insert(fed.seg.doc_base.saturating_add(doc), score);
-            }
-            if st.scores.len() >= top_n.saturating_mul(2).max(MIN_TRACKED_SCORES) {
-                let held: FastSet<i32> = st.top.held_docs().collect();
-                st.scores.retain(|d, _| held.contains(d));
-            }
+            collect_sorted_hits(
+                states,
+                leaf,
+                *top_n,
+                sort,
+                *track_scores,
+                std::iter::once((doc, owning)),
+            )?;
         }
         (AggNode::TopHits { top_n }, State::TopHits(collectors)) => {
             use lucene_search::collector::ScoringCollector;
@@ -4001,159 +4103,6 @@ use ranges::*;
 
 use point_visitors::*;
 mod point_visitors;
-
-/// What [`count_from_points`] counted: a `date_histogram`'s non-empty
-/// buckets by key, or a `range`'s every range.
-enum PointCounts {
-    Keyed(Vec<(i64, u64)>),
-    Fixed(Vec<u64>),
-}
-
-/// At most this many `date_histogram` buckets, empty ones included, are
-/// counted from the points in one segment's walk; past it the segment is
-/// read document by document.
-const MAX_POINT_BUCKETS: usize = 1 << 16;
-
-/// A top-level `date_histogram` or `range` without sub-aggregations, counted
-/// from a segment's points -- valid when every document of the segment is a
-/// match (the caller's check) and the field has one point per document, so
-/// that the points hold each document's one value. `None` otherwise.
-fn count_from_points(
-    node: &AggNode,
-    seg: &OpenSegment<'_>,
-    clip: Option<(i64, i64)>,
-) -> Result<Option<PointCounts>> {
-    let Some((reader, num, pf, decode, kind)) = countable_points(node, seg) else {
-        return Ok(None);
-    };
-    // A clip (a points range on the histogram's own field) applies to a
-    // `date_histogram` over eight-byte points only.
-    if clip.is_some() && (!matches!(node, AggNode::DateHistogram { .. }) || pf.bytes_per_dim != 8) {
-        return Ok(None);
-    }
-    let (clip_lo, clip_hi) = clip.unwrap_or((i64::MIN, i64::MAX));
-    let count = |side: &dyn Fn(i64) -> std::cmp::Ordering| -> Result<u64> {
-        let mut v = CountIn {
-            decode,
-            side,
-            count: 0,
-        };
-        // `PointRangeQuery`'s count: a cell inside the bucket by its size.
-        let inside = reader.count_points(num, &mut v)?;
-        Ok(v.count.saturating_add(u64::try_from(inside).unwrap_or(0)))
-    };
-    match node {
-        AggNode::DateHistogram {
-            rounding,
-            hard_bounds,
-            ..
-        } => {
-            let (Some(min), Some(max)) = (
-                decode.decode(&pf.min_packed_value),
-                decode.decode(&pf.max_packed_value),
-            ) else {
-                return Ok(None);
-            };
-            // The buckets cover `min..=max` back to back, so one walk of the
-            // tree counts them all: a cell inside one bucket is counted by
-            // its size, a leaf crossing a boundary value by value, each leaf
-            // decoded once (as OpenSearch's filter rewrite walks the tree once
-            // for all its ranges).
-            // Only buckets that `hard_bounds` keep: those starting below the
-            // lower bound are dropped below, those at or past the upper one
-            // never built, and cells outside them never decoded.
-            let (min, max) = (min.max(clip_lo), max.min(clip_hi));
-            let first = hard_bounds.0.map_or(min, |m| min.max(m));
-            let mut starts = Vec::new();
-            let mut end = i64::MIN;
-            let mut at = first;
-            while at <= max && !hard_bounds.1.is_some_and(|m| at >= m) {
-                let Some((from, to)) = rounding.bucket(at) else {
-                    return Ok(None);
-                };
-                // Back to back: every bucket after the first starts where the
-                // last one ended.
-                if starts.len() >= MAX_POINT_BUCKETS
-                    || to <= from
-                    || from > at
-                    || (!starts.is_empty() && from != at)
-                {
-                    return Ok(None);
-                }
-                starts.push(from);
-                end = to;
-                at = to;
-            }
-            if starts.is_empty() {
-                return Ok(Some(PointCounts::Keyed(Vec::new())));
-            }
-            let mut v = CountInBuckets {
-                decode,
-                starts: &starts,
-                end,
-                current: None,
-                last: None,
-                counts: vec![0; starts.len()],
-                lo: clip_lo,
-                hi: clip_hi,
-            };
-            reader.count_points(num, &mut v)?;
-            let out = starts
-                .iter()
-                .zip(v.counts)
-                .filter(|&(&from, n)| {
-                    n > 0
-                        && !hard_bounds.1.is_some_and(|m| from >= m)
-                        && !hard_bounds.0.is_some_and(|m| from < m)
-                })
-                .map(|(&from, n)| (from, n))
-                .collect();
-            Ok(Some(PointCounts::Keyed(out)))
-        }
-        AggNode::Range { ranges, .. } => {
-            let mut out = Vec::with_capacity(ranges.len());
-            for &(from, to) in ranges {
-                out.push(count(&|v: i64| {
-                    let d = metric_aggs::to_double(kind, v);
-                    if d.is_nan() {
-                        std::cmp::Ordering::Greater
-                    } else if d < from {
-                        std::cmp::Ordering::Less
-                    } else if d < to {
-                        std::cmp::Ordering::Equal
-                    } else {
-                        std::cmp::Ordering::Greater
-                    }
-                })?);
-            }
-            Ok(Some(PointCounts::Fixed(out)))
-        }
-        _ => Ok(None),
-    }
-}
-
-/// Adds [`count_from_points`]' counts to the top-level state.
-fn apply_counts(state: &mut State, counts: PointCounts) {
-    match (state, counts) {
-        (
-            State::Keyed {
-                ords, keys, docs, ..
-            },
-            PointCounts::Keyed(buckets),
-        ) => {
-            for (key, n) in buckets {
-                let ord = keyed_ord(ords, keys, 0, key);
-                *slot(docs, ord as usize) += n;
-            }
-        }
-        (State::Fixed { docs, .. }, PointCounts::Fixed(counts)) => {
-            for (i, n) in counts.into_iter().enumerate() {
-                *slot(docs, i) += n;
-            }
-        }
-        _ => {}
-    }
-}
 
 /// The points range a clause is: itself, or the index side of an `IndexOrDocValuesQuery` (what
 /// OpenSearch builds for a range on an indexed date or number; both sides match the same documents).
