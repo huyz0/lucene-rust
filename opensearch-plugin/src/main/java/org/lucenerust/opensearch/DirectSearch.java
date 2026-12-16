@@ -290,9 +290,9 @@ final class DirectSearch {
                         shard,
                         searcher.getDirectoryReader(),
                         DirectRequestCache.key(source, request),
-                        () -> search(service, 0, false, searcher.getIndexReader(), source, from + size, countLimit, request)
+                        () -> search(service, 0, false, searcher.getIndexReader(), source, null, from + size, countLimit, request)
                     )
-                    : search(service, 0, false, searcher.getIndexReader(), source, from + size, countLimit, request);
+                    : search(service, 0, false, searcher.getIndexReader(), source, null, from + size, countLimit, request);
                 if (hits == null) {
                     return false;
                 }
@@ -322,7 +322,7 @@ final class DirectSearch {
     }
 
     /** Runs the query (and sort) natively over the reader; null when the native engine does not answer it. */
-    DirectResponse.Hits search(IndexService service, int shardId, boolean approximateFallback, IndexReader reader, SearchSourceBuilder source, int room, long countLimit, org.opensearch.core.xcontent.ToXContent.Params params) throws Exception {
+    DirectResponse.Hits search(IndexService service, int shardId, boolean approximateFallback, IndexReader reader, SearchSourceBuilder source, Query documents, int room, long countLimit, org.opensearch.core.xcontent.ToXContent.Params params) throws Exception {
         NativeReaders.Acquired acquired = readers.acquire(reader);
         if (acquired.handle() == 0) {
             return null;
@@ -332,7 +332,11 @@ final class DirectSearch {
         QueryShardContext context = service.newQueryShardContext(shardId, indexSearcher, System::currentTimeMillis, null);
         QueryBuilder builder = source.query() == null ? new MatchAllQueryBuilder() : source.query();
         Query built = Rewriteable.rewrite(builder, context, true).toQuery(context);
-        Query query = indexSearcher.rewrite(built);
+        // The documents the user may see (the security plugin's document-level query) join the query as a required,
+        // scoring clause, as that plugin's shard phase adds it: its constant score adds 1 to every hit's score there too.
+        Query query = indexSearcher.rewrite(documents == null ? built
+            : new org.apache.lucene.search.BooleanQuery.Builder().add(built, org.apache.lucene.search.BooleanClause.Occur.MUST)
+                .add(documents, org.apache.lucene.search.BooleanClause.Occur.MUST).build());
         if (approximateFallback && SearchSupport.approximable(built) && SearchFlags.of(service.getIndexSettings()).nativeApproximate() == false) {
             // The search action may answer it with OpenSearch's approximation, which the plugin leaves to it.
             return null;

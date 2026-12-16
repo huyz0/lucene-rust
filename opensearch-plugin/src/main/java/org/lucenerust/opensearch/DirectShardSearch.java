@@ -112,11 +112,18 @@ final class DirectShardSearch implements ActionFilter {
     private final SearchStats stats;
     private final java.util.function.Supplier<ClusterService> cluster;
     private final java.util.function.Supplier<IndexNameExpressionResolver> resolver;
+    /**
+     * Whether the security plugin is installed. Its reader for a user with document-level security reads the action
+     * from the thread context, where only a transport request puts it; a local shard is opened with the search
+     * action's name there, as a shard request from this node would carry.
+     */
+    private final boolean security;
     private volatile Executor executor;
 
     DirectShardSearch(DirectSearch direct, SearchStats stats, java.util.function.Supplier<ClusterService> cluster,
-                      java.util.function.Supplier<IndexNameExpressionResolver> resolver) {
+                      java.util.function.Supplier<IndexNameExpressionResolver> resolver, boolean security) {
         this.direct = direct;
+        this.security = security;
         this.stats = stats;
         this.cluster = cluster;
         this.resolver = resolver;
@@ -320,18 +327,17 @@ final class DirectShardSearch implements ActionFilter {
         ShardRouting[] copies = plan.copies();
         AtomicReferenceArray<ShardHits> results = new AtomicReferenceArray<>(copies.length);
         String local = cluster.get().state().nodes().getLocalNodeId();
-        Map<String, List<Integer>> remote = new HashMap<>();
-        for (int i = 0; i < copies.length; i++) {
-            if (local.equals(copies[i].currentNodeId()) == false) {
-                remote.computeIfAbsent(copies[i].currentNodeId(), n -> new ArrayList<>()).add(i);
-            }
-        }
+        Map<String, List<Integer>> byNode = new HashMap<>();
+        List<Map.Entry<String, List<Integer>>> remote = new ArrayList<>();
         List<Integer> locals = new ArrayList<>();
         for (int i = 0; i < copies.length; i++) {
-            if (local.equals(copies[i].currentNodeId())) {
+            if (local.equals(copies[i].currentNodeId()) == false) {
+                byNode.computeIfAbsent(copies[i].currentNodeId(), n -> new ArrayList<>()).add(i);
+            } else {
                 locals.add(i);
             }
         }
+        remote.addAll(byNode.entrySet());
         AtomicInteger pending = new AtomicInteger(remote.size() + Math.max(locals.size(), 1));
         java.util.concurrent.atomic.AtomicBoolean declined = new java.util.concurrent.atomic.AtomicBoolean();
         Runnable done = () -> {
@@ -339,7 +345,7 @@ final class DirectShardSearch implements ActionFilter {
                 finish(plan, results, declined.get(), listener, leave);
             }
         };
-        for (Map.Entry<String, List<Integer>> e : remote.entrySet()) {
+        for (Map.Entry<String, List<Integer>> e : remote) {
             DiscoveryNode node = cluster.get().state().nodes().get(e.getKey());
             int[] positions = e.getValue().stream().mapToInt(Integer::intValue).toArray();
             int[] shardIds = new int[positions.length];
@@ -442,14 +448,15 @@ final class DirectShardSearch implements ActionFilter {
             || service.getIndexSettings().getValue(AcceleratedSearchPlugin.FETCH_ENABLED) == false) {
             return null;
         }
-        Engine.Searcher searcher = shard.acquireSearcher("direct_search");
+        Engine.Searcher searcher = acquire(shard);
         boolean keep = false;
         try {
-            if (unrestricted(searcher.getIndexReader(), service.index().getName()) == false) {
+            Access access = access(searcher.getIndexReader(), service.index().getName());
+            if (access == null) {
                 return null;
             }
             long queryStart = System.nanoTime();
-            DirectResponse.Hits hits = direct.search(service, shardId.id(), true, searcher.getIndexReader(), source, room, countLimit, ToXContent.EMPTY_PARAMS);
+            DirectResponse.Hits hits = direct.search(service, shardId.id(), true, searcher.getIndexReader(), source, access.documents(), room, countLimit, ToXContent.EMPTY_PARAMS);
             if (hits == null) {
                 return null;
             }
@@ -496,80 +503,93 @@ final class DirectShardSearch implements ActionFilter {
         }
     }
 
+    private static final String SECURITY_ACTION = "_opendistro_security_action_name";
+
+    private Engine.Searcher acquire(IndexShard shard) {
+        org.opensearch.common.util.concurrent.ThreadContext context = transport.getThreadPool().getThreadContext();
+        if (security == false || context.getTransient(SECURITY_ACTION) != null) {
+            return shard.acquireSearcher("direct_search");
+        }
+        org.opensearch.common.util.concurrent.ThreadContext.StoredContext restore = context.newStoredContext(true);
+        try {
+            context.putTransient(SECURITY_ACTION, SearchAction.NAME);
+            return shard.acquireSearcher("direct_search");
+        } finally {
+            restore.restore();
+        }
+    }
+
     /** Whether a sort's first key is the score, descending: the only sorted search that reports a max score, as the query phase does. */
     private static boolean scoreLeads(org.opensearch.search.sort.SortAndFormats sorted) {
         SortField first = sorted == null ? null : sorted.sort.getSort()[0];
         return first != null && first.getType() == SortField.Type.SCORE && first.getReverse() == false;
     }
 
+    /** What a shard's reader lets this path do: search it, with the user's document-level query as a filter when there is one. */
+    record Access(org.apache.lucene.search.Query documents) {}
+
+    private static final Access OPEN = new Access(null);
+
     /**
-     * Whether every layer between the searched reader and the engine's shows the shard's documents and fields as
-     * they are: the security plugin's leaf with no document-, field- or masking rule and no read-history audit,
-     * OpenSearch's own pass-through wrappers. Anything else, another of the security plugin's wrappers included, is
-     * left to the search action.
+     * Whether this path may search the reader, and under which document filter. Every layer between it and the
+     * engine's must be OpenSearch's own pass-through wrapper, this plugin's, or the security plugin's leaf with no
+     * field-level or masking rule and no compliance read history. (The native reader view and the stored-field visitor
+     * would honour field rules, but returning hits through that leaf's field filter measured slower than the search
+     * action.) Null when the search is left to the search action.
      */
-    static boolean unrestricted(IndexReader reader, String index) {
-        if (noDocumentRule(reader) == false) {
-            return false;
-        }
+    static Access access(IndexReader reader, String index) {
+        boolean secured = false;
         for (LeafReaderContext ctx : reader.leaves()) {
             LeafReader leaf = ctx.reader();
             while (leaf instanceof FilterLeafReader wrapper) {
                 if (SECURITY_LEAF.equals(leaf.getClass().getName())) {
-                    if (securityAllowsAll(wrapper, index) == false) {
-                        return false;
+                    if (leafRestricts(wrapper, index)) {
+                        return null;
                     }
+                    secured = true;
                 } else if (leaf.getClass().getName().startsWith("org.opensearch.security.")
                     || leaf.getClass().getName().startsWith("org.opensearch.") == false
                     && leaf.getClass().getName().startsWith("org.lucenerust.") == false) {
-                    return false;
+                    return null;
                 }
                 leaf = wrapper.getDelegate();
             }
         }
-        return true;
+        return secured ? documentRule(reader) : OPEN;
     }
 
-    private static boolean securityAllowsAll(FilterLeafReader leaf, String index) {
+    /** Whether the security leaf has a field-level or masking rule, or audits read history: those go to the search action. */
+    private static boolean leafRestricts(FilterLeafReader leaf, String index) {
         try {
             if (Boolean.TRUE.equals(call(field(leaf, "flsRule"), "isAllowAll")) == false
-                || Boolean.TRUE.equals(call(field(leaf, "fmRule"), "isAllowAll")) == false
-                || leaf.getLiveDocs() != leaf.getDelegate().getLiveDocs()) {
-                return false;
+                || Boolean.TRUE.equals(call(field(leaf, "fmRule"), "isAllowAll")) == false) {
+                return true;
             }
             Object compliance = call(field(leaf, "auditlog"), "getComplianceConfig");
-            return compliance == null || Boolean.TRUE.equals(call(compliance, "readHistoryEnabledForIndex", index)) == false;
+            return compliance != null && Boolean.TRUE.equals(call(compliance, "readHistoryEnabledForIndex", index));
         } catch (ReflectiveOperationException | RuntimeException e) {
-            return false;
+            return true;
         }
     }
 
     /**
-     * Whether the security plugin's reader, if it is there, has no document-level query for the user. For a search
-     * action that plugin does not filter the reader's live documents by the query: it adds the query to the search's
-     * own in its shard phases, which this path never runs. Its directory reader still holds the query whatever the
-     * action, so that is what is checked; a security leaf with no such directory reader above it declines.
+     * The user's document-level query from the security plugin's directory reader. For a search action that plugin
+     * does not filter the reader's live documents by it: it adds the query to the search's own as a filter in its
+     * shard phases, which this path never runs, so this path adds it the same way. Null when the security leaf has no
+     * such directory reader above it.
      */
-    private static boolean noDocumentRule(IndexReader reader) {
-        boolean secured = false;
-        for (LeafReaderContext ctx : reader.leaves()) {
-            for (LeafReader leaf = ctx.reader(); leaf instanceof FilterLeafReader wrapper; leaf = wrapper.getDelegate()) {
-                secured |= SECURITY_LEAF.equals(leaf.getClass().getName());
-            }
-        }
-        if (secured == false) {
-            return true;
-        }
+    private static Access documentRule(IndexReader reader) {
         for (IndexReader r = reader; r instanceof org.apache.lucene.index.FilterDirectoryReader wrapper; r = wrapper.getDelegate()) {
             if (SECURITY_DIRECTORY.equals(r.getClass().getName())) {
                 try {
-                    return field(r, "dlsQuery") == null;
+                    Object query = field(r, "dlsQuery");
+                    return query == null ? OPEN : new Access((org.apache.lucene.search.Query) query);
                 } catch (ReflectiveOperationException | RuntimeException e) {
-                    return false;
+                    return null;
                 }
             }
         }
-        return false;
+        return null;
     }
 
     private static Object field(Object target, String name) throws ReflectiveOperationException {
