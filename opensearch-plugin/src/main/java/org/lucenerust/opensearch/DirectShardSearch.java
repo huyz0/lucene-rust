@@ -102,6 +102,7 @@ final class DirectShardSearch implements ActionFilter {
     /** The shard-level request; a name in the search action's family, like the search action's own phases. */
     static final String SHARD_ACTION = "indices:data/read/search[accelerated/direct]";
     private static final String SECURITY_LEAF = "org.opensearch.security.configuration.DlsFlsFilterLeafReader";
+    private static final String SECURITY_DIRECTORY = SECURITY_LEAF + "$DlsFlsDirectoryReader";
 
     private static volatile DirectShardSearch instance;
     private static volatile IndicesService indices;
@@ -499,9 +500,13 @@ final class DirectShardSearch implements ActionFilter {
     /**
      * Whether every layer between the searched reader and the engine's shows the shard's documents and fields as
      * they are: the security plugin's leaf with no document-, field- or masking rule and no read-history audit,
-     * OpenSearch's own pass-through wrappers. Anything else is left to the search action.
+     * OpenSearch's own pass-through wrappers. Anything else, another of the security plugin's wrappers included, is
+     * left to the search action.
      */
     static boolean unrestricted(IndexReader reader, String index) {
+        if (noDocumentRule(reader) == false) {
+            return false;
+        }
         for (LeafReaderContext ctx : reader.leaves()) {
             LeafReader leaf = ctx.reader();
             while (leaf instanceof FilterLeafReader wrapper) {
@@ -509,7 +514,8 @@ final class DirectShardSearch implements ActionFilter {
                     if (securityAllowsAll(wrapper, index) == false) {
                         return false;
                     }
-                } else if (leaf.getClass().getName().startsWith("org.opensearch.") == false
+                } else if (leaf.getClass().getName().startsWith("org.opensearch.security.")
+                    || leaf.getClass().getName().startsWith("org.opensearch.") == false
                     && leaf.getClass().getName().startsWith("org.lucenerust.") == false) {
                     return false;
                 }
@@ -531,6 +537,34 @@ final class DirectShardSearch implements ActionFilter {
         } catch (ReflectiveOperationException | RuntimeException e) {
             return false;
         }
+    }
+
+    /**
+     * Whether the security plugin's reader, if it is there, has no document-level query for the user. For a search
+     * action that plugin does not filter the reader's live documents by the query: it adds the query to the search's
+     * own in its shard phases, which this path never runs. Its directory reader still holds the query whatever the
+     * action, so that is what is checked; a security leaf with no such directory reader above it declines.
+     */
+    private static boolean noDocumentRule(IndexReader reader) {
+        boolean secured = false;
+        for (LeafReaderContext ctx : reader.leaves()) {
+            for (LeafReader leaf = ctx.reader(); leaf instanceof FilterLeafReader wrapper; leaf = wrapper.getDelegate()) {
+                secured |= SECURITY_LEAF.equals(leaf.getClass().getName());
+            }
+        }
+        if (secured == false) {
+            return true;
+        }
+        for (IndexReader r = reader; r instanceof org.apache.lucene.index.FilterDirectoryReader wrapper; r = wrapper.getDelegate()) {
+            if (SECURITY_DIRECTORY.equals(r.getClass().getName())) {
+                try {
+                    return field(r, "dlsQuery") == null;
+                } catch (ReflectiveOperationException | RuntimeException e) {
+                    return false;
+                }
+            }
+        }
+        return false;
     }
 
     private static Object field(Object target, String name) throws ReflectiveOperationException {
