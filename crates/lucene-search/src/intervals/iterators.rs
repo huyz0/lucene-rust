@@ -1026,31 +1026,33 @@ impl<I: IntervalIterator> IntervalIterator for DisjunctionIntervals<I> {
             }
             return Ok(self.start());
         }
+        // The current interval is the queue top and contains itself.
+        // Advance it first, then skip every interval containing it, even
+        // duplicate positions from the last remaining source.
         let (start, end) = (self.start(), self.end());
         while let Some(top) = self.queue.top() {
-            let it = &self.subs[top];
-            let contains =
-                start >= it.start() && start <= it.end() && end >= it.start() && end <= it.end();
-            if !contains {
-                break;
+            if self.queue.size() == 1 {
+                if self.subs[top].next_interval()? == NO_MORE_INTERVALS {
+                    self.queue.clear();
+                    break;
+                }
+            } else {
+                self.queue.pop(&end_then_wider(&self.subs));
+                if self.subs[top].next_interval()? != NO_MORE_INTERVALS {
+                    self.queue.add(top, &end_then_wider(&self.subs));
+                }
             }
-            let popped = self.queue.pop(&end_then_wider(&self.subs));
-            if let Some(p) = popped {
-                if self.subs[p].next_interval()? != NO_MORE_INTERVALS {
-                    self.queue.add(p, &end_then_wider(&self.subs));
+            if let Some(next) = self.queue.top() {
+                let it = &self.subs[next];
+                let (a, b) = (it.start(), it.end());
+                if !(start >= a && start <= b && end >= a && end <= b) {
+                    self.current = Current::Sub(next);
+                    return Ok(a);
                 }
             }
         }
-        match self.queue.top() {
-            None => {
-                self.current = Current::Exhausted;
-                Ok(NO_MORE_INTERVALS)
-            }
-            Some(top) => {
-                self.current = Current::Sub(top);
-                Ok(self.subs[top].start())
-            }
-        }
+        self.current = Current::Exhausted;
+        Ok(NO_MORE_INTERVALS)
     }
     fn match_cost(&self) -> f32 {
         self.match_cost

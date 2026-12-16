@@ -83,6 +83,25 @@ pub fn copy_by_score(
     scores: &mut Vec<f64>,
 ) {
     assert_eq!(src_docs.len(), src_scores.len());
+    // After the top hits settle, entire postings batches can lose. Skip
+    // losing runs before growing or clearing the destination buffers.
+    // Round upward so the vector comparison accepts exactly the f32
+    // values whose widening reaches the original f64 threshold.
+    let rounded = min as f32;
+    let floor = if f64::from(rounded) < min {
+        rounded.next_up()
+    } else {
+        rounded
+    };
+    let mut skipped = 0;
+    for run in src_scores.as_chunks::<16>().0 {
+        if run.iter().fold(false, |any, &s| any | (s >= floor)) {
+            break;
+        }
+        skipped += 16;
+    }
+    let src_docs = &src_docs[skipped..];
+    let src_scores = &src_scores[skipped..];
     let len = src_docs.len();
     // Every slot up to the kept count is written before the truncation, so
     // only growth needs filling.
@@ -295,6 +314,21 @@ mod tests {
                     .zip(&want)
                     .all(|((&d, &s), &(wd, ws))| d == wd && s.to_bits() == ws.to_bits()));
             }
+        }
+    }
+
+    #[test]
+    fn losing_runs_preserve_the_widened_threshold_and_tail() {
+        let docs: Vec<_> = (0..49).collect();
+        let mut scores = vec![1.0; docs.len()];
+        scores[32] = 1.0_f32.next_up();
+        scores[48] = f32::INFINITY;
+        for min in [1.0_f64.next_up(), 1.0, f64::MAX, f64::NAN] {
+            let mut actual = (docs.clone(), vec![2.0; docs.len()]);
+            let mut expected = (Vec::new(), Vec::new());
+            copy_by_score(&docs, &scores, min, &mut actual.0, &mut actual.1);
+            copy_by_score_scalar(&docs, &scores, min, &mut expected.0, &mut expected.1);
+            assert_eq!(actual, expected);
         }
     }
 

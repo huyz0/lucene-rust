@@ -421,6 +421,259 @@ them to a code change.
    the single-leaf results. Measure suggesters in OpenSearch's suggestion
    phase.
 
+### Nine largest gaps from the 1M rerun
+
+On 16 December 2026 we repeated the nine largest gaps above on an i5-13600KF
+with OpenSearch 3.9.0. Both nodes used CPUs 0–7, 2 GiB heaps and separate
+copies of the same merged segments. The client used CPU 10. The core index
+held 1M documents. The family index held 1M parents and 3M nested children.
+We used the original requests from `split.all_shapes()`, disabled request
+caching, warmed each pair for at least three seconds and alternated which
+node went first. All 900 timed accelerated responses matched stock on hits,
+scores, highlights and aggregations. All ran natively.
+
+| Request | Stock median (ms) | Accelerated median (ms) |
+|---|---:|---:|
+| Simple query string | 14.050 | 9.068 |
+| Plain highlight | 7.699 | 5.999 |
+| Unified highlight | 8.529 | 6.102 |
+| Category regexp | 1.347 | 0.899 |
+| Geo distance | 0.872 | 0.410 |
+| Category terms aggregation | 0.481 | 0.542 |
+| Fuzzy body | 17.088 | 15.099 |
+| Mid-frequency term | 0.535 | 0.221 |
+| Frequent term | 1.021 | 0.476 |
+
+The table uses 100 pairs per request. The category aggregation changed
+sides in three further blocks of 1,000 pairs. Stock and accelerated medians
+were 0.334 and 0.387 ms, then 0.252 and 0.246 ms, then 0.218 and 0.198 ms.
+The change targets scoring. The REST comparison alone cannot attribute
+improvements in unrelated requests to it.
+
+To isolate scoring, we compared `be398bd6d` and the changed Rust scorer on
+the same segments through `IndexSearcher::search_collector` with ten hits,
+a 10,000-hit threshold and the query cache disabled. We alternated build
+order across four rounds of 60 searches and took the median of the round
+medians. Top ten IDs and scores agreed. The simple query's rewritten
+`(+body:t1 +body:t2) (-body:t3 *:*)` fell from 16.329 to 7.939 ms. The
+constant-score branch skips runs of excluded documents. The highlighters'
+`body:t1 OR body:t2` on the family index fell from 8.329 to 4.299 ms
+before fetch and highlighting. Sparse one-byte norms now reuse the loaded
+document block. Unfiltered term batches skip redundant compaction, and
+score filtering skips runs below the competitive threshold before copying.
+
+### Sparse exclusions with deletions
+
+We also measured a required `body:t1` with a prohibited `body:t255s`.
+The prohibited term matched six live documents across four 50,000-document
+segments. Each segment had 2,500 deletions. In the first native run the
+changed build took 3.459 ms at 10,000 hits against 3.410 ms on
+`be398bd6d`. We changed the bulk scorer to pass through the live documents
+when a window contains no exclusions and to intersect bitsets a word at a
+time in the other windows.
+
+| Requested hits | Original Rust (ms) | After fix (ms) |
+|---:|---:|---:|
+| 10 | 0.348 | 0.070 |
+| 1,000 | 1.353 | 0.722 |
+| 10,000 | 3.463 | 2.778 |
+
+These are medians of 16 alternating rounds of 35 timed native searches
+per build. We applied a live-doc mask clearing every twentieth document
+per leaf to model the soft deletions handled by OpenSearch. The digest
+of ordered document IDs and scores, hit count and count relation agreed.
+On the same leaves, an AND control at 1,000 hits rose from 1.123 to
+1.143 ms. At 10,000 hits AND, OR and single-term controls were all within
+1% of the original. These timings exclude fetching and returning hits.
+
+### Three-way regression check
+
+We reran the 195 published requests on three local OpenSearch 3.9.0 nodes
+with 3 GiB heaps and copies of the same segments. We disabled the request
+cache and cycled through all six node orders twice per request, once for
+`significant_text`. On the final build, median HTTP latency was lower for
+125 requests against `be398bd6d` and 177 against stock. Geometric mean
+speedups were 1.020× and 1.863× respectively. Both Rust builds recorded
+183 native cases, eight fallbacks and four cases with neither counter.
+These figures include all paths and give each query equal weight.
+
+The first fix alone left unified phrase highlighting slower in a 60-round
+repeat (43.38 to 46.19 ms). Swapping the two Rust libraries between nodes
+and removing highlighting still showed the slowdown. Reusing the loaded
+sparse norms block for single-document lookups as well as batches brought
+the highlighted request to 41.61 ms against 44.07 ms in 24 rounds. In
+the final sweep it measured 40.74 ms against 43.14 ms.
+
+The Rust builds agreed on hits, aggregations and suggestions for every
+published request. Both returned different tied top hits from stock on
+the one-month date range. With exact hit tracking, all three returned
+82,207 matches and the same top ten IDs.
+
+### Follow-up on five native regressions
+
+We reproduced all five regressions in 60 rounds on a fresh copy of the
+same synthetic workload. We sampled user-mode CPU cycles from each Rust
+node with Linux `perf` while issuing one request shape at a time, then
+measured HTTP latency separately. In 96 timed rounds of the changed
+build, the original Rust library and stock, all three returned matching
+results. Each node occupied each position in the request order 32 times.
+
+| Request | Stock (ms) | Original Rust (ms) | Changed Rust (ms) | Faster pairs vs original |
+|---|---:|---:|---:|---:|
+| Two frequent terms in a phrase | 48.987 | 23.741 | 22.424 | 96/96 |
+| Terms with sorted top hits and tracked scores | 33.000 | 23.170 | 19.320 | 96/96 |
+| Weighted average | 18.807 | 12.818 | 5.847 | 96/96 |
+| Sampler with terms | 12.413 | 9.276 | 7.087 | 93/96 |
+| Nested text match | 27.618 | 24.582 | 17.459 | 96/96 |
+
+The exact phrase scorer passes its two position lists directly to the
+counting merge. Sorted top hits share one score lookup source per window
+and numeric comparisons reuse the resolved sort key. Weighted averages
+read complete single-valued windows directly, retaining the order of
+both compensated sums. The sampler validates and decodes scored hits
+in blocks. Nested text can have a constant field length on children and
+no norm on parents. The batch scorer checks membership in the loaded
+block before using that constant.
+
+The first full run also exposed a slowdown on geo grids. For a complete
+window with one point per document and no sub-aggregations we now count
+each mapped cell directly. Multi-point documents retain the existing
+deduplication path. In 36 rounds, geotile at zoom 5 fell from 34.316 ms
+on original Rust to 25.418 ms, and geohash at precision 3 from 38.760
+to 29.622 ms.
+
+We repeated the complete sweep after the grid fix, again using 12
+rounds per request and six for `significant_text`. Each speedup is
+the geometric mean of the per-request median latency ratios.
+
+| Cases | Faster than original Rust | Speedup | Faster than stock | Speedup |
+|---|---:|---:|---:|---:|
+| 195 published | 164 | 1.085× | 182 | 1.910× |
+| 36 stress | 27 | 1.128× | 36 | 2.080× |
+
+The stress cases crossed six queries (term, AND, OR, sparse exclusion,
+nested sparse exclusion and nested dense exclusion) with three result
+sizes (10, 1,000 and 10,000) on the merged and four-segment indexes.
+At 10,000 hits the largest HTTP slowdown against original Rust was
+0.76%. The Rust responses agreed in all 231 cases. The one-month date
+range remained the only difference from stock.
+
+### Phrase prefixes, intervals, cross-fields and geo aggregation
+
+We used Linux perf to compare three builds based on `be398bd6d`.
+The library SHA-256 prefixes were `c5073772f433` for original Rust,
+`fe6386422144` for the previous optimizations and `c0acfae6619a` for
+the revised build. We measured these before updating the branch to
+`170fa36f9` and moving point counting and ID decoding into submodules.
+We reran the affected crates' tests and Clippy on the updated branch.
+
+The short rerun before editing showed much smaller differences than
+the previous sweep. We included both wide phrase-prefix variants and
+checked geo bounds plus centroid separately.
+
+The table shows median HTTP milliseconds over 48 interleaved rounds
+with the request cache disabled. Each pair compares revised Rust with
+original Rust in one round. The controls include four requests that
+looked slower during an intermediate sweep.
+
+| Request | Stock | Original Rust | Revised Rust | Faster pairs |
+|---|---:|---:|---:|---:|
+| Narrow phrase prefix | 17.990 | 9.338 | 9.103 | 35/48 |
+| Intervals, any of | 113.960 | 98.261 | 91.710 | 48/48 |
+| Wide phrase prefix | 133.933 | 110.600 | 83.885 | 48/48 |
+| Rare-lead phrase prefix | 14.946 | 6.899 | 7.097 | 8/48 |
+| Numeric terms | 80.032 | 23.971 | 22.839 | 31/48 |
+| Multi-match cross-fields | 8.835 | 6.184 | 5.703 | 46/48 |
+| Multi-match phrase prefix | 144.728 | 120.628 | 92.193 | 48/48 |
+| Matrix stats | 23.545 | 17.373 | 10.457 | 48/48 |
+| Geo bounds and centroid | 37.181 | 27.672 | 18.737 | 48/48 |
+| Geo distance, three rings | 61.417 | 56.486 | 24.201 | 48/48 |
+| Geo distance sort | 43.874 | 29.919 | 24.340 | 48/48 |
+
+For adjacent exact phrases with one expanded slot, counting position
+matches directly avoids filtering candidate starts and then intersecting
+the positions again. Filtering consumed about a quarter of samples on
+the wide expansions. The rare-lead variant remained
+0.20 ms slower in this test. Advancing the postings cursor accounted
+for 16.8% of samples versus 5.3% for the wide expansion.
+
+The interval disjunction advances its current top directly and skips
+heap maintenance when one source remains. It still suppresses containing
+intervals, including duplicates. Cross-field disjunctions find the next
+document while advancing clauses, saving a second scan.
+
+Caching the origin cosine alone left geo distance at 58.73 ms versus
+58.01 ms for original Rust in an intermediate run. The larger win came
+from reading contiguous single-valued point windows in batches. Missing
+points retain their presence mask. Multiple points still use the sorted
+per-document distances. Geo bounds and centroid can collect a complete
+single-owner window in order, preserving the compensated sums.
+
+Geo-distance sorting reuses the origin and skips sorting when one
+arc origin meets one point. Multiple origins, multiple points and
+plane distances keep their existing handling. Matrix stats now reads
+single-valued numeric columns directly, retaining the per-document
+count check for multi-valued fields. These changes reversed slowdowns
+seen in two intermediate sweeps.
+
+We ran all 231 cases after preheating 140 short cases. Each row below
+uses the geometric mean of the ratios of per-case median HTTP times.
+We measured 12 rounds per case, except six for `significant_text`.
+
+| Cases | Faster than original Rust | Speedup | Faster than stock | Speedup |
+|---|---:|---:|---:|---:|
+| 195 published | 107 | 1.025× | 181 | 1.993× |
+| 36 stress | 23 | 1.121× | 36 | 2.054× |
+| All 231 | 130 | 1.040× | 217 | 2.003× |
+
+At 10,000 hits only three of 12 improved over original Rust, with a
+1.001× geometric mean and at most 1.39% more time. Nine of the 12
+sparse exclusion cases improved (1.179× overall), as did nine of 18
+cases with multiple segments and deletions (1.114×). All 231 responses
+agreed between Rust builds. The one-month date range remained the only
+difference from stock and agreed with explicit tie-breaking.
+
+In 24 rounds against the previous optimized library, 21 of 26 checks
+were faster. Unified phrase highlighting took 42.70 ms versus 41.24 ms
+previously. Its median in the complete sweep was 42.78 ms versus
+43.07 ms for original Rust. Significant text took 2,443 ms versus
+2,395 ms for original Rust in the six-round test.
+
+A separate 30-round repeat of the same 140 short cases gave 77 wins
+and a 1.027× speedup over original Rust, compared with 71 and 0.995×
+for that subset in the complete sweep. The composite with a numeric
+first key took 0.283 versus 0.274 ms on repeat, a gap of 0.009 ms
+compared with 0.117 ms during the sweep.
+
+#### Scripted average
+
+The size-zero average of `doc['price'].value * 2` reported
+`intra_segment` on every accelerated request in the diagnostic.
+OpenSearch partitioned the merged segment among search threads.
+`NativeHits` requires whole segments to replay per-slice termination,
+so it returned before the native aggregation. The plugin still plans
+the request and checks eligibility before starting its Java timer.
+This case does not measure native arithmetic.
+
+We rotated all 24 orders of four JVMs, disabled acceleration on the
+benchmark index and re-enabled it. With acceleration on, the final
+384 warm requests per JVM averaged 6.947 ms on stock, 6.961 ms on
+original Rust and 6.977 ms on revised Rust. The latter two spent 6.253
+and 6.148 ms respectively in Java search. The rest includes planning,
+transport and response processing. With acceleration off, wall time
+averaged 7.063 and 6.857 ms respectively over 192 requests. There were
+no script compilations or recorded GC time during these warm blocks.
+
+The 12-round median was 7.81 ms versus 8.10 ms for original Rust.
+In the separate 30-round repeat it was 7.57 versus 5.83 ms.
+Short runs were sensitive to JVM state. On an intermediate build the
+gap persisted with acceleration off. Two JVMs with identical libraries
+also produced different timings. Java Flight Recorder samples showed
+field access, map lookups and average collection. Restricting each JVM
+to one hardware thread per physical core reduced latency, but restoring
+the original affinity did not restore the initial gap. These experiments
+do not isolate a single cause for the earlier slowdown.
+
 ### Routing replay
 
 A smaller replay (5,000 core documents and 3,000 family documents plus join parents)

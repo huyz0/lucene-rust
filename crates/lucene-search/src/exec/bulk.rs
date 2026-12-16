@@ -1191,6 +1191,12 @@ fn req_excl_score<C: ScoringCollector + ?Sized>(
         if excl.doc_id() < window_min {
             excl.advance(window_min)?;
         }
+        // A sparse prohibition misses entire windows. Keep the same scoring
+        // boundaries, but let the required scorer use the live mask directly.
+        if excl.doc_id() >= window_max {
+            up_to = req.score(mode, live_docs, collector, window_min, window_max)?;
+            continue;
+        }
         let (lo, hi) = (window_min as usize, window_max as usize);
         window.clear_range(previous.0, previous.1.min(window.len()));
         if window.len() < hi {
@@ -1219,14 +1225,10 @@ fn req_excl_score<C: ScoringCollector + ?Sized>(
         let valid = live_docs.map_or(length, |l| length.min(l.len().saturating_sub(lo)));
         window.flip_range(lo, lo + valid);
         window.clear_range(lo + valid, hi);
-        if let Some(l) = live_docs {
-            let mut at = window.next_set_bit_in_range(lo, hi);
-            while let Some(i) = at {
-                if !l.get(i) {
-                    window.clear(i);
-                }
-                at = window.next_set_bit_in_range(i + 1, hi);
-            }
+        if let Some(live) = live_docs.filter(|_| valid != 0) {
+            // Intersect 64 documents at a time. The tail outside the live
+            // mask is already clear, even when the window starts past it.
+            FixedBitSet::and_range(live, lo, window, lo, valid);
         }
         previous = (lo, hi);
         up_to = req.score(mode, Some(&*window), collector, window_min, window_max)?;

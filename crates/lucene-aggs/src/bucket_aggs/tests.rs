@@ -4158,6 +4158,8 @@ fn a_geo_node_collects_points_per_owning_bucket_and_finishes_them_by_owner() {
     let node = AggNode::GeoPoints { field: "g".into() };
     let mut state = State::new(&node);
     let vals = vec![pack(10.0, 20.0), pack(-5.0, -30.0)];
+    let mut leaf = windowed(vals.clone(), None);
+    collect_window(&node, &mut state, &mut leaf, &[0, 1], &[2, 2]).unwrap();
     let mut leaf = windowed(vals, Some(vec![0, 2]));
     collect(&node, &mut state, &mut leaf, 0, 0).unwrap();
     let mut leaf = windowed(vec![pack(1.0, 2.0)], None);
@@ -4165,6 +4167,7 @@ fn a_geo_node_collects_points_per_owning_bucket_and_finishes_them_by_owner() {
     let State::Geo(states) = state else {
         panic!("not a geo state")
     };
+    assert_eq!(states[2], states[0]);
     assert_eq!(states[0].count, 2);
     assert!((states[0].top - 10.0).abs() < 1e-6 && (states[0].bottom + 5.0).abs() < 1e-6);
     assert_eq!(states[1].count, 1);
@@ -4206,6 +4209,21 @@ fn a_node_with_cells_counts_nonadjacent_repeated_cells_once() {
     };
     assert_eq!(keys, vec![(0, 5), (0, 6)]);
     assert_eq!(docs, vec![1, 2]);
+
+    // A single point per document can be collected as a window. The
+    // unmapped point counts towards its owner's subset but no cell.
+    let mut state = State::new(&node);
+    let mut leaf = windowed(vec![5 << 32, 0, 5 << 32, 5 << 32], None);
+    collect_window(&node, &mut state, &mut leaf, &[0, 1, 2, 3], &[1, 0, 0, 1]).unwrap();
+    let State::Significant {
+        keys, docs, subset, ..
+    } = state
+    else {
+        panic!("not a significant state")
+    };
+    assert_eq!(keys, vec![(1, 5), (0, 5)]);
+    assert_eq!(docs, vec![2, 1]);
+    assert_eq!(subset, vec![2, 2]);
 }
 
 fn weighted_node() -> AggNode {
@@ -4232,6 +4250,31 @@ fn weighted_leaf(values: Vec<i64>, offsets: Vec<u32>, weights: Vec<Option<i64>>)
     }
     leaf.weight = Some(Box::new(w));
     leaf
+}
+
+#[test]
+fn weighted_windows_agree_with_individual_collection() {
+    let node = weighted_node();
+    for missing in [false, true] {
+        let mut values = windowed(vec![9, 4, -2, 3], None);
+        let mut weights = windowed(vec![3, 5, 8, 7], None);
+        if missing {
+            weights.pre_bits[0] &= !2;
+        }
+        values.weight = Some(Box::new(weights));
+        let mut fast = State::new(&node);
+        let mut slow = State::new(&node);
+        let docs = [0, 1, 2, 3];
+        let owners = [0, 1, 0, 1];
+        collect_window(&node, &mut fast, &mut values, &docs, &owners).unwrap();
+        for (doc, owner) in docs.into_iter().zip(owners) {
+            collect(&node, &mut slow, &mut values, doc, owner).unwrap();
+        }
+        let (State::Weighted(a), State::Weighted(b)) = (fast, slow) else {
+            panic!()
+        };
+        assert_eq!(a, b);
+    }
 }
 
 /// Each value counts its document's weight once; a document without a

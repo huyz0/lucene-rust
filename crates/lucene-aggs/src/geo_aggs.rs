@@ -149,7 +149,9 @@ pub struct ArcDistances {
 }
 
 struct Distances<'a> {
-    source: ArcDistances,
+    origin: lucene_util::sloppy_math::HaversinOrigin,
+    meters_per_unit: f64,
+    single: Option<Box<lucene_codecs::doc_values::NumericReader<'a>>>,
     points: Box<dyn lucene_search::reader::SortedNumericDocValues + 'a>,
 }
 
@@ -159,9 +161,21 @@ impl crate::bucket_aggs::ScriptValuesSource for ArcDistances {
         reader: &'a lucene_search::directory_reader::SegmentReader,
     ) -> lucene_search::Result<Box<dyn crate::bucket_aggs::ScriptValues + 'a>> {
         Ok(Box::new(Distances {
-            source: self.clone(),
+            origin: lucene_util::sloppy_math::HaversinOrigin::new(self.lat, self.lon),
+            meters_per_unit: self.meters_per_unit,
+            single: crate::metric_aggs::single_column(reader, &self.field)?,
             points: lucene_search::reader::doc_values::get_sorted_numeric(reader, &self.field)?,
         }))
+    }
+}
+
+impl Distances<'_> {
+    #[inline(always)]
+    fn distance(&self, packed: i64) -> i64 {
+        let (lat, lon) = decode_point(packed);
+        lucene_util::numeric_utils::double_to_sortable_long(
+            self.origin.meters(lat, lon) / self.meters_per_unit,
+        )
     }
 }
 
@@ -170,20 +184,41 @@ impl crate::bucket_aggs::ScriptValues for Distances<'_> {
         if self.points.advance_exact(doc)? {
             let start = out.len();
             for _ in 0..self.points.doc_value_count() {
-                let (lat, lon) = decode_point(self.points.next_value()?);
-                let meters = lucene_util::sloppy_math::haversin_meters(
-                    self.source.lat,
-                    self.source.lon,
-                    lat,
-                    lon,
-                );
-                out.push(lucene_util::numeric_utils::double_to_sortable_long(
-                    meters / self.source.meters_per_unit,
-                ));
+                let point = self.points.next_value()?;
+                out.push(self.distance(point));
             }
             out[start..].sort_unstable();
         }
         Ok(())
+    }
+
+    fn fill_docs(
+        &mut self,
+        base: i32,
+        docs: &[i32],
+        vals: &mut [i64],
+        bits: &mut [u64],
+    ) -> lucene_search::Result<bool> {
+        // Only a contiguous window of matches on a single-valued column.
+        // Leave holes in the presence mask for documents missing the field.
+        let Some(column) = &mut self.single else {
+            return Ok(false);
+        };
+        if docs.len() != vals.len()
+            || !docs
+                .iter()
+                .enumerate()
+                .all(|(i, &doc)| doc.wrapping_sub(base) as usize == i)
+        {
+            return Ok(false);
+        }
+        column.fill_window(base, vals, bits)?;
+        for (i, value) in vals.iter_mut().enumerate() {
+            if bits[i >> 6] >> (i & 63) & 1 != 0 {
+                *value = self.distance(*value);
+            }
+        }
+        Ok(true)
     }
 
     fn mapped(&mut self, _: i32, _: &[f64], _: &mut Vec<i64>) -> lucene_search::Result<()> {
@@ -213,6 +248,7 @@ mod tests {
             for lat in [-1.0, 0.0] {
                 doc.add(SortedNumericDocValuesField::new("loc", pack(lat, 0.0)));
             }
+            doc.add(SortedNumericDocValuesField::new("single", pack(-1.0, 0.0)));
             writer.add_fields_document(&doc).unwrap();
             writer.add_fields_document(&Document::new()).unwrap();
             writer.commit().unwrap();
@@ -233,6 +269,22 @@ mod tests {
         assert_eq!(&out[..2], &[42, 0]);
         assert!((sortable_long_to_double(out[2]) - 111.195).abs() < 0.001);
         assert!(distances.mapped(0, &[], &mut out).is_err());
+        let mut vals = [0; 2];
+        let mut bits = [0];
+        assert!(!distances
+            .fill_docs(0, &[0, 1], &mut vals, &mut bits)
+            .unwrap());
+        let single = ArcDistances {
+            field: "single".into(),
+            ..source
+        };
+        let mut distances = single.open(&readers[0]).unwrap();
+        assert!(!distances.fill_docs(0, &[1], &mut vals, &mut bits).unwrap());
+        assert!(distances
+            .fill_docs(0, &[0, 1], &mut vals, &mut bits)
+            .unwrap());
+        assert_eq!(bits[0] & 3, 1);
+        assert_eq!(vals[0], out[2]);
     }
 
     #[test]

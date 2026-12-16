@@ -176,10 +176,53 @@ fn sort_key_with<const STRICT: bool>(
     lon2: f64,
 ) -> f64 {
     let x1 = lat1.to_radians();
+    sort_key_from::<STRICT>(t, x1, cos_with::<STRICT>(t, x1), lon1, lat2, lon2)
+}
+
+/// Fixed origin for repeated calls to [`haversin_meters`].
+pub struct HaversinOrigin {
+    tables: &'static Tables,
+    radians: f64,
+    cosine: f64,
+    lon: f64,
+}
+
+impl HaversinOrigin {
+    /// Coordinates in decimal degrees.
+    pub fn new(lat: f64, lon: f64) -> Self {
+        let tables = tables();
+        let radians = lat.to_radians();
+        Self {
+            tables,
+            radians,
+            cosine: cos_with::<false>(tables, radians),
+            lon,
+        }
+    }
+
+    /// Distance from this origin to a point in decimal degrees.
+    #[inline(always)]
+    pub fn meters(&self, lat: f64, lon: f64) -> f64 {
+        meters_with(
+            self.tables,
+            sort_key_from::<false>(self.tables, self.radians, self.cosine, self.lon, lat, lon),
+        )
+    }
+}
+
+#[inline(always)]
+fn sort_key_from<const STRICT: bool>(
+    t: &Tables,
+    x1: f64,
+    cosine: f64,
+    lon1: f64,
+    lat2: f64,
+    lon2: f64,
+) -> f64 {
     let x2 = lat2.to_radians();
     let h1 = 1.0 - cos_with::<STRICT>(t, x1 - x2);
     let h2 = 1.0 - cos_with::<STRICT>(t, (lon1 - lon2).to_radians());
-    let h = h1 + cos_with::<STRICT>(t, x1) * cos_with::<STRICT>(t, x2) * h2;
+    let h = h1 + cosine * cos_with::<STRICT>(t, x2) * h2;
     // clobber crazy precision so subsequent rounding does not create ties.
     f64::from_bits(h.to_bits() & 0xFFFF_FFFF_FFFF_FFF8)
 }
@@ -291,6 +334,28 @@ fn asin_with(t: &Tables, a: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fixed_origin_preserves_distance_bits() {
+        let points = [
+            (-90., -180.),
+            (90., 180.),
+            (0., 0.),
+            (0., 180.),
+            (-33.865, 151.209),
+            (-33.865001, 151.209002),
+        ];
+        for (a, b) in points {
+            let origin = HaversinOrigin::new(a, b);
+            for (c, d) in points {
+                assert_eq!(
+                    origin.meters(c, d).to_bits(),
+                    haversin_meters(a, b, c, d).to_bits()
+                );
+            }
+            assert!(origin.meters(f64::NAN, b).is_nan());
+        }
+    }
 
     #[test]
     fn haversin_known_distances() {

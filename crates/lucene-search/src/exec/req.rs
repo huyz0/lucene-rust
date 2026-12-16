@@ -102,6 +102,50 @@ impl<R: Scorer + ?Sized, E: Scorer + ?Sized> Scorer for ReqExclScorer<R, E> {
         }
     }
 
+    fn next_docs_and_scores(
+        &mut self,
+        up_to: i32,
+        live_docs: Option<&lucene_util::fixed_bit_set::FixedBitSet>,
+        out: &mut crate::bulk_scorer::DocScores,
+    ) -> Result<()> {
+        let Some(score) = self
+            .req
+            .constant_score()
+            .filter(|_| !self.req.two_phase() && !self.excl.two_phase())
+        else {
+            return super::docs_and_scores_one_by_one(self, up_to, live_docs, out);
+        };
+        // A nested (*:* -term) can be the essential clause of MaxScore.
+        // Walk consecutive matches and exclusions by run, preserving its
+        // 64-live-hit batches and leaving the cursor on the next exact hit.
+        out.docs.clear();
+        let mut doc = self.req.doc_id();
+        let mut excluded = self.excl.doc_id();
+        while doc != NO_MORE_DOCS {
+            if excluded < doc {
+                excluded = self.excl.advance(doc)?;
+            }
+            if excluded == doc {
+                doc = self.req.advance(self.excl.doc_id_run_end())?;
+                continue;
+            }
+            if doc >= up_to || out.docs.len() == super::NEXT_DOCS_BATCH {
+                break;
+            }
+            let end = self.req.doc_id_run_end().min(excluded).min(up_to);
+            while doc < end && out.docs.len() < super::NEXT_DOCS_BATCH {
+                if live_docs.is_none_or(|live| live.get_doc(doc)) {
+                    out.docs.push(doc);
+                }
+                doc = doc.saturating_add(1);
+            }
+            doc = self.req.advance(doc)?;
+        }
+        out.scores.clear();
+        out.scores.resize(out.docs.len(), score);
+        Ok(())
+    }
+
     fn match_cost(&self) -> f32 {
         self.match_cost
     }

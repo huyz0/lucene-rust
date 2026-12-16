@@ -766,6 +766,39 @@ fn per_alternative_phrase<'a>(
             }
         }
         let mut doc = lead.advance(0)?;
+        // Adjacent pairs count matches in a single merge. Keep both
+        // position buffers in posting order even when the wide slot is first.
+        if let ([(slot, other)], [0, 1], [first, second]) =
+            (&mut rest[..], offsets, &mut positions[..])
+        {
+            let (lead_pos, other_pos) = (first, second);
+            while doc != NO_MORE_DOCS {
+                if ctx.live_docs.is_none_or(|l| l.get_doc(doc)) {
+                    let d = other.advance(doc)?;
+                    if d == NO_MORE_DOCS {
+                        break;
+                    }
+                    if d != doc {
+                        doc = lead.advance(d)?;
+                        continue;
+                    }
+                    lead_pos.clear();
+                    other_pos.clear();
+                    lead.positions_at(doc, lead_pos)?;
+                    other.positions_at(doc, other_pos)?;
+                    let count = if *slot == 0 {
+                        crate::phrase_search::phrase_freq_exact_two_count(other_pos, lead_pos)
+                    } else {
+                        crate::phrase_search::phrase_freq_exact_two_count(lead_pos, other_pos)
+                    };
+                    if count != 0 {
+                        found.push((doc, count as f32));
+                    }
+                }
+                doc = lead.next_doc(doc)?;
+            }
+            continue;
+        }
         'docs: while doc != NO_MORE_DOCS {
             if ctx.live_docs.is_none_or(|l| l.get_doc(doc)) {
                 for (_, r) in rest.iter_mut() {
@@ -802,7 +835,7 @@ fn per_alternative_phrase<'a>(
                     }
                 }
             }
-            doc = lead.advance(doc.saturating_add(1))?;
+            doc = lead.next_doc(doc)?;
         }
     }
     if found.is_empty() {

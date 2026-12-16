@@ -191,7 +191,7 @@ impl<'a> Cursor<'a> {
         self.pos
     }
 
-    fn take(&mut self, n: usize) -> Result<&'a [u8], Status> {
+    pub(crate) fn take(&mut self, n: usize) -> Result<&'a [u8], Status> {
         let end = self.pos.checked_add(n).filter(|&e| e <= self.buf.len());
         let Some(end) = end else {
             set_last_error(format!(
