@@ -9,7 +9,7 @@ including optional production features. Track experimental features separately.
 | Contract | Existing comparisons in scripts/ | Remaining evidence required |
 | --- | --- | --- |
 | Groups, models and tasks | check-ml-plugin.py groups, models, tasks, modelops and the secure tests below | Tenant-aware dispatch under Security |
-| Local inference | encoding, sparse, similarity, asymmetric, torchscript, models, extractive, disk, limits | Repeated local model performance measurements |
+| Local inference | encoding, sparse, similarity, asymmetric, torchscript, models, extractive, disk, limits | Coordinator loss during concurrent shared loads and repeated local model measurements |
 | Connectors and remote inference | remote, check-ml-batch.py and the secure rolling test | Live experimental streaming transport (separate from production) |
 | Agents and memory | agents, check-ml-v2.py, check-ml-mcp.py | Tenant-aware operations and secured combinations of tools and processors |
 | Ingest and search processors | check-neural-plugin.py | Additional tenant-scoped processor combinations |
