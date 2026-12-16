@@ -89,6 +89,32 @@ public class MlLimitsTest {
         }
     }
 
+    @Test
+    public void duplicateForwardDoesNotReleaseOrFailAnActiveRegistration() {
+        var slots = new MlTaskActivity();
+        var starts = new AtomicInteger();
+        var replies = new AtomicInteger();
+        var failures = new AtomicInteger();
+        Runnable start = () -> {
+            starts.incrementAndGet();
+            assertTrue(slots.register("task", 1));
+        };
+        var reply = org.opensearch.core.action.ActionListener.<MlRegistrationWire.Result>wrap(
+            ok -> replies.incrementAndGet(), error -> failures.incrementAndGet());
+        MlRegistrationWire.claimListener(start, reply).onResponse(null);
+        var shard = new org.opensearch.core.index.shard.ShardId("tasks", "test", 0);
+        MlRegistrationWire.claimListener(start, reply).onFailure(
+            new org.opensearch.index.engine.VersionConflictEngineException(shard, "task", "claimed"));
+        assertEquals(1, starts.get());
+        assertEquals(2, replies.get());
+        assertEquals(0, failures.get());
+        org.junit.Assert.assertFalse(slots.register("other", 1));
+        slots.finish("task");
+        assertTrue(slots.register("other", 1));
+        MlRegistrationWire.claimListener(start, reply).onFailure(new IllegalStateException("write failed"));
+        assertEquals(1, failures.get());
+    }
+
     private static final long GB = 1L << 30;
 
     @Test

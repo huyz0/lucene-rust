@@ -1161,7 +1161,7 @@ public final class MlCommons {
         limits.checkBreakers();
         Path dir = cacheDir.resolve("register");
         Files.createDirectories(dir);
-        Path tmp = Files.createTempFile(dir, modelId + "-", ".zip");
+        Path tmp = Files.createTempFile(dir, "upload-", ".zip");
         try {
             URL u = URI.create(url).toURL();
             MessageDigest sha = MessageDigest.getInstance("SHA-256");

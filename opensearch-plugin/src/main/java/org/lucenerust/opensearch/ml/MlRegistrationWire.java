@@ -50,17 +50,39 @@ public final class MlRegistrationWire extends HandledTransportAction<MlRegistrat
             listener.onFailure(new IllegalArgumentException("Untrusted model URL"));
             return;
         }
-        ml.getTask(r.id, ActionListener.wrap(doc -> {
-            if (!"REGISTER_MODEL".equals(doc.get("task_type")) || !"CREATED".equals(doc.get("state"))
-                || !r.function.equals(doc.get("function_name")) || !List.of(ml.localNodeId()).equals(doc.get("worker_node"))) {
-                throw new IllegalArgumentException("Expected a new registration task assigned to this worker");
+        ml.getDoc(MlIndices.TASK, r.id, ActionListener.wrap(hit -> {
+            var doc = hit.getSourceAsMap();
+            if (!hit.isExists() || !"REGISTER_MODEL".equals(doc.get("task_type")) || !r.function.equals(doc.get("function_name"))
+                || !List.of(ml.localNodeId()).equals(doc.get("worker_node"))) {
+                throw new IllegalArgumentException("Expected a registration assigned to this worker");
             }
-            ml.activity.startRegistration(ml, r.id, () -> {
-                if (url == null) ml.registerPretrained(r.id, r.body, r.deploy);
-                else ml.register(r.id, r.function, r.body, r.deploy);
-            });
-            listener.onResponse(new Result());
+            if (!"CREATED".equals(doc.get("state"))) {
+                listener.onResponse(new Result());
+                return;
+            }
+            // Only the delivery that claims this exact task revision may consume a slot or fail the task.
+            var claim = new org.opensearch.action.update.UpdateRequest(MlIndices.TASK, r.id)
+                .setIfSeqNo(hit.getSeqNo()).setIfPrimaryTerm(hit.getPrimaryTerm())
+                .doc(Map.of("state", "RUNNING", "last_update_time", MlCommons.now()));
+            MlIndices.system(ml.client(), l -> ml.client().update(claim, l),
+                claimListener(() -> ml.activity.startRegistration(ml, r.id, () -> {
+                    if (url == null) ml.registerPretrained(r.id, r.body, r.deploy);
+                    else ml.register(r.id, r.function, r.body, r.deploy);
+                }), listener));
         }, listener::onFailure));
+    }
+
+    static ActionListener<org.opensearch.action.update.UpdateResponse> claimListener(Runnable start, ActionListener<Result> listener) {
+        return ActionListener.wrap(updated -> {
+            start.run();
+            listener.onResponse(new Result());
+        }, e -> {
+            if (org.opensearch.ExceptionsHelper.unwrapCause(e) instanceof org.opensearch.index.engine.VersionConflictEngineException) {
+                listener.onResponse(new Result());
+            } else {
+                listener.onFailure(e);
+            }
+        });
     }
 
     private static Map<String, Object> readGuardrails(StreamInput in) throws IOException {
@@ -176,6 +198,11 @@ public final class MlRegistrationWire extends HandledTransportAction<MlRegistrat
         for (String key : List.of("rate_limiter", "is_enabled", "interface", "guardrails")) {
             if (source.get(key) != null) target.put(key, source.get(key));
         }
+        if (source.get("rate_limiter") instanceof Map<?, ?> rate && rate.get("limit") instanceof Number value) {
+            var normalized = new LinkedHashMap<Object, Object>(rate);
+            normalized.put("limit", value.toString());
+            target.put("rate_limiter", normalized);
+        }
         if (!chunk) {
             for (String key : List.of("deploy_setting", "batch_inference_config", "provisioned_by")) {
                 if (source.get(key) != null) target.put(key, source.get(key));
@@ -186,7 +213,7 @@ public final class MlRegistrationWire extends HandledTransportAction<MlRegistrat
     static final class Request extends ActionRequest {
         private static final List<String> FRAMEWORKS = List.of("HUGGINGFACE_TRANSFORMERS", "SENTENCE_TRANSFORMERS",
             "HUGGINGFACE_TRANSFORMERS_NEURON");
-        private static final List<String> POOLING = List.of("mean", "mean_sqrt_len", "max", "weightedmean", "cls", "lasttoken", "none");
+        private static final List<String> POOLING = List.of("mean", "mean_sqrt_len", "max", "weighted_mean", "cls", "last_token", "none");
         final Map<String, Object> body = new LinkedHashMap<>();
         final String id;
         final String function;
@@ -345,7 +372,7 @@ public final class MlRegistrationWire extends HandledTransportAction<MlRegistrat
             var limiter = (Map<String, Object>) body.get("rate_limiter");
             out.writeBoolean(limiter != null);
             if (limiter != null) {
-                out.writeOptionalString((String) limiter.get("limit"));
+                out.writeOptionalString(java.util.Objects.toString(limiter.get("limit"), null));
                 out.writeBoolean(limiter.get("unit") != null);
                 if (limiter.get("unit") != null) out.writeEnum(java.util.concurrent.TimeUnit.valueOf((String) limiter.get("unit")));
             }

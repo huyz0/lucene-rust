@@ -42,6 +42,8 @@ worker in either direction during migration. Check the task's `worker_node`
 and wait for `COMPLETED` before deployment. With a custom `model_id`, a
 second registration cannot overwrite the existing model. Avoid IDs ending
 in an underscore and digits because ML Commons reserves them for chunks.
+Keep IDs short enough for stock rollback. A 256-character ID passed stock
+validation but failed when the worker created its cache directory on Linux.
 
 ## Dropping it into a stock cluster
 

@@ -195,7 +195,11 @@ conditional update so a replacement plan wins over stale reports.
 
 The coordinator-loss test adds a fourth, coordinating-only node and
 stops it after it acknowledges the request while the worker is paused.
-When the worker resumes, a load with no surviving coordinator is discarded.
+The paused worker can delay cluster-state publication. Before resuming
+it, the test waits for the manager to start the node departure task or for
+the departure to appear in the local cluster view. When the worker resumes,
+it discards the load if it observes that all waiting coordinators have gone.
+Completion before disconnect detection can still publish a model.
 The model reaches `DEPLOY_FAILED` with zero workers. The original task
 remains `CREATED` even after the configured timeout and a successful retry.
 All three survivors reject prediction with HTTP 400 before retry and
@@ -213,6 +217,11 @@ available registration slots. The second has one. Both mixed directions
 and both homogeneous clusters must return the same custom ID, rate limit,
 enabled flag, regex guardrail definition and deployment settings. A
 duplicate ID must fail with the same message and leave the model enabled.
+The same test round-trips `WEIGHTED_MEAN` and `LAST_TOKEN` and sends
+a numeric rate limit. Stock accepts a 256-byte model ID at validation
+but fails to create its cache directory on Linux. The accelerated-only
+boundary test registers, deploys and removes that ID using a hashed
+directory name. Use shorter IDs for stock rollback.
 The reverse mixed case forwards registration to a stock worker, which also
 coordinates the deployment. It checks predictions on all four nodes.
 

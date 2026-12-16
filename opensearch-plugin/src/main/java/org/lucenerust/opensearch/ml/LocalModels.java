@@ -206,7 +206,7 @@ public final class LocalModels {
                 throw new IllegalArgumentException("accelerated-search runs ONNX and TorchScript models; this model's format is " + format);
             }
             int chunks = ((Number) model.getOrDefault("total_chunks", 0)).intValue();
-            Path dir = cacheDir.resolve("deploy").resolve(modelId);
+            Path dir = deploymentDirectory(modelId);
             fetchChunks(modelId, chunks, dir, model, ActionListener.wrap(zip -> {
                 open(modelId, function, model, zip, dir);
                 all.onResponse(null);
@@ -263,12 +263,21 @@ public final class LocalModels {
         }, listener::onFailure);
     }
 
+    private Path deploymentDirectory(String modelId) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(modelId.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return cacheDir.resolve("deploy").resolve(java.util.HexFormat.of().formatHex(digest));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     /** Writes chunks {@code 0..n} of {@code modelId} to one zip in {@code dir}, in order. */
     private void fetchChunks(String modelId, int n, Path dir, Map<String, Object> model, ActionListener<Path> listener) {
         try {
             IOUtils.rm(dir);
             Files.createDirectories(dir);
-            Path zip = dir.resolve(modelId + ".zip");
+            Path zip = dir.resolve("archive.zip");
             OutputStream out = Files.newOutputStream(zip);
             MessageDigest sha = MessageDigest.getInstance("SHA-256");
             fetchChunk(modelId, 0, n, out, sha, ActionListener.wrap(v -> {
@@ -604,7 +613,7 @@ public final class LocalModels {
         }
         close(d);
         try {
-            IOUtils.rm(cacheDir.resolve("deploy").resolve(modelId));
+            IOUtils.rm(deploymentDirectory(modelId));
         } catch (IOException e) {
             LOGGER.warn("accelerated-search: cannot remove the files of model [{}]", modelId, e);
         }

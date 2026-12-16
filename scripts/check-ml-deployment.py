@@ -55,7 +55,28 @@ def prove(variant, archive, lose_coordinator=False):
                    "guardrails": {"type": "local_regex", "input_guardrail": {"regex": ["blocked"]}},
                    "rate_limiter": {"limit": "200", "unit": "MINUTES"},
                    "deploy_setting": {"is_auto_deploy_enabled": False, "model_ttl_minutes": 60}} if lose_coordinator else {}
-        task = ml.register(coord, "tiny-bert", archive, "bert", "mean", True, **options)
+        if lose_coordinator:
+            if variant == "plugin":
+                # Stock validates 256 bytes but cannot create that cache component on Linux.
+                long_id = "m" * 256
+                extra = ml.register(coord, "tiny-bert", archive, "bert", "mean", True, model_id=long_id)
+                if spare.task(extra["task_id"]).get("model_id") != long_id:
+                    raise AssertionError("maximum model ID was not preserved")
+                long_path = base + "models/" + long_id
+                extra = coord.ok("POST", long_path + "/_deploy", {"node_ids": [ids[names[1]]]})
+                loaded = spare.task(extra["task_id"])
+                if loaded["state"] != "COMPLETED":
+                    raise AssertionError(loaded)
+                spare.ok("POST", long_path + "/_undeploy")
+                spare.ok("DELETE", long_path)
+            for pooling in ("WEIGHTED_MEAN", "LAST_TOKEN"):
+                extra = ml.register(coord, "tiny-bert", archive, "bert", pooling, True)
+                other = spare.task(extra["task_id"])
+                saved = coord.ok("GET", base + "models/" + other["model_id"])
+                if saved["model_config"]["pooling_mode"] != pooling:
+                    raise AssertionError(("pooling", pooling, saved["model_config"]))
+        request = dict(options, rate_limiter={"limit": 200, "unit": "MINUTES"}) if options else {}
+        task = ml.register(coord, "tiny-bert", archive, "bert", "mean", True, **request)
         registration = coord.task(task["task_id"])
         if "model_id" not in registration:
             raise AssertionError(registration)
@@ -71,7 +92,7 @@ def prove(variant, archive, lose_coordinator=False):
             duplicate = ml.register(coord, "tiny-bert", archive, "bert", "mean", True, **dict(options, is_enabled=False))
             conflict = spare.task(duplicate["task_id"])
             print("duplicate", variant, conflict["state"], conflict.get("error"), flush=True)
-            if (conflict["state"], conflict.get("error")) != ("FAILED", "model id 'local-encoder' already exists"):
+            if (conflict["state"], conflict.get("error")) != ("FAILED", f"model id '{mid}' already exists"):
                 raise AssertionError(("duplicate model", variant, conflict))
             if spare.ok("GET", path).get("is_enabled") is not True:
                 raise AssertionError(("overwrote registered model", variant, conflict))
@@ -110,6 +131,17 @@ def prove(variant, archive, lose_coordinator=False):
                     if code != 200:
                         raise AssertionError((code, ack))
                     ml.nodectl.kill(names[3])
+                    # The paused worker holds up publication. Wait for the manager to start
+                    # processing the departure before allowing the worker to receive queued work.
+                    for _ in range(100):
+                        tasks = coord.ok("GET", "/_cluster/pending_tasks?local=true")["tasks"]
+                        if any(t["source"] == "node-left" and t["executing"] for t in tasks):
+                            break
+                        if ids[names[3]] not in coord.ok("GET", "/_cluster/state/nodes?local=true")["nodes"]:
+                            break
+                        time.sleep(.05)
+                    else:
+                        raise AssertionError(("coordinator removal not started", tasks))
             finally:
                 if lose_coordinator:
                     os.kill(worker, signal.SIGCONT)
