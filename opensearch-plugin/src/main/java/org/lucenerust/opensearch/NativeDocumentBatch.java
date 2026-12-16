@@ -186,9 +186,12 @@ final class NativeDocumentBatch {
             charged = true;
         }
         int count = Math.min(FETCH_BATCH_DOCS, starts[active + 1] - next);
+        // A kept frame on a core that takes _source as it is: written once, natively, and kept there.
+        MemorySegment block = keep && NativeSource.available() ? NativeSource.allocate() : null;
+        boolean inPlace = block != null;
         try (NativeCall.Scratch scratch = NativeCall.Scratch.open()) {
             MemorySegment docs = scratch.alloc((long) count * Integer.BYTES);
-            MemorySegment bytes = scratch.alloc(FETCH_BATCH_BYTES);
+            MemorySegment bytes = inPlace ? block : scratch.alloc(FETCH_BATCH_BYTES);
             MemorySegment.copy(ids, next, docs, JAVA_INT, 0, count);
             int rc;
             try {
@@ -217,7 +220,10 @@ final class NativeDocumentBatch {
                 }
                 used += Integer.BYTES + length;
             }
-            if (keep) {
+            if (inPlace) {
+                buffer = bytes.asSlice(0, used).asByteBuffer().order(ByteOrder.LITTLE_ENDIAN);
+                lent = false;
+            } else if (keep) {
                 // The hits keep their values: an array of their own, sized to these frames, as
                 // each hit would have copied its values anyway.
                 buffer = ByteBuffer.allocate(used).order(ByteOrder.LITTLE_ENDIAN);
@@ -228,7 +234,9 @@ final class NativeDocumentBatch {
                 int capacity = Math.max(4096, Integer.highestOneBit(used - 1) << 1);
                 buffer = ByteBuffer.allocate(capacity).order(ByteOrder.LITTLE_ENDIAN);
             }
-            MemorySegment.copy(bytes, ValueLayout.JAVA_BYTE, 0, buffer.array(), 0, used);
+            if (!inPlace) {
+                MemorySegment.copy(bytes, ValueLayout.JAVA_BYTE, 0, buffer.array(), 0, used);
+            }
             oversized = 0;
             offset = Integer.BYTES;
             end = next + frames;

@@ -900,6 +900,9 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
         boolean lend
     ) throws IOException {
         FieldsVisitor fields = lend && b.hasArray() ? (FieldsVisitor) visitor : null;
+        // A native frame kept as it is (NativeSource): binary values go over without a copy.
+        FieldsVisitor inPlace = lend && !b.hasArray() ? (FieldsVisitor) visitor : null;
+        MemorySegment frame = inPlace == null ? null : MemorySegment.ofBuffer(b.duplicate().clear());
         b.order(ByteOrder.LITTLE_ENDIAN);
         int n = b.getInt();
         for (int i = 0; i < n; i++) {
@@ -945,7 +948,9 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
                     b.position(b.position() + len);
                 }
                 case BINARY -> {
-                    if (yes && fields != null) {
+                    if (yes && inPlace != null) {
+                        NativeSource.sourceField(inPlace, fi, frame.asSlice(b.position(), len));
+                    } else if (yes && fields != null) {
                         fields.binaryField(fi, new BytesRef(b.array(), b.arrayOffset() + b.position(), len));
                     } else if (yes) {
                         visitor.binaryField(fi, binary(b, b.position(), len));

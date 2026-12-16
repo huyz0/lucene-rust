@@ -1,0 +1,105 @@
+diff --git a/server/src/main/java/org/opensearch/index/fieldvisitor/FieldsVisitor.java b/server/src/main/java/org/opensearch/index/fieldvisitor/FieldsVisitor.java
+index 10e48f03..e8f45843 100644
+--- a/server/src/main/java/org/opensearch/index/fieldvisitor/FieldsVisitor.java
++++ b/server/src/main/java/org/opensearch/index/fieldvisitor/FieldsVisitor.java
+@@ -46,15 +46,11 @@ import org.opensearch.index.mapper.Uid;
+ 
+ import java.util.ArrayList;
+ import java.util.HashMap;
+-import java.util.HashSet;
+ import java.util.List;
+ import java.util.Map;
+-import java.util.Set;
+ import java.util.function.Function;
+ 
+ import static java.util.Collections.emptyMap;
+-import static java.util.Collections.unmodifiableSet;
+-import static org.opensearch.common.util.set.Sets.newHashSet;
+ 
+ /**
+  * Base {@link StoredFieldVisitor} that retrieves all non-redundant metadata.
+@@ -62,11 +58,14 @@ import static org.opensearch.common.util.set.Sets.newHashSet;
+  * @opensearch.internal
+  */
+ public class FieldsVisitor extends StoredFieldVisitor {
+-    private static final Set<String> BASE_REQUIRED_FIELDS = unmodifiableSet(newHashSet(IdFieldMapper.NAME, RoutingFieldMapper.NAME));
+ 
+     private final boolean loadSource;
+     private final String sourceFieldName;
+-    private final Set<String> requiredFields;
++    /** The single-valued fields still to read: {@link #ID}, {@link #ROUTING}, {@link #SOURCE} bits. */
++    private int required;
++    private static final int ID = 1;
++    private static final int ROUTING = 2;
++    private static final int SOURCE = 4;
+     private final String[] sourceIncludes;
+     private final String[] sourceExcludes;
+     /**
+@@ -103,13 +102,14 @@ public class FieldsVisitor extends StoredFieldVisitor {
+         this.sourceIncludes = includes != null ? includes : Strings.EMPTY_ARRAY;
+         this.sourceExcludes = excludes != null ? excludes : Strings.EMPTY_ARRAY;
+         this.codecSourceExcludes = codecSourceExcludes != null ? codecSourceExcludes : Strings.EMPTY_ARRAY;
+-        requiredFields = new HashSet<>();
+         reset();
+     }
+ 
+     @Override
+     public Status needsField(FieldInfo fieldInfo) {
+-        if (requiredFields.remove(fieldInfo.name)) {
++        int bit = bit(fieldInfo.name);
++        if ((required & bit) != 0) {
++            required &= ~bit;
+             return Status.YES;
+         }
+         // Always load _ignored to be explicit about ignored fields
+@@ -120,7 +120,17 @@ public class FieldsVisitor extends StoredFieldVisitor {
+         }
+         // All these fields are single-valued so we can stop when the set is
+         // empty
+-        return requiredFields.isEmpty() ? Status.STOP : Status.NO;
++        return required == 0 ? Status.STOP : Status.NO;
++    }
++
++    private int bit(String name) {
++        if (IdFieldMapper.NAME.equals(name)) {
++            return ID;
++        }
++        if (RoutingFieldMapper.NAME.equals(name)) {
++            return ROUTING;
++        }
++        return sourceFieldName.equals(name) ? SOURCE : 0;
+     }
+ 
+     public final void postProcess(Function<String, MappedFieldType> fieldTypeLookup) {
+@@ -151,6 +161,19 @@ public class FieldsVisitor extends StoredFieldVisitor {
+         }
+     }
+ 
++    /**
++     * A binary value handed over as it is, not copied: a reader whose bytes outlive the visit (a
++     * native or pooled buffer that stays valid until the response is written) passes {@code _source}
++     * here. Any other field is read as {@link #binaryField(FieldInfo, BytesRef)} reads it.
++     */
++    public void binaryField(FieldInfo fieldInfo, BytesReference value) {
++        if (sourceFieldName.equals(fieldInfo.name)) {
++            source = value;
++        } else {
++            binaryField(fieldInfo, value.toBytesRef());
++        }
++    }
++
+     @Override
+     public void stringField(FieldInfo fieldInfo, String value) {
+         assert IdFieldMapper.NAME.equals(fieldInfo.name) == false : "_id field must go through binaryField";
+@@ -238,10 +261,7 @@ public class FieldsVisitor extends StoredFieldVisitor {
+         source = null;
+         id = null;
+ 
+-        requiredFields.addAll(BASE_REQUIRED_FIELDS);
+-        if (loadSource) {
+-            requiredFields.add(sourceFieldName);
+-        }
++        required = ID | ROUTING | (loadSource ? SOURCE : 0);
+     }
+ 
+     void addValue(String name, Object value) {
