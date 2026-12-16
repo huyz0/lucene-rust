@@ -553,6 +553,24 @@ fn nearest(groups: &[Cluster], v: f64) -> usize {
     lo
 }
 
+// Partition once for the common strict-distance case. Equal distances
+// depend on the order of the probes in BinarySearcher, including repeated
+// centers and signed zero. Keep that path for ties and non-finite distances.
+fn closest(groups: &[Cluster], v: f64) -> usize {
+    let right = groups.partition_point(|g| g.center < v);
+    if let Some(pair) = right
+        .checked_sub(1)
+        .and_then(|left| groups.get(left..=right))
+    {
+        let a = (v - pair[0].center).abs();
+        let b = (pair[1].center - v).abs();
+        if a != b && a.is_finite() && b.is_finite() && b != 0.0 {
+            return right.saturating_sub(usize::from(a < b));
+        }
+    }
+    nearest(groups, v)
+}
+
 fn cluster(values: &mut [f64], size: usize, buffer: usize) -> Vec<Cluster> {
     let (initial, rest) = values.split_at_mut(buffer.min(values.len()));
     initial.sort_unstable_by(f64::total_cmp);
@@ -571,7 +589,7 @@ fn cluster(values: &mut [f64], size: usize, buffer: usize) -> Vec<Cluster> {
     for &v in rest.iter() {
         let last = groups.len().saturating_sub(1);
         let step = (groups[last].center - groups[0].center) / last as f64;
-        let near = nearest(&groups, v);
+        let near = closest(&groups, v);
         if (groups[near].center - v).abs() > 2. * step && groups.len() < size {
             groups.insert(
                 near.saturating_add(usize::from(v > groups[near].center)),
@@ -883,6 +901,17 @@ pub(super) fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn closest_preserves_probe_order_on_midpoints() {
+        for len in 1..=32 {
+            let groups: Vec<_> = (0..len).map(|i| Cluster::new(f64::from(i) * 4.)).collect();
+            for i in -1..=len * 4 {
+                let value = f64::from(i);
+                assert_eq!(closest(&groups, value), nearest(&groups, value));
+            }
+        }
+    }
+
     #[test]
     fn moments_and_centroids_keep_document_order() {
         let mut m = Moment::default();
