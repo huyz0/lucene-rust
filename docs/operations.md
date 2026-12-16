@@ -517,8 +517,6 @@ With several shards, or with the security plugin installed, the same body rules 
 copy lives (a local copy first unless `preference` is set), other nodes through
 `indices:data/read/search[accelerated/direct]`, one request per node returning top `from + size` hits with their sources.
 A shard whose reader carries document- or field-level security, field masking, compliance read history or an unknown
-wrapper declines and the request goes on to the search action unchanged. With the security plugin installed every
-shard must have a copy on the coordinating node: a node receiving the shard-level request does not see the user's
-document-level security in its reader, so other nodes' shards are left to the search action.
+wrapper declines and the request goes on to the search action unchanged.
 
 To see which work belongs to the plugin and which stays with OpenSearch, [review the two execution paths](../site/src/using.md).
