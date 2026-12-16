@@ -17,7 +17,8 @@ import static java.lang.foreign.ValueLayout.JAVA_INT;
 import static java.lang.foreign.ValueLayout.JAVA_LONG;
 
 /** Lazy fetch only. A plan belongs to one outer fetch phase and one exact leaf wrapper.
- * No native pointer survives a downcall. The visitor borrows the heap buffer synchronously.
+ * No native pointer survives a downcall. The visitor borrows the heap buffer synchronously, unless
+ * its read keeps the frame: then the buffer is never refilled and stays with what kept it.
  */
 final class NativeDocumentBatch {
     // Frame limits shared with jvm_fetch.rs.
@@ -51,6 +52,8 @@ final class NativeDocumentBatch {
     private int oversized;
     /** The frames leave {@code _source} out: only a read whose visitor wants none is served from them. */
     private boolean skipSource;
+    /** A read kept slices of {@link #buffer}: the next fill copies into a new array. */
+    private boolean lent;
 
     static void plan(Object leaf, int[] ids, int from, int count, boolean skipSource) {
         if (count < 2 || Binding.READ == null) {
@@ -101,6 +104,10 @@ final class NativeDocumentBatch {
             batch.refused = false;
             batch.oversized = 0;
             batch.skipSource = false;
+            if (batch.lent) {
+                batch.buffer = null;
+                batch.lent = false;
+            }
         }
     }
 
@@ -110,6 +117,15 @@ final class NativeDocumentBatch {
     }
 
     static boolean read(Object leaf, long handle, int segment, int doc, boolean sourceUnwanted, Visitor visitor) throws IOException {
+        return read(leaf, handle, segment, doc, sourceUnwanted, false, visitor);
+    }
+
+    /**
+     * {@code keep}: the visitor keeps slices of the frame past the read, so the buffer that holds it
+     * is never refilled.
+     */
+    static boolean read(Object leaf, long handle, int segment, int doc, boolean sourceUnwanted, boolean keep, Visitor visitor)
+        throws IOException {
         NativeDocumentBatch batch = CURRENT.get();
         if (batch == null || batch.busy || batch.refused || batch.skipSource && !sourceUnwanted) {
             return false;
@@ -120,13 +136,13 @@ final class NativeDocumentBatch {
         }
         batch.busy = true;
         try {
-            return batch.visit(slot, handle, segment, doc, visitor);
+            return batch.visit(slot, handle, segment, doc, keep, visitor);
         } finally {
             batch.busy = false;
         }
     }
 
-    private boolean visit(int slot, long handle, int segment, int doc, Visitor visitor) throws IOException {
+    private boolean visit(int slot, long handle, int segment, int doc, boolean keep, Visitor visitor) throws IOException {
         int limit = starts[slot + 1];
         if (slot != active || next >= limit || ids[next] != doc) {
             if (slot != active) {
@@ -141,7 +157,7 @@ final class NativeDocumentBatch {
         }
         // A multi-hit plan can have one hit left after either frame limit.
         // Reuse its buffer instead of allocating and freeing a single-document blob.
-        if (next == end && (oversized >= 2 || !fill(handle, segment))) {
+        if (next == end && (oversized >= 2 || !fill(handle, segment, keep))) {
             // No callback ran. The caller reads this hit alone.
             next++;
             end = next;
@@ -154,6 +170,7 @@ final class NativeDocumentBatch {
         offset += length;
         next++;
         NativeMemory.chargeHeap(2L * length);
+        lent |= keep;
         visitor.read(buffer);
         return true;
     }
@@ -163,7 +180,7 @@ final class NativeDocumentBatch {
         return false;
     }
 
-    private boolean fill(long handle, int segment) {
+    private boolean fill(long handle, int segment, boolean keep) {
         if (!charged) {
             NativeMemory.chargeHeap(FETCH_BATCH_BYTES + (long) ids.length * Integer.BYTES);
             charged = true;
@@ -200,7 +217,14 @@ final class NativeDocumentBatch {
                 }
                 used += Integer.BYTES + length;
             }
-            if (buffer == null || buffer.capacity() < used) {
+            if (keep) {
+                // The hits keep their values: an array of their own, sized to these frames, as
+                // each hit would have copied its values anyway.
+                buffer = ByteBuffer.allocate(used).order(ByteOrder.LITTLE_ENDIAN);
+                lent = false;
+            } else if (lent || buffer == null || buffer.capacity() < used) {
+                // Never refill an array whose frames a hit kept.
+                lent = false;
                 int capacity = Math.max(4096, Integer.highestOneBit(used - 1) << 1);
                 buffer = ByteBuffer.allocate(capacity).order(ByteOrder.LITTLE_ENDIAN);
             }

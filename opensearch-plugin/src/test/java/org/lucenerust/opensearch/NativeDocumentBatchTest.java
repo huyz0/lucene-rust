@@ -4,6 +4,8 @@
 package org.lucenerust.opensearch;
 
 import java.nio.file.Path;
+import java.util.List;
+import java.util.function.IntFunction;
 import java.util.function.IntUnaryOperator;
 import java.util.stream.IntStream;
 
@@ -16,6 +18,11 @@ import org.apache.lucene.index.IndexWriter;
 import org.apache.lucene.index.IndexWriterConfig;
 import org.apache.lucene.index.NoMergePolicy;
 import org.apache.lucene.store.FSDirectory;
+import org.apache.lucene.util.BytesRef;
+import org.opensearch.common.lucene.index.SequentialStoredFieldsLeafReader;
+import org.opensearch.core.common.bytes.BytesReference;
+import org.opensearch.index.fieldvisitor.FieldsVisitor;
+import org.opensearch.index.mapper.Uid;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -76,6 +83,54 @@ public class NativeDocumentBatchTest {
                     assertTrue(NativeDocumentBatch.read(leaf, handle, 0, 0, false, frame -> assertTrue(frame.hasRemaining())));
                 } finally {
                     NativeDocumentBatch.clear();
+                }
+            }
+        }
+    }
+
+    @Test
+    public void fetchVisitorKeepsItsSourcesAcrossBatches() throws Exception {
+        NativeLibrary.load(Path.of("."));
+        int count = 100;
+        IntFunction<String> source = id -> "{\"n\":" + id + ",\"pad\":\"" + "x".repeat(900 + id) + "\"}";
+        try (var dir = FSDirectory.open(tmp.newFolder().toPath())) {
+            try (var writer = new IndexWriter(dir, new IndexWriterConfig(new StandardAnalyzer()))) {
+                for (int id = 0; id < count; id++) {
+                    var doc = new Document();
+                    doc.add(new StoredField("_id", Uid.encodeId("doc-" + id)));
+                    doc.add(new StoredField("_source", new BytesRef(source.apply(id))));
+                    writer.addDocument(doc);
+                }
+            }
+            try (var raw = DirectoryReader.open(dir)) {
+                var readers = new NativeReaders();
+                assertTrue(readers.acquire(raw).handle() > 0);
+                var reader = NativeStoredFieldsReader.wrap(raw, readers, new SearchStats(), () -> true);
+                int[] ids = IntStream.range(0, count).toArray();
+                var plain = new FieldsVisitor(true);
+                var subclass = new FieldsVisitor(true) {
+                };
+                for (FieldsVisitor visitor : List.of(plain, subclass)) {
+                    BytesReference[] kept = new BytesReference[count];
+                    NativeStoredFieldsReader.fetchStarted(false, false);
+                    try {
+                        NativeStoredFieldsReader.prefetch(reader, ids, 0, count, () -> false);
+                        var fields = ((SequentialStoredFieldsLeafReader) reader.leaves().getFirst().reader()).getSequentialStoredFieldsReader();
+                        for (int id : ids) {
+                            visitor.reset();
+                            fields.document(id, visitor);
+                            assertEquals("doc-" + id, visitor.id());
+                            kept[id] = visitor.source();
+                        }
+                    } finally {
+                        NativeStoredFieldsReader.fetchEnded();
+                    }
+                    for (int id : ids) {
+                        assertEquals(source.apply(id), kept[id].utf8ToString());
+                    }
+                    // OpenSearch's own visitor shares the batch's array; a subclass gets copies.
+                    boolean shared = kept[0].toBytesRef().bytes == kept[1].toBytesRef().bytes;
+                    assertEquals(visitor == plain, shared);
                 }
             }
         }

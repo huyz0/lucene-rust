@@ -23,7 +23,10 @@ import org.apache.lucene.index.SortedSetDocValues;
 import org.apache.lucene.index.StoredFields;
 import org.apache.lucene.store.ByteArrayDataInput;
 import org.apache.lucene.store.ByteBuffersDataInput;
+import org.apache.lucene.util.BytesRef;
 
+import org.opensearch.index.fieldvisitor.CustomFieldsVisitor;
+import org.opensearch.index.fieldvisitor.FieldsVisitor;
 import org.opensearch.search.internal.SearchContext;
 import org.opensearch.common.lucene.index.SequentialStoredFieldsLeafReader;
 
@@ -582,8 +585,9 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
             // A derived _source is rebuilt from the fields around it, and the same blob serves the
             // reads that follow, so it is never left out.
             boolean skipSource = !derived && skipsSource(visitor);
-            if (!derived && FETCHING.get()[0] == 1 && NativeDocumentBatch.read(this, h, ord, docID, skipSource, bytes ->
-                replay(fieldInfos, bytes, visitor, (fi, v) -> derivedSource(h, docID, fi, v, lucene), values(h, docID, lucene)))) {
+            boolean keep = keepsBytes(visitor);
+            if (!derived && FETCHING.get()[0] == 1 && NativeDocumentBatch.read(this, h, ord, docID, skipSource, keep, bytes ->
+                replay(fieldInfos, bytes, visitor, (fi, v) -> derivedSource(h, docID, fi, v, lucene), values(h, docID, lucene), keep))) {
                 tally.docs++;
                 tally.sequential += sequential ? 1 : 0;
                 return true;
@@ -829,7 +833,18 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
 
     static void replay(FieldInfos infos, byte[] blob, StoredFieldVisitor visitor, SourceLoader source, ValueLoader values)
         throws IOException {
-        replay(infos, ByteBuffer.wrap(blob), visitor, source, values);
+        replay(infos, ByteBuffer.wrap(blob), visitor, source, values, false);
+    }
+
+    /**
+     * Whether {@code visitor} takes its binary values ({@code _id}, {@code _source}) as slices of a
+     * buffer it may keep: OpenSearch's fetch visitors, whose {@code binaryField(FieldInfo, BytesRef)}
+     * wraps the bytes it is given. Exact classes only: a subclass may override the {@code byte[]}
+     * overload and expect a value of its own.
+     */
+    static boolean keepsBytes(StoredFieldVisitor visitor) {
+        Class<?> c = visitor.getClass();
+        return c == FieldsVisitor.class || c == CustomFieldsVisitor.class;
     }
 
     /**
@@ -853,13 +868,13 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
                     scratch.buffer = ByteBuffer.wrap(scratch.bytes);
                 }
                 MemorySegment.copy(blob, ValueLayout.JAVA_BYTE, 0, scratch.bytes, 0, n);
-                replay(infos, scratch.buffer.clear().limit(n), visitor, source, values);
+                replay(infos, scratch.buffer.clear().limit(n), visitor, source, values, false);
             } finally {
                 scratch.busy = false;
             }
             return;
         }
-        replay(infos, blob.asByteBuffer(), visitor, source, values);
+        replay(infos, blob.asByteBuffer(), visitor, source, values, false);
     }
 
     /** A thread's copy of the document being replayed, while it is. */
@@ -872,8 +887,19 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
 
     private static final ThreadLocal<ReplayScratch> REPLAY_SCRATCH = ThreadLocal.withInitial(ReplayScratch::new);
 
-    private static void replay(FieldInfos infos, ByteBuffer b, StoredFieldVisitor visitor, SourceLoader source, ValueLoader values)
-        throws IOException {
+    /**
+     * {@code lend}: {@code b} is a heap buffer that is never reused, and {@code visitor} one of
+     * {@link #keepsBytes}: binary values are handed over as slices of it, not copied.
+     */
+    private static void replay(
+        FieldInfos infos,
+        ByteBuffer b,
+        StoredFieldVisitor visitor,
+        SourceLoader source,
+        ValueLoader values,
+        boolean lend
+    ) throws IOException {
+        FieldsVisitor fields = lend && b.hasArray() ? (FieldsVisitor) visitor : null;
         b.order(ByteOrder.LITTLE_ENDIAN);
         int n = b.getInt();
         for (int i = 0; i < n; i++) {
@@ -919,7 +945,9 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
                     b.position(b.position() + len);
                 }
                 case BINARY -> {
-                    if (yes) {
+                    if (yes && fields != null) {
+                        fields.binaryField(fi, new BytesRef(b.array(), b.arrayOffset() + b.position(), len));
+                    } else if (yes) {
                         visitor.binaryField(fi, binary(b, b.position(), len));
                     }
                     b.position(b.position() + len);
