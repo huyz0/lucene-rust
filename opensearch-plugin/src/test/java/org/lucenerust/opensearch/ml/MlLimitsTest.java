@@ -58,19 +58,22 @@ public class MlLimitsTest {
         var slots = new MlTaskActivity();
         var events = new java.util.ArrayList<String>();
         slots.acquireDeployment(2);
-        var first = loads.begin("model", () -> false, org.opensearch.core.action.ActionListener.wrap(
+        var first = loads.begin("model", true, () -> false, org.opensearch.core.action.ActionListener.wrap(
             ignored -> events.add("unexpected"), e -> events.add("abandoned")));
+        var duplicate = assertThrows(MlTaskActivity.MLLimitExceededException.class,
+            () -> loads.begin("model", true, () -> true, first));
+        assertEquals("Duplicate deploy model task", duplicate.getMessage());
         var next = new java.util.concurrent.atomic.AtomicReference<org.opensearch.core.action.ActionListener<Void>>();
         var failure = assertThrows(IllegalStateException.class, () -> loads.checkCoordinator("model", () -> {
             // Synchronously inject the retry while the old handle is closing.
             slots.acquireDeployment(2);
-            next.set(loads.begin("model", () -> true, org.opensearch.core.action.ActionListener.wrap(
+            next.set(loads.begin("model", true, () -> true, org.opensearch.core.action.ActionListener.wrap(
                 ignored -> events.add("retry"), e -> events.add("wrong failure"))));
         }));
         first.onFailure(failure);
         slots.releaseDeployment();
         assertEquals(java.util.List.of("abandoned"), events);
-        org.junit.Assert.assertNull(loads.begin("model", () -> false, org.opensearch.core.action.ActionListener.wrap(
+        org.junit.Assert.assertNull(loads.begin("model", false, () -> false, org.opensearch.core.action.ActionListener.wrap(
             ignored -> events.add("shared"), e -> events.add("wrong failure"))));
         loads.checkCoordinator("model", () -> org.junit.Assert.fail("live coordinator"));
         next.get().onResponse(null);

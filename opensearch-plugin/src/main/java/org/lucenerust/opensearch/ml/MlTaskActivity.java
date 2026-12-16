@@ -130,7 +130,7 @@ final class MlTaskActivity {
         stats.executing.incrementAndGet();
         try {
             PlainActionFuture<Void> f = PlainActionFuture.newFuture();
-            local.deploy(modelId, () -> ml.stockNodes.canReport(ml, coordinator), f);
+            local.deploy(modelId, coordinator != null, () -> ml.stockNodes.canReport(ml, coordinator), f);
             f.actionGet(TimeValue.timeValueMinutes(10));
             stats.request(String.valueOf(local.function(modelId)), modelId, "deploy");
         } catch (RuntimeException e) {
@@ -154,7 +154,11 @@ final class MlTaskActivity {
 
     static final class MLLimitExceededException extends org.opensearch.OpenSearchException {
         MLLimitExceededException() {
-            super(LIMIT);
+            this(LIMIT);
+        }
+
+        MLLimitExceededException(String message) {
+            super(message);
         }
     }
 }

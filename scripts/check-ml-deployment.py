@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Interrupt a pinned deployment on a disposable ML worker and recover on another node."""
 import concurrent.futures
+import json
 import os
 from pathlib import Path
 import runpy
@@ -61,7 +62,7 @@ def contention(nodes, worker, files):
     print("Verified registration contention and recovery", worker, flush=True)
 
 
-def prove(variant, files, lose_coordinator=False):
+def prove(variant, files, lose_coordinator=False, overlap=False):
     archive = files.content
     prefix = "deploy-" + secrets.token_hex(5)
     names = [prefix + suffix for suffix in ("-manager", "-worker", "-spare")]
@@ -89,7 +90,7 @@ def prove(variant, files, lose_coordinator=False):
         coord.ok("PUT", "/_cluster/settings", {"persistent": {**ml.SETTINGS["persistent"],
             "plugins.ml_commons.allow_custom_deployment_plan": True,
             "plugins.ml_commons.only_run_on_ml_node": lose_coordinator,
-            "plugins.ml_commons.max_deploy_model_tasks_per_node": 1,
+            "plugins.ml_commons.max_deploy_model_tasks_per_node": 2 if overlap else 1,
             "plugins.ml_commons.model_auto_redeploy.enable": False,
             "plugins.ml_commons.ml_task_timeout_in_seconds": 8,
             "plugins.ml_commons.sync_up_job_interval_in_seconds": 2}})
@@ -181,6 +182,10 @@ def prove(variant, files, lose_coordinator=False):
                     code, ack = future.result(timeout=20)
                     if code != 200:
                         raise AssertionError((code, ack))
+                    if overlap:
+                        second = spare.ok("POST", path + "/_deploy", {"node_ids": [ids[names[1]]]})
+                        if second["task_id"] == ack["task_id"]:
+                            raise AssertionError(("duplicate deployment task id", ack, second))
                     ml.nodectl.kill(names[3])
                     # The paused worker holds up publication. Wait for the manager to start
                     # processing the departure before allowing the worker to receive queued work.
@@ -206,20 +211,52 @@ def prove(variant, files, lose_coordinator=False):
             task_path = base + "tasks/" + ack["task_id"]
             for _ in range(90):
                 model = coord.ok("GET", path)
-                if model["model_state"] == "DEPLOY_FAILED":
+                if overlap:
+                    other = spare.ok("GET", base + "tasks/" + second["task_id"])
+                    if model["model_state"] == "DEPLOYED" and other["state"] == "COMPLETED":
+                        break
+                    if model["model_state"] == "DEPLOY_FAILED" and other.get("error"):
+                        break
+                elif model["model_state"] == "DEPLOY_FAILED":
                     break
                 time.sleep(.5)
             task = spare.ok("GET", task_path)
             print(variant, "coordinator loss", model["model_state"], model.get("current_worker_node_count"),
                   task["state"], task.get("error"), flush=True)
+            if overlap and model["model_state"] == "DEPLOYED":
+                # Both tasks queued while the worker was paused. Its executor may admit the survivor first.
+                done = spare.task(second["task_id"])
+                if (task["state"] != "CREATED" or task.get("error") or done["state"] != "COMPLETED"
+                        or done.get("error") or done["worker_node"] != [ids[names[1]]]
+                        or model.get("current_worker_node_count") != 1):
+                    raise AssertionError(("surviving deployment", task, done))
+                for caller in nodes[:3]:
+                    prediction = caller.ok("POST", base + "_predict/text_embedding/" + mid, {"text_docs": ["hello"]})
+                    if len(prediction["inference_results"][0]["output"][0]["data"]) != 32:
+                        raise AssertionError(prediction)
+                print("surviving deployment completed", variant, flush=True)
+                return
             if (model["model_state"], model.get("current_worker_node_count"), task["state"], task.get("error")) != (
                     "DEPLOY_FAILED", 0, "CREATED", None):
                 raise AssertionError((model["model_state"], task))
+            if overlap:
+                other = spare.ok("GET", base + "tasks/" + second["task_id"])
+                # A stock coordinator can publish a late RUNNING acknowledgement after the failure.
+                states = ("FAILED",) if variant == "plugin" else ("FAILED", "RUNNING")
+                worker = ids[names[1]]
+                if (other["state"] not in states or other["worker_node"] != [worker]
+                        or json.loads(other.get("error", "{}")) != {worker: "Duplicate deploy model task"}):
+                    raise AssertionError(("overlapping deployment", other))
+                print("duplicate deploy", variant, other["state"], other["error"], flush=True)
             predict = base + "_predict/text_embedding/" + mid
             for caller in nodes[:3]:
                 code, _ = caller.call("POST", predict, {"text_docs": ["hello"]})
                 if code != 400:
                     raise AssertionError(("orphan prediction", code))
+            if overlap:
+                # A duplicate failure can precede cleanup of the original load. Clear the worker
+                # explicitly before recovery. The single-task case still retries directly.
+                spare.ok("POST", path + "/_undeploy")
             retry = spare.ok("POST", path + "/_deploy", {"node_ids": [ids[names[1]]]})
             done = coord.task(retry["task_id"])
             if done["state"] != "COMPLETED" or done["worker_node"] != [ids[names[1]]]:
@@ -278,3 +315,5 @@ if __name__ == "__main__":
         prove(variant, files, True)
     prove("mixed", files, True)
     prove("reverse", files, True)
+    for variant in ("stock", "plugin", "mixed"):
+        prove(variant, files, True, overlap=True)

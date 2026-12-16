@@ -9,7 +9,7 @@ including optional production features. Track experimental features separately.
 | Contract | Existing comparisons in scripts/ | Remaining evidence required |
 | --- | --- | --- |
 | Groups, models and tasks | check-ml-plugin.py groups, models, tasks, modelops and the secure tests below | Tenant-aware dispatch under Security |
-| Local inference | encoding, sparse, similarity, asymmetric, torchscript, models, extractive, disk, limits | Coordinator loss during concurrent shared loads and repeated local model measurements |
+| Local inference | encoding, sparse, similarity, asymmetric, torchscript, models, extractive, disk, limits | Interruption during native initialization and repeated local model measurements |
 | Connectors and remote inference | remote, check-ml-batch.py and the secure rolling test | Live experimental streaming transport (separate from production) |
 | Agents and memory | agents, check-ml-v2.py, check-ml-mcp.py | Tenant-aware operations and secured combinations of tools and processors |
 | Ingest and search processors | check-neural-plugin.py | Additional tenant-scoped processor combinations |
@@ -205,8 +205,23 @@ remains `CREATED` even after the configured timeout and a successful retry.
 All three survivors reject prediction with HTTP 400 before retry and
 return a 32-value embedding afterwards. The retry targets the same worker
 with one deployment slot. The mixed case registers through a stock
-coordinator and deploys on an accelerated worker. This test does not interrupt native initialization
-mid-call or exercise simultaneous requests for the same model.
+coordinator and deploys on an accelerated worker.
+
+With two deployment slots, the same test queues two explicit tasks for
+one model on a paused worker and stops the first coordinator. Stock
+3.9.0.0 `MLModelCacheHelper.initModelState` rejects a duplicate explicit
+deployment while the model is loading. The surviving request can also
+win admission and complete with one worker. Both outcomes occurred on
+stock. A duplicate carries the worker ID and `Duplicate deploy model task`.
+Stock sometimes reported `RUNNING` with that error after 30 seconds.
+The accelerated coordinator reports `FAILED`. An immediate retry also
+hit the duplicate error on stock, so the overlap test undeploys before
+retrying. It requires successful predictions from all three survivors.
+
+`MlLimitsTest.retryDuringNativeCleanupKeepsItsOwnCompletion` fixes the
+admission order and checks that the duplicate cannot keep an abandoned
+load alive. Automatic loads can still share completion. These tests do
+not interrupt native initialization mid-call.
 
 ### Registration across nodes
 
