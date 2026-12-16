@@ -61,12 +61,29 @@ public class FetchBench {
             FieldsVisitor fv = new FieldsVisitor(true);
             BytesReference[] sources = new BytesReference[hits];
             String[] ids = new String[hits];
+            Integer count = Integer.getInteger("count");
+            if (count != null) {
+                // Instruction counting: one variant, `warm` requests, then exactly `count`
+                // requests. Run under `perf stat` at two counts; the difference is the per-request cost.
+                String v = variants[0];
+                NativeSource.enabled = v.startsWith("nativesrc");
+                RELEASE = !v.equals("nativesrc-norelease");
+                String base = v.equals("stock") || v.startsWith("core") ? v : "plugin";
+                DirectoryReader reader = base.equals("stock") ? raw : wrapped;
+                int warm = Integer.getInteger("warm", 100_000);
+                int r = 0;
+                for (int i = 0; i < warm; i++) request(reader, base, reqs[r++ & 4095], fv, sources, ids, response);
+                for (int i = 0; i < count; i++) request(reader, base, reqs[r++ & 4095], fv, sources, ids, response);
+                System.out.println("RESULT count variant=" + v + " requests=" + count + " sink " + (sink & 0xff));
+                return;
+            }
             double[][] res = new double[variants.length][rounds];
             int r = 0;
             for (int round = -2; round < rounds; round++) {
                 for (int vi = 0; vi < variants.length; vi++) {
                     String v = variants[vi];
-                    NativeSource.enabled = v.equals("nativesrc");
+                    NativeSource.enabled = v.startsWith("nativesrc");
+                    RELEASE = !v.equals("nativesrc-norelease");
                     String base = v.equals("stock") || v.startsWith("core") ? v : "plugin";
                     DirectoryReader reader = base.equals("stock") ? raw : wrapped;
                     long t0 = System.nanoTime(), end = t0 + (long) (cell * 1e9), now;
@@ -84,7 +101,8 @@ public class FetchBench {
                 System.out.printf(Locale.ROOT, "RESULT variant=%s shape=%s response=%s median_ns_per_doc=%.0f p25=%.0f p75=%.0f%n",
                     variants[vi], shape, response, x[x.length / 2], x[x.length / 4], x[(3 * x.length) / 4]);
             }
-            System.out.println("sink " + (sink & 0xff));
+            System.out.println("sink " + (sink & 0xff) + " mapped=" + NativeSource.mapped() + " pooled=" + NativeSource.pooled()
+                + " leaked=" + NativeSource.leaked() + " stale=" + NativeSource.stale());
         }
     }
 
@@ -202,7 +220,13 @@ public class FetchBench {
             if (plugin) NativeStoredFieldsReader.fetchEnded();
         }
         finish(docs, sources, ids, response);
+        if (plugin && RELEASE) {
+            // What the core does once the response holding these hits is written.
+            for (int i = 0; i < docs.length; i++) NativeSource.release(sources[i]);
+        }
     }
+
+    static boolean RELEASE = true;
 
     static void finish(int[] docs, BytesReference[] sources, String[] ids, boolean response) throws java.io.IOException {
         if (response) {

@@ -16,11 +16,14 @@ compile() {
 }
 java_run() {
   local which=$1; shift
-  env -u _JAVA_OPTIONS taskset -c "${CPU:-1}" "$JAVA/java" -Xms2g -Xmx2g ${JOPTS:-} --enable-native-access=ALL-UNNAMED \
+  env -u _JAVA_OPTIONS ${PERF:-} taskset -c "${CPU:-1}" "$JAVA/java" -Xms2g -Xmx2g ${JOPTS:-} --enable-native-access=ALL-UNNAMED \
     -Daccelerated.library.path="$NATIVE_LIB" -cp "$OUT:$PLUGIN_CLASSES:$(lib "$which")/*" \
     org.lucenerust.opensearch.FetchBench "$@"
 }
 case $1 in
+  # bench/run.sh count <stock|patched> <index-dir> <variant> <shape> <hits> <requests> [response]: instructions:u for one variant
+  count) compile "$2"; JOPTS="-Dhits=$6 -Dcount=$7 ${JOPTS:-}" PERF="${PERF-perf stat -x, -e instructions:u -o /dev/stderr}" \
+           java_run "$2" run "$3" "$4" "$5" 1 1 "${8:-}" 2>&1 | grep -E "RESULT|instructions" ;;
   build) compile stock; java_run stock build "$2" "$3" "$4" ;;
-  run) compile "$2"; JOPTS="-Dhits=$6 ${JOPTS:-}" java_run "$2" run "$3" "$4" "$5" "$7" 1 "${8:-}" | grep RESULT | sed "s/^/$2 /" ;;
+  run) compile "$2"; JOPTS="-Dhits=$6 ${JOPTS:-}" java_run "$2" run "$3" "$4" "$5" "$7" 1 "${8:-}" | grep -E "RESULT|sink|Exception" | sed "s/^/$2 /" ;;
 esac

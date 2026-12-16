@@ -54,6 +54,8 @@ final class NativeDocumentBatch {
     private boolean skipSource;
     /** A read kept slices of {@link #buffer}: the next fill copies into a new array. */
     private boolean lent;
+    /** The native block {@link #buffer} is a view of, when the frames are kept in place (NativeSource). */
+    private NativeSource.Lease lease;
 
     static void plan(Object leaf, int[] ids, int from, int count, boolean skipSource) {
         if (count < 2 || Binding.READ == null) {
@@ -107,6 +109,11 @@ final class NativeDocumentBatch {
             if (batch.lent) {
                 batch.buffer = null;
                 batch.lent = false;
+            }
+            if (batch.lease != null) {
+                batch.buffer = null;
+                batch.lease.drop();
+                batch.lease = null;
             }
         }
     }
@@ -187,11 +194,12 @@ final class NativeDocumentBatch {
         }
         int count = Math.min(FETCH_BATCH_DOCS, starts[active + 1] - next);
         // A kept frame on a core that takes _source as it is: written once, natively, and kept there.
-        MemorySegment block = keep && NativeSource.available() ? NativeSource.allocate() : null;
+        NativeSource.Lease block = keep && NativeSource.available() ? NativeSource.lease() : null;
         boolean inPlace = block != null;
+        boolean filled = false;
         try (NativeCall.Scratch scratch = NativeCall.Scratch.open()) {
             MemorySegment docs = scratch.alloc((long) count * Integer.BYTES);
-            MemorySegment bytes = inPlace ? block : scratch.alloc(FETCH_BATCH_BYTES);
+            MemorySegment bytes = inPlace ? block.memory() : scratch.alloc(FETCH_BATCH_BYTES);
             MemorySegment.copy(ids, next, docs, JAVA_INT, 0, count);
             int rc;
             try {
@@ -220,8 +228,13 @@ final class NativeDocumentBatch {
                 }
                 used += Integer.BYTES + length;
             }
+            if (lease != null) {
+                lease.drop();
+                lease = null;
+            }
             if (inPlace) {
                 buffer = bytes.asSlice(0, used).asByteBuffer().order(ByteOrder.LITTLE_ENDIAN);
+                lease = block;
                 lent = false;
             } else if (keep) {
                 // The hits keep their values: an array of their own, sized to these frames, as
@@ -240,7 +253,18 @@ final class NativeDocumentBatch {
             oversized = 0;
             offset = Integer.BYTES;
             end = next + frames;
+            filled = true;
             return true;
+        } finally {
+            if (inPlace && !filled) {
+                block.drop();
+            }
         }
+    }
+
+    /** The lease on the native block this thread's batch reads from, if its frames are kept in place. */
+    static NativeSource.Lease lease() {
+        NativeDocumentBatch batch = CURRENT.get();
+        return batch == null ? null : batch.lease;
     }
 }

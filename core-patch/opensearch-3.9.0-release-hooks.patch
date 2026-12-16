@@ -1,0 +1,231 @@
+diff --git a/server/src/main/java/org/opensearch/action/search/SearchTransportService.java b/server/src/main/java/org/opensearch/action/search/SearchTransportService.java
+index fec8c4e..0a4f6cf 100644
+--- a/server/src/main/java/org/opensearch/action/search/SearchTransportService.java
++++ b/server/src/main/java/org/opensearch/action/search/SearchTransportService.java
+@@ -32,6 +32,7 @@
+ 
+ package org.opensearch.action.search;
+ 
++import org.opensearch.transport.TransportChannel;
+ import org.opensearch.action.ActionListenerResponseHandler;
+ import org.opensearch.action.IndicesRequest;
+ import org.opensearch.action.OriginalIndices;
+@@ -493,6 +494,35 @@ public class SearchTransportService {
+         }
+     }
+ 
++    /**
++     * Releases the fetched hits' {@code _source} (see {@link org.opensearch.search.SearchHit#releaseSource})
++     * once the result is serialized to another node. A result for this node is handed over as it is
++     * ({@code direct} channel) and released when its search response is written.
++     */
++    static <T extends SearchPhaseResult> ActionListener<T> releasingSources(TransportChannel channel, ActionListener<T> listener) {
++        if ("transport".equals(channel.getChannelType()) == false) {
++            return listener;
++        }
++        return new ActionListener<>() {
++            @Override
++            public void onResponse(T result) {
++                try {
++                    listener.onResponse(result);
++                } finally {
++                    FetchSearchResult fetch = result.fetchResult();
++                    if (fetch != null && fetch.hits() != null) {
++                        fetch.hits().releaseSources();
++                    }
++                }
++            }
++
++            @Override
++            public void onFailure(Exception e) {
++                listener.onFailure(e);
++            }
++        };
++    }
++
+     public static void registerRequestHandler(TransportService transportService, SearchService searchService) {
+         transportService.registerRequestHandler(
+             FREE_CONTEXT_SCROLL_ACTION_NAME,
+@@ -569,7 +599,7 @@ public class SearchTransportService {
+                     request,
+                     false,
+                     (SearchShardTask) task,
+-                    new ChannelActionListener<>(channel, QUERY_ACTION_NAME, request)
++                    releasingSources(channel, new ChannelActionListener<>(channel, QUERY_ACTION_NAME, request))
+                 );
+             }
+         );
+@@ -618,7 +648,7 @@ public class SearchTransportService {
+                 searchService.executeFetchPhase(
+                     request,
+                     (SearchShardTask) task,
+-                    new ChannelActionListener<>(channel, QUERY_FETCH_SCROLL_ACTION_NAME, request)
++                    releasingSources(channel, new ChannelActionListener<>(channel, QUERY_FETCH_SCROLL_ACTION_NAME, request))
+                 );
+             }
+         );
+@@ -632,7 +662,7 @@ public class SearchTransportService {
+                 searchService.executeFetchPhase(
+                     request,
+                     (SearchShardTask) task,
+-                    new ChannelActionListener<>(channel, FETCH_ID_SCROLL_ACTION_NAME, request)
++                    releasingSources(channel, new ChannelActionListener<>(channel, FETCH_ID_SCROLL_ACTION_NAME, request))
+                 );
+             }
+         );
+@@ -649,7 +679,7 @@ public class SearchTransportService {
+                 searchService.executeFetchPhase(
+                     request,
+                     (SearchShardTask) task,
+-                    new ChannelActionListener<>(channel, FETCH_ID_ACTION_NAME, request)
++                    releasingSources(channel, new ChannelActionListener<>(channel, FETCH_ID_ACTION_NAME, request))
+                 );
+             }
+         );
+diff --git a/server/src/main/java/org/opensearch/rest/action/search/RestMultiSearchAction.java b/server/src/main/java/org/opensearch/rest/action/search/RestMultiSearchAction.java
+index 0adefc5..649ab7d 100644
+--- a/server/src/main/java/org/opensearch/rest/action/search/RestMultiSearchAction.java
++++ b/server/src/main/java/org/opensearch/rest/action/search/RestMultiSearchAction.java
+@@ -32,6 +32,9 @@
+ 
+ package org.opensearch.rest.action.search;
+ 
++import org.opensearch.core.xcontent.XContentBuilder;
++import org.opensearch.rest.RestResponse;
++import org.opensearch.action.search.MultiSearchResponse;
+ import org.opensearch.action.search.MultiSearchAction;
+ import org.opensearch.action.search.MultiSearchRequest;
+ import org.opensearch.action.search.SearchRequest;
+@@ -111,7 +114,20 @@ public class RestMultiSearchAction extends BaseRestHandler {
+         final MultiSearchRequest multiSearchRequest = parseRequest(request, client.getNamedWriteableRegistry(), allowExplicitIndex);
+         return channel -> {
+             final RestCancellableNodeClient cancellableClient = new RestCancellableNodeClient(client, request.getHttpChannel());
+-            cancellableClient.execute(MultiSearchAction.INSTANCE, multiSearchRequest, new RestToXContentListener<>(channel));
++            cancellableClient.execute(MultiSearchAction.INSTANCE, multiSearchRequest, new RestToXContentListener<>(channel) {
++                @Override
++                public RestResponse buildResponse(MultiSearchResponse response, XContentBuilder builder) throws Exception {
++                    try {
++                        return super.buildResponse(response, builder);
++                    } finally {
++                        for (MultiSearchResponse.Item item : response.getResponses()) {
++                            if (item.getResponse() != null && item.getResponse().getHits() != null) {
++                                item.getResponse().getHits().releaseSources();
++                            }
++                        }
++                    }
++                }
++            });
+         };
+     }
+ 
+diff --git a/server/src/main/java/org/opensearch/rest/action/search/RestSearchAction.java b/server/src/main/java/org/opensearch/rest/action/search/RestSearchAction.java
+index 56bde8d..f0e1fcb 100644
+--- a/server/src/main/java/org/opensearch/rest/action/search/RestSearchAction.java
++++ b/server/src/main/java/org/opensearch/rest/action/search/RestSearchAction.java
+@@ -32,6 +32,11 @@
+ 
+ package org.opensearch.rest.action.search;
+ 
++import org.opensearch.search.SearchHit;
++import org.opensearch.core.xcontent.XContentBuilder;
++import org.opensearch.rest.RestResponse;
++import org.opensearch.rest.RestChannel;
++import org.opensearch.action.search.SearchResponse;
+ import org.apache.logging.log4j.LogManager;
+ import org.apache.logging.log4j.Logger;
+ import org.opensearch.ExceptionsHelper;
+@@ -166,7 +171,26 @@ public class RestSearchAction extends BaseRestHandler {
+         }
+         return channel -> {
+             RestCancellableNodeClient cancelClient = new RestCancellableNodeClient(client, request.getHttpChannel());
+-            cancelClient.execute(SearchAction.INSTANCE, searchRequest, new RestStatusToXContentListener<>(channel));
++            cancelClient.execute(SearchAction.INSTANCE, searchRequest, releasingSources(channel));
++        };
++    }
++
++    /**
++     * Writes the response, then releases the hits' {@code _source} (see {@link SearchHit#releaseSource}):
++     * the response is serialized before {@code buildResponse} returns, and nothing reads it after.
++     */
++    public static RestStatusToXContentListener<SearchResponse> releasingSources(RestChannel channel) {
++        return new RestStatusToXContentListener<>(channel) {
++            @Override
++            public RestResponse buildResponse(SearchResponse response, XContentBuilder builder) throws Exception {
++                try {
++                    return super.buildResponse(response, builder);
++                } finally {
++                    if (response.getHits() != null) {
++                        response.getHits().releaseSources();
++                    }
++                }
++            }
+         };
+     }
+ 
+diff --git a/server/src/main/java/org/opensearch/rest/action/search/RestSearchScrollAction.java b/server/src/main/java/org/opensearch/rest/action/search/RestSearchScrollAction.java
+index a40872e..690c1f2 100644
+--- a/server/src/main/java/org/opensearch/rest/action/search/RestSearchScrollAction.java
++++ b/server/src/main/java/org/opensearch/rest/action/search/RestSearchScrollAction.java
+@@ -95,7 +95,7 @@ public class RestSearchScrollAction extends BaseRestHandler {
+                 }
+             }
+         });
+-        return channel -> client.searchScroll(searchScrollRequest, new RestStatusToXContentListener<>(channel));
++        return channel -> client.searchScroll(searchScrollRequest, RestSearchAction.releasingSources(channel));
+     }
+ 
+     @Override
+diff --git a/server/src/main/java/org/opensearch/search/SearchHit.java b/server/src/main/java/org/opensearch/search/SearchHit.java
+index c88291c..94ef13c 100644
+--- a/server/src/main/java/org/opensearch/search/SearchHit.java
++++ b/server/src/main/java/org/opensearch/search/SearchHit.java
+@@ -38,6 +38,7 @@ import org.opensearch.Version;
+ import org.opensearch.action.OriginalIndices;
+ import org.opensearch.common.Nullable;
+ import org.opensearch.common.annotation.PublicApi;
++import org.opensearch.common.lease.Releasable;
+ import org.opensearch.common.document.DocumentField;
+ import org.opensearch.common.xcontent.XContentHelper;
+ import org.opensearch.core.ParseField;
+@@ -616,6 +617,23 @@ public final class SearchHit implements Writeable, ToXContentObject, Iterable<Do
+     /**
+      * @return Inner hits or <code>null</code> if there are none
+      */
++    /**
++     * Releases this hit's {@code _source}, and its inner hits', if a reader handed it over in memory that
++     * is only valid until the response holding the hit is written ({@link Releasable}). Called once that
++     * response is written; a source that is not {@link Releasable} is left alone. Releasing twice does
++     * nothing.
++     */
++    public void releaseSource() {
++        if (source instanceof Releasable releasable) {
++            releasable.close();
++        }
++        if (innerHits != null) {
++            for (SearchHits inner : innerHits.values()) {
++                inner.releaseSources();
++            }
++        }
++    }
++
+     public Map<String, SearchHits> getInnerHits() {
+         return innerHits;
+     }
+diff --git a/server/src/main/java/org/opensearch/search/SearchHits.java b/server/src/main/java/org/opensearch/search/SearchHits.java
+index 4735180..406f9ff 100644
+--- a/server/src/main/java/org/opensearch/search/SearchHits.java
++++ b/server/src/main/java/org/opensearch/search/SearchHits.java
+@@ -167,6 +167,13 @@ public final class SearchHits implements Writeable, ToXContentFragment, Iterable
+         return this.hits;
+     }
+ 
++    /** Releases every hit's {@code _source} once the response holding them is written (see {@link SearchHit#releaseSource}). */
++    public void releaseSources() {
++        for (SearchHit hit : hits) {
++            hit.releaseSource();
++        }
++    }
++
+     /**
+      * Creates a deep copy of this SearchHits instance.
+      *
