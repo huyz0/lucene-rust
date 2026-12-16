@@ -284,6 +284,7 @@ final class DirectSearch {
         long countLimit = tracked == null ? TOTAL_HITS_THRESHOLD : tracked < 0 ? 0 : tracked == Integer.MAX_VALUE ? Long.MAX_VALUE : tracked;
         return () -> {
             try (Engine.Searcher searcher = shard.acquireSearcher("direct_search")) {
+                long queryStart = System.nanoTime();
                 DirectResponse.Hits hits = DirectRequestCache.eligible(service, source, request, from + size)
                     ? DirectRequestCache.answer(
                         shard,
@@ -295,6 +296,8 @@ final class DirectSearch {
                 if (hits == null) {
                     return false;
                 }
+                ShardSearchCounts.query(shard, System.nanoTime() - queryStart);
+                long fetchStart = System.nanoTime();
                 if (source.docValueFields() != null && source.docValueFields().isEmpty() == false) {
                     QueryShardContext fieldContext = service.newQueryShardContext(0, new IndexSearcher(searcher.getIndexReader()), System::currentTimeMillis, null);
                     DirectFields fields = DirectFields.of(source.docValueFields(), service.mapperService(), fieldContext);
@@ -306,6 +309,9 @@ final class DirectSearch {
                 org.opensearch.core.common.bytes.BytesReference json = DirectResponse.write(index, searcher.getIndexReader(), start, from, size, countLimit, hits, shape);
                 if (json == null) {
                     return false;
+                }
+                if (hits.docs() != null && hits.counts()[0] > from) {
+                    ShardSearchCounts.fetch(shard, System.nanoTime() - fetchStart);
                 }
                 if (events != null) events.forEach(EventStatsManager::increment);
                 reply(channel, index, source, json, start, hits.counts()[1]);
