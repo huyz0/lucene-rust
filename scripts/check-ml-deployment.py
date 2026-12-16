@@ -27,6 +27,8 @@ def prove(variant, archive, lose_coordinator=False):
             # Keep both copies of ML metadata on the surviving data nodes.
             roles = ["node.roles=ml"] if i == 1 else ["node.roles=[]"] if i == 3 else []
             kind = ("plugin" if i == 1 else "stock") if variant == "mixed" else variant
+            if variant == "reverse":
+                kind = "stock" if i == 1 else "plugin"
             ml.nodectl.run(name, kind, 19266+i, transport=19366+i, heap="1g", settings=settings + roles, wait=False)
         for node in nodes:
             ml.wait(node)
@@ -36,20 +38,79 @@ def prove(variant, archive, lose_coordinator=False):
         ids = {n["name"]: key for key, n in coord.ok("GET", "/_nodes")["nodes"].items()}
         coord.ok("PUT", "/_cluster/settings", {"persistent": {**ml.SETTINGS["persistent"],
             "plugins.ml_commons.allow_custom_deployment_plan": True,
+            "plugins.ml_commons.only_run_on_ml_node": lose_coordinator,
             "plugins.ml_commons.max_deploy_model_tasks_per_node": 1,
             "plugins.ml_commons.model_auto_redeploy.enable": False,
             "plugins.ml_commons.ml_task_timeout_in_seconds": 8,
             "plugins.ml_commons.sync_up_job_interval_in_seconds": 2}})
-        # Isolate deployment from registration dispatch. The mixed worker owns the model upload.
-        task = ml.register(nodes[1] if variant == "mixed" else coord, "tiny-bert", archive, "bert", "mean", True)
+        if lose_coordinator:
+            # A success on a local stock worker would bypass the wire contract.
+            key = "plugins.ml_commons.max_register_model_tasks_per_node"
+            coord.ok("PUT", "/_cluster/settings", {"persistent": {key: 0}})
+            denied = spare.task(ml.register(coord, "tiny-bert", archive, "bert", "mean", True)["task_id"])
+            if denied["worker_node"] != [ids[names[1]]] or denied["state"] != "FAILED" or "exceed max running task limit" not in denied.get("error", ""):
+                raise AssertionError(("registration quota", denied))
+            coord.ok("PUT", "/_cluster/settings", {"persistent": {key: 1}})
+        options = {"model_id": "local-encoder", "is_enabled": True,
+                   "guardrails": {"type": "local_regex", "input_guardrail": {"regex": ["blocked"]}},
+                   "rate_limiter": {"limit": "200", "unit": "MINUTES"},
+                   "deploy_setting": {"is_auto_deploy_enabled": False, "model_ttl_minutes": 60}} if lose_coordinator else {}
+        if lose_coordinator:
+            if variant == "plugin":
+                # Stock validates 256 bytes but cannot create that cache component on Linux.
+                long_id = "m" * 256
+                extra = ml.register(coord, "tiny-bert", archive, "bert", "mean", True, model_id=long_id)
+                if spare.task(extra["task_id"]).get("model_id") != long_id:
+                    raise AssertionError("maximum model ID was not preserved")
+                long_path = base + "models/" + long_id
+                extra = coord.ok("POST", long_path + "/_deploy", {"node_ids": [ids[names[1]]]})
+                loaded = spare.task(extra["task_id"])
+                if loaded["state"] != "COMPLETED":
+                    raise AssertionError(loaded)
+                spare.ok("POST", long_path + "/_undeploy")
+                spare.ok("DELETE", long_path)
+            for pooling in ("WEIGHTED_MEAN", "LAST_TOKEN"):
+                extra = ml.register(coord, "tiny-bert", archive, "bert", pooling, True)
+                other = spare.task(extra["task_id"])
+                saved = coord.ok("GET", base + "models/" + other["model_id"])
+                if saved["model_config"]["pooling_mode"] != pooling:
+                    raise AssertionError(("pooling", pooling, saved["model_config"]))
+        request = dict(options, rate_limiter={"limit": 200, "unit": "MINUTES"}) if options else {}
+        task = ml.register(coord, "tiny-bert", archive, "bert", "mean", True, **request)
         registration = coord.task(task["task_id"])
         if "model_id" not in registration:
             raise AssertionError(registration)
+        if lose_coordinator and registration["worker_node"] != [ids[names[1]]]:
+            raise AssertionError(("wrong registration worker", registration))
         mid = registration["model_id"]
         path = base + "models/" + mid
+        if options:
+            model = spare.ok("GET", path)
+            print("registered", variant, mid, {key: model.get(key) for key in options if key != "model_id"}, flush=True)
+            if mid != options["model_id"] or any(model.get(k) != v for k, v in options.items() if k != "model_id"):
+                raise AssertionError(("registration fields", variant, mid))
+            duplicate = ml.register(coord, "tiny-bert", archive, "bert", "mean", True, **dict(options, is_enabled=False))
+            conflict = spare.task(duplicate["task_id"])
+            print("duplicate", variant, conflict["state"], conflict.get("error"), flush=True)
+            if (conflict["state"], conflict.get("error")) != ("FAILED", f"model id '{mid}' already exists"):
+                raise AssertionError(("duplicate model", variant, conflict))
+            if spare.ok("GET", path).get("is_enabled") is not True:
+                raise AssertionError(("overwrote registered model", variant, conflict))
         health = coord.ok("GET", "/_cluster/health?wait_for_status=green&timeout=60s")
         if health["timed_out"]:
             raise AssertionError(health)
+        if variant == "reverse":
+            # Stock owns the deployment task when it is the only eligible worker.
+            ack = nodes[3].ok("POST", path + "/_deploy", {"node_ids": [ids[names[1]]]})
+            done = spare.task(ack["task_id"])
+            if done["state"] != "COMPLETED" or done["worker_node"] != [ids[names[1]]]:
+                raise AssertionError(done)
+            for caller in nodes:
+                prediction = caller.ok("POST", base + "_predict/text_embedding/" + mid, {"text_docs": ["hello"]})
+                if len(prediction["inference_results"][0]["output"][0]["data"]) != 32:
+                    raise AssertionError(prediction)
+            print(variant, "stock worker registered and deployed, predictions on four coordinators", flush=True)
+            return
         with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
             worker = ml.nodectl.pid(names[1])
             os.kill(worker, signal.SIGSTOP)
@@ -70,6 +131,17 @@ def prove(variant, archive, lose_coordinator=False):
                     if code != 200:
                         raise AssertionError((code, ack))
                     ml.nodectl.kill(names[3])
+                    # The paused worker holds up publication. Wait for the manager to start
+                    # processing the departure before allowing the worker to receive queued work.
+                    for _ in range(100):
+                        tasks = coord.ok("GET", "/_cluster/pending_tasks")["tasks"]
+                        if any(t["source"] == "node-left" and t["executing"] for t in tasks):
+                            break
+                        if ids[names[3]] not in coord.ok("GET", "/_cluster/state/nodes?local=true")["nodes"]:
+                            break
+                        time.sleep(.05)
+                    else:
+                        raise AssertionError(("coordinator removal not started", tasks))
             finally:
                 if lose_coordinator:
                     os.kill(worker, signal.SIGCONT)
@@ -154,3 +226,4 @@ if __name__ == "__main__":
         prove(variant, archive)
         prove(variant, archive, True)
     prove("mixed", archive, True)
+    prove("reverse", archive, True)

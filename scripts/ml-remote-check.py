@@ -419,6 +419,9 @@ def blueprints(c, ours, stock, run):
             for route, payload in calls:
                 path = f"/_plugins/_ml/models/{mid}/_predict" if route == "remote" else f"/_plugins/_ml/_predict/{route}/{mid}"
                 out.append((answer(n.call("POST", path, payload)), seen(take())))
+                if len(out) == 4 and len(calls) > 1:
+                    # The first prediction auto-deploys. Await its published state before the next call.
+                    settled(n, mid)
                 if label.startswith("step "):
                     result, requests = out[-1]
                     step = int(label.split()[1])
@@ -456,9 +459,9 @@ def blueprints(c, ours, stock, run):
                     if case == 5 and actual.get("s") != "s":
                         raise AssertionError((side, actual))
             out.append(pick(settled(n, mid), MODEL_FIELDS))
-            n.call("POST", f"/_plugins/_ml/models/{mid}/_undeploy")
-            n.call("DELETE", f"/_plugins/_ml/models/{mid}")
-            n.call("DELETE", f"/_plugins/_ml/connectors/{cid}")
+            n.ok("POST", f"/_plugins/_ml/models/{mid}/_undeploy")
+            n.ok("DELETE", f"/_plugins/_ml/models/{mid}")
+            n.ok("DELETE", f"/_plugins/_ml/connectors/{cid}")
             rows[side] = scrub(out, [mid, cid, side])
         names = ["create", "register", "register task"] + [f"{r} {i}" for i, (r, _) in enumerate(calls)] + ["model"]
         for i, what in enumerate(names):
@@ -487,7 +490,13 @@ def lifecycle(c, ours, stock, run):
         s, r = n.call("PUT", f"/_plugins/_ml/connectors/{cid}", {"description": "e", "credential": {"key": "sk2"}})
         out.append((s, r.get("result") if s == 200 else answer((s, r))))
         out.append(n.ok("GET", f"/_plugins/_ml/connectors/{cid}").get("description"))
-        reg = n.ok("POST", "/_plugins/_ml/models/_register?deploy=true", {"name": f"life-{run}", "function_name": "remote", "connector_id": cid})
+        register = "/_plugins/_ml/models/_register"
+        resource = {"name": f"life-{run}", "function_name": "remote", "connector_id": cid, "model_id": f"encoder-{run}"}
+        reg = n.ok("POST", register + "?deploy=true", resource)
+        c.same("remote custom model ID", reg["model_id"], resource["model_id"])
+        c.same("remote duplicate model ID", n.call("POST", register, resource)[0], 409)
+        for invalid in ("_reserved", "metrics_correlation", "chunk_15", "m" * 257, "bad id"):
+            c.same("invalid remote model ID " + invalid[:15], n.call("POST", register, dict(resource, model_id=invalid))[0], 400)
         task_id = reg["task_id"]
         task = n.task(task_id)
         profile = n.ok("GET", "/_plugins/_ml/profile/tasks")
@@ -524,8 +533,9 @@ def lifecycle(c, ours, stock, run):
         take()
         out.append(answer(n.call("POST", f"/_plugins/_ml/models/{inline['model_id']}/_predict", {"parameters": {"q": "y"}})))
         out.append(seen(take()))
-        n.call("POST", f"/_plugins/_ml/models/{inline['model_id']}/_undeploy")
-        n.call("DELETE", f"/_plugins/_ml/models/{inline['model_id']}")
+        settled(n, inline["model_id"])
+        n.ok("POST", f"/_plugins/_ml/models/{inline['model_id']}/_undeploy")
+        n.ok("DELETE", f"/_plugins/_ml/models/{inline['model_id']}")
         raw = n.call("GET", "/.plugins-ml-connector/_search")
         out.append(raw[0])
         rows[side] = scrub(out, ids)
@@ -564,8 +574,9 @@ def refusals(c, ours, stock, run, pem):
             mid = n.ok("POST", "/_plugins/_ml/models/_register?deploy=true", {"name": f"ip-{run}", "function_name": "remote", "connector": local})["model_id"]
             time.sleep(2)
             got.append(answer(n.call("POST", f"/_plugins/_ml/models/{mid}/_predict", {"parameters": {}})))
-            n.call("POST", f"/_plugins/_ml/models/{mid}/_undeploy")
-            n.call("DELETE", f"/_plugins/_ml/models/{mid}")
+            settled(n, mid)
+            n.ok("POST", f"/_plugins/_ml/models/{mid}/_undeploy")
+            n.ok("DELETE", f"/_plugins/_ml/models/{mid}")
         c.same("remote refusal: private ip", got[0], got[1])
     finally:
         for n in (ours, stock):
@@ -580,7 +591,7 @@ def refusals(c, ours, stock, run, pem):
             cid = n.ok("POST", "/_plugins/_ml/connectors/_create", vertex)["connector_id"]
             got.append(answer(n.call("PUT", f"/_plugins/_ml/connectors/{cid}", {"description": "changed"}))[0])
             got.append(n.ok("GET", f"/_plugins/_ml/connectors/{cid}").get("description"))
-            n.call("DELETE", f"/_plugins/_ml/connectors/{cid}")
+            n.ok("DELETE", f"/_plugins/_ml/connectors/{cid}")
         c.same("remote refusal: vertex update without credential", got[:2], got[2:])
         for label, body in (("vertex missing key", dict(vertex, credential={"x": "y"})),
                             ("vertex adc with key", dict(vertex, parameters={"auth_mode": "adc"}))):
@@ -601,8 +612,9 @@ def refusals(c, ours, stock, run, pem):
                 mid = n.ok("POST", "/_plugins/_ml/models/_register?deploy=true", {"name": f"vx-{run}", "function_name": "remote", "connector": body})["model_id"]
                 time.sleep(2)
                 got.append(answer(n.call("POST", f"/_plugins/_ml/models/{mid}/_predict", {"parameters": {"q": "x"}})))
-                n.call("POST", f"/_plugins/_ml/models/{mid}/_undeploy")
-                n.call("DELETE", f"/_plugins/_ml/models/{mid}")
+                settled(n, mid)
+                n.ok("POST", f"/_plugins/_ml/models/{mid}/_undeploy")
+                n.ok("DELETE", f"/_plugins/_ml/models/{mid}")
             c.same(f"remote refusal: {label}", got[0], got[1])
     finally:
         for n in (ours, stock):
@@ -630,8 +642,9 @@ def private_endpoints(c, ours, stock, run):
                     seen = [entry["path"] for entry in take()]
                     c.same(f"{side} private endpoint {suffix}", seen, [path] if suffix == "accepted" else [])
                 finally:
-                    n.call("POST", model + "/_undeploy")
-                    n.call("DELETE", model)
+                    settled(n, reg["model_id"])
+                    n.ok("POST", model + "/_undeploy")
+                    n.ok("DELETE", model)
         finally:
             n.ok("PUT", "/_cluster/settings", {"transient": {key: prior}})
     c.same("private endpoint responses", rows[2:], rows[:2])
@@ -721,9 +734,10 @@ def mutual_tls(c, ours, stock, run):
                     c.same(f"{side} {kind} TLS cleartext update while deployed",
                            n.call("PUT", base + "connectors/" + cid, {"actions": bad["actions"]})[0], 400)
                 finally:
-                    n.call("POST", model + "/_undeploy")
-                    n.call("DELETE", model)
-                    n.call("DELETE", base + "connectors/" + cid)
+                    settled(n, reg["model_id"])
+                    n.ok("POST", model + "/_undeploy")
+                    n.ok("DELETE", model)
+                    n.ok("DELETE", base + "connectors/" + cid)
 
 
 def connection_limits(c, ours, stock, run):
@@ -751,9 +765,16 @@ def connection_limits(c, ours, stock, run):
                 c.same(f"{side} provider calls {limit}", len([r for r in take() if r["path"] == endpoint]), 4)
                 c.same(f"{side} peak provider requests {limit}", peak[endpoint], limit)
             finally:
-                n.call("POST", model + "/_undeploy")
-                n.call("DELETE", model)
-                n.call("DELETE", base + "connectors/" + cid)
+                settled(n, reg["model_id"])
+                n.ok("POST", model + "/_undeploy")
+                n.ok("DELETE", model)
+                n.ok("DELETE", base + "connectors/" + cid)
+
+
+def remote_counts(node):
+    stats = node.ok("GET", "/_plugins/_ml/stats")
+    worker = next(iter(stats["nodes"].values()))
+    return worker["ml_failure_count"], stats["ml_model_count"]
 
 
 def remote(c, ours, stock, run):
@@ -764,6 +785,7 @@ def remote(c, ours, stock, run):
             "plugins.ml_commons.connector.private_ip_enabled": True}})
     pem = subprocess.run(["openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048"],
                          check=True, capture_output=True, text=True).stdout
+    baseline = [remote_counts(n) for n in (ours, stock)]
     blueprints(c, ours, stock, run)
     # Isolate direct lifecycle writes from MLSyncUpCron. A stale routing snapshot
     # can otherwise change a just-deployed or undeployed model to DEPLOY_FAILED.
@@ -779,3 +801,9 @@ def remote(c, ours, stock, run):
         mutual_tls(c, ours, stock, run)
         private_endpoints(c, ours, stock, run)
     refusals(c, ours, stock, run, pem)
+    changes = []
+    for side, n, (failures, models) in zip(("ours", "stock"), (ours, stock), baseline):
+        after, remaining = remote_counts(n)
+        c.same(f"{side} remote fixtures released registered models", remaining, models)
+        changes.append(after - failures)
+    c.same("remote failures charged to this run", changes[0], changes[1])

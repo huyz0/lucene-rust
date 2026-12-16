@@ -2,7 +2,7 @@
 
 When adding an accelerated node to an OpenSearch 3.9.0 cluster, check two things separately. Can existing clients send the same requests? Can every node that might receive a shard open its files? A successful search on one node only answers the first question for that request.
 
-Check [stock plugin replacements](native-ports.md) before installation. The [compatibility reference](../reference/compatibility.md) gives the feature-by-feature evidence.
+Check [stock plugin replacements](native-ports.md) before installation. The [compatibility reference](https://huyz0.github.io/lucene-rust/reference/compatibility) gives the feature-by-feature evidence.
 
 ## Checking an ML connector before migration
 
@@ -37,6 +37,14 @@ If the coordinating node disappears after accepting a deployment, the
 task can stay `CREATED` even after the model reaches `DEPLOY_FAILED`.
 Check the model before retrying. A successful retry has a new task ID.
 
+A coordinating node can send local model registration to a dedicated ML
+worker in either direction during migration. Check the task's `worker_node`
+and wait for `COMPLETED` before deployment. With a custom `model_id`, a
+second registration cannot overwrite the existing model. Avoid IDs ending
+in an underscore and digits because ML Commons reserves them for chunks.
+Keep IDs short enough for stock rollback. A 256-character ID passed stock
+validation but failed when the worker created its cache directory on Linux.
+
 ## Dropping it into a stock cluster
 
 - **Moving shards.** A stock node needs compatible settings, mappings and segment formats. Check the [migration guide](../learn/migration.md) before moving a shard or removing the plugin. Plugin-only settings can prevent opening an index even when the files are readable.
@@ -54,7 +62,7 @@ You can add plugin nodes to a running stock cluster and move over node by node. 
 - remote-model predict across node types
 - segment replication with either node type as primary
 
-The plugin sends a stock node only what stock understands. The k-NN query and ml-commons predict use stock's wire layout, plugin settings are stored on an index only when you set them, and plugin nodes advertise the node attribute `accelerated_search` so stock nodes ignore it. The table in [Compatibility, section 3.4](../reference/compatibility.md#34-mixed-clusters-stock-and-plugin-nodes-together) lists each item and when it reaches a stock node, and [section 5a](../reference/compatibility.md#5a-mixed-clusters-stock-nodes-and-plugin-nodes-together) the measurements.
+The plugin sends a stock node only what stock understands. The k-NN query and ml-commons predict use stock's wire layout, plugin settings are stored on an index only when you set them, and plugin nodes advertise the node attribute `accelerated_search` so stock nodes ignore it. The table in [Compatibility, section 3.4](https://huyz0.github.io/lucene-rust/reference/compatibility#34-mixed-clusters-stock-and-plugin-nodes-together) lists each item and when it reaches a stock node, and [section 5a](https://huyz0.github.io/lucene-rust/reference/compatibility#5a-mixed-clusters-stock-nodes-and-plugin-nodes-together) the measurements.
 
 ### Faiss across node types
 
@@ -173,6 +181,6 @@ cancellation and streaming still need end-to-end verification. See the
 | `_segments` and `_cat/segments` count hard deletes only. | Use index-level `docs.count` and `docs.deleted`, which are exact. |
 | One plugin per node may register a `QueryPhaseSearcher`, so stock `neural-search` cannot run on the same node. | Install this plugin instead of it, not beside it. |
 
-The full list of deviations is in [Compatibility, section 5](../reference/compatibility.md#5-known-deviations-in-one-place).
+The full list of deviations is in [Compatibility, section 5](https://huyz0.github.io/lucene-rust/reference/compatibility#5-known-deviations-in-one-place).
 
-For the source of a difference in a bundled component, [compare the plugin code with its upstream version](../reference/upstream-forks.md).
+For the source of a difference in a bundled component, [compare the plugin code with its upstream version](https://huyz0.github.io/lucene-rust/reference/upstream-forks).

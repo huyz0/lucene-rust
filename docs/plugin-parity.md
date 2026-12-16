@@ -8,12 +8,52 @@ including optional production features. Track experimental features separately.
 
 | Contract | Existing comparisons in scripts/ | Remaining evidence required |
 | --- | --- | --- |
-| Groups, models and tasks | check-ml-plugin.py groups, models, tasks, modelops and the secure tests below | Interrupted tasks and quota accounting across coordinators |
+| Groups, models and tasks | check-ml-plugin.py groups, models, tasks, modelops and the secure tests below | Concurrent registration limits and mixed secured dispatch |
 | Local inference | encoding, sparse, similarity, asymmetric, torchscript, models, extractive, disk, limits | Coordinator loss during concurrent shared loads |
 | Connectors and remote inference | remote, check-ml-batch.py and the secure rolling test | Live experimental streaming transport (separate from production) |
 | Agents and memory | agents, check-ml-v2.py, check-ml-mcp.py | Tenant-aware operations and secured combinations of tools and processors |
 | Ingest and search processors | check-neural-plugin.py | Cross-node pipeline migration with mapped outputs |
 | Retrieval and pipelines | check-hybrid.py, check-neural-plugin.py, check-sparse-plugin.py | Provider tool traces across mixed nodes |
+
+### Production release checklist
+
+Mark a row complete only with a pinned source reference, the command and
+its observed result. Compare the same requests and deterministic provider
+responses on both implementations. Record unexpected differences even
+when both requests succeed.
+
+- [ ] Inventory the 3.9.0.0 production routes, actions, settings, model
+  formats, tools, processors and pipeline combinations against both source
+  trees. Link each to a passing test or a specific gap below.
+- [ ] Verify distributed registration, deployment and task accounting.
+  Target stock and accelerated workers from every eligible coordinator.
+  Assert task ownership, states, versions and predictions. Saturate one
+  slot, interrupt a worker or coordinator, and verify retry, shared loads
+  and capacity recovery without duplicate work.
+- [ ] Verify tenant identity and metadata with Security enabled, including
+  the external metadata client. Preserve IDs and enforce isolation across
+  mixed reads, writes, task dispatch and rollback. Exercise implicit
+  model groups and explicit grants, revocations and denials.
+- [ ] Compare agent tools, provider traces and conversation memory with
+  chained ingest, query translation, retrieval, reranking and mapped
+  outputs. Replay through every coordinator and prove denied requests
+  make zero provider calls.
+- [ ] Verify remote inference and batch lifecycle with the same provider
+  mocks. Include job polling, retries, cancellation, quota contention,
+  membership changes and recovery of persisted jobs. Classify streaming
+  endpoints by their stock feature status.
+- [ ] Run the secured migration and restore matrix under Mixed nodes
+  below. Require observed execution locations in both directions and
+  unchanged requests, IDs, artifacts and access after rollback.
+- [ ] Repeat the local model benchmark described under Release measurement.
+  Report quality, errors, latency, CPU and memory with run variance.
+- [ ] Check the final ledger and documentation, run the full gate, resolve
+  independent review findings, verify CI and record the merged revision.
+
+Track unrelated findings separately. The experimental streaming HTTP
+transport has its own live test requirement outside production sign-off.
+Only actual S3 delivery and real hosted model tests may be left for an
+external environment. A mockable provider path stays on this checklist.
 
 The default `sentences` comparison runs a small TorchScript model that echoes
 sentence IDs on both nodes. It checks the returned text and offsets, including
@@ -155,16 +195,56 @@ conditional update so a replacement plan wins over stale reports.
 
 The coordinator-loss test adds a fourth, coordinating-only node and
 stops it after it acknowledges the request while the worker is paused.
-When the worker resumes, a load with no surviving coordinator is discarded.
+The paused worker can delay cluster-state publication. Before resuming
+it, the test waits for the manager to start the node departure task or for
+the departure to appear in the local cluster view. When the worker resumes,
+it discards the load if it observes that all waiting coordinators have gone.
+Completion before disconnect detection can still publish a model.
 The model reaches `DEPLOY_FAILED` with zero workers. The original task
 remains `CREATED` even after the configured timeout and a successful retry.
 All three survivors reject prediction with HTTP 400 before retry and
 return a 32-value embedding afterwards. The retry targets the same worker
-with one deployment slot. The mixed case uploads directly on the accelerated
-worker and deploys through a stock coordinator. Forwarding registration
-from stock to the accelerated worker still fails on `mlinternal/forward`.
-This test does not interrupt native initialization
+with one deployment slot. The mixed case registers through a stock
+coordinator and deploys on an accelerated worker. This test does not interrupt native initialization
 mid-call or exercise simultaneous requests for the same model.
+
+### Registration across nodes
+
+The four-node cases in `scripts/check-ml-deployment.py` restrict ML execution
+to a dedicated worker. Check the worker ID in the registration task even
+when registration returns a successful response. The first attempt has no
+available registration slots. The second has one. Both mixed directions
+and both homogeneous clusters must return the same custom ID, rate limit,
+enabled flag, regex guardrail definition and deployment settings. A
+duplicate ID must fail with the same message and leave the model enabled.
+The same test round-trips `WEIGHTED_MEAN` and `LAST_TOKEN` and sends
+a numeric rate limit. Stock accepts a 256-byte model ID at validation
+but fails to create its cache directory on Linux. The accelerated-only
+boundary test registers, deploys and removes that ID using a hashed
+directory name. Use shorter IDs for stock rollback.
+The reverse mixed case forwards registration to a stock worker, which also
+coordinates the deployment. It checks predictions on all four nodes.
+
+`MlRegistrationWire` reads 3.9.0.0 `MLForwardInput` with a nested task
+and `MLRegisterModelInput`. A stock coordinator creates the group and
+task. The receiving worker checks the task type, function, state and
+assignment before starting the upload. An accelerated coordinator outside
+the eligible roles routes the public registration action to an eligible
+node. These tests cover transport and stored metadata. They do not prove
+runtime guardrail enforcement, remote metadata storage or simultaneous
+quota contention.
+
+`scripts/check-ml-plugin.py --only remote` checks custom remote model IDs,
+conflicts, reserved IDs and a subsequent prediction through the original
+connector. The remote failure counter follows `MLPredictTaskRunner` and
+excludes argument errors and HTTP 4xx responses. Run `--only
+remote,limits,modelops` to repeat the cross-suite check. In the sandbox
+stock sometimes initialized a remote model twice on automatic deployment.
+After one undeploy it reported a positive deployed count despite an empty
+live profile and no model documents. The model operations test prints
+that starting offset, checks the live profiles and the accelerated
+absolute count at both ends, and requires the stock offset to stay
+unchanged. The raw stock and accelerated counters can differ in this case.
 
 ### Local question answering and disk limits
 

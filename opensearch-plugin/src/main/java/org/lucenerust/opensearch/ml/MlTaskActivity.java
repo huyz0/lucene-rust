@@ -130,7 +130,7 @@ final class MlTaskActivity {
         stats.executing.incrementAndGet();
         try {
             PlainActionFuture<Void> f = PlainActionFuture.newFuture();
-            local.deploy(modelId, () -> coordinator == null || ml.clusterState().nodes().nodeExists(coordinator), f);
+            local.deploy(modelId, () -> ml.stockNodes.canReport(ml, coordinator), f);
             f.actionGet(TimeValue.timeValueMinutes(10));
             stats.request(String.valueOf(local.function(modelId)), modelId, "deploy");
         } catch (RuntimeException e) {

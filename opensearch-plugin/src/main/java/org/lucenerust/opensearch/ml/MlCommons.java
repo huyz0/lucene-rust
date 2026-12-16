@@ -312,8 +312,12 @@ public final class MlCommons {
     }
 
     void indexDoc(String index, String id, Map<String, Object> source, ActionListener<IndexResponse> listener) {
+        indexDoc(index, id, source, false, listener);
+    }
+
+    private void indexDoc(String index, String id, Map<String, Object> source, boolean create, ActionListener<IndexResponse> listener) {
         IndexRequest request = new IndexRequest(index).source(MlTenant.stamp(client, index, source)).setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
-        if (id != null) request.id(id);
+        if (id != null) request.id(id).create(create);
         indices.ensure(index, ActionListener.wrap(v -> MlIndices.system(client, l -> client.index(request, l), listener), listener::onFailure));
     }
 
@@ -512,7 +516,7 @@ public final class MlCommons {
      * zip from the same directory.
      */
     @SuppressWarnings("unchecked")
-    private void registerPretrained(String taskId, Map<String, Object> body, boolean deploy) {
+    void registerPretrained(String taskId, Map<String, Object> body, boolean deploy) {
         registering.put(taskId, "TEXT_EMBEDDING");
         stats.request("TEXT_EMBEDDING", null, "register");
         try {
@@ -566,7 +570,7 @@ public final class MlCommons {
         }
     }
 
-    private void register(String taskId, String function, Map<String, Object> body, boolean deploy) {
+    void register(String taskId, String function, Map<String, Object> body, boolean deploy) {
         if (registering.put(taskId, function) == null) {
             stats.request(function, null, "register");
         }
@@ -605,14 +609,13 @@ public final class MlCommons {
         ActionListener<Map<String, Object>> withConnector = ActionListener.wrap(inline -> {
             String worker = clusterService.localNode().getId();
             createTask("REGISTER_MODEL", "REMOTE", null, List.of(worker), false, ActionListener.wrap(taskId -> {
-                ActionListener<Map<String, Object>> failed = ActionListener.wrap(listener::onResponse, e -> {
-                    failTask(taskId, e);
-                    listener.onFailure(e);
-                });
+                var failed = MlRegistrationWire.remoteListener(this, taskId, body.get("model_id"), listener);
                 if (!activity.register(taskId, setting(MlSettings.ML_COMMONS_MAX_REGISTER_MODEL_TASKS_PER_NODE))) {
                     failed.onFailure(new MlTaskActivity.MLLimitExceededException());
                     return;
                 }
+                registering.put(taskId, "REMOTE");
+                stats.request("REMOTE", null, "register");
                 groups.groupAndVersion(body, ActionListener.wrap(gv -> {
                     Map<String, Object> model = new LinkedHashMap<>();
                     model.put("name", body.get("name"));
@@ -633,7 +636,7 @@ public final class MlCommons {
                     } else {
                         model.put("connector", inline);
                     }
-                    indexDoc(MlIndices.MODEL, null, model, ActionListener.wrap(r -> {
+                    indexDoc(MlIndices.MODEL, (String) body.get("model_id"), model, true, ActionListener.wrap(r -> {
                         String modelId = r.getId();
                         Map<String, Object> done = Map.of("model_id", modelId, "state", "COMPLETED", "last_update_time", now());
                         // Not ActionListener.wrap: a failure after the response must not fail the completed task.
@@ -641,6 +644,7 @@ public final class MlCommons {
                             @Override
                             public void onResponse(UpdateResponse u) {
                                 // Synchronous remote registration persists completion here instead of in finishTask.
+                                registering.remove(taskId);
                                 activity.finish(taskId);
                                 Map<String, Object> response = new LinkedHashMap<>();
                                 response.put("task_id", taskId);
@@ -1084,28 +1088,8 @@ public final class MlCommons {
 
     @SuppressWarnings("unchecked")
     private void writeModel(String taskId, String function, Map<String, Object> body, String groupId, String version, boolean deploy) {
-        Map<String, Object> model = new LinkedHashMap<>();
-        model.put("name", body.get("name"));
-        model.put("model_group_id", groupId);
-        if (body.get("description") != null) {
-            model.put("description", body.get("description"));
-        }
-        model.put("algorithm", function);
-        model.put("model_version", version);
-        model.put("model_format", String.valueOf(body.get("model_format")).toUpperCase(Locale.ROOT));
-        model.put("model_state", "REGISTERING");
-        Object config = body.get("model_config");
-        if (config instanceof Map<?, ?> c) {
-            model.put("model_config", modelConfig((Map<String, Object>) c));
-        }
-        if (body.get("model_content_hash_value") != null) {
-            model.put("model_content_hash_value", body.get("model_content_hash_value"));
-        }
-        long t = now();
-        model.put("created_time", t);
-        model.put("last_updated_time", t);
-        model.put("is_hidden", Boolean.TRUE.equals(body.get("is_hidden")));
-        indexDoc(MlIndices.MODEL, null, model, ActionListener.wrap(r -> {
+        var model = MlRegistrationWire.localModel(body, function, groupId, version);
+        indexDoc(MlIndices.MODEL, (String) body.get("model_id"), model, true, ActionListener.wrap(r -> {
             String modelId = r.getId();
             // Publish RUNNING before dispatch so a late task update cannot overwrite a terminal state.
             updateDoc(MlIndices.TASK, taskId, Map.of("state", "RUNNING", "last_update_time", now()), ActionListener.wrap(
@@ -1117,9 +1101,9 @@ public final class MlCommons {
                         return;
                     }
                     finishTask(taskId, "COMPLETED", Map.of("model_id", modelId));
-                    if (deploy) deployModel(modelId, null, logged("deploy after register"));
+                    if (deploy) deployModel(modelId, (List<String>) body.get("model_node_ids"), logged("deploy after register"));
                 }), e -> registrationFailed(taskId, modelId, e)));
-        }, e -> failTask(taskId, e)));
+        }, e -> failTask(taskId, MlRegistrationWire.registrationError(body.get("model_id"), e))));
     }
 
     /** A terminal task is observable immediately. Wait for refreshed deletes before publishing the failure. */
@@ -1177,7 +1161,7 @@ public final class MlCommons {
         limits.checkBreakers();
         Path dir = cacheDir.resolve("register");
         Files.createDirectories(dir);
-        Path tmp = Files.createTempFile(dir, modelId + "-", ".zip");
+        Path tmp = Files.createTempFile(dir, "upload-", ".zip");
         try {
             URL u = URI.create(url).toURL();
             MessageDigest sha = MessageDigest.getInstance("SHA-256");
@@ -1208,6 +1192,7 @@ public final class MlCommons {
                     doc.put("created_time", t);
                     doc.put("last_updated_time", t);
                     doc.put("is_hidden", model.get("is_hidden"));
+                    MlRegistrationWire.metadata(model, doc, true);
                     PlainActionFuture<IndexResponse> f = PlainActionFuture.newFuture();
                     indexDoc(MlIndices.MODEL, modelId + "_" + i, doc, f);
                     f.actionGet(TimeValue.timeValueMinutes(1));
@@ -1517,7 +1502,7 @@ public final class MlCommons {
             stats.latency(modelId, ms, ms);
             return result;
         } catch (RuntimeException e) {
-            stats.failure(function, modelId, "predict");
+            stats.predictionFailure(function, modelId, e);
             throw e;
         }
     }

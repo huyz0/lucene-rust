@@ -78,6 +78,11 @@ def profile_after_deployment(n, path, model_id):
         time.sleep(0.2)
 
 
+def live_models(node):
+    profile = node.ok("GET", "/_plugins/_ml/profile/models?view=node")
+    return sum(len(entry.get("models", {})) for entry in profile.get("nodes", {}).values())
+
+
 def modelops(c, ours, stock, zips, register, run):
     for n in (ours, stock):
         n.ok("PUT", "/_cluster/settings", {"persistent": {"plugins.ml_commons.allow_registering_model_via_local_file": True}})
@@ -88,6 +93,17 @@ def modelops(c, ours, stock, zips, register, run):
         ids[side] = n.task(r["task_id"])["model_id"]
         node_ids[side] = next(iter(n.ok("GET", "/_nodes")["nodes"]))
     before = {side: node_stats(n) for side, n in (("ours", ours), ("stock", stock))}
+
+    initial = [live_models(n) for n in (ours, stock)]
+    c.same("initial live deployments", initial[0], initial[1])
+    count = "ml_deployed_model_count"
+    c.same("accelerated initial deployment count", before["ours"][count], initial[0])
+    offset = before["stock"][count] - initial[1]
+    if offset:
+        # Stock can initialize the same remote model twice during auto-deployment.
+        # One undeploy leaves a positive offset even with an empty profile.
+        print(f"stock deployed counter exceeds initial live profile by {offset}", flush=True)
+        c.true("stock deployment offset is positive", offset > 0, str(offset))
 
     def both(path, body=None, method="PUT"):
         out = {}
@@ -273,6 +289,10 @@ def modelops(c, ours, stock, zips, register, run):
 
     # Stats left by all of the above.
     after = {side: node_stats(n) for side, n in (("ours", ours), ("stock", stock))}
+    final = [live_models(n) for n in (ours, stock)]
+    c.same("final live deployments", final[0], final[1])
+    c.same("accelerated final deployment count", after["ours"][count], final[0])
+    c.same("stock deployment offset unchanged", after["stock"][count] - final[1], offset)
     diffs = {}
     for side in after:
         a, b = after[side], before[side]
@@ -290,6 +310,8 @@ def modelops(c, ours, stock, zips, register, run):
     for side in diffs:
         diffs[side] = {k: v for k, v in diffs[side].items()
                        if (".deploy." not in k or "<meta>" in k) and k != "ml_request_count"}
+    if offset and count in diffs["stock"]:
+        diffs["stock"][count] = tuple(v - offset for v in diffs["stock"][count])
     c.same("stats after the calls", diffs["ours"], diffs["stock"])
     for path in ("/stats/ml_request_count", "/stats/ml_model_count", "/stats/ml_task_index_status,ml_connector_count",
                  "/stats/ml_nosuch", "/nosuchnode/stats", "/nosuchnode/stats/ml_request_count", "/stats?bogus=1"):

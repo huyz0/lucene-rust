@@ -78,6 +78,43 @@ public class MlLimitsTest {
         assertEquals(java.util.List.of("abandoned", "retry", "shared"), events);
     }
 
+    @Test
+    public void customModelIdsReserveChunksAndSystemNames() {
+        for (String value : java.util.List.of("a", "ABC-42", "m".repeat(256), "x_1a")) {
+            MlRegistrationWire.validateId(java.util.Map.of("model_id", value));
+        }
+        MlRegistrationWire.validateId(java.util.Map.of());
+        for (String value : java.util.List.of("", "-a", "_foo", "m".repeat(257), "Metrics_Correlation", "a_0", "a/b")) {
+            assertThrows(IllegalArgumentException.class, () -> MlRegistrationWire.validateId(java.util.Map.of("model_id", value)));
+        }
+    }
+
+    @Test
+    public void duplicateForwardDoesNotReleaseOrFailAnActiveRegistration() {
+        var slots = new MlTaskActivity();
+        var starts = new AtomicInteger();
+        var replies = new AtomicInteger();
+        var failures = new AtomicInteger();
+        Runnable start = () -> {
+            starts.incrementAndGet();
+            assertTrue(slots.register("task", 1));
+        };
+        var reply = org.opensearch.core.action.ActionListener.<MlRegistrationWire.Result>wrap(
+            ok -> replies.incrementAndGet(), error -> failures.incrementAndGet());
+        MlRegistrationWire.claimListener(start, reply).onResponse(null);
+        var shard = new org.opensearch.core.index.shard.ShardId("tasks", "test", 0);
+        MlRegistrationWire.claimListener(start, reply).onFailure(
+            new org.opensearch.index.engine.VersionConflictEngineException(shard, "task", "claimed"));
+        assertEquals(1, starts.get());
+        assertEquals(2, replies.get());
+        assertEquals(0, failures.get());
+        org.junit.Assert.assertFalse(slots.register("other", 1));
+        slots.finish("task");
+        assertTrue(slots.register("other", 1));
+        MlRegistrationWire.claimListener(start, reply).onFailure(new IllegalStateException("write failed"));
+        assertEquals(1, failures.get());
+    }
+
     private static final long GB = 1L << 30;
 
     @Test
