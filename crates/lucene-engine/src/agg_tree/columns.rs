@@ -356,17 +356,17 @@ impl Columns {
                     _ => return None,
                 };
                 let mut counts = vec![0u32; n];
-                for (doc, (&x, &y)) in a.ords.iter().zip(&b.ords).enumerate() {
-                    if doc & 1023 == 0 {
-                        lucene_util::memory::checkpoint().ok()?;
-                        if lucene_util::memory::past_deadline() {
-                            return None;
-                        }
+                for (xs, ys) in a.ords.chunks(1024).zip(b.ords.chunks(1024)) {
+                    lucene_util::memory::checkpoint().ok()?;
+                    if lucene_util::memory::past_deadline() {
+                        return None;
                     }
-                    let idx = usize::from(x)
-                        .saturating_mul(width)
-                        .saturating_add(usize::from(y));
-                    counts[idx] = counts[idx].saturating_add(1);
+                    // ARITH: field() bounds both columns to 2M rows, load()
+                    // validates each dense ordinal, and n <= 65535 above.
+                    #[allow(clippy::arithmetic_side_effects)]
+                    for (&x, &y) in xs.iter().zip(ys) {
+                        counts[usize::from(x) * width + usize::from(y)] += 1;
+                    }
                 }
                 let mut out = vec![0; 4];
                 let mut buckets = 0i32;
@@ -774,6 +774,37 @@ mod tests {
         );
         assert!(col.blocks(&[144], &[111], &[1], 1).is_none());
         assert!(col.blocks(&[], &[111], &[128], 1).is_none());
+    }
+
+    #[test]
+    fn composite_counts_include_the_last_partial_window() {
+        use lucene_index::index_writer::IndexWriter;
+        use lucene_index::merge_policy::upgrade::LATEST;
+        let dir = lucene_store::ByteBuffersDirectory::new();
+        {
+            let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+            let mut d = Document::new();
+            d.add(KeywordField::new("k", "a", Store::No));
+            d.add(KeywordField::new("v", "b", Store::No));
+            for _ in 0..1025 {
+                writer.add_fields_document(&d).unwrap();
+            }
+            writer.commit().unwrap();
+        }
+        let reader = lucene_search::directory_reader::DirectoryReader::open(&dir).unwrap();
+        let r = &reader.segment_readers()[0];
+        let cols = Columns::default();
+        let result = cols.collect(r, &pairs(None), 2, None).unwrap();
+        assert_eq!(&result[..4], &1_i32.to_le_bytes());
+        assert_eq!(&result[4..12], &1025_u64.to_le_bytes());
+        let after = vec![
+            CompositeAfter::Term(vec![b'a']),
+            CompositeAfter::Term(vec![b'b']),
+        ];
+        assert_eq!(
+            cols.collect(r, &pairs(Some(after)), 2, None).unwrap(),
+            [0; 4]
+        );
     }
 
     #[test]

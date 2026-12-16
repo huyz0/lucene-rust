@@ -215,13 +215,13 @@ Where the plugin is level with or slower than OpenSearch, measured on the runs a
   accelerated and 3.653 ms stock (1.18x). All 3,000 timed plugin requests in that comparison ran natively.
 - **`date_histogram` with an hourly fixed interval and a time zone, and `date_histogram_hourly_with_filter` in big5**: 1.03x in the 195-shape run and 0.63x in big5 (reused); the hourly bucketing with a filter is not
   faster natively yet.
-- **Latest 1M sweep**. The accelerated node beat stock on 172 of 195 labels
-  (1.55x geometric mean). Of the previous 30 slower labels, 11 beat stock.
-  Nested terms with reverse nesting measured 7.729x.
-  The numeric-first and date-first composites measured 1.017x
-  and 1.102x. The one-month date range still differed on tied hits.
-  See [the three runs](reference/benchmarks/stock-comparison.md#follow-up-on-the-30-slower-requests)
-  and [the 23 remaining gaps](reference/benchmarks/stock-comparison.md#remaining-work-after-the-1m-rerun).
+- **Latest 1M sweep**. The accelerated node beat stock on 176 of 195 requests
+  (1.57x geometric mean), including 11 of the previous 23 slower requests.
+  The same category and tag composite measured 1.12x and 1.42x under
+  two labels. The variable-width histogram measured 1.63x. All 191 query-phase requests ran natively.
+  Four suggesters bypassed that phase. The one-month date range returned
+  different document IDs for tied scores.
+  See [the 19 remaining gaps](reference/benchmarks/stock-comparison.md#remaining-work-after-the-1m-rerun).
 - **Earlier December 1M follow-up**. The accelerated node was faster for 165 of 195 requests
   (1.51x geometric mean), including 14 of the 32 previously slower requests. All 191
   query-phase requests ran natively. Four suggesters bypassed the query phase.

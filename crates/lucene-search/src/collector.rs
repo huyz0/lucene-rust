@@ -1014,12 +1014,34 @@ impl ScoringCollector for TopDocsCollector {
     }
 
     /// [`ScoringCollector::collect`] per document, the count kept in a local
-    /// while the documents lose to the worst kept hit. No threshold can be
-    /// published until `total_hits` passes `total_hits_threshold` (and never
-    /// by this leaf alone while a shared bar exists), so the batch stops at
-    /// that count and declines a collector with a shared bar.
+    /// while the documents lose to the worst kept hit. Stop before crossing
+    /// the publication threshold, then accept only runs that cannot raise
+    /// it. A shared threshold still requires per-document collection.
     fn collect_many(&mut self, docs: &[i32], scores: &[f32], doc_base: i32) -> usize {
         if self.min_score_acc.is_some() {
+            return 0;
+        }
+        // Once a local threshold is published, a prefix of losing hits
+        // cannot move it. Leave the first possible winner to the scorer.
+        if self.total_hits > self.total_hits_threshold
+            && self.after.is_none()
+            && self.top_n != 0
+            && self.hits.len() == self.top_n
+        {
+            let worst = self.worst();
+            let len = docs.len().min(scores.len());
+            let mut n = 0usize;
+            for run in scores[..len].chunks(COLLECT_RUN) {
+                if i64::from(doc_base) + i64::from(docs[n]) <= i64::from(worst.doc_id)
+                    || run_competes(run, worst.score)
+                {
+                    break;
+                }
+                n = n.saturating_add(run.len());
+            }
+            if n > 0 && self.count_losing_hits(n as u64, worst.score) {
+                return n;
+            }
             return 0;
         }
         let room = self.total_hits_threshold.saturating_sub(self.total_hits);

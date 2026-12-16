@@ -1156,12 +1156,19 @@ impl ScoreEnv<'_> {
                 let mut raw = [0i64; 256];
                 let mut present = [0u64; 4];
                 dv.fill_window(self.batch[0], &mut raw[..n], &mut present)?;
-                col.counts.reserve(n);
-                col.firsts.reserve(n);
-                for (j, &v) in raw[..n].iter().enumerate() {
-                    let has = (present[j >> 6] >> (j & 63)) & 1;
-                    col.counts.push(has);
-                    col.firsts.push(if has == 1 { v as u64 } else { 0 });
+                // A full column batch can copy the raw bits in one pass.
+                // Partial windows and missing values still use the mask.
+                if n == raw.len() && present == [u64::MAX; 4] {
+                    col.counts.resize(n, 1);
+                    col.firsts.extend(raw.iter().map(|&v| v as u64));
+                } else {
+                    col.counts.reserve(n);
+                    col.firsts.reserve(n);
+                    for (j, &v) in raw[..n].iter().enumerate() {
+                        let has = (present[j >> 6] >> (j & 63)) & 1;
+                        col.counts.push(has);
+                        col.firsts.push(if has == 1 { v as u64 } else { 0 });
+                    }
                 }
             } else {
                 for &doc in &self.batch {

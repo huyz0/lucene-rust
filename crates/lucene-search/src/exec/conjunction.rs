@@ -544,7 +544,11 @@ impl Scorer for LegConjunctionScorer<'_> {
                     let leg = &mut self.legs[i];
                     let mut at = leg.doc_id();
                     if at < d {
-                        at = leg.advance(d)?;
+                        match crate::bulk_scorer::BulkLeg::advance_exact_cheap(leg, d) {
+                            Some(false) => continue 'candidate,
+                            Some(true) => at = d,
+                            None => at = leg.advance(d)?,
+                        }
                     }
                     if at != d {
                         continue 'candidate;

@@ -363,52 +363,63 @@ test measures a single pass over the range values and the values being averaged.
 
 ### Remaining work after the 1M rerun
 
-These are all 23 requests where stock had the lower median on 15 December
-2026. The measurements predate the review fixes and the update to main.
-The gap uses unrounded medians. A positive gap is time the accelerated node
-would need to save to draw level.
+On 16 December 2026, the changes based on `fc6dcf3b8` beat stock on
+176 of 195 requests (1.570x geometric mean). Of the 23 slower requests
+from the previous sweep, 11 beat stock this time. Another 7 moved in the
+other direction. The table lists every remaining gap, largest first.
+
+The comparison times HTTP requests to two OpenSearch 3.9.0 nodes on the
+same 1M documents. Each request kept its original hit count and source
+settings. After warmup, each node served 20 timed requests with alternating
+order and the request cache disabled. All 3,820 timed query phases ran
+natively. The four suggestion requests bypassed that phase. The first
+responses matched for 194 requests. For `range/range date 1 month`,
+both nodes reported at least 10,000 matches and ten scores of 1.0, but
+only one document ID appeared in both top tens.
+
+Variable-width histograms now search sorted centers and preserve the
+original probe order for equal distances. They measured 38.442 ms against
+62.642 ms stock. Two-keyword composite counting checks cancellation once
+per 1,024 rows. The same category and tag request ran under two labels.
+It took 4.512 ms against 5.045 ms stock (1.12x) and 1.891 ms against
+2.678 ms stock (1.42x). Script sort took 22.335 ms against 23.370 ms stock.
 
 | Request | Stock ms | Accelerated ms | Gap ms |
 |---|---:|---:|---:|
-| `query_string/simple_query_string` | 14.307 | 17.023 | 2.716 |
-| `highlight/plain highlight body` | 7.431 | 10.033 | 2.602 |
-| `highlight/unified highlight body top 10` | 7.684 | 10.191 | 2.507 |
-| `script/sort by script` | 23.182 | 24.278 | 1.096 |
-| `fuzzy/fuzzy body t2s fuzziness 1` | 15.635 | 16.438 | 0.803 |
-| `function_score/function_score weight+filter x3` | 21.386 | 22.006 | 0.620 |
-| `agg/date_range 4` | 3.282 | 3.649 | 0.367 |
-| `core/stats on price` | 3.355 | 3.648 | 0.293 |
-| `agg/rare_terms tag` | 2.520 | 2.721 | 0.202 |
-| `wildcard/wildcard keyword *5` | 2.492 | 2.676 | 0.184 |
-| `bool/boosting` | 20.857 | 20.974 | 0.117 |
-| `terms/terms keyword 20 values` | 1.285 | 1.386 | 0.101 |
-| `bool/bool must+should+must_not+filter` | 4.348 | 4.449 | 0.100 |
-| `nested/nested bool author+stars` | 2.150 | 2.226 | 0.076 |
-| `core/bool match + range filter` | 7.073 | 7.139 | 0.066 |
-| `suggest/completion prefix` | 1.113 | 1.173 | 0.061 |
-| `suggest/term suggester` | 0.376 | 0.402 | 0.025 |
-| `suggest/completion fuzzy` | 0.833 | 0.857 | 0.024 |
-| `core/term, mid (t2s)` | 3.281 | 3.301 | 0.020 |
-| `regexp/regexp keyword c[1-3][0-9]` | 7.076 | 7.092 | 0.016 |
-| `range/bool filter date + term` | 3.145 | 3.159 | 0.014 |
-| `suggest/phrase suggester` | 0.437 | 0.447 | 0.010 |
-| `floor/floor size0 term count` | 0.639 | 0.643 | 0.004 |
+| `query_string/simple_query_string` | 14.519 | 17.289 | 2.771 |
+| `highlight/plain highlight body` | 7.145 | 8.778 | 1.633 |
+| `highlight/unified highlight body top 10` | 7.669 | 9.127 | 1.458 |
+| `regexp/regexp keyword c[1-3][0-9]` | 3.704 | 4.765 | 1.061 |
+| `core/geo_distance filter` | 3.053 | 3.976 | 0.923 |
+| `core/terms agg on category` | 2.461 | 3.213 | 0.752 |
+| `fuzzy/fuzzy body t2s fuzziness 1` | 14.854 | 15.415 | 0.561 |
+| `core/term, mid (t2s)` | 4.763 | 5.178 | 0.416 |
+| `core/term, frequent (t0)` | 6.112 | 6.400 | 0.288 |
+| `bool/bool must+should+must_not+filter` | 3.599 | 3.821 | 0.222 |
+| `terms/terms keyword 20 values` | 0.813 | 0.891 | 0.078 |
+| `core/composite num+category (long first)` | 1.156 | 1.225 | 0.069 |
+| `agg/rare_terms tag` | 1.992 | 2.050 | 0.058 |
+| `other-types/boolean term` | 1.433 | 1.484 | 0.051 |
+| `agg/date_range 4` | 0.574 | 0.616 | 0.043 |
+| `wildcard/wildcard keyword *5` | 1.344 | 1.384 | 0.040 |
+| `core/count, track_total_hits` | 0.723 | 0.761 | 0.038 |
+| `agg/range price 5 ranges` | 0.662 | 0.684 | 0.022 |
+| `floor/floor size0 term count` | 0.361 | 0.382 | 0.021 |
 
-1. Profile the four gaps above 1 ms first. Separate parsing and rewrite from
-   scoring for `simple_query_string`. Measure fetch and text analysis separately
-   for both highlighters. For script sort, count script evaluations and time
-   sort-key extraction separately from top-hit collection.
-2. Repeat the other 19 comparisons before changing code. Measure the four
-   `suggest/` requests in the OpenSearch suggestion phase. They bypass the
-   accelerated query path. For the other 15, compare phase times across runs
-   to see which differences persist.
-3. Reproduce the tied hits in `range/range date 1 month` with the default hit
-   limit and with exact hit tracking. Compare hit IDs, scores and tie order
-   against stock. Keep this response check independent of the timing result.
-4. Recheck the full 195 on the merged code with the same 1M documents, warmup,
-   disabled request cache and 20 alternating pairs per label. Report all medians,
-   first-response differences and fallback counts. Check multiple segments and
-   deletions separately before extending the single-leaf optimizations.
+The gaps use unrounded medians. Only 6 requests trailed stock in all
+three sweeps (the previous 172-win run, the 176-win run before batching
+composite counts, and this run). Repeat small gaps before attributing
+them to a code change.
+
+1. Profile scoring for `simple_query_string` and the body match shared
+   by both highlighters. A separate match probe with highlighting and
+   source disabled still took 8.78 ms against 6.92 ms stock. Measure the
+   additional fetch and analysis cost separately.
+2. Recheck the date-range IDs with exact hit tracking and a deterministic
+   secondary sort. Keep the original unsorted case as a regression check.
+3. Check multiple segments and deletions separately before generalizing
+   the single-leaf results. Measure suggesters in OpenSearch's suggestion
+   phase.
 
 ### Routing replay
 

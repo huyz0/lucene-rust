@@ -1187,10 +1187,21 @@ fn apply_optional_clause<L: BulkLeg + ?Sized>(acc: &mut DocScoreAcc, leg: &mut L
     for i in 0..acc.docs.len() {
         let target = acc.docs[i];
         if cur < target {
-            cur = leg.advance(target)?;
+            match leg.advance_exact_cheap(target) {
+                Some(true) => cur = target,
+                Some(false) => continue,
+                None => cur = leg.advance(target)?,
+            }
         }
         if cur == target {
             acc.scores[i] += leg.score()? as f64;
+        }
+    }
+    // A cheap miss leaves the iterator behind. Restore the position a
+    // normal advance would have reached before the next MaxScore window.
+    if let Some(&last) = acc.docs.last() {
+        if cur < last {
+            leg.advance(last)?;
         }
     }
     Ok(())
