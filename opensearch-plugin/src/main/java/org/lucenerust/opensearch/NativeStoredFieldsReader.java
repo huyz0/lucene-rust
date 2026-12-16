@@ -468,9 +468,13 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
                     }
                 }
 
+                private final BatchReads reads = new BatchReads((d, v) -> lucene().document(d, v), false);
+
                 @Override
                 public void document(int docID, StoredFieldVisitor visitor) throws IOException {
-                    read(docID, visitor, (d, v) -> lucene().document(d, v), false);
+                    if (reads.read(docID, visitor) == false) {
+                        read(docID, visitor, reads.lucene, false, true);
+                    }
                 }
             };
         }
@@ -483,14 +487,18 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
         /** The sequential reader: native documents, Lucene's reader for the rest of its contract. */
         private final class NativeFieldsReader extends StoredFieldsReader {
             private final StoredFieldsReader lucene;
+            private final BatchReads reads;
 
             NativeFieldsReader(StoredFieldsReader lucene) {
                 this.lucene = lucene;
+                this.reads = new BatchReads(lucene::document, true);
             }
 
             @Override
             public void document(int docID, StoredFieldVisitor visitor) throws IOException {
-                read(docID, visitor, lucene::document, true);
+                if (reads.read(docID, visitor) == false) {
+                    read(docID, visitor, reads.lucene, true, true);
+                }
             }
 
             @Override
@@ -509,6 +517,120 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
             }
         }
 
+        /**
+         * One reader's reads of its leaf's batch in a fetch phase. The plan, the thread's counters and
+         * the visitor's {@code _source} need are looked up at the first read, not at every hit, and the
+         * replay callback is this object, not a lambda per hit.
+         */
+        private final class BatchReads implements NativeDocumentBatch.Visitor, SourceLoader, ValueLoader {
+            final LuceneDocument lucene;
+            private final boolean sequential;
+            private NativeDocumentBatch.Cursor cursor;
+            private Tally tally;
+            /** The last visitor checked for {@link #skipsSource} and {@link #keepsBytes}, and the answer. */
+            private StoredFieldVisitor checked;
+            private boolean keep;
+            // The read in progress.
+            private long handle;
+            private int doc;
+            private StoredFieldVisitor visitor;
+
+            BatchReads(LuceneDocument lucene, boolean sequential) {
+                this.lucene = lucene;
+                this.sequential = sequential;
+            }
+
+            /** {@code docID} read from the batch; false when it was not, and nothing was handed to {@code v}. */
+            boolean read(int docID, StoredFieldVisitor v) throws IOException {
+                if (BENCH_OFF) {
+                    return false;
+                }
+                NativeDocumentBatch.Cursor c = cursor;
+                if (c == null || c.current() == false) {
+                    if ((c = bind()) == null) {
+                        return false;
+                    }
+                }
+                long h = shared.handle();
+                if (h == 0 || shared.enabled.getAsBoolean() == false) {
+                    return false;
+                }
+                if (v != checked) {
+                    if (c.skipsSource() && skipsSource(v) == false) {
+                        return false;
+                    }
+                    checked = v;
+                    keep = keepsBytes(v);
+                }
+                Tally t = tally;
+                boolean timed = (++t.tick % TIME_EVERY) == 0;
+                long start = timed ? System.nanoTime() : 0;
+                handle = h;
+                doc = docID;
+                visitor = v;
+                boolean done;
+                try {
+                    done = c.read(h, ord, docID, keep, this);
+                } finally {
+                    visitor = null;
+                }
+                if (done == false) {
+                    // This hit did not fit a batch: it is read alone, without trying the batch again.
+                    Leaf.this.read(docID, v, lucene, sequential, false);
+                    return true;
+                }
+                if (timed) {
+                    t.nanos += (System.nanoTime() - start) * TIME_EVERY;
+                }
+                t.docs++;
+                t.sequential += sequential ? 1 : 0;
+                return true;
+            }
+
+            private NativeDocumentBatch.Cursor bind() {
+                cursor = null;
+                if (live || shared.derivedSource) {
+                    return null;
+                }
+                SearchContext deferred = DEFERRED_PREFETCH.get();
+                if (deferred != null) {
+                    DEFERRED_PREFETCH.remove();
+                    prefetchFor(deferred);
+                }
+                if (FETCHING.get()[0] != 1) {
+                    return null;
+                }
+                NativeDocumentBatch.Cursor c = NativeDocumentBatch.cursor(Leaf.this);
+                if (c == null) {
+                    return null;
+                }
+                Tally t = TALLY.get();
+                if (t.stats != shared.stats) {
+                    t.flush();
+                    t.stats = shared.stats;
+                }
+                tally = t;
+                checked = null;
+                cursor = c;
+                return c;
+            }
+
+            @Override
+            public void read(ByteBuffer bytes) throws IOException {
+                replay(fieldInfos, bytes, visitor, this, this, keep);
+            }
+
+            @Override
+            public void load(FieldInfo fi, StoredFieldVisitor v) throws IOException {
+                derivedSource(handle, doc, fi, v, lucene);
+            }
+
+            @Override
+            public void load(FieldInfo fi, byte type, int len, int ordinal, StoredFieldVisitor v) throws IOException {
+                deferredValue(handle, doc, fi, type, len, ordinal, v, lucene);
+            }
+        }
+
         /** Lucene's own read of a document, the fallback. */
         @FunctionalInterface
         private interface LuceneDocument {
@@ -517,6 +639,12 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
 
         /** Document {@code docID}, natively when enabled and possible, else by Lucene; timed either way. */
         private void read(int docID, StoredFieldVisitor visitor, LuceneDocument lucene, boolean sequential) throws IOException {
+            read(docID, visitor, lucene, sequential, true);
+        }
+
+        /** {@code batch}: a read of this fetch's batch is still worth trying for {@code docID}. */
+        private void read(int docID, StoredFieldVisitor visitor, LuceneDocument lucene, boolean sequential, boolean batch)
+            throws IOException {
             SearchContext deferred = DEFERRED_PREFETCH.get();
             if (deferred != null) {
                 DEFERRED_PREFETCH.remove();
@@ -537,7 +665,7 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
             }
             boolean timed = (++tally.tick % TIME_EVERY) == 0;
             long start = timed ? System.nanoTime() : 0;
-            if (shared.enabled.getAsBoolean() && nativeDocument(docID, visitor, sequential, lucene, tally)) {
+            if (shared.enabled.getAsBoolean() && nativeDocument(docID, visitor, sequential, lucene, tally, batch)) {
                 if (timed) {
                     tally.nanos += (System.nanoTime() - start) * TIME_EVERY;
                 }
@@ -571,7 +699,7 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
         }
 
         /** Document {@code docID} replayed into {@code visitor} from the native reader; false when it cannot be. */
-        private boolean nativeDocument(int docID, StoredFieldVisitor visitor, boolean sequential, LuceneDocument lucene, Tally tally)
+        private boolean nativeDocument(int docID, StoredFieldVisitor visitor, boolean sequential, LuceneDocument lucene, Tally tally, boolean batch)
             throws IOException {
             if (live) {
                 // The writer's buffered documents: the leaf reads them from its view itself.
@@ -586,7 +714,7 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
             // reads that follow, so it is never left out.
             boolean skipSource = !derived && skipsSource(visitor);
             boolean keep = keepsBytes(visitor);
-            if (!derived && FETCHING.get()[0] == 1 && NativeDocumentBatch.read(this, h, ord, docID, skipSource, keep, bytes ->
+            if (batch && !derived && FETCHING.get()[0] == 1 && NativeDocumentBatch.read(this, h, ord, docID, skipSource, keep, bytes ->
                 replay(fieldInfos, bytes, visitor, (fi, v) -> derivedSource(h, docID, fi, v, lucene), values(h, docID, lucene), keep))) {
                 tally.docs++;
                 tally.sequential += sequential ? 1 : 0;
@@ -740,6 +868,9 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
     }
 
     static final int PREFETCH_BATCH = 1024;
+
+    /** MEASUREMENT ONLY: true reads every hit as main does. */
+    static boolean BENCH_OFF = false;
 
     /**
      * Bound the scratch array and the FFM copy independently of the result window. Sort only
