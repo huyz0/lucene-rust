@@ -100,10 +100,12 @@ public final class RestStatsAction extends BaseRestHandler {
             b.field("library", libraryPath);
             b.field("abi_version", NativeBridge.abiVersion());
             counters(b);
-            // k-NN hits a request's later phases (fetch, scroll pages) took from its first rewrite.
+            // k-NN (and other natively searched) hits a request's later phases (fetch, scroll pages)
+            // took from its first search, and how many searches ran.
             b.startObject("knn_hits");
             b.field("kept", org.lucenerust.opensearch.knn.KnnHitsMemo.keptCount());
             b.field("reused", org.lucenerust.opensearch.knn.KnnHitsMemo.reusedCount());
+            b.field("searched", org.lucenerust.opensearch.knn.KnnHitsMemo.searchedCount());
             b.field("contexts", org.lucenerust.opensearch.knn.KnnHitsMemo.contexts());
             b.endObject();
             b.startObject("fallbacks");

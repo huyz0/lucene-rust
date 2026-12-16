@@ -22,6 +22,10 @@ Inspect `knn_recall` in `GET /_plugins/accelerated/stats`. The sample rate defau
 3. Compare the original and rerank encodings on an identical shortlist. For near-ties, even small score changes can swap the last hit.
 4. Repeat after merge, with cold and warm reads and under production concurrency. Record p50, p95, throughput and bytes read.
 
+## Searches per request
+
+A top-k `knn` query searches each shard once per request. The fetch phase, `matched_queries` (`_name`), `explain`, nested inner hits and scroll pages reuse the query phase's hits. Stock searches again for a named `knn` query and once per hit for nested inner hits. A radial `knn` (`min_score`, `max_distance`) is searched again by Lucene when `_name`, `explain` or inner hits need it, as on stock. A named `neural_sparse` query is matched natively once per request. On an index with realtime search enabled it still fails the shard. `knn_hits` in `GET /_plugins/accelerated/stats` counts the searches (`searched`) and the reuses (`reused`).
+
 [Recall experiments](../reference/benchmarks/recall-target.md) · [Filter measured runs](results.md)
 
 Once recall meets your target, [compare latency under concurrent traffic](workloads.md) with the same filters.

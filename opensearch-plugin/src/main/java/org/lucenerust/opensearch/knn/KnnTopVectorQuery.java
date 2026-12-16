@@ -245,39 +245,44 @@ public final class KnnTopVectorQuery extends Query {
                 q = new KnnTopVectorQuery(field, target, k, candidates, f, parents, expand, nprobes, explorationSlack, recall, grouping);
             }
         }
+        // A later phase of the same request (the fetch phase, a scroll page) rewrites the query
+        // again: the hits its first rewrite found.
+        KnnHitsQuery hits = KnnHitsMemo.find(searcher, q);
+        if (hits != null) {
+            return hits;
+        }
+        KnnHitsMemo.searched();
         NativeSearch n = nativeSearch;
         if (n != null) {
-            // A later phase of the same request (the fetch phase, a scroll page) rewrites the query
-            // again: the hits its first rewrite found.
-            KnnHitsQuery hits = KnnHitsMemo.find(searcher, q);
-            if (hits != null) {
-                return hits;
-            }
             hits = n.search(searcher, q);
             if (hits != null) {
                 KnnHitsMemo.keep(searcher, q, hits);
                 return hits;
             }
-        }
-        if (n != null) {
             n.readBuffersByLucene(searcher);
         }
+        hits = KnnHitsQuery.of(searcher.getIndexReader(), searchByLucene(searcher, q.filter));
+        KnnHitsMemo.keep(searcher, q, hits);
+        return hits;
+    }
+
+    /** The hits by Lucene, over the searcher's reader. */
+    private ScoreDoc[] searchByLucene(IndexSearcher searcher, Query filter) throws IOException {
         if (grouping != null) {
-            return KnnHitsQuery.of(searcher.getIndexReader(), groupedByLucene(searcher, q.filter));
+            return groupedByLucene(searcher, filter);
         }
         Query lucene;
         if (parents == null) {
             lucene = target.floats() != null
-                ? new KnnFloatVectorQuery(field, target.floats(), candidates, q.filter)
-                : new KnnByteVectorQuery(field, target.bytes(), candidates, q.filter);
+                ? new KnnFloatVectorQuery(field, target.floats(), candidates, filter)
+                : new KnnByteVectorQuery(field, target.bytes(), candidates, filter);
         } else {
             lucene = target.floats() != null
-                ? new DiversifyingChildrenFloatKnnVectorQuery(field, target.floats(), q.filter, candidates, parents)
-                : new DiversifyingChildrenByteKnnVectorQuery(field, target.bytes(), q.filter, candidates, parents);
+                ? new DiversifyingChildrenFloatKnnVectorQuery(field, target.floats(), filter, candidates, parents)
+                : new DiversifyingChildrenByteKnnVectorQuery(field, target.bytes(), filter, candidates, parents);
         }
         TopDocs top = searcher.search(lucene, k);
-        ScoreDoc[] hits = expand ? expanded(searcher, q.filter, top.scoreDocs) : top.scoreDocs;
-        return KnnHitsQuery.of(searcher.getIndexReader(), hits);
+        return expand ? expanded(searcher, filter, top.scoreDocs) : top.scoreDocs;
     }
 
     /**
