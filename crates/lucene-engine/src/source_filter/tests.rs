@@ -275,7 +275,14 @@ fn escaped_names_match_unescaped() {
     assert_eq!(check(all, &[], &["k"]), r#"{"\b\f\n\r\t\/\\\"":1}"#);
     let f = SourceFilter::new(&["a"], &[]).unwrap();
     let mut out = Vec::new();
-    for bad in [&br#"{"\x":1}"#[..], br#"{"\u12":1}"#, br#"{"b":[1}}"#, br#"{"b":{"c":1]}"#, br#"{"b":}"#, br#"{"b":"x}"#] {
+    for bad in [
+        &br#"{"\x":1}"#[..],
+        br#"{"\u12":1}"#,
+        br#"{"b":[1}}"#,
+        br#"{"b":{"c":1]}"#,
+        br#"{"b":}"#,
+        br#"{"b":"x}"#,
+    ] {
         assert!(!f.filter(bad, &mut out), "{}", String::from_utf8_lossy(bad));
     }
 }
