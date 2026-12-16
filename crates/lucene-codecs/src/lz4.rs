@@ -67,7 +67,11 @@ const HC_MASK: usize = MAX_DISTANCE - 1;
 /// we snapshot the repeating pattern before writing. Both paths require
 /// room for the full writes inside the requested output.
 ///
-/// All of it is bounds-checked safe code: each fixed-size copy costs one
+/// Runs of the most common sequences (under 15 literals, a match of up to 64
+/// bytes at a distance of at least 16, or 32 above 18 bytes) are decoded by
+/// [`lucene_util::lz4_fast::decode_common`] with one bounds check per
+/// sequence rather than one per copy; it hands every other sequence, and
+/// every error, back to this loop. Here each fixed-size copy costs one
 /// slice check, not a check per byte. The loop itself ([`decode_block`])
 /// reports failures as a small [`Bad`] and holds no reference to `input`, so
 /// the common path keeps its cursors in registers; the `Error` is built once,
@@ -160,6 +164,8 @@ fn decode_block(
 ) -> std::result::Result<(usize, usize), Bad> {
     let mut s = 0usize;
     loop {
+        // Runs of common sequences, then one sequence of any shape here.
+        (s, d) = lucene_util::lz4_fast::decode_common(src, s, dest, d, dest_end);
         let token = *src.get(s).ok_or(Bad::Eof(s))? as usize;
         s += 1;
         let mut lit = token >> 4;

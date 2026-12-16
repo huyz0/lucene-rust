@@ -946,8 +946,14 @@ impl<'d> StoredFieldsReader<'d> {
             // The lengths are decoded into `offsets[1..]` and summed there in
             // place: `offsets[i + 1] = offsets[i] + lengths[i]`.
             read_bulk_ints_into(&mut input, chunk_docs as usize, &mut offsets)?;
+            // Java's "only the empty document has a serialized length of 0"
+            // check, as a pass of its own: without the running sum in it,
+            // it compiles to vector compares.
+            let mismatch = offsets[1..]
+                .iter()
+                .zip(&num_stored_fields)
+                .fold(false, |m, (&len, &n)| m | ((len == 0) != (n == 0)));
             let mut sum = 0i64;
-            let mut mismatch = false;
             // ARITH: `read_bulk_ints` guarantees every value it returns is
             // non-negative and at most `u32::MAX` (the widest shape is
             // 32-bit, read unsigned; the all-equal shape rejects a negative
@@ -957,13 +963,8 @@ impl<'d> StoredFieldsReader<'d> {
             // `offsets[i + 1] as usize - offsets[i]` depends on -- a
             // decreasing pair underflowed that to a ~2^64 slice length.
             #[allow(clippy::arithmetic_side_effects)]
-            for (slot, &n) in offsets[1..].iter_mut().zip(&num_stored_fields) {
-                let len = *slot;
-                // Java's "only the empty document has a serialized length of
-                // 0" check, folded into the same pass rather than a second
-                // one over the same two arrays.
-                mismatch |= (len == 0) != (n == 0);
-                sum += len;
+            for slot in &mut offsets[1..] {
+                sum += *slot;
                 *slot = sum;
             }
             if mismatch {
