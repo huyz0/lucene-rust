@@ -533,8 +533,9 @@ def lifecycle(c, ours, stock, run):
         take()
         out.append(answer(n.call("POST", f"/_plugins/_ml/models/{inline['model_id']}/_predict", {"parameters": {"q": "y"}})))
         out.append(seen(take()))
-        n.call("POST", f"/_plugins/_ml/models/{inline['model_id']}/_undeploy")
-        n.call("DELETE", f"/_plugins/_ml/models/{inline['model_id']}")
+        settled(n, inline["model_id"])
+        n.ok("POST", f"/_plugins/_ml/models/{inline['model_id']}/_undeploy")
+        n.ok("DELETE", f"/_plugins/_ml/models/{inline['model_id']}")
         raw = n.call("GET", "/.plugins-ml-connector/_search")
         out.append(raw[0])
         rows[side] = scrub(out, ids)
@@ -573,8 +574,9 @@ def refusals(c, ours, stock, run, pem):
             mid = n.ok("POST", "/_plugins/_ml/models/_register?deploy=true", {"name": f"ip-{run}", "function_name": "remote", "connector": local})["model_id"]
             time.sleep(2)
             got.append(answer(n.call("POST", f"/_plugins/_ml/models/{mid}/_predict", {"parameters": {}})))
-            n.call("POST", f"/_plugins/_ml/models/{mid}/_undeploy")
-            n.call("DELETE", f"/_plugins/_ml/models/{mid}")
+            settled(n, mid)
+            n.ok("POST", f"/_plugins/_ml/models/{mid}/_undeploy")
+            n.ok("DELETE", f"/_plugins/_ml/models/{mid}")
         c.same("remote refusal: private ip", got[0], got[1])
     finally:
         for n in (ours, stock):
@@ -589,7 +591,7 @@ def refusals(c, ours, stock, run, pem):
             cid = n.ok("POST", "/_plugins/_ml/connectors/_create", vertex)["connector_id"]
             got.append(answer(n.call("PUT", f"/_plugins/_ml/connectors/{cid}", {"description": "changed"}))[0])
             got.append(n.ok("GET", f"/_plugins/_ml/connectors/{cid}").get("description"))
-            n.call("DELETE", f"/_plugins/_ml/connectors/{cid}")
+            n.ok("DELETE", f"/_plugins/_ml/connectors/{cid}")
         c.same("remote refusal: vertex update without credential", got[:2], got[2:])
         for label, body in (("vertex missing key", dict(vertex, credential={"x": "y"})),
                             ("vertex adc with key", dict(vertex, parameters={"auth_mode": "adc"}))):
@@ -610,8 +612,9 @@ def refusals(c, ours, stock, run, pem):
                 mid = n.ok("POST", "/_plugins/_ml/models/_register?deploy=true", {"name": f"vx-{run}", "function_name": "remote", "connector": body})["model_id"]
                 time.sleep(2)
                 got.append(answer(n.call("POST", f"/_plugins/_ml/models/{mid}/_predict", {"parameters": {"q": "x"}})))
-                n.call("POST", f"/_plugins/_ml/models/{mid}/_undeploy")
-                n.call("DELETE", f"/_plugins/_ml/models/{mid}")
+                settled(n, mid)
+                n.ok("POST", f"/_plugins/_ml/models/{mid}/_undeploy")
+                n.ok("DELETE", f"/_plugins/_ml/models/{mid}")
             c.same(f"remote refusal: {label}", got[0], got[1])
     finally:
         for n in (ours, stock):
@@ -731,9 +734,10 @@ def mutual_tls(c, ours, stock, run):
                     c.same(f"{side} {kind} TLS cleartext update while deployed",
                            n.call("PUT", base + "connectors/" + cid, {"actions": bad["actions"]})[0], 400)
                 finally:
-                    n.call("POST", model + "/_undeploy")
-                    n.call("DELETE", model)
-                    n.call("DELETE", base + "connectors/" + cid)
+                    settled(n, reg["model_id"])
+                    n.ok("POST", model + "/_undeploy")
+                    n.ok("DELETE", model)
+                    n.ok("DELETE", base + "connectors/" + cid)
 
 
 def connection_limits(c, ours, stock, run):
@@ -761,9 +765,10 @@ def connection_limits(c, ours, stock, run):
                 c.same(f"{side} provider calls {limit}", len([r for r in take() if r["path"] == endpoint]), 4)
                 c.same(f"{side} peak provider requests {limit}", peak[endpoint], limit)
             finally:
-                n.call("POST", model + "/_undeploy")
-                n.call("DELETE", model)
-                n.call("DELETE", base + "connectors/" + cid)
+                settled(n, reg["model_id"])
+                n.ok("POST", model + "/_undeploy")
+                n.ok("DELETE", model)
+                n.ok("DELETE", base + "connectors/" + cid)
 
 
 def remote_counts(node):
@@ -797,8 +802,8 @@ def remote(c, ours, stock, run):
         private_endpoints(c, ours, stock, run)
     refusals(c, ours, stock, run, pem)
     changes = []
-    for n, (failures, models) in zip((ours, stock), baseline):
+    for side, n, (failures, models) in zip(("ours", "stock"), (ours, stock), baseline):
         after, remaining = remote_counts(n)
-        c.same("remote fixtures released registered models", remaining, models)
+        c.same(f"{side} remote fixtures released registered models", remaining, models)
         changes.append(after - failures)
     c.same("remote failures charged to this run", changes[0], changes[1])
