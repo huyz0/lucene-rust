@@ -560,8 +560,13 @@ range remained the only difference from stock.
 
 ### Phrase prefixes, intervals, cross-fields and geo aggregation
 
-We profiled the remaining native slowdowns with Linux perf on original
-Rust at `be398bd6d`, the previous optimized build and the revised build.
+We used Linux perf to compare three builds based on `be398bd6d`.
+The library SHA-256 prefixes were `c5073772f433` for original Rust,
+`fe6386422144` for the previous optimizations and `c0acfae6619a` for
+the revised build. We measured these before updating the branch to
+`170fa36f9` and moving point counting and ID decoding into submodules.
+We reran the affected crates' tests and Clippy on the updated branch.
+
 The short rerun before editing showed much smaller differences than
 the previous sweep. We included both wide phrase-prefix variants and
 checked geo bounds plus centroid separately.
