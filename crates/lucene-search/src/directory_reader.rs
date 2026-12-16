@@ -1657,11 +1657,10 @@ impl SegmentReader {
         let Some(f) = self.stored.as_deref() else {
             return Ok(false);
         };
-        let reader = f.reader_for(&self.segment_id, doc)?;
         match &self.hidden {
-            None => self.visit_run(&reader, doc, visitor)?,
+            None => self.visit_run(f, doc, visitor)?,
             Some(hidden) => self.visit_run(
-                &reader,
+                f,
                 doc,
                 &mut VisibleFields {
                     inner: visitor,
@@ -1672,32 +1671,37 @@ impl SegmentReader {
         Ok(true)
     }
 
-    /// `reader`'s document `doc`, from the thread's decompressed chunk when it has the document's, and
+    /// The segment's document `doc`, from the thread's decompressed chunk when it has the document's, and
     /// loading the chunk when this read follows a nearby earlier one (see [`SeqFetch`]).
     fn visit_run(
         &self,
-        reader: &lucene_codecs::stored_fields::StoredFieldsReader<'_>,
+        files: &StoredFiles,
         doc: i32,
         visitor: &mut dyn lucene_codecs::stored_fields::StoredFieldVisitor,
     ) -> Result<()> {
         let mut st = SEQ_FETCH.with(|s| std::mem::take(&mut *s.borrow_mut()));
         let result = (|| {
-            if st.serial != self.stored_serial {
-                st = SeqFetch {
-                    serial: self.stored_serial,
-                    last_doc: -1,
-                    chunk: None,
-                };
+            let same_segment = st.serial == self.stored_serial;
+            // A cached document needs neither a metadata rebind nor a read-ahead hint.
+            if same_segment {
+                if let Some((n, bytes)) = st.chunk.as_ref().and_then(|c| c.document(doc)) {
+                    st.last_doc = doc;
+                    return Ok(lucene_codecs::stored_fields::visit_document(
+                        n, bytes, visitor,
+                    )?);
+                }
             }
-            let near = st.last_doc >= 0 && (1..=SEQ_FETCH_GAP).contains(&doc.abs_diff(st.last_doc));
+            let reader = files.reader_for(&self.segment_id, doc)?;
+            let near = same_segment
+                && st.last_doc >= 0
+                && (1..=SEQ_FETCH_GAP).contains(&doc.abs_diff(st.last_doc));
+            st.serial = self.stored_serial;
             st.last_doc = doc;
-            if st.chunk.as_ref().is_none_or(|c| !c.contains(doc)) {
-                st.chunk = if near {
-                    reader.read_small_chunk(doc, SEQ_FETCH_MAX_CHUNK)?
-                } else {
-                    None
-                };
-            }
+            st.chunk = if near {
+                reader.read_small_chunk(doc, SEQ_FETCH_MAX_CHUNK)?
+            } else {
+                None
+            };
             if let Some((n, bytes)) = st.chunk.as_ref().and_then(|c| c.document(doc)) {
                 return Ok(lucene_codecs::stored_fields::visit_document(
                     n, bytes, visitor,
