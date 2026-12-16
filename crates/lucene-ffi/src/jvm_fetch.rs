@@ -207,17 +207,15 @@ pub unsafe extern "C" fn ffi_jvm_reader_documents(
         let dst = unsafe { std::slice::from_raw_parts_mut(out.cast::<MaybeUninit<u8>>(), cap) };
         let mut at = 4usize;
         let mut frames = 0u32;
-        let mut run = lucene_engine::fetch::DocumentRun::new(&reader, segment)?;
         for &doc in docs {
             lucene_util::memory::checkpoint().map_err(|e| lucene_engine::memory::exceeded(&e))?;
             if cap.saturating_sub(at) < 4 {
                 break;
             }
             let (size, bytes) = dst[at..].split_at_mut(4);
-            let sink = lucene_engine::fetch::encode_in_run(
+            let sink = lucene_engine::fetch::encode_document(
                 &reader,
                 segment,
-                &mut run,
                 doc,
                 flags,
                 Sink { bytes, used: 0 },
