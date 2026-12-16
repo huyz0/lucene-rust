@@ -289,9 +289,9 @@ final class DirectSearch {
                         shard,
                         searcher.getDirectoryReader(),
                         DirectRequestCache.key(source, request),
-                        () -> search(service, searcher.getIndexReader(), source, from + size, countLimit, request)
+                        () -> search(service, 0, searcher.getIndexReader(), source, from + size, countLimit, request)
                     )
-                    : search(service, searcher.getIndexReader(), source, from + size, countLimit, request);
+                    : search(service, 0, searcher.getIndexReader(), source, from + size, countLimit, request);
                 if (hits == null) {
                     return false;
                 }
@@ -316,16 +316,20 @@ final class DirectSearch {
     }
 
     /** Runs the query (and sort) natively over the reader; null when the native engine does not answer it. */
-    DirectResponse.Hits search(IndexService service, IndexReader reader, SearchSourceBuilder source, int room, long countLimit, org.opensearch.core.xcontent.ToXContent.Params params) throws Exception {
+    DirectResponse.Hits search(IndexService service, int shardId, IndexReader reader, SearchSourceBuilder source, int room, long countLimit, org.opensearch.core.xcontent.ToXContent.Params params) throws Exception {
         NativeReaders.Acquired acquired = readers.acquire(reader);
         if (acquired.handle() == 0) {
             return null;
         }
         IndexSearcher indexSearcher = new IndexSearcher(reader);
         indexSearcher.setSimilarity(service.similarityService().similarity(service.mapperService()));
-        QueryShardContext context = service.newQueryShardContext(0, indexSearcher, System::currentTimeMillis, null);
+        QueryShardContext context = service.newQueryShardContext(shardId, indexSearcher, System::currentTimeMillis, null);
         QueryBuilder builder = source.query() == null ? new MatchAllQueryBuilder() : source.query();
         Query query = indexSearcher.rewrite(Rewriteable.rewrite(builder, context, true).toQuery(context));
+        if (context.copyNamedQueries().isEmpty() == false) {
+            // Named queries report matched_queries per hit, which the fetch phase adds.
+            return null;
+        }
         SortAndFormats sorted = source.sorts() == null ? null : SortBuilder.buildSort(source.sorts(), context).orElse(null);
         SimilarityEncoder similarities = new SimilarityEncoder(indexSearcher.getSimilarity());
         EncodeContext encodeContext = new EncodeContext(reader.getContext(), service.mapperService()::fieldType, false, EncodeContext.Reader.SEARCH, false);

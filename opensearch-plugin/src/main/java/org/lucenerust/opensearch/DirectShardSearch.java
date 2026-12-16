@@ -179,7 +179,7 @@ final class DirectShardSearch implements ActionFilter {
         if (source == null || search.scroll() != null || search.searchType() != SearchType.QUERY_THEN_FETCH
             || search.pointInTimeBuilder() != null || search.pipeline() != null && search.pipeline().equals("_none") == false
             || source.aggregations() != null || source.docValueFields() != null || source.storedFields() != null
-            || DirectSearch.plain(source) == false || DirectSearch.fieldSorts(source) == false) {
+            || DirectSearch.plain(source) == false || DirectSearch.fieldSorts(source) == false || onlyPlainParts(source) == false) {
             return null;
         }
         String preference = search.preference();
@@ -242,6 +242,39 @@ final class DirectShardSearch implements ActionFilter {
         Integer tracked = source.trackTotalHitsUpTo();
         long countLimit = tracked == null ? DirectSearch.TOTAL_HITS_THRESHOLD : tracked < 0 ? 0 : tracked == Integer.MAX_VALUE ? Long.MAX_VALUE : tracked;
         return new Plan(concrete[0], source, copies, from, size, countLimit, start);
+    }
+
+    /**
+     * Whether the body holds nothing but the parts this path answers: a copy of just those parts equals it. The REST
+     * shortcut checks the body's top-level names instead; here the body is already parsed.
+     */
+    static boolean onlyPlainParts(SearchSourceBuilder source) {
+        SearchSourceBuilder plain = new SearchSourceBuilder();
+        if (source.query() != null) {
+            plain.query(source.query());
+        }
+        if (source.size() >= 0) {
+            plain.size(source.size());
+        }
+        if (source.from() >= 0) {
+            plain.from(source.from());
+        }
+        if (source.trackTotalHitsUpTo() != null) {
+            plain.trackTotalHitsUpTo(source.trackTotalHitsUpTo());
+        }
+        if (source.sorts() != null) {
+            source.sorts().forEach(plain::sort);
+        }
+        if (source.fetchSource() != null) {
+            plain.fetchSource(source.fetchSource());
+        }
+        if (source.searchAfter() != null) {
+            plain.searchAfter(source.searchAfter());
+        }
+        if (source.minScore() != null) {
+            plain.minScore(source.minScore());
+        }
+        return plain.equals(source);
     }
 
     private static boolean eligible(org.opensearch.common.settings.Settings settings) {
@@ -402,7 +435,8 @@ final class DirectShardSearch implements ActionFilter {
         IndexService service = indices.indexService(shardId.getIndex());
         IndexShard shard = service == null ? null : service.getShardOrNull(shardId.id());
         if (shard == null || shard.state() != IndexShardState.STARTED || service.mapperService().hasNested()
-            || SearchFlags.of(service.getIndexSettings()).enabled() == false || DirectSearch.open(service) == false) {
+            || SearchFlags.of(service.getIndexSettings()).enabled() == false || DirectSearch.open(service) == false
+            || service.getIndexSettings().getValue(AcceleratedSearchPlugin.FETCH_ENABLED) == false) {
             return null;
         }
         Engine.Searcher searcher = shard.acquireSearcher("direct_search");
@@ -411,10 +445,12 @@ final class DirectShardSearch implements ActionFilter {
             if (unrestricted(searcher.getIndexReader(), service.index().getName()) == false) {
                 return null;
             }
-            DirectResponse.Hits hits = direct.search(service, searcher.getIndexReader(), source, room, countLimit, ToXContent.EMPTY_PARAMS);
+            DirectResponse.Hits hits = direct.search(service, shardId.id(), searcher.getIndexReader(), source, room, countLimit, ToXContent.EMPTY_PARAMS);
             if (hits == null) {
                 return null;
             }
+            // Counted per shard, as the search action's query phase counts native shard searches.
+            stats.nativeQuery();
             ShardHits s = new ShardHits(shardIndex, shardId, node);
             long[] counts = hits.counts();
             int found = (int) counts[0];
@@ -520,7 +556,6 @@ final class DirectShardSearch implements ActionFilter {
                 return;
             }
             long took = System.nanoTime() - plan.start();
-            stats.nativeQuery();
             stats.directSearch();
             stats.nativeTime(took);
             listener.onResponse(response);

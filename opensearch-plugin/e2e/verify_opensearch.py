@@ -1513,9 +1513,11 @@ def run_fetch(index, label):
         req("POST", f"/{seq}/_search", {"size": 0, "query": {"match_all": {}}})
         before = stats()["accelerated_sequential_fetches"]
         set_fetch(seq, False)
-        want = fetched(req("POST", f"/{seq}/_search?request_cache=false", {"size": 30, "query": {"match_all": {}}, "sort": ["_doc"]}))
+        # `version` keeps the request off direct search, which answers plain searches without the fetch phase.
+        body = {"size": 30, "query": {"match_all": {}}, "sort": ["_doc"], "version": True}
+        want = fetched(req("POST", f"/{seq}/_search?request_cache=false", body))
         set_fetch(seq, True)
-        got = fetched(req("POST", f"/{seq}/_search?request_cache=false", {"size": 30, "query": {"match_all": {}}, "sort": ["_doc"]}))
+        got = fetched(req("POST", f"/{seq}/_search?request_cache=false", body))
         check(got == want and len(got) == 30, f"{label} {seq}: native sequential fetch differs from Lucene's")
         check(stats()["accelerated_sequential_fetches"] >= before + 30, f"{label} {seq}: the sequential reader served nothing natively")
         req("DELETE", f"/{seq}")
