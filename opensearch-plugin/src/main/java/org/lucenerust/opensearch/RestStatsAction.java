@@ -93,6 +93,19 @@ public final class RestStatsAction extends BaseRestHandler {
         }));
     }
 
+    /**
+     * k-NN (and other natively searched) hits a request's later phases (fetch, scroll pages) took
+     * from its first search, and how many searches ran.
+     */
+    private static void knnHits(XContentBuilder b) throws java.io.IOException {
+        b.startObject("knn_hits");
+        b.field("kept", org.lucenerust.opensearch.knn.KnnHitsMemo.keptCount());
+        b.field("reused", org.lucenerust.opensearch.knn.KnnHitsMemo.reusedCount());
+        b.field("searched", org.lucenerust.opensearch.knn.KnnHitsMemo.searchedCount());
+        b.field("contexts", org.lucenerust.opensearch.knn.KnnHitsMemo.contexts());
+        b.endObject();
+    }
+
     private RestChannelConsumer page() {
         return channel -> {
             XContentBuilder b = channel.newBuilder();
@@ -100,14 +113,7 @@ public final class RestStatsAction extends BaseRestHandler {
             b.field("library", libraryPath);
             b.field("abi_version", NativeBridge.abiVersion());
             counters(b);
-            // k-NN (and other natively searched) hits a request's later phases (fetch, scroll pages)
-            // took from its first search, and how many searches ran.
-            b.startObject("knn_hits");
-            b.field("kept", org.lucenerust.opensearch.knn.KnnHitsMemo.keptCount());
-            b.field("reused", org.lucenerust.opensearch.knn.KnnHitsMemo.reusedCount());
-            b.field("searched", org.lucenerust.opensearch.knn.KnnHitsMemo.searchedCount());
-            b.field("contexts", org.lucenerust.opensearch.knn.KnnHitsMemo.contexts());
-            b.endObject();
+            knnHits(b);
             b.startObject("fallbacks");
             for (Map.Entry<String, Long> e : stats.fallbackCounts().entrySet()) {
                 b.field(e.getKey(), e.getValue());
