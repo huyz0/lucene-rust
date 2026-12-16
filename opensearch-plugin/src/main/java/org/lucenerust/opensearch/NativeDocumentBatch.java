@@ -133,9 +133,8 @@ final class NativeDocumentBatch {
                 return false;
             }
         }
-        if (next == end && next + 1 == limit) {
-            return false;
-        }
+        // A multi-hit plan can have one hit left after either frame limit.
+        // Reuse its buffer instead of allocating and freeing a single-document blob.
         if (next == end && !fill(handle, segment)) {
             // The document, or the batch's share of the frame, is too big to batch: reading on, one by one.
             refused = true;
