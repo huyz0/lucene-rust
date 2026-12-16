@@ -289,9 +289,9 @@ final class DirectSearch {
                         shard,
                         searcher.getDirectoryReader(),
                         DirectRequestCache.key(source, request),
-                        () -> search(service, 0, searcher.getIndexReader(), source, from + size, countLimit, request)
+                        () -> search(service, 0, false, searcher.getIndexReader(), source, from + size, countLimit, request)
                     )
-                    : search(service, 0, searcher.getIndexReader(), source, from + size, countLimit, request);
+                    : search(service, 0, false, searcher.getIndexReader(), source, from + size, countLimit, request);
                 if (hits == null) {
                     return false;
                 }
@@ -316,7 +316,7 @@ final class DirectSearch {
     }
 
     /** Runs the query (and sort) natively over the reader; null when the native engine does not answer it. */
-    DirectResponse.Hits search(IndexService service, int shardId, IndexReader reader, SearchSourceBuilder source, int room, long countLimit, org.opensearch.core.xcontent.ToXContent.Params params) throws Exception {
+    DirectResponse.Hits search(IndexService service, int shardId, boolean approximateFallback, IndexReader reader, SearchSourceBuilder source, int room, long countLimit, org.opensearch.core.xcontent.ToXContent.Params params) throws Exception {
         NativeReaders.Acquired acquired = readers.acquire(reader);
         if (acquired.handle() == 0) {
             return null;
@@ -325,7 +325,12 @@ final class DirectSearch {
         indexSearcher.setSimilarity(service.similarityService().similarity(service.mapperService()));
         QueryShardContext context = service.newQueryShardContext(shardId, indexSearcher, System::currentTimeMillis, null);
         QueryBuilder builder = source.query() == null ? new MatchAllQueryBuilder() : source.query();
-        Query query = indexSearcher.rewrite(Rewriteable.rewrite(builder, context, true).toQuery(context));
+        Query built = Rewriteable.rewrite(builder, context, true).toQuery(context);
+        Query query = indexSearcher.rewrite(built);
+        if (approximateFallback && SearchSupport.approximable(built) && SearchFlags.of(service.getIndexSettings()).nativeApproximate() == false) {
+            // The search action may answer it with OpenSearch's approximation, which the plugin leaves to it.
+            return null;
+        }
         if (context.copyNamedQueries().isEmpty() == false) {
             // Named queries report matched_queries per hit, which the fetch phase adds.
             return null;

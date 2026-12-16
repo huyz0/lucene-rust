@@ -445,7 +445,7 @@ final class DirectShardSearch implements ActionFilter {
             if (unrestricted(searcher.getIndexReader(), service.index().getName()) == false) {
                 return null;
             }
-            DirectResponse.Hits hits = direct.search(service, shardId.id(), searcher.getIndexReader(), source, room, countLimit, ToXContent.EMPTY_PARAMS);
+            DirectResponse.Hits hits = direct.search(service, shardId.id(), true, searcher.getIndexReader(), source, room, countLimit, ToXContent.EMPTY_PARAMS);
             if (hits == null) {
                 return null;
             }

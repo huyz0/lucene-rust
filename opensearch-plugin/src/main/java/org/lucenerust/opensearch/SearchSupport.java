@@ -119,6 +119,31 @@ final class SearchSupport {
         return false;
     }
 
+    /**
+     * Whether {@code query} holds an {@link ApproximateScoreQuery} at all, resolved or not: a search with no
+     * search context (direct search) cannot tell whether OpenSearch would approximate it.
+     */
+    static boolean approximable(Query query) {
+        if (query instanceof ApproximateScoreQuery) {
+            return true;
+        }
+        if (query instanceof org.apache.lucene.search.BooleanQuery b) {
+            for (var c : b.clauses()) {
+                if (approximable(c.query())) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (query instanceof ConstantScoreQuery c) {
+            return approximable(c.getQuery());
+        }
+        if (query instanceof BoostQuery b) {
+            return approximable(b.getQuery());
+        }
+        return false;
+    }
+
     /** {@code SortField.FIELD_SCORE.equals(sort.getSort()[0])}: the score, descending, leads. */
     static boolean sortByScore(Sort sort) {
         return SortField.FIELD_SCORE.equals(sort.getSort()[0]);
