@@ -646,6 +646,27 @@ final class DirectShardSearch implements ActionFilter {
         }
         perShard = ordered;
         TopDocs merged = sort == null ? TopDocs.merge(plan.from(), plan.size(), perShard) : TopDocs.merge(sort, plan.from(), plan.size(), (TopFieldDocs[]) perShard);
+        SearchHit[] hits = page(source, results, merged, original);
+        if (hits == null) {
+            return null;
+        }
+        TotalHits totalHits = null;
+        if (plan.countLimit() > 0) {
+            boolean gte = lowerBound || total > plan.countLimit();
+            totalHits = new TotalHits(gte ? Math.min(total, plan.countLimit()) : total, gte ? TotalHits.Relation.GREATER_THAN_OR_EQUAL_TO : TotalHits.Relation.EQUAL_TO);
+        }
+        if (plan.size() == 0 || hits.length == 0 && total == 0) {
+            maxScore = Float.NaN;
+        }
+        SearchHits searchHits = new SearchHits(hits, totalHits, maxScore);
+        InternalSearchResponse internal = new InternalSearchResponse(searchHits, null, null, null, false, null, 1);
+        long tookMillis = (System.nanoTime() - plan.start()) / 1_000_000;
+        return new SearchResponse(internal, null, n, n, 0, tookMillis, ShardSearchFailure.EMPTY_ARRAY, SearchResponse.Clusters.EMPTY);
+    }
+
+    /** The page's hits: remote ones as fetched there, local ones read from their shard's stored fields. Null when a hit cannot be shown. */
+    private static SearchHit[] page(SearchSourceBuilder source, AtomicReferenceArray<ShardHits> results, TopDocs merged, int[] original) throws IOException {
+        int n = results.length();
         // Hits per shard and position, so each local shard reads its stored fields with one StoredFields.
         Map<ScoreDoc, Integer> rank = new IdentityHashMap<>();
         for (int i = 0; i < n; i++) {
@@ -690,18 +711,7 @@ final class DirectShardSearch implements ActionFilter {
                 ShardSearchCounts.fetch(results.get(i).shard, fetchNanos[i]);
             }
         }
-        TotalHits totalHits = null;
-        if (plan.countLimit() > 0) {
-            boolean gte = lowerBound || total > plan.countLimit();
-            totalHits = new TotalHits(gte ? Math.min(total, plan.countLimit()) : total, gte ? TotalHits.Relation.GREATER_THAN_OR_EQUAL_TO : TotalHits.Relation.EQUAL_TO);
-        }
-        if (plan.size() == 0 || hits.length == 0 && total == 0) {
-            maxScore = Float.NaN;
-        }
-        SearchHits searchHits = new SearchHits(hits, totalHits, maxScore);
-        InternalSearchResponse internal = new InternalSearchResponse(searchHits, null, null, null, false, null, 1);
-        long tookMillis = (System.nanoTime() - plan.start()) / 1_000_000;
-        return new SearchResponse(internal, null, n, n, 0, tookMillis, ShardSearchFailure.EMPTY_ARRAY, SearchResponse.Clusters.EMPTY);
+        return hits;
     }
 
     /**
