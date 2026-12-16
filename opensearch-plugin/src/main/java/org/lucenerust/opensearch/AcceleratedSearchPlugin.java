@@ -334,7 +334,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
         DirectSearch direct = DirectSearch.ENABLED.get(settings) ? new DirectSearch(readers, stats, clusterService::get, resolver::get) : null;
         // The REST shortcut needs the node's one REST wrapper, which the security plugin claims; the search action's is always there.
         this.directSearch = direct != null && security == false ? direct : null;
-        this.directShardSearch = direct == null ? null : new DirectShardSearch(direct, stats, clusterService::get, resolver::get);
+        this.directShardSearch = direct == null ? null : new DirectShardSearch(direct, stats, clusterService::get, resolver::get, security);
         if (nativeFetch) {
             org.lucenerust.opensearch.engine.EngineFetchLayer.install(
                 (indexSettings, reader) -> NativeStoredFieldsReader.wrap(
