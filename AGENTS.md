@@ -76,10 +76,9 @@ hardcode) and stay tracked.
    prove format fidelity; unit tests (inspired by Lucene's own JUnit tests,
    not transliterated from them) prove the decoder's own boundary/error
    handling. See **test-coverage**.
-9. **Keep the gates green** — `cargo fmt --check`, `cargo clippy -- -D
-   warnings`, `cargo llvm-cov --fail-under-lines 95`, the checker scripts
-   and the rustdoc pass must all pass before a task is done. `scripts/gate.sh`
-   is the definition; run it as `scripts/docker-test.sh gate`.
+9. **Run the gate for the change.** Use `scripts/docker-test.sh gate`.
+   Skills, docs and workspace crates have focused checks. Shared changes
+   run the full gate. See [gate selection](docs/development-speed.md#gate-selection).
 10. **A gate nobody has seen fail is a gate nobody should trust.** When you add
    one, introduce the defect it targets, watch it fail, revert — and write down
    what it *cannot* catch. This sweep found three checks that could not fail
@@ -96,7 +95,9 @@ protected from a runaway build, `scripts/docker-test.sh` is the official local
 way to run anything that builds or tests this workspace:
 
 ```
-scripts/docker-test.sh gate                     # the whole gate
+scripts/docker-test.sh gate --plan              # preview selected checks
+scripts/docker-test.sh gate                     # run selected checks
+scripts/docker-test.sh gate --full              # force the whole gate
 scripts/docker-test.sh cargo test -p lucene-codecs
 scripts/docker-test.sh scripts/verify-write-path.sh
 scripts/docker-test.sh bash                     # a shell inside it
@@ -110,7 +111,7 @@ has repeatedly exhausted this project's WSL2 VM and killed the running session,
 which only a manual `wsl --shutdown` recovers. Inside the container the kernel
 kills the build instead, and the host never notices.
 
-Every run starts with `scripts/preflight.sh host`: it refuses (exit 1, with what to
+Every container run starts with `scripts/preflight.sh host`: it refuses (exit 1, with what to
 do) when the docker engine does not answer in 30 s, when the drive holding
 Docker's disk has under 25 GB free or Docker's virtual disk exceeds 300 GB while that drive has under 150 GB free (over 300 GB on a roomier drive only warns: compacting means stopping every project's containers), and
 it prunes Docker's *build cache* above 40 GB. `gate.sh` repeats the check inside
@@ -125,12 +126,11 @@ lock, so do not. Docker Desktop's virtual disk
 never shrinks, and a full drive once killed rustc and then the engine. See
 [`docs/mechanical-gates.md`](docs/mechanical-gates.md#preflight).
 
-`.githooks/pre-commit` (install via `scripts/setup-hooks.sh`) runs the gate
-through the container automatically, falling back to a native run when Docker
-is unavailable. Run it before calling a task done.
-
-The gate itself is defined once, in [`scripts/gate.sh`](scripts/gate.sh), so
-the hook, the container and this table cannot drift apart:
+`.githooks/pre-commit` (install via `scripts/setup-hooks.sh`) selects checks
+from staged paths. Manual runs include the branch and local edits. The
+[selector](scripts/change-gate.py) and [runner](scripts/change-gate.sh)
+also drive focused PR checks. [The full gate](scripts/gate.sh) includes
+all the following checks.
 
 | Step | Command |
 |------|---------|
@@ -180,8 +180,8 @@ project is public and has no build budget: a pull request runs what the change t
 with tests plain; a push to `main` adds the coverage gate and the release-profile tests; ARM and the
 heavy post-merge jobs (write-path, fuzz, fixtures, OpenSearch matrices) run by hand from the Actions
 tab (`workflow_dispatch`) and are run before a release. CI skips the jobs a change cannot affect (a
-docs-only change runs only the docs-reading gates), runs tests through `cargo nextest` with a
-10-minute per-test limit, and reports one required check, `ci-ok`; see
+docs-only PR runs only documentation checks). Broader Rust jobs use `cargo nextest` with a
+10-minute per-test limit. CI reports one required check, `ci-ok`; see
 [`docs/ci.md`](docs/ci.md). The documentation site is published by
 [`.github/workflows/docs.yml`](.github/workflows/docs.yml) on pushes to `main`. The arm64 lint is worth running locally before
 touching `lucene-ffi`: `c_char` signedness differs by target, so a whole class of
@@ -234,6 +234,7 @@ Skills are the process source of truth; `docs/` has the deep-dives.
 
 | Task | Skill |
 |------|-------|
+| Starting or resuming multi-step work, choosing tests, or preparing a gate run | [`development-speed`](.agents/skills/development-speed/SKILL.md) |
 | Crates / module boundaries / where code belongs | `architecture` |
 | Starting to port any Java class/format/algorithm, or deciding an area is done | `port-workflow` |
 | New decoder for a Lucene file format | `differential-testing` |

@@ -6,7 +6,7 @@
 # a manual `wsl --shutdown` to recover. Inside these limits the kernel kills
 # something in the container instead, and the host is never at risk.
 #
-#   scripts/docker-test.sh gate                     # THE gate (see AGENTS.md)
+#   scripts/docker-test.sh gate                     # select by change (see AGENTS.md)
 #   scripts/docker-test.sh                          # cargo test --workspace
 #   scripts/docker-test.sh cargo test -p lucene-codecs
 #   scripts/docker-test.sh scripts/verify-write-path.sh
@@ -27,6 +27,10 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [[ ${1:-} == gate && ${2:-} != --full ]]; then
+  shift
+  exec bash "$REPO/scripts/change-gate.sh" docker "$@"
+fi
 # Tagged by the Dockerfile's content, so a checkout whose Dockerfile adds a jar
 # or bumps a toolchain builds its own image instead of reusing a stale one (and
 # two checkouts on different Dockerfiles never overwrite each other's image).
@@ -46,8 +50,7 @@ PIDS="${PIDS:-512}"
 # costs a failed test rather than the machine.
 TMPFS="${TMPFS:-1g}"
 
-# `gate` expands to the whole pre-commit gate, so that the definition lives in
-# exactly one place and a developer cannot accidentally run a subset of it.
+# Explicit full run or fallback from the change selector.
 if [ "${1:-}" = "gate" ]; then
   CMD=(bash /work/scripts/gate.sh)
 else

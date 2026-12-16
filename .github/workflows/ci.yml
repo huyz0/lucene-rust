@@ -8,13 +8,11 @@
 # local command the developer already knows.
 #
 # How the run is shaped (measurements and reasons: docs/ci.md):
-# - `changes` decides which jobs a change can affect. A docs-only change runs
-#   `checks` (the parity ledger, inventory and the other docs-reading gates)
-#   and nothing that builds Rust or starts OpenSearch.
+# - Focused PRs share the local change selector. Other runs use path filters.
 # - `ci-ok` is the one check to require: it passes when every job either
 #   passed or was skipped as unaffected, and fails otherwise.
-# - Every job has a timeout sized to about twice its normal run, and every
-#   test runs under nextest's 10-minute per-test limit, so a hang costs
+# - Every job has a timeout sized to about twice its normal run, and broad Rust
+#   test runs use nextest's 10-minute per-test limit, so a hang costs
 #   minutes rather than the six hours GitHub allows a job.
 name: ci
 
@@ -62,6 +60,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
+      focused: ${{ steps.scope.outputs.focused }}
+      crates: ${{ steps.scope.outputs.crates }}
       rust: ${{ steps.mode.outputs.full == 'true' || steps.filter.outputs.rust == 'true' }}
       plugin: ${{ steps.mode.outputs.full == 'true' || steps.filter.outputs.plugin == 'true' }}
       fixtures: ${{ steps.mode.outputs.full == 'true' || steps.filter.outputs.fixtures == 'true' }}
@@ -89,7 +89,18 @@ jobs:
           echo "heavy=$heavy" >> "$GITHUB_OUTPUT"
           echo "arches=$arches" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      # Compare the PR merge tree with its base parent, including deletions.
+      - id: scope
+        if: github.event_name == 'pull_request'
+        run: |
+          plan=$(python3 scripts/change-gate.py --base HEAD^1)
+          echo "gate: $plan"
+          if [[ "$plan" == *crate:* ]]; then echo "crates=true" >> "$GITHUB_OUTPUT"; fi
+          if [[ "$plan" != full ]]; then echo "focused=true" >> "$GITHUB_OUTPUT"; fi
       - uses: dorny/paths-filter@v3
+        if: steps.scope.outputs.focused != 'true'
         id: filter
         with:
           filters: |
@@ -97,6 +108,7 @@ jobs:
               - '.github/workflows/ci.yml'
               - '.config/nextest.toml'
               - 'Cargo.toml'
+              - 'Cargo.lock'
               - 'rust-toolchain.toml'
               - '.cargo/**'
             # The Rust build and its tests read the crates, the committed
@@ -137,16 +149,40 @@ jobs:
               - 'crates/lucene-ffi/**'
 
   # ---------------------------------------------------------------------------
-  # The gates that read the tree, not a build: they run on every change,
-  # docs-only ones included (the parity ledger and its size budget, the port
-  # inventory and the licence table are all docs/).
+  # Narrow PRs run the same checks as the local selector.
+  focused:
+    needs: changes
+    if: needs.changes.outputs.focused == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - uses: actions/cache@v4
+        if: needs.changes.outputs.crates == 'true'
+        with:
+          path: fixtures/.jars
+          key: data-jars-${{ hashFiles('scripts/fetch-data.py') }}
+      - uses: Swatinem/rust-cache@v2
+        if: needs.changes.outputs.crates == 'true'
+        with:
+          shared-key: gate
+          save-if: false
+      - run: bash scripts/change-gate.sh native --base HEAD^1
+
   # ---------------------------------------------------------------------------
   checks:
+    needs: changes
+    if: needs.changes.outputs.focused != 'true'
     name: checks
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
+      - run: |
+          python3 scripts/change-gate.py --skills
+          python3 scripts/test-change-gate.py
       # The fixture-selection test compiles and runs small generators.
       - uses: actions/setup-java@v5
         with:
@@ -1044,6 +1080,7 @@ jobs:
     if: always()
     needs:
       - changes
+      - focused
       - checks
       - gate-x64
       - gate-arm64

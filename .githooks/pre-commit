@@ -10,10 +10,4 @@
 # the same steps natively by design).
 set -euo pipefail
 
-if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
-  echo "pre-commit: running the gate in the capped container"
-  exec scripts/docker-test.sh gate
-fi
-
-echo "pre-commit: docker unavailable, running the gate natively"
-exec scripts/gate.sh
+exec bash scripts/change-gate.sh hook --staged
