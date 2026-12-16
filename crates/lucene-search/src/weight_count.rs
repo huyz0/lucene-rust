@@ -314,5 +314,255 @@ pub fn field_exists_rewrites_to_match_all_docs(
     })
 }
 
+/// Count a pair with sparse cursors or dense bit windows.
+pub(crate) fn count_pair(
+    seg: &crate::multi_segment::OpenSegment<'_>,
+    query: &crate::query::BooleanQuery,
+) -> Result<Option<u64>> {
+    use crate::exec::ranges::{dense_range_words, forward_range_words};
+    use crate::points_query::pack_i64;
+    use crate::query::Clause;
+    use lucene_codecs::postings::PostingsFlags;
+
+    let (Some(max), Some(input)) = (seg.max_doc, seg.doc_in) else {
+        return Ok(None);
+    };
+    if seg
+        .live_docs
+        .is_some_and(|live| Some(live.len()) != usize::try_from(max).ok())
+    {
+        return Ok(None);
+    }
+    if max < 1024 || seg.reader.is_some_and(|r| r.simpletext.is_some()) {
+        return Ok(None);
+    }
+    enum Op {
+        And,
+        Or,
+        Exclude,
+    }
+    let (left, right, op) = match (
+        query.must.as_slice(),
+        query.filter.as_slice(),
+        query.should.as_slice(),
+        query.must_not.as_slice(),
+        query.minimum_should_match,
+    ) {
+        ([a, b], [], [], [], 0) | ([], [a, b], [], [], 0) | ([a], [b], [], [], 0) => {
+            (a, b, Op::And)
+        }
+        ([], [], [a, b], [], 0 | 1) => (a, b, Op::Or),
+        ([a], [], [], [b], 0) | ([], [a], [], [b], 0) => (a, b, Op::Exclude),
+        _ => return Ok(None),
+    };
+    // A count ignores scores, and OpenSearch sends a long range with doc
+    // values as `IndexOrDocValuesQuery`: look through to the index query.
+    fn bare(mut c: &Clause) -> &Clause {
+        loop {
+            c = match c {
+                Clause::ConstantScore(q) => &q.inner,
+                Clause::Boost(q) => &q.inner,
+                Clause::Extended(e) => match &**e {
+                    crate::extended_query::ExtendedQuery::IndexOrDocValues(q) => &q.index_query,
+                    _ => return c,
+                },
+                _ => return c,
+            };
+        }
+    }
+    let (left, right) = (bare(left), bare(right));
+    let (term, other) = match (left, right) {
+        (Clause::Term(t), b) => (t, b),
+        (a, Clause::Term(t)) if matches!(op, Op::And) => (t, a),
+        _ => return Ok(None),
+    };
+    let seek = |t: &TermQuery| -> Result<_> {
+        let Some(field) = seg.fields.field(&t.field) else {
+            return Ok(None);
+        };
+        let Some(state) = field.seek_term_state(&t.term)? else {
+            return Ok(None);
+        };
+        Ok(Some((field, state)))
+    };
+    let Some((field, state)) = seek(term)? else {
+        return Ok(None);
+    };
+    let pe = |e| crate::Error::from(lucene_codecs::blocktree::Error::Postings(e));
+    let mut a = field.lazy_postings_for(&state, input, PostingsFlags::DocsOnly)?;
+    // Borrow the second cursor in place. Each cursor owns several KiB
+    // of block scratch, so avoid moving it through an Option.
+    let mut second_cursor;
+    let mut range = None;
+    enum Right<'a, 'b> {
+        Term(&'a mut lucene_codecs::postings::LazyDocsCursor<'b>),
+        Range(&'a [u64]),
+    }
+    let mut rhs = match other {
+        Clause::Term(t) => {
+            let Some((other_field, other_state)) = seek(t)? else {
+                return Ok(None);
+            };
+            second_cursor =
+                other_field.lazy_postings_for(&other_state, input, PostingsFlags::DocsOnly)?;
+            let left_df = state.stats.doc_freq;
+            let right_df = other_state.stats.doc_freq;
+            // With a live mask, docFreq cannot supply either operand.
+            // Merge two rare lists, emitting a shared document only once.
+            // A dense operand makes windows cheaper for union/difference.
+            if let Some(live) = seg.live_docs {
+                if left_df.max(right_df) < max / 32 {
+                    let mut x = a.next_doc().map_err(pe)?;
+                    let mut y = second_cursor.next_doc().map_err(pe)?;
+                    let mut total = 0u64;
+                    let mut steps = 0u32;
+                    while x < max || y < max {
+                        if steps & 1023 == 0 {
+                            lucene_util::memory::checkpoint()?;
+                        }
+                        steps = steps.wrapping_add(1);
+                        let doc = x.min(y);
+                        let matched = match op {
+                            Op::And => x == y,
+                            Op::Or => true,
+                            Op::Exclude => x < y,
+                        };
+                        if matched && live.get_doc(doc) {
+                            total = total.saturating_add(1);
+                        }
+                        if x == doc {
+                            x = a.next_doc().map_err(pe)?;
+                        }
+                        if y == doc {
+                            y = second_cursor.next_doc().map_err(pe)?;
+                        }
+                    }
+                    return Ok(Some(total));
+                }
+            } else if left_df.min(right_df) < max / 32 {
+                // Without deletions docFreq is exact. One intersection suffices
+                // even for union and difference. Always advance the lagging list.
+                let mut x = a.next_doc().map_err(pe)?;
+                let mut y = second_cursor.next_doc().map_err(pe)?;
+                let mut common = 0u64;
+                let mut steps = 0u32;
+                while x < max && y < max {
+                    if steps & 1023 == 0 {
+                        lucene_util::memory::checkpoint()?;
+                    }
+                    steps = steps.wrapping_add(1);
+                    match x.cmp(&y) {
+                        std::cmp::Ordering::Less => x = a.advance(y).map_err(pe)?,
+                        std::cmp::Ordering::Greater => y = second_cursor.advance(x).map_err(pe)?,
+                        std::cmp::Ordering::Equal => {
+                            common = common.saturating_add(1);
+                            x = a.next_doc().map_err(pe)?;
+                            y = second_cursor.next_doc().map_err(pe)?;
+                        }
+                    }
+                }
+                let left = u64::try_from(left_df).unwrap_or_default();
+                let right = u64::try_from(right_df).unwrap_or_default();
+                return Ok(Some(match op {
+                    Op::And => common,
+                    Op::Or => left.saturating_add(right).saturating_sub(common),
+                    Op::Exclude => left.saturating_sub(common),
+                }));
+            }
+            second_cursor.next_doc().map_err(pe)?;
+            Right::Term(&mut second_cursor)
+        }
+        // Bound the temporary range set to 32 KiB. Larger segments use
+        // the regular scorer, which can choose a sparse iterator.
+        Clause::PointsRange(q) if matches!(op, Op::And) && max <= 262144 => {
+            let Some(points) = seg.points else {
+                return Ok(None);
+            };
+            let Some(number) = points.field_number(&q.field) else {
+                return Ok(None);
+            };
+            let Some(info) = points.reader.field(number) else {
+                return Ok(None);
+            };
+            if info.num_dims != 1 || info.bytes_per_dim != 8 || q.min > q.max {
+                return Ok(None);
+            }
+            let lo = pack_i64(q.min);
+            let hi = pack_i64(q.max);
+            if state.stats.doc_freq < max / 32 {
+                // Probe only the term's documents. Duplicate point values
+                // collapse to one bit before the intersection.
+                let bits = forward_range_words(points, number, info, max as usize, &lo, &hi)?;
+                let mut total = 0u64;
+                let mut doc = a.next_doc().map_err(pe)?;
+                let mut visited = 0u32;
+                while doc < max {
+                    visited = visited.wrapping_add(1);
+                    if visited & 1023 == 1 {
+                        lucene_util::memory::checkpoint()?;
+                    }
+                    let id = doc as usize;
+                    if seg.live_docs.is_none_or(|live| live.get_doc(doc)) {
+                        total = total.saturating_add((bits[id >> 6] >> (id & 63)) & 1);
+                    }
+                    doc = a.next_doc().map_err(pe)?;
+                }
+                crate::bit_set_pool::give(FixedBitSet::from_words(bits, max as usize));
+                return Ok(Some(total));
+            }
+            let Some(bits) = dense_range_words(points, number, info, max, &lo, &hi)? else {
+                return Ok(None);
+            };
+            Right::Range(range.insert(bits))
+        }
+        _ => return Ok(None),
+    };
+    a.next_doc().map_err(pe)?;
+    let mut total = 0u64;
+    let mut base = 0i32;
+    while base < max {
+        lucene_util::memory::checkpoint()?;
+        let end = base.saturating_add(4096).min(max);
+        let mut first = [0u64; 64];
+        let mut second = [0u64; 64];
+        a.into_window(base, end, &mut first).map_err(pe)?;
+        let words = match &mut rhs {
+            Right::Term(c) => {
+                c.into_window(base, end, &mut second).map_err(pe)?;
+                &second[..]
+            }
+            Right::Range(bits) => &bits[(base as usize >> 6)..],
+        };
+        // At most 64 words per window and one bit per matching document.
+        let pairs = first.iter().zip(words);
+        let count: u32 = if let Some(live) = seg.live_docs {
+            let mask = &live.words()[base as usize >> 6..];
+            pairs
+                .zip(mask)
+                .map(|((&x, &y), &visible)| {
+                    let matched = match op {
+                        Op::And => x & y,
+                        Op::Or => x | y,
+                        Op::Exclude => x & !y,
+                    };
+                    (matched & visible).count_ones()
+                })
+                .sum()
+        } else {
+            match op {
+                Op::And => pairs.map(|(x, y)| (x & y).count_ones()).sum(),
+                Op::Or => pairs.map(|(x, y)| (x | y).count_ones()).sum(),
+                Op::Exclude => pairs.map(|(x, y)| (x & !y).count_ones()).sum(),
+            }
+        };
+        total = total.saturating_add(u64::from(count));
+        base = end;
+    }
+    if let Some(bits) = range {
+        crate::bit_set_pool::give(FixedBitSet::from_words(bits, max as usize));
+    }
+    Ok(Some(total))
+}
+
 #[cfg(test)]
 mod tests;

@@ -231,3 +231,248 @@ fn the_rewrite_needs_every_leaf_and_reads_the_top_level_reader_for_norms() {
     // A reader with no leaves has no documents, so the two queries agree.
     assert!(field_exists_rewrites_to_match_all_docs(&[], None, 0));
 }
+
+/// A term as OpenSearch can wrap it: a boosted constant score.
+fn wrapped(term: &crate::query::Clause) -> crate::query::Clause {
+    use crate::query::{BoostQuery, ConstantScoreQuery};
+    BoostQuery::new(ConstantScoreQuery::new(term.clone(), 1.0), 2.0).into()
+}
+
+/// The fixture's `n` range as OpenSearch sends a long field with doc values.
+fn with_doc_values(min: i64, max: i64) -> crate::query::Clause {
+    use crate::extended_query::{ExtendedQuery, IndexOrDocValuesQuery, NumericDocValuesRangeQuery};
+    use crate::query::{Clause, PointsRangeQuery};
+    let dv = Clause::Extended(Box::new(ExtendedQuery::NumericDocValuesRange(
+        NumericDocValuesRangeQuery::new("n", min, max),
+    )));
+    Clause::Extended(Box::new(ExtendedQuery::IndexOrDocValues(
+        IndexOrDocValuesQuery::new(
+            Clause::PointsRange(PointsRangeQuery::new("n", min, max)),
+            dv,
+        ),
+    )))
+}
+
+#[test]
+fn pair_counts_match_normal_scorers_on_java_postings() {
+    use crate::directory_reader::DirectoryReader;
+    use crate::query::{BooleanQuery, Clause, PointsRangeQuery};
+    let dir = lucene_store::FsDirectory::open(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/data/mixed_boolean_scoring_index"
+    ));
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let mut opened = reader.open_segments().unwrap();
+    opened.open_points().unwrap();
+    let a = Clause::Term(TermQuery::new("body", "w0"));
+    let b = Clause::Term(TermQuery::new("body", "w1"));
+    let missing = Clause::Term(TermQuery::new("body", "absent"));
+    let range = Clause::PointsRange(PointsRangeQuery::new("n", 1001, 22000));
+    let rare = Clause::Term(TermQuery::new("body", "w59"));
+    let queries = [
+        BooleanQuery {
+            should: vec![rare.clone(), rare.clone()],
+            ..Default::default()
+        },
+        BooleanQuery {
+            must: vec![rare.clone(), rare.clone()],
+            ..Default::default()
+        },
+        BooleanQuery {
+            must: vec![rare.clone(), b.clone()],
+            ..Default::default()
+        },
+        BooleanQuery {
+            should: vec![a.clone(), rare.clone()],
+            ..Default::default()
+        },
+        BooleanQuery {
+            must: vec![rare.clone()],
+            must_not: vec![rare.clone()],
+            ..Default::default()
+        },
+        BooleanQuery {
+            filter: vec![rare, range.clone()],
+            ..Default::default()
+        },
+        BooleanQuery {
+            must: vec![a.clone(), b.clone()],
+            ..Default::default()
+        },
+        BooleanQuery {
+            should: vec![a.clone(), b.clone()],
+            minimum_should_match: 1,
+            ..Default::default()
+        },
+        BooleanQuery {
+            filter: vec![a.clone()],
+            must_not: vec![b.clone()],
+            ..Default::default()
+        },
+        BooleanQuery {
+            filter: vec![range.clone(), a.clone()],
+            ..Default::default()
+        },
+        BooleanQuery {
+            must: vec![a.clone()],
+            filter: vec![range.clone()],
+            ..Default::default()
+        },
+        // What the plugin sends: wrapped terms and a long range with doc values.
+        BooleanQuery {
+            filter: vec![wrapped(&a), wrapped(&b)],
+            ..Default::default()
+        },
+    ];
+    for mut seg in opened.as_open_segments() {
+        seg.cache = None;
+        let size = usize::try_from(seg.max_doc.unwrap()).unwrap();
+        let mut all = FixedBitSet::new(size);
+        all.set_range(0, size);
+        let mut partial = FixedBitSet::new(size);
+        for id in (0..size).step_by(3) {
+            partial.set(id);
+        }
+        let empty = FixedBitSet::new(size);
+        let lone = BooleanQuery {
+            filter: vec![range.clone()],
+            ..Default::default()
+        };
+        for mask in [None, Some(&all), Some(&partial), Some(&empty)] {
+            seg.live_docs = mask;
+            for query in queries.iter().chain([&lone]) {
+                // A required wrapper is transparent to lone_leaf. A single
+                // SHOULD with minimum one forces the ordinary scorer instead.
+                let nested = BooleanQuery {
+                    should: vec![Clause::Boolean(Box::new(query.clone()))],
+                    minimum_should_match: 1,
+                    ..Default::default()
+                };
+                assert_eq!(
+                    crate::count_boolean_query_shortcut(&seg, &nested).unwrap(),
+                    None
+                );
+                assert_eq!(count_pair(&seg, &nested).unwrap(), None);
+                let expected = crate::count_boolean_query_segment(&seg, &nested).unwrap();
+                let actual = if std::ptr::eq(query, &lone) {
+                    crate::count_boolean_query_shortcut(&seg, query).unwrap()
+                } else {
+                    count_pair(&seg, query).unwrap()
+                };
+                assert_eq!(actual, Some(expected));
+            }
+        }
+        // The fixture's `n` has no doc values, so only the index side is
+        // comparable: the wrapper must count exactly as the bare range.
+        for mask in [None, Some(&partial)] {
+            seg.live_docs = mask;
+            let pair = |r: Clause| BooleanQuery {
+                filter: vec![wrapped(&a), r],
+                ..Default::default()
+            };
+            let bare = count_pair(&seg, &pair(range.clone())).unwrap();
+            assert!(bare.is_some());
+            assert_eq!(
+                count_pair(&seg, &pair(with_doc_values(1001, 22000))).unwrap(),
+                bare
+            );
+        }
+        seg.live_docs = None;
+        for query in [
+            BooleanQuery {
+                must: vec![a.clone(), missing.clone()],
+                ..Default::default()
+            },
+            BooleanQuery {
+                should: vec![a.clone(), b.clone()],
+                minimum_should_match: 2,
+                ..Default::default()
+            },
+        ] {
+            assert_eq!(count_pair(&seg, &query).unwrap(), None);
+        }
+    }
+}
+
+/// A lone long range under deletions, counted by the points tree, against the
+/// ordinary scorer: doc-ordered values (inside leaves of consecutive ids),
+/// every third document (bit-set leaves), random values, and narrow, wide and
+/// whole-field bounds that take the visiting, dense and inverse paths.
+#[test]
+fn masked_range_counts_match_the_scorer_on_every_leaf_shape() {
+    use crate::directory_reader::DirectoryReader;
+    use crate::query::{BooleanQuery, Clause, PointsRangeQuery};
+    use lucene_index::document::{Document, LongPoint};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::segment_info::LuceneVersion;
+    let path = lucene_util::test_support::TempDir::new("masked-range");
+    let dir = lucene_store::FsDirectory::open(&path);
+    let version = LuceneVersion {
+        major: 10,
+        minor: 0,
+        bugfix: 0,
+    };
+    let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", version).unwrap();
+    let docs = 20_000i64;
+    let mut state = 0x2545_f491_4f6c_dd1du64;
+    for i in 0..docs {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        let mut d = Document::new();
+        d.add(LongPoint::new("t", &[i]).unwrap());
+        d.add(LongPoint::new("r", &[(state % 100_000) as i64]).unwrap());
+        if i % 3 == 0 {
+            d.add(LongPoint::new("e", &[i]).unwrap());
+        }
+        writer.add_fields_document(&d).unwrap();
+    }
+    writer.commit().unwrap();
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let mut opened = reader.open_segments().unwrap();
+    opened.open_points().unwrap();
+    for mut seg in opened.as_open_segments() {
+        seg.cache = None;
+        let size = usize::try_from(seg.max_doc.unwrap()).unwrap();
+        let mut sparse = FixedBitSet::new(size);
+        sparse.set_range(0, size);
+        for id in (0..size).step_by(37) {
+            sparse.clear(id);
+        }
+        let mut half = FixedBitSet::new(size);
+        for id in (0..size).step_by(2) {
+            half.set(id);
+        }
+        for mask in [&sparse, &half] {
+            seg.live_docs = Some(mask);
+            for (field, min, max) in [
+                ("t", 100, 900),
+                ("t", 0, 2000),
+                ("t", 512, 1535),
+                ("t", 1000, 19_000),
+                ("t", i64::MIN, i64::MAX),
+                ("t", 7, 7),
+                ("e", 0, 6000),
+                ("e", 30, 18_000),
+                ("r", 0, 4000),
+                ("r", 10_000, 90_000),
+            ] {
+                let lone = BooleanQuery {
+                    filter: vec![Clause::PointsRange(PointsRangeQuery::new(field, min, max))],
+                    ..Default::default()
+                };
+                let nested = BooleanQuery {
+                    should: vec![Clause::Boolean(Box::new(lone.clone()))],
+                    minimum_should_match: 1,
+                    ..Default::default()
+                };
+                let expected = crate::count_boolean_query_segment(&seg, &nested).unwrap();
+                assert_eq!(
+                    crate::count_boolean_query_shortcut(&seg, &lone).unwrap(),
+                    Some(expected),
+                    "{field} {min}..={max}"
+                );
+            }
+        }
+    }
+}

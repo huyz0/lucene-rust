@@ -18,6 +18,8 @@
 //! lengths, so no caller can hand them an out-of-bounds read. The scalar path
 //! is the specification: the tests run both and compare.
 
+pub mod byte_range;
+
 /// `out[i] = base + deltas[0] + ... + deltas[i]`, in wrapping 32-bit
 /// arithmetic -- turning one decoded postings block of doc-id deltas into doc
 /// ids (`ForDeltaUtil.decodeAndPrefixSum`'s second half).
