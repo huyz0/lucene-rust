@@ -70,10 +70,10 @@ report shards it skipped). Measured on 500,000 documents (geometric mean of 20 s
 ## What it skips
 
 A search answered at the REST layer does not go through request authorization, the task manager (no cancel, no task
-listing), the index's search statistics (`query_total` does not move) or the request circuit breaker. It
-does write the query slow log at the index's thresholds; it is never used when the security plugin is
-installed. A search answered inside the search action keeps authorization, audit and the task, and skips the index's
-search statistics, the request circuit breaker and the slow log. `GET /_plugins/accelerated/stats` counts both as `direct_searches`.
+listing) or the request circuit breaker. It does write the query slow log at the index's thresholds; it is never used
+when the security plugin is installed. A search answered inside the search action keeps authorization, audit and the
+task, and skips the request circuit breaker and the slow log. Both count in the index's search statistics
+(`query_total`, `fetch_total` and their times; not in `groups`). `GET /_plugins/accelerated/stats` counts both as `direct_searches`.
 
 A direct `size: 0` aggregation request goes through OpenSearch's shard request cache like any other: the same
 `index.requests.cache.enable` and `request_cache` rules, no caching of a request that uses `now`, the same statistics
@@ -82,5 +82,5 @@ instead of running again (4 ms for a terms aggregation under a query on 300,000 
 the native pass is cheaper than the lookup.
 
 Turn it off (`search.accelerated.direct.enabled: false` in `opensearch.yml`, then restart) if you depend
-on the tasks API, `query_total` or the request breaker for these requests. The same limits apply to
+on the tasks API or the request breaker for these requests. The same limits apply to
 the [SQL endpoint's](sql.md) direct mode.

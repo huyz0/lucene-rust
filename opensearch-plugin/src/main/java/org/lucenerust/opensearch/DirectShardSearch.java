@@ -307,6 +307,8 @@ final class DirectShardSearch implements ActionFilter {
         ScoreDoc[] top = new ScoreDoc[0];
         /** Local: the open searcher whose documents the hits are; remote: the hits as fetched there. */
         Engine.Searcher searcher;
+        /** Local: the shard, whose search statistics count the fetch. */
+        IndexShard shard;
         SearchHit[] fetched;
         /** The shard's sort (for merging) and, for a local shard, the formats its sort values are shown in. */
         Sort sort;
@@ -457,13 +459,16 @@ final class DirectShardSearch implements ActionFilter {
             if (unrestricted(searcher.getIndexReader(), service.index().getName()) == false) {
                 return null;
             }
+            long queryStart = System.nanoTime();
             DirectResponse.Hits hits = direct.search(service, shardId.id(), true, searcher.getIndexReader(), source, room, countLimit, ToXContent.EMPTY_PARAMS);
             if (hits == null) {
                 return null;
             }
             // Counted per shard, as the search action's query phase counts native shard searches.
             stats.nativeQuery();
+            ShardSearchCounts.query(shard, System.nanoTime() - queryStart);
             ShardHits s = new ShardHits(shardIndex, shardId, node);
+            s.shard = shard;
             long[] counts = hits.counts();
             int found = (int) counts[0];
             s.total = counts[1];
@@ -651,6 +656,7 @@ final class DirectShardSearch implements ActionFilter {
         }
         SearchHit[] hits = new SearchHit[merged.scoreDocs.length];
         StoredFields[] stored = new StoredFields[n];
+        long[] fetchNanos = new long[n];
         DirectResponse.HitFields visitor = null;
         FetchSourceContext fetch = source.fetchSource();
         boolean wantSource = fetch == null || fetch.fetchSource();
@@ -668,13 +674,21 @@ final class DirectShardSearch implements ActionFilter {
                 if (visitor == null) {
                     visitor = new DirectResponse.HitFields(wantSource);
                 }
+                long fetchStart = System.nanoTime();
                 hit = localHit(stored[shard], visitor, d, fetch, wantSource, s.formats);
+                fetchNanos[shard] += System.nanoTime() - fetchStart;
                 if (hit == null) {
                     return null;
                 }
             }
             hit.shard(new SearchShardTarget(s.node, s.shardId, null, null));
             hits[h] = hit;
+        }
+        for (int i = 0; i < n; i++) {
+            if (stored[i] != null) {
+                // As the fetch phase counts: on the shards that had hits on the page.
+                ShardSearchCounts.fetch(results.get(i).shard, fetchNanos[i]);
+            }
         }
         TotalHits totalHits = null;
         if (plan.countLimit() > 0) {
@@ -925,12 +939,16 @@ final class DirectShardSearch implements ActionFilter {
                 hits[i] = new SearchHit[s.top.length];
                 StoredFields stored = s.top.length == 0 ? null : s.searcher.getIndexReader().storedFields();
                 DirectResponse.HitFields visitor = new DirectResponse.HitFields(wantSource);
+                long fetchStart = System.nanoTime();
                 for (int k = 0; k < s.top.length; k++) {
                     docs[i][k] = s.top[k].doc;
                     hits[i][k] = localHit(stored, visitor, s.top[k], fetch, wantSource, s.formats);
                     if (hits[i][k] == null) {
                         return DECLINED;
                     }
+                }
+                if (s.top.length > 0) {
+                    ShardSearchCounts.fetch(s.shard, System.nanoTime() - fetchStart);
                 }
             }
             return new ShardResponse(false, totals, lower, max, docs, hits, sort, minMaxes);
