@@ -70,6 +70,16 @@ class ChangeGate(unittest.TestCase):
         self.assertIn("missing missing.md", self.cmd(
             sys.executable, "scripts/change-gate.py", "--skills", fail=True))
 
+    def test_site_links_before_prepare(self):
+        command = (sys.executable, "scripts/change-gate.py", "--docs")
+        self.write("site/src/SUMMARY.md", "- [Guide](reference/guide.md)\n")
+        self.write("site/src/sub/page.md", "[Guide](../reference/guide.md#intro)")
+        self.cmd(*command)
+        self.write("site/src/SUMMARY.md", "")
+        self.assertIn("missing ../reference/guide.md", self.cmd(*command, fail=True))
+        self.write("site/src/SUMMARY.md", "- [Missing](contributing/gates/gone.md)\n")
+        self.assertIn("missing contributing/gates/gone.md", self.cmd(*command, fail=True))
+
     def test_docs_and_crate_commands(self):
         for check in ("parity", "settings-docs"):
             self.write(f"scripts/check-{check}.py", f'print("{check}")')

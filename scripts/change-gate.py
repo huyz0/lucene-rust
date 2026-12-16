@@ -67,6 +67,24 @@ def workspace_members():
     return members[1] if members else ""
 
 
+def link_exists(path, target):
+    dest = path.parent / unquote(target)
+    # site/prepare.js copies only pages selected by the handbook sidebar.
+    # Check the source even when a stale generated file is still present.
+    site = Path("site/src")
+    if path.is_relative_to(site):
+        try:
+            relative = dest.resolve().relative_to(site.resolve()).as_posix()
+        except ValueError:
+            return dest.exists()
+        match = re.fullmatch(r"(?:reference|contributing/gates)/(.+\.md)", relative)
+        if match:
+            summary = site / "SUMMARY.md"
+            return (summary.is_file() and (Path("docs") / match[1]).is_file()
+                    and f"]({relative})" in summary.read_text(encoding="utf-8"))
+    return dest.exists()
+
+
 def markdown(path):
     text = path.read_text(encoding="utf-8")
     fence = None
@@ -85,7 +103,7 @@ def markdown(path):
         for target in re.findall(r"\]\(([^)#?\s]+)(?:[?#][^)]*)?\)", line):
             if target.startswith("/") or re.match(r"^[\w+.-]+:", target):
                 continue
-            if not (path.parent / unquote(target)).exists():
+            if not link_exists(path, target):
                 sys.exit(f"{path}:{number}: missing {target}")
     return text
 
