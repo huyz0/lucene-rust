@@ -34,7 +34,7 @@ OVER = {
     "crates/lucene-codecs/src/fst.rs": 3907,
     "crates/lucene-analysis/src/en/kstem_data.rs": 3791,
     "crates/lucene-codecs/src/stored_fields.rs": 3607,
-    "crates/lucene-codecs/src/points.rs": 3661,
+    "crates/lucene-codecs/src/points.rs": 3590,
     "crates/lucene-analysis/src/snowball/algorithms/serbian.rs": 3602,
     "crates/lucene-codecs/src/postings_writer.rs": 3282,
     "crates/lucene-analysis/src/lib.rs": 3195,

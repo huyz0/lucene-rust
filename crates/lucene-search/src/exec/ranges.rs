@@ -934,11 +934,27 @@ pub(crate) fn range_docs(
 ) -> Result<RangeDocs> {
     #[cfg(test)]
     RANGE_WALKS.with(|n| n.set(n.get() + 1));
+    if let Some(words) = dense_range_words(points, number, info, max_doc, lower, upper)? {
+        return Ok(bits_with_cardinality(words, max_doc as usize));
+    }
+    Ok(RangeDocs::Docs(
+        points.reader.range_query(number, lower, upper)?,
+    ))
+}
+
+/// Only materialize a dense range. A sparse count can fall back without
+/// walking the matching leaves twice. Intersections need no cardinality yet.
+pub(crate) fn dense_range_words(
+    points: &crate::points_query::PointsInput<'_>,
+    number: i32,
+    info: &lucene_codecs::points::PointsField,
+    max_doc: i32,
+    lower: &[u8],
+    upper: &[u8],
+) -> Result<Option<Vec<u64>>> {
     let len = usize::try_from(max_doc).unwrap_or(0);
     if len == 0 {
-        return Ok(RangeDocs::Docs(
-            points.reader.range_query(number, lower, upper)?,
-        ));
+        return Ok(None);
     }
     let estimate = points
         .reader
@@ -946,35 +962,231 @@ pub(crate) fn range_docs(
     let single_valued = info.doc_count == max_doc && i64::from(info.doc_count) == info.point_count;
     let inverse = single_valued && estimate > i64::from(max_doc / 2);
     if !inverse && estimate <= i64::from(max_doc >> 7) {
-        return Ok(RangeDocs::Docs(
-            points.reader.range_query(number, lower, upper)?,
-        ));
+        return Ok(None);
+    }
+    if !inverse {
+        return forward_range_words(points, number, info, len, lower, upper).map(Some);
     }
     let matcher = points.reader.range_matcher(number, lower, upper)?;
     let words = crate::bit_set_pool::take(len)
         .map(FixedBitSet::into_words)
         .unwrap_or_else(|| vec![0u64; lucene_util::fixed_bit_set::bits2words(len)]);
-    if inverse {
-        let mut v = BitsRangeVisitor::<true> {
-            matcher,
-            words,
-            len,
-        };
-        v.words.fill(u64::MAX);
-        if let Some(last) = v.words.last_mut() {
-            *last &= tail_mask(len);
-        }
-        points.reader.intersect(number, &mut v)?;
-        Ok(bits_with_cardinality(v.words, len))
-    } else {
-        let mut v = BitsRangeVisitor::<false> {
-            matcher,
-            words,
-            len,
-        };
-        points.reader.intersect(number, &mut v)?;
-        Ok(bits_with_cardinality(v.words, len))
+
+    let mut v = BitsRangeVisitor::<true> {
+        matcher,
+        words,
+        len,
+    };
+    v.words.fill(u64::MAX);
+    if let Some(last) = v.words.last_mut() {
+        *last &= tail_mask(len);
     }
+    points.reader.intersect(number, &mut v)?;
+    Ok(Some(v.words))
+}
+
+// Take the buffers out of TLS while walking. Nested searches get their own
+// scratch. Retain only ordinary one-dimensional leaves between requests.
+fn with_point_scratch<T>(
+    info: &lucene_codecs::points::PointsField,
+    walk: impl FnOnce(&mut lucene_codecs::points::PointsScratch) -> T,
+) -> T {
+    use lucene_codecs::points::PointsScratch;
+    thread_local! {
+        static SCRATCH: std::cell::Cell<PointsScratch> = std::cell::Cell::default();
+    }
+    if info.num_dims != 1 || info.bytes_per_dim > 8 || info.max_points_in_leaf_node > 1024 {
+        return walk(&mut PointsScratch::default());
+    }
+    SCRATCH.with(|slot| {
+        let mut scratch = slot.take();
+        let result = walk(&mut scratch);
+        slot.set(scratch);
+        result
+    })
+}
+
+pub(crate) fn forward_range_words(
+    points: &crate::points_query::PointsInput<'_>,
+    number: i32,
+    info: &lucene_codecs::points::PointsField,
+    len: usize,
+    lower: &[u8],
+    upper: &[u8],
+) -> Result<Vec<u64>> {
+    let matcher = points.reader.range_matcher(number, lower, upper)?;
+    let words = crate::bit_set_pool::take(len)
+        .map(FixedBitSet::into_words)
+        .unwrap_or_else(|| vec![0u64; lucene_util::fixed_bit_set::bits2words(len)]);
+
+    let mut v = BitsRangeVisitor::<false> {
+        matcher,
+        words,
+        len,
+    };
+    with_point_scratch(info, |scratch| {
+        points.reader.intersect_in(number, &mut v, scratch)
+    })?;
+    Ok(v.words)
+}
+
+/// The largest segment the wide-range path sets a temporary bit per document for (1 MiB).
+const MASKED_BITS_MAX_DOCS: usize = 1 << 23;
+
+/// Count visible documents, including those in cells wholly inside the
+/// range. A cell's point count alone says nothing about its visibility.
+pub(crate) fn masked_long_count(
+    points: &crate::points_query::PointsInput<'_>,
+    live: &FixedBitSet,
+    field: &str,
+    lower: &[u8; 8],
+    upper: &[u8; 8],
+) -> Result<Option<u64>> {
+    let Some(number) = points.field_number(field) else {
+        return Ok(Some(0));
+    };
+    let Some(info) = points.reader.field(number) else {
+        return Ok(Some(0));
+    };
+    if info.num_dims != 1 || info.bytes_per_dim != 8 {
+        return Ok(None);
+    }
+    if disjoint(info, lower, upper, 1, 8) {
+        return Ok(Some(0));
+    }
+    if info.point_count != i64::from(info.doc_count) {
+        // Deduplicate repeated values, bounding the temporary set to 32 KiB.
+        if live.len() > 262144 {
+            return Ok(None);
+        }
+        let words = forward_range_words(points, number, info, live.len(), lower, upper)?;
+        let bits = FixedBitSet::from_words(words, live.len());
+        let count = FixedBitSet::intersection_count(live, &bits);
+        crate::bit_set_pool::give(bits);
+        return Ok(Some(count as u64));
+    }
+    struct Visible<'a> {
+        live: &'a FixedBitSet,
+        matcher: lucene_codecs::points::RangeMatcher,
+        n: u64,
+    }
+    impl IntersectVisitor for Visible<'_> {
+        fn compare(&mut self, min: &[u8], max: &[u8]) -> Relation {
+            self.matcher.compare(min, max)
+        }
+        fn visit(&mut self, doc: i32) {
+            self.n = self.n.saturating_add(u64::from(self.live.get_doc(doc)));
+        }
+        // An inside leaf of consecutive ids (values indexed in doc order,
+        // such as a timestamp) is one popcount over the live words.
+        fn visit_range(&mut self, start: i32, count: usize) -> bool {
+            let Ok(from) = usize::try_from(start) else {
+                return false;
+            };
+            let to = from.saturating_add(count);
+            if to > self.live.len() {
+                return false;
+            }
+            let visible = self.live.cardinality_range(from, to);
+            self.n = self.n.saturating_add(visible as u64);
+            true
+        }
+        // An inside leaf stored as a bit set: AND it with the live words.
+        fn visit_bitset(&mut self, words: &[u64], base: i32, _count: usize) -> bool {
+            let Ok(base) = usize::try_from(base) else {
+                return false;
+            };
+            // Every id must be a document of this segment; otherwise let the
+            // walk hand them over one by one.
+            let span = words.len().saturating_mul(64);
+            if base.saturating_add(span) > self.live.len().saturating_add(63) {
+                return false;
+            }
+            let live = self.live.words();
+            let shift = base & 63;
+            let first = base >> 6;
+            let mut visible = 0u64;
+            for (i, &w) in words.iter().enumerate() {
+                if w == 0 {
+                    continue;
+                }
+                let at = first.saturating_add(i);
+                // Live bits base+64i .. base+64i+63, which straddle two words
+                // unless the base is word aligned.
+                let lo = live.get(at).copied().unwrap_or(0);
+                let mask = if shift == 0 {
+                    lo
+                } else {
+                    let hi = live.get(at.saturating_add(1)).copied().unwrap_or(0);
+                    (lo >> shift) | (hi << (64 - shift))
+                };
+                visible = visible.saturating_add(u64::from((w & mask).count_ones()));
+            }
+            self.n = self.n.saturating_add(visible);
+            true
+        }
+        fn visit_doc_byte_suffixes(
+            &mut self,
+            docs: &[i32],
+            prefix: &[u8],
+            suffixes: &[u8],
+        ) -> bool {
+            let Some((lo, hi)) = self.matcher.byte_suffix_bounds(prefix) else {
+                return false;
+            };
+            if lo <= hi {
+                lucene_util::simd::byte_range::visit(docs, suffixes, lo, hi, false, |doc| {
+                    self.visit(doc)
+                });
+            }
+            true
+        }
+        fn visit_run(&mut self, docs: &[i32], value: &[u8]) {
+            if self.matcher.matches(value) {
+                self.visit_many(docs);
+            }
+        }
+        fn visit_with_value(&mut self, doc: i32, value: &[u8]) {
+            if self.matcher.matches(value) {
+                self.visit(doc);
+            }
+        }
+    }
+    // Wide ranges: setting bits and one AND-popcount against the live words
+    // costs less per document than a live lookup per visited id.
+    if live.len() <= MASKED_BITS_MAX_DOCS {
+        let estimate = points
+            .reader
+            .estimate_range_point_count(number, lower, upper)?;
+        if estimate.saturating_mul(8) > i64::try_from(live.len()).unwrap_or(i64::MAX) {
+            let max_doc = i32::try_from(live.len()).unwrap_or(i32::MAX);
+            // Clears the non-matching documents instead when most match.
+            let Some(words) = dense_range_words(points, number, info, max_doc, lower, upper)?
+            else {
+                return Ok(None);
+            };
+            let bits = FixedBitSet::from_words(words, live.len());
+            let count = FixedBitSet::intersection_count(live, &bits);
+            crate::bit_set_pool::give(bits);
+            return Ok(Some(count as u64));
+        }
+    }
+    let matcher = points.reader.range_matcher(number, lower, upper)?;
+    if usize::try_from(info.doc_count).ok() == Some(live.len())
+        && matcher.compare(&info.min_packed_value, &info.max_packed_value)
+            == Relation::CellInsideQuery
+    {
+        return Ok(Some(live.cardinality() as u64));
+    }
+    let mut v = Visible {
+        live,
+        matcher,
+        n: 0,
+    };
+    with_point_scratch(info, |scratch| {
+        points.reader.intersect_in(number, &mut v, scratch)
+    })?;
+    Ok(Some(v.n))
 }
 
 /// `PointRangeQuery`'s `Weight.count` on a segment without deletions, the
@@ -1031,6 +1243,18 @@ pub(crate) fn point_range_count(
         fn visit_many(&mut self, doc_ids: &[i32]) {
             self.n += doc_ids.len() as u64;
         }
+        fn visit_byte_suffixes(&mut self, prefix: &[u8], suffixes: &[u8]) -> bool {
+            let Some(n) = self.matcher.count_byte_suffixes(prefix, suffixes) else {
+                return false;
+            };
+            self.n = self.n.saturating_add(n as u64);
+            true
+        }
+        fn visit_run(&mut self, docs: &[i32], value: &[u8]) {
+            if self.matcher.matches(value) {
+                self.n = self.n.saturating_add(docs.len() as u64);
+            }
+        }
         fn visit_with_value(&mut self, _doc_id: i32, packed_value: &[u8]) {
             if self.matcher.matches(packed_value) {
                 self.n += 1;
@@ -1038,7 +1262,9 @@ pub(crate) fn point_range_count(
         }
     }
     let mut v = Count { matcher, n: 0 };
-    let inside = points.reader.count_points(number, &mut v)?;
+    let inside = with_point_scratch(info, |scratch| {
+        points.reader.count_points_in(number, &mut v, scratch)
+    })?;
     Ok(Some(v.n.saturating_add(u64::try_from(inside).unwrap_or(0))))
 }
 
@@ -1178,6 +1404,18 @@ impl<const INVERSE: bool> IntersectVisitor for BitsRangeVisitor<INVERSE> {
                 break;
             }
             self.apply(w, if w == last { word & tail } else { word });
+        }
+        true
+    }
+
+    fn visit_doc_byte_suffixes(&mut self, docs: &[i32], prefix: &[u8], suffixes: &[u8]) -> bool {
+        let Some((lo, hi)) = self.matcher.byte_suffix_bounds(prefix) else {
+            return false;
+        };
+        if lo <= hi || INVERSE {
+            lucene_util::simd::byte_range::visit(docs, suffixes, lo, hi, INVERSE, |doc| {
+                self.doc(doc)
+            });
         }
         true
     }
