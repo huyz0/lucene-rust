@@ -1096,6 +1096,12 @@ pub(crate) fn masked_long_count(
             let Ok(base) = usize::try_from(base) else {
                 return false;
             };
+            // Every id must be a document of this segment; otherwise let the
+            // walk hand them over one by one.
+            let span = words.len().saturating_mul(64);
+            if base.saturating_add(span) > self.live.len().saturating_add(63) {
+                return false;
+            }
             let live = self.live.words();
             let shift = base & 63;
             let first = base >> 6;
