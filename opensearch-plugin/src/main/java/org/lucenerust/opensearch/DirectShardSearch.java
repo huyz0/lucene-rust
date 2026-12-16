@@ -1,0 +1,893 @@
+/*
+ * Licensed under the Apache License, Version 2.0 -- see the repository's LICENSE.
+ */
+package org.lucenerust.opensearch;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReferenceArray;
+
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import org.apache.lucene.index.FilterLeafReader;
+import org.apache.lucene.index.IndexReader;
+import org.apache.lucene.index.LeafReader;
+import org.apache.lucene.index.LeafReaderContext;
+import org.apache.lucene.index.StoredFields;
+import org.apache.lucene.search.FieldDoc;
+import org.apache.lucene.search.ScoreDoc;
+import org.apache.lucene.search.Sort;
+import org.apache.lucene.search.SortField;
+import org.apache.lucene.search.TopDocs;
+import org.apache.lucene.search.TopFieldDocs;
+import org.apache.lucene.search.TotalHits;
+import org.opensearch.action.ActionRequest;
+import org.opensearch.action.search.SearchAction;
+import org.opensearch.action.search.SearchRequest;
+import org.opensearch.action.search.SearchResponse;
+import org.opensearch.action.search.SearchType;
+import org.opensearch.action.search.ShardSearchFailure;
+import org.opensearch.action.support.ActionFilter;
+import org.opensearch.action.support.ActionFilterChain;
+import org.opensearch.cluster.ClusterState;
+import org.opensearch.cluster.metadata.AliasMetadata;
+import org.opensearch.cluster.metadata.IndexMetadata;
+import org.opensearch.cluster.metadata.IndexNameExpressionResolver;
+import org.opensearch.cluster.node.DiscoveryNode;
+import org.opensearch.cluster.routing.GroupShardsIterator;
+import org.opensearch.cluster.routing.ShardIterator;
+import org.opensearch.cluster.routing.ShardRouting;
+import org.opensearch.cluster.service.ClusterService;
+import org.opensearch.common.document.DocumentField;
+import org.opensearch.common.inject.Inject;
+import org.opensearch.common.xcontent.XContentHelper;
+import org.opensearch.common.xcontent.json.JsonXContent;
+import org.opensearch.core.action.ActionListener;
+import org.opensearch.core.action.ActionResponse;
+import org.opensearch.core.common.bytes.BytesArray;
+import org.opensearch.core.common.bytes.BytesReference;
+import org.opensearch.core.common.io.stream.StreamInput;
+import org.opensearch.core.common.io.stream.StreamOutput;
+import org.opensearch.core.index.shard.ShardId;
+import org.opensearch.core.xcontent.MediaTypeRegistry;
+import org.opensearch.core.xcontent.ToXContent;
+import org.opensearch.core.xcontent.XContentBuilder;
+import org.opensearch.index.IndexService;
+import org.opensearch.index.engine.Engine;
+import org.opensearch.index.mapper.Uid;
+import org.opensearch.index.shard.IndexShard;
+import org.opensearch.index.shard.IndexShardState;
+import org.opensearch.indices.IndicesService;
+import org.opensearch.search.DocValueFormat;
+import org.opensearch.search.SearchHit;
+import org.opensearch.search.SearchHits;
+import org.opensearch.search.SearchShardTarget;
+import org.opensearch.search.SearchSortValues;
+import org.opensearch.search.builder.SearchSourceBuilder;
+import org.opensearch.search.fetch.subphase.FetchSourceContext;
+import org.opensearch.search.internal.InternalSearchResponse;
+import org.opensearch.tasks.CancellableTask;
+import org.opensearch.tasks.Task;
+import org.opensearch.core.tasks.TaskCancelledException;
+import org.opensearch.threadpool.ThreadPool;
+import org.opensearch.transport.TransportChannel;
+import org.opensearch.transport.TransportException;
+import org.opensearch.transport.TransportRequest;
+import org.opensearch.transport.TransportRequestOptions;
+import org.opensearch.core.transport.TransportResponse;
+import org.opensearch.transport.TransportResponseHandler;
+import org.opensearch.transport.TransportService;
+
+/**
+ * The direct search at the search action: a plain search on an accelerated index answered after every action filter
+ * before it -- the security plugin's authentication, index-privilege check and audit log among them -- has let it
+ * through, and inside the search action's task, so it can be cancelled and listed. The shards are searched natively
+ * where they live: local shards in this node's search pool, other nodes' shards with one transport hop each that
+ * returns their top {@code from + size} hits already fetched. The coordinating node merges hits, totals and the max
+ * score as the search action's reduce does (score or sort order, then shard index, then document).
+ *
+ * <p>A shard whose reader is filtered by the security plugin (document- or field-level security, field masking,
+ * compliance read history) or by any other wrapper it does not know declines, and the whole request goes on to
+ * the search action untouched.
+ */
+final class DirectShardSearch implements ActionFilter {
+    private static final Logger logger = LogManager.getLogger(DirectShardSearch.class);
+
+    /** The shard-level request; a name in the search action's family, like the search action's own phases. */
+    static final String SHARD_ACTION = "indices:data/read/search[accelerated/direct]";
+    private static final String SECURITY_LEAF = "org.opensearch.security.configuration.DlsFlsFilterLeafReader";
+
+    private static volatile DirectShardSearch instance;
+    private static volatile IndicesService indices;
+    private static volatile TransportService transport;
+
+    private final DirectSearch direct;
+    private final SearchStats stats;
+    private final java.util.function.Supplier<ClusterService> cluster;
+    private final java.util.function.Supplier<IndexNameExpressionResolver> resolver;
+    private volatile Executor executor;
+
+    DirectShardSearch(DirectSearch direct, SearchStats stats, java.util.function.Supplier<ClusterService> cluster,
+                      java.util.function.Supplier<IndexNameExpressionResolver> resolver) {
+        this.direct = direct;
+        this.stats = stats;
+        this.cluster = cluster;
+        this.resolver = resolver;
+        instance = this;
+    }
+
+    void executor(Executor executor) {
+        this.executor = executor;
+    }
+
+    /** Hands the node's indices and transport services to this class and registers the shard-level handler. */
+    public static final class Holder {
+        @Inject
+        public Holder(IndicesService indicesService, TransportService transportService) {
+            indices = indicesService;
+            transport = transportService;
+            transportService.registerRequestHandler(SHARD_ACTION, ThreadPool.Names.SEARCH, ShardRequest::new, DirectShardSearch::onShardRequest);
+        }
+    }
+
+    @Override
+    public int order() {
+        // Last: after the security plugin (Integer.MIN_VALUE) and the plugin's own request rewrites.
+        return Integer.MAX_VALUE;
+    }
+
+    @Override
+    public <Request extends ActionRequest, Response extends ActionResponse> void apply(
+        Task task, String action, Request request, org.opensearch.action.support.ActionRequestMetadata<Request, Response> metadata,
+        ActionListener<Response> listener, ActionFilterChain<Request, Response> chain
+    ) {
+        Plan plan = null;
+        if (SearchAction.NAME.equals(action) && request instanceof SearchRequest search && executor != null && indices != null) {
+            try {
+                plan = plan(search);
+            } catch (Exception | LinkageError e) {
+                logger.debug("accelerated-search: direct search left to the search action", e);
+            }
+        }
+        if (plan == null) {
+            chain.proceed(task, action, request, listener);
+            return;
+        }
+        @SuppressWarnings("unchecked")
+        ActionListener<SearchResponse> answer = (ActionListener<SearchResponse>) (ActionListener<?>) listener;
+        Runnable leave = () -> chain.proceed(task, action, request, listener);
+        Plan p = plan;
+        try {
+            executor.execute(() -> run(p, task, answer, leave));
+        } catch (java.util.concurrent.RejectedExecutionException e) {
+            leave.run();
+        }
+    }
+
+    /** What to search: the one index's shards, the copy of each, and the request's paging. */
+    private record Plan(String index, SearchSourceBuilder source, ShardRouting[] copies, int from, int size, long countLimit, long start) {}
+
+    private Plan plan(SearchRequest search) {
+        long start = System.nanoTime();
+        SearchSourceBuilder source = search.source();
+        if (source == null || search.scroll() != null || search.searchType() != SearchType.QUERY_THEN_FETCH
+            || search.pointInTimeBuilder() != null || search.pipeline() != null && search.pipeline().equals("_none") == false
+            || source.aggregations() != null || source.docValueFields() != null || source.storedFields() != null
+            || DirectSearch.plain(source) == false || DirectSearch.fieldSorts(source) == false) {
+            return null;
+        }
+        String preference = search.preference();
+        if (preference != null && preference.startsWith("_") && preference.equals("_local") == false
+            && preference.equals("_primary") == false && preference.equals("_primary_first") == false) {
+            return null;
+        }
+        for (String expression : search.indices()) {
+            if (expression.indexOf(':') >= 0) {
+                return null;
+            }
+        }
+        ClusterService clusterService = cluster.get();
+        ClusterState state = clusterService.state();
+        String[] concrete = resolver.get().concreteIndexNames(state, search);
+        if (concrete.length != 1) {
+            return null;
+        }
+        IndexMetadata meta = state.metadata().index(concrete[0]);
+        if (meta == null || eligible(meta.getSettings()) == false || state.blocks().indexBlocked(org.opensearch.cluster.block.ClusterBlockLevel.READ, concrete[0])) {
+            return null;
+        }
+        for (AliasMetadata alias : meta.getAliases().values()) {
+            if (alias.filteringRequired()) {
+                return null;
+            }
+        }
+        String pipeline = meta.getSettings().get("index.search.default_pipeline");
+        if (pipeline != null && pipeline.equals("_none") == false) {
+            return null;
+        }
+        int size = source.size() < 0 ? 10 : source.size();
+        int from = Math.max(source.from(), 0);
+        if (from + size > DirectSearch.MAX_SIZE || from + size > meta.getSettings().getAsInt("index.max_result_window", 10_000)
+            || source.searchAfter() != null && (source.sorts() == null || from > 0)) {
+            return null;
+        }
+        Map<String, java.util.Set<String>> routing = resolver.get().resolveSearchRouting(state, search.routing(), search.indices());
+        GroupShardsIterator<ShardIterator> groups = clusterService.operationRouting().searchShards(state, concrete, routing, preference);
+        String local = state.nodes().getLocalNodeId();
+        ShardRouting[] copies = new ShardRouting[groups.size()];
+        int i = 0;
+        for (ShardIterator group : groups) {
+            ShardRouting chosen = null;
+            for (ShardRouting copy : group) {
+                if (copy.active() == false) {
+                    continue;
+                }
+                if (chosen == null || preference == null && local.equals(copy.currentNodeId()) && local.equals(chosen.currentNodeId()) == false) {
+                    chosen = copy;
+                }
+            }
+            DiscoveryNode node = chosen == null ? null : state.nodes().get(chosen.currentNodeId());
+            if (node == null || node.getAttributes().containsKey(org.lucenerust.opensearch.join.JoinRequestFilter.NODE_ATTRIBUTE) == false) {
+                // A stock node in a mixed cluster has no shard-level handler: the search action searches it.
+                return null;
+            }
+            copies[i++] = chosen;
+        }
+        Integer tracked = source.trackTotalHitsUpTo();
+        long countLimit = tracked == null ? DirectSearch.TOTAL_HITS_THRESHOLD : tracked < 0 ? 0 : tracked == Integer.MAX_VALUE ? Long.MAX_VALUE : tracked;
+        return new Plan(concrete[0], source, copies, from, size, countLimit, start);
+    }
+
+    private static boolean eligible(org.opensearch.common.settings.Settings settings) {
+        return org.lucenerust.opensearch.engine.AcceleratedEngineSupport.servedByRust(settings)
+            && org.lucenerust.opensearch.engine.AcceleratedEngineSupport.REALTIME_SEARCH.get(settings) == false
+            && settings.getAsBoolean("index.derived_source.enabled", false) == false
+            && settings.getAsBoolean("index.knn", false) == false;
+    }
+
+    /** One shard's answer: its top hits, its total and whether that total is a lower bound. */
+    private static final class ShardHits {
+        final int shardIndex;
+        final ShardId shardId;
+        final String node;
+        long total;
+        boolean lowerBound;
+        float maxScore = Float.NaN;
+        ScoreDoc[] top = new ScoreDoc[0];
+        /** Local: the open searcher whose documents the hits are; remote: the hits as fetched there. */
+        Engine.Searcher searcher;
+        SearchHit[] fetched;
+        /** The shard's sort (for merging) and, for a local shard, the formats its sort values are shown in. */
+        Sort sort;
+        DocValueFormat[] formats;
+        /** The shard's range of the primary sort field, which orders shards as the search action's can-match phase does. */
+        org.opensearch.search.sort.MinAndMax<?> minMax;
+
+        ShardHits(int shardIndex, ShardId shardId, String node) {
+            this.shardIndex = shardIndex;
+            this.shardId = shardId;
+            this.node = node;
+        }
+    }
+
+    private void run(Plan plan, Task task, ActionListener<SearchResponse> listener, Runnable leave) {
+        if (task instanceof CancellableTask cancellable && cancellable.isCancelled()) {
+            listener.onFailure(new TaskCancelledException("cancelled"));
+            return;
+        }
+        ShardRouting[] copies = plan.copies();
+        AtomicReferenceArray<ShardHits> results = new AtomicReferenceArray<>(copies.length);
+        String local = cluster.get().state().nodes().getLocalNodeId();
+        Map<String, List<Integer>> remote = new HashMap<>();
+        for (int i = 0; i < copies.length; i++) {
+            if (local.equals(copies[i].currentNodeId()) == false) {
+                remote.computeIfAbsent(copies[i].currentNodeId(), n -> new ArrayList<>()).add(i);
+            }
+        }
+        List<Integer> locals = new ArrayList<>();
+        for (int i = 0; i < copies.length; i++) {
+            if (local.equals(copies[i].currentNodeId())) {
+                locals.add(i);
+            }
+        }
+        AtomicInteger pending = new AtomicInteger(remote.size() + Math.max(locals.size(), 1));
+        java.util.concurrent.atomic.AtomicBoolean declined = new java.util.concurrent.atomic.AtomicBoolean();
+        Runnable done = () -> {
+            if (pending.decrementAndGet() == 0) {
+                finish(plan, results, declined.get(), listener, leave);
+            }
+        };
+        for (Map.Entry<String, List<Integer>> e : remote.entrySet()) {
+            DiscoveryNode node = cluster.get().state().nodes().get(e.getKey());
+            int[] positions = e.getValue().stream().mapToInt(Integer::intValue).toArray();
+            int[] shardIds = new int[positions.length];
+            for (int k = 0; k < positions.length; k++) {
+                shardIds[k] = copies[positions[k]].shardId().id();
+            }
+            ShardRequest request = new ShardRequest(plan.index(), shardIds, plan.source(), plan.from() + plan.size(), plan.countLimit());
+            if (task != null) {
+                request.setParentTask(local, task.getId());
+            }
+            transport.sendRequest(node, SHARD_ACTION, request, TransportRequestOptions.EMPTY, new TransportResponseHandler<ShardResponse>() {
+                @Override
+                public ShardResponse read(StreamInput in) throws IOException {
+                    return new ShardResponse(in);
+                }
+
+                @Override
+                public void handleResponse(ShardResponse response) {
+                    if (response.declined) {
+                        declined.set(true);
+                    } else {
+                        for (int k = 0; k < positions.length; k++) {
+                            ShardHits s = new ShardHits(positions[k], copies[positions[k]].shardId(), e.getKey());
+                            s.total = response.totals[k];
+                            s.lowerBound = response.lowerBounds[k];
+                            s.maxScore = response.maxScores[k];
+                            s.fetched = response.hits[k];
+                            s.sort = response.sort;
+                            s.minMax = response.minMaxes[k];
+                            s.top = toScoreDocs(response.hits[k], response.docs[k], positions[k]);
+                            results.set(positions[k], s);
+                        }
+                    }
+                    done.run();
+                }
+
+                @Override
+                public void handleException(TransportException exp) {
+                    logger.debug("accelerated-search: direct shard search failed", exp);
+                    declined.set(true);
+                    done.run();
+                }
+
+                @Override
+                public String executor() {
+                    return ThreadPool.Names.SAME;
+                }
+            });
+        }
+        if (locals.isEmpty()) {
+            done.run();
+            return;
+        }
+        // Local shards search in parallel, as the search action's query phase does: all but the first on the pool.
+        for (int k = 1; k < locals.size(); k++) {
+            int i = locals.get(k);
+            try {
+                executor.execute(() -> searchInto(plan, copies[i], i, local, results, declined, done));
+            } catch (java.util.concurrent.RejectedExecutionException e) {
+                declined.set(true);
+                done.run();
+            }
+        }
+        searchInto(plan, copies[locals.get(0)], locals.get(0), local, results, declined, done);
+    }
+
+    private void searchInto(Plan plan, ShardRouting copy, int i, String local, AtomicReferenceArray<ShardHits> results,
+                            java.util.concurrent.atomic.AtomicBoolean declined, Runnable done) {
+        try {
+            if (declined.get() == false) {
+                ShardHits s = searchLocal(copy.shardId(), i, plan.source(), plan.from() + plan.size(), plan.countLimit(), local);
+                if (s == null) {
+                    declined.set(true);
+                } else {
+                    results.set(i, s);
+                }
+            }
+        } catch (Exception | LinkageError e) {
+            logger.debug("accelerated-search: direct shard search left to the search action", e);
+            declined.set(true);
+        }
+        done.run();
+    }
+
+    private static ScoreDoc[] toScoreDocs(SearchHit[] hits, int[] docs, int shardIndex) {
+        ScoreDoc[] out = new ScoreDoc[hits.length];
+        for (int i = 0; i < hits.length; i++) {
+            Object[] raw = hits[i].getRawSortValues();
+            out[i] = raw != null && raw.length > 0 ? new FieldDoc(docs[i], hits[i].getScore(), raw, shardIndex) : new ScoreDoc(docs[i], hits[i].getScore(), shardIndex);
+        }
+        return out;
+    }
+
+    /** Searches a shard of this node; null when it declines (not answered natively, or a filtered reader). */
+    private ShardHits searchLocal(ShardId shardId, int shardIndex, SearchSourceBuilder source, int room, long countLimit, String node) throws Exception {
+        IndexService service = indices.indexService(shardId.getIndex());
+        IndexShard shard = service == null ? null : service.getShardOrNull(shardId.id());
+        if (shard == null || shard.state() != IndexShardState.STARTED || service.mapperService().hasNested()
+            || SearchFlags.of(service.getIndexSettings()).enabled() == false || DirectSearch.open(service) == false) {
+            return null;
+        }
+        Engine.Searcher searcher = shard.acquireSearcher("direct_search");
+        boolean keep = false;
+        try {
+            if (unrestricted(searcher.getIndexReader(), service.index().getName()) == false) {
+                return null;
+            }
+            DirectResponse.Hits hits = direct.search(service, searcher.getIndexReader(), source, room, countLimit, ToXContent.EMPTY_PARAMS);
+            if (hits == null) {
+                return null;
+            }
+            ShardHits s = new ShardHits(shardIndex, shardId, node);
+            long[] counts = hits.counts();
+            int found = (int) counts[0];
+            s.total = counts[1];
+            s.lowerBound = counts[2] == 1;
+            ScoreDoc[] top = new ScoreDoc[found];
+            for (int i = 0; i < found; i++) {
+                float score = hits.scores() == null ? Float.NaN : hits.scores()[i];
+                if (hits.fieldDocs() != null) {
+                    FieldDoc fd = hits.fieldDocs()[i];
+                    top[i] = new FieldDoc(fd.doc, score, fd.fields, shardIndex);
+                } else {
+                    top[i] = new ScoreDoc(hits.docs()[i], score, shardIndex);
+                }
+            }
+            s.top = top;
+            s.maxScore = found == 0 ? Float.NaN : hits.fieldDocs() == null ? top[0].score
+                : hits.maxScore() == null || hits.maxScore().equals("null") ? Float.NaN : Float.parseFloat(hits.maxScore());
+            s.searcher = searcher;
+            org.opensearch.search.sort.FieldSortBuilder primary = org.opensearch.search.sort.FieldSortBuilder.getPrimaryFieldSortOrNull(source);
+            if (primary != null) {
+                s.minMax = org.opensearch.search.sort.FieldSortBuilder.getMinMaxOrNull(
+                    service.newQueryShardContext(shardId.id(), new org.apache.lucene.search.IndexSearcher(searcher.getIndexReader()), System::currentTimeMillis, null),
+                    primary
+                );
+            }
+            if (hits.sorted() != null) {
+                s.formats = hits.sorted().formats;
+                s.sort = hits.sorted().sort;
+            }
+            keep = true;
+            return s;
+        } finally {
+            if (keep == false) {
+                searcher.close();
+            }
+        }
+    }
+
+    /**
+     * Whether every layer between the searched reader and the engine's shows the shard's documents and fields as
+     * they are: the security plugin's leaf with no document-, field- or masking rule and no read-history audit,
+     * OpenSearch's own pass-through wrappers. Anything else is left to the search action.
+     */
+    static boolean unrestricted(IndexReader reader, String index) {
+        for (LeafReaderContext ctx : reader.leaves()) {
+            LeafReader leaf = ctx.reader();
+            while (leaf instanceof FilterLeafReader wrapper) {
+                if (SECURITY_LEAF.equals(leaf.getClass().getName())) {
+                    if (securityAllowsAll(wrapper, index) == false) {
+                        return false;
+                    }
+                } else if (leaf.getClass().getName().startsWith("org.opensearch.") == false
+                    && leaf.getClass().getName().startsWith("org.lucenerust.") == false) {
+                    return false;
+                }
+                leaf = wrapper.getDelegate();
+            }
+        }
+        return true;
+    }
+
+    private static boolean securityAllowsAll(FilterLeafReader leaf, String index) {
+        try {
+            if (Boolean.TRUE.equals(call(field(leaf, "flsRule"), "isAllowAll")) == false
+                || Boolean.TRUE.equals(call(field(leaf, "fmRule"), "isAllowAll")) == false
+                || leaf.getLiveDocs() != leaf.getDelegate().getLiveDocs()) {
+                return false;
+            }
+            Object compliance = call(field(leaf, "auditlog"), "getComplianceConfig");
+            return compliance == null || Boolean.TRUE.equals(call(compliance, "readHistoryEnabledForIndex", index)) == false;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    private static Object field(Object target, String name) throws ReflectiveOperationException {
+        java.lang.reflect.Field f = target.getClass().getDeclaredField(name);
+        f.setAccessible(true);
+        return f.get(target);
+    }
+
+    private static Object call(Object target, String name, String... args) throws ReflectiveOperationException {
+        Class<?>[] types = new Class<?>[args.length];
+        java.util.Arrays.fill(types, String.class);
+        for (Class<?> c = target.getClass(); c != null; c = c.getSuperclass()) {
+            try {
+                java.lang.reflect.Method m = c.getDeclaredMethod(name, types);
+                m.setAccessible(true);
+                return m.invoke(target, (Object[]) args);
+            } catch (NoSuchMethodException e) {
+                // declared higher up
+            }
+        }
+        throw new NoSuchMethodException(name);
+    }
+
+    private void finish(Plan plan, AtomicReferenceArray<ShardHits> results, boolean declined, ActionListener<SearchResponse> listener, Runnable leave) {
+        try {
+            SearchResponse response = declined ? null : merge(plan, results);
+            if (response == null) {
+                leave.run();
+                return;
+            }
+            long took = System.nanoTime() - plan.start();
+            stats.nativeQuery();
+            stats.directSearch();
+            stats.nativeTime(took);
+            listener.onResponse(response);
+        } catch (Exception | LinkageError e) {
+            logger.debug("accelerated-search: direct search left to the search action", e);
+            leave.run();
+        } finally {
+            for (int i = 0; i < results.length(); i++) {
+                ShardHits s = results.get(i);
+                if (s != null && s.searcher != null) {
+                    s.searcher.close();
+                }
+            }
+        }
+    }
+
+    private static SearchResponse merge(Plan plan, AtomicReferenceArray<ShardHits> results) throws IOException {
+        int n = results.length();
+        SearchSourceBuilder source = plan.source();
+        Sort sort = null;
+        TopDocs[] perShard = source.sorts() != null ? new TopFieldDocs[n] : new TopDocs[n];
+        long total = 0;
+        boolean lowerBound = false;
+        float maxScore = Float.NaN;
+        for (int i = 0; i < n; i++) {
+            ShardHits s = results.get(i);
+            if (s == null) {
+                return null;
+            }
+            total += s.total;
+            lowerBound |= s.lowerBound;
+            if (Float.isNaN(s.maxScore) == false) {
+                maxScore = Float.isNaN(maxScore) ? s.maxScore : Math.max(maxScore, s.maxScore);
+            }
+        }
+        if (source.sorts() != null) {
+            // The shard's sort, rebuilt on the coordinating node only for its order: compare raw values as Lucene merges them.
+            sort = mergeSort(results);
+            if (sort == null) {
+                return null;
+            }
+            for (int i = 0; i < n; i++) {
+                ShardHits s = results.get(i);
+                FieldDoc[] docs = new FieldDoc[s.top.length];
+                for (int k = 0; k < docs.length; k++) {
+                    docs[k] = (FieldDoc) s.top[k];
+                }
+                perShard[i] = new TopFieldDocs(new TotalHits(s.total, TotalHits.Relation.EQUAL_TO), docs, sort.getSort());
+            }
+        } else {
+            for (int i = 0; i < n; i++) {
+                ShardHits s = results.get(i);
+                perShard[i] = new TopDocs(new TotalHits(s.total, TotalHits.Relation.EQUAL_TO), s.top);
+            }
+        }
+        int[] original = shardOrder(source, results);
+        for (int i = 0; i < n; i++) {
+            for (ScoreDoc d : results.get(original[i]).top) {
+                d.shardIndex = i;
+            }
+        }
+        TopDocs[] ordered = sort == null ? new TopDocs[n] : new TopFieldDocs[n];
+        for (int i = 0; i < n; i++) {
+            ordered[i] = perShard[original[i]];
+        }
+        perShard = ordered;
+        TopDocs merged = sort == null ? TopDocs.merge(plan.from(), plan.size(), perShard) : TopDocs.merge(sort, plan.from(), plan.size(), (TopFieldDocs[]) perShard);
+        // Hits per shard and position, so each local shard reads its stored fields with one StoredFields.
+        Map<ScoreDoc, Integer> rank = new IdentityHashMap<>();
+        for (int i = 0; i < n; i++) {
+            ScoreDoc[] top = results.get(i).top;
+            for (int k = 0; k < top.length; k++) {
+                rank.put(top[k], k);
+            }
+        }
+        SearchHit[] hits = new SearchHit[merged.scoreDocs.length];
+        StoredFields[] stored = new StoredFields[n];
+        DirectResponse.HitFields visitor = null;
+        FetchSourceContext fetch = source.fetchSource();
+        boolean wantSource = fetch == null || fetch.fetchSource();
+        for (int h = 0; h < hits.length; h++) {
+            ScoreDoc d = merged.scoreDocs[h];
+            int shard = original[d.shardIndex];
+            ShardHits s = results.get(shard);
+            SearchHit hit;
+            if (s.fetched != null) {
+                hit = s.fetched[rank.get(d)];
+            } else {
+                if (stored[shard] == null) {
+                    stored[shard] = s.searcher.getIndexReader().storedFields();
+                }
+                if (visitor == null) {
+                    visitor = new DirectResponse.HitFields(wantSource);
+                }
+                hit = localHit(stored[shard], visitor, d, fetch, wantSource, s.formats);
+                if (hit == null) {
+                    return null;
+                }
+            }
+            hit.shard(new SearchShardTarget(s.node, s.shardId, null, null));
+            hits[h] = hit;
+        }
+        TotalHits totalHits = null;
+        if (plan.countLimit() > 0) {
+            boolean gte = lowerBound || total > plan.countLimit();
+            totalHits = new TotalHits(gte ? Math.min(total, plan.countLimit()) : total, gte ? TotalHits.Relation.GREATER_THAN_OR_EQUAL_TO : TotalHits.Relation.EQUAL_TO);
+        }
+        if (plan.size() == 0 || hits.length == 0 && total == 0) {
+            maxScore = Float.NaN;
+        }
+        SearchHits searchHits = new SearchHits(hits, totalHits, maxScore);
+        InternalSearchResponse internal = new InternalSearchResponse(searchHits, null, null, null, false, null, 1);
+        long tookMillis = (System.nanoTime() - plan.start()) / 1_000_000;
+        return new SearchResponse(internal, null, n, n, 0, tookMillis, ShardSearchFailure.EMPTY_ARRAY, SearchResponse.Clusters.EMPTY);
+    }
+
+    /**
+     * The shards in the order the search action numbers them: by shard, unless the primary sort is on a field and
+     * every shard knows that field's range, when the can-match phase orders them by it (ties between equal sort
+     * values across shards then fall to the same shard first).
+     */
+    private static int[] shardOrder(SearchSourceBuilder source, AtomicReferenceArray<ShardHits> results) {
+        int n = results.length();
+        Integer[] order = new Integer[n];
+        for (int i = 0; i < n; i++) {
+            order[i] = i;
+        }
+        org.opensearch.search.sort.FieldSortBuilder primary = org.opensearch.search.sort.FieldSortBuilder.getPrimaryFieldSortOrNull(source);
+        if (primary != null && n > 1) {
+            Class<?> type = null;
+            boolean any = false;
+            boolean same = true;
+            for (int i = 0; i < n; i++) {
+                org.opensearch.search.sort.MinAndMax<?> mm = results.get(i).minMax;
+                if (mm != null) {
+                    any = true;
+                    same &= type == null || type == mm.getMin().getClass();
+                    type = mm.getMin().getClass();
+                }
+            }
+            if (any && same) {
+                @SuppressWarnings({ "unchecked", "rawtypes" })
+                java.util.Comparator<org.opensearch.search.sort.MinAndMax<?>> byRange = (java.util.Comparator) org.opensearch.search.sort.MinAndMax.getComparator(primary.order());
+                java.util.Arrays.sort(order, java.util.Comparator.<Integer, org.opensearch.search.sort.MinAndMax<?>>comparing(i -> results.get(i).minMax, byRange)
+                    .thenComparing(i -> results.get(i).shardId));
+            }
+        }
+        int[] out = new int[n];
+        for (int i = 0; i < n; i++) {
+            out[i] = order[i];
+        }
+        return out;
+    }
+
+    /** The order the shards' sorted hits merge in, from the native sort's field types (score, then the fields as given). */
+    private static Sort mergeSort(AtomicReferenceArray<ShardHits> results) {
+        for (int i = 0; i < results.length(); i++) {
+            ShardHits s = results.get(i);
+            if (s.sort != null) {
+                return s.sort;
+            }
+        }
+        return null;
+    }
+
+    private static SearchHit localHit(StoredFields stored, DirectResponse.HitFields visitor, ScoreDoc d, FetchSourceContext fetch, boolean wantSource, DocValueFormat[] sortFormats)
+        throws IOException {
+        visitor.reset();
+        stored.document(d.doc, visitor);
+        if (visitor.idLength < 0 || wantSource && visitor.sourceLength < 0) {
+            return null;
+        }
+        return hit(d.doc, Uid.decodeId(visitor.id, 0, visitor.idLength), visitor.routing, visitor.ignored,
+            wantSource ? sourceBytes(visitor.source, visitor.sourceLength, fetch) : null, d, sortFormats);
+    }
+
+    private static SearchHit hit(int doc, String id, String routing, List<String> ignored, BytesReference source, ScoreDoc d, DocValueFormat[] sortFormats) {
+        Map<String, DocumentField> meta = new HashMap<>(2);
+        if (routing != null) {
+            meta.put("_routing", new DocumentField("_routing", List.of(routing)));
+        }
+        if (ignored.isEmpty() == false) {
+            meta.put("_ignored", new DocumentField("_ignored", new ArrayList<>(ignored)));
+        }
+        SearchHit hit = new SearchHit(doc, id, java.util.Collections.emptyMap(), meta);
+        hit.score(d.score);
+        if (source != null) {
+            hit.sourceRef(source);
+        }
+        if (d instanceof FieldDoc fd && sortFormats != null) {
+            hit.sortValues(new SearchSortValues(fd.fields, sortFormats));
+        }
+        return hit;
+    }
+
+    private static BytesReference sourceBytes(byte[] bytes, int length, FetchSourceContext fetch) throws IOException {
+        if (fetch == null || fetch.includes().length == 0 && fetch.excludes().length == 0) {
+            return new BytesArray(java.util.Arrays.copyOf(bytes, length));
+        }
+        Map<String, Object> map = XContentHelper.convertToMap(new BytesArray(bytes, 0, length), true, MediaTypeRegistry.JSON).v2();
+        try (XContentBuilder builder = JsonXContent.contentBuilder()) {
+            builder.map(fetch.getFilter().apply(map));
+            return BytesReference.bytes(builder);
+        }
+    }
+
+    // ---- shard-level transport: one request per node, one round trip, hits fetched there ----
+
+    static final class ShardRequest extends TransportRequest {
+        final String index;
+        final int[] shards;
+        final SearchSourceBuilder source;
+        final int room;
+        final long countLimit;
+
+        ShardRequest(String index, int[] shards, SearchSourceBuilder source, int room, long countLimit) {
+            this.index = index;
+            this.shards = shards;
+            this.source = source;
+            this.room = room;
+            this.countLimit = countLimit;
+        }
+
+        ShardRequest(StreamInput in) throws IOException {
+            super(in);
+            index = in.readString();
+            shards = in.readIntArray();
+            source = new SearchSourceBuilder(in);
+            room = in.readVInt();
+            countLimit = in.readLong();
+        }
+
+        @Override
+        public void writeTo(StreamOutput out) throws IOException {
+            super.writeTo(out);
+            out.writeString(index);
+            out.writeIntArray(shards);
+            source.writeTo(out);
+            out.writeVInt(room);
+            out.writeLong(countLimit);
+        }
+    }
+
+    static final class ShardResponse extends TransportResponse {
+        final boolean declined;
+        final long[] totals;
+        final boolean[] lowerBounds;
+        final float[] maxScores;
+        final int[][] docs;
+        final SearchHit[][] hits;
+        final Sort sort;
+        final org.opensearch.search.sort.MinAndMax<?>[] minMaxes;
+
+        ShardResponse(boolean declined, long[] totals, boolean[] lowerBounds, float[] maxScores, int[][] docs, SearchHit[][] hits, Sort sort,
+                      org.opensearch.search.sort.MinAndMax<?>[] minMaxes) {
+            this.declined = declined;
+            this.minMaxes = minMaxes;
+            this.sort = sort;
+            this.totals = totals;
+            this.lowerBounds = lowerBounds;
+            this.maxScores = maxScores;
+            this.docs = docs;
+            this.hits = hits;
+        }
+
+        ShardResponse(StreamInput in) throws IOException {
+            declined = in.readBoolean();
+            int n = in.readVInt();
+            totals = new long[n];
+            lowerBounds = new boolean[n];
+            maxScores = new float[n];
+            docs = new int[n][];
+            hits = new SearchHit[n][];
+            minMaxes = new org.opensearch.search.sort.MinAndMax<?>[n];
+            sort = in.readBoolean() ? new Sort(in.readArray(org.opensearch.common.lucene.Lucene::readSortField, SortField[]::new)) : null;
+            for (int i = 0; i < n; i++) {
+                totals[i] = in.readVLong();
+                lowerBounds[i] = in.readBoolean();
+                maxScores[i] = in.readFloat();
+                docs[i] = in.readIntArray();
+                minMaxes[i] = in.readOptionalWriteable(org.opensearch.search.sort.MinAndMax::new);
+                hits[i] = new SearchHit[in.readVInt()];
+                for (int k = 0; k < hits[i].length; k++) {
+                    hits[i][k] = new SearchHit(in);
+                }
+            }
+        }
+
+        @Override
+        public void writeTo(StreamOutput out) throws IOException {
+            out.writeBoolean(declined);
+            out.writeVInt(totals.length);
+            out.writeBoolean(sort != null);
+            if (sort != null) {
+                out.writeArray(org.opensearch.common.lucene.Lucene::writeSortField, sort.getSort());
+            }
+            for (int i = 0; i < totals.length; i++) {
+                out.writeVLong(totals[i]);
+                out.writeBoolean(lowerBounds[i]);
+                out.writeFloat(maxScores[i]);
+                out.writeIntArray(docs[i]);
+                out.writeOptionalWriteable(minMaxes[i]);
+                out.writeVInt(hits[i].length);
+                for (SearchHit h : hits[i]) {
+                    h.writeTo(out);
+                }
+            }
+        }
+    }
+
+    private static final ShardResponse DECLINED = new ShardResponse(true, new long[0], new boolean[0], new float[0], new int[0][], new SearchHit[0][], null, new org.opensearch.search.sort.MinAndMax<?>[0]);
+
+    private static void onShardRequest(ShardRequest request, TransportChannel channel, Task task) throws Exception {
+        DirectShardSearch self = instance;
+        ShardResponse response = self == null ? DECLINED : self.searchShards(request);
+        channel.sendResponse(response);
+    }
+
+    private ShardResponse searchShards(ShardRequest request) {
+        int n = request.shards.length;
+        List<ShardHits> opened = new ArrayList<>(n);
+        try {
+            IndexService service = indices.indexService(cluster.get().state().metadata().index(request.index).getIndex());
+            if (service == null) {
+                return DECLINED;
+            }
+            long[] totals = new long[n];
+            boolean[] lower = new boolean[n];
+            float[] max = new float[n];
+            int[][] docs = new int[n][];
+            SearchHit[][] hits = new SearchHit[n][];
+            org.opensearch.search.sort.MinAndMax<?>[] minMaxes = new org.opensearch.search.sort.MinAndMax<?>[n];
+            FetchSourceContext fetch = request.source.fetchSource();
+            boolean wantSource = fetch == null || fetch.fetchSource();
+            String local = cluster.get().state().nodes().getLocalNodeId();
+            Sort sort = null;
+            for (int i = 0; i < n; i++) {
+                ShardHits s = searchLocal(new ShardId(service.index(), request.shards[i]), i, request.source, request.room, request.countLimit, local);
+                if (s == null) {
+                    return DECLINED;
+                }
+                opened.add(s);
+                sort = sort != null ? sort : s.sort;
+                totals[i] = s.total;
+                minMaxes[i] = s.minMax;
+                lower[i] = s.lowerBound;
+                max[i] = s.maxScore;
+                docs[i] = new int[s.top.length];
+                hits[i] = new SearchHit[s.top.length];
+                StoredFields stored = s.top.length == 0 ? null : s.searcher.getIndexReader().storedFields();
+                DirectResponse.HitFields visitor = new DirectResponse.HitFields(wantSource);
+                for (int k = 0; k < s.top.length; k++) {
+                    docs[i][k] = s.top[k].doc;
+                    hits[i][k] = localHit(stored, visitor, s.top[k], fetch, wantSource, s.formats);
+                    if (hits[i][k] == null) {
+                        return DECLINED;
+                    }
+                }
+            }
+            return new ShardResponse(false, totals, lower, max, docs, hits, sort, minMaxes);
+        } catch (Exception | LinkageError e) {
+            logger.debug("accelerated-search: direct shard search declined", e);
+            return DECLINED;
+        } finally {
+            for (ShardHits s : opened) {
+                s.searcher.close();
+            }
+        }
+    }
+}

@@ -50,7 +50,7 @@ Feature guide: [Direct search](guides/direct-search.md). Not in stock.
 
 | Setting | Scope | Default | What it does and when to change it |
 |---|---|---|---|
-| `search.accelerated.direct.enabled` | node, at start | `true` | Answer plain searches on a single-shard accelerated index from the REST layer: 2 to 3 times faster on cheap shapes. It skips the search action's tasks, search statistics and request authorization, so it is never used when the security plugin is installed. `false` if you rely on the tasks API or `query_total` for those requests. |
+| `search.accelerated.direct.enabled` | node, at start | `true` | Answer plain searches on an accelerated index natively: single-shard ones from the REST layer (2 to 3 times faster on cheap shapes; skips tasks, search statistics and request authorization, so never with the security plugin), the others inside the search action after the security plugin's checks, across shards and nodes (1.4 to 2 times faster). `false` if you rely on `query_total` for those requests. |
 
 ## Realtime search
 

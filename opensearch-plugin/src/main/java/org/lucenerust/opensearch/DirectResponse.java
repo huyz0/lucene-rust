@@ -37,13 +37,18 @@ final class DirectResponse {
     }
 
     /** The hits found: documents, scores (or the sort members) and the counts the native search returned. */
-    record Hits(int[] docs, float[] scores, long[] counts, String[] sort, String maxScore, String aggregations, DirectFields fields) {
+    record Hits(int[] docs, float[] scores, long[] counts, String[] sort, String maxScore, String aggregations, DirectFields fields,
+                org.apache.lucene.search.FieldDoc[] fieldDocs, org.opensearch.search.sort.SortAndFormats sorted) {
         Hits(int[] docs, float[] scores, long[] counts, String[] sort, String maxScore) {
-            this(docs, scores, counts, sort, maxScore, null, null);
+            this(docs, scores, counts, sort, maxScore, null, null, null, null);
         }
 
         Hits(int[] docs, float[] scores, long[] counts, String[] sort, String maxScore, String aggregations) {
-            this(docs, scores, counts, sort, maxScore, aggregations, null);
+            this(docs, scores, counts, sort, maxScore, aggregations, null, null, null);
+        }
+
+        Hits withFields(DirectFields fields) {
+            return new Hits(docs, scores, counts, sort, maxScore, aggregations, fields, fieldDocs, sorted);
         }
     }
 
@@ -96,7 +101,7 @@ final class DirectResponse {
     }
 
     /** The stored fields of one hit, read into buffers the next hit reuses: no {@code Document} per hit. */
-    private static final class HitFields extends StoredFieldVisitor implements NativeStoredFieldsReader.SourceNeed {
+    static final class HitFields extends StoredFieldVisitor implements NativeStoredFieldsReader.SourceNeed {
         private final boolean wantSource;
         byte[] id = new byte[64];
         int idLength = -1;

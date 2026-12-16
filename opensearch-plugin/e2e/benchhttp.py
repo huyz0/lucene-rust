@@ -17,6 +17,7 @@ p50 and p90/p99 from the sorted samples, and drive concurrency with a separate d
 (benchmarks/native-node/conc.py) so the client's CPU is measured and kept off the node's cores.
 """
 import json
+import os
 import re
 import socket
 import statistics
@@ -33,6 +34,10 @@ def _split(base):
     hp = base.split("//", 1)[-1].rstrip("/")
     host, _, port = hp.partition(":")
     return ("127.0.0.1" if host == "localhost" else host), int(port or 80)
+
+
+# BENCHHTTP_AUTH=user:password sends HTTP basic auth on every request (a node with the security plugin).
+_AUTH = ("Authorization: Basic " + __import__("base64").b64encode(os.environ["BENCHHTTP_AUTH"].encode()).decode() + "\r\n") if os.environ.get("BENCHHTTP_AUTH") else ""
 
 
 class Client:
@@ -108,7 +113,7 @@ class Client:
         else:
             data = json.dumps(body).encode()
         ctype = "application/x-ndjson" if ndjson else "application/json"
-        head = f"{method} {path} HTTP/1.1\r\nHost: x\r\nContent-Type: {ctype}\r\nContent-Length: {len(data)}\r\n\r\n".encode()
+        head = f"{method} {path} HTTP/1.1\r\nHost: x\r\n{_AUTH}Content-Type: {ctype}\r\nContent-Length: {len(data)}\r\n\r\n".encode()
         for attempt in (0, 1):
             reused = self.s is not None
             if not reused:
