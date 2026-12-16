@@ -62,8 +62,9 @@ const HC_MASK: usize = MAX_DISTANCE - 1;
 /// reference LZ4 decoder. A fixed-size copy may write a few bytes past the
 /// sequence's end; it is only taken while those bytes are still inside
 /// `dest[..d_off + decompressed_len]`, which the rest of the block overwrites
-/// before anyone can observe them. Near the end of the block, and for any
-/// long or overlapping sequence, it falls back to the exact copies.
+/// before anyone can observe them. Matches of 19 to 64 bytes can use four
+/// ordered 16-byte moves when the distance is at least 16, even for
+/// overlapping runs. Without room for a full move the decoder copies exactly.
 ///
 /// All of it is bounds-checked safe code: each fixed-size copy costs one
 /// slice check, not a check per byte. The loop itself ([`decode_block`])
@@ -147,8 +148,9 @@ fn extension(src: &[u8], s: &mut usize, mut len: usize) -> std::result::Result<u
 // proved exist, or by a `lit` that `s + lit <= src.len()` was checked for, so
 // `s <= src.len()` and `s + k` for a small constant `k` is far from overflow.
 // `d` only advances to an end checked against `dest.len()` (or under
-// `d + 32 <= dest_end <= dest.len()`), so `d + 16`/`d + 32` are small sums of
-// in-bounds indices. `d - dec` is taken only under `dec <= d`, and each
+// `d + 64 <= dest_end <= dest.len()` for the widest move). Slice lengths
+// fit in isize, so adding at most 64 to d cannot wrap usize.
+// `d - dec` is taken only under `dec <= d`, and each
 // fixed-size move is taken only at a distance its length allows.
 #[allow(clippy::arithmetic_side_effects)]
 fn decode_block(
@@ -220,7 +222,18 @@ fn decode_block(
         if end > dest.len() {
             return Err(Bad::Eof(s));
         }
-        copy_match(dest, from, d, ml);
+        // For medium matches avoid a variable-size copy. A distance of at
+        // least 16 makes each source lane available, even if a later lane
+        // reads earlier output. The next token starts at end, so any extra
+        // bytes are overwritten before they can enter the decoded prefix.
+        if ml <= 64 && dec >= 16 && d + 64 <= dest_end {
+            move_block::<16>(dest, from, d);
+            move_block::<16>(dest, from + 16, d + 16);
+            move_block::<16>(dest, from + 32, d + 32);
+            move_block::<16>(dest, from + 48, d + 48);
+        } else {
+            copy_match(dest, from, d, ml);
+        }
         d = end;
         if d >= dest_end {
             return Ok((s, d));

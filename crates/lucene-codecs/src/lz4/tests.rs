@@ -681,3 +681,33 @@ fn zero_length_decompress_still_consumes_one_token_byte() {
     let end = decompress(&mut input, 0, &mut dest, 0).unwrap();
     assert_eq!(end, 0);
 }
+
+#[test]
+fn medium_matches_preserve_dictionary_overlap_and_partial_reads() {
+    // A preset dictionary, one extended match and enough trailing literals
+    // to expose any speculative bytes left behind by a wide copy.
+    let dict: Vec<u8> = (0..80).collect();
+    for distance in [15, 16, 17, 31, 32, 63, 64, 65] {
+        for len in [19, 20, 31, 32, 33, 63, 64, 65] {
+            let mut block = vec![0x0f, distance, 0, len - 19, 0xf0, 65];
+            block.extend(100..180);
+            for requested in [19, 63, 64, 65, usize::from(len) + 80] {
+                let mut expected = vec![0xee; dict.len() + 150];
+                expected[..dict.len()].copy_from_slice(&dict);
+                let mut actual = expected.clone();
+                let mut reference = SliceInput::new(&block);
+                let mut input = SliceInput::new(&block);
+                let end = decompress(&mut reference, requested, &mut expected, dict.len()).unwrap();
+                assert_eq!(
+                    decompress_slice(&mut input, requested, &mut actual, dict.len()).unwrap(),
+                    end
+                );
+                assert_eq!(input.position(), reference.position());
+                assert_eq!(
+                    actual, expected,
+                    "distance={distance} len={len} requested={requested}"
+                );
+            }
+        }
+    }
+}
