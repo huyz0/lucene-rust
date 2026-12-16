@@ -125,6 +125,23 @@ what lifts cheap shapes from level with OpenSearch to 1.8x or more:
 | Direct search off | 1.27x | 0.98x | 1.58x |
 | Direct search on (default) | 1.76x | 1.77x | 1.93x |
 
+### `_source` includes and excludes
+
+OpenSearch filters a hit's `_source` by parsing it into a map and writing the map back out, which costs more than reading the
+hit: 1 µs for a 1 KB log line, 13 µs for a 4.5 KB nested document, 40 µs for a document holding a 768-float vector.
+The plugin first drops, natively and without parsing values, the members the filter is sure to drop; OpenSearch then filters what is
+left, so the response is the one it returns from the whole `_source`. 100 hits, one shard, 20,000 documents, median ms:
+
+| Request | OpenSearch | Plugin, pre-filter off | Plugin |
+|---|---:|---:|---:|
+| exclude a 768-float `embedding` (fetch phase) | 8.55 | 7.88 | 2.48-2.63 |
+| include `user.*`, `tags` of a 4.5 KB document (fetch phase) | 3.78 | 4.16 | 3.00-3.25 |
+| exclude `payload`, `user.address` (fetch phase) | 3.99 | 4.42 | 3.35-3.79 |
+| exclude `embedding` (direct search) | 11.13 | 2.91 | 2.56 |
+| include `user.*`, `tags` (direct search) | 6.01 | 3.08 | 2.78 |
+
+A filter on a 1 KB log line moves the median by less than the run-to-run noise.
+
 ## Log analytics
 
 On real logs (Loghub BGL, 4.6M documents, one segment) with columnar doc values enabled,

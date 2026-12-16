@@ -169,10 +169,13 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
      */
     private static final class SourceUse {
         final boolean unused;
+        /** The request's {@code _source} filter for native code ({@link #sourceFilter}), or null. */
+        final byte[] filter;
         StoredFieldVisitor main;
 
-        SourceUse(boolean unused) {
+        SourceUse(boolean unused, byte[] filter) {
             this.unused = unused;
+            this.filter = filter;
         }
     }
 
@@ -227,10 +230,85 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
      * vector; {@code sourceUnused}: see {@link #sourceUnused}.
      */
     static void fetchStarted(boolean vectorsDropped, boolean sourceUnused) {
+        fetchStarted(vectorsDropped, sourceUnused, null);
+    }
+
+    /** {@code sourceFilter}: see {@link #sourceFilter}, or null. */
+    static void fetchStarted(boolean vectorsDropped, boolean sourceUnused, byte[] sourceFilter) {
         long[] n = FETCHING.get();
         n[0]++;
         n[1] = (n[1] << 1) | (vectorsDropped ? 1 : 0);
-        SOURCE_USE.get().push(new SourceUse(sourceUnused));
+        SOURCE_USE.get().push(new SourceUse(sourceUnused, sourceUnused ? null : sourceFilter));
+    }
+
+    /**
+     * The request's {@code _source} includes and excludes, encoded for native code, when the fetch
+     * phase's only use of {@code _source} is the hits' own, filtered by them: native code then
+     * leaves out of each {@code _source} what the filter drops, and OpenSearch's filter, run on what
+     * is left, returns what it would have returned from the whole. Null when something else in the
+     * fetch phase reads {@code _source} (a field, a highlight, a script, an inner hit, a search
+     * extension's sub phase) or there is nothing to filter.
+     */
+    static byte[] sourceFilter(SearchContext context) {
+        if (SOURCE_PREFILTER == false
+            || context.hasFetchSourceContext() == false
+            || context.fetchSourceContext() == null
+            || context.fetchSourceContext().fetchSource() == false
+            || context.fetchFieldsContext() != null
+            || context.highlight() != null
+            || context.hasScriptFields()
+            || (context.innerHits() != null && context.innerHits().getInnerHits().isEmpty() == false)
+            || context.request() == null
+            || context.request().source() == null
+            || context.request().source().ext().isEmpty() == false) {
+            return null;
+        }
+        return sourceFilter(context.fetchSourceContext().includes(), context.fetchSourceContext().excludes());
+    }
+
+    /** {@code -Daccelerated.fetch.source_prefilter=false} turns {@link #sourceFilter} off: an escape hatch. */
+    private static final boolean SOURCE_PREFILTER = "false".equals(System.getProperty("accelerated.fetch.source_prefilter")) == false;
+
+    /** {@code includes} and {@code excludes} encoded for native code, or null when both are empty. */
+    static byte[] sourceFilter(String[] includes, String[] excludes) {
+        if (includes.length == 0 && excludes.length == 0) {
+            return null;
+        }
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        for (String[] side : new String[][] { includes, excludes }) {
+            word(out, side.length);
+            for (String pattern : side) {
+                byte[] b = pattern.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                word(out, b.length);
+                out.writeBytes(b);
+            }
+        }
+        return out.toByteArray();
+    }
+
+    private static void word(java.io.ByteArrayOutputStream out, int v) {
+        out.write(v);
+        out.write(v >>> 8);
+        out.write(v >>> 16);
+        out.write(v >>> 24);
+    }
+
+    /** The running fetch phase's {@link #sourceFilter}, or null. */
+    private static byte[] fetchSourceFilter() {
+        SourceUse use = SOURCE_USE.get().peek();
+        return use == null ? null : use.filter;
+    }
+
+    /** Whether {@code visitor} may read a {@code _source} with the fetch's filter applied: the fetch phase's own, its first. */
+    static boolean takesFilteredSource(StoredFieldVisitor visitor) {
+        SourceUse use = SOURCE_USE.get().peek();
+        if (use == null || use.filter == null) {
+            return false;
+        }
+        if (use.main == null) {
+            use.main = visitor;
+        }
+        return use.main == visitor;
     }
 
     private static final ThreadLocal<SearchContext> DEFERRED_PREFETCH = new ThreadLocal<>();
@@ -561,7 +639,7 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
                 return;
             }
             if (!shared.derivedSource && FETCHING.get()[0] == 1) {
-                NativeDocumentBatch.plan(this, docs, from, count, fetchSkipsSource());
+                NativeDocumentBatch.plan(this, docs, from, count, fetchSkipsSource(), fetchSourceFilter());
             }
             int rc = NativeSearch.prefetchDocuments(h, ord, docs, from, count);
             if (rc != NativeBridge.OK) {
@@ -586,7 +664,7 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
             // reads that follow, so it is never left out.
             boolean skipSource = !derived && skipsSource(visitor);
             boolean keep = keepsBytes(visitor);
-            if (!derived && FETCHING.get()[0] == 1 && NativeDocumentBatch.read(this, h, ord, docID, skipSource, keep, bytes ->
+            if (!derived && FETCHING.get()[0] == 1 && NativeDocumentBatch.read(this, h, ord, docID, skipSource, takesFilteredSource(visitor), keep, bytes ->
                 replay(fieldInfos, bytes, visitor, (fi, v) -> derivedSource(h, docID, fi, v, lucene), values(h, docID, lucene), keep))) {
                 tally.docs++;
                 tally.sequential += sequential ? 1 : 0;

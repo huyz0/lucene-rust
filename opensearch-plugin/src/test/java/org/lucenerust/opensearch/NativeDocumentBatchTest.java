@@ -20,6 +20,9 @@ import org.apache.lucene.index.NoMergePolicy;
 import org.apache.lucene.store.FSDirectory;
 import org.apache.lucene.util.BytesRef;
 import org.opensearch.common.lucene.index.SequentialStoredFieldsLeafReader;
+import org.opensearch.common.xcontent.XContentHelper;
+import org.opensearch.core.xcontent.MediaTypeRegistry;
+import org.opensearch.core.common.bytes.BytesArray;
 import org.opensearch.core.common.bytes.BytesReference;
 import org.opensearch.index.fieldvisitor.FieldsVisitor;
 import org.opensearch.index.mapper.Uid;
@@ -131,6 +134,71 @@ public class NativeDocumentBatchTest {
                     // OpenSearch's own visitor shares the batch's array; a subclass gets copies.
                     boolean shared = kept[0].toBytesRef().bytes == kept[1].toBytesRef().bytes;
                     assertEquals(visitor == plain, shared);
+                }
+            }
+        }
+    }
+
+    @Test
+    public void filteredSourceFiltersToWhatTheWholeSourceFiltersTo() throws Exception {
+        NativeLibrary.load(Path.of("."));
+        int count = 64;
+        IntFunction<String> source = id -> "{\"@timestamp\":\"2026-12-16T0" + (id % 10) + "\",\"host\":\"h" + id
+            + "\",\"user\":{\"name\":\"u" + id + "\",\"address\":{\"city\":\"c\",\"zip\":\"" + id + "\"}},\"tags\":[\"a\",\"b\"],"
+            + "\"items\":[{\"sku\":\"s" + id + "\",\"qty\":" + id + "},{\"note\":\"n\"}],\"embedding\":[0.5,-1.25,1.0E-5,3e2],"
+            + "\"message\":\"" + "w ".repeat(200 + id) + "\"}";
+        String[][][] filters = {
+            { { "@timestamp", "host" }, {} },
+            { {}, { "embedding" } },
+            { {}, { "message", "user.address" } },
+            { { "user.*", "tags" }, {} },
+            { { "items.sku" }, {} },
+            { { "*" }, { "*.zip", "embedding" } },
+            { { "us*" }, {} } };
+        try (var dir = FSDirectory.open(tmp.newFolder().toPath())) {
+            try (var writer = new IndexWriter(dir, new IndexWriterConfig(new StandardAnalyzer()))) {
+                for (int id = 0; id < count; id++) {
+                    var doc = new Document();
+                    doc.add(new StoredField("_id", Uid.encodeId("doc-" + id)));
+                    doc.add(new StoredField("_source", new BytesRef(source.apply(id))));
+                    writer.addDocument(doc);
+                }
+            }
+            try (var raw = DirectoryReader.open(dir)) {
+                var readers = new NativeReaders();
+                assertTrue(readers.acquire(raw).handle() > 0);
+                var reader = NativeStoredFieldsReader.wrap(raw, readers, new SearchStats(), () -> true);
+                int[] ids = IntStream.range(0, count).toArray();
+                for (String[][] f : filters) {
+                    var filter = org.opensearch.common.xcontent.support.XContentMapValues.filter(f[0], f[1], true);
+                    var visitor = new FieldsVisitor(true);
+                    var other = new FieldsVisitor(true);
+                    long whole = 0;
+                    long kept = 0;
+                    NativeStoredFieldsReader.fetchStarted(false, false, NativeStoredFieldsReader.sourceFilter(f[0], f[1]));
+                    try {
+                        NativeStoredFieldsReader.prefetch(reader, ids, 0, count, () -> false);
+                        var fields = ((SequentialStoredFieldsLeafReader) reader.leaves().getFirst().reader()).getSequentialStoredFieldsReader();
+                        for (int id : ids) {
+                            visitor.reset();
+                            fields.document(id, visitor);
+                            assertEquals("doc-" + id, visitor.id());
+                            var original = new BytesArray(source.apply(id));
+                            assertEquals(
+                                filter.apply(XContentHelper.convertToMap(original, false, MediaTypeRegistry.JSON).v2()),
+                                filter.apply(XContentHelper.convertToMap(visitor.source(), false, MediaTypeRegistry.JSON).v2())
+                            );
+                            whole += original.length();
+                            kept += visitor.source().length();
+                            // Another visitor of the same fetch, which may read _source for itself: whole.
+                            other.reset();
+                            fields.document(id, other);
+                            assertEquals(source.apply(id), other.source().utf8ToString());
+                        }
+                    } finally {
+                        NativeStoredFieldsReader.fetchEnded();
+                    }
+                    assertTrue(java.util.Arrays.deepToString(f) + ": " + kept + " of " + whole, kept < whole);
                 }
             }
         }

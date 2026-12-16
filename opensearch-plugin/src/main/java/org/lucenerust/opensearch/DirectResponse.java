@@ -34,6 +34,11 @@ final class DirectResponse {
         Function<Map<String, ?>, Map<String, Object>> filter() {
             return fetch != null && fetch.fetchSource() && (fetch.includes().length > 0 || fetch.excludes().length > 0) ? fetch.getFilter() : null;
         }
+
+        /** {@link #filter} for native code ({@link NativeSourceFilter}), or null. */
+        byte[] nativeFilter() {
+            return filter() == null ? null : NativeStoredFieldsReader.sourceFilter(fetch.includes(), fetch.excludes());
+        }
     }
 
     /** The hits found: documents, scores (or the sort members) and the counts the native search returned. */
@@ -77,11 +82,12 @@ final class DirectResponse {
         // StoredFields is thread-confined. Reuse its per-leaf readers only within this response.
         StoredFields stored = from < found && (shape.ids() || shape.source()) ? reader.storedFields() : null;
         HitFields visitor = stored == null ? null : new HitFields(shape.source());
+        byte[] nativeFilter = shape.nativeFilter();
         for (int i = from; i < found; i++) {
             if (i > from && out.last() != '[') {
                 out.append(',');
             }
-            if (hit(out, index, stored, visitor, hits, i, shape, fields == null ? null : fields[i - from]) == false) {
+            if (hit(out, index, stored, visitor, hits, i, shape, fields == null ? null : fields[i - from], nativeFilter) == false) {
                 return null;
             }
         }
@@ -165,7 +171,7 @@ final class DirectResponse {
         }
     }
 
-    private static boolean hit(JsonOut out, String index, StoredFields stored, HitFields visitor, Hits hits, int i, Shape shape, String fields) throws IOException {
+    private static boolean hit(JsonOut out, String index, StoredFields stored, HitFields visitor, Hits hits, int i, Shape shape, String fields, byte[] nativeFilter) throws IOException {
         if (stored != null) {
             visitor.reset();
             stored.document(hits.docs()[i], visitor);
@@ -204,7 +210,7 @@ final class DirectResponse {
             if (shape.filter() == null) {
                 out.append(visitor.source, 0, visitor.sourceLength);
             } else {
-                out.append(source(new BytesRef(visitor.source, 0, visitor.sourceLength), shape.filter()));
+                out.append(source(new BytesRef(visitor.source, 0, visitor.sourceLength), shape.filter(), nativeFilter));
             }
         }
         if (hits.sort() != null) {
@@ -215,7 +221,13 @@ final class DirectResponse {
     }
 
     /** The stored source, filtered by {@code _source} includes and excludes as the fetch phase does. */
-    private static String source(BytesRef bytes, Function<Map<String, ?>, Map<String, Object>> filter) throws IOException {
+    private static String source(BytesRef bytes, Function<Map<String, ?>, Map<String, Object>> filter, byte[] nativeFilter)
+        throws IOException {
+        // What the filter is sure to drop, dropped natively first: the filter returns the same from what is left.
+        byte[] kept = NativeSourceFilter.prefilter(nativeFilter, bytes.bytes, bytes.offset, bytes.length);
+        if (kept != null) {
+            bytes = new BytesRef(kept);
+        }
         Map<String, Object> map = XContentHelper.convertToMap(new BytesArray(bytes.bytes, bytes.offset, bytes.length), true, MediaTypeRegistry.JSON).v2();
         try (XContentBuilder builder = JsonXContent.contentBuilder()) {
             builder.map(filter.apply(map));

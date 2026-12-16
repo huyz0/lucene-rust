@@ -34,7 +34,10 @@
 
 use lucene_codecs::stored_fields::{self, StoredFieldVisitor, VisitStatus};
 
+use std::sync::Arc;
+
 use crate::reader_handle::JvmReaderHandle;
+use crate::source_filter::SourceFilter;
 use crate::status::{set_last_error, Status};
 
 pub const STRING: u8 = 0;
@@ -104,6 +107,11 @@ pub fn document_blob_with(
 /// fetch phase reads `_source`, so its bytes are neither copied into the frame nor sent over.
 pub const SKIP_SOURCE: u32 = 1;
 
+thread_local! {
+    /// A filtered `_source`, before it is written to the blob.
+    static FILTERED: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 /// Encode one document, recycling only the allocation from the preceding hit.
 /// A fresh visitor resets field ordinals, counts, and derived-source metadata.
 pub fn document_blob_reusing(
@@ -150,6 +158,18 @@ pub fn encode_document<T: Output>(
     segment: i32,
     doc: i32,
     flags: u32,
+    out: T,
+) -> Result<T, Status> {
+    encode_document_filtered(h, segment, doc, flags, None, out)
+}
+
+/// [`encode_document`] with the request's `_source` filter applied to `_source`.
+pub fn encode_document_filtered<T: Output>(
+    h: &JvmReaderHandle,
+    segment: i32,
+    doc: i32,
+    flags: u32,
+    filter: Option<&Arc<SourceFilter>>,
     mut out: T,
 ) -> Result<T, Status> {
     const WHAT: &str = "ffi_jvm_reader_document";
@@ -169,6 +189,12 @@ pub fn encode_document<T: Output>(
             })
             .flatten(),
         ordinal: -1,
+        source_filter: filter.and_then(|f| {
+            reader
+                .field_infos()
+                .field_by_name("_source")
+                .map(|fi| (fi.number, Arc::clone(f)))
+        }),
     };
     let stored = reader.visit_stored_document(doc, &mut blob).map_err(|e| {
         set_last_error(format!("reading stored fields: {e}"));
@@ -410,6 +436,9 @@ pub struct Blob<T = Vec<u8>> {
     pub skip: Option<i32>,
     /// The position of the field being read, counted from 0.
     pub ordinal: i32,
+    /// The `_source` field number and the request's `_source` filter: members the filter drops
+    /// are left out of the blob ([`crate::source_filter`]).
+    pub source_filter: Option<(i32, Arc<SourceFilter>)>,
 }
 
 impl<T: Output> Blob<T> {
@@ -490,6 +519,19 @@ impl<T: Output> StoredFieldVisitor for Blob<T> {
             && lucene_search::derived_source::needs_injection(value)?
         {
             return self.field(number, DERIVED_SOURCE);
+        }
+        if let Some((source, filter)) = &self.source_filter {
+            if *source == number && self.derived_source != Some(number) {
+                let filter = Arc::clone(filter);
+                return FILTERED.with_borrow_mut(|kept| {
+                    kept.clear();
+                    if filter.filter(value, kept) {
+                        self.bytes(number, BINARY, kept)
+                    } else {
+                        self.bytes(number, BINARY, value)
+                    }
+                });
+            }
         }
         self.bytes(number, BINARY, value)
     }

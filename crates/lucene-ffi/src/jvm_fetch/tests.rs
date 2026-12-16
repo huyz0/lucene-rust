@@ -440,6 +440,7 @@ fn a_document_with_more_fields_than_an_i32_counts_is_refused() {
         derived_source: None,
         skip: None,
         ordinal: -1,
+        source_filter: None,
     };
     let e = b.int_field(1, 1).unwrap_err();
     assert!(e.to_string().contains("too large for the JVM"), "{e}");
@@ -453,6 +454,7 @@ fn every_value_type_encodes_as_documented() {
         derived_source: Some(7),
         skip: None,
         ordinal: -1,
+        source_filter: None,
     };
     assert_eq!(b.needs_field(3).unwrap(), VisitStatus::Yes);
     b.string_field(1, "héllo").unwrap();
@@ -484,6 +486,36 @@ fn every_value_type_encodes_as_documented() {
 }
 
 #[test]
+fn a_filtered_source_leaves_out_what_the_filter_drops() {
+    let filter = lucene_engine::source_filter::SourceFilter::new(&["a"], &[]).unwrap();
+    let mut b = Blob {
+        out: 0i32.to_le_bytes().to_vec(),
+        count: 0,
+        derived_source: None,
+        skip: None,
+        ordinal: -1,
+        source_filter: Some((7, std::sync::Arc::new(filter))),
+    };
+    b.binary_field(7, br#"{"a":1,"b":2}"#).unwrap();
+    b.binary_field(8, br#"{"a":1,"b":2}"#).unwrap();
+    b.binary_field(7, b"not json").unwrap();
+    b.derived_source = Some(7);
+    b.binary_field(7, br#"{"a":1,"b":2}"#).unwrap();
+    let Blob { mut out, count, .. } = b;
+    out[..4].copy_from_slice(&count.to_le_bytes());
+    assert_eq!(
+        decode(&out),
+        vec![
+            (7, FieldValue::Binary(br#"{"a":1}"#.to_vec())),
+            (8, FieldValue::Binary(br#"{"a":1,"b":2}"#.to_vec())),
+            (7, FieldValue::Binary(b"not json".to_vec())),
+            // A derived `_source` is read later, whole: the marker, not filtered.
+            (7, FieldValue::Binary(b"derived".to_vec())),
+        ]
+    );
+}
+
+#[test]
 fn batch_matches_single_documents_and_publishes_only_complete_frames() {
     let h = crate::jvm_reader::tests::open_bwc("10.4.0");
     let docs = [0, 0];
@@ -498,6 +530,8 @@ fn batch_matches_single_documents_and_publishes_only_complete_frames() {
                 0,
                 docs.as_ptr(),
                 docs.len(),
+                0,
+                std::ptr::null(),
                 0,
                 out.as_mut_ptr(),
                 out.len(),
@@ -524,7 +558,63 @@ fn batch_matches_single_documents_and_publishes_only_complete_frames() {
     // SAFETY: null input is rejected before any reads.
     assert_eq!(
         unsafe {
-            ffi_jvm_reader_documents(h, 0, std::ptr::null(), 1, 0, out.as_mut_ptr(), out.len())
+            ffi_jvm_reader_documents(
+                h,
+                0,
+                std::ptr::null(),
+                1,
+                0,
+                std::ptr::null(),
+                0,
+                out.as_mut_ptr(),
+                out.len(),
+            )
+        },
+        FfiStatus::NullPointer.code()
+    );
+    // A filter: one this segment has no `_source` for changes nothing; a malformed one is refused.
+    let filter = |bytes: &[u8], out: &mut [u8]| {
+        // SAFETY: disjoint borrowed slices span the supplied lengths.
+        unsafe {
+            ffi_jvm_reader_documents(
+                h,
+                0,
+                docs.as_ptr(),
+                docs.len(),
+                0,
+                bytes.as_ptr(),
+                bytes.len(),
+                out.as_mut_ptr(),
+                out.len(),
+            )
+        }
+    };
+    let mut want = vec![0u8; out.len()];
+    assert_eq!(run(h, &docs, &mut want), 0);
+    let mut got = vec![0u8; out.len()];
+    assert_eq!(
+        filter(&[1, 0, 0, 0, 1, 0, 0, 0, b'a', 0, 0, 0, 0], &mut got),
+        0
+    );
+    assert_eq!(got, want);
+    assert_eq!(
+        filter(&[1, 0, 0, 0], &mut got),
+        FfiStatus::InvalidArgument.code()
+    );
+    // SAFETY: a null filter with a length is rejected before any reads.
+    assert_eq!(
+        unsafe {
+            ffi_jvm_reader_documents(
+                h,
+                0,
+                docs.as_ptr(),
+                docs.len(),
+                0,
+                std::ptr::null(),
+                4,
+                out.as_mut_ptr(),
+                out.len(),
+            )
         },
         FfiStatus::NullPointer.code()
     );
@@ -566,6 +656,7 @@ fn a_skipped_field_is_left_out_of_the_blob_and_the_others_keep_their_order() {
             derived_source: None,
             skip: Some(skipped),
             ordinal: -1,
+            source_filter: None,
         };
         assert!(seg.visit_stored_document(doc, &mut blob).unwrap());
         let n = blob.count;
@@ -585,4 +676,61 @@ fn a_skipped_field_is_left_out_of_the_blob_and_the_others_keep_their_order() {
         assert_eq!(flagged.unwrap(), document_blob(h, 0, doc).unwrap());
     }
     crate::jvm_reader::ffi_close_jvm_reader(h);
+}
+
+#[test]
+fn prefilter_drops_members_or_keeps_the_source() {
+    let mut filter = Vec::new();
+    for side in [&["a"][..], &[][..]] {
+        filter.extend_from_slice(&(side.len() as u32).to_le_bytes());
+        for p in side {
+            filter.extend_from_slice(&(p.len() as u32).to_le_bytes());
+            filter.extend_from_slice(p.as_bytes());
+        }
+    }
+    let run = |filter: &[u8], source: &[u8], cap: usize| -> (i32, Vec<u8>, u64) {
+        let mut out = vec![0u8; cap];
+        let mut len = 0u64;
+        // SAFETY: each pointer spans its length; out is disjoint.
+        let rc = unsafe {
+            ffi_source_prefilter(
+                filter.as_ptr(),
+                filter.len(),
+                source.as_ptr(),
+                source.len(),
+                out.as_mut_ptr(),
+                out.len(),
+                &mut len,
+            )
+        };
+        (rc, out, len)
+    };
+    let src = br#"{"a":1,"b":[1,2]}"#;
+    let (rc, out, len) = run(&filter, src, src.len());
+    assert_eq!(rc, 0);
+    assert_eq!(&out[..len as usize], br#"{"a":1}"#);
+    let (rc, _, len) = run(&filter, b"[1]", 3);
+    assert_eq!((rc, len), (0, u64::MAX));
+    assert_eq!(
+        run(&filter, src, src.len() - 1).0,
+        FfiStatus::InvalidArgument.code()
+    );
+    assert_eq!(
+        run(&filter[..3], src, src.len()).0,
+        FfiStatus::InvalidArgument.code()
+    );
+    let mut len = 0u64;
+    // SAFETY: null filter is rejected before any reads.
+    let rc = unsafe {
+        ffi_source_prefilter(
+            std::ptr::null(),
+            0,
+            src.as_ptr(),
+            src.len(),
+            std::ptr::null_mut(),
+            0,
+            &mut len,
+        )
+    };
+    assert_eq!(rc, FfiStatus::NullPointer.code());
 }

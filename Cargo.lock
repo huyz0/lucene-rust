@@ -2475,6 +2475,7 @@ dependencies = [
  "lucene-store",
  "lucene-tensor",
  "lucene-util",
+ "memchr",
 ]
 
 [[package]]
