@@ -95,6 +95,11 @@ import org.opensearch.transport.TransportService;
  * <p>A shard whose reader is filtered by the security plugin (document- or field-level security, field masking,
  * compliance read history) or by any other wrapper it does not know declines, and the whole request goes on to
  * the search action untouched.
+ *
+ * <p>With the security plugin installed only shards with a copy on the coordinating node are searched here. On a
+ * node that receives a shard-level request the security plugin's reader wrapper does not show the user's
+ * document-level security, so a reader that looks
+ * unrestricted there proves nothing; such a node's shards are left to the search action.
  */
 final class DirectShardSearch implements ActionFilter {
     private static final Logger logger = LogManager.getLogger(DirectShardSearch.class);
@@ -111,11 +116,14 @@ final class DirectShardSearch implements ActionFilter {
     private final SearchStats stats;
     private final java.util.function.Supplier<ClusterService> cluster;
     private final java.util.function.Supplier<IndexNameExpressionResolver> resolver;
+    /** Whether the security plugin is installed: then no shard is searched on another node. */
+    private final boolean security;
     private volatile Executor executor;
 
     DirectShardSearch(DirectSearch direct, SearchStats stats, java.util.function.Supplier<ClusterService> cluster,
-                      java.util.function.Supplier<IndexNameExpressionResolver> resolver) {
+                      java.util.function.Supplier<IndexNameExpressionResolver> resolver, boolean security) {
         this.direct = direct;
+        this.security = security;
         this.stats = stats;
         this.cluster = cluster;
         this.resolver = resolver;
@@ -233,6 +241,10 @@ final class DirectShardSearch implements ActionFilter {
                 }
             }
             DiscoveryNode node = chosen == null ? null : state.nodes().get(chosen.currentNodeId());
+            if (security && chosen != null && local.equals(chosen.currentNodeId()) == false) {
+                // Another node's reader cannot show whether the user's document-level security applies there.
+                return null;
+            }
             if (node == null || node.getAttributes().containsKey(org.lucenerust.opensearch.join.JoinRequestFilter.NODE_ATTRIBUTE) == false) {
                 // A stock node in a mixed cluster has no shard-level handler: the search action searches it.
                 return null;
@@ -876,7 +888,7 @@ final class DirectShardSearch implements ActionFilter {
 
     private static void onShardRequest(ShardRequest request, TransportChannel channel, Task task) throws Exception {
         DirectShardSearch self = instance;
-        ShardResponse response = self == null ? DECLINED : self.searchShards(request);
+        ShardResponse response = self == null || self.security ? DECLINED : self.searchShards(request);
         channel.sendResponse(response);
     }
 

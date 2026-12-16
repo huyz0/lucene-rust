@@ -49,8 +49,11 @@ shard order for a primary field sort, so ties between equal sort values across s
 
 A shard copy whose reader the security plugin filters falls back: document-level security, field-level security,
 field masking or compliance read history for the index make that user's request go through the search action
-unchanged. A role with only index and cluster permissions is answered directly. Without the security plugin a
-single-shard request still takes the REST shortcut, which is about 0.2 ms faster.
+unchanged. A role with only index and cluster permissions is answered directly. With the security plugin installed
+only requests whose every shard has a copy on the coordinating node are answered directly: on a node that receives a
+shard-level request from another node the security plugin's reader does not carry the user's document-level security,
+so a remote reader that looks unrestricted proves nothing. Without the security plugin a single-shard request still
+takes the REST shortcut, which is about 0.2 ms faster.
 
 The body and index rules are the ones above, except that aggregations, `docvalue_fields` and `stored_fields` are
 left to the search action on this path, and `_shards.skipped` is always 0 (the search action's can-match phase may
@@ -63,7 +66,6 @@ report shards it skipped). Measured on 500,000 documents (geometric mean of 20 s
 | 2 shards, no security plugin | 2.06 ms | 1.34 ms | 1.54x |
 | 2 shards, security plugin | 2.98 ms | 1.87 ms | 1.59x |
 | 2 nodes, one shard each, no security plugin | 3.22 ms | 1.99 ms | 1.62x |
-| 2 nodes, one shard each, security plugin (TLS transport) | 6.82 ms | 3.46 ms | 1.97x |
 
 ## What it skips
 
