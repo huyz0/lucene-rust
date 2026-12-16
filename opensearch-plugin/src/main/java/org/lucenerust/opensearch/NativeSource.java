@@ -3,6 +3,8 @@
  */
 package org.lucenerust.opensearch;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.apache.lucene.index.FieldInfo;
 import org.apache.lucene.util.BytesRef;
 import org.apache.lucene.util.BytesRefIterator;
@@ -256,6 +258,9 @@ final class NativeSource {
         }
     }
 
+    private static final Logger LOG = LogManager.getLogger(NativeSource.class);
+    private static String lastState = "";
+
     private static void sweepLoop() {
         int idleRuns = 0;
         while (true) {
@@ -265,6 +270,12 @@ final class NativeSource {
                 return;
             }
             sweep();
+            String state = "native _source blocks: mapped=" + MAPPED.size() + " pooled=" + POOL.size() + " leaked=" + LEAKED.get()
+                + " stale=" + STALE.get();
+            if (state.equals(lastState) == false) {
+                LOG.debug(state);
+                lastState = state;
+            }
             idleRuns = POOL.size() > KEEP_IDLE ? idleRuns + 1 : 0;
             if (idleRuns >= 2) {
                 trim();
