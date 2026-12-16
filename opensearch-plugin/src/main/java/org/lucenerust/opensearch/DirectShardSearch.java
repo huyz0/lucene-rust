@@ -468,7 +468,7 @@ final class DirectShardSearch implements ActionFilter {
             }
             s.top = top;
             s.maxScore = found == 0 ? Float.NaN : hits.fieldDocs() == null ? top[0].score
-                : hits.maxScore() == null || hits.maxScore().equals("null") ? Float.NaN : Float.parseFloat(hits.maxScore());
+                : scoreLeads(hits.sorted()) && hits.maxScore() != null && hits.maxScore().equals("null") == false ? Float.parseFloat(hits.maxScore()) : Float.NaN;
             s.searcher = searcher;
             org.opensearch.search.sort.FieldSortBuilder primary = org.opensearch.search.sort.FieldSortBuilder.getPrimaryFieldSortOrNull(source);
             if (primary != null) {
@@ -488,6 +488,12 @@ final class DirectShardSearch implements ActionFilter {
                 searcher.close();
             }
         }
+    }
+
+    /** Whether a sort's first key is the score, descending: the only sorted search that reports a max score, as the query phase does. */
+    private static boolean scoreLeads(org.opensearch.search.sort.SortAndFormats sorted) {
+        SortField first = sorted == null ? null : sorted.sort.getSort()[0];
+        return first != null && first.getType() == SortField.Type.SCORE && first.getReverse() == false;
     }
 
     /**
