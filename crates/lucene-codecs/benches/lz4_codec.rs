@@ -11,6 +11,7 @@
 //!    `copy_within` runs rather than a bounds-checked byte loop; the
 //!    `decompress/*` cases cover a run-length-heavy payload (short match
 //!    distances, the worst case for that split) and an ordinary text one.
+//!    `decompress_slice` isolates distance and match length with a dictionary.
 //! 3. **`HighCompressionHashTable` vs `FastCompressionHashTable`** — the
 //!    ratio/speed trade Lucene makes between `CompressionMode.FAST` and the
 //!    block-tree terms writer's suffix compression.
@@ -143,10 +144,58 @@ fn bench_decompress(c: &mut Criterion) {
     group.finish();
 }
 
+/// Hold the match shape fixed rather than relying on compressor heuristics.
+/// The preset dictionary supplies the first match. End with at least five literals.
+fn bench_match_shapes(c: &mut Criterion) {
+    let mut group = c.benchmark_group("decompress_slice");
+    for (distance, len) in [
+        (16u16, 19usize),
+        (17, 19),
+        (20, 64),
+        (24, 24),
+        (31, 40),
+        (32, 40),
+        (33, 40),
+        (64, 19),
+        (64, 32),
+        (100, 40),
+        (1000, 19),
+        (1000, 40),
+        (1000, 64),
+        (1000, 100),
+    ] {
+        let mut dest: Vec<u8> = (0..65536).map(|i| (i * 37) as u8).collect();
+        let start = usize::from(distance);
+        let size = dest.len() - start;
+        let mut block = Vec::new();
+        let mut remaining = size;
+        while remaining >= len + 5 {
+            block.push(0x0f);
+            block.extend(distance.to_le_bytes());
+            block.push((len - 19) as u8);
+            remaining -= len;
+        }
+        block.push((remaining.min(15) << 4) as u8);
+        if remaining >= 15 {
+            block.push((remaining - 15) as u8);
+        }
+        block.resize(block.len() + remaining, 0);
+        group.throughput(Throughput::Bytes(size as u64));
+        group.bench_function(format!("distance_{distance}/length_{len}"), |b| {
+            b.iter(|| {
+                let mut input = SliceInput::new(black_box(&block));
+                lz4::decompress_slice(&mut input, size, black_box(&mut dest), start).unwrap()
+            })
+        });
+    }
+    group.finish();
+}
+
 criterion_group!(
     benches,
     bench_compress,
     bench_compress_with_dictionary,
-    bench_decompress
+    bench_decompress,
+    bench_match_shapes
 );
 criterion_main!(benches);

@@ -687,7 +687,7 @@ fn medium_matches_preserve_dictionary_overlap_and_partial_reads() {
     // A preset dictionary, one extended match and enough trailing literals
     // to expose any speculative bytes left behind by a wide copy.
     let dict: Vec<u8> = (0..80).collect();
-    for distance in [15, 16, 17, 31, 32, 63, 64, 65] {
+    for distance in [15, 16, 17, 20, 24, 31, 32, 33, 48, 63, 64, 65, 80] {
         for len in [19, 20, 31, 32, 33, 63, 64, 65] {
             let mut block = vec![0x0f, distance, 0, len - 19, 0xf0, 65];
             block.extend(100..180);
@@ -709,5 +709,58 @@ fn medium_matches_preserve_dictionary_overlap_and_partial_reads() {
                 );
             }
         }
+    }
+}
+
+fn check_match_sequence(matches: &[(u8, u8)]) {
+    let mut block = Vec::new();
+    let mut size = 0;
+    for &(distance, len) in matches {
+        block.extend([0x0f, distance, 0, len - 19]);
+        size += usize::from(len);
+    }
+    // Stop exactly at the last match. Neither decoder may consume the sentinel.
+    let consumed = block.len();
+    block.push(0xab);
+    let mut expected: Vec<u8> = (0..=255).collect();
+    let start = expected.len();
+    expected.resize(start + size + 64, 0xee);
+    let mut actual = expected.clone();
+    let mut reference = SliceInput::new(&block);
+    let mut input = SliceInput::new(&block);
+    let end = decompress(&mut reference, size, &mut expected, start).unwrap();
+    assert_eq!(end, start + size);
+    assert_eq!(
+        decompress_slice(&mut input, size, &mut actual, start).unwrap(),
+        end
+    );
+    assert_eq!(reference.position(), consumed);
+    assert_eq!(input.position(), consumed);
+    assert_eq!(actual, expected, "{matches:?}");
+}
+
+#[test]
+fn consecutive_medium_matches_end_at_the_output_boundary() {
+    check_match_sequence(&[(32, 64)]);
+    check_match_sequence(&[(16, 64)]);
+    check_match_sequence(&[(24, 24), (20, 64), (31, 40), (32, 64)]);
+    check_match_sequence(&[(33, 19), (32, 48), (40, 63), (64, 64)]);
+}
+
+#[test]
+fn randomized_medium_matches_agree_with_scalar_decoder() {
+    // Fixed seed for reproducible sequences on both sides of the distance cutoff.
+    let mut state = 0x7a5b_8193_u32;
+    let mut next = || {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        state as u8
+    };
+    for _ in 0..512 {
+        let matches: Vec<_> = (0..16)
+            .map(|_| (1 + next() % 128, 19 + next() % 46))
+            .collect();
+        check_match_sequence(&matches);
     }
 }

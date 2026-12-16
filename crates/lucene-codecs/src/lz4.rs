@@ -62,9 +62,10 @@ const HC_MASK: usize = MAX_DISTANCE - 1;
 /// reference LZ4 decoder. A fixed-size copy may write a few bytes past the
 /// sequence's end; it is only taken while those bytes are still inside
 /// `dest[..d_off + decompressed_len]`, which the rest of the block overwrites
-/// before anyone can observe them. Matches of 19 to 64 bytes can use four
-/// ordered 16-byte moves when the distance is at least 16, even for
-/// overlapping runs. Without room for a full move the decoder copies exactly.
+/// before anyone can observe them. For 19 to 64 bytes, a distance of
+/// at least 32 permits two ordered 32-byte moves. At distances 16 to 31
+/// we snapshot the repeating pattern before writing. Both paths require
+/// room for the full writes inside the requested output.
 ///
 /// All of it is bounds-checked safe code: each fixed-size copy costs one
 /// slice check, not a check per byte. The loop itself ([`decode_block`])
@@ -147,11 +148,9 @@ fn extension(src: &[u8], s: &mut usize, mut len: usize) -> std::result::Result<u
 // ARITH: for the whole loop -- `s` only advances past bytes `src.get` just
 // proved exist, or by a `lit` that `s + lit <= src.len()` was checked for, so
 // `s <= src.len()` and `s + k` for a small constant `k` is far from overflow.
-// `d` only advances to an end checked against `dest.len()` (or under
-// `d + 64 <= dest_end <= dest.len()` for the widest move). Slice lengths
-// fit in isize, so adding at most 64 to d cannot wrap usize.
-// `d - dec` is taken only under `dec <= d`, and each
-// fixed-size move is taken only at a distance its length allows.
+// `d` never exceeds dest.len() and `dec <= d`. Slice lengths fit in isize,
+// so adding 64 or at most 4 * 31 to d cannot wrap usize. Each wide write
+// ends at or before dest_end. The period path reads only [d - dec, d).
 #[allow(clippy::arithmetic_side_effects)]
 fn decode_block(
     src: &[u8],
@@ -222,15 +221,30 @@ fn decode_block(
         if end > dest.len() {
             return Err(Bad::Eof(s));
         }
-        // For medium matches avoid a variable-size copy. A distance of at
-        // least 16 makes each source lane available, even if a later lane
-        // reads earlier output. The next token starts at end, so any extra
-        // bytes are overwritten before they can enter the decoded prefix.
-        if ml <= 64 && dec >= 16 && d + 64 <= dest_end {
-            move_block::<16>(dest, from, d);
-            move_block::<16>(dest, from + 16, d + 16);
-            move_block::<16>(dest, from + 32, d + 32);
-            move_block::<16>(dest, from + 48, d + 48);
+        if ml > 64 {
+            copy_match(dest, from, d, ml);
+        } else if dec >= 32 && d + 64 <= dest_end {
+            // The second source ends no later than the first move's end.
+            move_block::<32>(dest, from, d);
+            move_block::<32>(dest, from + 32, d + 32);
+        } else if (16..32).contains(&dec) && d + 4 * dec <= dest_end {
+            // A match repeats the preceding dec bytes. Its first and last
+            // 16 bytes cover that period, agreeing wherever they overlap.
+            // Load both before writing to avoid partial store forwarding.
+            let mut first = [0; 16];
+            first.copy_from_slice(&dest[from..from + 16]);
+            let mut last = [0; 16];
+            last.copy_from_slice(&dest[d - 16..d]);
+            // Four periods cover at least 64 bytes. Any excess is overwritten
+            // before it becomes part of the decoded prefix.
+            for i in 0..4 {
+                if i * dec >= ml {
+                    break;
+                }
+                let at = d + i * dec;
+                dest[at..at + 16].copy_from_slice(&first);
+                dest[at + dec - 16..at + dec].copy_from_slice(&last);
+            }
         } else {
             copy_match(dest, from, d, ml);
         }
