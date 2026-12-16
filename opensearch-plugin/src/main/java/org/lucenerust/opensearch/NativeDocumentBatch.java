@@ -4,6 +4,7 @@
 package org.lucenerust.opensearch;
 
 import java.io.IOException;
+import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
@@ -17,7 +18,8 @@ import static java.lang.foreign.ValueLayout.JAVA_INT;
 import static java.lang.foreign.ValueLayout.JAVA_LONG;
 
 /** Lazy fetch only. A plan belongs to one outer fetch phase and one exact leaf wrapper.
- * No native pointer survives a downcall. The visitor borrows the heap buffer synchronously.
+ * The decoder writes each frame into this thread's native memory and the visitor reads it in place,
+ * synchronously: nothing native is kept past the visit.
  */
 final class NativeDocumentBatch {
     // Frame limits shared with jvm_fetch.rs.
@@ -37,7 +39,9 @@ final class NativeDocumentBatch {
     private Object[] leaves = new Object[8];
     private int[] starts = new int[9];
     private int size;
-    private ByteBuffer buffer;
+    /** This thread's frame: native memory the decoder writes into and the replay reads in place. */
+    private final MemorySegment frame = Arena.ofAuto().allocate(FETCH_BATCH_BYTES, 8);
+    private final ByteBuffer buffer = frame.asByteBuffer().order(ByteOrder.LITTLE_ENDIAN);
     private int planned;
     private int active = -1;
     private int next;
@@ -153,17 +157,16 @@ final class NativeDocumentBatch {
 
     private boolean fill(long handle, int segment) {
         if (!charged) {
-            NativeMemory.chargeHeap(FETCH_BATCH_BYTES + (long) ids.length * Integer.BYTES);
+            NativeMemory.chargeHeap((long) ids.length * Integer.BYTES);
             charged = true;
         }
         int count = Math.min(FETCH_BATCH_DOCS, starts[active + 1] - next);
         try (NativeCall.Scratch scratch = NativeCall.Scratch.open()) {
             MemorySegment docs = scratch.alloc((long) count * Integer.BYTES);
-            MemorySegment bytes = scratch.alloc(FETCH_BATCH_BYTES);
             MemorySegment.copy(ids, next, docs, JAVA_INT, 0, count);
             int rc;
             try {
-                rc = (int) Binding.READ.invokeExact(handle, segment, docs, (long) count, skipSource ? NativeCall.SKIP_SOURCE : 0, bytes, (long) FETCH_BATCH_BYTES);
+                rc = (int) Binding.READ.invokeExact(handle, segment, docs, (long) count, skipSource ? NativeCall.SKIP_SOURCE : 0, frame, (long) FETCH_BATCH_BYTES);
             } catch (Throwable t) {
                 throw NativeCall.rethrow(t);
             }
@@ -171,24 +174,19 @@ final class NativeDocumentBatch {
             if (rc != NativeBridge.OK) {
                 return false; // No visitor ran. Retry only the requested document.
             }
-            int frames = bytes.get(WORD, 0);
+            int frames = frame.get(WORD, 0);
             if (frames <= 0 || frames > count) {
                 return false;
             }
             int used = Integer.BYTES;
             for (int i = 0; i < frames; i++) {
-                int length = bytes.get(WORD, used);
+                int length = frame.get(WORD, used);
                 if (length < Integer.BYTES || length > FETCH_BATCH_BYTES - used - Integer.BYTES) {
                     return false;
                 }
                 used += Integer.BYTES + length;
             }
-            if (buffer == null || buffer.capacity() < used) {
-                int capacity = Math.max(4096, Integer.highestOneBit(used - 1) << 1);
-                buffer = ByteBuffer.allocate(capacity).order(ByteOrder.LITTLE_ENDIAN);
-            }
-            MemorySegment.copy(bytes, ValueLayout.JAVA_BYTE, 0, buffer.array(), 0, used);
-            // The frame's documents are copied on the heap again by the visitor: charged with the frame.
+            // The visitor copies what it keeps from the frame, which is read where the decoder wrote it.
             NativeMemory.chargeHeap(2L * used);
             offset = Integer.BYTES;
             end = next + frames;

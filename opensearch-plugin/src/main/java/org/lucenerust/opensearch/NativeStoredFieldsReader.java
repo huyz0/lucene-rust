@@ -978,6 +978,44 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
             // Two arguments: `ByteArrayDataInput.length()` is its limit (offset + len), not len.
             return new StoredFieldDataInput(new ByteArrayDataInput(b.array(), b.arrayOffset() + at, len), len);
         }
-        return new StoredFieldDataInput(new ByteBuffersDataInput(List.of(b.slice(at, len))), len);
+        return new StoredFieldDataInput(new DirectInput(b, at, len), len);
+    }
+
+    /** A binary value read in place from a direct buffer: one object, no views of the buffer. */
+    private static final class DirectInput extends org.apache.lucene.store.DataInput {
+        private final ByteBuffer b;
+        private int at;
+        private final int end;
+
+        DirectInput(ByteBuffer b, int at, int len) {
+            this.b = b;
+            this.at = at;
+            this.end = at + len;
+        }
+
+        @Override
+        public byte readByte() {
+            if (at >= end) {
+                throw new java.nio.BufferUnderflowException();
+            }
+            return b.get(at++);
+        }
+
+        @Override
+        public void readBytes(byte[] dst, int offset, int len) {
+            if (len > end - at) {
+                throw new java.nio.BufferUnderflowException();
+            }
+            b.get(at, dst, offset, len);
+            at += len;
+        }
+
+        @Override
+        public void skipBytes(long n) {
+            if (n < 0 || n > end - at) {
+                throw new java.nio.BufferUnderflowException();
+            }
+            at += (int) n;
+        }
     }
 }
