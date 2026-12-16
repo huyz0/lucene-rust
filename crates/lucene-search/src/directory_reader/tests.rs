@@ -2199,3 +2199,42 @@ mod phrase_query_e2e {
         std::fs::remove_dir_all(&dir_path).ok();
     }
 }
+
+#[test]
+fn cached_chunk_skips_reader_setup_only_for_the_same_segment() {
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/data/stored_fields_index"
+    );
+    let reader = DirectoryReader::open(&FsDirectory::open(dir)).unwrap();
+    let seg = &reader.segment_readers()[0];
+    let mut spy = Spy {
+        hidden: &std::collections::HashSet::new(),
+        asked: 0,
+        saw: 0,
+    };
+    // Two adjacent reads populate the thread's chunk.
+    for doc in [0, 1] {
+        assert!(seg.visit_stored_document(doc, &mut spy).unwrap());
+    }
+    // Bind the same files to fresh metadata so reader setup is observable.
+    let files = seg.stored.as_ref().unwrap();
+    let mut same = seg.clone();
+    same.stored = Some(Arc::new(StoredFiles {
+        fdt: files.fdt.clone(),
+        fdx: files.fdx.clone(),
+        fdm: files.fdm.clone(),
+        suffix: files.suffix.clone(),
+        will_need_chunks: files.will_need_chunks,
+        meta: OnceLock::new(),
+    }));
+    assert!(same.visit_stored_document(2, &mut spy).unwrap());
+    assert_eq!(spy.saw, 3);
+    assert!(same.stored.as_ref().unwrap().meta.get().is_none());
+
+    // The same doc ID under a different segment serial must miss.
+    same.stored_serial = next_stored_serial();
+    assert!(same.visit_stored_document(2, &mut spy).unwrap());
+    assert_eq!(spy.saw, 4);
+    assert!(same.stored.as_ref().unwrap().meta.get().is_some());
+}
