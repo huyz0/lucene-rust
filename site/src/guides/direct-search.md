@@ -47,9 +47,12 @@ node, which returns that node's top `from + size` hits already fetched (one roun
 phases' two). The coordinating node merges hits, totals and `max_score` as the search action does, including its
 shard order for a primary field sort, so ties between equal sort values across shards come back in the same order.
 
-A shard copy whose reader the security plugin filters falls back: document-level security, field-level security,
-field masking or compliance read history for the index make that user's request go through the search action
-unchanged. A role with only index and cluster permissions is answered directly. Without the security plugin a
+A user with document-level security is answered directly too: for a search the security plugin leaves the reader's
+documents alone and adds the role's query to the search's query in its shard phases, so this path adds the same query
+the same way (a required clause, which adds its constant score of 1 to every hit's score as there). A role whose query
+looks up terms in another index goes through the search action. Field-level security, field masking or compliance read history for the index make that user's request go
+through the search action unchanged: returning hits through the security plugin's field filter measured slower than
+the search action. A role with only index and cluster permissions is answered directly. Without the security plugin a
 single-shard request still takes the REST shortcut, which is about 0.2 ms faster.
 
 The body and index rules are the ones above, except that aggregations, `docvalue_fields` and `stored_fields` are
@@ -64,14 +67,15 @@ report shards it skipped). Measured on 500,000 documents (geometric mean of 20 s
 | 2 shards, security plugin | 2.98 ms | 1.87 ms | 1.59x |
 | 2 nodes, one shard each, no security plugin | 3.22 ms | 1.99 ms | 1.62x |
 | 2 nodes, one shard each, security plugin (TLS transport) | 6.82 ms | 3.46 ms | 1.97x |
+| 2 nodes, one shard each, security plugin, document-level security user | 3.27 ms | 2.62 ms | 1.25x |
 
 ## What it skips
 
 A search answered at the REST layer does not go through request authorization, the task manager (no cancel, no task
-listing), the index's search statistics (`query_total` does not move) or the request circuit breaker. It
-does write the query slow log at the index's thresholds; it is never used when the security plugin is
-installed. A search answered inside the search action keeps authorization, audit and the task, and skips the index's
-search statistics, the request circuit breaker and the slow log. `GET /_plugins/accelerated/stats` counts both as `direct_searches`.
+listing) or the request circuit breaker. It does write the query slow log at the index's thresholds; it is never used
+when the security plugin is installed. A search answered inside the search action keeps authorization, audit and the
+task, and skips the request circuit breaker and the slow log. Both count in the index's search statistics
+(`query_total`, `fetch_total` and their times; not in `groups`). `GET /_plugins/accelerated/stats` counts both as `direct_searches`.
 
 A direct `size: 0` aggregation request goes through OpenSearch's shard request cache like any other: the same
 `index.requests.cache.enable` and `request_cache` rules, no caching of a request that uses `now`, the same statistics
@@ -80,5 +84,5 @@ instead of running again (4 ms for a terms aggregation under a query on 300,000 
 the native pass is cheaper than the lookup.
 
 Turn it off (`search.accelerated.direct.enabled: false` in `opensearch.yml`, then restart) if you depend
-on the tasks API, `query_total` or the request breaker for these requests. The same limits apply to
+on the tasks API or the request breaker for these requests. The same limits apply to
 the [SQL endpoint's](sql.md) direct mode.
