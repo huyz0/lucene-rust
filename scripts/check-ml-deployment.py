@@ -36,10 +36,19 @@ def prove(variant, archive, lose_coordinator=False):
         ids = {n["name"]: key for key, n in coord.ok("GET", "/_nodes")["nodes"].items()}
         coord.ok("PUT", "/_cluster/settings", {"persistent": {**ml.SETTINGS["persistent"],
             "plugins.ml_commons.allow_custom_deployment_plan": True,
+            "plugins.ml_commons.only_run_on_ml_node": variant == "mixed",
             "plugins.ml_commons.max_deploy_model_tasks_per_node": 1,
             "plugins.ml_commons.model_auto_redeploy.enable": False,
             "plugins.ml_commons.ml_task_timeout_in_seconds": 8,
             "plugins.ml_commons.sync_up_job_interval_in_seconds": 2}})
+        if variant == "mixed":
+            # A success on a local stock worker would bypass the wire contract.
+            key = "plugins.ml_commons.max_register_model_tasks_per_node"
+            coord.ok("PUT", "/_cluster/settings", {"persistent": {key: 0}})
+            denied = spare.task(ml.register(coord, "tiny-bert", archive, "bert", "mean", True)["task_id"])
+            if denied["worker_node"] != [ids[names[1]]] or denied["state"] != "FAILED" or "exceed max running task limit" not in denied.get("error", ""):
+                raise AssertionError(("registration quota", denied))
+            coord.ok("PUT", "/_cluster/settings", {"persistent": {key: 1}})
         task = ml.register(coord, "tiny-bert", archive, "bert", "mean", True)
         registration = coord.task(task["task_id"])
         if "model_id" not in registration:
