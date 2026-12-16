@@ -26,9 +26,10 @@ The skill system makes lucene-rust AI-native: an agent finds the right rule by
 
 ## Enforced by
 
-- Nothing mechanical yet (no `xtask skills` linter here) — self-review against
-  this checklist. A reasonable candidate for automation once the skill count
-  grows past what a human/agent can eyeball.
+- `python3 scripts/change-gate.py --skills` checks frontmatter, length,
+  the enforcement heading, relative links and skill names in the router.
+  Keep the two fields in the order above and quote the description with
+  JSON double quotes. Review trigger relevance and rule accuracy by hand.
 
 ## Layout
 
