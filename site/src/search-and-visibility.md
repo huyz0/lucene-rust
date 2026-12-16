@@ -17,4 +17,4 @@ Queries, scoring, analysis, aggregations and the search API behave as in stock O
 - Aggregations, sort and fetch run natively with bounded memory: median 1.23x faster than stock over 20 shapes, up to 2.14x. See [Overview against stock](benchmarks/overview.md) and [Aggregations, sort and fetch](reference/benchmarks/agg-sweep.md).
 - Repeated dashboards reuse per-segment state: [Cache dashboard aggregations](learn/cache.md).
 - Vector, neural, sparse and hybrid search have their own sections: [Vector search](guides/vector-search.md), [Neural, sparse and hybrid search](guides/neural-and-sparse.md).
-- A single-shard shortcut that skips the OpenSearch search layer: [Direct search](guides/direct-search.md).
+- A shortcut that skips most of the OpenSearch search layer: [Direct search](guides/direct-search.md).

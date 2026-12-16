@@ -80,7 +80,7 @@ written), `method.engine` picks the k-NN engine. `extended` needs
 | `index.codec.stored_fields.recompress_on_merge` | index | `off` | accelerated engine, `index.codec: default`: merges write stored fields with a high-compression LZ4 match finder. Same LZ4 format, so OpenSearch's engine and stock Lucene read it; merged stored fields 9-28% smaller and fetches up to 30% faster, for about 1.4 CPU-s more per million log events indexed (see [benchmarks/settings-defaults.md](benchmarks/settings-defaults.md)). `false` writes stock's fast LZ4 (the default: on a warmed node recompression cost 6 CPU-s per 1M log docs, about 14% of indexing throughput). Values: `non_force` (every merge except an explicitly forced one, force merge and `_upgrade`, which copy chunks like stock), `on` (every merge; a force merge of 1M documents then takes 19.6 s instead of 5.9 s, 3.6x, for 434 instead of 479 MiB), `off` (default); `true` and `false` are accepted as `on` and `off`. With a 1 s refresh the force-merged index is 452 MiB (`non_force`) against 441 MiB (`on`), the force merge 8.1 s against 12.2 s. |
 | `index.codec.index_format` | index (node default `accelerated_search.index_format` in `opensearch.yml`) | `auto` | accelerated engine: which Lucene release's index files are written. `auto` writes the newest format the Lucene on the node reads (10.5.x hosts such as OpenSearch 3.9 get 10.5 files; a 10.6 host gets doc-values format 3 with `.dvp` files and `segments_N` version 11, which a 10.5 node cannot open). `10.5` and `10.6` pin it; a value newer than the node's Lucene is refused. Read when the shard opens; segments already written keep their format and every node reads both. |
 | `indices.engine.accelerated.node_enabled` | node | `true` | `false`: this node builds OpenSearch's engine even for accelerated-engine indices. Used for rolling back and for mixed clusters |
-| `search.accelerated.direct.enabled` | node, at start | `true` | answer plain searches on a single-shard accelerated index straight from the REST layer, skipping the search action: see [Direct search](#direct-search) |
+| `search.accelerated.direct.enabled` | node, at start | `true` | answer plain searches natively: single-shard ones straight from the REST layer, the others (several shards or nodes, or the security plugin installed) inside the search action after its filters: see [Direct search](#direct-search) |
 | `breaker.indexing_buffers.limit` | node | 3 × `indices.memory.index_buffer_size` + `indices.store.page_cache.size` | circuit breaker for the accelerated writer's buffered documents, which the page cache's resident bytes are also charged to (never refused). A trip is a 429 on the indexing request |
 | `-Daccelerated.library.path=FILE` | JVM system property | the zip's `native/<os>-<arch>/` | load `liblucene_ffi.so` from elsewhere; for testing a custom build |
 
@@ -510,5 +510,13 @@ A request is answered directly when all of these hold, and otherwise goes to Ope
 What a direct search does not go through: request authorization (so it is never on when the security plugin is
 installed), the task manager (no cancel or task listing), the index's search statistics (`query_total` and the like) and
 the request circuit breaker. It does write the query slow log at the index's thresholds. `GET /_plugins/accelerated/stats` counts them as `direct_searches`.
+
+With several shards, or with the security plugin installed, the same body rules apply (minus aggregations,
+`docvalue_fields` and `stored_fields`) one step later, in an action filter ordered last on `indices:data/read/search`
+(`DirectShardSearch`): authorization, audit and the task are the search action's. Shards are searched where the chosen
+copy lives (a local copy first unless `preference` is set), other nodes through
+`indices:data/read/search[accelerated/direct]`, one request per node returning top `from + size` hits with their sources.
+A shard whose reader carries document- or field-level security, field masking, compliance read history or an unknown
+wrapper declines and the request goes on to the search action unchanged.
 
 To see which work belongs to the plugin and which stays with OpenSearch, [review the two execution paths](../site/src/using.md).

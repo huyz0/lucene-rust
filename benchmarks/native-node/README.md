@@ -43,6 +43,8 @@ OUT_DIR=/data/marco PROF_EVENT=cpu AP=/path/asprof PROF_SHAPES="term frequent|re
 
 The node runs as `osbench`, so the path to the node home and the libraries must be traversable by it (`chmod o+x /root`), and async-profiler writes through `/tmp/prof` (mode 777). The `itimer` event crashed JDK 25 here; `cpu` works.
 
+`direct_shards_check.py dump|compare` checks the direct path inside the search action (several shards or nodes, the security plugin): dump on a node with `search.accelerated.direct.enabled` on and off, optionally as several `user:password` users (`ADMIN` reads the stats), then compare; a user with document- or field-level security or masking must show 0 direct answers. `BENCHHTTP_AUTH=user:password` makes every `benchhttp` client send basic auth.
+
 `check_exact_total.py dump|compare` runs a shape with `track_total_hits: true` on each node (one at a time) and checks that `hits.total` agrees with stock and that two plugin builds return the same top 10; use it after touching the exact-count path.
 
 ## Long documents, several shards, concurrent clients

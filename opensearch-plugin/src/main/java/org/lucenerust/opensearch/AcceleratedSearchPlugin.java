@@ -257,8 +257,10 @@ public class AcceleratedSearchPlugin extends Plugin implements
 
     private final NativeReaders readers = NativeReaders.shared();
     private final SearchStats stats = new SearchStats();
-    /** Direct search for eligible plain searches; null unless {@link DirectSearch#ENABLED} and the security plugin is absent. */
+    /** Direct search from the REST layer for single-shard plain searches; null unless {@link DirectSearch#ENABLED} and the security plugin is absent. */
     private final DirectSearch directSearch;
+    /** Direct search at the search action, after the security plugin: several shards and nodes; null when direct search is off. */
+    private final DirectShardSearch directShardSearch;
     /** SQL answered from the REST layer; null with the security plugin or {@link AcceleratedSql#DIRECT} off. */
     private final AcceleratedSql.Direct sqlDirect;
     final FlightRuntime flight;
@@ -329,7 +331,10 @@ public class AcceleratedSearchPlugin extends Plugin implements
         NativeSql.configure(AcceleratedSql.MAX_ROWS.get(settings), AcceleratedSql.MEMORY_LIMIT.get(settings).getBytes(), 0);
         this.sqlDirect = AcceleratedSql.DIRECT.get(settings) && security == false
             ? new AcceleratedSql.Direct(clusterService::get, resolver::get) : null;
-        this.directSearch = DirectSearch.ENABLED.get(settings) && security == false ? new DirectSearch(readers, stats, clusterService::get, resolver::get) : null;
+        DirectSearch direct = DirectSearch.ENABLED.get(settings) ? new DirectSearch(readers, stats, clusterService::get, resolver::get) : null;
+        // The REST shortcut needs the node's one REST wrapper, which the security plugin claims; the search action's is always there.
+        this.directSearch = direct != null && security == false ? direct : null;
+        this.directShardSearch = direct == null ? null : new DirectShardSearch(direct, stats, clusterService::get, resolver::get);
         if (nativeFetch) {
             org.lucenerust.opensearch.engine.EngineFetchLayer.install(
                 (indexSettings, reader) -> NativeStoredFieldsReader.wrap(
@@ -1032,6 +1037,9 @@ public class AcceleratedSearchPlugin extends Plugin implements
             clusterService.getClusterSettings().addSettingsUpdateConsumer(KnnSettings.FAISS_STOCK_LAYOUT, KnnSettings::setFaissStockLayout);
         }
         HybridSearch.initialize(threadPool);
+        if (directShardSearch != null) {
+            directShardSearch.executor(threadPool.executor(org.opensearch.threadpool.ThreadPool.Names.SEARCH));
+        }
         if (directSearch != null) {
             directSearch.executor(threadPool.executor(org.opensearch.threadpool.ThreadPool.Names.SEARCH));
         }
@@ -1109,16 +1117,25 @@ public class AcceleratedSearchPlugin extends Plugin implements
     /** Gives {@link DirectRequestCache} the node's indices service, which the plugin is not otherwise handed. */
     @Override
     public java.util.Collection<org.opensearch.common.inject.Module> createGuiceModules() {
-        return List.of(binder -> binder.bind(DirectRequestCache.Holder.class).asEagerSingleton());
+        return List.of(binder -> {
+            binder.bind(DirectRequestCache.Holder.class).asEagerSingleton();
+            if (directShardSearch != null) {
+                binder.bind(DirectShardSearch.Holder.class).asEagerSingleton();
+            }
+        });
     }
 
     @Override
     public List<org.opensearch.action.support.ActionFilter> getActionFilters() {
-        return List.of(
+        List<org.opensearch.action.support.ActionFilter> filters = new ArrayList<>(List.of(
             new RealtimePrimaryFilter(clusterService::get, resolver::get),
             HybridSearch.requestFilter(),
             new org.lucenerust.opensearch.join.JoinRequestFilter(clusterService::get)
-        );
+        ));
+        if (directShardSearch != null) {
+            filters.add(directShardSearch);
+        }
+        return filters;
     }
 
     @Override

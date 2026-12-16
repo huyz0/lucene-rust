@@ -53,7 +53,8 @@ import org.opensearch.search.sort.SortBuilder;
  * to 100 (aggregations, highlight, stored or doc-value fields, nested sorts ...), an index with a read block or a default search
  * pipeline.
  *
- * <p>It is on by default ({@link #ENABLED}) and never on with the security plugin installed. What it does not go
+ * <p>It is on by default ({@link #ENABLED}) and never on with the security plugin installed, which claims the node's one
+ * REST wrapper; {@link DirectShardSearch} answers those searches, and multi-shard ones, inside the search action. What it does not go
  * through: the task manager (no cancel, no task listing), the index's search statistics ({@code query_total} and the
  * like), the request circuit breaker and a cluster default timeout; the search slow log is written for it. Its counts
  * are in {@code direct_searches} of the plugin's stats instead.
@@ -74,8 +75,8 @@ final class DirectSearch {
         "_source_include", "_source_exclude"
     );
     /** The most hits a direct search collects (from + size). */
-    private static final int MAX_SIZE = 100;
-    private static final long TOTAL_HITS_THRESHOLD = 10_000;
+    static final int MAX_SIZE = 100;
+    static final long TOTAL_HITS_THRESHOLD = 10_000;
 
     private final NativeReaders readers;
     private final SearchStats stats;
@@ -156,7 +157,7 @@ final class DirectSearch {
         });
     }
 
-    private static boolean eligibleIndex(IndexService service) {
+    static boolean eligibleIndex(IndexService service) {
         org.opensearch.index.IndexSettings settings = service.getIndexSettings();
         return org.lucenerust.opensearch.engine.AcceleratedEngineSupport.servedByRust(settings.getSettings())
             && settings.getNumberOfShards() == 1
@@ -288,9 +289,9 @@ final class DirectSearch {
                         shard,
                         searcher.getDirectoryReader(),
                         DirectRequestCache.key(source, request),
-                        () -> search(service, searcher.getIndexReader(), source, from + size, countLimit, request)
+                        () -> search(service, 0, false, searcher.getIndexReader(), source, from + size, countLimit, request)
                     )
-                    : search(service, searcher.getIndexReader(), source, from + size, countLimit, request);
+                    : search(service, 0, false, searcher.getIndexReader(), source, from + size, countLimit, request);
                 if (hits == null) {
                     return false;
                 }
@@ -300,7 +301,7 @@ final class DirectSearch {
                     if (fields == null) {
                         return false;
                     }
-                    hits = new DirectResponse.Hits(hits.docs(), hits.scores(), hits.counts(), hits.sort(), hits.maxScore(), hits.aggregations(), fields);
+                    hits = hits.withFields(fields);
                 }
                 org.opensearch.core.common.bytes.BytesReference json = DirectResponse.write(index, searcher.getIndexReader(), start, from, size, countLimit, hits, shape);
                 if (json == null) {
@@ -315,16 +316,25 @@ final class DirectSearch {
     }
 
     /** Runs the query (and sort) natively over the reader; null when the native engine does not answer it. */
-    private DirectResponse.Hits search(IndexService service, IndexReader reader, SearchSourceBuilder source, int room, long countLimit, RestRequest params) throws Exception {
+    DirectResponse.Hits search(IndexService service, int shardId, boolean approximateFallback, IndexReader reader, SearchSourceBuilder source, int room, long countLimit, org.opensearch.core.xcontent.ToXContent.Params params) throws Exception {
         NativeReaders.Acquired acquired = readers.acquire(reader);
         if (acquired.handle() == 0) {
             return null;
         }
         IndexSearcher indexSearcher = new IndexSearcher(reader);
         indexSearcher.setSimilarity(service.similarityService().similarity(service.mapperService()));
-        QueryShardContext context = service.newQueryShardContext(0, indexSearcher, System::currentTimeMillis, null);
+        QueryShardContext context = service.newQueryShardContext(shardId, indexSearcher, System::currentTimeMillis, null);
         QueryBuilder builder = source.query() == null ? new MatchAllQueryBuilder() : source.query();
-        Query query = indexSearcher.rewrite(Rewriteable.rewrite(builder, context, true).toQuery(context));
+        Query built = Rewriteable.rewrite(builder, context, true).toQuery(context);
+        Query query = indexSearcher.rewrite(built);
+        if (approximateFallback && SearchSupport.approximable(built) && SearchFlags.of(service.getIndexSettings()).nativeApproximate() == false) {
+            // The search action may answer it with OpenSearch's approximation, which the plugin leaves to it.
+            return null;
+        }
+        if (context.copyNamedQueries().isEmpty() == false) {
+            // Named queries report matched_queries per hit, which the fetch phase adds.
+            return null;
+        }
         SortAndFormats sorted = source.sorts() == null ? null : SortBuilder.buildSort(source.sorts(), context).orElse(null);
         SimilarityEncoder similarities = new SimilarityEncoder(indexSearcher.getSimilarity());
         EncodeContext encodeContext = new EncodeContext(reader.getContext(), service.mapperService()::fieldType, false, EncodeContext.Reader.SEARCH, false);
@@ -363,7 +373,7 @@ final class DirectSearch {
     }
 
     /** The aggregations' pass over the query: no hits (size 0), the total it counted, the aggregations as written. */
-    private DirectResponse.Hits aggregated(long handle, byte[] blob, IndexService service, IndexReader reader, SearchSourceBuilder source, long countLimit, RestRequest params) throws java.io.IOException {
+    private DirectResponse.Hits aggregated(long handle, byte[] blob, IndexService service, IndexReader reader, SearchSourceBuilder source, long countLimit, org.opensearch.core.xcontent.ToXContent.Params params) throws java.io.IOException {
         if (source.minScore() != null || source.sorts() != null) {
             return null;
         }
@@ -471,7 +481,7 @@ final class DirectSearch {
     }
 
     /** Whether the index, as it is now, lets a search through: no read block and no default search pipeline. */
-    private static boolean open(IndexService service) {
+    static boolean open(IndexService service) {
         org.opensearch.common.settings.Settings settings = service.getIndexSettings().getSettings();
         String pipeline = settings.get("index.search.default_pipeline");
         return settings.getAsBoolean("index.blocks.read", false) == false && (pipeline == null || pipeline.equals("_none"));
@@ -506,7 +516,7 @@ final class DirectSearch {
     }
 
     /** Whether every sort key is one the native sort reads: a field, score, script or geo-distance key, not a nested one. */
-    private static boolean fieldSorts(SearchSourceBuilder source) {
+    static boolean fieldSorts(SearchSourceBuilder source) {
         if (source.sorts() == null) {
             return true;
         }
@@ -558,11 +568,11 @@ final class DirectSearch {
             scores[i] = (float) hits[i].fields[score];
         }
         String lead = n > 0 && fields[0].getType() == org.apache.lucene.search.SortField.Type.SCORE ? Float.toString((float) hits[0].fields[0]) : "null";
-        return new DirectResponse.Hits(docs, scores, counts, out, lead);
+        return new DirectResponse.Hits(docs, scores, counts, out, lead, null, null, hits, sorted);
     }
 
     /** A body of only a query, paging and a total-hits setting: nothing else changes what the search does or returns. */
-    private static boolean plain(SearchSourceBuilder source) {
+    static boolean plain(SearchSourceBuilder source) {
         return DirectAggs.shape(source)
             && source.postFilter() == null
             && source.highlighter() == null

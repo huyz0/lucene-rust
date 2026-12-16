@@ -36,12 +36,42 @@ error:
 
 The exact list is under [Direct search in Operating it](../reference/operations.md#direct-search).
 
+## Several shards, several nodes and the security plugin
+
+A request that the REST shortcut cannot take because the index has several shards, or because the security
+plugin is installed, is answered directly one step later: inside the search action, after every action filter
+has run. The security plugin has then authenticated the user, checked their index privileges and written its
+audit events as for any search, and the request is a task you can list and cancel. Each shard is searched natively
+on the node that holds the chosen copy: local shards in parallel on the search pool, and one transport request per other
+node, which returns that node's top `from + size` hits already fetched (one round trip instead of the query and fetch
+phases' two). The coordinating node merges hits, totals and `max_score` as the search action does, including its
+shard order for a primary field sort, so ties between equal sort values across shards come back in the same order.
+
+A shard copy whose reader the security plugin filters falls back: document-level security, field-level security,
+field masking or compliance read history for the index make that user's request go through the search action
+unchanged. A role with only index and cluster permissions is answered directly. Without the security plugin a
+single-shard request still takes the REST shortcut, which is about 0.2 ms faster.
+
+The body and index rules are the ones above, except that aggregations, `docvalue_fields` and `stored_fields` are
+left to the search action on this path, and `_shards.skipped` is always 0 (the search action's can-match phase may
+report shards it skipped). Measured on 500,000 documents (geometric mean of 20 shapes' medians over two rounds, node pinned to 3 cores; two nodes on 2 + 1 cores):
+
+| Setup | Search action | Direct | Speedup |
+|---|---|---|---|
+| 1 shard, no security plugin (REST shortcut, for comparison) | 1.99 ms | 1.25 ms | 1.59x |
+| 1 shard, security plugin, role-only user | 2.42 ms | 1.77 ms | 1.37x |
+| 2 shards, no security plugin | 2.06 ms | 1.34 ms | 1.54x |
+| 2 shards, security plugin | 2.98 ms | 1.87 ms | 1.59x |
+| 2 nodes, one shard each, no security plugin | 3.22 ms | 1.99 ms | 1.62x |
+| 2 nodes, one shard each, security plugin (TLS transport) | 6.82 ms | 3.46 ms | 1.97x |
+
 ## What it skips
 
-A direct search does not go through request authorization, the task manager (no cancel, no task
+A search answered at the REST layer does not go through request authorization, the task manager (no cancel, no task
 listing), the index's search statistics (`query_total` does not move) or the request circuit breaker. It
-does write the query slow log at the index's thresholds. **It is never used when the security plugin is
-installed.** `GET /_plugins/accelerated/stats` counts them as `direct_searches`.
+does write the query slow log at the index's thresholds; it is never used when the security plugin is
+installed. A search answered inside the search action keeps authorization, audit and the task, and skips the index's
+search statistics, the request circuit breaker and the slow log. `GET /_plugins/accelerated/stats` counts both as `direct_searches`.
 
 A direct `size: 0` aggregation request goes through OpenSearch's shard request cache like any other: the same
 `index.requests.cache.enable` and `request_cache` rules, no caching of a request that uses `now`, the same statistics
