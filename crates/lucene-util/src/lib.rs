@@ -22,6 +22,7 @@ pub mod hit_compact;
 pub mod inflate;
 pub mod java_random;
 pub mod live_docs;
+pub mod lz4_fast;
 pub mod math_util;
 pub mod max_sim;
 pub mod memory;
