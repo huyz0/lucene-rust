@@ -17,6 +17,10 @@ public final class Agent implements ClassFileTransformer {
         if (c.startsWith("org/lucenerust/")) {
             if (c.contains("DirectSearch")) return 19;
             if (c.contains("DirectResponse")) return 17;
+            if (c.endsWith("/PlainSearch") && m.equals("encodeQuery")) return 8;
+            if (c.endsWith("/NativeStoredFieldsReader") && m.equals("binaryPair")) return 25;
+            if (c.endsWith("/NativeStoredFieldsReader") && m.equals("deliverBinary")) return 26;
+            if (c.endsWith("/NativeStoredFieldsReader") && m.equals("ownedBinary")) return 27;
             if (c.contains("NativeReaders")) return 7;
             if (c.contains("QueryEncoder") || c.contains("BoolRange")) return 8;
             if (c.contains("SortEncoder")) return m.equals("hits") ? 10 : 8;

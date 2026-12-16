@@ -8,7 +8,7 @@ import java.util.concurrent.atomic.LongAdder;
 public final class Meter {
     static final String[] LABELS = ("unscoped http request_parse security coordinator dispatch reduce " +
         "reader translate query sorted fetch security_fields materialize serialize transport tls " +
-        "json_write response direct plugin_bridge downcall search_queue other_queue submitted").split(" ");
+        "json_write response direct plugin_bridge downcall search_queue other_queue submitted pair_frame deliver owned_array").split(" ");
     static final com.sun.management.ThreadMXBean THREADS =
         (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
     static final com.sun.management.OperatingSystemMXBean OS =

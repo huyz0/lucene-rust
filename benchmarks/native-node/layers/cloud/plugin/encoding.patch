@@ -1,0 +1,32 @@
+diff --git a/opensearch-plugin/src/main/java/org/lucenerust/opensearch/PlainSearch.java b/opensearch-plugin/src/main/java/org/lucenerust/opensearch/PlainSearch.java
+index f648e1d30..d374fb43e 100644
+--- a/opensearch-plugin/src/main/java/org/lucenerust/opensearch/PlainSearch.java
++++ b/opensearch-plugin/src/main/java/org/lucenerust/opensearch/PlainSearch.java
+@@ -13,6 +13,7 @@ import java.io.IOException;
+ import java.util.ArrayList;
+ import java.util.List;
+ import org.apache.lucene.search.FieldDoc;
++import org.apache.lucene.search.MatchAllDocsQuery;
+ import org.apache.lucene.search.Query;
+ import org.apache.lucene.search.ScoreDoc;
+ import org.apache.lucene.search.Sort;
+@@ -54,8 +55,19 @@ final class PlainSearch {
+         this.query = query;
+     }
+
++    // Only the field-independent, already rewritten match-all node is reusable.
++    // No request, reader, document visibility or DFS statistics are cached.
++    private static final class MatchAll {
++        static final QueryEncoder.Encoded ENCODED = QueryEncoder.encode(MatchAllDocsQuery.INSTANCE, field -> true);
++    }
++
+     /** The query (and post_filter), with the similarities and min_score in front of its blobs. */
+     String encodeQuery() throws IOException {
++        if (query != null && query.getClass() == MatchAllDocsQuery.class && ctx.parsedPostFilter() == null
++            && ctx.minimumScore() == null && MatchAll.ENCODED.fallbackReason() == null && MatchAll.ENCODED.fast()) {
++            blob = hitsBlob = NativeDfs.prefix(searcher, MatchAll.ENCODED.blob().clone());
++            return null;
++        }
+         String reason = null;
+         // A post_filter narrows the hits, not the aggregations (QueryPhase wraps only the top-docs
+         // collector in its FilteredCollector): the hits search "query AND filter", the filter a

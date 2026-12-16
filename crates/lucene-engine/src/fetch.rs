@@ -19,7 +19,8 @@
 //! type ([`STRING`] or [`BINARY`]) as a `u8`, `len: i32` and `ordinal: i32` (its position among
 //! the document's fields). Such a value is mostly a large `_source`, which a `_source: false` or
 //! `stored_fields` fetch never reads, and the codec leaves its bytes compressed until someone does.
-//! The plugin asks [`stored_value`] for it when its visitor wants it.
+//! The plugin asks [`stored_value`] for it when its visitor wants it. A bounded batch
+//! sink can lower the threshold with [`Output::defer_from`] when source is disabled.
 //!
 //! # The doc-values blob
 //!
@@ -47,7 +48,7 @@ pub const DOUBLE: u8 = 5;
 pub const DERIVED_SOURCE: u8 = 6;
 /// A large string or binary value left out: [`stored_value`] reads it.
 pub const DEFERRED: u8 = 7;
-/// The shortest value a document blob leaves out ([`DEFERRED`]). At this size a value spans
+/// Default minimum size a document blob leaves out ([`DEFERRED`]). At this size a value spans
 /// many compression units, so reading it on its own later costs the decompression of at most the
 /// one unit it shares with the fields before it.
 pub const DEFER_BYTES: usize = 1 << 20;
@@ -105,6 +106,11 @@ pub fn document_blob_reusing(
 /// Empty destination for one stored document. A bounded writer must track
 /// overflow and discard the entire document when it does not fit.
 pub trait Output {
+    /// A source-disabled fetch may still ask for a value through the visitor.
+    /// Preserve its ordinal and length so that request can be served lazily.
+    fn defer_from(&self) -> usize {
+        DEFER_BYTES
+    }
     /// Append field data.
     fn extend_from_slice(&mut self, src: &[u8]);
     fn push(&mut self, b: u8) {
@@ -414,7 +420,7 @@ impl<T: Output> StoredFieldVisitor for Blob<T> {
     }
 
     fn defer_values_from(&self) -> usize {
-        DEFER_BYTES
+        self.out.defer_from()
     }
 
     /// A large value as [`DEFERRED`], or a large derived `_source` as [`DERIVED_SOURCE`]: the

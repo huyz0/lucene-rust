@@ -1,5 +1,7 @@
 # Direct search spike handoff
 
+The [plugin follow-up](layers/cloud/plugin/README.md) measures visitor replay, hit allocation, query encoding, source-disabled reads and buffer ownership against stock.
+
 The [cloud fetch follow-up](layers/cloud/README.md) explains why single-shard searches still made one native read per hit and measures deferred batching. The earlier results below are unchanged.
 
 Checkpoint on `huy/direc-spike` from `20979b9e2`. Keep the base revision available for comparisons. This branch is experimental. The replacement has not met the requirement to beat standard accelerated search across every representative workload on throughput, tail latency, allocations and peak memory.

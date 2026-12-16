@@ -595,6 +595,10 @@ public class AcceleratedSearchPlugin extends Plugin implements
                 context.docIdsToLoadSize(),
                 context::isCancelled
             );
+            if (NativeStoredFieldsReader.outerFetch() && context.fetchSourceContext() != null
+                && !context.fetchSourceContext().fetchSource()) {
+                NativeDocumentBatch.deferValues();
+            }
         } catch (RuntimeException e) {
             // Only a hint: the fetch phase reads every document itself.
             logger.debug("accelerated-search: stored-fields prefetch failed", e);

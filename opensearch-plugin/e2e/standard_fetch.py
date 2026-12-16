@@ -23,6 +23,7 @@ def exercise(admin, reader, password, native=True):
     path = name + "/_search?request_cache=false&allow_partial_search_results=false"
     properties = {f: {"type": "keyword"} for f in ("team", "private", "masked", "public")}
     properties["payload"] = {"type": "keyword", "index": False, "doc_values": False}
+    properties["note"] = {"type": "keyword", "index": False, "doc_values": False, "store": True}
     properties["n"] = {"type": "long"}
     settings = {"number_of_shards": 1, "number_of_replicas": 0, "index.engine.accelerated": False,
                 "index.queries.cache.enabled": False, "refresh_interval": "-1"}
@@ -30,7 +31,11 @@ def exercise(admin, reader, password, native=True):
 
     def payload(i):
         # The odd ids are also visible with DLS. Cross both the batch and deferred-value limits.
-        return "z" * {1: 65536, 81: 1048577}.get(i, 256)
+        return "z" * {1: 65536, 81: 1048577}.get(i, 16384 if i % 6 == 3 else 256)
+
+    def note(i):
+        # A separately stored value may still be requested with _source disabled.
+        return str(i) + "-" + "x" * 256
 
     def put(kind, key, body):
         route = api + kind + "/" + key
@@ -47,7 +52,7 @@ def exercise(admin, reader, password, native=True):
         hits = result["hits"]
         policy = policies.get(who, {})
         ids = list(range(1, 160, 2)) if "dls" in policy else list(range(160))
-        if "query" in body:
+        if "query" in body or "post_filter" in body:
             ids = [i for i in ids if i % 2 == 1 and i < 80]
         actual = [int(hit["_id"]) for hit in hits["hits"]]
         if "sort" in body:
@@ -58,6 +63,8 @@ def exercise(admin, reader, password, native=True):
         for i, hit in zip(actual, hits["hits"]):
             if body.get("_source") is False:
                 assert "_source" not in hit
+                if "stored_fields" in body:
+                    assert hit.get("fields", {}) == ({"note": [note(i)]} if i % 4 == 1 else {})
                 continue
             source = hit["_source"]
             if isinstance(body.get("_source"), list):
@@ -83,8 +90,11 @@ def exercise(admin, reader, password, native=True):
             lines = []
             for i in range(lo, lo + 80):
                 lines.append(json.dumps({"index": {"_id": str(i)}}))
-                lines.append(json.dumps(dict(n=i, team="a" if i % 2 else "b", private="secret",
-                                             masked="sensitive", public=str(i), payload=payload(i))))
+                document = dict(n=i, team="a" if i % 2 else "b", private="secret",
+                                masked="sensitive", public=str(i), payload=payload(i))
+                if i % 4 == 1:
+                    document["note"] = note(i)
+                lines.append(json.dumps(document))
             assert not admin("POST", name + "/_bulk", ("\n".join(lines) + "\n").encode())["errors"]
             admin("POST", name + "/_refresh")
         put("internalusers", denied, {"password": password})
@@ -95,6 +105,8 @@ def exercise(admin, reader, password, native=True):
             put("rolesmapping", login, {"users": [login]})
         query = {"bool": {"filter": [{"term": {"team": "a"}}, {"range": {"n": {"lt": 80}}}]}}
         shapes = ({}, {"sort": [{"n": "desc"}]}, {"_source": False},
+                  {"_source": False, "stored_fields": ["note"], "sort": [{"n": "desc"}]},
+                  {"post_filter": query, "min_score": 0.5},
                   {"_source": ["n", "public"], "sort": [{"n": "desc"}]}, {"query": query})
         cases = [(who, dict(size=160, track_total_hits=True, **opts))
                  for who in ("admin", *policies) for opts in shapes]

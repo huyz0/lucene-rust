@@ -81,7 +81,7 @@ def stop(p):
             p.wait()
             raise
 
-def setup():
+def setup(page_bytes=1024):
     assert not SEED.exists()
     p=start('stock')
     try:
@@ -95,7 +95,7 @@ def setup():
             for i in range(offset,offset+2048):
                 lines.append(json.dumps({'index':{'_id':str(i)}}))
                 lines.append(json.dumps(dict(n=i,price=i*7919%65536,tag='a' if i%7==0 else 'b',
-                    payload=hashlib.shake_128(str(i).encode()).hexdigest(512)),separators=(',',':')))
+                    payload=hashlib.shake_128(str(i).encode()).hexdigest(page_bytes // 2 if i < 100 else 512)),separators=(',',':')))
             assert not cp.call('/counts-pressure/_bulk', ('\n'.join(lines)+'\n').encode())['errors']
         cp.call('/counts-pressure/_refresh',method='POST')
         cp.call('/counts-pressure/_forcemerge?max_num_segments=1&flush=true',method='POST')

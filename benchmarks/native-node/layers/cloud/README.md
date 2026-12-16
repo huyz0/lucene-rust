@@ -1,5 +1,7 @@
 # Native fetch on a secured standard engine
 
+The [plugin follow-up](plugin/README.md) measures visitor replay, hit allocation, query encoding, source-disabled reads and buffer ownership against stock.
+
 The single-shard listener tried to plan a batch **before OpenSearch had selected the documents**. In the original 100-hit case every hit used the native reader but none used the native batch API. Moving the plan to the first eligible read cut the measured number of Panama calls from 202 to 7. Security stayed in the read path.
 
 **Decision** Keep the planning fix on the spike. The [long HTTPS comparison](results/long-summary.csv) found 0.995× Java-fetch throughput with 2.2% more paired server CPU despite full batch utilization. The 64-client NodeClient improvement merits further isolation. No variant has enough consistent evidence for an isolated performance PR.
@@ -95,7 +97,7 @@ Deferred batches copied 109,686 frame bytes onto the heap per page. The combined
 
 ## Reproduction
 
-Use a disposable Linux checkout on the spike branch. Build the distribution with `scripts/opensearch-dist.sh` and an empty release target with `cargo build --locked --release -j 3 -p lucene-ffi --no-default-features --features crypto,mimalloc`. Keep JDK 21 for Gradle. Use the bundled JDK for the benchmark. The staging script expects stock under `$NODE_HOME/stock` on the same filesystem and the shared jars under the checkout's target. The harness uses a test-only plugin jar without optional ML libraries or data packs. Do not deploy these installations. Keep the generated keys, environment and data private.
+Use a disposable Linux checkout pinned to `3f1023cb1` for this earlier experiment. The [plugin follow-up](plugin/README.md#reproduce) uses the later checkout and shares only the initial staging steps. Build the distribution with `scripts/opensearch-dist.sh` and an empty release target with `cargo build --locked --release -j 3 -p lucene-ffi --no-default-features --features crypto,mimalloc`. Keep JDK 21 for Gradle. Use the bundled JDK for the benchmark. The staging script expects stock under `$NODE_HOME/stock` on the same filesystem and the shared jars under the checkout's target. The harness uses a test-only plugin jar without optional ML libraries or data packs. Do not deploy these installations. Keep the generated keys, environment and data private.
 
 ```bash
 mkdir /tmp/hot

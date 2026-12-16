@@ -544,3 +544,89 @@ fn batch_matches_single_documents_and_publishes_only_complete_frames() {
     crate::jvm_reader::ffi_close_jvm_reader(h);
     assert_ne!(run(h, &docs, &mut out), 0);
 }
+
+#[test]
+fn lazy_batches_preserve_small_java_values_and_duplicate_order() {
+    let (_tmp, h) = open_copy(|_, _| {});
+    let docs = [2, 0, 2, 1];
+    let mut out = [0u8; 2048];
+    // SAFETY: the input and output are live, disjoint and have the indicated lengths.
+    let status = unsafe {
+        ffi_jvm_reader_lazy_documents(h, 0, docs.as_ptr(), docs.len(), out.as_mut_ptr(), out.len())
+    };
+    assert_eq!(status, 0);
+    let mut at = 0;
+    assert_eq!(i32_at(&out, &mut at), docs.len() as i32);
+    for doc in docs {
+        let len = i32_at(&out, &mut at) as usize;
+        assert_eq!(&out[at..at + len], document_blob(h, 0, doc).unwrap());
+        at += len;
+    }
+    crate::jvm_reader::ffi_close_jvm_reader(h);
+}
+
+#[test]
+fn lazy_batches_defer_at_the_cutoff_and_still_supply_the_original_value() {
+    use lucene_codecs::stored_fields::{Document, Mode, StoredField, StoredFieldsWriter};
+    let (_tmp, h) = open_copy(|dir, id| {
+        let max_doc = lucene_search::directory_reader::DirectoryReader::open(
+            &lucene_store::directory::FsDirectory::open(dir.to_str().unwrap()),
+        )
+        .unwrap()
+        .segment_readers()[0]
+            .max_doc;
+        let mut writer = StoredFieldsWriter::new(Mode::BestSpeed, &id, "");
+        for _ in 0..max_doc {
+            writer.add_document(&Document {
+                fields: vec![
+                    StoredField {
+                        field_number: 0,
+                        value: FieldValue::String("s".repeat(127)),
+                    },
+                    StoredField {
+                        field_number: 1,
+                        value: FieldValue::Binary(vec![3; 128]),
+                    },
+                    StoredField {
+                        field_number: 0,
+                        value: FieldValue::String("a".repeat(129)),
+                    },
+                ],
+            });
+        }
+        let (fdt, fdx, fdm) = writer.finish();
+        for (ext, data) in [("fdt", fdt), ("fdx", fdx), ("fdm", fdm)] {
+            std::fs::write(dir.join(format!("_0.{ext}")), data).unwrap();
+        }
+    });
+    let mut out = [0u8; 256];
+    let docs = [1, 0];
+    // SAFETY: both buffers live for the entire call and do not overlap.
+    let status = unsafe {
+        ffi_jvm_reader_lazy_documents(h, 0, docs.as_ptr(), docs.len(), out.as_mut_ptr(), out.len())
+    };
+    assert_eq!(status, 0);
+    let mut at = 0;
+    assert_eq!(i32_at(&out, &mut at), 1);
+    let size = i32_at(&out, &mut at) as usize;
+    assert_eq!(i32_at(&out, &mut at), 3);
+    assert_eq!(i32_at(&out, &mut at), 0);
+    assert_eq!(out[at], STRING);
+    at += 1;
+    assert_eq!(i32_at(&out, &mut at), 127);
+    assert_eq!(&out[at..at + 127], &[b's'; 127]);
+    at += 127;
+    for (number, kind, ordinal, expected) in [
+        (1, BINARY, 1, vec![3; 128]),
+        (0, STRING, 2, vec![b'a'; 129]),
+    ] {
+        assert_eq!(i32_at(&out, &mut at), number);
+        assert_eq!(&out[at..at + 2], &[DEFERRED, kind]);
+        at += 2;
+        assert_eq!(i32_at(&out, &mut at) as usize, expected.len());
+        assert_eq!(i32_at(&out, &mut at), ordinal);
+        assert_eq!(stored_value(h, 0, 1, ordinal).unwrap(), expected);
+    }
+    assert_eq!(at, size + 8);
+    crate::jvm_reader::ffi_close_jvm_reader(h);
+}

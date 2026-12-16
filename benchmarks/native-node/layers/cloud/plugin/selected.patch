@@ -1,0 +1,62 @@
+diff --git a/opensearch-plugin/src/main/java/org/lucenerust/opensearch/NativeStoredFieldsReader.java b/opensearch-plugin/src/main/java/org/lucenerust/opensearch/NativeStoredFieldsReader.java
+index fb32aeca9..1d58fa67d 100644
+--- a/opensearch-plugin/src/main/java/org/lucenerust/opensearch/NativeStoredFieldsReader.java
++++ b/opensearch-plugin/src/main/java/org/lucenerust/opensearch/NativeStoredFieldsReader.java
+@@ -25,6 +25,7 @@ import org.apache.lucene.store.ByteArrayDataInput;
+ import org.apache.lucene.store.ByteBuffersDataInput;
+
+ import org.opensearch.common.lucene.index.SequentialStoredFieldsLeafReader;
++import org.opensearch.index.fieldvisitor.FieldsVisitor;
+
+ import java.io.IOException;
+ import java.lang.foreign.MemorySegment;
+@@ -789,7 +790,16 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
+                 }
+                 case BINARY -> {
+                     if (yes) {
+-                        visitor.binaryField(fi, binary(b, b.position(), len));
++                        if (visitor.getClass() == FieldsVisitor.class) {
++                            // The inherited streaming callback copies into a private array anyway.
++                            // Never lend reusable batch bytes or skip a wrapper's streaming override.
++                            java.util.Objects.checkFromIndexSize(b.position(), len, b.limit());
++                            byte[] owned = new byte[len];
++                            b.get(b.position(), owned, 0, len);
++                            visitor.binaryField(fi, owned);
++                        } else {
++                            visitor.binaryField(fi, binary(b, b.position(), len));
++                        }
+                     }
+                     b.position(b.position() + len);
+                 }
+diff --git a/opensearch-plugin/src/main/java/org/lucenerust/opensearch/PlainSearch.java b/opensearch-plugin/src/main/java/org/lucenerust/opensearch/PlainSearch.java
+index f648e1d30..d374fb43e 100644
+--- a/opensearch-plugin/src/main/java/org/lucenerust/opensearch/PlainSearch.java
++++ b/opensearch-plugin/src/main/java/org/lucenerust/opensearch/PlainSearch.java
+@@ -13,6 +13,7 @@ import java.io.IOException;
+ import java.util.ArrayList;
+ import java.util.List;
+ import org.apache.lucene.search.FieldDoc;
++import org.apache.lucene.search.MatchAllDocsQuery;
+ import org.apache.lucene.search.Query;
+ import org.apache.lucene.search.ScoreDoc;
+ import org.apache.lucene.search.Sort;
+@@ -54,8 +55,19 @@ final class PlainSearch {
+         this.query = query;
+     }
+
++    // Only the field-independent, already rewritten match-all node is reusable.
++    // No request, reader, document visibility or DFS statistics are cached.
++    private static final class MatchAll {
++        static final QueryEncoder.Encoded ENCODED = QueryEncoder.encode(MatchAllDocsQuery.INSTANCE, field -> true);
++    }
++
+     /** The query (and post_filter), with the similarities and min_score in front of its blobs. */
+     String encodeQuery() throws IOException {
++        if (query != null && query.getClass() == MatchAllDocsQuery.class && ctx.parsedPostFilter() == null
++            && ctx.minimumScore() == null && MatchAll.ENCODED.fallbackReason() == null && MatchAll.ENCODED.fast()) {
++            blob = hitsBlob = NativeDfs.prefix(searcher, MatchAll.ENCODED.blob().clone());
++            return null;
++        }
+         String reason = null;
+         // A post_filter narrows the hits, not the aggregations (QueryPhase wraps only the top-docs
+         // collector in its FilteredCollector): the hits search "query AND filter", the filter a

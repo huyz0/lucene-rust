@@ -1,0 +1,49 @@
+{"variant": "candidate", "query": "match_all", "size": 1, "source": false, "counters": {"fetch_framesRead": 0, "fetch_singles": 1}}
+{"variant": "candidate", "query": "match_all", "size": 10, "source": false, "counters": {"fetch_framesRead": 10, "fetch_singles": 0}}
+{"variant": "candidate", "query": "match_all", "size": 100, "source": false, "counters": {"fetch_framesRead": 100, "fetch_singles": 0}}
+{"variant": "candidate", "query": "match_all", "size": 1000, "source": false, "counters": {"fetch_framesRead": 1000, "fetch_singles": 0}}
+{"variant": "candidate", "query": "match_all", "size": 1, "source": true, "counters": {"fetch_framesRead": 0, "fetch_singles": 1}}
+{"variant": "candidate", "query": "match_all", "size": 10, "source": true, "counters": {"fetch_framesRead": 10, "fetch_singles": 0}}
+{"variant": "candidate", "query": "match_all", "size": 100, "source": true, "counters": {"fetch_framesRead": 100, "fetch_singles": 0}}
+{"variant": "candidate", "query": "match_all", "size": 1000, "source": true, "counters": {"fetch_framesRead": 1000, "fetch_singles": 0}}
+{"variant": "candidate", "query": "match_all", "size": 1, "source": ["price", "n"], "counters": {"fetch_framesRead": 0, "fetch_singles": 1}}
+{"variant": "candidate", "query": "match_all", "size": 10, "source": ["price", "n"], "counters": {"fetch_framesRead": 10, "fetch_singles": 0}}
+{"variant": "candidate", "query": "match_all", "size": 100, "source": ["price", "n"], "counters": {"fetch_framesRead": 100, "fetch_singles": 0}}
+{"variant": "candidate", "query": "match_all", "size": 1000, "source": ["price", "n"], "counters": {"fetch_framesRead": 1000, "fetch_singles": 0}}
+{"variant": "candidate", "query": "term", "size": 1, "source": false, "counters": {"fetch_framesRead": 0, "fetch_singles": 1}}
+{"variant": "candidate", "query": "term", "size": 10, "source": false, "counters": {"fetch_framesRead": 10, "fetch_singles": 0}}
+{"variant": "candidate", "query": "term", "size": 100, "source": false, "counters": {"fetch_framesRead": 100, "fetch_singles": 0}}
+{"variant": "candidate", "query": "term", "size": 1000, "source": false, "counters": {"fetch_framesRead": 1000, "fetch_singles": 0}}
+{"variant": "candidate", "query": "term", "size": 1, "source": true, "counters": {"fetch_framesRead": 0, "fetch_singles": 1}}
+{"variant": "candidate", "query": "term", "size": 10, "source": true, "counters": {"fetch_framesRead": 10, "fetch_singles": 0}}
+{"variant": "candidate", "query": "term", "size": 100, "source": true, "counters": {"fetch_framesRead": 100, "fetch_singles": 0}}
+{"variant": "candidate", "query": "term", "size": 1000, "source": true, "counters": {"fetch_framesRead": 1000, "fetch_singles": 0}}
+{"variant": "candidate", "query": "term", "size": 1, "source": ["price", "n"], "counters": {"fetch_framesRead": 0, "fetch_singles": 1}}
+{"variant": "candidate", "query": "term", "size": 10, "source": ["price", "n"], "counters": {"fetch_framesRead": 10, "fetch_singles": 0}}
+{"variant": "candidate", "query": "term", "size": 100, "source": ["price", "n"], "counters": {"fetch_framesRead": 100, "fetch_singles": 0}}
+{"variant": "candidate", "query": "term", "size": 1000, "source": ["price", "n"], "counters": {"fetch_framesRead": 1000, "fetch_singles": 0}}
+{"variant": "candidate", "query": "range", "size": 1, "source": false, "counters": {"fetch_framesRead": 0, "fetch_singles": 1}}
+{"variant": "candidate", "query": "range", "size": 10, "source": false, "counters": {"fetch_framesRead": 10, "fetch_singles": 0}}
+{"variant": "candidate", "query": "range", "size": 100, "source": false, "counters": {"fetch_framesRead": 100, "fetch_singles": 0}}
+{"variant": "candidate", "query": "range", "size": 1000, "source": false, "counters": {"fetch_framesRead": 1000, "fetch_singles": 0}}
+{"variant": "candidate", "query": "range", "size": 1, "source": true, "counters": {"fetch_framesRead": 0, "fetch_singles": 1}}
+{"variant": "candidate", "query": "range", "size": 10, "source": true, "counters": {"fetch_framesRead": 10, "fetch_singles": 0}}
+{"variant": "candidate", "query": "range", "size": 100, "source": true, "counters": {"fetch_framesRead": 100, "fetch_singles": 0}}
+{"variant": "candidate", "query": "range", "size": 1000, "source": true, "counters": {"fetch_framesRead": 1000, "fetch_singles": 0}}
+{"variant": "candidate", "query": "range", "size": 1, "source": ["price", "n"], "counters": {"fetch_framesRead": 0, "fetch_singles": 1}}
+{"variant": "candidate", "query": "range", "size": 10, "source": ["price", "n"], "counters": {"fetch_framesRead": 10, "fetch_singles": 0}}
+{"variant": "candidate", "query": "range", "size": 100, "source": ["price", "n"], "counters": {"fetch_framesRead": 100, "fetch_singles": 0}}
+{"variant": "candidate", "query": "range", "size": 1000, "source": ["price", "n"], "counters": {"fetch_framesRead": 1000, "fetch_singles": 0}}
+{"variant": "candidate", "query": "bool", "size": 1, "source": false, "counters": {"fetch_framesRead": 0, "fetch_singles": 1}}
+{"variant": "candidate", "query": "bool", "size": 10, "source": false, "counters": {"fetch_framesRead": 10, "fetch_singles": 0}}
+{"variant": "candidate", "query": "bool", "size": 100, "source": false, "counters": {"fetch_framesRead": 100, "fetch_singles": 0}}
+{"variant": "candidate", "query": "bool", "size": 1000, "source": false, "counters": {"fetch_framesRead": 1000, "fetch_singles": 0}}
+{"variant": "candidate", "query": "bool", "size": 1, "source": true, "counters": {"fetch_framesRead": 0, "fetch_singles": 1}}
+{"variant": "candidate", "query": "bool", "size": 10, "source": true, "counters": {"fetch_framesRead": 10, "fetch_singles": 0}}
+{"variant": "candidate", "query": "bool", "size": 100, "source": true, "counters": {"fetch_framesRead": 100, "fetch_singles": 0}}
+{"variant": "candidate", "query": "bool", "size": 1000, "source": true, "counters": {"fetch_framesRead": 1000, "fetch_singles": 0}}
+{"variant": "candidate", "query": "bool", "size": 1, "source": ["price", "n"], "counters": {"fetch_framesRead": 0, "fetch_singles": 1}}
+{"variant": "candidate", "query": "bool", "size": 10, "source": ["price", "n"], "counters": {"fetch_framesRead": 10, "fetch_singles": 0}}
+{"variant": "candidate", "query": "bool", "size": 100, "source": ["price", "n"], "counters": {"fetch_framesRead": 100, "fetch_singles": 0}}
+{"variant": "candidate", "query": "bool", "size": 1000, "source": ["price", "n"], "counters": {"fetch_framesRead": 1000, "fetch_singles": 0}}
+{"variant": "candidate", "breaker": "refused then recovered"}

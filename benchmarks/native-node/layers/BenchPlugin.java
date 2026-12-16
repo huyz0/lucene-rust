@@ -30,6 +30,8 @@ public final class BenchPlugin extends Plugin implements ActionPlugin {
             int n=req.paramAsInt("clients",1);
             int ms=req.paramAsInt("ms",1000);
             boolean page=req.paramAsBoolean("page",false);
+            boolean ids=req.paramAsBoolean("ids",false);
+            boolean total=req.paramAsBoolean("total",false);
             if (!List.of(1,8,32,64).contains(n) || ms<100 || ms>15000) throw new IllegalArgumentException();
             return channel -> {
                 if (!busy.compareAndSet(false,true)) throw new IllegalStateException("busy");
@@ -40,18 +42,19 @@ public final class BenchPlugin extends Plugin implements ActionPlugin {
                             SearchResponse result;
                             public void request() {
                                 var source=new SearchSourceBuilder().size(page?100:0).trackTotalHits(true);
-                                if (!page) source.query(QueryBuilders.boolQuery().filter(QueryBuilders.termQuery("tag","a"))
+                                if (ids) source.fetchSource(false);
+                                if (!page && !total) source.query(QueryBuilders.boolQuery().filter(QueryBuilders.termQuery("tag","a"))
                                     .filter(QueryBuilders.rangeQuery("price").lt(32768)));
                                 result=client.search(new SearchRequest("counts-pressure").requestCache(false).source(source)).actionGet();
                             }
                             public void check() {
                                 var h=result.getHits();
                                 if (result.isTimedOut() || result.getFailedShards()!=0 || result.getSuccessfulShards()!=1 ||
-                                    h.getTotalHits().value()!=(page?65536:4680) || h.getHits().length!=(page?100:0))
+                                    h.getTotalHits().value()!=(page||total?65536:4680) || h.getHits().length!=(page?100:0))
                                     throw new IllegalStateException("search mismatch");
                                 if (page) for (int i=0;i<100;i++) {
                                     var hit=h.getAt(i);
-                                    if (!Integer.toString(i).equals(hit.getId()) || hit.getSourceRef().length()<1024)
+                                    if (!Integer.toString(i).equals(hit.getId()) || (ids ? hit.getSourceRef()!=null : hit.getSourceRef().length()<1024))
                                         throw new IllegalStateException("fetch mismatch");
                                 }
                             }

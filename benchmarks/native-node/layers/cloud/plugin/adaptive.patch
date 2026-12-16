@@ -1,0 +1,69 @@
+--- a/opensearch-plugin/src/main/java/org/lucenerust/opensearch/NativeDocumentBatch.java
++++ b/opensearch-plugin/src/main/java/org/lucenerust/opensearch/NativeDocumentBatch.java
+@@ -26,6 +26,9 @@
+     private static final ValueLayout.OfInt WORD = ValueLayout.JAVA_INT_UNALIGNED.withOrder(ByteOrder.LITTLE_ENDIAN);
+     private static final ThreadLocal<NativeDocumentBatch> CURRENT = new ThreadLocal<>();
+     private static final class Binding {
++        private static final String LAZY_SYMBOL = "ffi_jvm_reader_lazy_documents";
++        private static final MethodHandle LAZY = NativeLibrary.lookup().find(LAZY_SYMBOL).isEmpty() ? null :
++            NativeCall.bind(LAZY_SYMBOL, FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_INT, ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG));
+         private static final String SYMBOL = "ffi_jvm_reader_documents";
+         private static final MethodHandle READ = NativeLibrary.lookup().find(SYMBOL).isEmpty() ? null :
+             NativeCall.bind(SYMBOL, FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_INT, ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG));
+@@ -46,6 +49,15 @@
+     private boolean busy;
+     private boolean charged;
+     private Runnable pending;
++    private boolean sourceDisabled;
++    private boolean lazy;
++
++    static void deferValues() {
++        NativeDocumentBatch batch = CURRENT.get();
++        if (batch != null) {
++            batch.sourceDisabled = true;
++        }
++    }
+
+     // The single-shard shortcut fills docIdsToLoad after onPreFetchPhase.
+     // Hold the context only until the first eligible read or fetchEnded.
+@@ -100,6 +112,7 @@
+             batch.active = -1;
+             batch.pending = null;
+             batch.charged = false;
++            batch.sourceDisabled = batch.lazy = false;
+         }
+     }
+
+@@ -156,14 +169,19 @@
+             NativeMemory.chargeHeap(FETCH_BATCH_BYTES + (long) ids.length * Integer.BYTES);
+             charged = true;
+         }
+-        int count = Math.min(FETCH_BATCH_DOCS, starts[active + 1] - next);
++        int remaining = starts[active + 1] - next;
++        int count = Math.min(FETCH_BATCH_DOCS, remaining);
++        if (lazy && count + 1 == remaining) {
++            count--; // Leave a pair for the last call.
++        }
+         try (NativeCall.Scratch scratch = NativeCall.Scratch.open()) {
+             MemorySegment docs = scratch.alloc((long) count * Integer.BYTES);
+             MemorySegment bytes = scratch.alloc(FETCH_BATCH_BYTES);
+             MemorySegment.copy(ids, next, docs, JAVA_INT, 0, count);
+             int rc;
+             try {
+-                rc = (int) Binding.READ.invokeExact(handle, segment, docs, (long) count, bytes, (long) FETCH_BATCH_BYTES);
++                MethodHandle read = lazy ? Binding.LAZY : Binding.READ;
++                rc = (int) read.invokeExact(handle, segment, docs, (long) count, bytes, (long) FETCH_BATCH_BYTES);
+             } catch (Throwable t) {
+                 throw NativeCall.rethrow(t);
+             }
+@@ -188,6 +206,10 @@
+                 buffer = ByteBuffer.allocate(capacity).order(ByteOrder.LITTLE_ENDIAN);
+             }
+             MemorySegment.copy(bytes, ValueLayout.JAVA_BYTE, 0, buffer.array(), 0, used);
++            // A partial batch indicates byte pressure. Preserve normal reads for small hits.
++            if (sourceDisabled && frames < count && Binding.LAZY != null) {
++                lazy = true;
++            }
+             offset = Integer.BYTES;
+             end = next + frames;
+             return true;

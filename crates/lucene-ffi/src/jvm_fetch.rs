@@ -154,6 +154,36 @@ pub unsafe extern "C" fn ffi_jvm_reader_documents(
     out: *mut u8,
     cap: usize,
 ) -> i32 {
+    // SAFETY: forward the input and output slices under this function's contract.
+    unsafe { documents::<false>(handle, segment, docs, count, out, cap) }
+}
+
+/// Same frames as [`ffi_jvm_reader_documents`], deferring values of at least
+/// 128 bytes for source-disabled requests. Visitors may still request them.
+///
+/// # Safety
+/// The input and output must satisfy [`ffi_jvm_reader_documents`]'s contract.
+#[no_mangle]
+pub unsafe extern "C" fn ffi_jvm_reader_lazy_documents(
+    handle: u64,
+    segment: i32,
+    docs: *const i32,
+    count: usize,
+    out: *mut u8,
+    cap: usize,
+) -> i32 {
+    // SAFETY: identical buffer contract to the ordinary fetch.
+    unsafe { documents::<true>(handle, segment, docs, count, out, cap) }
+}
+
+unsafe fn documents<const LAZY: bool>(
+    handle: u64,
+    segment: i32,
+    docs: *const i32,
+    count: usize,
+    out: *mut u8,
+    cap: usize,
+) -> i32 {
     crate::error::guard(|| {
         if docs.is_null() || out.is_null() {
             return Err(FfiStatus::NullPointer);
@@ -168,11 +198,18 @@ pub unsafe extern "C" fn ffi_jvm_reader_documents(
         use std::mem::MaybeUninit;
         // Keep counting after overflow. Only frames that fit become visible
         // to the caller, so no partially written field can escape.
-        struct Sink<'a> {
+        struct Sink<'a, const LAZY: bool> {
             bytes: &'a mut [MaybeUninit<u8>],
             used: usize,
         }
-        impl lucene_engine::fetch::Output for Sink<'_> {
+        impl<const LAZY: bool> lucene_engine::fetch::Output for Sink<'_, LAZY> {
+            fn defer_from(&self) -> usize {
+                if LAZY {
+                    128
+                } else {
+                    lucene_engine::fetch::DEFER_BYTES
+                }
+            }
             fn extend_from_slice(&mut self, src: &[u8]) {
                 let end = self.used.saturating_add(src.len());
                 if let Some(dst) = self.bytes.get_mut(self.used..end) {
@@ -201,7 +238,7 @@ pub unsafe extern "C" fn ffi_jvm_reader_documents(
                 &reader,
                 segment,
                 doc,
-                Sink { bytes, used: 0 },
+                Sink::<LAZY> { bytes, used: 0 },
             )?;
             if sink.used > sink.bytes.len() {
                 break;
