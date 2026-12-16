@@ -585,7 +585,7 @@ final class DirectShardSearch implements ActionFilter {
             if (s == null) {
                 return null;
             }
-            total += s.total;
+            total += Math.max(s.total, 0);
             lowerBound |= s.lowerBound;
             if (Float.isNaN(s.maxScore) == false) {
                 maxScore = Float.isNaN(maxScore) ? s.maxScore : Math.max(maxScore, s.maxScore);
@@ -603,12 +603,12 @@ final class DirectShardSearch implements ActionFilter {
                 for (int k = 0; k < docs.length; k++) {
                     docs[k] = (FieldDoc) s.top[k];
                 }
-                perShard[i] = new TopFieldDocs(new TotalHits(s.total, TotalHits.Relation.EQUAL_TO), docs, sort.getSort());
+                perShard[i] = new TopFieldDocs(new TotalHits(Math.max(s.total, 0), TotalHits.Relation.EQUAL_TO), docs, sort.getSort());
             }
         } else {
             for (int i = 0; i < n; i++) {
                 ShardHits s = results.get(i);
-                perShard[i] = new TopDocs(new TotalHits(s.total, TotalHits.Relation.EQUAL_TO), s.top);
+                perShard[i] = new TopDocs(new TotalHits(Math.max(s.total, 0), TotalHits.Relation.EQUAL_TO), s.top);
             }
         }
         int[] original = shardOrder(source, results);
@@ -832,7 +832,7 @@ final class DirectShardSearch implements ActionFilter {
             minMaxes = new org.opensearch.search.sort.MinAndMax<?>[n];
             sort = in.readBoolean() ? new Sort(in.readArray(org.opensearch.common.lucene.Lucene::readSortField, SortField[]::new)) : null;
             for (int i = 0; i < n; i++) {
-                totals[i] = in.readVLong();
+                totals[i] = in.readLong();
                 lowerBounds[i] = in.readBoolean();
                 maxScores[i] = in.readFloat();
                 docs[i] = in.readIntArray();
@@ -853,7 +853,7 @@ final class DirectShardSearch implements ActionFilter {
                 out.writeArray(org.opensearch.common.lucene.Lucene::writeSortField, sort.getSort());
             }
             for (int i = 0; i < totals.length; i++) {
-                out.writeVLong(totals[i]);
+                out.writeLong(totals[i]);
                 out.writeBoolean(lowerBounds[i]);
                 out.writeFloat(maxScores[i]);
                 out.writeIntArray(docs[i]);
