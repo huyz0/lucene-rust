@@ -2651,6 +2651,24 @@ fn a_negative_document_length_is_a_decode_error_not_a_backwards_offset() {
 }
 
 #[test]
+fn a_multi_document_chunk_with_fields_but_no_bytes_is_rejected() {
+    // Java's "only the empty document has a serialized length of 0", over
+    // the bulk arrays: every document claims a field and no bytes, and the
+    // other way round.
+    for (n, len) in [(1, 0), (0, 5)] {
+        let (fdt, fdx, fdm) = single_chunk_with_claimed_counts(3, n, len, 3);
+        let reader = open(&fdt, &fdx, &fdm, &id(), "").unwrap();
+        assert!(
+            matches!(
+                reader.document(1),
+                Err(Error::LengthFieldCountMismatch { .. })
+            ),
+            "numStoredFields {n} length {len}"
+        );
+    }
+}
+
+#[test]
 fn a_chunk_claiming_more_decompressed_bytes_than_could_be_produced_is_rejected() {
     // Nothing on the wire relates a chunk's decompressed size to the
     // compressed bytes that follow it, so the header can name any size it
