@@ -142,8 +142,8 @@ fn stops_before_the_margins() {
     for (lit, ml, dec) in [(3, 18, 16), (14, 64, 64), (14, 18, 16), (0, 64, 32)] {
         let src = block(&vec![(lit, ml, dec); 40]);
         let dict = vec![1u8; 64];
-        for end_room in [0usize, 1, 77, 78, 79, 80, 81, 158, 159, 200] {
-            for cut in [src.len(), src.len() - 1, 31, 32, 33, 40] {
+        for end_room in [0usize, 1, 45, 46, 47, 77, 78, 79, 80, 81, 158, 159, 200] {
+            for cut in [src.len(), src.len() - 1, 17, 18, 19, 31, 32, 33, 40] {
                 let mut start = dict.clone();
                 start.resize(64 + 40 * (lit + ml) + 200, 0xEE);
                 let end = (64 + end_room).min(start.len());

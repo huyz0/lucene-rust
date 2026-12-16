@@ -11,18 +11,22 @@
 //! start, then may call again.
 //!
 //! The literals move as one 16-byte block and the match as two 16- or
-//! 32-byte blocks, so a sequence may write up to 46 bytes past its end;
+//! 32-byte blocks, so a sequence may write up to 45 bytes past its end;
 //! those bytes are inside `dest[..dest_end]`, where the rest of the block
 //! overwrites them before anyone can read them. A sequence it does not take
 //! may have had its literal block written already, which the caller's
 //! decode of that sequence rewrites the same.
 
-/// The input a common sequence may read: its token, up to 14 literals moved
-/// as 16 bytes, a 2-byte offset and a 1-byte match length extension.
-const IN_MARGIN: usize = 32;
-/// The output a common sequence may write: up to 14 literals, then up to 64
-/// match bytes moved as two 32-byte blocks.
-const OUT_MARGIN: usize = 78;
+/// The input a common sequence may read: its token and 16 literal bytes,
+/// then (after at most 14 literals) a 2-byte offset and a 1-byte match length
+/// extension.
+const IN_MARGIN: usize = 18;
+/// The output a sequence with a short match may write: up to 14 literals,
+/// then up to 18 match bytes moved as two 16-byte blocks.
+const OUT_MARGIN: usize = 46;
+/// The output a sequence with a longer match may write: up to 14 literals,
+/// then up to 64 match bytes moved as two 32-byte blocks.
+const OUT_MARGIN_LONG: usize = 78;
 
 /// Decodes common LZ4 sequences (see the module docs) from `src[s..]` into
 /// `dest[d..dest_end]`, match sources reaching back as far as `dest[0]`, and
@@ -32,8 +36,9 @@ const OUT_MARGIN: usize = 78;
 /// Returns `(s, d)` unchanged unless `s <= src.len()` and
 /// `d <= dest_end <= dest.len()`.
 // ARITH: `s + IN_MARGIN <= src.len()` and `d + OUT_MARGIN <= dest_end` are
-// checked before each sequence, and a sequence advances `s` by at most 18
-// and `d` by at most 14 + 64, so no sum wraps; `dm - dec` follows `dec <=
+// checked before each sequence (`d + OUT_MARGIN_LONG` before a longer
+// match), and a sequence advances `s` by at most 18 and `d` by at most
+// 14 + 64, so no sum wraps; `dm - dec` follows `dec <=
 // dm`.
 #[allow(clippy::arithmetic_side_effects)]
 pub fn decode_common(
@@ -70,11 +75,15 @@ pub fn decode_common(
             )
         };
         let short = token & 0x0F != 0x0F;
-        if dec > dm || !(short && dec >= 16 || !short && dec >= 32 && ext <= 64 - 19) {
+        if dec > dm
+            || !(short && dec >= 16
+                || !short && dec >= 32 && ext <= 64 - 19 && d + OUT_MARGIN_LONG <= dest_end)
+        {
             break;
         }
         // SAFETY: `dec <= dm`, so `from` is in `dest`. Each move ends at or
-        // before `dm + 64 <= d + 78 <= dest_end`, and moves `w <= dec` bytes,
+        // before `dm + 32 <= d + 46` (a short match) or `dm + 64 <= d + 78`
+        // (a longer one), both checked against `dest_end`, and moves `w <= dec` bytes,
         // so the bytes it reads were final before it began: two moves repeat
         // the `dec`-byte period exactly as a byte-at-a-time copy would.
         unsafe {
