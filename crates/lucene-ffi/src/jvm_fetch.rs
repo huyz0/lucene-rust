@@ -286,7 +286,7 @@ pub unsafe extern "C" fn ffi_source_prefilter(
         };
         let filter = lucene_engine::source_filter::SourceFilter::decode(filter)
             .ok_or(FfiStatus::InvalidArgument)?;
-        let mut kept = Vec::with_capacity(source_len);
+        let mut kept = crate::raw::try_with_capacity::<u8>(source_len)?;
         let len = if filter.filter(source, &mut kept) {
             // SAFETY: kept is no longer than source, so it fits in out's cap bytes.
             unsafe { std::ptr::copy_nonoverlapping(kept.as_ptr(), out, kept.len()) };
