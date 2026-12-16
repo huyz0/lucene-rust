@@ -50,8 +50,7 @@ shard order for a primary field sort, so ties between equal sort values across s
 A user with document-level security is answered directly too: for a search the security plugin leaves the reader's
 documents alone and adds the role's query to the search's query in its shard phases, so this path adds the same query
 the same way (a required clause, which adds its constant score of 1 to every hit's score as there). A role whose query
-looks up terms in another index is enforced by the security plugin on the request itself and goes through the search
-action. Field-level security, field masking or compliance read history for the index make that user's request go
+looks up terms in another index goes through the search action. Field-level security, field masking or compliance read history for the index make that user's request go
 through the search action unchanged: returning hits through the security plugin's field filter measured slower than
 the search action. A role with only index and cluster permissions is answered directly. Without the security plugin a
 single-shard request still takes the REST shortcut, which is about 0.2 ms faster.
