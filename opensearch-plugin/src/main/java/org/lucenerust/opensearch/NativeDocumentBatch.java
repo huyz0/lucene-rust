@@ -45,8 +45,10 @@ final class NativeDocumentBatch {
     private int offset;
     private boolean busy;
     private boolean charged;
-    /** A frame did not fit or a read failed: the rest of this fetch reads one document at a time, not retrying the batch. */
+    /** A read failed or the frame was invalid: the rest of this fetch reads one document at a time, not retrying the batch. */
     private boolean refused;
+    /** Stop probing this leaf after two consecutive hits overflow the entire buffer. */
+    private int oversized;
     /** The frames leave {@code _source} out: only a read whose visitor wants none is served from them. */
     private boolean skipSource;
 
@@ -97,6 +99,7 @@ final class NativeDocumentBatch {
             batch.active = -1;
             batch.charged = false;
             batch.refused = false;
+            batch.oversized = 0;
             batch.skipSource = false;
         }
     }
@@ -126,6 +129,9 @@ final class NativeDocumentBatch {
     private boolean visit(int slot, long handle, int segment, int doc, Visitor visitor) throws IOException {
         int limit = starts[slot + 1];
         if (slot != active || next >= limit || ids[next] != doc) {
+            if (slot != active) {
+                oversized = 0;
+            }
             active = slot;
             end = next = Arrays.binarySearch(ids, starts[slot], limit, doc);
             if (next < 0) {
@@ -135,9 +141,10 @@ final class NativeDocumentBatch {
         }
         // A multi-hit plan can have one hit left after either frame limit.
         // Reuse its buffer instead of allocating and freeing a single-document blob.
-        if (next == end && !fill(handle, segment)) {
-            // The document, or the batch's share of the frame, is too big to batch: reading on, one by one.
-            refused = true;
+        if (next == end && (oversized >= 2 || !fill(handle, segment))) {
+            // No callback ran. The caller reads this hit alone.
+            next++;
+            end = next;
             return false;
         }
         buffer.clear();
@@ -149,6 +156,11 @@ final class NativeDocumentBatch {
         NativeMemory.chargeHeap(2L * length);
         visitor.read(buffer);
         return true;
+    }
+
+    private boolean refuse() {
+        refused = true;
+        return false;
     }
 
     private boolean fill(long handle, int segment) {
@@ -169,17 +181,22 @@ final class NativeDocumentBatch {
             }
             NativeMemory.check(rc);
             if (rc != NativeBridge.OK) {
-                return false; // No visitor ran. Retry only the requested document.
+                return refuse(); // No visitor ran. Retry only the requested document.
             }
             int frames = bytes.get(WORD, 0);
-            if (frames <= 0 || frames > count) {
+            if (frames == 0) {
+                // A valid empty prefix means this hit did not fit, not a read error.
+                oversized++;
                 return false;
+            }
+            if (frames < 0 || frames > count) {
+                return refuse();
             }
             int used = Integer.BYTES;
             for (int i = 0; i < frames; i++) {
                 int length = bytes.get(WORD, used);
                 if (length < Integer.BYTES || length > FETCH_BATCH_BYTES - used - Integer.BYTES) {
-                    return false;
+                    return refuse();
                 }
                 used += Integer.BYTES + length;
             }
@@ -188,6 +205,7 @@ final class NativeDocumentBatch {
                 buffer = ByteBuffer.allocate(capacity).order(ByteOrder.LITTLE_ENDIAN);
             }
             MemorySegment.copy(bytes, ValueLayout.JAVA_BYTE, 0, buffer.array(), 0, used);
+            oversized = 0;
             offset = Integer.BYTES;
             end = next + frames;
             return true;
