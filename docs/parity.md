@@ -1,6 +1,6 @@
 # Parity ledger
 
-What of Apache Lucene **10.6.0** (the pin; OpenSearch 3.9.0 ships 10.5.1, `main` 10.6.0)
+What of Apache Lucene **10.6.1** (the pin, OpenSearch 3.9.0 ships 10.5.1)
 this port has, file by file: ported, partial, deliberately not ported, or
 Rust-only. This page is the index; the rows live in one file per area under
 [`docs/parity/`](parity/). Process: the `parity-tracking` skill. Checked by
@@ -20,7 +20,7 @@ Every area file is one table, `| Java | Rust | Status |`:
 
 - **Java** -- the Lucene class(es), relative to `org/apache/lucene/`
   (`codecs/lucene90/Lucene90NormsFormat`), or `--` for Rust-only machinery.
-  `scripts/check-java-refs.py` checks them against the 10.6.0 sources.
+  `scripts/check-java-refs.py` checks them against the 10.6.1 sources.
 - **Rust** -- `crate/src/file.rs::{items}`, without the `crates/` prefix.
   Every path and item must exist.
 - **Status** -- a status word and milestone, then only current facts:

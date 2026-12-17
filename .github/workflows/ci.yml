@@ -207,6 +207,9 @@ jobs:
       - name: The benchmark report rejects malformed or incomplete results
         run: python3 scripts/test-bench-micro-report.py
 
+      - name: Coverage reporting and wildcard refusal checks
+        run: python3 scripts/test-quality-checks.py
+
       - name: Test-framework fixture source selection
         run: python3 scripts/test-test-framework-fixture-selection.py
 
@@ -236,12 +239,15 @@ jobs:
       - name: Plugin Java files and methods stay review-sized
         run: python3 scripts/check-java-size.py
 
-      # Needs the pinned Java tree, which CI does not check out; the script
-      # skips cleanly when it is absent, so this is a no-op there and a real
-      # check locally and in the container. Listed anyway so the step cannot
-      # drift out of scripts/gate.sh unnoticed.
+      - name: Lucene sources for comment citations
+        uses: actions/checkout@v5
+        with:
+          repository: apache/lucene
+          ref: e9bf7d4ff571ccd9271c8c7d24943418f5c2ad52 # releases/lucene/10.6.1
+          path: target/lucene-10.6.1
+          persist-credentials: false
       - name: Java citations resolve against the pinned tree
-        run: python3 scripts/check-java-refs.py
+        run: python3 scripts/check-java-refs.py --java target/lucene-10.6.1
 
       - name: Every setting of ours is documented
         run: python3 scripts/check-settings-docs.py
@@ -393,6 +399,7 @@ jobs:
         env:
           CARGO_PROFILE_DEV_DEBUG: '0'
           CARGO_PROFILE_TEST_DEBUG: '0'
+          CARGO_TERM_COLOR: never
           COVERAGE_RUNNER: nextest
         run: |
           set -o pipefail
@@ -404,19 +411,11 @@ jobs:
       # per-file view so the difference stays visible rather than silent. This
       # step is deliberately non-blocking.
       - name: Per-file coverage report (non-blocking)
+        continue-on-error: true
         if: always() && github.event_name != 'pull_request'
         run: |
-          # Column 10 is Line coverage. Column 4 is Region coverage -- a
-          # different, always-lower metric. `--fail-under-lines` uses lines, and
-          # so must this report, or it names the wrong files.
-          awk 'NR>2 && $1 ~ /\.rs$/ { gsub(/%/,"",$10); if ($10+0 < 95) print "  " $10 "%  " $1 }' \
-            coverage.txt > below.txt || true
-          if [ -s below.txt ]; then
-            { echo "### Files below 95% line coverage"; echo '```'; cat below.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-            echo "Files below the per-file bar:"; cat below.txt
-          else
-            echo "All files at or above 95% line coverage." >> "$GITHUB_STEP_SUMMARY"
-          fi
+          set -o pipefail
+          python3 scripts/report-coverage.py coverage.txt | tee -a "$GITHUB_STEP_SUMMARY"
 
       # Every test, uninstrumented, on a pull request. A push to main and a
       # manual run get the same tests through the coverage step above.

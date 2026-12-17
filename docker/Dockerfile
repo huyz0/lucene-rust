@@ -10,7 +10,7 @@
 # It also pins the two toolchains the gate is defined against, so
 # `gen-fixtures.sh` and `verify-write-path.sh` produce identical bytes here and
 # in CI: Rust 1.97.1 (rust-toolchain.toml) and a JDK new enough for Lucene
-# 10.5.0, whose jars are baked in so a test run needs no network.
+# 10.6.1, whose jars are baked in so a test run needs no network.
 
 FROM eclipse-temurin:21-jdk
 
@@ -36,7 +36,8 @@ RUN curl -fsSL https://sh.rustup.rs \
 # them (Maven Central mirror, then Central) and checks each against its pinned
 # SHA-256.
 ENV LUCENE_JARS=/opt/lucene-jars
-COPY deps /tmp/deps
+COPY gradlew build.gradle settings.gradle /tmp/deps/
+COPY gradle /tmp/deps/gradle
 RUN cd /tmp/deps \
     && ./gradlew -q fetch \
          -Pgroups=lucene,spatial,phonetic,morfologik,icu,opennlp,expressions,testframework \
@@ -49,6 +50,13 @@ RUN cd /tmp/deps \
 # image so `scripts/docker-test.sh gate` is the whole gate, not a subset.
 RUN rustup target add aarch64-unknown-linux-gnu
 RUN cargo install cargo-llvm-cov --locked
+
+# Clippy still compiles native dependencies such as zstd-sys for the target.
+RUN if [ "$(dpkg --print-architecture)" != arm64 ]; then \
+        apt-get update && apt-get install -y --no-install-recommends \
+            gcc-aarch64-linux-gnu libc6-dev-arm64-cross \
+        && rm -rf /var/lib/apt/lists/*; \
+    fi
 
 # The repo is bind-mounted from the host, so its files are owned by the host
 # user while the container runs as root. Git refuses to operate on a repo it

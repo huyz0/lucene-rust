@@ -69,19 +69,25 @@ impl PersistentStore {
         })
     }
 
-    fn has_commit(&self) -> bool {
-        std::fs::read_dir(&self.path)
-            .map(|d| {
-                d.flatten()
-                    .any(|f| f.file_name().to_string_lossy().starts_with("segments_"))
-            })
-            .unwrap_or(false)
+    fn has_commit(&self) -> Result<bool> {
+        let read_error = |e| Error::IllegalState(format!("cannot list {:?}: {e}", self.path));
+        for entry in std::fs::read_dir(&self.path).map_err(read_error)? {
+            if entry
+                .map_err(read_error)?
+                .file_name()
+                .to_string_lossy()
+                .starts_with("segments_")
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// `ReadonlyQueryIndex` / `populateQueryCache`: the serialized form of
     /// each registered query, once per query id, in document order.
     pub fn load(&self) -> Result<Vec<(String, Vec<u8>)>> {
-        if !self.has_commit() {
+        if !self.has_commit()? {
             return Ok(Vec::new());
         }
         let dir = FsDirectory::open(&self.path);
@@ -162,7 +168,7 @@ impl PersistentStore {
 
     /// `WritableQueryIndex.clear`: every document deleted.
     pub fn clear(&self) -> Result<()> {
-        if !self.has_commit() {
+        if !self.has_commit()? {
             return Ok(());
         }
         let dir = FsDirectory::open(&self.path);
@@ -175,7 +181,7 @@ impl PersistentStore {
 
     /// `numDocs()`: the documents in the index.
     pub fn num_docs(&self) -> Result<usize> {
-        if !self.has_commit() {
+        if !self.has_commit()? {
             return Ok(0);
         }
         let dir = FsDirectory::open(&self.path);

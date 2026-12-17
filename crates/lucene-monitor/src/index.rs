@@ -315,6 +315,11 @@ struct IndexedEntry {
     metadata: Vec<(String, String)>,
 }
 
+struct PreparedQuery {
+    query: MonitorQuery,
+    entries: Vec<(IndexedEntry, CachedEntry)>,
+}
+
 impl QueryIndex {
     /// `new Monitor(analyzer, presearcher)`'s query index, in memory.
     pub fn new(presearcher: TermFilteredPresearcher) -> Self {
@@ -358,7 +363,7 @@ impl QueryIndex {
         let mut errors = Vec::new();
         for (_, bytes) in &stored {
             match serializer.deserialize(bytes) {
-                Ok(mq) => index.register_in_memory(vec![mq])?,
+                Ok(mq) => index.apply(vec![index.prepare(mq)?]),
                 Err(e) => errors.push(e),
             }
         }
@@ -384,11 +389,11 @@ impl QueryIndex {
             let stored = p.store.load().map_err(|e| e.to_string())?;
             let mut fresh = Vec::new();
             for (_, bytes) in &stored {
-                fresh.push(p.serializer.deserialize(bytes)?);
+                fresh.push(self.prepare(p.serializer.deserialize(bytes)?)?);
             }
             self.queries.clear();
             self.clear_entries();
-            self.register_in_memory(fresh)?;
+            self.apply(fresh);
         }
         self.last_purged = Some(std::time::SystemTime::now());
         for l in &self.listeners {
@@ -426,15 +431,24 @@ impl QueryIndex {
                 return Err("Cannot add a MonitorQuery with a null string representation to a non-ephemeral Monitor".into());
             }
         }
-        let updates = queries.clone();
-        self.register_in_memory(queries)?;
+        // Keep the last occurrence of each id in registration order. Prepare
+        // every piece before publishing anything to disk or to live matches.
+        let mut seen = std::collections::HashSet::new();
+        let mut prepared = Vec::with_capacity(queries.len());
+        for mq in queries.iter().rev() {
+            if seen.insert(&mq.id) {
+                prepared.push(self.prepare(mq.clone())?);
+            }
+        }
+        prepared.reverse();
         if let Some(p) = &self.persist {
             let mut docs = Vec::new();
             let mut ids = Vec::new();
-            for mq in &updates {
+            for update in &prepared {
+                let mq = &update.query;
                 ids.push(mq.id.clone());
                 let mq_bytes = p.serializer.serialize(mq)?;
-                for (indexed, entry) in self.entries_of(&mq.id) {
+                for (indexed, entry) in &update.entries {
                     docs.push(EntryDoc {
                         query_id: entry.query_id.clone(),
                         cache_id: entry.cache_id.clone(),
@@ -446,31 +460,39 @@ impl QueryIndex {
             }
             p.store.commit(&ids, &docs).map_err(|e| e.to_string())?;
         }
+        self.apply(prepared);
         for l in &self.listeners {
-            l.after_update(&updates);
+            l.after_update(&queries);
         }
         Ok(())
     }
 
-    fn register_in_memory(&mut self, queries: Vec<MonitorQuery>) -> Result<(), String> {
-        for mq in queries {
-            self.remove(&mq.id);
-            for entry in QueryCacheEntry::decompose(&mq, &self.decomposer) {
-                let indexed = self
-                    .presearcher
-                    .index_query(&entry.match_query, &entry.metadata)?;
-                self.push_entry(
-                    IndexedEntry {
-                        fields: indexed.fields,
-                        metadata: indexed.metadata,
-                    },
-                    CachedEntry::new(entry),
-                );
+    fn prepare(&self, query: MonitorQuery) -> Result<PreparedQuery, String> {
+        let mut entries = Vec::new();
+        for entry in QueryCacheEntry::decompose(&query, &self.decomposer) {
+            let indexed = self
+                .presearcher
+                .index_query(&entry.match_query, &entry.metadata)?;
+            entries.push((
+                IndexedEntry {
+                    fields: indexed.fields,
+                    metadata: indexed.metadata,
+                },
+                CachedEntry::new(entry),
+            ));
+        }
+        Ok(PreparedQuery { query, entries })
+    }
+
+    fn apply(&mut self, updates: Vec<PreparedQuery>) {
+        for PreparedQuery { query, entries } in updates {
+            self.remove(&query.id);
+            for (indexed, entry) in entries {
+                self.push_entry(indexed, entry);
             }
-            self.queries.insert(mq.id.clone(), mq);
+            self.queries.insert(query.id.clone(), query);
         }
         self.maybe_compact();
-        Ok(())
     }
 
     /// Adds an entry in the next slot and posts its presearcher document.
@@ -490,17 +512,6 @@ impl QueryIndex {
             .push(slot);
         self.slots.push(Some((indexed, entry)));
         self.live += 1;
-    }
-
-    /// The entries of one query, in registration order.
-    fn entries_of<'a>(
-        &'a self,
-        query_id: &str,
-    ) -> impl Iterator<Item = &'a (IndexedEntry, CachedEntry)> + 'a {
-        let slots = self.by_id.get(query_id).map_or(&[][..], Vec::as_slice);
-        slots
-            .iter()
-            .filter_map(|&s| self.slots[s as usize].as_ref())
     }
 
     fn remove(&mut self, query_id: &str) {
@@ -540,11 +551,11 @@ impl QueryIndex {
         if self.persist.as_ref().is_some_and(|p| p.read_only) {
             return Err("java.lang.UnsupportedOperationException: Monitor is readOnly cannot delete queries".into());
         }
-        for id in query_ids {
-            self.remove(id);
-        }
         if let Some(p) = &self.persist {
             p.store.commit(query_ids, &[]).map_err(|e| e.to_string())?;
+        }
+        for id in query_ids {
+            self.remove(id);
         }
         for l in &self.listeners {
             l.after_delete(query_ids);
@@ -559,11 +570,11 @@ impl QueryIndex {
                 "java.lang.UnsupportedOperationException: Monitor is readOnly cannot clear".into(),
             );
         }
-        self.queries.clear();
-        self.clear_entries();
         if let Some(p) = &self.persist {
             p.store.clear().map_err(|e| e.to_string())?;
         }
+        self.queries.clear();
+        self.clear_entries();
         for l in &self.listeners {
             l.after_clear();
         }

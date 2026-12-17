@@ -58,8 +58,9 @@ import org.opensearch.search.lookup.SearchLookup;
  *
  * <p>Its queries are the {@code wildcard} field's: {@code term}, {@code terms}, {@code prefix},
  * {@code wildcard}, {@code regexp} (and {@code case_insensitive}), {@code match} and {@code exists},
- * built here exactly as {@code WildcardFieldMapper.WildcardFieldType} builds their tests, so a
- * document matches when it would on a {@code wildcard} field holding the same value. Parameters:
+ * evaluated against each value. This can find hits the wildcard trigram filter misses for
+ * case-insensitive Unicode patterns or empty terms. Counts also include matching empty values.
+ * Prefixes are literal and singleton regular expressions match the compiled term. Parameters:
  * {@code null_value}, {@code ignore_above}, {@code normalizer} and {@code meta}, as there.
  *
  * <p>What differs: a document takes one value (an array is refused); the field has no ordinals, so
@@ -230,10 +231,6 @@ public final class AcceleratedWildcardFieldMapper extends ParametrizedFieldMappe
     /** The field type: the {@code wildcard} field's queries, as tests of each document's value. */
     public static final class AcceleratedWildcardFieldType extends StringFieldType {
         private static final Set<Character> WILDCARD_SPECIAL = Set.of('?', '*', '\\');
-        private static final Set<Character> REGEXP_SPECIAL = Set.of(
-            '.', '^', '$', '*', '+', '?', '(', ')', '[', ']', '{', '}', '|', '/', '\\'
-        );
-
         private final int ignoreAbove;
         private final String nullValue;
 
@@ -317,7 +314,7 @@ public final class AcceleratedWildcardFieldMapper extends ParametrizedFieldMappe
 
         @Override
         public Query prefixQuery(String value, MultiTermQuery.RewriteMethod method, boolean caseInsensitive, QueryShardContext context) {
-            return wildcardQuery(value + "*", method, caseInsensitive, context);
+            return wildcardQuery(quoteWildcard(value) + "*", method, caseInsensitive, context);
         }
 
         /** {@code WildcardFieldType.wildcardQuery}'s test of a value. */
@@ -336,7 +333,7 @@ public final class AcceleratedWildcardFieldMapper extends ParametrizedFieldMappe
                 case NONE:
                     return new MatchNoDocsQuery("Wildcard expression matches nothing");
                 case SINGLE: {
-                    String exact = performEscape(finalValue, false);
+                    String exact = compiled.term.utf8ToString();
                     Predicate<String> test = caseInsensitive ? s -> s.toLowerCase(Locale.ROOT).equals(exact) : exact::equals;
                     return new AcceleratedWildcardQuery(name(), AcceleratedWildcardQuery.Kind.EXACT, exact, caseInsensitive, true, 0, test);
                 }
@@ -382,7 +379,7 @@ public final class AcceleratedWildcardFieldMapper extends ParametrizedFieldMappe
                 case NONE:
                     return new MatchNoDocsQuery("Regular expression matches nothing");
                 case SINGLE: {
-                    String exact = performEscape(finalValue, true);
+                    String exact = compiled.term.utf8ToString();
                     if (caseInsensitive) {
                         // As the wildcard field: the value lower-cased against the pattern as written.
                         boolean nativeOk = exact.equals(exact.toLowerCase(Locale.ROOT));
@@ -420,23 +417,7 @@ public final class AcceleratedWildcardFieldMapper extends ParametrizedFieldMappe
 
         @Override
         public Query rangeQuery(Object lowerTerm, Object upperTerm, boolean includeLower, boolean includeUpper, QueryShardContext context) {
-            throw new UnsupportedOperationException("TODO");
-        }
-
-        /** {@code WildcardFieldType.performEscape}: the escapes of {@code ?}, {@code *} and {@code \} (or a regexp's specials) removed. */
-        static String performEscape(String str, boolean regexpMode) {
-            StringBuilder sb = new StringBuilder();
-            Set<Character> targetChars = regexpMode ? REGEXP_SPECIAL : WILDCARD_SPECIAL;
-            for (int i = 0; i < str.length(); i++) {
-                if (str.charAt(i) == '\\' && (i + 1) < str.length()) {
-                    char c = str.charAt(i + 1);
-                    if (targetChars.contains(c)) {
-                        i++;
-                    }
-                }
-                sb.append(str.charAt(i));
-            }
-            return sb.toString();
+            throw new IllegalArgumentException("Field [" + name() + "] of type [" + typeName() + "] does not support range queries");
         }
 
         /** {@code WildcardFieldType.quoteWildcard}. */

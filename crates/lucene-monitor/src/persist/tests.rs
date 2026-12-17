@@ -191,3 +191,47 @@ fn a_copy_of_lucenes_index_can_be_appended_to() {
     assert!(m.get_query("new").is_some() && m.get_query("q0").is_none());
     assert_eq!(m.match_doc(&[("body", "zebra")]).unwrap().match_count(), 1);
 }
+
+fn assert_only_wolf(m: &Monitor) {
+    assert_eq!(m.query_ids(), ["q"]);
+    assert_eq!(
+        m.get_query("q").unwrap().query_string.as_deref(),
+        Some("wolf")
+    );
+    assert_eq!(m.match_doc(&[("f", "wolf")]).unwrap().matches.len(), 1);
+    assert!(m.match_doc(&[("f", "fox")]).unwrap().matches.is_empty());
+}
+
+#[test]
+fn last_update_in_a_batch_survives_purge_and_reopen() {
+    let tmp = lucene_util::test_support::TempDir::new("monitor-duplicate");
+    let mut m = open(&tmp, false).unwrap();
+    m.register(vec![mq("q", "fox"), mq("q", "wolf")]).unwrap();
+    assert_only_wolf(&m);
+    m.purge_cache().unwrap();
+    assert_only_wolf(&m);
+    assert_only_wolf(&open(&tmp, true).unwrap());
+    assert_eq!(PersistentStore::open(&*tmp).unwrap().num_docs().unwrap(), 1);
+}
+
+#[test]
+fn directory_failures_leave_the_last_committed_queries_live() {
+    let tmp = lucene_util::test_support::TempDir::new("monitor-unavailable");
+    let path = tmp.join("index");
+    let saved = tmp.join("saved");
+    let mut m = open(&path, false).unwrap();
+    m.register(vec![mq("q", "wolf")]).unwrap();
+    let store = PersistentStore::open(&path).unwrap();
+    std::fs::rename(&path, &saved).unwrap();
+    assert!(store.num_docs().is_err());
+    assert!(m.purge_cache().is_err());
+    assert_only_wolf(&m);
+    std::fs::write(&path, b"unavailable").unwrap();
+    assert!(m.register(vec![mq("q", "fox")]).is_err());
+    assert_only_wolf(&m);
+    assert!(m.delete_by_id(&["q"]).is_err());
+    assert_only_wolf(&m);
+    assert!(m.clear().is_err());
+    assert_only_wolf(&m);
+    assert_only_wolf(&open(&saved, true).unwrap());
+}

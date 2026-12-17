@@ -73,6 +73,7 @@ final class NativeSelfTestSubstring {
             }
             out.add(b.toString());
         }
+        out.addAll(List.of("abc", "(abc)", "aa", "a{2}", "a?b", "a*b", "a\\b", "ab"));
         return out;
     }
 
@@ -86,7 +87,7 @@ final class NativeSelfTestSubstring {
                 "*istanbul*", "*kelvin*", "*conn*time*", "4? *out*", "*/path/*", "*[x]*", "*a|b*", "", "5", "ünï*", "*Ü*" }) {
                 q.add(ft.wildcardQuery(p, m, ci, null));
             }
-            for (String p : new String[] { "1", "Connection", "conn", "9 ERROR" }) {
+            for (String p : new String[] { "1", "Connection", "conn", "9 ERROR", "a?", "a*", "a\\" }) {
                 q.add(ft.prefixQuery(p, m, ci, null));
             }
         }
@@ -97,7 +98,7 @@ final class NativeSelfTestSubstring {
         q.add(ft.termsQuery(List.of("5", "6", "", "7 error", "5"), null));
         for (String re : new String[] {
             ".*[Tt]ime(d|out).*", "1[0-9] .*error.*", ".*blk_-?[0-9]+.*", "5", ".*", "", ".*a\\|b.*", "[0-9]+ (WARN|ERROR).*",
-            ".*~(x).*", ".*<1-20> .*" }) {
+            "(abc)", "a{2}", ".*~(x).*", ".*<1-20> .*" }) {
             q.add(ft.regexpQuery(re, RegExp.ALL, 0, 10000, m, null));
             q.add(ft.regexpQuery(re, RegExp.ALL, RegExp.ASCII_CASE_INSENSITIVE, 10000, m, null));
         }
