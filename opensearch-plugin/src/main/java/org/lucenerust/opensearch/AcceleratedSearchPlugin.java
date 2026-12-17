@@ -73,6 +73,7 @@ import org.lucenerust.opensearch.knn.KnnVectorFieldMapper;
 import org.lucenerust.opensearch.knn.DerivedSource;
 import org.opensearch.index.TieredMergePolicyProvider;
 import org.opensearch.index.shard.IndexSettingProvider;
+import org.lucenerust.opensearch.knn.rest.KnnModelActions;
 import org.lucenerust.opensearch.knn.rest.KnnModelHandlers;
 import org.lucenerust.opensearch.knn.KnnModels;
 import org.lucenerust.opensearch.knn.rest.KnnRestHandlers;
@@ -1233,10 +1234,10 @@ public class AcceleratedSearchPlugin extends Plugin implements
         return actions;
     }
 
-    /** ml-commons' system indices, unless the stock ml-commons plugin registers them. */
+    /** ml-commons' and k-NN's system indices, unless the stock plugin registers them. */
     @Override
     public Collection<SystemIndexDescriptor> getSystemIndexDescriptors(Settings settings) {
-        return stockMl ? List.of() : MlIndices.descriptors();
+        return KnnModelActions.withModelIndex(stockMl ? List.of() : MlIndices.descriptors(), stockKnn);
     }
 
     /** ml-commons' {@code ml} node role. */

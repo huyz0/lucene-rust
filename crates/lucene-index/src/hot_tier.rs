@@ -200,6 +200,9 @@ pub struct HeldOp {
     pub soft_deletes: Vec<DocValuesUpdate>,
     bytes: usize,
     heat: u8,
+    /// When the tier took it ([`HotTier::offer`]): a drain applies rows in this order, so the
+    /// documents land in the order their last updates arrived, as written through they would.
+    arrival: u64,
 }
 
 impl HeldOp {
@@ -219,6 +222,7 @@ impl HeldOp {
             soft_deletes,
             bytes: 0,
             heat: 0,
+            arrival: 0,
         }
     }
 
@@ -386,6 +390,8 @@ pub struct HotTier {
     drains: AtomicU64,
     refused: AtomicU64,
     sample_at: AtomicUsize,
+    /// The next [`HeldOp::arrival`].
+    arrivals: AtomicU64,
     no_spill_until: AtomicU64,
     admit: u8,
     /// The field of the terms the held rows are keyed by (the first one offered).
@@ -476,6 +482,7 @@ impl HotTier {
             drains: AtomicU64::new(0),
             refused: AtomicU64::new(0),
             sample_at: AtomicUsize::new(0),
+            arrivals: AtomicU64::new(0),
             no_spill_until: AtomicU64::new(0),
             term_field: std::sync::OnceLock::new(),
         }
@@ -664,6 +671,7 @@ impl HotTier {
         apply: &mut dyn FnMut(HeldOp) -> Result<(), E>,
     ) -> Result<Offer, E> {
         self.offered.fetch_add(1, Ordering::Relaxed);
+        op.arrival = self.arrivals.fetch_add(1, Ordering::Relaxed);
         // Rows are keyed by the bytes of one field's terms: an update by any
         // other field's term is not held.
         if self.term_field.get_or_init(|| op.term.field.clone()) != &op.term.field {
@@ -875,20 +883,28 @@ impl HotTier {
         self.drains.fetch_add(1, Ordering::Relaxed);
         // A cut is when an idle tier lets go of the sketch it no longer needs.
         self.age();
+        // In arrival order across the shards: the rows' documents then follow each other as
+        // their last updates did, which is where writing them through would have put them.
+        let mut order: Vec<(u64, usize, Vec<u8>)> = Vec::new();
+        for (i, shard) in self.shards.iter().enumerate() {
+            let s = lock(shard);
+            order.extend(s.rows.iter().map(|(k, op)| (op.arrival, i, k.clone())));
+        }
+        order.sort_unstable_by_key(|(arrival, _, _)| *arrival);
         let mut n = 0usize;
-        for shard in &self.shards {
-            let mut s = lock(shard);
-            let keys: Vec<Vec<u8>> = s.rows.keys().cloned().collect();
-            for k in keys {
-                if let Some(op) = s.rows.remove(&k) {
-                    self.rows_down();
-                    let (bytes, docs) = (op.bytes, op.docs.len());
-                    let r = apply(op);
-                    self.release(bytes);
-                    self.docs_down(docs);
-                    r?;
-                    n = n.saturating_add(1);
-                }
+        for (_, i, k) in order {
+            let Some(shard) = self.shards.get(i) else {
+                continue;
+            };
+            let held = lock(shard).rows.remove(&k);
+            if let Some(op) = held {
+                self.rows_down();
+                let (bytes, docs) = (op.bytes, op.docs.len());
+                let r = apply(op);
+                self.release(bytes);
+                self.docs_down(docs);
+                r?;
+                n = n.saturating_add(1);
             }
         }
         self.drained.fetch_add(n as u64, Ordering::Relaxed);
@@ -1028,6 +1044,31 @@ mod tests {
         assert_eq!(tier.bytes(), tier.stats().sketch_bytes);
         assert_eq!(applied.len(), 1);
         assert_eq!(applied.values().next().unwrap(), &vec![9u8]);
+    }
+
+    /// A drain applies rows in the order their last updates arrived, whatever shard holds them.
+    #[test]
+    fn drain_applies_rows_in_arrival_order() {
+        let tier = HotTier::build(cfg(1 << 22), 3);
+        let mut applied = Applied::new();
+        // Heat rows 0..8, then hold one more update of each in a mixed order: row 5's last
+        // update comes last, after a second round on row 2.
+        for id in 0..8 {
+            for v in 1..=2 {
+                run(&tier, &mut applied, id, v, 10);
+            }
+        }
+        let last = [3u32, 7, 2, 0, 5, 6, 1, 4, 2];
+        for (v, id) in last.iter().enumerate() {
+            assert!(run(&tier, &mut applied, *id, 10 + v as u8, 10).is_none());
+        }
+        let mut order = Vec::new();
+        let mut apply = |held: HeldOp| -> Result<(), Infallible> {
+            order.push(String::from_utf8(held.term.bytes.clone()).unwrap());
+            Ok(())
+        };
+        assert_eq!(tier.drain(&mut apply), Ok(8));
+        assert_eq!(order, ["d3", "d7", "d0", "d5", "d6", "d1", "d4", "d2"]);
     }
 
     /// A plain add of a row applies the row's held update first, once.

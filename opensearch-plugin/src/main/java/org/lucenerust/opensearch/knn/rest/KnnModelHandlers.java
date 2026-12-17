@@ -5,14 +5,8 @@ package org.lucenerust.opensearch.knn.rest;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.opensearch.OpenSearchStatusException;
-import org.opensearch.ResourceNotFoundException;
 import org.opensearch.action.ActionRequestValidationException;
-import org.opensearch.action.delete.DeleteRequest;
-import org.opensearch.action.get.GetRequest;
-import org.opensearch.action.get.GetResponse;
 import org.opensearch.action.search.SearchRequest;
-import org.opensearch.action.support.WriteRequest;
 import org.opensearch.cluster.service.ClusterService;
 import org.opensearch.common.CheckedConsumer;
 import org.opensearch.common.ValidationException;
@@ -27,7 +21,8 @@ import org.opensearch.rest.BytesRestResponse;
 import org.opensearch.rest.RestChannel;
 import org.opensearch.rest.RestHandler;
 import org.opensearch.rest.RestRequest;
-import org.opensearch.rest.action.RestStatusToXContentListener;
+import org.opensearch.rest.action.RestCancellableNodeClient;
+import org.opensearch.rest.action.RestToXContentListener;
 import org.opensearch.rest.action.search.RestSearchAction;
 import org.opensearch.transport.client.node.NodeClient;
 
@@ -45,8 +40,8 @@ import static org.lucenerust.opensearch.knn.rest.KnnRestHandlers.BASE;
  * delete ({@code RestDeleteModelHandler}), search ({@code RestSearchModelHandler}) and train
  * ({@code RestTrainModelHandler}), with the stock plugin's routes and errors.
  *
- * <p>Training and document reads use the caller's permissions. The stock metadata
- * catalogue lets every node resolve model-backed mappings without fetching vectors.
+ * <p>Each runs stock's transport action ({@link KnnModelActions}), so the security plugin checks the stock
+ * permission. The stock metadata catalogue lets every node resolve model-backed mappings without fetching vectors.
  */
 public final class KnnModelHandlers {
     private static final Logger LOGGER = LogManager.getLogger(KnnModelHandlers.class);
@@ -131,14 +126,15 @@ public final class KnnModelHandlers {
         @Override
         protected RestChannelConsumer prepareRequest(RestRequest request, NodeClient client) {
             String id = request.param("model_id");
-            return channel -> client.get(new GetRequest(MODEL_INDEX, id), answer(channel, (GetResponse r) -> {
-                if (r.isExists() == false) {
-                    throw new ResourceNotFoundException(id);
-                }
-                XContentBuilder b = channel.newBuilder();
-                model(b, id, KnnTraining.status(clusterService.get(), id, r.getSourceAsMap()));
-                channel.sendResponse(new BytesRestResponse(RestStatus.OK, b));
-            }));
+            if (id == null || id.isBlank()) {
+                throw new IllegalArgumentException("model ID cannot be empty");
+            }
+            return channel -> client.execute(KnnModelActions.GET, new KnnModelActions.ModelRequest(id, null, null),
+                answer(channel, (KnnModelActions.ModelResponse r) -> {
+                    XContentBuilder b = channel.newBuilder();
+                    model(b, id, KnnTraining.status(clusterService.get(), id, r.source));
+                    channel.sendResponse(new BytesRestResponse(RestStatus.OK, b));
+                }));
         }
     }
 
@@ -163,49 +159,15 @@ public final class KnnModelHandlers {
         @Override
         protected RestChannelConsumer prepareRequest(RestRequest request, NodeClient client) {
             String id = request.param("model_id");
-            if (clusterService.get().state().metadata().hasIndex(MODEL_INDEX) == false) {
-                throw new ResourceNotFoundException(
-                    "Cannot delete model [" + id + "]. Model index [" + MODEL_INDEX + "] does not exist"
-                );
+            if (id == null || id.isBlank()) {
+                throw new IllegalArgumentException("model ID cannot be empty");
             }
-            return channel -> client.get(new GetRequest(MODEL_INDEX, id), answer(channel, (GetResponse r) -> {
-                if (r.isExists() == false) {
-                    throw new ResourceNotFoundException("Unable to delete model [" + id + "]. Model does not exist");
-                }
-                if ("training".equals(KnnTraining.status(clusterService.get(), id, r.getSourceAsMap()).get("state"))) {
-                    throw new OpenSearchStatusException(
-                        "Cannot delete model [" + id + "]. Model is still in training",
-                        RestStatus.CONFLICT
-                    );
-                }
-                DeleteRequest delete = new DeleteRequest(MODEL_INDEX, id).setIfSeqNo(r.getSeqNo()).setIfPrimaryTerm(r.getPrimaryTerm())
-                    .setRefreshPolicy(WriteRequest.RefreshPolicy.IMMEDIATE);
-                String previous = KnnTraining.entry(clusterService.get(), id);
-                if (previous != null && !KnnTraining.matches(previous, r.getSourceAsMap())) {
-                    throw new OpenSearchStatusException("Model changed, retry the request", RestStatus.CONFLICT);
-                }
-                client.execute(ModelMetadataAction.TYPE, new ModelMetadataAction.Request(id, previous, null), answer(channel, ignored -> {
-                    ActionListener<org.opensearch.action.delete.DeleteResponse> done = answer(channel, d -> {
-                        XContentBuilder b = channel.newBuilder();
-                        b.startObject().field("model_id", id).field("result", "deleted").endObject();
-                        channel.sendResponse(new BytesRestResponse(RestStatus.OK, b));
-                    });
-                    client.delete(delete, ActionListener.wrap(done::onResponse, failure -> {
-                        if (previous == null) {
-                            done.onFailure(failure);
-                            return;
-                        }
-                        client.get(new GetRequest(MODEL_INDEX, id), answer(channel, current -> {
-                            if (current.isExists() && current.getSeqNo() == r.getSeqNo() && current.getPrimaryTerm() == r.getPrimaryTerm()) {
-                                client.execute(ModelMetadataAction.TYPE, new ModelMetadataAction.Request(id, null, previous),
-                                    answer(channel, restored -> done.onFailure(failure)));
-                            } else {
-                                done.onFailure(failure);
-                            }
-                        }));
-                    }));
+            return channel -> client.execute(KnnModelActions.DELETE, new KnnModelActions.ModelRequest(id, null, null),
+                answer(channel, (KnnModelActions.ModelResponse r) -> {
+                    XContentBuilder b = channel.newBuilder();
+                    b.startObject().field("model_id", id).field("result", "deleted").endObject();
+                    channel.sendResponse(new BytesRestResponse(RestStatus.OK, b));
                 }));
-            }));
         }
     }
 
@@ -223,12 +185,21 @@ public final class KnnModelHandlers {
 
         @Override
         protected RestChannelConsumer prepareRequest(RestRequest request, NodeClient client) throws IOException {
+            if (request.hasParam("index")) {
+                throw new IllegalArgumentException("request contains an unrecognized parameter: [ index ]");
+            }
+            if (request.hasParam("size")) {
+                int size = request.paramAsInt("size", 1);
+                if (size < 1 || size > 1000) {
+                    throw new IllegalArgumentException("size must be between 1 and 1000 inclusive");
+                }
+            }
             SearchRequest search = new SearchRequest();
             request.withContentOrSourceParamParserOrNull(
                 p -> RestSearchAction.parseSearchRequest(search, request, p, client.getNamedWriteableRegistry(), size -> search.source().size(size))
             );
-            search.indices(MODEL_INDEX);
-            return channel -> client.search(search, new RestStatusToXContentListener<>(channel));
+            return channel -> new RestCancellableNodeClient(client, request.getHttpChannel())
+                .execute(KnnModelActions.SEARCH, search, new RestToXContentListener<>(channel));
         }
     }
 
@@ -314,11 +285,11 @@ public final class KnnModelHandlers {
             if (invalid.validationErrors().isEmpty() == false) {
                 throw invalid;
             }
-            var spec = TrainingSpec.parse(body, clusterService.get().state().metadata().index(index));
-            var job = new KnnTraining(client, clusterService.get(), id, spec, (String) body.get("preference"));
-            return channel -> job.start(answer(channel, created -> {
+            TrainingSpec.parse(body, clusterService.get().state().metadata().index(index));
+            var train = new KnnModelActions.ModelRequest(id, body, (String) body.get("preference"));
+            return channel -> client.execute(KnnModelActions.TRAIN, train, answer(channel, (KnnModelActions.ModelResponse created) -> {
                 XContentBuilder b = channel.newBuilder();
-                b.startObject().field("model_id", created).endObject();
+                b.startObject().field("model_id", created.id).endObject();
                 channel.sendResponse(new BytesRestResponse(RestStatus.OK, b));
             }));
         }

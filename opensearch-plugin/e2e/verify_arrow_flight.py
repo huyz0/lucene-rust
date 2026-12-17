@@ -58,6 +58,9 @@ def configure(home, password):
                     "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1,DNS:localhost",
                     "-keyout", "flight-key.pem", "-out", "flight.pem"], cwd=config,
                    stderr=subprocess.DEVNULL, check=True)
+    # The key is private to its creator: a node dropped from root reads it as its own user.
+    for name in ("flight.pem", "flight-key.pem"):
+        nodectl._chown(str(config / name))
     return config / "flight.pem", config / "flight-key.pem"
 
 

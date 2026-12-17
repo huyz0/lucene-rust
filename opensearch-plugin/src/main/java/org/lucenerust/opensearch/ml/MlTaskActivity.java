@@ -105,6 +105,17 @@ final class MlTaskActivity {
         registering.remove(id);
     }
 
+    /** A remote model's description and model config (a semantic field reads its embedding size there). */
+    @SuppressWarnings("unchecked")
+    static void copyDescription(Map<String, Object> body, Map<String, Object> model) {
+        if (body.get("description") != null) {
+            model.put("description", body.get("description"));
+        }
+        if (body.get("model_config") instanceof Map<?, ?> config) {
+            model.put("model_config", MlCommons.modelConfig((Map<String, Object>) config));
+        }
+    }
+
     static void copyDeploySetting(Map<String, Object> body, Map<String, Object> model) {
         if (body.get("deploy_setting") instanceof Map<?, ?> settings && settings.get("is_auto_deploy_enabled") instanceof Boolean enabled) {
             model.put("deploy_setting", Map.of("is_auto_deploy_enabled", enabled));
