@@ -393,6 +393,22 @@ mod tests {
     }
 
     #[test]
+    fn a_named_codec_preserves_the_underlying_field_routing() {
+        let named = NamedLucene104Codec::new("custom", std::sync::Arc::new(Routed));
+        assert_eq!(named.name(), "custom");
+        assert_eq!(named.delegate().name(), "Lucene104");
+        assert!(named.live_docs_writer().is_none());
+        assert_eq!(
+            named.knn_vectors_format_for_field("v"),
+            KnnVectorsFormat::hnsw(8, 40).unwrap()
+        );
+        assert_eq!(
+            named.knn_vectors_format_for_field("w"),
+            KnnVectorsFormat::default()
+        );
+    }
+
+    #[test]
     fn the_zstd_codecs_are_opensearchs() {
         use crate::stored_fields::{Mode, ZstdMode};
         let z = ZstdLucene104Codec::new(ZstdMode::zstd(3)).unwrap();

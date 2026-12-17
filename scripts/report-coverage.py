@@ -24,13 +24,13 @@ def summary(report):
             complete = True
             continue
         files += 1
-        if percent < 95:
+        if 20 * int(fields[8]) >= int(fields[7]):
             below.append(f"{fields[9]}  {fields[0]}")
     if not files or not complete:
         raise ValueError("missing Rust file rows or TOTAL")
     if below:
-        return "### Files below 95% line coverage\n```\n" + "\n".join(below) + "\n```"
-    return f"Rust files at or above 95% line coverage: {files} of {files}."
+        return "### Files at or below 95% line coverage\n```\n" + "\n".join(below) + "\n```"
+    return f"Reported Rust files above 95% line coverage: {files} of {files}."
 
 
 if __name__ == "__main__":

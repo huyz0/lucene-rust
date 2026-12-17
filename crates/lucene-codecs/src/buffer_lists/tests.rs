@@ -286,3 +286,33 @@ fn small_bad_and_retired() {
     assert!(l.ram_bytes() > 0);
     assert!(format!("{l:?}").contains("BufferLists"));
 }
+
+#[test]
+fn a_failed_routing_worker_leaves_the_unassigned_tail_searchable() {
+    let lists = BufferLists::new(
+        VectorSimilarityFunction::DotProduct,
+        2,
+        Arc::new(Brute {
+            centroids: vec![vec![1.0, 0.0]],
+            outlier: -1.0,
+            nprobe: 1,
+        }),
+    );
+    assert!(lists.is_empty());
+    lists
+        .push(7, BufferVector::Float32(Arc::new(vec![1.0, 0.0])))
+        .unwrap();
+    assert!(!lists.is_empty());
+    let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _guard = lists.assigner.lock().unwrap();
+        panic!("routing interrupted");
+    }));
+    assert!(failure.is_err());
+    lists.assign_pending(1);
+    assert_eq!(lists.assigned(), 0);
+    assert!(!lists.schedule());
+    let hits = lists
+        .search(&BufferQuery::Float32(vec![1.0, 0.0]), 1, 1, None, 0)
+        .unwrap();
+    assert_eq!(hits, [(7, 1.0)]);
+}

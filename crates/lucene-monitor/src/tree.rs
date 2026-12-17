@@ -320,4 +320,24 @@ mod tests {
         assert!(bad.weight().is_err());
         assert_eq!(total_key(&bad), total_key(&custom(0.0)));
     }
+
+    #[test]
+    fn explicit_weights_control_phase_cutoffs() {
+        let mut tree = QueryTree::Conjunction(vec![
+            QueryTree::term_weighted("f", b"a", 2.0),
+            QueryTree::term_weighted("f", b"b", 1.0),
+        ]);
+        assert!(!tree.advance_phase(1.0));
+        assert_eq!(tree.weight().unwrap(), 2.0);
+        assert!(tree.advance_phase(0.5));
+        let mut selected = Vec::new();
+        tree.collect_terms(&mut selected);
+        assert_eq!(
+            selected,
+            [Term {
+                field: "f".into(),
+                bytes: b"b".to_vec()
+            }]
+        );
+    }
 }

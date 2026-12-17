@@ -116,3 +116,15 @@ fn rounding_and_scaling() {
     assert!(unary("sqrt").is_some() && unary("nope").is_none());
     assert!(binary("pow").is_some() && binary("nope").is_none());
 }
+
+#[test]
+fn ieee_remainder_handles_infinite_and_subnormal_divisors() {
+    assert_eq!(ieee_remainder(-7.5, f64::INFINITY), -7.5);
+    let tiny = f64::from_bits(1);
+    for (dividend, expected) in [(1, tiny), (3, -tiny), (6, -2.0 * tiny), (7, -tiny)] {
+        let x = f64::from_bits(dividend);
+        let p = f64::from_bits(4);
+        assert_eq!(ieee_remainder(x, p).to_bits(), expected.to_bits());
+        assert_eq!(ieee_remainder(-x, -p).to_bits(), (-expected).to_bits());
+    }
+}

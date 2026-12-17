@@ -164,4 +164,27 @@ mod tests {
             Err(IngestError::Compile { .. })
         ));
     }
+
+    #[test]
+    fn evicted_program_is_recompiled_on_demand() {
+        let source = "'first'";
+        let first = compiled(source).unwrap();
+        assert!(Rc::ptr_eq(&first, &compiled(source).unwrap()));
+        for n in 0..CACHED_SCRIPTS {
+            compiled(&format!("'bucket{n}'")).unwrap();
+        }
+        assert!(!Rc::ptr_eq(&first, &compiled(source).unwrap()));
+        assert_eq!(
+            bucket(source, &Constant::Map(vec![])).as_deref(),
+            Ok("first")
+        );
+    }
+
+    #[test]
+    fn grouping_rejects_score_bindings() {
+        let mut env = GroupingEnv { ctx: Value::Null };
+        let error = env.internal("getScore", &[]).unwrap_err();
+        assert_eq!(error.class(), "java.lang.UnsupportedOperationException");
+        assert!(error.message().unwrap().contains("getScore"));
+    }
 }

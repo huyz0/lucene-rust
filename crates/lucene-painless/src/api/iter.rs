@@ -115,3 +115,28 @@ pub fn next(vm: &mut Vm, args: &[Value]) -> Result<Value, Throw> {
         None => crate::api::dynamic::call(vm, &args[0], "next", &[]),
     }
 }
+
+#[test]
+fn iteration_resumes_at_the_current_position_and_reports_exhaustion() {
+    use super::test_support::{i, vm_call};
+    let current = JIter::value(vec![i(1), i(2)]);
+    let args = std::slice::from_ref(&current);
+    assert_eq!(vm_call(next, args).unwrap().java_to_string(), "1");
+    let rest = vm_call(iterator, args).unwrap();
+    let values = std::slice::from_ref(&rest);
+    assert_eq!(vm_call(next, values).unwrap().java_to_string(), "2");
+    assert!(matches!(vm_call(has_next, values), Ok(Value::Bool(false))));
+    assert_eq!(
+        vm_call(next, values).unwrap_err().class(),
+        "java.util.NoSuchElementException"
+    );
+    assert_eq!(
+        vm_call(iterator, &[Value::Null]).unwrap_err().class(),
+        "java.lang.NullPointerException"
+    );
+    let locale = super::locale::static_field("java.util.Locale", "ROOT").unwrap();
+    assert_eq!(
+        vm_call(iterator, &[locale]).unwrap_err().class(),
+        "java.lang.IllegalArgumentException"
+    );
+}

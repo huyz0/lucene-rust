@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 """Regression cases for CI reporting and the compact wildcard refusal matrix."""
+from collections import defaultdict
+import csv
+from io import StringIO
 from pathlib import Path
 import runpy
 import subprocess
@@ -10,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 REPORT = ROOT / "scripts/report-coverage.py"
 summary = runpy.run_path(str(REPORT))["summary"]
 matrix = runpy.run_path(str(ROOT / "opensearch-plugin/e2e/compact_wildcard_matrix.py"))
+coverage = runpy.run_path(str(ROOT / "scripts/check-rust-coverage.py"))
 ROW = "a.rs 20 10 50% 2 0 100% 100 5 95.00% 0 0 -\n"
 TOTAL = ROW.replace("a.rs", "TOTAL")
 
@@ -42,8 +46,72 @@ class QualityChecks(unittest.TestCase):
                 summary(report)
 
     def test_line_threshold(self):
-        self.assertIn("1 of 1", summary(ROW + TOTAL))
-        self.assertIn("94.00%  a.rs", summary(ROW.replace("95.00%", "94.00%") + TOTAL))
+        self.assertIn("95.00%  a.rs", summary(ROW + TOTAL))
+        above = ROW.replace("100 5 95.00%", "20000 999 95.00%")
+        self.assertIn("1 of 1", summary(above + TOTAL))
+        below = ROW.replace("100 5 95.00%", "100 6 94.00%")
+        self.assertIn("94.00%  a.rs", summary(below + TOTAL))
+
+
+class PerFileCoverage(unittest.TestCase):
+    def test_exact_cutoff_and_missing_files(self):
+        tracked = {"a.rs", "b.rs", "c.rs"}
+        counts = defaultdict(dict)
+        # Just above 95% also rounds to 95.00% in the text report.
+        counts["a.rs"] = {n: n <= 19001 for n in range(1, 20001)}
+        counts["b.rs"] = {n: n <= 19 for n in range(1, 21)}
+        self.assertEqual(coverage["evaluate"](tracked, counts),
+                         (1, [(1, "b.rs", 19, 20)], ["c.rs"]))
+
+    def test_csv_keeps_passed_and_unmeasured_files_distinct(self):
+        stream = StringIO()
+        coverage["write_csv"](stream, {"b.rs", "a.rs", "c.rs"},
+                              {"a.rs": {1: True}, "b.rs": {5: False, 2: False, 4: True}})
+        rows = list(csv.DictReader(stream.getvalue().splitlines()))
+        self.assertEqual([r["status"] for r in rows], ["pass", "at_or_below", "unmeasured"])
+        self.assertEqual(rows[1]["missed_lines"], "2 5")
+        self.assertEqual(rows[1]["additional_hits_needed"], "2")
+        self.assertEqual(rows[2]["coverage"], "")
+
+    def test_llvm_summary_stays_separate_from_line_union(self):
+        counts = defaultdict(dict)
+        totals = {}
+        trace = ["SF:a.rs", "DA:1,3", "LF:2", "LH:1", "end_of_record"]
+        coverage["read_trace"](trace, ROOT, {"a.rs"}, counts, totals)
+        stream = StringIO()
+        coverage["write_csv"](stream, {"a.rs"}, counts, totals)
+        row = next(csv.DictReader(stream.getvalue().splitlines()))
+        self.assertEqual(row["coverage"], "100.0000%")
+        self.assertEqual(row["first_trace_coverage"], "50.0000%")
+        coverage["read_trace"](trace, ROOT, {"a.rs"}, counts, totals)
+        self.assertIsNone(totals["a.rs"])
+
+    def test_invalid_llvm_totals(self):
+        for summary in [["LF:1"], ["LH:2", "LF:1"], ["LF:1", "LF:1"], ["LH:x"]]:
+            with self.subTest(summary=summary), self.assertRaises(ValueError):
+                coverage["read_trace"](["SF:a.rs", *summary, "end_of_record"],
+                                       ROOT, {"a.rs"}, defaultdict(dict), {})
+
+    def test_union_uses_source_lines_once(self):
+        counts = defaultdict(dict)
+        tracked = {"a.rs"}
+        for path, hits in [("a.rs", (1, 0)), (ROOT / "a.rs", (0, 1))]:
+            coverage["read_trace"]([f"SF:{path}", f"DA:1,{hits[0]}", f"DA:2,{hits[1]}", "end_of_record"],
+                                   ROOT, tracked, counts)
+        self.assertEqual(counts["a.rs"], {1: True, 2: True})
+        self.assertEqual(coverage["evaluate"](tracked, counts), (1, [], []))
+
+    def test_dependencies_and_empty_sources_cannot_supply_coverage(self):
+        counts = defaultdict(dict)
+        coverage["read_trace"](["SF:../a.rs", "DA:1,3", "end_of_record", "SF:a.rs", "end_of_record"],
+                               ROOT, {"a.rs"}, counts)
+        self.assertEqual(coverage["evaluate"]({"a.rs"}, counts), (0, [], ["a.rs"]))
+
+    def test_invalid_and_truncated_records(self):
+        for lines in [["DA:1,1"], ["SF:a.rs", "DA:1,1"], ["SF:a.rs", "SF:b.rs"],
+                      ["SF:a.rs", "DA:0,1", "end_of_record"], ["SF:a.rs", "DA:2,-1", "end_of_record"]]:
+            with self.subTest(lines=lines), self.assertRaises(ValueError):
+                coverage["read_trace"](lines, ROOT, {"a.rs"}, defaultdict(dict))
 
 
 if __name__ == "__main__":

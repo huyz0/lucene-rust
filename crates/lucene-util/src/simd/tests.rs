@@ -478,3 +478,28 @@ fn f16_widening_matches_scalar_for_every_half() {
     f16_le_to_f32(&all[2 * 0x3c00..2 * 0x3c00 + 20], &mut out);
     assert_eq!(out, [1.0, 1.0 + 1.0 / 1024.0, 1.0 + 2.0 / 1024.0]);
 }
+
+#[test]
+#[should_panic(expected = "nibble_luts: 3 values for 12 table bytes")]
+fn nibble_luts_rejects_an_incomplete_group_even_when_the_length_ratio_matches() {
+    nibble_luts(&[1, 2, 3], &mut [0; 12]);
+}
+
+#[test]
+#[should_panic(expected = "nibble_luts: 8 values for 31 table bytes")]
+fn nibble_luts_rejects_a_short_second_table() {
+    nibble_luts(&[0; 8], &mut [0; 31]);
+}
+
+#[test]
+#[should_panic(expected = "quantize_residual: 8 outputs for 9 dimensions")]
+fn quantize_residual_checks_the_partial_lane_after_a_full_vector() {
+    quantize_residual(
+        &[0.0; 9],
+        &[0.0; 10],
+        [0.0, 1.0],
+        15.0,
+        1.0 / 15.0,
+        &mut [0; 8],
+    );
+}

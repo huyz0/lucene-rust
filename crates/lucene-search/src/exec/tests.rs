@@ -4098,3 +4098,93 @@ fn a_cancelled_request_stops_a_segment_at_its_next_window() {
     assert!(r.is_err());
     assert!((1500..=4096).contains(&seen), "saw {seen}");
 }
+
+#[test]
+fn clipped_runs_keep_score_bounds_and_respect_the_exclusive_end() {
+    let run = Runs::new(vec![(2, 9)], 1.0, false);
+    let mut scorer = super::Below::new(Box::new(run), 5);
+    assert_eq!(scorer.next_doc().unwrap(), 2);
+    assert!(!scorer.max_score_unbounded());
+    assert_eq!(scorer.doc_id_run_end(), 5);
+    assert_eq!(scorer.two_phase_run_end(), 2);
+    assert_eq!(scorer.advance(5).unwrap(), NO_MORE_DOCS);
+    assert_eq!(scorer.doc_id(), NO_MORE_DOCS);
+}
+
+#[test]
+fn profiling_preserves_scorer_capabilities_and_excludes_unrelated_children() {
+    use super::profile::{profiled, wrap_child, Guard, Session};
+    use crate::query::{Clause, TermQuery};
+    let session = Session::new();
+    let _guard = Guard::install(&session);
+    let root = Clause::Term(TermQuery::new("f", "a"));
+    let other = Clause::Term(TermQuery::new("g", "b"));
+    let run = || -> BoxScorer<'static> { Box::new(Runs::new(vec![(2, 9)], 1.5, false)) };
+    assert_eq!(wrap_child(&other, run()).cost(), 7);
+    assert!(session.report().is_empty());
+    let mut scorer = profiled(&root, || {
+        let child = wrap_child(&other, run());
+        assert_eq!(child.cost(), 7);
+        profiled(&other, || Ok(Some(child)))
+    })
+    .unwrap()
+    .unwrap();
+    assert_eq!(scorer.next_doc().unwrap(), 2);
+    assert_eq!(scorer.two_phase_run_end(), 2);
+    assert_eq!(scorer.doc_id_run_end(), 9);
+    assert!(!scorer.max_score_unbounded());
+    assert_eq!(scorer.indri_boost(), None);
+    assert_eq!(scorer.smoothing_score(4).unwrap(), 0.0);
+    assert_eq!(scorer.score().unwrap(), 1.5);
+    assert_eq!(session.report().len(), 1);
+}
+
+#[test]
+fn substring_advance_skips_blocks_without_losing_hits_in_the_current_block() {
+    use crate::extended_query::{SubstringKind, SubstringQuery};
+    use lucene_codecs::doc_values::Lucene90DocValuesFormat;
+    use lucene_index::document::{BinaryDocValuesField, Document};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+    writer.set_doc_values_format_for_field("msg", Lucene90DocValuesFormat::rust_substring(3));
+    for doc_id in 0..96 {
+        let mut document = Document::new();
+        let text = if matches!(doc_id, 1 | 3 | 5 | 38 | 70 | 92) {
+            "needle"
+        } else {
+            "other"
+        };
+        document.add(BinaryDocValuesField::new("msg", text.as_bytes().to_vec()));
+        writer.add_fields_document(&document).unwrap();
+    }
+    writer.commit().unwrap();
+    writer.close().unwrap();
+    let reader = crate::directory_reader::DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let ctx = super::LeafContext::for_spans(&segments[0]);
+    // A single byte scans all blocks, whereas trigrams narrow the candidates.
+    for pattern in ["n", "needle"] {
+        let query = SubstringQuery::new("msg", SubstringKind::Contains, pattern, false).unwrap();
+        let mut scorer = super::substring::substring(&ctx, &query, 2.5, Mode::Complete)
+            .unwrap()
+            .unwrap();
+        assert!(scorer.cost() >= 6);
+        assert_eq!(scorer.next_doc().unwrap(), 1);
+        assert_eq!(scorer.advance(4).unwrap(), 5);
+        assert_eq!(scorer.advance(32).unwrap(), 38);
+        assert_eq!(scorer.score().unwrap(), 2.5);
+        assert_eq!(scorer.advance(67).unwrap(), 70);
+        assert_eq!(scorer.next_doc().unwrap(), 92);
+        assert_eq!(scorer.advance(NO_MORE_DOCS).unwrap(), NO_MORE_DOCS);
+        assert_eq!(scorer.doc_id(), NO_MORE_DOCS);
+    }
+    let absent = SubstringQuery::new("missing", SubstringKind::Contains, "n", false).unwrap();
+    assert!(
+        super::substring::substring(&ctx, &absent, 1.0, Mode::Complete)
+            .unwrap()
+            .is_none()
+    );
+}

@@ -136,3 +136,48 @@ impl Drop for MapLeaf<'_> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn map_script(source: &str, state: Constant) -> PainlessMetricMap {
+        let spec =
+            super::super::source_spec(11, source, Constant::Map(vec![]), "idx", 0, vec![]).unwrap();
+        PainlessMetricMap::new(spec, state).unwrap()
+    }
+
+    #[test]
+    fn shard_size_limit_counts_the_encoded_string_header() {
+        let overhead = ir::encode_constant(&Constant::Str(String::new())).len();
+        let capacity = MAX_STATE_BYTES.checked_sub(overhead).unwrap();
+        for n in [capacity, capacity.saturating_add(1)] {
+            let map = map_script("state.x = 1", Constant::Str("x".repeat(n)));
+            if n == capacity {
+                assert!(matches!(map.finish().unwrap(),Constant::Str(s) if s.len()==n));
+            } else {
+                assert!(
+                    matches!(map.finish(),Err(Error::IllegalArgument(msg)) if msg.contains("over the limit"))
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn non_string_map_key_surfaces_at_finish_without_emitting_values() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/data/painless-score/index");
+        let dir = lucene_store::FsDirectory::open(&path);
+        let reader = lucene_search::directory_reader::DirectoryReader::open(&dir).unwrap();
+        let map = map_script("state[1] = 7", Constant::Map(vec![]));
+        let mut leaf = map.open(&reader.segment_readers()[0]).unwrap();
+        let mut out = vec![42];
+        leaf.mapped(0, &[3.0], &mut out).unwrap();
+        leaf.values(0, &mut out).unwrap();
+        assert_eq!(out, [42]);
+        drop(leaf);
+        assert!(
+            matches!(map.finish(),Err(Error::IllegalArgument(msg)) if msg.contains("scripted_metric state") && msg.contains("map key"))
+        );
+    }
+}

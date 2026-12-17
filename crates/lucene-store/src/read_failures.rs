@@ -277,9 +277,14 @@ mod tests {
     fn only_threads_in_a_checked_call_are_checked() {
         // SAFETY: gettid has no preconditions.
         let tid = unsafe { libc::syscall(libc::SYS_gettid) } as u32;
+        assert!(!checked_here());
         set_checked(true);
+        assert!(checked_here());
         assert!(is_checked(tid));
+        assert!(!std::thread::spawn(checked_here).join().unwrap());
+        assert!(checked_here());
         set_checked(false);
+        assert!(!checked_here());
         assert!(!is_checked(tid));
         let other = std::thread::spawn(|| {
             set_checked(true);

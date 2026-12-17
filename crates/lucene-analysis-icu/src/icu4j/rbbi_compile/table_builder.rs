@@ -533,3 +533,27 @@ impl RuleBuilder {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::icu4j::rbbi::{RuleBasedBreakIterator, DONE};
+
+    #[test]
+    fn start_marker_preserves_both_anchored_and_regular_matches() {
+        let mut it = RuleBasedBreakIterator::from_rules("[x{bof}]ab{42}; cd{7}; .;").unwrap();
+        it.set_text(&crate::icu4j::utf16::units("abcd"));
+        assert_eq!((it.next(), it.get_rule_status()), (2, 42));
+        assert_eq!((it.next(), it.get_rule_status()), (4, 7));
+        assert_eq!(it.next(), DONE);
+    }
+
+    #[test]
+    fn a_missing_forward_tree_is_a_builder_error() {
+        let mut b = RuleBuilder::new("").unwrap();
+        assert_eq!(
+            b.build_forward_table().unwrap_err().message(),
+            "Error 66049 in the break rule table builder"
+        );
+    }
+}

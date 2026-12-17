@@ -1,7 +1,8 @@
 //! `Map` and its augmentations; `Map.Entry`.
 //!
 //! `keySet()`, `values()` and `entrySet()` return copies (Java's are live
-//! views); `Map.Entry.setValue` writes through.
+//! views). Entries from a mutable map's `entrySet` write through.
+//! Navigation methods and `Map.entry` return immutable snapshots.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -140,17 +141,16 @@ pub fn static_lookup(name: &str, _arity: usize) -> Option<ApiFn> {
             ))
         },
         "entry" => |_vm, a| {
-            Ok(Value::object(MapEntry {
-                key: a[0].clone(),
-                value: RefCell::new(a[1].clone()),
-                map: None,
-            }))
+            if matches!(a[0], Value::Null) || matches!(a[1], Value::Null) {
+                return Err(npe());
+            }
+            Ok(snapshot(a[0].clone(), a[1].clone()))
         },
         _ => return None,
     })
 }
 
-/// A `Map.Entry`, writing `setValue` through to its map.
+/// A `Map.Entry` backed by a map, or an immutable snapshot when detached.
 #[derive(Debug)]
 pub struct MapEntry {
     pub key: Value,
@@ -210,16 +210,31 @@ impl JObject for MapEntry {
             ("getKey", 0) => self.key.clone(),
             ("getValue", 0) => self.value.borrow().clone(),
             ("setValue", 1) => {
-                if let Some(m) = &self.map {
-                    if let Some(v) = m.borrow_mut().map.get_mut(&self.key) {
-                        *v = args[0].clone();
-                    }
+                let Some(m) = &self.map else {
+                    return Some(Err(Throw::no_message(
+                        "java.lang.UnsupportedOperationException",
+                    )));
+                };
+                if let Err(error) = check_mutable(m) {
+                    return Some(Err(error));
+                }
+                if let Some(v) = m.borrow_mut().map.get_mut(&self.key) {
+                    *v = args[0].clone();
                 }
                 std::mem::replace(&mut *self.value.borrow_mut(), args[0].clone())
             }
             _ => return None,
         }))
     }
+}
+
+// NavigableMap accessors and Map.entry return immutable snapshots.
+fn snapshot(key: Value, value: Value) -> Value {
+    Value::object(MapEntry {
+        key,
+        value: RefCell::new(value),
+        map: None,
+    })
 }
 
 fn entry(m: &Rc<RefCell<JMapValue>>, k: &Value, v: &Value) -> Value {
@@ -526,7 +541,7 @@ pub fn call(vm: &mut Vm, recv: &Value, name: &str, args: &[Value]) -> Option<Res
             ("firstEntry", 0) | ("lastEntry", 0) => {
                 let es = entries(&m);
                 let e = if name == "firstEntry" { es.first() } else { es.last() };
-                e.map_or(Value::Null, |(k, v)| entry(&m, k, v))
+                e.map_or(Value::Null, |(k, v)| snapshot(k.clone(), v.clone()))
             }
             ("ceilingKey", 1) | ("floorKey", 1) | ("higherKey", 1) | ("lowerKey", 1) => {
                 let keys = m.borrow().map.keys();
@@ -537,7 +552,7 @@ pub fn call(vm: &mut Vm, recv: &Value, name: &str, args: &[Value]) -> Option<Res
                 match collection::navigate(&keys, &args[0], name.trim_end_matches("Entry")).cloned() {
                     Some(k) => {
                         let v = get_value(&m.borrow(), &k);
-                        entry(&m, &k, &v)
+                        snapshot(k, v)
                     }
                     None => Value::Null,
                 }
@@ -571,7 +586,7 @@ pub fn call(vm: &mut Vm, recv: &Value, name: &str, args: &[Value]) -> Option<Res
                 match e {
                     Some((k, v)) => {
                         m.borrow_mut().map.remove(k);
-                        Value::object(MapEntry { key: k.clone(), value: RefCell::new(v.clone()), map: None })
+                        snapshot(k.clone(), v.clone())
                     }
                     None => Value::Null,
                 }

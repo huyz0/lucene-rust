@@ -1252,3 +1252,7 @@ pub fn stem(env: &mut SnowballEnv) -> bool {
     r_Normalize_post(env, context);
     return true
 }
+
+#[cfg(test)]
+#[path = "../arabic_tests.rs"]
+mod tests;

@@ -520,6 +520,32 @@ mod tests {
     }
 
     #[test]
+    fn tracked_merge_forwards_read_hints_and_refuses_temp_files_after_abort() {
+        use lucene_store::IndexOutput;
+        let dir = ByteBuffersDirectory::new();
+        let tracked = crate::created_outputs::CreatedOutputs::new(&dir);
+        let progress = Arc::new(OneMergeProgress::new());
+        let limiter = Arc::new(MergeRateLimiter::new(progress.clone()));
+        let merge = MergeDirectory::new(&tracked, limiter);
+        let mut out = merge
+            .create_temp_output_with_estimate("t", "x", Some(3))
+            .unwrap();
+        let name = out.name().to_owned();
+        out.write_bytes(b"abc");
+        out.close().unwrap();
+        assert_eq!(&merge.open_aligned(&name, 4096).unwrap()[..], b"abc");
+        assert!(merge.open_aligned(&name, 17).is_err());
+        assert!(merge.open_member(&name, 1, 2, "part").unwrap().is_none());
+        progress.abort();
+        assert!(merge
+            .create_temp_output_with_estimate("t", "x", None)
+            .is_err());
+        assert_eq!(tracked.files().len(), 1);
+        assert!(tracked.files().contains(&name));
+        assert_eq!(dir.list_all().unwrap(), [name]);
+    }
+
+    #[test]
     fn the_merge_directory_throttles_every_output_and_forwards_the_rest() {
         let dir = ByteBuffersDirectory::new();
         let limiter = Arc::new(MergeRateLimiter::new(Arc::new(OneMergeProgress::new())));

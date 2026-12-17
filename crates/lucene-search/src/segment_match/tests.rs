@@ -155,3 +155,12 @@ fn a_match_all_is_seen_through_its_wrappers() {
     assert!(!matches_everything(&Clause::Boolean(Box::new(b))));
     assert!(!matches_everything(&term()));
 }
+
+#[test]
+fn ordering_a_scored_range_keeps_the_first_score_for_each_doc() {
+    let mut docs = vec![9, 2, 4, 2, 9];
+    let mut scores = vec![1., 2., 3., 4., 5.];
+    order_scored_hits(&mut docs, &mut scores);
+    assert_eq!(docs, [2, 4, 9]);
+    assert_eq!(scores, [2., 3., 1.]);
+}

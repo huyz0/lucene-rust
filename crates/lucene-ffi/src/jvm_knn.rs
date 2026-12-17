@@ -171,3 +171,16 @@ pub(crate) unsafe fn write_hits(
     }
     Ok(())
 }
+
+#[test]
+fn insufficient_space_reports_required_count_without_partial_hits() {
+    let hits = [lucene_search::ScoreDoc {
+        doc_id: 2,
+        score: 0.5,
+    }; 2];
+    let (mut doc, mut score, mut count) = (-1, -1.0, 0);
+    // SAFETY: each output points to one writable value, matching the capacity.
+    let result = unsafe { write_hits(&hits, &mut doc, &mut score, 1, &mut count) };
+    assert_eq!(result, Err(FfiStatus::BufferTooSmall));
+    assert_eq!((doc, score, count), (-1, -1.0, hits.len()));
+}

@@ -681,3 +681,21 @@ impl TermsDictionaryFormat for RamOnlyPostingsFormat {
 
 #[cfg(test)]
 mod tests;
+
+#[test]
+fn dictionary_reader_declines_the_disk_postings_path() {
+    use lucene_codecs::field_infos::FieldInfos;
+    let infos = FieldInfos::new(Vec::new()).unwrap();
+    let state = SegmentReadState {
+        field_infos: &infos,
+        segment_id: &[0; 16],
+        segment_suffix: "",
+        max_doc: 1,
+    };
+    let format = RamOnlyPostingsFormat::spi();
+    assert!(!format.writes_postings());
+    assert!(matches!(
+        format.read(&[], &state),
+        Err(blocktree::Error::Unsupported(_))
+    ));
+}

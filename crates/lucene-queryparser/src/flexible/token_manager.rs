@@ -24,6 +24,9 @@ use std::ops::{Deref, DerefMut};
 
 use crate::javacc::{CharStream, Dfa, Lexer, NfaCore, Token, TokenMgrError, NO_KIND};
 
+#[cfg(test)]
+mod tests;
+
 static JJ_BIT_VEC0: [u64; 4] = [0x1, 0x0, 0x0, 0x0];
 static JJ_BIT_VEC1: [u64; 4] = [
     0xfffffffffffffffe,

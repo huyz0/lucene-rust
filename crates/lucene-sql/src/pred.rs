@@ -341,4 +341,22 @@ mod tests {
         assert!(err.contains("match_text"), "{err}");
         assert_eq!(udf.return_type(&[]).unwrap(), DataType::Boolean);
     }
+
+    #[test]
+    fn integer_literals_must_fit_the_signed_range_without_wrapping() {
+        for (value, expected) in [
+            (lit(i8::MIN), -128),
+            (lit(i16::MIN), -32768),
+            (lit(i32::MIN), i64::from(i32::MIN)),
+            (lit(u8::MAX), 255),
+            (lit(u16::MAX), 65535),
+            (lit(u32::MAX), i64::from(u32::MAX)),
+            (lit(i64::MAX as u64), i64::MAX),
+        ] {
+            assert_eq!(literal_i64(&value), Some(expected));
+        }
+        assert_eq!(literal_i64(&lit(1_u64 << 63)), None);
+        assert_eq!(literal_i64(&lit(u64::MAX)), None);
+        assert_eq!(literal_i64(&lit(1.5)), None);
+    }
 }

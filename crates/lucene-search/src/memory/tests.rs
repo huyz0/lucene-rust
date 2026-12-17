@@ -168,6 +168,11 @@ fn freezing_refuses_fields_and_similarities_and_reset_thaws() {
 fn a_query_that_matches_nothing_scores_zero() {
     let mut mi = MemoryIndex::default();
     mi.add_field_text("body", "a", &std_analyzer()).unwrap();
+    assert!(mi.any_match(&term("body", "a")).unwrap());
+    assert!(!mi.any_match(&term("body", "zzz")).unwrap());
+    assert!(!mi
+        .any_match(&Clause::MatchNoDocs(crate::query::MatchNoDocsQuery::new()))
+        .unwrap());
     assert_eq!(mi.search(&term("body", "zzz")).unwrap(), 0.0);
     assert_eq!(
         mi.search(&Clause::MatchNoDocs(crate::query::MatchNoDocsQuery::new()))

@@ -398,6 +398,32 @@ mod tests {
     }
 
     #[test]
+    fn invalid_results_identify_the_script_context_and_return_type() {
+        let tmp = index();
+        let dir = lucene_store::FsDirectory::open(tmp.path());
+        let reader = lucene_search::directory_reader::DirectoryReader::open(&dir).unwrap();
+        let seg = &reader.segment_readers()[0];
+        for (context, source, expected) in [
+            (0, "true", "score script must return a number, not boolean"),
+            (2, "1", "filter script must return a boolean, not number"),
+            (3, "null", "sort script must return a number, not null"),
+            (
+                0,
+                "[1, 2]",
+                "score script must return a number, not an array",
+            ),
+            (3, "({})", "sort script must return a number, not object"),
+        ] {
+            let blob = spec(context, source, &params(&[]), &[]);
+            let decoded = Arc::new(decode_spec(&mut Cursor::new(&blob.0)).unwrap());
+            let mut script = js_scripts(&decoded, seg, Leaf::Ord(0), None).unwrap();
+            script.env.doc = 0;
+            let error = script.run_value().unwrap_err().to_string();
+            assert!(error.contains(expected), "{source}: {error}");
+        }
+    }
+
+    #[test]
     fn params_read_as_their_values() {
         let c = ir::Constant::Map(vec![
             (ir::Constant::Str("a".into()), ir::Constant::Int(1)),

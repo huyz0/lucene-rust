@@ -172,6 +172,59 @@ mod tests {
     }
 
     #[test]
+    fn quota_retry_evicts_only_the_oldest_idle_range_of_the_right_kind() {
+        let cache = LocalSlices::default();
+        let key = |file, backing| LocalRange {
+            file,
+            start: 0,
+            end: 4,
+            backing,
+        };
+        let load = || Ok(Input::Owned(vec![5; 4]));
+        let heap = key(1, Backing::Heap);
+        let busy = key(2, Backing::Disk);
+        let cold = key(3, Backing::Disk);
+        let hot = key(4, Backing::Disk);
+        cache.get_or_load(heap, load).unwrap();
+        let held = cache.get_or_load(busy, load).unwrap();
+        cache.get_or_load(hot, load).unwrap();
+        cache.get_or_load(cold, load).unwrap();
+        cache
+            .get_or_load(hot, || panic!("expected cache hit"))
+            .unwrap();
+        let attempts = std::cell::Cell::new(0usize);
+        let added = cache
+            .get_or_load(key(5, Backing::Disk), || {
+                attempts.set(attempts.get().saturating_add(1usize));
+                if attempts.get() == 1 {
+                    return Err(crate::Error::local_input_shortfall(
+                        "full".into(),
+                        12,
+                        4,
+                        12,
+                    ));
+                }
+                load()
+            })
+            .unwrap();
+        assert_eq!(attempts.get(), 2);
+        assert_eq!(&*added, &[5; 4]);
+        assert_eq!(&*held, &[5; 4]);
+        {
+            let slots = lock_ignoring_poison(&cache.slots);
+            assert!(!slots.contains_key(&cold));
+            assert!(
+                slots.contains_key(&busy) && slots.contains_key(&hot) && slots.contains_key(&heap)
+            );
+        }
+        assert!(cache.evict_idle_heap());
+        assert!(!cache.evict_idle_heap());
+        cache.forget_file(2);
+        assert!(!lock_ignoring_poison(&cache.slots).contains_key(&busy));
+        assert_eq!(&*held, &[5; 4]);
+    }
+
+    #[test]
     fn impossible_admission_keeps_an_idle_range_warm() {
         use crate::error::Error;
 

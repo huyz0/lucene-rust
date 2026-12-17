@@ -107,6 +107,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn capacity_refusals_report_only_recoverable_shortfalls() {
+        let unknown = Error::local_input_capacity("busy".into());
+        assert!(unknown.is_local_input_capacity());
+        assert_eq!(unknown.local_input_shortfall_bytes(), None);
+        assert_eq!(unknown.to_string(), "busy");
+        for (in_use, requested, want) in [(80, 30, Some(10)), (120, 30, Some(30)), (0, 101, None)] {
+            let refusal = Error::local_input_shortfall("quota".into(), in_use, requested, 100);
+            assert!(refusal.is_local_input_capacity());
+            assert_eq!(refusal.local_input_shortfall_bytes(), want);
+        }
+        for other in [
+            Error::Io(std::io::ErrorKind::WouldBlock.into()),
+            Error::Corrupted("busy".into()),
+        ] {
+            assert!(!other.is_local_input_capacity());
+            assert_eq!(other.local_input_shortfall_bytes(), None);
+        }
+    }
+
+    #[test]
     fn io_helpers_carry_the_java_exception_kind() {
         assert!(Error::no_such_file("x").is_no_such_file());
         let e = Error::file_already_exists("y");

@@ -176,3 +176,54 @@ pub fn function_static(name: &str, arity: usize) -> Option<ApiFn> {
         _ => return None,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::api::test_support::{call, i, t, vm_call};
+
+    #[test]
+    fn predicates_short_circuit_and_validate_boolean_results() {
+        let identity = vm_call(function_static("identity", 0).unwrap(), &[]).unwrap();
+        let not = negate(identity);
+        let yes = Value::Bool(true);
+        let no = Value::Bool(false);
+        assert_eq!(t(&not, "test", std::slice::from_ref(&yes)), "false");
+        let positive = call(&not, "negate", &[]).unwrap();
+        let both = call(&positive, "and", std::slice::from_ref(&not)).unwrap();
+        let either = call(&positive, "or", &[not]).unwrap();
+        for value in [yes, no] {
+            assert_eq!(t(&both, "test", std::slice::from_ref(&value)), "false");
+            assert_eq!(t(&either, "test", &[value]), "true");
+        }
+        // The second function would fail if evaluated.
+        let broken = comparator_static("naturalOrder", 0).unwrap();
+        let invalid = vm_call(broken, &[]).unwrap();
+        let and = call(&positive, "and", std::slice::from_ref(&invalid)).unwrap();
+        let or = call(&positive, "or", &[invalid]).unwrap();
+        assert_eq!(t(&and, "test", &[Value::Bool(false)]), "false");
+        assert_eq!(t(&or, "test", &[Value::Bool(true)]), "true");
+        assert_eq!(
+            call(&positive, "test", &[Value::Null]).unwrap_err().class(),
+            "java.lang.NullPointerException"
+        );
+        assert_eq!(
+            call(&positive, "test", &[i(1)]).unwrap_err().class(),
+            "java.lang.ClassCastException"
+        );
+    }
+
+    #[test]
+    fn comparator_factory_applies_keys_and_can_reverse_natural_order() {
+        let identity = vm_call(function_static("identity", 0).unwrap(), &[]).unwrap();
+        assert_eq!(t(&identity, "apply", &[i(7)]), "7");
+        let by_key = vm_call(comparator_static("comparingInt", 1).unwrap(), &[identity]).unwrap();
+        let reverse = vm_call(comparator_static("reverseOrder", 0).unwrap(), &[]).unwrap();
+        for (x, y, expected) in [(1, 2, -1i32), (2, 2, 0), (3, 2, 1)] {
+            assert_eq!(t(&by_key, "compare", &[i(x), i(y)]), expected.to_string());
+            assert_eq!(t(&reverse, "compare", &[i(y), i(x)]), expected.to_string());
+        }
+        assert!(function_static("identity", 1).is_none());
+        assert!(comparator_static("reverseOrder", 1).is_none());
+    }
+}

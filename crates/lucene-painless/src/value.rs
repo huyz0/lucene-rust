@@ -25,9 +25,21 @@ pub type JStr = Rc<str>;
 pub enum ListKind {
     ArrayList,
     LinkedList,
-    /// `Collections.unmodifiableList`, `List.of`, `Arrays.asList` (fixed size).
+    /// `Collections.unmodifiableList` and `List.of` reject even no-op sorts.
     Immutable,
+    /// `Collections.emptyList` and `Collections.singletonList` allow sorting.
+    Empty,
+    Singleton,
+    /// `Collections.nCopies` inherits the default List methods but rejects writes.
+    Copies,
+    /// `Arrays.asList` allows replacing elements but not structural changes.
     FixedSize,
+}
+
+impl ListKind {
+    pub(crate) fn allows_set(self) -> bool {
+        matches!(self, Self::ArrayList | Self::LinkedList | Self::FixedSize)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -172,6 +184,9 @@ impl Value {
             Value::List(l) => match l.borrow().kind {
                 ListKind::ArrayList => "java.util.ArrayList".into(),
                 ListKind::LinkedList => "java.util.LinkedList".into(),
+                ListKind::Empty => "java.util.Collections$EmptyList".into(),
+                ListKind::Copies => "java.util.Collections$CopiesList".into(),
+                ListKind::Singleton => "java.util.Collections$SingletonList".into(),
                 ListKind::Immutable => "java.util.ImmutableCollections$ListN".into(),
                 ListKind::FixedSize => "java.util.Arrays$ArrayList".into(),
             },

@@ -48,7 +48,7 @@ pub const DEFAULT_CHUNK_SIZE: u32 = 64 * 1024;
 /// The largest chunk accepted, so a corrupt header cannot ask for a huge
 /// allocation.
 pub const MAX_CHUNK_SIZE: u32 = 16 * 1024 * 1024;
-const FIXED_HEADER_LEN: usize = 4 + 1 + 1 + 4 + 2 + 2;
+pub(crate) const FIXED_HEADER_LEN: usize = 4 + 1 + 1 + 4 + 2 + 2;
 /// Chunks per parallel decryption task: 1 MiB of plaintext at the default
 /// chunk size. A file of at most this many chunks is decrypted on the
 /// calling thread.

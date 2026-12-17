@@ -498,6 +498,15 @@ fn default_is_a_fresh_decoder() {
 #[test]
 #[ignore = "microbenchmark"]
 fn bench_decode_and_encode_min_of_n() {
+    exercise_reused_buffers(60, 4000);
+}
+
+#[test]
+fn reused_encoder_and_decoder_match_the_reference_after_multiple_passes() {
+    exercise_reused_buffers(2, 3);
+}
+
+fn exercise_reused_buffers(rounds: u32, iterations: u32) {
     use std::time::{Duration, Instant};
     fn min_of_n(n: u32, inner: u32, mut f: impl FnMut()) -> Duration {
         let mut best = Duration::from_secs(9999);
@@ -518,17 +527,19 @@ fn bench_decode_and_encode_min_of_n() {
         let mut bytes = Vec::new();
         for_encode(&mut values.clone(), bits, &mut bytes);
         let (mut fu, mut ints) = (ForUtil::new(), [0u32; BLOCK_SIZE]);
-        let d = min_of_n(60, 4000, || {
+        let d = min_of_n(rounds, iterations, || {
             let mut r = SliceInput::new(std::hint::black_box(&bytes));
             fu.decode(bits, &mut r, &mut ints).unwrap();
             std::hint::black_box(&ints);
         });
         let mut out = Vec::with_capacity(num_bytes(bits));
-        let e = min_of_n(60, 4000, || {
+        let e = min_of_n(rounds, iterations, || {
             let mut scratch = *std::hint::black_box(&values);
             out.clear();
             fu.encode(&mut scratch, bits, &mut out);
         });
+        assert_eq!(ints, values, "decoded values for {bits} bits");
+        assert_eq!(out, bytes, "encoded bytes for {bits} bits");
         println!("bits={bits:2} decode={d:?} encode={e:?}");
     }
 }

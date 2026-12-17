@@ -185,3 +185,26 @@ fn the_generator_stays_below_its_bound() {
     }
     assert_ne!(seed(&[1; 16], 3, b"12"), seed(&[1; 16], 3, b"13"));
 }
+
+#[test]
+fn codec_registers_both_posting_formats_for_segment_cleanup() {
+    let writer = SparseCodec.segment_files_writer().unwrap();
+    assert_eq!(writer.extensions(), &["sit", "sip", "nsparse", "nsparsec"]);
+}
+
+#[test]
+fn negative_forward_tokens_do_not_create_unsigned_postings() {
+    let mut field = FieldClusterer::new(&sparse_field(&[]), 3).unwrap();
+    let bytes = [
+        (-1i32).to_be_bytes(),
+        1.0f32.to_be_bytes(),
+        42i32.to_be_bytes(),
+        1.0f32.to_be_bytes(),
+    ]
+    .concat();
+    field.add(1, &bytes).unwrap();
+    assert_eq!(field.postings.len(), 1);
+    assert_eq!(field.postings[b"42".as_slice()][0].0, 1);
+    assert!(field.add(1, &bytes).is_err());
+    assert!(field.add(3, &bytes).is_err());
+}

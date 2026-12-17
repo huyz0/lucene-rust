@@ -572,3 +572,14 @@ pub const MERGE_POLICY_TIERED: i32 = 0;
 pub const MERGE_POLICY_LOG_BYTE_SIZE: i32 = 1;
 /// `NoMergePolicy`.
 pub const MERGE_POLICY_NONE: i32 = 2;
+
+#[test]
+fn invalid_paged_zstd_levels_name_the_setting() {
+    for level in [i32::MIN, i32::MAX] {
+        assert!(matches!(
+            stored_fields_codec(STORED_FIELDS_ZSTD_PAGED, level),
+            Err(Status::InvalidArgument)
+        ));
+        assert!(crate::status::last_error().starts_with("index.codec.compression_level:"));
+    }
+}

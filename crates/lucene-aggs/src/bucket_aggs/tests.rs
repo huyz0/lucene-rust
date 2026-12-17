@@ -1668,6 +1668,34 @@ fn counting_buckets_from_points_matches_bucketing_each_value() {
     opened.open_points().unwrap();
     let segments = opened.as_open_segments();
     assert_eq!(segments.len(), 1);
+    // Adjacent integral ranges share one point walk. A value on a
+    // boundary belongs only to the range beginning at that boundary.
+    let ranges = vec![(-300., 0.), (0., 12345.), (12345., 20000.)];
+    let expected: Vec<_> = ranges
+        .iter()
+        .map(|&(lo, hi)| {
+            values
+                .iter()
+                .filter(|&&v| (lo..hi).contains(&(v as f64)))
+                .count() as u64
+        })
+        .collect();
+    let node = AggNode::Range {
+        field: "ts".into(),
+        kind: ValueKind::Long,
+        ranges,
+        subs: vec![],
+        missing: None,
+        script: None,
+    };
+    let Some(PointCounts::Fixed(counts)) = count_from_points(&node, &segments[0], None).unwrap()
+    else {
+        panic!("adjacent ranges must count from points")
+    };
+    assert_eq!(counts, expected);
+    assert!(count_from_points(&node, &segments[0], Some((1, 4)))
+        .unwrap()
+        .is_none());
     for interval in [1000i64, 397, 50_000] {
         let rounding = DateRounding {
             kind: RoundingKind::Interval(interval),
@@ -4377,4 +4405,489 @@ fn a_weighted_avg_over_an_index_matches_a_scan_of_both_fields() {
         (got_sum - sum).abs() <= sum.abs() * 1e-12,
         "{got_sum} vs {sum}"
     );
+}
+
+/// One segment with missing fields, repeated terms and multivalued rows.
+fn mixed_rows(invalid_source: bool) -> DirectoryReader {
+    use lucene_index::document::{
+        Document, Field, KeywordField, SortedNumericDocValuesField, Store, StoredValue,
+    };
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    {
+        let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+        for (id, (key, values, source)) in [
+            (Some("c"), vec![7, -2], Some(r#"{"body":"red red blue"}"#)),
+            (None, vec![], None),
+            (
+                Some("a"),
+                vec![3],
+                Some(if invalid_source {
+                    "{"
+                } else {
+                    r#"{"body":["blue","green"]}"#
+                }),
+            ),
+            (Some("c"), vec![0], Some(r#"{"body":"green"}"#)),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut doc = Document::new();
+            doc.add(Field::stored("id", StoredValue::Int(id as i32)));
+            if let Some(source) = source {
+                doc.add(Field::stored(
+                    "_source",
+                    StoredValue::Binary(source.as_bytes().to_vec()),
+                ));
+            }
+            doc.add(Field::stored("tail", StoredValue::Int(1)));
+            if let Some(key) = key {
+                doc.add(KeywordField::new("key", key, Store::No));
+            }
+            for v in values {
+                doc.add(SortedNumericDocValuesField::new("n", v));
+            }
+            doc.add(SortedNumericDocValuesField::new("id_number", id as i64));
+            writer.add_fields_document(&doc).unwrap();
+        }
+        writer.commit().unwrap();
+    }
+    DirectoryReader::open(&dir).unwrap()
+}
+
+#[test]
+fn significant_text_counts_documents_and_refuses_a_partial_result() {
+    let analyzer = lucene_analysis::factory::CustomAnalyzer::builder()
+        .with_tokenizer("whitespace", &[])
+        .unwrap()
+        .build()
+        .unwrap();
+    let source = Arc::new(crate::significant_text::TextSource {
+        source_fields: vec!["body".into()],
+        field: "body".into(),
+        analyzer: Arc::new(analyzer),
+        dedup: true,
+    });
+    let node = AggNode::SignificantTerms {
+        field: "body".into(),
+        numeric: false,
+        terms: true,
+        missing_term: None,
+        missing: None,
+        text: Some(source),
+        cells: None,
+        subs: vec![],
+    };
+    let collect_text = |invalid| {
+        let reader = mixed_rows(invalid);
+        run(
+            &reader,
+            &all(),
+            std::slice::from_ref(&node),
+            &whole(&reader),
+        )
+        .unwrap()
+        .remove(0)
+        .remove(0)
+    };
+    let term = |s: &str| SignificantKey::Term(s.as_bytes().to_vec());
+    assert_eq!(
+        collect_text(false),
+        AggResult::Significant {
+            buckets: vec![(
+                4,
+                vec![(term("red"), 1), (term("blue"), 2), (term("green"), 2)]
+            )],
+            subs: vec![]
+        }
+    );
+    assert!(matches!(collect_text(true),AggResult::Refused(reason) if reason.contains("JSON")));
+}
+
+#[test]
+fn significant_terms_insert_missing_keys_in_dictionary_order() {
+    let reader = mixed_rows(false);
+    let collect_terms = |terms, missing: &str| {
+        let node = AggNode::SignificantTerms {
+            field: "key".into(),
+            numeric: false,
+            terms,
+            missing_term: Some(missing.as_bytes().to_vec()),
+            missing: None,
+            text: None,
+            cells: None,
+            subs: vec![],
+        };
+        run(&reader, &all(), &[node], &whole(&reader))
+            .unwrap()
+            .remove(0)
+            .remove(0)
+    };
+    use SignificantKey::{Long, Term};
+    let result = |entries| AggResult::Significant {
+        buckets: vec![(4, entries)],
+        subs: vec![],
+    };
+    assert_eq!(
+        collect_terms(false, "b"),
+        result(vec![(Long(2), 2), (Long(1), 1), (Long(0), 1)])
+    );
+    assert_eq!(
+        collect_terms(true, "b"),
+        result(vec![
+            (Term(b"c".to_vec()), 2),
+            (Term(b"b".to_vec()), 1),
+            (Term(b"a".to_vec()), 1)
+        ])
+    );
+    assert_eq!(
+        collect_terms(false, "c"),
+        result(vec![(Long(1), 3), (Long(0), 1)])
+    );
+}
+
+#[test]
+fn percentiles_and_geo_states_keep_document_and_value_order() {
+    let reader = mixed_rows(false);
+    let percentile = |hdr, missing| AggNode::Percentiles {
+        field: "n".into(),
+        kind: ValueKind::Long,
+        hdr,
+        compression: 100.,
+        missing,
+    };
+    let nodes = [
+        percentile(true, None),
+        percentile(false, Some(11)),
+        AggNode::GeoPoints { field: "n".into() },
+    ];
+    let result = run(&reader, &all(), &nodes, &whole(&reader))
+        .unwrap()
+        .remove(0);
+    assert_eq!(
+        result[0],
+        AggResult::Recorded(vec![Some(vec![-2., 7., 3., 0.])])
+    );
+    let mut digest = crate::tdigest::MergingDigest::new(100.);
+    for value in [-2., 7., 11., 3., 0.] {
+        digest.add(value).unwrap();
+    }
+    assert_eq!(
+        result[1],
+        AggResult::Digests {
+            digests: vec![Some(digest)],
+            nan: false
+        }
+    );
+    let mut expected = crate::geo_aggs::GeoState::default();
+    for row in [&[-2, 7][..], &[3], &[0]] {
+        expected.collect(row);
+    }
+    assert_eq!(result[2], AggResult::Geo(vec![expected]));
+}
+
+#[test]
+fn single_source_composite_counts_repeated_terms_and_falls_back_for_missing_buckets() {
+    let reader = mixed_rows(false);
+    for (reverse, missing_bucket) in [(false, false), (true, false), (false, true)] {
+        let collect_keys = |sorted| {
+            let node = AggNode::Composite {
+                sources: vec![CompositeSource {
+                    field: "key".into(),
+                    values: CompositeValues::Keyword,
+                    reverse,
+                    missing_bucket,
+                    missing_order: MissingOrder::Default,
+                }],
+                size: 10,
+                after: None,
+                sorted_lead: vec![sorted],
+                subs: vec![],
+            };
+            assert!(!node.composite_reads_points());
+            run(&reader, &all(), &[node], &whole(&reader))
+                .unwrap()
+                .remove(0)
+                .remove(0)
+        };
+        let got = collect_keys(true);
+        assert_eq!(got, collect_keys(false));
+        let AggResult::Composite { buckets, .. } = got else {
+            panic!()
+        };
+        assert_eq!(buckets.len(), if missing_bucket { 3 } else { 2 });
+    }
+}
+
+#[test]
+fn composite_points_stop_on_first_decoding_or_flush_error() {
+    use lucene_codecs::points::{IntersectVisitor, Relation};
+    for fail_bucket in [false, true] {
+        let mut visitor = SortedPoints {
+            decode: PointDecode::Long8,
+            bucket: &|v| {
+                if fail_bucket && v == 5 {
+                    Err(lucene_search::Error::TermsAggType("bucket".into()))
+                } else {
+                    Ok(v)
+                }
+            },
+            lower: Some(2),
+            current: None,
+            docs: Vec::new(),
+            done: false,
+            error: None,
+            flush: &mut |b, docs| {
+                assert_eq!(b, 3);
+                assert_eq!(docs, [1, 2]);
+                Err(lucene_search::Error::TermsAggType("flush".into()))
+            },
+        };
+        let packed = |v: i64| (v ^ i64::MIN).to_be_bytes();
+        visitor.visit_with_value(0, &packed(1));
+        visitor.visit_with_value(2, &packed(3));
+        visitor.visit_run(&[1, 2], &packed(3));
+        visitor.visit_with_value(3, &packed(5));
+        visitor.finish();
+        assert_eq!(
+            visitor.compare(&packed(6), &packed(7)),
+            Relation::CellOutsideQuery
+        );
+        let expected = if fail_bucket { "bucket" } else { "flush" };
+        assert!(
+            matches!(visitor.error,Some(lucene_search::Error::TermsAggType(reason)) if reason == expected)
+        );
+    }
+}
+
+/// Replaces the field by the segment document number, one document at a time.
+#[derive(Debug)]
+struct DocumentNumber;
+
+impl ScriptValuesSource for DocumentNumber {
+    fn open<'a>(&self, _: &'a SegmentReader) -> Result<Box<dyn ScriptValues + 'a>> {
+        Ok(Box::new(Self))
+    }
+}
+
+impl ScriptValues for DocumentNumber {
+    fn values(&mut self, doc: i32, out: &mut Vec<i64>) -> Result<()> {
+        out.push(i64::from(doc));
+        Ok(())
+    }
+
+    fn mapped(&mut self, _: i32, _: &[f64], _: &mut Vec<i64>) -> Result<()> {
+        panic!("a replacement script must not receive field values")
+    }
+}
+
+#[derive(Debug)]
+struct WindowNumbers;
+
+impl ScriptValuesSource for WindowNumbers {
+    fn open<'a>(&self, _: &'a SegmentReader) -> Result<Box<dyn ScriptValues + 'a>> {
+        Ok(Box::new(Self))
+    }
+}
+
+impl ScriptValues for WindowNumbers {
+    fn values(&mut self, doc: i32, out: &mut Vec<i64>) -> Result<()> {
+        DocumentNumber.values(doc, out)
+    }
+
+    fn fill_docs(
+        &mut self,
+        base: i32,
+        docs: &[i32],
+        vals: &mut [i64],
+        bits: &mut [u64],
+    ) -> Result<bool> {
+        for &doc in docs {
+            let i = usize::try_from(doc - base).unwrap();
+            vals[i] = i64::from(doc);
+            bits[i / 64] |= 1 << (i % 64);
+        }
+        Ok(true)
+    }
+
+    fn mapped(&mut self, _: i32, _: &[f64], _: &mut Vec<i64>) -> Result<()> {
+        panic!("a replacement script must not receive field values")
+    }
+}
+
+#[derive(Debug)]
+struct DoubleValues;
+
+impl ScriptValuesSource for DoubleValues {
+    fn open<'a>(&self, _: &'a SegmentReader) -> Result<Box<dyn ScriptValues + 'a>> {
+        Ok(Box::new(Self))
+    }
+    fn input_kind(&self) -> Option<ValueKind> {
+        Some(ValueKind::Long)
+    }
+}
+
+impl ScriptValues for DoubleValues {
+    fn values(&mut self, _: i32, _: &mut Vec<i64>) -> Result<()> {
+        panic!("a mapping script needs its input values")
+    }
+
+    fn mapped(&mut self, _: i32, inputs: &[f64], out: &mut Vec<i64>) -> Result<()> {
+        assert!(!inputs.is_empty());
+        out.extend(inputs.iter().map(|v| (2. * v) as i64));
+        Ok(())
+    }
+}
+
+#[test]
+fn replacement_scripts_match_the_indexed_document_number_at_every_node() {
+    let reader = mixed_rows(false);
+    let collect_nodes = |script: Option<Arc<dyn ScriptValuesSource>>| {
+        let field = if script.is_some() { "n" } else { "id_number" };
+        let rounding = DateRounding {
+            kind: RoundingKind::Interval(2),
+            zone_ms: 0,
+            offset: 0,
+            region: None,
+        };
+        let nodes = [
+            AggNode::Metric {
+                field: field.into(),
+                missing: None,
+                kind: ValueKind::Long,
+                script: script.clone(),
+                source: Source::DocValues,
+                needs: NEED_ALL,
+            },
+            AggNode::NumericTerms {
+                field: field.into(),
+                missing: None,
+                kind: ValueKind::Long,
+                script: script.clone(),
+                shard_size: 10,
+                order: TermsOrder::KeyAsc,
+                subs: vec![],
+            },
+            AggNode::Histogram {
+                field: field.into(),
+                missing: None,
+                kind: ValueKind::Long,
+                script: script.clone(),
+                interval: 2.,
+                offset: 0.,
+                hard_bounds: (None, None),
+                subs: vec![],
+            },
+            AggNode::DateHistogram {
+                field: field.into(),
+                missing: None,
+                script: script.clone(),
+                rounding,
+                hard_bounds: (None, None),
+                subs: vec![],
+            },
+            AggNode::Range {
+                field: field.into(),
+                missing: None,
+                kind: ValueKind::Long,
+                script,
+                ranges: vec![(0., 2.), (2., 5.)],
+                subs: vec![metric("n", ValueKind::Long)],
+            },
+        ];
+        run(&reader, &all(), &nodes, &whole(&reader)).unwrap()
+    };
+    let expected = collect_nodes(None);
+    assert_eq!(collect_nodes(Some(Arc::new(DocumentNumber))), expected);
+    assert_eq!(collect_nodes(Some(Arc::new(WindowNumbers))), expected);
+}
+
+#[test]
+fn mapped_scripts_transform_every_value_before_applying_missing() {
+    let reader = mixed_rows(false);
+    for (field, count, sum) in [("n", 5, 27.), ("id_number", 4, 12.), ("absent", 4, 44.)] {
+        let node = AggNode::Metric {
+            field: field.into(),
+            missing: Some(11),
+            kind: ValueKind::Long,
+            script: Some(Arc::new(DoubleValues)),
+            source: Source::DocValues,
+            needs: NEED_ALL,
+        };
+        let got = run(&reader, &all(), &[node], &whole(&reader)).unwrap();
+        let AggResult::Metric(states) = &got[0][0] else {
+            panic!()
+        };
+        assert_eq!((states[0].count, states[0].sum), (count, sum), "{field}");
+    }
+}
+
+#[test]
+fn date_composite_falls_back_to_doc_values_for_a_column_without_points() {
+    let reader = mixed_rows(false);
+    let node = AggNode::Composite {
+        sources: vec![CompositeSource {
+            field: "id_number".into(),
+            values: CompositeValues::Date(DateRounding {
+                kind: RoundingKind::Interval(2),
+                zone_ms: 0,
+                offset: 0,
+                region: None,
+            }),
+            reverse: false,
+            missing_bucket: false,
+            missing_order: MissingOrder::Default,
+        }],
+        size: 3,
+        after: None,
+        sorted_lead: vec![true],
+        subs: vec![],
+    };
+    assert!(node.composite_reads_points());
+    let got = run(&reader, &all(), &[node], &whole(&reader)).unwrap();
+    let AggResult::Composite { buckets, .. } = &got[0][0] else {
+        panic!()
+    };
+    assert_eq!(
+        buckets,
+        &vec![
+            (vec![CompositeKeyValue::Long(0)], 2),
+            (vec![CompositeKeyValue::Long(2)], 2)
+        ]
+    );
+}
+
+#[test]
+fn scalar_sorted_hits_keep_only_the_best_documents() {
+    use lucene_search::top_field::{SortField, SortType};
+    let reader = mixed_rows(false);
+    let node = AggNode::SortedTopHits {
+        top_n: 2,
+        sort: Arc::new(vec![SortField::numeric("id_number", SortType::Long, true)]),
+        track_scores: false,
+    };
+    let got = NO_WINDOWS.with(|flag| {
+        let previous = flag.replace(true);
+        let result = run(&reader, &all(), &[node], &whole(&reader));
+        flag.set(previous);
+        result.unwrap()
+    });
+    let AggResult::SortedTopHits(per) = &got[0][0] else {
+        panic!()
+    };
+    let hits = &per[0].as_ref().unwrap().top;
+    assert_eq!(hits.total.value, 4);
+    assert_eq!(hits.hits.iter().map(|h| h.doc).collect::<Vec<_>>(), [3, 2]);
+}
+
+#[test]
+fn invalid_segment_ordinals_are_reported_as_corrupt() {
+    for ord in [-1, 2, i64::MAX] {
+        let error = global_ord(&[7, 9], ord).unwrap_err();
+        assert!(error
+            .to_string()
+            .contains(&format!("ordinal {ord} outside")));
+    }
 }

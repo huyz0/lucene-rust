@@ -275,3 +275,28 @@ fn the_span_state_is_carried_between_calls() {
         -1
     );
 }
+
+#[test]
+fn cache_evicts_the_least_recently_used_request() {
+    let prepare =
+        |i: usize| prepared(&request(&term_query("body", &format!("word{i}")), 1, 20, 3)).unwrap();
+    let first = prepare(0);
+    let second = prepare(1);
+    for i in 2..CACHED_PER_THREAD {
+        prepare(i);
+    }
+    assert!(Arc::ptr_eq(&first, &prepare(0)));
+    prepare(CACHED_PER_THREAD);
+    assert!(Arc::ptr_eq(&first, &prepare(0)));
+    assert!(!Arc::ptr_eq(&second, &prepare(1)));
+}
+
+#[test]
+fn search_failure_preserves_the_java_error() {
+    let error = lucene_highlighter::Error::Io("reader closed".into());
+    assert_eq!(failed(&error), FfiStatus::Search);
+    assert_eq!(
+        lucene_engine::status::last_error(),
+        format!("{}: reader closed", error.class())
+    );
+}

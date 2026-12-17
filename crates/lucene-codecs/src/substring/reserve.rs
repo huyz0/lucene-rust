@@ -63,3 +63,29 @@ pub fn with_write_reserve<R>(reserve: Reserve, f: impl FnOnce() -> R) -> R {
 pub(crate) fn write_reserve() -> Option<Reserve> {
     WRITE.with(|w| w.borrow().clone())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nested_reserves_restore_the_outer_budget_during_unwinding() {
+        let outer = Reserve::new(|n| (n <= 8).then(|| Box::new(()) as Permit));
+        assert_eq!(format!("{outer:?}"), "Reserve");
+        with_write_reserve(outer, || {
+            let failure = std::panic::catch_unwind(|| {
+                with_write_reserve(Reserve::new(|_| None), || {
+                    assert!(write_reserve().unwrap().acquire(1).is_none());
+                    panic!("flush interrupted");
+                });
+            });
+            assert_eq!(
+                failure.unwrap_err().downcast_ref::<&str>(),
+                Some(&"flush interrupted")
+            );
+            assert!(write_reserve().unwrap().acquire(8).is_some());
+            assert!(write_reserve().unwrap().acquire(9).is_none());
+        });
+        assert!(write_reserve().is_none());
+    }
+}

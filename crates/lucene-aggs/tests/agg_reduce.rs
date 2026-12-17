@@ -350,6 +350,22 @@ fn the_merged_buckets_are_held_to_the_limit() {
     };
     let each = buckets[0].len();
     assert!(each > 10);
+    assert_eq!(
+        reduce(&nodes, vec![parts[0].clone()], each).unwrap(),
+        parts[0]
+    );
+    assert!(matches!(
+        reduce(&nodes, vec![parts[0].clone(), vec![]], usize::MAX),
+        Err(lucene_search::Error::TermsAggType(_))
+    ));
+    assert!(matches!(
+        reduce(
+            &[metric("ts", metric_aggs::NEED_COUNT)],
+            parts.clone(),
+            usize::MAX
+        ),
+        Err(lucene_search::Error::TermsAggType(_))
+    ));
     assert!(reduce(&nodes, parts.clone(), each).is_err());
     assert!(reduce(&nodes, parts, usize::MAX).is_ok());
 }

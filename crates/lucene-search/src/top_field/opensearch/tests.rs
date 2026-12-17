@@ -418,3 +418,22 @@ fn an_id_term_decodes_to_the_id_string() {
     assert_eq!(decode_id(&[0xfd, 0xff, 0xfe]), b"__4");
     assert_eq!(decode_id(&[]), b"");
 }
+
+#[test]
+fn scaled_float_comparator_orders_negative_and_positive_zero_like_java() {
+    let source = ScaledFloatSort {
+        selector: Selector::Min,
+        missing: f64::INFINITY,
+        inverse: 0.01,
+    };
+    let comparator = source.new_comparator("price", 2, false);
+    let key = |value| SortValue::Long(lucene_util::numeric_utils::double_to_sortable_long(value));
+    assert_eq!(
+        comparator.compare_values(&key(-0.0), &key(0.0)),
+        Ordering::Less
+    );
+    assert_eq!(
+        comparator.compare_values(&key(f64::INFINITY), &key(7.5)),
+        Ordering::Greater
+    );
+}

@@ -808,7 +808,19 @@ mod timing {
         let Ok(path) = std::env::var("INFLATE_CORPUS") else {
             return;
         };
-        let data = std::fs::read(path).unwrap();
+        compare_decoders::<false>(&std::fs::read(path).unwrap());
+    }
+
+    #[test]
+    fn reused_decoders_agree_on_full_blocks_and_a_short_tail() {
+        // The same two decoder instances must handle independent streams,
+        // including a one-byte final block after a large compressed block.
+        let data: Vec<u8> = (0..=96 * 1024).map(|i| (i % 251) as u8).collect();
+        compare_decoders::<true>(&data);
+    }
+
+    // Check every block in the regression test, outside the timing runs.
+    fn compare_decoders<const VERIFY: bool>(data: &[u8]) {
         for block in [8usize << 10, 48 << 10] {
             let blocks: Vec<&[u8]> = data.chunks(block).collect();
             let comp: Vec<Vec<u8>> = blocks
@@ -820,10 +832,14 @@ mod timing {
             let mut best_new = f64::MAX;
             let mut best_old = f64::MAX;
             let mut st = Box::<miniz_oxide::inflate::core::DecompressorOxide>::default();
-            for _ in 0..5 {
+            let rounds = if VERIFY { 1 } else { 5 };
+            for _ in 0..rounds {
                 let t = std::time::Instant::now();
                 for (b, c) in blocks.iter().zip(&comp) {
                     inf.inflate(c, &mut dest, 0, b.len()).unwrap();
+                    if VERIFY {
+                        assert_eq!(&dest[..b.len()], *b);
+                    }
                 }
                 best_new = best_new.min(t.elapsed().as_secs_f64());
                 let t = std::time::Instant::now();
@@ -837,8 +853,15 @@ mod timing {
                         miniz_oxide::inflate::core::inflate_flags::TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF,
                     );
                     assert_eq!(n, b.len(), "{s:?}");
+                    if VERIFY {
+                        assert_eq!(s, miniz_oxide::inflate::TINFLStatus::Done);
+                        assert_eq!(&dest[..n], *b);
+                    }
                 }
                 best_old = best_old.min(t.elapsed().as_secs_f64());
+            }
+            if VERIFY {
+                continue;
             }
             let mb = data.len() as f64 / 1e6;
             eprintln!(

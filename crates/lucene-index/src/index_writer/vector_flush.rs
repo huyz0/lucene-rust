@@ -623,3 +623,48 @@ impl IndexWriter<'_> {
         Ok((files, early, named))
     }
 }
+
+#[test]
+fn cosine_ivf_normalizes_working_vectors_after_streaming_raw_values() {
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    let mut fields = [FlatVectorsField {
+        field_number: 2,
+        similarity: lucene_codecs::field_infos::VectorSimilarityFunction::Cosine,
+        dimension: 2,
+        docs: vec![0, 1],
+        values: FieldVectorData::Float32(vec![3., 4., 0., 8.]),
+    }];
+    let (files, early, _) = IndexWriter::build_vector_group(
+        &dir,
+        "_0",
+        &mut fields,
+        per_field_knn_vectors::KnnVectorsFormat::ivf(16, 0).unwrap(),
+        2,
+        true,
+        &[],
+        None,
+        &crate::ivf_vectors::ClusterSink::default(),
+        &[],
+        &[7; ID_LENGTH],
+        "Ivf_0",
+        None,
+        &[],
+        &[],
+    )
+    .unwrap();
+    let FieldVectorData::Float32(values) = &fields[0].values else {
+        panic!("expected float vectors")
+    };
+    assert_eq!(values, &[0.6, 0.8, 0., 1.]);
+    assert!(early.contains(&"ivv"));
+    assert!(dir.file_length("_0_Ivf_0.ivv").unwrap() > 0);
+    assert!(files
+        .iter()
+        .any(|(ext, data)| *ext == "ivm" && !data.is_empty()));
+    let raw = dir.open("_0_Ivf_0.vec").unwrap();
+    let expected: Vec<u8> = [3_f32, 4., 0., 8.]
+        .into_iter()
+        .flat_map(f32::to_le_bytes)
+        .collect();
+    assert!(raw.windows(expected.len()).any(|bytes| bytes == expected));
+}

@@ -417,3 +417,64 @@ fn searches_while_inserting() {
     });
     let _ = g.graph(n as i32).unwrap();
 }
+
+#[test]
+fn column_scorers_keep_their_bound_and_reject_missing_ordinals() {
+    for (encoding, query, value) in [
+        (
+            VectorEncoding::Float32,
+            BufferQuery::Float32(vec![1.0]),
+            BufferVector::Float32(Arc::new(vec![1.0])),
+        ),
+        (
+            VectorEncoding::Byte,
+            BufferQuery::Byte(vec![1]),
+            BufferVector::Byte(Arc::new(vec![1])),
+        ),
+    ] {
+        let g =
+            BufferGraph::new(encoding, VectorSimilarityFunction::Euclidean, 1, 6, 20, 1).unwrap();
+        g.push(10, value).unwrap();
+        let mut scorer = ColumnScorer::new(g.column.clone(), query, 1).unwrap();
+        scorer.prefetch(&[-1, 0, 1]);
+        assert_eq!(scorer.max_ord(), 1);
+        assert_eq!(scorer.score(0).unwrap(), 1.0);
+        for invalid in [-1, 1] {
+            assert!(matches!(
+                scorer.score(invalid),
+                Err(Error::InvalidGraphParameter(_))
+            ));
+        }
+    }
+}
+
+#[test]
+fn an_interrupted_insertion_rejects_the_next_flush_and_retires_the_graph() {
+    let graph = filled(&[vec![1.0]], VectorSimilarityFunction::Euclidean);
+    let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _inserter = graph.inserter().unwrap();
+        panic!("insertion interrupted");
+    }));
+    assert!(failed.is_err());
+    assert!(matches!(
+        graph.graph(1),
+        Err(Error::InvalidGraphParameter(_))
+    ));
+    assert!(!graph.schedule());
+}
+
+#[test]
+fn flush_scorer_keeps_the_previous_query_after_an_invalid_update() {
+    let mut scorer = ListScorer {
+        similarity: VectorSimilarityFunction::Euclidean,
+        vectors: vec![BufferVector::Byte(Arc::new(vec![5]))],
+        query: BufferQuery::Byte(vec![0]),
+        query_norm: 0.0,
+    };
+    assert_eq!(scorer.max_ord(), 1);
+    scorer.set_scoring_ordinal(0).unwrap();
+    scorer.prefetch(&[0, 1]);
+    assert!(scorer.set_scoring_ordinal(1).is_err());
+    assert!(scorer.score(-1).is_err());
+    assert_eq!(scorer.score(0).unwrap(), 1.0);
+}

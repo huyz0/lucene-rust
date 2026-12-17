@@ -401,4 +401,20 @@ mod printer_tests {
         let got = batch_string(&Clause::Boolean(Box::new(top)));
         assert_eq!(got, "(body:(fox quick)) __anytokenfield:__ANYTOKEN__");
     }
+
+    #[test]
+    fn empty_filter_and_boolean_occurrences() {
+        let p = TermFilteredPresearcher::default();
+        assert!(p.build_filter_clause("region", &[], 2).unwrap().is_none());
+        assert!(matches!(no_filtering(), Clause::MatchAllDocs(_)));
+        let mut b = BooleanQuery::new();
+        b.filter
+            .push(Clause::Term(TermQuery::new("region", b"eu".to_vec())));
+        b.must_not
+            .push(Clause::Term(TermQuery::new("f", b"spam".to_vec())));
+        assert_eq!(
+            batch_string(&Clause::Boolean(Box::new(b))),
+            "#region:eu -f:spam"
+        );
+    }
 }

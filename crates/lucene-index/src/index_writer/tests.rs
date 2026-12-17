@@ -12677,3 +12677,138 @@ fn oversized_inverted_terms_are_not_pooled() {
     let next = InvertedTerms::recycled(0, 0, 0);
     assert!(next.ram_bytes() < 1 << 20);
 }
+
+#[test]
+fn cosine_ivf_merge_reclaims_normalized_scratch_and_keeps_raw_vectors() {
+    let format = per_field_knn_vectors::KnnVectorsFormat::ivf(16, 0).unwrap();
+    check_cosine_merge(format, "ivv");
+}
+
+#[test]
+fn asymmetric_hnsw_merge_preserves_raw_vectors_and_writes_codes() {
+    let format = per_field_knn_vectors::KnnVectorsFormat::hnsw_scalar_quantized(
+        lucene_util::quantization::ScalarEncoding::SingleBitQueryNibble,
+        16,
+        100,
+    )
+    .unwrap();
+    check_cosine_merge(format, "veq");
+}
+
+fn check_cosine_merge(format: per_field_knn_vectors::KnnVectorsFormat, extension: &str) {
+    let tmp = tempdir("cosine-merge");
+    let dir = FsDirectory::open(&tmp);
+    let fields = vec![
+        stored_only_field("id", 0),
+        vector_field(
+            "v",
+            1,
+            8,
+            VectorEncoding::Float32,
+            VectorSimilarityFunction::Cosine,
+        ),
+    ];
+    let mut writer = IndexWriter::open(&dir, fields, "Lucene104", version()).unwrap();
+    writer.set_vector_field(Some("v")).unwrap();
+    writer.set_knn_vectors_format_for_field("v", format);
+    for batch in 0..2 {
+        for i in 0..32 {
+            let n = batch * 32 + i;
+            writer
+                .add_document_with_vectors(
+                    doc(&format!("doc{n}")),
+                    vec![DocumentVector::float32("v", test_vector(8, n))],
+                )
+                .unwrap();
+        }
+        writer.commit().unwrap();
+    }
+    writer.force_merge(1).unwrap();
+    let infos = writer.commit().unwrap();
+    assert_eq!(infos.segments.len(), 1);
+    let sci = &infos.segments[0];
+    let seg = per_field_segment(&sci.segment_name, format.name());
+    let suffix = per_field_codec_suffix(format.name());
+    let bytes = dir.open(&format!("{seg}.vec")).unwrap();
+    let meta = dir.open(&format!("{seg}.vemf")).unwrap();
+    let flat = vectors::FlatVectorsReader::open(&meta, &bytes, &sci.segment_id, &suffix).unwrap();
+    let v = flat.float_vector_values(1).unwrap();
+    assert_eq!(v.size(), 64);
+    let ids = read_all_docs(&dir, infos);
+    assert_eq!(ids.len(), 64);
+    for (i, id) in ids.iter().enumerate() {
+        let ord = i32::try_from(i).unwrap();
+        let seed = id.strip_prefix("doc").unwrap().parse::<i64>().unwrap();
+        assert_eq!(v.ord_to_doc(ord).unwrap(), ord);
+        assert_eq!(v.vector(ord).unwrap(), test_vector(8, seed));
+    }
+    assert!(dir.file_length(&format!("{seg}.{extension}")).unwrap() > 0);
+    assert!(!dir.list_all().unwrap().iter().any(|f| f.ends_with(".ivn")));
+}
+
+/// Float-only accelerators must leave the byte field's raw ordinals intact.
+/// Each source is below the graph threshold, while the merged field exceeds it.
+#[test]
+fn byte_only_merge_preserves_vectors_across_float_accelerators() {
+    use lucene_util::quantization::ScalarEncoding;
+    use per_field_knn_vectors::KnnVectorsFormat as Format;
+
+    for format in [
+        Format::hnsw_scalar_quantized(ScalarEncoding::UnsignedByte, 16, 100).unwrap(),
+        Format::ivf(16, 0).unwrap(),
+        Format::faiss(false, 16, 100).unwrap(),
+        Format::hnsw_quantized(4, 16, 100).unwrap(),
+        Format::hnsw_disk(0, 16, 100).unwrap(),
+    ] {
+        let tmp = tempdir("byte-only-merge");
+        let dir = FsDirectory::open(&tmp);
+        let fields = vec![
+            stored_only_field("id", 0),
+            vector_field(
+                "v",
+                1,
+                4,
+                VectorEncoding::Byte,
+                VectorSimilarityFunction::Euclidean,
+            ),
+        ];
+        let mut writer = IndexWriter::open(&dir, fields, "Lucene104", version()).unwrap();
+        writer.set_vector_field(Some("v")).unwrap();
+        writer.set_knn_vectors_format_for_field("v", format);
+        let bytes_for = |n: u8| [n, !n, 128, 127];
+        for batch in [0..64, 64..128] {
+            for n in batch {
+                writer
+                    .add_document_with_vectors(
+                        doc(&n.to_string()),
+                        vec![DocumentVector::byte("v", bytes_for(n).to_vec())],
+                    )
+                    .unwrap();
+            }
+            writer.commit().unwrap();
+        }
+        writer.force_merge(1).unwrap();
+        let infos = writer.commit().unwrap();
+        assert_eq!(infos.segments.len(), 1, "{format:?}");
+        let sci = &infos.segments[0];
+        let seg = per_field_segment(&sci.segment_name, format.name());
+        let suffix = per_field_codec_suffix(format.name());
+        let bytes = dir.open(&format!("{seg}.vec")).unwrap();
+        let meta = dir.open(&format!("{seg}.vemf")).unwrap();
+        let flat =
+            vectors::FlatVectorsReader::open(&meta, &bytes, &sci.segment_id, &suffix).unwrap();
+        let values = flat.byte_vector_values(1).unwrap();
+        assert_eq!(values.size(), 128, "{format:?}");
+        // The merge policy may reorder whole segments. Match each vector
+        // to its document's stored id instead of assuming insertion order.
+        let ids = read_all_docs(&dir, infos);
+        assert_eq!(ids.len(), 128);
+        for (i, id) in ids.iter().enumerate() {
+            let ord = i32::try_from(i).unwrap();
+            let n = id.parse::<u8>().unwrap();
+            assert_eq!(values.ord_to_doc(ord).unwrap(), ord, "{format:?}");
+            assert_eq!(values.vector(ord).unwrap(), &bytes_for(n), "{format:?}");
+        }
+        assert!(!dir.list_all().unwrap().contains(&format!("{seg}.ivv")));
+    }
+}

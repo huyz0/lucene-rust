@@ -22,4 +22,7 @@
 
 use std::ops::{Deref, DerefMut};
 
-use crate::queryparser::javacc::{CharStream, Dfa, Lexer, NfaCore, Token, TokenMgrError, NO_KIND};
+use crate::javacc::{CharStream, Dfa, Lexer, NfaCore, Token, TokenMgrError, NO_KIND};
+
+#[cfg(test)]
+mod tests;

@@ -274,6 +274,32 @@ mod tests {
     use super::*;
 
     #[test]
+    fn narrowing_double_saturates_and_truncates() {
+        assert_eq!(d2i(f64::NAN), 0);
+        assert_eq!(d2i(-3.9), -3);
+        assert_eq!(d2i(f64::INFINITY), i32::MAX);
+        assert_eq!(d2l(f64::NEG_INFINITY), i64::MIN);
+        assert_eq!(d2l(1e30), i64::MAX);
+        assert_eq!(d2l(3.9), 3);
+    }
+
+    #[test]
+    fn hex_float_rounding_uses_discarded_digits() {
+        assert_eq!(
+            parse_double("0x1.000000000000080000000000000000000p0"),
+            Some(1.0)
+        );
+        assert_eq!(
+            parse_double("0x1.000000000000080000000000000000001p0"),
+            Some(1.0 + f64::EPSILON)
+        );
+        assert_eq!(
+            parse_double("0x100000000000000000000000000000001p-128"),
+            Some(1.0)
+        );
+    }
+
+    #[test]
     fn doubles_print_as_java() {
         for (v, s) in [
             (1.0, "1.0"),

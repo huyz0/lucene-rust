@@ -102,3 +102,14 @@ impl<T: Copy + PartialEq> TreeSet<T> {
         self.items.iter()
     }
 }
+
+#[test]
+fn draining_equal_keys_preserves_the_first_representative() {
+    let mut by_key = |a: &(i32, char), b: &(i32, char)| a.0.cmp(&b.0);
+    let mut set = TreeSet::from_items(vec![(2, 'a'), (1, 'b'), (2, 'c')], &mut by_key);
+    assert!(!set.is_empty());
+    assert_eq!(set.poll_last(), Some((2, 'a')));
+    assert!(set.remove(&(1, 'x'), &mut by_key));
+    assert!(set.is_empty());
+    assert_eq!(set.poll_first(), None);
+}

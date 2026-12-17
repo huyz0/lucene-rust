@@ -803,3 +803,22 @@ fn refusals_match_lucene() {
     .unwrap();
     assert_text_eq("errors.tsv", &sb, &read(&data().join("errors.tsv")));
 }
+
+#[test]
+fn taxonomy_counts_match_without_direct_segment_access() {
+    use lucene_search::reader::parallel::ParallelCompositeReader;
+    let direct = std::sync::Arc::new(
+        DirectoryReader::open(&FsDirectory::open(data().join("index"))).unwrap(),
+    );
+    let parallel = ParallelCompositeReader::new(vec![direct.clone()]).unwrap();
+    let taxo_dir = FsDirectory::open(data().join("taxo"));
+    let taxo = DirectoryTaxonomyReader::open(&taxo_dir).unwrap();
+    let config = config();
+    for field in ["$facets", "$color"] {
+        let counts = |reader: &dyn lucene_search::reader::IndexReader| {
+            let f = FastTaxonomyFacetCounts::count_all(field, reader, &taxo, &config).unwrap();
+            list(f.get_all_dims(100).unwrap())
+        };
+        assert_eq!(counts(&parallel), counts(direct.as_ref()));
+    }
+}

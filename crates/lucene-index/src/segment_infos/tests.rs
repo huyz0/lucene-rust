@@ -18,6 +18,7 @@ struct SegBuilder {
     sci_marker: Option<u8>, // None => omit entirely (format <= VERSION_74)
     dv_fields: Vec<(i32, Vec<String>)>,
     num_dv_fields_override: Option<i32>,
+    overlay_count: Option<i32>,
 }
 
 impl SegBuilder {
@@ -34,6 +35,7 @@ impl SegBuilder {
             sci_marker: Some(0),
             dv_fields: vec![],
             num_dv_fields_override: None,
+            overlay_count: Some(0),
         }
     }
 }
@@ -125,6 +127,11 @@ impl SisBuilder {
                 write_vint(&mut out, files.len() as i32);
                 for f in files {
                     write_string(&mut out, f);
+                }
+            }
+            if self.format_version >= VERSION_10_6 {
+                if let Some(count) = seg.overlay_count {
+                    out.extend_from_slice(&count.to_be_bytes());
                 }
             }
         }
@@ -616,6 +623,7 @@ fn write_negative_generation_is_rejected() {
     let dir_path = tempdir();
     let dir = lucene_store::FsDirectory::open(&dir_path);
     let sis = sample_sis(-1);
+    assert!(matches!(segments_file_name(&sis), Err(Error::Store(_))));
     assert!(matches!(write(&sis, &dir), Err(Error::Store(_))));
     assert!(matches!(write_pending(&sis, &dir), Err(Error::Store(_))));
     assert!(matches!(finish_pending(&sis, &dir), Err(Error::Store(_))));
@@ -949,5 +957,25 @@ fn absurd_doc_values_field_count_errors_instead_of_reserving_for_it() {
             ),
             "numDVFields={count}"
         );
+    }
+}
+
+#[test]
+fn invalid_overlay_counts_are_rejected_before_the_unsupported_format_check() {
+    for count in [Some(-1), Some(i32::MAX), None, Some(0)] {
+        let mut builder = SisBuilder::valid(1);
+        builder.format_version = VERSION_10_6;
+        let mut seg = SegBuilder::valid("_0");
+        seg.overlay_count = count;
+        builder.segments.push(seg);
+        let result = parse(&builder.build(), 1);
+        match count {
+            None => assert!(result.is_err()),
+            Some(0) => assert!(result.unwrap().segments[0].dv_overlays.is_empty()),
+            Some(n) => assert!(matches!(
+                result,
+                Err(Error::InvalidDocValuesFieldCount(value, name)) if value == n && name == "_0"
+            )),
+        }
     }
 }

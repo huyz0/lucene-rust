@@ -436,4 +436,21 @@ fn native_text_two_phase_windows_match_filtered_java_postings() {
             }
         }
     }
+
+    // Check the scalar reference at the last rejected and accepted documents.
+    let mut predicate = Predicate {
+        doc: -1,
+        max_doc: 3,
+        reject_all: false,
+        batches: 0,
+    };
+    assert!(predicate.two_phase());
+    assert_eq!(predicate.cost(), 3);
+    assert_eq!(predicate.max_score(2).unwrap(), 0.);
+    assert_eq!(predicate.advance(1).unwrap(), 1);
+    assert!(!predicate.matches().unwrap());
+    assert_eq!(predicate.next_doc().unwrap(), 2);
+    assert!(predicate.matches().unwrap());
+    assert_eq!(predicate.next_doc().unwrap(), NO_MORE_DOCS);
+    assert_eq!(predicate.doc_id(), NO_MORE_DOCS);
 }

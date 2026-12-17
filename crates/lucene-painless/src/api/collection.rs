@@ -535,6 +535,24 @@ pub fn sort_values(vm: &mut Vm, items: &mut [Value], cmp: Option<&Value>) -> Res
     Ok(())
 }
 
+pub(super) fn sort_list(vm: &mut Vm, list: &Value, cmp: Option<&Value>) -> Result<Value, Throw> {
+    let l = list_ref(list)?;
+    let kind = l.borrow().kind;
+    match kind {
+        ListKind::Immutable => return Err(unsupported_op()),
+        ListKind::Empty | ListKind::Singleton => return Ok(Value::Null),
+        _ => {}
+    }
+    let mut items = l.borrow().items.clone();
+    sort_values(vm, &mut items, cmp)?;
+    // List.sort sorts a temporary array before writing back through the iterator.
+    if kind == ListKind::Copies && !items.is_empty() {
+        return Err(unsupported_op());
+    }
+    l.borrow_mut().items = items;
+    Ok(Value::Null)
+}
+
 fn merge_sort(v: &mut [Value], cmp: &mut dyn FnMut(&Value, &Value) -> Ordering) {
     let n = v.len();
     if n <= 1 {
@@ -604,10 +622,10 @@ fn min_max(vm: &mut Vm, a: &[Value], max: bool) -> Result<Value, Throw> {
 
 pub fn collections_lookup(name: &str, arity: usize) -> Option<ApiFn> {
     Some(match (name, arity) {
-        ("emptyList", 0) => |_vm, _a| Ok(Value::list(ListKind::Immutable, Vec::new())),
+        ("emptyList", 0) => |_vm, _a| Ok(Value::list(ListKind::Empty, Vec::new())),
         ("emptyMap", 0) => |_vm, _a| Ok(Value::map(MapKind::Immutable, JMap::new(Order::Hash))),
         ("emptySet", 0) => |_vm, _a| new_set(SetKind::Immutable, Vec::new()),
-        ("singletonList", 1) => |_vm, a| Ok(Value::list(ListKind::Immutable, vec![a[0].clone()])),
+        ("singletonList", 1) => |_vm, a| Ok(Value::list(ListKind::Singleton, vec![a[0].clone()])),
         ("singleton", 1) => |_vm, a| new_set(SetKind::Immutable, vec![a[0].clone()]),
         ("singletonMap", 2) => |_vm, a| {
             let mut m = JMap::new(Order::Hash);
@@ -621,7 +639,7 @@ pub fn collections_lookup(name: &str, arity: usize) -> Option<ApiFn> {
             }
             crate::arena::admit((n as usize).saturating_mul(std::mem::size_of::<Value>()))?;
             Ok(Value::list(
-                ListKind::Immutable,
+                ListKind::Copies,
                 vec![a[1].clone(); n as usize],
             ))
         },
@@ -640,15 +658,13 @@ pub fn collections_lookup(name: &str, arity: usize) -> Option<ApiFn> {
                 o.class_name()
             ))),
         },
-        ("sort", 1) | ("sort", 2) => |vm, a| {
-            let l = list_ref(&a[0])?.clone();
-            let mut items = l.borrow().items.clone();
-            sort_values(vm, &mut items, a.get(1))?;
-            l.borrow_mut().items = items;
-            Ok(Value::Null)
-        },
+        ("sort", 1) | ("sort", 2) => |vm, a| sort_list(vm, &a[0], a.get(1)),
         ("reverse", 1) => |_vm, a| {
-            list_ref(&a[0])?.borrow_mut().items.reverse();
+            let mut l = list_ref(&a[0])?.borrow_mut();
+            if l.items.len() > 1 && !l.kind.allows_set() {
+                return Err(unsupported_op());
+            }
+            l.items.reverse();
             Ok(Value::Null)
         },
         ("max", 1) | ("max", 2) => |vm, a| min_max(vm, a, true),
@@ -675,11 +691,18 @@ pub fn collections_lookup(name: &str, arity: usize) -> Option<ApiFn> {
                     ));
                 }
             }
+            if !l.kind.allows_set() {
+                return Err(unsupported_op());
+            }
             l.items.swap(i as usize, j as usize);
             Ok(Value::Null)
         },
         ("fill", 2) => |_vm, a| {
-            for x in list_ref(&a[0])?.borrow_mut().items.iter_mut() {
+            let mut l = list_ref(&a[0])?.borrow_mut();
+            if !l.items.is_empty() && !l.kind.allows_set() {
+                return Err(unsupported_op());
+            }
+            for x in &mut l.items {
                 *x = a[1].clone();
             }
             Ok(Value::Null)
@@ -710,6 +733,9 @@ pub fn collections_lookup(name: &str, arity: usize) -> Option<ApiFn> {
             let n = l.items.len() as i32;
             if n > 0 {
                 let d = d.rem_euclid(n) as usize;
+                if d != 0 && !l.kind.allows_set() {
+                    return Err(unsupported_op());
+                }
                 l.items.rotate_right(d);
             }
             Ok(Value::Null)

@@ -1364,3 +1364,70 @@ pub const TESTS: &[SuiteTest] = &[
     ("testRandomDocCount", test_random_doc_count),
     ("testMismatchedFields", test_mismatched_fields),
 ];
+
+#[test]
+fn exact_counts_ignore_deleted_and_duplicate_points() {
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+    for (id, points) in [
+        ("gone", vec![3]),
+        ("twice", vec![3, 3]),
+        ("other", vec![4]),
+        ("both", vec![3, 4]),
+    ] {
+        let mut doc = Document::new();
+        doc.add(StringField::new("id", id, Store::No));
+        for v in points {
+            doc.add(IntPoint::new("n", &[v]).unwrap());
+        }
+        writer.add_fields_document(&doc).unwrap();
+    }
+    writer.commit().unwrap();
+    writer
+        .delete_documents_by_term(&[Term::new("id", "gone")])
+        .unwrap();
+    writer.commit().unwrap();
+    writer.close().unwrap();
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let packed = |v: i32| (v ^ i32::MIN).to_be_bytes();
+    assert_eq!(count_exact(&reader, "n", &packed(3)), 2);
+    assert_eq!(count_exact(&reader, "n", &packed(4)), 2);
+    assert_eq!(count_exact(&reader, "n", &packed(5)), 0);
+    assert_eq!(count_exact(&reader, "absent", &packed(3)), 0);
+}
+
+#[test]
+fn exact_counts_only_add_matching_points_in_crossing_cells() {
+    let mut visitor = ExactCount {
+        packed: &[3],
+        count: 0,
+    };
+    assert_eq!(visitor.compare(&[0], &[2]), Relation::CellOutsideQuery);
+    assert_eq!(visitor.compare(&[3], &[3]), Relation::CellInsideQuery);
+    assert_eq!(visitor.compare(&[2], &[4]), Relation::CellCrossesQuery);
+    visitor.visit_with_value(0, &[2]);
+    visitor.visit_with_value(1, &[3]);
+    assert_eq!(visitor.count, 1);
+}
+
+#[test]
+fn signed_rectangle_includes_boundary_cells_and_offsets_local_doc_ids() {
+    let mut hits = FixedBitSet::new(6);
+    let mut visitor = BigIntRect {
+        query_min: &[-1],
+        query_max: &[1],
+        bytes: 1,
+        doc_base: 2,
+        hits: &mut hits,
+    };
+    // A one-byte sortable signed value has its sign bit flipped.
+    assert_eq!(visitor.compare(&[127], &[129]), Relation::CellInsideQuery);
+    visitor.visit(1);
+    assert_eq!(visitor.compare(&[126], &[128]), Relation::CellCrossesQuery);
+    visitor.visit_with_value(2, &[126]);
+    visitor.visit_with_value(3, &[128]);
+    let matches: Vec<_> = (0..hits.len()).filter(|&doc| hits.get(doc)).collect();
+    assert_eq!(matches, [3, 5]);
+}

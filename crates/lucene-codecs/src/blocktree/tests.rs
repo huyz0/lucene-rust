@@ -1434,6 +1434,20 @@ fn a_corrupt_block_errors_from_the_lookup_not_from_open() {
     let err = field.try_seek_exact(b"alpha").unwrap_err();
     assert!(matches!(err, Error::Store(_)), "{err:?}");
     assert!(field.seek_exact(b"alpha").is_none());
+    let pattern = WildcardPattern::new(b"*a");
+    assert!(matches!(
+        field.intersect_states(&pattern).next(),
+        Some(Err(Error::Store(_)))
+    ));
+    let index =
+        crate::term_ngram::TermNgramIndex::build([b"alpha".as_slice()].into_iter()).unwrap();
+    let mut candidates = wildcard_walk::WildcardIntersect::Ngram {
+        field,
+        index: Arc::new(index),
+        candidates: vec![0].into_iter(),
+        pattern: &pattern,
+    };
+    assert!(matches!(candidates.next(), Some(Err(Error::Store(_)))));
 
     let mut it = field.iter();
     assert!(it.try_next().is_err());
@@ -3650,4 +3664,44 @@ fn leading_wildcard_uses_the_ngram_index_and_agrees_with_the_scan() {
         }
     }
     assert!(field.ngram_index_built());
+}
+
+#[test]
+fn impossible_suffix_allocation_keeps_the_reusable_buffer_intact() {
+    let mut buffer = vec![1, 2, 3];
+    let error = fit_buf(&mut buffer, usize::MAX, "suffixes").unwrap_err();
+    assert!(
+        matches!(error, Error::Store(lucene_store::Error::Corrupted(reason)) if reason.contains("suffixes"))
+    );
+    assert_eq!(buffer, [1, 2, 3]);
+    fit_buf(&mut buffer, 4, "suffixes").unwrap();
+    assert_eq!(buffer, [1, 2, 3, 0]);
+}
+
+#[test]
+fn ngram_candidates_require_exact_matches_and_dictionary_entries() {
+    let b = Builder::new();
+    let (tim, tip, tmd) = b.build(IndexOptions::Docs, &[("alpha", 1, 1), ("beta", 1, 1)]);
+    let fis = FieldInfos {
+        fields: vec![field_info(0, "text", IndexOptions::Docs)],
+    };
+    let fields = open(&tim, &tip, &tmd, &fis, &b.id, &b.suffix, 5).unwrap();
+    let field = fields.field("text").unwrap();
+    let pattern = WildcardPattern::new(b"*a");
+    // A false positive, a match, then a stale index entry.
+    let index = crate::term_ngram::TermNgramIndex::build(
+        [b"apple".as_slice(), b"beta", b"gamma"].into_iter(),
+    )
+    .unwrap();
+    let mut walk = wildcard_walk::WildcardIntersect::Ngram {
+        field,
+        index: Arc::new(index),
+        candidates: vec![0, 1, 2].into_iter(),
+        pattern: &pattern,
+    };
+    assert_eq!(walk.next().unwrap().unwrap().0, b"beta");
+    assert!(
+        matches!(walk.next(), Some(Err(Error::Store(lucene_store::Error::Corrupted(reason)))) if reason.contains("n-gram"))
+    );
+    assert!(walk.next().is_none());
 }

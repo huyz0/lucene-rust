@@ -359,4 +359,103 @@ mod tests {
         assert_eq!(v["datarows"], serde_json::json!([]));
         assert_eq!(v["total"], 0);
     }
+
+    #[test]
+    fn integer_widths_and_booleans_keep_their_types_and_nulls() {
+        use datafusion::arrow::array::{
+            Int16Array, Int32Array, Int8Array, NullArray, UInt16Array, UInt32Array, UInt8Array,
+        };
+        let data: Vec<(&str, ArrayRef)> = vec![
+            (
+                "flag",
+                Arc::new(BooleanArray::from(vec![Some(true), Some(false), None])),
+            ),
+            (
+                "i8",
+                Arc::new(Int8Array::from(vec![Some(i8::MIN), Some(0), None])),
+            ),
+            (
+                "i16",
+                Arc::new(Int16Array::from(vec![Some(i16::MIN), Some(0), None])),
+            ),
+            (
+                "i32",
+                Arc::new(Int32Array::from(vec![Some(i32::MIN), Some(0), None])),
+            ),
+            (
+                "u8",
+                Arc::new(UInt8Array::from(vec![Some(u8::MAX), Some(0), None])),
+            ),
+            (
+                "u16",
+                Arc::new(UInt16Array::from(vec![Some(u16::MAX), Some(0), None])),
+            ),
+            (
+                "u32",
+                Arc::new(UInt32Array::from(vec![Some(u32::MAX), Some(0), None])),
+            ),
+            ("missing", Arc::new(NullArray::new(3))),
+            (
+                "name\r\t",
+                Arc::new(StringArray::from(vec![Some("line\r\tend"), Some(""), None])),
+            ),
+        ];
+        let result = json(&RecordBatch::try_from_iter(data).unwrap());
+        let types: Vec<_> = result["schema"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["type"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            types,
+            [
+                "boolean",
+                "byte",
+                "short",
+                "integer",
+                "byte",
+                "short",
+                "integer",
+                "undefined",
+                "keyword"
+            ]
+        );
+        assert_eq!(result["schema"][8]["name"], "name\r\t");
+        assert_eq!(
+            result["datarows"],
+            serde_json::json!([
+                [
+                    true,
+                    -128,
+                    -32768,
+                    -2147483648_i64,
+                    255,
+                    65535,
+                    4294967295_u64,
+                    null,
+                    "line\r\tend"
+                ],
+                [false, 0, 0, 0, 0, 0, 0, null, ""],
+                [null, null, null, null, null, null, null, null, null]
+            ])
+        );
+    }
+
+    #[test]
+    fn missing_vectors_are_distinct_from_vectors_with_missing_coordinates() {
+        let vectors = FixedSizeListArray::from_iter_primitive::<Float32Type, _, _>(
+            [
+                None,
+                Some(vec![None, Some(2.0)]),
+                Some(vec![Some(f32::NAN), Some(f32::NEG_INFINITY)]),
+            ],
+            2,
+        );
+        let batch = RecordBatch::try_from_iter([("v", Arc::new(vectors) as ArrayRef)]).unwrap();
+        assert_eq!(
+            json(&batch)["datarows"],
+            serde_json::json!([[null], [[null, 2.0]], [[null, null]]])
+        );
+    }
 }

@@ -171,3 +171,48 @@ fn constructors_and_index_helpers() {
     assert!(text(vm_call(get, &[Value::Null, i(0)])).contains("NullPointer"));
     assert!(text(vm_call(set, &[Value::Null, i(0), i(1)])).contains("NullPointer"));
 }
+
+#[test]
+fn immutable_lists_refuse_bulk_updates_before_callbacks() {
+    for items in [vec![], vec![i(1)], vec![i(2), i(1)]] {
+        let list = vm_call(static_lookup("of", items.len()).unwrap(), &items).unwrap();
+        let before = list.java_to_string();
+        for method in ["replaceAll", "sort"] {
+            let err = call(&list, method, &[Value::Null]).unwrap_err();
+            assert_eq!(err.class(), "java.lang.UnsupportedOperationException");
+            assert_eq!(list.java_to_string(), before);
+        }
+    }
+}
+
+#[test]
+fn sublist_distinguishes_invalid_endpoints() {
+    let list = al(&[1, 2]);
+    for (lo, hi, message) in [(-1, 1, "fromIndex = -1"), (0, 3, "toIndex = 3")] {
+        let err = call(&list, "subList", &[i(lo), i(hi)]).unwrap_err();
+        assert_eq!(err.class(), "java.lang.IndexOutOfBoundsException");
+        assert_eq!(err.message().as_deref(), Some(message));
+    }
+}
+
+#[test]
+fn composed_comparator_orders_both_halves_and_keeps_duplicates() {
+    use crate::api::functional::{comparator_static, function_static};
+    let list = al(&[9, 3, 3, 12, 5, 0, 2, 6, 10, 7, 4, 1, 8, 11]);
+    let natural = vm_call(comparator_static("naturalOrder", 0).unwrap(), &[]).unwrap();
+    let reverse = call(&natural, "reversed", &[]).unwrap();
+    let cmp = call(&reverse, "thenComparing", &[natural]).unwrap();
+    assert_eq!(t(&list, "sort", &[cmp]), "null");
+    assert_eq!(
+        list.java_to_string(),
+        "[12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 3, 2, 1, 0]"
+    );
+    let identity = vm_call(function_static("identity", 0).unwrap(), &[]).unwrap();
+    let composed = call(&identity, "andThen", std::slice::from_ref(&identity)).unwrap();
+    assert_eq!(t(&list, "replaceAll", &[composed]), "null");
+    assert_eq!(t(&list, "sort", &[Value::Null]), "null");
+    assert_eq!(
+        list.java_to_string(),
+        "[0, 1, 2, 3, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]"
+    );
+}

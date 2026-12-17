@@ -1068,7 +1068,7 @@ mod tests {
     /// kept for the next read.
     #[test]
     fn the_thread_keeps_small_scratch_buffers_only() {
-        drop(take_scratch(1 << 10));
+        assert!(take_scratch(1 << 10).len() >= 1 << 10);
         assert!(SCRATCH.with(|c| {
             let b = c.take();
             let kept = b.capacity() >= 1 << 10;
@@ -1128,6 +1128,50 @@ mod tests {
     }
 
     #[test]
+    fn failed_decompression_preserves_the_callers_prefix() {
+        let mut out = b"prefix".to_vec();
+        let mut invalid = SliceInput::new(&[1, 7]); // one raw DEFLATE byte, reserved block type
+        assert!(decompress(
+            Compression::HighCompression,
+            &mut invalid,
+            10,
+            0,
+            10,
+            &mut out
+        )
+        .is_err());
+        assert_eq!(out, b"prefix");
+        let mut input = SliceInput::new(&[]);
+        assert!(decompress(Compression::Dummy, &mut input, usize::MAX, 0, 1, &mut out).is_err());
+        assert!(decompress_paged(&mut input, None, 4, 3, 2, &mut out).is_err());
+        decompress_paged(&mut input, None, 0, 0, 0, &mut out).unwrap();
+        assert_eq!(input.position(), 0);
+        assert_eq!(out, b"prefix");
+    }
+
+    #[test]
+    fn fast_mode_can_switch_between_match_tables_without_changing_the_read_format() {
+        let mut compressor = Compressor::default();
+        let plain = payload(1024);
+        for hc in [true, false] {
+            compressor.set_lz4_high_compression(hc);
+            let mut bytes = Vec::new();
+            compressor.compress(Compression::Fast, &plain, &mut bytes);
+            let mut out = Vec::new();
+            decompress(
+                Compression::Fast,
+                &mut SliceInput::new(&bytes),
+                plain.len(),
+                13,
+                83,
+                &mut out,
+            )
+            .unwrap();
+            assert_eq!(out, plain[13..96]);
+        }
+    }
+
+    #[test]
     fn a_range_past_the_unit_is_corruption() {
         let mut out = Vec::new();
         Compressor::default().compress(Compression::Dummy, b"abc", &mut out);
@@ -1160,5 +1204,23 @@ mod tests {
                 "ZSTD_PAGED"
             ]
         );
+    }
+
+    #[test]
+    fn changing_zstd_levels_invalidates_only_incompatible_dictionaries() {
+        let mut compressor = Compressor::default();
+        compressor.set_zstd_level(3).unwrap();
+        compressor
+            .set_zstd_dictionary(Some(b"shared document prefix"))
+            .unwrap();
+        compressor.set_zstd_level(3).unwrap();
+        assert!(compressor.zstd_dictionary.is_some());
+        compressor.set_zstd_level(4).unwrap();
+        assert!(compressor.zstd_dictionary.is_none());
+        compressor
+            .set_zstd_dictionary(Some(b"new dictionary"))
+            .unwrap();
+        compressor.set_zstd_dictionary(None).unwrap();
+        assert!(compressor.zstd_dictionary.is_none());
     }
 }

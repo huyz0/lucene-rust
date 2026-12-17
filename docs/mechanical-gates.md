@@ -852,6 +852,26 @@ warm dependency cache).
 
 ## coverage-objects
 
+Run `scripts/coverage-repository.sh` for the strict per-file check. It clears
+previous raw profiles from the coverage target directory and saves
+`workspace.lcov` and a per-file `workspace.csv` under the Cargo target directory.
+The CSV lists missed lines and the additional hits each file needs. The gate
+counts distinct source line numbers from LCOV DA records. The last three
+columns preserve the first trace's LH and LF totals and percentage when
+available for a single record. LLVM can count the same line in multiple
+functions, so its per-file percentages can differ. The script asks LLVM for build
+scripts and test sources too. Each tracked or non-ignored new Rust file must have line counts
+and more than 95% of those lines must run. The check uses integer counts
+before rounding. Files with no executable lines or no instrumented target
+are reported as unmeasured and keep the check red.
+
+For additional targets, pass their LCOV files to the script, or rerun
+`python3 scripts/check-rust-coverage.py target/workspace.lcov other.lcov`
+without rebuilding. Collect all traces from the same checkout with unchanged
+sources. A hit in any trace covers that source line once. LLVM may already
+have discarded duplicate function records when exporting an individual trace.
+The workspace total and advisory summary in CI remain separate checks.
+
 `scripts/coverage.sh`, which `scripts/gate.sh` and CI's coverage step call in
 place of `cargo llvm-cov`: it runs the tests (`cargo llvm-cov --no-report`),
 deletes `liblucene_ffi*.so` from `llvm-cov-target/`, then reports (`cargo

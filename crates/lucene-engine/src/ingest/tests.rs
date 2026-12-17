@@ -917,3 +917,47 @@ fn a_negative_seq_no_sorts_below_a_positive_one() {
     assert!(long_point_for_test(-1) < long_point_for_test(0));
     assert!(long_point_for_test(0) < long_point_for_test(1));
 }
+
+#[test]
+fn verification_ignores_field_order_but_reports_the_first_changed_section() {
+    use crate::writer_blob::{decode_op, test_support::Blob, Op, OP_ADD, OP_PANIC};
+    let operation = |fields: [i32; 2], value: i64| {
+        let mut blob = Blob::default().u8(OP_ADD).i32(1).i32(2);
+        for number in fields {
+            blob = blob.i32(number).u8(2).bytes(&number.to_le_bytes());
+        }
+        blob.i32(1)
+            .i32(3)
+            .u8(0)
+            .i32(1)
+            .bytes(b"word")
+            .i32(1)
+            .u8(0)
+            .i32(1)
+            .i32(4)
+            .u8(0)
+            .i64(value)
+            .i32(1)
+            .i32(4)
+            .bytes(&value.to_be_bytes())
+            .0
+    };
+    let expected = operation([1, 2], 7);
+    let reordered = operation([2, 1], 7);
+    assert_eq!(verify(&expected, &reordered).unwrap(), None);
+    let Op::Add { docs, .. } = decode_op(&reordered).unwrap() else {
+        panic!("expected an add")
+    };
+    assert_eq!(verify_docs(&expected, &docs).unwrap(), None);
+    assert!(verify_docs(&expected, &[])
+        .unwrap()
+        .unwrap()
+        .contains("1 documents"));
+    let diff = verify(&expected, &operation([1, 2], 8)).unwrap().unwrap();
+    assert!(diff.starts_with("document 0, doc values:"), "{diff}");
+    assert!(diff.contains("Long(7)") && diff.contains("Long(8)"));
+    assert_eq!(
+        verify(&expected, &[OP_PANIC]),
+        Err(crate::status::Status::InvalidArgument)
+    );
+}

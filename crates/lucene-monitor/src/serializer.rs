@@ -117,7 +117,11 @@ mod tests {
     #[test]
     fn truncated_bytes_and_unparsable_text_are_errors() {
         let ser = serializer();
-        let good = ser.serialize(&mq(Some("x"))).unwrap();
+        let mut query = mq(Some("x"));
+        query.metadata.insert("language".into(), "français".into());
+        query.metadata.insert("empty".into(), String::new());
+        let good = ser.serialize(&query).unwrap();
+        assert_eq!(ser.deserialize(&good).unwrap(), query);
         for cut in 0..good.len() {
             assert!(ser.deserialize(&good[..cut]).is_err(), "cut {cut}");
         }

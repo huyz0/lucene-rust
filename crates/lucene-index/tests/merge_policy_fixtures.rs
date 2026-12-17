@@ -185,8 +185,19 @@ fn matches_real_lucene_tiered_merge_policy() {
         scenarios.len()
     );
 
+    let failures = mismatches(&scenarios);
+    assert!(
+        failures.is_empty(),
+        "{} of {} scenarios disagree with real Lucene:\n{}",
+        failures.len(),
+        scenarios.len(),
+        failures.join("\n")
+    );
+}
+
+fn mismatches(scenarios: &[Scenario]) -> Vec<String> {
     let mut failures = Vec::new();
-    for scenario in &scenarios {
+    for scenario in scenarios {
         let got = run(scenario);
         if got != scenario.expected {
             failures.push(format!(
@@ -195,13 +206,22 @@ fn matches_real_lucene_tiered_merge_policy() {
             ));
         }
     }
-    assert!(
-        failures.is_empty(),
-        "{} of {} scenarios disagree with real Lucene:\n{}",
-        failures.len(),
-        scenarios.len(),
-        failures.join("\n")
-    );
+    failures
+}
+
+#[test]
+fn fixture_reports_the_specific_merge_group_that_differs() {
+    let mut scenarios = parse_manifest(&std::fs::read_to_string(manifest_path()).unwrap());
+    let case = scenarios
+        .iter_mut()
+        .find(|s| !s.expected.is_empty())
+        .unwrap();
+    let name = case.name.clone();
+    case.expected[0].push("_unexpected".to_string());
+    let errors = mismatches(&scenarios);
+    assert_eq!(errors.len(), 1);
+    assert!(errors[0].contains(&name));
+    assert!(errors[0].contains("_unexpected"));
 }
 
 /// The fixture is only ground truth if it actually exercises the interesting

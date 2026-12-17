@@ -189,6 +189,9 @@ mod tests {
         let dec = DecoderDictionary::new(&dict);
         let mut plain_c = BareCompressor::new(3, None).unwrap();
         let mut dict_c = BareCompressor::new(3, Some(&enc)).unwrap();
+        // Debug output must stay independent of the dictionary contents.
+        assert_eq!(format!("{plain_c:?}"), format!("{dict_c:?}"));
+        assert_eq!(format!("{dict_c:?}"), "BareCompressor { .. }");
         let mut std_c = Compressor::new(3).unwrap();
         let mut d = BareDecompressor::new();
         for len in [0, 1, 37, 1000, 70_000] {
@@ -246,5 +249,22 @@ mod tests {
             d.decompress(&frame, Some(&dec), 2000, &mut o).unwrap();
             assert_eq!(o, src);
         });
+    }
+
+    #[test]
+    fn default_decoder_recovers_after_rejecting_a_damaged_block() {
+        let mut encoder = BareCompressor::new(3, None).unwrap();
+        let mut decoder = BareDecompressor::default();
+        assert_eq!(format!("{decoder:?}"), "BareDecompressor { .. }");
+        let data = text(128, 2);
+        let mut encoded = Vec::new();
+        encoder.compress(&data, &mut encoded).unwrap();
+        let mut out = [0; 128];
+        assert!(matches!(
+            decoder.decompress_exact(&[0xff], None, &mut out),
+            Err(Error::Zstd(_))
+        ));
+        decoder.decompress_exact(&encoded, None, &mut out).unwrap();
+        assert_eq!(out.as_slice(), data);
     }
 }

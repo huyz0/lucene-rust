@@ -387,3 +387,23 @@ fn dense_stats_keep_compensation_signed_zero_and_exceptional_values() {
     }
     assert!(!dense_stats(&[], &mut state));
 }
+
+#[test]
+fn point_bounds_only_update_the_requested_extremum() {
+    let mut min = MinOf::default();
+    let mut max = MaxOf::default();
+    let mut stats = Extended::default();
+    stats.one(4.);
+    let initial = stats.state();
+    for (is_min, value) in [(true, 3.), (false, 7.), (true, 4.), (false, 5.)] {
+        min.bound(is_min, value);
+        max.bound(is_min, value);
+        stats.bound(is_min, value);
+    }
+    assert_eq!(min.state().min_of_mins, 3.);
+    assert_eq!(max.state().max_of_maxes, 7.);
+    assert_eq!(stats.state(), initial);
+    let mut restored = Extended::default();
+    restored.set(initial);
+    assert_eq!(restored, stats);
+}

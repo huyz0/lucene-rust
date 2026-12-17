@@ -128,3 +128,89 @@ pub fn profile_blob(
     }
     Ok(out)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::query_blob::{Cursor, NODE_MATCH_ALL, NODE_POINT_RANGE, QUERY_TERM, QUERY_TREE};
+    use crate::writer_blob::test_support::Blob;
+
+    #[test]
+    fn profile_collectors_report_the_same_matches_and_complete_timer_records() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/data/painless-score/index");
+        let dir = lucene_store::FsDirectory::open(&path);
+        let reader = lucene_search::directory_reader::DirectoryReader::open(&dir).unwrap();
+        let expected: Vec<_> = reader.segment_readers().iter().map(|s| s.max_doc).collect();
+        let infos = std::fs::read(path.join("segments_2")).unwrap();
+        let handle = crate::reader_handle::open_reader(
+            path.to_str().unwrap(),
+            &dir,
+            &infos,
+            2,
+            None,
+            &expected,
+            None,
+            &[],
+        )
+        .unwrap();
+        let queries = [
+            (
+                vec![QUERY_TREE, NODE_MATCH_ALL],
+                i64::from(reader.max_doc()),
+            ),
+            (
+                Blob::default()
+                    .u8(QUERY_TERM)
+                    .bytes(b"absent")
+                    .bytes(b"term")
+                    .0,
+                0,
+            ),
+            (
+                Blob::default()
+                    .u8(QUERY_TREE)
+                    .u8(NODE_POINT_RANGE)
+                    .bytes(b"absent")
+                    .i64(1)
+                    .i64(9)
+                    .0,
+                0,
+            ),
+        ];
+        for (query, total) in queries {
+            for (collector, limit) in [
+                (COLLECT_MATCHES, 0),
+                (COLLECT_TOP_SCORES, i64::from(i32::MAX)),
+                (COLLECT_TOP_SCORES, i64::from(reader.max_doc())),
+            ] {
+                let answer = profile_blob(&handle, &query, collector, 3, limit).unwrap();
+                let mut c = Cursor::new(&answer);
+                c.i64().unwrap();
+                assert_eq!(c.i64().unwrap(), total);
+                let nodes = c.length().unwrap();
+                if total > 0 {
+                    assert!(nodes >= expected.len());
+                }
+                for _ in 0..nodes {
+                    assert!(c.length().unwrap() < expected.len());
+                    for _ in 0..c.length().unwrap() {
+                        c.i32().unwrap();
+                    }
+                    let len = c.u8().unwrap();
+                    assert!(len > 0);
+                    for _ in 0..len {
+                        c.u8().unwrap();
+                    }
+                    for _ in 0..TIMERS {
+                        c.i64().unwrap();
+                        let count = c.i64().unwrap();
+                        assert!(count >= 0);
+                        c.i64().unwrap();
+                    }
+                }
+                assert_eq!(c.remaining(), 0);
+            }
+        }
+    }
+}

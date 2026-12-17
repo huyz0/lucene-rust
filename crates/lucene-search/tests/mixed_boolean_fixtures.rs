@@ -427,3 +427,32 @@ fn profiled_run_collects_what_the_search_does_and_times_each_clause() {
         "some queries have clauses under the root"
     );
 }
+
+#[test]
+fn fixture_score_diagnostics_keep_doc_order_and_score_bits() {
+    let hits = [
+        (7, (-0.0_f32).to_bits()),
+        (1, 0x7fc00001),
+        (9, f32::INFINITY.to_bits()),
+    ];
+    let decoded = decode(&hits);
+    assert_eq!(
+        decoded
+            .into_iter()
+            .map(|(doc, s)| (doc, s.to_bits()))
+            .collect::<Vec<_>>(),
+        hits
+    );
+}
+
+#[test]
+#[should_panic(expected = "bad occur !")]
+fn fixture_rejects_unrecognized_occurrences_in_nested_queries() {
+    parse(&mut Tokens::new("(b 0 (+ (t accepted)) (! (t invalid)))"));
+}
+
+#[test]
+#[should_panic(expected = "unknown op fuzzy")]
+fn fixture_rejects_unsupported_query_operators() {
+    parse(&mut Tokens::new("(boost 2.0 (fuzzy unsupported))"));
+}

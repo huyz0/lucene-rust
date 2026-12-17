@@ -1,10 +1,10 @@
-//! Cross-engine write-lock test: Lucene 10.5.0's `NativeFSLockFactory` (and
+//! Cross-engine write-lock test: Lucene 10.6.1's `NativeFSLockFactory` (and
 //! a real Java `IndexWriter`) and this port's `NativeFsLockFactory` exclude
 //! each other on one directory, in both directions.
 //!
 //! The Java half is `fixtures/src/VerifyNativeLock.java`, run through the
 //! source launcher. The test needs `java` on the PATH and the
-//! `lucene-core-10.5.0.jar`, found through `LUCENE_CORE_JAR`, a `$JARS` /
+//! `lucene-core-10.6.1.jar`, found through `LUCENE_CORE_JAR`, a `$JARS` /
 //! `$LUCENE_JARS` directory (the container), `fixtures/.jars`, or the local
 //! Gradle cache; without them it prints why and passes vacuously.
 //! `scripts/verify-write-path.sh` runs it with the jar it resolved, so the
@@ -17,12 +17,10 @@ use std::process::{Command, Stdio};
 use lucene_store::{Directory, Error, FsDirectory};
 use lucene_util::test_support::TempDir;
 
-const JAR: &str = "lucene-core-10.5.0.jar";
+const JAR: &str = "lucene-core-10.6.1.jar";
 
 fn find_jar() -> Option<PathBuf> {
-    if let Some(jar) = std::env::var_os("LUCENE_CORE_JAR") {
-        return Some(PathBuf::from(jar)).filter(|p| p.is_file());
-    }
+    let explicit = std::env::var_os("LUCENE_CORE_JAR").map(PathBuf::from);
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut dirs: Vec<PathBuf> = ["JARS", "LUCENE_JARS"]
         .iter()
@@ -30,11 +28,22 @@ fn find_jar() -> Option<PathBuf> {
         .map(PathBuf::from)
         .collect();
     dirs.push(repo.join("fixtures/.jars"));
+    locate_jar(explicit, &dirs, std::env::var_os("HOME").map(PathBuf::from))
+}
+
+fn locate_jar(
+    explicit: Option<PathBuf>,
+    dirs: &[PathBuf],
+    home: Option<PathBuf>,
+) -> Option<PathBuf> {
+    if let Some(jar) = explicit {
+        return jar.is_file().then_some(jar);
+    }
     if let Some(jar) = dirs.iter().map(|d| d.join(JAR)).find(|p| p.is_file()) {
         return Some(jar);
     }
-    let gradle = PathBuf::from(std::env::var_os("HOME")?)
-        .join(".gradle/caches/modules-2/files-2.1/org.apache.lucene/lucene-core/10.5.0");
+    let gradle =
+        home?.join(".gradle/caches/modules-2/files-2.1/org.apache.lucene/lucene-core/10.6.1");
     std::fs::read_dir(gradle)
         .ok()?
         .filter_map(|e| e.ok())
@@ -42,7 +51,7 @@ fn find_jar() -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
-/// Lucene 10.5.0's classes are Java 21 bytecode (class file version 65).
+/// Lucene 10.6.1's classes are Java 21 bytecode (class file version 65).
 const MIN_JAVA: u32 = 21;
 
 /// The feature release of a `java -version` banner: `openjdk version
@@ -114,7 +123,7 @@ fn rust_and_java_native_locks_exclude_each_other() {
         }
         Some(v) if v < MIN_JAVA => {
             eprintln!(
-                "native_lock_interop: skipped -- `java` is {v}, Lucene 10.5.0 needs {MIN_JAVA}"
+                "native_lock_interop: skipped -- `java` is {v}, Lucene 10.6.1 needs {MIN_JAVA}"
             );
             return;
         }
@@ -160,4 +169,27 @@ fn rust_and_java_native_locks_exclude_each_other() {
 
     let lock = dir.obtain_lock("write.lock").unwrap();
     lock.ensure_valid().unwrap();
+}
+
+#[test]
+fn an_explicit_lock_test_jar_takes_precedence_over_cached_versions() {
+    let tmp = TempDir::new("lock-jar-resolution");
+    let home = Some(tmp.path().to_path_buf());
+    let cached =
+        tmp.join(".gradle/caches/modules-2/files-2.1/org.apache.lucene/lucene-core/10.6.1/hash");
+    std::fs::create_dir_all(&cached).unwrap();
+    let jar = cached.join(JAR);
+    std::fs::write(&jar, []).unwrap();
+    let dirs = [tmp.path().to_path_buf()];
+    assert_eq!(locate_jar(None, &dirs, home.clone()), Some(jar));
+    let local = tmp.join(JAR);
+    std::fs::write(&local, []).unwrap();
+    assert_eq!(locate_jar(None, &dirs, home.clone()), Some(local));
+    let explicit = tmp.join("other.jar");
+    assert!(locate_jar(Some(explicit.clone()), &dirs, home.clone()).is_none());
+    std::fs::write(&explicit, []).unwrap();
+    assert_eq!(
+        locate_jar(Some(explicit.clone()), &dirs, home),
+        Some(explicit)
+    );
 }

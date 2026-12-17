@@ -104,19 +104,23 @@ struct Sums {
     printed: AtomicU64,
 }
 
-fn sums() -> Option<&'static Sums> {
-    static S: OnceLock<Option<Sums>> = OnceLock::new();
-    S.get_or_init(|| {
-        std::env::var_os("ACCELERATED_LIVE_TIMING").map(|_| Sums {
+impl Sums {
+    fn new() -> Self {
+        Self {
             count: Default::default(),
             nanos: Default::default(),
             max: Default::default(),
             printing: AtomicBool::new(false),
             start: Instant::now(),
             printed: AtomicU64::new(0),
-        })
-    })
-    .as_ref()
+        }
+    }
+}
+
+fn sums() -> Option<&'static Sums> {
+    static S: OnceLock<Option<Sums>> = OnceLock::new();
+    S.get_or_init(|| std::env::var_os("ACCELERATED_LIVE_TIMING").map(|_| Sums::new()))
+        .as_ref()
 }
 
 /// Whether timing is on.
@@ -129,12 +133,15 @@ pub fn record(phase: Phase, elapsed: Duration) {
     let Some(s) = sums() else {
         return;
     };
+    record_at(s, phase, elapsed, s.start.elapsed().as_secs());
+}
+
+fn record_at(s: &Sums, phase: Phase, elapsed: Duration, secs: u64) {
     let i = phase as usize;
     let n = u64::try_from(elapsed.as_nanos()).unwrap_or(u64::MAX);
     s.count[i].fetch_add(1, Ordering::Relaxed);
     s.nanos[i].fetch_add(n, Ordering::Relaxed);
     s.max[i].fetch_max(n, Ordering::Relaxed);
-    let secs = s.start.elapsed().as_secs();
     let last = s.printed.load(Ordering::Relaxed);
     if secs >= last.saturating_add(5)
         && s.printed
@@ -207,4 +214,68 @@ impl Laps {
 /// A [`Timer`] for `phase`, doing nothing when timing is off.
 pub fn start(phase: Phase) -> Timer {
     Timer(enabled().then(|| (phase, Instant::now())))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn counter_windows_reset_once_per_five_seconds() {
+        let s = Sums::new();
+        let phase = Phase::ViewOpen;
+        let i = phase as usize;
+        record_at(&s, phase, Duration::from_nanos(8), 2);
+        record_at(&s, phase, Duration::from_nanos(3), 4);
+        assert_eq!(s.count[i].load(Ordering::Relaxed), 2);
+        assert_eq!(s.nanos[i].load(Ordering::Relaxed), 11);
+        assert_eq!(s.max[i].load(Ordering::Relaxed), 8);
+        record_at(&s, Phase::PlainSearch, Duration::ZERO, 5);
+        for value in [&s.count[i], &s.nanos[i], &s.max[i]] {
+            assert_eq!(value.load(Ordering::Relaxed), 0);
+        }
+        assert!(!s.printing.load(Ordering::Relaxed));
+        record_at(&s, phase, Duration::from_nanos(1), 5);
+        assert_eq!(s.count[i].load(Ordering::Relaxed), 1);
+        assert_eq!(s.printed.load(Ordering::Relaxed), 5);
+        record_at(&s, phase, Duration::ZERO, 10);
+        assert_eq!(s.count[i].load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn enabled_timers_count_each_completed_phase_once() {
+        // The setting is process-wide and cached on first use. Isolate it
+        // from tests that run searches concurrently in this binary.
+        if std::env::var_os("LUCENE_TIMING_TEST_CHILD").is_none() {
+            let child = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "live_timing::tests::enabled_timers_count_each_completed_phase_once",
+                ])
+                .env("LUCENE_TIMING_TEST_CHILD", "1")
+                .env("ACCELERATED_LIVE_TIMING", "1")
+                .output()
+                .unwrap();
+            assert!(child.status.success(), "{child:?}");
+            assert!(
+                String::from_utf8_lossy(&child.stdout).contains("1 passed"),
+                "{child:?}"
+            );
+            return;
+        }
+        let s = sums().unwrap();
+        assert_eq!(timed(Phase::Snapshot, || 42), 42);
+        drop(start(Phase::Overlay));
+        let mut laps = Laps::start();
+        laps.lap(Phase::CoreWait);
+        laps.lap(Phase::ViewReader);
+        for phase in [
+            Phase::Snapshot,
+            Phase::Overlay,
+            Phase::CoreWait,
+            Phase::ViewReader,
+        ] {
+            assert_eq!(s.count[phase as usize].load(Ordering::Relaxed), 1);
+        }
+    }
 }

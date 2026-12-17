@@ -218,3 +218,208 @@ fn navigate_picks_the_neighbouring_key() {
     assert!(navigate(&keys, &i(5), "floor").is_none());
     assert!(navigate(&keys, &i(35), "ceiling").is_none());
 }
+
+#[test]
+fn boolean_reductions_distinguish_empty_and_mixed_inputs() {
+    let callback = vm_call(
+        crate::api::functional::function_static("identity", 0).unwrap(),
+        &[],
+    )
+    .unwrap();
+    let args = &[callback];
+    let empty = new_list(Vec::new());
+    assert_eq!(t(&empty, "any", args), "false");
+    assert_eq!(t(&empty, "every", args), "true");
+    assert_eq!(t(&empty, "count", args), "0");
+    let values = new_list(vec![
+        Value::Bool(true),
+        Value::Bool(false),
+        Value::Bool(true),
+    ]);
+    assert_eq!(t(&values, "count", args), "2");
+    assert_eq!(t(&values, "any", args), "true");
+    assert_eq!(t(&values, "every", args), "false");
+    for method in ["each", "eachWithIndex"] {
+        assert_eq!(t(&values, method, args), "[true, false, true]");
+    }
+    assert_eq!(
+        call(&new_list(vec![Value::Null]), "count", args)
+            .unwrap_err()
+            .class(),
+        "java.lang.NullPointerException"
+    );
+}
+
+#[test]
+fn collections_mutators_respect_list_factory_contracts() {
+    let empty = vm_call(collections_lookup("emptyList", 0).unwrap(), &[]).unwrap();
+    let singleton = vm_call(collections_lookup("singletonList", 1).unwrap(), &[i(7)]).unwrap();
+    let identity = vm_call(
+        crate::api::functional::function_static("identity", 0).unwrap(),
+        &[],
+    )
+    .unwrap();
+    for list in [&empty, &singleton] {
+        assert_eq!(t(list, "sort", &[Value::Null]), "null");
+        assert!(vm_call(
+            collections_lookup("sort", 1).unwrap(),
+            std::slice::from_ref(list)
+        )
+        .is_ok());
+    }
+    assert_eq!(
+        t(&empty, "replaceAll", std::slice::from_ref(&identity)),
+        "null"
+    );
+    assert_eq!(
+        call(&empty, "replaceAll", &[Value::Null])
+            .unwrap_err()
+            .class(),
+        "java.lang.NullPointerException"
+    );
+    assert!(t(&singleton, "replaceAll", &[identity]).contains("UnsupportedOperation"));
+    assert!(t(&singleton, "set", &[i(0), i(8)]).contains("UnsupportedOperation"));
+    let immutable = Value::list(ListKind::Immutable, vec![i(2), i(1)]);
+    for (op, args) in [
+        ("sort", vec![immutable.clone()]),
+        ("sort", vec![immutable.clone(), Value::Null]),
+        ("reverse", vec![immutable.clone()]),
+        ("fill", vec![immutable.clone(), i(9)]),
+        ("swap", vec![immutable.clone(), i(0), i(1)]),
+        ("rotate", vec![immutable.clone(), i(1)]),
+    ] {
+        let err = vm_call(collections_lookup(op, args.len()).unwrap(), &args).unwrap_err();
+        assert_eq!(
+            err.class(),
+            "java.lang.UnsupportedOperationException",
+            "{op}"
+        );
+        assert_eq!(immutable.java_to_string(), "[2, 1]");
+    }
+    let fixed = Value::list(ListKind::FixedSize, vec![i(2), i(1)]);
+    vm_call(
+        collections_lookup("sort", 1).unwrap(),
+        std::slice::from_ref(&fixed),
+    )
+    .unwrap();
+    assert_eq!(fixed.java_to_string(), "[1, 2]");
+}
+
+#[test]
+fn invalid_collection_receivers_report_the_java_exception() {
+    for (value, class) in [
+        (Value::Null, "java.lang.NullPointerException"),
+        (i(1), "java.lang.ClassCastException"),
+    ] {
+        assert_eq!(add(&value, i(2)).unwrap_err().class(), class);
+        assert_eq!(contains(&value, &i(2)).unwrap_err().class(), class);
+        assert_eq!(coll("reverse", &[value]).unwrap_err().class(), class);
+    }
+}
+
+#[test]
+fn sorting_keeps_the_right_run_and_rejects_incomparable_values_atomically() {
+    let items = list(&[1, 3, 2, 4, 5]);
+    coll("sort", std::slice::from_ref(&items)).unwrap();
+    assert_eq!(items.java_to_string(), "[1, 2, 3, 4, 5]");
+    for (bad, class) in [
+        (Value::Null, "java.lang.NullPointerException"),
+        (s("bad"), "java.lang.ClassCastException"),
+        (list(&[1]), "java.lang.ClassCastException"),
+    ] {
+        let mixed = new_list(vec![i(3), i(1), bad]);
+        let before = mixed.java_to_string();
+        assert_eq!(
+            coll("sort", std::slice::from_ref(&mixed))
+                .unwrap_err()
+                .class(),
+            class
+        );
+        assert_eq!(mixed.java_to_string(), before);
+    }
+}
+
+#[test]
+fn natural_order_distinguishes_boolean_values_and_signed_zero() {
+    for (low, high) in [
+        (Value::Bool(false), Value::Bool(true)),
+        (Value::Float(-0.0), Value::Float(0.0)),
+        (Value::Double(f64::INFINITY), Value::Double(f64::NAN)),
+    ] {
+        let pair = new_list(vec![high.clone(), low.clone()]);
+        assert!(coll("min", std::slice::from_ref(&pair))
+            .unwrap()
+            .java_equals(&low));
+        assert!(coll("max", &[pair]).unwrap().java_equals(&high));
+    }
+    let non_comparable = new_list(vec![list(&[]), list(&[1])]);
+    assert_eq!(
+        coll("min", &[non_comparable]).unwrap_err().class(),
+        "java.lang.ClassCastException"
+    );
+}
+
+#[test]
+fn copies_use_list_defaults_until_the_first_write() {
+    let identity = vm_call(
+        crate::api::functional::function_static("identity", 0).unwrap(),
+        &[],
+    )
+    .unwrap();
+    let empty = coll("nCopies", &[i(0), i(7)]).unwrap();
+    assert_eq!(empty.class_name(), "java.util.Collections$CopiesList");
+    assert_eq!(t(&empty, "sort", &[Value::Null]), "null");
+    assert!(coll("sort", std::slice::from_ref(&empty)).is_ok());
+    assert_eq!(
+        t(&empty, "replaceAll", std::slice::from_ref(&identity)),
+        "null"
+    );
+    for n in [0, 1, 2] {
+        let copies = coll("nCopies", &[i(n), i(7)]).unwrap();
+        assert_eq!(
+            call(&copies, "replaceAll", &[Value::Null])
+                .unwrap_err()
+                .class(),
+            "java.lang.NullPointerException"
+        );
+        if n > 0 {
+            for result in [
+                call(&copies, "sort", &[Value::Null]),
+                coll("sort", std::slice::from_ref(&copies)),
+                call(&copies, "replaceAll", std::slice::from_ref(&identity)),
+            ] {
+                assert_eq!(
+                    result.unwrap_err().class(),
+                    "java.lang.UnsupportedOperationException"
+                );
+            }
+            assert_eq!(
+                call(&copies, "replaceAll", &[i(1)]).unwrap_err().class(),
+                "java.lang.ClassCastException"
+            );
+            assert_eq!(t(&copies, "get", &[i(0)]), "7");
+        }
+    }
+    let pair = coll("nCopies", &[i(2), i(7)]).unwrap();
+    assert_eq!(
+        call(&pair, "sort", &[i(1)]).unwrap_err().class(),
+        "java.lang.ClassCastException"
+    );
+}
+
+#[test]
+fn collections_factory_lists_extend_abstract_list() {
+    for value in [
+        coll("emptyList", &[]).unwrap(),
+        coll("singletonList", &[i(7)]).unwrap(),
+        coll("nCopies", &[i(1), i(7)]).unwrap(),
+    ] {
+        for class in [
+            "java.util.AbstractList",
+            "java.util.AbstractCollection",
+            "java.util.RandomAccess",
+        ] {
+            assert!(crate::types::instance_of(&value, class), "{class}");
+        }
+    }
+}

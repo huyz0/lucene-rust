@@ -242,31 +242,32 @@ pub fn check() -> Result<(), Throw> {
 mod tests {
     use super::*;
 
-    /// One test: the limits are process-wide.
     #[test]
     fn a_value_or_an_invocation_past_its_limit_fails_the_run() {
-        set_limits(1000, 600);
-        begin();
-        charge(500);
-        assert!(check().is_ok());
-        assert_eq!(used(), 500);
-        charge(400);
-        assert!(check().is_ok());
-        charge(200);
-        let e = check().expect_err("past the invocation limit");
-        assert!(e.message().unwrap_or_default().contains("1000"));
-        begin();
-        assert!(check().is_ok(), "a new invocation starts clean");
-        charge(601);
-        assert!(check()
-            .expect_err("past the value limit")
-            .message()
-            .unwrap_or_default()
-            .contains("600"));
-        set_limits(usize::MAX, usize::MAX);
-        assert_eq!(limits(), (usize::MAX, usize::MAX));
-        set_ir_nodes(7);
-        assert_eq!(ir_nodes(), 7);
-        set_ir_nodes(usize::MAX);
+        // The process defaults are shared with unrelated tests in this binary.
+        let limits = RequestLimits {
+            invocation_bytes: 1000,
+            value_bytes: 600,
+            ..RequestLimits::DEFAULT
+        };
+        with_request(limits, || {
+            charge(500);
+            assert!(check().is_ok());
+            assert_eq!(used(), 500);
+            charge(400);
+            assert!(check().is_ok());
+            charge(200);
+            let e = check().expect_err("past the invocation limit");
+            assert!(e.message().unwrap_or_default().contains("1000"));
+        });
+        with_request(limits, || {
+            assert!(check().is_ok(), "a new invocation starts clean");
+            charge(601);
+            assert!(check()
+                .expect_err("past the value limit")
+                .message()
+                .unwrap_or_default()
+                .contains("600"));
+        });
     }
 }

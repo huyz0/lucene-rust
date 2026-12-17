@@ -510,3 +510,32 @@ fn a_non_deterministic_automaton_is_visited_per_document() {
         }
     }
 }
+
+#[test]
+fn thai_word_iterator_replaces_the_host_boundaries_for_each_text() {
+    use lucene_highlighter::unified::break_iterators::{
+        install_thai_word_boundaries, word_instance_for, DONE,
+    };
+    install_thai_word_boundaries(|text| match String::from_utf16(text).ok()?.as_str() {
+        "ภาษาไทย" => Some(vec![0, 4, 7]),
+        "ไทย" => Some(vec![0, 3]),
+        _ => None,
+    });
+    let mut words = word_instance_for(true);
+    assert_eq!((words.current(), words.text_end()), (0, 0));
+    words.set_text(&"ภาษาไทย".encode_utf16().collect::<Vec<_>>());
+    assert_eq!(words.text_end(), 7);
+    assert_eq!(words.first(), 0);
+    assert_eq!(words.next(), 4);
+    assert_eq!(words.current(), 4);
+    assert_eq!(words.next(), 7);
+    assert_eq!(words.next(), DONE);
+    assert_eq!(words.previous(), 4);
+    assert_eq!(words.following(4), 7);
+    assert_eq!(words.preceding(4), 0);
+    assert_eq!(words.last(), 7);
+    words.set_text(&"ไทย".encode_utf16().collect::<Vec<_>>());
+    assert_eq!(words.current(), 0);
+    assert_eq!(words.next(), 3);
+    assert_eq!(words.next(), DONE);
+}

@@ -19,7 +19,7 @@ fn term(t: &str) -> Clause {
 
 fn terms_of(query: &Clause, text: &str) -> HashMap<String, WeightedSpanTerm> {
     let analyzer = Analyzer::new(StandardAnalyzer::new());
-    let mut qse = WeightedSpanTermExtractor::new(None);
+    let mut qse = WeightedSpanTermExtractor::default();
     qse.set_expand_multi_term_query(true);
     qse.set_max_doc_chars_to_analyze(1000);
     let extraction = qse
@@ -255,7 +255,7 @@ fn multi_term_clauses_are_read_through_the_documents_terms() {
     assert!(fuzzy["fuzz"].weight() < 1.0);
     // a regexp Lucene's syntax refuses is an error
     let analyzer = Analyzer::new(StandardAnalyzer::new());
-    let mut qse = WeightedSpanTermExtractor::new(None);
+    let mut qse = WeightedSpanTermExtractor::default();
     qse.set_expand_multi_term_query(true);
     qse.set_max_doc_chars_to_analyze(100);
     let bad = Clause::Regexp(lucene_search::query::RegexpQuery::new("f", "("));
@@ -851,4 +851,80 @@ fn stored_values_read_as_their_java_strings() {
     assert_eq!(read(&FieldValue::Float(1.5)).as_deref(), Some("1.5"));
     assert_eq!(read(&FieldValue::Double(2.0)).as_deref(), Some("2.0"));
     assert_eq!(read(&FieldValue::Binary(vec![1])), None);
+}
+
+#[test]
+fn overlapping_tokens_only_extend_the_marked_text_when_they_score() {
+    let mut atts = AttributeSource::new();
+    let mut group = TokenGroup::new();
+    let formatter = SimpleHtmlFormatter::new("<em>", "</em>");
+    atts.set_offset(0, 10).unwrap();
+    group.add_token(0., &atts);
+    assert_eq!(formatter.highlight_term("ignored", &group), "ignored");
+    for (start, end, score) in [(3, 6, 2.), (1, 5, 1.), (5, 8, 3.), (7, 12, 0.)] {
+        atts.set_offset(start, end).unwrap();
+        group.add_token(score, &atts);
+    }
+    assert_eq!((group.start_offset(), group.end_offset()), (1, 8));
+    assert_eq!(group.total_score(), 6.);
+    assert_eq!(group.score(2), 1.);
+    assert_eq!(
+        formatter.highlight_term("matched", &group),
+        "<em>matched</em>"
+    );
+    let gradient =
+        SpanGradientFormatter::new(6., Some("#000000"), Some("#123456"), None, None).unwrap();
+    assert_eq!(
+        gradient.highlight_term("matched", &group),
+        r#"<span style="color: #123456; ">matched</span>"#
+    );
+    atts.set_offset(11, 14).unwrap();
+    assert!(!group.is_distinct(&atts));
+    atts.set_offset(12, 14).unwrap();
+    assert!(group.is_distinct(&atts));
+}
+
+#[test]
+fn custom_encoder_keeps_lone_surrogates_between_encoded_runs() {
+    struct Upper;
+    impl Encoder for Upper {
+        fn encode_text(&self, text: &str) -> String {
+            text.to_uppercase()
+        }
+    }
+    let encoder: Box<dyn Encoder> = Box::new(Upper);
+    assert_eq!(encoder.encode_text("aß"), "ASS");
+    let input = [0x61, 0xd800, 0xdf, 0xdc00, 0xd83d, 0xde00, 0x62];
+    assert_eq!(
+        encoder.encode_units(&input),
+        [0x41, 0xd800, 0x53, 0x53, 0xdc00, 0xd83d, 0xde00, 0x42]
+    );
+}
+
+#[test]
+fn extraction_rewrites_like_terms_against_the_current_document() {
+    use lucene_search::extended_query::{
+        ExtendedQuery, MoreLikeThisGroup, MoreLikeThisHighlight, SynonymQuery,
+    };
+    let query = Clause::Extended(Box::new(ExtendedQuery::MoreLikeThisHighlight(
+        MoreLikeThisHighlight {
+            parts: vec![vec![MoreLikeThisGroup {
+                field: "f".into(),
+                limit: 1,
+                candidates: vec![
+                    (b"absent".to_vec(), 9.),
+                    (b"red".to_vec(), 2.),
+                    (b"fox".to_vec(), 4.),
+                ],
+            }]],
+            boost: false,
+            boost_factor: 1.,
+        },
+    )));
+    let terms = terms_of(&query, "red fox");
+    assert_eq!(terms.len(), 1);
+    assert!(terms.contains_key("fox"));
+    let synonyms = SynonymQuery::new("f", [(b"red".to_vec(), 1.), (b"blue".to_vec(), 1.)]).unwrap();
+    let terms = terms_of(&Clause::from(synonyms), "red");
+    assert!(terms.contains_key("red") && terms.contains_key("blue"));
 }

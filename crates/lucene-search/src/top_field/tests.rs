@@ -1600,3 +1600,82 @@ fn a_segment_that_cannot_beat_the_bottom_is_skipped_with_the_same_hits() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+#[test]
+fn adaptive_skip_stops_after_unproductive_blocks_and_obeys_max_doc() {
+    let reader = fixture("sorted_search_index");
+    let segment = &reader.segment_readers()[0];
+    let number = segment.field_infos().field_by_name("k").unwrap().number;
+    let index = segment.doc_values_skip_index(number).unwrap().unwrap();
+    let mut skip = AdaptiveSkip {
+        inner: SkipIter {
+            skipper: lucene_codecs::doc_values::DocValuesSkipper::new(index),
+            min: i64::MIN,
+            max: i64::MAX,
+            doc: -1,
+        },
+        state: SkipState::Warming,
+        block_end_doc: -1,
+        boundary_crossings: 15,
+        max_doc: segment.max_doc,
+        doc: -1,
+    };
+    // The next block is the sixteenth with no useful skipping.
+    assert_eq!(skip.advance(0), 0);
+    assert_eq!(skip.state, SkipState::Disabled);
+    assert_eq!(skip.advance(1), 1);
+    assert_eq!(skip.advance(segment.max_doc), NO_MORE_DOCS);
+}
+
+#[test]
+fn unsigned_child_selection_respects_wrapping_and_child_limits() {
+    use lucene_index::document::{Document, NumericDocValuesField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+    // First family wraps its sum. The next family rounds its mean up,
+    // and the last has no children.
+    for value in [-1, 4, 0, 2, 5, 0, 0] {
+        let mut doc = Document::new();
+        doc.add(NumericDocValuesField::new("amount", value));
+        writer.add_fields_document(&doc).unwrap();
+    }
+    writer.commit().unwrap();
+    writer.close().unwrap();
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let segment = &reader.segment_readers()[0];
+    let field = segment
+        .field_infos()
+        .field_by_name("amount")
+        .unwrap()
+        .number;
+    let (meta, data) = segment.doc_values_for_field(field).unwrap();
+    let entry = meta.numeric_entry(field).unwrap();
+    for (selector, limit, a, b) in [
+        (Selector::Min, 2, 4, 2),
+        (Selector::Max, 2, -1, 5),
+        (Selector::Sum, 2, 3, 7),
+        (Selector::Avg, 2, 2, 4),
+        (Selector::Min, 1, -1, 2),
+    ] {
+        let mut column = NestedColumn {
+            values: ChildValues::Single(NumericReader::new(data, entry)),
+            parents: vec![2, 5, 6],
+            children: vec![0, 1, 3, 4],
+            pos: None,
+            selector,
+            ty: SortType::Long,
+            missing: -77,
+            max_children: limit,
+            convert: ChildConvert::Unsigned,
+            last_parent: -1,
+            last_value: -77,
+            buf: Vec::new(),
+        };
+        assert_eq!(column.value(2).unwrap(), a ^ i64::MIN);
+        assert_eq!(column.value(2).unwrap(), a ^ i64::MIN);
+        assert_eq!(column.value(5).unwrap(), b ^ i64::MIN);
+        assert_eq!(column.value(6).unwrap(), -77);
+    }
+}

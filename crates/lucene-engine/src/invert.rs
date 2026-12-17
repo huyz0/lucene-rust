@@ -630,3 +630,26 @@ mod tests {
         let _ = r;
     }
 }
+
+#[cfg(test)]
+mod term_table_tests {
+    use super::*;
+
+    #[test]
+    fn rehashing_keeps_original_ordinals_and_frequency_counts() {
+        let mut field = Inverted::new("body", Options::Freqs, 1);
+        for key in 0..128u8 {
+            field.add(&[key], 1, 0, 1, None).unwrap();
+        }
+        for key in (0..128u8).rev() {
+            field.add(&[key], 2, 0, 1, None).unwrap();
+        }
+        let terms = field.into_terms();
+        assert_eq!(terms.len(), 128);
+        for key in 0..128u8 {
+            let entry = terms.get(usize::from(key));
+            assert_eq!(entry.term, &[key]);
+            assert_eq!(entry.freq, 3);
+        }
+    }
+}

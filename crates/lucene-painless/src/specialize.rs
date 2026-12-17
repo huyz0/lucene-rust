@@ -948,3 +948,6 @@ fn promote(a: Prim, b: Prim) -> Prim {
         Int
     }
 }
+
+#[cfg(test)]
+mod tests;

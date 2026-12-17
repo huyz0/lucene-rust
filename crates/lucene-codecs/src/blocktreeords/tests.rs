@@ -624,3 +624,5 @@ fn reader_refuses_bad_field_directories() {
         .unwrap_err();
     assert!(err.to_string().contains("past the end"), "{err}");
 }
+
+mod dictionary_adapter;

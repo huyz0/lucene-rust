@@ -107,6 +107,9 @@ impl JObject for Optional {
                     .map(|_| Value::Null),
                 None => Ok(Value::Null),
             },
+            ("map" | "flatMap" | "filter", [Value::Null]) => {
+                Err(Throw::no_message("java.lang.NullPointerException"))
+            }
             ("map", [f]) => match &self.0 {
                 Some(v) => {
                     invoke_as(vm, f, FUNCTION, "apply", std::slice::from_ref(v)).map(nullable)
@@ -132,4 +135,39 @@ impl JObject for Optional {
             _ => return None,
         })
     }
+}
+
+#[test]
+fn optionals_skip_unneeded_callbacks_and_render_in_a_request() {
+    use super::test_support::{call, t, vm_call};
+    use crate::arena::{with_request, RequestLimits};
+
+    let empty = vm_call(static_lookup("empty", 0).unwrap(), &[]).unwrap();
+    let present = wrap(Some(Value::Bool(true)));
+    assert_eq!(present.class_name(), CLASS);
+    assert!(empty.java_equals(&nullable(Value::Null)));
+    let identity = vm_call(
+        super::functional::function_static("identity", 0).unwrap(),
+        &[],
+    )
+    .unwrap();
+    for name in ["map", "flatMap", "filter"] {
+        assert_eq!(
+            call(&empty, name, &[Value::Null]).unwrap_err().class(),
+            "java.lang.NullPointerException"
+        );
+        let result = call(&empty, name, std::slice::from_ref(&identity)).unwrap();
+        assert!(empty.java_equals(&result));
+    }
+    assert_eq!(t(&empty, "ifPresent", &[Value::Null]), "null");
+    for method in ["orElseGet", "orElseThrow"] {
+        assert_eq!(t(&present, method, &[Value::Null]), "true");
+    }
+    assert!(call(&present, "filter", &[identity])
+        .unwrap()
+        .java_equals(&present));
+    with_request(RequestLimits::DEFAULT, || {
+        assert_eq!(empty.java_to_string(), "Optional.empty");
+        assert_eq!(present.java_to_string(), "Optional[true]");
+    });
 }

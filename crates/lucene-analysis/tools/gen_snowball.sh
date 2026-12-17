@@ -145,5 +145,11 @@ for l in "${LANGUAGES[@]}"; do
     fi
     OLD="$old" NEW="$new" perl -pi -e 's/\Q$ENV{OLD}\E/$ENV{NEW}/' "$DEST/$lc.rs"
   done
+  # Keep tests of private suffix routines outside the regenerated directory.
+  case "$lc" in
+    arabic|swedish)
+      printf '\n#[cfg(test)]\n#[path = "../%s_tests.rs"]\nmod tests;\n' "$lc" >> "$DEST/$lc.rs"
+      ;;
+  esac
 done
 echo "gen_snowball: wrote ${#LANGUAGES[@]} stemmers to $DEST"

@@ -163,3 +163,52 @@ fn get_by_path_walks_nested_maps_and_lists() {
             || t(&outer, "getByPath", &[s("in.zz")]).contains("null")
     );
 }
+
+fn first_entry(map: &Value) -> Value {
+    let entries = call(map, "entrySet", &[]).unwrap();
+    let iterator = call(&entries, "iterator", &[]).unwrap();
+    call(&iterator, "next", &[]).unwrap()
+}
+
+#[test]
+fn entry_set_writes_through_only_for_mutable_maps() {
+    let mutable = with("java.util.LinkedHashMap", &[("k", 1)]);
+    let entry = first_entry(&mutable);
+    assert_eq!(t(&entry, "setValue", &[i(2)]), "1");
+    assert_eq!(t(&entry, "getValue", &[]), "2");
+    assert_eq!(t(&mutable, "get", &[s("k")]), "2");
+
+    let immutable = vm_call(static_lookup("of", 2).unwrap(), &[s("k"), i(1)]).unwrap();
+    let entry = first_entry(&immutable);
+    assert_eq!(
+        call(&entry, "setValue", &[i(2)]).unwrap_err().class(),
+        "java.lang.UnsupportedOperationException"
+    );
+    assert_eq!(t(&entry, "getValue", &[]), "1");
+    assert_eq!(t(&immutable, "get", &[s("k")]), "1");
+}
+
+#[test]
+fn factory_and_navigable_entries_are_snapshots() {
+    let factory = static_lookup("entry", 2).unwrap();
+    for args in [[Value::Null, i(1)], [s("k"), Value::Null]] {
+        assert_eq!(
+            vm_call(factory, &args).unwrap_err().class(),
+            "java.lang.NullPointerException"
+        );
+    }
+    let tree = with("java.util.TreeMap", &[("k", 1)]);
+    for entry in [
+        vm_call(factory, &[s("k"), i(1)]).unwrap(),
+        call(&tree, "firstEntry", &[]).unwrap(),
+        call(&tree, "floorEntry", &[s("k")]).unwrap(),
+        call(&tree, "pollLastEntry", &[]).unwrap(),
+    ] {
+        assert_eq!(
+            call(&entry, "setValue", &[i(2)]).unwrap_err().class(),
+            "java.lang.UnsupportedOperationException"
+        );
+        assert_eq!(t(&entry, "getValue", &[]), "1");
+    }
+    assert_eq!(t(&tree, "size", &[]), "0");
+}

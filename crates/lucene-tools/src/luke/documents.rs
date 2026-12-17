@@ -751,6 +751,10 @@ mod tests {
     #[test]
     fn values_print_as_their_java_types_do() {
         assert_eq!(
+            stored_value(&FieldValue::Shared("café 東京".into())),
+            StoredValue::String("café 東京".into())
+        );
+        assert_eq!(
             stored_value(&FieldValue::Float(4.5)),
             StoredValue::Number("4.5".into())
         );

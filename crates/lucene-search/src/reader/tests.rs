@@ -2801,3 +2801,18 @@ fn an_in_place_walk_counts_documents_and_agrees_with_the_reader() {
     }
     assert_eq!(tiny.held(), 0);
 }
+
+#[test]
+fn automaton_state_cannot_seek_around_the_term_filter() {
+    let t = VecTerms(vec!["foo", "forbidden", "fox"]);
+    let dfa = lucene_codecs::regexp::RegexpPattern::new(b"foo|fox")
+        .unwrap()
+        .to_dfa()
+        .unwrap();
+    let mut filtered = t.intersect(&dfa, None).unwrap();
+    assert_eq!(filtered.next().unwrap(), Some(&b"foo"[..]));
+    let state = filtered.term_state().unwrap();
+    assert!(filtered.seek_exact_state(b"forbidden", &state).is_err());
+    assert_eq!(filtered.next().unwrap(), Some(&b"fox"[..]));
+    assert_eq!(filtered.next().unwrap(), None);
+}

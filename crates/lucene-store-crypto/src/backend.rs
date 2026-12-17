@@ -145,7 +145,11 @@ mod tests {
         fill_random(&mut a).unwrap();
         fill_random(&mut b).unwrap();
         assert_ne!(a, b);
-        assert_eq!(is_fips(), cfg!(feature = "fips"), "{}", backend_name());
+        assert_eq!(is_fips(), cfg!(feature = "fips"));
+        assert_eq!(
+            backend_name(),
+            if is_fips() { "aws-lc-fips" } else { "aws-lc" }
+        );
         assert!(failed("x").to_string().contains("crypto backend: x"));
     }
 }

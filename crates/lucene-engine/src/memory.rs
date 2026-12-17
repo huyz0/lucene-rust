@@ -13,3 +13,17 @@ pub fn exceeded(e: &Exceeded) -> Status {
         Reason::Request | Reason::Process => Status::MemoryLimit,
     }
 }
+
+#[test]
+fn cancellation_and_memory_refusals_keep_their_distinct_statuses() {
+    for (reason, expected) in [
+        (Reason::Request, Status::MemoryLimit),
+        (Reason::Process, Status::MemoryLimit),
+        (Reason::Cancelled, Status::Cancelled),
+    ] {
+        let message = format!("stopped by {reason:?}");
+        let failure = Exceeded { reason, message };
+        assert_eq!(exceeded(&failure), expected);
+        assert_eq!(crate::status::last_error(), failure.message);
+    }
+}

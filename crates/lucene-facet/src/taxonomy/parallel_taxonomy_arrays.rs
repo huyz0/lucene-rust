@@ -118,6 +118,7 @@ mod tests {
     #[test]
     fn readers_answer_get() {
         let plain = Plain(vec![4, 5, 6]);
+        assert_eq!(plain.length(), 3);
         assert!(plain.chunks().is_none());
         let reader = IntArrayReader::new(&plain);
         assert!(matches!(reader, IntArrayReader::Dyn(_)));

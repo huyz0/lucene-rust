@@ -170,3 +170,12 @@ fn simple_patterns() {
     assert!(SimplePatternTokenizer::from_automaton(&nfa).is_err());
     assert!(SimplePatternSplitTokenizer::from_automaton(&nfa).is_err());
 }
+
+#[test]
+fn partial_match_at_eof_replays_lookahead_with_utf16_offsets() {
+    // The longer alternative runs out of input after a valid shorter match.
+    // Both the emoji and the b must be replayed from the pending buffer.
+    let mut t = SimplePatternTokenizer::new("a(😀bc)?|😀|b").unwrap();
+    assert_eq!(run(&mut t, "a😀b"), "a:0:1:1:1 😀:1:3:1:1 b:3:4:1:1|4|0");
+    assert_eq!(run(&mut t, "a😀bc"), "a😀bc:0:5:1:1|5|0");
+}

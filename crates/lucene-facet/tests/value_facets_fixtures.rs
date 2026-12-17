@@ -1460,3 +1460,34 @@ fn refusals_match_lucene() {
     assert_text_eq("errors.tsv", &sb, &read(&data().join("errors.tsv")));
     let _: &dyn IndexReader = &multi;
 }
+
+#[test]
+fn iterator_counts_match_direct_columns_including_deleted_documents() {
+    use lucene_search::reader::parallel::ParallelCompositeReader;
+    for index in ["multi", "single"] {
+        let direct = Arc::new(open(index));
+        // Parallel leaves expose doc values through the iterator API only.
+        let parallel = ParallelCompositeReader::new(vec![direct.clone()]).unwrap();
+        let counts = |reader: &dyn IndexReader| {
+            let mut facets = String::new();
+            let mut out = Out {
+                sb: &mut facets,
+                index,
+                query: "-",
+            };
+            for field in ["long1", "longm"] {
+                out.long_values(
+                    &format!("lv:{field}@field"),
+                    LongValueFacetCounts::count_all(field, reader),
+                );
+            }
+            for field in ["str", "strm", "strhi", "strhim"] {
+                let state = StringDocValuesReaderState::new(reader, field).unwrap();
+                let f = StringValueFacetCounts::new(&state).unwrap();
+                out.string_values(field, &f, field);
+            }
+            facets
+        };
+        assert_text_eq(index, &counts(&parallel), &counts(direct.as_ref()));
+    }
+}

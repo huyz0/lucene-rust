@@ -650,3 +650,18 @@ fn bench_batch_against_per_document() {
     }
     println!("one call per document, no field: {best:.1} ns/doc");
 }
+
+#[test]
+fn a_host_panic_discards_the_isolate_and_the_next_script_runs() {
+    let result = with_engine::<()>(Limits::default(), |_| panic!("host field read failed"));
+    assert!(matches!(result, Err(Failure::Host(m)) if m.contains("host field read failed")));
+    ENGINE.with(|slot| assert!(slot.borrow().is_none()));
+    let s = script("doc['likes'].value + 2", &[("likes", Kind::Number)]);
+    assert_eq!(s.source(), "doc['likes'].value + 2");
+    assert_eq!(s.fields(), &[("likes".to_string(), Kind::Number)]);
+    let mut fields = mem(vec![vec![vec![3.0]]]);
+    assert_eq!(
+        run_one(&s, &params(&[]), 0, None, &mut fields).unwrap(),
+        Out::Number(5.0)
+    );
+}

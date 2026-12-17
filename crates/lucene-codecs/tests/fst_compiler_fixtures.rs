@@ -117,9 +117,13 @@ fn check<O: FstOutputs>(case: &Case, value: impl Fn(&str) -> O::Value) -> Option
     match (&saved, &case.fst) {
         (Some(got), Some(want)) => {
             if got != want {
-                let at = got.iter().zip(want).position(|(a, b)| a != b);
+                let at = got
+                    .iter()
+                    .zip(want)
+                    .position(|(a, b)| a != b)
+                    .unwrap_or(got.len().min(want.len()));
                 panic!(
-                    "{}: saved FST differs (len {} vs Java {}, first difference at {at:?})",
+                    "{}: saved FST differs (len {} vs Java {}, first difference at {at})",
                     case.name,
                     got.len(),
                     want.len()
@@ -189,4 +193,13 @@ fn fst_compiler_matches_lucene_byte_for_byte() {
     }
     assert!(checked >= 20, "only {checked} cases");
     assert!(read_back >= 2000, "read back {read_back}");
+}
+
+#[test]
+#[should_panic(expected = "truncated: saved FST differs")]
+fn a_missing_final_byte_cannot_pass_the_fixture_comparison() {
+    let text = std::fs::read_to_string(dir().join("bytes_words.txt")).unwrap();
+    let mut case = parse("truncated", &text);
+    case.fst.as_mut().unwrap().pop();
+    check::<ByteSequenceOutputs>(&case, unhex);
 }

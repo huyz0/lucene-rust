@@ -173,3 +173,31 @@ fn corrupt_snapshots_file_is_an_error() {
     )
     .is_err());
 }
+
+#[test]
+fn failed_snapshot_writes_restore_the_previous_pin_count() {
+    use lucene_store::crashing_directory::CrashingDirectory;
+    for releasing in [false, true] {
+        let tmp = TempDir::new("failed-snapshot");
+        let dir = Arc::new(CrashingDirectory::new(tmp.path(), 7));
+        let policy = PersistentSnapshotDeletionPolicy::new(
+            Box::new(NoDeletionPolicy),
+            dir.clone(),
+            OpenMode::CreateOrAppend,
+        )
+        .unwrap();
+        policy.on_init(&mut commits(1)).unwrap();
+        let snapshot = releasing.then(|| policy.snapshot().unwrap());
+        let prior = policy.last_save_file();
+        dir.crash_after(1);
+        if let Some(commit) = snapshot {
+            assert!(policy.release(&commit).is_err());
+            assert_eq!(policy.snapshots_policy().snapshot_count(), 1);
+        } else {
+            assert!(policy.snapshot().is_err());
+            assert_eq!(policy.snapshots_policy().snapshot_count(), 0);
+        }
+        assert!(dir.crashed());
+        assert_eq!(policy.last_save_file(), prior);
+    }
+}

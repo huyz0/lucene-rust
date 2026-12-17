@@ -5,34 +5,11 @@ use std::path::PathBuf;
 
 use lucene_highlighter::{BreakKind as Kind, RuleBreakIterator};
 
+mod common;
+use common::{unesc, unesc16};
+
 fn dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/data/matchhighlight")
-}
-
-/// `AnalysisRows.esc` undone.
-fn unesc(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut it = s.chars();
-    while let Some(c) = it.next() {
-        if c != '\\' {
-            out.push(c);
-            continue;
-        }
-        match it.next() {
-            Some('t') => out.push('\t'),
-            Some('n') => out.push('\n'),
-            Some('r') => out.push('\r'),
-            Some('u') => {
-                let h: String = it.by_ref().take(4).collect();
-                out.push(
-                    char::from_u32(u32::from_str_radix(&h, 16).unwrap()).unwrap_or('\u{fffd}'),
-                );
-            }
-            Some(o) => out.push(o),
-            None => out.push('\\'),
-        }
-    }
-    out
 }
 
 fn bounds(s: &str) -> Vec<usize> {
@@ -63,31 +40,6 @@ fn random_strings_break_as_the_jdk_breaks_them() {
 #[test]
 fn random_strings_split_into_sentences_as_the_jdk_splits_them() {
     assert!(fuzz("sentencefuzz.tsv", Kind::Sentence) > 3800);
-}
-
-/// `AnalysisRows.esc` undone, to UTF-16 (a lone surrogate survives).
-fn unesc16(s: &str) -> Vec<u16> {
-    let mut out: Vec<u16> = Vec::new();
-    let mut it = s.chars();
-    while let Some(c) = it.next() {
-        if c != '\\' {
-            let mut buf = [0u16; 2];
-            out.extend_from_slice(c.encode_utf16(&mut buf));
-            continue;
-        }
-        match it.next() {
-            Some('u') => {
-                let h: String = it.by_ref().take(4).collect();
-                out.push(u16::from_str_radix(&h, 16).unwrap());
-            }
-            Some('t') => out.push(9),
-            Some('n') => out.push(10),
-            Some('r') => out.push(13),
-            Some(o) => out.push(o as u16),
-            None => out.push(u16::from(b'\\')),
-        }
-    }
-    out
 }
 
 fn fuzz(file: &str, kind: Kind) -> usize {
@@ -136,12 +88,7 @@ fn fuzz(file: &str, kind: Kind) -> usize {
             bad.push(format!("{:?}: {}", c[0], problems.join("; ")));
         }
     }
-    assert!(
-        bad.is_empty(),
-        "{} of {rows} differ:\n{}",
-        bad.len(),
-        bad.iter().take(10).cloned().collect::<Vec<_>>().join("\n")
-    );
+    common::assert_match(&bad, rows, 10);
     rows
 }
 
@@ -270,21 +217,14 @@ mod highlighting {
             };
             let expected = format!("{}\t{}", c[2], unesc(c[3]));
             checked += 1;
-            if got != expected {
-                bad.push(format!(
-                    "config {cfg} query {qi} {:?}\n  want {}\n  got  {}",
-                    queries[qi],
-                    expected.replace('\n', "\\n"),
-                    got.replace('\n', "\\n")
-                ));
-            }
+            common::compare(
+                &mut bad,
+                format_args!("config {cfg} query {qi} {:?}", queries[qi]),
+                &expected,
+                &got,
+            );
         }
-        assert!(
-            bad.is_empty(),
-            "{} of {checked} differ:\n{}",
-            bad.len(),
-            bad.iter().take(6).cloned().collect::<Vec<_>>().join("\n")
-        );
+        common::assert_match(&bad, checked, 6);
         assert_eq!(checked, 75);
     }
 }

@@ -202,3 +202,18 @@ fn query_builder_matches_lucene() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
     assert!(checked >= 29, "cases checked: {checked}");
 }
+
+#[test]
+fn fixture_single_token_minimum_should_match_stays_a_term() {
+    let analyzer = Analyzer::standard(None);
+    let mut source = Canned::new("one:1:1");
+    assert!(source.conditional_root().is_none());
+    assert!(source.increment_token().unwrap());
+    assert!(!source.increment_token().unwrap());
+    source.reset().unwrap();
+    assert!(source.increment_token().unwrap());
+    assert!(matches!(
+        build(&analyzer, "CM0.5", "one:1:1"),
+        Some(Clause::Term(_))
+    ));
+}

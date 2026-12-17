@@ -30,7 +30,7 @@ pub fn set(_vm: &mut Vm, args: &[Value]) -> Result<Value, Throw> {
     let Value::List(l) = &args[0] else {
         return Err(npe());
     };
-    if l.borrow().kind == ListKind::Immutable {
+    if !l.borrow().kind.allows_set() {
         return Err(Throw::no_message("java.lang.UnsupportedOperationException"));
     }
     let mut l = l.borrow_mut();
@@ -167,20 +167,23 @@ pub fn call(vm: &mut Vm, recv: &Value, name: &str, args: &[Value]) -> Option<Res
                     .rposition(|x| x.java_equals(&args[0]))
                     .map_or(-1, |i| i as i32),
             )),
-            ("sort", 1) => (|| {
-                let mut items = l.borrow().items.clone();
-                collection::sort_values(vm, &mut items, Some(&args[0]))?;
-                if l.borrow().kind == ListKind::Immutable && items.len() > 1 {
+            ("sort", 1) => collection::sort_list(vm, recv, Some(&args[0])),
+            ("replaceAll", 1) => (|| {
+                let kind = l.borrow().kind;
+                if matches!(kind, ListKind::Immutable | ListKind::Singleton) {
                     return Err(Throw::no_message("java.lang.UnsupportedOperationException"));
                 }
-                l.borrow_mut().items = items;
-                Ok(Value::Null)
-            })(),
-            ("replaceAll", 1) => (|| {
+                if args[0].is_null() {
+                    return Err(npe());
+                }
                 let items = l.borrow().items.clone();
                 let mut out = Vec::with_capacity(items.len());
                 for x in items {
                     out.push(invoke(vm, &args[0], &[x])?);
+                    // List.replaceAll invokes the operator before the first attempted set.
+                    if kind == ListKind::Copies {
+                        return Err(Throw::no_message("java.lang.UnsupportedOperationException"));
+                    }
                 }
                 l.borrow_mut().items = out;
                 Ok(Value::Null)

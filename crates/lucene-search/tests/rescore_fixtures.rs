@@ -1029,6 +1029,13 @@ fn scores_at_agrees_with_a_whole_leaf_scan_and_visits_only_the_asked_documents()
         // A sparse, ascending subset gets the same answers.
         let some: Vec<i32> = all.iter().copied().step_by(3).collect();
         let part = searcher.scores_at(&query, &some).unwrap();
+        let boundary = max_docs[0];
+        let repeated = [boundary - 1, boundary - 1, boundary, boundary];
+        let scores = searcher.scores_at(&query, &repeated).unwrap();
+        assert_eq!(scores, repeated.map(|doc| want[doc as usize]));
+        assert!(searcher
+            .scores_at(&query, &[boundary, boundary - 1])
+            .is_err());
         for (d, g) in some.iter().zip(&part) {
             assert_eq!(g.map(f32::to_bits), want[*d as usize].map(f32::to_bits));
         }

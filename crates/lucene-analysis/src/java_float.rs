@@ -298,9 +298,8 @@ mod tests {
         for bits in (1..100_000).chain(0x7f7f_0000..0x7f80_0000) {
             agrees(bits);
         }
-        for i in 0..200_000u32 {
-            agrees(0x3f80_0000 - 100_000 + i);
-        }
+        // Sweep across the exponent transition at 1.0.
+        check_range(0x3f80_0000 - 100_000..0x3f80_0000 + 100_000);
         assert_eq!(shortest(f32::from_bits(0x4884_69f4)), (27_118_362, -2));
         // `Float.MIN_VALUE`: one digit here, which the caller widens to Java's two.
         assert_eq!(shortest(f32::from_bits(1)), (1, -45));
@@ -311,19 +310,20 @@ mod tests {
     #[test]
     #[ignore = "exhaustive: run by hand after changing this module"]
     fn every_f32_agrees() {
-        let threads = 4u32;
-        let chunk = 0x7f80_0000 / threads;
-        let handles: Vec<_> = (0..threads)
-            .map(|t| {
-                std::thread::spawn(move || {
-                    for bits in t * chunk + 1..(t + 1) * chunk + 1 {
-                        agrees(bits);
+        check_range(1..0x7f80_0000);
+    }
+
+    fn check_range(bits: std::ops::Range<u32>) {
+        let chunk = bits.len().div_ceil(4) as u32;
+        std::thread::scope(|scope| {
+            for start in bits.clone().step_by(chunk as usize) {
+                let end = start.saturating_add(chunk).min(bits.end);
+                scope.spawn(move || {
+                    for value in start..end {
+                        agrees(value);
                     }
-                })
-            })
-            .collect();
-        for h in handles {
-            h.join().unwrap();
-        }
+                });
+            }
+        });
     }
 }

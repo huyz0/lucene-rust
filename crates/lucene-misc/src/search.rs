@@ -1164,3 +1164,32 @@ impl HumanReadableQuery {
         )
     }
 }
+
+#[test]
+fn diversified_collector_releases_each_evicted_key() {
+    let mut collector = DiversifiedTopDocsCollector::new(2, 1, Box::new(|d| i64::from(d % 3)));
+    for (doc, score) in [(0, 1.), (1, 3.), (2, 2.), (3, 4.)] {
+        collector.collect(doc, score);
+    }
+    let results = collector.top_docs();
+    assert_eq!(results.total_hits, 4);
+    assert_eq!(
+        results.hits.iter().map(|h| h.doc).collect::<Vec<_>>(),
+        [3, 1]
+    );
+    assert_eq!(collector.per_key_queues.len(), 2);
+    assert!(!collector.per_key_queues.contains_key(&2));
+    let mut none = DiversifiedTopDocsCollector::new(2, 0, Box::new(i64::from));
+    none.collect(0, 1.);
+    assert!(none.top_docs().hits.is_empty());
+}
+
+#[test]
+fn statistics_without_leaves_count_missing_documents() {
+    let mut collector =
+        DocValuesStatsCollector::new(LongDocValuesStats::new("amount"), Leaves::new(&[]));
+    collector.collect(0, 1.);
+    let stats = collector.finish().unwrap();
+    assert_eq!(stats.field(), "amount");
+    assert_eq!((stats.count(), stats.missing()), (0, 1));
+}

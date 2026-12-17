@@ -65,6 +65,19 @@ fn torchscript_models_give_stock_vectors() {
     };
     let shims = shims.into_string().unwrap();
     let shims: Vec<&Path> = shims.split(':').map(Path::new).collect();
+    // A bad shim must leave initialization retryable. Another test may
+    // already have initialized the process, making later calls no-ops.
+    let missing = Path::new(&dir).join("missing-torch-shim.so");
+    match init(Path::new(&dir), &[&missing], 2) {
+        Ok(()) => assert!(API.get().is_some()),
+        Err(MlError::Runtime(message)) => {
+            assert!(
+                message.starts_with("no TorchScript shim loads against "),
+                "{message}"
+            );
+        }
+        Err(other) => panic!("unexpected shim failure: {other}"),
+    }
     init(Path::new(&dir), &shims, 2).unwrap();
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/ml");
     let tokenizer = std::fs::read(fixtures.join("tokenizer.json")).unwrap();
@@ -78,6 +91,20 @@ fn torchscript_models_give_stock_vectors() {
         .map(|t| t.as_str().unwrap())
         .collect();
     let module = |name: &str| Box::new(Module::load(&fixtures.join(name)).unwrap());
+    let mismatched = [
+        Input {
+            name: "input_ids",
+            values: &[1, 2],
+        },
+        Input {
+            name: "attention_mask",
+            values: &[1],
+        },
+    ];
+    assert!(matches!(
+        module("tiny-hf.pt").forward(&mismatched),
+        Err(MlError::Model(message)) if message.contains("differ in length")
+    ));
     let close = |g: f32, w: &Value| {
         let w = w.as_f64().unwrap() as f32;
         (g - w).abs() <= 1e-4 * w.abs().max(1.0)

@@ -451,3 +451,52 @@ fn shared_range_walk_requires_exact_adjacent_intervals() {
     assert!(adjacent(&[(0., 6.), (5., 8.)], 0, 9).is_none());
     assert!(adjacent(&[(0., 5.5), (5.5, 8.)], 0, 9).is_none());
 }
+
+#[test]
+fn inside_cells_and_clipped_value_runs_contribute_once_per_document() {
+    use lucene_codecs::points::{IntersectVisitor, Relation};
+    let decode = PointDecode::of(ValueKind::Float, 4).unwrap();
+    let pack = |v: i32| (v ^ i32::MIN).to_be_bytes();
+    let mut single = CountIn {
+        decode,
+        side: &|v| v.cmp(&0),
+        count: 0,
+    };
+    assert_eq!(single.compare(&[], &pack(0)), Relation::CellCrossesQuery);
+    assert_eq!(
+        single.compare(&pack(0), &pack(0)),
+        Relation::CellInsideQuery
+    );
+    single.visit(0);
+    single.visit_many(&[1, 2]);
+    assert_eq!(single.count, 3);
+
+    let mut buckets = CountInBuckets {
+        decode,
+        starts: &[-10, 0],
+        end: 10,
+        current: None,
+        last: None,
+        counts: vec![0, 0],
+        lo: -3,
+        hi: 6,
+    };
+    assert_eq!(
+        buckets.compare(&pack(-3), &pack(-1)),
+        Relation::CellInsideQuery
+    );
+    buckets.visit(0);
+    buckets.visit_many(&[1, 2]);
+    assert_eq!(buckets.compare(&[], &pack(4)), Relation::CellCrossesQuery);
+    assert_eq!(buckets.current, None);
+    assert_eq!(
+        buckets.compare(&pack(-4), &pack(7)),
+        Relation::CellCrossesQuery
+    );
+    buckets.visit_run(&[3, 4], &pack(-4));
+    buckets.visit_run(&[5, 6], &pack(0));
+    buckets.visit_run(&[7], &pack(6));
+    buckets.visit_run(&[8, 9], &pack(7));
+    assert_eq!(buckets.counts, [3, 3]);
+    assert_eq!(adjacent(&[(1., 2.), (2., 3.5)], 0, 4), None);
+}

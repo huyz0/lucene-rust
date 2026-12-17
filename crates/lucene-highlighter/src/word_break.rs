@@ -786,31 +786,35 @@ mod memo_tests {
         }
     }
 
-    /// `BREAK_CORPUS=<ndjson bulk file>`: the first documents' text.
+    /// A small bulk sample by default, or the first documents of a
+    /// Wikipedia bulk file supplied through BREAK_CORPUS.
     #[test]
-    #[ignore = "needs a bulk file of the Wikipedia corpus"]
     fn memoized_walk_equals_the_plain_walk_on_a_corpus() {
-        let Ok(path) = std::env::var("BREAK_CORPUS") else {
-            return;
+        use std::io::{BufRead, BufReader};
+        const SAMPLE: &str = r#"{"index":{}}
+{"text":"The co‧operative opened in 1982.\nVisitors called it \"the market\"."}
+{"index":{}}
+{"text":"東京。 First stop: 東京駅. Next train at 12:00."}
+"#;
+        let input: Box<dyn BufRead> = match std::env::var_os("BREAK_CORPUS") {
+            Some(path) => Box::new(BufReader::new(std::fs::File::open(path).unwrap())),
+            None => Box::new(SAMPLE.as_bytes()),
         };
         let n: usize = std::env::var("BREAK_DOCS")
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(40);
-        let lines: Vec<String> = std::fs::read_to_string(path)
-            .unwrap()
-            .lines()
-            .map(str::to_owned)
-            .collect();
-        for l in lines.iter().skip(1).step_by(2).take(n) {
-            let text = l
-                .split("\"text\":\"")
-                .nth(1)
-                .unwrap_or("")
-                .replace("\\n", "\n")
-                .replace("\\\"", "\"");
+        let mut checked = 0;
+        for line in input.lines().skip(1).step_by(2).take(n) {
+            let line = line.unwrap();
+            let Some((_, text)) = line.split_once("\"text\":\"") else {
+                continue;
+            };
+            let text = text.replace("\\n", "\n").replace("\\\"", "\"");
             same(Kind::Sentence, &text);
             same(Kind::Word, &text);
+            checked += 1;
         }
+        assert!(checked > 0, "bulk sample had no text fields");
     }
 }

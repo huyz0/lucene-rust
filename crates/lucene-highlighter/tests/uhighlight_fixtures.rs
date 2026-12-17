@@ -26,37 +26,11 @@ use lucene_search::query::{
 };
 use lucene_search::spans::SpanNode;
 
+mod common;
+use common::{unesc, unesc16};
+
 fn dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/data/uhighlight")
-}
-
-/// `AnalysisRows.esc` undone, to UTF-16 (a lone surrogate survives).
-fn unesc16(s: &str) -> Vec<u16> {
-    let mut out: Vec<u16> = Vec::new();
-    let mut it = s.chars();
-    while let Some(c) = it.next() {
-        if c != '\\' {
-            let mut buf = [0u16; 2];
-            out.extend_from_slice(c.encode_utf16(&mut buf));
-            continue;
-        }
-        match it.next() {
-            Some('u') => {
-                let h: String = it.by_ref().take(4).collect();
-                out.push(u16::from_str_radix(&h, 16).unwrap());
-            }
-            Some('t') => out.push(9),
-            Some('n') => out.push(10),
-            Some('r') => out.push(13),
-            Some(o) => out.push(o as u16),
-            None => out.push(u16::from(b'\\')),
-        }
-    }
-    out
-}
-
-fn unesc(s: &str) -> String {
-    String::from_utf16_lossy(&unesc16(s))
 }
 
 fn iterator(n: usize) -> Box<dyn BreakIterator> {
@@ -133,12 +107,7 @@ fn break_iterators_break_as_lucenes_do() {
             bad.push(format!("iterator {n} {:?}: {}", c[1], problems.join("; ")));
         }
     }
-    assert!(
-        bad.is_empty(),
-        "{} of {rows} differ:\n{}",
-        bad.len(),
-        bad.iter().take(10).cloned().collect::<Vec<_>>().join("\n")
-    );
+    common::assert_match(&bad, rows, 10);
     assert_eq!(rows, 3000);
 }
 
@@ -236,23 +205,14 @@ fn unified_highlighting_equals_lucenes() {
         };
         let expected = format!("{}\t{}", c[3], unesc(c[4]));
         checked += 1;
-        if got != expected {
-            bad.push(format!(
-                "config {cfg} query {qi} {text:?} field {field}\n  want {}\n  got  {}",
-                expected.replace('\n', "\\n"),
-                got.replace('\n', "\\n")
-            ));
-        }
+        common::compare(
+            &mut bad,
+            format_args!("config {cfg} query {qi} {text:?} field {field}"),
+            &expected,
+            &got,
+        );
     }
-    assert!(
-        bad.is_empty(),
-        "{} of {checked} differ:\n{}",
-        bad.len(),
-        bad.iter().take(6).cloned().collect::<Vec<_>>().join(
-            "
-"
-        )
-    );
+    common::assert_match(&bad, checked, 6);
     assert_eq!(checked, 810);
 }
 
@@ -477,20 +437,14 @@ fn built_queries_highlight_as_lucenes_do() {
             };
             let expected = format!("{}\t{}", c[3], unesc(c[4]));
             checked += 1;
-            if got != expected {
-                bad.push(format!(
-                    "config {cfg} query {qi} field {field}\n  want {}\n  got  {}",
-                    expected.replace('\n', "\\n"),
-                    got.replace('\n', "\\n")
-                ));
-            }
+            common::compare(
+                &mut bad,
+                format_args!("config {cfg} query {qi} field {field}"),
+                &expected,
+                &got,
+            );
         }
-        assert!(
-            bad.is_empty(),
-            "{} of {checked} differ:\n{}",
-            bad.len(),
-            bad.iter().take(8).cloned().collect::<Vec<_>>().join("\n")
-        );
+        common::assert_match(&bad, checked, 8);
         assert_eq!(checked, 575);
     });
 }

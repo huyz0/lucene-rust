@@ -479,7 +479,11 @@ mod tests {
     fn round_trip(c: &mut Lz4HcCompressor, bytes: &[u8], dict_len: usize) -> usize {
         let len = bytes.len() - dict_len;
         let mut out = Vec::new();
-        c.compress_with_dictionary(bytes, 0, dict_len, len, &mut out);
+        if dict_len == 0 {
+            c.compress_into(bytes, &mut out);
+        } else {
+            c.compress_with_dictionary(bytes, 0, dict_len, len, &mut out);
+        }
         let mut dest = bytes[..dict_len].to_vec();
         dest.resize(bytes.len(), 0);
         let mut input = SliceInput::new(&out);

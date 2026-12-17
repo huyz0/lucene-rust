@@ -85,12 +85,12 @@ fn rejects_corruption_without_panicking() {
         if x.is_multiple_of(3) {
             bad.truncate(i);
         }
-        let mut dest = vec![0u8; raw.len()];
-        let r = Inflater::default().inflate(&bad, &mut dest, 0, raw.len());
-        if r.is_ok() {
-            // A flip in a literal can still decode to the right length.
-            assert_eq!(dest.len(), raw.len());
-        }
+        // A flipped literal can still decode successfully. In either case,
+        // even a speculative word copy must stay inside the declared output.
+        let mut dest = vec![0u8; raw.len() + 16];
+        dest[raw.len()..].fill(0xa5);
+        let _ = Inflater::default().inflate(&bad, &mut dest, 0, raw.len());
+        assert_eq!(&dest[raw.len()..], &[0xa5; 16]);
     }
     // Wrong expected lengths.
     let mut dest = vec![0u8; raw.len() + 1];
@@ -159,5 +159,61 @@ impl BitWriter {
             self.out.push(self.acc as u8);
         }
         self.out
+    }
+}
+
+#[test]
+fn malformed_dynamic_headers_are_rejected_before_any_output() {
+    // HCLEN=0 supplies the lengths of symbols 16, 17, 18 and 0, in that order.
+    // A singleton one-bit code for 16 can only request a repeat, which is
+    // invalid before the first length. Its other bit is an unused code.
+    for (hlit, hdist, lengths, first_bit, message) in [
+        (30, 0, [0; 4], 0, "too many length or distance codes"),
+        (0, 30, [0; 4], 0, "too many length or distance codes"),
+        (0, 0, [0; 4], 0, "empty Huffman code"),
+        (0, 0, [1, 0, 0, 0], 0, "repeat with no previous length"),
+        (0, 0, [1, 0, 0, 0], 1, "bad code length code"),
+    ] {
+        let mut bits = BitWriter::default();
+        bits.put(0b101, 3);
+        bits.put(hlit, 5);
+        bits.put(hdist, 5);
+        bits.put(0, 4);
+        for length in lengths {
+            bits.put(length, 3);
+        }
+        bits.put(first_bit, 1);
+        let mut dest = [0xa5; 8];
+        assert_eq!(
+            Inflater::default().inflate(&bits.finish(), &mut dest, 1, 6),
+            Err(InflateError(message))
+        );
+        assert_eq!(dest, [0xa5; 8]);
+    }
+}
+
+#[test]
+fn reserved_fixed_codes_fail_in_both_decoder_loops() {
+    for symbol in [286, 287, 30, 31] {
+        let mut bits = BitWriter::default();
+        bits.put(0b011, 3); // final fixed block
+        let error = if symbol >= 286 {
+            bits.put_rev(0xc0 + symbol - 280, 8);
+            "invalid literal/length code"
+        } else {
+            bits.put_rev(1, 7); // length 3
+            bits.put_rev(symbol, 5);
+            "invalid distance code"
+        };
+        let mut compressed = bits.finish();
+        compressed.resize(32, 0);
+        for len in [3, 512] {
+            let mut dest = vec![0; len];
+            assert_eq!(
+                Inflater::default().inflate(&compressed, &mut dest, 0, len),
+                Err(InflateError(error)),
+                "symbol {symbol}, output length {len}"
+            );
+        }
     }
 }

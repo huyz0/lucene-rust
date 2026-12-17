@@ -125,6 +125,19 @@ mod tests {
             )
         };
         assert_eq!(status, FfiStatus::Decode.code());
+        // A larger buffer allows decoding, but the advertised page length is wrong.
+        out.push(0);
+        // SAFETY: both buffers span the lengths passed to the decoder.
+        let status = unsafe {
+            ffi_zstd_paged_decompress(
+                handle,
+                frame.as_ptr(),
+                frame.len(),
+                out.as_mut_ptr(),
+                out.len(),
+            )
+        };
+        assert_eq!(status, FfiStatus::Decode.code());
         assert_eq!(ffi_zstd_dictionary_close(handle), 0);
         assert_eq!(
             ffi_zstd_dictionary_close(handle),

@@ -354,3 +354,39 @@ fn push_distinct(out: &mut Vec<Clause>, items: Vec<Clause>) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests_decomposition {
+    use super::*;
+    use lucene_search::query::{BoostQuery, DisjunctionMaxQuery, TermQuery};
+
+    #[test]
+    fn dismax_flattens_unit_boosts_but_keeps_minimum_should_match() {
+        let term = |s: &str| Clause::Term(TermQuery::new("f", s.as_bytes().to_vec()));
+        let mut b = BooleanQuery::new();
+        b.should = vec![term("a"), term("b"), term("c")];
+        b.minimum_should_match = 2;
+        let group = Clause::Boolean(Box::new(b));
+        let boosted = Clause::Boost(Box::new(BoostQuery {
+            inner: Box::new(group.clone()),
+            boost: 1.0,
+        }));
+        let query = Clause::DisjunctionMax(Box::new(DisjunctionMaxQuery::new(
+            vec![term("d"), boosted, term("d")],
+            0.0,
+        )));
+        assert_eq!(QueryDecomposer.decompose(&query), [term("d"), group]);
+    }
+
+    #[test]
+    fn empty_nodes_are_invalid_and_any_term_dominates_a_disjunction() {
+        assert!(conjunction(vec![]).is_err());
+        assert!(disjunction(vec![]).is_err());
+        let tree = disjunction(vec![
+            QueryTree::term_weighted("f", b"a", 2.0),
+            QueryTree::any_term("unindexed"),
+        ])
+        .unwrap();
+        assert!(matches!(tree, QueryTree::AnyTerm { .. }));
+    }
+}

@@ -429,3 +429,12 @@ fn timeouts_stop_the_search_where_lucene_stops_it() {
         failures.join("\n")
     );
 }
+
+#[test]
+fn fixture_wide_norm_changes_storage_but_keeps_boolean_scoring() {
+    let collection = CollectionStatistics::new(8, 7, 20, 12).unwrap();
+    let term = TermStatistics::new(3, 8).unwrap();
+    let scorer = WideNorm.scorer("body", 2.5, &collection, &[term]);
+    assert_eq!(scorer.score(1.0, 1), 2.5);
+    assert_eq!(scorer.score(8.0, 1234), 2.5);
+}

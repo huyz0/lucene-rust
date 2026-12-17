@@ -224,13 +224,17 @@ pub fn instance_of(v: &Value, class: &str) -> bool {
                         | "java.util.Deque"
                         | "java.util.Queue"
                 ),
-                ListKind::FixedSize => matches!(
-                    class,
-                    "java.util.AbstractList"
-                        | "java.util.AbstractCollection"
-                        | "java.util.RandomAccess"
-                ),
-                ListKind::Immutable => matches!(class, "java.util.RandomAccess"),
+                ListKind::FixedSize | ListKind::Empty | ListKind::Singleton | ListKind::Copies => {
+                    matches!(
+                        class,
+                        "java.util.AbstractList"
+                            | "java.util.AbstractCollection"
+                            | "java.util.RandomAccess"
+                    )
+                }
+                ListKind::Immutable => {
+                    matches!(class, "java.util.RandomAccess")
+                }
             }
         }
         Value::Map(m) => {
@@ -498,3 +502,6 @@ pub fn canonical(name: &str) -> String {
         name.replace('$', ".")
     }
 }
+
+#[cfg(test)]
+mod tests;

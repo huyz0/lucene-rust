@@ -405,3 +405,41 @@ fn the_shared_flag_is_read_only_where_the_format_has_it() {
     // parse.
     assert!(with_meta(current, &|p| p[at] &= 0x7f).is_err());
 }
+
+#[test]
+fn shared_model_rejects_incompatible_training_data_before_routing() {
+    let make = |id: &str, dimension, similarity, centers: Vec<f32>| {
+        let quantizer = FlatFactory
+            .train(2, Similarity::Euclidean, &[1.0, 2.0])
+            .unwrap();
+        SharedModel::new(
+            id,
+            CRC,
+            dimension,
+            similarity,
+            centers,
+            Arc::from(quantizer),
+        )
+    };
+    let l2 = Similarity::Euclidean;
+    for (id, dimension, similarity, centers, reason) in [
+        ("", 2, l2, vec![1., 2.], "needs an id"),
+        ("m", 0, l2, vec![1.], "whole vectors"),
+        ("m", 2, l2, vec![], "whole vectors"),
+        ("m", 2, l2, vec![1.], "whole vectors"),
+        ("m", 2, l2, vec![1., f32::NAN], "finite"),
+        ("m", 2, l2, vec![f32::INFINITY, 0.], "finite"),
+        ("m", 1, l2, vec![1.], "quantizer"),
+        ("m", 2, Similarity::Cosine, vec![0., 1.], "quantizer"),
+    ] {
+        assert!(matches!(make(id, dimension, similarity, centers),
+            Err(Error::IllegalArgument(message)) if message.contains(reason)));
+    }
+    let model = make("m", 2, l2, vec![1., 2., 3., 4.]).unwrap();
+    assert_eq!(model.quantizer().dimension(), 2);
+    assert_eq!(model.quantizer().similarity(), l2);
+    assert_eq!(
+        model.resident_bytes(),
+        std::mem::size_of_val(model.centroids())
+    );
+}

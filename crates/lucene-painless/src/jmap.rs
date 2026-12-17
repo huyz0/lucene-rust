@@ -224,3 +224,6 @@ impl JMap {
         Some(&mut self.entries[i].value)
     }
 }
+
+#[cfg(test)]
+mod tests;

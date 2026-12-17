@@ -677,11 +677,18 @@ mod tests {
                 let bad = count_window_stream(&mut r, &accept, max_doc, ords, &mut scratch);
                 assert_eq!(bad.unwrap(), None, "{field}");
                 assert_eq!(scratch.local, want, "{field}");
+                let docs: Vec<_> = (0..max_doc).filter(|&doc| accept.test(doc)).collect();
+                let bad = count_seek(&mut r, &docs, max_doc, ords, &mut scratch);
+                assert_eq!(bad.unwrap(), None, "{field}");
+                assert_eq!(scratch.local, want, "{field}");
                 // One ordinal fewer than the dictionary holds: the top one
                 // is outside it, counted nowhere and reported.
                 let top = i64::try_from(ords - 1).unwrap();
                 if want[ords - 1] > 0 {
                     let bad = count_window_stream(&mut r, &accept, max_doc, ords - 1, &mut scratch);
+                    assert_eq!(bad.unwrap(), Some(top), "{field}");
+                    assert_eq!(scratch.local[..], want[..ords - 1], "{field}");
+                    let bad = count_seek(&mut r, &docs, max_doc, ords - 1, &mut scratch);
                     assert_eq!(bad.unwrap(), Some(top), "{field}");
                     assert_eq!(scratch.local[..], want[..ords - 1], "{field}");
                     seen[usize::from(ords - 1 > LANED_ORDS)] = true;
