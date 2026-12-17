@@ -119,6 +119,20 @@ record TrainingSpec(String index, String field, int limit, int page, String desc
         return Map.of("name", config.ivf() ? "ivf" : "hnsw", "parameters", params);
     }
 
+    /** {@code AbstractFaissPQEncoder.calculateCompressionLevel}: float bits over code bits, rounded down to a level. */
+    static String compressionLevel(int dimension, KnnFieldConfig.ProductEncoder pq) {
+        if (pq == null) {
+            return "1x";
+        }
+        float ratio = (float) dimension * 32 / ((float) pq.groups() * pq.bits());
+        for (int level : new int[] { 2, 4, 8, 16, 32, 64 }) {
+            if (ratio < level) {
+                return (level / 2) + "x";
+            }
+        }
+        return "64x";
+    }
+
     Map<String, Object> document(String id, String node) throws IOException {
         Map<String, Object> doc = new HashMap<>();
         doc.put("model_id", id);
@@ -132,6 +146,7 @@ record TrainingSpec(String index, String field, int limit, int page, String desc
         doc.put("training_node_assignment", node);
         doc.put("data_type", "FLOAT");
         doc.put("model_version", Version.CURRENT.toString());
+        doc.put("compression_level", compressionLevel(config.dimension(), config.product()));
         try (XContentBuilder builder = JsonXContent.contentBuilder()) {
             doc.put("model_definition", builder.map(definition()).toString());
         }

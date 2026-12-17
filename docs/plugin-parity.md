@@ -659,6 +659,18 @@ credential migration, task visibility or rollback. The controller comparison
 creates, reads and raises a user limit to two, checks that a third prediction
 returns 429 without contacting the provider, then removes the limit.
 
+Run `python3 opensearch-plugin/e2e/security_parity.py` for the k-NN model
+APIs, `semantic` fields and the hot tier under Security (ports 19360,
+19361, 19460 and 19461). It compares a stock node with a plugin node, user
+by user (k-NN read and full access, reader, none, document-level,
+field-level, masked): model train, get, search and delete and direct reads
+of the model index; neural, filtered and match-all searches, a masked terms
+aggregation and gets over a `semantic` field; gets, mget, search and a terms
+aggregation over rows held by the hot tier, before and after refresh. Set
+`CACHE_DIR` to keep the stock side between runs. It prints the two cases
+where the plugin is stricter on purpose and the stock delete race (stock's
+`knn_full_access` delete sometimes fails on its metadata update).
+
 ## Processor registrations
 
 The default Neural Search check now requires all 17 stock processor

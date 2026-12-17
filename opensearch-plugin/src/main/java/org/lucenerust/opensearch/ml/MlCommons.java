@@ -623,9 +623,7 @@ public final class MlCommons {
                     model.put("algorithm", "REMOTE");
                     MlTaskActivity.copyDeploySetting(body, model);
                     model.put("model_version", gv.getValue());
-                    if (body.get("description") != null) {
-                        model.put("description", body.get("description"));
-                    }
+                    MlTaskActivity.copyDescription(body, model);
                     model.put("model_state", "REGISTERED");
                     long t = now();
                     model.put("created_time", t);

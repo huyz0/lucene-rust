@@ -255,6 +255,14 @@ public final class NativeReaders {
         return base;
     }
 
+    /**
+     * Whether a leaf wrapper that is not Lucene's, OpenSearch core's or this plugin's (the security plugin's) sits
+     * over any of {@code reader}'s leaves: what it shows of a segment is that caller's, never the segment's.
+     */
+    boolean foreignWrapped(IndexReader reader) {
+        return hasForeignWrapper(reader);
+    }
+
     private boolean hasForeignWrapper(IndexReader reader) {
         for (LeafReaderContext ctx : reader.leaves()) {
             LeafReader leaf = ctx.reader();

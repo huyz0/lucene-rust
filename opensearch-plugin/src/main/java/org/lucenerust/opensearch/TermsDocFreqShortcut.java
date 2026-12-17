@@ -25,7 +25,8 @@ import org.apache.lucene.util.BytesRef;
  * kept per segment (segments never change), so a repeat costs the merge of a few dozen counts and
  * neither the query encoding, the native call nor the memory scope. Only where document
  * frequencies are exact: no deletions anywhere, a field of at most {@link #MAX_TERMS} terms per
- * segment, a segment that offers a cache key; anything else is the caller's normal path.
+ * segment, a segment that offers a cache key, and no other plugin's reader wrapper (the security plugin's) over
+ * it; anything else is the caller's normal path.
  */
 final class TermsDocFreqShortcut {
     /** Most terms of a field in one segment that are kept and summed. */
@@ -63,7 +64,9 @@ final class TermsDocFreqShortcut {
      * segment cannot be answered this way.
      */
     static byte[] result(IndexReader reader, String field, int shardSize, int[][] slices) throws IOException {
-        if (reader.hasDeletions()) {
+        // A wrapper of another plugin (field-level security, masking) shows its caller's terms under the
+        // segment's own cache key: kept per segment, one user's terms would answer another's search.
+        if (reader.hasDeletions() || NativeReaders.shared().foreignWrapped(reader)) {
             return null;
         }
         List<LeafReaderContext> leaves = reader.leaves();

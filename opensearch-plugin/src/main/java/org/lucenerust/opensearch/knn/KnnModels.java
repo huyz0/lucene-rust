@@ -6,6 +6,8 @@ package org.lucenerust.opensearch.knn;
 import org.lucenerust.opensearch.knn.rest.KnnModelHandlers;
 import org.lucenerust.opensearch.knn.rest.ModelMetadataAction;
 import org.opensearch.action.get.GetRequest;
+import org.opensearch.action.get.GetResponse;
+import org.opensearch.common.util.concurrent.ThreadContext;
 import org.opensearch.cluster.service.ClusterService;
 import org.opensearch.index.mapper.MapperParsingException;
 import org.opensearch.transport.client.Client;
@@ -86,8 +88,13 @@ public final class KnnModels {
             Map.of("name", method, "parameters", params), null, null, null);
     }
 
+    @SuppressWarnings("try") // the stash restores the caller when closed
     String template(Binding binding) {
-        var response = client.get(new GetRequest(KnnModelHandlers.MODEL_INDEX, binding.id())).actionGet("30s");
+        GetResponse response;
+        // k-NN's system index: read as the system, whoever is indexing (ModelDao.get).
+        try (ThreadContext.StoredContext ignored = client.threadPool().getThreadContext().stashContext()) {
+            response = client.get(new GetRequest(KnnModelHandlers.MODEL_INDEX, binding.id())).actionGet("30s");
+        }
         Map<String, Object> doc = response.getSourceAsMap();
         if (doc == null || !"created".equals(doc.get("state")) || !binding.timestamp().equals(doc.get("timestamp"))
             || !(doc.get("model_blob") instanceof String blob) || blob.isBlank()) {

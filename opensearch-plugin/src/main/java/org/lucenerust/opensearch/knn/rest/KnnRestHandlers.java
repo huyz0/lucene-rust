@@ -40,6 +40,7 @@ public final class KnnRestHandlers {
     /** The transport actions used by the REST handlers. */
     public static void register(List<ActionHandler<? extends ActionRequest, ? extends ActionResponse>> actions) {
         actions.add(new ActionHandler<>(ModelMetadataAction.TYPE, ModelMetadataAction.class));
+        KnnModelActions.register(actions);
         actions.add(new ActionHandler<>(KnnStatsTransport.Action.INSTANCE, KnnStatsTransport.TransportAction.class));
         actions.add(new ActionHandler<>(KnnShardsTransport.WarmupAction.INSTANCE, KnnShardsTransport.WarmupTransportAction.class));
         actions.add(new ActionHandler<>(KnnShardsTransport.ClearCacheAction.INSTANCE, KnnShardsTransport.ClearCacheTransportAction.class));

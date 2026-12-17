@@ -10,17 +10,22 @@ import org.opensearch.ResourceAlreadyExistsException;
 import org.opensearch.action.admin.indices.create.CreateIndexRequest;
 import org.opensearch.action.index.IndexRequest;
 import org.opensearch.action.index.IndexResponse;
-import org.opensearch.action.search.ClearScrollRequest;
+import org.opensearch.action.search.CreatePitAction;
+import org.opensearch.action.search.CreatePitRequest;
+import org.opensearch.action.search.DeletePitAction;
+import org.opensearch.action.search.DeletePitRequest;
 import org.opensearch.action.search.SearchRequest;
-import org.opensearch.action.search.SearchScrollRequest;
 import org.opensearch.action.support.WriteRequest;
 import org.opensearch.cluster.service.ClusterService;
 import org.opensearch.common.UUIDs;
 import org.opensearch.common.unit.TimeValue;
 import org.opensearch.core.action.ActionListener;
 import org.opensearch.index.query.QueryBuilders;
+import org.opensearch.search.builder.PointInTimeBuilder;
 import org.opensearch.search.builder.SearchSourceBuilder;
-import org.opensearch.transport.client.node.NodeClient;
+import org.opensearch.search.sort.SortBuilders;
+import org.opensearch.common.util.concurrent.ThreadContext;
+import org.opensearch.transport.client.Client;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -36,13 +41,13 @@ final class KnnTraining {
     private static final Semaphore SLOT = new Semaphore(1);
     private static volatile String activeTimestamp;
     private static final TimeValue KEEP_ALIVE = TimeValue.timeValueMinutes(2);
-    private final NodeClient client;
+    private final Client client;
     private final ClusterService cluster;
     private final String id;
     private final TrainingSpec spec;
     private final String preference;
 
-    KnnTraining(NodeClient client, ClusterService cluster, String id, TrainingSpec spec, String preference) {
+    KnnTraining(Client client, ClusterService cluster, String id, TrainingSpec spec, String preference) {
         this.client = client;
         this.cluster = cluster;
         this.id = id == null ? UUIDs.randomBase64UUID() : id;
@@ -57,10 +62,13 @@ final class KnnTraining {
                 return;
             }
             try {
-                ensureIndex();
+                system(() -> {
+                    ensureIndex();
+                    return null;
+                });
                 Map<String, Object> doc = spec.document(id, cluster.localNode().getEphemeralId());
                 activeTimestamp = doc.get("timestamp").toString();
-                var reserved = client.index(request(doc).create(true)).actionGet();
+                var reserved = system(() -> client.index(request(doc).create(true)).actionGet());
                 try {
                     listener.onResponse(id);
                 } finally {
@@ -73,6 +81,14 @@ final class KnnTraining {
                 SLOT.release();
             }
         });
+    }
+
+    /** The model index is k-NN's system index: it is read and written as the system, as {@code ModelDao} does. */
+    @SuppressWarnings("try") // the stash restores the caller when closed
+    private <T> T system(java.util.function.Supplier<T> call) {
+        try (ThreadContext.StoredContext ignored = client.threadPool().getThreadContext().stashContext()) {
+            return call.get();
+        }
     }
 
     private void ensureIndex() {
@@ -134,15 +150,18 @@ final class KnnTraining {
 
     private void publish(String expected, String value) {
         var request = new ModelMetadataAction.Request(id, expected, value);
-        try {
-            client.execute(ModelMetadataAction.TYPE, request).actionGet();
-        } catch (Exception first) {
-            client.execute(ModelMetadataAction.TYPE, new ModelMetadataAction.Request(id, expected, value)).actionGet();
-        }
+        system(() -> {
+            try {
+                return client.execute(ModelMetadataAction.TYPE, request).actionGet();
+            } catch (Exception first) {
+                return client.execute(ModelMetadataAction.TYPE, new ModelMetadataAction.Request(id, expected, value)).actionGet();
+            }
+        });
     }
 
     private IndexResponse store(Map<String, Object> doc, IndexResponse previous) {
-        return client.index(request(doc).setIfSeqNo(previous.getSeqNo()).setIfPrimaryTerm(previous.getPrimaryTerm())).actionGet();
+        return system(() -> client.index(request(doc).setIfSeqNo(previous.getSeqNo()).setIfPrimaryTerm(previous.getPrimaryTerm()))
+            .actionGet());
     }
 
     static String entry(ClusterService cluster, String id) {
@@ -181,23 +200,34 @@ final class KnnTraining {
         return result;
     }
 
+    /**
+     * Pages through the training vectors as the caller, in a point in time: its create, search and delete need only
+     * read on the training index (a scroll's continue and clear need cluster permissions k-NN's roles do not grant),
+     * and document-level and field-level rules apply to what is read.
+     */
     private Rows readRows() {
         int dimension = spec.config().dimension();
         Rows out = new Rows();
         out.writeBytes(spec.header().getBytes(StandardCharsets.US_ASCII));
         int page = Math.min(Math.min(spec.page(), spec.limit()), Math.max(1, 1048576 / dimension));
-        var source = new SearchSourceBuilder().size(page).sort("_doc").query(QueryBuilders.existsQuery(spec.field()))
-            .fetchSource(new String[] { spec.field() }, null);
-        var request = new SearchRequest(spec.index()).source(source).scroll(KEEP_ALIVE).allowPartialSearchResults(false);
+        var create = new CreatePitRequest(KEEP_ALIVE, false, spec.index());
         if (preference != null) {
-            request.preference(preference);
+            create.setPreference(preference);
         }
-        var response = client.search(request).actionGet();
-        String scroll = null;
+        String pit = client.execute(CreatePitAction.INSTANCE, create).actionGet().getId();
         int count = 0;
+        Object[] after = null;
         try {
             while (true) {
-                scroll = response.getScrollId();
+                var source = new SearchSourceBuilder().size(page).sort(SortBuilders.shardDocSort())
+                    .query(QueryBuilders.existsQuery(spec.field())).fetchSource(new String[] { spec.field() }, null)
+                    .pointInTimeBuilder(new PointInTimeBuilder(pit).setKeepAlive(KEEP_ALIVE));
+                if (after != null) {
+                    source.searchAfter(after);
+                }
+                // Named like a REST search in a point in time names them, for the security plugin to check.
+                var request = new SearchRequest(spec.index()).source(source).allowPartialSearchResults(false);
+                var response = client.search(request).actionGet();
                 if (response.isTimedOut() || response.getFailedShards() > 0) {
                     throw new IllegalStateException("Incomplete training search");
                 }
@@ -212,16 +242,17 @@ final class KnnTraining {
                         return out;
                     }
                 }
-                if (hits.length == 0 || scroll == null) {
+                if (hits.length < page) {
                     return out;
                 }
-                response = client.searchScroll(new SearchScrollRequest(scroll).scroll(KEEP_ALIVE)).actionGet();
+                after = hits[hits.length - 1].getSortValues();
             }
         } finally {
-            if (scroll != null) {
-                var clear = new ClearScrollRequest();
-                clear.addScrollId(scroll);
-                client.clearScroll(clear).actionGet();
+            try {
+                client.execute(DeletePitAction.INSTANCE, new DeletePitRequest(pit)).actionGet();
+            } catch (Exception e) {
+                // Keep-alive reaps it otherwise.
+                LogManager.getLogger(KnnTraining.class).debug("Failed to release the training point in time of model [{}]", id, e);
             }
         }
     }
