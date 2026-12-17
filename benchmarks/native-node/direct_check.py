@@ -184,7 +184,7 @@ ok &= check("alias over two indices", "/dcboth/_search?request_cache=false", {"q
 put("dcr", {}, mapping, docs[:200], routing="r1")
 ok &= check("hits with _routing", "/dcr/_search?request_cache=false", {"query": {"match_all": {}}}, True)
 put("dcm", {"index.number_of_shards": 3}, mapping, docs[:300])
-ok &= check("three shards", "/dcm/_search?request_cache=false", {"query": {"match_all": {}}}, False)
+ok &= check("three shards", "/dcm/_search?request_cache=false", {"query": {"match_all": {}}}, True)
 put("dcn", {}, {"properties": {"c": {"type": "nested", "properties": {"x": {"type": "keyword"}}}}}, [(1, {"c": [{"x": "a"}]})])
 ok &= check("nested mapping", "/dcn/_search?request_cache=false", {"query": {"match_all": {}}}, False)
 put("dcb", {"index.blocks.read": True}, mapping, docs[:100])

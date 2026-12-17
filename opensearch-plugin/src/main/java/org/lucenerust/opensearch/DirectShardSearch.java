@@ -140,6 +140,7 @@ final class DirectShardSearch implements ActionFilter {
         public Holder(IndicesService indicesService, TransportService transportService) {
             indices = indicesService;
             transport = transportService;
+            DirectGuard.install(transportService.getTaskManager(), indicesService.getCircuitBreakerService());
             transportService.registerRequestHandler(SHARD_ACTION, ThreadPool.Names.SEARCH, ShardRequest::new, DirectShardSearch::onShardRequest);
         }
     }
@@ -187,7 +188,8 @@ final class DirectShardSearch implements ActionFilter {
         if (source == null || search.scroll() != null || search.searchType() != SearchType.QUERY_THEN_FETCH
             || search.pointInTimeBuilder() != null || search.pipeline() != null && search.pipeline().equals("_none") == false
             || source.aggregations() != null || source.docValueFields() != null || source.storedFields() != null
-            || DirectSearch.plain(source) == false || DirectSearch.fieldSorts(source) == false || onlyPlainParts(source) == false) {
+            || DirectSearch.plain(source) == false || DirectSearch.fieldSorts(source) == false || onlyPlainParts(source) == false
+            || search.getCancelAfterTimeInterval() != null || DirectGuard.clusterTimeouts(cluster.get().getClusterSettings())) {
             return null;
         }
         String preference = search.preference();
@@ -340,9 +342,11 @@ final class DirectShardSearch implements ActionFilter {
         remote.addAll(byNode.entrySet());
         AtomicInteger pending = new AtomicInteger(remote.size() + Math.max(locals.size(), 1));
         java.util.concurrent.atomic.AtomicBoolean declined = new java.util.concurrent.atomic.AtomicBoolean();
+        // A cancellation or request breaker refusal on any shard: the search fails with it, as the search action's would.
+        java.util.concurrent.atomic.AtomicReference<RuntimeException> stopped = new java.util.concurrent.atomic.AtomicReference<>();
         Runnable done = () -> {
             if (pending.decrementAndGet() == 0) {
-                finish(plan, results, declined.get(), listener, leave);
+                finish(plan, task, results, declined.get(), stopped.get(), listener, leave);
             }
         };
         for (Map.Entry<String, List<Integer>> e : remote) {
@@ -384,7 +388,12 @@ final class DirectShardSearch implements ActionFilter {
 
                 @Override
                 public void handleException(TransportException exp) {
-                    logger.debug("accelerated-search: direct shard search failed", exp);
+                    RuntimeException stop = DirectGuard.stopped(exp);
+                    if (stop != null) {
+                        stopped.compareAndSet(null, stop);
+                    } else {
+                        logger.debug("accelerated-search: direct shard search failed", exp);
+                    }
                     declined.set(true);
                     done.run();
                 }
@@ -403,20 +412,25 @@ final class DirectShardSearch implements ActionFilter {
         for (int k = 1; k < locals.size(); k++) {
             int i = locals.get(k);
             try {
-                executor.execute(() -> searchInto(plan, copies[i], i, local, results, declined, done));
+                executor.execute(() -> searchInto(plan, task, copies[i], i, local, results, declined, stopped, done));
             } catch (java.util.concurrent.RejectedExecutionException e) {
                 declined.set(true);
                 done.run();
             }
         }
-        searchInto(plan, copies[locals.get(0)], locals.get(0), local, results, declined, done);
+        searchInto(plan, task, copies[locals.get(0)], locals.get(0), local, results, declined, stopped, done);
     }
 
-    private void searchInto(Plan plan, ShardRouting copy, int i, String local, AtomicReferenceArray<ShardHits> results,
-                            java.util.concurrent.atomic.AtomicBoolean declined, Runnable done) {
+    @SuppressWarnings("try")
+    private void searchInto(Plan plan, Task task, ShardRouting copy, int i, String local, AtomicReferenceArray<ShardHits> results,
+                            java.util.concurrent.atomic.AtomicBoolean declined, java.util.concurrent.atomic.AtomicReference<RuntimeException> stopped,
+                            Runnable done) {
         try {
             if (declined.get() == false) {
-                ShardHits s = searchLocal(copy.shardId(), i, plan.source(), plan.from() + plan.size(), plan.countLimit(), local);
+                ShardHits s;
+                try (NativeMemory.Scope scope = DirectGuard.scope(task)) {
+                    s = searchLocal(copy.shardId(), i, plan.source(), plan.from() + plan.size(), plan.countLimit(), local);
+                }
                 if (s == null) {
                     declined.set(true);
                 } else {
@@ -424,7 +438,12 @@ final class DirectShardSearch implements ActionFilter {
                 }
             }
         } catch (Exception | LinkageError e) {
-            logger.debug("accelerated-search: direct shard search left to the search action", e);
+            RuntimeException stop = DirectGuard.stopped(e);
+            if (stop != null) {
+                stopped.compareAndSet(null, stop);
+            } else {
+                logger.debug("accelerated-search: direct shard search left to the search action", e);
+            }
             declined.set(true);
         }
         done.run();
@@ -613,9 +632,21 @@ final class DirectShardSearch implements ActionFilter {
         throw new NoSuchMethodException(name);
     }
 
-    private void finish(Plan plan, AtomicReferenceArray<ShardHits> results, boolean declined, ActionListener<SearchResponse> listener, Runnable leave) {
+    @SuppressWarnings("try")
+    private void finish(Plan plan, Task task, AtomicReferenceArray<ShardHits> results, boolean declined, RuntimeException stopped,
+                        ActionListener<SearchResponse> listener, Runnable leave) {
         try {
-            SearchResponse response = declined ? null : merge(plan, results);
+            if (stopped != null) {
+                listener.onFailure(stopped);
+                return;
+            }
+            SearchResponse response = null;
+            if (declined == false) {
+                // The fetch of the local shards' hits, charged to the request breaker like the shard searches.
+                try (NativeMemory.Scope scope = DirectGuard.scope(task)) {
+                    response = merge(plan, results);
+                }
+            }
             if (response == null) {
                 leave.run();
                 return;
@@ -625,6 +656,11 @@ final class DirectShardSearch implements ActionFilter {
             stats.nativeTime(took);
             listener.onResponse(response);
         } catch (Exception | LinkageError e) {
+            RuntimeException stop = DirectGuard.stopped(e);
+            if (stop != null) {
+                listener.onFailure(stop);
+                return;
+            }
             logger.debug("accelerated-search: direct search left to the search action", e);
             leave.run();
         } finally {
@@ -875,6 +911,17 @@ final class DirectShardSearch implements ActionFilter {
             countLimit = in.readLong();
         }
 
+        /** Cancellable, so cancelling the search on the coordinating node stops it here too. */
+        @Override
+        public Task createTask(long id, String type, String action, org.opensearch.core.tasks.TaskId parentTaskId, Map<String, String> headers) {
+            return new CancellableTask(id, type, action, "shards" + java.util.Arrays.toString(shards) + " of [" + index + "]", parentTaskId, headers) {
+                @Override
+                public boolean shouldCancelChildrenOnCancellation() {
+                    return false;
+                }
+            };
+        }
+
         @Override
         public void writeTo(StreamOutput out) throws IOException {
             super.writeTo(out);
@@ -955,9 +1002,16 @@ final class DirectShardSearch implements ActionFilter {
 
     private static final ShardResponse DECLINED = new ShardResponse(true, new long[0], new boolean[0], new float[0], new int[0][], new SearchHit[0][], null, new org.opensearch.search.sort.MinAndMax<?>[0]);
 
+    @SuppressWarnings("try")
     private static void onShardRequest(ShardRequest request, TransportChannel channel, Task task) throws Exception {
         DirectShardSearch self = instance;
-        ShardResponse response = self == null ? DECLINED : self.searchShards(request);
+        ShardResponse response;
+        try (NativeMemory.Scope scope = self == null ? null : DirectGuard.scope(task)) {
+            response = self == null ? DECLINED : self.searchShards(request);
+        } catch (RuntimeException e) {
+            channel.sendResponse(e);
+            return;
+        }
         channel.sendResponse(response);
     }
 
@@ -1008,6 +1062,10 @@ final class DirectShardSearch implements ActionFilter {
             }
             return new ShardResponse(false, totals, lower, max, docs, hits, sort, minMaxes);
         } catch (Exception | LinkageError e) {
+            RuntimeException stop = DirectGuard.stopped(e);
+            if (stop != null) {
+                throw stop;
+            }
             logger.debug("accelerated-search: direct shard search declined", e);
             return DECLINED;
         } finally {

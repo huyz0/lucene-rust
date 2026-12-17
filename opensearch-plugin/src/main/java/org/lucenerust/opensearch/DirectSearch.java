@@ -56,9 +56,10 @@ import org.opensearch.search.sort.SortBuilder;
  *
  * <p>It is on by default ({@link #ENABLED}) and never on with the security plugin installed, which claims the node's one
  * REST wrapper; {@link DirectShardSearch} answers those searches, and multi-shard ones, inside the search action. What it does not go
- * through: the task manager (no cancel, no task listing), the index's search statistics ({@code query_total} and the
- * like), the request circuit breaker and a cluster default timeout; the search slow log is written for it. Its counts
- * are in {@code direct_searches} of the plugin's stats instead.
+ * through: the search action itself; {@link DirectGuard} gives it the search task (listed, cancellable, cancelled when
+ * the client disconnects), the request circuit breaker and the cluster's search timeouts (a search under either is left
+ * to the search action). The shard's query and fetch counts and the search slow log are written for it; its counts are
+ * also in {@code direct_searches} of the plugin's stats.
  */
 final class DirectSearch {
     private static final Logger logger = LogManager.getLogger(DirectSearch.class);
@@ -190,13 +191,32 @@ final class DirectSearch {
         if (job == null) {
             return false;
         }
+        // Registered before it queues, as the search action's task is: listed and cancellable while it waits.
+        org.opensearch.http.HttpChannel http = request.getHttpChannel();
+        org.opensearch.tasks.CancellableTask task;
+        try {
+            task = DirectGuard.start(job.describe(), http);
+        } catch (RuntimeException e) {
+            logger.debug("accelerated-search: direct search left to OpenSearch", e);
+            return false;
+        }
         java.util.concurrent.Executor pool = executor;
         if (pool == null) {
-            return run(job);
+            try {
+                return run(job, task, channel);
+            } finally {
+                DirectGuard.finish(task, http);
+            }
         }
         try {
             pool.execute(() -> {
-                if (run(job)) {
+                boolean answered;
+                try {
+                    answered = run(job, task, channel);
+                } finally {
+                    DirectGuard.finish(task, http);
+                }
+                if (answered) {
                     return;
                 }
                 try {
@@ -212,21 +232,38 @@ final class DirectSearch {
             return true;
         } catch (java.util.concurrent.RejectedExecutionException e) {
             // A full search queue: the search action answers it with its own rejection.
+            DirectGuard.finish(task, http);
             return false;
         }
     }
 
-    private boolean run(Job job) {
-        try {
-            return job.run();
+    /**
+     * Runs the search in its task's native memory scope. A cancellation or a request breaker refusal is the
+     * request's answer, sent here; any other failure leaves the request to OpenSearch (false).
+     */
+    @SuppressWarnings("try")
+    private boolean run(Job job, org.opensearch.tasks.CancellableTask task, RestChannel channel) {
+        try (NativeMemory.Scope scope = DirectGuard.scope(task)) {
+            return job.body().run();
         } catch (Exception | LinkageError e) {
-            logger.debug("accelerated-search: direct search left to OpenSearch", e);
-            return false;
+            RuntimeException stopped = DirectGuard.stopped(e);
+            if (stopped == null) {
+                logger.debug("accelerated-search: direct search left to OpenSearch", e);
+                return false;
+            }
+            try {
+                channel.sendResponse(new BytesRestResponse(channel, stopped));
+            } catch (Exception ignored) {
+                logger.debug("accelerated-search: no response sent", ignored);
+            }
+            return true;
         }
     }
 
-    /** A request that passed the checks, ready to search. */
-    private interface Job {
+    /** A request that passed the checks, ready to search; {@code describe} is the search request its task shows. */
+    private record Job(org.opensearch.action.search.SearchRequest describe, Body body) {}
+
+    private interface Body {
         boolean run() throws Exception;
     }
 
@@ -244,7 +281,8 @@ final class DirectSearch {
         );
         IndexShard shard = index == null ? null : shards.get(index);
         IndexService service = services.get(index);
-        if (shard == null || service == null || shard.state() != org.opensearch.index.shard.IndexShardState.STARTED || plainParams(request) == false) {
+        if (shard == null || service == null || shard.state() != org.opensearch.index.shard.IndexShardState.STARTED || plainParams(request) == false
+            || DirectGuard.clusterTimeouts(cluster.get() == null ? null : cluster.get().getClusterSettings())) {
             return null;
         }
         long start = System.nanoTime();
@@ -284,7 +322,7 @@ final class DirectSearch {
         }
         Integer tracked = source.trackTotalHitsUpTo();
         long countLimit = tracked == null ? TOTAL_HITS_THRESHOLD : tracked < 0 ? 0 : tracked == Integer.MAX_VALUE ? Long.MAX_VALUE : tracked;
-        return () -> {
+        return new Job(new org.opensearch.action.search.SearchRequest(index).source(source), () -> {
             try (Engine.Searcher searcher = shard.acquireSearcher("direct_search")) {
                 long queryStart = System.nanoTime();
                 DirectResponse.Hits hits = DirectRequestCache.eligible(service, source, request, from + size)
@@ -319,8 +357,7 @@ final class DirectSearch {
                 reply(channel, index, source, json, start, hits.counts()[1]);
                 return true;
             }
-
-        };
+        });
     }
 
     /** Runs the query (and sort) natively over the reader; null when the native engine does not answer it. */
@@ -378,8 +415,9 @@ final class DirectSearch {
         long[] counts = new long[5];
         NativeMemory.queryStarted(0);
         if (sorted == null) {
-            return NativeSearch.search(acquired.handle(), blob, room, countLimit, docs, scores, counts) == NativeBridge.OK
-                ? new DirectResponse.Hits(docs, scores, counts, null, null) : null;
+            int rc = NativeSearch.search(acquired.handle(), blob, room, countLimit, docs, scores, counts);
+            NativeMemory.check(rc);
+            return rc == NativeBridge.OK ? new DirectResponse.Hits(docs, scores, counts, null, null) : null;
         }
         return sortedHits(acquired.handle(), blob, sorted, sortBlob.blob(), room, countLimit, docs, counts);
     }
@@ -559,7 +597,9 @@ final class DirectSearch {
         org.apache.lucene.search.SortField[] fields = sorted.sort.getSort();
         long[] values = new long[Math.max(room, 1) * fields.length];
         byte[][] terms = new byte[1][];
-        if (NativeSearch.searchSorted(handle, blob, sortBlob, Math.max(room, 1), countLimit, docs, values, counts, terms) != NativeBridge.OK) {
+        int rc = NativeSearch.searchSorted(handle, blob, sortBlob, Math.max(room, 1), countLimit, docs, values, counts, terms);
+        NativeMemory.check(rc);
+        if (rc != NativeBridge.OK) {
             return null;
         }
         int n = room == 0 ? 0 : (int) counts[0];

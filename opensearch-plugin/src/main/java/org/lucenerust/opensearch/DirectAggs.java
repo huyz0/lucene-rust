@@ -209,6 +209,7 @@ final class DirectAggs {
         long[] total = new long[] { -1, 0, 0 };
         long[] perSegment = new long[reader.leaves().size()];
         int rc = NativeSearch.aggregate(handle, blob, plan.blob(slices), counts, values, terms, countLimit > 0 ? countLimit : -1, total, perSegment);
+        NativeMemory.check(rc);
         if (rc != NativeBridge.OK || countLimit > 0 && total[0] < 0) {
             return null;
         }

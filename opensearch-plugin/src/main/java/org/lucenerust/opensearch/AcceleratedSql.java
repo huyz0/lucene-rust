@@ -158,6 +158,19 @@ public final class AcceleratedSql {
             out.writeString(table);
         }
 
+        /** Cancellable, so {@code _tasks/_cancel} or a closed connection stops a direct statement's native run. */
+        @Override
+        public org.opensearch.tasks.Task createTask(long id, String type, String action, org.opensearch.core.tasks.TaskId parentTaskId,
+                                                    Map<String, String> headers) {
+            String text = sql == null ? "" : sql.length() > 1024 ? sql.substring(0, 1024) + "..." : sql;
+            return new org.opensearch.tasks.CancellableTask(id, type, action, "sql[" + text + "]", parentTaskId, headers) {
+                @Override
+                public boolean shouldCancelChildrenOnCancellation() {
+                    return false;
+                }
+            };
+        }
+
         String sql() {
             return sql;
         }
@@ -286,7 +299,12 @@ public final class AcceleratedSql {
         }
 
         static byte[] run(IndexShard shard, IndexService service, String name, String sql) throws IOException {
-            return withReader(shard.acquireSearcher("sql_statement"), service, name, false, () -> false,
+            return run(shard, service, name, sql, () -> false);
+        }
+
+        static byte[] run(IndexShard shard, IndexService service, String name, String sql, java.util.function.BooleanSupplier cancelled)
+            throws IOException {
+            return withReader(shard.acquireSearcher("sql_statement"), service, name, false, cancelled,
                 (handle, mapping) -> NativeSql.query(handle, mapping, sql));
         }
 
@@ -362,8 +380,9 @@ public final class AcceleratedSql {
                     try {
                         result = operation.run(acquired.handle(), table.blob());
                     } catch (NativeSql.Failure f) {
-                        // The request breaker's own refusal when it stopped the statement.
-                        RuntimeException stopped = f.status() == NativeBridge.MEMORY_LIMIT ? memory.stopped(f.status(), f.getMessage()) : null;
+                        // The request breaker's own refusal, or the task's cancellation, when it stopped the statement.
+                        RuntimeException stopped = f.status() == NativeBridge.MEMORY_LIMIT || f.status() == NativeBridge.CANCELLED
+                            ? memory.stopped(f.status(), f.getMessage()) : null;
                         if (stopped != null) {
                             throw stopped;
                         }
@@ -424,7 +443,9 @@ public final class AcceleratedSql {
         }
 
         /** The consumer that runs the statement here, or null when it is the transport action's to run or refuse. */
-        org.opensearch.common.CheckedConsumer<org.opensearch.rest.RestChannel, Exception> consumer(NodeClient client, String table, String sql) {
+        org.opensearch.common.CheckedConsumer<org.opensearch.rest.RestChannel, Exception> consumer(
+            NodeClient client, String table, String sql, org.opensearch.http.HttpChannel http
+        ) {
             ClusterService clusterService = cluster.get();
             IndexNameExpressionResolver names = resolver.get();
             if (clusterService == null || names == null || table.indexOf(':') >= 0) {
@@ -445,19 +466,33 @@ public final class AcceleratedSql {
                 || Runner.unsupported(table, service, state) != null) {
                 return null;
             }
-            return channel -> client.threadPool().executor(ThreadPool.Names.SEARCH).execute(() -> {
+            return channel -> {
+                // The statement's task, as the transport action would have: listed, cancellable, cancelled on disconnect.
+                org.opensearch.tasks.CancellableTask task = DirectGuard.start(Action.NAME, new Request(table, sql), http);
                 try {
-                    byte[] json = Runner.run(shard, service, table, sql);
-                    stats.sqlDirect();
-                    channel.sendResponse(new BytesRestResponse(RestStatus.OK, "application/json", json));
-                } catch (Exception | LinkageError e) {
-                    try {
-                        channel.sendResponse(new BytesRestResponse(channel, e instanceof Exception ex ? ex : new IllegalStateException(e)));
-                    } catch (IOException io) {
-                        logger.warn("accelerated-search: could not report a SQL failure", io);
-                    }
+                    client.threadPool().executor(ThreadPool.Names.SEARCH).execute(() -> {
+                        try {
+                            if (task != null && task.isCancelled()) {
+                                throw new org.opensearch.core.tasks.TaskCancelledException("cancelled");
+                            }
+                            byte[] json = Runner.run(shard, service, table, sql, task == null ? () -> false : task::isCancelled);
+                            stats.sqlDirect();
+                            channel.sendResponse(new BytesRestResponse(RestStatus.OK, "application/json", json));
+                        } catch (Exception | LinkageError e) {
+                            try {
+                                channel.sendResponse(new BytesRestResponse(channel, e instanceof Exception ex ? ex : new IllegalStateException(e)));
+                            } catch (IOException io) {
+                                logger.warn("accelerated-search: could not report a SQL failure", io);
+                            }
+                        } finally {
+                            DirectGuard.finish(task, http);
+                        }
+                    });
+                } catch (RuntimeException e) {
+                    DirectGuard.finish(task, http);
+                    throw e;
                 }
-            });
+            };
         }
     }
 
@@ -511,7 +546,7 @@ public final class AcceleratedSql {
                 }
             }
             if (direct != null) {
-                org.opensearch.common.CheckedConsumer<org.opensearch.rest.RestChannel, Exception> local = direct.consumer(client, table, sql);
+                org.opensearch.common.CheckedConsumer<org.opensearch.rest.RestChannel, Exception> local = direct.consumer(client, table, sql, request.getHttpChannel());
                 if (local != null) {
                     return local::accept;
                 }
