@@ -140,7 +140,7 @@ final class DirectGuard {
         }
     }
 
-    /** Hands the node's task manager and breakers over; bound whenever direct search or direct SQL is on. */
+    /** Hands the node's task manager and breakers over; always bound, used only by direct search and direct SQL. */
     public static final class Holder {
         @Inject
         public Holder(TransportService transportService, IndicesService indicesService) {

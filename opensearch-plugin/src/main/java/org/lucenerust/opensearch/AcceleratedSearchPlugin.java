@@ -1119,9 +1119,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
     public java.util.Collection<org.opensearch.common.inject.Module> createGuiceModules() {
         return List.of(binder -> {
             binder.bind(DirectRequestCache.Holder.class).asEagerSingleton();
-            if (directSearch != null || sqlDirect != null) {
-                binder.bind(DirectGuard.Holder.class).asEagerSingleton();
-            }
+            binder.bind(DirectGuard.Holder.class).asEagerSingleton();
             if (directShardSearch != null) {
                 binder.bind(DirectShardSearch.Holder.class).asEagerSingleton();
             }
