@@ -593,3 +593,41 @@ fn actual_java_consumer_producer_constructor_and_skipper_traces() {
     }
     assert!(checked > 130);
 }
+
+#[test]
+fn producer_without_a_column_reports_unsupported_for_each_storage_kind() {
+    struct Empty;
+    impl fmt::Display for Empty {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("empty")
+        }
+    }
+    impl DocValuesProducer for Empty {
+        fn close(&mut self) -> Result<()> {
+            Ok(())
+        }
+        fn check_integrity(&self) -> Result<()> {
+            Ok(())
+        }
+        fn get_merge_instance(&self) -> Self {
+            Self
+        }
+    }
+    let field = FieldInfo::new("missing", 0);
+    let mut empty = Empty.get_merge_instance();
+    empty.check_integrity().unwrap();
+    for (err, kind) in [
+        (empty.get_numeric(&field).err(), "numeric"),
+        (empty.get_binary(&field).err(), "binary"),
+        (empty.get_sorted(&field).err(), "sorted"),
+        (empty.get_sorted_numeric(&field).err(), "sorted numeric"),
+        (empty.get_sorted_set(&field).err(), "sorted set"),
+    ] {
+        assert!(err
+            .unwrap()
+            .to_string()
+            .contains(&format!("unsupported {kind}")));
+    }
+    assert!(empty.get_skipper(&field).unwrap().is_none());
+    empty.close().unwrap();
+}

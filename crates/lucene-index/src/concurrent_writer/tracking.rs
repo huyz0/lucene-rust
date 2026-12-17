@@ -108,3 +108,29 @@ impl Drop for RetireGraphs<'_> {
         }
     }
 }
+
+#[test]
+fn creation_history_is_independent_of_current_directory_contents() {
+    use lucene_store::{ByteBuffersDirectory, DataOutput};
+    let dir = ByteBuffersDirectory::new();
+    let tracked = TrackingDirectory::new(&dir);
+    let lock = tracked.obtain_lock("writer.lock").unwrap();
+    assert!(dir.obtain_lock("writer.lock").is_err());
+    drop(lock);
+    let mut out = tracked.create_output_with_estimate("a", Some(3)).unwrap();
+    out.write_bytes(b"abc");
+    out.close().unwrap();
+    tracked.sync(&["a".into()]).unwrap();
+    tracked.rename("a", "b").unwrap();
+    tracked.sync_meta_data().unwrap();
+    assert_eq!(tracked.file_length("b").unwrap(), 3);
+    assert_eq!(&tracked.open("b").unwrap()[..], b"abc");
+    assert_eq!(&tracked.open_aligned("b", 4096).unwrap()[..], b"abc");
+    assert!(tracked.open_aligned("b", 1).is_err());
+    assert!(tracked.open_member("b", 1, 2, "member").unwrap().is_none());
+    assert_eq!(tracked.list_all().unwrap(), ["b"]);
+    tracked.delete_file("b").unwrap();
+    assert!(tracked.pending_deletions().unwrap().is_empty());
+    assert!(dir.list_all().unwrap().is_empty());
+    assert_eq!(tracked.created(), ["a"]);
+}

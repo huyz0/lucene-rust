@@ -235,3 +235,78 @@ fn directory_failures_leave_the_last_committed_queries_live() {
     assert_only_wolf(&m);
     assert_only_wolf(&open(&saved, true).unwrap());
 }
+
+#[test]
+fn an_uncommitted_store_is_empty_even_with_unrelated_files() {
+    let tmp = lucene_util::test_support::TempDir::new("monitor-uncommitted");
+    let store = PersistentStore::open(&*tmp).unwrap();
+    std::fs::write(tmp.join("pending_segments_1"), b"unfinished").unwrap();
+    assert_eq!(store.num_docs().unwrap(), 0);
+    assert!(store.load().unwrap().is_empty());
+    store.clear().unwrap();
+    assert_eq!(
+        std::fs::read(tmp.join("pending_segments_1")).unwrap(),
+        b"unfinished"
+    );
+}
+
+#[test]
+fn filter_metadata_is_stored_and_still_selects_queries_after_reopen() {
+    let tmp = lucene_util::test_support::TempDir::new("monitor-filter");
+    let open_filtered = |read_only| {
+        let fields = vec!["language".to_string()];
+        Monitor::with_configuration(
+            Arc::new(Analyzer::new(StandardAnalyzer::new())),
+            TermFilteredPresearcher::new(Default::default(), fields.clone()),
+            fields,
+            &MonitorConfiguration::default().set_directory(&*tmp, serializer(), read_only),
+        )
+        .unwrap()
+    };
+    let mut query = mq("q", "wolf");
+    query.metadata.insert("language".into(), "de".into());
+    query.metadata.insert("note".into(), "Über".into());
+    open_filtered(false).register(vec![query.clone()]).unwrap();
+    let directory = FsDirectory::open(&*tmp);
+    let reader = DirectoryReader::open(&directory).unwrap();
+    let segment = &reader.segment_readers()[0];
+    let language = segment
+        .field_infos()
+        .field_by_name("language")
+        .unwrap()
+        .number;
+    let doc = segment.stored_document(0).unwrap().unwrap();
+    assert_eq!(
+        doc.fields,
+        [StoredField {
+            field_number: language,
+            value: FieldValue::String("de".into())
+        }]
+    );
+    let m = open_filtered(true);
+    assert_eq!(m.get_query("q"), Some(&query));
+    for (language, count) in [("en", 0), ("de", 1)] {
+        let hits = m
+            .match_doc(&[("f", "wolf"), ("language", language)])
+            .unwrap();
+        assert_eq!(hits.queries_run, count);
+        assert_eq!(hits.match_count(), count);
+    }
+}
+
+#[test]
+fn decomposed_documents_restore_one_query_without_prior_deletes() {
+    let tmp = lucene_util::test_support::TempDir::new("monitor-pieces");
+    let store = PersistentStore::open(&*tmp).unwrap();
+    let bytes = serializer().serialize(&mq("q", "wolf")).unwrap();
+    let docs = ["first", "second"].map(|cache_id| EntryDoc {
+        query_id: "q".into(),
+        cache_id: cache_id.into(),
+        mq: bytes.clone(),
+        fields: Vec::new(),
+        metadata: Vec::new(),
+    });
+    store.commit(&[], &docs).unwrap();
+    assert_eq!(store.num_docs().unwrap(), 2);
+    assert_eq!(store.load().unwrap(), [("q".into(), bytes)]);
+}

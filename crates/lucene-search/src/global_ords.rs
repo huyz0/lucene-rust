@@ -476,6 +476,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn no_readers_have_no_global_terms() {
+        let cache = GlobalOrdsCache::default();
+        let ords = cache.ords(&[], "tag").unwrap();
+        assert_eq!(ords.value_count(), 0);
+        assert_eq!(ords.ord_of(b"tag"), None);
+        assert!(ords.segment_map(0).is_none());
+    }
+
+    #[test]
     fn segments_left_out_for_their_runs_match_in_order() {
         let seg = |b: u8| ([b; lucene_util::string_helper::ID_LENGTH], -1);
         let old = [seg(1), RUN_KEY, seg(2), RUN_KEY];

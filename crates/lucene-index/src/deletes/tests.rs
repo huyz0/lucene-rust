@@ -172,9 +172,22 @@ fn failed_copy_cleans_its_partial_output_and_retains_failed_cleanup_for_retry() 
                     &*dir.open("dest").unwrap(),
                     if fail_write { &[1][..] } else { &[1, 2, 3][..] }
                 );
+                // A failed cleanup must remain tracked across a rename, so
+                // the retry removes the actual partial file.
+                let lock = tracked.obtain_lock("cleanup.lock").unwrap();
+                tracked.sync(&["dest".into()]).unwrap();
+                tracked.rename("dest", "retry").unwrap();
+                tracked.sync_meta_data().unwrap();
+                assert!(tracked.files().contains("retry"));
+                assert!(!tracked.files().contains("dest"));
+                assert_eq!(
+                    tracked.file_length("retry").unwrap(),
+                    if fail_write { 1 } else { 3 }
+                );
                 dir.fail_delete
                     .store(false, std::sync::atomic::Ordering::SeqCst);
-                tracked.delete_file("dest").unwrap();
+                tracked.delete_file("retry").unwrap();
+                drop(lock);
             }
             assert!(tracked.files().is_empty());
             assert!(dir.list_all().unwrap().is_empty());

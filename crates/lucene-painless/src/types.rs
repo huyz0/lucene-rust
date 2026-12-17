@@ -230,7 +230,9 @@ pub fn instance_of(v: &Value, class: &str) -> bool {
                         | "java.util.AbstractCollection"
                         | "java.util.RandomAccess"
                 ),
-                ListKind::Immutable => matches!(class, "java.util.RandomAccess"),
+                ListKind::Empty | ListKind::Singleton | ListKind::Immutable => {
+                    matches!(class, "java.util.RandomAccess")
+                }
             }
         }
         Value::Map(m) => {
@@ -498,3 +500,6 @@ pub fn canonical(name: &str) -> String {
         name.replace('$', ".")
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -113,9 +113,12 @@ pub unsafe extern "C" fn ffi_thai_set_break_upcall(upcall: Option<ThaiBreakUpcal
 mod tests {
     use super::*;
 
-    /// A stand-in for the JVM: breaks after every third unit.
-    unsafe extern "C" fn every_third(text: *const u16, len: i32, out: *mut i32, cap: i32) -> i32 {
+    /// A stand-in for the JVM: breaks every unit, except for a simulated failure on a single unit.
+    unsafe extern "C" fn every_unit(text: *const u16, len: i32, out: *mut i32, cap: i32) -> i32 {
         let _ = text;
+        if len == 1 {
+            return -1;
+        }
         let mut n = 0;
         let mut p = 0;
         loop {
@@ -127,17 +130,25 @@ mod tests {
             if p == len {
                 return n;
             }
-            p = p.saturating_add(3).min(len);
+            p = p.saturating_add(1).min(len);
         }
     }
 
     #[test]
     fn boundaries_come_back_in_order_even_past_the_first_buffer() {
-        assert!(UPCALL.set(every_third).is_ok());
-        let mut b = JvmBreaker {
-            bounds: Vec::new(),
-            at: 0,
-        };
+        let mut b = JvmBreaker::boxed();
+        b.set_text(&[0, 1]);
+        assert_eq!((b.current(), b.next()), (0, DONE));
+        // SAFETY: the callback is a static function with no shared state.
+        unsafe {
+            assert_eq!(
+                ffi_thai_set_break_upcall(None),
+                FfiStatus::NullPointer.code()
+            );
+            assert_eq!(ffi_thai_set_break_upcall(Some(every_unit)), 0);
+        }
+        b.set_text(&[42]);
+        assert_eq!((b.current(), b.next(), b.next()), (0, 1, DONE));
         let text = vec![0u16; 400];
         b.set_text(&text);
         assert_eq!(b.current(), 0);
@@ -149,7 +160,7 @@ mod tests {
             }
             seen.push(n);
         }
-        assert_eq!(seen.len(), 135);
+        assert_eq!(seen, (0..=400).collect::<Vec<_>>());
         assert_eq!(*seen.last().unwrap(), 400);
         assert_eq!(b.current(), 400);
         b.set_text(&[]);

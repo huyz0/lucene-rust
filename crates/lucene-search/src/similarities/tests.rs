@@ -307,3 +307,14 @@ fn spl_before_10_6_can_score_below_zero() {
     }
     assert!(below > 0, "the grid must hit a rounding case");
 }
+
+#[test]
+fn echo_preserves_missing_fields_and_local_term_statistics() {
+    use crate::index_searcher::StatisticsSource;
+    assert_eq!(Echo.collection_statistics("missing", None).unwrap(), None);
+    assert_eq!(
+        Echo.collection_statistics("f", Some(coll())).unwrap(),
+        Some(coll())
+    );
+    assert_eq!(Echo.term_statistics("f", b"term", term()).unwrap(), term());
+}

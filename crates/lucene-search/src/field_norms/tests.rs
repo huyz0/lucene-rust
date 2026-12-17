@@ -666,3 +666,32 @@ fn field_length_falls_back_for_a_doc_with_no_norm() {
         crate::similarity::UNNORMED_FIELD_LENGTH
     );
 }
+
+#[test]
+fn owned_norm_cursor_rewinds_after_missing_sparse_documents() {
+    let (mut data, jumps) = lucene_codecs::indexed_disi::write(&[0, 3, 8]);
+    let offset = data.len() as i64;
+    data.extend([5, 6, 7]);
+    let entry = NormsEntry {
+        field_number: 0,
+        docs_with_field_offset: 0,
+        docs_with_field_length: offset,
+        jump_table_entry_count: jumps,
+        dense_rank_power: NO_RANK,
+        num_docs_with_field: 3,
+        bytes_per_norm: 1,
+        norms_offset: offset,
+    };
+    let norms = FieldNorms::from_field_stats(&data, entry, 18, 3);
+    assert!(norms.prefers_ascending_lookups());
+    let mut cursor = norms.into_cursor();
+    for (doc, want) in [
+        (8, Some(7)),
+        (7, None),
+        (0, Some(5)),
+        (3, Some(6)),
+        (1, None),
+    ] {
+        assert_eq!(cursor.norm_long(doc).unwrap(), want);
+    }
+}

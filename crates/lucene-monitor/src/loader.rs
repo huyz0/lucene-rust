@@ -205,4 +205,37 @@ mod tests {
         let loader = ConcurrentQueryLoader::new(monitor);
         loader.add(mq(1)).unwrap();
     }
+
+    #[test]
+    fn disconnected_queue_rejects_work_even_before_close() {
+        let (sender, receiver) = sync_channel(1);
+        drop(receiver);
+        let loader = ConcurrentQueryLoader {
+            sender: Some(sender),
+            workers: Vec::new(),
+            errors: Arc::default(),
+        };
+        assert!(loader
+            .add(mq(0))
+            .unwrap_err()
+            .to_string()
+            .contains("shutdown"));
+    }
+
+    #[test]
+    fn partial_batch_becomes_visible_without_closing_the_loader() {
+        let monitor = Arc::new(Mutex::new(Monitor::new(Arc::new(Analyzer::new(
+            StandardAnalyzer::new(),
+        )))));
+        let mut loader = ConcurrentQueryLoader::with_threads(Arc::clone(&monitor), 1, 4);
+        loader.add(mq(1)).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while monitor.lock().unwrap().query_count() == 0 {
+            assert!(Instant::now() < deadline, "partial batch never registered");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        loader.add(mq(2)).unwrap();
+        loader.close().unwrap();
+        assert_eq!(monitor.lock().unwrap().query_ids(), ["q1", "q2"]);
+    }
 }

@@ -204,4 +204,40 @@ mod tests {
         };
         assert!(format.fields_producer(&[], &[], &[], &[], &state).is_err());
     }
+
+    #[test]
+    fn a_partial_dictionary_group_is_not_read_as_empty() {
+        let infos = FieldInfos::new(vec![FieldInfo::new("body", 0)]).unwrap();
+        let state = SegmentReadState {
+            field_infos: &infos,
+            segment_id: &[0; 16],
+            segment_suffix: "",
+            max_doc: 1,
+        };
+        let format = TestBloomFilteredLucenePostings::dictionary_format();
+        assert!(matches!(
+            format.read(&[b"", b"", b""], &state),
+            Err(blocktree::Error::Unsupported(_))
+        ));
+        assert!(matches!(
+            format.read(&[b"", b"", b"", b""], &state),
+            Err(blocktree::Error::Store(_))
+        ));
+    }
+
+    #[test]
+    fn empty_dictionary_group_preserves_the_delegate_error() {
+        let infos = FieldInfos::new(vec![]).unwrap();
+        let state = SegmentWriteState {
+            field_infos: &infos,
+            segment_id: &[0; 16],
+            segment_suffix: "",
+            max_doc: 0,
+        };
+        let format = TestBloomFilteredLucenePostings::dictionary_format();
+        assert!(matches!(
+            format.write(&[], &[], &WriteOptions::default(), &state),
+            Err(postings_writer::Error::EmptyTerms)
+        ));
+    }
 }

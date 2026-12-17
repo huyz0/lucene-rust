@@ -712,3 +712,20 @@ fn a_max_doc_larger_than_the_live_docs_bitset_does_not_write_a_ghost_bit() {
         "all five of its docs are soft-deleted"
     );
 }
+
+#[test]
+fn malformed_sparse_bounds_must_not_hide_documents() {
+    let mut fx = load_sparse_fixture();
+    let offset = fx.entry.docs_with_field_offset;
+    fx.entry.docs_with_field_offset = -3;
+    let Err(e) = present_docs(&fx.field(), 5) else {
+        panic!("accepted a negative offset")
+    };
+    assert!(e.to_string().contains("negative docsWithFieldOffset -3"));
+    fx.entry.docs_with_field_offset = offset;
+    fx.entry.docs_with_field_length = -1;
+    let Err(e) = present_docs(&fx.field(), 5) else {
+        panic!("accepted a negative length")
+    };
+    assert!(e.to_string().contains("negative docsWithFieldLength -1"));
+}

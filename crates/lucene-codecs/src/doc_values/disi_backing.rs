@@ -77,3 +77,32 @@ impl DisiLoc {
         self.bytes.as_ref().map_or(&[], DisiBytes::as_bytes)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+
+    #[test]
+    fn only_an_attached_input_can_stage_the_sparse_index() {
+        let value_bytes = b"values";
+        let embedded = DisiLoc::default();
+        assert_eq!(embedded.backing(value_bytes), value_bytes);
+        assert!(embedded.separate_input().is_none());
+        let detached = DisiLoc {
+            separate: true,
+            bytes: None,
+        };
+        assert!(detached.backing(value_bytes).is_empty());
+        assert!(detached.separate_input().is_none());
+        let raw = DisiBytes::new(Arc::new(b"sparse".to_vec()));
+        assert_eq!(format!("{raw:?}"), "DisiBytes(6 bytes)");
+        let region = DisiLoc::in_separate_file(raw);
+        assert_eq!(region.backing(value_bytes), b"sparse");
+        assert!(region.separate_input().is_none());
+        let input = Arc::new(lucene_store::Input::Owned(b"index".to_vec()));
+        let staged = DisiLoc::in_separate_file(DisiBytes::from_input(input.clone()));
+        assert!(Arc::ptr_eq(staged.separate_input().unwrap(), &input));
+        assert_eq!(staged.backing(value_bytes), b"index");
+    }
+}

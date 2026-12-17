@@ -237,3 +237,19 @@ pub fn req_b(q: Clause) -> Clause {
         ..BooleanQuery::default()
     }))
 }
+
+#[test]
+fn plain_documents_expose_the_same_id_for_lookup_and_sorting() {
+    for (index, text) in DOC_FIELDS.iter().enumerate() {
+        let doc = create_doc(index);
+        let key = index.to_string();
+        assert_eq!(doc.get(KEY).unwrap(), key);
+        assert_eq!(doc.get_binary_value(KEY).unwrap(), key.as_bytes());
+        assert_eq!(doc.get(FIELD).as_deref(), Some(*text));
+        assert_eq!(doc.get(ALTFIELD).as_deref(), Some(*text));
+    }
+    assert_eq!(
+        ta(&["a", "π"]),
+        vec![b"a".to_vec(), "π".as_bytes().to_vec()]
+    );
+}

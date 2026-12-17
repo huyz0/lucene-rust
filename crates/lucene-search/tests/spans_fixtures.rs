@@ -438,3 +438,21 @@ fn spans_and_payload_queries_match_lucene() {
         .count();
     assert_eq!(diverged, thrown, "null-payload lines");
 }
+
+#[test]
+fn fixture_cross_field_span_errors_stop_before_scoring() {
+    let searcher = IndexSearcher::new(&[], &[]).unwrap();
+    let mut out = Vec::new();
+    for spec in [
+        "or(t(body,a),t(body2,b))",
+        "near(1,true,t(body,a),t(body2,b))",
+    ] {
+        run(&searcher, spec, &mut out);
+        assert_eq!(out, [format!("{spec}\tquery\t!IllegalArgumentException")]);
+        out.clear();
+    }
+    assert_eq!(
+        err(&Error::Unsupported("rewrite".into())),
+        "!UnsupportedOperationException"
+    );
+}

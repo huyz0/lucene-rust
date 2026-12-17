@@ -536,6 +536,46 @@ mod tests {
     }
 
     #[test]
+    fn bundles_use_individual_sizes_when_a_listing_has_only_names() {
+        use crate::open_bundle::{parse_open_bundle, write_open_bundle, OPEN_BUNDLE_NAME};
+
+        let dir = BlobDirectory::new(Minimal(InMemoryBlobStore::new()));
+        let store = dir.store();
+        store.put("segments_z", vec![0]).unwrap();
+        store.put("segments_10", vec![1, 2]).unwrap();
+        store.put("_0.si", vec![3, 4, 5]).unwrap();
+        store.put("_1.si", vec![6; 4]).unwrap();
+        let report = write_open_bundle(store, &|n| n.ends_with(".si"), 3).unwrap();
+        assert_eq!(report.files, 2);
+        let bytes = store.get(OPEN_BUNDLE_NAME).unwrap();
+        assert_eq!(report.bytes, bytes.len() as u64);
+        assert_eq!(
+            parse_open_bundle(&bytes).unwrap(),
+            vec![
+                ("_0.si".to_string(), &[3u8, 4, 5][..]),
+                ("segments_10".to_string(), &[1u8, 2][..])
+            ]
+        );
+        assert_eq!(dir.read_at("_0.si", 1, usize::MAX).unwrap(), [4, 5]);
+        assert!(dir.read_at("_0.si", u64::MAX, 1).unwrap().is_empty());
+
+        // A newly opened writer seeds itself from that bundle, keeping the
+        // live segment file but replacing the previous commit point.
+        let mut pending = dir.create_output("pending_segments_11").unwrap();
+        pending.write_byte(9);
+        pending.close().unwrap();
+        dir.rename("pending_segments_11", "segments_11").unwrap();
+        let updated = store.get(OPEN_BUNDLE_NAME).unwrap();
+        assert_eq!(
+            parse_open_bundle(&updated).unwrap(),
+            vec![
+                ("_0.si".to_string(), &[3u8, 4, 5][..]),
+                ("segments_11".to_string(), &[9u8][..])
+            ]
+        );
+    }
+
+    #[test]
     fn the_trait_defaults_download_copy_and_dedupe() {
         let dir = BlobDirectory::new(Minimal(InMemoryBlobStore::new()));
         let mut out = dir.create_output("a").unwrap();

@@ -2118,3 +2118,262 @@ fn a_failed_held_update_is_reported_and_the_document_limit_is_checked_early() {
     assert!(e.contains("disk full"), "{e}");
     assert!(send(10).is_err());
 }
+
+#[test]
+fn unsupported_columns_keep_point_bounds_across_fallback() {
+    let tmp = TempDir::new("point-column-fallback");
+    let dir = FsDirectory::open(tmp.path());
+    let w = columns_writer(&dir);
+    let cfg = w.cfg();
+    let price = cfg.field_by_name("price").unwrap().number;
+    let point = |n: u64| StoredField {
+        field_number: price,
+        value: FieldValue::Binary(n.to_be_bytes().to_vec()),
+    };
+    let mut chunk = chunk_fields::ChunkFields::default();
+    let mut fields = ExplicitFields {
+        registered: vec![price],
+        points: vec![point(7)],
+        ..Default::default()
+    };
+    chunk.record(0, &fields, &cfg);
+    assert_eq!(chunk.range(0, 1, true).unwrap().0, [price]);
+    assert!(chunk.range(1, 2, true).unwrap().1.is_empty());
+    // An unknown field forces fallback. Its sibling still contributes to
+    // the bounds, as do points in later documents.
+    fields.points = vec![
+        StoredField {
+            field_number: i32::MAX,
+            value: FieldValue::Int(1),
+        },
+        point(2),
+    ];
+    chunk.record(1, &fields, &cfg);
+    assert!(chunk.gave_up());
+    assert!(chunk.range(0, 2, true).is_none());
+    chunk.give_up();
+    fields.points = vec![point(11)];
+    chunk.record(2, &fields, &cfg);
+    let bounds = &chunk.all_bounds()[&price];
+    assert_eq!(bounds.count, 3);
+    assert_eq!(bounds.min, 2u64.to_be_bytes());
+    assert_eq!(bounds.max, 11u64.to_be_bytes());
+}
+
+#[test]
+fn refused_vector_soft_updates_leave_the_buffer_untouched() {
+    let tmp = TempDir::new("vector-soft-update");
+    let dir = FsDirectory::open(tmp.path());
+    let (w, f) = open(&dir, 1, true);
+    let result = w.soft_update_explicit_documents_with_vectors_in(
+        None,
+        id(1),
+        vec![doc(&f, 1)],
+        vec![vec![]],
+        &[],
+    );
+    assert!(matches!(
+        result,
+        Err(crate::index_writer::Error::NoSoftDeletesSupplied)
+    ));
+    let err = w
+        .soft_update_explicit_documents_with_vectors_in(
+            None,
+            id(1),
+            vec![doc(&f, 1)],
+            vec![],
+            &[soft_delete(1)],
+        )
+        .unwrap_err();
+    assert!(err.to_string().contains("one vector list per document"));
+    assert_eq!(w.pending_doc_count(), 0);
+    w.soft_update_explicit_documents_with_vectors_in(
+        None,
+        id(1),
+        vec![doc(&f, 1)],
+        vec![vec![]],
+        &[soft_delete(1)],
+    )
+    .unwrap();
+    assert_eq!(w.pending_doc_count(), 1);
+}
+
+#[test]
+fn widening_norms_preserves_signed_bytes_and_zero_fills_gaps() {
+    let mut c = NormColumn::Narrow(Vec::new());
+    c.set(0, -128);
+    c.set(1, 127);
+    c.set(3, i64::MAX);
+    c.set(1, i64::MIN);
+    assert_eq!(c.get(0), Some(-128));
+    assert_eq!(c.get(4), None);
+    assert_eq!(c.to_vec_from(1, 5), [i64::MIN, 0, i64::MAX, 0]);
+    assert!(c.ram_bytes() >= 4 * 8);
+}
+
+#[test]
+fn soft_resets_do_not_clear_hard_deletes_or_allocate_absent_words() {
+    let mut deleted = Deletes::default();
+    deleted.soft.set(128, false);
+    assert_eq!(deleted.soft.ram_bytes(), 0);
+    deleted.soft.set(63, true);
+    deleted.hard.set(63, true);
+    deleted.soft.set(63, false);
+    deleted.soft.set(64, true);
+    assert_eq!(deleted.docs(64), [63]);
+    assert_eq!(deleted.docs(65), [63, 64]);
+    deleted.soft.set(64, false);
+    assert_eq!(deleted.docs(65), [63]);
+}
+
+#[test]
+fn live_stored_values_preserve_float_bits_and_shared_strings() {
+    let mut arena = StoredArena::default();
+    let fields = [
+        FieldValue::Int(i32::MIN),
+        FieldValue::Float(-0.0),
+        FieldValue::Double(f64::from_bits(0x7ff8_0000_0000_0123)),
+        FieldValue::Shared("你好".into()),
+    ]
+    .map(|value| StoredField {
+        field_number: 7,
+        value,
+    });
+    arena.push(&fields);
+    let values = arena.document(0).unwrap();
+    assert!(matches!(values[0].value, FieldValue::Int(i32::MIN)));
+    assert!(matches!(values[1].value, FieldValue::Float(v) if v.to_bits() == (-0.0f32).to_bits()));
+    assert!(
+        matches!(values[2].value, FieldValue::Double(v) if v.to_bits() == 0x7ff8_0000_0000_0123)
+    );
+    assert!(matches!(&values[3].value, FieldValue::String(s) if s == "你好"));
+    arena.bytes[4] = u8::MAX;
+    assert!(arena.document(0).is_none());
+}
+
+#[test]
+fn mixed_live_values_are_selected_by_the_requested_column_kind() {
+    let values = [
+        FieldValue::Int(-3),
+        FieldValue::Long(7),
+        FieldValue::Shared("b".into()),
+        FieldValue::String("a".into()),
+        FieldValue::Binary(b"b".to_vec()),
+    ];
+    assert_eq!(
+        LiveDocValue::of(DocValuesType::SortedNumeric, values.iter()),
+        Some(LiveDocValue::Numbers(vec![-3, 7]))
+    );
+    assert_eq!(
+        LiveDocValue::of(DocValuesType::SortedSet, values.iter()),
+        Some(LiveDocValue::Bytes(vec![b"a".to_vec(), b"b".to_vec()]))
+    );
+}
+
+#[test]
+fn delete_term_projection_ignores_unrelated_updates_and_refuses_queries() {
+    let nodes = [
+        Arc::new(DeleteNode::Queries(vec![])),
+        Arc::new(DeleteNode::DocValuesUpdates(vec![
+            DocValuesUpdate::Binary {
+                term: id(0),
+                field: "tag".into(),
+                value: None,
+            },
+            DocValuesUpdate::Numeric {
+                term: id(1),
+                field: "price".into(),
+                value: Some(7),
+            },
+            soft_delete(2),
+        ])),
+    ];
+    assert_eq!(
+        delete_terms(&nodes, Some("__soft_deletes")).unwrap(),
+        [id(2)]
+    );
+    let query = Arc::new(DeleteNode::Queries(vec![DeleteQuery::Term(id(1))]));
+    assert!(delete_terms(&[query], None).is_none());
+}
+
+#[test]
+fn live_ranges_and_vector_requests_obey_the_view_cut() {
+    let tmp = TempDir::new("live-view-cut");
+    let dir = FsDirectory::open(tmp.path());
+    let (w, f) = open(&dir, 1, true);
+    w.add_explicit_documents(vec![doc(&f, 0)]).unwrap();
+    let view = w.open_live_view(None).unwrap();
+    w.add_explicit_documents(vec![doc(&f, 1)]).unwrap();
+    let snapshot = w
+        .live_view_snapshot_from(&view, &body(false, &["common"]), &[1])
+        .unwrap();
+    assert_eq!(snapshot.buffers[0].max_doc, 1);
+    assert!(snapshot.buffers[0].fields.is_empty());
+    let vectors = w.live_document_vectors(&view, 0, 0, f.id).unwrap();
+    assert!(vectors.own.is_empty() && vectors.children.is_empty());
+    for (buffer, doc) in [(0, -1), (0, 1), (1, 0)] {
+        assert!(w.live_document_vectors(&view, buffer, doc, f.id).is_err());
+    }
+    let id = view.buffers[0].id;
+    for range in [-1..1, 1..1, 0..3] {
+        assert!(matches!(
+            w.live_lean_segment(id, range, HashMap::new(), &[], true, &dir, "_bad"),
+            Err(Error::LiveSearch(_))
+        ));
+    }
+    w.close_live_view(&view);
+}
+
+#[test]
+fn vector_accounting_includes_document_slots_names_and_encoded_widths() {
+    use crate::index_writer::DocumentVector;
+    let docs = vec![
+        vec![],
+        vec![
+            DocumentVector::byte("v", vec![1, 2, 3]),
+            DocumentVector::float32("vec", vec![2., 3.]),
+        ],
+    ];
+    assert_eq!(vectors_bytes(&docs), 2 * 24 + 1 + 3 + 3 + 2 * 4);
+    assert!(
+        matches!(buffer_vector(&docs[1][0].value),lucene_codecs::buffer_vectors::BufferVector::Byte(bytes) if bytes.as_slice() == [1,2,3])
+    );
+}
+
+#[test]
+fn incompatible_vectors_disable_the_index_for_the_rest_of_the_buffer() {
+    use crate::index_writer::DocumentVector;
+    for (live, ivf) in [(false, false), (true, false), (true, true)] {
+        let tmp = TempDir::new("incompatible-buffer-vectors");
+        let dir = FsDirectory::open(tmp.path());
+        let (w, _) = if ivf {
+            // IVF lists use the previous flush's clusters.
+            let (w, id) = ivf_writer(&dir);
+            for i in 0..3000 {
+                add_clustered_doc(&w, id, i);
+            }
+            w.flush().unwrap();
+            (w, id)
+        } else {
+            vector_writer(&dir, live)
+        };
+        let cfg = w.cfg();
+        let number = cfg.vector_field_number("v").unwrap();
+        let mut columns = LiveColumns::default();
+        let valid = [DocumentVector::float32(
+            "v",
+            if ivf { vec![0.125; 64] } else { unit(1) },
+        )];
+        columns.record_vectors(0, &valid, &cfg, live);
+        assert_eq!(columns.lists.len(), usize::from(ivf));
+        assert_eq!(columns.graphs.len(), usize::from(!ivf));
+        let wrong = [
+            DocumentVector::float32("v", vec![1.0]),
+            DocumentVector::float32("unknown", vec![1.0]),
+        ];
+        columns.record_vectors(1, &wrong, &cfg, live);
+        columns.record_vectors(2, &valid, &cfg, live);
+        assert!(columns.lists.is_empty() && columns.graphs.is_empty());
+        assert_eq!(columns.no_graph, [number]);
+    }
+}

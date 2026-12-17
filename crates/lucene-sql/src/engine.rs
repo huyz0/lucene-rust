@@ -419,3 +419,52 @@ pub(crate) async fn collect_bounded(
     }
     Ok(out)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::error::{external, KernelInexact};
+    use datafusion::physical_plan::stream::RecordBatchStreamAdapter;
+
+    #[test]
+    fn an_inexact_kernel_retries_only_before_emitting_its_first_batch() {
+        let snapshot = Arc::new(crate::columns::tests::multi_value_snapshot());
+        let config = SqlConfig {
+            worker_threads: 0,
+            target_partitions: 1,
+            ..SqlConfig::default()
+        };
+        let engine = Arc::new(SqlEngine::new(snapshot, &config).unwrap());
+        let sql = "SELECT 17 AS answer";
+        let expected = engine.runtime.block_on(engine.query(sql)).unwrap();
+        assert_eq!(expected.len(), 1);
+        let batch = expected[0].clone();
+        let schema = batch.schema();
+        let make = |sql: &str, items: Vec<datafusion::common::Result<RecordBatch>>| SqlReader {
+            engine: engine.clone(),
+            sql: sql.into(),
+            schema: schema.clone(),
+            emitted: false,
+            stream: Box::pin(RecordBatchStreamAdapter::new(
+                schema.clone(),
+                futures::stream::iter(items),
+            )),
+        };
+        let inexact = || Err(external(KernelInexact("loss of precision".into())));
+        let mut early = make(sql, vec![inexact()]);
+        assert_eq!(early.schema(), schema);
+        assert_eq!(early.next().unwrap().unwrap(), batch);
+        assert!(early.next().is_none());
+
+        let mut late = make(sql, vec![Ok(batch.clone()), inexact()]);
+        assert_eq!(late.next().unwrap().unwrap(), batch);
+        let error = late.next().unwrap().unwrap_err();
+        assert!(error.to_string().contains("loss of precision"), "{error}");
+        assert!(late.next().is_none());
+
+        let mut invalid = make("SELECT * FROM missing_table", vec![inexact()]);
+        let error = invalid.next().unwrap().unwrap_err();
+        assert!(error.to_string().contains("missing_table"), "{error}");
+        assert!(invalid.next().is_none());
+    }
+}

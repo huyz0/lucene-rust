@@ -228,3 +228,28 @@ fn padding_bytes_needed_matches_java_thresholds() {
     assert_eq!(padding_bytes_needed(40), 3); // 64-40=24 bits -> 3 bytes
     assert_eq!(padding_bytes_needed(64), 0);
 }
+
+#[test]
+fn fast_dispatch_reads_padded_values_and_declines_incomplete_windows() {
+    for width in SUPPORTED_BITS {
+        let bits = width as u8;
+        let mask = u64::MAX >> (64 - bits);
+        let values = [0, mask as i64, (0xabcdeffedcba_u64 & mask) as i64, 1];
+        let mut bytes = encode_bitwise(&values, bits);
+        bytes.extend_from_slice(&[0xaa; 8]);
+        for (index, value) in values.into_iter().enumerate() {
+            assert_eq!(
+                get_fast(&bytes, bits, index as i64),
+                Some(value),
+                "width {bits}"
+            );
+        }
+        for bad in [-1, i64::MAX] {
+            assert_eq!(get_fast(&bytes, bits, bad), None);
+        }
+    }
+    assert_eq!(get_fast(&[0; 8], 3, 0), None);
+    let short = [0x34, 0x12, 0xab];
+    assert_eq!(get_fast(&short, 12, 1), None);
+    assert_eq!(get(&short, 12, 1).unwrap(), 0xab1);
+}

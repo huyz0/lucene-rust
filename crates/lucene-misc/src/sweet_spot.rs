@@ -290,3 +290,14 @@ mod tests {
         );
     }
 }
+
+#[test]
+fn a_shared_similarity_preserves_overlap_and_tfidf_settings() {
+    for discount in [true, false] {
+        let sim = SweetSpotSimilarity::new(discount);
+        assert_eq!(sim.discount_overlaps(), discount);
+        let shared = sim.shared().unwrap();
+        assert_eq!(shared.simple_name(), "SweetSpotSimilarity");
+        assert!(shared.as_tfidf("body").is_some());
+    }
+}

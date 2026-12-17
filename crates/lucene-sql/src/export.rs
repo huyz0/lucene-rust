@@ -1286,4 +1286,143 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn a_startup_error_or_a_lost_worker_ends_the_stream_after_one_error() {
+        let schema = Arc::new(Schema::new(vec![Field::new("n", DataType::Int64, false)]));
+        let mut failed = ScanReader::failed(schema.clone(), Error::unsupported("missing column"));
+        assert_eq!(failed.schema(), schema);
+        assert!(matches!(
+            failed.next(),
+            Some(Err(ArrowError::ExternalError(e))) if e.to_string().contains("missing column")
+        ));
+        assert!(failed.next().is_none());
+        let (tx, rx) = sync_channel(1);
+        tx.send(Ok(None)).unwrap();
+        drop(tx);
+        let mut reader = ScanReader {
+            schema,
+            rxs: vec![rx],
+            workers: vec![],
+            seq: 0,
+            total: 2,
+            left: 1,
+            failure: None,
+        };
+        assert!(matches!(
+            reader.next(),
+            Some(Err(ArrowError::ComputeError(message))) if message.contains("scan thread stopped")
+        ));
+        assert!(reader.next().is_none());
+    }
+
+    #[test]
+    fn range_masks_span_word_boundaries_and_exclude_absent_columns() {
+        let vals: Vec<_> = (0i64..130).collect();
+        let mut words = [u64::MAX; 3];
+        for points in [vec![0, 63, 64, 129], vec![0, 12, 63, 64, 76, 129]] {
+            let ranges: Vec<_> = points.iter().map(|&p| Interval::new(p, p)).collect();
+            mark_any(&vals, &ranges, &mut words);
+            assert_eq!(
+                set_bits(&words, points.len()),
+                points.iter().map(|&v| v as usize).collect::<Vec<_>>()
+            );
+            SegTest::Ranges(ranges).apply(&Window::new(), vals.len(), &mut words);
+            assert_eq!(words, [0; 3]);
+        }
+        let mut padded = [u64::MAX; 3];
+        clear_tail(&mut padded, 65);
+        assert_eq!(padded, [u64::MAX, 1, 0]);
+    }
+
+    #[test]
+    fn pruning_keeps_zones_that_touch_an_inclusive_endpoint() {
+        let wide = Interval::new(i64::MIN, i64::MAX - 1);
+        assert!(wide.overlaps(i64::MIN, i64::MIN));
+        assert!(wide.overlaps(i64::MAX - 1, i64::MAX));
+        assert!(!wide.overlaps(i64::MAX, i64::MAX));
+        assert!(!Interval::EMPTY.overlaps(i64::MIN, i64::MAX));
+        assert!(!Interval::new(1, 2).overlaps(-5, 0));
+    }
+
+    #[test]
+    fn selected_values_and_dictionary_keys_share_null_positions() {
+        let vals: Vec<_> = (0i64..66).collect();
+        let present = [u64::MAX, 2];
+        assert!(validity(&present, false, 64).is_none());
+        for absent in [false, true] {
+            for kept in [None, Some([65, 64, 63].as_slice())] {
+                let (values, valid) = select(&vals, &present, absent, 66, kept);
+                let keys = select_validity(&present, absent, 66, kept);
+                assert_eq!(valid, keys);
+                let valid = valid.unwrap();
+                let indices =
+                    kept.map_or_else(|| (0usize..66).collect::<Vec<_>>(), <[usize]>::to_vec);
+                assert_eq!(values.len(), indices.len());
+                for (row, &index) in indices.iter().enumerate() {
+                    assert_eq!(values[row], index as i64);
+                    assert_eq!(valid.is_valid(row), !absent && index != 64);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_limit_without_filters_does_not_read_extra_rows() {
+        let snapshot = Arc::new(crate::columns::tests::multi_value_snapshot());
+        for limit in [0, 1] {
+            let options = ScanOptions {
+                columns: Some(vec!["price".into(), "missing".into()]),
+                limit: Some(limit),
+                threads: 1,
+                ..Default::default()
+            };
+            let scan = Scan::new(snapshot.clone(), &options).unwrap();
+            let batches = scan
+                .open()
+                .collect::<std::result::Result<Vec<_>, _>>()
+                .unwrap();
+            assert_eq!(batches.len(), limit);
+            if let Some(batch) = batches.first() {
+                assert_eq!(batch.num_rows(), 1);
+                assert_eq!(
+                    batch
+                        .column(0)
+                        .as_any()
+                        .downcast_ref::<Int64Array>()
+                        .unwrap()
+                        .value(0),
+                    -7
+                );
+                assert_eq!(batch.column(1).null_count(), 1);
+            }
+        }
+    }
+
+    #[test]
+    fn an_in_filter_rejects_a_wrong_literal_even_after_valid_values() {
+        let snapshot = crate::columns::tests::multi_value_snapshot();
+        for (column, values, reason) in [
+            (
+                "price",
+                vec![Literal::Long(1), Literal::Str("2".into())],
+                "numbers",
+            ),
+            (
+                "tag",
+                vec![Literal::Str("red".into()), Literal::Long(1)],
+                "strings",
+            ),
+            ("body", vec![Literal::Str("red".into())], "search column"),
+        ] {
+            let filter = Filter::In {
+                column: column.into(),
+                values,
+            };
+            assert!(matches!(
+                resolve(&snapshot, &filter),
+                Err(Error::Unsupported(msg)) if msg.contains(column) && msg.contains(reason)
+            ));
+        }
+    }
 }

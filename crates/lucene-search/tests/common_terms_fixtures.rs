@@ -246,3 +246,16 @@ fn common_terms_match_lucene() {
         &got,
     );
 }
+
+#[test]
+fn fixture_errors_keep_the_java_exception_class() {
+    assert_eq!(
+        g(Err(Error::Unsupported("rewrite".into()))),
+        "!UnsupportedOperationException"
+    );
+    assert_eq!(
+        g(Err(Error::IllegalState("missing reader".into()))),
+        "!IllegalStateException"
+    );
+    assert_eq!(g(Ok("a\tb\nc\\d".into())), r"a\tb\nc\\d");
+}

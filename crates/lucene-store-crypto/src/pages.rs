@@ -19,7 +19,7 @@ use crate::key_provider::KeyProvider;
 const HEADER_PROBE: usize = 4096;
 /// The longest possible header: the fixed fields and two 16-bit-length
 /// fields at their maximum.
-const MAX_HEADER: usize = 12 + 2 * 65535;
+const MAX_HEADER: usize = crate::format::FIXED_HEADER_LEN + 2 * u16::MAX as usize;
 
 /// `name`'s header and its encoded bytes, read by range.
 pub(crate) fn read_header(dir: &dyn Directory, name: &str) -> Result<(Header, Vec<u8>)> {
@@ -101,5 +101,32 @@ impl PageCodec for EncryptedPages {
         })?;
         self.cipher
             .open_chunks(stored, first, self.total, out, self.chunk_size, &self.name)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lucene_store::{ByteBuffersDirectory, DataOutput};
+
+    #[test]
+    fn range_read_accepts_both_maximum_length_fields_and_rejects_a_missing_byte() {
+        let header = Header {
+            chunk_size: 4096,
+            key_id: "x".repeat(usize::from(u16::MAX)),
+            wrapped_key: vec![42; usize::from(u16::MAX)],
+        };
+        let encoded = header.encode().unwrap();
+        let dir = ByteBuffersDirectory::new();
+        let (_, truncated) = encoded.split_last().unwrap();
+        for (name, bytes) in [("complete", &encoded[..]), ("short", truncated)] {
+            let mut output = dir.create_output(name).unwrap();
+            output.write_bytes(bytes);
+            output.close().unwrap();
+        }
+        assert_eq!(read_header(&dir, "complete").unwrap(), (header, encoded));
+        assert!(
+            matches!(read_header(&dir, "short"), Err(Error::Corrupted(reason)) if reason.contains("truncated wrapped key"))
+        );
     }
 }

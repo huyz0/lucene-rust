@@ -399,7 +399,7 @@ mod tests {
     };
     use lucene_index::index_writer::IndexWriter;
     use lucene_index::segment_info::LuceneVersion;
-    use lucene_sql::arrow::ffi_stream::ArrowArrayStreamReader;
+    use lucene_sql::arrow::ffi_stream::RecordBatchStreamReader;
     use lucene_util::test_support::TempDir;
 
     const SPEC: &str = r#"{"name":"t","columns":[{"name":"id","kind":"key"},
@@ -455,7 +455,7 @@ mod tests {
         };
         assert_eq!(st, 0, "{}", crate::error::last_error());
         // SAFETY: the scan wrote a stream, which the reader now owns.
-        let reader = unsafe { ArrowArrayStreamReader::from_raw(stream.as_mut_ptr()) }.unwrap();
+        let reader = unsafe { RecordBatchStreamReader::from_raw(stream.as_mut_ptr()) }.unwrap();
         reader.map(|b| b.unwrap().num_rows()).sum()
     }
 
@@ -648,7 +648,7 @@ mod tests {
                 return Err(st);
             }
             // SAFETY: the call wrote a stream the reader owns.
-            let reader = unsafe { ArrowArrayStreamReader::from_raw(stream.as_mut_ptr()) }.unwrap();
+            let reader = unsafe { RecordBatchStreamReader::from_raw(stream.as_mut_ptr()) }.unwrap();
             Ok(reader.map(|b| b.unwrap().num_rows()).sum())
         };
         assert_eq!(run("SELECT id FROM t WHERE price >= 40"), Ok(60));

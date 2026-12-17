@@ -1340,3 +1340,21 @@ fn a_saturation_query_without_a_pivot_is_rewritten_by_the_search() {
     let with = feature_field::new_saturation_query("f", "x", 1.0, 3.0).unwrap();
     assert!(!with.needs_rewrite());
 }
+
+#[test]
+fn boosting_keeps_a_fieldless_query_constant_across_the_leaf() {
+    let tmp = TempDir::new("boost-fieldless");
+    let r = index(
+        &tmp,
+        vec![vec![vec![b(d::NumericDocValuesField::new("n", 3))]]],
+    );
+    let opened = r.open_segments().unwrap();
+    let leaves = opened.as_open_segments();
+    let boosted = Boosted::new(Box::new(MatchAllDocs), 3.0);
+    assert_eq!(boosted.field(), None);
+    assert!(boosted.scores_leaf(&leaves[0]).unwrap());
+    assert!(boosted.constant_score());
+    assert_eq!(boosted.reads_no_terms(), MatchAllDocs.reads_no_terms());
+    let top = search_top_docs(&leaves, &boosted, 1).unwrap();
+    assert_eq!(top.score_docs[0].score, 3.0);
+}

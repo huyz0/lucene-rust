@@ -345,3 +345,48 @@ fn construction_limits_refuse_rather_than_blow_up() {
     }
     assert!(last.is_none());
 }
+
+#[test]
+fn shared_character_continuations_accept_only_the_lead_bytes_nominal_width() {
+    let dfa = dfa_of(|nfa, start, accept| {
+        let mut shared = std::collections::HashMap::new();
+        for prefix in [b"a", b"b"] {
+            let from = nfa.bytes(start, prefix).unwrap();
+            nfa.lenient_char_shared(from, accept, &mut shared).unwrap();
+        }
+        assert_eq!(shared.len(), 1);
+    });
+    for lead in 0u8..=255 {
+        let width = match lead {
+            0xc0..=0xdf => 2,
+            0xe0..=0xef => 3,
+            0xf0..=0xf7 => 4,
+            _ => 1,
+        };
+        for prefix in *b"ab" {
+            let term = [prefix, lead, 0, 0xff, b'a', 0x80];
+            for len in 0..=5 {
+                assert_eq!(
+                    dfa.run(&term[..1 + len]),
+                    (1..=width).contains(&len),
+                    "{term:?} {len}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn byte_paths_can_join_the_same_accept_state_including_the_empty_string() {
+    let dfa = dfa_of(|nfa, start, accept| {
+        for word in [b"".as_slice(), b"a", b"apple"] {
+            nfa.bytes_to(start, word, accept).unwrap();
+        }
+    });
+    for word in [b"".as_slice(), b"a", b"apple"] {
+        assert!(dfa.run(word));
+    }
+    for word in [b"ap".as_slice(), b"apples", b"b"] {
+        assert!(!dfa.run(word));
+    }
+}

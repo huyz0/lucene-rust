@@ -161,3 +161,59 @@ fn translated_syntax_reaches_the_regex_crate() {
     assert!(compile_pattern("(a)\\1", 0).is_err());
     assert!(compile_pattern("(?<=a)b", 0).is_err());
 }
+
+#[test]
+fn java_escapes_keep_ascii_classes_and_unicode_line_breaks_distinct() {
+    for (pattern, yes, no) in [
+        (r"\A\w\W\d\D\z", "Aé1٣", "éA٣1"),
+        (r"\s\S", "\t\u{a0}", "\u{a0}\t"),
+        (r"\h\H", "\u{a0}\n", "\n\u{a0}"),
+        (r"\v\V", "\u{2028} ", " \u{2028}"),
+        (r"\t\n\x41", "\t\nA", "\t\na"),
+        (r"\Q.*\E+", ".**", "abc"),
+        (r"\Q[x]", "[x]", "x"),
+        (r"[]a]", "]", "b"),
+    ] {
+        let re = pat(pattern, 0);
+        for (input, expected) in [(yes, true), (no, false)] {
+            let result = vm_call(match_op, &[s(input), re.clone()]).unwrap();
+            assert!(
+                result.java_equals(&Value::Bool(expected)),
+                "{pattern} {input:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn folded_ranges_accept_either_case_and_decline_ambiguous_ranges() {
+    let re = pat(r"[a-c][X-Z][0-9][\Qq\E]", CASE_INSENSITIVE);
+    for (input, expected) in [
+        ("Az7Q", true),
+        ("cX0q", true),
+        ("dz7Q", false),
+        ("_z7Q", false),
+        ("Az:Q", false),
+        ("Az7!", false),
+    ] {
+        let result = vm_call(match_op, &[s(input), re.clone()]).unwrap();
+        assert!(result.java_equals(&Value::Bool(expected)), "{input}");
+    }
+    for pattern in [r"[A-z]", r"[a-\w]", r"\pL", r"a++"] {
+        assert!(translate(pattern, CASE_INSENSITIVE).is_err(), "{pattern}");
+    }
+}
+
+#[test]
+fn replacement_uses_only_existing_groups_and_keeps_trailing_digits_literal() {
+    let names = [None, Some("word".to_string())];
+    assert_eq!(
+        replacement(r"${word}:$12:\!", 1, &names).unwrap(),
+        r"${word}:${1}2:!"
+    );
+    assert_eq!(replacement("$123", 12, &[]).unwrap(), "${12}3");
+    assert_eq!(
+        replacement("${missing}", 1, &names).unwrap_err().class(),
+        "java.lang.IllegalArgumentException"
+    );
+}

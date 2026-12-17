@@ -432,6 +432,54 @@ mod tests {
     }
 
     #[test]
+    fn unclassified_and_temporary_outputs_do_not_charge_a_merge_or_flush() {
+        let tmp = TempDir::new("track-default");
+        let dir = ByteWritesTrackingDirectory::new(FsDirectory::open(tmp.path()));
+        for mut output in [
+            dir.create_output("plain").unwrap(),
+            dir.create_temp_output("a", "tmp").unwrap(),
+            dir.create_temp_output_with_estimate("a", "tmp", Some(32))
+                .unwrap(),
+        ] {
+            output.write_byte(9);
+            output.close().unwrap();
+        }
+        assert_eq!(dir.list_all().unwrap().len(), 3);
+        for file in dir.list_all().unwrap() {
+            assert_eq!(&*dir.open(&file).unwrap(), &[9]);
+        }
+        let lock = dir.obtain_lock("write.lock").unwrap();
+        assert!(dir.obtain_lock("write.lock").is_err());
+        drop(lock);
+        let mut staged = dir.create_output_with_estimate("staged", Some(5)).unwrap();
+        staged.write_bytes(b"ready");
+        staged.close().unwrap();
+        dir.sync(&["staged".into()]).unwrap();
+        dir.rename("staged", "published").unwrap();
+        dir.sync_meta_data().unwrap();
+        assert_eq!(&*dir.open("published").unwrap(), b"ready");
+        dir.delete_file("published").unwrap();
+        assert!(dir.open("published").is_err());
+        assert!(dir.pending_deletions().unwrap().is_empty());
+        assert_eq!((dir.merged_bytes(), dir.flushed_bytes()), (0, 0));
+        for context in [IoContext::Merge, IoContext::Default] {
+            let mut out = dir
+                .create_output_for(
+                    if context == IoContext::Merge {
+                        "merge"
+                    } else {
+                        "other"
+                    },
+                    context,
+                )
+                .unwrap();
+            out.write_byte(7);
+            out.close().unwrap();
+        }
+        assert_eq!((dir.merged_bytes(), dir.flushed_bytes()), (1, 0));
+    }
+
+    #[test]
     fn tracking_output_reports_its_wrapper_name_and_position() {
         let tmp = TempDir::new("track-name");
         let tracker = Arc::new(AtomicU64::new(0));

@@ -155,6 +155,23 @@ fn bp_doc_map_over_a_merged_view_equals_lucenes() {
     let map = reorderer.compute_doc_map(merged.as_ref()).unwrap();
     let got: Vec<i32> = (0..map.size()).map(|d| map.new_to_old(d)).collect();
     assert_eq!(got, want);
+    let sorted = reorderer.reorder(Arc::clone(&merged)).unwrap();
+    let actual = sorted.doc_map().unwrap();
+    assert_eq!(
+        (0..actual.size())
+            .map(|d| actual.new_to_old(d))
+            .collect::<Vec<_>>(),
+        want
+    );
+    reorderer.set_ram_budget_mb(0.);
+    let Err(err) = reorderer.reorder(merged) else {
+        panic!("zero RAM budget accepted")
+    };
+    assert!(matches!(
+        err,
+        lucene_misc::index::ReorderError::NotEnoughRam(_)
+    ));
+    assert!(err.to_string().contains("metadata about documents"));
 }
 
 #[test]
@@ -173,4 +190,45 @@ fn bp_reordering_merge_policy_setters_refuse_out_of_range_values() {
     p.set_min_natural_merge_ratio_from_biggest_segment(0.5)
         .unwrap();
     assert_eq!(p.compound_file_settings().no_cfs_ratio, 0.0);
+}
+
+#[test]
+fn forced_delete_and_reader_merges_keep_hooks_and_delegate_policy_settings() {
+    use lucene_index::merge_policy::{BasicMergeContext, MergeSegment};
+    let mut wrapped = policy(i32::MAX, "body");
+    let ctx = BasicMergeContext::default();
+    let segment = MergeSegment::new("_a", 100, 40, 1000);
+    let inner = TieredMergePolicy::default();
+    assert_eq!(
+        wrapped.size(&segment, &ctx).unwrap(),
+        inner.size(&segment, &ctx).unwrap()
+    );
+    assert_eq!(
+        wrapped.keep_fully_deleted_segment(),
+        inner.keep_fully_deleted_segment()
+    );
+    assert_eq!(wrapped.num_deletes_to_merge(&segment, 40), 40);
+    assert_eq!(wrapped.max_full_flush_merge_size(), 1048);
+    wrapped
+        .compound_file_settings_mut()
+        .set_no_cfs_ratio(0.5)
+        .unwrap();
+    assert_eq!(wrapped.compound_file_settings().no_cfs_ratio, 0.5);
+    let forced = wrapped
+        .find_forced_deletes_merges(std::slice::from_ref(&segment), &ctx)
+        .unwrap()
+        .unwrap();
+    assert_eq!(forced.merges.len(), 1);
+    assert!(forced.merges[0].hooks.is_some());
+    let readers = wrapped.find_merges_for_readers(&[2, 5]).unwrap();
+    assert_eq!(readers.merges.len(), 1);
+    let merge = &readers.merges[0];
+    assert_eq!((merge.reader_count, merge.total_max_doc), (2, 7));
+    assert!(merge.hooks.is_some());
+    let nested = BpReorderingMergePolicy::new(Box::new(wrapped), BpIndexReorderer::new());
+    assert!(nested.find_merges_for_readers(&[2, 5]).is_none());
+    let err = nested
+        .find_forced_deletes_merges(&[segment], &ctx)
+        .unwrap_err();
+    assert!(err.to_string().contains("already carry reader hooks"));
 }

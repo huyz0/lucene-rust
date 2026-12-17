@@ -357,6 +357,33 @@ mod tests {
     }
 
     #[test]
+    fn every_eight_lane_mask_compacts_in_order_across_an_overlapping_write() {
+        // One rejected pair at the front makes the destination overlap the
+        // next vector. The trailing keeper must survive even an empty mask.
+        for mask in 0u16..=255 {
+            let mut docs: Vec<i32> = (0..17).collect();
+            let mut scores = [f64::NAN; 17];
+            for id in 1..8 {
+                scores[id] = f64::from(docs[id]);
+            }
+            let mut expected: Vec<i32> = (1..8).collect();
+            for lane in 0..8 {
+                if mask & (1 << lane) != 0 {
+                    scores[lane + 8] = f64::from(docs[lane + 8]);
+                    expected.push(docs[lane + 8]);
+                }
+            }
+            scores[16] = 16.0;
+            expected.push(16);
+            let kept = compact_by_score(&mut docs, &mut scores, 1.0);
+            assert_eq!(&docs[..kept], expected, "mask {mask:08b}");
+            for (score, id) in scores[..kept].iter().zip(expected) {
+                assert_eq!(*score, f64::from(id));
+            }
+        }
+    }
+
+    #[test]
     fn compact_keeps_a_fully_competitive_prefix_in_place() {
         let mut docs: Vec<i32> = (0..20).collect();
         let mut scores: Vec<f64> = (0..20).map(|i| if i == 17 { 0.0 } else { 1.0 }).collect();

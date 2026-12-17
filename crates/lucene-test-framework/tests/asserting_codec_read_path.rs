@@ -398,7 +398,17 @@ fn asserting_segments_read_through_the_asserting_producers() {
         .map(|s| s.codec_name.as_str())
         .collect();
     assert_eq!(codecs, ["Asserting", "Asserting", "Asserting", "Lucene104"]);
+    use lucene_search::reader::CompositeReader;
+    assert!(reader.reader_cache_helper().is_some());
+    let handles = reader.leaf_handles();
+    assert_eq!(handles.len(), 4);
     assert_eq!(reader.leaf_readers().len(), 4);
+    for (leaf, handle) in reader.leaf_readers().iter().zip(handles) {
+        assert!(Arc::ptr_eq(leaf, &handle));
+        let contexts = leaf.leaves();
+        assert_eq!(contexts.len(), 1);
+        assert_eq!((contexts[0].doc_base, contexts[0].ord), (0, 0));
+    }
     assert_eq!(reader.max_doc(), total as i32);
     assert_eq!(reader.num_docs(), (total - DELETED.len() as i64) as i32);
     let mut all = BTreeMap::new();
@@ -545,6 +555,31 @@ fn faulty_segments_fire() {
     write(&dir);
     let reader = AssertingCodecReader::open(&dir).unwrap();
     let inner: Arc<dyn LeafReader> = Arc::new(reader.delegate().segment_readers()[0].clone());
+    let wrapped = AssertingCodecLeafReader::new(Arc::clone(&inner));
+    assert!(Arc::ptr_eq(wrapped.delegate(), &inner));
+    assert_eq!(wrapped.index_sort(), inner.index_sort());
+    assert_eq!(
+        wrapped.sorted_numeric_is_singleton("sn"),
+        inner.sorted_numeric_is_singleton("sn")
+    );
+    assert!(std::ptr::eq(
+        wrapped.reader_cache_helper().unwrap(),
+        inner.reader_cache_helper().unwrap()
+    ));
+    assert!(std::ptr::eq(
+        wrapped.core_cache_helper().unwrap(),
+        inner.core_cache_helper().unwrap()
+    ));
+    for field in ["p", "p2"] {
+        let point = wrapped.point_values(field).unwrap().unwrap();
+        let raw = inner.point_values(field).unwrap().unwrap();
+        assert_eq!(point.num_dimensions(), raw.num_dimensions());
+        assert_eq!(point.num_index_dimensions(), raw.num_index_dimensions());
+        assert_eq!(point.bytes_per_dimension(), raw.bytes_per_dimension());
+        assert_eq!(point.doc_count(), raw.doc_count());
+        assert_eq!(point.min_packed_value(), raw.min_packed_value());
+        assert_eq!(point.max_packed_value(), raw.max_packed_value());
+    }
     let relabel = |f: &dyn Fn(&mut FieldInfos)| {
         let mut infos = inner.field_infos().clone();
         f(&mut infos);
@@ -571,6 +606,29 @@ fn faulty_segments_fire() {
         let r = relabel(&|i| set(i, "n", &|f| f.doc_values_type = DocValuesType::Binary));
         let _ = r.binary_doc_values("n");
     });
+
+    fires("the Sorted doc-values producer has no values for n", || {
+        let r = relabel(&|i| set(i, "n", &|f| f.doc_values_type = DocValuesType::Sorted));
+        let _ = r.sorted_doc_values("n");
+    });
+    fires(
+        "the SortedNumeric doc-values producer has no values for n",
+        || {
+            let r = relabel(&|i| {
+                set(i, "n", &|f| {
+                    f.doc_values_type = DocValuesType::SortedNumeric
+                })
+            });
+            let _ = r.sorted_numeric_doc_values("n");
+        },
+    );
+    fires(
+        "the SortedSet doc-values producer has no values for n",
+        || {
+            let r = relabel(&|i| set(i, "n", &|f| f.doc_values_type = DocValuesType::SortedSet));
+            let _ = r.sorted_set_doc_values("n");
+        },
+    );
     fires("norms for body, whose field info has none", || {
         let r = relabel(&|i| set(i, "body", &|f| f.omit_norms = true));
         let _ = r.norm_values("body");
@@ -891,4 +949,24 @@ fn overridden_per_field_formats_write_their_own_instances() {
     let (reads, _) = read_leaf(reader.leaves()[0].reader);
     let want: BTreeMap<i64, Read> = (0..PER_SEGMENT).map(|i| (i, expected(i))).collect();
     assert_eq!(reads, want);
+}
+
+#[test]
+fn vector_format_selection_depends_on_the_requested_field() {
+    use lucene_codecs::per_field_knn_vectors::KnnVectorsFormat;
+    let codec =
+        InstalledAssertingCodec::new().with_knn_vectors_format(|field| KnnVectorsFormat::Hnsw {
+            max_conn: if field == "dense" { 32 } else { 8 },
+            beam_width: 100,
+        });
+    assert_eq!(codec.to_string(), "Asserting");
+    assert!(format!("{codec:?}").contains("knn_vectors_for_field: true"));
+    assert!(matches!(
+        codec.knn_vectors_format_for_field("dense"),
+        KnnVectorsFormat::Hnsw { max_conn: 32, .. }
+    ));
+    assert!(matches!(
+        codec.knn_vectors_format_for_field("other"),
+        KnnVectorsFormat::Hnsw { max_conn: 8, .. }
+    ));
 }

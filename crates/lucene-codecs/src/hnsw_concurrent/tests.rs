@@ -307,3 +307,25 @@ fn a_panicking_worker_is_an_error_not_a_crash() {
     let shared = ConcurrentHnswGraph::from_graph(built).unwrap();
     assert_eq!(HnswGraphView::size(&shared), 30);
 }
+
+#[test]
+fn invalid_configuration_or_node_never_publishes_a_partial_graph() {
+    let graph = ConcurrentHnswGraph::growable(6);
+    for (m, beam) in [(0, 1), (6, 0), (i32::MAX, 1), (1, i32::MAX)] {
+        assert!(matches!(
+            GraphInserter::new(&graph, line(1), m, beam, 42),
+            Err(Error::InvalidGraphParameter(_))
+        ));
+    }
+    let mut inserter = GraphInserter::new(&graph, line(1), 6, 20, 42).unwrap();
+    for bad in [-1, i32::MAX] {
+        assert!(matches!(
+            inserter.insert(bad),
+            Err(Error::InvalidGraphParameter(_))
+        ));
+        assert!(inserter.graph().published().is_empty());
+    }
+    inserter.insert(0).unwrap();
+    assert_eq!(graph.published().len(), 1);
+    assert_eq!(graph.published().entry_node(), 0);
+}

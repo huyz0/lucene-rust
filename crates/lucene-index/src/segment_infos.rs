@@ -698,7 +698,6 @@ pub fn parse(buf: &[u8], generation: i64) -> Result<SegmentInfos> {
             let files = input.read_set_of_strings()?;
             dv_update_files.push((field_number, files));
         }
-        let mut dv_overlays = Vec::new();
         if header.version >= VERSION_10_6 {
             let num_overlay_fields = input.read_be_i32()?;
             if num_overlay_fields < 0 || num_overlay_fields as usize > input.remaining() {
@@ -709,27 +708,6 @@ pub fn parse(buf: &[u8], generation: i64) -> Result<SegmentInfos> {
             }
             if num_overlay_fields > 0 {
                 return Err(Error::UnsupportedDocValuesOverlays(segment_name));
-            }
-            for _ in 0..num_overlay_fields {
-                let field_number = input.read_be_i32()?;
-                let base_gen = check_generation(
-                    "overlay baseGen",
-                    input.read_be_u64()? as i64,
-                    &segment_name,
-                )?;
-                let num_deltas = input.read_be_i32()?;
-                if num_deltas < 0 || num_deltas as usize > input.remaining() {
-                    return Err(Error::InvalidDocValuesFieldCount(num_deltas, segment_name));
-                }
-                let mut deltas = Vec::with_capacity(num_deltas as usize);
-                for _ in 0..num_deltas {
-                    deltas.push(check_generation(
-                        "overlay deltaGen",
-                        input.read_be_u64()? as i64,
-                        &segment_name,
-                    )?);
-                }
-                dv_overlays.push((field_number, base_gen, deltas));
             }
         }
 
@@ -745,7 +723,7 @@ pub fn parse(buf: &[u8], generation: i64) -> Result<SegmentInfos> {
             sci_id,
             field_infos_files,
             dv_update_files,
-            dv_overlays,
+            dv_overlays: Vec::new(),
             // Java's `SegmentCommitInfo` constructor derives all three from
             // the generations it just read; the `0` sentinel does that
             // lazily (see `SegmentCommitInfo::next_write_del_gen`).

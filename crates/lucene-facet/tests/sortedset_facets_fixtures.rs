@@ -827,3 +827,28 @@ fn random_sampling_matches_lucene() {
     });
     assert_text_eq("sampling.tsv", &out, &read(&data().join("sampling.tsv")));
 }
+
+#[test]
+fn merged_labels_and_counts_match_when_segments_are_wrapped() {
+    use lucene_search::reader::parallel::ParallelCompositeReader;
+    let direct = std::sync::Arc::new(open("multi"));
+    let parallel = ParallelCompositeReader::new(vec![direct.clone()]).unwrap();
+    let config = config();
+    for field in ["$facets", "$color"] {
+        let summarize = |reader: &dyn lucene_search::reader::IndexReader| {
+            let s =
+                DefaultSortedSetDocValuesReaderState::with_field(reader, field, &config).unwrap();
+            let mut labels = String::new();
+            state(&mut labels, "multi", &s);
+            let sequential = SortedSetDocValuesFacetCounts::new(&s).unwrap();
+            let concurrent = ConcurrentSortedSetDocValuesFacetCounts::new(&s).unwrap();
+            let counts = list(sequential.get_all_dims(100).unwrap());
+            assert_eq!(list(concurrent.get_all_dims(100).unwrap()), counts);
+            (labels, counts)
+        };
+        assert_eq!(summarize(&parallel), summarize(direct.as_ref()));
+    }
+    assert!(
+        DefaultSortedSetDocValuesReaderState::with_field(&parallel, "absent", &config).is_err()
+    );
+}

@@ -340,6 +340,7 @@ impl TermVectorsWriteSink for Sink {
         Ok(())
     }
     fn finish_document(&mut self) -> term_vectors::Result<()> {
+        self.events.lock().unwrap().push("finish_document");
         Ok(())
     }
     fn start_field(
@@ -350,15 +351,19 @@ impl TermVectorsWriteSink for Sink {
         _: bool,
         _: bool,
     ) -> term_vectors::Result<()> {
+        self.events.lock().unwrap().push("start_field");
         Ok(())
     }
     fn finish_field(&mut self) -> term_vectors::Result<()> {
+        self.events.lock().unwrap().push("finish_field");
         Ok(())
     }
     fn start_term(&mut self, _: &[u8], _: i32) -> term_vectors::Result<()> {
+        self.events.lock().unwrap().push("start_term");
         Ok(())
     }
     fn finish_term(&mut self) -> term_vectors::Result<()> {
+        self.events.lock().unwrap().push("finish_term");
         Ok(())
     }
     fn add_position(
@@ -368,9 +373,11 @@ impl TermVectorsWriteSink for Sink {
         _: i32,
         _: Option<&[u8]>,
     ) -> term_vectors::Result<()> {
+        self.events.lock().unwrap().push("add_position");
         Ok(())
     }
     fn finish(&mut self, _: i32) -> term_vectors::Result<()> {
+        self.events.lock().unwrap().push("finish");
         Ok(())
     }
     fn close(&mut self) -> term_vectors::Result<()> {
@@ -429,4 +436,31 @@ fn unfinished_close_drops_callback_buffers_without_finishing_a_segment() {
     for name in directory.list_all().unwrap() {
         assert_eq!(directory.file_length(&name).unwrap(), 0);
     }
+}
+
+#[test]
+fn a_complete_document_is_finished_before_the_factory_sink_closes() {
+    let directory = ByteBuffersDirectory::new();
+    let factory = Factory::default();
+    let result: term_vectors::Result<()> = with_writer(&factory, state(&directory), |sink| {
+        document(sink, true, true, true);
+        sink.finish(1)
+    });
+    result.unwrap();
+    assert_eq!(
+        *factory.events.lock().unwrap(),
+        [
+            "open",
+            "start",
+            "start_field",
+            "start_term",
+            "add_position",
+            "add_position",
+            "finish_term",
+            "finish_field",
+            "finish_document",
+            "finish",
+            "close"
+        ]
+    );
 }

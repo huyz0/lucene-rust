@@ -179,3 +179,51 @@ fn wrong_segment_suffix_rejected() {
     let buf = std::fs::read(format!("{}{}.raw", dir(), fnm_file_name)).unwrap();
     assert!(field_infos::parse(&buf, &id, "wrong-suffix").is_err());
 }
+
+#[test]
+fn extended_manifest_values_survive_field_info_serialization() {
+    let mut fields = Vec::new();
+    for (number, (options, values, similarity)) in [
+        (
+            "DOCS_AND_CUSTOM_FREQS",
+            "SORTED_SET",
+            "MAXIMUM_INNER_PRODUCT",
+        ),
+        (
+            "DOCS_AND_FREQS_AND_POSITIONS_AND_OFFSETS",
+            "SORTED_NUMERIC",
+            "COSINE",
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut info = field_infos::FieldInfo::new(format!("f{number}"), number as i32);
+        info.index_options = expected_index_options(options);
+        info.doc_values_type = expected_doc_values_type(values);
+        info.vector_dimension = 2;
+        info.vector_similarity_function = expected_similarity(similarity);
+        fields.push(info);
+    }
+    let id = [7; 16];
+    let encoded = field_infos::write(&fields, &id, "");
+    let decoded = field_infos::parse(&encoded, &id, "").unwrap();
+    assert_eq!(decoded.fields.len(), 2);
+    let first = &decoded.fields[0];
+    assert_eq!(first.index_options, IndexOptions::DocsAndCustomFreqs);
+    assert_eq!(first.doc_values_type, DocValuesType::SortedSet);
+    assert_eq!(
+        first.vector_similarity_function,
+        VectorSimilarityFunction::MaximumInnerProduct
+    );
+    let second = &decoded.fields[1];
+    assert_eq!(
+        second.index_options,
+        IndexOptions::DocsAndFreqsAndPositionsAndOffsets
+    );
+    assert_eq!(second.doc_values_type, DocValuesType::SortedNumeric);
+    assert_eq!(
+        second.vector_similarity_function,
+        VectorSimilarityFunction::Cosine
+    );
+}

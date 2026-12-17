@@ -99,6 +99,23 @@ mod tests {
     }
 
     #[test]
+    fn file_padding_keeps_the_pad_token_but_uses_the_batch_length() {
+        let mut file = Tokenizer::from_bytes(word_level("null")).unwrap();
+        file.with_padding(Some(PaddingParams {
+            strategy: PaddingStrategy::Fixed(16),
+            pad_id: 7,
+            pad_token: "[PAD]".into(),
+            ..PaddingParams::default()
+        }));
+        let t = load(file.to_string(false).unwrap().as_bytes()).unwrap();
+        let encoded = t.encode_batch(vec!["a", "a b"], true).unwrap();
+        assert_eq!(encoded[0].get_ids(), &[1, 2, 7]);
+        assert_eq!(encoded[0].get_attention_mask(), &[1, 1, 0]);
+        assert_eq!(encoded[0].get_tokens()[2], "[PAD]");
+        assert_eq!(encoded[1].get_ids(), &[1, 2, 3]);
+    }
+
+    #[test]
     fn adds_special_tokens_and_masks() {
         let t = load(&word_level("null")).unwrap();
         let e = encode(&t, "a b zz").unwrap();

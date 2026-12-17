@@ -453,3 +453,68 @@ fn extended_product_schema_matches_reopened_attributes() {
         assert_eq!(parse_vectors_format(attr), None, "{attr}");
     }
 }
+
+fn analyzed_operation(filter: &str, options: u8, norm: u8, text: &[u8]) -> Vec<u8> {
+    let spec = crate::analysis::test_support::spec(&[], ("whitespace", &[]), &[(filter, &[])], &[]);
+    let registration = Blob::default().bytes(&spec).bytes(b"BM25").0;
+    let id = crate::analysis::register(&registration).unwrap();
+    Blob::default()
+        .u8(OP_ADD)
+        .i32(1)
+        .i32(0)
+        .i32(1)
+        .i32(7)
+        .u8(2)
+        .i32(i32::try_from(id).unwrap())
+        .u8(options)
+        .u8(norm)
+        .bytes(b"body")
+        .i32(2)
+        .bytes(text)
+        .bytes(b"fox")
+        .i32(0)
+        .i32(0)
+        .0
+}
+
+#[test]
+fn analyzed_instances_preserve_frequency_positions_offsets_and_norm_mode() {
+    for (options, norm) in [(1, 0), (2, 1), (3, 2), (4, 1)] {
+        let blob = analyzed_operation("lowercase", options, norm, b"Fox FOX");
+        let Op::Add { docs, .. } = decode_op(&blob).unwrap() else {
+            panic!("expected an add")
+        };
+        let field = &docs[0].fields.inverted[0];
+        assert_eq!(field.field_number, 7);
+        assert_eq!(field.norm, (norm != 0).then_some(3));
+        assert_eq!(field.terms.len(), 1);
+        let term = field.terms.get(0);
+        assert_eq!(term.term, b"fox");
+        assert_eq!(term.freq, if options == 1 { 1 } else { 3 });
+        assert_eq!(
+            term.positions,
+            if options >= 3 { &[0, 1, 102][..] } else { &[] }
+        );
+        assert_eq!(
+            term.offsets,
+            if options == 4 {
+                &[(0, 3), (4, 7), (8, 11)][..]
+            } else {
+                &[]
+            }
+        );
+    }
+}
+
+#[test]
+fn analyzed_fields_refuse_bad_metadata_and_incompatible_term_frequencies() {
+    for (options, norm, text) in [(0, 0, b"x" as &[u8]), (4, 3, b"x"), (4, 1, b"\xff")] {
+        let blob = analyzed_operation("lowercase", options, norm, text);
+        assert!(matches!(decode_op(&blob), Err(Status::Decode)));
+    }
+    for options in [1, 3] {
+        let blob = analyzed_operation("delimitedTermFrequency", options, 1, b"fox fox|3");
+        assert!(matches!(decode_op(&blob), Err(Status::InvalidArgument)));
+        assert!(crate::status::last_error().contains("TermFrequencyAttribute"));
+    }
+}

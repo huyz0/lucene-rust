@@ -30,19 +30,17 @@ impl IndexSearcher<'_, '_> {
             let base = self.segments()[leaf].doc_base;
             let mut locals = Vec::new();
             let mut end = start;
-            while end < docs.len() && self.segment_of(docs[end]) == Some(leaf) {
-                if docs[end] < previous {
+            loop {
+                let doc = docs[end];
+                if doc < previous {
                     return Err(Error::IllegalArgument("docs are not ascending".to_owned()));
                 }
-                previous = docs[end];
-                locals.push(docs[end] - base);
+                previous = doc;
+                locals.push(doc - base);
                 end += 1;
-            }
-            if end == start {
-                return Err(Error::IllegalArgument(format!(
-                    "doc {} is in no segment",
-                    docs[start]
-                )));
+                if end == docs.len() || self.segment_of(docs[end]) != Some(leaf) {
+                    break;
+                }
             }
             out.extend(self.leaf_scores_at(query, &global, leaf, &locals)?);
             start = end;

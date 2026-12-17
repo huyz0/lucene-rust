@@ -416,3 +416,20 @@ fn occurrences_are_kept_as_the_field_indexes_them() {
     p.clear();
     assert_eq!(p.bytes(), 0);
 }
+
+#[test]
+fn live_doc_cursors_resume_after_appends_and_allow_earlier_reads() {
+    let mut p = PendingPostings::default();
+    for doc in 0..32 {
+        add(&mut p, 0, doc, FULL, vec![term("a", &[0, 1], &[])]);
+        let mut hits = Vec::new();
+        p.live_field(0).unwrap().live_docs_of(b"a", doc, &mut hits);
+        assert_eq!(hits, [(doc, 2)]);
+    }
+    // A cursor newer than the requested lower bound must never hide a hit.
+    for from in [27, 3, 31, 32, 0] {
+        let mut hits = Vec::new();
+        p.live_field(0).unwrap().live_docs_of(b"a", from, &mut hits);
+        assert_eq!(hits, (from..32).map(|d| (d, 2)).collect::<Vec<_>>());
+    }
+}

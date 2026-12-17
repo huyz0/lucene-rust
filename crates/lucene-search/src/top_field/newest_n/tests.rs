@@ -318,3 +318,88 @@ fn newest_hits_take_one_slice_over_time_ordered_segments() {
     let _ = run(&reader, &q, &asc, 10, 1000, None, false);
     assert_eq!(SLICES.with(Cell::get), 0);
 }
+
+#[test]
+fn lone_should_range_prunes_only_when_it_is_required() {
+    let mut query = BooleanQuery::new();
+    query
+        .should
+        .push(Clause::PointsRange(PointsRangeQuery::new("absent", 0, 10)));
+    for minimum in [0, 1] {
+        query.minimum_should_match = minimum;
+        let ranges = super::required_ranges(&query);
+        assert_eq!(ranges.len(), 1);
+        assert_eq!(ranges[0].field, "absent");
+    }
+    let tmp = TempDir::new("newest-required-range");
+    let reader = index(&tmp);
+    let mut opened = reader.open_segments().unwrap();
+    opened.open_points().unwrap();
+    let leaves = opened.as_open_segments();
+    let required = super::required_ranges(&query);
+    let with_points = leaves.iter().find(|leaf| leaf.points.is_some()).unwrap();
+    assert!(super::misses(with_points, required[0]));
+    query.minimum_should_match = 0;
+    query.must.push(term("id", "42"));
+    assert!(super::required_ranges(&query).is_empty());
+}
+
+#[test]
+fn escalating_search_keeps_the_same_page_when_all_segments_fit_one_step() {
+    use crate::index_searcher::Escalation;
+    use std::time::Duration;
+    let tmp = TempDir::new("newest-one-step");
+    let reader = index(&tmp);
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let norms = vec![None; segments.len()];
+    let mut query = BooleanQuery::new();
+    query
+        .must
+        .push(Clause::MatchAllDocs(MatchAllDocsQuery::new(0)));
+    let sort = [SortField::doc()];
+    let escalation = Escalation {
+        after: Duration::ZERO,
+        min_left: Duration::ZERO,
+        step: segments.len(),
+        slices: || panic!("all segments fit one step"),
+    };
+    let first = search_sorted(
+        &segments,
+        reader.segment_readers(),
+        &query,
+        &norms,
+        &sort,
+        5,
+        u64::MAX,
+        None,
+    )
+    .unwrap();
+    let after = first.hits.last();
+    assert!(after.is_some());
+    let want = search_sorted(
+        &segments,
+        reader.segment_readers(),
+        &query,
+        &norms,
+        &sort,
+        5,
+        u64::MAX,
+        after,
+    )
+    .unwrap();
+    let got = crate::top_field::search_sorted_escalating(
+        &segments,
+        reader.segment_readers(),
+        &query,
+        &norms,
+        &sort,
+        (5, u64::MAX),
+        after,
+        None,
+        escalation,
+    )
+    .unwrap();
+    assert_eq!(got.hits, want.hits);
+    assert_eq!(got.total, want.total);
+}

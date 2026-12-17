@@ -518,3 +518,9 @@ fn sorted(
         })
         .collect())
 }
+
+#[test]
+#[should_panic(expected = "missing value unknown")]
+fn fixture_rejects_an_unknown_missing_value_instead_of_using_null() {
+    let _ = missing("unknown");
+}

@@ -171,7 +171,16 @@ fn wrappers_forward_close_input_to_the_directory_beneath() {
     switch
         .close_input("c.dat", switch.open("f.dat").unwrap())
         .unwrap();
-    assert_eq!(*base.closed.lock().unwrap(), ["a", "b", "c.dat"]);
+    validating.sync(&["f.dat".into()]).unwrap();
+    validating.rename("f.dat", "g.dat").unwrap();
+    validating.sync_meta_data().unwrap();
+    assert_eq!(sleeping.list_all().unwrap(), ["g.dat"]);
+    let renamed = sleeping.open_aligned("g.dat", 4096).unwrap();
+    assert_eq!(&*renamed, b"x");
+    sleeping.close_input("g.dat", renamed).unwrap();
+    validating.delete_file("g.dat").unwrap();
+    assert!(base.list_all().unwrap().is_empty());
+    assert_eq!(*base.closed.lock().unwrap(), ["a", "b", "c.dat", "g.dat"]);
 }
 
 #[test]

@@ -257,3 +257,19 @@ fn reading_the_same_offsets_as_unicode_scalars_would_mark_the_wrong_span() {
          wrong, or the unit under test is not actually pinned"
     );
 }
+
+#[test]
+fn manifest_escapes_keep_unknown_sequences_and_separate_empty_token_lists() {
+    assert_eq!(unescape("a\\nb\\\\c\\u0001d\\x\\"), "a\nb\\c\u{1}d\\x\\");
+    let manifest = vec![
+        ("offset_tokens.0".into(), String::new()),
+        ("offset_tokens.1".into(), "a:0,1:a\u{1}b:2,3:b".into()),
+    ];
+    assert!(tokens(&manifest, 0).is_empty());
+    let row = tokens(&manifest, 1);
+    assert_eq!(row.len(), 2);
+    assert_eq!(
+        (row[1].term.as_str(), row[1].start, row[1].end),
+        ("b", 2, 3)
+    );
+}

@@ -356,3 +356,68 @@ fn unreadable(name: &str) -> Error {
         "column `{name}` is a search column: use it in match_text or knn, it has no values to read"
     ))
 }
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use crate::TableSpec;
+    use lucene_index::document::{Document, SortedNumericDocValuesField, SortedSetDocValuesField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+    use lucene_search::directory_reader::DirectoryReader;
+    use lucene_store::ByteBuffersDirectory;
+
+    pub(crate) fn multi_value_snapshot() -> Snapshot {
+        let dir = ByteBuffersDirectory::new();
+        let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+        let mut doc = Document::new();
+        doc.add(SortedNumericDocValuesField::new("price", 99));
+        doc.add(SortedNumericDocValuesField::new("price", -7));
+        doc.add(SortedSetDocValuesField::new("tag", b"red".to_vec()));
+        doc.add(SortedSetDocValuesField::new("tag", b"blue".to_vec()));
+        writer.add_fields_document(&doc).unwrap();
+        writer.commit().unwrap();
+        drop(writer);
+        let reader = DirectoryReader::open(&dir).unwrap();
+        Snapshot::new(
+            reader,
+            TableSpec::new("items")
+                .long("price")
+                .keyword("tag")
+                .long("missing")
+                .text("body"),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn a_projection_can_request_the_first_value_without_enabling_scalar_filters() {
+        let snapshot = multi_value_snapshot();
+        let mut columns = Columns::new(&snapshot);
+        for (column, name, expected) in [(0, "price", -7), (1, "tag", 0)] {
+            assert!(matches!(
+                columns.reader(0, column),
+                Err(Error::Unsupported(msg)) if msg.contains(name) && msg.contains("multi-valued")
+            ));
+            columns.first_value_of(column);
+            let mut values = [123];
+            let mut present = [u64::MAX];
+            assert!(columns
+                .window_values(0, column, 0, &mut values, &mut present)
+                .unwrap());
+            assert_eq!(values, [expected]);
+            assert_eq!(present, [1]);
+            assert!(matches!(
+                columns.reader(0, column),
+                Err(Error::Unsupported(msg)) if msg.contains(name)
+            ));
+            assert!(columns.zones(0, column, 0, 1).is_none());
+        }
+        for missing in [2, 3] {
+            assert!(!columns
+                .window_values(0, missing, 0, &mut [0], &mut [0])
+                .unwrap());
+            assert!(columns.zones(0, missing, 1, 1).is_none());
+        }
+    }
+}

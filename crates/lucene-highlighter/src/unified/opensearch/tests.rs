@@ -381,3 +381,79 @@ fn a_host_word_iterator_is_a_cursor_over_its_boundaries() {
     );
     assert_eq!(b.text_end(), 10);
 }
+
+#[test]
+fn summaries_skip_empty_values_and_escape_quotes() {
+    let opts = || Options {
+        no_match_size: 100,
+        html: true,
+        ..defaults()
+    };
+    for empty in ["", "\0", "\0\0"] {
+        assert!(run(opts(), &term("fox"), empty).is_empty());
+    }
+    assert_eq!(
+        run(opts(), &term("fox"), "\0\0\"bird's\"\u{2029}\0fish"),
+        ["&quot;bird&#x27;s&quot;"]
+    );
+}
+
+#[test]
+fn passage_selection_rejects_missing_offsets_and_stops_at_truncation() {
+    use crate::unified::passage::OfPostings;
+    let mut h = CustomUnifiedHighlighter::new(defaults(), &term("fox"), analyzer()).unwrap();
+    let text: Vec<_> = "fox dog".encode_utf16().collect();
+    h.highlighter.break_iterator.set_text(&text);
+    let mut missing = OfPostings::new(b"fox".to_vec(), 1, vec![(-1, -1)]);
+    assert!(
+        matches!(h.highlight_offsets_enums(&mut missing),Err(Error::IllegalArgument(message)) if message.contains("indexed without offsets"))
+    );
+    let mut truncated = OfPostings::new(b"fox".to_vec(), 3, vec![(0, 3), (5, 8), (9, 12)]);
+    let passages = h.highlight_offsets_enums(&mut truncated).unwrap();
+    assert_eq!(passages.len(), 1);
+    assert_eq!(passages[0].match_starts(), [0]);
+    h.highlighter.max_passages = 0;
+    assert!(
+        matches!(h.highlight(None,&text),Err(Error::IllegalArgument(message)) if message.contains("maxPassages"))
+    );
+}
+
+#[test]
+fn cloned_analysis_strategy_reads_offsets_from_the_new_content() {
+    let mut h = CustomUnifiedHighlighter::new(defaults(), &term("fox"), analyzer()).unwrap();
+    assert_eq!(
+        h.highlight(None, &"fox".encode_utf16().collect::<Vec<_>>())
+            .unwrap()
+            .len(),
+        1
+    );
+    let cloned = h.strategies[0].clone();
+    let content: Vec<_> = "🐾 fox".encode_utf16().collect();
+    let mut offsets = cloned.offsets_enum(None, &content).unwrap().unwrap();
+    assert!(offsets.next_position().unwrap());
+    assert_eq!((offsets.start_offset(), offsets.end_offset()), (3, 6));
+    assert!(!offsets.next_position().unwrap());
+}
+
+#[test]
+fn masked_fields_merge_overlapping_terms_into_one_marked_span() {
+    let mut opts = defaults();
+    opts.masked_fields = Some(Arc::new(|_| Some(["alias".to_string()].into())));
+    opts.field_matcher = Arc::new(|_| true);
+    let value = run(opts, &term("fox"), "red fox");
+    assert_eq!(value, ["red <em>fox</em>"]);
+}
+
+#[test]
+fn successive_matches_in_a_long_sentence_advance_the_window() {
+    let mut scanner = BoundedBreakIteratorScanner::sentence(9, false);
+    let text: Vec<u16> = "One two three four five six.".encode_utf16().collect();
+    scanner.set_text(&text);
+    assert_eq!(scanner.text_end(), text.len() as i32);
+    assert_eq!(scanner.preceding(1), 0);
+    let first_end = scanner.following(0);
+    assert_eq!(first_end, 13); // Finish the word crossing the length goal.
+    let start = scanner.preceding(first_end + 1);
+    assert_eq!(start, first_end);
+    assert!(scanner.following(first_end) > start);
+}

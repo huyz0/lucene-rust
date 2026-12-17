@@ -57,3 +57,23 @@ pub(crate) fn stop() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn a_task_carries_only_the_request_that_created_it() {
+    let session = SessionContext::new();
+    assert!(of(&task_ctx(&session)).is_none());
+    let request = Scope::new("scoped task", 0, None);
+    let task = {
+        let _entered = memory::enter(Arc::clone(&request));
+        task_ctx(&session)
+    };
+    assert!(of(&task_ctx(&session)).is_none());
+    let carried = of(&task).unwrap();
+    assert!(Arc::ptr_eq(&carried, &request));
+    request.cancel();
+    let _entered = memory::enter(carried);
+    assert_eq!(
+        stop().unwrap_err().stopped().unwrap().reason,
+        Reason::Cancelled
+    );
+}

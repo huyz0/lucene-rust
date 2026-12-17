@@ -216,12 +216,6 @@ pub fn registered(id: i32) -> Result<Arc<Registered>, Status> {
         .ok_or_else(|| invalid(format!("no analyzer registered as {id}")))
 }
 
-/// How many distinct specs are built and kept.
-#[cfg(test)]
-pub fn cached_specs() -> usize {
-    ANALYZERS.read().unwrap_or_else(|e| e.into_inner()).len()
-}
-
 fn put_i32(out: &mut Vec<u8>, v: i32) {
     out.extend_from_slice(&v.to_le_bytes());
 }
@@ -375,9 +369,27 @@ mod tests {
         );
         assert_eq!(end, 28);
         // The same spec is built once.
-        let before = cached_specs();
+        let before = analyzer(&s).unwrap();
         analyze(&s, "body", "again").unwrap();
-        assert_eq!(cached_specs(), before);
+        assert!(Arc::ptr_eq(&before, &analyzer(&s).unwrap()));
+    }
+
+    #[test]
+    fn registration_uses_the_whole_analyzer_and_similarity_pair() {
+        let spec = spec(&[], ("whitespace", &[]), &[], &[]);
+        let mut blob = Vec::new();
+        put_bytes(&mut blob, &spec);
+        put_bytes(&mut blob, b"BM25");
+        let id = register(&blob).unwrap();
+        assert_eq!(register(&blob).unwrap(), id);
+        assert_eq!(registered(id as i32).unwrap().similarity, "BM25");
+        blob.push(0);
+        assert_eq!(register(&blob), Err(Status::InvalidArgument));
+        assert!(crate::status::last_error().contains("trailing bytes"));
+        let mut second = Vec::new();
+        put_bytes(&mut second, &spec);
+        put_bytes(&mut second, b"boolean");
+        assert_ne!(register(&second).unwrap(), id);
     }
 
     /// A spec may name the analysis modules' factories (`analysis_modules`),
@@ -444,5 +456,92 @@ mod tests {
             &[],
         );
         assert_eq!(analyze(&s, "f", "x").unwrap_err(), Status::InvalidArgument);
+    }
+}
+
+#[cfg(test)]
+mod registry_tests {
+    use super::test_support::spec;
+    use super::*;
+
+    #[test]
+    fn delimited_payload_preserves_utf8_bytes_and_the_next_token_boundary() {
+        let spec = spec(
+            &[],
+            ("whitespace", &[]),
+            &[("delimitedPayload", &[("encoder", "identity")])],
+            &[],
+        );
+        let bytes = analyze(&spec, "body", "abc|é def").unwrap();
+        let mut c = Cursor::new(&bytes);
+        assert_eq!(c.i32().unwrap(), 2);
+        for (term, start, end) in [("abc", 0, 5), ("def", 6, 9)] {
+            assert_eq!(c.bytes().unwrap(), term.as_bytes());
+            assert_eq!(c.i32().unwrap(), 1);
+            assert_eq!(c.i32().unwrap(), 1);
+            assert_eq!(c.i32().unwrap(), start);
+            assert_eq!(c.i32().unwrap(), end);
+            c.bytes().unwrap();
+            c.i32().unwrap();
+            c.u8().unwrap();
+            assert_eq!(c.i32().unwrap(), 1);
+            if start == 0 {
+                assert_eq!(c.bytes().unwrap(), "é".as_bytes());
+            } else {
+                assert_eq!(c.i32().unwrap(), -1);
+            }
+        }
+        assert_eq!(c.i32().unwrap(), 9);
+        c.i32().unwrap();
+        assert_eq!(c.remaining(), 0);
+    }
+
+    #[test]
+    fn full_registry_keeps_existing_ids_after_analyzer_cache_eviction() {
+        // Registrations live for the entire process. Filling the registry in
+        // this runner would break every subsequent analyzer registration.
+        if std::env::var_os("LUCENE_ENGINE_REGISTRY_CHILD").is_none() {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact","analysis::registry_tests::full_registry_keeps_existing_ids_after_analyzer_cache_eviction"])
+                .env("LUCENE_ENGINE_REGISTRY_CHILD","1")
+                .output().unwrap();
+            assert!(output.status.success(), "{output:?}");
+            assert!(
+                String::from_utf8_lossy(&output.stdout).contains("1 passed"),
+                "{output:?}"
+            );
+            return;
+        }
+
+        let whitespace = spec(&[], ("whitespace", &[]), &[], &[]);
+        let pair = |n: usize| {
+            let mut blob = Vec::new();
+            put_bytes(&mut blob, &whitespace);
+            put_bytes(&mut blob, format!("similarity-{n}").as_bytes());
+            blob
+        };
+        let first = register(&pair(0)).unwrap();
+        let held = registered(i32::try_from(first).unwrap()).unwrap();
+        // Inline resources are part of the cache key, even if unused.
+        for i in 0..MAX_SPECS {
+            let s = spec(&[], ("whitespace", &[]), &[], &[("unused", &i.to_string())]);
+            analyzer(&s).unwrap();
+        }
+        assert!(!Arc::ptr_eq(
+            &held.analyzer,
+            &analyzer(&whitespace).unwrap()
+        ));
+        for i in 1..MAX_REGISTERED {
+            register(&pair(i)).unwrap();
+        }
+        assert_eq!(
+            register(&pair(MAX_REGISTERED)),
+            Err(Status::InvalidArgument)
+        );
+        assert_eq!(register(&pair(0)).unwrap(), first);
+        assert!(Arc::ptr_eq(
+            &held,
+            &registered(i32::try_from(first).unwrap()).unwrap()
+        ));
     }
 }

@@ -528,12 +528,21 @@ public final class EngineWriterDiffTest {
             int zstdFields = formatFields(rustDir, "PerFieldPostingsFormat.format", "ZstdTerms104");
             check(zstdTerms ? zstdFields > 0 : zstdFields == 0, "seed " + seed + ": " + zstdFields + " ZstdTerms104 postings fields");
             if (zstdTerms) {
-                // A Java merge rewrites the Rust index with Java's own postings format.
+                // Rust may already have merged to one segment, making forceMerge(1) a no-op.
+                // Flush a Java document so the merge must rewrite the Rust postings.
                 try (IndexWriter java = new IndexWriter(rustDir, new IndexWriterConfig(analyzer).setSoftDeletesField(SOFT))) {
+                    java.addDocument(doc(new Random(seed), "merge-marker", ops, false));
                     java.forceMerge(1);
                     java.commit();
                 }
                 checkIndex("seed " + seed + " after a Java merge", rustDir);
+                try (DirectoryReader merged = new SoftDeletesDirectoryReaderWrapper(DirectoryReader.open(rustDir), SOFT)) {
+                    check(merged.leaves().size() == 1, "seed " + seed + ": Java merged to one segment");
+                    var searcher = new org.apache.lucene.search.IndexSearcher(merged);
+                    var first = new org.apache.lucene.search.TermQuery(new Term("_id", "first"));
+                    check(searcher.count(first) == 1, "seed " + seed + ": merge retained the live Rust document");
+                    check(merged.docFreq(new Term("_id", "merge-marker")) == 1, "seed " + seed + ": merge retained the Java document");
+                }
                 check(
                     formatFields(rustDir, "PerFieldPostingsFormat.format", "ZstdTerms104") == 0,
                     "seed " + seed + ": the Java merge wrote stock postings"

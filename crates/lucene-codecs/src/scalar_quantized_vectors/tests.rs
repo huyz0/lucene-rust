@@ -427,3 +427,25 @@ fn recomputed_centroid_skips_deleted_vectors() {
     assert_eq!(count, 2);
     assert_eq!(c, [2.0, 2.0]);
 }
+
+#[test]
+fn centroid_merge_skips_empty_sources_and_rejects_mismatched_dimensions() {
+    for (vectors, centroid, expected) in [
+        (&[1.0f32][..], &[0.0, 0.0][..], -1),
+        (&[1.0, 2.0][..], &[0.0][..], 1),
+    ] {
+        let source = |vectors| QuantizedMergeSource {
+            centroid: Some(centroid),
+            vectors,
+            has_deletions: false,
+            live: None,
+        };
+        let mut out = [0.0; 2];
+        let result =
+            merge_and_recalculate_centroids(&[source(&[]), source(vectors)], false, 2, &mut out);
+        assert!(
+            matches!(result, Err(Error::DimensionMismatch(-1, 2, actual)) if actual == expected)
+        );
+        assert_eq!(out, [0.0; 2]);
+    }
+}

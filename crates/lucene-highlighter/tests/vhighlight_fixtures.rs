@@ -21,33 +21,11 @@ use lucene_search::query::{
     PhraseQuery, TermInSetQuery, TermQuery,
 };
 
+mod common;
+use common::unesc;
+
 fn dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/data/vhighlight")
-}
-
-/// `AnalysisRows.esc` undone.
-fn unesc(s: &str) -> String {
-    let mut out: Vec<u16> = Vec::new();
-    let mut it = s.chars();
-    while let Some(c) = it.next() {
-        if c != '\\' {
-            let mut buf = [0u16; 2];
-            out.extend_from_slice(c.encode_utf16(&mut buf));
-            continue;
-        }
-        match it.next() {
-            Some('u') => {
-                let h: String = it.by_ref().take(4).collect();
-                out.push(u16::from_str_radix(&h, 16).unwrap());
-            }
-            Some('t') => out.push(9),
-            Some('n') => out.push(10),
-            Some('r') => out.push(13),
-            Some(o) => out.push(o as u16),
-            None => out.push(u16::from(b'\\')),
-        }
-    }
-    String::from_utf16_lossy(&out)
 }
 
 fn tags(v: &[&str]) -> Vec<String> {
@@ -259,19 +237,13 @@ fn fast_vector_highlighting_equals_lucenes() {
         };
         let expected = format!("{}\t{}", c[4], unesc(c.get(5).copied().unwrap_or("")));
         checked += 1;
-        if got != expected {
-            bad.push(format!(
-                "config {cfg} query {qi} {text:?} field {field} doc {doc}\n  want {}\n  got  {}",
-                expected.replace('\n', "\\n"),
-                got.replace('\n', "\\n")
-            ));
-        }
+        common::compare(
+            &mut bad,
+            format_args!("config {cfg} query {qi} {text:?} field {field} doc {doc}"),
+            &expected,
+            &got,
+        );
     }
-    assert!(
-        bad.is_empty(),
-        "{} of {checked} differ:\n{}",
-        bad.len(),
-        bad.iter().take(6).cloned().collect::<Vec<_>>().join("\n")
-    );
+    common::assert_match(&bad, checked, 6);
     assert_eq!(checked, 10_036);
 }

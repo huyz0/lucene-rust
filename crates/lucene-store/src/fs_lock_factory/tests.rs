@@ -226,3 +226,44 @@ fn a_lock_under_a_missing_directory_is_an_io_error() {
         Err(Error::Io(_))
     ));
 }
+
+#[test]
+fn native_lock_excludes_another_process_until_released() {
+    // A fresh process has an empty LOCK_HELD map, so it exercises the OS lock.
+    const CHILD_ROOT: &str = "LUCENE_STORE_LOCK_TEST_CHILD_ROOT";
+    if let Some(path) = std::env::var_os(CHILD_ROOT) {
+        let root = Path::new(&path);
+        let error = NativeFsLockFactory
+            .obtain_fs_lock(root, "write.lock")
+            .unwrap_err();
+        assert!(
+            matches!(error, Error::LockObtainFailed(ref msg) if msg.contains("another program")),
+            "{error}"
+        );
+        assert!(!is_lock_held(
+            &fs::canonicalize(root.join("write.lock")).unwrap()
+        ));
+        fs::write(root.join("checked"), b"blocked").unwrap();
+        return;
+    }
+
+    let root = TempDir::new("native-lock-child");
+    let lock = NativeFsLockFactory
+        .obtain_fs_lock(&root, "write.lock")
+        .unwrap();
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .arg("--exact")
+        .arg("fs_lock_factory::tests::native_lock_excludes_another_process_until_released")
+        .env(CHILD_ROOT, root.as_os_str())
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    // A stale libtest filter would succeed with zero tests.
+    assert_eq!(fs::read(root.join("checked")).unwrap(), b"blocked");
+    lock.ensure_valid().unwrap();
+    lock.close().unwrap();
+    let next = NativeFsLockFactory
+        .obtain_fs_lock(&root, "write.lock")
+        .unwrap();
+    next.ensure_valid().unwrap();
+}

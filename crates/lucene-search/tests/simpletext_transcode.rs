@@ -616,3 +616,21 @@ fn index_writer_appends_to_a_simpletext_index() {
 fn index_writer_appends_to_and_merges_a_simpletext_index() {
     check_append(true);
 }
+
+#[test]
+fn temporary_outputs_stay_private_until_their_commit_is_published() {
+    use lucene_store::IndexOutput;
+    let tmp = TempDir::new("simpletext-private-outputs");
+    let real = FsDirectory::open(tmp.path());
+    let writer = SimpleTextDirectory::new(&real).unwrap();
+    assert!(format!("{writer:?}").contains("SimpleTextDirectory"));
+    let mut out = writer.create_temp_output("postings", "buffer").unwrap();
+    let name = out.name().to_owned();
+    out.write_bytes(b"private bytes");
+    out.close().unwrap();
+    assert_eq!(&*writer.open(&name).unwrap(), b"private bytes");
+    assert!(!writer.published().list_all().unwrap().contains(&name));
+    assert!(!real.list_all().unwrap().contains(&name));
+    writer.delete_file(&name).unwrap();
+    assert!(writer.pending_deletions().unwrap().is_empty());
+}

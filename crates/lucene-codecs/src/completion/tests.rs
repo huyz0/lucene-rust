@@ -168,3 +168,18 @@ fn many_surface_forms_of_one_term_get_dedup_bytes() {
     let s = NrtSuggester::load(&out).unwrap();
     assert_eq!(s.max_analyzed_paths_per_output, 40);
 }
+
+#[test]
+fn default_builder_tracks_pending_entries_and_an_empty_field_writes_nothing() {
+    let mut builder = NrtSuggesterBuilder::default();
+    builder.start_term(b"cat");
+    builder.add_entry(1, b"Cat", 4).unwrap();
+    assert!(format!("{builder:?}").contains("pending: 1"));
+    builder.finish_term().unwrap();
+    assert!(format!("{builder:?}").contains("pending: 0"));
+    let mut output = vec![7];
+    assert!(!CompletionFieldWriter::default()
+        .finish(&mut output)
+        .unwrap());
+    assert_eq!(output, [7]);
+}

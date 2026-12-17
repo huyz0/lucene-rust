@@ -220,3 +220,37 @@ fn check_compatible_messages() {
     assert!(check_shape("f", 2, 4, "XYPoint").is_ok());
     assert!(check_shape("f", 0, 0, "XYPoint").is_ok());
 }
+
+#[test]
+fn distance_bulk_visits_set_and_clear_only_the_requested_documents() {
+    let q = LatLonPointDistanceQuery::new("p", 0., 0., 1.).unwrap();
+    let mut forward = DistanceVisitor {
+        q: &q,
+        result: FixedBitSet::new(128),
+        bad: None,
+    };
+    assert!(forward.visit_range(62, 4));
+    assert!(!forward.visit_bitset(&[1], 1, 1));
+    assert!(forward.visit_bitset(&[0b1100], 64, 2));
+    assert_eq!(forward.bad, None);
+    assert_eq!(
+        (0..128)
+            .filter(|&i| forward.result.get(i))
+            .collect::<Vec<_>>(),
+        [62, 63, 64, 65, 66, 67]
+    );
+    let mut inverse = InverseDistanceVisitor {
+        q: &q,
+        result: forward.result,
+        bad: None,
+    };
+    assert!(inverse.visit_range(63, 2));
+    assert!(inverse.visit_bitset(&[0b1100], 64, 2));
+    assert_eq!(inverse.bad, None);
+    assert_eq!(
+        (0..128)
+            .filter(|&i| inverse.result.get(i))
+            .collect::<Vec<_>>(),
+        [62, 65]
+    );
+}

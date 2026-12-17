@@ -785,3 +785,53 @@ fn filesystem_operations_remain_available_through_the_paged_directory() {
     assert!(dir.open("_0.si").is_err());
     assert!(dir.pending_deletions().unwrap().is_empty());
 }
+
+#[test]
+fn mapped_files_keep_their_read_policy_through_directory_wrappers() {
+    use crate::index_output::IndexOutput;
+    let tmp = TempDir::new("paged-fs-wrapped");
+    let config = PagedFsConfig {
+        mapped_extensions: vec!["vec".into()],
+        ..Default::default()
+    };
+    let dir = std::sync::Arc::new(PagedFsDirectory::with_config(tmp.path(), config));
+    assert_eq!(dir.config().mapped_extensions, ["vec"]);
+    assert!(format!("{dir:?}").contains(&tmp.path().display().to_string()));
+    let mut out = dir.create_temp_output("staging", "vectors").unwrap();
+    let name = out.name().to_owned();
+    out.write_bytes(b"123456");
+    out.close().unwrap();
+    dir.rename(&name, "_0.vec").unwrap();
+    let wrapped = crate::directory::EstimatedWrites::new(&dir, 6);
+    let reader: &dyn Directory = &dir;
+    assert!(!reader.disable_virus_checker());
+    assert!(!reader.supports_deferred_local());
+    assert!(reader.defer_local("_0.vec", Some(1..3)).unwrap().is_none());
+    assert!(reader
+        .open_member("_0.vec", 1, 2, "data")
+        .unwrap()
+        .is_none());
+    assert_eq!(&*wrapped.open_aligned("_0.vec", 4096).unwrap(), b"123456");
+    assert!(wrapped.open_aligned("_0.vec", 3).is_err());
+    assert_eq!(wrapped.read_at("_0.vec", 3, 10).unwrap(), b"456");
+    assert!(wrapped.read_at("_0.vec", 6, 1).unwrap().is_empty());
+}
+
+#[test]
+fn estimated_writes_keep_the_delegates_decoded_read_path() {
+    let tmp = TempDir::new("paged-fs-encoded-wrapped");
+    let dir = std::sync::Arc::new(decoded_dir(&tmp, UNIT, false));
+    let wrapped = crate::directory::EstimatedWrites::new(&dir, 128);
+    let plain = pattern(2 * UNIT + 7);
+    write(&wrapped, "_x.fdt", &encode(&plain));
+    wrapped
+        .prefetch_files_decoded(&["_x.fdt".into()], &SumDecoder)
+        .unwrap();
+    let decoded = wrapped.open_decoded("_x.fdt", &SumDecoder);
+    if dir.is_paged() {
+        assert_eq!(&*decoded.unwrap().unwrap(), &plain);
+    } else {
+        assert!(decoded.is_none());
+        assert_eq!(&*wrapped.open("_x.fdt").unwrap(), &encode(&plain));
+    }
+}

@@ -208,3 +208,41 @@ fn an_unwind_releases_the_script_cycle_and_restores_the_outer_budget() {
         assert_eq!(arena::used(), 11);
     });
 }
+
+#[test]
+fn request_text_keeps_java_formatting_for_nested_values() {
+    use crate::api::doc::{DocKind, DocValues};
+    with_request(RequestLimits::DEFAULT, || {
+        let mut set = JMap::new(Order::Insertion);
+        set.insert(Value::Byte(-1), Value::Null);
+        set.insert(Value::Short(300), Value::Null);
+        let mut map = JMap::new(Order::Insertion);
+        map.insert(Value::str("ids"), Value::set(SetKind::LinkedHashSet, set));
+        map.insert(
+            Value::str("scores"),
+            DocValues::value(
+                DocKind::Doubles,
+                vec![Value::Double(-0.0), Value::Double(2.5)],
+            ),
+        );
+        let nested = Value::list(
+            ListKind::FixedSize,
+            vec![
+                Value::Long(4),
+                Value::Char(65),
+                Value::Float(3.5),
+                Value::map(MapKind::LinkedHashMap, map),
+            ],
+        );
+        assert_eq!(
+            nested.java_to_string(),
+            "[4, A, 3.5, {ids=[-1, 300], scores=[-0.0, 2.5]}]"
+        );
+        let array = Value::array("int", vec![Value::Int(1)]);
+        assert_eq!(
+            array.java_to_string(),
+            format!("[I@{:x}", array.java_hash())
+        );
+        arena::check().unwrap();
+    });
+}

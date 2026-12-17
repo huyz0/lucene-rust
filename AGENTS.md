@@ -72,7 +72,7 @@ hardcode) and stay tracked.
    See **parity-tracking**.
 8. **Docs say only what readers do not already know** (`site/`, `docs/`): say standard Lucene/OpenSearch
    behaviour works as stock in one line, then list only what is unique. See `site/src/learn/writing.md`.
-8. **≥95% line coverage, per file, from day one.** Differential fixture tests
+8. **Over 95% line coverage, per file, from day one.** Differential fixture tests
    prove format fidelity; unit tests (inspired by Lucene's own JUnit tests,
    not transliterated from them) prove the decoder's own boundary/error
    handling. See **test-coverage**.
@@ -145,7 +145,7 @@ all the following checks.
 | Type-check the out-of-workspace benchmarks | `cargo check --manifest-path benchmarks/rust-runner/Cargo.toml --all-targets` |
 | Format of the out-of-workspace benchmarks (`fmt --all` stops at the workspace) | `cargo fmt --manifest-path benchmarks/rust-runner/Cargo.toml --check` |
 | Tests + coverage gate | `scripts/coverage.sh --workspace -- --fail-under-lines 95` (`cargo llvm-cov`, minus lucene-ffi's never-run cdylib -- see [`docs/mechanical-gates.md`](docs/mechanical-gates.md#coverage-objects)) |
-| Coverage report, per file | `scripts/coverage.sh --workspace -- --summary-only` |
+| Strict coverage check, every repository Rust file | `scripts/coverage-repository.sh` (accepts additional LCOV traces from the same checkout) |
 | `lucene-search`'s tests in release (bit-for-bit float fixtures under the profile the plugin ships) | `cargo test --release -p lucene-search` |
 | Regenerate Java fixtures | `scripts/gen-fixtures.sh --only <Gen…>` (a full run rewrites every index with fresh segment ids — see [`fixtures/README.md`](fixtures/README.md)) |
 | Check fixtures are still Java-produced | `scripts/gen-fixtures.sh --check`, `scripts/gen-bwc-fixtures.sh --check` and `scripts/gen-test-framework-fixtures.sh --check` |

@@ -4,10 +4,9 @@
 //! nothing. The output of `crates/lucene-search/tools/gen_flexible.sh`: do not
 //! edit it by hand.
 //!
-//! Not every line can run: a `LOOKAHEAD(2)` that matches both of its tokens
-//! succeeds by unwinding (`LookaheadSuccess`, here `Err(Stop)`), so the
-//! `Ok(false)` that ends a scan after its last token is dead -- in Lucene's
-//! generated Java too.
+//! A `LOOKAHEAD(2)` that matches both tokens succeeds by unwinding
+//! (`LookaheadSuccess`, here `Err(Stop)`). With a larger lookahead budget
+//! the same scan can return `Ok(false)` normally.
 
 #![allow(clippy::needless_return)]
 

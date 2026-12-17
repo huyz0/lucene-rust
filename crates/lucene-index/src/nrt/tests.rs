@@ -313,6 +313,13 @@ fn a_snapshot_reports_a_failing_flush_merge_or_release() {
     let snap = w.nrt_snapshot(true, false).unwrap();
     assert_eq!(live_docs(&snap.segment_infos, &dir), 1);
     drop(snap);
+    // Explicit merge requests use independent policy methods. Declining
+    // both must leave the already-flushed document visible.
+    w.force_merge(1).unwrap();
+    w.force_merge_deletes().unwrap();
+    let after = w.nrt_snapshot(true, false).unwrap();
+    assert_eq!(live_docs(&after.segment_infos, &dir), 1);
+    drop(after);
     drop(w);
 
     // The release: a dropped snapshot's last hold on merged-away files is let

@@ -167,3 +167,14 @@ pub type Result<T> = std::result::Result<T, Error>;
 
 #[cfg(test)]
 mod tests;
+
+#[test]
+fn strict_cos_matches_quadrants_and_rejects_infinite_angles() {
+    assert_eq!(strict_cos(-0.0), 1.0);
+    assert_eq!(strict_cos(std::f64::consts::PI), -1.0);
+    assert_eq!(
+        strict_cos(-std::f64::consts::FRAC_PI_2).to_bits(),
+        0x3c91_a626_3314_5c07
+    );
+    assert!(strict_cos(f64::INFINITY).is_nan());
+}

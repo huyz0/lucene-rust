@@ -190,3 +190,90 @@ fn list_all_propagates_other_errors() {
     .unwrap();
     assert!(!dir.list_all().unwrap_err().is_no_such_file());
 }
+
+/// A directory that resolves individual members, unlike ByteBuffersDirectory.
+struct Compound(ByteBuffersDirectory);
+
+impl Directory for Compound {
+    fn open_member(
+        &self,
+        container: &str,
+        offset: u64,
+        len: u64,
+        member: &str,
+    ) -> Result<Option<Input>> {
+        assert_eq!(
+            (container, offset, len, member),
+            ("_0.cfs", 4096, 3, "_0.vec")
+        );
+        let input = std::sync::Arc::new(self.open(container)?);
+        Input::slice_of(&input, offset as usize, len as usize).map(Some)
+    }
+    fn list_all(&self) -> Result<Vec<String>> {
+        self.0.list_all()
+    }
+    fn open(&self, name: &str) -> Result<Input> {
+        self.0.open(name)
+    }
+    fn create_output(&self, name: &str) -> Result<FsIndexOutput> {
+        self.0.create_output(name)
+    }
+    fn sync(&self, names: &[String]) -> Result<()> {
+        self.0.sync(names)
+    }
+    fn rename(&self, source: &str, dest: &str) -> Result<()> {
+        self.0.rename(source, dest)
+    }
+    fn delete_file(&self, name: &str) -> Result<()> {
+        self.0.delete_file(name)
+    }
+    fn sync_meta_data(&self) -> Result<()> {
+        self.0.sync_meta_data()
+    }
+    fn obtain_lock(&self, name: &str) -> Result<Box<dyn Lock>> {
+        self.0.obtain_lock(name)
+    }
+}
+
+#[test]
+fn aligned_files_route_by_name_and_members_route_by_container() {
+    let dir = FileSwitchDirectory::new(
+        exts(&["cfs"]),
+        crate::NrtCachingDirectory::new(Compound(ByteBuffersDirectory::new()), 1.0, 2.0),
+        ByteBuffersDirectory::new(),
+    )
+    .unwrap();
+    let mut archive = vec![0; 4096];
+    archive.extend_from_slice(b"vecend");
+    let mut out = dir
+        .create_output_with_estimate("_0.cfs", Some(4102))
+        .unwrap();
+    out.write_bytes(&archive);
+    out.close().unwrap();
+    // The cache exposes the archive as a whole until sync moves it to the
+    // member-aware delegate. Both views must agree on the archive bytes.
+    assert_eq!(&*dir.open_aligned("_0.cfs", 4096).unwrap(), &archive[..]);
+    assert!(dir
+        .open_member("_0.cfs", 4096, 3, "_0.vec")
+        .unwrap()
+        .is_none());
+    dir.sync(&["_0.cfs".into()]).unwrap();
+    assert_eq!(&*dir.open_aligned("_0.cfs", 4096).unwrap(), &archive[..]);
+    write(&dir, "_0.vec", b"standalone");
+    assert_eq!(&*dir.open_aligned("_0.vec", 8192).unwrap(), b"standalone");
+    assert!(matches!(
+        dir.open_aligned("_0.cfs", 3),
+        Err(Error::IllegalArgument(_))
+    ));
+    let member = dir
+        .open_member("_0.cfs", 4096, 3, "_0.vec")
+        .unwrap()
+        .unwrap();
+    assert_eq!(&*member, b"vec");
+    dir.rename("_0.cfs", "_1.cfs").unwrap();
+    dir.sync_meta_data().unwrap();
+    assert_eq!(dir.list_all().unwrap(), ["_0.vec", "_1.cfs"]);
+    dir.delete_file("_1.cfs").unwrap();
+    assert_eq!(dir.list_all().unwrap(), ["_0.vec"]);
+    assert_eq!(&*member, b"vec", "the open member owns its backing");
+}

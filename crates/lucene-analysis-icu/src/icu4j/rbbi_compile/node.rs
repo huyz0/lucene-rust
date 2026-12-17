@@ -261,3 +261,33 @@ impl Arena {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_child_beyond_the_depth_limit_stops_each_tree_walk() {
+        let mut arena = Arena::default();
+        let parent = arena.new_node(OP_PLUS);
+        let leaf = arena.new_node(LEAF_CHAR);
+        arena.nodes[parent].left = Some(leaf);
+        let limit = RECURSIVE_DEPTH_LIMIT;
+        let err = IcuError::illegal_argument("The input is too long");
+        assert_eq!(arena.clone_tree_at(parent, limit).unwrap_err(), err);
+        assert_eq!(arena.flatten_variables(parent, limit).unwrap_err(), err);
+        assert_eq!(arena.flatten_sets_at(parent, limit).unwrap_err(), err);
+        let mut found = Vec::new();
+        assert_eq!(
+            arena
+                .find_nodes(parent, LEAF_CHAR, &mut found, limit)
+                .unwrap_err(),
+            err
+        );
+        assert!(found.is_empty());
+        arena
+            .find_nodes(leaf, LEAF_CHAR, &mut found, limit)
+            .unwrap();
+        assert_eq!(found, [leaf]);
+    }
+}

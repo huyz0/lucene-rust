@@ -243,3 +243,49 @@ fn statistics_bounds_and_unnormed_explanations() {
             .matched
     );
 }
+
+#[test]
+fn compact_span_pairs_accept_alternatives_only_in_unordered_queries() {
+    let a = SpanNode::term("body", "a");
+    let b = SpanNode::term("body", "b");
+    let c = SpanNode::term("body", "c");
+    let either = SpanNode::or(vec![a.clone(), b.clone()]).unwrap();
+    assert!(compact_pair(&a).is_none());
+    assert!(compact_pair(&SpanNode::near(vec![a, b, c.clone()], 1, false).unwrap()).is_none());
+    assert!(
+        compact_pair(&SpanNode::near(vec![either.clone(), c.clone()], 1, true).unwrap()).is_none()
+    );
+    let near = SpanNode::near(vec![either, c], 1, false).unwrap();
+    let Some(crate::query::SpanQuery::SpanNear {
+        clauses,
+        slop,
+        in_order,
+    }) = compact_pair(&near)
+    else {
+        panic!("unordered pair was not compacted")
+    };
+    assert_eq!(slop, 1);
+    assert!(!in_order);
+    assert!(
+        matches!(&clauses[0], crate::query::SpanQuery::SpanOr { clauses } if clauses.len() == 2)
+    );
+}
+
+#[test]
+fn sparse_missing_and_compound_span_clauses_keep_the_lazy_scorer() {
+    let dir = lucene_store::FsDirectory::open(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/data/blocktree_index"
+    ));
+    let reader = crate::directory_reader::DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let ctx = LeafContext::for_spans(&segments[0]);
+    let cat = SpanNode::term("body", "cat");
+    let missing = SpanNode::term("missing", "cat");
+    let absent = SpanNode::term("body", "no-such-term");
+    let choice = SpanNode::or(vec![cat.clone(), absent.clone()]).unwrap();
+    for clause in [cat.clone(), missing, absent, choice] {
+        assert!(!dense_pair(&ctx, &[clause, cat.clone()]).unwrap());
+    }
+}

@@ -40,3 +40,31 @@ pub fn agg_double(v: &Value) -> Result<f64> {
         }
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn aggregation_values_truncate_only_for_long_consumers() {
+        for (v, integer, double) in [
+            (Value::Bool(true), 1, 1.0),
+            (Value::Bool(false), 0, 0.0),
+            (Value::Byte(-7), -7, -7.0),
+            (Value::Short(257), 257, 257.0),
+            (Value::Int(-300), -300, -300.0),
+            (Value::Long(1_i64 << 40), 1_i64 << 40, 1099511627776.0),
+            (Value::Float(-3.5), -3, -3.5),
+            (Value::Double(12.25), 12, 12.25),
+        ] {
+            assert_eq!(agg_long(&v).unwrap(), integer);
+            assert_eq!(agg_double(&v).unwrap(), double);
+        }
+        let text = Value::str("123");
+        for e in [agg_long(&text).unwrap_err(), agg_double(&text).unwrap_err()] {
+            assert!(
+                matches!(e,Error::IllegalArgument(msg) if msg.contains("Unsupported script value [123]"))
+            );
+        }
+    }
+}

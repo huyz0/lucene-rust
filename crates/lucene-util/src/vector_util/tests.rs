@@ -305,3 +305,35 @@ fn min_max_quantize_and_recalculate() {
 fn min_max_length_check() {
     min_max_scalar_quantize(&[1.0], &mut [0u8; 2], 1.0, 1.0, 0.0, 1.0);
 }
+
+#[test]
+fn byte_kernels_ignore_neighbouring_bytes_at_every_masked_tail_length() {
+    // 256 bytes is the dispatch threshold for VNNI. A 128-byte step
+    // leaves up to one full 64-byte vector followed by a masked load.
+    // Offset the inputs differently and keep opposite high bytes beyond
+    // both ends so accidentally including another lane changes the sums.
+    let mut a = bytes(448, 19, 0xff);
+    let mut b = bytes(450, 29, 0xff);
+    for n in (255..=383).rev() {
+        a[n + 1..].fill(0x80);
+        b[n + 3..].fill(0x7f);
+        let x = &a[1..1 + n];
+        let y = &b[3..3 + n];
+        assert_eq!(dot_product_i8(x, y), dot_product_i8_scalar(x, y), "n={n}");
+        assert_eq!(
+            uint8_dot_product(x, y),
+            uint8_dot_product_scalar(x, y),
+            "n={n}"
+        );
+        assert_eq!(
+            square_distance_i8(x, y),
+            square_distance_i8_scalar(x, y),
+            "n={n}"
+        );
+        assert_eq!(
+            uint8_square_distance(x, y),
+            uint8_square_distance_scalar(x, y),
+            "n={n}"
+        );
+    }
+}

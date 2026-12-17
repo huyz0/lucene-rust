@@ -464,3 +464,30 @@ fn every_variant_checks_the_fragment_size() {
     assert_eq!(a.find_start_offset(&text, 4), b.find_start_offset(&text, 4));
     assert_eq!(a.find_end_offset(&text, 4), b.find_end_offset(&text, 4));
 }
+
+#[test]
+fn a_supplied_phrase_tree_preserves_boost_slop_and_field_matching() {
+    use lucene_highlighter::vectorhighlight::QueryPhraseMap;
+    for field_match in [true, false] {
+        let leaf = QueryPhraseMap::from_parts(true, 2, 1.5, 7, Default::default());
+        let start = QueryPhraseMap::from_parts(false, 0, 0., 0, [("fox".into(), leaf)].into());
+        let root = QueryPhraseMap::from_parts(false, 0, 0., 0, [("red".into(), start)].into());
+        let key = field_match.then(|| "body".to_string());
+        let fq = FieldQuery::from_parts(
+            field_match,
+            [(key.clone(), root)].into(),
+            [(key, ["red".into(), "fox".into()].into())].into(),
+        );
+        let first = fq.field_term_map("body", "red").unwrap();
+        assert!(!first.is_terminal());
+        let end = first.term_map("fox").unwrap();
+        assert!(end.is_terminal());
+        assert_eq!(
+            (end.slop(), end.boost(), end.term_or_phrase_number()),
+            (2, 1.5, 7)
+        );
+        assert!(fq.term_set("body").unwrap().contains("fox"));
+        assert_eq!(fq.field_term_map("other", "red").is_some(), !field_match);
+        assert_eq!(fq.term_set("other").is_some(), !field_match);
+    }
+}

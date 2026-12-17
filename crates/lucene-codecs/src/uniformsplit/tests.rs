@@ -900,3 +900,5 @@ fn term_states_round_trip_with_positions_and_payloads() {
     s.reset_base_start_fp();
     assert_eq!(s, DeltaBaseTermStateSerializer::default());
 }
+
+mod dictionary_adapter;

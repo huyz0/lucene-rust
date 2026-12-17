@@ -20,47 +20,11 @@ use lucene_queryparser::classic::QueryParser;
 use lucene_search::query::Clause;
 use lucene_search::spans::SpanNode;
 
+mod common;
+use common::unesc;
+
 fn dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures")
-}
-
-/// `AnalysisRows.esc` undone.
-fn unesc(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut it = s.chars();
-    while let Some(c) = it.next() {
-        if c != '\\' {
-            out.push(c);
-            continue;
-        }
-        match it.next() {
-            Some('t') => out.push('\t'),
-            Some('n') => out.push('\n'),
-            Some('r') => out.push('\r'),
-            Some('u') => {
-                let h: String = it.by_ref().take(4).collect();
-                out.push(char::from_u32(u32::from_str_radix(&h, 16).unwrap()).unwrap());
-            }
-            Some(o) => out.push(o),
-            None => out.push('\\'),
-        }
-    }
-    out
-}
-
-/// `AnalysisRows.esc`.
-fn esc(s: &str) -> String {
-    let mut out = String::new();
-    for c in s.chars() {
-        match c {
-            '\\' => out.push_str("\\\\"),
-            '\t' => out.push_str("\\t"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            c => out.push(c),
-        }
-    }
-    out
 }
 
 fn lines(name: &str) -> Vec<String> {
@@ -337,21 +301,14 @@ fn highlighted_fragments_match_lucene() {
             Err(m) => format!("X\t{m}"),
         };
         checked += 1;
-        if got != expected {
-            bad.push(format!(
-                "config {cfg} query {qi} {:?} text {ti}\n  want {}\n  got  {}",
-                queries[qi],
-                esc(&expected),
-                esc(&got)
-            ));
-        }
+        common::compare(
+            &mut bad,
+            format_args!("config {cfg} query {qi} {:?} text {ti}", queries[qi]),
+            &expected,
+            &got,
+        );
     }
-    assert!(
-        bad.is_empty(),
-        "{} of {checked} differ:\n{}",
-        bad.len(),
-        bad.iter().take(12).cloned().collect::<Vec<_>>().join("\n")
-    );
+    common::assert_match(&bad, checked, 12);
     assert_eq!(checked, 31 * 9 * 13);
 }
 
@@ -404,19 +361,14 @@ fn the_span_term_extractor_matches_lucene() {
         let got = cells.join(" ");
         let expected = unesc(c[3]);
         checked += 1;
-        if got != expected {
-            bad.push(format!(
-                "query {qi} {:?} text {ti}\n  want {expected}\n  got  {got}",
-                queries[qi]
-            ));
-        }
+        common::compare(
+            &mut bad,
+            format_args!("query {qi} {:?} text {ti}", queries[qi]),
+            &expected,
+            &got,
+        );
     }
-    assert!(
-        bad.is_empty(),
-        "{} of {checked} differ:\n{}",
-        bad.len(),
-        bad.iter().take(12).cloned().collect::<Vec<_>>().join("\n")
-    );
+    common::assert_match(&bad, checked, 12);
     assert_eq!(checked, 31 * 9);
 }
 
@@ -500,16 +452,9 @@ fn term_vector_token_streams_match_lucene() {
             format!("{}\t{}", c[3], unesc(c[4]))
         };
         checked += 1;
-        if got != expected {
-            bad.push(format!("{row}\n  got {got}"));
-        }
+        common::compare(&mut bad, format_args!("{row}"), &expected, &got);
     }
-    assert!(
-        bad.is_empty(),
-        "{} of {checked} differ:\n{}",
-        bad.len(),
-        bad.iter().take(8).cloned().collect::<Vec<_>>().join("\n")
-    );
+    common::assert_match(&bad, checked, 8);
     assert_eq!(checked, 3 * 9 * 4);
 }
 
@@ -542,17 +487,32 @@ fn highlighting_through_term_vectors_matches_lucene() {
             .unwrap_or_else(|e| format!("X\t{e}"));
         let expected = format!("{}\t{}", c[3], unesc(c[4]));
         checked += 1;
-        if got != expected {
-            bad.push(format!(
-                "{field} query {qi} doc {doc}\n  want {expected}\n  got  {got}"
-            ));
-        }
+        common::compare(
+            &mut bad,
+            format_args!("{field} query {qi} doc {doc}"),
+            &expected,
+            &got,
+        );
     }
-    assert!(
-        bad.is_empty(),
-        "{} of {checked} differ:\n{}",
-        bad.len(),
-        bad.iter().take(8).cloned().collect::<Vec<_>>().join("\n")
-    );
+    common::assert_match(&bad, checked, 8);
     assert_eq!(checked, 31 * 9 * 2);
+}
+
+#[test]
+fn row_escapes_preserve_utf16_and_diagnostics_identify_the_difference() {
+    let cells = "\\t\\r\\n\\\\\\uD83D\\uDE00\\";
+    let want = "\t\r\n\\😀\\";
+    assert_eq!(unesc(cells), want);
+    assert_eq!(unesc("\\😀"), "😀");
+    assert_eq!(common::unesc16("\\ud800"), [0xd800]);
+    let mut bad = Vec::new();
+    common::compare(&mut bad, format_args!("row 1"), want, &unesc(cells));
+    common::compare(&mut bad, format_args!("row 2"), "a\tb", "a\nb");
+    assert_eq!(bad, ["row 2\n  want \"a\\tb\"\n  got  \"a\\nb\""]);
+}
+
+#[test]
+#[should_panic(expected = "2 of 3 differ:\nfirst row")]
+fn a_truncated_failure_report_still_counts_every_mismatch() {
+    common::assert_match(&["first row".into(), "last row".into()], 3, 1);
 }

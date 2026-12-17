@@ -359,17 +359,22 @@ impl<'a> ScoredRanges<'a> {
         let mut sink = Hits(docs, scores);
         let mut passing = crate::collector::MinScoreCollector::new(&mut sink, self.min);
         self.next = bulk.score(Mode::Complete, self.live, &mut passing, self.next, max)?;
-        if !docs.windows(2).all(|w| w[0] < w[1]) {
-            let mut hits: Vec<(i32, f32)> =
-                docs.iter().copied().zip(scores.iter().copied()).collect();
-            hits.sort_by_key(|h| h.0);
-            hits.dedup_by_key(|h| h.0);
-            docs.clear();
-            scores.clear();
-            docs.extend(hits.iter().map(|h| h.0));
-            scores.extend(hits.iter().map(|h| h.1));
-        }
+        order_scored_hits(docs, scores);
         Ok(true)
+    }
+}
+
+/// Keep the first score for each document, including when the scorer
+/// visits disjoint groups out of order.
+fn order_scored_hits(docs: &mut Vec<i32>, scores: &mut Vec<f32>) {
+    if !docs.windows(2).all(|w| w[0] < w[1]) {
+        let mut hits: Vec<(i32, f32)> = docs.iter().copied().zip(scores.iter().copied()).collect();
+        hits.sort_by_key(|h| h.0);
+        hits.dedup_by_key(|h| h.0);
+        docs.clear();
+        scores.clear();
+        docs.extend(hits.iter().map(|h| h.0));
+        scores.extend(hits.iter().map(|h| h.1));
     }
 }
 

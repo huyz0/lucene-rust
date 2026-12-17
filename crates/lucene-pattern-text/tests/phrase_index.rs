@@ -14,12 +14,14 @@ use lucene_index::document::{
 use lucene_index::index_writer::IndexWriter;
 use lucene_index::segment_info::LuceneVersion;
 use lucene_pattern_text::{
-    fields, pattern_phrase_query, PatternPhraseSource, PhraseTokens, Tokenizer,
+    fields, pattern_phrase_query, pattern_positional_query, PatternPhraseSource, PhraseTokens,
+    Tokenizer,
 };
 use lucene_search::directory_reader::DirectoryReader;
 use lucene_search::field_norms::FieldNorms;
 use lucene_search::index_searcher::IndexSearcher;
 use lucene_search::query::{BooleanQuery, Clause, PhraseQuery};
+use lucene_search::values_source::DoubleValuesSource;
 use lucene_store::ByteBuffersDirectory;
 
 fn analyze(a: &Analyzer, text: &str, out: &mut Vec<(i32, String)>) {
@@ -137,6 +139,28 @@ fn check(dir: &ByteBuffersDirectory, analyzer: Arc<Analyzer>, want: &Oracle<'_>)
         if expected > 0 {
             nonzero += 1;
         }
+        // An all-docs approximation forces the positional verifier to reject
+        // the false positives on its own.
+        let positions = PhraseTokens::new(toks.clone());
+        let verifier = PatternPhraseSource::positional(
+            "message",
+            *phrase,
+            Arc::new(move |tokens| positions.found_in(tokens)),
+            Arc::clone(&tokenizer),
+            "standard",
+        );
+        assert!(!verifier.needs_scores());
+        assert_eq!(
+            verifier.describe(),
+            format!("pattern_phrase(message:{phrase})")
+        );
+        assert_eq!(
+            verifier.equality_key(),
+            format!("pattern_phrase(message:{phrase},standard)")
+        );
+        let all = Clause::MatchAllDocs(lucene_search::query::MatchAllDocsQuery::new(i32::MAX));
+        let query = BooleanQuery::new().with_must([pattern_positional_query(all, verifier)]);
+        assert_eq!(searcher.count(&query).unwrap(), expected, "{phrase}");
         for shortcut in [true, false] {
             let mut v = PatternPhraseSource::new(
                 "message",

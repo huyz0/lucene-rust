@@ -20,6 +20,14 @@ fn advice_and_read_ahead_leave_every_input_readable() {
     let member = Input::slice_of(&mapped, 4097, 300_000).unwrap();
     let owned = Input::Owned(data.clone());
     for input in [&*mapped, &member, &owned] {
+        use crate::read_advice::ReadAdvice;
+        for advice in [
+            ReadAdvice::Sequential,
+            ReadAdvice::WillNeed,
+            ReadAdvice::Random,
+        ] {
+            assert_eq!(input.advise(advice), advice);
+        }
         input.advise_random();
         input.advise_random_and_warm();
         input.will_need(13, 700_000).unwrap();
@@ -894,4 +902,21 @@ fn a_tracked_input_derefs_to_its_bytes_and_drops_its_guard() {
     assert!(!dropped.load(Ordering::SeqCst));
     drop(input);
     assert!(dropped.load(Ordering::SeqCst));
+}
+
+#[test]
+fn deferred_pairs_keep_order_and_borrow_local_external_ranges() {
+    let left = DeferredLocalInput::new(|| Ok(Input::external(b"abc")));
+    let right = DeferredLocalInput::new(|| Ok(Input::Owned(b"xyz".to_vec())));
+    let (a, b) = left.load_pair(&right).unwrap();
+    assert_eq!(format!("{a:?}"), "Input::External(3 bytes)");
+    let a = Arc::new(a);
+    let part = Input::local_slice(&a, 1, 2).unwrap();
+    assert_eq!(&*part, b"bc");
+    assert_eq!(part.as_ptr(), a[1..].as_ptr());
+    assert_eq!(&*b, b"xyz");
+    let bad = DeferredLocalInput::new(|| Err(Error::Corrupted("broken".into())));
+    assert!(matches!(left.load_pair(&bad),Err(Error::Corrupted(message)) if message=="broken"));
+    let untouched = DeferredLocalInput::new(|| panic!("second loader ran after an error"));
+    assert!(bad.load_pair(&untouched).is_err());
 }

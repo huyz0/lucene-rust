@@ -653,6 +653,31 @@ mod tests {
     use lucene_codecs::per_field_knn_vectors::KnnVectorsFormat;
 
     #[test]
+    fn buffer_assignment_uses_the_training_metric_and_radius() {
+        use lucene_codecs::buffer_lists::ClusterRouter;
+        use lucene_ivf::{FieldClusters, Similarity};
+        let router = |similarity, centroids| {
+            super::BufferRouter::new(FieldClusters {
+                number: 0,
+                dimension: 2,
+                similarity,
+                centroids,
+                radii: vec![0.1, 0.1],
+                probe_fraction: 0.5,
+                tree_parents: None,
+            })
+        };
+        let cosine = router(Similarity::Cosine, vec![1., 0., 0., 1.]);
+        assert_eq!(cosine.assign(&[0., 100.]), Some(1));
+        assert_eq!(cosine.assign(&[0., 0.]), None);
+        // The second centroid has the larger dot product. Training and
+        // assignment use Euclidean distance for these clusters.
+        let mip = router(Similarity::MaximumInnerProduct, vec![1., 0., 4., 0.]);
+        assert_eq!(mip.assign(&[1., 0.]), Some(0));
+        assert_eq!(mip.assign(&[2., 0.]), None);
+    }
+
+    #[test]
     fn pq4_wire_profiles_preserve_model_slots() {
         assert_eq!(
             &IVF_QUANTIZERS[12..],

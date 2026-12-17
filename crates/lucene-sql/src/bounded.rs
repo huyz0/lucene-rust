@@ -257,3 +257,148 @@ pub(crate) fn bound_functions(ctx: &SessionContext, limits: Limits) {
         }));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use datafusion::arrow::array::{
+        BinaryArray, LargeBinaryArray, LargeStringArray, ListArray, StringArray, StringViewArray,
+    };
+    use datafusion::arrow::datatypes::{Field, Int64Type};
+    use datafusion::logical_expr::{create_udf, Volatility};
+
+    #[test]
+    fn longest_value_counts_encoded_bytes_and_list_entries_without_nulls() {
+        let strings = vec![None, Some("x"), Some("éé")];
+        let binary = vec![Some(&b"x"[..]), None, Some(&[0, 255, 0, 255][..])];
+        let arrays: Vec<ArrayRef> = vec![
+            Arc::new(StringArray::from(strings.clone())),
+            Arc::new(LargeStringArray::from(strings.clone())),
+            Arc::new(StringViewArray::from(strings)),
+            Arc::new(BinaryArray::from(binary.clone())),
+            Arc::new(LargeBinaryArray::from(binary)),
+            Arc::new(ListArray::from_iter_primitive::<Int64Type, _, _>([
+                Some(vec![Some(1)]),
+                None,
+                Some(vec![Some(1), None, None, Some(2)]),
+            ])),
+        ];
+        for array in arrays {
+            assert_eq!(longest(&array), 4);
+            assert_eq!(longest(&array.slice(0, 2)), 1);
+            assert_eq!(longest(&array.slice(0, 0)), 0);
+        }
+        for value in [
+            ScalarValue::Utf8View(Some("é".into())),
+            ScalarValue::LargeUtf8(Some("é".into())),
+            ScalarValue::Binary(Some(vec![0, 255])),
+            ScalarValue::LargeBinary(Some(vec![0, 255])),
+        ] {
+            assert_eq!(longest_value(&ColumnarValue::Scalar(value)), 2);
+        }
+        assert_eq!(
+            longest_value(&ColumnarValue::Scalar(ScalarValue::Utf8(None))),
+            0
+        );
+    }
+
+    fn guarded(name: &str, limits: Limits) -> Bounded {
+        let function = create_udf(
+            name,
+            vec![DataType::Utf8, DataType::Int64],
+            DataType::Utf8,
+            Volatility::Immutable,
+            Arc::new(|_| panic!("rejected arguments reached the function")),
+        );
+        Bounded {
+            inner: Arc::new(function),
+            limits,
+        }
+    }
+
+    fn arguments(count: i64, rows: usize) -> ScalarFunctionArgs {
+        let text = Arc::new(Field::new("text", DataType::Utf8, true));
+        ScalarFunctionArgs {
+            args: vec![
+                ColumnarValue::Scalar(ScalarValue::Utf8(Some("é".into()))),
+                ColumnarValue::Scalar(ScalarValue::Int64(Some(count))),
+            ],
+            arg_fields: vec![
+                text.clone(),
+                Arc::new(Field::new("n", DataType::Int64, false)),
+            ],
+            number_rows: rows,
+            return_field: text,
+            config_options: Default::default(),
+        }
+    }
+
+    #[test]
+    fn expansion_checks_the_value_and_the_entire_batch_before_invocation() {
+        let limits = Limits {
+            max_value: 16,
+            max_call: 32,
+        };
+        for (name, count) in [
+            ("repeat", 8),
+            ("array_repeat", 2),
+            ("lpad", 16),
+            ("rpad", 16),
+        ] {
+            let f = guarded(name, limits);
+            f.precheck(&arguments(count, 2)).unwrap();
+            f.precheck(&arguments(-1, usize::MAX)).unwrap();
+            assert!(matches!(
+                f.invoke_with_args(arguments(count, 3)),
+                Err(DataFusionError::ResourcesExhausted(m)) if m.contains("a result of 48 bytes")
+            ));
+            assert!(matches!(
+                f.invoke_with_args(arguments(i64::MAX, 0)),
+                Err(DataFusionError::ResourcesExhausted(m)) if m.contains("a value")
+            ));
+        }
+    }
+
+    #[test]
+    fn postcheck_rejects_oversized_values_and_buffer_overhead_separately() {
+        let value = ColumnarValue::Array(Arc::new(StringArray::from(vec!["é", "abc"])));
+        let size = bytes_of(&value);
+        let mut f = guarded(
+            "custom",
+            Limits {
+                max_value: 3,
+                max_call: size,
+            },
+        );
+        f.check(&value).unwrap();
+        f.limits.max_value = 2;
+        assert!(matches!(
+            f.check(&value),
+            Err(DataFusionError::ResourcesExhausted(m)) if m.contains("a value of 3 bytes")
+        ));
+        f.limits.max_value = 3;
+        f.limits.max_call = size.saturating_sub(1);
+        assert!(matches!(
+            f.check(&value),
+            Err(DataFusionError::ResourcesExhausted(m)) if m.contains("a result")
+        ));
+    }
+
+    #[test]
+    fn configuring_a_time_function_preserves_the_statement_limits() {
+        let ctx = SessionContext::new();
+        let state = ctx.state();
+        let f = Bounded {
+            inner: state.scalar_functions()["now"].clone(),
+            limits: Limits {
+                max_value: 21,
+                max_call: 57,
+            },
+        };
+        let updated = f.with_updated_config(&ConfigOptions::default()).unwrap();
+        let bounded = updated.inner().as_ref().downcast_ref::<Bounded>().unwrap();
+        assert_eq!(bounded.name(), "now");
+        assert_eq!(bounded.limits.max_value, 21);
+        assert_eq!(bounded.limits.max_call, 57);
+    }
+}

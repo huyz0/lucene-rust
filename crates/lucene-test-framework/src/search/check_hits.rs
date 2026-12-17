@@ -606,3 +606,13 @@ fn do_check_max_scores(
     }
     Ok(())
 }
+
+#[test]
+fn explanation_tolerance_uses_java_special_float_values() {
+    assert_eq!(java_max(-0., 0.).to_bits(), 0);
+    assert_eq!(java_max(0., -0.).to_bits(), 0);
+    assert!(ulp(f32::NAN).is_nan());
+    assert_eq!(ulp(f32::NEG_INFINITY), f32::INFINITY);
+    assert_eq!(ulp(f32::MAX), 2f32.powi(104));
+    assert_eq!(ulp(-0.).to_bits(), 1);
+}

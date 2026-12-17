@@ -295,3 +295,22 @@ fn the_bundle_is_the_only_new_object_and_no_lucene_file_changes() {
         .collect();
     assert_eq!(extra, vec![OPEN_BUNDLE_NAME.to_string()]);
 }
+
+#[test]
+fn fixture_counts_full_reads_separately_from_bundle_and_range_reads() {
+    let store = Counting::new(InMemoryBlobStore::new());
+    store.put("segment", vec![1, 2, 3]).unwrap();
+    store.put(OPEN_BUNDLE_NAME, vec![4]).unwrap();
+    assert_eq!(store.list().unwrap().len(), 2);
+    assert_eq!(store.size("segment").unwrap(), 3);
+    assert_eq!(&*store.get("segment").unwrap(), &[1, 2, 3]);
+    assert_eq!(&*store.get(OPEN_BUNDLE_NAME).unwrap(), &[4]);
+    assert_eq!(store.get_range("segment", 1, 2).unwrap(), [2, 3]);
+    assert_eq!(
+        store.take(),
+        BTreeMap::from([("size", 1), ("get", 1), ("bundle", 1), ("range", 1)])
+    );
+    store.delete("segment").unwrap();
+    assert_eq!(store.list().unwrap(), [OPEN_BUNDLE_NAME]);
+    assert!(store.take().is_empty());
+}

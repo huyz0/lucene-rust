@@ -340,6 +340,18 @@ mod tests {
     }
 
     #[test]
+    fn scalar_property_errors_name_the_json_provider_type() {
+        for (json, kind) in [
+            (r#""text""#, "java.lang.String"),
+            ("1", "java.lang.Number"),
+            ("true", "java.lang.Boolean"),
+            ("null", "null"),
+        ] {
+            assert!(matches!(read("$.x", json), Err(PathError::NotFound(m)) if m.contains(kind)));
+        }
+    }
+
+    #[test]
     fn refuses_bad_paths() {
         for bad in [
             "data",
@@ -350,6 +362,9 @@ mod tests {
             "$['a','b']",
             "$x",
             "$[a]",
+            "$['a' , 'b']",
+            "$['a',b]",
+            "$['a' x]",
             "$['a]",
         ] {
             assert!(

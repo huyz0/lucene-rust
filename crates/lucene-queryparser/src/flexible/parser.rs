@@ -900,3 +900,106 @@ impl Parser {
         ))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Runtime numbers JavaCC's interval function lookaheads 4..=24 from zero.
+    const FUNCTION_SCANS: std::ops::Range<usize> = 3..24;
+
+    // With a budget of two, the final matching token usually unwinds the
+    // scan. A larger budget lets the grammar return normally. Neither mode
+    // may consume the tokens that the production will read.
+    #[test]
+    fn interval_lookahead_distinguishes_shared_prefixes_without_consuming() {
+        let functions = [
+            ("atLeast", ATLEAST),
+            ("maxWidth", MAXWIDTH),
+            ("maxGaps", MAXGAPS),
+            ("ordered", ORDERED),
+            ("unordered", UNORDERED),
+            ("unorderedNoOverlaps", UNORDERED_NO_OVERLAPS),
+            ("or", FN_OR),
+            ("wildcard", WILDCARD),
+            ("after", AFTER),
+            ("before", BEFORE),
+            ("phrase", PHRASE),
+            ("containing", CONTAINING),
+            ("notContaining", NOT_CONTAINING),
+            ("containedBy", CONTAINED_BY),
+            ("notContainedBy", NOT_CONTAINED_BY),
+            ("within", WITHIN),
+            ("notWithin", NOT_WITHIN),
+            ("overlapping", OVERLAPPING),
+            ("nonOverlapping", NON_OVERLAPPING),
+            ("extend", EXTEND),
+            ("fuzzyTerm", FUZZYTERM),
+        ];
+        assert_eq!(functions.len(), FUNCTION_SCANS.len());
+        for (expected, (name, kind)) in FUNCTION_SCANS.zip(functions) {
+            let query = format!("fn:{name}(a b)");
+            let mut rt = Runtime::new(&GRAMMAR, TokenManager::new(CharStream::new(&query)));
+            for budget in [2, 3] {
+                for choice in FUNCTION_SCANS {
+                    assert_eq!(
+                        rt.jj_2(choice, budget).unwrap(),
+                        choice == expected,
+                        "{name} at {choice}"
+                    );
+                }
+            }
+            rt.consume(FN_PREFIX).unwrap();
+            rt.consume(kind).unwrap();
+            rt.consume(LPAREN).unwrap();
+        }
+    }
+
+    #[test]
+    fn interval_text_and_optional_numbers_do_not_match_function_names() {
+        for (query, kind) in [
+            ("42", NUMBER),
+            ("ordered", TERM),
+            (r#""42""#, QUOTED),
+            ("fn:ordered(a b)", FN_PREFIX),
+        ] {
+            let mut rt = Runtime::new(&GRAMMAR, TokenManager::new(CharStream::new(query)));
+            // JavaCC numbers these lookaheads 4..=28. Runtime uses zero-based indices.
+            for choice in FUNCTION_SCANS.start..NUM_LOOKAHEADS {
+                let expected = match choice {
+                    6 => kind == FN_PREFIX,
+                    24 => kind != FN_PREFIX,
+                    25..=27 => kind == NUMBER,
+                    _ => false,
+                };
+                assert_eq!(rt.jj_2(choice, 3).unwrap(), expected, "{query} at {choice}");
+            }
+            rt.consume(kind).unwrap();
+        }
+    }
+
+    #[test]
+    fn field_and_term_scans_backtrack_across_alternatives() {
+        for (choice, query, first) in [
+            (0, "title=term", TERM),
+            (0, "title:term", TERM),
+            (2, "price>=2", TERM),
+            (2, "price<2", TERM),
+            (2, "price<=2", TERM),
+            (2, "price>2", TERM),
+            (1, "word~2", TERM),
+            (1, "42^3", NUMBER),
+            (1, r#""two words"~2"#, QUOTED),
+            (1, "/ab.*/^2", REGEXPTERM),
+            (1, "[a TO z]", RANGEIN_START),
+            (1, r#"{"a" TO z}"#, RANGEEX_START),
+            (1, "[TO TO z]", RANGEIN_START),
+        ] {
+            let mut rt = Runtime::new(&GRAMMAR, TokenManager::new(CharStream::new(query)));
+            for budget in [2, 5] {
+                assert!(rt.jj_2(choice, budget).unwrap(), "{query}");
+            }
+            rt.consume(first).unwrap();
+        }
+    }
+}

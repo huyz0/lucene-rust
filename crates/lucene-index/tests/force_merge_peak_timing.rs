@@ -5,6 +5,7 @@
 use lucene_index::index_writer::IndexWriter;
 use lucene_index::merge_policy::upgrade::LATEST;
 use lucene_store::MmapDirectory;
+use lucene_util::test_support::TempDir;
 
 fn cpu_seconds() -> f64 {
     let s = std::fs::read_to_string("/proc/self/stat").unwrap_or_default();
@@ -29,10 +30,41 @@ fn force_merge_of_a_real_index() {
     let Ok(src) = std::env::var("MERGE_INDEX") else {
         return;
     };
-    let tmp = std::env::temp_dir().join(format!("force-merge-peak-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&tmp);
-    std::fs::create_dir_all(&tmp).unwrap();
-    for e in std::fs::read_dir(&src).unwrap() {
+    measure_merge(std::path::Path::new(&src), true);
+}
+
+#[test]
+fn timing_a_merge_does_not_modify_the_source_commit() {
+    use lucene_codecs::field_infos::FieldInfo;
+    use lucene_codecs::stored_fields::{Document, FieldValue, StoredField};
+    use lucene_index::segment_infos::read_latest;
+    let src = TempDir::new("timing-source");
+    let dir = MmapDirectory::open(src.path());
+    let mut writer =
+        IndexWriter::open(&dir, vec![FieldInfo::new("id", 0)], "Lucene104", LATEST).unwrap();
+    for n in [1, 2] {
+        writer
+            .add_document(Document {
+                fields: vec![StoredField {
+                    field_number: 0,
+                    value: FieldValue::Int(n),
+                }],
+            })
+            .unwrap();
+        writer.commit().unwrap();
+    }
+    drop(writer);
+    let original = read_latest(&dir).unwrap();
+    assert_eq!(original.segments.len(), 2);
+    assert_eq!(measure_merge(src.path(), false), 1);
+    let unchanged = read_latest(&dir).unwrap();
+    assert_eq!(unchanged.generation, original.generation);
+    assert_eq!(unchanged.segments.len(), 2);
+}
+
+fn measure_merge(src: &std::path::Path, reset_peak: bool) -> usize {
+    let tmp = TempDir::new("force-merge-peak");
+    for e in std::fs::read_dir(src).unwrap() {
         let e = e.unwrap();
         if e.file_name() != "write.lock" {
             std::fs::copy(e.path(), tmp.join(e.file_name())).unwrap();
@@ -40,7 +72,9 @@ fn force_merge_of_a_real_index() {
     }
     let dir = MmapDirectory::open(&tmp);
     let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
-    let _ = std::fs::write("/proc/self/clear_refs", "5");
+    if reset_peak {
+        let _ = std::fs::write("/proc/self/clear_refs", "5");
+    }
     let before = status_mb("VmRSS");
     let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let sampler = {
@@ -56,8 +90,9 @@ fn force_merge_of_a_real_index() {
     };
     let cpu = cpu_seconds();
     let t = std::time::Instant::now();
-    w.force_merge(1).unwrap();
-    w.commit().unwrap();
+    let merged = w
+        .force_merge(1)
+        .and_then(|_| w.commit().map(|infos| infos.segments.len()));
     let wall = t.elapsed();
     stop.store(true, std::sync::atomic::Ordering::Relaxed);
     let peak_anon = sampler.join().unwrap();
@@ -69,6 +104,5 @@ fn force_merge_of_a_real_index() {
         status_mb("VmHWM"),
         peak_anon
     );
-    drop(w);
-    let _ = std::fs::remove_dir_all(&tmp);
+    merged.unwrap()
 }

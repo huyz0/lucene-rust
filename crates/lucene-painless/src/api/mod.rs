@@ -135,7 +135,7 @@ pub fn static_field(class: &str, name: &str) -> Option<Value> {
         ("java.lang.Boolean", "TRUE") => Value::Bool(true),
         ("java.lang.Boolean", "FALSE") => Value::Bool(false),
         ("java.util.Collections", "EMPTY_LIST") => {
-            Value::list(crate::value::ListKind::Immutable, Vec::new())
+            Value::list(crate::value::ListKind::Empty, Vec::new())
         }
         ("java.util.Collections", "EMPTY_MAP") => Value::map(
             crate::value::MapKind::Immutable,
@@ -250,3 +250,6 @@ pub(crate) fn str_arg(v: &Value) -> std::result::Result<Rc<str>, Throw> {
         other => Err(Throw::cast_failure(&other.class_name(), "java.lang.String")),
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -68,6 +68,7 @@ fn decay(name: &str, origin: f64, scale: f64, offset: f64, rate: f64) -> (ClassB
         (b.construct)(vm, &[d(origin), d(scale), d(offset), d(rate)])
     })
     .expect("a state");
+    assert_eq!(state.class_name(), UTILS);
     (b, state)
 }
 

@@ -605,3 +605,25 @@ fn knn_hits_read_no_terms_or_points() {
     assert!(!super::reads_points(&[&hits]));
     assert!(super::whole_request(&[&hits]).unwrap().fields.is_empty());
 }
+
+#[test]
+fn live_deletions_mask_docs_without_removing_their_terms() {
+    let mut fields = live_fields(&corpus(10), None);
+    let all = LiveSegment::build(&fields, 10, &[]).unwrap();
+    assert!(all.live_docs().is_none());
+    let masked = LiveSegment::build(&fields, 10, &[0, 9]).unwrap();
+    assert!(masked.fields().field("body").is_some());
+    let live = masked.live_docs().unwrap();
+    assert!(!live.get(0));
+    assert!(live.get(1));
+    assert!(!live.get(9));
+    for bad in [-1, 10] {
+        fields[0].terms[0].docs[0].0 = bad;
+        let Err(err) = LiveSegment::build(&fields, 10, &[]) else {
+            panic!("accepted doc id {bad}")
+        };
+        assert!(err
+            .to_string()
+            .contains(&format!("document {bad} outside 0..10")));
+    }
+}

@@ -688,6 +688,55 @@ mod tests {
     }
 
     #[test]
+    fn source_escapes_surrogates_and_nested_arrays_decode_before_analysis() {
+        let source = parse_source(
+            br#"{"items":[[{},[],false,-1.25e+2,1E-2],["\"\\\/\b\f\n\r\t\u00e9\ud83d\ude00"]]}"#,
+        )
+        .unwrap();
+        let values = extract_raw_values("items.", &source);
+        assert_eq!(
+            values,
+            vec![
+                &Json::Bool(false),
+                &Json::Float(-125.0),
+                &Json::Float(0.01),
+                &Json::Str("\"\\/\u{8}\u{c}\n\r\té😀".into())
+            ]
+        );
+        assert!(display(&source).is_none());
+    }
+
+    #[test]
+    fn truncated_numbers_structures_and_invalid_escapes_are_refused() {
+        for value in [
+            "fals",
+            "1.",
+            "3e",
+            "1e+",
+            "[1 2]",
+            "{1:0}",
+            r#"{"x":2 "y":3}"#,
+            "?",
+            r#""\q""#,
+            r#""\ud800\u0041""#,
+            r#""\udc00""#,
+            "\"line\nbreak\"",
+        ] {
+            let source = format!(r#"{{"v":{value}}}"#);
+            assert!(parse_source(source.as_bytes()).is_err(), "{source}");
+        }
+        // Start at the depth limit to exercise the guard without a large test stack.
+        for b in [b"{}", b"[]"] {
+            let mut parser = Parser {
+                b,
+                i: 0,
+                depth: MAX_DEPTH,
+            };
+            assert_eq!(parser.value().unwrap_err().0, "JSON nested too deep");
+        }
+    }
+
+    #[test]
     fn sources_java_would_read_differently_are_refused() {
         assert!(parse_source(br#"{"a": 1, "a": 2}"#).is_err());
         assert!(parse_source(br#"{"a": "\ud800"}"#).is_err());
@@ -700,6 +749,11 @@ mod tests {
     fn murmur_matches_the_reference_vectors() {
         // MurmurHash3_x64_128 of "" with seed 0 is zero; "hello" is the
         // canonical cc2d...  vector's first half.
+        // OpenSearch 3.9 MurmurHash3.hash128, seed 0, one block and a ten-byte tail.
+        assert_eq!(
+            murmur_h1(b"abcdefghijklmnopqrstuvwxyz") as u64,
+            0x749c_9d7e_516f_4aa9
+        );
         assert_eq!(murmur_h1(b""), 0);
         assert_eq!(murmur_h1(b"hello") as u64, 0xcbd8_a7b3_41bd_9b02);
     }

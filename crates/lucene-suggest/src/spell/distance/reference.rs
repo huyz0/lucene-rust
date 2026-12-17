@@ -287,3 +287,21 @@ impl StringDistance for LuceneLevenshteinDistance {
         1.0 - (d[n * width + m] as f32 / m.min(n) as f32)
     }
 }
+
+#[test]
+fn distance_names_and_threshold_identity_follow_java_float_semantics() {
+    let lev = LevenshteinDistance::new();
+    assert_eq!(lev.to_string(), "levenshtein");
+    assert_eq!(lev.get_distance("abc", "abcd"), 0.75);
+    assert_eq!(NGramDistance::new().to_string(), "ngram(2)");
+    let mut a = JaroWinklerDistance::new();
+    let mut b = a;
+    assert_eq!(a.get_threshold(), 0.7);
+    assert_eq!(a.to_string(), "jarowinkler(0.7)");
+    a.set_threshold(-0.0);
+    b.set_threshold(0.0);
+    assert_ne!(a, b);
+    a.set_threshold(f32::NAN);
+    b.set_threshold(f32::from_bits(0x7fc0_0001));
+    assert_eq!(a, b);
+}

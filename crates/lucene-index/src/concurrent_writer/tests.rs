@@ -630,6 +630,11 @@ fn explicit_blocks_are_sorted_whole_by_their_parent() {
     )]))
     .unwrap();
     let w = ConcurrentIndexWriter::new(w, 2).unwrap();
+    assert!(matches!(
+        w.add_document(doc("native", 1)),
+        Err(Error::ConcurrentUnsupported(_))
+    ));
+    assert_eq!(w.pending_doc_count(), 0);
     let doc = |name: &str, key: Option<i64>| ExplicitDocument {
         stored: vec![StoredField {
             field_number: id,
@@ -1826,6 +1831,9 @@ fn one_thread_fills_one_buffer() {
     }
     let counts: Vec<usize> = w.slots.iter().map(|s| read_slot(s).num_docs()).collect();
     assert_eq!(counts, [20, 0, 0, 0]);
+    assert_eq!(w.ram_bytes_used(), read_slot(&w.slots[0]).ram_bytes);
+    assert_eq!(w.flushing_bytes(), 0);
+    assert!(w.live_slot_buffers().is_empty());
     w.commit().unwrap();
     assert_eq!(
         crate::segment_infos::read_latest(&dir)
@@ -2117,4 +2125,29 @@ fn maybe_merge_runs_the_pluggable_policys_hooks() {
     assert!(w.maybe_merge().unwrap() > 0);
     w.commit().unwrap();
     assert_reversed_merges(&dir, 120);
+}
+
+#[test]
+fn a_full_flush_reader_waits_for_the_scheduled_merge() {
+    use crate::nrt::NrtSource;
+    let tmp = TempDir::new("scheduled-full-flush-reader");
+    let dir = static_dir(&tmp);
+    let mut iw = writer(dir, 1000);
+    iw.set_max_full_flush_merge_wait_millis(10_000);
+    iw.set_full_flush_merge_policy(Some(Arc::new(
+        crate::merge_policy::MergeOnFlushMergePolicy::new(Box::new(
+            crate::merge_policy::TieredMergePolicy::new(MergePolicyConfig::default()),
+        )),
+    )));
+    let scheduler = crate::merge_scheduler::ConcurrentMergeScheduler::new();
+    let w = ConcurrentIndexWriter::with_merge_scheduler(iw, 2, Arc::new(scheduler)).unwrap();
+    w.rotate_slots.store(true, Ordering::Relaxed);
+    for i in 0..10 {
+        w.add_document(doc(&format!("doc{i}"), 0)).unwrap();
+    }
+    let snap = w.nrt_snapshot(true, false).unwrap();
+    assert_eq!(snap.segment_infos.segments.len(), 1);
+    w.close_merges().unwrap();
+    w.commit().unwrap();
+    assert_eq!(live_documents(dir).0.len(), 10);
 }

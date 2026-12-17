@@ -233,3 +233,7 @@ pub fn stem(env: &mut SnowballEnv) -> bool {
     env.cursor = env.limit_backward;
     return true
 }
+
+#[cfg(test)]
+#[path = "../swedish_tests.rs"]
+mod tests;

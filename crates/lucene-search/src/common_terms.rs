@@ -249,6 +249,25 @@ impl From<CommonTermsQuery> for Clause {
 mod tests {
     use super::*;
 
+    #[track_caller]
+    fn boolean(clause: Clause) -> BooleanQuery {
+        match clause {
+            Clause::Boolean(q) => *q,
+            other => panic!("expected a boolean query, got {other:?}"),
+        }
+    }
+
+    #[track_caller]
+    fn boosted_group(clause: &Clause) -> &BooleanQuery {
+        let Clause::Boost(boost) = clause else {
+            panic!("expected a boosted group, got {clause:?}");
+        };
+        match boost.inner.as_ref() {
+            Clause::Boolean(group) => group,
+            other => panic!("expected a boolean group, got {other:?}"),
+        }
+    }
+
     #[test]
     fn the_constructor_refuses_must_not_and_the_minimums_round_as_java() {
         assert!(CommonTermsQuery::new(Occur::MustNot, Occur::Should, 0.1).is_err());
@@ -301,14 +320,9 @@ mod tests {
             Some(70),
             Some(80),
         ];
-        let Clause::Boolean(b) = q.build_query(100, &dfs) else {
-            panic!()
-        };
+        let b = boolean(q.build_query(100, &dfs));
         let msm = |c: &Clause| {
-            let Clause::Boost(inner) = c else { panic!() };
-            let Clause::Boolean(g) = inner.inner.as_ref() else {
-                panic!()
-            };
+            let g = boosted_group(c);
             (g.should.len(), g.minimum_should_match)
         };
         assert_eq!(msm(&b.must[0]), (3, 2));
@@ -320,20 +334,11 @@ mod tests {
             high_only.add("f", t);
         }
         high_only.high_freq_min_should_match_by_count = Some(vec![0, 0, 0, 2]);
-        let Clause::Boolean(b) = high_only.build_query(100, &[Some(50), Some(60), Some(70)]) else {
-            panic!()
-        };
+        let b = boolean(high_only.build_query(100, &[Some(50), Some(60), Some(70)]));
         assert_eq!(msm(&b.should[0]), (3, 2));
         high_only.high_freq_min_should_match_by_count = Some(vec![0, 0, 0, 0]);
-        let Clause::Boolean(b) = high_only.build_query(100, &[Some(50), Some(60), Some(70)]) else {
-            panic!()
-        };
-        let Clause::Boost(inner) = &b.should[0] else {
-            panic!()
-        };
-        let Clause::Boolean(g) = inner.inner.as_ref() else {
-            panic!()
-        };
+        let b = boolean(high_only.build_query(100, &[Some(50), Some(60), Some(70)]));
+        let g = boosted_group(&b.should[0]);
         assert_eq!(
             g.must.len(),
             3,
@@ -345,15 +350,8 @@ mod tests {
             must.add("f", t);
         }
         must.low_freq_min_should_match_by_count = Some(vec![0, 0, 2]);
-        let Clause::Boolean(b) = must.build_query(100, &[Some(1), Some(2), Some(50)]) else {
-            panic!()
-        };
-        let Clause::Boost(inner) = &b.must[0] else {
-            panic!()
-        };
-        let Clause::Boolean(g) = inner.inner.as_ref() else {
-            panic!()
-        };
+        let b = boolean(must.build_query(100, &[Some(1), Some(2), Some(50)]));
+        let g = boosted_group(&b.must[0]);
         assert_eq!((g.must.len(), g.minimum_should_match), (2, 0));
     }
 
@@ -365,24 +363,15 @@ mod tests {
         for t in ["rare", "common", "absent"] {
             q.add("f", t);
         }
-        let Clause::Boolean(b) = q.build_query(100, &[Some(5), Some(26), None]) else {
-            panic!()
-        };
+        let b = boolean(q.build_query(100, &[Some(5), Some(26), None]));
         assert_eq!(b.must.len(), 1);
         assert_eq!(b.should.len(), 1);
         let mut only_high = CommonTermsQuery::new(Occur::Should, Occur::Should, 3.0).unwrap();
         only_high.add("f", "x");
         only_high.add("f", "y");
-        let Clause::Boolean(b) = only_high.build_query(100, &[Some(4), Some(9)]) else {
-            panic!()
-        };
+        let b = boolean(only_high.build_query(100, &[Some(4), Some(9)]));
         assert!(b.must.is_empty());
-        let Clause::Boost(inner) = &b.should[0] else {
-            panic!()
-        };
-        let Clause::Boolean(high) = inner.inner.as_ref() else {
-            panic!()
-        };
+        let high = boosted_group(&b.should[0]);
         assert_eq!(high.must.len(), 2, "only frequent terms become required");
     }
 
@@ -394,15 +383,8 @@ mod tests {
         for t in ["rare", "scarce", "common"] {
             q.add("f", t);
         }
-        let Clause::Boolean(b) = q.build_query(100, &[Some(5), Some(2), Some(26)]) else {
-            panic!()
-        };
-        let Clause::Boost(low) = &b.must[0] else {
-            panic!()
-        };
-        let Clause::Boolean(low) = low.inner.as_ref() else {
-            panic!()
-        };
+        let b = boolean(q.build_query(100, &[Some(5), Some(2), Some(26)]));
+        let low = boosted_group(&b.must[0]);
         assert_eq!(low.filter.len(), 2, "rare FILTER terms stay required");
         assert!(low.should.is_empty() && low.must.is_empty());
         assert_eq!(low.minimum_should_match, 0);

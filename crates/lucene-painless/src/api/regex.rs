@@ -191,6 +191,12 @@ fn translate(p: &str, flags: i32) -> Result<String, String> {
                     Some(h) => h,
                     None => return Err("unterminated range".into()),
                 };
+                // The literal writer already appended the opposite case of
+                // a letter. Keep the original endpoint next to the dash and
+                // emit the opposite case as a separate range below.
+                if fold && lo.is_ascii_alphabetic() {
+                    out.pop();
+                }
                 out.push('-');
                 out.push_str(&regex::escape(&hi.to_string()));
                 if fold {

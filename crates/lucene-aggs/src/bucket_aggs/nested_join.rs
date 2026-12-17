@@ -433,6 +433,12 @@ fn reverse_windows_agree_with_individual_hits() {
     assert_eq!(sparse.new_parent(3, u32::MAX), Some(5));
     assert!(sparse.dense_last.is_empty());
 
+    let mut lookup = make();
+    lookup.children = vec![0, 1, 3, 4];
+    assert_eq!(lookup.parent_and_child(1), (2, 0));
+    assert_eq!(lookup.parent_and_child(3), (5, 3));
+    assert_eq!(lookup.parent_and_child(5), (5, 3));
+    assert_eq!(lookup.parent_and_child(22), (i32::MAX, i32::MAX));
     let mut block = make();
     block.children = vec![0, 1, 3, 4, 5, 7, 8, 10, 14, 18];
     let mut totals = Vec::new();

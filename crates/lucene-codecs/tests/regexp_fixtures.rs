@@ -50,8 +50,18 @@ fn matches_real_lucene_regexp_on_every_pattern_and_term() {
     let cases = cases();
     assert!(cases.len() > 80, "fixture looks truncated: {}", cases.len());
 
+    let divergences = compare_cases(&terms, &cases);
+    assert!(
+        divergences.is_empty(),
+        "{} divergence(s) from real Lucene:\n{}",
+        divergences.len(),
+        divergences.join("\n")
+    );
+}
+
+fn compare_cases(terms: &[String], cases: &[(String, String)]) -> Vec<String> {
     let mut divergences = Vec::new();
-    for (pattern, mask) in &cases {
+    for (pattern, mask) in cases {
         match RegexpPattern::parse(pattern) {
             Err(err) => {
                 if mask != "ERR" {
@@ -85,12 +95,23 @@ fn matches_real_lucene_regexp_on_every_pattern_and_term() {
             }
         }
     }
-    assert!(
-        divergences.is_empty(),
-        "{} divergence(s) from real Lucene:\n{}",
-        divergences.len(),
-        divergences.join("\n")
-    );
+    divergences
+}
+
+#[test]
+fn the_fixture_reports_both_parse_disagreements_and_wrong_matches() {
+    let terms = ["a".into(), "b".into()];
+    let cases = [
+        ("[".into(), "00".into()),
+        ("a".into(), "ERR".into()),
+        ("b".into(), "10".into()),
+    ];
+    let errors = compare_cases(&terms, &cases);
+    assert_eq!(errors.len(), 4);
+    assert!(errors[0].contains("this port rejected"));
+    assert!(errors[1].contains("this port compiled"));
+    assert!(errors[2].contains("this port says false"));
+    assert!(errors[3].contains("this port says true"));
 }
 
 /// `literal_prefix` narrows `FieldTerms::regexp_intersect`'s scan to a
@@ -105,9 +126,8 @@ fn literal_prefix_is_a_true_prefix_of_every_term_real_lucene_accepts() {
         if mask == "ERR" {
             continue;
         }
-        let Ok(compiled) = RegexpPattern::parse(&pattern) else {
-            continue;
-        };
+        let compiled =
+            RegexpPattern::parse(&pattern).unwrap_or_else(|e| panic!("{pattern:?}: {e}"));
         let prefix = compiled.literal_prefix();
         for (term, accepted) in terms.iter().zip(mask.chars()) {
             if accepted == '1' {
@@ -134,9 +154,8 @@ fn a_dead_prefix_excludes_every_term_real_lucene_accepts() {
         if mask == "ERR" {
             continue;
         }
-        let Ok(compiled) = RegexpPattern::parse(&pattern) else {
-            continue;
-        };
+        let compiled =
+            RegexpPattern::parse(&pattern).unwrap_or_else(|e| panic!("{pattern:?}: {e}"));
         for probe in &terms {
             let Some(k) = compiled.dead_prefix_len(probe.as_bytes()) else {
                 continue;

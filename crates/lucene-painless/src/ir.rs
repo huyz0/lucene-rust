@@ -1306,3 +1306,6 @@ mod constant_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod decoder_tests;

@@ -210,5 +210,6 @@ mod tests {
         f.set_string_value("abc");
         assert_eq!(IndexableField::binary_value(&f).unwrap().as_ref(), &key[..]);
         assert_eq!(f.binary_value(), &key[..]);
+        assert!(f.token_stream(&Analyzer::keyword()).unwrap().is_none());
     }
 }

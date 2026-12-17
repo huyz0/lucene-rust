@@ -52,6 +52,7 @@ fn a_script_past_its_allocation_limits_fails_and_the_next_run_is_clean() {
     arena::set_limits(1 << 30, 1 << 30);
     assert!(run(doubled).is_ok());
     arena::set_limits(usize::MAX, usize::MAX);
+    assert_eq!(arena::limits(), (usize::MAX, usize::MAX));
 }
 
 /// A script over the IR node cap is refused when it is compiled, with the
@@ -62,6 +63,7 @@ fn a_script_over_the_ir_node_cap_is_refused_at_compile_time() {
     let body = |n: usize| format!("int a = 0; {} return a;", "a += 1;".repeat(n));
     assert!(compile(&body(9_000), 0).is_ok(), "no cap by default");
     arena::set_ir_nodes(arena::DEFAULT_IR_NODES);
+    assert_eq!(arena::ir_nodes(), arena::DEFAULT_IR_NODES);
     assert!(compile(&body(10), 0).is_ok());
     match compile(&body(9_000), 0) {
         Err(Refused::Compile { message, .. }) => {

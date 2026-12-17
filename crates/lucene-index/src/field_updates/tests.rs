@@ -563,3 +563,43 @@ fn a_base_doc_values_file_name_with_no_codec_component_yields_an_empty_suffix() 
     );
     assert_eq!(base_codec_suffix("_0.dvm", "_0", ".dvm"), "");
 }
+
+#[test]
+fn a_schema_number_collision_uses_the_next_free_segment_number() {
+    let mut infos = FieldInfos {
+        fields: vec![
+            field("a", 8, DocValuesType::Numeric),
+            field("b", 2, DocValuesType::Binary),
+        ],
+    };
+    let schema = [field("c", 2, DocValuesType::Numeric)];
+    for _ in 0..2 {
+        let idx =
+            field_index_or_construct(&mut infos, "_0", 2, &schema, DocValuesType::Numeric).unwrap();
+        assert_eq!(infos.fields[idx].name, "c");
+        assert_eq!(infos.fields[idx].number, 9);
+    }
+    assert_eq!(infos.fields.len(), 3);
+    assert_eq!(infos.fields[1].name, "b");
+    assert_eq!(infos.fields[1].number, 2);
+}
+
+#[test]
+fn a_missing_generation_data_file_does_not_fall_back_to_the_base() {
+    let tmp = tempdir("missing-generation-data");
+    let dir = FsDirectory::open(&tmp);
+    let fields = vec![field("val", 0, DocValuesType::Numeric)];
+    let mut sci = build_segment(&dir, &fields, Some(&[10, 20, 30]), false, 3);
+    write_field_updates(&dir, &mut sci, &[(0, vec![(1, Some(99))])], &[], SUFFIX).unwrap();
+    dir.delete_file("_0_1_Lucene90_0.dvd").unwrap();
+    assert!(matches!(
+        write_field_updates(&dir, &mut sci, &[(0, vec![(2, Some(88))])], &[], SUFFIX),
+        Err(Error::MissingGenerationFile {
+            field_number: 0,
+            gen: 1,
+            ext: "dvd",
+            ..
+        })
+    ));
+    assert_eq!(sci.doc_values_gen, 1);
+}

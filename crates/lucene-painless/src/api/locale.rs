@@ -91,3 +91,14 @@ pub fn static_field(class: &str, name: &str) -> Option<Value> {
     };
     Some(Value::object(Locale { language, country }))
 }
+
+#[test]
+fn locale_constants_have_java_identity_and_language_tags() {
+    use super::test_support::t;
+    for (name, tag) in [("ROOT", "und"), ("UK", "en-GB"), ("FRENCH", "fr")] {
+        let value = static_field(CLASS, name).unwrap();
+        assert_eq!(value.class_name(), CLASS);
+        assert_eq!(t(&value, "toLanguageTag", &[]), tag);
+    }
+    assert!(static_field(CLASS, "UNKNOWN").is_none());
+}

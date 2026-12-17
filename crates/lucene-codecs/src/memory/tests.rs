@@ -971,3 +971,5 @@ fn direct_reader_without_positions_needs_no_pos_file() {
     let mut p = e.postings(true).unwrap();
     assert_eq!(p.next_position(), -1);
 }
+
+mod dictionary_adapter;

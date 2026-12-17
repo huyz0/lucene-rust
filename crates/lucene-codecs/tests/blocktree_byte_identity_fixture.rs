@@ -190,3 +190,11 @@ fn compressed_suffixes_and_singleton_runs_are_byte_identical_to_lucene() {
     assert_same_bytes("tmd", &out.tmd, &raw_in(&dir, &m, "tmd"));
     assert_same_bytes("psm", &out.psm, &raw_in(&dir, &m, "psm"));
 }
+
+#[test]
+#[should_panic(
+    expected = "tim: first difference at byte 3 of 3 (Lucene wrote 4): port [01, 02, 03] vs Lucene [01, 02, 03, 04]"
+)]
+fn byte_identity_diagnostics_locate_a_truncated_prefix() {
+    assert_same_bytes("tim", &[1, 2, 3], &[1, 2, 3, 4]);
+}

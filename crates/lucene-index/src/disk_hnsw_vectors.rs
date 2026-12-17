@@ -168,3 +168,24 @@ pub fn open_local(
         &QuantizerRegistry::with_builtins(),
     )
 }
+
+#[test]
+fn empty_groups_skip_files_but_still_validate_the_disk_quantizer() {
+    let id = [0; ID_LENGTH];
+    for format in [
+        KnnVectorsFormat::default(),
+        KnnVectorsFormat::hnsw_disk(0, 16, 100).unwrap(),
+    ] {
+        assert!(write(format, &[], &id, "0").unwrap().is_none());
+    }
+    let invalid = KnnVectorsFormat::HnswDisk {
+        quantizer: u8::MAX,
+        max_conn: 16,
+        beam_width: 100,
+        product: None,
+    };
+    assert!(matches!(
+        write(invalid, &[], &id, "0"),
+        Err(lucene_disk_hnsw::Error::IllegalArgument(message)) if message.contains("255")
+    ));
+}

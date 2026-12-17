@@ -1113,6 +1113,45 @@ mod tests {
     use super::super::base_index_file_format::plain_writer;
     use super::*;
 
+    #[test]
+    fn thread_failures_remain_distinct_from_worker_panics() {
+        std::thread::scope(|scope| {
+            assert_eq!(join(scope.spawn(|| Ok(()))), None);
+            assert_eq!(
+                join(scope.spawn(|| Err("refresh failed".into()))).as_deref(),
+                Some("refresh failed")
+            );
+            assert_eq!(
+                join(scope.spawn(|| panic!("unexpected failure"))).as_deref(),
+                Some("a thread panicked")
+            );
+        });
+    }
+
+    #[test]
+    fn unchanged_bad_commit_returns_its_open_error() {
+        let tmp = TempDir::new("retry-open");
+        let dir = FsDirectory::open(tmp.path());
+        let mut writer = plain_writer(&dir);
+        writer.add_fields_document(&doc("0", None)).unwrap();
+        writer.commit().unwrap();
+        let reader = DirectoryReader::open(&dir).unwrap();
+        assert!(open_if_changed_retrying(&reader, &dir).unwrap().is_none());
+        writer.add_fields_document(&doc("1", None)).unwrap();
+        writer.commit().unwrap();
+        writer.close().unwrap();
+        let newer = open_if_changed_retrying(&reader, &dir).unwrap().unwrap();
+        assert_eq!(newer.num_docs(), 2);
+        let name = dir
+            .list_all()
+            .unwrap()
+            .into_iter()
+            .find(|n| n.starts_with("segments_"))
+            .unwrap();
+        std::fs::write(tmp.path().join(name), b"invalid commit").unwrap();
+        assert!(open_if_changed_retrying(&reader, &dir).is_err());
+    }
+
     fn doc(id: &str, pack: Option<&str>) -> Document {
         let mut d = Document::new();
         d.add(StringField::new("docid", id.to_string(), Store::Yes));

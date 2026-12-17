@@ -824,6 +824,7 @@ fn overlapping_readers_keep_one_reservation_until_the_last_release() {
             pager.admit(file, i);
         }
     }
+    prefetch_on(pager, &[&a, &b, &a[1..]]).unwrap();
     let hold = residency::prefetch_pinned_on(pager, &[&a, &a[1..], &[]]).unwrap();
     let shared = residency::prefetch_pinned_on(pager, &[&a[4096..]]).unwrap();
     assert_eq!(
@@ -885,4 +886,237 @@ fn a_failed_parallel_prefetch_releases_all_holds_and_retains_decode_failure() {
     one.inflight[1].store(true, Ordering::Release);
     assert!(one.missing(&[(4096, usize::MAX), (8192, 1)]).is_empty());
     assert!(one.fill(&[]).is_ok());
+}
+
+#[test]
+fn read_ahead_hints_do_not_hide_missing_pages_after_a_failed_fetch() {
+    // The public address-based API consults a process-wide OnceLock. Give
+    // this test a private process so other tests still see the real pager.
+    const CHILD: &str = "LUCENE_STORE_TEST_READ_AHEAD";
+    if std::env::var_os(CHILD).is_none() {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .arg("--exact")
+            .arg("paged_input::tests::read_ahead_hints_do_not_hide_missing_pages_after_a_failed_fetch")
+            .arg("--nocapture")
+            .env(CHILD, "1")
+            .env("PAGE_CACHE_FAULT_HANDLING", "ThReAdS")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert!(
+            String::from_utf8_lossy(&output.stdout).contains("read-ahead checked"),
+            "{output:?}"
+        );
+        return;
+    }
+    static PAGER: OnceLock<Pager> = OnceLock::new();
+    let pager = PAGER.get_or_init(admission_pager);
+    assert_eq!(Faults::from_env(), Faults::Handlers);
+    assert!(GLOBAL.set(Some(pager)).is_ok());
+    let bytes = vec![7; 8192];
+    let (file, filler) = registered_pages(pager, &bytes, false);
+    // An empty request and an ordinary buffer never consume admission.
+    let plain = residency::prefetch_pinned(&[b"ordinary bytes", &[]]).unwrap();
+    assert_eq!(pager.holds.read().unwrap().required_resident_bytes(4096), 0);
+    drop(plain);
+    assert!(crate::is_resident(b"ordinary bytes"));
+    assert!(!crate::is_resident(&bytes));
+    assert!(crate::is_prefetchable(&bytes));
+    crate::read_ahead(&bytes[..0]);
+    assert!(filler.requested.lock().unwrap().is_empty());
+
+    file.live[0].store(true, Ordering::Release);
+    assert!(crate::is_resident(&bytes[..4096]));
+    assert!(!crate::is_resident(&bytes[..4097]));
+    crate::read_ahead(&bytes);
+    assert_eq!(*filler.requested.lock().unwrap(), vec![vec![1]]);
+    assert!(!crate::is_resident(&bytes));
+    assert!(crate::prefetch(&[&bytes]).is_err());
+    assert_eq!(*filler.requested.lock().unwrap(), vec![vec![1], vec![1]]);
+    assert!(residency::prefetch_pinned(&[&bytes]).is_err());
+    assert_eq!(pager.holds.read().unwrap().required_resident_bytes(4096), 0);
+    file.live[1].store(true, Ordering::Release);
+    let hold = residency::prefetch_pinned(&[&bytes[..8], &bytes[8190..]]).unwrap();
+    assert_eq!(
+        pager.holds.read().unwrap().required_resident_bytes(4096),
+        12288
+    );
+    drop(hold);
+    assert_eq!(pager.holds.read().unwrap().required_resident_bytes(4096), 0);
+    // A failed worker holding the registry lock must not make the
+    // remaining registrations invisible or turn failed reads into hits.
+    assert!(std::thread::spawn(move || {
+        let _guard = pager.files.write().unwrap();
+        panic!("registration interrupted");
+    })
+    .join()
+    .is_err());
+    file.live[1].store(false, Ordering::Release);
+    assert!(is_paged(&bytes));
+    assert!(may_fetch(&bytes));
+    assert!(!is_resident(&bytes));
+    assert!(prefetch(&[&bytes]).is_err());
+    assert!(!pager.resolve(file.base + file.len, None));
+    assert!(is_resident(&bytes[bytes.len()..]));
+    println!("read-ahead checked");
+}
+
+#[test]
+fn a_short_batch_never_publishes_misaligned_pages() {
+    struct Short;
+    impl PageFiller for Short {
+        fn fill(&self, _: &[u64]) -> Result<Vec<Arc<[u8]>>> {
+            Ok(vec![Arc::from([1u8; 32])])
+        }
+    }
+    let sink: PageSink = Arc::new(|_, _| panic!("partial page published"));
+    let error = Short.fill_into(&[0, 2], &sink).unwrap_err();
+    assert_eq!(error.to_string(), "1 of 2 pages returned");
+    assert_eq!(undecodable(&error).to_string(), error.to_string());
+    // Retrying just the missing page should publish the supplied index,
+    // even when it is not the first page in the file.
+    let delivered = Arc::new(Mutex::new(Vec::new()));
+    let calls = delivered.clone();
+    let retry: PageSink = Arc::new(move |page, bytes| {
+        calls.lock().unwrap().push((page, bytes.to_vec()));
+    });
+    Short.fill_into(&[2], &retry).unwrap();
+    assert_eq!(*delivered.lock().unwrap(), [(2, vec![1; 32])]);
+}
+
+#[test]
+fn prefetch_surfaces_abandoned_callbacks_and_worker_failures() {
+    enum BrokenWorker {
+        Lost,
+        Failed,
+        Panicked,
+    }
+    impl PageFiller for BrokenWorker {
+        fn fill(&self, _: &[u64]) -> Result<Vec<Arc<[u8]>>> {
+            panic!("worker stopped before delivering a page")
+        }
+        fn fill_background(&self, _: Vec<u64>, _: PageSink, done: BackgroundDone) -> bool {
+            match self {
+                Self::Lost => true,
+                Self::Failed => {
+                    done(Err(Error::Io(std::io::Error::other("read interrupted"))));
+                    true
+                }
+                Self::Panicked => false,
+            }
+        }
+    }
+    static PAGER: OnceLock<Pager> = OnceLock::new();
+    let pager = PAGER.get_or_init(admission_pager);
+    for (failure, expected) in [
+        (BrokenWorker::Lost, "a page read did not complete"),
+        (BrokenWorker::Failed, "read interrupted"),
+        (BrokenWorker::Panicked, "a prefetch thread panicked"),
+    ] {
+        // No worker can supply bytes. The zero-length handle exercises
+        // completion and error handling without a kernel fault handler.
+        let input = pager
+            .open(0, 4096, Arc::new(failure), "interrupted")
+            .unwrap();
+        let work = [(input.file.clone(), vec![0])];
+        let err = prefetch_files(&work).unwrap_err();
+        assert_eq!(err.to_string(), expected);
+        assert!(
+            input.file.check().is_ok(),
+            "a transient failure must permit retry"
+        );
+    }
+}
+
+#[test]
+fn prefetch_retains_the_first_error_when_other_files_are_already_unreadable() {
+    static PAGER: OnceLock<Pager> = OnceLock::new();
+    let pager = PAGER.get_or_init(admission_pager);
+    let a = vec![0u8; 4096];
+    let b = vec![0u8; 4096];
+    let (one, first) = registered_pages(pager, &a, false);
+    let (two, second) = registered_pages(pager, &b, false);
+    let _ = one.fail("bad header");
+    two.unreadable[0].store(true, Ordering::Release);
+    two.unreadable_count.store(1, Ordering::Release);
+    let mut work = [(one.clone(), Vec::new()), (two, vec![0])];
+    assert!(
+        matches!(prefetch_files(&work),Err(Error::Corrupted(message)) if message=="bad header")
+    );
+    work.reverse();
+    assert!(prefetch_files(&work)
+        .unwrap_err()
+        .to_string()
+        .contains("page 0"));
+    assert!(first.requested.lock().unwrap().is_empty());
+    assert!(second.requested.lock().unwrap().is_empty());
+    crate::read_failures::forget(one.owner());
+}
+
+#[test]
+fn a_declined_background_read_returns_only_unclaimed_pages() {
+    static PAGER: OnceLock<Pager> = OnceLock::new();
+    let pager = PAGER.get_or_init(admission_pager);
+    let bytes = vec![0u8; 3 * 4096];
+    let (file, reader) = registered_pages(pager, &bytes, false);
+    file.inflight[1].store(true, Ordering::Release);
+    assert_eq!(file.start_background(&[0, 1, 2]), [0, 2]);
+    assert_eq!(file.missing(&[(0, bytes.len())]), [0, 2]);
+    file.finish_background(&[1]);
+    assert_eq!(file.missing(&[(0, bytes.len())]), [0, 1, 2]);
+    assert!(reader.requested.lock().unwrap().is_empty());
+    // The weak registration no longer denotes an open file.
+    drop(file);
+    prefetch_on(pager, &[&bytes]).unwrap();
+    assert!(reader.requested.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_failed_kernel_registration_does_not_consume_page_budget() {
+    static PAGER: OnceLock<Pager> = OnceLock::new();
+    // The admission fixture's descriptor is /dev/null. It cannot register
+    // a live mapping, even when the requested page size is valid.
+    let pager = PAGER.get_or_init(admission_pager);
+    let page = pager.os_page;
+    let filler = pattern(page, page);
+    assert!(matches!(
+        pager.open(page, page, filler.clone(), "registration"),
+        Err(Error::Io(_))
+    ));
+    assert!(pager.files.read().unwrap().is_empty());
+    assert_eq!(pager.resident_bytes(), 0);
+    assert_eq!(filler.calls.load(Ordering::Relaxed), 0);
+    assert!(pager
+        .open(0, page, filler, "empty")
+        .unwrap()
+        .bytes()
+        .is_empty());
+}
+
+#[test]
+fn expiring_an_unreadable_page_invalidates_a_racing_admission() {
+    static PAGER: OnceLock<Pager> = OnceLock::new();
+    let pager = PAGER.get_or_init(admission_pager);
+    let data = vec![0u8; 4096];
+    let (file, _) = registered_pages(pager, &data, false);
+    // A completed read raced with a failed page's replacement. A later
+    // retry must fetch it again and must not charge the same page twice.
+    file.unreadable[0].store(true, Ordering::Release);
+    file.unreadable_count.store(1, Ordering::Release);
+    pager
+        .unreadable
+        .lock()
+        .unwrap()
+        .push((Arc::downgrade(&file), 0, std::time::Instant::now()));
+    file.live[0].store(true, Ordering::Release);
+    pager.admit(&file, 0);
+    assert_eq!(pager.resident_bytes(), 4096);
+    assert!(file.check_readable(&[0]).is_err());
+    pager.drop_unreadable(Duration::ZERO);
+    assert_eq!(pager.resident_bytes(), 0);
+    assert!(!file.all_resident());
+    assert_eq!(file.missing(&[(0, 4096)]), [0]);
+    assert!(file.check_readable(&[0]).is_ok());
+    pager.drop_unreadable(Duration::ZERO);
+    assert_eq!(pager.resident_bytes(), 0);
 }

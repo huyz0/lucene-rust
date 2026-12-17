@@ -2238,3 +2238,204 @@ fn cached_chunk_skips_reader_setup_only_for_the_same_segment() {
     assert_eq!(spy.saw, 4);
     assert!(same.stored.as_ref().unwrap().meta.get().is_some());
 }
+
+#[test]
+fn query_cache_opt_out_is_shared_only_by_clones_of_the_same_core() {
+    let dir = FsDirectory::open(fixture_dir());
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let clone = reader.segment_readers()[0].clone();
+    assert!(!clone.query_cache.query_results_disabled());
+    reader.disable_query_caching();
+    assert!(clone.query_cache.query_results_disabled());
+    let fresh = DirectoryReader::open(&dir).unwrap();
+    assert!(!fresh.segment_readers()[0]
+        .query_cache
+        .query_results_disabled());
+}
+
+#[test]
+fn simpletext_doc_values_are_materialized_once_for_repeated_searches() {
+    let dir = FsDirectory::open(fixture_dir().join("../simpletext_search/index"));
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let first = &reader.segment_readers()[0];
+    assert!(first.doc_values_data().is_none());
+    let mut opened = reader.open_segments().unwrap();
+    opened.open_points().unwrap();
+    assert!(first.simpletext_flat_vectors().unwrap().is_some());
+    let data = first.doc_values_data().unwrap();
+    assert!(!data.is_empty());
+    let mut second = reader.open_segments().unwrap();
+    second.open_points().unwrap();
+    assert!(first.simpletext_flat_vectors().unwrap().is_some());
+    assert!(std::ptr::eq(data, first.doc_values_data().unwrap()));
+}
+
+#[test]
+fn partial_term_vector_group_reports_the_number_of_files_found() {
+    let tmp = lucene_util::test_support::TempDir::new("partial-term-vectors");
+    let dir = FsDirectory::open(tmp.path());
+    let id = [2; ID_LENGTH];
+    let commit = flush_stored_only(&dir, "_0", id, "document");
+    let path = tmp.path().join("_0.si");
+    let mut info = segment_info::parse(&std::fs::read(&path).unwrap(), &id).unwrap();
+    for (found, name) in [(1, "_0.tvd"), (2, "_0.tvx")] {
+        info.files.push(name.into());
+        std::fs::write(tmp.path().join(name), [0; 4]).unwrap();
+        std::fs::write(&path, segment_info::write(&info, "")).unwrap();
+        let error = SegmentReader::open(&dir, &commit, 0).expect_err("partial term vectors");
+        assert!(
+            matches!(error,Error::PartialTermVectorsFiles{found:n,..} if n==found),
+            "{error:?}"
+        );
+    }
+}
+
+#[test]
+fn stored_runs_follow_reverse_reads_and_apply_the_views_hidden_fields() {
+    let reader = DirectoryReader::open(&FsDirectory::open(
+        fixture_dir().join("../stored_fields_index"),
+    ))
+    .unwrap();
+    let names = reader
+        .segment_readers()
+        .iter()
+        .map(|seg| {
+            seg.field_infos()
+                .fields
+                .iter()
+                .map(|f| f.name.clone())
+                .collect()
+        })
+        .collect::<Vec<_>>();
+    let masked = reader.with_hidden_fields(&names).unwrap();
+    for (seg, visible) in [
+        (&reader.segment_readers()[0], true),
+        (&masked.segment_readers()[0], false),
+    ] {
+        let empty = std::collections::HashSet::new();
+        let mut spy = Spy {
+            hidden: seg.hidden_fields().unwrap_or(&empty),
+            asked: 0,
+            saw: 0,
+        };
+        let mut run = seg.stored_run();
+        assert!(run.visit(2, &mut spy).unwrap());
+        assert!(run.chunk.is_none());
+        assert!(run.visit(1, &mut spy).unwrap());
+        assert!(run.chunk.is_some());
+        assert!(run.visit(0, &mut spy).unwrap());
+        assert_eq!(spy.saw, if visible { 3 } else { 0 });
+        if !visible {
+            assert_eq!(spy.asked, 0);
+        }
+    }
+}
+
+#[test]
+fn stored_runs_fall_back_to_simpletext_documents() {
+    let reader = DirectoryReader::open(&FsDirectory::open(
+        fixture_dir().join("../simpletext_search/index"),
+    ))
+    .unwrap();
+    let seg = &reader.segment_readers()[0];
+    let empty = std::collections::HashSet::new();
+    let mut run = seg.stored_run();
+    for doc in [0, 1] {
+        let mut direct = Spy {
+            hidden: &empty,
+            asked: 0,
+            saw: 0,
+        };
+        let mut ranged = Spy {
+            hidden: &empty,
+            asked: 0,
+            saw: 0,
+        };
+        assert_eq!(
+            run.visit(doc, &mut ranged).unwrap(),
+            seg.visit_stored_document(doc, &mut direct).unwrap()
+        );
+        assert_eq!((ranged.asked, ranged.saw), (direct.asked, direct.saw));
+        assert!(run.chunk.is_none());
+    }
+}
+
+#[test]
+fn vector_search_pins_metadata_and_codes_but_only_warms_random_access_files() {
+    use super::disk_hnsw_files::DiskInput;
+    let reader = DirectoryReader::open(&FsDirectory::open(fixture_dir())).unwrap();
+    let mut seg = reader.segment_readers()[0].clone();
+    // Distinct byte tags identify the backing files without opening a codec.
+    let file = |tag: u8| Arc::new(Input::Owned(vec![tag]));
+    let instance = |tag: u8| CodecFiles {
+        data: file(tag),
+        meta: file(tag.saturating_add(1)),
+        index: None,
+        graph_meta: None,
+        ivf: None,
+        scalar_quantized: None,
+        hnsw_codes: None,
+        disk_hnsw: None,
+        faiss: None,
+        suffix: format!("format_{tag}"),
+        flat_reader: OnceLock::new(),
+        graph_reader: OnceLock::new(),
+    };
+    seg.vectors = vec![
+        Arc::new(CodecFiles {
+            scalar_quantized: Some(ScalarQuantizedFiles {
+                meta: file(2),
+                data: file(3),
+                reader: OnceLock::new(),
+            }),
+            ..instance(0)
+        }),
+        Arc::new(CodecFiles {
+            hnsw_codes: Some(HnswCodesFiles {
+                meta: file(6),
+                data: file(7),
+                reader: OnceLock::new(),
+            }),
+            ..instance(4)
+        }),
+        Arc::new(CodecFiles {
+            ivf: Some(IvfFiles {
+                meta: file(10),
+                postings: file(11),
+                vectors: file(12),
+                reader: OnceLock::new(),
+            }),
+            ..instance(8)
+        }),
+        Arc::new(CodecFiles {
+            disk_hnsw: Some(DiskHnswFiles::new(
+                file(15),
+                DiskInput::Eager(file(16)),
+                DiskInput::Eager(file(17)),
+            )),
+            ..instance(13)
+        }),
+        Arc::new(CodecFiles {
+            faiss: Some(FaissFiles {
+                sandbox: Some((file(20), file(21))),
+                stock: vec![("embedding".to_string(), file(22))],
+                reader: OnceLock::new(),
+            }),
+            ..instance(18)
+        }),
+    ];
+    let mut pinned = Vec::new();
+    seg.visit_vector_search_ranges(|bytes| pinned.push(bytes[0]));
+    pinned.sort_unstable();
+    assert_eq!(pinned, (0..23).collect::<Vec<u8>>());
+    let warm = seg
+        .vector_warm_ranges()
+        .iter()
+        .map(|bytes| bytes[0])
+        .collect::<Vec<_>>();
+    if lucene_store::read_advice::fits_warm(1) {
+        assert_eq!(warm, [0, 3, 4, 7, 8, 12, 13, 17, 18]);
+    } else {
+        assert!(warm.is_empty());
+    }
+}

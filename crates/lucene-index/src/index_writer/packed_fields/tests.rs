@@ -198,3 +198,38 @@ fn a_packed_document_is_small() {
     assert!(out.len() < 40, "{} bytes", out.len());
     assert!(f.ram_bytes() > 4 * out.len());
 }
+
+#[test]
+fn shared_text_and_owned_strings_can_share_a_packed_shape() {
+    let mut packed = PackedFields::default();
+    for value in [
+        FieldValue::Shared("雪😀".into()),
+        FieldValue::String("next".into()),
+    ] {
+        let mut fields = sample(0);
+        fields.doc_values = vec![StoredField {
+            field_number: 8,
+            value,
+        }];
+        packed.push(fields);
+    }
+    let docs = packed.unpack().unwrap();
+    for (doc, expected) in docs.iter().zip(["雪😀", "next"]) {
+        assert!(matches!(&doc.doc_values[0].value, FieldValue::String(s) if s == expected));
+    }
+    assert_eq!(docs.len(), 2);
+}
+
+#[test]
+fn packed_document_rejects_an_unknown_tag_and_a_truncated_value() {
+    for malformed_tag in [true, false] {
+        let mut packed = PackedFields::default();
+        packed.push(sample(1));
+        if malformed_tag {
+            std::sync::Arc::make_mut(&mut packed.blocks[0])[0] = u8::MAX;
+        } else {
+            std::sync::Arc::make_mut(&mut packed.blocks[0]).pop();
+        }
+        assert!(packed.unpack().is_err());
+    }
+}

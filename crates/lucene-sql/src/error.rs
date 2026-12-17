@@ -70,3 +70,24 @@ impl Error {
 pub(crate) fn external(err: impl std::error::Error + Send + Sync + 'static) -> DataFusionError {
     DataFusionError::External(Box::new(err))
 }
+
+#[cfg(all(test, feature = "sql"))]
+#[test]
+fn stopped_preserves_the_request_failure_through_a_stream_error() {
+    use lucene_util::memory::{Exceeded, Reason};
+    let failure = Error::from(Exceeded {
+        reason: Reason::Request,
+        message: "request refused".into(),
+    });
+    let wrapped = Error::from(external(failure));
+    let stopped = wrapped.stopped().unwrap();
+    assert_eq!(stopped.reason, Reason::Request);
+    assert_eq!(stopped.message, "request refused");
+    assert!(Error::from(external(Error::unsupported("unsupported")))
+        .stopped()
+        .is_none());
+    assert!(Error::from(DataFusionError::Execution("failed".into()))
+        .stopped()
+        .is_none());
+    assert!(Error::unsupported("unsupported").stopped().is_none());
+}

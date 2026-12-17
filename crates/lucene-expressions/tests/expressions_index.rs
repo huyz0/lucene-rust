@@ -114,7 +114,7 @@ fn expressions_over_a_real_index() {
     // The sort field orders by the expression (descending), the missing
     // documents (value 0 there) included.
     let first = searcher.search(&match_all(), 40).unwrap();
-    let rescorer = ExpressionRescorer::new(e.clone(), &bindings).unwrap();
+    let rescorer = e.rescorer(&bindings).unwrap();
     let rescored = rescorer.rescore(&ctx, &first, 40).unwrap();
     assert_eq!(rescored.score_docs.len(), first.score_docs.len());
     let by_expression = |doc: i32| want[doc as usize];
@@ -155,6 +155,14 @@ impl DoubleValuesSource for Counting {
     }
     fn describe(&self) -> String {
         format!("counting({})", self.0.describe())
+    }
+
+    // Rewriting removes the counting wrapper without changing the values.
+    fn rewrite(
+        &self,
+        _: &lucene_search::function::TopLevel<'_>,
+    ) -> lucene_search::Result<Option<Arc<dyn DoubleValuesSource>>> {
+        Ok(Some(Arc::clone(&self.0)))
     }
 }
 
@@ -205,6 +213,22 @@ fn a_caching_source_reads_a_shared_variable_once() {
             let c = n[doc].unwrap_or(0.0);
             assert_eq!(g.unwrap(), c * 2.0 + (c + 1.0), "doc {doc}");
         }
+        assert!(!source.is_cacheable(&ctx, 0));
+        let key = source.equality_key();
+        assert_eq!(key.starts_with("CachingExpressionValueSource("), caching);
+        assert!(key.contains("counting("));
+        let top = lucene_search::function::TopLevel::of_searcher(&searcher, None);
+        let rewritten = source.rewrite(&top).unwrap().unwrap();
+        assert!(rewritten.rewrite(&top).unwrap().is_none());
+        assert!(!rewritten.equality_key().contains("counting("));
+        assert_eq!(
+            rewritten
+                .equality_key()
+                .starts_with("CachingExpressionValueSource("),
+            caching
+        );
+        assert_eq!(read(&ctx, rewritten.as_ref(), &max_docs), got);
+        assert_eq!(reads.load(Ordering::Relaxed), per_leaf * max_docs.len());
         values.push(got);
     }
     assert_eq!(values[0], values[1]);

@@ -826,6 +826,17 @@ mod tests {
     }
 
     #[test]
+    fn word_boundaries_are_utf16_offsets_and_must_start_a_code_point() {
+        let sentence: Vec<_> = "𐐀๑".encode_utf16().collect();
+        assert!(starts_with_letter_or_digit(&sentence, 0));
+        assert!(starts_with_letter_or_digit(&sentence, 2));
+        for offset in [DONE, 1, 3, 4] {
+            assert!(!starts_with_letter_or_digit(&sentence, offset));
+        }
+        assert!(!starts_with_letter_or_digit(&sentence[..1], 0));
+    }
+
+    #[test]
     fn stop_set_and_normalize_work() {
         let a = ThaiAnalyzer::default();
         assert!(a.stopwords().contains("และ"));

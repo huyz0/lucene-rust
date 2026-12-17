@@ -305,7 +305,9 @@ fn a_declaration_is_told_from_an_expression_by_its_name() {
 
 #[test]
 fn refusals_say_where_and_what() {
-    assert_eq!(fails("int x = ;").offset, 8);
+    let error = fails("int x = ;");
+    assert_eq!(error.offset, 8);
+    assert_eq!(error.to_string(), format!("{} at offset 8", error.message));
     assert!(fails("x +").message.contains("expression"));
     assert!(fails("if (x) y 1").message.contains(';'));
     assert!(fails("a.\nb").message.contains("name"));

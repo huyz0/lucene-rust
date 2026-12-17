@@ -105,6 +105,16 @@ public class DumpUnicodeScripts {
           }
 
           #[test]
+          fn script_names_round_trip_and_require_an_exact_match() {
+              for (i, name) in SCRIPT_NAMES.iter().enumerate() {
+                  assert_eq!(usize::from(script_index(name)), i);
+              }
+              for invalid in ["", "LAT", "Latin", "LATIN ", "LATIX"] {
+                  assert_eq!(script_index(invalid), u8::MAX);
+              }
+          }
+
+          #[test]
           fn scripts_of_the_jdk() {
               let name = |u: u16| unicode_script_name(unicode_script_of(u));
               assert_eq!(name(0x41), "LATIN");

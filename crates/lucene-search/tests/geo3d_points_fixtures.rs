@@ -431,3 +431,20 @@ fn the_big_segment_matches_lucene_on_both_indexes() {
         "over this port's index"
     );
 }
+
+#[test]
+fn fixture_sort_rejects_invalid_latitudes_and_escapes_error_text() {
+    let pm = model("s");
+    for args in [
+        &["odist", "91", "0", "100"][..],
+        &["obox", "-91", "10", "15", "20"][..],
+        &["opath", "-91;30", "1;2", "5"][..],
+    ] {
+        assert!(sort_field("s", &pm, args).is_err(), "{args:?}");
+    }
+    let error = lucene_search::Error::IllegalArgument("bad\tbound\n".into());
+    assert_eq!(
+        sorted(Err(error)),
+        "E\tjava.lang.IllegalArgumentException\tbad\\tbound\\n"
+    );
+}

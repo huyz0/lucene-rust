@@ -11,6 +11,7 @@
 
 /// One row of the scanner's state table.
 #[derive(Clone, Copy)]
+#[cfg_attr(test, derive(Debug, PartialEq, Eq))]
 pub(super) struct Row {
     pub action: u8,
     pub char_class: u16,
@@ -168,3 +169,22 @@ pub(super) const TABLE: [Row; 104] = [
     r(20, 255, 103, 0, false),
     r(6, 255, 103, 0, true), // errorDeath
 ];
+
+#[test]
+fn scanner_errors_go_directly_to_the_terminal_state() {
+    let terminal = r(DO_EXIT, 255, 103, 0, true);
+    for action in [
+        DO_RULE_ERROR,
+        DO_RULE_ERROR_ASSIGN_EXPR,
+        DO_TAG_EXPECTED_ERROR,
+        DO_VARIABLE_NAME_EXPECTED_ERR,
+    ] {
+        let mut errors = TABLE.iter().filter(|row| row.action == action).peekable();
+        assert!(errors.peek().is_some());
+        for row in errors {
+            assert!(!row.next_char);
+            assert_eq!(row.push_state, 0);
+            assert_eq!(TABLE[usize::from(row.next_state)], terminal);
+        }
+    }
+}

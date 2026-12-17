@@ -494,3 +494,36 @@ fn numeric_join_averages_divide_in_float_before_10_6() {
     assert_eq!(old.into_sorted(), vec![(1, float_avg)]);
     assert_eq!(new.into_sorted(), vec![(1, double_avg)]);
 }
+
+#[test]
+fn term_join_sums_use_the_host_versions_precision() {
+    for (host, expected) in [(Version::LUCENE_10_5_1, 0.0), (Version::LUCENE_10_6_0, 2.0)] {
+        for multiple in [false, true] {
+            let mut collector =
+                TermsWithScoreCollector::new("id", multiple, ScoreMode::Total).for_lucene(host);
+            let id = collector.slot(b"key").unwrap();
+            for score in [1.0e8_f32, 1.0, 1.0, -1.0e8] {
+                if multiple {
+                    collector.collect_mv(id, score);
+                } else {
+                    collector.collect_sv(id, score);
+                }
+            }
+            let (_, _, scores) = collector.into_terms_and_scores();
+            assert_eq!(scores, [expected]);
+        }
+    }
+}
+
+#[test]
+fn invalid_segment_ordinals_leave_previously_collected_terms_intact() {
+    let mut seen = FixedBitSet::new(3);
+    mark(&mut seen, 1).unwrap();
+    for ordinal in [-1, 3, i64::MAX] {
+        assert!(
+            matches!(mark(&mut seen,ordinal),Err(Error::IllegalState(message)) if message.contains("outside the segment's 3 values"))
+        );
+    }
+    assert_eq!(seen.cardinality(), 1);
+    assert!(seen.get(1));
+}
