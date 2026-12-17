@@ -100,6 +100,9 @@ public final class NativeReaders {
     /** The names of the leaf wrappers whose filtering is a view the native side holds. */
     private final java.util.Set<String> viewLeaves;
 
+    /** The path a native reader opens for a segment's directory, or {@code null} when it cannot read it. */
+    private final java.util.function.Function<org.apache.lucene.store.Directory, Path> paths;
+
     public NativeReaders() {
         this(NativeReaders::byLoader, java.util.Set.of(SECURITY_LEAF));
     }
@@ -113,8 +116,18 @@ public final class NativeReaders {
 
     /** For tests, whose wrappers share the plugin's class loader. */
     NativeReaders(java.util.function.Predicate<Class<?>> engineClass, java.util.Set<String> viewLeaves) {
+        this(engineClass, viewLeaves, NativeStores::readPath);
+    }
+
+    /** For tests that read a directory through another path rule (a searchable snapshot's, say). */
+    NativeReaders(
+        java.util.function.Predicate<Class<?>> engineClass,
+        java.util.Set<String> viewLeaves,
+        java.util.function.Function<org.apache.lucene.store.Directory, Path> paths
+    ) {
         this.engineClass = engineClass;
         this.viewLeaves = viewLeaves;
+        this.paths = paths;
     }
 
     private final ConcurrentHashMap<IndexReader.CacheKey, Acquired> byReader = new ConcurrentHashMap<>();
@@ -657,20 +670,20 @@ public final class NativeReaders {
             SegmentCommitInfo sci = org.opensearch.common.lucene.Lucene.segmentReader(leaf).getSegmentInfo();
             infos.add(sci);
             maxDocs[i] = leaf.maxDoc();
-            if (NativeStores.refusal(sci.info.dir) != null) {
+            Path p = paths.apply(sci.info.dir);
+            if (p == null) {
                 return new Acquired(0, FallbackReason.DIRECTORY_UNSUPPORTED.key());
             }
-            Path p = NativeStores.path(sci.info.dir);
             if (path != null && path.equals(p) == false) {
                 return new Acquired(0, FallbackReason.DIRECTORY_MIXED.key());
             }
             path = p;
         }
         if (path == null) {
-            if (NativeStores.refusal(sdr.directory()) != null) {
+            path = paths.apply(sdr.directory());
+            if (path == null) {
                 return new Acquired(0, FallbackReason.DIRECTORY_UNSUPPORTED.key());
             }
-            path = NativeStores.path(sdr.directory());
         }
         byte[] infoBytes;
         try {

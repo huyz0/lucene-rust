@@ -575,7 +575,7 @@ public final class AcceleratedEngineSupport {
             throw new IllegalArgumentException(reason);
         }
         // A segment-replication primary needs AcceleratedIndexerFactory in its shard (see there).
-        if (config.getIndexSettings().isSegRepLocalEnabled() && AcceleratedIndexerFactory.building() == false) {
+        if (config.getIndexSettings().isSegRepEnabledOrRemoteNode() && AcceleratedIndexerFactory.building() == false) {
             throw new IllegalArgumentException(
                 "the accelerated engine for "
                     + config.getShardId()
@@ -658,12 +658,6 @@ public final class AcceleratedEngineSupport {
         }
         if (settings.isContextAwareEnabled()) {
             return "the accelerated engine does not support context-aware segments";
-        }
-        // Remote-backed storage uploads segments through RemoteStoreRefreshListener, which asks for an
-        // InternalEngine by class; segment replication between nodes is served through
-        // AcceleratedIndexerFactory.
-        if (settings.isRemoteStoreEnabled() || settings.isAssignedOnRemoteNode()) {
-            return "the accelerated engine does not support remote-backed storage";
         }
         // The engine writes the shard's files itself: a store type that changes the bytes on disk
         // (another plugin's encryption, say) would be bypassed. `encrypted` is the encrypted one

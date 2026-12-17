@@ -165,6 +165,8 @@ final class DirectSearch {
             && org.lucenerust.opensearch.engine.AcceleratedEngineSupport.REALTIME_SEARCH.get(settings.getSettings()) == false
             && settings.isDerivedSourceEnabled() == false
             && settings.getSettings().getAsBoolean("index.knn", false) == false
+            // A closed index's service, which a remote-store restore creates first, has no mappings.
+            && service.mapperService() != null
             && service.mapperService().hasNested() == false;
     }
 

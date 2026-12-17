@@ -60,6 +60,11 @@ public final class NativeStore {
             "ffi_store_bind_encrypted",
             FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_LONG, JAVA_LONG, JAVA_INT)
         );
+        static final MethodHandle STORE_SET_RANGE_UPCALL = bind("ffi_store_set_range_upcall", FunctionDescriptor.of(JAVA_INT, ADDRESS));
+        static final MethodHandle STORE_BIND_JVM_SOURCE = bind(
+            "ffi_store_bind_jvm_source",
+            FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_LONG, JAVA_LONG, ADDRESS, JAVA_LONG)
+        );
         static final MethodHandle STORE_UNBIND = bind("ffi_store_unbind", FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_LONG));
         static final MethodHandle STORE_IS_FIPS = bind("ffi_store_is_fips", FunctionDescriptor.of(JAVA_INT));
         static final MethodHandle STORE_LAZY_DECRYPT_ACTIVE = bind("ffi_store_lazy_decrypt_active", FunctionDescriptor.of(JAVA_INT));
@@ -152,6 +157,40 @@ public final class NativeStore {
         byte[] utf8 = path.getBytes(java.nio.charset.StandardCharsets.UTF_8);
         try (Scratch s = Scratch.open()) {
             return (int) H.STORE_BIND_ENCRYPTED.invokeExact(s.bytes(utf8), (long) utf8.length, provider, chunkSize);
+        } catch (Throwable t) {
+            throw rethrow(t);
+        }
+    }
+
+    /**
+     * Registers {@code upcall} (a native stub of {@code RangeUpcall} in {@code store/jvm_source.rs}, alive
+     * for the life of the JVM) as the library's reader of JVM-sourced shards. Only the first registration counts.
+     */
+    public static int storeSetRangeUpcall(MemorySegment upcall) {
+        try {
+            return (int) H.STORE_SET_RANGE_UPCALL.invokeExact(upcall);
+        } catch (Throwable t) {
+            throw rethrow(t);
+        }
+    }
+
+    /**
+     * Binds the key {@code path} to a shard whose files the JVM reads: native readers opened at it read
+     * every file in {@code files} (entries {@code name_len u32 BE | name | length u64 BE}) through the
+     * range upcall with {@code source}. {@link #storeUnbind} removes it.
+     */
+    public static int storeBindJvmSource(String path, long source, byte[] files) {
+        if (path == null) {
+            return nullArgument("path");
+        }
+        if (files == null) {
+            return nullArgument("files");
+        }
+        byte[] utf8 = path.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try (Scratch s = Scratch.open()) {
+            MemorySegment p = s.bytes(utf8);
+            MemorySegment f = s.bytes(files);
+            return (int) H.STORE_BIND_JVM_SOURCE.invokeExact(p, (long) utf8.length, source, f, (long) files.length);
         } catch (Throwable t) {
             throw rethrow(t);
         }

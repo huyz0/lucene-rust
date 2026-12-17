@@ -154,7 +154,7 @@ comparator to keep `shard_size` buckets and adds the discarded counts to `sum_ot
 | segment replication | ✅ | Rust primary; replicas run OpenSearch's `NRTReplicationEngine` |
 | mixed clusters (some nodes with `indices.engine.accelerated.node_enabled: false`) | ✅ | shards relocate and recover between the engines both ways |
 | field types | ✅ for what the accelerated writer accepts | tested as the field types OpenSearch's own REST YAML suites index, which pass with every index on the accelerated engine (`scripts/verify-opensearch.sh --engine --yaml`); a type those suites do not cover is not separately verified. Refused per document (400): term vectors, vector fields, `completion`, payloads, custom term frequencies, any other per-field postings or doc-values format |
-| index settings | | refused at creation: an `index.codec` other than `default`, `lucene_default`, `best_compression`, `zstd` and `zstd_no_dict`, `index.optimize_doc_id_lookup.fuzzy_set.enabled`, index sorting on indices created before 3.2.0 or with realtime search, context-aware segments, remote-backed storage |
+| index settings | | refused at creation: an `index.codec` other than `default`, `lucene_default`, `best_compression`, `zstd` and `zstd_no_dict`, `index.optimize_doc_id_lookup.fuzzy_set.enabled`, index sorting on indices created before 3.2.0 or with realtime search, context-aware segments |
 | `index.merge.policy.*` (tiered, `log_byte_size`), `index.merge.scheduler.*`, `index.merge_on_flush.*` | ✅ | merges run in the accelerated writer's threads and are reported to `_stats`, the indexing throttle and the flush after a big merge as OpenSearch's merge scheduler reports them |
 | `index.use_compound_file`, `index.compound_format` | ✅ | honoured, as stock's defaults |
 
@@ -187,7 +187,7 @@ Each is a counter under `fallbacks` in `GET /_plugins/accelerated/stats`.
 | `collector_spec` | runs where another plugin replaces the top-docs collector |
 | `postings_format` | is on an index with a postings field in a format the Rust reader does not decode (e.g. `completion`'s `Completion104`); every default format Lucene 9.0-10.5 wrote (`Lucene90`, `Lucene99`, `Lucene912`, `Lucene101`, `Lucene103`, `Lucene104`) is served natively since Lucene 10.x support landed |
 | `intra_segment` | uses split leaves outside the [partitioned numeric aggregation path](benchmarks/stock-comparison.md#partitioned-numeric-aggregation-and-completion-fetch) |
-| `reader_*`, `directory_*` | is on a remote-store or wrapped reader the plugin cannot see through |
+| `reader_*`, `directory_*` | is on a wrapped reader or directory the plugin cannot see through |
 | `accelerated_open_failed`, `accelerated_error` | hit a native refusal or error; the node log has the message, and the request re-ran on OpenSearch's path |
 
 ## Not supported
@@ -206,8 +206,6 @@ Each is a counter under `fallbacks` in `GET /_plugins/accelerated/stats`.
   (`ZSTD104`, `ZSTDNODICT104`), so OpenSearch's engine opens its segments and
   native search reads OpenSearch's, back to the 2.9 names. It refuses other
   codecs (`qat_*`), and any but the default on an `index.sparse` index.
-- **Remote-backed storage** (remote store, searchable snapshots): the Rust
-  engine refuses it and native search falls back.
 - **Windows and macOS.**
 - **Other plugins that register a `QueryPhaseSearcher`** (`neural-search`):
   OpenSearch allows one per node.

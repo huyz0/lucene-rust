@@ -1845,7 +1845,11 @@ public class AcceleratedEngine extends Engine {
                 // nothing to commit: the committed segment list the segments API reports is read here.
                 refreshLastCommittedSegmentInfos();
                 if (flush) {
-                    flush(false, true);
+                    // Forced: the writer already committed the merge, so an unforced flush would find
+                    // nothing to commit and roll no translog generation. A remote-store translog
+                    // persists the global checkpoint only when it uploads, so without the roll the
+                    // commits the merge replaced (and their files) would stay until the next flush.
+                    flush(true, true);
                 }
                 if (upgrade) {
                     logger.info("finished segment upgrade");

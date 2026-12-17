@@ -211,6 +211,51 @@ public final class NativeSelfTest {
         System.out.printf("NativeSelfTest: %d of %d compared scores bit-exact; %d sorted pages compared%n", bitExact, scored, sortedChecks);
     }
 
+    /**
+     * A directory only Java can read (a searchable snapshot's), read natively through the range
+     * upcall ({@code JvmSources}): the native path against Lucene on the same reader, with deletes,
+     * several segments, and the binding released and made again.
+     */
+    @Test
+    public void jvmSourcedReaders() throws Exception {
+        Random r = new Random(53);
+        List<String> fields = List.of("body", "tag");
+        try (org.apache.lucene.store.ByteBuffersDirectory d = new org.apache.lucene.store.ByteBuffersDirectory()) {
+            try (IndexWriter w = new IndexWriter(d, new IndexWriterConfig(new StandardAnalyzer()))) {
+                for (int i = 0; i < 3000; i++) {
+                    w.addDocument(doc(r, i));
+                    if (i % 1000 == 999) {
+                        w.commit();
+                    }
+                }
+                for (int i = 0; i < 50; i++) {
+                    w.deleteDocuments(new Term("id", Integer.toString(r.nextInt(3000))));
+                }
+            }
+            java.util.function.Function<org.apache.lucene.store.Directory, java.nio.file.Path> paths = dir -> org.lucenerust.opensearch.store.JvmSources
+                .key(org.apache.lucene.store.FilterDirectory.unwrap(dir));
+            NativeReaders readers = new NativeReaders(c -> false, java.util.Set.of(), paths);
+            for (int round = 0; round < 2; round++) {
+                // Round 1 reopens on the binding round 0 made.
+                try (DirectoryReader reader = DirectoryReader.open(d)) {
+                    List<Query> queries = new ArrayList<>();
+                    for (int q = 0; q < 60; q++) {
+                        queries.add(randomQuery(r, fields, 0));
+                    }
+                    compare("jvm-sourced round " + round + " (" + reader.leaves().size() + " segments)", reader, readers, queries);
+                }
+                check(readers.openCount() == 0, "jvm-sourced: native readers closed with the Java reader");
+            }
+            check(org.lucenerust.opensearch.store.JvmSources.bound() == 1, "jvm-sourced: one binding per directory");
+            org.lucenerust.opensearch.store.JvmSources.release(d);
+            check(org.lucenerust.opensearch.store.JvmSources.bound() == 0, "jvm-sourced: release unbinds");
+            check(
+                org.lucenerust.opensearch.store.JvmSources.key(d) == null,
+                "jvm-sourced: a released directory is never bound again"
+            );
+        }
+    }
+
     @Test
     public void nrtReadersAlone() throws Exception {
         nrtReaders(new Random(42));

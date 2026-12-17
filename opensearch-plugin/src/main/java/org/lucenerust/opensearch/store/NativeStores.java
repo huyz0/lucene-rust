@@ -10,6 +10,8 @@ import java.util.function.Predicate;
 import org.apache.lucene.store.Directory;
 import org.apache.lucene.store.FSDirectory;
 import org.apache.lucene.store.FilterDirectory;
+import org.lucenerust.opensearch.NativeStore;
+import org.opensearch.index.store.remote.directory.RemoteSnapshotDirectory;
 
 /**
  * Which store directories the native engine may open by path. The engine reads and writes the
@@ -62,6 +64,37 @@ public final class NativeStores {
             return "the store directory is a [" + d.getClass().getName() + "], which the accelerated engine cannot read through";
         }
         return null;
+    }
+
+    /**
+     * The path native readers open for {@code dir}: its directory on disk when {@link #refusal}
+     * allows it, the key of its {@link JvmSources} binding when it is a searchable snapshot's
+     * directory under OpenSearch's own wrappers and pages can be faulted in (without
+     * {@code userfaultfd} the reader would hold whole files on the heap), else {@code null}.
+     */
+    public static Path readPath(Directory dir) {
+        if (refusal(dir) == null) {
+            return path(dir);
+        }
+        Directory snapshot = remoteSnapshot(dir, NativeStores::core);
+        return snapshot == null || Paging.AVAILABLE == false ? null : JvmSources.key(snapshot);
+    }
+
+    /** Whether the pager runs in this process, asked once. */
+    private static final class Paging {
+        static final boolean AVAILABLE = NativeStore.storePageCacheAvailable();
+    }
+
+    /** The {@code remote_snapshot} directory under {@code dir}'s trusted wrappers, or {@code null}. */
+    static Directory remoteSnapshot(Directory dir, Predicate<Class<?>> trusted) {
+        Directory d = dir;
+        while (d instanceof FilterDirectory f) {
+            if (trusted.test(f.getClass()) == false) {
+                return null;
+            }
+            d = f.getDelegate();
+        }
+        return d instanceof RemoteSnapshotDirectory ? d : null;
     }
 
     /** The path the native engine opens for {@code dir}, after {@link #refusal} allowed it. */
