@@ -64,6 +64,57 @@ impl Index {
         }
     }
 
+    /// Faiss's `range_search` over an HNSW graph of float vectors
+    /// (`IndexHNSWFlat`, alone or under an id map): every vector the walk of
+    /// `efSearch` reaches whose distance `within` accepts, with the ids and
+    /// distances of [`Self::search`], in the order the walk reaches them.
+    /// Like Faiss's, the walk is approximate: a match it does not reach is
+    /// not returned. `None` for any other kind of index.
+    ///
+    /// # Errors
+    /// [`Error::Invalid`] when `query` is not `d` floats long.
+    pub fn range_search(
+        &self,
+        query: &[f32],
+        within: &dyn Fn(f32) -> bool,
+        params: &SearchParams,
+        filter: Option<Selector<'_>>,
+    ) -> Result<Option<Vec<(i64, f32)>>> {
+        if query.len() != self.d() {
+            return Err(Error::Invalid(format!(
+                "query of {} floats for an index of {} dimensions",
+                query.len(),
+                self.d()
+            )));
+        }
+        let (hnsw, storage, ids) = match self {
+            Index::Hnsw { hnsw, storage } => (hnsw, storage, None),
+            Index::IdMap { sub, ids } => match sub.as_ref() {
+                Index::Hnsw { hnsw, storage } => (hnsw, storage, Some(ids)),
+                _ => return Ok(None),
+            },
+            _ => return Ok(None),
+        };
+        let translate = |ord: i64| match ids {
+            Some(ids) => usize::try_from(ord).ok().and_then(|o| ids.get(o).copied()),
+            None => Some(ord),
+        };
+        let accept = |ord: i64| translate(ord).is_some_and(|id| filter.is_none_or(|f| f(id)));
+        let sign = walk_sign(storage.metric);
+        let mut res = Within {
+            within,
+            sign,
+            hits: Vec::new(),
+        };
+        walk_hnsw(hnsw, storage, query, 1, params, Some(&accept), &mut res);
+        Ok(Some(
+            res.hits
+                .into_iter()
+                .filter_map(|(ord, d)| translate(ord).map(|id| (id, sign * d)))
+                .collect(),
+        ))
+    }
+
     fn search_inner(
         &self,
         query: &[f32],
@@ -314,6 +365,55 @@ fn neighbor_range(h: &Hnsw, no: usize, level: usize) -> std::ops::Range<usize> {
         ..offset + h.cum_nneighbor_per_level[level + 1] as usize
 }
 
+/// Where an HNSW walk sends what it finds (Faiss's `ResultHandler`): the
+/// `k`-best heap of a search, or the hits of a range search.
+trait Found {
+    /// The distance a result must be under to be offered.
+    fn threshold(&self) -> f32;
+    fn add(&mut self, d: f32, id: i64);
+}
+
+impl Found for TopK<Max> {
+    fn threshold(&self) -> f32 {
+        TopK::threshold(self)
+    }
+
+    fn add(&mut self, d: f32, id: i64) {
+        TopK::add(self, d, id);
+    }
+}
+
+/// `RangeSearchBlockResultHandler`: every offered result `within` accepts,
+/// in the order the walk reaches them. Distances are the walk's (negated for
+/// the inner product); `within` takes the metric's own.
+struct Within<'a> {
+    within: &'a dyn Fn(f32) -> bool,
+    sign: f32,
+    hits: Vec<(i64, f32)>,
+}
+
+impl Found for Within<'_> {
+    fn threshold(&self) -> f32 {
+        f32::INFINITY
+    }
+
+    fn add(&mut self, d: f32, id: i64) {
+        if (self.within)(self.sign * d) {
+            self.hits.push((id, d));
+        }
+    }
+}
+
+/// Faiss's metric sign: it searches on distances to minimise, so a
+/// similarity metric is negated through the walk and back after it.
+fn walk_sign(metric: Metric) -> f32 {
+    if metric == Metric::InnerProduct {
+        -1.0
+    } else {
+        1.0
+    }
+}
+
 fn search_hnsw<S: VectorStore>(
     h: &Hnsw,
     storage: &S,
@@ -322,16 +422,31 @@ fn search_hnsw<S: VectorStore>(
     params: &SearchParams,
     filter: Option<Selector<'_>>,
 ) -> Vec<(i64, f32)> {
+    let sign = walk_sign(storage.metric());
+    let mut res = TopK::<Max>::new(k);
+    walk_hnsw(h, storage, q, k, params, filter, &mut res);
+    res.finish()
+        .into_iter()
+        .map(|(id, d)| (id, sign * d))
+        .collect()
+}
+
+/// `HNSW::search`: the greedy descent through the upper levels, then
+/// `search_from_candidates` on level 0 with a pool of `max(efSearch, k)`
+/// (`k` is 1 for a range search), offering each reached vector to `res`.
+fn walk_hnsw<S: VectorStore, R: Found>(
+    h: &Hnsw,
+    storage: &S,
+    q: &[f32],
+    k: usize,
+    params: &SearchParams,
+    filter: Option<Selector<'_>>,
+    res: &mut R,
+) {
     if h.entry_point < 0 || storage.len() == 0 {
-        return Vec::new();
+        return;
     }
-    // Faiss searches on distances to minimise; a similarity metric is
-    // negated through the search and back after it.
-    let sign = if storage.metric() == Metric::InnerProduct {
-        -1.0
-    } else {
-        1.0
-    };
+    let sign = walk_sign(storage.metric());
     let scorer = storage.scorer(q);
     let dis = |i: usize| sign * scorer(i);
     let ef_search = params
@@ -363,7 +478,6 @@ fn search_hnsw<S: VectorStore>(
     candidates.push(nearest as i64, d_nearest);
     let mut visited = VISITED.with(|v| v.take());
     visited.begin(storage.len());
-    let mut res = TopK::<Max>::new(k);
     let member = |id: usize| filter.is_none_or(|f| f(id as i64));
 
     let mut seed = vec![(nearest, d_nearest)];
@@ -414,8 +528,4 @@ fn search_hnsw<S: VectorStore>(
         let _ = nstep;
     }
     VISITED.with(|v| v.set(visited));
-    res.finish()
-        .into_iter()
-        .map(|(id, d)| (id, sign * d))
-        .collect()
 }

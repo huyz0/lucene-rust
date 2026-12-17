@@ -161,4 +161,39 @@ impl FaissField {
             .map(|(id, dist)| (id as i32, self.similarity.score(dist)))
             .collect())
     }
+
+    /// Every doc the index's range search reaches with a score of at least
+    /// `min_score`, as `(doc id, Lucene score)` in no order; see
+    /// [`Index::range_search`], which also says when this is `None`.
+    ///
+    /// # Errors
+    /// [`Error::Invalid`] for a query of the wrong length.
+    pub fn range_search(
+        &self,
+        query: &[f32],
+        min_score: f32,
+        params: &SearchParams,
+        accept: Option<&dyn Fn(i32) -> bool>,
+    ) -> Result<Option<Vec<(i32, f32)>>> {
+        let mut q;
+        let query = if self.similarity == Similarity::Cosine {
+            q = query.to_vec();
+            normalise(&mut q);
+            &q[..]
+        } else {
+            query
+        };
+        let similarity = self.similarity;
+        let within = move |dist: f32| similarity.score(dist) >= min_score;
+        let filter = accept.map(|f| move |id: i64| i32::try_from(id).is_ok_and(f));
+        let found = match &filter {
+            Some(f) => self.index.range_search(query, &within, params, Some(f))?,
+            None => self.index.range_search(query, &within, params, None)?,
+        };
+        Ok(found.map(|hits| {
+            hits.into_iter()
+                .map(|(id, dist)| (id as i32, similarity.score(dist)))
+                .collect()
+        }))
+    }
 }

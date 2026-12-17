@@ -24,7 +24,7 @@ Inspect `knn_recall` in `GET /_plugins/accelerated/stats`. The sample rate defau
 
 ## Searches per request
 
-A top-k `knn` query searches each shard once per request. The fetch phase, `matched_queries` (`_name`), `explain`, nested inner hits and scroll pages reuse the query phase's hits. Stock searches again for a named `knn` query and once per hit for nested inner hits. A radial `knn` (`min_score`, `max_distance`) is searched again by Lucene when `_name`, `explain` or inner hits need it, as on stock. A named `neural_sparse` query is matched natively once per request. On an index with realtime search enabled it still fails the shard. `knn_hits` in `GET /_plugins/accelerated/stats` counts the searches (`searched`) and the reuses (`reused`).
+A top-k `knn` query searches each shard once per request. The fetch phase, `matched_queries` (`_name`), `explain`, nested inner hits and scroll pages reuse the query phase's hits. Stock searches again for a named `knn` query and once per hit for nested inner hits. A radial `knn` (`min_score`, `max_distance`) is searched again by Lucene when `_name`, `explain` or inner hits need it, as on stock. An unfiltered radial `knn` on a `faiss` HNSW field runs Faiss's range search, as stock does: one graph walk of `ef_search` 100 that returns the matches it reaches, so a wide radius can miss a few (recall 0.997 against an exact scan in our test, stock 0.993). A named `neural_sparse` query is matched natively once per request, also over the unrefreshed documents of an index with realtime search enabled. `knn_hits` in `GET /_plugins/accelerated/stats` counts the searches (`searched`) and the reuses (`reused`).
 
 [Recall experiments](../reference/benchmarks/recall-target.md) · [Filter measured runs](results.md)
 

@@ -13,6 +13,12 @@ LE, the vectors as added), NAME.queries (q x d f32 LE) and NAME.expected (TSV:
 `NAME  factory  metric  d  n  k  search-parameter`.
 `ONLY=a,b` writes just those cases and appends to the manifest, leaving the
 other fixtures (whose multithreaded HNSW builds are not reproducible) alone.
+
+`RANGE=1` writes only NAME.range for the HNSW-over-vectors cases, from their
+existing NAME.idx: Faiss's `range_search` at two radii per query (between
+the 40th and 41st, and the 300th and 301st exact nearest, so no distance
+sits on the radius, first RANGE_Q queries), as TSV `plain|filtered`,
+query number, radius bits, then the matches' `id:distance` pairs by id.
 """
 import os, struct, sys
 import numpy as np
@@ -21,6 +27,7 @@ import faiss
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "fixtures", "data", "faiss")
 D, N, Q, K = 24, 1500, 20, 10
 SEED = 20261117
+RANGE_Q = 8
 
 CASES = [
     # name, factory, metric, params applied at index time, search parameter
@@ -39,7 +46,41 @@ CASES = [
 ]
 
 
+def bits(v):
+    return f"{struct.unpack('<I', struct.pack('<f', float(v)))[0]:08x}"
+
+
+def write_ranges():
+    rng = np.random.default_rng(SEED)
+    x = rng.standard_normal((N, D)).astype("float32")
+    q = rng.standard_normal((Q, D)).astype("float32")
+    ids = (np.arange(N) * 3 + 7).astype("int64")
+    allowed = ids[ids % 2 == 0]
+    for name, factory, metric, _, _ in CASES:
+        if not factory.endswith("HNSW8"):
+            continue
+        index = faiss.read_index(os.path.join(OUT, name + ".idx"))
+        flat = faiss.IndexFlat(D, metric)
+        flat.add(x)
+        exact, _ = flat.search(q, 301)
+        with open(os.path.join(OUT, name + ".range"), "w") as f:
+            for kind in ("plain", "filtered"):
+                if kind == "filtered" and not factory.startswith("IDMap"):
+                    continue
+                sel = faiss.IDSelectorBatch(allowed) if kind == "filtered" else None
+                params = faiss.SearchParametersHNSW(sel=sel, efSearch=48)
+                for qi in range(RANGE_Q):
+                    for radius in ((exact[qi][39] + exact[qi][40]) / 2, (exact[qi][299] + exact[qi][300]) / 2):
+                        lims, dist, lab = index.range_search(q[qi:qi + 1], float(radius), params=params)
+                        found = sorted(zip(lab[lims[0]:lims[1]], dist[lims[0]:lims[1]]))
+                        cells = [f"{int(l)}:{bits(d)}" for l, d in found]
+                        f.write("\t".join([kind, str(qi), bits(radius)] + cells) + "\n")
+    print("faiss", faiss.__version__, "ranges ->", OUT)
+
+
 def main():
+    if os.environ.get("RANGE"):
+        return write_ranges()
     os.makedirs(OUT, exist_ok=True)
     rng = np.random.default_rng(SEED)
     x = rng.standard_normal((N, D)).astype("float32")
