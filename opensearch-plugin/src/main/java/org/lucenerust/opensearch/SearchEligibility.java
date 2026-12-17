@@ -106,19 +106,28 @@ final class SearchEligibility {
             || m == org.apache.lucene.search.MultiTermQuery.DOC_VALUES_REWRITE;
     }
 
+    /** Whether the fetch phase reports {@code matched_queries}: the query or post filter names a clause. */
+    static boolean hasNamedQueries(SearchContext ctx) {
+        org.opensearch.index.query.ParsedQuery query = ctx.parsedQuery();
+        org.opensearch.index.query.ParsedQuery post = ctx.parsedPostFilter();
+        return query != null && query.namedFilters().isEmpty() == false || post != null && post.namedFilters().isEmpty() == false;
+    }
+
     /**
      * Whether a plain scored search goes to the buffers written as segments rather than the view's
      * own postings: {@code min_score}, a concurrent count's per-slice early termination, and a
      * scroll or {@code search_after} page, which the view's search does not do, and an index with
      * nested documents, whose blocks the view's postings do not tell apart (the buffers written as
-     * segments keep each block whole, its root last). A scroll's or point in time's pages share one
+     * segments keep each block whole, its root last), and an explanation or named queries, which the
+     * fetch phase answers by Lucene over those segments. A scroll's or point in time's pages share one
      * searcher supplier, so one view and one numbering of its documents.
      */
     static boolean plainIneligible(SearchContext ctx) {
         return ctx.minimumScore() != null || ctx.size() == 0 && ctx.shouldUseConcurrentSearch()
             || ctx.scrollContext() != null || ctx.searchAfter() != null || ctx.mapperService().hasNested()
-            // An explanation is Lucene's, over the postings of the buffers written as segments.
-            || ctx.explain();
+            // An explanation and a named query's matches are Lucene's, over the postings of the
+            // buffers written as segments.
+            || ctx.explain() || hasNamedQueries(ctx);
     }
 
     /** Why this request cannot run native, or null when it can. */

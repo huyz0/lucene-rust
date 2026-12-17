@@ -45,7 +45,7 @@ public final class NativeMatches {
     /**
      * The weight of {@code q}'s native matches over the searcher's reader; null when the native
      * engine does not answer it there (a searcher outside a search request, no native reader, a
-     * realtime view, a query it does not encode), for the caller to build its own. Like a k-NN
+     * query it does not encode, a realtime view whose buffers cannot be read), for the caller to build its own. Like a k-NN
      * rewrite's native search, the search runs to completion, past the request's timeout.
      */
     public static Weight weight(IndexSearcher searcher, Query q, ScoreMode scoreMode, float boost) throws IOException {
@@ -85,34 +85,46 @@ public final class NativeMatches {
         };
     }
 
-    /** Every match of {@code q} over the searcher's reader, by the native engine; null when it cannot answer. */
+    /**
+     * Every match of {@code q} over the searcher's reader, by the native engine; null when it cannot
+     * answer. Over a realtime view the writer's buffers are searched too, as segments after the
+     * reader's (numbered as the view's leaves).
+     */
     private static ScoreDoc[] search(IndexSearcher searcher, Query q) {
         IndexReader reader = searcher.getIndexReader();
-        if (LiveDirectoryReader.find(reader) != null) {
-            // The writer's buffers are searched beside the native reader's segments by the query
-            // phase's own paths only.
-            return null;
-        }
         QueryEncoder.Encoded encoded = QueryEncoder.encode(q, field -> true, searcher.getTopReaderContext());
         if (encoded.blob() == null) {
             return null;
         }
         NativeReaders.Acquired acquired = NativeReaders.shared().acquire(reader);
-        if (acquired.handle() == 0) {
+        long handle = acquired.handle();
+        if (handle == 0) {
             return null;
+        }
+        LiveDirectoryReader live = LiveDirectoryReader.find(reader);
+        if (live != null) {
+            // Only the terms the query reads; the view closes the handle.
+            long[] whole = new long[1];
+            int rc = NativeLive.liveViewReader(handle, live.view().id(), encoded.blob(), null, null, whole);
+            if (rc != NativeBridge.OK) {
+                NativeMemory.check(rc);
+                logger.debug("accelerated-search: the buffers cannot be read as segments ({}): {}", rc, NativeBridge.lastError());
+                return null;
+            }
+            handle = whole[0];
         }
         int room = Math.min(FIRST_ROOM, Math.max(1, reader.maxDoc()));
         int[] docs = new int[room];
         float[] scores = new float[room];
         long[] counts = new long[3];
         KnnHitsMemo.searched();
-        int rc = NativeSearch.search(acquired.handle(), encoded.blob(), room, Long.MAX_VALUE, docs, scores, counts);
+        int rc = NativeSearch.search(handle, encoded.blob(), room, Long.MAX_VALUE, docs, scores, counts);
         if (rc == NativeBridge.OK && counts[1] > room) {
             // Every match: at most the reader's documents.
             room = (int) Math.min(counts[1], reader.maxDoc());
             docs = new int[room];
             scores = new float[room];
-            rc = NativeSearch.search(acquired.handle(), encoded.blob(), room, Long.MAX_VALUE, docs, scores, counts);
+            rc = NativeSearch.search(handle, encoded.blob(), room, Long.MAX_VALUE, docs, scores, counts);
         }
         if (rc != NativeBridge.OK) {
             logger.debug("accelerated-search: native matches of [{}] failed ({}): {}", q, rc, NativeBridge.lastError());

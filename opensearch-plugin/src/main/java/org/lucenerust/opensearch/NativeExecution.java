@@ -147,10 +147,10 @@ final class NativeExecution {
             // Everything else reads the buffers written as segments, one per leaf of the
             // view: aggregations, sorts, collapse, rescore, and what the plain path's
             // buffers cannot answer.
-            if (ctx.mapperService().hasNested() || ctx.explain()) {
+            if (ctx.mapperService().hasNested() || ctx.explain() || SearchEligibility.hasNamedQueries(ctx)) {
                 // The fetch phase finds a buffered hit's root document by doc values the
                 // view's leaves read only from the buffers given to Lucene as segments,
-                // and explains a hit by their postings.
+                // and explains a hit and matches its named queries by their postings.
                 readByLucene(ctx, searcher, live);
             }
             long[] whole = new long[1];
