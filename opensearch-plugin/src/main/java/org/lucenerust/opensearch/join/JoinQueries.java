@@ -29,7 +29,7 @@ public final class JoinQueries {
     private JoinQueries() {}
 
     /** Whether {@code b} is a {@code has_child} or {@code has_parent} query. */
-    static boolean isJoin(QueryBuilder b) {
+    public static boolean isJoin(QueryBuilder b) {
         String name = b.getWriteableName();
         return "has_child".equals(name) || "has_parent".equals(name);
     }

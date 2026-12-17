@@ -645,12 +645,12 @@ for that subset in the complete sweep. The composite with a numeric
 first key took 0.283 versus 0.274 ms on repeat, a gap of 0.009 ms
 compared with 0.117 ms during the sweep.
 
-#### Scripted average
+#### Scripted average before partition support
 
 The size-zero average of `doc['price'].value * 2` reported
 `intra_segment` on every accelerated request in the diagnostic.
 OpenSearch partitioned the merged segment among search threads.
-`NativeHits` requires whole segments to replay per-slice termination,
+`NativeHits` required whole segments to replay per-slice termination,
 so it returned before the native aggregation. The plugin still plans
 the request and checks eligibility before starting its Java timer.
 This case does not measure native arithmetic.
@@ -673,6 +673,41 @@ field access, map lookups and average collection. Restricting each JVM
 to one hardware thread per physical core reduced latency, but restoring
 the original affinity did not restore the initial gap. These experiments
 do not isolate a single cause for the earlier slowdown.
+
+#### Partitioned numeric aggregation and completion fetch
+
+We repeated the seven slower requests on copies of the same indexes
+with stock OpenSearch 3.9.0, the previous optimized plugin and the
+revised plugin. Each JVM used a 3 GiB heap on the same four physical
+cores with SMT. After at least eight seconds of shared warmup per
+case, we measured 180 requests per build in rotating order with
+request caching off. The table gives HTTP medians in milliseconds.
+
+| Request | Stock | Previous | Revised |
+|---|---:|---:|---:|
+| Price histogram with numeric stats | 10.846 | 9.586 | 3.758 |
+| Average of `doc['price'].value * 2` | 8.299 | 5.643 | 1.972 |
+| Fetch 10 with explanation | 0.664 | 0.407 | 0.448 |
+| Completion prefix | 0.222 | 0.195 | 0.174 |
+| Numeric histogram | 5.902 | 5.768 | 2.054 |
+| Four date ranges | 0.220 | 0.223 | 0.206 |
+| Rare terms | 0.430 | 0.354 | 0.346 |
+
+The two histograms and scripted average now run natively. Each
+Lucene partition produces its own partial result in document order.
+OpenSearch reduces those results. The collector requires one
+undeleted leaf, a match-all count shortcut and dense, single-valued
+columns. The script fast path handles a double field multiplied by
+a positive integer literal. The histogram path accepts zero offset,
+no hard bounds and bucket indices 0 through 4,095, optionally with
+integral stats. Other inputs retain the general execution paths.
+
+Adjacent integral ranges share a single points walk. Completion
+still uses the OpenSearch suggester and can fetch its options through
+the native stored-fields reader. The explanation and rare terms
+paths were unchanged. Neither short-case result establishes a
+speedup from these edits. In particular, the date-range margin was
+only 14 microseconds and varied with JVM warmup.
 
 ### Routing replay
 

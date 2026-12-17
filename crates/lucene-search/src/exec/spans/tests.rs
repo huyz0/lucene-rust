@@ -108,6 +108,60 @@ fn reader() -> crate::directory_reader::DirectoryReader {
     crate::directory_reader::DirectoryReader::open(&lucene_store::FsDirectory::open(dir)).unwrap()
 }
 
+#[test]
+fn ordered_pair_matches_lazy_spans() {
+    let reader = reader();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let seg = &segments[0];
+    let ctx = LeafContext {
+        fields: seg.fields,
+        doc_in: seg.doc_in,
+        pos_in: seg.pos_in,
+        pay_in: seg.pay_in,
+        live_docs: seg.live_docs,
+        points: None,
+        norms: None,
+        global: None,
+        max_doc: seg.max_doc,
+        cache: None,
+        reader: None,
+        similarity: seg.similarity,
+    };
+    let collect = |mut scorer: BoxScorer<'_>| {
+        let mut hits = Vec::new();
+        loop {
+            let doc = crate::exec::exact_next(scorer.as_mut()).unwrap();
+            if doc == NO_MORE_DOCS {
+                return hits;
+            }
+            hits.push((doc, scorer.score().unwrap().to_bits()));
+        }
+    };
+    for (first, second) in [("apple", "bank"), ("bank", "apple"), ("apple", "apple")] {
+        for slop in [0, 1, 3, 20] {
+            let q = SpanNode::Near {
+                clauses: vec![
+                    SpanNode::term("body", first),
+                    SpanNode::term("body", second),
+                ],
+                slop,
+                in_order: true,
+            };
+            let lazy = span_node(&ctx, &q, 2.0, Mode::Complete, false)
+                .unwrap()
+                .unwrap();
+            let pair =
+                super::super::span::node_pair(&ctx, &compact_pair(&q).unwrap(), 2.0).unwrap();
+            let expected = collect(lazy);
+            if slop == 20 {
+                assert!(!expected.is_empty());
+            }
+            assert_eq!(pair.map(collect).unwrap_or_default(), expected);
+        }
+    }
+}
+
 /// The weight's statistics where Java's `simScorer` is `null`; a scorer
 /// without norms explains BM25 over unnormed lengths; the scorer's
 /// bounds and costs.
@@ -143,7 +197,7 @@ fn statistics_bounds_and_unnormed_explanations() {
     assert!(sim_inputs(&ctx, &SpanNode::term("nofield", "a"))
         .unwrap()
         .is_none());
-    assert!(span_node(&ctx, &empty, 1.0, Mode::Complete)
+    assert!(span_node(&ctx, &empty, 1.0, Mode::Complete, true)
         .unwrap()
         .is_none());
 

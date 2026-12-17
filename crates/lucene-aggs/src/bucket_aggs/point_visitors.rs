@@ -245,6 +245,38 @@ pub(super) enum PointCounts {
 /// read document by document.
 const MAX_POINT_BUCKETS: usize = 1 << 16;
 
+/// Adjacent integral intervals can share the histogram visitor. Boundaries
+/// and segment values must compare exactly as doubles, including at the ends.
+fn adjacent(ranges: &[(f64, f64)], min: i64, max: i64) -> Option<(Vec<i64>, i64)> {
+    const EXACT: i64 = 1 << 53;
+    if !(2..=MAX_POINT_BUCKETS).contains(&ranges.len()) || min < -EXACT || max > EXACT {
+        return None;
+    }
+    let mut starts = Vec::with_capacity(ranges.len());
+    let mut end = ranges.first()?.0;
+    for &(lo, hi) in ranges {
+        if lo != end || lo >= hi {
+            return None;
+        }
+        starts.push(if lo == f64::NEG_INFINITY {
+            i64::MIN
+        } else if lo.fract() == 0.0 && lo.abs() <= EXACT as f64 {
+            lo as i64
+        } else {
+            return None;
+        });
+        end = hi;
+    }
+    let end = if end == f64::INFINITY {
+        i64::MAX
+    } else if end.fract() == 0.0 && end.abs() <= EXACT as f64 {
+        end as i64
+    } else {
+        return None;
+    };
+    Some((starts, end))
+}
+
 /// A top-level `date_histogram` or `range` without sub-aggregations, counted
 /// from a segment's points -- valid when every document of the segment is a
 /// match (the caller's check) and the field has one point per document, so
@@ -342,6 +374,27 @@ pub(super) fn count_from_points(
             Ok(Some(PointCounts::Keyed(out)))
         }
         AggNode::Range { ranges, .. } => {
+            if matches!(kind, ValueKind::Long) {
+                let bounds = decode
+                    .decode(&pf.min_packed_value)
+                    .zip(decode.decode(&pf.max_packed_value));
+                if let Some((starts, end)) =
+                    bounds.and_then(|(min, max)| adjacent(ranges, min, max))
+                {
+                    let mut visitor = CountInBuckets {
+                        decode,
+                        starts: &starts,
+                        end,
+                        current: None,
+                        last: None,
+                        counts: vec![0; starts.len()],
+                        lo: i64::MIN,
+                        hi: i64::MAX,
+                    };
+                    reader.count_points(num, &mut visitor)?;
+                    return Ok(Some(PointCounts::Fixed(visitor.counts)));
+                }
+            }
             let mut out = Vec::with_capacity(ranges.len());
             for &(from, to) in ranges {
                 out.push(count(&|v: i64| {
@@ -384,4 +437,17 @@ pub(super) fn apply_counts(state: &mut State, counts: PointCounts) {
         }
         _ => {}
     }
+}
+
+#[test]
+fn shared_range_walk_requires_exact_adjacent_intervals() {
+    let ranges = [(f64::NEG_INFINITY, -5.0), (-5.0, 0.0), (0.0, f64::INFINITY)];
+    assert_eq!(
+        adjacent(&ranges, -10, 10),
+        Some((vec![i64::MIN, -5, 0], i64::MAX))
+    );
+    assert!(adjacent(&ranges, -10, i64::MAX).is_none());
+    assert!(adjacent(&[(0., 4.), (5., 8.)], 0, 9).is_none());
+    assert!(adjacent(&[(0., 6.), (5., 8.)], 0, 9).is_none());
+    assert!(adjacent(&[(0., 5.5), (5.5, 8.)], 0, 9).is_none());
 }
