@@ -3,6 +3,7 @@
  */
 package org.lucenerust.opensearch.sparse;
 
+import org.lucenerust.opensearch.NativeMatches;
 import org.apache.lucene.search.BooleanClause;
 import org.apache.lucene.search.IndexSearcher;
 import org.apache.lucene.search.Query;
@@ -83,7 +84,13 @@ public final class SparseVectorQuery extends Query {
     }
 
     @Override
-    public Weight createWeight(IndexSearcher searcher, ScoreMode scoreMode, float boost) {
+    public Weight createWeight(IndexSearcher searcher, ScoreMode scoreMode, float boost) throws IOException {
+        // The native query phase searches this query itself: a weight is asked for by the fetch
+        // phase (matched_queries, explain, inner hits).
+        Weight matches = NativeMatches.weight(searcher, this, scoreMode, boost);
+        if (matches != null) {
+            return matches;
+        }
         throw new IllegalStateException("[neural_sparse] on a [sparse_vector] field is searched by the accelerated engine only");
     }
 

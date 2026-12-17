@@ -209,6 +209,11 @@ impl KnnLeafQuery {
                 self.native_radial(&input, t, min_score, reader.max_doc, field_number)
             }
             (KnnLeafKind::Radial { min_score }, KnnTarget::Float(t)) => {
+                if let (Some(GraphReader::Faiss(faiss)), None) = (&input.hnsw, input.filter) {
+                    if let Some(hits) = faiss_radial(faiss, &input, field_number, t, min_score)? {
+                        return Ok(hits);
+                    }
+                }
                 let q = FloatVectorSimilarityQuery::new(
                     self.field.clone(),
                     t.clone(),
@@ -236,6 +241,38 @@ impl KnnLeafQuery {
             }
         }
     }
+}
+
+/// A radial search of a Faiss HNSW index as the stock plugin runs it: Faiss's
+/// range search, one walk of the plugin's default `ef_search` that returns
+/// the matches it reaches. Deleted documents are walked but not returned.
+/// `None` for an index kind the range search does not cover.
+fn faiss_radial(
+    faiss: &lucene_index::faiss_vectors::FaissReader,
+    input: &VectorsInput<'_>,
+    field_number: i32,
+    target: &[f32],
+    min_score: f32,
+) -> Result<Option<Vec<ScoreDoc>>> {
+    let Some(field) = faiss.field(field_number) else {
+        return Ok(None);
+    };
+    let params = lucene_faiss::SearchParams {
+        ef_search: Some(RADIAL_MIN_BEAM),
+        nprobe: None,
+    };
+    let live = input.live_docs.map(|l| move |doc: i32| l.get_doc(doc));
+    let found = field.range_search(
+        target,
+        min_score,
+        &params,
+        live.as_ref().map(|f| f as &dyn Fn(i32) -> bool),
+    )?;
+    Ok(found.map(|hits| {
+        hits.into_iter()
+            .map(|(doc_id, score)| ScoreDoc { doc_id, score })
+            .collect()
+    }))
 }
 
 impl DocumentQuery for KnnLeafQuery {

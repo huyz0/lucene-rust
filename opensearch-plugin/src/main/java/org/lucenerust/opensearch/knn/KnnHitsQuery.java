@@ -43,6 +43,11 @@ public final class KnnHitsQuery extends Query {
             docs[i] = sorted[i].doc;
             scores[i] = sorted[i].score;
         }
+        return ofSorted(reader, docs, scores);
+    }
+
+    /** Hits already in doc id order ({@link #docs()} of another), over {@code reader}; the arrays are shared, not copied. */
+    static KnnHitsQuery ofSorted(IndexReader reader, int[] docs, float[] scores) {
         List<LeafReaderContext> leaves = reader.leaves();
         int[] bases = new int[leaves.size()];
         for (int i = 0; i < bases.length; i++) {

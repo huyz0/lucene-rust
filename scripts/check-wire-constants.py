@@ -137,6 +137,7 @@ JAVA_ONLY = {
     ("AcceleratedArrow.java", "MAX_SQL"): "Java transport admission limit on UTF-8 statement bytes, independent of the native SQL format",
     ("AcceleratedSql.java", "MAX_REMEMBERED_STATEMENT"): "the longest statement the plugin remembers a table name for, so its map stays small; Java only",
     ("NativeIngest.java", "MAX_CHILDREN"): "how many nested children's object indices the per-thread prepare buffer has room for; a source with more is left to the document mapper",
+    ("NativeMatches.java", "FIRST_ROOM"): "the hits the first native search of a fetch-phase weight has room for, sized in Java before the call",
     ("DirectSearch.java", "MAX_SIZE"): "the most hits (from + size) the REST-layer direct search collects, checked in Java before the search is built",
     ("MlStockWire.java", "MODEL_TENSOR"): "the ordinal of MLOutputType.MODEL_TENSOR in stock ml-commons' predict answer, used only by the Java wire codec",
     ("MlLimits.java", "HEAP_PER_FLOAT"): "the heap estimate of one float of an ML answer, used by the Java memory check before an answer is built",

@@ -550,3 +550,70 @@ fn a_tiny_segment_is_scanned() {
         assert_eq!(hits[0].doc_id, 3);
     }
 }
+
+/// A radial search of a Faiss HNSW index is Faiss's range search: one walk
+/// that returns the matches it reaches, each scored as a top-k hit is, with
+/// documents without a vector and deleted ones never returned. A radius every
+/// vector is inside returns what the walk reached, not the whole segment.
+#[test]
+fn a_radial_search_is_one_range_walk_of_the_graph() {
+    use lucene_search::document::search_all;
+    use lucene_search::knn_search::{KnnLeafKind, KnnLeafQuery};
+    let case = Case {
+        similarity: VectorSimilarityFunction::Euclidean,
+        sparse: true,
+    };
+    let tmp = TempDir::new("knn-faiss-radial");
+    let dir = FsDirectory::open(&tmp);
+    build_case(&dir, hnsw(), case);
+    let target = vector(1_000_001);
+    let mut ranked: Vec<(usize, f32)> = (0..DOCS)
+        .filter(|&id| case.has_vector(id))
+        .map(|id| (id, case.score(&target, &case.vector(id))))
+        .collect();
+    ranked.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+    let radial = |min_score: f32, dir: &FsDirectory| {
+        let reader = DirectoryReader::open(dir).unwrap();
+        let opened = reader.open_segments().unwrap();
+        let query = KnnLeafQuery::new(
+            "v",
+            KnnTarget::Float(target.clone()),
+            KnnLeafKind::Radial { min_score },
+        )
+        .unwrap();
+        search_all(&opened.as_open_segments(), &query).unwrap()
+    };
+    for want in [5usize, 40, 300] {
+        let min_score = ranked[want - 1].1;
+        let hits = radial(min_score, &dir);
+        for h in &hits {
+            let id = h.doc_id as usize;
+            assert!(case.has_vector(id));
+            assert!(h.score >= min_score);
+            let exact = case.score(&target, &case.vector(id));
+            assert!((h.score - exact).abs() <= 1e-5 * exact.max(1.0));
+        }
+        let found = hits
+            .iter()
+            .filter(|h| ranked[..want].iter().any(|r| r.0 == h.doc_id as usize))
+            .count();
+        assert!(
+            found as f64 >= 0.95 * want as f64,
+            "found {found} of {want}"
+        );
+    }
+    let everything = radial(0.0, &dir);
+    assert!(!everything.is_empty() && everything.len() < ranked.len());
+    let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", VERSION).unwrap();
+    w.delete_documents_by_term(&[Term {
+        field: "parity".into(),
+        bytes: b"odd".to_vec(),
+    }])
+    .unwrap();
+    w.commit().unwrap();
+    w.close().unwrap();
+    let even: Vec<&(usize, f32)> = ranked.iter().filter(|r| r.0.is_multiple_of(2)).collect();
+    let hits = radial(even[39].1, &dir);
+    assert!(hits.len() >= 38, "{} of 40 after deletes", hits.len());
+    assert!(hits.iter().all(|h| h.doc_id % 2 == 0));
+}

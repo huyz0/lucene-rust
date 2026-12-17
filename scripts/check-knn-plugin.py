@@ -1017,6 +1017,9 @@ def phases_check(failures):
         q = knn(t, k=10)
         nested_knn = {"nested": {"path": "nest", "query": {"knn": {"nest.emb": {"vector": t, "k": 10}}}}}
         no_vectors = {"excludes": ["emb", "obj.emb", "nest.emb"]}
+        # A radial floor between the 10th and 11th best scores.
+        top11 = exact_top(spec, docs, t, 11)
+        floor = (top11[-2][0] + top11[-1][0]) / 2
         # (label, body, URL parameters, whether its _source filter drops every vector)
         cases = [
             ("whole _source", {"size": 10, "query": q}, "", False),
@@ -1036,6 +1039,10 @@ def phases_check(failures):
             ("named", {"size": 10, "_source": no_vectors, "query": {"bool": {"should": [
                 {"knn": {"emb": {"vector": t, "k": 10, "_name": "k"}}}, {"match": {"title": {"query": "fox", "_name": "t"}}}]}}},
              "", True),
+            # The fetch phase's matched_queries asks the radial query for a weight.
+            ("radial named", {"size": 10, "_source": no_vectors, "query": {"bool": {"should": [
+                {"knn": {"emb": {"vector": t, "min_score": floor, "_name": "r"}}}, {"match": {"title": {"query": "fox", "_name": "t"}}}]}}},
+             "", True),
             ("fields", {"size": 10, "query": q, "_source": no_vectors, "fields": ["tag", "obj.label"]}, "", False),
             ("script fields", {"size": 10, "query": q, "_source": no_vectors, "script_fields": {"dims": {"script": {
                 "source": "def v = params['_source']['emb']; return v instanceof List ? v.size() : -1"}}}}, "", False),
@@ -1050,7 +1057,8 @@ def phases_check(failures):
         for label, body, params, drops in cases:
             got, want = hits(OURS[1], body, params), hits(STOCK[1], body, params)
             checked += 1
-            fetches += 1
+            # A radial search has no top hits a fetch phase could take.
+            fetches += label != "radial named"
             dropping += drops
             if label == "nested inner hits whole":
                 vectors, got = unmasked(got)

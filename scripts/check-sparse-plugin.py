@@ -177,6 +177,34 @@ def main():
                 result = req(port, "POST", "/exact/_search", body)
                 assert result["hits"]["hits"] and not result["_shards"]["failed"], result
 
+        # Named: the fetch phase's matched_queries asks the neural_sparse query for a weight.
+        named = {"size": 20, "query": {"bool": {"should": [
+            {"neural_sparse": {"emb": {"query_tokens": queries[1], "method_parameters": exact_params[0], "_name": "s"}}},
+            {"term": {"tag": {"value": "even", "_name": "t"}}}]}}}
+        answers = []
+        for port in (OURS[1], STOCK[1]):
+            result = req(port, "POST", "/exact/_search", named)
+            assert not result["_shards"]["failed"], result
+            answers.append([(h["_id"], h["_score"], sorted(h.get("matched_queries", []))) for h in result["hits"]["hits"]])
+        if answers[0] != answers[1]:
+            failures.append(f"named neural_sparse: ours {answers[0][:3]}, stock {answers[1][:3]}")
+        # The same over a realtime view: the documents are only in the writer's buffers.
+        mapping = req(OURS[1], "GET", "/exact/_mapping")["exact"]["mappings"]
+        req(OURS[1], "PUT", "/live", {"settings": {"index.sparse": True, "index.engine.accelerated": True,
+            "index.search.realtime.enabled": True, "number_of_shards": 1, "number_of_replicas": 0,
+            "refresh_interval": -1}, "mappings": mapping})
+        lines = []
+        for d in docs:
+            lines.append(json.dumps({"index": {"_index": "live", "_id": d["_id"]}}))
+            lines.append(json.dumps({"tag": d["tag"], "emb": d["emb"], "feat": d["emb"]}))
+        assert not req(OURS[1], "POST", "/_bulk", "\n".join(lines) + "\n", ndjson=True)["errors"]
+        result = req(OURS[1], "POST", "/live/_search", named)
+        assert not result["_shards"]["failed"], result
+        live = [(h["_id"], h["_score"], sorted(h.get("matched_queries", []))) for h in result["hits"]["hits"]]
+        if live != answers[1]:
+            failures.append(f"named neural_sparse, realtime: ours {live[:3]}, stock {answers[1][:3]}")
+        req(OURS[1], "DELETE", "/live")
+
         # A reader reused after refresh must respect the current deletion mask.
         path = "/exact/_search"
         body["size"] = 10

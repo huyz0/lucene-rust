@@ -111,7 +111,7 @@ overrides that routing, so a search forced onto a replica can miss unrefreshed w
 - **Opt-in, fixed at creation.** It needs the accelerated engine and is refused together with an
   index sort (the flush would renumber buffered documents).
 - **Direct search is not used** on a realtime index ([Direct search](direct-search.md)).
-- A search the native engine cannot run (a `script` query, highlighting, `version`, `explain`, inner
+- A search the native engine cannot run (a `script` query, highlighting, `version`, `explain`, named queries (`_name`), inner
   hits, nested fields, a scoring multi-term rewrite) is answered by Lucene over a one-time copy of the
   view per leaf. It still sees buffered documents; it pays a chunk write and a copy per view.
   `index.highlight.accelerated_extended` lets native highlighting read realtime views.

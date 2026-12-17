@@ -9,7 +9,7 @@ import org.apache.lucene.index.FilterLeafReader;
 import org.apache.lucene.index.IndexReader;
 import org.apache.lucene.index.LeafReaderContext;
 import org.apache.lucene.search.IndexSearcher;
-import org.apache.lucene.search.ScoreDoc;
+import org.apache.lucene.search.Query;
 import org.opensearch.search.internal.ContextIndexSearcher;
 import org.opensearch.search.internal.ReaderContext;
 import org.opensearch.search.internal.SearchContext;
@@ -24,8 +24,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.LongAdder;
 
 /**
- * The native hits of each {@link KnnTopVectorQuery} a shard's reader context searched, for the
- * later phases of the same request to reuse.
+ * The hits of each {@link KnnTopVectorQuery} a shard's reader context searched, and of each query
+ * the native engine alone searches that a later phase asked a weight of ({@link
+ * org.lucenerust.opensearch.NativeMatches}), for the later phases of the same request to reuse.
  *
  * <p>OpenSearch builds a new search context for each phase of a request over the shard's reader
  * context (DFS, query, fetch, each scroll page), and each rewrites the query again: without this,
@@ -46,6 +47,7 @@ public final class KnnHitsMemo {
 
     private static final LongAdder KEPT_COUNT = new LongAdder();
     private static final LongAdder REUSED_COUNT = new LongAdder();
+    private static final LongAdder SEARCHED_COUNT = new LongAdder();
 
     private KnnHitsMemo() {}
 
@@ -59,72 +61,96 @@ public final class KnnHitsMemo {
         }
     }
 
-    /** One query's hits and the reader they are of. */
-    private record Hits(Object[] reader, ScoreDoc[] hits) {}
+    /** One query's hits (global doc ids, ascending) and the reader they are of; no docs for a query left to its own weight. */
+    private record Hits(Object[] reader, int[] docs, float[] scores) {}
 
     /** A reader context's entries, most recently used last. */
     private static final class Kept {
-        private final LinkedHashMap<KnnTopVectorQuery, Hits> entries = new LinkedHashMap<>(4, 0.75f, true) {
+        private final LinkedHashMap<Query, Hits> entries = new LinkedHashMap<>(4, 0.75f, true) {
             @Override
-            protected boolean removeEldestEntry(Map.Entry<KnnTopVectorQuery, Hits> eldest) {
+            protected boolean removeEldestEntry(Map.Entry<Query, Hits> eldest) {
                 return size() > PER_CONTEXT;
             }
         };
 
-        synchronized Hits get(KnnTopVectorQuery q) {
+        synchronized Hits get(Query q) {
             return entries.get(q);
         }
 
-        synchronized void put(KnnTopVectorQuery q, Hits e) {
+        synchronized void put(Query q, Hits e) {
             entries.put(q, e);
         }
     }
 
     /** The hits kept for {@code q} over the searcher's reader, rebuilt for it; null when none are. */
-    static KnnHitsQuery find(IndexSearcher searcher, KnnTopVectorQuery q) {
-        ReaderContext rc = readerContext(searcher);
-        Kept kept = rc == null ? null : KEPT.get(rc);
-        if (kept == null) {
-            return null;
-        }
-        Hits e = kept.get(q);
-        if (e == null) {
-            return null;
-        }
-        IndexReader reader = searcher.getIndexReader();
-        Object[] identity = identity(reader);
-        if (identity == null || Arrays.equals(identity, e.reader) == false) {
+    public static KnnHitsQuery find(IndexSearcher searcher, Query q) {
+        Hits e = lookup(searcher, q);
+        if (e == null || e.docs == null) {
             return null;
         }
         REUSED_COUNT.increment();
-        return KnnHitsQuery.of(reader, e.hits);
+        return KnnHitsQuery.ofSorted(searcher.getIndexReader(), e.docs, e.scores);
+    }
+
+    /** Whether {@code q} was left to its own weight over the searcher's reader earlier in the request ({@link #refuse}). */
+    public static boolean refused(IndexSearcher searcher, Query q) {
+        Hits e = lookup(searcher, q);
+        return e != null && e.docs == null;
+    }
+
+    private static Hits lookup(IndexSearcher searcher, Query q) {
+        ReaderContext rc = readerContext(searcher);
+        Kept kept = rc == null ? null : KEPT.get(rc);
+        Hits e = kept == null ? null : kept.get(q);
+        if (e == null) {
+            return null;
+        }
+        Object[] identity = identity(searcher.getIndexReader());
+        return identity != null && Arrays.equals(identity, e.reader) ? e : null;
     }
 
     /** Keeps {@code hits}, found for {@code q} over the searcher's reader, for the request's later phases. */
-    static void keep(IndexSearcher searcher, KnnTopVectorQuery q, KnnHitsQuery hits) {
+    public static void keep(IndexSearcher searcher, Query q, KnnHitsQuery hits) {
+        if (put(searcher, q, hits.docs(), hits.scores())) {
+            KEPT_COUNT.increment();
+        }
+    }
+
+    /** Remembers that {@code q} is left to its own weight over the searcher's reader, so the request's later phases do not try again. */
+    public static void refuse(IndexSearcher searcher, Query q) {
+        put(searcher, q, null, null);
+    }
+
+    private static boolean put(IndexSearcher searcher, Query q, int[] docs, float[] scores) {
         ReaderContext rc = readerContext(searcher);
         if (rc == null) {
-            return;
+            return false;
         }
         Object[] identity = identity(searcher.getIndexReader());
         if (identity == null) {
-            return;
-        }
-        ScoreDoc[] sd = new ScoreDoc[hits.docs().length];
-        for (int i = 0; i < sd.length; i++) {
-            sd[i] = new ScoreDoc(hits.docs()[i], hits.scores()[i]);
+            return false;
         }
         Kept kept = KEPT.computeIfAbsent(rc, c -> {
             c.addOnClose(() -> KEPT.remove(c));
             return new Kept();
         });
-        kept.put(q, new Hits(identity, sd));
-        KEPT_COUNT.increment();
+        kept.put(q, new Hits(identity, docs, scores));
+        return true;
     }
 
-    /** How many native k-NN searches' hits were kept for a later phase. */
+    /** How many searches' hits were kept for a later phase. */
     public static long keptCount() {
         return KEPT_COUNT.sum();
+    }
+
+    /** Counts a search run for hits kept here: native or by Lucene, kept or not. */
+    public static void searched() {
+        SEARCHED_COUNT.increment();
+    }
+
+    /** How many searches ran for hits kept here, native or by Lucene. */
+    public static long searchedCount() {
+        return SEARCHED_COUNT.sum();
     }
 
     /** How many rewrites took kept hits instead of searching again. */

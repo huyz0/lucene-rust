@@ -97,3 +97,67 @@ fn searches_match_faiss_ranks_and_distances() {
         assert!(!case.factory.is_empty());
     }
 }
+
+#[test]
+fn range_searches_match_faiss() {
+    const D: usize = 24;
+    let mut checked = 0;
+    for case in cases() {
+        let Ok(expected) = std::fs::read_to_string(dir().join(format!("{}.range", case.name)))
+        else {
+            continue;
+        };
+        let index =
+            read_index(&std::fs::read(dir().join(format!("{}.idx", case.name))).unwrap()).unwrap();
+        let queries = floats(dir().join(format!("{}.queries", case.name)));
+        let params = params(&case.param);
+        let ip = index.metric() == lucene_faiss::Metric::InnerProduct;
+        for line in expected.lines() {
+            let f: Vec<&str> = line.split('\t').collect();
+            let qi: usize = f[1].parse().unwrap();
+            let q = &queries[qi * D..(qi + 1) * D];
+            let radius = f32::from_bits(u32::from_str_radix(f[2], 16).unwrap());
+            // `RangeSearchBlockResultHandler`: strictly inside the radius.
+            let within = move |d: f32| if ip { d > radius } else { d < radius };
+            let even = |id: i64| id % 2 == 0;
+            let filter: Option<&dyn Fn(i64) -> bool> = (f[0] == "filtered").then_some(&even);
+            let mut got = index
+                .range_search(q, &within, &params, filter)
+                .unwrap()
+                .unwrap();
+            got.sort_by_key(|g| g.0);
+            let want: Vec<(i64, f32)> = f[3..]
+                .iter()
+                .map(|c| {
+                    let (id, bits) = c.split_once(':').unwrap();
+                    (
+                        id.parse().unwrap(),
+                        f32::from_bits(u32::from_str_radix(bits, 16).unwrap()),
+                    )
+                })
+                .collect();
+            let ids: Vec<i64> = got.iter().map(|g| g.0).collect();
+            let want_ids: Vec<i64> = want.iter().map(|w| w.0).collect();
+            assert_eq!(ids, want_ids, "{} {} query {qi}", case.name, f[0]);
+            for (g, w) in got.iter().zip(&want) {
+                assert!((g.1 - w.1).abs() <= 1e-4 * w.1.abs().max(1.0));
+            }
+            checked += 1;
+        }
+    }
+    assert!(checked >= 80, "checked {checked}");
+}
+
+#[test]
+fn range_search_covers_only_hnsw_over_vectors() {
+    let index = read_index(&std::fs::read(dir().join("ivf_idmap_l2.idx")).unwrap()).unwrap();
+    let q = vec![0.0; 24];
+    let all = |_: f32| true;
+    assert!(index
+        .range_search(&q, &all, &SearchParams::default(), None)
+        .unwrap()
+        .is_none());
+    assert!(index
+        .range_search(&q[..3], &all, &SearchParams::default(), None)
+        .is_err());
+}
