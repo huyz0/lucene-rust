@@ -1,9 +1,7 @@
 # lucene-monitor -- the percolator (M13 T13.5)
 
-[Index](../parity.md). `org.apache.lucene.monitor`: queries registered once, a document batch
-matched against all of them through a presearcher over each query's term tree. Four sub-tasks
-(T13.5a-d, m13); T13.5a is the query analysis
-and T13.5b the presearcher built from it.
+[Index](../parity.md). `org.apache.lucene.monitor` matches document batches against
+registered queries. The presearcher selects candidates from each query's term tree.
 
 | Java | Rust | Status |
 |---|---|---|
