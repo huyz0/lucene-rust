@@ -466,12 +466,12 @@ def derive_engine(src: str) -> str:
         "                // The writer commits what a forced merge or upgrade publishes, so the flush below finds\n"
         "                // nothing to commit: the committed segment list the segments API reports is read here.\n"
         "                refreshLastCommittedSegmentInfos();\n"
-        "                if (flush) {\n"
-        "                    // Forced: the writer already committed the merge, so an unforced flush would find\n"
-        "                    // nothing to commit and roll no translog generation. A remote-store translog\n"
-        "                    // persists the global checkpoint only when it uploads, so without the roll the\n"
-        "                    // commits the merge replaced (and their files) would stay until the next flush.\n"
-        "                    flush(true, true);\n",
+        "                if (flush) {\n                    flush(false, true);\n"
+        "                    // With that flush empty, nothing rolled the translog: a remote-store translog\n"
+        "                    // persists the global checkpoint only when it uploads, so without this the commits\n"
+        "                    // the merge replaced (and their files) would stay until the next flush. A forced\n"
+        "                    // flush would do it too, but adds a commit stock does not make.\n"
+        "                    translogManager.syncTranslog();\n",
     )
     p.sub(
         "                this.versionMap.clear();\n",
