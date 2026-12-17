@@ -71,11 +71,22 @@ report shards it skipped). Measured on 500,000 documents (geometric mean of 20 s
 
 ## What it skips
 
-A search answered at the REST layer does not go through request authorization, the task manager (no cancel, no task
-listing) or the request circuit breaker. It does write the query slow log at the index's thresholds; it is never used
-when the security plugin is installed. A search answered inside the search action keeps authorization, audit and the
-task, and skips the request circuit breaker and the slow log. Both count in the index's search statistics
+A search answered at the REST layer does not go through request authorization, so it is never used when the security
+plugin is installed. It writes the query slow log at the index's thresholds. A search answered inside the search action
+keeps authorization and audit, and skips the slow log. Both count in the index's search statistics
 (`query_total`, `fetch_total` and their times; not in `groups`). `GET /_plugins/accelerated/stats` counts both as `direct_searches`.
+
+Both keep the search action's guards:
+
+- **Tasks.** The search is an `indices:data/read/search` task while it waits and runs. `_tasks/<id>/_cancel`, search
+  backpressure and a client that closes its connection cancel it. The native search stops at its next scoring window,
+  as OpenSearch's cancellable scorer does: windows grow from 4,096 documents to about a million, so a costly
+  per-document script can run on for seconds (a 10 s scripted search stopped 4 s after the cancel, as on the search
+  action). It fails with `task_cancelled_exception`; it does not run again on the search action.
+- **Request circuit breaker.** What the native search allocates and the documents it fetches are charged to the
+  request breaker. A refusal is a 429 `circuit_breaking_exception`, as on the search action.
+- **Timeouts.** A body `timeout` goes to the search action, and so does every search while the cluster sets
+  `search.default_search_timeout` or `search.cancel_after_time_interval`.
 
 A direct `size: 0` aggregation request goes through OpenSearch's shard request cache like any other: the same
 `index.requests.cache.enable` and `request_cache` rules, no caching of a request that uses `now`, the same statistics
@@ -83,6 +94,5 @@ and `_cache/clear`, the same drop at a refresh. A repeated dashboard request is 
 instead of running again (4 ms for a terms aggregation under a query on 300,000 documents). Plain counts and searches with hits are not cached:
 the native pass is cheaper than the lookup.
 
-Turn it off (`search.accelerated.direct.enabled: false` in `opensearch.yml`, then restart) if you depend
-on the tasks API or the request breaker for these requests. The same limits apply to
-the [SQL endpoint's](sql.md) direct mode.
+The [SQL endpoint's](sql.md) direct mode is a cancellable `indices:data/read/accelerated_sql` task under the request
+breaker in the same way.

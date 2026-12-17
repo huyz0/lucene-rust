@@ -509,12 +509,20 @@ A request is answered directly when all of these hold, and otherwise goes to Ope
   shard. OpenSearch handles invalid values and requests the plugin cannot answer.
 
 What a direct search does not go through: request authorization (so it is never on when the security plugin is
-installed), the task manager (no cancel or task listing), the index's search statistics (`query_total` and the like) and
-the request circuit breaker. It does write the query slow log at the index's thresholds. `GET /_plugins/accelerated/stats` counts them as `direct_searches`.
+installed). It keeps the rest of the search action's safety (`DirectGuard`): it is registered as an
+`indices:data/read/search` task before it queues on the search pool, so `_tasks` lists it and `_tasks/<id>/_cancel`,
+search backpressure or a closed client connection cancel it, and the native collection stops at its next checkpoint;
+what its native calls allocate and the documents it fetches are charged to the request circuit breaker. A cancellation or
+a breaker refusal is the request's answer (`task_cancelled_exception`, 429 `circuit_breaking_exception`), not a reason
+to run it again on the search action. When the cluster sets `search.default_search_timeout` or
+`search.cancel_after_time_interval`, which it does not implement, every request goes to the search action. It counts in
+the index's search statistics and writes the query slow log at the index's thresholds. `GET /_plugins/accelerated/stats` counts them as `direct_searches`.
+`benchmarks/native-node/direct_safety_check.py` checks all of this on a running node.
 
 With several shards, or with the security plugin installed, the same body rules apply (minus aggregations,
 `docvalue_fields` and `stored_fields`) one step later, in an action filter ordered last on `indices:data/read/search`
-(`DirectShardSearch`): authorization, audit and the task are the search action's. Shards are searched where the chosen
+(`DirectShardSearch`): authorization, audit and the task are the search action's, and the native calls run under the
+same cancellation and request breaker as above (the per-node shard request is a child task, cancelled with its parent). Shards are searched where the chosen
 copy lives (a local copy first unless `preference` is set), other nodes through
 `indices:data/read/search[accelerated/direct]`, one request per node returning top `from + size` hits with their sources.
 A user's document-level query, read from the security plugin's directory reader (`dlsQuery`), is added to the
