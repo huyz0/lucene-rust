@@ -22,8 +22,10 @@ import java.util.regex.Pattern;
  *       backtracking entries, among them under a negated lookaround or a zero-count quantifier
  *       (where an attempt cut short must not read as a match): {@link #DEEP}
  *       over {@code "ab"} repeated then {@code "c"}, and 200 generated patterns over one long
- *       input each. An input on which Java itself overflows is written as {@code SOE}, and
- *       skipped.
+ *       input each. Generation runs on a thread with a {@link #STACK_BYTES} stack, so no input
+ *       overflows Java's stack: with the default 1 MiB stack whether one did depended on the
+ *       machine and on what the JIT had compiled, and the file was not reproducible. An input
+ *       that still overflowed would be written as {@code SOE}, and skipped.
  * </ul>
  *
  * Each block is {@code P<TAB>pattern} then {@code I<TAB>input<TAB>result}, the result {@link
@@ -184,7 +186,30 @@ public class GenJavaRegex {
     return Character.isHighSurrogate(s.charAt(length - 1)) ? s.substring(0, length - 1) : s;
   }
 
+  /** Stack of the generating thread: deep enough that no fixture input overflows. */
+  static final long STACK_BYTES = 1L << 30;
+
   public static void main(String[] args) throws Exception {
+    Throwable[] failure = new Throwable[1];
+    Thread t =
+        new Thread(
+            null,
+            () -> {
+              try {
+                generate(args);
+              } catch (Throwable e) {
+                failure[0] = e;
+              }
+            },
+            "gen-java-regex",
+            STACK_BYTES);
+    t.start();
+    t.join();
+    if (failure[0] instanceof Exception e) throw e;
+    if (failure[0] instanceof Error e) throw e;
+  }
+
+  static void generate(String[] args) throws Exception {
     Path out = Path.of(args[0]).resolve("java_regex");
     Files.createDirectories(out);
     StringBuilder c = new StringBuilder();

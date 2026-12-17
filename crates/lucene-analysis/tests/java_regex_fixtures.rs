@@ -42,8 +42,8 @@ fn check(file: &str) -> (usize, usize) {
         }
         let (input, want) = (unesc(f[1]), normalise_expected(f[2]));
         if want == "SOE" {
-            // Java's own `StackOverflowError` (deep.txt): the port has more
-            // depth than Java's 1 MiB stack, so there is nothing to compare.
+            // Java's own `StackOverflowError`: nothing to compare. The
+            // generator's 1 GiB stack keeps every current input clear of it.
             continue;
         }
         match pattern.as_ref().unwrap() {
