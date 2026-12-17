@@ -62,7 +62,7 @@ final class NativeHits {
         ScrollContext scroll = ctx.scrollContext();
         // A concurrent size-0 search reports terminated_early per slice: without whole-segment
         // slices there is nothing to replay.
-        if (size == 0 && ctx.shouldUseConcurrentSearch() && NativeAggregations.slices(ctx) == null) {
+        if (tree == null && size == 0 && ctx.shouldUseConcurrentSearch() && NativeAggregations.slices(ctx) == null) {
             return FallbackReason.INTRA_SEGMENT.key();
         }
         // A scroll page is "size" hits whatever "from" says, and counts them on its first page only
@@ -173,30 +173,12 @@ final class NativeHits {
                 }
             }
         } else if (tree != null) {
-            int[][] slices = NativeAggregations.slices(ctx);
-            if (slices == null) {
-                return FallbackReason.INTRA_SEGMENT.key();
+            boolean canPartition = !live && size == 0 && sortBlob == null && collapseBlob == null && !terminating && shortcut >= 0;
+            TreeResult result = collectTree(ctx, handle, blob, tree, canPartition);
+            if (result.reason() != null) {
+                return result.reason();
             }
-            byte[][] result = new byte[1][];
-            int rc = NativeSearch.aggregateTree(handle, blob, tree.blob(slices, NativeAggregations.bucketLimit(ctx)), SearchFlags.of(ctx).aggCache(), result);
-            if (rc != NativeBridge.OK) {
-                NativeAggregations.checkBuckets(ctx, rc);
-                NativeMemory.check(rc);
-                stats.nativeError();
-                logger.warn("accelerated-search: native aggregation failed ({}), re-running on Lucene: {}", rc, NativeBridge.lastError());
-                return FallbackReason.ACCELERATED_ERROR.key();
-            }
-            try {
-                aggResult = tree.build(result[0], slices, ctx.partialOnShard());
-            } catch (JavaRefuses e) {
-                // Values the Java aggregator would refuse (a NaN for a t-digest, a negative value
-                // for an HDR histogram): Lucene's pass raises its own error.
-                return FallbackReason.AGGREGATIONS.key();
-            } catch (ReflectiveOperationException | RuntimeException e) {
-                stats.nativeError();
-                logger.warn("accelerated-search: building native aggregation results failed, re-running on Lucene", e);
-                return FallbackReason.ACCELERATED_ERROR.key();
-            }
+            aggResult = result.aggregations();
             NativeAggregations.consumeBuckets(ctx, aggResult);
         }
         if (phases != null) {
@@ -224,6 +206,50 @@ final class NativeHits {
             }
         }
         return reason;
+    }
+
+    private record TreeResult(InternalAggregations aggregations, String reason) {}
+
+    private TreeResult collectTree(SearchContext ctx, long handle, byte[] blob, NativeAggregationTree.Tree tree, boolean canPartition) {
+        int[][] slices = NativeAggregations.slices(ctx);
+        boolean partitioned = slices == null;
+        byte[] request;
+        if (partitioned) {
+            if (!canPartition) {
+                return new TreeResult(null, FallbackReason.INTRA_SEGMENT.key());
+            }
+            request = PartitionedNumbers.plan(ctx, tree);
+            if (request == null) {
+                return new TreeResult(null, FallbackReason.INTRA_SEGMENT.key());
+            }
+            // Tree.build needs the number of partial results for the shard reduce.
+            slices = new int[ctx.searcher().getSlices().length][];
+        } else {
+            request = tree.blob(slices, NativeAggregations.bucketLimit(ctx));
+        }
+        byte[][] result = new byte[1][];
+        int rc = NativeSearch.aggregateTree(handle, blob, request, !partitioned && SearchFlags.of(ctx).aggCache(), result);
+        if (partitioned && rc == NativeBridge.OK && result[0].length == 0) {
+            return new TreeResult(null, FallbackReason.INTRA_SEGMENT.key());
+        }
+        if (rc != NativeBridge.OK) {
+            NativeAggregations.checkBuckets(ctx, rc);
+            NativeMemory.check(rc);
+            stats.nativeError();
+            logger.warn("accelerated-search: native aggregation failed ({}), re-running on Lucene: {}", rc, NativeBridge.lastError());
+            return new TreeResult(null, FallbackReason.ACCELERATED_ERROR.key());
+        }
+        try {
+            return new TreeResult(tree.build(result[0], slices, ctx.partialOnShard()), null);
+        } catch (JavaRefuses e) {
+            // Values the Java aggregator would refuse (a NaN for a t-digest, a negative value
+            // for an HDR histogram): Lucene's pass raises its own error.
+            return new TreeResult(null, FallbackReason.AGGREGATIONS.key());
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            stats.nativeError();
+            logger.warn("accelerated-search: building native aggregation results failed, re-running on Lucene", e);
+            return new TreeResult(null, FallbackReason.ACCELERATED_ERROR.key());
+        }
     }
 
     /** The unsorted half of {@link #searchNative}. */

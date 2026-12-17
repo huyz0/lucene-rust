@@ -176,7 +176,7 @@ impl MetricState {
 
     /// A document with the one value `v`, keeping the parts in `N`.
     #[inline]
-    pub(crate) fn one<const N: u8>(&mut self, v: f64) {
+    pub fn one<const N: u8>(&mut self, v: f64) {
         if N & NEED_COUNT != 0 {
             self.count += 1;
         }

@@ -243,6 +243,15 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
     /** Announce the documents {@code context} will fetch; only a hint, the fetch phase reads every document itself. */
     static void prefetchFor(SearchContext context) {
         try {
+            // Suggest-only searches skip the query phase that normally opens the
+            // reader. Completion still fetches stored documents for its options.
+            if (context.docIdsToLoadSize() > 0 && context.hasOnlySuggest() && SearchFlags.of(context).enabled()) {
+                var reader = context.searcher().getIndexReader();
+                var readers = NativeReaders.shared();
+                if (!readers.wrapsForeign(reader) && LiveDirectoryReader.find(reader) == null) {
+                    readers.acquire(reader);
+                }
+            }
             prefetch(
                 context.searcher().getIndexReader(),
                 context.docIdsToLoad(),

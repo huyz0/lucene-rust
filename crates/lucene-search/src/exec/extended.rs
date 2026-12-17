@@ -241,7 +241,7 @@ pub(crate) fn build<'a>(
         ExtendedQuery::FunctionMatch(q) => super::function::function_match(ctx, q, boost, mode),
         ExtendedQuery::Substring(q) => super::substring::substring(ctx, q, boost, mode),
         ExtendedQuery::Interval(q) => super::intervals::interval(ctx, q, boost, mode),
-        ExtendedQuery::Span(q) => super::spans::span_node(ctx, q, boost, mode),
+        ExtendedQuery::Span(q) => super::spans::span_node(ctx, q, boost, mode, top_level),
         ExtendedQuery::Covering(q) => {
             crate::sandbox::search::covering::scorer(ctx, q, boost, mode, top_level)
         }

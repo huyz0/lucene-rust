@@ -186,7 +186,7 @@ Each is a counter under `fallbacks` in `GET /_plugins/accelerated/stats`.
 | `timeout`, `cancelled` | had already timed out, or was cancelled, before the native call |
 | `collector_spec` | runs where another plugin replaces the top-docs collector |
 | `postings_format` | is on an index with a postings field in a format the Rust reader does not decode (e.g. `completion`'s `Completion104`); every default format Lucene 9.0-10.5 wrote (`Lucene90`, `Lucene99`, `Lucene912`, `Lucene101`, `Lucene103`, `Lucene104`) is served natively since Lucene 10.x support landed |
-| `intra_segment` | uses intra-segment concurrent search slices |
+| `intra_segment` | uses split leaves outside the [partitioned numeric aggregation path](benchmarks/stock-comparison.md#partitioned-numeric-aggregation-and-completion-fetch) |
 | `reader_*`, `directory_*` | is on a remote-store or wrapped reader the plugin cannot see through |
 | `accelerated_open_failed`, `accelerated_error` | hit a native refusal or error; the node log has the message, and the request re-ran on OpenSearch's path |
 

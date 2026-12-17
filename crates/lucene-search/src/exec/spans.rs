@@ -269,12 +269,12 @@ fn require_payload_check_positions(ctx: &LeafContext<'_>, q: &SpanNode, mode: Mo
 
 /// The compact positional scorer accepts only unit-width alternatives
 /// on one field. Keep payloads, masks and negative slop on the spans API.
-fn unordered_terms(q: &SpanNode) -> Option<crate::query::SpanQuery> {
+fn compact_pair(q: &SpanNode) -> Option<crate::query::SpanQuery> {
     use crate::query::SpanQuery;
     let SpanNode::Near {
         clauses,
         slop,
-        in_order: false,
+        in_order,
     } = q
     else {
         return None;
@@ -290,7 +290,7 @@ fn unordered_terms(q: &SpanNode) -> Option<crate::query::SpanQuery> {
         _ => None,
     };
     let unit = |n: &SpanNode| match n {
-        SpanNode::Or { clauses } if clauses.len() == 2 => Some(SpanQuery::SpanOr {
+        SpanNode::Or { clauses } if !*in_order && clauses.len() == 2 => Some(SpanQuery::SpanOr {
             clauses: clauses.iter().map(term).collect::<Option<_>>()?,
         }),
         _ => term(n),
@@ -298,8 +298,28 @@ fn unordered_terms(q: &SpanNode) -> Option<crate::query::SpanQuery> {
     Some(SpanQuery::SpanNear {
         clauses: clauses.iter().map(unit).collect::<Option<_>>()?,
         slop: u32::try_from(*slop).ok()?,
-        in_order: false,
+        in_order: *in_order,
     })
+}
+
+// Materializing every match pays off for dense, independently sliced pairs.
+// Keep the lazy scorer when another clause could skip most of the postings.
+fn dense_pair(ctx: &LeafContext<'_>, clauses: &[SpanNode]) -> Result<bool> {
+    for clause in clauses {
+        let SpanNode::Term { field, term } = clause else {
+            return Ok(false);
+        };
+        let Some(terms) = ctx.fields.field(field) else {
+            return Ok(false);
+        };
+        if !terms
+            .try_seek_exact(term)?
+            .is_some_and(|t| t.doc_freq >= 50_000)
+        {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// `SpanWeight.scorerSupplier(context)`: `None` when the query has no spans
@@ -311,6 +331,7 @@ pub(crate) fn span_node<'a>(
     q: &SpanNode,
     boost: f32,
     mode: Mode,
+    top_level: bool,
 ) -> Result<Option<BoxScorer<'a>>> {
     if mode.needs_scores()
         && ctx
@@ -318,7 +339,15 @@ pub(crate) fn span_node<'a>(
             .is_some_and(|n| (150_000..=2_000_000).contains(&n))
         && !super::profile::active()
     {
-        if let Some(terms) = unordered_terms(q) {
+        let eligible = match q {
+            SpanNode::Near {
+                clauses,
+                in_order: true,
+                ..
+            } => top_level && clauses.len() == 2 && dense_pair(ctx, clauses)?,
+            _ => true,
+        };
+        if let Some(terms) = eligible.then(|| compact_pair(q)).flatten() {
             return super::span::node_pair(ctx, &terms, boost);
         }
     }

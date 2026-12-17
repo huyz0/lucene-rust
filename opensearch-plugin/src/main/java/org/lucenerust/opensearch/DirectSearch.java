@@ -14,6 +14,7 @@ import org.apache.lucene.index.IndexReader;
 import org.apache.lucene.search.IndexSearcher;
 import org.apache.lucene.search.Query;
 import org.apache.lucene.util.BytesRef;
+import org.lucenerust.opensearch.join.JoinQueries;
 import org.opensearch.common.settings.Setting;
 import org.opensearch.core.rest.RestStatus;
 import org.opensearch.core.xcontent.XContentParser;
@@ -253,13 +254,14 @@ final class DirectSearch {
         }
         // If this attempt declines the request, the ordinary REST parser counts it.
         var events = EventStatsManager.enabled() ? new java.util.ArrayList<EventStatName>() : null;
-        SearchSourceBuilder source = events == null ? plainBody(request)
-            : EventStatsManager.captureParserEvents(events, () -> plainBody(request));
+        SearchSourceBuilder source = events == null ? plainBody(request, service)
+            : EventStatsManager.captureParserEvents(events, () -> plainBody(request, service));
         if (source == null) {
             return null;
         }
-        if (source.aggregations() != null
-            && DirectAggs.slicing(cluster.get().getSettings(), cluster.get().state().metadata().settings(), service.getIndexSettings().getSettings())) {
+        // JoinRequestFilter wraps these on the action path. Rewriting here would
+        // first build a Lucene join just to discover that direct search declines it.
+        if (source.query() != null && JoinQueries.isJoin(source.query())) {
             return null;
         }
         DirectResponse.Shape shape = applyParams(request, source);
@@ -498,7 +500,7 @@ final class DirectSearch {
     }
 
     /** The request's body when it is a plain query, else null: the cost of leaving a request is a scan of the body's top-level names. */
-    private static SearchSourceBuilder plainBody(RestRequest request) throws java.io.IOException {
+    private SearchSourceBuilder plainBody(RestRequest request, IndexService service) throws java.io.IOException {
         try (XContentParser names = request.contentParser()) {
             if (names.nextToken() != XContentParser.Token.START_OBJECT) {
                 return null;
@@ -507,6 +509,12 @@ final class DirectSearch {
             boolean sourced = false;
             while (names.nextToken() == XContentParser.Token.FIELD_NAME) {
                 if (PLAIN_NAMES.contains(names.currentName()) == false) {
+                    return null;
+                }
+                // Decline sliced aggregations before building the same aggregation tree twice.
+                if (("aggs".equals(names.currentName()) || "aggregations".equals(names.currentName()))
+                    && DirectAggs.slicing(cluster.get().getSettings(), cluster.get().state().metadata().settings(),
+                        service.getIndexSettings().getSettings())) {
                     return null;
                 }
                 stored |= names.currentName().equals("stored_fields");

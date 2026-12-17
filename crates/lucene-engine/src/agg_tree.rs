@@ -175,6 +175,7 @@ pub const AGG_MATCHES: u8 = 24;
 /// Single-leaf shard request: [1, 25, kind, parameters...].
 pub const AGG_SHARD: u8 = 25;
 pub(crate) mod columns;
+mod partition;
 pub(crate) mod shard;
 /// The most source fields a `significant_text` may read.
 pub const MAX_SOURCE_FIELDS: i32 = 1024;
@@ -1262,6 +1263,28 @@ pub fn aggregate_tree_blobs_cached(
     let (query, min_score, sim) = crate::query_blob::decode_request(query_blob)?;
     let sim = sim.as_ref();
     let shard = tree_blob.strip_prefix(&[1, AGG_SHARD]);
+    // Shard kind 8 collects numeric columns in the original Lucene partitions.
+    // An empty result asks the JVM to run its ordinary collectors.
+    if let Some([8, spec @ ..]) = shard {
+        if let (None, [reader], [None]) = (
+            min_score,
+            h.reader.segment_readers(),
+            h.live_docs.as_slice(),
+        ) {
+            let q = crate::query_blob::boolean_of(&query);
+            if !reader.has_masked_fields()
+                && reader.hidden_fields().is_none()
+                && reader.field_infos().field_by_name("_doc_count").is_none()
+                && matches!(
+                    lucene_search::segment_match::lone_clause(&q),
+                    lucene_search::query::Clause::MatchAllDocs(_)
+                )
+            {
+                return partition::collect(reader, spec);
+            }
+        }
+        return Ok(Vec::new());
+    }
     // A full-column date request needs no scorers, norms, or match mask.
     if let (Some([3, spec @ ..]), None, [reader], [None]) = (
         shard,
