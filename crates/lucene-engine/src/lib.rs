@@ -47,6 +47,11 @@ pub mod reader_handle;
 pub mod reader_search;
 pub mod registry;
 pub mod similarity;
+// ARITH: positions index the source slice and step at most two past its end (an escape at
+// the last byte), where every read is a checked get; depth is capped by MAX_DEPTH and glob
+// positions by MAX_PATTERN, inside a u128.
+#[allow(clippy::arithmetic_side_effects)]
+pub mod source_filter;
 pub mod status;
 pub mod writer;
 pub mod writer_blob;

@@ -82,6 +82,7 @@ written), `method.engine` picks the k-NN engine. `extended` needs
 | `indices.engine.accelerated.node_enabled` | node | `true` | `false`: this node builds OpenSearch's engine even for accelerated-engine indices. Used for rolling back and for mixed clusters |
 | `search.accelerated.direct.enabled` | node, at start | `true` | answer plain searches natively: single-shard ones straight from the REST layer, the others (several shards or nodes, or the security plugin installed) inside the search action after its filters: see [Direct search](#direct-search) |
 | `breaker.indexing_buffers.limit` | node | 3 × `indices.memory.index_buffer_size` + `indices.store.page_cache.size` | circuit breaker for the accelerated writer's buffered documents, which the page cache's resident bytes are also charged to (never refused). A trip is a 429 on the indexing request |
+| `-Daccelerated.fetch.source_prefilter=false` | JVM system property | `true` | stop dropping, natively, the `_source` members a request's includes and excludes drop before OpenSearch filters the rest. The results are the same either way; an escape hatch |
 | `-Daccelerated.library.path=FILE` | JVM system property | the zip's `native/<os>-<arch>/` | load `liblucene_ffi.so` from elsewhere; for testing a custom build |
 
 `index.testing.fault_injection` exists for tests only. Do not set

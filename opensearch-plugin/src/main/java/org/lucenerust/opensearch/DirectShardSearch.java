@@ -839,7 +839,10 @@ final class DirectShardSearch implements ActionFilter {
         if (fetch == null || fetch.includes().length == 0 && fetch.excludes().length == 0) {
             return new BytesArray(java.util.Arrays.copyOf(bytes, length));
         }
-        Map<String, Object> map = XContentHelper.convertToMap(new BytesArray(bytes, 0, length), true, MediaTypeRegistry.JSON).v2();
+        // What the filter is sure to drop, dropped natively first: the filter returns the same from what is left.
+        byte[] kept = NativeSourceFilter.prefilter(NativeStoredFieldsReader.sourceFilter(fetch.includes(), fetch.excludes()), bytes, 0, length);
+        BytesArray source = kept == null ? new BytesArray(bytes, 0, length) : new BytesArray(kept);
+        Map<String, Object> map = XContentHelper.convertToMap(source, true, MediaTypeRegistry.JSON).v2();
         try (XContentBuilder builder = JsonXContent.contentBuilder()) {
             builder.map(fetch.getFilter().apply(map));
             return BytesReference.bytes(builder);

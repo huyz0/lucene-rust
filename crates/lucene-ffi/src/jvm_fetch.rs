@@ -157,23 +157,41 @@ const FETCH_BATCH_BYTES: usize = 65536;
 /// by the usual document blob. Ignore all output on error. Zero frames means
 /// the first hit needs the single-document path.
 ///
+/// `filter`, `filter_len` bytes (none when 0): the request's `_source` includes and excludes
+/// ([`lucene_engine::source_filter::SourceFilter::decode`]); members they drop are left out of
+/// each `_source`.
+///
 /// # Safety
 /// The aligned input of count i32s and writable output of cap bytes must
-/// be valid, disjoint and exclusively held during this call.
+/// be valid, disjoint and exclusively held during this call; `filter` must
+/// hold `filter_len` readable bytes when `filter_len` is not 0.
 #[no_mangle]
+#[allow(clippy::too_many_arguments)]
 pub unsafe extern "C" fn ffi_jvm_reader_documents(
     handle: u64,
     segment: i32,
     docs: *const i32,
     count: usize,
     flags: u32,
+    filter: *const u8,
+    filter_len: usize,
     out: *mut u8,
     cap: usize,
 ) -> i32 {
     crate::error::guard(|| {
-        if docs.is_null() || out.is_null() {
+        if docs.is_null() || out.is_null() || (filter_len != 0 && filter.is_null()) {
             return Err(FfiStatus::NullPointer);
         }
+        let filter = if filter_len == 0 {
+            None
+        } else {
+            // SAFETY: caller supplies filter_len readable bytes, checked non-null above.
+            let bytes = unsafe { std::slice::from_raw_parts(filter, filter_len) };
+            Some(std::sync::Arc::new(
+                lucene_engine::source_filter::SourceFilter::decode(bytes)
+                    .ok_or(FfiStatus::InvalidArgument)?,
+            ))
+        };
         if !(1..=FETCH_BATCH_DOCS).contains(&count) || !(4..=FETCH_BATCH_BYTES).contains(&cap) {
             return Err(FfiStatus::InvalidArgument);
         }
@@ -213,11 +231,12 @@ pub unsafe extern "C" fn ffi_jvm_reader_documents(
                 break;
             }
             let (size, bytes) = dst[at..].split_at_mut(4);
-            let sink = lucene_engine::fetch::encode_document(
+            let sink = lucene_engine::fetch::encode_document_filtered(
                 &reader,
                 segment,
                 doc,
                 flags,
+                filter.as_ref(),
                 Sink { bytes, used: 0 },
             )?;
             if sink.used > sink.bytes.len() {
@@ -229,6 +248,54 @@ pub unsafe extern "C" fn ffi_jvm_reader_documents(
             frames = frames.saturating_add(1);
         }
         dst[..4].write_copy_of_slice(&frames.to_le_bytes());
+        Ok(())
+    })
+}
+
+/// `source` (`source_len` bytes) with the members the `_source` filter (`filter`, `filter_len`
+/// bytes, as [`ffi_jvm_reader_documents`] takes it) drops left out, written to `out` (`cap` bytes,
+/// at least `source_len`) with its length in `*out_len`; `*out_len` is `u64::MAX` when the source is
+/// to be kept as it is ([`lucene_engine::source_filter`]).
+///
+/// # Safety
+/// `filter`, `source` and `out` must hold their lengths in bytes, `out` writable and disjoint from
+/// the others, and `out_len` must be writable.
+#[no_mangle]
+pub unsafe extern "C" fn ffi_source_prefilter(
+    filter: *const u8,
+    filter_len: usize,
+    source: *const u8,
+    source_len: usize,
+    out: *mut u8,
+    cap: usize,
+    out_len: *mut u64,
+) -> i32 {
+    crate::error::guard(|| {
+        if filter.is_null() || source.is_null() || out.is_null() || out_len.is_null() {
+            return Err(FfiStatus::NullPointer);
+        }
+        if cap < source_len {
+            return Err(FfiStatus::InvalidArgument);
+        }
+        // SAFETY: caller contract: each pointer spans its length; out is disjoint.
+        let (filter, source) = unsafe {
+            (
+                std::slice::from_raw_parts(filter, filter_len),
+                std::slice::from_raw_parts(source, source_len),
+            )
+        };
+        let filter = lucene_engine::source_filter::SourceFilter::decode(filter)
+            .ok_or(FfiStatus::InvalidArgument)?;
+        let mut kept = crate::raw::try_with_capacity::<u8>(source_len)?;
+        let len = if filter.filter(source, &mut kept) {
+            // SAFETY: kept is no longer than source, so it fits in out's cap bytes.
+            unsafe { std::ptr::copy_nonoverlapping(kept.as_ptr(), out, kept.len()) };
+            kept.len() as u64
+        } else {
+            u64::MAX
+        };
+        // SAFETY: caller contract: out_len is writable.
+        unsafe { out_len.write(len) };
         Ok(())
     })
 }

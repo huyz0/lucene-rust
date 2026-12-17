@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 lucene-util = { path = "../lucene-util" }
+memchr.workspace = true
 lucene-codecs = { path = "../lucene-codecs" }
 lucene-store = { path = "../lucene-store" }
 lucene-pattern-text = { path = "../lucene-pattern-text" }
