@@ -203,8 +203,9 @@ best single copy, not their union). Both are in
 the third is what `--fail-under-lines` and invariant #8 mean.
 
 **Commits**: `commit-msg` allows only `feat|fix|docs|test|chore|refactor|
-perf|build|ci` + optional `(scope)` + lowercase description, and requires a
-`Co-Authored-By:` trailer. Work on a branch and open a pull request against `main`. See the
+perf|build|ci` + optional `(scope)` + lowercase description, and refuses AI
+attribution: no `Co-Authored-By` for an agent, no `Claude-Session` or session link, no
+"Generated with" footer, in commits or PR bodies (the owner's rule). Work on a branch and open a pull request against `main`. See the
 **git-workflow** skill.
 
 ## Finding code (cheapest first)

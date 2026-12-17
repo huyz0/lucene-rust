@@ -1,10 +1,18 @@
 #!/usr/bin/env bash
-# Validates the commit subject format and the Co-Authored-By trailer.
+# Validates the commit subject format and refuses AI attribution.
 # See .agents/skills/git-workflow/SKILL.md.
 set -euo pipefail
 
 msg_file="$1"
 subject="$(head -n1 "$msg_file")"
+
+# The owner's rule: no AI attribution in commits (no Co-Authored-By naming an
+# agent, no Claude-Session trailer or session link, no "Generated with" line).
+# Checked before the merge/revert exemption, which must not let it through.
+if grep -qiE '^Co-Authored-By: .*(claude|anthropic)|^Claude-Session:|claude\.ai/code|Generated (with|by) \[?Claude' "$msg_file"; then
+  echo "commit-msg: no AI attribution (Co-Authored-By: Claude, Claude-Session, 'Generated with Claude')" >&2
+  exit 1
+fi
 
 # Allow merge/revert commits through unchanged.
 if printf '%s' "$subject" | grep -qE '^(Merge|Revert) '; then
@@ -19,7 +27,3 @@ if ! printf '%s' "$subject" | grep -qE "$pattern"; then
   exit 1
 fi
 
-if ! grep -q '^Co-Authored-By: ' "$msg_file"; then
-  echo "commit-msg: missing 'Co-Authored-By:' trailer" >&2
-  exit 1
-fi
