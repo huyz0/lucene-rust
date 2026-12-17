@@ -600,14 +600,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
         if (org.lucenerust.opensearch.highlight.HighlightRouting.available()) {
             FetchFlag highlight = new FetchFlag(HIGHLIGHT_ENABLED.get(indexModule.getSettings()));
             indexModule.addSettingsUpdateConsumer(HIGHLIGHT_ENABLED, highlight::set);
-            indexModule.addSearchOperationListener(new SearchOperationListener() {
-                @Override
-                public void onPreFetchPhase(SearchContext context) {
-                    if (highlight.enabled()) {
-                        org.lucenerust.opensearch.highlight.HighlightRouting.route(context);
-                    }
-                }
-            });
+            indexModule.addSearchOperationListener(org.lucenerust.opensearch.highlight.HighlightRouting.listener(highlight::enabled));
         }
     }
 

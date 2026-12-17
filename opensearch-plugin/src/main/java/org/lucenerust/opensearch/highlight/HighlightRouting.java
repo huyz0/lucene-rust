@@ -5,10 +5,12 @@ package org.lucenerust.opensearch.highlight;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.opensearch.index.shard.SearchOperationListener;
 import org.opensearch.search.fetch.subphase.highlight.SearchHighlightContext;
 import org.opensearch.search.internal.SearchContext;
 
 import java.lang.reflect.Field;
+import java.util.function.BooleanSupplier;
 
 /**
  * Points a search's {@code unified} highlighting -- named, or the default when a field names no
@@ -43,6 +45,18 @@ public final class HighlightRouting {
     /** Whether the native highlighter can be routed to at all. */
     public static boolean available() {
         return HIGHLIGHTER_TYPE != null;
+    }
+
+    /** A listener that routes each search's highlighting before its fetch phase while {@code enabled}. */
+    public static SearchOperationListener listener(BooleanSupplier enabled) {
+        return new SearchOperationListener() {
+            @Override
+            public void onPreFetchPhase(SearchContext context) {
+                if (enabled.getAsBoolean()) {
+                    route(context);
+                }
+            }
+        };
     }
 
     /** Retargets {@code context}'s {@code unified}, {@code plain} and {@code fvh} fields to the native highlighters. */
