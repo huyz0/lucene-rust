@@ -508,6 +508,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
     @Override
     public void onIndexModule(IndexModule indexModule) {
         AcceleratedIndexerFactory.install(indexModule);
+        org.lucenerust.opensearch.store.JvmSourceRelease.install(indexModule);
         if (directSearch != null) {
             directSearch.track(indexModule);
         }
@@ -600,14 +601,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
         if (org.lucenerust.opensearch.highlight.HighlightRouting.available()) {
             FetchFlag highlight = new FetchFlag(HIGHLIGHT_ENABLED.get(indexModule.getSettings()));
             indexModule.addSettingsUpdateConsumer(HIGHLIGHT_ENABLED, highlight::set);
-            indexModule.addSearchOperationListener(new SearchOperationListener() {
-                @Override
-                public void onPreFetchPhase(SearchContext context) {
-                    if (highlight.enabled()) {
-                        org.lucenerust.opensearch.highlight.HighlightRouting.route(context);
-                    }
-                }
-            });
+            indexModule.addSearchOperationListener(org.lucenerust.opensearch.highlight.HighlightRouting.listener(highlight::enabled));
         }
     }
 
@@ -652,8 +646,11 @@ public class AcceleratedSearchPlugin extends Plugin implements
 
     @Override
     public Optional<EngineFactory> getEngineFactory(IndexSettings indexSettings) {
-        if (AcceleratedEngineSupport.usesStockFollowerFactory(indexSettings.getSettings())) {
-            return Optional.empty(); // CCR supplies the factory, which onIndexModule adapts.
+        // A searchable snapshot is read-only: OpenSearch serves it with its ReadOnlyEngine, and its
+        // segments, whichever engine wrote them, are searched through the store's directory. For a
+        // stock CCR follower, CCR supplies the factory, which onIndexModule adapts.
+        if (indexSettings.isRemoteSnapshot() || AcceleratedEngineSupport.usesStockFollowerFactory(indexSettings.getSettings())) {
+            return Optional.empty();
         }
         Optional<EngineFactory> openSearch = AcceleratedEngineSupport.servesFollower(indexSettings.getSettings())
             ? Optional.of(AcceleratedEngineFactory.standardFollower())

@@ -48,7 +48,6 @@ group links back to its guide. What each stock plugin's feature maps to is in
 
 ## What is not supported
 
-- Remote-backed storage and searchable snapshots.
 - Windows and macOS.
 - Lucene 8 and earlier segments, and other codecs than the default family and zstd.
 - Installing next to another plugin that registers a `QueryPhaseSearcher`.

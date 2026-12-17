@@ -9,7 +9,7 @@ Install the plugin on every node of an OpenSearch 3.9.0 cluster, then check that
 | OpenSearch | **3.9.0** exactly (a plugin must match its node's version) |
 | JDK | the one OpenSearch 3.9.0 bundles (25) |
 | Platform | Linux x86_64 or aarch64, glibc 2.34 or newer. No Windows or macOS |
-| Storage | a local file system (remote-backed storage and searchable snapshots are not supported) |
+| Storage | a local file system, remote-backed storage, or searchable snapshots |
 | Other plugins | none that registers a `QueryPhaseSearcher`; `neural-search` does, and this plugin serves its APIs itself |
 
 ## 1. Get the plugin zip

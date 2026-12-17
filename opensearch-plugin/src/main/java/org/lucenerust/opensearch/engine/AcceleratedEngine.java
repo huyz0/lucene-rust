@@ -1846,6 +1846,11 @@ public class AcceleratedEngine extends Engine {
                 refreshLastCommittedSegmentInfos();
                 if (flush) {
                     flush(false, true);
+                    // With that flush empty, nothing rolled the translog: a remote-store translog
+                    // persists the global checkpoint only when it uploads, so without this the commits
+                    // the merge replaced (and their files) would stay until the next flush. A forced
+                    // flush would do it too, but adds a commit stock does not make.
+                    translogManager.syncTranslog();
                 }
                 if (upgrade) {
                     logger.info("finished segment upgrade");

@@ -26,7 +26,7 @@ asked), **deviates** (differs from stock, listed with its effect) and **refused*
 | Lucene | segments written as Lucene 10.5 (`Lucene104` codec); read: Lucene 9.0 to 10.5 default codecs |
 | JDK | the JDK 25 OpenSearch 3.9.0 bundles (Foreign Function and Memory API) |
 | CPU | Linux x86-64 (AVX-512 with runtime detection, AVX2 fallback) and aarch64 (NEON/SVE). Windows and macOS: no |
-| Storage | local file systems. Remote-backed storage and searchable snapshots: refused by the engine, native search falls back |
+| Storage | local file systems; remote-backed storage (segment and translog store) and searchable snapshots ([below](#42-rest-and-plugin-apis)) |
 
 ## 2. On-disk formats
 
@@ -70,7 +70,7 @@ stock's merge scheduler does. **same**.
 ### 3.2 Refused at index creation (a loud error, never different behaviour)
 
 An `index.codec` outside the list above (for example `qat_*`); index sorting on an index created before 3.2.0 or with
-`index.search.realtime.enabled`; context-aware segments; remote-backed storage;
+`index.search.realtime.enabled`; context-aware segments;
 `index.optimize_doc_id_lookup.fuzzy_set.enabled`; a non-default primary operation policy.
 An index that only inherits `indices.engine.accelerated.default` is handed to OpenSearch's engine instead
 of failing. Mapped fields the writer cannot take (`completion`, a `term_vector` other than `no`, and `knn_vector` when
@@ -135,7 +135,8 @@ update-heavy indices until a force merge (refresh is a commit, so deletes are re
 | `GET /_plugins/accelerated/stats`, `_plugins/accelerated/*` | new endpoints; stock tools ignore them |
 | `_stats`, `_segments`, `_cat/segments` | **deviates**: `_segments` counts hard deletes only (soft deletes are not applied on the unwrapped reader, as on `NRTReplicationEngine` replicas); index-level `docs.count` and `docs.deleted` are exact |
 | segment replication | Rust primary, replicas run `NRTReplicationEngine`; the plugin needs one reflective write into `IndexModule` unless OpenSearch exposes `Engine#lastRefreshedCheckpoint` (upstream change prepared) |
-| remote-backed storage, searchable snapshots | **refused** by the engine |
+| remote-backed storage | **same**: the accelerated engine writes, refreshes upload as on stock, `_remotestore/_restore` restores. One difference: segments written while a restore replays its translog upload at the next refresh, not at once (OpenSearch's upload retry asks for `InternalEngine` by class) |
+| searchable snapshots (`index.store.type: remote_snapshot`) | **same**: OpenSearch's read-only engine opens the shard; native search reads it through OpenSearch's file cache, so blocks are fetched and evicted as on stock |
 
 ### 3.4 Mixed clusters (stock and plugin nodes together)
 

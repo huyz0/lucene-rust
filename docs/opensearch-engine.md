@@ -186,7 +186,6 @@ When an index is created:
 - index sorting on an index created before 3.2.0 (whose nested blocks have no
   parent field), or together with `index.search.realtime.enabled`
 - context-aware segments
-- remote-backed storage (remote-store indices or nodes)
 
 For each document, as a 400 on that document (the shard carries on). The
 node-default fallback reads the creation mapping and its dynamic templates
@@ -293,8 +292,37 @@ the cluster proof passes with the hook unused:
 
 The temporary read-only engine during an engine reset is the one exception,
 as on stock OpenSearch: a `CopyState` in that window fails there too.
-Remote-backed storage stays refused, because its upload listener asks for an
-`InternalEngine` by class, in a place no factory reaches.
+
+**Remote-backed storage.** A remote-store index (remote segment and translog
+store) runs the accelerated engine as its primary and `NRTReplicationEngine`
+replicas. OpenSearch's refresh listener uploads the segments, the translog goes
+through the remote translog factory, and `_remotestore/_restore` restores. Two
+differences from `InternalEngine`:
+
+- OpenSearch's upload listener retries a refresh whose upload could not start yet
+  only for an `InternalEngine` (it checks the class). Segments written while a
+  restore replays its translog therefore upload at the next refresh, not at once.
+- The Rust writer commits a forced merge itself, so the flush after it is empty
+  and rolls nothing. On a remote-store node the global checkpoint is persisted
+  only when the translog uploads (the checkpoint sync skips the local fsync there),
+  so the engine syncs the translog after that flush; without it the replaced
+  commits and their files would stay until the next flush (twice the store size).
+
+On a 1M-document load (4 cores, filesystem repository) the index loads in 37.5 s
+against 46.5 s for stock, the same store size (479 vs 480 MiB), and 63 search
+shapes are 1.88x faster (geometric mean).
+
+**Searchable snapshots.** A `remote_snapshot` index has no writer: OpenSearch's
+`ReadOnlyEngine` opens it, as on stock. Native search reads its files through
+OpenSearch's own directory: each page the native reader misses (64 KiB, read
+ahead to 256 KiB) is one call into the shard's `IndexInput`, which reads 8 MiB
+blocks through the node's file cache (`node.search.cache.size`), so blocks are
+fetched, kept and evicted as on stock. The native pages stay in memory within
+`indices.store.page_cache.size` and never go to disk. Where `userfaultfd` is
+unavailable, native search does not open such a shard and the query runs on
+OpenSearch's path (`directory_unsupported`). Against stock on the same 1M-document
+snapshot (fresh node, caches dropped): the first request of each of 63 shapes is
+1.63x faster (4.2-4.5 s against 7.7-8.0 s in total), and repeated requests 2.0-2.1x.
 
 **Cross-cluster replication.** A leader on the accelerated engine serves the replication
 plugin as OpenSearch's engine does. Replication reads changes from the Java

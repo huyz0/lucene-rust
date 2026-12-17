@@ -8,7 +8,7 @@ Local files are read through `mmap` as in stock Lucene. The pager is the additio
 | Local vector working set exceeds RAM | `index.store.read_mode: page_cache_vectors` | Only vector files go through the pager |
 | Bound residency for more local files | `page_cache` | Whole-file bytes count against the budget |
 | Encrypted shard | `index.store.type: encrypted` | See [encrypted shards](encryption.md) |
-| Object store | library `CachedBlobDirectory` | See [versioned objects](objects.md); not exposed as a remote-backed index in OpenSearch |
+| Object store | library `CachedBlobDirectory` | See [versioned objects](objects.md); in OpenSearch it reads searchable snapshots, with OpenSearch's file cache as the store |
 
 - The cache budget is the node setting `indices.store.page_cache.size` (default 1 GB, shared by all indices). It needs `userfaultfd`; without it the shard silently stays on `mmap`, so check the `page_cache` section of `GET /_plugins/accelerated/stats` before reading any timing.
 - The pager shares accounting with indexing buffers, so a larger cache can change write pressure.

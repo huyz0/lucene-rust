@@ -1,5 +1,5 @@
-//! Which directory the engine opens at a shard path: plain, or encrypted
-//! with keys the JVM supplies.
+//! Which directory the engine opens at a shard path: plain, encrypted
+//! with keys the JVM supplies, or read through the JVM ([`jvm_source`]).
 //!
 //! The plugin's `encrypted` store type binds its shard path here
 //! ([`ffi_store_bind_encrypted`]) before the engine's writer or a reader
@@ -102,6 +102,9 @@ fn paged_paths() -> &'static RwLock<HashMap<String, PagedFsConfig>> {
 /// binding wins over a page-cache one, and reads through the pager (with
 /// the page-cache binding's settings, if any) wherever the pager runs.
 pub(crate) fn shard_directory(path: &str) -> lucene_store::Result<Box<dyn Directory>> {
+    if let Some(dir) = jvm_source::directory(path)? {
+        return Ok(dir);
+    }
     let binding = bindings()
         .read()
         .unwrap_or_else(|p| p.into_inner())
@@ -321,7 +324,8 @@ pub unsafe extern "C" fn ffi_store_bind_encrypted(
     })
 }
 
-/// Removes `path`'s binding, if any. Directories already open keep theirs.
+/// Removes `path`'s binding (encrypted or [`jvm_source`]), if any.
+/// Directories already open keep theirs.
 ///
 /// # Safety
 /// `path` valid for `path_len` bytes.
@@ -334,6 +338,7 @@ pub unsafe extern "C" fn ffi_store_unbind(path: *const c_char, path_len: usize) 
             .write()
             .unwrap_or_else(|p| p.into_inner())
             .remove(path);
+        jvm_source::unbind(path);
         Ok(())
     })
 }
@@ -520,6 +525,8 @@ pub extern "C" fn ffi_store_lazy_decrypt_active() -> i32 {
 pub extern "C" fn ffi_store_is_fips() -> i32 {
     i32::from(lucene_store_crypto::is_fips())
 }
+
+pub(crate) mod jvm_source;
 
 #[cfg(test)]
 mod tests;

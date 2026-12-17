@@ -131,10 +131,9 @@ follower node. Both clusters use the official CCR plugin.
 
 Stock serves a shard from memory-mapped files (`mmapfs`, `hybridfs`), and so does this plugin by
 default. It adds an opt-in demand pager with one memory budget, bounded native memory and smaller
-formats; remote-backed storage is not provided. See [Disk-based text search](disk-based-search.md).
+formats. Remote-backed storage and searchable snapshots work as on stock. See [Disk-based text search](disk-based-search.md).
 
 ## Out of scope
 
-Product quantization, the `nmslib` engine, remote-backed storage and searchable
-snapshots, Windows and macOS, and Lucene 8 and earlier segments. The feature matrix has the
+The `nmslib` engine, Windows and macOS, and Lucene 8 and earlier segments. The feature matrix has the
 full list and the reasons: [Feature matrix](../reference/feature-matrix.md#not-supported).

@@ -16,11 +16,12 @@ Settings: [Memory and storage](../settings.md#memory-and-storage) and
 | The same, through the plugin's own page cache with one hard memory budget | **Opt-in** per index (`index.store.read_mode`). Wins for vectors under memory pressure; for text it is about the same or slightly slower, so it is not a text feature. |
 | Smaller files to read: BP document reordering, zstd term blocks, paged zstd stored fields | **Opt-in**, per index. |
 | Bounded native memory for searches | **On.** Searches are charged to the `request` breaker and a node-wide off-heap limit. |
-| Reading an index from an object store through an NVMe cache | **Not available in the plugin.** The storage library has it ([below](#object-store-reader-library-only)); the plugin refuses remote-backed storage and searchable snapshots. |
+| Searching an index that lives in a snapshot repository (S3, GCS, Azure, a file system) | **Searchable snapshots, as on stock.** OpenSearch's file cache keeps blocks on local disk; native search reads through it ([below](#searchable-snapshots)). |
+| Remote-backed storage (segments and translog uploaded to a repository) | **As on stock.** The shard is searched from local disk. |
 
 So the answer to "can it search a text index on disk that is bigger than RAM?" is yes, as stock
-OpenSearch does, with the changes below. The answer to "does it search an index that lives in S3?" is
-no, not through the plugin.
+OpenSearch does, with the changes below. An index that lives in S3 is searched as a searchable
+snapshot.
 
 ## How a query reads the disk
 
@@ -130,6 +131,29 @@ On the logs preset, paged zstd stored fields take the stored text from 636 to
 6. To shrink what must be cached, enable BP reordering (it is stock-readable) before the zstd formats,
    which are not.
 
+## Searchable snapshots
+
+A `remote_snapshot` index needs a node with the `warm` role and `node.search.cache.size`, as on stock.
+OpenSearch's read-only engine opens it; native search reads it page by page through the shard's own
+`IndexInput`, so OpenSearch's file cache (8 MiB blocks on local disk) does the fetching and eviction.
+What differs:
+
+- Native pages (64 KiB, read ahead to 256 KiB) are kept in memory within `indices.store.page_cache.size`,
+  so repeated reads skip the file cache: over the bench below the file cache saw about 4,300 hits for
+  the plugin against 930,000 for stock, for the same 0.44 GB of blocks.
+- Without `userfaultfd` (a seccomp policy, not Linux) native search does not open such shards, and
+  queries run on OpenSearch's path.
+
+1M documents, one shard, a file-system repository, a fresh node with the OS page cache dropped, 4 cores:
+
+| | stock | plugin |
+|---|---|---|
+| first request of 63 shapes, total | 7.7-8.0 s | 4.2-4.5 s (1.63x geomean) |
+| repeated requests, geomean | | 2.0-2.1x faster |
+
+A repository with real network latency (S3) adds the same block fetches to both, so the cold gap
+narrows there; not measured.
+
 ## Object store reader (library only)
 
 The storage library reads an object store by range through a page cache with an NVMe tier
@@ -142,9 +166,9 @@ about 2.5, a phrase 3.5 to 5.5, and fetching the top 10 hits 2.5 to 5.
 The backend supplies only the blob store (list, ranged read, upload, delete); there is no
 backend-specific reader in the index code.
 
-This is not wired into the plugin. Remote-backed storage and searchable snapshots are refused by the
-engine, and native search falls back for them ([Compatibility](../reference/compatibility.md)). Those
-numbers come from a simulated store, not a real S3 or a cluster.
+In the plugin this reader serves searchable snapshots, with OpenSearch's file cache as its store
+(above); it has no backend of its own there. Those numbers come from a simulated store, not a real S3
+or a cluster.
 
 ## Caveats
 
@@ -153,7 +177,6 @@ numbers come from a simulated store, not a real S3 or a cluster.
   by stock OpenSearch until it is reindexed.
 - BP reordering makes a forced merge about 3 times as long and gives up the order of documents on
   arrival, which hurts ascending sorts on time-ordered data.
-- Object-store search, cold-tier or warm-tier storage and searchable snapshots are not provided.
 - No measurement here is from a production host or from EBS; the page cache numbers are from a 4 vCPU
   virtual machine and vary by about 10% between runs.
 
