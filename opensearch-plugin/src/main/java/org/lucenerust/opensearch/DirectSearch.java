@@ -78,7 +78,6 @@ final class DirectSearch {
     );
     /** The most hits a direct search collects (from + size). */
     static final int MAX_SIZE = 100;
-    static final long TOTAL_HITS_THRESHOLD = 10_000;
 
     private final NativeReaders readers;
     private final SearchStats stats;
@@ -312,30 +311,22 @@ final class DirectSearch {
         if (shape.totalAsInt() && source.trackTotalHitsUpTo() != Integer.MAX_VALUE) {
             return null;
         }
-        int size = source.size() < 0 ? 10 : source.size();
-        int from = Math.max(source.from(), 0);
-        if (from + size > MAX_SIZE || source.searchAfter() != null && (source.sorts() == null || from > 0)) {
-            return null;
-        }
-        // The limits the search action enforces and this path would otherwise skip: the index's result window and
-        // the number of doc-value fields a request may ask for.
-        if (from + size > service.getIndexSettings().getMaxResultWindow()
+        DirectWindow window = DirectWindow.plan(source, service.getIndexSettings().getMaxResultWindow());
+        if (window == null
             || source.docValueFields() != null && source.docValueFields().size() > service.getIndexSettings().getMaxDocvalueFields()) {
             return null;
         }
-        Integer tracked = source.trackTotalHitsUpTo();
-        long countLimit = tracked == null ? TOTAL_HITS_THRESHOLD : tracked < 0 ? 0 : tracked == Integer.MAX_VALUE ? Long.MAX_VALUE : tracked;
         return new Job(new org.opensearch.action.search.SearchRequest(index).source(source), () -> {
             try (Engine.Searcher searcher = shard.acquireSearcher("direct_search")) {
                 long queryStart = System.nanoTime();
-                DirectResponse.Hits hits = DirectRequestCache.eligible(service, source, request, from + size)
+                DirectResponse.Hits hits = DirectRequestCache.eligible(service, source, request, window.room())
                     ? DirectRequestCache.answer(
                         shard,
                         searcher.getDirectoryReader(),
                         DirectRequestCache.key(source, request),
-                        () -> search(service, 0, false, searcher.getIndexReader(), source, null, from + size, countLimit, request)
+                        () -> search(service, 0, false, searcher.getIndexReader(), source, null, window.room(), window.countLimit(), request)
                     )
-                    : search(service, 0, false, searcher.getIndexReader(), source, null, from + size, countLimit, request);
+                    : search(service, 0, false, searcher.getIndexReader(), source, null, window.room(), window.countLimit(), request);
                 if (hits == null) {
                     return false;
                 }
@@ -349,11 +340,11 @@ final class DirectSearch {
                     }
                     hits = hits.withFields(fields);
                 }
-                org.opensearch.core.common.bytes.BytesReference json = DirectResponse.write(index, searcher.getIndexReader(), start, from, size, countLimit, hits, shape);
+                org.opensearch.core.common.bytes.BytesReference json = DirectResponse.write(index, searcher.getIndexReader(), start, window, hits, shape);
                 if (json == null) {
                     return false;
                 }
-                if (hits.docs() != null && hits.counts()[0] > from) {
+                if (hits.docs() != null && hits.counts()[0] > window.from()) {
                     ShardSearchCounts.fetch(shard, System.nanoTime() - fetchStart);
                 }
                 if (events != null) events.forEach(EventStatsManager::increment);

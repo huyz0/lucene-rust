@@ -6,11 +6,17 @@
                              against one with it on); exits non-zero on any
 
 Load `bench` with bench_nodes.py (any shard count). `ADMIN=user:password` reads the plugin stats when the users
-cannot. A user whose role has document- or field-level security or masking must show 0 direct answers."""
-import base64, json, os, sys
+cannot. Compare on a quiet cluster. For a role that must fall back (field-level security or masking),
+pass --fallback-user NAME to compare. Document-level filters alone allow direct execution."""
+import argparse
+import base64
+import json
+import os
+import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "opensearch-plugin", "e2e"))
 import benchhttp as bh
 import bench_nodes as bn
+from direct_contract import valid_total
 
 WANT = ["term, frequent", "term, rare", "match OR, 2 frequent", "match AND, frequent + mid", "match_phrase, 2 frequent",
         "multi_match", "bool match + range", "range on long", "term on keyword", "prefix on title",
@@ -32,7 +38,7 @@ def call(base, user, method, path, body=None):
 
 def direct(base):
     stats = call(base, os.environ.get("ADMIN", ""), "GET", "/_plugins/accelerated/stats")
-    return stats.get("direct_searches", 0)
+    return stats["direct_searches"]
 
 
 def dump(base, out, users):
@@ -42,24 +48,75 @@ def dump(base, out, users):
         for name, body in shapes():
             before = direct(base)
             r = call(base, user, "POST", "/bench/_search?request_cache=false", body)
-            answered += direct(base) - before
-            res[f"{user.split(':')[0]}|{name}"] = {"total": r["hits"].get("total"), "max_score": r["hits"].get("max_score"),
-                                                   "hits": [(h["_id"], h.get("_score"), h.get("sort"), h.get("_source")) for h in r["hits"]["hits"]]}
+            moved = direct(base) - before
+            answered += moved
+            key = f"{user.split(':')[0]}|{name}"
+            if key in res:
+                raise ValueError(f"duplicate scenario {key}")
+            if moved not in (0, 1) or r["timed_out"] or r["_shards"]["failed"]:
+                raise ValueError(f"inconclusive search for {key}")
+            res[key] = {"direct": bool(moved), "hits": r["hits"], "shards": r["_shards"]}
         print(f"{user.split(':')[0] or '(no user)'}: {answered} of {len(shapes())} answered directly")
-    json.dump(res, open(out, "w"), indent=1)
+    with open(out, "w") as stream:
+        json.dump(res, stream, indent=1)
 
 
-def compare(a, b):
-    A, B = json.load(open(a)), json.load(open(b))
-    bad = [k for k in A if k in B and A[k] != B[k]]
-    for k in bad:
-        print("DIFF", k)
-    print(f"{len(bad)} of {len(A)} differ")
-    return 1 if bad else 0
+def unique_fields(pairs):
+    result = {}
+    for name, value in pairs:
+        if name in result:
+            raise ValueError(f"duplicate key {name}")
+        result[name] = value
+    return result
+
+
+def load(path):
+    with open(path) as stream:
+        data = json.load(stream, object_pairs_hook=unique_fields)
+    if not isinstance(data, dict) or not data:
+        raise ValueError(f"empty or invalid dump {path}")
+    return data
+
+
+def compare(a, b, fallback_users=()):
+    reference, candidate = load(a), load(b)
+    users = {name.partition("|")[0] for name in reference}
+    if set(fallback_users) - users:
+        raise ValueError("unknown fallback user")
+    expected = {f"{user}|{name}" for user in users for name, _ in shapes()}
+    bad = 0
+    for key in sorted(expected | reference.keys() | candidate.keys()):
+        if key not in expected or key not in reference or key not in candidate:
+            print("INVENTORY", key)
+        else:
+            want, got = reference[key], candidate[key]
+            direct_expected = key.partition("|")[0] not in fallback_users
+            if want.get("direct") is not False or got.get("direct") is not direct_expected:
+                print("ROUTE", key)
+            elif not valid_total(want["hits"]) or not valid_total(got["hits"]):
+                print("INVALID TOTAL", key)
+            elif want["hits"] != got["hits"] or want["shards"] != got["shards"]:
+                print("DIFF", key)
+            else:
+                continue
+        bad += 1
+    print(f"{bad} failures across {len(expected)} expected cases")
+    return int(bad > 0)
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "dump":
-        dump(sys.argv[2], sys.argv[3], sys.argv[4:])
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    record = commands.add_parser("dump")
+    record.add_argument("base")
+    record.add_argument("out")
+    record.add_argument("users", nargs="*")
+    verify = commands.add_parser("compare")
+    verify.add_argument("reference")
+    verify.add_argument("candidate")
+    verify.add_argument("--fallback-user", action="append", default=[])
+    args = parser.parse_args()
+    if args.command == "dump":
+        dump(args.base, args.out, args.users)
     else:
-        sys.exit(compare(sys.argv[2], sys.argv[3]))
+        sys.exit(compare(args.reference, args.candidate, args.fallback_user))

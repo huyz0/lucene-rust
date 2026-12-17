@@ -60,17 +60,20 @@ final class DirectResponse {
     private DirectResponse() {}
 
     /** The response's JSON as UTF-8 bytes, or null when a hit holds something a direct search leaves to OpenSearch. */
-    static BytesReference write(String index, IndexReader reader, long start, int from, int size, long countLimit, Hits hits, Shape shape) throws IOException {
+    static BytesReference write(String index, IndexReader reader, long start, DirectWindow window, Hits hits, Shape shape) throws IOException {
+        int from = window.from();
+        int size = window.size();
         long[] counts = hits.counts();
         int found = (int) counts[0];
         JsonOut out = new JsonOut(512 + Math.max(found - from, 0) * 512);
         out.append("{\"took\":").append((System.nanoTime() - start) / 1_000_000)
             .append(",\"timed_out\":false,\"_shards\":{\"total\":1,\"successful\":1,\"skipped\":0,\"failed\":0},\"hits\":{");
-        if (countLimit == 0 && shape.totalAsInt()) {
+        org.apache.lucene.search.TotalHits total = window.total(counts[1], counts[2] == 1);
+        if (total == null && shape.totalAsInt()) {
             out.append("\"total\":-1,");
-        } else if (countLimit > 0) {
-            boolean lowerBound = counts[2] == 1 || counts[1] > countLimit;
-            long value = lowerBound ? countLimit : counts[1];
+        } else if (total != null) {
+            boolean lowerBound = total.relation() == org.apache.lucene.search.TotalHits.Relation.GREATER_THAN_OR_EQUAL_TO;
+            long value = total.value();
             if (shape.totalAsInt()) {
                 out.append("\"total\":").append(value).append(',');
             } else {

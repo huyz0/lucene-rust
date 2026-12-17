@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Regression cases for CI reporting and the compact wildcard refusal matrix."""
 from collections import defaultdict
+from contextlib import redirect_stdout
 import csv
+import json
+from tempfile import TemporaryDirectory
 from io import StringIO
 from pathlib import Path
 import runpy
@@ -10,12 +13,65 @@ import sys
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "opensearch-plugin/e2e"))
 REPORT = ROOT / "scripts/report-coverage.py"
 summary = runpy.run_path(str(REPORT))["summary"]
 matrix = runpy.run_path(str(ROOT / "opensearch-plugin/e2e/compact_wildcard_matrix.py"))
 coverage = runpy.run_path(str(ROOT / "scripts/check-rust-coverage.py"))
 ROW = "a.rs 20 10 50% 2 0 100% 100 5 95.00% 0 0 -\n"
 TOTAL = ROW.replace("a.rs", "TOTAL")
+
+
+class DirectChecks(unittest.TestCase):
+    def test_zero_total_is_numeric(self):
+        from direct_contract import valid_total
+        for value in (0, 1):
+            self.assertTrue(valid_total({"total": {"value": value, "relation": "gte"}}))
+            self.assertFalse(valid_total({"total": {"value": bool(value), "relation": "gte"}}))
+            self.assertFalse(valid_total({"total": bool(value)}))
+
+    def test_pair_requires_both_routes(self):
+        pair = runpy.run_path(str(ROOT / "opensearch-plugin/e2e/direct_contract.py"))["run_pair"]
+        paths = []
+        def request(method, path, body):
+            paths.append(path)
+        path = "/i/_search?preference=abc&request_cache=false"
+        pair(request, iter([3, 4, 4]).__next__, path, {}, True)
+        self.assertEqual(paths, [path, "/i/_search?request_cache=false&preference=_only_local"])
+        for counts in ([3, 3, 3], [3, 4, 5], [3, 5, 5]):
+            with self.subTest(counts=counts), self.assertRaises(AssertionError):
+                pair(request, iter(counts).__next__, path, {}, True)
+
+    def test_shard_dump_requires_complete_inventory_routes_and_results(self):
+        tool = runpy.run_path(str(ROOT / "benchmarks/native-node/direct_shards_check.py"))
+        ref = {"reader|" + name: {"hits": {}, "shards": {}, "direct": False}
+               for name, _ in tool["shapes"]()}
+        cand = {key: dict(value, direct=True) for key, value in ref.items()}
+        first = next(iter(ref))
+        with TemporaryDirectory() as tmp, redirect_stdout(StringIO()):
+            a, b = Path(tmp) / "a", Path(tmp) / "b"
+            def compare(left, right, users=()):
+                a.write_text(json.dumps(left))
+                b.write_text(json.dumps(right))
+                return tool["compare"](a, b, users)
+            self.assertEqual(compare(ref, cand), 0)
+            self.assertEqual(compare(ref, ref, ["reader"]), 0)
+            self.assertEqual(compare(ref, ref), 1)
+            self.assertEqual(compare(cand, cand), 1)
+            self.assertEqual(compare(ref, dict(cand, extra={})), 1)
+            for field in ("shards", "hits"):
+                self.assertEqual(compare(ref, {**cand, first: {**cand[first], field: {"changed": 1}}}), 1)
+            with self.assertRaises(ValueError):
+                compare(ref, cand, ["unknown"])
+            with self.assertRaises(ValueError):
+                compare({}, {})
+            a.write_text('{"x":1,"x":2}')
+            with self.assertRaises(ValueError):
+                tool["load"](a)
+            del cand[first]
+            self.assertEqual(compare(ref, cand), 1)
+            del ref[first]
+            self.assertEqual(compare(ref, cand), 1)
 
 
 class QualityChecks(unittest.TestCase):

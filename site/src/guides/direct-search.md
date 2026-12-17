@@ -34,6 +34,10 @@ error:
   Both `allow_partial_search_results=false` and `allow_partial_search_results=true` qualify.
   A direct response always includes the single shard. OpenSearch handles invalid values.
 
+With `track_total_hits: false`, the response omits `hits.total`. Numeric zero keeps it.
+For `track_total_hits: 0`, the value is zero and the relation is `gte` when there are matches
+or when `size` is zero. An empty result with positive `size` reports `eq`.
+
 The exact list is under [Direct search in Operating it](../reference/operations.md#direct-search).
 
 ## Several shards, several nodes and the security plugin

@@ -154,6 +154,7 @@ if [[ $YAML == 1 && $status == 0 ]]; then
         status=1
     fi
     echo "yaml: $(wc -l <"$work/rust/failures.txt") failures on both nodes; outputs in $work"
+    python3 opensearch-plugin/e2e/direct_contract.py "http://localhost:${PORT}" "http://localhost:$((PORT + 2))" || status=1
     # Every highlight of the highlight matrix, plugin against stock (the native `unified`).
     if ! PLUGIN="http://localhost:${PORT}" STOCK="http://localhost:$((PORT + 2))" \
         python3 opensearch-plugin/e2e/highlight_matrix.py all; then
