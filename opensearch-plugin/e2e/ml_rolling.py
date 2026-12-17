@@ -17,6 +17,7 @@ import urllib.error
 import zipfile
 
 import ml_windows
+import ml_mapped
 import nodectl
 from mixed_cluster import H
 from ml_access import check_trained, client, configure, create_users, training
@@ -115,6 +116,7 @@ def populate(call, url, key):
     call("PUT", "_cluster/settings", {"persistent": {
         "plugins.ml_commons.trusted_connector_endpoints_regex": [url.replace(".", "[.]"), url.replace(".", "[.]").replace("/embeddings", "/chat"),
                                                         url.replace(".", "[.]").replace("/embeddings", "/highlights"),
+                                                        url.replace(".", "[.]").replace("/embeddings", "/mapped"),
                                                         "https://api[.]openai[.]com/.*"],
         "plugins.ml_commons.agentic_memory_enabled": True,
         "plugins.ml_commons.connector.private_ip_enabled": True,
@@ -528,6 +530,7 @@ def run():
     key = secrets.token_hex(16)
     seen = []
     highlight_requests = []
+    mapped = []
     captured, sessions = [], {}
     entered, release = threading.Event(), threading.Event()
     release.set()
@@ -535,6 +538,8 @@ def run():
 
     class Provider(H):
         def do_POST(self):
+            if self.path == "/mapped":
+                return ml_mapped.answer(self, mapped)
             if self.path == "/highlights":
                 req = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 highlight_requests.append(req)
@@ -601,6 +606,10 @@ def run():
             ml_windows.setup(calls[0], replicas=2)
             resources = populate(calls[0], f"http://127.0.0.1:{server.server_port}/embeddings", key)
             await_cluster(names, calls)
+            mapping = ml_mapped.setup(calls[0], f"http://127.0.0.1:{server.server_port}/mapped", resources[0])
+            await_cluster(names, calls)
+            await_workers(calls[0], [(mapping, None)])
+            ml_mapped.check(calls, names, mapped, 0)
             highlighter = register_highlights(calls[0], resources[0], f"http://127.0.0.1:{server.server_port}/highlights")
             await_cluster(names, calls)
             fragments = highlights(calls, names, highlighter, highlight_requests)
@@ -638,6 +647,8 @@ def run():
                 for caller in calls:
                     await_workers(caller, local)
                 check(calls, resources, seen, stage, local)
+                await_workers(calls[0], [(mapping, None)])
+                ml_mapped.check(calls, names, mapped, stage)
                 controller(calls, local[0][0], stage)
                 for caller in calls:
                     for preference in ("_only_local", "_only_nodes:" + names[(stage + 1) % 3]):

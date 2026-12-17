@@ -6,13 +6,63 @@ from pathlib import Path
 import runpy
 import secrets
 import signal
+import threading
 import time
 
 ml = runpy.run_path(str(Path(__file__).with_name("bench-neural-plugin.py")))["cn"].ml
 base = "/_plugins/_ml/"
 
 
-def prove(variant, archive, lose_coordinator=False):
+class Archives:
+    """Hold the first registration open at the HTTP download on the assigned worker."""
+    def __init__(self, content):
+        self.content = content
+        self.started = threading.Event()
+        self.release = threading.Event()
+        self.downloads = []
+
+    def __getitem__(self, name):
+        self.downloads.append(name)
+        if name == "held":
+            self.started.set()
+            if not self.release.wait(60):
+                raise TimeoutError("registration never released")
+        return self.content
+
+
+def contention(nodes, worker, files):
+    def submit(node, name):
+        return ml.register(node, name, files.content, "bert", "mean", True)["task_id"]
+
+    files.started.clear()
+    files.release.clear()
+    files.downloads.clear()
+    try:
+        first = submit(nodes[0], "held")
+        if not files.started.wait(30):
+            raise AssertionError(("no registration download", nodes[2].ok("GET", base + "tasks/" + first)))
+        for caller in nodes[1:]:
+            task = nodes[0].task(submit(caller, "busy"))
+            if (task["worker_node"] != [worker] or task["state"] != "FAILED"
+                    or "exceed max running task limit" not in task.get("error", "")):
+                raise AssertionError(("concurrent registration", task))
+        if files.downloads != ["held"]:
+            raise AssertionError(("unexpected download", files.downloads))
+    finally:
+        files.release.set()
+    previous = nodes[3].task(first)
+    retry = nodes[1].task(submit(nodes[2], "busy"))
+    for task in (previous, retry):
+        if task["worker_node"] != [worker] or task["state"] != "COMPLETED":
+            raise AssertionError(("registration recovery", task))
+        nodes[0].ok("GET", base + "models/" + task["model_id"])
+    if previous["model_id"] == retry["model_id"] or files.downloads != ["held", "busy"]:
+        raise AssertionError(("registration replay", previous, retry, files.downloads))
+    print("Verified registration contention and recovery", worker, flush=True)
+
+
+def prove(variant, files, lose_coordinator=False):
+    archive = files.content
     prefix = "deploy-" + secrets.token_hex(5)
     names = [prefix + suffix for suffix in ("-manager", "-worker", "-spare")]
     nodes = [ml.Node(f"http://localhost:{19266+i}") for i in range(3)]
@@ -51,6 +101,7 @@ def prove(variant, archive, lose_coordinator=False):
             if denied["worker_node"] != [ids[names[1]]] or denied["state"] != "FAILED" or "exceed max running task limit" not in denied.get("error", ""):
                 raise AssertionError(("registration quota", denied))
             coord.ok("PUT", "/_cluster/settings", {"persistent": {key: 1}})
+            contention(nodes, ids[names[1]], files)
         options = {"model_id": "local-encoder", "is_enabled": True,
                    "guardrails": {"type": "local_regex", "input_guardrail": {"regex": ["blocked"]}},
                    "rate_limiter": {"limit": "200", "unit": "MINUTES"},
@@ -220,10 +271,10 @@ def prove(variant, archive, lose_coordinator=False):
 
 
 if __name__ == "__main__":
-    archive = ml.golden.model_zip("tiny-bert")
-    ml.serve({"tiny-bert": archive})
+    files = Archives(ml.golden.model_zip("tiny-bert"))
+    ml.serve(files)
     for variant in ("stock", "plugin"):
-        prove(variant, archive)
-        prove(variant, archive, True)
-    prove("mixed", archive, True)
-    prove("reverse", archive, True)
+        prove(variant, files)
+        prove(variant, files, True)
+    prove("mixed", files, True)
+    prove("reverse", files, True)

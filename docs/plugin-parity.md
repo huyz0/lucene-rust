@@ -8,11 +8,11 @@ including optional production features. Track experimental features separately.
 
 | Contract | Existing comparisons in scripts/ | Remaining evidence required |
 | --- | --- | --- |
-| Groups, models and tasks | check-ml-plugin.py groups, models, tasks, modelops and the secure tests below | Concurrent registration limits and mixed secured dispatch |
-| Local inference | encoding, sparse, similarity, asymmetric, torchscript, models, extractive, disk, limits | Coordinator loss during concurrent shared loads |
+| Groups, models and tasks | check-ml-plugin.py groups, models, tasks, modelops and the secure tests below | Tenant-aware dispatch under Security |
+| Local inference | encoding, sparse, similarity, asymmetric, torchscript, models, extractive, disk, limits | Coordinator loss during concurrent shared loads and repeated local model measurements |
 | Connectors and remote inference | remote, check-ml-batch.py and the secure rolling test | Live experimental streaming transport (separate from production) |
 | Agents and memory | agents, check-ml-v2.py, check-ml-mcp.py | Tenant-aware operations and secured combinations of tools and processors |
-| Ingest and search processors | check-neural-plugin.py | Cross-node pipeline migration with mapped outputs |
+| Ingest and search processors | check-neural-plugin.py | Additional tenant-scoped processor combinations |
 | Retrieval and pipelines | check-hybrid.py, check-neural-plugin.py, check-sparse-plugin.py | Provider tool traces across mixed nodes |
 
 ### Production release checklist
@@ -213,7 +213,13 @@ mid-call or exercise simultaneous requests for the same model.
 The four-node cases in `scripts/check-ml-deployment.py` restrict ML execution
 to a dedicated worker. Check the worker ID in the registration task even
 when registration returns a successful response. The first attempt has no
-available registration slots. The second has one. Both mixed directions
+available registration slots. With one slot, the test holds a model download
+open while the other three coordinators submit competing registrations.
+Each task fails on the assigned worker without another download. Releasing
+the first request allows the original and a retry to complete with distinct
+model IDs and one download each. This passed on all four topologies against
+3.9.0.0 `MLModelManager.registerMLModel` and its running task check.
+Both mixed directions
 and both homogeneous clusters must return the same custom ID, rate limit,
 enabled flag, regex guardrail definition and deployment settings. A
 duplicate ID must fail with the same message and leave the model enabled.
@@ -231,8 +237,7 @@ task. The receiving worker checks the task type, function, state and
 assignment before starting the upload. An accelerated coordinator outside
 the eligible roles routes the public registration action to an eligible
 node. These tests cover transport and stored metadata. They do not prove
-runtime guardrail enforcement, remote metadata storage or simultaneous
-quota contention.
+runtime guardrail enforcement or remote metadata storage.
 
 `scripts/check-ml-plugin.py --only remote` checks custom remote model IDs,
 conflicts, reserved IDs and a subsequent prediction through the original
@@ -712,6 +717,21 @@ coordinators using the original group, connector, model and ingest pipeline.
 Both surviving coordinators write while each node is stopped. After rollback
 the test reads all 33 documents and restores snapshots of the ordinary index
 from the initial stock and fully accelerated stages under new names.
+
+The same run exercises pipelines created on stock through each of the 21
+coordinator and stage combinations. Two ingest processors map a label into
+a normalized field and a nested copy. Node ingest counters identify the
+executing node. Each local shard copy returns all acknowledged documents
+at every stage, ending with 21 after rollback. An owner and a peer see
+only the two permitted labels in the provider trace and the reranked
+hits. A third user can read those two documents but gets HTTP 403 on
+inference with no provider calls. An administrator runs an MLModelTool
+flow through query translation, inference, reranking and agent context.
+The test compares the DSL, provider inputs and hit order and checks the
+target shard's query counter on another node. Neural Search 3.9.0.0
+`AgenticContextResponseProcessor.processResponse` omits the profile
+section when attaching context, even for a profiled request.
+
 Three owner conversations rotate through the coordinators. The test
 checks 21 V2 turns, the provider request history, stored messages and
 access by a peer and an unrelated user. It waits for each coordinator
