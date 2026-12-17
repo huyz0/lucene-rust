@@ -1544,7 +1544,10 @@ def chat(c, ours, stock):
     for label, extra in [("prefix", {"planner_system_prompt_prefix": "PFX"}), ("important rules", {"important_rules_expand": "RULE ONE"}),
                          ("result expand", {"result_expand_and_override": "RESULT TEXT"}), ("response format", {"plan_execute_reflect_response_format": "FORMAT"}),
                          ("system prompt", {"system_prompt": "SYS"}), ("executor system prompt", {"executor_system_prompt": "EXEC SYS"}),
-                         ("history limits", {"message_history_limit": "1", "executor_message_history_limit": "1"}),
+                         # Stock saves the executor's new interaction without a refresh and then reads the newest N
+                         # interactions, so with N=1 the result depends on whether a scheduled refresh ran in between.
+                         # N=2 covers the one earlier step of pe_tool either way.
+                         ("history limits", {"message_history_limit": "1", "executor_message_history_limit": "2"}),
                          ("datetime", {"inject_datetime": "true", "datetime_format": "yyyy"}),
                          ("all prompts", {"planner_system_prompt_prefix": "P", "important_rules_expand": "I", "result_expand_and_override": "R", "plan_execute_reflect_response_format": "F"})]:
         case(f"plan {label}", "pe_tool", q("q"), parameters=extra, **pe)

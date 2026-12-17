@@ -56,6 +56,8 @@ final class NativeDocumentBatch {
     private boolean lent;
     /** The frames' {@code _source} has the fetch's filter applied: only the fetch's own read is served from them. */
     private byte[] sourceFilter;
+    /** Counts the fetch phases this batch has ended: a {@link Cursor} of an earlier one reads nothing. */
+    private long generation;
 
     static void plan(Object leaf, int[] ids, int from, int count, boolean skipSource) {
         plan(leaf, ids, from, count, skipSource, null);
@@ -113,9 +115,65 @@ final class NativeDocumentBatch {
             batch.oversized = 0;
             batch.skipSource = false;
             batch.sourceFilter = null;
+            batch.generation++;
             if (batch.lent) {
                 batch.buffer = null;
                 batch.lent = false;
+            }
+        }
+    }
+
+    /**
+     * This thread's plan for {@code leaf} in the running fetch phase, looked up once for every read
+     * that leaf's reader makes in it; null when there is none.
+     */
+    static Cursor cursor(Object leaf) {
+        NativeDocumentBatch batch = CURRENT.get();
+        if (batch == null || batch.busy || batch.refused) {
+            return null;
+        }
+        int slot = batch.find(leaf);
+        return slot < 0 ? null : new Cursor(batch, slot);
+    }
+
+    /**
+     * One leaf's plan, bound to the thread and fetch phase that made it: what {@link #read} finds
+     * through the thread's batch on every read, found once.
+     */
+    static final class Cursor {
+        private final Thread thread = Thread.currentThread();
+        private final NativeDocumentBatch batch;
+        private final long generation;
+        private final int slot;
+
+        private Cursor(NativeDocumentBatch batch, int slot) {
+            this.batch = batch;
+            this.generation = batch.generation;
+            this.slot = slot;
+        }
+
+        /** The frames leave {@code _source} out: only a visitor that wants none reads through this cursor. */
+        boolean skipsSource() {
+            return batch.skipSource;
+        }
+
+        /** The frames' {@code _source} has the fetch's filter applied: only the fetch's own visitor reads through this cursor. */
+        boolean filtersSource() {
+            return batch.sourceFilter != null;
+        }
+
+        /** Whether this cursor still reads for the calling thread's running fetch phase. */
+        boolean current() {
+            return thread == Thread.currentThread() && batch.generation == generation && batch.busy == false && batch.refused == false;
+        }
+
+        /** {@link #read}, for a {@link #current} cursor. */
+        boolean read(long handle, int segment, int doc, boolean keep, Visitor visitor) throws IOException {
+            batch.busy = true;
+            try {
+                return batch.visit(slot, handle, segment, doc, keep, visitor);
+            } finally {
+                batch.busy = false;
             }
         }
     }

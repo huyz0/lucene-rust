@@ -517,7 +517,9 @@ With several shards, or with the security plugin installed, the same body rules 
 (`DirectShardSearch`): authorization, audit and the task are the search action's. Shards are searched where the chosen
 copy lives (a local copy first unless `preference` is set), other nodes through
 `indices:data/read/search[accelerated/direct]`, one request per node returning top `from + size` hits with their sources.
-A shard whose reader carries document- or field-level security, field masking, compliance read history or an unknown
-wrapper declines and the request goes on to the search action unchanged.
+A user's document-level query, read from the security plugin's directory reader (`dlsQuery`), is added to the
+native query as a required clause, as the security plugin's shard phase adds it for searches (it does not filter the
+reader for search actions). A shard whose reader carries field-level security, field masking, compliance read history
+or an unknown wrapper declines and the request goes on to the search action unchanged.
 
 To see which work belongs to the plugin and which stays with OpenSearch, [review the two execution paths](../site/src/using.md).

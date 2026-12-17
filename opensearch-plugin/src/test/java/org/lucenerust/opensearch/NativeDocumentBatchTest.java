@@ -204,6 +204,80 @@ public class NativeDocumentBatchTest {
         }
     }
 
+    /**
+     * A reader kept across fetch phases (a scroll caches its sequential reader), read on another
+     * thread, and with hits too large for a batch: every hit still gets its own values.
+     */
+    @Test
+    public void leafReaderKeptAcrossFetchesAndThreadsReadsItsOwnHits() throws Exception {
+        NativeLibrary.load(Path.of("."));
+        int count = 80;
+        IntFunction<String> source = id -> "{\"n\":" + id + ",\"pad\":\"" + "x".repeat(id == 41 ? 70000 : 300 + id) + "\"}";
+        try (var dir = FSDirectory.open(tmp.newFolder().toPath())) {
+            try (var writer = new IndexWriter(dir, new IndexWriterConfig(new StandardAnalyzer()))) {
+                for (int id = 0; id < count; id++) {
+                    var doc = new Document();
+                    doc.add(new StoredField("_id", Uid.encodeId("doc-" + id)));
+                    doc.add(new StoredField("_source", new BytesRef(source.apply(id))));
+                    writer.addDocument(doc);
+                }
+            }
+            try (var raw = DirectoryReader.open(dir)) {
+                var readers = new NativeReaders();
+                assertTrue(readers.acquire(raw).handle() > 0);
+                var reader = NativeStoredFieldsReader.wrap(raw, readers, new SearchStats(), () -> true);
+                var leaf = (SequentialStoredFieldsLeafReader) reader.leaves().getFirst().reader();
+                var sequential = leaf.getSequentialStoredFieldsReader();
+                var random = leaf.storedFields();
+                int[][] pages = { IntStream.range(0, 40).toArray(), IntStream.range(30, 70).toArray(), IntStream.range(0, count).toArray() };
+                for (int round = 0; round < 2; round++) {
+                    for (int[] page : pages) {
+                        for (boolean seq : new boolean[] { true, false }) {
+                            Runnable fetch = () -> {
+                                var visitor = new FieldsVisitor(true);
+                                NativeStoredFieldsReader.fetchStarted(false, false);
+                                try {
+                                    NativeStoredFieldsReader.prefetch(reader, page, 0, page.length, () -> false);
+                                    for (int id : page) {
+                                        visitor.reset();
+                                        if (seq) {
+                                            sequential.document(id, visitor);
+                                        } else {
+                                            random.document(id, visitor);
+                                        }
+                                        assertEquals("doc-" + id, visitor.id());
+                                        assertEquals(source.apply(id), visitor.source().utf8ToString());
+                                    }
+                                } catch (java.io.IOException e) {
+                                    throw new java.io.UncheckedIOException(e);
+                                } finally {
+                                    NativeStoredFieldsReader.fetchEnded();
+                                }
+                            };
+                            if (round == 0) {
+                                fetch.run();
+                            } else {
+                                Throwable[] failed = new Throwable[1];
+                                Thread t = new Thread(() -> {
+                                    try {
+                                        fetch.run();
+                                    } catch (Throwable e) {
+                                        failed[0] = e;
+                                    }
+                                });
+                                t.start();
+                                t.join();
+                                if (failed[0] != null) {
+                                    throw new AssertionError(failed[0]);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private void checkPlan(int count, IntUnaryOperator size) throws Exception {
         checkPlan(count, size, false);
     }
