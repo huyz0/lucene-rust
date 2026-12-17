@@ -537,13 +537,18 @@ pub fn sort_values(vm: &mut Vm, items: &mut [Value], cmp: Option<&Value>) -> Res
 
 pub(super) fn sort_list(vm: &mut Vm, list: &Value, cmp: Option<&Value>) -> Result<Value, Throw> {
     let l = list_ref(list)?;
-    match l.borrow().kind {
+    let kind = l.borrow().kind;
+    match kind {
         ListKind::Immutable => return Err(unsupported_op()),
         ListKind::Empty | ListKind::Singleton => return Ok(Value::Null),
         _ => {}
     }
     let mut items = l.borrow().items.clone();
     sort_values(vm, &mut items, cmp)?;
+    // List.sort sorts a temporary array before writing back through the iterator.
+    if kind == ListKind::Copies && !items.is_empty() {
+        return Err(unsupported_op());
+    }
     l.borrow_mut().items = items;
     Ok(Value::Null)
 }
@@ -634,7 +639,7 @@ pub fn collections_lookup(name: &str, arity: usize) -> Option<ApiFn> {
             }
             crate::arena::admit((n as usize).saturating_mul(std::mem::size_of::<Value>()))?;
             Ok(Value::list(
-                ListKind::Immutable,
+                ListKind::Copies,
                 vec![a[1].clone(); n as usize],
             ))
         },

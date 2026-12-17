@@ -358,3 +358,68 @@ fn natural_order_distinguishes_boolean_values_and_signed_zero() {
         "java.lang.ClassCastException"
     );
 }
+
+#[test]
+fn copies_use_list_defaults_until_the_first_write() {
+    let identity = vm_call(
+        crate::api::functional::function_static("identity", 0).unwrap(),
+        &[],
+    )
+    .unwrap();
+    let empty = coll("nCopies", &[i(0), i(7)]).unwrap();
+    assert_eq!(empty.class_name(), "java.util.Collections$CopiesList");
+    assert_eq!(t(&empty, "sort", &[Value::Null]), "null");
+    assert!(coll("sort", std::slice::from_ref(&empty)).is_ok());
+    assert_eq!(
+        t(&empty, "replaceAll", std::slice::from_ref(&identity)),
+        "null"
+    );
+    for n in [0, 1, 2] {
+        let copies = coll("nCopies", &[i(n), i(7)]).unwrap();
+        assert_eq!(
+            call(&copies, "replaceAll", &[Value::Null])
+                .unwrap_err()
+                .class(),
+            "java.lang.NullPointerException"
+        );
+        if n > 0 {
+            for result in [
+                call(&copies, "sort", &[Value::Null]),
+                coll("sort", std::slice::from_ref(&copies)),
+                call(&copies, "replaceAll", std::slice::from_ref(&identity)),
+            ] {
+                assert_eq!(
+                    result.unwrap_err().class(),
+                    "java.lang.UnsupportedOperationException"
+                );
+            }
+            assert_eq!(
+                call(&copies, "replaceAll", &[i(1)]).unwrap_err().class(),
+                "java.lang.ClassCastException"
+            );
+            assert_eq!(t(&copies, "get", &[i(0)]), "7");
+        }
+    }
+    let pair = coll("nCopies", &[i(2), i(7)]).unwrap();
+    assert_eq!(
+        call(&pair, "sort", &[i(1)]).unwrap_err().class(),
+        "java.lang.ClassCastException"
+    );
+}
+
+#[test]
+fn collections_factory_lists_extend_abstract_list() {
+    for value in [
+        coll("emptyList", &[]).unwrap(),
+        coll("singletonList", &[i(7)]).unwrap(),
+        coll("nCopies", &[i(1), i(7)]).unwrap(),
+    ] {
+        for class in [
+            "java.util.AbstractList",
+            "java.util.AbstractCollection",
+            "java.util.RandomAccess",
+        ] {
+            assert!(crate::types::instance_of(&value, class), "{class}");
+        }
+    }
+}

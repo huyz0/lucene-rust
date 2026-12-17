@@ -170,7 +170,7 @@ pub fn call(vm: &mut Vm, recv: &Value, name: &str, args: &[Value]) -> Option<Res
             ("sort", 1) => collection::sort_list(vm, recv, Some(&args[0])),
             ("replaceAll", 1) => (|| {
                 let kind = l.borrow().kind;
-                if !kind.allows_set() && kind != ListKind::Empty {
+                if matches!(kind, ListKind::Immutable | ListKind::Singleton) {
                     return Err(Throw::no_message("java.lang.UnsupportedOperationException"));
                 }
                 if args[0].is_null() {
@@ -180,6 +180,10 @@ pub fn call(vm: &mut Vm, recv: &Value, name: &str, args: &[Value]) -> Option<Res
                 let mut out = Vec::with_capacity(items.len());
                 for x in items {
                     out.push(invoke(vm, &args[0], &[x])?);
+                    // List.replaceAll invokes the operator before the first attempted set.
+                    if kind == ListKind::Copies {
+                        return Err(Throw::no_message("java.lang.UnsupportedOperationException"));
+                    }
                 }
                 l.borrow_mut().items = out;
                 Ok(Value::Null)

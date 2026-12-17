@@ -30,6 +30,8 @@ pub enum ListKind {
     /// `Collections.emptyList` and `Collections.singletonList` allow sorting.
     Empty,
     Singleton,
+    /// `Collections.nCopies` inherits the default List methods but rejects writes.
+    Copies,
     /// `Arrays.asList` allows replacing elements but not structural changes.
     FixedSize,
 }
@@ -183,6 +185,7 @@ impl Value {
                 ListKind::ArrayList => "java.util.ArrayList".into(),
                 ListKind::LinkedList => "java.util.LinkedList".into(),
                 ListKind::Empty => "java.util.Collections$EmptyList".into(),
+                ListKind::Copies => "java.util.Collections$CopiesList".into(),
                 ListKind::Singleton => "java.util.Collections$SingletonList".into(),
                 ListKind::Immutable => "java.util.ImmutableCollections$ListN".into(),
                 ListKind::FixedSize => "java.util.Arrays$ArrayList".into(),

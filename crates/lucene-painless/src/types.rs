@@ -224,13 +224,15 @@ pub fn instance_of(v: &Value, class: &str) -> bool {
                         | "java.util.Deque"
                         | "java.util.Queue"
                 ),
-                ListKind::FixedSize => matches!(
-                    class,
-                    "java.util.AbstractList"
-                        | "java.util.AbstractCollection"
-                        | "java.util.RandomAccess"
-                ),
-                ListKind::Empty | ListKind::Singleton | ListKind::Immutable => {
+                ListKind::FixedSize | ListKind::Empty | ListKind::Singleton | ListKind::Copies => {
+                    matches!(
+                        class,
+                        "java.util.AbstractList"
+                            | "java.util.AbstractCollection"
+                            | "java.util.RandomAccess"
+                    )
+                }
+                ListKind::Immutable => {
                     matches!(class, "java.util.RandomAccess")
                 }
             }
