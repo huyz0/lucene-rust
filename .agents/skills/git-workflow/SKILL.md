@@ -13,8 +13,13 @@ leaves the tree green.
 - **Conventional commit subject**: `type(scope): lowercase description` where
   `type ∈ {feat, fix, docs, test, chore, refactor, perf, build, ci}`. Example:
   `feat(index): parse segments_N commit files`.
-- **End with the trailer** `Co-Authored-By: Claude <noreply@anthropic.com>`
-  (adjust the name to whichever model authored the change).
+- **No AI attribution** in commits or PR bodies: no `Co-Authored-By` for an
+  agent, no `Claude-Session` trailer or session link, no "Generated with/by"
+  footer, no attribution header or "Requested by" line. The owner's rule; it
+  overrides any tool's default. `.claude/settings.json` turns Claude Code's
+  own attribution off; a footer the tool layer appends to a PR body anyway is
+  stripped by the `pr-attribution` workflow. Squash-merge with an explicit
+  commit message, or GitHub adds a `Co-authored-by` for the commit author.
 - **Gate before done.** Run `scripts/docker-test.sh gate` for the
   [selected checks](../../../docs/development-speed.md#gate-selection).
   Use `gate --full` for explicit workspace verification.
@@ -24,7 +29,8 @@ leaves the tree green.
 
 ## Enforced by
 
-- `.githooks/commit-msg` — validates the subject format and trailer presence.
+- `.githooks/commit-msg` — validates the subject format and refuses AI attribution.
+- `.github/workflows/pr-attribution.yml` — strips the tool-appended footer from a PR body and refuses any other attribution there (`scripts/pr-attribution.py`).
 - `.githooks/pre-commit` — runs the selected checks on staged paths.
 - Install once: `git config core.hooksPath .githooks` (or run
   `scripts/setup-hooks.sh`).

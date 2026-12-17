@@ -1,0 +1,36 @@
+# Keeps AI attribution out of pull request bodies (the owner's rule; see the
+# git-workflow skill). The tool layer appends a Claude Code footer to every PR
+# body a session writes, and again on each edit made through it, so this job
+# strips that footer with its own token (an edit made with it starts no further
+# run), then refuses any attribution that is left. If the edit fails, the
+# unstripped body is checked, and refused.
+name: pr-attribution
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  pr-attribution:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: self-test
+        run: python3 scripts/pr-attribution.py --self-test
+      - name: strip the tool footer, refuse other attribution
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          gh pr view "$PR" --repo "$GITHUB_REPOSITORY" --json body --jq .body > "$RUNNER_TEMP/body.md"
+          cp "$RUNNER_TEMP/body.md" "$RUNNER_TEMP/body.orig.md"
+          if python3 scripts/pr-attribution.py --strip "$RUNNER_TEMP/body.md"; then
+            gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --body-file "$RUNNER_TEMP/body.md" \
+              || { echo "::warning::could not remove the footer from the PR body"; cp "$RUNNER_TEMP/body.orig.md" "$RUNNER_TEMP/body.md"; }
+          fi
+          python3 scripts/pr-attribution.py --check "$RUNNER_TEMP/body.md"
