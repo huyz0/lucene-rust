@@ -51,6 +51,18 @@ fn corpus() -> Vec<String> {
         .collect()
 }
 
+fn checked_rows(text: &str, expected: usize) -> std::str::Lines<'_> {
+    assert!(expected > 0, "empty monitor corpus");
+    assert_eq!(text.lines().count(), expected, "monitor fixture row count");
+    text.lines()
+}
+
+#[test]
+#[should_panic(expected = "monitor fixture row count")]
+fn rejects_truncated_fixture() {
+    let _ = checked_rows("first\n", 2);
+}
+
 fn parse(q: &str) -> Result<Clause, String> {
     let parser = QueryParser::new("body", Arc::new(Analyzer::new(StandardAnalyzer::new())));
     parser
@@ -76,7 +88,7 @@ fn decomposition_matches_lucene() {
     let want = fs::read_to_string(dir().join("data/monitor/decompose.tsv")).unwrap();
     let mut bad = Vec::new();
     let queries = corpus();
-    for (line, q) in want.lines().zip(&queries) {
+    for (line, q) in checked_rows(&want, queries.len()).zip(&queries) {
         let cols: Vec<&str> = line.split('\t').collect();
         assert_eq!(unesc(cols[0]), *q);
         let got = match parse(q) {
@@ -208,8 +220,10 @@ fn term_trees_match_lucene() {
     let want = fs::read_to_string(dir().join("data/monitor/tree.tsv")).unwrap();
     let weightor = TermWeightor::default();
     let mut bad = Vec::new();
-    for (line, q) in want.lines().zip(&corpus()) {
+    let queries = corpus();
+    for (line, q) in checked_rows(&want, queries.len()).zip(&queries) {
         let cols: Vec<&str> = line.split('\t').collect();
+        assert_eq!(unesc(cols[0]), *q);
         let got = match parse(q) {
             Ok(clause) => match QueryAnalyzer::default().build_tree(&clause, &weightor) {
                 Ok(tree) => {
@@ -308,7 +322,7 @@ fn weightors_match_lucene() {
         ),
     ];
     let mut bad = Vec::new();
-    for (line, (name, w)) in want.lines().zip(named) {
+    for (line, (name, w)) in checked_rows(&want, named.len()).zip(named) {
         let cols: Vec<&str> = line.split('\t').collect();
         assert_eq!(cols[0], name);
         for (i, p) in probes.iter().enumerate() {
@@ -334,10 +348,11 @@ fn presearcher_indexes_match_lucene() {
     let multi = TermFilteredPresearcher::multipass(2, 0.0, TermWeightor::default(), Vec::new());
     let none = BTreeMap::new();
     let mut bad = Vec::new();
-    for (line, q) in want.lines().zip(&corpus()) {
+    let queries = corpus();
+    for (line, q) in checked_rows(&want, queries.len()).zip(&queries) {
         let cols: Vec<&str> = line.split('\t').collect();
         assert_eq!(unesc(cols[0]), *q);
-        let Ok(clause) = parse(q) else { continue };
+        let clause = parse(q).unwrap_or_else(|e| panic!("{q}: {e}"));
         // each indexed field as (name, the terms it holds, space-joined)
         let fields_of = |p: &TermFilteredPresearcher| -> Vec<(String, String)> {
             let indexed = p.index_query(&clause, &none).unwrap();

@@ -10,7 +10,7 @@
 # It also pins the two toolchains the gate is defined against, so
 # `gen-fixtures.sh` and `verify-write-path.sh` produce identical bytes here and
 # in CI: Rust 1.97.1 (rust-toolchain.toml) and a JDK new enough for Lucene
-# 10.5.0, whose jars are baked in so a test run needs no network.
+# 10.6.1, whose jars are baked in so a test run needs no network.
 
 FROM eclipse-temurin:21-jdk
 
@@ -36,7 +36,8 @@ RUN curl -fsSL https://sh.rustup.rs \
 # them (Maven Central mirror, then Central) and checks each against its pinned
 # SHA-256.
 ENV LUCENE_JARS=/opt/lucene-jars
-COPY deps /tmp/deps
+COPY gradlew build.gradle settings.gradle /tmp/deps/
+COPY gradle /tmp/deps/gradle
 RUN cd /tmp/deps \
     && ./gradlew -q fetch \
          -Pgroups=lucene,spatial,phonetic,morfologik,icu,opennlp,expressions,testframework \

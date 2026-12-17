@@ -23,7 +23,7 @@
 #   DOCKER_LOCK_STALE_S: where it lives, when a dead holder's lock is reclaimed)
 #   PREFLIGHT=0 skips the engine and disk checks (scripts/preflight.sh lists
 #   their own knobs: MIN_FREE_GB, DOCKER_VHDX_MAX_GB, BUILD_CACHE_MAX_GB, ...)
-#   LUCENE_JAVA_SRC selects the pinned Lucene 10.6.0 checkout (read-only)
+#   LUCENE_JAVA_SRC selects the pinned Lucene 10.6.1 checkout (read-only)
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -31,12 +31,17 @@ if [[ ${1:-} == gate && ${2:-} != --full ]]; then
   shift
   exec bash "$REPO/scripts/change-gate.sh" docker "$@"
 fi
-# Tagged by the Dockerfile's content, so a checkout whose Dockerfile adds a jar
-# or bumps a toolchain builds its own image instead of reusing a stale one (and
-# two checkouts on different Dockerfiles never overwrite each other's image).
-DOCKERFILE_TAG="$(sha256sum "$REPO/docker/Dockerfile" | cut -c1-12)"
+# Include the Gradle inputs so a pin change also refreshes the baked jars.
+DOCKERFILE_TAG="$(cd "$REPO" && sha256sum docker/Dockerfile deps/{gradlew,build.gradle,settings.gradle} \
+  deps/gradle/verification-metadata.xml deps/gradle/wrapper/gradle-wrapper.{jar,properties} | sha256sum | cut -c1-12)"
 IMAGE="${IMAGE:-lucene-rust-test:$DOCKERFILE_TAG}"
-JAVA_SOURCE="${LUCENE_JAVA_SRC:-$HOME/work/lucene-10.6.0}"
+JAVA_SOURCE="${LUCENE_JAVA_SRC:-$HOME/work/lucene-10.6.1}"
+
+# Avoid creating an empty source tree when the optional checkout is absent.
+JAVA_FLAGS=()
+if [ -d "$JAVA_SOURCE" ]; then
+  JAVA_FLAGS=(-v "$JAVA_SOURCE:/lucene-10.6.1:ro")
+fi
 
 # Hard ceilings. `--memory-swap` equal to `--memory` disables swap for the
 # container: without it, a runaway allocates into swap and drags the host down
@@ -72,7 +77,7 @@ if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
   # Relative paths from the repo: under Git Bash with MSYS_NO_PATHCONV=1 (how
   # agents run this) an absolute /e/... path reaches docker.exe unconverted
   # and the build fails with "path not found".
-  (cd "$REPO" && docker build -t "$IMAGE" -f docker/Dockerfile docker)
+  (cd "$REPO" && docker build -t "$IMAGE" -f docker/Dockerfile deps)
 fi
 
 # Named volumes for the cargo registry and target dir: without them every run
@@ -204,7 +209,7 @@ docker run --rm "${TTY_FLAGS[@]}" \
   --tmpfs "/tmp:rw,size=$TMPFS,mode=1777" \
   -v "$REPO:/work" \
   "${GIT_FLAGS[@]}" \
-  -v "$JAVA_SOURCE:/lucene-10.6.0:ro" \
+  "${JAVA_FLAGS[@]}" \
   -v lucene-rust-cargo:/usr/local/cargo/registry \
   -v "$TARGET_VOLUME:/work/target-docker" \
   -v lucene-rust-corpus:/work/benchmarks/.corpus \

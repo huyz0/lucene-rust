@@ -1129,11 +1129,10 @@ public class AcceleratedSearchPlugin extends Plugin implements
 
     @Override
     public List<org.opensearch.action.support.ActionFilter> getActionFilters() {
-        List<org.opensearch.action.support.ActionFilter> filters = new ArrayList<>(List.of(
-            new RealtimePrimaryFilter(clusterService::get, resolver::get),
-            HybridSearch.requestFilter(),
-            new org.lucenerust.opensearch.join.JoinRequestFilter(clusterService::get)
-        ));
+        List<org.opensearch.action.support.ActionFilter> filters = new ArrayList<>();
+        filters.add(new RealtimePrimaryFilter(clusterService::get, resolver::get));
+        filters.add(HybridSearch.requestFilter());
+        filters.add(new org.lucenerust.opensearch.join.JoinRequestFilter(clusterService::get));
         if (directShardSearch != null) {
             filters.add(directShardSearch);
         }

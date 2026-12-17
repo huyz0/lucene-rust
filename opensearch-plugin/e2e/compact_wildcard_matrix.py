@@ -2,8 +2,7 @@
 the same value in a `wildcard` field (`w`) and in a `compact_wildcard` field (`s`),
 and every query shape the wildcard field takes run once on each -- term, terms,
 prefix, wildcard and regexp (case sensitive and not), match, exists, bools of
-them, a filter aggregation over one, and count -- which must match the same
-documents. Under the Rust engine every compact_wildcard query runs natively on
+them, a filter aggregation over one, and count -- with the documented Unicode and empty-value exceptions below. Under the Rust engine every compact_wildcard query runs natively on
 every shard (the wildcard field's run on Lucene); under OpenSearch's engine the
 compact_wildcard field is plain BINARY doc values and must answer the same.
 
@@ -98,6 +97,19 @@ def rename(q, f):
     return json.loads(json.dumps(q).replace('"F"', json.dumps(f)))
 
 
+REFUSALS = (
+    ({"sort": ["s"]}, "has no ordinals"),
+    ({"aggs": {"t": {"terms": {"field": "s"}}}}, "has no ordinals"),
+    ({"query": {"fuzzy": {"s": "abcd"}}}, "Can only use fuzzy queries"),
+    ({"query": {"range": {"s": {"gte": "a"}}}}, "does not support range queries"),
+)
+
+
+def expected_refusal(error, reason):
+    # Both benchhttp and the standalone client include method, path and status.
+    return error.startswith(f"POST /{INDEX}/_search: 400 ") and reason in error
+
+
 def run(req, check, stats):
     """Every variant; returns the number of shard queries the compact_wildcard side ran natively."""
     return sum(run_variant(req, check, stats, label, settings) for label, settings in VARIANTS)
@@ -171,13 +183,13 @@ def run_variant(req, check, stats, label, settings):
         check(False, f"compact_wildcard: an array value should be refused: {r}")
     except RuntimeError as e:
         check("one value per document" in str(e), f"compact_wildcard: array refused for another reason: {str(e)[:300]}")
-    for body in ({"sort": ["s"]}, {"aggs": {"t": {"terms": {"field": "s"}}}}, {"query": {"fuzzy": {"s": "abcd"}}},
-                 {"query": {"range": {"s": {"gte": "a"}}}}):
+    for body, reason in REFUSALS:
         try:
             req("POST", f"/{INDEX}/_search", body)
+        except RuntimeError as e:
+            check(expected_refusal(str(e), reason), f"compact_wildcard: unexpected rejection of {body}: {e}")
+        else:
             check(False, f"compact_wildcard: {json.dumps(body)} should be refused")
-        except RuntimeError:
-            check(True, "refused")
     # The fields API reads the value from _source, as the wildcard field's would without doc values.
     got = req("POST", f"/{INDEX}/_search", {"size": 50, "sort": ["n"], "_source": False, "fields": ["w", "s"]})
     same = all(h.get("fields", {}).get("w") == h.get("fields", {}).get("s") for h in got["hits"]["hits"])

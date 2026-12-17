@@ -5,12 +5,12 @@ A comment that names a Java class, method or exception message is evidence:
 the `// ARITH:` proofs, the sweep reports and the "no new bound rejects a file
 real Lucene wrote" tables all rest on "Java does X here". A proof once cited `DataInput.readVInt`'s
 `"Invalid vInt detected (too many bits)"` -- an exception that exists in
-Lucene `main` and **not** in the pinned 10.6.0 tree this port targets. The
+Lucene `main` and **not** in the pinned 10.6.1 tree this port targets. The
 conclusion happened to survive on a different argument, but the evidence was
 fiction, and the next person to touch that code would have trusted it.
 
 This is the mechanical form of the sweep protocol's own rule ("compare against
-`lucene-10.6.0`, NOT `lucene`"), and the same discipline as grepping the Java
+`lucene-10.6.1`, NOT `lucene`"), and the same discipline as grepping the Java
 for `>>>`.
 
 Two kinds of citation are checked, both only inside comments:
@@ -43,7 +43,7 @@ clean.
 Usage:
   scripts/check-java-refs.py [--java DIR] [--path P ...] [--all] [--list]
 
-Exits non-zero with a per-citation report on failure. If the pinned tree is
+Exits non-zero with a per-citation report on failure. If the default tree is
 absent the check skips rather than failing, so it stays runnable off the
 development machine.
 """
@@ -73,15 +73,15 @@ AUDITED = [
 def _default_java() -> Path:
     """The pinned tree, wherever this is running.
 
-    `scripts/docker-test.sh` mounts it read-only at `/lucene-10.6.0`; on the
+    `scripts/docker-test.sh` mounts it read-only at `/lucene-10.6.1`; on the
     host it sits beside the repo. `LUCENE_JAVA_SRC` overrides both.
     """
     if "LUCENE_JAVA_SRC" in os.environ:
         return Path(os.environ["LUCENE_JAVA_SRC"])
-    for candidate in (Path("/lucene-10.6.0"), Path.home() / "work" / "lucene-10.6.0"):
+    for candidate in (Path("/lucene-10.6.1"), Path.home() / "work" / "lucene-10.6.1"):
         if candidate.is_dir():
             return candidate
-    return Path("/lucene-10.6.0")
+    return Path("/lucene-10.6.1")
 
 
 DEFAULT_JAVA = _default_java()
@@ -144,15 +144,23 @@ def build_index(java: Path) -> tuple[dict[str, list[str]], str]:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--java", type=Path, default=DEFAULT_JAVA)
+    ap.add_argument("--java", type=Path)
     ap.add_argument("--path", action="append", default=[])
     ap.add_argument("--all", action="store_true", help="scan the whole workspace")
     ap.add_argument("--list", action="store_true", help="print every citation checked")
     args = ap.parse_args()
 
+    if args.java is not None and not args.java.is_dir():
+        ap.error(f"Java source directory not found: {args.java}")
+    args.java = args.java or DEFAULT_JAVA
     if not args.java.is_dir():
         print(f"check-java-refs: {args.java} not present, skipping")
         return 0
+
+    version = args.java / "lucene/core/src/java/org/apache/lucene/util/Version.java"
+    if not version.is_file() or not re.search(r"\bLATEST\s*=\s*LUCENE_10_6_1;", version.read_text()):
+        print(f"check-java-refs: expected Lucene 10.6.1 sources at {args.java}", file=sys.stderr)
+        return 1
 
     scope = args.path or (["crates"] if args.all else AUDITED)
     paths: list[Path] = []

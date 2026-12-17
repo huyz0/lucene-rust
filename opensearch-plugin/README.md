@@ -130,8 +130,9 @@ with `term`, `terms` and sorted lookups within 2% of `keyword`'s latency
 
 `"type": "compact_wildcard"` takes the queries of OpenSearch's `wildcard` field
 (`term`, `terms`, `prefix`, `wildcard`, `regexp`, `match`, `exists`,
-`query_string` wildcards, `case_insensitive` where stock takes it) and matches
-the documents whose value stock's own test accepts. On the accelerated engine the
+`query_string` wildcards, `case_insensitive` where stock takes it) and tests each value directly.
+Prefixes treat wildcard characters literally. A regexp that accepts a single
+string matches that string, so grouping and repetition syntax stays out of the value. On the accelerated engine the
 value is stored as `Substring90` doc values: LZ4 blocks of 32 values with a
 trigram index over the blocks, kept through every flush and merge, and every
 query runs natively but a `regexp` with `flags` other than `ALL`. Under
