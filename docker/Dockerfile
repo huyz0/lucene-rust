@@ -51,6 +51,13 @@ RUN cd /tmp/deps \
 RUN rustup target add aarch64-unknown-linux-gnu
 RUN cargo install cargo-llvm-cov --locked
 
+# Clippy still compiles native dependencies such as zstd-sys for the target.
+RUN if [ "$(dpkg --print-architecture)" != arm64 ]; then \
+        apt-get update && apt-get install -y --no-install-recommends \
+            gcc-aarch64-linux-gnu libc6-dev-arm64-cross \
+        && rm -rf /var/lib/apt/lists/*; \
+    fi
+
 # The repo is bind-mounted from the host, so its files are owned by the host
 # user while the container runs as root. Git refuses to operate on a repo it
 # sees as someone else's, which breaks any script using `git rev-parse` to find
