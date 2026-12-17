@@ -79,9 +79,10 @@ keeps authorization and audit, and skips the slow log. Both count in the index's
 Both keep the search action's guards:
 
 - **Tasks.** The search is an `indices:data/read/search` task while it waits and runs. `_tasks/<id>/_cancel`, search
-  backpressure and a client that closes its connection cancel it, and the native search stops at its next checkpoint
-  (a 6 s search stopped within 0.1 s in the check). It fails with `task_cancelled_exception`; it does not run again on
-  the search action.
+  backpressure and a client that closes its connection cancel it. The native search stops at its next scoring window,
+  as OpenSearch's cancellable scorer does: windows grow from 4,096 documents to about a million, so a costly
+  per-document script can run on for seconds (a 10 s scripted search stopped 4 s after the cancel, as on the search
+  action). It fails with `task_cancelled_exception`; it does not run again on the search action.
 - **Request circuit breaker.** What the native search allocates and the documents it fetches are charged to the
   request breaker. A refusal is a 429 `circuit_breaking_exception`, as on the search action.
 - **Timeouts.** A body `timeout` goes to the search action, and so does every search while the cluster sets

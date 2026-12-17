@@ -140,7 +140,6 @@ final class DirectShardSearch implements ActionFilter {
         public Holder(IndicesService indicesService, TransportService transportService) {
             indices = indicesService;
             transport = transportService;
-            DirectGuard.install(transportService.getTaskManager(), indicesService.getCircuitBreakerService());
             transportService.registerRequestHandler(SHARD_ACTION, ThreadPool.Names.SEARCH, ShardRequest::new, DirectShardSearch::onShardRequest);
         }
     }
@@ -636,33 +635,32 @@ final class DirectShardSearch implements ActionFilter {
     private void finish(Plan plan, Task task, AtomicReferenceArray<ShardHits> results, boolean declined, RuntimeException stopped,
                         ActionListener<SearchResponse> listener, Runnable leave) {
         try {
-            if (stopped != null) {
-                listener.onFailure(stopped);
-                return;
-            }
+            // The outcome first, then exactly one of: a response, a failure, or the search action.
             SearchResponse response = null;
-            if (declined == false) {
-                // The fetch of the local shards' hits, charged to the request breaker like the shard searches.
-                try (NativeMemory.Scope scope = DirectGuard.scope(task)) {
-                    response = merge(plan, results);
+            RuntimeException failure = stopped;
+            if (failure == null && declined == false) {
+                try {
+                    // The fetch of the local shards' hits, charged to the request breaker like the shard searches.
+                    try (NativeMemory.Scope scope = DirectGuard.scope(task)) {
+                        response = merge(plan, results);
+                    }
+                } catch (Exception | LinkageError e) {
+                    failure = DirectGuard.stopped(e);
+                    if (failure == null) {
+                        logger.debug("accelerated-search: direct search left to the search action", e);
+                    }
                 }
             }
-            if (response == null) {
+            if (failure != null) {
+                listener.onFailure(failure);
+            } else if (response == null) {
                 leave.run();
-                return;
+            } else {
+                long took = System.nanoTime() - plan.start();
+                stats.directSearch();
+                stats.nativeTime(took);
+                listener.onResponse(response);
             }
-            long took = System.nanoTime() - plan.start();
-            stats.directSearch();
-            stats.nativeTime(took);
-            listener.onResponse(response);
-        } catch (Exception | LinkageError e) {
-            RuntimeException stop = DirectGuard.stopped(e);
-            if (stop != null) {
-                listener.onFailure(stop);
-                return;
-            }
-            logger.debug("accelerated-search: direct search left to the search action", e);
-            leave.run();
         } finally {
             for (int i = 0; i < results.length(); i++) {
                 ShardHits s = results.get(i);

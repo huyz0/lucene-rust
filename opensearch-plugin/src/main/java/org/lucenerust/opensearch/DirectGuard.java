@@ -12,17 +12,21 @@ import org.apache.logging.log4j.Logger;
 import org.opensearch.action.search.SearchAction;
 import org.opensearch.action.search.SearchRequest;
 import org.opensearch.action.search.TransportSearchAction;
+import org.opensearch.common.inject.Inject;
 import org.opensearch.common.settings.ClusterSettings;
+import org.opensearch.common.util.concurrent.ThreadContext;
 import org.opensearch.core.action.ActionListener;
 import org.opensearch.core.common.breaker.CircuitBreakingException;
 import org.opensearch.core.indices.breaker.CircuitBreakerService;
 import org.opensearch.core.tasks.TaskCancelledException;
 import org.opensearch.http.HttpChannel;
+import org.opensearch.indices.IndicesService;
 import org.opensearch.search.SearchService;
 import org.opensearch.tasks.CancellableTask;
 import org.opensearch.tasks.Task;
 import org.opensearch.tasks.TaskAwareRequest;
 import org.opensearch.tasks.TaskManager;
+import org.opensearch.transport.TransportService;
 
 /**
  * What a direct search keeps of the search action's safety: a cancellable search task (listed by {@code _tasks},
@@ -72,18 +76,39 @@ final class DirectGuard {
             return null;
         }
         CancellableTask task = (CancellableTask) manager.register("transport", action, request);
-        if (channel != null) {
-            Set<CancellableTask> open = OPEN.computeIfAbsent(channel, c -> {
-                Set<CancellableTask> set = ConcurrentHashMap.newKeySet();
-                c.addCloseListener(ActionListener.wrap(() -> closed(c)));
-                return set;
-            });
-            open.add(task);
-            if (channel.isOpen() == false) {
-                closed(channel);
+        try {
+            if (channel != null) {
+                Set<CancellableTask> open = OPEN.get(channel);
+                if (open == null) {
+                    Set<CancellableTask> fresh = ConcurrentHashMap.newKeySet();
+                    open = OPEN.putIfAbsent(channel, fresh);
+                    if (open == null) {
+                        open = fresh;
+                        // Outside the map's update: on a closed channel the listener runs at once.
+                        channel.addCloseListener(ActionListener.wrap(() -> closed(channel)));
+                    }
+                }
+                open.add(task);
+                if (OPEN.get(channel) != open || channel.isOpen() == false) {
+                    // The connection closed while this task joined it.
+                    cancel(task);
+                }
             }
+        } catch (RuntimeException | Error e) {
+            manager.unregister(task);
+            throw e;
         }
         return task;
+    }
+
+    /**
+     * Marks {@code task} as running on this thread, as the transport layer does for an action, so the node's task
+     * resource tracking (and search backpressure, which reads it) sees its CPU and heap; close the result on the same
+     * thread when it ends.
+     */
+    static ThreadContext.StoredContext running(CancellableTask task) {
+        TaskManager manager = tasks;
+        return task == null || manager == null ? () -> {} : manager.taskExecutionStarted(task);
     }
 
     /** Unregisters a task {@link #start} registered. */
@@ -102,15 +127,24 @@ final class DirectGuard {
 
     private static void closed(HttpChannel channel) {
         Set<CancellableTask> open = OPEN.remove(channel);
-        if (open == null) {
-            return;
+        if (open != null) {
+            open.forEach(DirectGuard::cancel);
         }
-        for (CancellableTask task : open) {
-            try {
-                tasks.cancel(task, "channel closed", () -> {});
-            } catch (RuntimeException e) {
-                logger.debug("accelerated-search: cannot cancel a direct search", e);
-            }
+    }
+
+    private static void cancel(CancellableTask task) {
+        try {
+            tasks.cancel(task, "channel closed", () -> {});
+        } catch (RuntimeException e) {
+            logger.debug("accelerated-search: cannot cancel a direct search", e);
+        }
+    }
+
+    /** Hands the node's task manager and breakers over; bound whenever direct search or direct SQL is on. */
+    public static final class Holder {
+        @Inject
+        public Holder(TransportService transportService, IndicesService indicesService) {
+            install(transportService.getTaskManager(), indicesService.getCircuitBreakerService());
         }
     }
 

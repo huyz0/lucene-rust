@@ -183,27 +183,29 @@ def timeout_check(index, label):
 
 
 def sql_check(index):
+    """Statements on 4 connections for up to 10 s until one is caught running: it must be a cancellable task."""
     action = "indices:data/read/accelerated_sql"
-    result = {}
-    stmt = {"query": "SELECT t, COUNT(*) FROM %s WHERE n %% 3 = 0 GROUP BY t" % index}
+    stmt = {"query": "SELECT t, COUNT(*), SUM(n), MAX(n) FROM %s WHERE n %% 3 = 0 GROUP BY t" % index}
+    stop = threading.Event()
+    statuses = []
 
     def run():
-        result["v"] = raw("POST", "/_plugins/accelerated/sql", stmt)
-    th = threading.Thread(target=run)
-    th.start()
+        while not stop.is_set():
+            statuses.append(raw("POST", "/_plugins/accelerated/sql", stmt)[0])
+    threads = [threading.Thread(target=run) for _ in range(4)]
+    for th in threads:
+        th.start()
     seen = None
-    for _ in range(200):
+    t0 = time.time()
+    while seen is None and time.time() - t0 < 10:
         tasks = search_tasks(action)
-        if tasks:
-            seen = tasks[0]
-            break
-        if not th.is_alive():
-            break
-        time.sleep(0.005)
-    th.join()
-    ok("sql: direct statement is a cancellable task (when caught running)", seen is None or seen[1]["cancellable"],
-       "seen" if seen else "too fast to catch; status %d" % result["v"][0])
-    ok("sql: answers", result["v"][0] == 200, "")
+        seen = tasks[0] if tasks else None
+    stop.set()
+    for th in threads:
+        th.join()
+    ok("sql: direct statement is a cancellable task", seen is not None and seen[1]["cancellable"],
+       json.dumps(seen and {k: seen[1].get(k) for k in ("action", "cancellable", "description")})[:160])
+    ok("sql: answers", statuses and set(statuses) == {200}, "%d statements" % len(statuses))
 
 
 put("dsafe1", 1)

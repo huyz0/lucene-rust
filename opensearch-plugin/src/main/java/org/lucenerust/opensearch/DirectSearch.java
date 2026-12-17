@@ -243,7 +243,8 @@ final class DirectSearch {
      */
     @SuppressWarnings("try")
     private boolean run(Job job, org.opensearch.tasks.CancellableTask task, RestChannel channel) {
-        try (NativeMemory.Scope scope = DirectGuard.scope(task)) {
+        try (org.opensearch.common.util.concurrent.ThreadContext.StoredContext running = DirectGuard.running(task);
+             NativeMemory.Scope scope = DirectGuard.scope(task)) {
             return job.body().run();
         } catch (Exception | LinkageError e) {
             RuntimeException stopped = DirectGuard.stopped(e);

@@ -381,7 +381,9 @@ public final class AcceleratedSql {
                         result = operation.run(acquired.handle(), table.blob());
                     } catch (NativeSql.Failure f) {
                         // The request breaker's own refusal, or the task's cancellation, when it stopped the statement.
-                        RuntimeException stopped = f.status() == NativeBridge.MEMORY_LIMIT || f.status() == NativeBridge.CANCELLED
+                        // A CANCELLED status from the statement's own time limit stays the time-out it is (408).
+                        RuntimeException stopped = f.status() == NativeBridge.MEMORY_LIMIT
+                            || f.status() == NativeBridge.CANCELLED && cancelled.getAsBoolean()
                             ? memory.stopped(f.status(), f.getMessage()) : null;
                         if (stopped != null) {
                             throw stopped;
@@ -443,6 +445,7 @@ public final class AcceleratedSql {
         }
 
         /** The consumer that runs the statement here, or null when it is the transport action's to run or refuse. */
+        @SuppressWarnings("try")
         org.opensearch.common.CheckedConsumer<org.opensearch.rest.RestChannel, Exception> consumer(
             NodeClient client, String table, String sql, org.opensearch.http.HttpChannel http
         ) {
@@ -471,7 +474,7 @@ public final class AcceleratedSql {
                 org.opensearch.tasks.CancellableTask task = DirectGuard.start(Action.NAME, new Request(table, sql), http);
                 try {
                     client.threadPool().executor(ThreadPool.Names.SEARCH).execute(() -> {
-                        try {
+                        try (org.opensearch.common.util.concurrent.ThreadContext.StoredContext running = DirectGuard.running(task)) {
                             if (task != null && task.isCancelled()) {
                                 throw new org.opensearch.core.tasks.TaskCancelledException("cancelled");
                             }
