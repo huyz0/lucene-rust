@@ -8,100 +8,52 @@ use std::collections::BTreeMap;
 
 use lucene_painless::front::{parse, Limits};
 
-struct Rd<'a> {
-    b: &'a [u8],
-    p: usize,
-}
+mod common;
+use common::{corpus, scripts, Status};
 
-impl Rd<'_> {
-    fn u8(&mut self) -> u8 {
-        self.p += 1;
-        self.b[self.p - 1]
-    }
-    fn i32(&mut self) -> i32 {
-        self.p += 4;
-        i32::from_le_bytes(self.b[self.p - 4..self.p].try_into().unwrap())
-    }
-    fn skip(&mut self, n: usize) {
-        self.p += n;
-    }
-    fn bytes(&mut self) -> &[u8] {
-        let n = self.i32() as usize;
-        self.p += n;
-        &self.b[self.p - n..self.p]
-    }
-    fn str(&mut self) -> String {
-        String::from_utf8(self.bytes().to_vec()).unwrap()
+#[test]
+fn corrupt_corpus_records_cannot_silently_drop_scripts() {
+    for data in [
+        b"PCO1".as_slice(),
+        b"PCO2\0\0\0\0\x04",               // Unknown status
+        b"PCO2\0\0\0\0\x01\0\0\0\0\x02",   // Invalid message flag
+        b"PCO2\0\0\0\0\x00\xff",           // Unknown return tag
+        b"PCO2\0\0\0\0\x00\x00\x01\0\0\0", // Truncated IR
+    ] {
+        assert!(
+            std::panic::catch_unwind(|| scripts(data).count()).is_err(),
+            "{data:?}"
+        );
     }
 }
 
-/// Steps over one encoded expected value.
-fn skip_value(r: &mut Rd) {
-    match r.u8() {
-        0 => {}
-        1 => r.skip(1),
-        2..=5 | 7 => r.skip(4),
-        6 | 8 => r.skip(8),
-        9 => {
-            r.bytes();
-        }
-        11 | 13 | 15 => {
-            r.bytes();
-            for _ in 0..r.i32() {
-                skip_value(r);
+fn check_parse(
+    src: &str,
+    limits: &Limits,
+    failures: &mut BTreeMap<String, usize>,
+    verbose: bool,
+) -> bool {
+    match parse(src, limits) {
+        Ok(_) => true,
+        Err(e) => {
+            if verbose {
+                println!("{e}: {src}");
             }
+            let key = e.message.split(',').next().unwrap_or("").to_string();
+            *failures.entry(key).or_default() += 1;
+            false
         }
-        12 => {
-            r.bytes();
-            for _ in 0..r.i32() {
-                skip_value(r);
-                skip_value(r);
-            }
-        }
-        14 => {
-            r.bytes();
-            r.bytes();
-        }
-        t => panic!("value tag {t}"),
     }
 }
 
-/// Every script, and whether Painless compiled it (statuses 0, 1, 3).
-fn scripts() -> Vec<(String, bool)> {
-    let data = std::fs::read(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/tests/data/corpus.bin"
-    ))
-    .unwrap();
-    assert_eq!(&data[..4], b"PCO2");
-    let mut r = Rd { b: &data, p: 4 };
-    let mut out = Vec::new();
-    while r.p < data.len() {
-        let src = r.str();
-        match r.u8() {
-            0 => {
-                skip_value(&mut r);
-                r.bytes();
-                out.push((src, true));
-            }
-            1 => {
-                r.bytes();
-                if r.u8() == 1 {
-                    r.bytes();
-                }
-                r.i32();
-                r.bytes();
-                out.push((src, true));
-            }
-            2 => out.push((src, false)),
-            3 => {
-                r.bytes();
-                out.push((src, true));
-            }
-            s => panic!("status {s}"),
-        }
-    }
-    out
+#[test]
+fn repeated_parse_failures_are_counted_even_after_a_valid_script() {
+    let mut failures = BTreeMap::new();
+    let limits = Limits::default();
+    assert!(!check_parse("return (", &limits, &mut failures, true));
+    assert!(check_parse("return 1", &limits, &mut failures, false));
+    assert!(!check_parse("return (", &limits, &mut failures, false));
+    assert_eq!(failures.values().copied().collect::<Vec<_>>(), [2]);
 }
 
 #[test]
@@ -111,25 +63,16 @@ fn every_script_painless_compiled_parses() {
     let (mut compiled, mut parsed) = (0, 0);
     let (mut refused, mut refused_parsed) = (0, 0);
     let mut failures: BTreeMap<String, usize> = BTreeMap::new();
-    for (src, java_compiled) in scripts() {
-        let result = parse(&src, &limits);
-        if java_compiled {
-            compiled += 1;
-            match result {
-                Ok(_) => parsed += 1,
-                Err(e) => {
-                    if verbose {
-                        println!("{e}: {src}");
-                    }
-                    let key = e.message.split(',').next().unwrap_or("").to_string();
-                    *failures.entry(key).or_default() += 1;
-                }
-            }
-        } else {
+    for (src, status) in scripts(&corpus()) {
+        if matches!(status, Status::Rejected) {
             refused += 1;
-            refused_parsed += result.is_ok() as usize;
+            refused_parsed += parse(&src, &limits).is_ok() as usize;
+        } else {
+            compiled += 1;
+            parsed += usize::from(check_parse(&src, &limits, &mut failures, verbose));
         }
     }
+    assert_eq!((compiled, refused), (4995, 1620));
     println!("compiled by Painless: {compiled}, parsed: {parsed}; failures: {failures:?}");
     println!("not compiled by Painless: {refused}, of which parse: {refused_parsed}");
     assert_eq!(
@@ -142,7 +85,7 @@ fn every_script_painless_compiled_parses() {
 #[test]
 fn truncated_scripts_never_panic() {
     let limits = Limits::default();
-    for (src, _) in scripts() {
+    for (src, _) in scripts(&corpus()) {
         let cuts: Vec<usize> = src.char_indices().map(|(i, _)| i).collect();
         for &i in cuts.iter().step_by((cuts.len() / 24).max(1)) {
             let _ = parse(&src[..i], &limits);

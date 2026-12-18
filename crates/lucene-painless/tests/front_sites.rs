@@ -14,7 +14,7 @@ use lucene_painless::specialize::{specialize, Facts};
 use lucene_painless::value::{MapKind, Value};
 
 mod common;
-use common::Rd;
+use common::{corpus, executions};
 
 /// The scripts whose site tables matched when this floor was last raised;
 /// it only goes up.
@@ -62,82 +62,94 @@ fn key(s: &Site) -> String {
     )
 }
 
-#[test]
-fn site_tables_equal_painless() {
-    let data = std::fs::read(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/tests/data/corpus.bin"
-    ))
-    .unwrap();
-    let verbose = std::env::var_os("PAINLESS_FRONT_VERBOSE").is_some();
-    let mut r = Rd { b: &data, p: 4 };
-    let (mut equal, mut differ, mut compared, mut verdicts_differ) =
-        (0usize, 0usize, 0usize, 0usize);
-    while r.p < data.len() {
-        let src = r.str();
-        let ir_blob = match r.u8() {
-            0 => {
-                skip_value(&mut r);
-                Some(r.bytes().to_vec())
-            }
-            1 => {
-                r.str();
-                if r.u8() == 1 {
-                    r.bytes();
-                }
-                r.i32();
-                Some(r.bytes().to_vec())
-            }
-            2 => None,
-            3 => {
-                r.bytes();
-                None
-            }
-            s => panic!("status {s}"),
-        };
-        let Some(blob) = ir_blob else { continue };
-        let Ok(java) = decode(&blob) else { continue };
-        let Ok(ast) = parse(&src, &Limits::default()) else {
-            continue;
-        };
-        let Ok(rust) = analyze(&ast) else { continue };
-        compared += 1;
-        // A script the runtime cannot compile has no verdict.
-        if let (Some(j), Some(r)) = (verdict(&java), verdict(&rust)) {
-            if j != r {
-                verdicts_differ += 1;
-                if verbose {
-                    println!("--- check verdict differs: {src}");
-                }
-            }
-        }
-        let mut a: Vec<String> = java.sites.iter().map(key).collect();
-        let mut b: Vec<String> = rust.sites.iter().map(key).collect();
-        a.sort();
-        b.sort();
-        // A reference cast Painless adds between two static types the front
-        // end leaves out has no member to resolve.
-        a.retain(|x| !x.starts_with("InstanceOf") || b.contains(x));
-        if a == b {
-            equal += 1;
-        } else {
-            differ += 1;
-            if verbose {
-                let only_java: Vec<&String> = a.iter().filter(|x| !b.contains(x)).collect();
-                let only_rust: Vec<&String> = b.iter().filter(|x| !a.contains(x)).collect();
-                println!("--- {src}\n  java only: {only_java:?}\n  rust only: {only_rust:?}");
-            }
-        }
+fn site_difference(java: &Script, rust: &Script) -> Option<String> {
+    // The bit positions must name the same classes on both sides.
+    if java.classes != rust.classes {
+        return Some(format!(
+            "class tables: {:?} != {:?}",
+            java.classes, rust.classes
+        ));
     }
-    println!("site tables: {equal} of {compared} equal, {differ} differ");
-    println!("check verdicts that differ from the Java table's: {verdicts_differ}");
-    assert!(equal >= MIN_EQUAL);
-    assert_eq!(
-        verdicts_differ, 0,
-        "the check judges a lowered script as it judges Painless's IR"
-    );
+    let mut a: Vec<String> = java.sites.iter().map(key).collect();
+    let mut b: Vec<String> = rust.sites.iter().map(key).collect();
+    a.sort();
+    b.sort();
+    // A reference cast Painless adds between two static types the front
+    // end leaves out has no member to resolve.
+    a.retain(|x| !x.starts_with("InstanceOf") || b.contains(x));
+    if a == b {
+        return None;
+    }
+    // Include multiplicity: a repeated site may appear in both tables.
+    let index = a
+        .iter()
+        .zip(&b)
+        .position(|(j, r)| j != r)
+        .unwrap_or(a.len().min(b.len()));
+    Some(format!(
+        "site {index}: Java {:?}, Rust {:?}",
+        a.get(index),
+        b.get(index)
+    ))
 }
 
-fn skip_value(r: &mut Rd) {
-    common::read_value(r);
+#[test]
+fn equal_site_counts_do_not_hide_reordered_classes_or_changed_resolutions() {
+    let java = executions(&corpus())
+        .map(|(_, _, blob)| decode(blob).unwrap())
+        .find(|s| {
+            s.sites.iter().any(|site| {
+                !site.resolves.is_empty() && site.kind != lucene_painless::ir::SiteKind::InstanceOf
+            })
+        })
+        .unwrap();
+    let mut rust = java.clone();
+    rust.classes.hash ^= 1;
+    assert!(site_difference(&java, &rust)
+        .unwrap()
+        .contains("class tables"));
+    rust.classes = java.classes;
+    let site = rust
+        .sites
+        .iter_mut()
+        .find(|s| !s.resolves.is_empty() && s.kind != lucene_painless::ir::SiteKind::InstanceOf)
+        .unwrap();
+    site.resolves[0] = !site.resolves[0];
+    assert!(site_difference(&java, &rust).unwrap().contains("site "));
+    let mut doubled = java.clone();
+    doubled.sites.extend(java.sites.clone());
+    assert!(site_difference(&java, &doubled).is_some());
+}
+
+#[test]
+fn site_tables_equal_painless() {
+    let verbose = std::env::var_os("PAINLESS_FRONT_VERBOSE").is_some();
+    let mut compared = 0;
+    let mut failures = Vec::new();
+    for (src, _, blob) in executions(&corpus()) {
+        let java = decode(blob).expect("valid Painless IR");
+        let ast = parse(&src, &Limits::default()).expect("compiled scripts parse");
+        let Ok(rust) = analyze(&ast) else { continue };
+        compared += 1;
+        // Both sides must agree whether compilation produced a verdict.
+        let (j, r) = (verdict(&java), verdict(&rust));
+        if j != r {
+            failures.push(format!("{src}: verdict Java {j:?}, Rust {r:?}"));
+        }
+        if let Some(detail) = site_difference(&java, &rust) {
+            failures.push(format!("{src}: {detail}"));
+        }
+    }
+    let limit = if verbose {
+        failures.len()
+    } else {
+        failures.len().min(10)
+    };
+    assert!(
+        failures.is_empty(),
+        "{} disagreements in {compared} scripts\n{}",
+        failures.len(),
+        failures[..limit].join("\n")
+    );
+    assert!(compared >= MIN_EQUAL);
 }

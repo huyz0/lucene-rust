@@ -280,8 +280,19 @@ fn array_component(ty: &str) -> String {
         "J" => "long".into(),
         "F" => "float".into(),
         "D" => "double".into(),
-        s if s.starts_with('[') => s.to_string(),
-        s => s.trim_start_matches('L').trim_end_matches(';').to_string(),
+        s if s.starts_with('[') => {
+            // Keep the remaining rank but erase the leaf type at runtime.
+            let leaf = s.trim_start_matches('[');
+            if leaf.strip_prefix('L').and_then(|n| n.strip_suffix(';')) == Some(DEF) {
+                format!("{}Ljava.lang.Object;", s.trim_end_matches(leaf))
+            } else {
+                s.to_string()
+            }
+        }
+        s => match s.trim_start_matches('L').trim_end_matches(';') {
+            DEF => "java.lang.Object".into(),
+            name => name.to_string(),
+        },
     }
 }
 
@@ -1546,7 +1557,11 @@ impl Fx<'_> {
                 .ok_or_else(|| Error::Ir(format!("unknown function {call}")))?;
             return Ok(Target::Local(f));
         }
-        let _ = captures;
+        // A constructor on an array descriptor takes one length. It has no
+        // class constructor to discover through the ordinary API lookup.
+        if kind == 'S' && captures == 0 && call == "new" && ty.starts_with('[') {
+            return Ok(Target::NewArray(Rc::from(array_component(ty))));
+        }
         // Its arity is the interface's, known only when called: a reference
         // the runtime has no static method or constructor of that name for
         // is refused here.
@@ -1792,6 +1807,24 @@ pub fn missing(what: impl Into<String>) -> Throw {
 mod tests {
     use super::*;
     use crate::vm::ParamsEnv;
+
+    #[test]
+    fn array_constructors_erase_def_at_every_rank() {
+        assert_eq!(array_component(&format!("[L{DEF};")), "java.lang.Object");
+        assert_eq!(
+            array_component(&format!("[[L{DEF};")),
+            "[Ljava.lang.Object;"
+        );
+        assert_eq!(
+            array_component(&format!("[[[L{DEF};")),
+            "[[Ljava.lang.Object;"
+        );
+        assert_eq!(array_component("[[I"), "[I");
+        assert_eq!(
+            array_component("[[Ljava.lang.Double;"),
+            "[Ljava.lang.Double;"
+        );
+    }
 
     fn compile_body(body: Node) -> Result<Program> {
         let function = ir::Function {

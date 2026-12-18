@@ -190,7 +190,22 @@ fn invoke_lambda(vm: &mut Vm, l: &Lambda, args: &[Value]) -> Result<Value, Throw
                 )))
             }
         },
-        Target::NewArray(comp) => api::array::new_dims(comp, &all)?,
+        Target::NewArray(comp) => {
+            if all.len() != 1 {
+                return Err(crate::compile::missing(format!(
+                    "array constructor {comp}/{}",
+                    all.len()
+                )));
+            }
+            // Java cannot adapt a constructor's length by narrowing a
+            // floating-point or long argument to int.
+            if matches!(all[0], Value::Long(_) | Value::Float(_) | Value::Double(_)) {
+                return Err(crate::compile::missing(
+                    "array constructor requires an int length",
+                ));
+            }
+            api::array::new_dims(comp, &all)?
+        }
         Target::ByName(class, name) => {
             if let Some(f) = api::static_method(class, name, all.len()) {
                 f(vm, &all)?
@@ -241,6 +256,41 @@ mod tests {
             iface: None,
             ret: None,
         })
+    }
+
+    #[test]
+    fn array_constructor_references_take_exactly_one_length() {
+        let mut env = ParamsEnv::default();
+        let mut vm = Vm::new(Rc::new(Program::default()), &mut env);
+        let ctor = reference(Target::NewArray("java.lang.Double".into()));
+        for args in [&[][..], &[Value::Int(1), Value::Int(2)]] {
+            assert_eq!(
+                invoke(&mut vm, &ctor, args).unwrap_err().class(),
+                crate::api::UNSUPPORTED
+            );
+        }
+        for length in [
+            Value::Long(1_i64 << 32),
+            Value::Double(1.5),
+            Value::Float(1.5),
+        ] {
+            assert_eq!(
+                invoke(&mut vm, &ctor, &[length]).unwrap_err().class(),
+                crate::api::UNSUPPORTED
+            );
+        }
+        let array = invoke(&mut vm, &ctor, &[Value::Int(2)]).unwrap();
+        assert_eq!(array.class_name(), "[Ljava.lang.Double;");
+        let Value::Array(a) = array else {
+            panic!("expected array")
+        };
+        assert_eq!(a.borrow().items.len(), 2);
+        assert_eq!(
+            invoke(&mut vm, &ctor, &[Value::Int(-1)])
+                .unwrap_err()
+                .class(),
+            "java.lang.NegativeArraySizeException"
+        );
     }
 
     #[test]
