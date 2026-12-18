@@ -57,8 +57,6 @@ fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
-/// A double, or the exception computing it raised, as the generator writes
-/// it.
 fn unhex(s: &str) -> Vec<u8> {
     (0..s.len())
         .step_by(2)
@@ -66,6 +64,7 @@ fn unhex(s: &str) -> Vec<u8> {
         .collect()
 }
 
+/// A double or the exception computing it raised, in generator format.
 fn num(v: Result<f64>) -> String {
     match v {
         Ok(v) => h(v),
@@ -420,6 +419,11 @@ fn same_bounds(want: &[&str], b: &XYZBounds) -> bool {
 fn geo3d_matches_lucene() {
     let text = std::fs::read_to_string(root().join("shapes.tsv"))
         .expect("run scripts/gen-fixtures.sh --only GenGeo3d");
+    let run = compare_records(&text);
+    assert_complete(&run);
+}
+
+fn compare_records(text: &str) -> Run {
     let mut run = Run::default();
     let mut pms: HashMap<String, Arc<PlanetModel>> = HashMap::new();
     let mut shapes: HashMap<String, Handle> = HashMap::new();
@@ -553,6 +557,10 @@ fn geo3d_matches_lucene() {
             }
         }
     }
+    run
+}
+
+fn assert_complete(run: &Run) {
     let mut counts: Vec<_> = run.checked.iter().collect();
     counts.sort();
     eprintln!("checked: {counts:?}");
@@ -817,4 +825,126 @@ fn check_shape_record(
         }
         other => panic!("unknown record {other}"),
     }
+}
+
+const UNIT_SPHERE: &str = "PM\ts\t3ff0000000000000\t3ff0000000000000";
+
+#[test]
+fn point_area_round_trip_preserves_distance_and_bbox_capabilities() {
+    // Zero-width, zero-height area on the equator, exactly (1, 0, 0).
+    // Planet radii, standard-object marker and class, lat/lon, then xyz.
+    let bytes = concat!(
+        "000000000000f03f000000000000f03f",
+        "010a",
+        "00000000000000000000000000000000",
+        "000000000000f03f00000000000000000000000000000000"
+    );
+    let text = format!(
+        "{UNIT_SPHERE}\n\
+        SH\tp\ts\tareall\t0 0 0 0\t=>\tOK\tGeoDegeneratePoint\t{bytes}\n\
+        Q\tp\t3ff0000000000000\t0\t0\t1\tARC\tO\t0\tD\t0\t0\n\
+        RS\tp\t0\t3ff0000000000000\t0\t0\n\
+        REL\tp\tp\tCONTAINS"
+    );
+    let run = compare_records(&text);
+    assert!(run.failures.is_empty(), "{:?}", run.failures);
+    for kind in [
+        "SH",
+        "SH.read",
+        "Q.within",
+        "Q.outside",
+        "Q.distance",
+        "Q.kinds",
+        "RS",
+        "REL",
+    ] {
+        assert_eq!(run.checked[kind], 1, "{kind}");
+    }
+}
+
+#[test]
+fn mismatched_point_records_show_actual_bounds_distances_and_relations() {
+    // A truncated serialization and stale expectations should each be
+    // reported without suppressing later geometry checks on the same shape.
+    let extent = "bff0000000000000 3ff0000000000000";
+    let text = format!(
+        "{UNIT_SPHERE}\n\
+        SH\tp\ts\tpoint\t0 0\t=>\tOK\tGeoDegeneratePoint\t00\n\
+        XB\tp\tOK\tnull\tnull\tnull\tnull\tnull\tnull\n\
+        LB\tp\tOK\t000\tnull\tnull\tnull\tnull\n\
+        RS\tp\tnull\t0\t0\t0\n\
+        EX\tp\t0\tNULL\n\
+        DB\tp\tARC\t0\tERR\tjava.lang.IllegalArgumentException\tbad bounds\n\
+        Q\tp\t3ff0000000000000\t0\t0\t0\tARC\tD\t8000000000000000\t0\n\
+        REL\tp\tp\tDISJOINT\n\
+        XREL\tp\t{extent} {extent} {extent}\tNULL"
+    );
+    let run = compare_records(&text);
+    let expected = [
+        ("SH", "OK\tGeoDegeneratePoint"),
+        ("SH.read", "Err("),
+        ("XB", "OK\t"),
+        ("LB", "OK\t000\t0\t0\t0\t0"),
+        ("RS", "0\t3ff0000000000000\t0\t0"),
+        ("EX", "OK\tGeoDegeneratePoint"),
+        ("DB", "OK\t"),
+        ("Q.within", "1"),
+        ("Q.distance", "0\t0"),
+        ("Q.kinds", "OD"),
+        ("REL", "CONTAINS"),
+        ("XREL", "StandardXYZSolid"),
+    ];
+    assert_eq!(run.failures.len(), expected.len(), "{:?}", run.failures);
+    for (detail, (kind, actual)) in run.failures.iter().zip(expected) {
+        assert!(detail.starts_with(&format!("{kind}: ")), "{detail}");
+        assert!(detail.contains(&format!(": {actual}")), "{detail}");
+    }
+}
+
+#[test]
+#[should_panic(expected = "shapes skipped:")]
+fn unknown_shape_cannot_silently_drop_dependent_queries() {
+    let run = compare_records(&format!(
+        "{UNIT_SPHERE}\n\
+        SH\tother\ts\tfuture_shape\t0\t=>\tNULL\n\
+        Q\tother\t0\t0\t0\t0\tARC"
+    ));
+    assert_eq!(run.skipped_kinds["future_shape"], 1);
+    assert!(run.checked.is_empty());
+    assert_complete(&run);
+}
+
+#[test]
+fn distance_errors_are_one_value_but_consume_three_columns() {
+    let result = Err(Error::IllegalArgument("bad\tarc\nangle".into()));
+    let encoded = num(result.clone());
+    assert_eq!(
+        encoded,
+        "ERR\tjava.lang.IllegalArgumentException\tbad\\tarc\\nangle"
+    );
+    let row = format!("{encoded}\t8000000000000000");
+    let cols: Vec<_> = row.split('\t').collect();
+    let (matched, used) = same_num(&cols, &result);
+    assert!(matched);
+    assert_eq!(used, 3);
+    assert_eq!(same_num(&cols[used..], &Ok(-0.0)), (true, 1));
+    assert_eq!(same_num(&cols[used..], &Ok(0.0)), (false, 1));
+}
+
+#[test]
+fn coincident_surface_points_report_zero_distance_and_the_same_midpoint() {
+    // An antipodal expectation on a coincident pair is wrong in all three
+    // columns. A mismatch in the first must not hide the other two.
+    let run = compare_records(&format!(
+        "{UNIT_SPHERE}\nSD\ts\t0\t0\t0\t0\t400921fb54442d18\t0\t0\tOK\tbff0000000000000\t0\t0\tnull"
+    ));
+    let results: Vec<_> = run
+        .failures
+        .iter()
+        .map(|failure| failure.split_once("\n  rust: ").unwrap().1)
+        .collect();
+    assert_eq!(
+        results,
+        ["0", "OK\t3ff0000000000000\t0\t0", "3ff0000000000000,0,0"]
+    );
 }
