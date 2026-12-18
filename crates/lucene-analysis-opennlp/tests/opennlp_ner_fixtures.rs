@@ -10,6 +10,9 @@
 //! probabilities to the bit.
 #![allow(clippy::arithmetic_side_effects)] // test code: no value read off disk
 
+#[path = "../../lucene-analysis/tests/support/escaped_units.rs"]
+mod escaped_units;
+use escaped_units::unesc_units;
 #[path = "../../lucene-analysis/tests/support/mod.rs"]
 mod support;
 
@@ -147,29 +150,29 @@ fn resources() -> MapResources {
     MapResources(map)
 }
 
-/// `AnalysisRows.esc`'s inverse over UTF-16 units.
-fn unesc_units(s: &str) -> JString {
-    let mut out = Vec::new();
-    let mut it = s.chars();
-    while let Some(c) = it.next() {
-        let mut b = [0u16; 2];
-        if c != '\\' {
-            out.extend_from_slice(c.encode_utf16(&mut b));
-            continue;
-        }
-        match it.next() {
-            Some('t') => out.push(9),
-            Some('n') => out.push(10),
-            Some('r') => out.push(13),
-            Some('u') => {
-                let h: String = it.by_ref().take(4).collect();
-                out.push(u16::from_str_radix(&h, 16).unwrap());
-            }
-            Some(o) => out.extend_from_slice(o.encode_utf16(&mut b)),
-            None => out.push(u16::from(b'\\')),
-        }
-    }
-    out
+fn feature_row(row: &str) -> (String, Vec<JString>) {
+    let mut f = row.split('\t');
+    let k = format!(
+        "{}\t{}\t{}",
+        f.next().unwrap(),
+        f.next().unwrap(),
+        f.next().unwrap()
+    );
+    let e: Vec<JString> = f.map(unesc_units).collect();
+    (k, e)
+}
+
+#[test]
+fn escaped_features_preserve_column_boundaries_and_java_code_units() {
+    let row = "G0\t0\t1\ta\\tb\\n\\r\t\\\\u0041\t\\u001F\\uD800東京🦊";
+    let (key, features) = feature_row(row);
+    assert_eq!(key, "G0\t0\t1");
+    let mut last = vec![0x1f, 0xd800];
+    last.extend(text::units("東京🦊"));
+    assert_eq!(
+        features,
+        [text::units("a\tb\n\r"), text::units(r"\u0041"), last]
+    );
 }
 
 #[test]
@@ -232,14 +235,7 @@ fn feature_generators_match_opennlp() {
     }
     let expected = rows("ner_featuregen.tsv");
     for (row, (key, feats)) in expected.iter().zip(&actual) {
-        let mut f = row.split('\t');
-        let k = format!(
-            "{}\t{}\t{}",
-            f.next().unwrap(),
-            f.next().unwrap(),
-            f.next().unwrap()
-        );
-        let e: Vec<JString> = f.map(unesc_units).collect();
+        let (k, e) = feature_row(row);
         assert_eq!(&k, key);
         let shown: Vec<String> = feats.iter().map(|x| text::to_string(x)).collect();
         assert_eq!(feats, &e, "{row} -- got {shown:?}");

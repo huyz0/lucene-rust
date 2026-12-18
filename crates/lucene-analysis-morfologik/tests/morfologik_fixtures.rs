@@ -10,8 +10,11 @@
 //! must be equal.
 #![allow(clippy::arithmetic_side_effects)] // test code: no value read off disk
 
+#[path = "../../lucene-analysis/tests/support/escaped_units.rs"]
+mod escaped_units;
 #[path = "../../lucene-analysis/tests/support/factory_config.rs"]
 mod factory_config;
+use escaped_units::unesc_units;
 #[path = "../../lucene-analysis/tests/support/mod.rs"]
 mod support;
 
@@ -36,30 +39,18 @@ fn opt(v: &Option<Vec<u16>>) -> String {
     }
 }
 
-/// `AnalysisRows.esc`'s inverse into UTF-16 units (a word may hold a lone
-/// surrogate, escaped `\uD800`).
-fn unesc_units(s: &str) -> Vec<u16> {
-    let mut out = Vec::new();
-    let mut it = s.chars();
-    while let Some(c) = it.next() {
-        if c != '\\' {
-            let mut b = [0u16; 2];
-            out.extend_from_slice(c.encode_utf16(&mut b));
-            continue;
-        }
-        match it.next() {
-            Some('t') => out.push(9),
-            Some('n') => out.push(10),
-            Some('r') => out.push(13),
-            Some('u') => {
-                let h: String = it.by_ref().take(4).collect();
-                out.push(u16::from_str_radix(&h, 16).unwrap());
-            }
-            Some(o) => out.push(o as u16),
-            None => out.push(u16::from(b'\\')),
-        }
-    }
-    out
+/// Java lookup words can contain lone surrogates. Preserve their UTF-16
+/// units alongside escaped delimiters and supplementary characters.
+#[test]
+fn lookup_words_preserve_escaped_delimiters_and_lone_surrogates() {
+    let word = "żółć\t\\n\r\n\0🦊";
+    let escaped = r"żółć\t\\n\r\n\u0000🦊";
+    assert_eq!(esc(word), escaped);
+    assert_eq!(
+        unesc_units(escaped),
+        word.encode_utf16().collect::<Vec<_>>()
+    );
+    assert_eq!(unesc_units(r"\uD800a\uDC00"), [0xd800, 0x61, 0xdc00]);
 }
 
 /// `GenAnalysisMorfologik.lookupRow`.
