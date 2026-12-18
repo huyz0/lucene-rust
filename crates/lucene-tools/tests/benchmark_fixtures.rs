@@ -33,19 +33,48 @@ fn clean(s: &str, fixture: &str, tmp: &str) -> String {
     for line in s.split_inclusive('\n') {
         let timed = ["Search Seconds: ", "DocName Seconds: "]
             .iter()
-            .find_map(|label| line.find(label).map(|at| at + label.len()));
+            .find_map(|label| line.trim_start().strip_prefix(label))
+            .map(|tail| line.len() - tail.len());
         match timed {
-            Some(end) => {
+            Some(end) if is_duration(&line[end..]) => {
                 out.push_str(&line[..end]);
                 out.push_str("{s}");
                 if line.ends_with('\n') {
                     out.push('\n');
                 }
             }
-            None => out.push_str(line),
+            _ => out.push_str(line),
         }
     }
     out
+}
+
+// QualityStats prints elapsed seconds with exactly three fractional digits.
+fn is_duration(value: &str) -> bool {
+    let Some((secs, millis)) = value.trim().split_once('.') else {
+        return false;
+    };
+    !secs.is_empty()
+        && secs.bytes().all(|c| c.is_ascii_digit())
+        && millis.len() == 3
+        && millis.bytes().all(|c| c.is_ascii_digit())
+}
+
+#[test]
+fn timing_masks_preserve_scores_and_malformed_timings() {
+    let log = "  Search Seconds:   0.001\n  Average Precision: 0.900\n  DocName Seconds: 12.000";
+    assert_eq!(
+        clean(log, "/fixtures", "/tmp"),
+        "  Search Seconds: {s}\n  Average Precision: 0.900\n  DocName Seconds: {s}"
+    );
+    for line in [
+        "query: Search Seconds: 0.100",
+        "Search Seconds: NaN",
+        "DocName Seconds: 0.123 extra",
+        "Search Seconds: 0.00",
+    ] {
+        assert_eq!(clean(line, "/fixtures", "/tmp"), line);
+    }
 }
 
 #[test]
@@ -55,7 +84,7 @@ fn quality_tools_print_what_lucene_prints() {
     let tmp = TempDir::new("tools-benchmark");
     let scratch = tmp.path().to_str().unwrap().replace('\\', "/");
     let mut ran = 0;
-    let mut failed = Vec::new();
+    let mut submissions = 0;
     for line in read(&data.join("cases.tsv")).lines() {
         let fields: Vec<&str> = line.split('\t').collect();
         let (id, tool) = (fields[0], fields[1]);
@@ -82,28 +111,18 @@ fn quality_tools_print_what_lucene_prints() {
         let code = lucene_tools::run(&all, &mut out, &mut err);
         let out = clean(&String::from_utf8(out).unwrap(), &fixture, &scratch);
         let err = clean(&String::from_utf8(err).unwrap(), &fixture, &scratch);
-        let mut problems = Vec::new();
-        if out != want_out {
-            problems.push(format!("out\n{out}\nwant\n{want_out}"));
-        }
-        if err != want_err || code != code_want {
-            problems.push(format!(
-                "err {err:?} code {code}\nwant {want_err:?} code {code_want}"
-            ));
-        }
-        let want_sub = out_dir.join(format!("{id}.sub"));
-        if want_sub.exists() {
-            let got = std::fs::read_to_string(&args[2]).unwrap_or_default();
-            let want = read(&want_sub);
-            if got != want {
-                problems.push(format!("submission\n{got}\nwant\n{want}"));
-            }
-        }
-        if !problems.is_empty() {
-            failed.push(format!("{id}: {}", problems.join("\n")));
+        assert_eq!(out, want_out, "{id} stdout");
+        assert_eq!(err, want_err, "{id} stderr");
+        assert_eq!(code, code_want, "{id} exit status");
+        if tool == "QueryDriver" && (4..=5).contains(&args.len()) {
+            // Even a failed parse must create the empty submission file.
+            let got = read(Path::new(&args[2]));
+            let want = read(&out_dir.join(format!("{id}.sub")));
+            assert_eq!(got, want, "{id} submission");
+            submissions += 1;
         }
         ran += 1;
     }
-    assert!(failed.is_empty(), "{}", failed.join("\n\n"));
+    assert_eq!(submissions, 7);
     assert_eq!(ran, 11, "every case ran");
 }

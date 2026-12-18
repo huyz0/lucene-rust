@@ -57,7 +57,14 @@ const MIN_JAVA: u32 = 21;
 /// The feature release of a `java -version` banner: `openjdk version
 /// "17.0.12" ...` is 17, `"21"` is 21, and a pre-9 `"1.8.0_402"` is 1.
 fn java_major(banner: &str) -> Option<u32> {
-    let quoted = banner.split('"').nth(1)?;
+    let quoted = banner
+        .lines()
+        .find_map(|line| {
+            line.strip_prefix("openjdk version \"")
+                .or_else(|| line.strip_prefix("java version \""))
+        })?
+        .split_once('"')?
+        .0;
     quoted.split(['.', '-', '+', '_']).next()?.parse().ok()
 }
 
@@ -78,10 +85,15 @@ fn java_major_reads_the_version_banner() {
     assert_eq!(java_major(&banner("25.0.4.1")), Some(25));
     assert_eq!(java_major(&banner("26-ea")), Some(26));
     assert_eq!(java_major(&banner("1.8.0_402")), Some(1));
-    // A JAVA_TOOL_OPTIONS notice may come first; it carries no quotes.
-    let noisy = format!("Picked up JAVA_TOOL_OPTIONS: -Dx=y\n{}", banner("21.0.8"));
+    // Quoted JVM options preceding the real banner must not change eligibility.
+    let noisy = format!(
+        "Picked up JAVA_TOOL_OPTIONS: -Dx=\"17\"\n{}",
+        banner("21.0.8")
+    );
     assert_eq!(java_major(&noisy), Some(21));
+    assert_eq!(java_major(r#"java version "21+35""#), Some(21));
     assert_eq!(java_major("no version here"), None);
+    assert_eq!(java_major(r#"openjdk version "21"#), None);
 }
 
 fn program() -> PathBuf {
@@ -106,29 +118,41 @@ fn java_try(jar: &Path, dir: &Path) -> String {
     String::from_utf8(out.stdout).unwrap()
 }
 
+// The write-path CI job treats any "skipped" diagnostic as a failure.
+fn prerequisites(
+    jar: Option<PathBuf>,
+    java: impl FnOnce() -> Option<u32>,
+) -> Result<PathBuf, String> {
+    let jar = jar.ok_or_else(|| format!("no {JAR} (set LUCENE_CORE_JAR)"))?;
+    let v = java().ok_or_else(|| "no usable `java` on the PATH".to_string())?;
+    if v < MIN_JAVA {
+        return Err(format!("`java` is {v}, Lucene 10.6.1 needs {MIN_JAVA}"));
+    }
+    Ok(jar)
+}
+
+#[test]
+fn lock_check_requires_both_a_jar_and_a_compatible_runtime() {
+    let jar = || Some(PathBuf::from(JAR));
+    assert!(prerequisites(None, || panic!("no jar"))
+        .unwrap_err()
+        .contains(JAR));
+    assert!(prerequisites(jar(), || None).unwrap_err().contains("PATH"));
+    assert!(prerequisites(jar(), || Some(20))
+        .unwrap_err()
+        .contains("needs 21"));
+    assert_eq!(prerequisites(jar(), || Some(21)).unwrap(), Path::new(JAR));
+}
+
 #[test]
 fn rust_and_java_native_locks_exclude_each_other() {
-    let Some(jar) = find_jar() else {
-        eprintln!("native_lock_interop: skipped -- no {JAR} (set LUCENE_CORE_JAR)");
-        return;
+    let jar = match prerequisites(find_jar(), java_version) {
+        Ok(jar) => jar,
+        Err(reason) => {
+            eprintln!("native_lock_interop: skipped -- {reason}");
+            return;
+        }
     };
-    // A runner's default `java` may predate Lucene 10 (ubuntu-24.04's is 17)
-    // and cannot compile the program against the jar. The CI job that must
-    // run this for real (scripts/verify-write-path.sh, on JDK 21) fails on
-    // the word "skipped", so skipping here cannot hide it there.
-    match java_version() {
-        None => {
-            eprintln!("native_lock_interop: skipped -- no `java` on the PATH");
-            return;
-        }
-        Some(v) if v < MIN_JAVA => {
-            eprintln!(
-                "native_lock_interop: skipped -- `java` is {v}, Lucene 10.6.1 needs {MIN_JAVA}"
-            );
-            return;
-        }
-        Some(_) => {}
-    }
     let root = TempDir::new("native-lock-interop");
     let dir = FsDirectory::open(&root);
 
