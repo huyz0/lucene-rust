@@ -59,6 +59,19 @@ unsafe extern "C" fn test_upcall(
         (99, _) => Err("revoked".into()),
         (98, KEY_OP_GENERATE) => Ok(vec![0, 1]),
         (98, _) => Ok(vec![1, 2, 3]),
+        (95, KEY_OP_GENERATE) => {
+            // A provider may need a larger result than this client accepts.
+            // SAFETY: only the required size is written through the live length slot.
+            unsafe { *out_len = MAX_OUT_CAP + 1 };
+            return KEY_UPCALL_BUFFER_TOO_SMALL;
+        }
+        (96, KEY_OP_GENERATE) => {
+            // A key id and 32-byte data key without the required wrapped key.
+            let mut v = Vec::new();
+            put_key_id(&mut v, "incomplete").unwrap();
+            v.extend_from_slice(&[4; 32]);
+            Ok(v)
+        }
         (97, KEY_OP_GENERATE) => {
             // A wrapped key larger than the first output buffer.
             let mut v = Vec::new();
@@ -245,6 +258,18 @@ fn provider_failures_surface_as_key_errors() {
     let err = failing.generate_data_key().err().unwrap().to_string();
     assert!(err.contains("revoked"), "{err}");
     assert!(failing.unwrap_key("k", b"w").is_err());
+    let oversized = UpcallKeyProvider { provider: 95 }
+        .generate_data_key()
+        .err()
+        .unwrap();
+    assert!(oversized
+        .to_string()
+        .contains(&(MAX_OUT_CAP + 1).to_string()));
+    let partial = UpcallKeyProvider { provider: 96 }
+        .generate_data_key()
+        .err()
+        .unwrap();
+    assert!(partial.to_string().contains("malformed generated key"));
     let malformed = UpcallKeyProvider { provider: 98 };
     assert!(malformed.generate_data_key().is_err());
     assert!(malformed.unwrap_key("k", b"w").is_err());
@@ -271,4 +296,76 @@ fn bind_refuses_bad_arguments() {
     let rc = unsafe { ffi_store_bind_encrypted(std::ptr::null(), 3, 1, 0) };
     assert_eq!(rc, FfiStatus::NullPointer.code());
     assert_eq!(ffi_store_is_fips(), i32::from(cfg!(feature = "fips")));
+}
+
+#[test]
+fn page_cache_bindings_follow_runtime_availability_and_preserve_open_directories() {
+    // Exercise first registration and the global budget in a fresh process.
+    const CHILD: &str = "LUCENE_FFI_TEST_STORE_BINDINGS";
+    if std::env::var_os(CHILD).is_none() {
+        let result = std::process::Command::new(std::env::current_exe().unwrap())
+            .arg("--exact")
+            .arg("store::tests::page_cache_bindings_follow_runtime_availability_and_preserve_open_directories")
+            .env(CHILD, "1")
+            .output().unwrap();
+        assert!(result.status.success(), "{result:?}");
+        assert!(
+            String::from_utf8_lossy(&result.stdout).contains("1 passed"),
+            "{result:?}"
+        );
+        return;
+    }
+    let tmp = TempDir::new("ffi-page-cache-binding");
+    let path = tmp.path().to_str().unwrap();
+    let page = |name: &str, size, vectors| {
+        // SAFETY: the path remains live for its byte length, including the empty string.
+        unsafe { ffi_store_bind_page_cache(name.as_ptr().cast(), name.len(), size, vectors) }
+    };
+    let remove = || {
+        // SAFETY: the temporary directory outlives this call.
+        unsafe { ffi_store_unbind_page_cache(path.as_ptr().cast(), path.len()) }
+    };
+    let paged = ffi_store_page_cache_available() == 1;
+    assert_eq!(page("", 0, 0), FfiStatus::InvalidArgument.code());
+    assert_eq!(
+        page(path, 1, 1),
+        if paged {
+            FfiStatus::InvalidArgument.code()
+        } else {
+            0
+        }
+    );
+    assert!(!paged_paths().read().unwrap().contains_key(path));
+    assert_eq!(ffi_store_set_page_cache_budget(8 << 20), 0);
+    assert_eq!(ffi_store_set_page_cache_budget(0), 0);
+    let mut stats = [u64::MAX; PAGE_CACHE_STATS];
+    // SAFETY: the array holds the advertised number of counters.
+    let rc = unsafe { ffi_store_page_cache_stats(stats.as_mut_ptr()) };
+    assert_eq!(rc, 0);
+    assert_eq!(stats[0], if paged { 8 << 20 } else { 0 });
+    assert_eq!(stats[1], ffi_store_page_cache_resident_bytes());
+
+    assert_eq!(page(path, 0, 1), 0);
+    assert_eq!(paged_paths().read().unwrap().contains_key(path), paged);
+    let plain = shard_directory(path).unwrap();
+    write(&*plain, "plain.vec", b"before");
+    assert_eq!(bind(path, 7, 0), FfiStatus::InvalidArgument.code());
+    assert!(crate::error::last_error().contains("no key upcall"));
+    // SAFETY: the existing test provider implements the key callback for this child.
+    let rc = unsafe { ffi_store_set_key_upcall(Some(test_upcall)) };
+    assert_eq!(rc, 0);
+    assert_eq!(bind(path, 7, 0), 0);
+    let encrypted = shard_directory(path).unwrap();
+    assert_eq!(remove(), 0);
+    assert_eq!(remove(), 0);
+    assert_eq!(unbind(path), 0);
+    assert!(!paged_paths().read().unwrap().contains_key(path));
+    write(&*encrypted, "sealed.vec", b"after");
+    assert_eq!(&encrypted.open("sealed.vec").unwrap()[..], b"after");
+    assert_eq!(&plain.open("plain.vec").unwrap()[..], b"before");
+    assert!(shard_directory(path)
+        .unwrap()
+        .open("sealed.vec")
+        .unwrap()
+        .starts_with(b"LRSE"));
 }
