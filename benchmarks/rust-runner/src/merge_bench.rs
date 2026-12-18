@@ -110,7 +110,7 @@ fn tempdir(tag: &str) -> String {
             .unwrap()
             .as_nanos()
     ));
-    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::create_dir(&dir).unwrap();
     dir.to_str().unwrap().to_string()
 }
 
@@ -180,19 +180,61 @@ fn report(label: &str, docs: usize, bytes: usize, before: f64, after: f64) {
     );
 }
 
-fn time<T>(reps: usize, mut f: impl FnMut() -> T) -> f64 {
+fn time<T>(reps: usize, f: impl FnMut() -> T) -> f64 {
+    time_with_cleanup(reps, f, || {})
+}
+
+fn time_with_cleanup<T>(reps: usize, mut f: impl FnMut() -> T, mut cleanup: impl FnMut()) -> f64 {
     // One warm-up, then the best of `reps` -- the merge allocates heavily, so
     // the minimum is the least allocator-noise-contaminated sample.
     f();
+    cleanup();
     let mut best = f64::MAX;
     for _ in 0..reps {
         let t = Instant::now();
         let out = f();
         let e = t.elapsed().as_secs_f64();
         std::hint::black_box(out);
+        cleanup();
         best = best.min(e);
     }
     best
+}
+
+// Lucene creates segment files exclusively. Keep the sources untouched and
+// remove each output after timing, including the warm-up and the final sample.
+fn time_merge<T>(tmp: &str, mut merge: impl FnMut(&FsDirectory) -> T) -> f64 {
+    let output = std::path::Path::new(tmp).join("output");
+    std::fs::create_dir(&output).unwrap();
+    let dir = FsDirectory::open(&output);
+    let best = time_with_cleanup(
+        3,
+        || merge(&dir),
+        || {
+            for file in dir.list_all().unwrap() {
+                dir.delete_file(&file).unwrap();
+            }
+        },
+    );
+    std::fs::remove_dir(output).unwrap();
+    best
+}
+
+fn deletion_masks(docs_per_segment: usize, num_segments: usize) -> (Vec<FixedBitSet>, usize) {
+    let live: Vec<FixedBitSet> = (0..num_segments)
+        .map(|_| {
+            let mut b = FixedBitSet::new(docs_per_segment);
+            for i in 0..docs_per_segment {
+                if !i.is_multiple_of(3) {
+                    b.set(i);
+                }
+            }
+            b
+        })
+        .collect();
+    // Segment-local document IDs restart at zero, including the first deletion.
+    let surviving = live.iter().map(FixedBitSet::cardinality).sum();
+    (live, surviving)
 }
 
 fn stored_fields_scenarios(docs_per_segment: usize, num_segments: usize, vocab: &[String]) {
@@ -259,24 +301,13 @@ fn stored_fields_scenarios(docs_per_segment: usize, num_segments: usize, vocab: 
     run_case("BULK (no deletions)", &clean, total_docs, total_bytes, &tmp);
 
     // -- DOC: every third document deleted.
-    let live: Vec<FixedBitSet> = (0..num_segments)
-        .map(|_| {
-            let mut b = FixedBitSet::new(docs_per_segment);
-            for i in 0..docs_per_segment {
-                if !i.is_multiple_of(3) {
-                    b.set(i);
-                }
-            }
-            b
-        })
-        .collect();
+    let (live, surviving) = deletion_masks(docs_per_segment, num_segments);
     let deleted: Vec<MergeSource> = flushed
         .iter()
         .zip(&readers)
         .zip(&live)
         .map(|((f, r), l)| MergeSource::stored_only(&f.fields, r, Some(l), Some(version())))
         .collect();
-    let surviving = total_docs - total_docs.div_ceil(3);
     run_case("DOC (1/3 deleted)", &deleted, surviving, total_bytes, &tmp);
 
     // -- VISITOR: every source's fields are renumbered by the merge.
@@ -347,10 +378,9 @@ fn sorted_merge_scenario(docs_per_segment: usize, num_segments: usize, vocab: &[
         per_source_keys: &key_slices,
     }];
 
-    let dir = FsDirectory::open(&tmp);
-    let unsorted = time(3, || {
+    let unsorted = time_merge(&tmp, |dir| {
         merge_segments(
-            &dir,
+            dir,
             &sources,
             None,
             &MergeOptions::default(),
@@ -361,9 +391,9 @@ fn sorted_merge_scenario(docs_per_segment: usize, num_segments: usize, vocab: &[
         )
         .unwrap()
     });
-    let sorted = time(3, || {
+    let sorted = time_merge(&tmp, |dir| {
         merge_segments(
-            &dir,
+            dir,
             &sources,
             Some(&specs),
             &MergeOptions::default(),
@@ -390,9 +420,8 @@ fn run_case(label: &str, sources: &[MergeSource], docs: usize, bytes: usize, tmp
     let sources_fields: Vec<&[FieldInfo]> = sources.iter().map(|s| s.field_infos).collect();
     let (_, maps) = lucene_index::merge::reconcile_field_numbers(&sources_fields).unwrap();
     let before = time(3, || legacy_stored_fields_merge(sources, &maps));
-    let dir = FsDirectory::open(tmp);
-    let after = time(3, || {
-        merge_stored_only_segments(&dir, sources, "_m", [9u8; 16], "Lucene104", version()).unwrap()
+    let after = time_merge(tmp, |dir| {
+        merge_stored_only_segments(dir, sources, "_m", [9u8; 16], "Lucene104", version()).unwrap()
     });
     report(label, docs, bytes, before, after);
 }
@@ -437,6 +466,16 @@ fn legacy_postings_merge(
         }
     }
     out
+}
+
+fn postings_estimate(before: f64, full: f64, stored_only: f64) -> String {
+    let after = full - stored_only;
+    if after <= 0.0 {
+        // Independent best-of-three timings can overlap. There is no speedup
+        // estimate when the baseline alone took at least as long as the merge.
+        return "unavailable (nonpositive time difference)".to_owned();
+    }
+    format!("{:>8.1} ms   {:>5.2}x", after * 1e3, before / after)
 }
 
 fn postings_scenario(docs_per_segment: usize, num_segments: usize, vocab: &[String]) {
@@ -564,9 +603,8 @@ fn postings_scenario(docs_per_segment: usize, num_segments: usize, vocab: &[Stri
         .collect();
 
     let before = time(3, || legacy_postings_merge(&per_source, &doc_id_maps));
-    let mdir = FsDirectory::open(&tmp);
-    let after_full = time(3, || {
-        merge_stored_only_segments(&mdir, &sources, "_pm", [9u8; 16], "Lucene104", version())
+    let after_full = time_merge(&tmp, |mdir| {
+        merge_stored_only_segments(mdir, &sources, "_pm", [9u8; 16], "Lucene104", version())
             .unwrap()
     });
     // The stored-fields half of the same merge, so the postings half can be
@@ -576,9 +614,9 @@ fn postings_scenario(docs_per_segment: usize, num_segments: usize, vocab: &[Stri
         .zip(&readers)
         .map(|(_, r)| MergeSource::stored_only(&fields, r, None, Some(version())))
         .collect();
-    let after_stored_only = time(3, || {
+    let after_stored_only = time_merge(&tmp, |mdir| {
         merge_stored_only_segments(
-            &mdir,
+            mdir,
             &sources_no_postings,
             "_pm2",
             [8u8; 16],
@@ -587,15 +625,11 @@ fn postings_scenario(docs_per_segment: usize, num_segments: usize, vocab: &[Stri
         )
         .unwrap()
     });
-    let after = (after_full - after_stored_only).max(1e-6);
+    let estimate = postings_estimate(before, after_full, after_stored_only);
     println!(
-        "  {:<34} before {:>8.1} ms   after {:>8.1} ms   {:>5.2}x   ({} terms x {} sources)",
+        "  {:<34} before {:>8.1} ms   after {estimate}   ({term_count} terms x {num_segments} sources)",
         "postings k-way merge",
         before * 1e3,
-        after * 1e3,
-        before / after,
-        term_count,
-        num_segments
     );
 
     std::fs::remove_dir_all(&tmp).ok();
@@ -1012,4 +1046,59 @@ fn main() {
     // (freqs 1-48, ~6 bits).
     postings_flags_scenario(200_000, 3, "freq 1-3");
     postings_flags_scenario(200_000, 48, "freq 1-48");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn deleted_ids_restart_in_each_segment() {
+        let (masks, surviving) = deletion_masks(1024, 3);
+        assert_eq!(surviving, 2046);
+        assert_eq!(masks.len(), 3);
+        for mask in masks {
+            assert!(!mask.get(0));
+            assert!(mask.get(1022));
+            assert!(!mask.get(1023));
+            assert_eq!(mask.cardinality(), 682);
+        }
+    }
+
+    #[test]
+    fn overlapping_samples_do_not_imply_a_speedup() {
+        for full in [1.0, 2.0] {
+            let estimate = postings_estimate(4.0, full, 2.0);
+            assert!(estimate.starts_with("unavailable"));
+            assert!(!estimate.ends_with('x'));
+        }
+        assert_eq!(postings_estimate(4.0, 3.0, 1.0), "  2000.0 ms    2.00x");
+    }
+
+    #[test]
+    fn merge_samples_clear_only_their_own_output() {
+        let tmp = tempdir("samples");
+        let source = std::path::Path::new(&tmp).join("_m.si");
+        std::fs::write(&source, b"source").unwrap();
+        for _ in 0..2 {
+            let mut calls = 0;
+            time_merge(&tmp, |dir| {
+                assert!(dir.list_all().unwrap().is_empty());
+                let _out = dir.create_output("_m.si").unwrap();
+                calls += 1;
+            });
+            assert_eq!(calls, 4, "one warm-up and three samples");
+            assert_eq!(std::fs::read(&source).unwrap(), b"source");
+            assert_eq!(std::fs::read_dir(&tmp).unwrap().count(), 1);
+        }
+        std::fs::remove_dir_all(tmp).unwrap();
+    }
+
+    #[test]
+    fn repeated_merges_complete_for_each_disk_scenario() {
+        let vocab = ["alpha", "beta", "gamma"].map(str::to_owned);
+        stored_fields_scenarios(32, 2, &vocab);
+        postings_scenario(32, 2, &vocab);
+        sorted_merge_scenario(32, 2, &vocab);
+    }
 }
