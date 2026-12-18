@@ -255,3 +255,55 @@ fn other_stored_fields_are_opened_as_before() {
         assert_eq!(read(&dir, 500), [], "compound {compound}");
     }
 }
+
+#[test]
+fn recording_directory_preserves_atomic_publication_and_only_records_aligned_opens() {
+    use lucene_store::{DataOutput, IndexOutput};
+    let tmp = TempDir::new("recording-aligned-publication");
+    let dir = FsDirectory::open(tmp.path());
+    let recording = Recording {
+        inner: &dir,
+        aligned: Mutex::new(Vec::new()),
+    };
+    let lock = recording.obtain_lock("write.lock").unwrap();
+    lock.ensure_valid().unwrap();
+    assert!(dir.obtain_lock("write.lock").is_err());
+    let mut meta = recording.create_output("header").unwrap();
+    meta.write_bytes(b"head");
+    meta.close().unwrap();
+    let mut data = recording
+        .create_output_with_estimate("data", Some(128))
+        .unwrap();
+    data.write_bytes(b"body");
+    data.close().unwrap();
+    let mut pending = recording
+        .create_temp_output_with_estimate("segment", "commit", Some(12))
+        .unwrap();
+    let name = pending.name().to_string();
+    pending.write_bytes(b"ready");
+    pending.close().unwrap();
+    recording
+        .sync(&["header".into(), "data".into(), name.clone()])
+        .unwrap();
+    assert_eq!(recording.file_length("data").unwrap(), 4);
+    assert!(dir.open("published").is_err());
+    recording.rename(&name, "published").unwrap();
+    recording.sync_meta_data().unwrap();
+    assert_eq!(&*dir.open("published").unwrap(), b"ready");
+    assert!(recording.open(&name).is_err());
+    assert!(recording.aligned.lock().unwrap().is_empty());
+    assert_eq!(
+        &*recording
+            .open_aligned("data", ZSTD_PAGED_PAGE_SIZE)
+            .unwrap(),
+        b"body"
+    );
+    assert_eq!(
+        *recording.aligned.lock().unwrap(),
+        [("data".to_string(), ZSTD_PAGED_PAGE_SIZE)]
+    );
+    recording.delete_file("header").unwrap();
+    assert!(dir.open("header").is_err());
+    lock.close().unwrap();
+    dir.obtain_lock("write.lock").unwrap().close().unwrap();
+}

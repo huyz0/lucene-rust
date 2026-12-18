@@ -383,3 +383,159 @@ fn range_of(t: &TermPostings, start: i32, end: i32) -> Option<TermPostings> {
             .to_vec(),
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::extended_query::{
+        ExtendedQuery, IndexSortSortedNumericDocValuesRangeQuery, NumericDocValuesRangeQuery,
+    };
+    use crate::query::{
+        BoostQuery, ConstantScoreQuery, DisjunctionMaxQuery, MatchNoDocsQuery, MultiPhraseQuery,
+        PointsRangeQuery, RegexpQuery, TermInSetQuery, TermQuery, WildcardQuery,
+    };
+
+    #[test]
+    fn wrapped_phrase_alternatives_require_positions_and_deduplicate_terms() {
+        let alternatives =
+            Clause::MultiPhrase(MultiPhraseQuery::new("body", [vec!["b", "a"], vec!["c"]]));
+        let set = Clause::TermInSet(TermInSetQuery::new("body", ["d", "a"]));
+        let disjunction = DisjunctionMaxQuery::new(
+            [
+                alternatives,
+                set,
+                Clause::MatchNoDocs(MatchNoDocsQuery::new()),
+            ],
+            0.2,
+        );
+        let query = Clause::from(BoostQuery::new(
+            ConstantScoreQuery::new(disjunction, 1.0),
+            2.0,
+        ));
+        assert!(!reads_points(&[&query]));
+        let request = live_request(&query).unwrap();
+        assert_eq!(request.fields.len(), 1);
+        let field = &request.fields[0];
+        assert_eq!(field.field, "body");
+        assert!(field.positions);
+        assert_eq!(
+            field.terms,
+            ["a", "b", "c", "d"].map(|t| t.as_bytes().to_vec())
+        );
+    }
+
+    #[test]
+    fn whole_requests_expand_patterns_and_keep_the_index_sort_fallback() {
+        let wildcard = Clause::Wildcard(WildcardQuery::new("name", "ab?"));
+        let regex = Clause::Regexp(RegexpQuery::new("name", "ab[0-9]+"));
+        let points = Clause::PointsRange(PointsRangeQuery::new("age", 18, 65));
+        let numeric = Clause::Extended(Box::new(ExtendedQuery::NumericDocValuesRange(
+            NumericDocValuesRangeQuery::new("age", 18, 65),
+        )));
+        let sorted = Clause::Extended(Box::new(ExtendedQuery::IndexSortRange(
+            IndexSortSortedNumericDocValuesRangeQuery::new(
+                "age",
+                18,
+                65,
+                TermQuery::new("tag", "adult"),
+            ),
+        )));
+        assert!(!reads_points(&[&wildcard, &regex, &numeric]));
+        assert!(reads_points(&[&points]));
+        assert!(reads_points(&[&sorted]));
+        for clause in [&wildcard, &regex, &points, &numeric, &sorted] {
+            assert!(live_request(clause).is_none());
+        }
+        let request = whole_request(&[&wildcard, &regex, &points, &numeric, &sorted]).unwrap();
+        assert_eq!(request.fields.len(), 2);
+        let patterns = &request.fields[0].patterns;
+        let [LivePattern::Wildcard(wildcard), LivePattern::Regexp(regex)] = &patterns[..] else {
+            panic!("expected one wildcard followed by one regexp");
+        };
+        assert!(wildcard.matches(b"abx"));
+        assert!(!wildcard.matches(b"ab15"));
+        assert_eq!(regex.dfa_matches(b"ab15"), Some(true));
+        assert_eq!(regex.dfa_matches(b"abx"), Some(false));
+        assert_eq!(request.fields[1].field, "tag");
+        assert_eq!(request.fields[1].terms, [b"adult".to_vec()]);
+    }
+
+    #[test]
+    fn range_and_tail_statistics_exclude_the_preceding_chunk() {
+        use lucene_codecs::field_infos::{FieldInfo, IndexOptions};
+        let buffer = LiveBuffer {
+            max_doc: 5,
+            deleted: vec![0, 3],
+            fields: vec![LiveBufferField {
+                info: FieldInfo::new("body", 7).with_index_options(IndexOptions::DocsAndFreqs),
+                terms: vec![TermPostings {
+                    term: b"alpha".to_vec(),
+                    docs: vec![(0, 1), (2, 2), (3, 1), (4, 3)],
+                    ..TermPostings::default()
+                }],
+                norms: Some(vec![2, 1, 3]),
+                norms_from: 2,
+                num_terms: 1,
+                sum_total_term_freq: 7,
+                sum_doc_freq: 4,
+                doc_count: 4,
+            }],
+        };
+        let prefix = |number| {
+            assert_eq!(number, 7);
+            FieldTotals {
+                num_terms: 1,
+                sum_total_term_freq: 1,
+                sum_doc_freq: 1,
+                doc_count: 1,
+            }
+        };
+        let middle = range_segment(&buffer, 2, 4, &|number| {
+            (
+                prefix(number),
+                FieldTotals {
+                    num_terms: 1,
+                    sum_total_term_freq: 4,
+                    sum_doc_freq: 3,
+                    doc_count: 3,
+                },
+            )
+        })
+        .unwrap();
+        assert_eq!(middle.max_doc(), 2);
+        assert_eq!(middle.field_stats("body"), Some([1, 3, 2, 2]));
+        // Deletes are applied separately to a cached chunk. The tail owns its mask.
+        assert!(middle.live_docs().is_none());
+        let tail = tail_segment(buffer, 2, &prefix).unwrap();
+        assert_eq!(tail.max_doc(), 3);
+        assert_eq!(tail.field_stats("body"), Some([1, 6, 3, 3]));
+        let live = tail.live_docs().unwrap();
+        assert!(live.get(0));
+        assert!(!live.get(1));
+        assert!(live.get(2));
+    }
+
+    #[test]
+    fn sliced_postings_rebase_doc_ids_and_slice_payloads_by_occurrence() {
+        let postings = TermPostings {
+            term: b"a".to_vec(),
+            docs: vec![(0, 2), (3, 2), (5, 1), (7, 1)],
+            positions: vec![vec![1, 4], vec![2, 3], vec![4], vec![0]],
+            offsets: vec![
+                vec![(0, 1), (3, 4)],
+                vec![(2, 3), (4, 5)],
+                vec![(7, 9)],
+                vec![(0, 2)],
+            ],
+            payload_lengths: vec![1, 2, 0, 3, 1, 1],
+            payload_bytes: b"abcdefgh".to_vec(),
+        };
+        let slice = range_of(&postings, 2, 7).unwrap();
+        assert_eq!(slice.docs, [(1, 2), (3, 1)]);
+        assert_eq!(slice.positions, postings.positions[1..3]);
+        assert_eq!(slice.offsets, postings.offsets[1..3]);
+        assert_eq!(slice.payload_lengths, [0, 3, 1]);
+        assert_eq!(slice.payload_bytes, b"defg");
+        assert!(range_of(&postings, 1, 3).is_none());
+    }
+}

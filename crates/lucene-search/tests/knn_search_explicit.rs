@@ -344,3 +344,134 @@ fn radial_search_matches_an_exhaustive_scan_at_every_threshold() {
         );
     }
 }
+
+#[test]
+fn buffered_vectors_merge_with_disk_hits_in_global_doc_order_after_filtering() {
+    use lucene_codecs::buffer_vectors::{BufferGraph, BufferVector};
+    use lucene_search::knn_search::{knn_top_hits_buffered, BufferedVectors};
+    use lucene_search::Error;
+
+    let tmp = TempDir::new("knn-search-buffered");
+    let dir = FsDirectory::open(&tmp);
+    build(&dir, KnnVectorsFormat::hnsw(16, 100).unwrap());
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    assert_eq!(segments.len(), 3);
+
+    // Segment zero stays on disk. The buffer's document zero is the first
+    // document of segment one. Leave the vectors pending for exact scoring.
+    let graph = BufferGraph::new(
+        VectorEncoding::Float32,
+        VectorSimilarityFunction::Euclidean,
+        DIM,
+        16,
+        100,
+        42,
+    )
+    .unwrap();
+    for id in PER_SEGMENT..DOCS {
+        // Only the buffer has an exact match at its first document. A
+        // search that ignores the buffer would return [4, 198, ...].
+        let source = if id == PER_SEGMENT { 4 } else { id };
+        graph
+            .push(
+                (id - PER_SEGMENT) as i32,
+                BufferVector::Float32(vector(source).into()),
+            )
+            .unwrap();
+    }
+    let mut buffer = BufferedVectors {
+        index: &graph,
+        count: graph.len(),
+        segments: 1..3,
+    };
+    let target = vector(4);
+    let query = KnnTarget::Float(target.clone());
+    let filter = Clause::Term(TermQuery::new("parity", "even"));
+    let search = |buffers: &[BufferedVectors<'_>], slack| {
+        knn_top_hits_buffered(
+            &segments,
+            "v",
+            &query,
+            12,
+            DOCS,
+            Some(&filter),
+            0,
+            buffers,
+            Some(slack),
+        )
+    };
+    let got = search(std::slice::from_ref(&buffer), 0.0).unwrap();
+    let mut expected = exact_top(&target, 11, |id| id != PER_SEGMENT && id.is_multiple_of(2));
+    expected.insert(1, (PER_SEGMENT, 1.0));
+    let ids: Vec<_> = got.iter().map(|hit| hit.doc_id as usize).collect();
+    assert_eq!(ids, expected.iter().map(|&(id, _)| id).collect::<Vec<_>>());
+    // All three exact matches tie across disk and both buffered segments.
+    assert_eq!(&ids[..3], &[4, 80, 198]);
+    assert!(got[..3].iter().all(|hit| hit.score == 1.0));
+    for (hit, &(_, score)) in got.iter().zip(&expected) {
+        assert!(
+            (hit.score - score).abs() < 1e-6,
+            "doc {}: {} vs {score}",
+            hit.doc_id,
+            hit.score
+        );
+    }
+    assert!(search(&[], f32::NAN).is_err());
+    buffer.segments = 1..4;
+    assert!(
+        matches!(search(&[buffer], 0.0), Err(Error::MissingSegmentReader(reason)) if reason.contains("outside the reader"))
+    );
+}
+
+#[test]
+fn knn_leaf_queries_validate_parameters_and_require_segment_readers() {
+    use lucene_search::collectors::NoOpCollector;
+    use lucene_search::document::DocumentQuery;
+    use lucene_search::knn_search::{knn_top_hits_grouped, KnnGroupBy};
+    use lucene_search::top_field::CollapseKind;
+    use lucene_search::Error;
+
+    let query = |kind| KnnLeafQuery::new("v", KnnTarget::Float(vector(0)), kind);
+    for kind in [
+        KnnLeafKind::TopK { k: 0, ef_search: 4 },
+        KnnLeafKind::Radial {
+            min_score: f32::NAN,
+        },
+    ] {
+        assert!(matches!(query(kind), Err(Error::InvalidKnnQuery(_))));
+    }
+    let leaf = query(KnnLeafKind::TopK { k: 1, ef_search: 4 }).unwrap();
+    assert_eq!(leaf.field(), Some("v"));
+    assert!(!leaf.constant_score());
+    assert!(leaf.needs_live_docs());
+    assert!(leaf.empty_filter_matches_nothing());
+    assert!(leaf.equals(&leaf.clone()));
+    assert!(!leaf.equals(&query(KnnLeafKind::Radial { min_score: 0.5 }).unwrap()));
+
+    let tmp = TempDir::new("knn-search-no-reader");
+    let dir = FsDirectory::open(&tmp);
+    build(&dir, KnnVectorsFormat::default());
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let mut segments = opened.as_open_segments();
+    segments[0].reader = None;
+    assert!(matches!(
+        leaf.score_leaf(&segments[0], 1.0, &mut NoOpCollector),
+        Err(Error::MissingSegmentReader(_))
+    ));
+    assert!(matches!(
+        knn_top_hits(&segments, "v", &leaf.target, 1, 4, None),
+        Err(Error::MissingSegmentReader(_))
+    ));
+    let groups = KnnGroupBy {
+        field: "group".into(),
+        kind: CollapseKind::Numeric,
+        per_group: 1,
+    };
+    assert!(matches!(
+        knn_top_hits_grouped(&segments, "v", &leaf.target, 1, 4, None, &groups, 0),
+        Err(Error::MissingSegmentReader(_))
+    ));
+}

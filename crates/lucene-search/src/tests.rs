@@ -5197,3 +5197,136 @@ fn search_term_query_scored_with_similarity_missing_term_yields_no_hits() {
     .unwrap();
     assert!(collector.top_docs().is_empty());
 }
+
+#[test]
+fn constant_score_expansions_and_nested_disjunctions_keep_their_score_boundaries() {
+    let (fields, input) = open_fixture();
+    let doc = input.as_ref().unwrap().open();
+    let scores = |query: &Clause| {
+        clause_scores(
+            &fields,
+            Some(&doc),
+            None,
+            None,
+            None,
+            None,
+            query,
+            None,
+            None,
+        )
+        .unwrap()
+    };
+    let cats = HashMap::from([(0, 1.0), (2, 1.0)]);
+    for query in [
+        Clause::Wildcard(WildcardQuery::new("body", "c?t")),
+        Clause::Prefix(PrefixQuery::new("body", "ca")),
+        Clause::Regexp(RegexpQuery::new("body", "c[ae]t")),
+        Clause::TermInSet(TermInSetQuery::new("body", ["cat", "unseen"])),
+    ] {
+        assert_eq!(scores(&query), cats);
+    }
+    assert!(scores(&Clause::MatchNoDocs(MatchNoDocsQuery::new())).is_empty());
+    assert!(scores(&BooleanQuery::new().into()).is_empty());
+
+    // The overlapping terms match documents {0,2} and {0,1}. The
+    // disjunction tie breaker applies before the outer boost and sum.
+    let disjunction = DisjunctionMaxQuery::new(
+        [
+            ConstantScoreQuery::new(TermQuery::new("body", "cat"), 4.0),
+            ConstantScoreQuery::new(TermQuery::new("body", "dog"), 2.0),
+        ],
+        0.5,
+    );
+    let nested = BooleanQuery::new()
+        .with_must([BoostQuery::new(disjunction, 2.0)])
+        .with_should([MatchAllDocsQuery::new(5)])
+        .with_must_not([
+            TermQuery::new("body", "bird"),
+            TermQuery::new("id", "missing"),
+        ]);
+    assert_eq!(scores(&nested.into()), HashMap::from([(0, 11.0), (2, 9.0)]));
+}
+
+#[test]
+fn position_and_synonym_scores_have_exactly_the_unscored_matches() {
+    use crate::extended_query::{ExtendedQuery, SynonymQuery};
+    let (fields, input) = open_fixture();
+    let input = input.unwrap();
+    let (doc, pos, pay) = (input.open(), input.open_pos(), input.open_pay());
+    // In the full fixture, 8555 has adjacent alpha and beta, 8556 repeats alpha,
+    // 8557 has a two-word gap, and 8558 matches the alternative delta gamma.
+    let adjacent = SpanQuery::span_near(
+        [
+            SpanQuery::span_term("pos", "alpha"),
+            SpanQuery::span_term("pos", "beta"),
+        ],
+        0,
+        true,
+    );
+    let phrase = MultiPhraseQuery::new("pos", [vec!["alpha", "delta"], vec!["beta", "gamma"]]);
+    let synonyms = SynonymQuery::new("body", [("cat", 1.0), ("dog", 0.5)]).unwrap();
+    for (query, expected) in [
+        (Clause::Span(adjacent), vec![8555]),
+        (Clause::MultiPhrase(phrase), vec![8555, 8558]),
+        (
+            Clause::Extended(Box::new(ExtendedQuery::Synonym(synonyms))),
+            vec![0, 1, 2],
+        ),
+    ] {
+        let docs = resolve_clause_docs(
+            &fields,
+            Some(&doc),
+            Some(&pos),
+            Some(&pay),
+            None,
+            None,
+            &query,
+        )
+        .unwrap();
+        assert_eq!(docs, expected);
+        let scores = clause_scores(
+            &fields,
+            Some(&doc),
+            Some(&pos),
+            Some(&pay),
+            None,
+            None,
+            &query,
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(scores.len(), docs.len());
+        for id in docs {
+            assert!(scores[&id].is_finite() && scores[&id] > 0.0);
+        }
+    }
+}
+
+#[test]
+fn missing_reader_errors_and_impossible_optional_minima_are_preserved_in_subqueries() {
+    let (fields, input) = open_fixture();
+    let doc = input.as_ref().unwrap().open();
+    let query = Clause::Exists(crate::query::FieldExistsQuery::new("id"));
+    let docs = resolve_clause_docs(&fields, Some(&doc), None, None, None, None, &query);
+    let scores = clause_scores(
+        &fields,
+        Some(&doc),
+        None,
+        None,
+        None,
+        None,
+        &query,
+        None,
+        None,
+    );
+    assert!(matches!(docs, Err(Error::MissingSegmentReader(name)) if name == "id"));
+    assert!(matches!(scores, Err(Error::MissingSegmentReader(name)) if name == "id"));
+    let impossible = BooleanQuery::new()
+        .with_should([TermQuery::new("body", "cat")])
+        .with_minimum_should_match(2);
+    let mut docs = matched_boolean_docs(&fields, Some(&doc), None, None, None, None, &impossible)
+        .unwrap()
+        .unwrap();
+    assert_eq!(docs.next(), None);
+}

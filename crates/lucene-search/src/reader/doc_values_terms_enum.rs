@@ -307,4 +307,43 @@ mod tests {
         te.current_ord = -1;
         assert!(te.values.lookup_ord(i64::from(i32::MAX) + 1).is_err());
     }
+
+    #[test]
+    fn saved_ordinals_restore_the_dictionary_independently_of_the_document_cursor() {
+        use crate::reader::filter::{FilterSortedDocValues, FilterSortedSetDocValues};
+        use crate::reader::TermState;
+        let mut sorted = FilterSortedDocValues {
+            in_: Box::new(three()),
+        };
+        let mut sorted_set = FilterSortedSetDocValues {
+            in_: Box::new(three()),
+        };
+        // Exhaust both document iterators before walking their dictionaries.
+        assert_eq!(sorted.cost(), 0);
+        assert!(!sorted.advance_exact(0).unwrap());
+        assert_eq!(sorted.next_doc().unwrap(), NO_MORE_DOCS);
+        assert_eq!(sorted.doc_id(), NO_MORE_DOCS);
+        assert_eq!(sorted_set.advance(1).unwrap(), NO_MORE_DOCS);
+        for mut terms in [
+            DocValuesTermsEnum::sorted(Box::new(sorted)),
+            DocValuesTermsEnum::sorted_set(Box::new(sorted_set)),
+        ] {
+            assert!(terms.try_seek_exact(b"hello").unwrap());
+            let state = terms.term_state().unwrap();
+            assert_eq!(state.as_ord(), Some(1));
+            terms.seek_exact_ord(2).unwrap();
+            assert_eq!(terms.next().unwrap(), None);
+            terms.seek_exact_state(b"hello", &state).unwrap();
+            assert_eq!(terms.term(), Some(&b"hello"[..]));
+            assert_eq!(terms.next().unwrap(), Some(&b"world"[..]));
+            assert!(matches!(
+                terms.seek_exact_state(b"hello", &TermState::empty()),
+                Err(Error::IllegalArgument(_))
+            ));
+            assert!(terms
+                .seek_exact_state(b"absent", &TermState::ord(3))
+                .is_err());
+            assert_eq!(terms.term(), Some(&b"world"[..]));
+        }
+    }
 }
