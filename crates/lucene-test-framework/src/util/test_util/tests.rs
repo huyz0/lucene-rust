@@ -260,33 +260,33 @@ fn iterators_and_read_only_collections() {
     assert!(null.is_err());
 
     /// An iterator that yields again after its end, and lies about its size.
-    struct Broken(u32);
+    struct Broken {
+        step: u32,
+        reported: usize,
+    }
     impl Iterator for Broken {
         type Item = Option<u32>;
         fn next(&mut self) -> Option<Option<u32>> {
-            self.0 += 1;
-            (self.0 != 2).then_some(Some(self.0))
-        }
-    }
-    impl ExactSizeIterator for Broken {
-        fn len(&self) -> usize {
-            7
-        }
-    }
-    assert!(std::panic::catch_unwind(|| check_iterator(Broken(1))).is_err());
-    assert!(std::panic::catch_unwind(|| check_iterator_sized(Broken(1), 0, false)).is_err());
-    struct Finite(Broken);
-    impl Iterator for Finite {
-        type Item = Option<u32>;
-        fn next(&mut self) -> Option<Option<u32>> {
-            (self.0 .0 < 3).then(|| self.0.next()).flatten()
+            self.step += 1;
+            matches!(self.step, 1 | 3).then_some(Some(self.step))
         }
         fn size_hint(&self) -> (usize, Option<usize>) {
-            (7, Some(7))
+            (self.reported, Some(self.reported))
         }
     }
-    impl ExactSizeIterator for Finite {}
-    assert!(std::panic::catch_unwind(|| check_read_only(Finite(Broken(5)))).is_err());
+    impl ExactSizeIterator for Broken {}
+    let resumes = || Broken {
+        step: 1,
+        reported: 0,
+    };
+    assert!(std::panic::catch_unwind(|| check_iterator(resumes())).is_err());
+    assert!(std::panic::catch_unwind(|| check_iterator_sized(resumes(), 0, false)).is_err());
+    // count() stops at the first end after one element. Both underreporting
+    // and overreporting that size must be detected, even for an empty iterator.
+    for (step, reported) in [(0, 0), (0, 7), (1, 7)] {
+        let result = std::panic::catch_unwind(|| check_read_only(Broken { step, reported }));
+        assert!(result.is_err(), "step {step}, reported {reported}");
+    }
 }
 
 #[test]
@@ -385,12 +385,19 @@ fn docs_draws_its_postings_features_like_java() {
         else {
             panic!("the stub refuses");
         };
+        assert_eq!(
+            replay.next_int(),
+            r.clone().next_int(),
+            "caller flags changed random consumption at draw {i}"
+        );
         // the random position request replaces the caller's flags; FREQS
         // never lowers ALL
         let replaced = !matches!(expected, "None" | "Freqs");
         assert_eq!(kept, if replaced { expected } else { "All" }, "draw {i}");
     }
     assert_eq!(seen.len(), 6);
+    // Even failed requests must leave the random stream at the Java draw boundary.
+    assert_eq!(r.next_int(), twin.next_int());
 }
 
 #[test]
