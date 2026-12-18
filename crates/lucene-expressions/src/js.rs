@@ -759,7 +759,7 @@ impl Parser<'_> {
         let t = &self.tokens[self.pos];
         parse_error(
             format!(
-                "unexpected token '{}' on line ({}) position ({}) was expecting {expecting}",
+                "unexpected token '{}' on line ({}) position ({}) was expecting one of {expecting}",
                 t.text, t.line, t.column
             ),
             t.start,
@@ -877,7 +877,7 @@ impl Parser<'_> {
             if kind == Tok::Cond && COND_PREC >= min_prec {
                 self.next();
                 let (then, d1) = self.expression(0)?;
-                self.expect(Tok::Colon, "':'")?;
+                self.expect(Tok::Colon, "COLON")?;
                 let (other, d2) = self.expression(COND_PREC)?;
                 depth = self.deepen(depth.max(d1).max(d2) + 1)?;
                 lhs = Ast::Conditional(Box::new(lhs), Box::new(then), Box::new(other));
@@ -939,7 +939,7 @@ impl Parser<'_> {
             Tok::Lp => {
                 self.next();
                 let (e, d) = self.expression(0)?;
-                self.expect(Tok::Rp, "')'")?;
+                self.expect(Tok::Rp, "RP")?;
                 Ok((Ast::Paren(t.start, Box::new(e)), self.deepen(d + 1)?))
             }
             Tok::Octal | Tok::Hex | Tok::Decimal => {
@@ -956,7 +956,22 @@ impl Parser<'_> {
                     self.next();
                     parens = true;
                     text.push('(');
-                    if self.peek()?.kind != Tok::Rp {
+                    // The first argument is optional. Java enters the argument
+                    // list only on an expression starter. Otherwise the next
+                    // token must close the call, even at EOF. After a comma
+                    // the expression is mandatory.
+                    if matches!(
+                        self.peek()?.kind,
+                        Tok::Lp
+                            | Tok::BoolNot
+                            | Tok::BwNot
+                            | Tok::Add
+                            | Tok::Sub
+                            | Tok::Octal
+                            | Tok::Hex
+                            | Tok::Decimal
+                            | Tok::Variable
+                    ) {
                         loop {
                             let (a, d) = self.expression(0)?;
                             depth = self.deepen(depth.max(d + 1))?;
@@ -970,7 +985,7 @@ impl Parser<'_> {
                             }
                         }
                     }
-                    self.expect(Tok::Rp, "')'")?;
+                    self.expect(Tok::Rp, "RP")?;
                     text.push(')');
                 }
                 Ok((
