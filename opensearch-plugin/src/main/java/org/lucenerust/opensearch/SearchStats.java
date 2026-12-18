@@ -33,6 +33,18 @@ public final class SearchStats {
         return collectorQueries.sum();
     }
 
+    private final ConcurrentHashMap<DirectFallback, LongAdder> directFallbacks = new ConcurrentHashMap<>();
+
+    void directFallback(DirectFallback reason) {
+        directFallbacks.computeIfAbsent(reason, key -> new LongAdder()).increment();
+    }
+
+    Map<String, Long> directFallbackCounts() {
+        Map<String, Long> out = new TreeMap<>();
+        directFallbacks.forEach((reason, count) -> out.put(reason.name().toLowerCase(java.util.Locale.ROOT), count.sum()));
+        return out;
+    }
+
     private final LongAdder directSearches = new LongAdder();
 
     /** A search {@link DirectSearch} answered without OpenSearch's search action; also counted as native. */

@@ -77,12 +77,18 @@ def check(plugin, stock, shards):
             if bulk["errors"]:
                 raise AssertionError(bulk)
         def counter():
-            return benchhttp.req(plugin, "GET", "/_plugins/accelerated/stats")["direct_searches"]
+            stats = benchhttp.req(plugin, "GET", "/_plugins/accelerated/stats")
+            fallbacks.append(sum(stats["direct_fallbacks"].values()))
+            return stats["direct_searches"]
 
         for suffix, body, expected in cases():
             path = name + "/_search?request_cache=false" + suffix
             try:
+                fallbacks = []
                 direct, action = run_pair(benchhttp.for_thread(plugin).json, counter, path, body, expected)
+                before, middle, after = fallbacks
+                if middle - before != int(not expected) or after - middle != 1:
+                    raise AssertionError(f"unexpected direct fallback counters {fallbacks}")
                 baseline = benchhttp.req(stock, "POST", path, body)
                 if not answer(direct) == answer(action) == answer(baseline):
                     raise AssertionError(f"candidate={answer(direct)} action={answer(action)} stock={answer(baseline)}")

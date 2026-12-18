@@ -60,6 +60,7 @@ public final class RestStatsAction extends BaseRestHandler {
         b.field("opensearch_collector_queries", stats.collectorCount());
         b.field("live_queries", stats.liveCount());
         b.field("direct_searches", stats.directCount());
+        b.field("direct_fallbacks", stats.directFallbackCounts());
         var flight = flightStats.get();
         if (!flight.isEmpty()) b.field("flight", flight);
         b.field("sql_statements", stats.sqlCount());
