@@ -1,49 +1,16 @@
 //! Boundary and error handling of `FreeTextSuggester` that the
 //! Java-fixture differential tests do not reach.
 
-use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use lucene_analysis::Analyzer;
 use lucene_store::{SliceInput, VecDataOutput};
 use lucene_suggest::free_text::FreeTextSuggester;
-use lucene_suggest::input::InputIterator;
+use lucene_suggest::input::{InputIterator, InputIteratorWrapper};
 use lucene_suggest::lookup::Lookup;
 
-struct One {
-    text: String,
-    taken: bool,
-}
-
-impl InputIterator for One {
-    fn next(&mut self) -> Option<Vec<u8>> {
-        if std::mem::replace(&mut self.taken, true) {
-            return None;
-        }
-        Some(self.text.as_bytes().to_vec())
-    }
-    fn weight(&self) -> i64 {
-        1
-    }
-    fn payload(&self) -> Option<&[u8]> {
-        None
-    }
-    fn has_payloads(&self) -> bool {
-        false
-    }
-    fn contexts(&self) -> Option<&BTreeSet<Vec<u8>>> {
-        None
-    }
-    fn has_contexts(&self) -> bool {
-        false
-    }
-}
-
-fn one(text: &str) -> One {
-    One {
-        text: text.to_string(),
-        taken: false,
-    }
+fn one(text: &str) -> impl InputIterator {
+    InputIteratorWrapper::new(std::iter::once(text.as_bytes().to_vec()))
 }
 
 #[test]
@@ -83,4 +50,27 @@ fn a_rebuild_replaces_the_model() {
     s.build(&mut one("second phrase there")).unwrap();
     assert!(s.lookup("first ", None, false, 3).unwrap().is_empty());
     assert!(!s.lookup("second ", None, false, 3).unwrap().is_empty());
+}
+
+#[test]
+fn continuation_ranking_survives_loading_a_saved_model() {
+    let analyzer = Arc::new(Analyzer::standard(None));
+    let mut model = FreeTextSuggester::new(analyzer.clone());
+    model.build(&mut one("red fox red kite red fox")).unwrap();
+    let mut out = VecDataOutput::new();
+    assert!(model.store(&mut out).unwrap());
+    let mut loaded = FreeTextSuggester::new(analyzer);
+    assert!(loaded
+        .load(&mut SliceInput::new(&out.into_inner()))
+        .unwrap());
+
+    let hits = loaded.lookup("red ", None, false, 2).unwrap();
+    assert_eq!(hits.len(), 2);
+    assert_eq!(hits[0].key, "red\u{1e}fox");
+    assert_eq!(hits[1].key, "red\u{1e}kite");
+    assert!(hits[0].value > hits[1].value);
+    let original = model.lookup("red ", None, false, 2).unwrap();
+    assert_eq!(hits, original);
+    assert_eq!(hits[0].value, original[0].value);
+    assert_eq!(hits[1].value, original[1].value);
 }

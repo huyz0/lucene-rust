@@ -3,9 +3,12 @@
 //! `DocumentDictionary` and `DocumentValueSourceDictionary` answer as Lucene's
 //! do, and the two lookups write and read Lucene's bytes.
 
+mod support;
+
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
+use support::unesc;
 
 use lucene_search::directory_reader::DirectoryReader;
 use lucene_search::values_source::{long_constant, long_from_long_field};
@@ -21,31 +24,6 @@ use lucene_suggest::wfst::WfstCompletionLookup;
 
 fn dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/data/suggest_fst")
-}
-
-/// `AnalysisRows.esc` undone.
-fn unesc(s: &str) -> String {
-    let mut out: Vec<u16> = Vec::new();
-    let mut it = s.chars();
-    while let Some(c) = it.next() {
-        if c != '\\' {
-            let mut buf = [0u16; 2];
-            out.extend_from_slice(c.encode_utf16(&mut buf));
-            continue;
-        }
-        match it.next() {
-            Some('u') => {
-                let h: String = it.by_ref().take(4).collect();
-                out.push(u16::from_str_radix(&h, 16).unwrap());
-            }
-            Some('t') => out.push(9),
-            Some('n') => out.push(10),
-            Some('r') => out.push(13),
-            Some(o) => out.push(o as u16),
-            None => out.push(u16::from(b'\\')),
-        }
-    }
-    String::from_utf16_lossy(&out)
 }
 
 /// The weighted terms of `terms.tsv`, in input order.
