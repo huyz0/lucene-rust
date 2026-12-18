@@ -14,6 +14,7 @@
 //! its relation: under a threshold of 100 the numeric comparators skip with
 //! the points, and the count Lucene reaches before they do is compared too.
 
+mod sorted_support;
 use std::collections::HashMap;
 
 use lucene_search::directory_reader::DirectoryReader;
@@ -271,7 +272,7 @@ fn sorted_searches_match_real_lucene() {
 
     let runs: usize = m.get("run_count").parse().unwrap();
     assert!(runs > 1000, "the fixture records every combination");
-    let mut failures = Vec::new();
+    let mut failures = sorted_support::Failures::default();
     let mut pruned = 0;
     let mut tracked = 0;
     let mut sliced_runs = 0;
@@ -279,6 +280,7 @@ fn sorted_searches_match_real_lucene() {
     let mut doc_led_exact = 0;
     let mut searcher_runs = 0;
     let searcher = IndexSearcher::new(&segments, &norms).unwrap();
+    let totals = sorted_support::exact_totals(runs, |key| m.get(key));
     for r in 0..runs {
         let k = format!("run.{r}");
         let text = m.get(&format!("{k}.query"));
@@ -305,10 +307,11 @@ fn sorted_searches_match_real_lucene() {
         .unwrap_or_else(|e| panic!("{text} by {spec}: {e}"));
         let want = hits(m.get(&format!("{k}.hits")));
         let total: u64 = m.get(&format!("{k}.total")).parse().unwrap();
-        let gte = m.get(&format!("{k}.relation")) == "gte";
+        let exact_total = totals[text];
+        let java = sorted_support::expected(total, m.get(&format!("{k}.relation")));
+        let gte =
+            java.relation == lucene_search::collector::TotalHitsRelation::GreaterThanOrEqualTo;
         pruned += usize::from(gte);
-        let got_gte =
-            got.total.relation == lucene_search::collector::TotalHitsRelation::GreaterThanOrEqualTo;
         // An exact count must match. Past the threshold both engines report
         // a lower bound, and how far past depends on when each starts
         // skipping (Lucene's match-all and filter conjunctions collect whole
@@ -317,7 +320,7 @@ fn sorted_searches_match_real_lucene() {
         let total_ok = if track {
             // Beside a MaxScoreCollector nothing is skipped on either side:
             // the count is the same, bound or not.
-            got_gte == gte && got.total.value == total
+            got.total == java
         } else if gte && spec.starts_with(":doc:") && !text.starts_with("(b 0 (?") {
             // Led by the document id, both stop at the same hit
             // (`DocComparator`'s competitive iterator empties once the top
@@ -326,24 +329,25 @@ fn sorted_searches_match_real_lucene() {
             // 2048-document window at a time, consulting the iterator per
             // window.
             doc_led_exact += 1;
-            got_gte && got.total.value == total
-        } else if gte {
-            got_gte && got.total.value > threshold
+            got.total == java
         } else {
-            !got_gte && got.total.value == total
+            sorted_support::same_threshold(got.total, java, threshold)
         };
-        let max_ok = !track
-            || match m.get(&format!("{k}.max_score")) {
+        if track {
+            let expected = m.get(&format!("{k}.max_score"));
+            let max_ok = match expected {
                 "nan" => got.max_score.is_nan(),
                 bits => got.max_score.to_bits() as i32 == bits.parse::<i32>().unwrap(),
             };
-        if !max_ok {
-            failures.push(format!(
-                "run {r}: {text} by {spec}: max score {} ({:#x}), Lucene {}",
-                got.max_score,
-                got.max_score.to_bits(),
-                m.get(&format!("{k}.max_score"))
-            ));
+            failures.check(
+                max_ok,
+                format_args!(
+                    "run {r}: {text} by {spec}: max score {} ({:#x}), Lucene {}",
+                    got.max_score,
+                    got.max_score.to_bits(),
+                    expected
+                ),
+            );
         }
         // The same through `IndexSearcher::search_sorted`, whose threshold
         // is `IndexSearcher`'s 1000: the same hits; Lucene's exact count
@@ -358,25 +362,16 @@ fn sorted_searches_match_real_lucene() {
                     after.as_ref(),
                 )
                 .unwrap_or_else(|e| panic!("{text} by {spec}, IndexSearcher: {e}"));
-            let td_gte = td.total.relation
-                == lucene_search::collector::TotalHitsRelation::GreaterThanOrEqualTo;
-            // Lucene's bound under its own lower threshold says nothing
-            // about a count to 1000.
-            let td_total_ok = if gte {
-                true
-            } else if total <= 1000 {
-                !td_gte && td.total.value == total
-            } else {
-                td_gte && td.total.value > 1000
-            };
+            let td_total_ok = sorted_support::searcher(td.total, exact_total, 1000);
             searcher_runs += 1;
-            if td.hits != want || !td_total_ok {
-                failures.push(format!(
-                    "run {r}: {text} by {spec}, IndexSearcher: {:?} total {} gte {td_gte}, Lucene total {total} gte {gte}",
-                    td.hits.iter().take(4).collect::<Vec<_>>(),
-                    td.total.value,
-                ));
-            }
+            failures.check(
+                td.hits == want && td_total_ok,
+                format_args!(
+                    "run {r}: {text} by {spec}, IndexSearcher: {:?} total {}, Lucene exact {exact_total}",
+                    &td.hits[..td.hits.len().min(4)],
+                    td.total,
+                ),
+            );
         }
         // As a concurrent search runs it: slices of the segments, each its
         // own collector, the hits merged.
@@ -399,23 +394,14 @@ fn sorted_searches_match_real_lucene() {
             )
             .unwrap_or_else(|e| panic!("{text} by {spec}, sliced: {e}"));
             sliced_runs += 1;
-            let sliced_gte = sliced.total.relation
-                == lucene_search::collector::TotalHitsRelation::GreaterThanOrEqualTo;
-            // Each slice counts to its own threshold: past Lucene's, the sum
-            // is past it too (exact or not); below it, it is exact.
-            let sliced_total_ok = if gte {
-                sliced.total.value > threshold
-            } else {
-                !sliced_gte && sliced.total.value == total
-            };
-            if sliced.hits != want || !sliced_total_ok {
-                failures.push(format!(
-                    "run {r}: {text} by {spec}, sliced {slices:?}\n  got    {:?} total {} gte {sliced_gte}\n  Lucene {:?} total {total} gte {gte}",
-                    sliced.hits.iter().take(4).collect::<Vec<_>>(),
-                    sliced.total.value,
-                    want.iter().take(4).collect::<Vec<_>>(),
+            let sliced_total_ok =
+                sorted_support::merged(sliced.total, java, exact_total, threshold);
+            failures.check(sliced.hits == want && sliced_total_ok, format_args!(
+                    "run {r}: {text} by {spec}, sliced {slices:?}\n  got    {:?} total {}\n  Lucene {:?} total {java} (exact {exact_total})",
+                    &sliced.hits[..sliced.hits.len().min(4)],
+                    sliced.total,
+                    &want[..want.len().min(4)],
                 ));
-            }
         }
         // As the escalating search runs it, handing its remaining segments on
         // after the first one (three collectors), or keeping them (one).
@@ -442,31 +428,22 @@ fn sorted_searches_match_real_lucene() {
                 )
                 .unwrap_or_else(|e| panic!("{text} by {spec}, escalating {name}: {e}"));
                 escalating_runs += 1;
-                let e_gte = escalated.total.relation
-                    == lucene_search::collector::TotalHitsRelation::GreaterThanOrEqualTo;
-                let e_total_ok = if gte {
-                    escalated.total.value > threshold
-                } else {
-                    !e_gte && escalated.total.value == total
-                };
-                if escalated.hits != want || !e_total_ok {
-                    failures.push(format!(
-                        "run {r}: {text} by {spec}, escalating {name}\n  got    {:?} total {} gte {e_gte}\n  Lucene {:?} total {total} gte {gte}",
-                        escalated.hits.iter().take(4).collect::<Vec<_>>(),
-                        escalated.total.value,
-                        want.iter().take(4).collect::<Vec<_>>(),
+                let e_total_ok =
+                    sorted_support::merged(escalated.total, java, exact_total, threshold);
+                failures.check(escalated.hits == want && e_total_ok, format_args!(
+                        "run {r}: {text} by {spec}, escalating {name}\n  got    {:?} total {}\n  Lucene {:?} total {java} (exact {exact_total})",
+                        &escalated.hits[..escalated.hits.len().min(4)],
+                        escalated.total,
+                        &want[..want.len().min(4)],
                     ));
-                }
             }
         }
-        if got.hits != want || !total_ok {
-            failures.push(format!(
-                "run {r}: {text} by {spec}, top {top_n}, threshold {threshold}, after {after:?}\n  got    {:?} total {} gte {got_gte}\n  Lucene {:?} total {total} gte {gte}",
-                got.hits.iter().take(4).collect::<Vec<_>>(),
-                got.total.value,
-                want.iter().take(4).collect::<Vec<_>>(),
+        failures.check(got.hits == want && total_ok && got.total.value <= exact_total, format_args!(
+                "run {r}: {text} by {spec}, top {top_n}, threshold {threshold}, after {after:?}\n  got    {:?} total {}\n  Lucene {:?} total {java} (exact {exact_total})",
+                &got.hits[..got.hits.len().min(4)],
+                got.total,
+                &want[..want.len().min(4)],
             ));
-        }
     }
     assert!(pruned > 100, "the threshold runs must prune: {pruned}");
     assert!(searcher_runs > 1000, "IndexSearcher runs: {searcher_runs}");
@@ -474,17 +451,7 @@ fn sorted_searches_match_real_lucene() {
     assert!(escalating_runs > 2000, "escalating runs: {escalating_runs}");
     assert!(doc_led_exact >= 20, "doc-led pruned runs: {doc_led_exact}");
     assert!(tracked > 200, "tracked max-score runs: {tracked}");
-    assert!(
-        failures.is_empty(),
-        "{} of {runs} runs disagree with Lucene:\n{}",
-        failures.len(),
-        failures
-            .iter()
-            .take(20)
-            .cloned()
-            .collect::<Vec<_>>()
-            .join("\n")
-    );
+    failures.finish();
 }
 
 fn three() -> usize {

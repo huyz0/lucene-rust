@@ -15,10 +15,10 @@
 
 mod extended_support;
 
+mod sorted_support;
 use std::collections::HashMap;
 
 use extended_support::{fixture, Grammar, Manifest};
-use lucene_search::collector::TotalHitsRelation;
 use lucene_search::directory_reader::DirectoryReader;
 use lucene_search::field_norms::FieldNorms;
 use lucene_search::top_field::{search_sorted, FieldDoc, Selector, SortField, SortType};
@@ -248,7 +248,8 @@ fn string_val_and_middle_selector_sorts_match_real_lucene() {
 
     let runs: usize = m.get("run_count").parse().unwrap();
     let mut pages = 0;
-    let mut failures = Vec::new();
+    let mut failures = sorted_support::Failures::default();
+    let totals = sorted_support::exact_totals(runs, |key| m.get(key));
     for r in 0..runs {
         let k = |f: &str| m.get(&format!("run.{r}.{f}")).to_string();
         let q = GRAMMAR.query(&k("query"));
@@ -264,24 +265,20 @@ fn string_val_and_middle_selector_sorts_match_real_lucene() {
         .unwrap();
         let want = hits(&k("hits"), &kinds);
         let want_total: u64 = k("total").parse().unwrap();
-        let gte = k("relation") == "gte";
-        let total_ok = if gte {
-            got.total.relation == TotalHitsRelation::GreaterThanOrEqualTo
-                && got.total.value > threshold
-        } else {
-            got.total.relation == TotalHitsRelation::EqualTo && got.total.value == want_total
-        };
-        if got.hits != want || !total_ok {
-            failures.push(format!(
-                "run {r} {} {}: got {:?} total {:?}\n want {:?} total {want_total} {gte}",
+        let exact_total = totals[k("query").as_str()];
+        let java = sorted_support::expected(want_total, &k("relation"));
+        let total_ok = sorted_support::same_threshold(got.total, java, threshold);
+        failures.check(
+            got.hits == want && total_ok && got.total.value <= exact_total,
+            format_args!(
+                "run {r} {} {}: got {:?} total {:?}\n want {:?} total {java} (exact {exact_total})",
                 k("query"),
                 k("sort"),
-                got.hits.iter().take(4).collect::<Vec<_>>(),
+                &got.hits[..got.hits.len().min(4)],
                 got.total,
-                want.iter().take(4).collect::<Vec<_>>()
-            ));
-            continue;
-        }
+                &want[..want.len().min(4)]
+            ),
+        );
         if let Some(after) = m.opt(&format!("run.{r}.after")) {
             pages += 1;
             let after = field_doc(after, &kinds);
@@ -297,29 +294,22 @@ fn string_val_and_middle_selector_sorts_match_real_lucene() {
             )
             .unwrap();
             let want = hits(m.get(&format!("run.{r}.page")), &kinds);
-            if page.hits != want {
-                failures.push(format!(
-                    "run {r} {} {} page: got {:?}\n want {:?}",
+            let exact = page.total.relation == lucene_search::collector::TotalHitsRelation::EqualTo;
+            failures.check(
+                page.hits == want && exact && page.total.value == exact_total,
+                format_args!(
+                    "run {r} {} {} page: got {:?} total {}\n want {:?} total {java} (exact {exact_total})",
                     k("query"),
                     k("sort"),
-                    page.hits.iter().take(4).collect::<Vec<_>>(),
-                    want.iter().take(4).collect::<Vec<_>>()
-                ));
-            }
+                    &page.hits[..page.hits.len().min(4)],
+                    page.total,
+                    &want[..want.len().min(4)]
+                ),
+            );
         }
     }
     assert!(runs >= 100 && pages >= 20, "runs {runs}, pages {pages}");
-    assert!(
-        failures.is_empty(),
-        "{} of {runs} runs disagree:\n{}",
-        failures.len(),
-        failures
-            .iter()
-            .take(8)
-            .cloned()
-            .collect::<Vec<_>>()
-            .join("\n")
-    );
+    failures.finish();
 
     // A `SortRescorer` over every match orders the documents as the sorted
     // search does -- custom and bytes keys included.

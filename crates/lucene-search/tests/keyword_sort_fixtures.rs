@@ -13,6 +13,7 @@
 //!   beside numeric, score and document keys), two page sizes, two thresholds,
 //!   and the next page after the last hit and after its values alone.
 
+mod sorted_support;
 use std::collections::HashMap;
 
 use lucene_codecs::doc_values::SortedSetKind;
@@ -119,7 +120,7 @@ fn the_terms_dictionary_answers_lookups_as_lucene_does() {
         order.swap(i, (x % (i as u64 + 1)) as usize);
     }
     let mut dicts: HashMap<(usize, String), TermsDict<'_>> = HashMap::new();
-    let mut failures = Vec::new();
+    let mut failures = sorted_support::Failures::default();
     for (n, &i) in order.iter().enumerate() {
         let p: Vec<&str> = m[&format!("probe.{i}")].split(':').collect();
         let (seg, field, key, want): (usize, &str, Vec<u8>, i64) = (
@@ -134,25 +135,20 @@ fn the_terms_dictionary_answers_lookups_as_lucene_does() {
             TermsDict::open(data, entry).unwrap()
         });
         let got = dict.lookup_term(&key).unwrap();
-        if got != want {
-            failures.push(format!(
-                "seg {seg} {field} {key:?}: got {got}, Lucene {want}"
-            ));
-        }
+        failures.check(
+            got == want,
+            format_args!("seg {seg} {field} {key:?}: got {got}, Lucene {want}"),
+        );
         if let Some(sampled) = ords.get(&id) {
             let (ord, term) = &sampled[n % sampled.len()];
             let got = dict.lookup_ord(*ord).unwrap();
-            if got != term.as_slice() {
-                failures.push(format!("seg {seg} {field} ord {ord}: got {got:?}"));
-            }
+            failures.check(
+                got == term.as_slice(),
+                format_args!("seg {seg} {field} ord {ord}: got {got:?}, Lucene {term:?}"),
+            );
         }
     }
-    assert!(
-        failures.is_empty(),
-        "{} of {probes}:\n{}",
-        failures.len(),
-        failures.join("\n")
-    );
+    failures.finish();
 }
 
 fn sort(spec: &str) -> Vec<SortField> {
@@ -296,7 +292,8 @@ fn keyword_sorts_match_real_lucene() {
     let norms: Vec<Option<&HashMap<String, FieldNorms<'_>>>> = owned.iter().map(Some).collect();
     let runs: usize = m["run_count"].parse().unwrap();
     assert!(runs > 800);
-    let mut failures = Vec::new();
+    let mut failures = sorted_support::Failures::default();
+    let totals = sorted_support::exact_totals(runs, |key| &m[key]);
     for r in 0..runs {
         let k = |s: &str| m[&format!("run.{r}.{s}")].clone();
         let text = k("query");
@@ -324,14 +321,9 @@ fn keyword_sorts_match_real_lucene() {
             h => h.split(',').map(|s| field_doc(s, true)).collect(),
         };
         let total: u64 = k("total").parse().unwrap();
-        let gte = k("relation") == "gte";
-        let got_gte =
-            got.total.relation == lucene_search::collector::TotalHitsRelation::GreaterThanOrEqualTo;
-        let total_ok = if gte {
-            got_gte && got.total.value > threshold
-        } else {
-            !got_gte && got.total.value == total
-        };
+        let exact_total = totals[text.as_str()];
+        let java = sorted_support::expected(total, &k("relation"));
+        let total_ok = sorted_support::same_threshold(got.total, java, threshold);
         // Sliced, as a concurrent search runs it: every segment its own
         // collector, the hits merged by term (missing first or last).
         let slices: Vec<Vec<usize>> = (0..segments.len()).rev().map(|i| vec![i]).collect();
@@ -347,41 +339,21 @@ fn keyword_sorts_match_real_lucene() {
             &slices,
         )
         .unwrap_or_else(|e| panic!("{text} by {spec}, sliced: {e}"));
-        let sliced_gte = sliced.total.relation
-            == lucene_search::collector::TotalHitsRelation::GreaterThanOrEqualTo;
-        let sliced_ok = if gte {
-            sliced.total.value > threshold
-        } else {
-            !sliced_gte && sliced.total.value == total
-        };
-        if sliced.hits != want || !sliced_ok {
-            failures.push(format!(
-                "run {r}: {text} by {spec}, sliced\n  got    {:?} total {}\n  Lucene {:?} total {total}",
-                sliced.hits.iter().take(3).collect::<Vec<_>>(),
-                sliced.total.value,
-                want.iter().take(3).collect::<Vec<_>>(),
+        let sliced_ok = sorted_support::merged(sliced.total, java, exact_total, threshold);
+        failures.check(sliced.hits == want && sliced_ok, format_args!(
+                "run {r}: {text} by {spec}, sliced\n  got    {:?} total {}\n  Lucene {:?} total {java} (exact {exact_total})",
+                &sliced.hits[..sliced.hits.len().min(3)],
+                sliced.total,
+                &want[..want.len().min(3)],
             ));
-        }
-        if got.hits != want || !total_ok {
-            failures.push(format!(
-                "run {r}: {text} by {spec}, top {top_n}, threshold {threshold}, after {after:?}\n  got    {:?} total {} gte {got_gte}\n  Lucene {:?} total {total} gte {gte}",
-                got.hits.iter().take(3).collect::<Vec<_>>(),
-                got.total.value,
-                want.iter().take(3).collect::<Vec<_>>(),
+        failures.check(got.hits == want && total_ok && got.total.value <= exact_total, format_args!(
+                "run {r}: {text} by {spec}, top {top_n}, threshold {threshold}, after {after:?}\n  got    {:?} total {}\n  Lucene {:?} total {java} (exact {exact_total})",
+                &got.hits[..got.hits.len().min(3)],
+                got.total,
+                &want[..want.len().min(3)],
             ));
-        }
     }
-    assert!(
-        failures.is_empty(),
-        "{} of {runs} runs disagree with Lucene:\n{}",
-        failures.len(),
-        failures
-            .iter()
-            .take(10)
-            .cloned()
-            .collect::<Vec<_>>()
-            .join("\n")
-    );
+    failures.finish();
 }
 
 #[test]

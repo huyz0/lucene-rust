@@ -15,6 +15,7 @@
 
 mod extended_grammar;
 
+mod sorted_support;
 use std::collections::HashMap;
 
 use extended_grammar::{knn_clause_from, query, sim, Ctx, KnnSource, QVEC};
@@ -119,7 +120,7 @@ fn extended_queries_over_simpletext_segments_match_lucene_bit_for_bit() {
     };
     let ctx = Ctx { knn: &knn };
 
-    let (mut cases, mut failures) = (0, Vec::new());
+    let (mut cases, mut failures) = (0, sorted_support::Failures::default());
     for line in text.lines() {
         let [name, q, hits] = line.split('\t').collect::<Vec<_>>()[..] else {
             panic!("bad line {line}");
@@ -135,25 +136,19 @@ fn extended_queries_over_simpletext_segments_match_lucene_bit_for_bit() {
         ) {
             Ok(got) => got,
             Err(e) => {
-                failures.push(format!("{name} [{q}]: {e}"));
+                failures.check(false, format_args!("{name} [{q}]: {e}"));
                 continue;
             }
         };
         let got: Vec<(i32, u32)> = got.iter().map(|h| (h.doc_id, h.score.to_bits())).collect();
         cases += 1;
-        if got != want(hits) {
-            failures.push(format!(
-                "{name} [{q}]\n  rust {got:x?}\n  java {:x?}",
-                want(hits)
-            ));
-        }
+        let java = want(hits);
+        failures.check(
+            got == java,
+            format_args!("{name} [{q}]\n  rust {got:x?}\n  java {java:x?}"),
+        );
     }
-    assert!(
-        failures.is_empty(),
-        "{} searches differ:\n{}",
-        failures.len(),
-        failures.join("\n")
-    );
+    failures.finish();
     assert!(cases >= 200, "{cases} searches");
 }
 
@@ -214,7 +209,7 @@ fn span_queries_over_simpletext_segments_match_lucene_bit_for_bit() {
     let owned = norms(&reader);
     let norms: Vec<SegmentNorms<'_, '_>> = owned.iter().map(Some).collect();
     let searcher = IndexSearcher::new(&segments, &norms).unwrap();
-    let mut failures = Vec::new();
+    let mut failures = sorted_support::Failures::default();
     for line in text.lines() {
         let (spec, hits) = line.split_once('\t').unwrap();
         let q = BooleanQuery::new().with_must([Clause::from(span(spec))]);
@@ -225,12 +220,14 @@ fn span_queries_over_simpletext_segments_match_lucene_bit_for_bit() {
             .iter()
             .map(|h| (h.doc, h.score.to_bits()))
             .collect();
-        if got != want(hits) {
-            failures.push(format!("{spec}\n  rust {got:x?}\n  java {:x?}", want(hits)));
-        }
+        let java = want(hits);
+        failures.check(
+            got == java,
+            format_args!("{spec}\n  rust {got:x?}\n  java {java:x?}"),
+        );
     }
     assert_eq!(text.lines().count(), 13);
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    failures.finish();
 }
 
 /// `GenSortedSearch.spec`'s sort keys.
@@ -291,7 +288,7 @@ fn sorted_searches_over_simpletext_segments_match_lucene() {
         unreachable!("no vector op is sorted")
     };
     let ctx = Ctx { knn: &no_knn };
-    let mut failures = Vec::new();
+    let mut failures = sorted_support::Failures::default();
     for line in text.lines() {
         let [q, spec, n, hits, total, relation] = line.split('\t').collect::<Vec<_>>()[..] else {
             panic!("bad line {line}");
@@ -305,20 +302,13 @@ fn sorted_searches_over_simpletext_segments_match_lucene() {
                 None,
             )
             .unwrap();
-        let gte =
-            got.total.relation == lucene_search::collector::TotalHitsRelation::GreaterThanOrEqualTo;
-        let total_ok = if relation == "eq" {
-            !gte && got.total.value.to_string() == total
-        } else {
-            gte && got.total.value >= 1000
-        };
-        if got.hits != field_docs(hits) || !total_ok {
-            failures.push(format!(
-                "[{q}] by {spec} top {n}\n  rust {:?} total {} gte {gte}\n  java {hits} total {total} {relation}",
-                got.hits, got.total.value
+        let java = sorted_support::expected(total.parse().unwrap(), relation);
+        let total_ok = sorted_support::same_threshold(got.total, java, 1000);
+        failures.check(got.hits == field_docs(hits) && total_ok, format_args!(
+                "[{q}] by {spec} top {n}\n  rust {:?} total {}\n  java {hits} total {total} {relation}",
+                got.hits, got.total
             ));
-        }
     }
     assert_eq!(text.lines().count(), 48);
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    failures.finish();
 }
