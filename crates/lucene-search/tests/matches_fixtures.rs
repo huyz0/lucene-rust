@@ -16,6 +16,8 @@
 
 mod extended_support;
 
+mod fixture_checks;
+
 use extended_support::{fixture, Grammar, Manifest};
 use lucene_search::directory_reader::DirectoryReader;
 use lucene_search::index_searcher::IndexSearcher;
@@ -72,7 +74,7 @@ fn matches_match_real_lucene() {
 
     let queries: usize = m.get("query_count").parse().unwrap();
     let mut compared = 0usize;
-    let mut failures = Vec::new();
+    let mut failures = fixture_checks::Failures::default();
     for q in 0..queries {
         let text = m.get(&format!("q.{q}"));
         let clause = GRAMMAR.clause(text);
@@ -88,35 +90,21 @@ fn matches_match_real_lucene() {
                 continue;
             };
             got_docs.push(doc);
-            let Some(want) = m.opt(&format!("m.{q}.{doc}")) else {
-                continue;
-            };
+            let want = m.get(&format!("m.{q}.{doc}"));
             compared += 1;
             let got = render(got.as_ref());
-            if got != want {
-                failures.push(format!("{text} doc {doc}:\n  got  {got}\n  want {want}"));
-            }
+            failures.check(
+                got == want,
+                format_args!("{text} doc {doc}:\n  got  {got}\n  want {want}"),
+            );
         }
-        if got_docs != want_docs {
-            failures.push(format!(
-                "{text}: matching docs {} vs Lucene's {}",
-                got_docs.len(),
-                want_docs.len()
-            ));
-        }
+        failures.check(
+            got_docs == want_docs,
+            format_args!("{text}: matching docs {got_docs:?} vs Lucene's {want_docs:?}"),
+        );
     }
-    assert!(compared > 2000, "compared {compared}");
-    assert!(
-        failures.is_empty(),
-        "{} disagreements:\n{}",
-        failures.len(),
-        failures
-            .iter()
-            .take(12)
-            .cloned()
-            .collect::<Vec<_>>()
-            .join("\n")
-    );
+    failures.finish();
+    assert_eq!((queries, compared), (33, 4323));
 
     // Named clauses: the names `findNamedMatches` reports per document.
     let named: Vec<(String, lucene_search::Clause)> = ["a", "b", "c", "d"]

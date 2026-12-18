@@ -5,6 +5,8 @@
 //! requires the same bits (any `NaN` for a `NaN`: Java's `(float)` of a
 //! `double` `NaN` does not pin a payload).
 
+mod fixture_checks;
+
 use std::sync::Arc;
 
 use lucene_search::similarities::*;
@@ -122,7 +124,7 @@ fn f32_hex(s: &str) -> f32 {
 #[test]
 fn every_similarity_scores_bit_for_bit_with_lucene() {
     let text = std::fs::read_to_string(root().join("scores.tsv")).unwrap();
-    let mut failures = Vec::new();
+    let mut failures = fixture_checks::Failures::default();
     let mut cases = 0;
     let mut sims = std::collections::BTreeSet::new();
     for line in text.lines() {
@@ -131,6 +133,7 @@ fn every_similarity_scores_bit_for_bit_with_lucene() {
             panic!("bad line {line}");
         };
         let n: Vec<i64> = coll.split(',').map(|v| v.parse().unwrap()).collect();
+        assert_eq!(n.len(), 4, "{line}");
         let collection = CollectionStatistics::new(n[0], n[1], n[2], n[3]).unwrap();
         let terms: Vec<TermStatistics> = terms
             .split(';')
@@ -144,27 +147,13 @@ fn every_similarity_scores_bit_for_bit_with_lucene() {
         let want = f32_hex(want);
         cases += 1;
         sims.insert(name.to_string());
-        let same = got.to_bits() == want.to_bits() || (got.is_nan() && want.is_nan());
-        if !same {
-            failures.push(format!("{line}\n    rust {:08x} ({got})", got.to_bits()));
-        }
+        failures.check(
+            same_score(got, want),
+            format_args!("{line}\n    rust {:08x} ({got})", got.to_bits()),
+        );
     }
-    assert!(
-        cases > 30_000 && sims.len() > 130,
-        "{cases} cases, {} similarities",
-        sims.len()
-    );
-    assert!(
-        failures.is_empty(),
-        "{} of {cases} differ:\n{}",
-        failures.len(),
-        failures
-            .iter()
-            .take(40)
-            .cloned()
-            .collect::<Vec<_>>()
-            .join("\n")
-    );
+    assert_eq!((cases, sims.len()), (32_400, 135));
+    failures.finish();
 }
 
 #[test]
@@ -190,5 +179,34 @@ fn compute_norm_matches_lucene() {
         );
         n += 1;
     }
-    assert!(n >= 1500, "{n}");
+    assert_eq!(n, 1500);
+}
+
+fn same_score(got: f32, want: f32) -> bool {
+    got.to_bits() == want.to_bits() || (got.is_nan() && want.is_nan())
+}
+
+#[test]
+fn score_comparison_ignores_only_nan_payload_and_sign() {
+    assert!(same_score(f32::NAN, f32::from_bits(0xffc00001)));
+    assert!(!same_score(f32::NAN, f32::INFINITY));
+    assert!(!same_score(-0.0, 0.0));
+    assert!(!same_score(
+        1.0,
+        f32::from_bits(1.0_f32.to_bits().wrapping_add(1))
+    ));
+}
+
+#[test]
+fn unknown_similarity_components_are_rejected() {
+    for name in [
+        "dfr_X_B_none",
+        "dfr_G_X_none",
+        "dfr_G_L_X",
+        "ib_X_DF_none",
+        "ib_LL_X_none",
+        "unknown",
+    ] {
+        assert!(std::panic::catch_unwind(|| sim(name)).is_err(), "{name}");
+    }
 }
