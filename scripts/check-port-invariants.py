@@ -1144,7 +1144,13 @@ def rule_raw_term_choke_point(files, problems, stats):
             problems.append(f"{rel}: listed in RAW_TERM_ALLOWED but missing")
 
 
+def rule_crate_layers(files, problems, stats):
+    from crate_layers import check
+    problems.extend(check(ROOT))
+
+
 RULES = (
+    ("crate-layers", rule_crate_layers),
     ("fixed-bitset-bound", rule_fixed_bitset_bound),
     ("sentinel-callers", rule_sentinel_callers),
     ("codec-suffix-literal", rule_codec_suffix_literal),

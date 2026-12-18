@@ -14,127 +14,18 @@ use std::os::raw::c_char;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use lucene_sql::{Path, Snapshot, SqlConfig, SqlEngine, TableSpec};
+use lucene_sql::{Path, Snapshot, SqlConfig, SqlEngine};
 
 use crate::error::{guard, set_last_error, FfiStatus};
 use crate::ffm_bridge::{clear_out, give};
 use crate::raw::{bytes_from_raw, str_from_raw};
 use crate::registry::JvmReaderHandle;
-use lucene_analysis::TokenStream;
+use lucene_engine::sql_table::decode_table;
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
-}
-
-/// The layout version of the table blob.
-const TABLE_VERSION: u32 = 1;
-
-/// Column kinds in the table blob.
-const KEY: u8 = 0;
-const LONG: u8 = 1;
-const KEYWORD: u8 = 2;
-const TEXT: u8 = 3;
-const VECTOR: u8 = 4;
-
-struct Cursor<'a> {
-    bytes: &'a [u8],
-}
-
-impl<'a> Cursor<'a> {
-    fn take(&mut self, n: usize) -> Result<&'a [u8], FfiStatus> {
-        if n > self.bytes.len() {
-            set_last_error("the table blob ends early");
-            return Err(FfiStatus::Decode);
-        }
-        let (head, tail) = self.bytes.split_at(n);
-        self.bytes = tail;
-        Ok(head)
-    }
-
-    fn u8(&mut self) -> Result<u8, FfiStatus> {
-        Ok(self.take(1)?[0])
-    }
-
-    fn u32(&mut self) -> Result<u32, FfiStatus> {
-        let b = self.take(4)?;
-        Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
-    }
-
-    fn blob(&mut self) -> Result<&'a [u8], FfiStatus> {
-        let n = self.u32()? as usize;
-        self.take(n)
-    }
-
-    fn string(&mut self) -> Result<&'a str, FfiStatus> {
-        std::str::from_utf8(self.blob()?).map_err(|_| {
-            set_last_error("the table blob holds a name that is not UTF-8");
-            FfiStatus::InvalidUtf8
-        })
-    }
-}
-
-/// The table a blob describes.
-///
-/// | field | layout |
-/// |---|---|
-/// | version | `u32`, [`TABLE_VERSION`] |
-/// | name | `u32` length, UTF-8 |
-/// | columns | `u32` count, then per column: kind `u8` (key 0, long 1, keyword 2, text 3, vector 4), name (`u32` length, UTF-8), argument `u32` (a vector's dimensions), analyzer (`u32` length, an analysis spec; empty except for text) |
-fn decode_table(blob: &[u8]) -> Result<TableSpec, FfiStatus> {
-    let mut c = Cursor { bytes: blob };
-    let version = c.u32()?;
-    if version != TABLE_VERSION {
-        set_last_error(format!(
-            "table blob version {version}, expected {TABLE_VERSION}"
-        ));
-        return Err(FfiStatus::InvalidArgument);
-    }
-    let mut spec = TableSpec::new(c.string()?);
-    for _ in 0..c.u32()? {
-        let kind = c.u8()?;
-        let name = c.string()?;
-        let arg = c.u32()?;
-        let analyzer = c.blob()?;
-        spec = match kind {
-            KEY => spec.key(name),
-            LONG => spec.long(name),
-            KEYWORD => spec.keyword(name),
-            TEXT => spec.text_with(name, analyzer_of(name, analyzer)?),
-            VECTOR => spec.vector(name, arg as usize),
-            other => {
-                set_last_error(format!("column `{name}` has kind {other}"));
-                return Err(FfiStatus::InvalidArgument);
-            }
-        };
-    }
-    if !c.bytes.is_empty() {
-        set_last_error("the table blob has trailing bytes");
-        return Err(FfiStatus::Decode);
-    }
-    Ok(spec)
-}
-
-/// `spec`'s analyzer as the SQL layer takes one: the terms it makes of a text.
-fn analyzer_of(field: &str, spec: &[u8]) -> Result<lucene_sql::spec::Analyzer, FfiStatus> {
-    let built = lucene_engine::analysis::analyzer(spec)?;
-    let field = field.to_string();
-    Ok(lucene_sql::spec::Analyzer::new(move |text| {
-        let mut terms = Vec::new();
-        let Ok(mut stream) = built.analyzer().token_stream(&field, text) else {
-            return terms;
-        };
-        if stream.reset().is_err() {
-            return terms;
-        }
-        while stream.increment_token().unwrap_or(false) {
-            terms.push(String::from_utf8_lossy(stream.attributes().term_bytes()).into_owned());
-        }
-        let _ = stream.end();
-        let _ = stream.close();
-        terms
-    }))
 }
 
 /// What the engines are built with, set by [`ffi_jvm_sql_configure`] before

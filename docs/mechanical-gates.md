@@ -57,6 +57,7 @@ the installed Java writer fixture also exercises real zero-token segments.
 | [`table-fixed-len`](#table-fixed-len) | `check-port-invariants.py` | a non-test `static`/`const` in `lucene-analysis` typed as a slice literal (`&[T] = &[`) | a fixed-length type whose `N` was itself copied from the short transcription; a table built at runtime (`vec!`, `LazyLock`); a dropped or reordered entry in a table nothing indexes by position; every other crate |
 | [`alloc-from-parse`](#alloc-from-parse) | `check-port-invariants.py` | an allocation size (`vec![_; n]`, `with_capacity(n)`, `.resize(n, ..)`) mentioning a name its fn bound from a text parse (`parse_int(`, `parse_num(`, `.parse()`) or containing one, with no `min(` in the size and no `// ALLOC:` proof | a count reaching the size through a struct field, a parameter or another fn; a count decoded from bytes (`read_vint`) rather than parsed from text; a `min(` that does not actually cap it; a loop that pushes once per announced entry without reading one |
 | [`literal-space-run`](#literal-space-run) | `check-port-invariants.py` | a line in `crates/*/src` holding a string literal with a run of 8+ spaces between non-spaces, or a `\n` then 8+ spaces, with no `// SPACES-OK:` waiver | a run under eight spaces; a run only on a later line of a multi-line literal; `crates/*/tests` |
+| [`crate-layers`](#crate-layers) | `check-port-invariants.py` | upward and peer production dependencies between workspace crates | external packages, dev dependencies and crates outside the workspace |
 | [`test-framework-dev-only`](#test-framework-dev-only) | `check-port-invariants.py` | a `lucene-test-framework` key (inline or `[*.lucene-test-framework]` table) in the root or a `crates/*/Cargo.toml` under any section but a `dev-dependencies` one | an edge written through `package = "lucene-test-framework"` under another key; a manifest outside `crates/`; feature unification in a whole-workspace build (see the section) |
 | [`bench-not-asserting`](#bench-not-asserting) | `check-port-invariants.py` | an `asserting` entry in any `features = [...]` list of `benchmarks/rust-runner/Cargo.toml` | a feature enabling `asserting` transitively; a `--workspace` benchmark build |
 | [`unsafe-scoped`](#unsafe-scoped) | `check-port-invariants.py` | a crate other than `lucene-util`, `lucene-store`, `lucene-ffi` whose `src/lib.rs` lacks `#![forbid(unsafe_code)]`; a crate listed in `UNSAFE_BURNDOWN` that no longer holds `unsafe` | `unsafe` in a crate that forbids it is a compile error already; blind to an `unsafe` hidden behind a macro, and to `#![forbid]` placed outside `lib.rs` |
@@ -1000,6 +1001,19 @@ python3 scripts/check-parity.py
 RUSTDOCFLAGS="-D warnings -A rustdoc::private_intra_doc_links" \
   cargo doc --workspace --no-deps --document-private-items
 ```
+
+## crate-layers
+
+`python3 scripts/check-port-invariants.py --only=crate-layers` reads Cargo metadata offline.
+The check uses package names after resolving aliases and includes optional, build and
+target-specific dependencies. Each new workspace crate needs a layer in
+`scripts/crate_layers.py`. The four existing feature compositions are explicit directional
+exceptions. The test framework can only be a development dependency.
+
+The engine owns SQL table and analyzer decoding under its optional `sql` feature.
+The FFI crate enables it and handles raw buffers, reader lifetime, caching and exported calls.
+`ModelFeatures` groups the Java settings, actions, REST handlers and system indices whose
+ownership depends on the installed k-NN and ML plugins.
 
 ## test-framework-dev-only
 

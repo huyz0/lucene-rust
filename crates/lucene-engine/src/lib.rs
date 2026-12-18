@@ -52,6 +52,8 @@ pub mod similarity;
 // positions by MAX_PATTERN, inside a u128.
 #[allow(clippy::arithmetic_side_effects)]
 pub mod source_filter;
+#[cfg(feature = "sql")]
+pub mod sql_table;
 pub mod status;
 pub mod writer;
 pub mod writer_blob;

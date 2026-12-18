@@ -74,6 +74,23 @@ class DirectChecks(unittest.TestCase):
             self.assertEqual(compare(ref, cand), 1)
 
 
+class CrateLayers(unittest.TestCase):
+    def test_production_edges_are_directional_including_renames_and_builds(self):
+        from crate_layers import violations
+        def check(source, dest, kind=None):
+            edge = {"name": "lucene-" + dest, "rename": "alias", "kind": kind, "optional": True}
+            return list(violations([{"name": "lucene-" + source, "dependencies": [edge]},
+                                    {"name": "lucene-" + dest, "dependencies": []}]))
+        self.assertFalse(check("engine", "search"))
+        self.assertFalse(check("sql", "aggs"))
+        self.assertTrue(check("aggs", "sql"))
+        self.assertTrue(check("aggs", "facet"))
+        self.assertTrue(check("search", "engine", "build"))
+        self.assertTrue(check("ffi", "test-framework"))
+        self.assertFalse(check("util", "test-framework", "dev"))
+        self.assertTrue(check("new", "util"))
+
+
 class QualityChecks(unittest.TestCase):
     def test_refusals_require_the_right_cause_and_status(self):
         for body, reason in matrix["REFUSALS"]:
