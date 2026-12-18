@@ -107,3 +107,17 @@ fn nested_array_casts_preserve_primitive_and_reference_boundaries() {
     assert!(instance_of(&ints, "[Ljava.io.Serializable;"));
     assert!(!instance_of(&ints, "[Ljava.lang.Number;"));
 }
+
+#[test]
+fn array_casts_include_interfaces_from_the_java_allowlist() {
+    for (class, interface) in [
+        ("java.lang.Boolean", "java.lang.Comparable"),
+        ("java.util.HashSet", "java.util.Set"),
+    ] {
+        let array = Value::array(class, vec![]);
+        assert!(instance_of(&array, &format!("[L{interface};")));
+        let nested = Value::array(&format!("[L{class};"), vec![array]);
+        assert!(instance_of(&nested, &format!("[[L{interface};")));
+        assert!(!instance_of(&nested, "[[Ljava.lang.Number;"));
+    }
+}

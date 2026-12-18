@@ -320,7 +320,10 @@ fn array_assignable(comp: &str, inner: &str) -> bool {
     match class(target) {
         Some("java.lang.Object" | DEF) => actual.starts_with(['[', 'L']),
         Some("java.lang.Cloneable" | "java.io.Serializable") if actual.starts_with('[') => true,
-        Some(c) => class(actual).is_some_and(|name| superclasses(name).contains(&c)),
+        Some(c) => class(actual).is_some_and(|name| {
+            superclasses(name).contains(&c)
+                || crate::front::allowlist::Allowlist::get().is_assignable(name, c)
+        }),
         None => false,
     }
 }
