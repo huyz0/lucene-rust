@@ -32,8 +32,9 @@ use lucene_codecs::field_infos::{
 };
 use lucene_index::index_writer::IndexWriter;
 use lucene_index::merge_policy::MergePolicyConfig;
-use lucene_index::segment_info::LuceneVersion;
-use lucene_store::FsDirectory;
+use lucene_index::segment_info::{self, LuceneVersion};
+use lucene_index::segment_infos;
+use lucene_store::{Directory, FsDirectory};
 
 /// The Java-written source index, relative to this crate's manifest so the
 /// example does not depend on the caller's working directory.
@@ -119,6 +120,25 @@ fn main() {
         "the fixture must hand this writer exactly three segments to merge"
     );
 
+    // Read the source metadata before the writer can remove any merged files.
+    let read_info = |segment: &segment_infos::SegmentCommitInfo| {
+        let bytes = dir.open(&format!("{}.si", segment.segment_name)).unwrap();
+        segment_info::parse_for_commit(&bytes, segment).unwrap()
+    };
+    let sources: Vec<_> = writer
+        .segment_infos()
+        .segments
+        .iter()
+        .map(read_info)
+        .collect();
+    let oldest = sources
+        .iter()
+        .map(|s| s.min_version.expect("fixture has minVersion"))
+        .min_by_key(|v| (v.major, v.minor, v.bugfix))
+        .unwrap();
+    assert!(sources.iter().any(|s| s.has_blocks));
+    assert!(sources.iter().any(|s| !s.has_blocks));
+
     // Tight enough that three tiny segments are over budget, so `find_merges`
     // proposes them all in one group.
     writer.set_merge_policy(Some(MergePolicyConfig {
@@ -132,19 +152,22 @@ fn main() {
     }));
     writer.commit().expect("commit, which runs the merge");
 
-    let segments = &writer.segment_infos().segments;
-    assert_eq!(
-        segments.len(),
-        1,
-        "the three sources must have merged into one segment, got {:?}",
-        segments
-            .iter()
-            .map(|s| s.segment_name.clone())
-            .collect::<Vec<_>>()
-    );
+    drop(writer);
 
+    // Validate the published commit, including metadata that a checksum cannot verify.
+    let commit = segment_infos::read_latest(&dir).expect("reopen merged commit");
+    let [segment] = commit.segments.as_slice() else {
+        panic!("expected one merged segment, got {}", commit.segments.len());
+    };
+    let merged = read_info(segment);
+    assert_eq!(merged.min_version, Some(oldest));
+    assert!(merged.has_blocks);
+    assert_eq!(
+        merged.doc_count,
+        sources.iter().map(|s| s.doc_count).sum::<i32>()
+    );
     println!(
         "wrote merged-metadata fixture to {out_dir} (segment {})",
-        segments[0].segment_name
+        segment.segment_name
     );
 }
