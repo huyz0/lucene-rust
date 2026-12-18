@@ -147,6 +147,7 @@ fn every_offset_source_highlights_alike() {
     assert_eq!(run(h, &Req::new("tv", q("tv"), 3), 0, D0), analysis);
     // the same request again: its cached highlighter
     assert_eq!(run(h, &Req::new("tv", q("tv"), 3), 0, D0), analysis);
+    assert_eq!(jvm_reader::ffi_close_jvm_reader(h), 0);
 }
 
 #[test]
@@ -171,6 +172,7 @@ fn the_ffi_entry_point_returns_the_result_bytes() {
         )
     };
     assert_eq!(rc, 0, "{}", crate::error::last_error());
+    assert!(!ptr.is_null());
     // SAFETY: the buffer the call gave.
     let out = unsafe { std::slice::from_raw_parts(ptr, len) }.to_vec();
     // SAFETY: freed once, with its length.
@@ -194,7 +196,10 @@ fn the_ffi_entry_point_returns_the_result_bytes() {
             &mut len,
         )
     };
-    assert_ne!(rc, 0);
+    assert_eq!(rc, FfiStatus::NullPointer.code());
+    assert!(ptr.is_null());
+    assert_eq!(len, 0);
+    assert_eq!(jvm_reader::ffi_close_jvm_reader(h), 0);
 }
 
 #[test]
@@ -212,6 +217,7 @@ fn a_query_on_another_field_is_a_noop_unless_a_summary_is_asked() {
     req.require_field_match = false;
     let (_, snippets) = run(h, &req, 0, D0);
     assert!(snippets.iter().any(|(s, _)| s.contains("<em>fox</em>")));
+    assert_eq!(jvm_reader::ffi_close_jvm_reader(h), 0);
 }
 
 #[test]
@@ -236,6 +242,7 @@ fn analyzed_offset_limits_answer_with_their_statuses() {
     let (_, snippets) = run(h, &req, 0, D0);
     assert_eq!(snippets.len(), 1);
     assert_eq!(snippets[0].0.matches("<em>").count(), 1);
+    assert_eq!(jvm_reader::ffi_close_jvm_reader(h), 0);
 }
 
 const ALL: i32 = i32::MAX - 1;
@@ -268,6 +275,7 @@ fn re_analysis_without_its_analyzer_needs_the_jvm() {
     let (status, snippets) = run(h, &req, 0, D0);
     assert_eq!(status, STATUS_SNIPPETS);
     assert!(snippets.iter().any(|(s, _)| s.contains("<em>fox</em>")));
+    assert_eq!(jvm_reader::ffi_close_jvm_reader(h), 0);
 }
 
 #[test]
@@ -363,6 +371,7 @@ fn phrases_with_their_own_positions_and_multi_phrases_decode() {
     ] {
         assert!(highlight(h, &Req::new("offs", bad, 1).bytes(), 0, 0, &utf16(D0)).is_err());
     }
+    assert_eq!(jvm_reader::ffi_close_jvm_reader(h), 0);
 }
 
 #[test]
@@ -377,6 +386,7 @@ fn every_option_decodes() {
         assert_eq!(status, STATUS_SNIPPETS);
         assert!(!snippets.is_empty());
     }
+    assert_eq!(jvm_reader::ffi_close_jvm_reader(h), 0);
 }
 
 #[test]
@@ -411,6 +421,7 @@ fn malformed_requests_and_hits_are_refused() {
     assert!(highlight(h, &bytes, 0, 1 << 20, &content).is_err());
     assert!(highlight(h, &bytes, 0, -1, &content).is_err());
     assert!(highlight(u64::MAX, &bytes, 0, 0, &content).is_err());
+    assert_eq!(jvm_reader::ffi_close_jvm_reader(h), 0);
 }
 
 #[test]
@@ -429,6 +440,11 @@ fn the_per_thread_cache_keeps_the_latest_requests() {
     run(h, &req, 0, D0);
     let key = req.bytes();
     CACHED.with(|c| assert_eq!(&*c.borrow().last().unwrap().0, &key[..]));
+    assert_eq!(jvm_reader::ffi_close_jvm_reader(h), 0);
+    assert_eq!(
+        highlight(h, &key, 0, 0, &utf16(D0)),
+        Err(FfiStatus::InvalidHandle)
+    );
 }
 
 #[test]
@@ -452,6 +468,7 @@ fn a_visit_only_node_highlights_its_phrase_as_terms() {
             .any(|(s, _)| s.contains("<em>dog</em> is <em>lazy</em>")),
         "{snippets:?}"
     );
+    assert_eq!(jvm_reader::ffi_close_jvm_reader(h), 0);
 }
 
 /// A visited record's terms, behind a guard the field passes, inside a
@@ -503,6 +520,7 @@ fn a_visited_record_highlights_what_its_visit_consumed() {
             (status, snippets.clone())
         );
     }
+    assert_eq!(jvm_reader::ffi_close_jvm_reader(h), 0);
 }
 
 #[test]
@@ -510,4 +528,128 @@ fn a_visited_record_with_an_unknown_event_is_refused() {
     let h = open_fixture("uhighlight/index");
     let req = Req::new("offs", visited(None, Some(9)), 1).bytes();
     assert!(highlight(h, &req, 0, 0, &utf16(D0)).is_err());
+    assert_eq!(jvm_reader::ffi_close_jvm_reader(h), 0);
+}
+
+#[test]
+fn term_vectors_without_offsets_fail_only_when_there_is_content_to_highlight() {
+    let h = open_fixture("uhighlight/index");
+    // GenUnifiedHighlight indexes this field with positions but no offsets.
+    let req = Req::new("tvpos", term_query("tvpos", "fox"), 3).bytes();
+    let mut p = std::ptr::null_mut();
+    let mut len = 0;
+    // SAFETY: a live request, null content of length zero and distinct output slots.
+    let rc = unsafe {
+        ffi_jvm_highlight_unified_alloc(
+            h,
+            req.as_ptr(),
+            req.len(),
+            0,
+            0,
+            std::ptr::null(),
+            0,
+            &mut p,
+            &mut len,
+        )
+    };
+    assert_eq!(rc, 0, "{}", crate::error::last_error());
+    assert!(!p.is_null());
+    // SAFETY: copy the exact result before handing it back once.
+    let result = unsafe {
+        let bytes = std::slice::from_raw_parts(p, len).to_vec();
+        crate::ffm_bridge::ffi_jvm_free_bytes(p, len);
+        bytes
+    };
+    assert_eq!(parse(&result), (STATUS_SNIPPETS, Vec::new()));
+
+    let content = utf16(D0);
+    let mut sentinel = 0u8;
+    p = &mut sentinel;
+    // SAFETY: live request and UTF-16 slices, and distinct writable output slots.
+    let rc = unsafe {
+        ffi_jvm_highlight_unified_alloc(
+            h,
+            req.as_ptr(),
+            req.len(),
+            0,
+            0,
+            content.as_ptr(),
+            content.len(),
+            &mut p,
+            &mut len,
+        )
+    };
+    assert_eq!(rc, FfiStatus::Search.code());
+    assert!(p.is_null());
+    assert_eq!(len, 0);
+    let message = crate::error::last_error();
+    assert!(message.contains("IllegalArgumentException"), "{message}");
+    assert!(
+        message.contains("field 'tvpos' was indexed without offsets"),
+        "{message}"
+    );
+    assert_eq!(jvm_reader::ffi_close_jvm_reader(h), 0);
+}
+
+#[test]
+fn thai_iterator_uses_host_utf16_boundaries_and_reports_host_failure() {
+    use lucene_highlighter::unified::break_iterators::{word_instance_for, DONE};
+
+    // The callback and the iterator factory are installed for the process lifetime.
+    const CHILD: &str = "LUCENE_FFI_TEST_THAI_WORDS";
+    if std::env::var_os(CHILD).is_none() {
+        let result = std::process::Command::new(std::env::current_exe().unwrap())
+            .arg("--exact")
+            .arg("jvm_highlight::tests::thai_iterator_uses_host_utf16_boundaries_and_reports_host_failure")
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{result:?}");
+        assert!(
+            String::from_utf8_lossy(&result.stdout).contains("1 passed"),
+            "{result:?}"
+        );
+        return;
+    }
+
+    const TEXT: &str = "ภาษาไทย😀";
+    // SENTINEL: `-1` means the host could not segment this text.
+    unsafe extern "C" fn test_thai_boundaries(
+        text: *const u16,
+        len: i64,
+        out: *mut i32,
+        cap: i64,
+    ) -> i64 {
+        // ภาษา, ไทย and a supplementary character occupying two UTF-16 units.
+        if len != 9 || cap != 11 {
+            return -1;
+        }
+        // SAFETY: the host callback receives len readable units, checked to be nine.
+        let units = unsafe { std::slice::from_raw_parts(text, 9) };
+        if !units.iter().copied().eq(TEXT.encode_utf16()) {
+            return -1;
+        }
+        let bounds = [0, 4, 7, 9];
+        // SAFETY: the independent output has eleven slots, of which we write four.
+        unsafe { std::ptr::copy_nonoverlapping(bounds.as_ptr(), out, bounds.len()) };
+        4
+    }
+
+    let text = utf16(TEXT);
+    assert_eq!(thai_word_boundaries(&text), None);
+    // SAFETY: this permanent Rust callback has no thread-local or JVM dependencies.
+    // The child exercises only the iterator after registration, with no JVM downcalls.
+    let rc = unsafe { ffi_jvm_highlight_set_thai_upcall(Some(test_thai_boundaries)) };
+    assert_eq!(rc, 0);
+    assert_eq!(thai_word_boundaries(&text), Some(vec![0, 4, 7, 9]));
+    assert_eq!(thai_word_boundaries(&utf16("unavailable")), None);
+    let mut it = word_instance_for(true);
+    it.set_text(&text);
+    assert_eq!(it.first(), 0);
+    assert_eq!(it.next(), 4);
+    assert_eq!(it.next(), 7);
+    assert_eq!(it.next(), 9);
+    assert_eq!(it.next(), DONE);
+    assert_eq!(it.preceding(9), 7);
+    assert_eq!(it.following(7), 9);
 }
