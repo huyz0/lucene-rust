@@ -14,7 +14,7 @@
 //!   --format F     ivf-f16 | hnsw (default ivf-f16)
 //!   --ef L         candidates (default 100; use 10, the hit count, for IVF)
 //!   --partition-clusters  IVF clusters per tenant (`set_ivf_partition_clusters`)
-//!   --queries Q    queries per tenant (default 100)
+//!   --queries Q    queries per tenant (default 100), plus 64 separate anchor vectors
 //!   --dir D        index directory (default /tmp/knn-tenants)
 //!   --sort S       tenant | composite | time (default tenant): the index
 //!                  sort, by tenant, by tenant then sub-partition, or by a
@@ -23,6 +23,8 @@
 //!                  filter on one of them (`<tenant>+sub`)
 //! ```
 #![allow(clippy::arithmetic_side_effects)]
+
+mod knn_anchors;
 
 use std::time::Instant;
 
@@ -46,6 +48,9 @@ use lucene_search::knn_search::{knn_top_hits_with, KnnTarget};
 use lucene_search::query::{BooleanQuery, Clause, TermQuery};
 use lucene_store::FsDirectory;
 
+mod knn_input;
+use knn_input::{invalid, read_bin};
+
 const K: usize = 10;
 
 /// Tenant sizes, how many tenants of each, and whether they are regions.
@@ -60,20 +65,6 @@ const CLASSES: [(usize, usize, bool); 9] = [
     (300, 3000, false),
     (30, 3000, false),
 ];
-
-fn read_bin(path: &str) -> (usize, usize, Vec<f32>) {
-    let bytes = std::fs::read(path).unwrap_or_else(|e| panic!("{path}: {e}"));
-    let n = u32::from_le_bytes(bytes[0..4].try_into().unwrap()) as usize;
-    let d = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
-    (
-        n,
-        d,
-        bytes[8..]
-            .chunks_exact(4)
-            .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
-            .collect(),
-    )
-}
 
 struct Rng(u64);
 impl Rng {
@@ -120,6 +111,9 @@ fn main() {
         .collect();
     let n: usize = opt("--n").map_or(8_000_000 / scale, |s| s.parse().unwrap());
     let segments: usize = opt("--segments").map_or(4, |s| s.parse().unwrap());
+    if segments == 0 {
+        invalid("--segments must be positive".into());
+    }
     let fmt = opt("--format").unwrap_or_else(|| "ivf-f16".into());
     let ef: usize = opt("--ef").map_or(100, |s| s.parse().unwrap());
     let partition_clusters = args.iter().any(|a| a == "--partition-clusters");
@@ -127,8 +121,20 @@ fn main() {
     let sort_mode = opt("--sort").unwrap_or_else(|| "tenant".into());
     const SUBS: u64 = 16;
     let sub_of = |i: usize| Rng(i as u64 ^ 0x5DEE_CE66).next() % SUBS;
-    let (_, dim, mut src) = read_bin(&format!("{prefix}.base.fbin"));
-    let (nq_all, _, mut queries) = read_bin(&format!("{prefix}.query.fbin"));
+    let (_, dim, mut src) = read_bin(&format!("{prefix}.base.fbin"), f32::from_le_bytes);
+    let (nq_all, query_dim, mut queries) =
+        read_bin(&format!("{prefix}.query.fbin"), f32::from_le_bytes);
+    if query_dim != dim {
+        invalid(format!(
+            "{prefix}.query.fbin: expected dimension {dim}, found {query_dim}"
+        ));
+    }
+    let anchors_from = knn_anchors::start(
+        nq_all,
+        nq,
+        classes.iter().filter(|c| c.2).map(|c| c.1).sum(),
+    )
+    .unwrap_or_else(|error| invalid(format!("{prefix}.query.fbin: {error}")));
     src.chunks_exact_mut(dim)
         .chain(queries.chunks_exact_mut(dim))
         .for_each(normalize);
@@ -137,7 +143,6 @@ fn main() {
     // The data set, made once and kept: vectors, then each one's tenant.
     let base_path = format!("{out}.{n}.base.fbin");
     let tenant_path = format!("{out}.{n}.tenants.u32");
-    let anchors_from = nq_all - 64;
     let mut tenants_meta: Vec<(usize, bool, usize)> = Vec::new(); // (size, region, anchor query)
     for &(size, count, region) in &classes {
         for _ in 0..count {
@@ -150,11 +155,21 @@ fn main() {
         }
     }
     let assigned: usize = tenants_meta.iter().map(|t| t.0).sum();
-    assert!(assigned <= n, "tenants hold {assigned} > {n}");
+    if assigned > n {
+        eprintln!("--n {n} is too small for --scale {scale}. The tenant classes require at least {assigned} documents");
+        std::process::exit(2);
+    }
     let (base, tenant): (Vec<f32>, Vec<u32>) = if std::path::Path::new(&tenant_path).exists() {
-        let (_, _, b) = read_bin(&base_path);
-        let t = std::fs::read(&tenant_path)
-            .unwrap()
+        let (rows, width, b) = read_bin(&base_path, f32::from_le_bytes);
+        if rows != n || width != dim {
+            invalid(format!("{base_path}: expected {n} rows of dimension {dim}"));
+        }
+        let bytes =
+            std::fs::read(&tenant_path).unwrap_or_else(|e| invalid(format!("{tenant_path}: {e}")));
+        if n.checked_mul(4) != Some(bytes.len()) {
+            invalid(format!("{tenant_path}: expected exactly {n} tenant IDs"));
+        }
+        let t = bytes
             .chunks_exact(4)
             .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
             .collect();
