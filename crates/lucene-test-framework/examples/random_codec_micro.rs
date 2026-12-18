@@ -294,3 +294,56 @@ fn main() {
         }
     }
 }
+
+#[test]
+fn postings_token_includes_each_java_candidate_setting_in_order() {
+    // RandomCodecMicro.token hashes only settings declared by the candidate.
+    // Include candidates outside the timed seed's restricted format list.
+    for (format, name, settings) in [
+        (
+            PostingsFormat::Lucene104 {
+                min_items: 25,
+                max_items: 48,
+            },
+            "Lucene104",
+            &[("minTermBlockSize", 25), ("maxTermBlockSize", 48)][..],
+        ),
+        (
+            PostingsFormat::BlockTreeOrds {
+                min_items: 16,
+                max_items: 40,
+            },
+            "BlockTreeOrds",
+            &[("minTermBlockSize", 16), ("maxTermBlockSize", 40)],
+        ),
+        (
+            PostingsFormat::FixedGap {
+                term_index_interval: 17,
+            },
+            "LuceneFixedGap",
+            &[("termIndexInterval", 17)][..],
+        ),
+        (
+            PostingsFormat::VarGapFixedInterval {
+                term_index_interval: 17,
+            },
+            "LuceneVarGapFixedInterval",
+            &[("termIndexInterval", 17)][..],
+        ),
+        (
+            PostingsFormat::VarGapDocFreqInterval {
+                term_index_interval: 17,
+                doc_freq_threshold: 9,
+            },
+            "LuceneVarGapDocFreqInterval",
+            &[("termIndexInterval", 17), ("docFreqThreshold", 9)],
+        ),
+    ] {
+        let mut digest = Digest::default();
+        digest.text(name);
+        for &(key, value) in settings {
+            digest.setting(key, value);
+        }
+        assert_eq!(postings_token(&format), digest.0, "{name}");
+    }
+}

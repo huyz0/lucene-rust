@@ -310,3 +310,58 @@ fn main() {
         );
     }
 }
+
+#[test]
+fn sparse_norms_resume_at_the_next_stride_after_an_exact_miss() {
+    use lucene_test_framework::codecs::asserting_norms::AssertingNormsProducer;
+    let mut source = AssertingNormsProducer::new(Source::new(65, true), 65);
+    source.check_integrity().unwrap();
+    let mut merge = source.get_merge_instance();
+    {
+        let mut sparse = merge.get_norms(&field("sparse", 1)).unwrap();
+        assert_eq!(sparse.doc_id(), -1);
+        assert_eq!(sparse.cost(), 22);
+        assert!(!sparse.advance_exact(2).unwrap());
+        assert_eq!(sparse.doc_id(), 2);
+        assert_eq!(sparse.next_doc().unwrap(), 3);
+        assert_eq!(sparse.long_value(), 18);
+        assert_eq!(sparse.advance(61).unwrap(), 63);
+        assert_eq!(sparse.long_value(), 1038);
+        assert_eq!(sparse.next_doc().unwrap(), NO_MORE_DOCS);
+        let mut dense = source.get_norms(&field("dense", 0)).unwrap();
+        assert_eq!(dense.cost(), 65);
+        assert!(dense.advance_exact(64).unwrap());
+        assert_eq!(dense.long_value(), 1868);
+    }
+    assert_eq!(merge.delegate().values.get(), 2);
+    assert_eq!(source.delegate().values.get(), 1);
+    merge.close().unwrap();
+    source.close().unwrap();
+}
+
+#[test]
+fn validation_and_consumer_walk_independent_cursors() {
+    let source = Source::new(7, true);
+    let mut validator = AssertingNormsConsumer::new(
+        Target {
+            expected: &source as *const Source as usize,
+            digest: 0,
+            calls: 0,
+        },
+        7,
+    );
+    validator
+        .add_norms_field(&field("sparse", 1), &source)
+        .unwrap();
+    assert_eq!(
+        validator.delegate().digest,
+        [-33_i64, 18, 69]
+            .into_iter()
+            .fold(0, |d, n| step(d, n as u64))
+    );
+    assert_eq!(
+        (source.gets.get(), source.nexts.get(), source.values.get()),
+        (2, 8, 6)
+    );
+    validator.close().unwrap();
+}

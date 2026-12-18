@@ -69,3 +69,23 @@ test = true
 [[example]]
 name = "format_suites"
 test = true
+
+[[example]]
+name = "asserting_norms_micro"
+test = true
+
+[[example]]
+name = "cranky_codec_micro"
+test = true
+
+[[example]]
+name = "cranky_stored_fields_micro"
+test = true
+
+[[example]]
+name = "cranky_term_vectors_micro"
+test = true
+
+[[example]]
+name = "random_codec_micro"
+test = true
