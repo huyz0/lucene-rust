@@ -179,7 +179,7 @@ final class DirectShardSearch implements ActionFilter {
     }
 
     /** What to search: the one index's shards, the copy of each, and the request's paging. */
-    private record Plan(String index, SearchSourceBuilder source, ShardRouting[] copies, int from, int size, long countLimit, long start) {}
+    private record Plan(String index, SearchSourceBuilder source, ShardRouting[] copies, DirectWindow window, long start) {}
 
     private Plan plan(SearchRequest search) {
         long start = System.nanoTime();
@@ -220,10 +220,8 @@ final class DirectShardSearch implements ActionFilter {
         if (pipeline != null && pipeline.equals("_none") == false) {
             return null;
         }
-        int size = source.size() < 0 ? 10 : source.size();
-        int from = Math.max(source.from(), 0);
-        if (from + size > DirectSearch.MAX_SIZE || from + size > meta.getSettings().getAsInt("index.max_result_window", 10_000)
-            || source.searchAfter() != null && (source.sorts() == null || from > 0)) {
+        DirectWindow window = DirectWindow.plan(source, meta.getSettings().getAsInt("index.max_result_window", 10_000));
+        if (window == null) {
             return null;
         }
         Map<String, java.util.Set<String>> routing = resolver.get().resolveSearchRouting(state, search.routing(), search.indices());
@@ -248,9 +246,7 @@ final class DirectShardSearch implements ActionFilter {
             }
             copies[i++] = chosen;
         }
-        Integer tracked = source.trackTotalHitsUpTo();
-        long countLimit = tracked == null ? DirectSearch.TOTAL_HITS_THRESHOLD : tracked < 0 ? 0 : tracked == Integer.MAX_VALUE ? Long.MAX_VALUE : tracked;
-        return new Plan(concrete[0], source, copies, from, size, countLimit, start);
+        return new Plan(concrete[0], source, copies, window, start);
     }
 
     /**
@@ -355,7 +351,7 @@ final class DirectShardSearch implements ActionFilter {
             for (int k = 0; k < positions.length; k++) {
                 shardIds[k] = copies[positions[k]].shardId().id();
             }
-            ShardRequest request = new ShardRequest(plan.index(), shardIds, plan.source(), plan.from() + plan.size(), plan.countLimit());
+            ShardRequest request = new ShardRequest(plan.index(), shardIds, plan.source(), plan.window().room(), plan.window().countLimit());
             if (task != null) {
                 request.setParentTask(local, task.getId());
             }
@@ -428,7 +424,7 @@ final class DirectShardSearch implements ActionFilter {
             if (declined.get() == false) {
                 ShardHits s;
                 try (NativeMemory.Scope scope = DirectGuard.scope(task)) {
-                    s = searchLocal(copy.shardId(), i, plan.source(), plan.from() + plan.size(), plan.countLimit(), local);
+                    s = searchLocal(copy.shardId(), i, plan.source(), plan.window().room(), plan.window().countLimit(), local);
                 }
                 if (s == null) {
                     declined.set(true);
@@ -721,17 +717,13 @@ final class DirectShardSearch implements ActionFilter {
             ordered[i] = perShard[original[i]];
         }
         perShard = ordered;
-        TopDocs merged = sort == null ? TopDocs.merge(plan.from(), plan.size(), perShard) : TopDocs.merge(sort, plan.from(), plan.size(), (TopFieldDocs[]) perShard);
+        TopDocs merged = sort == null ? TopDocs.merge(plan.window().from(), plan.window().size(), perShard) : TopDocs.merge(sort, plan.window().from(), plan.window().size(), (TopFieldDocs[]) perShard);
         SearchHit[] hits = page(source, results, merged, original);
         if (hits == null) {
             return null;
         }
-        TotalHits totalHits = null;
-        if (plan.countLimit() > 0) {
-            boolean gte = lowerBound || total > plan.countLimit();
-            totalHits = new TotalHits(gte ? Math.min(total, plan.countLimit()) : total, gte ? TotalHits.Relation.GREATER_THAN_OR_EQUAL_TO : TotalHits.Relation.EQUAL_TO);
-        }
-        if (plan.size() == 0 || hits.length == 0 && total == 0) {
+        TotalHits totalHits = plan.window().total(total, lowerBound);
+        if (plan.window().size() == 0 || hits.length == 0 && total == 0) {
             maxScore = Float.NaN;
         }
         SearchHits searchHits = new SearchHits(hits, totalHits, maxScore);

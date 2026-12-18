@@ -85,6 +85,10 @@ written), `method.engine` picks the k-NN engine. `extended` needs
 | `-Daccelerated.fetch.source_prefilter=false` | JVM system property | `true` | stop dropping, natively, the `_source` members a request's includes and excludes drop before OpenSearch filters the rest. The results are the same either way; an escape hatch |
 | `-Daccelerated.library.path=FILE` | JVM system property | the zip's `native/<os>-<arch>/` | load `liblucene_ffi.so` from elsewhere; for testing a custom build |
 
+With `track_total_hits: false`, the response omits `hits.total`. Numeric zero keeps it.
+For `track_total_hits: 0`, the value is zero and the relation is `gte` when there are matches
+or when `size` is zero. An empty result with positive `size` reports `eq`.
+
 `index.testing.fault_injection` exists for tests only. Do not set
 it: with it on, a document carrying a `__accelerated_panic` field makes the
 writer panic.
