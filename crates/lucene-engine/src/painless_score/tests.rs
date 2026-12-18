@@ -757,3 +757,37 @@ fn a_build_without_javascript_refuses_host_scripts_before_execution() {
         Err(Error::IllegalArgument(message)) if message.contains("feature js"))
     );
 }
+
+#[test]
+fn similarity_scripts_require_a_double_even_for_numeric_results() {
+    assert_eq!(script_double(&Value::Double(1.25)).unwrap(), 1.25);
+    let error = script_double(&Value::Int(7)).unwrap_err();
+    assert!(error.to_string().contains("a similarity script returned 7"));
+}
+
+#[test]
+fn aggregation_script_is_bound_to_the_metric_and_sum_is_computed_per_document() {
+    use crate::agg_tree::{aggregate_tree_blobs, AGG_SCRIPT_METRIC};
+    use lucene_aggs::metric_aggs::{NEED_COUNT, NEED_SUM};
+    let script = spec_blob(SOURCE_SCRIPT | 5, b"return 2.5;", &[]);
+    let mut tree = Blob::default()
+        .u8(1)
+        .u8(AGG_SCRIPT_METRIC)
+        .u8(NEED_COUNT | NEED_SUM);
+    tree.0.extend_from_slice(&script.0);
+    let tree = tree.u8(0).i32(0);
+    let h = crate::query_tests::reader();
+    let result = aggregate_tree_blobs(
+        &h,
+        &[
+            crate::query_blob::QUERY_TREE,
+            crate::query_blob::NODE_MATCH_ALL,
+        ],
+        &tree.0,
+    )
+    .unwrap();
+    let mut c = Cursor::new(&result);
+    assert_eq!(c.i32().unwrap(), 1);
+    assert_eq!(c.i64().unwrap(), 4);
+    assert_eq!(c.f64().unwrap(), 10.0);
+}

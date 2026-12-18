@@ -50,23 +50,29 @@ fn painless_score_bench() {
     let blobs = std::fs::read_to_string(std::env::var("PAINLESS_BENCH_BLOBS").unwrap()).unwrap();
     for line in blobs.lines() {
         let cols: Vec<&str> = line.split('\t').collect();
-        let mut b = Blob::tree()
-            .u8(NODE_PAINLESS_SCORE)
-            .u8(5)
-            .u8(1)
-            .bytes(&unhex(cols[1]))
-            .bytes(&unhex(cols[2]))
-            .str("idx")
-            .i32(0)
-            .i32(0)
-            .i32(cols.len() as i32 - 3);
-        for f in &cols[3..] {
-            let (name, kind) = f.split_once(':').unwrap();
-            b = b.str(name).u8(kind.parse().unwrap());
-        }
+        let spec = score_spec(&unhex(cols[1]), &unhex(cols[2]), &cols[3..]);
+        let b = Blob::tree().u8(NODE_PAINLESS_SCORE).u8(5).raw(&spec);
         let t = time(&b);
         println!("{}\t{:.2} ns/doc (script {:.2})", cols[0], t, t - base);
     }
+    assert_eq!(crate::jvm_reader::ffi_close_jvm_reader(h), 0);
+}
+
+pub(super) fn score_spec(ir: &[u8], params: &[u8], fields: &[&str]) -> Blob {
+    let mut b = Blob::default()
+        .u8(1)
+        .bytes(ir)
+        .bytes(params)
+        .str("idx")
+        .i32(0)
+        .i32(0)
+        .i32(fields.len() as i32);
+    for f in fields {
+        let (name, kind) = f.split_once(':').unwrap();
+        // Benchmark fields have no aliases, so the doc-values name matches the script name.
+        b = b.str(name).str(name).u8(kind.parse().unwrap());
+    }
+    b
 }
 
 struct OneAndHalf;

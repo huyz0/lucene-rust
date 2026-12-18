@@ -1194,3 +1194,31 @@ fn metric_map_script_refuses_another_contexts_script() {
     let map = PainlessMetricMap::new(spec, Constant::Map(vec![])).unwrap();
     assert_eq!(map.finish().unwrap(), Constant::Map(vec![]));
 }
+
+#[test]
+fn benchmark_encodes_script_and_doc_values_names() {
+    let case = cases()
+        .into_iter()
+        .find(|c| {
+            c.source
+                == "doc['price'].size() == 0 ? 0 : doc['price'].value / (1 + doc['likes'].value)"
+        })
+        .unwrap();
+    let mut r = Reader(&case.spec);
+    let _needs_score = r.u8();
+    let blob = super::bench::score_spec(&r.bytes(), &r.bytes(), &["price:1", "likes:0"]);
+    assert_eq!(check(&blob.0).unwrap(), None);
+    let spec = decode_spec(&mut Cursor::new(&blob.0)).unwrap();
+    let fields: Vec<_> = spec
+        .fields
+        .iter()
+        .map(|f| (f.name.as_str(), f.read.as_str(), f.kind))
+        .collect();
+    assert_eq!(
+        fields,
+        [
+            ("price", "price", FieldKind::Double),
+            ("likes", "likes", FieldKind::Long)
+        ]
+    );
+}

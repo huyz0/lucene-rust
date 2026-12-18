@@ -2928,3 +2928,6 @@ pub fn live_doc_values_blob(
     let out = encode_live_doc_values(fields, &values)?;
     Ok(out)
 }
+
+#[cfg(test)]
+mod tests;
