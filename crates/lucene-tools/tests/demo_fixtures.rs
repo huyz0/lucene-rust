@@ -111,7 +111,8 @@ fn mask_doc_ids(s: &str) -> Vec<String> {
                 let tail = rest.trim_start_matches(|c: char| c.is_ascii_digit());
                 format!("doc=#{tail}")
             }
-            _ => l.to_string(),
+            Some(_) => format!("invalid doc id: {l}"),
+            None => l.to_string(),
         })
         .collect();
     lines.sort_unstable();
@@ -122,6 +123,7 @@ fn mask_doc_ids(s: &str) -> Vec<String> {
 fn walk_comparisons_keep_duplicate_hits_scores_and_line_endings() {
     let hits = mask_doc_ids("doc=12 score=1.0\ndoc=3 score=1.0\n");
     assert_eq!(hits, ["doc=# score=1.0\n", "doc=# score=1.0\n"]);
+    assert_ne!(hits, mask_doc_ids("doc=# score=1.0\ndoc=3 score=1.0\n"));
     assert_ne!(hits, mask_doc_ids("doc= score=1.0\ndoc=3 score=1.0\n"));
     assert_ne!(hits, mask_doc_ids("doc=2 score=1.0\ndoc=3 score=1.1\n"));
     assert_eq!(sorted_lines("b\na\na\n"), ["a\n", "a\n", "b\n"]);
