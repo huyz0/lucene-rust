@@ -2439,3 +2439,203 @@ fn vector_search_pins_metadata_and_codes_but_only_warms_random_access_files() {
         assert!(warm.is_empty());
     }
 }
+
+#[test]
+fn nested_source_reaches_children_beyond_the_first_parent_window() {
+    use crate::derived_source::{
+        DerivedFields, VectorSource, DERIVED_VECTOR_FIELDS, NESTED_DERIVED_VECTOR_FIELDS,
+    };
+    use lucene_codecs::stored_fields::DocumentVisitor;
+    use lucene_index::document::{
+        Document, Field, KnnByteVectorField, KnnFloatVectorField, NumericDocValuesField,
+        StoredValue, VectorSimilarityFunction,
+    };
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+    use lucene_store::byte_buffers_directory::ByteBuffersDirectory;
+
+    let dir = ByteBuffersDirectory::new();
+    let masked = br#"{"items":[{"f":1,"b":1},{"f":1}],"root":1}"#;
+    {
+        let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+        writer.set_max_buffered_docs(10000).unwrap();
+        for id in 0..7656 {
+            let mut d = Document::new();
+            if matches!(id, 1 | 152 | 153 | 1654 | 7655) {
+                d.add(NumericDocValuesField::new("_primary_term", 1));
+            }
+            let sim = VectorSimilarityFunction::Euclidean;
+            if matches!(id, 0 | 2 | 151) {
+                d.add(KnnFloatVectorField::new("items.f", vec![id as f32, 1.], sim).unwrap());
+            }
+            if id == 2 {
+                d.add(KnnByteVectorField::new("items.b", vec![255, 42], sim).unwrap());
+            }
+            if id == 152 {
+                d.add(KnnByteVectorField::new("root", vec![3, 4], sim).unwrap());
+                d.add(Field::stored(
+                    "_source",
+                    StoredValue::Binary(masked.to_vec()),
+                ));
+            }
+            writer.add_fields_document(&d).unwrap();
+        }
+        writer.commit().unwrap();
+    }
+    let reader = DirectoryReader::open(&dir).unwrap();
+    assert_eq!(reader.segment_readers().len(), 1);
+    let mut seg = reader.segment_readers()[0].clone();
+    let fields = DerivedFields::from_attributes(
+        &[
+            (DERIVED_VECTOR_FIELDS.into(), "root".into()),
+            (
+                NESTED_DERIVED_VECTOR_FIELDS.into(),
+                "items.f,items.b".into(),
+            ),
+        ],
+        seg.field_infos(),
+    )
+    .unwrap();
+    seg.derived_source = Some(Arc::new(fields));
+    let mut source = DocumentVisitor::all();
+    assert!(seg.visit_source_document(152, &mut source).unwrap());
+    assert_eq!(
+        source.into_document().fields[0].value,
+        StoredValue::Binary(
+            br#"{"items":[{"f":[2.0,1.0],"b":[-1,42]},{"f":[151.0,1.0]}],"root":[3,4]}"#.to_vec()
+        )
+    );
+    // The enclosing block ends at the parent. An adjacent parent has no
+    // children, and each wider window must stop at its own previous parent.
+    for (parent, first) in [
+        (0, None),
+        (1, Some(0)),
+        (152, Some(2)),
+        (153, None),
+        (1654, Some(154)),
+        (7655, Some(1655)),
+    ] {
+        let mut vectors = SegmentVectors::new(&seg, parent);
+        assert_eq!(vectors.first_child().unwrap(), first, "parent {parent}");
+        assert_eq!(vectors.first_child().unwrap(), first);
+    }
+    let number = seg.field_infos().field_by_name("items.f").unwrap().number;
+    let mut adjacent = SegmentVectors::new(&seg, 153);
+    assert!(adjacent.child_float_vectors(number).unwrap().is_empty());
+}
+
+#[test]
+fn a_partial_view_preserves_the_values_and_order_of_visible_stored_fields() {
+    use lucene_codecs::stored_fields::{self, StoredFieldVisitor, VisitStatus};
+    use lucene_index::document::{Document, Field, StoredValue};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+    use lucene_store::byte_buffers_directory::ByteBuffersDirectory;
+
+    let dir = ByteBuffersDirectory::new();
+    let values = [
+        StoredValue::String("sample".into()),
+        StoredValue::Binary(vec![0, 255, 3, 4]),
+        StoredValue::Int(-7),
+        StoredValue::Long(i64::MAX),
+        StoredValue::Float(1.5),
+        StoredValue::Double(-0.25),
+    ];
+    {
+        let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+        let mut d = Document::new();
+        for (i, v) in values.iter().enumerate() {
+            d.add(Field::stored(format!("v{i}"), v.clone()));
+            d.add(Field::stored("other", StoredValue::Binary(vec![99; 8])));
+        }
+        writer.add_fields_document(&d).unwrap();
+        writer.commit().unwrap();
+    }
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let original = &reader.segment_readers()[0];
+    let view = original
+        .with_hidden_fields(&["other".to_string()].into())
+        .unwrap();
+    let got = view.stored_document(0).unwrap().unwrap();
+    assert_eq!(
+        got.fields.into_iter().map(|f| f.value).collect::<Vec<_>>(),
+        values
+    );
+    assert_eq!(
+        original.stored_document(0).unwrap().unwrap().fields.len(),
+        12
+    );
+
+    #[derive(Default)]
+    struct Deferred(Vec<(i32, bool, usize)>);
+    impl StoredFieldVisitor for Deferred {
+        fn needs_field(&mut self, _: i32) -> stored_fields::Result<VisitStatus> {
+            Ok(VisitStatus::Yes)
+        }
+        fn defer_values_from(&self) -> usize {
+            4
+        }
+        fn deferred_field(
+            &mut self,
+            n: i32,
+            string: bool,
+            len: usize,
+        ) -> stored_fields::Result<()> {
+            self.0.push((n, string, len));
+            Ok(())
+        }
+    }
+    let mut deferred = Deferred::default();
+    assert!(view.visit_stored_document(0, &mut deferred).unwrap());
+    let field = |name| original.field_infos().field_by_name(name).unwrap().number;
+    assert_eq!(
+        deferred.0,
+        [(field("v0"), true, 6), (field("v1"), false, 4)]
+    );
+}
+
+#[test]
+fn stacked_reader_views_keep_each_binary_fields_mask_local() {
+    use crate::reader::LeafReader;
+    use lucene_codecs::value_mask::{SharedMask, ValueMask};
+    use lucene_index::document::{BinaryDocValuesField, Document};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+    use lucene_store::byte_buffers_directory::ByteBuffersDirectory;
+    #[derive(Debug)]
+    struct Prefix(u8);
+    impl ValueMask for Prefix {
+        fn apply(&self, raw: &[u8]) -> lucene_store::Result<Vec<u8>> {
+            Ok([&[self.0][..], raw].concat())
+        }
+    }
+    let dir = ByteBuffersDirectory::new();
+    {
+        let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+        let mut d = Document::new();
+        d.add(BinaryDocValuesField::new("a", b"alpha".to_vec()));
+        d.add(BinaryDocValuesField::new("b", b"beta".to_vec()));
+        writer.add_fields_document(&d).unwrap();
+        writer.commit().unwrap();
+    }
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let raw = &reader.segment_readers()[0];
+    let view = |seg: &SegmentReader, name: &str, prefix| {
+        let mask: SharedMask = Arc::new(Prefix(prefix));
+        seg.with_security_view(&Default::default(), &[(name.to_string(), mask)].into())
+            .unwrap()
+    };
+    let read = |seg: &SegmentReader, name: &str| {
+        let mut values = seg.binary_doc_values(name).unwrap().unwrap();
+        assert!(values.advance_exact(0).unwrap());
+        values.binary_value().to_vec()
+    };
+    let first = view(raw, "a", b'1');
+    // Materialize the first view's metadata before cloning it.
+    assert_eq!(read(&first, "a"), b"1alpha");
+    let second = view(&first, "b", b'2');
+    assert_eq!(read(&second, "a"), b"1alpha");
+    assert_eq!(read(&second, "b"), b"2beta");
+    assert_eq!(read(&first, "b"), b"beta");
+    assert_eq!(read(raw, "a"), b"alpha");
+}

@@ -29,7 +29,7 @@ OVER = {
     "crates/lucene-codecs/src/doc_values.rs": 6046,
     "crates/lucene-search/src/top_field.rs": 5630,
     "crates/lucene-codecs/src/blocktree.rs": 5696,
-    "crates/lucene-search/src/directory_reader.rs": 3574,
+    "crates/lucene-search/src/directory_reader.rs": 3571,
     "crates/lucene-search/src/vector_query.rs": 3894,
     "crates/lucene-codecs/src/fst.rs": 3907,
     "crates/lucene-analysis/src/en/kstem_data.rs": 3791,

@@ -348,12 +348,8 @@ final class DerivedSourceStoredFieldsFormat extends StoredFieldsFormat {
             if (parent == 0 || pt == null || readers.docValues == null) {
                 return -1;
             }
-            int last = -1;
             for (int offset : new int[] { 150, 1500, 6000, Integer.MAX_VALUE }) {
                 int start = (int) Math.max(0L, (long) parent - offset);
-                if (start <= last) {
-                    break;
-                }
                 NumericDocValues dv = readers.docValues.getNumeric(pt);
                 int previous = -1;
                 for (int d = dv.advance(start); d < parent; d = dv.nextDoc()) {
@@ -362,7 +358,6 @@ final class DerivedSourceStoredFieldsFormat extends StoredFieldsFormat {
                 if (previous >= 0 || start == 0) {
                     return parent - previous <= 1 ? -1 : previous + 1;
                 }
-                last = start;
             }
             return -1;
         }

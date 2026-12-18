@@ -604,7 +604,7 @@ mod tests {
             Ok(self.2.clone())
         }
         fn child_byte_vectors(&mut self, _: i32) -> stored_fields::Result<Vec<Vec<u8>>> {
-            Ok(Vec::new())
+            Ok(vec![self.1.clone()])
         }
     }
 
@@ -733,5 +733,118 @@ mod tests {
         assert_eq!(f.fields.len(), 1);
         assert_eq!(f.fields[0].path, "Emb");
         assert!(DerivedFields::from_attributes(&[], &infos).is_none());
+    }
+
+    #[test]
+    fn escaped_key_matching_preserves_the_original_json_spelling() {
+        let paths = [("a\u{8}\u{c}\n\r\t/\"\\😀", VectorEncoding::Byte)];
+        let input = r#"{"a\b\f\n\r\t\/\"\\\uD83D\uDE00":1,"untouched":[{},[],{"x":1}]}"#;
+        assert_eq!(
+            run(&paths, input).unwrap(),
+            input.replacen(":1", ":[1,-1]", 1)
+        );
+        for bad in [
+            r#"{"bad\q":1}"#,
+            r#"{"unfinished"#,
+            r#"{"unfinished\"#,
+            r#"{"bad\uX":1}"#,
+            r#"{"bad" 1}"#,
+            r#"{bad:1}"#,
+            r#"{"x":"open"#,
+            r#"{"x":}"#,
+            r#"{"x":"#,
+            r#"{"x":[1 2]}"#,
+            r#"{"n":[{} 2]}"#,
+        ] {
+            assert!(
+                matches!(
+                    run(&[("n.emb", VectorEncoding::Byte)], bad),
+                    Err(stored_fields::Error::DerivedSource(_))
+                ),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn nested_byte_vectors_only_consume_masked_children() {
+        let mut f = fields(&[("n.emb", VectorEncoding::Byte)]);
+        f.fields[0].nested = true;
+        let mut vectors = Fixed(Vec::new(), vec![128, 255], Vec::new());
+        let input = br#"{"n":[[],null,[{"emb":null},{"emb":1}],{},{"emb":1}]}"#;
+        let expected = br#"{"n":[[],null,[{"emb":null},{"emb":[-128,-1]}],{},{"emb":1}]}"#;
+        assert_eq!(inject(&f, input, &mut vectors).unwrap(), expected);
+    }
+
+    #[test]
+    fn exact_field_names_win_and_ambiguous_case_insensitive_vectors_are_skipped() {
+        use lucene_codecs::field_infos::VectorSimilarityFunction;
+        let vector = |name: &str, number| {
+            FieldInfo::new(name, number).with_vectors(
+                2,
+                VectorEncoding::Byte,
+                VectorSimilarityFunction::Euclidean,
+            )
+        };
+        let mut infos = FieldInfos {
+            fields: vec![
+                FieldInfo::new("_source", 0),
+                FieldInfo::new("EMB", 1),
+                vector("Emb", 2),
+                FieldInfo::new("eMB", 3),
+            ],
+        };
+        let attrs = [
+            (DERIVED_VECTOR_FIELDS.into(), "emb".into()),
+            (NESTED_DERIVED_VECTOR_FIELDS.into(), "emb".into()),
+        ];
+        let derived = DerivedFields::from_attributes(&attrs, &infos).unwrap();
+        assert_eq!(derived.fields.len(), 1);
+        assert!(derived.fields[0].nested);
+        assert_eq!(derived.fields[0].number, 2);
+        infos.fields.push(vector("EmB", 4));
+        assert!(DerivedFields::from_attributes(&attrs, &infos).is_none());
+        assert_eq!(field_info(&infos, "EmB").unwrap().number, 4);
+    }
+
+    #[test]
+    fn injecting_visitor_only_rewrites_the_source_binary() {
+        use stored_fields::{DocumentVisitor, FieldValue, StoredField};
+        let mut inner = DocumentVisitor::for_fields(&[0, 1, 2, 3, 4, 5, 6]);
+        let fields = fields(&[("v", VectorEncoding::Byte)]);
+        let mut vectors = Fixed(Vec::new(), vec![255], Vec::new());
+        let mut visitor = InjectingVisitor {
+            inner: &mut inner,
+            fields: &fields,
+            vectors: &mut vectors,
+        };
+        visitor.document_size(64, 7);
+        assert!(matches!(visitor.needs_field(0).unwrap(), VisitStatus::Yes));
+        assert!(matches!(visitor.needs_field(7).unwrap(), VisitStatus::No));
+        let json = br#"{"v":1}"#;
+        visitor.binary_field(0, json).unwrap();
+        visitor.binary_field(1, json).unwrap();
+        visitor.string_field(2, "tag").unwrap();
+        visitor.int_field(3, -4).unwrap();
+        visitor.long_field(4, i64::MAX).unwrap();
+        visitor.float_field(5, 1.25).unwrap();
+        visitor.double_field(6, -0.5).unwrap();
+        let expected = [
+            FieldValue::Binary(br#"{"v":[-1]}"#.to_vec()),
+            FieldValue::Binary(json.to_vec()),
+            FieldValue::String("tag".into()),
+            FieldValue::Int(-4),
+            FieldValue::Long(i64::MAX),
+            FieldValue::Float(1.25),
+            FieldValue::Double(-0.5),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(n, value)| StoredField {
+            field_number: n as i32,
+            value,
+        })
+        .collect::<Vec<_>>();
+        assert_eq!(inner.into_document().fields, expected);
     }
 }
