@@ -38,6 +38,10 @@ crc32fast.workspace = true
 proptest.workspace = true
 criterion.workspace = true
 
+[[example]]
+name = "verify_segment_checksums"
+test = true
+
 [[bench]]
 name = "indexing"
 harness = false

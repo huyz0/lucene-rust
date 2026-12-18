@@ -33,20 +33,27 @@ fn main() {
         }))
     };
     let config = MonitorConfiguration::default().set_index_path(&out, serializer);
-    let mut monitor = Monitor::with_configuration(
-        Arc::clone(&analyzer),
-        TermFilteredPresearcher::default(),
-        Vec::new(),
-        &config,
-    )
-    .expect("open the monitor");
-    let queries: Vec<MonitorQuery> = std::fs::read_to_string("fixtures/corpus/monitor-queries.txt")
-        .expect("run from the repository root")
+    let open = || {
+        Monitor::with_configuration(
+            Arc::clone(&analyzer),
+            TermFilteredPresearcher::default(),
+            Vec::new(),
+            &config,
+        )
+        .expect("open the monitor")
+    };
+    let mut monitor = open();
+    let corpus = std::fs::read_to_string("fixtures/corpus/monitor-queries.txt")
+        .expect("run from the repository root");
+    let mut by_id = BTreeMap::new();
+    let queries: Vec<MonitorQuery> = corpus
         .lines()
         .enumerate()
         .map(|(i, q)| {
+            let id = format!("q{i}");
+            by_id.insert(id.clone(), q);
             MonitorQuery::new(
-                format!("q{i}"),
+                id,
                 parser.parse(q).expect("a corpus query").to_clause(1),
                 Some(q.to_string()),
                 BTreeMap::new(),
@@ -55,4 +62,23 @@ fn main() {
         })
         .collect();
     monitor.register(queries).expect("register");
+    let ids = monitor.query_ids();
+    drop(monitor);
+
+    // Rebuild the query cache from disk. A query that decomposes into zero
+    // pieces has no stored document, so compare the IDs that were indexed.
+    let reopened = open();
+    let expected = std::fs::read_to_string("fixtures/data/monitor/persisted.txt")
+        .expect("read Java monitor counts");
+    assert_eq!(
+        format!("{} {}", reopened.query_count(), reopened.disjunct_count()),
+        expected.trim()
+    );
+    assert_eq!(reopened.query_ids(), ids);
+    for id in ids {
+        let query = reopened
+            .get_query(&id)
+            .expect("indexed query must be readable");
+        assert_eq!(query.query_string.as_deref(), Some(by_id[&id]), "{id}");
+    }
 }
