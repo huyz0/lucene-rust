@@ -47,16 +47,18 @@ fn esc(s: &str) -> String {
 
 fn unesc(s: &str) -> String {
     let mut out = String::new();
-    let mut it = s.chars().peekable();
+    let mut it = s.chars();
     while let Some(c) = it.next() {
         if c == '\\' {
             assert_eq!(it.next(), Some('u'));
             assert_eq!(it.next(), Some('{'));
             let mut hex = String::new();
-            for h in it.by_ref() {
+            loop {
+                let h = it.next().expect("unterminated Unicode escape");
                 if h == '}' {
                     break;
                 }
+                assert!(h.is_ascii_hexdigit(), "invalid Unicode escape: {s}");
                 hex.push(h);
             }
             let cp = u32::from_str_radix(&hex, 16).unwrap();
@@ -366,6 +368,10 @@ fn bytes(h: &str) -> Option<Vec<u8>> {
     if h == "null" {
         return None;
     }
+    assert!(
+        h.len().is_multiple_of(2) && h.bytes().all(|b| b.is_ascii_hexdigit()),
+        "invalid binary endpoint: {h}"
+    );
     Some(
         (0..h.len() / 2)
             .map(|i| u8::from_str_radix(&h[2 * i..2 * i + 2], 16).unwrap())
@@ -439,6 +445,81 @@ fn automata_case(out: &mut Out, args: &[String], probes: &[String]) {
 // ---- driver ----------------------------------------------------------------------
 
 #[test]
+fn escaped_probes_round_trip_without_rescanning_literal_backslashes() {
+    let probe = "\t\n\\u{41}😀";
+    assert_eq!(unesc(&esc(probe)), probe);
+}
+
+#[test]
+#[should_panic(expected = "unterminated Unicode escape")]
+fn rejects_partial_probe() {
+    unesc(r"\u{41");
+}
+
+#[test]
+#[should_panic(expected = "invalid Unicode escape")]
+fn rejects_signed_code_point() {
+    unesc(r"\u{+41}");
+}
+
+#[test]
+#[should_panic(expected = "invalid binary endpoint")]
+fn rejects_half_byte_endpoint() {
+    bytes("abc");
+}
+
+// Transition tables can share thousands of leading characters. Show the
+// differing column even when it lies beyond the first screen of text.
+fn first_difference(case: &str, java: &[String], rust: &[String]) -> Option<String> {
+    let i = (0..java.len().max(rust.len())).find(|&i| java.get(i) != rust.get(i))?;
+    let expected = java.get(i).map(String::as_str).unwrap_or("<none>");
+    let actual = rust.get(i).map(String::as_str).unwrap_or("<none>");
+    let column = expected
+        .chars()
+        .zip(actual.chars())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let excerpt = |s: &str| {
+        s.chars()
+            .skip(column.saturating_sub(80))
+            .take(400)
+            .collect::<String>()
+    };
+    Some(format!(
+        "{case}\n  result {}, column {}\n  java: {}\n  rust: {}",
+        i + 1,
+        column + 1,
+        excerpt(expected),
+        excerpt(actual)
+    ))
+}
+
+#[test]
+fn diagnoses_missing_and_extra_results_in_both_directions() {
+    let rows = ["ok".to_owned(), "run".to_owned()];
+    assert_eq!(
+        first_difference("case", &rows, &rows[..1]).unwrap(),
+        "case\n  result 2, column 1\n  java: run\n  rust: <none>"
+    );
+    assert_eq!(
+        first_difference("case", &rows[..1], &rows).unwrap(),
+        "case\n  result 2, column 1\n  java: <none>\n  rust: run"
+    );
+}
+
+#[test]
+fn diagnoses_first_change_past_a_long_unicode_prefix() {
+    let prefix = "Ω".repeat(500);
+    let java = [format!("{prefix}a"), "later".to_owned()];
+    let rust = [format!("{prefix}b")];
+    let message = first_difference("case", &java, &rust).unwrap();
+    assert!(message.contains("result 1, column 501"));
+    assert!(message.contains("Ωa\n"));
+    assert!(message.ends_with("Ωb"));
+    assert!(!message.contains(&prefix));
+}
+
+#[test]
 fn automata_match_lucene() {
     let text = std::fs::read_to_string(fixture()).expect("fixtures/data/automata/automata.tsv");
     let mut lines = text.lines().peekable();
@@ -450,15 +531,23 @@ fn automata_match_lucene() {
     let mut cases = 0;
     let mut compared = 0;
     let mut failures: Vec<String> = Vec::new();
-    let mut by_kind = std::collections::BTreeMap::<String, usize>::new();
+    let mut by_kind = std::collections::BTreeMap::new();
     while let Some(case_line) = lines.next() {
         let case: Vec<&str> = case_line.split('\t').collect();
         assert_eq!(case[0], "CASE", "{case_line}");
         let probe_line: Vec<&str> = lines.next().unwrap().split('\t').collect();
         assert_eq!(probe_line[0], "probes");
         let extra: Vec<String> = probe_line[2..].iter().map(|s| unesc(s)).collect();
-        let mut probes = global.clone();
-        probes.extend(extra.iter().cloned());
+        assert_eq!(
+            extra.len(),
+            probe_line[1].parse::<usize>().unwrap(),
+            "{case_line}"
+        );
+        assert!(
+            case[1] == "lev" || extra.is_empty(),
+            "unused probes: {case_line}"
+        );
+
         let mut expected = Vec::new();
         while let Some(l) = lines.peek() {
             if l.starts_with("CASE\t") {
@@ -476,37 +565,23 @@ fn automata_match_lucene() {
                 args[2].parse().unwrap(),
                 &global,
             ),
-            "lev" => lev(&mut out, &args, &probes),
+            "lev" => {
+                let mut probes = global.clone();
+                probes.extend(extra);
+                lev(&mut out, &args, &probes);
+            }
             "op" => op(&mut out, &args, &global),
             "automata" => automata_case(&mut out, &args, &global),
             other => panic!("unknown case kind {other}"),
         }
         cases += 1;
-        *by_kind.entry(case[1].to_string()).or_default() += 1;
+        *by_kind.entry(case[1]).or_insert(0usize) += 1;
         compared += expected.len();
-        if out.0 != expected {
-            let n = out.0.len().max(expected.len());
-            for i in 0..n {
-                let (g, e) = (out.0.get(i), expected.get(i));
-                if g != e {
-                    failures.push(format!(
-                        "{case_line}\n  line {i}\n  java: {}\n  rust: {}",
-                        e.map_or("<none>", |s| s.as_str())
-                            .chars()
-                            .take(400)
-                            .collect::<String>(),
-                        g.map_or("<none>", |s| s.as_str())
-                            .chars()
-                            .take(400)
-                            .collect::<String>()
-                    ));
-                    break;
-                }
-            }
+        if let Some(failure) = first_difference(case_line, &expected, &out.0) {
+            failures.push(failure);
         }
     }
     eprintln!("{cases} cases ({by_kind:?}), {compared} result lines compared");
-    assert!(cases > 250, "fixture looks truncated: {cases} cases");
     assert!(
         failures.is_empty(),
         "{} of {cases} cases differ from Lucene:\n{}",
@@ -518,4 +593,14 @@ fn automata_match_lucene() {
             .collect::<Vec<_>>()
             .join("\n")
     );
+    assert_eq!(
+        by_kind,
+        std::collections::BTreeMap::from([
+            ("automata", 45),
+            ("lev", 83),
+            ("op", 37),
+            ("regexp", 136),
+        ])
+    );
+    assert_eq!(compared, 4_349, "GenAutomata result count");
 }

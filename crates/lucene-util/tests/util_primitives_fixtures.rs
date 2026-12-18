@@ -47,8 +47,58 @@ fn within_one_ulp(got: f64, want: f64) -> bool {
     if got.to_bits() == want.to_bits() || (got.is_nan() && want.is_nan()) {
         return true;
     }
-    let (g, w) = (got.to_bits() as i64, want.to_bits() as i64);
-    (g >= 0) == (w >= 0) && (g - w).abs() <= 1
+    // Infinity borders both the largest finite value and a NaN payload.
+    got.is_finite()
+        && want.is_finite()
+        && got.is_sign_negative() == want.is_sign_negative()
+        && got.to_bits().abs_diff(want.to_bits()) <= 1
+}
+
+#[test]
+fn ulp_tolerance_preserves_sign_and_nonfinite_classes() {
+    for sign in [1.0, -1.0] {
+        let inf = sign * f64::INFINITY;
+        let nan = f64::from_bits(inf.to_bits() + 1);
+        assert!(within_one_ulp(inf, inf));
+        assert!(within_one_ulp(nan, f64::NAN));
+        assert!(!within_one_ulp(inf, nan));
+        assert!(!within_one_ulp(sign * f64::MAX, inf));
+        assert!(within_one_ulp(sign * f64::from_bits(1), sign * 0.0));
+        assert!(within_one_ulp(sign * (1.0 + f64::EPSILON), sign));
+        assert!(!within_one_ulp(sign * (1.0 + 2.0 * f64::EPSILON), sign));
+    }
+    assert!(!within_one_ulp(-0.0, 0.0));
+}
+
+#[test]
+fn fixture_hex_distinguishes_empty_from_zero() {
+    for encoded in ["-", "00", "0001ff"] {
+        assert_eq!(hex(&unhex(encoded)), encoded);
+    }
+}
+
+struct Case<'a> {
+    number: usize,
+    line: &'a str,
+}
+
+impl Case<'_> {
+    #[track_caller]
+    fn check<L: std::fmt::Debug + PartialEq<R>, R: std::fmt::Debug>(&self, got: L, want: R) {
+        assert_eq!(got, want, "line {}: {}", self.number, self.line);
+    }
+
+    #[track_caller]
+    fn check_ulp(&self, got: f64, want: f64) {
+        assert!(
+            within_one_ulp(got, want),
+            "line {}: {}. Rust {got:?} ({:#018x}), Java {want:?} ({:#018x})",
+            self.number,
+            self.line,
+            got.to_bits(),
+            want.to_bits()
+        );
+    }
 }
 
 /// Sign-extends two's-complement big-endian bytes to `n` bytes, so a
@@ -86,8 +136,10 @@ fn fbs_from_hex(h: &str, num_bits: usize) -> FixedBitSet {
 fn util_primitives_match_lucene() {
     let text = cases();
     let mut counts = std::collections::BTreeMap::<&str, usize>::new();
-    let mut ids: Option<IdGenerator> = None;
-    let mut consts = 0usize;
+    let mut ids = None;
+    let mut consts = std::collections::BTreeSet::new();
+    let mut previous_version = None;
+    let mut zigzag_input = None;
     // FixedBitSet script state.
     let mut a = FixedBitSet::new(1);
     let mut b = FixedBitSet::new(1);
@@ -95,113 +147,74 @@ fn util_primitives_match_lucene() {
 
     for (ln, line) in text.lines().enumerate() {
         let p: Vec<&str> = line.split(' ').collect();
-        let ctx = || format!("line {}: {line}", ln + 1);
+        let case = Case {
+            number: ln + 1,
+            line,
+        };
         let i64_ = |k: usize| p[k].parse::<i64>().unwrap();
         let i32_ = |k: usize| p[k].parse::<i32>().unwrap();
         let us = |k: usize| p[k].parse::<usize>().unwrap();
+        if zigzag_input.is_some() {
+            case.check(p[0], "zz");
+        }
         *counts.entry(p[0]).or_default() += 1;
         match p[0] {
             // --- BitUtil ---
-            "interleave" => {
-                assert_eq!(bit_util::interleave(i32_(1), i32_(2)), i64_(3), "{}", ctx())
+            "interleave" => case.check(bit_util::interleave(i32_(1), i32_(2)), i64_(3)),
+            "deinterleave" => case.check(bit_util::deinterleave(i64_(1)), i64_(2)),
+            "flipflop" => case.check(bit_util::flip_flop(i64_(1)), i64_(2)),
+            "nhp32" => case.check(bit_util::next_highest_power_of_two_i32(i32_(1)), i32_(2)),
+            "nhp64" => case.check(bit_util::next_highest_power_of_two_i64(i64_(1)), i64_(2)),
+            "izp" => {
+                // GenUtilPrimitives reuses this input for the int overload in the next row.
+                zigzag_input = Some(i32_(1));
+                case.check(bit_util::is_zero_or_power_of_two(i32_(1)).to_string(), p[2]);
             }
-            "deinterleave" => assert_eq!(bit_util::deinterleave(i64_(1)), i64_(2), "{}", ctx()),
-            "flipflop" => assert_eq!(bit_util::flip_flop(i64_(1)), i64_(2), "{}", ctx()),
-            "nhp32" => assert_eq!(
-                bit_util::next_highest_power_of_two_i32(i32_(1)),
-                i32_(2),
-                "{}",
-                ctx()
-            ),
-            "nhp64" => assert_eq!(
-                bit_util::next_highest_power_of_two_i64(i64_(1)),
-                i64_(2),
-                "{}",
-                ctx()
-            ),
-            "izp" => assert_eq!(
-                bit_util::is_zero_or_power_of_two(i32_(1)).to_string(),
-                p[2],
-                "{}",
-                ctx()
-            ),
             "zz" => {
-                assert_eq!(
-                    bit_util::zig_zag_encode(i64_(1)) as i64,
-                    i64_(2),
-                    "{}",
-                    ctx()
-                );
+                let v = zigzag_input.take().expect("zz must follow izp");
+                case.check(bit_util::zig_zag_encode_i32(v) as i32, i32_(3));
+                case.check(bit_util::zig_zag_encode(i64_(1)) as i64, i64_(2));
             }
             // --- MathUtil ---
             "log" => {
                 let want = if p[3] == "ERR" { None } else { Some(i32_(3)) };
-                assert_eq!(math_util::log_long(i64_(1), i32_(2)), want, "{}", ctx());
+                case.check(math_util::log_long(i64_(1), i32_(2)), want);
             }
-            "gcd" => assert_eq!(math_util::gcd(i64_(1), i64_(2)), i64_(3), "{}", ctx()),
-            "logd" => assert!(
-                within_one_ulp(math_util::log_double(d(p[1]), d(p[2])), d(p[3])),
-                "{}",
-                ctx()
-            ),
-            "asinh" => assert!(
-                within_one_ulp(math_util::asinh(d(p[1])), d(p[2])),
-                "{}",
-                ctx()
-            ),
-            "acosh" => assert!(
-                within_one_ulp(math_util::acosh(d(p[1])), d(p[2])),
-                "{}",
-                ctx()
-            ),
-            "atanh" => assert!(
-                within_one_ulp(math_util::atanh(d(p[1])), d(p[2])),
-                "{}",
-                ctx()
-            ),
-            "sumrel" => assert_eq!(
+            "gcd" => case.check(math_util::gcd(i64_(1), i64_(2)), i64_(3)),
+            "logd" => case.check_ulp(math_util::log_double(d(p[1]), d(p[2])), d(p[3])),
+            "asinh" => case.check_ulp(math_util::asinh(d(p[1])), d(p[2])),
+            "acosh" => case.check_ulp(math_util::acosh(d(p[1])), d(p[2])),
+            "atanh" => case.check_ulp(math_util::atanh(d(p[1])), d(p[2])),
+            "sumrel" => case.check(
                 math_util::sum_relative_error_bound(i32_(1)).to_bits(),
                 d(p[2]).to_bits(),
-                "{}",
-                ctx()
             ),
-            "sumup" => assert_eq!(
+            "sumup" => case.check(
                 math_util::sum_upper_bound(d(p[1]), i32_(2)).to_bits(),
                 d(p[3]).to_bits(),
-                "{}",
-                ctx()
             ),
-            "umin" => assert_eq!(
-                math_util::unsigned_min(i32_(1), i32_(2)),
-                i32_(3),
-                "{}",
-                ctx()
-            ),
+            "umin" => case.check(math_util::unsigned_min(i32_(1), i32_(2)), i32_(3)),
             // --- NumericUtils ---
-            "d2sl" => assert_eq!(nu::double_to_sortable_long(d(p[1])), i64_(2), "{}", ctx()),
-            "sl2d" => assert_eq!(
+            "d2sl" => case.check(nu::double_to_sortable_long(d(p[1])), i64_(2)),
+            "sl2d" => case.check(
                 nu::sortable_long_to_double(i64_(1)).to_bits() as i64,
                 i64_(2),
-                "{}",
-                ctx()
             ),
-            "f2si" => assert_eq!(
+            "f2si" => case.check(
                 nu::float_to_sortable_int(f32::from_bits(i32_(1) as u32)),
                 i32_(2),
-                "{}",
-                ctx()
             ),
             "i2sb" => {
                 let mut buf = [0u8; 4];
                 nu::int_to_sortable_bytes(i32_(1), &mut buf, 0);
-                assert_eq!(hex(&buf), p[2], "{}", ctx());
-                assert_eq!(nu::sortable_bytes_to_int(&buf, 0), i32_(1));
+                case.check(hex(&buf), p[2]);
+                case.check(nu::sortable_bytes_to_int(&buf, 0), i32_(1));
             }
             "l2sb" => {
                 let mut buf = [0u8; 8];
                 nu::long_to_sortable_bytes(i64_(1), &mut buf, 0);
-                assert_eq!(hex(&buf), p[2], "{}", ctx());
-                assert_eq!(nu::sortable_bytes_to_long(&buf, 0), i64_(1));
+                case.check(hex(&buf), p[2]);
+                case.check(nu::sortable_bytes_to_long(&buf, 0), i64_(1));
             }
             "bi2sb" => {
                 let size = us(2);
@@ -209,12 +222,12 @@ fn util_primitives_match_lucene() {
                 let got = nu::big_int_to_sortable_bytes(&unhex(p[1]), size, &mut buf, 0)
                     .map(|()| hex(&buf))
                     .unwrap_or_else(|_| "ERR".into());
-                assert_eq!(got, p[3], "{}", ctx());
+                case.check(got, p[3]);
             }
             "sb2bi" => {
                 let enc = unhex(p[1]);
                 let got = nu::sortable_bytes_to_big_int(&enc, 0, enc.len());
-                assert_eq!(got, sign_extend(&unhex(p[2]), enc.len()), "{}", ctx());
+                case.check(got, sign_extend(&unhex(p[2]), enc.len()));
             }
             "add" | "sub" => {
                 let (bpd, dim) = (us(1), us(2));
@@ -226,107 +239,67 @@ fn util_primitives_match_lucene() {
                     nu::subtract(bpd, dim, &x, &y, &mut r)
                 };
                 let got = res.map(|()| hex(&r)).unwrap_or_else(|_| "ERR".into());
-                assert_eq!(got, p[5], "{}", ctx());
+                case.check(got, p[5]);
             }
             // --- SmallFloat ---
-            "b315" => assert_eq!(
-                sf::byte315_to_float(us(1) as u8).to_bits() as i32,
-                i32_(2),
-                "{}",
-                ctx()
-            ),
-            "b2f" => assert_eq!(
+            "b315" => case.check(sf::byte315_to_float(us(1) as u8).to_bits() as i32, i32_(2)),
+            "b2f" => case.check(
                 sf::byte_to_float(us(1) as u8, p[2].parse().unwrap(), i32_(3)).to_bits() as i32,
                 i32_(4),
-                "{}",
-                ctx()
             ),
-            "b42i" => assert_eq!(sf::byte4_to_int(us(1) as u8) as i64, i64_(2), "{}", ctx()),
-            "f315" => assert_eq!(
+            "b42i" => case.check(sf::byte4_to_int(us(1) as u8) as i64, i64_(2)),
+            "f315" => case.check(
                 sf::float_to_byte315(f32::from_bits(i32_(1) as u32)) as usize,
                 us(2),
-                "{}",
-                ctx()
             ),
-            "f2b" => assert_eq!(
+            "f2b" => case.check(
                 sf::float_to_byte(
                     f32::from_bits(i32_(1) as u32),
                     p[2].parse().unwrap(),
-                    i32_(3)
+                    i32_(3),
                 ) as usize,
                 us(4),
-                "{}",
-                ctx()
             ),
-            "l2i4" => assert_eq!(
-                sf::long_to_int4(i64_(1) as u64) as i64,
-                i64_(2),
-                "{}",
-                ctx()
-            ),
-            "i42l" => assert_eq!(
-                sf::int4_to_long(i32_(1) as u32) as i64,
-                i64_(2),
-                "{}",
-                ctx()
-            ),
-            "i2b4" => assert_eq!(
-                sf::int_to_byte4(i32_(1) as u32) as usize,
-                us(2),
-                "{}",
-                ctx()
-            ),
+            "l2i4" => case.check(sf::long_to_int4(i64_(1) as u64) as i64, i64_(2)),
+            "i42l" => case.check(sf::int4_to_long(i32_(1) as u32) as i64, i64_(2)),
+            "i2b4" => case.check(sf::int_to_byte4(i32_(1) as u32) as usize, us(2)),
             // --- StringHelper ---
-            "mm32" => assert_eq!(
+            "mm32" => case.check(
                 string_helper::murmurhash3_x86_32(&unhex(p[1]), i32_(2)),
                 i32_(3),
-                "{}",
-                ctx()
             ),
-            "mm128" => assert_eq!(
+            "mm128" => case.check(
                 string_helper::murmurhash3_x64_128(&unhex(p[1]), i32_(2)),
                 [i64_(3), i64_(4)],
-                "{}",
-                ctx()
             ),
-            "mm128d" => assert_eq!(
+            "mm128d" => case.check(
                 string_helper::murmurhash3_x64_128_default(&unhex(p[1])),
                 [i64_(2), i64_(3)],
-                "{}",
-                ctx()
             ),
             "bdiff" => {
                 let got = string_helper::bytes_difference(&unhex(p[1]), &unhex(p[2]));
-                assert_eq!(
-                    got.map_or("ERR".into(), |v| v.to_string()),
-                    p[3],
-                    "{}",
-                    ctx()
-                );
+                case.check(got.map_or("ERR".into(), |v| v.to_string()), p[3]);
                 let skl = string_helper::sort_key_length(&unhex(p[1]), &unhex(p[2]));
-                assert_eq!(skl, got.map(|v| v + 1));
+                case.check(skl, got.map(|v| v + 1));
             }
-            "sw" => assert_eq!(
+            "sw" => case.check(
                 string_helper::starts_with(&unhex(p[1]), &unhex(p[2])).to_string(),
                 p[3],
-                "{}",
-                ctx()
             ),
-            "ew" => assert_eq!(
+            "ew" => case.check(
                 string_helper::ends_with(&unhex(p[1]), &unhex(p[2])).to_string(),
                 p[3],
-                "{}",
-                ctx()
             ),
             "id" => {
-                let g = ids.get_or_insert_with(|| IdGenerator::from_tests_seed(p[1]).unwrap());
-                assert_eq!(hex(&g.next_id()), p[3], "{}", ctx());
+                let (seed, g) =
+                    ids.get_or_insert_with(|| (p[1], IdGenerator::from_tests_seed(p[1]).unwrap()));
+                case.check(*seed, p[1]);
+                case.check(counts["id"] - 1, us(2));
+                case.check(hex(&g.next_id()), p[3]);
             }
-            "idstr" => assert_eq!(
+            "idstr" => case.check(
                 string_helper::id_to_string(Some(&unhex(p[1]))),
                 p[2..].join(" "),
-                "{}",
-                ctx()
             ),
             // --- Version ---
             "vparse" | "vlenient" => {
@@ -346,10 +319,10 @@ fn util_primitives_match_lucene() {
                     ),
                     Err(e) => format!("ERR {e}"),
                 };
-                assert_eq!(got, p[2..].join(" "), "{}", ctx());
+                case.check(got, p[2..].join(" "));
             }
             "vconst" => {
-                consts += 1;
+                assert!(consts.insert(p[1]), "duplicate version constant: {line}");
                 let v = match p[1] {
                     "LATEST" => Version::LATEST,
                     "LUCENE_CURRENT" => Version::LUCENE_CURRENT,
@@ -357,14 +330,20 @@ fn util_primitives_match_lucene() {
                         Version::ALL
                             .iter()
                             .find(|(n, _)| *n == name)
-                            .unwrap_or_else(|| panic!("{}", ctx()))
+                            .unwrap_or_else(|| {
+                                panic!("unknown version constant at line {}: {line}", case.number)
+                            })
                             .1
                     }
                 };
-                assert_eq!(v.to_string(), p[2], "{}", ctx());
-                assert_eq!(v.encoded_value(), i32_(3), "{}", ctx());
+                case.check(v.to_string(), p[2]);
+                case.check(v.encoded_value(), i32_(3));
+                let ordering = previous_version
+                    .replace(v)
+                    .map_or_else(|| "-".to_owned(), |prev| v.on_or_after(prev).to_string());
+                case.check(ordering, p[4]);
             }
-            "vmin" => assert_eq!(Version::MIN_SUPPORTED_MAJOR, i32_(1)),
+            "vmin" => case.check(Version::MIN_SUPPORTED_MAJOR, i32_(1)),
             // --- FixedBitSet scripts ---
             "fbs" => {
                 num_bits = us(1);
@@ -373,41 +352,31 @@ fn util_primitives_match_lucene() {
             }
             "set" => a.set(us(1)),
             "clear" => a.clear(us(1)),
-            "getAndSet" => assert_eq!(a.get_and_set(us(1)).to_string(), p[2], "{}", ctx()),
-            "getAndClear" => assert_eq!(a.get_and_clear(us(1)).to_string(), p[2], "{}", ctx()),
+            "getAndSet" => case.check(a.get_and_set(us(1)).to_string(), p[2]),
+            "getAndClear" => case.check(a.get_and_clear(us(1)).to_string(), p[2]),
             "flip" => a.flip(us(1)),
             "flipRange" => a.flip_range(us(1), us(2)),
             "setRange" => a.set_range(us(1), us(2)),
             "clearRange" => a.clear_range(us(1), us(2)),
-            "prevSetBit" => assert_eq!(opt_i(a.prev_set_bit(us(1))), p[2], "{}", ctx()),
+            "prevSetBit" => case.check(opt_i(a.prev_set_bit(us(1))), p[2]),
             "nextSetBit" => {
                 let want = if p[2] == "2147483647" { "-1" } else { p[2] };
-                assert_eq!(opt_i(a.next_set_bit(us(1))), want, "{}", ctx());
+                case.check(opt_i(a.next_set_bit(us(1))), want);
             }
-            "nextSetBitRange" if p[3] != "-" => {
+            "nextSetBitRange" | "nextClearBitRange" if us(1) >= us(2) => case.check(p[3], "-"),
+            "nextSetBitRange" => {
                 let want = if p[3] == "2147483647" { "-1" } else { p[3] };
-                assert_eq!(
-                    opt_i(a.next_set_bit_in_range(us(1), us(2))),
-                    want,
-                    "{}",
-                    ctx()
-                );
+                case.check(opt_i(a.next_set_bit_in_range(us(1), us(2))), want);
             }
             "nextClearBit" => {
                 let want = if p[2] == "2147483647" { "-1" } else { p[2] };
-                assert_eq!(opt_i(a.next_clear_bit(us(1))), want, "{}", ctx());
+                case.check(opt_i(a.next_clear_bit(us(1))), want);
             }
-            "nextClearBitRange" if p[3] != "-" => {
+            "nextClearBitRange" => {
                 let want = if p[3] == "2147483647" { "-1" } else { p[3] };
-                assert_eq!(
-                    opt_i(a.next_clear_bit_in_range(us(1), us(2))),
-                    want,
-                    "{}",
-                    ctx()
-                );
+                case.check(opt_i(a.next_clear_bit_in_range(us(1), us(2))), want);
             }
-            "nextSetBitRange" | "nextClearBitRange" => {}
-            "cardRange" => assert_eq!(a.cardinality_range(us(1), us(2)), us(3), "{}", ctx()),
+            "cardRange" => case.check(a.cardinality_range(us(1), us(2)), us(3)),
             "bset" => b = fbs_from_hex(p[1], num_bits),
             "counts" => {
                 let got = format!(
@@ -417,7 +386,7 @@ fn util_primitives_match_lucene() {
                     FixedBitSet::intersection_count(&a, &b),
                     a.intersects(&b)
                 );
-                assert_eq!(got, p[1..].join(" "), "{}", ctx());
+                case.check(got, p[1..].join(" "));
             }
             "xor" => a.xor(&b),
             "orRange" => FixedBitSet::or_range(&b, us(1), &mut a, us(2), us(3)),
@@ -431,7 +400,7 @@ fn util_primitives_match_lucene() {
                     a.java_hash_code(),
                     a.scan_is_empty()
                 );
-                assert_eq!(got, p[1..].join(" "), "{}", ctx());
+                case.check(got, p[1..].join(" "));
             }
             "intoArray" => {
                 let mut arr = vec![0i32; num_bits];
@@ -445,10 +414,10 @@ fn util_primitives_match_lucene() {
                         .collect::<Vec<_>>()
                         .join(",")
                 };
-                assert_eq!(format!("{n} {got}"), p[3..].join(" "), "{}", ctx());
+                case.check(format!("{n} {got}"), p[3..].join(" "));
                 let mut seen = Vec::new();
                 a.for_each_in_range(us(1), us(2), 7, |x| seen.push(x));
-                assert_eq!(seen, arr[..n].to_vec());
+                case.check(seen, arr[..n].to_vec());
             }
             "intoArrayCap" => {
                 // An array with less room than the range holds bits for.
@@ -463,33 +432,28 @@ fn util_primitives_match_lucene() {
                         .collect::<Vec<_>>()
                         .join(",")
                 };
-                assert_eq!(format!("{n} {got}"), p[4..].join(" "), "{}", ctx());
+                case.check(format!("{n} {got}"), p[4..].join(" "));
             }
             "ensureCapacity" => {
                 let g = FixedBitSet::ensure_capacity(a.clone(), us(1));
-                assert_eq!(
-                    format!("{} {}", g.len(), g.cardinality()),
-                    p[2..].join(" "),
-                    "{}",
-                    ctx()
-                );
+                case.check(format!("{} {}", g.len(), g.cardinality()), p[2..].join(" "));
             }
-            "sum" => assert_eq!(
+            "sum" => case.check(
                 format!("{} {}", a.java_hash_code(), a.cardinality()),
                 p[1..].join(" "),
-                "{}",
-                ctx()
             ),
-            "words" => assert_eq!(fbs_to_hex(&a), p[1], "{}", ctx()),
-            other => panic!("unknown op {other} at {}", ctx()),
+            "words" => case.check(fbs_to_hex(&a), p[1]),
+            other => panic!("unknown op {other} at line {}: {line}", case.number),
         }
     }
+    assert!(zigzag_input.is_none(), "missing zz row after izp");
     assert_eq!(
-        consts,
+        consts.len(),
         Version::ALL.len() + 2,
         "every Java constant is ported"
     );
     for (op, min) in [
+        ("zz", 200),
         ("mm128", 150),
         ("fbs", 40),
         ("intoArrayCap", 14),
