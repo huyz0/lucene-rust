@@ -667,12 +667,8 @@ impl SegmentVectors<'_> {
         if parent == 0 {
             return Ok(None);
         }
-        let mut last_start = -1;
         for offset in [150, 1500, 6000, i32::MAX] {
             let start = parent.saturating_sub(offset).max(0);
-            if start <= last_start {
-                break;
-            }
             // Doc values iterate forward only: a wider window opens them again.
             let Some(mut terms) = self
                 .reader
@@ -691,7 +687,8 @@ impl SegmentVectors<'_> {
                 Some(p) if parent - p <= 1 => return Ok(None),
                 Some(p) => return Ok(Some(p + 1)),
                 None if start == 0 => return Ok(Some(0)),
-                None => last_start = start,
+                // The previous parent may be just before this window.
+                None => {}
             }
         }
         Ok(None)
