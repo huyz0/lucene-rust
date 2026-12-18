@@ -21,28 +21,10 @@ fn fixtures() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures")
 }
 
-/// `AnalysisRows.esc` undone.
+mod common;
+
 fn unesc(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut it = s.chars();
-    while let Some(c) = it.next() {
-        if c != '\\' {
-            out.push(c);
-            continue;
-        }
-        match it.next() {
-            Some('t') => out.push('\t'),
-            Some('n') => out.push('\n'),
-            Some('r') => out.push('\r'),
-            Some('u') => {
-                let h: String = it.by_ref().take(4).collect();
-                out.push(char::from_u32(u32::from_str_radix(&h, 16).unwrap()).unwrap());
-            }
-            Some(o) => out.push(o),
-            None => out.push('\\'),
-        }
-    }
-    out
+    common::decode(s, None)
 }
 
 #[test]
@@ -94,18 +76,9 @@ fn core_parser_matches_lucene() {
                 out
             }
         };
-        if got != want {
-            bad.push(format!("{xml}\n  want {want:?}\n  got  {got:?}"));
-        }
+        common::compare(&mut bad, format_args!("{xml}"), &want, &got);
     }
-    let shown: Vec<&str> = bad.iter().take(30).map(String::as_str).collect();
-    assert!(
-        bad.is_empty(),
-        "{} of {} differ:\n{}",
-        bad.len(),
-        corpus.len(),
-        shown.join("\n")
-    );
+    common::assert_match(&bad, corpus.len(), 30);
 }
 
 /// The matching documents of `q` as `[1,7]` or `-`, or the `X` columns of the
@@ -218,18 +191,9 @@ fn core_plus_parsers_match_lucene() {
                 out
             }
         };
-        if got != want {
-            bad.push(format!("{name}: {xml}\n  want {want:?}\n  got  {got:?}"));
-        }
+        common::compare(&mut bad, format_args!("{name}: {xml}"), &want, &got);
     }
-    let shown: Vec<&str> = bad.iter().take(30).map(String::as_str).collect();
-    assert!(
-        bad.is_empty(),
-        "{} of {} differ:\n{}",
-        bad.len(),
-        rows.len(),
-        shown.join("\n")
-    );
+    common::assert_match(&bad, rows.len(), 30);
 }
 
 /// A Java runtime exception's columns for a search error.

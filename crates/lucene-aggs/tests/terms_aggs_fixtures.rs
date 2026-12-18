@@ -10,6 +10,8 @@
 //! over the whole shard, and per slice of a concurrent search over the
 //! non-contiguous slices `[[0,2],[1,3]]`. Every bucket and count must match.
 
+mod common;
+
 use std::collections::HashMap;
 
 use lucene_aggs::terms_agg::{terms, terms_sliced, TermsResult};
@@ -123,7 +125,7 @@ fn terms_aggregations_match_opensearch() {
     let slices = [vec![0, 2], vec![1, 3]];
     let runs: usize = m["run_count"].parse().unwrap();
     assert!(runs >= 7);
-    let mut failures = Vec::new();
+    let mut failures = common::Mismatches::new(8);
     let mut checked = 0;
     let mut pruned = 0;
     for r in 0..runs {
@@ -155,30 +157,19 @@ fn terms_aggregations_match_opensearch() {
                     let want = &m[&format!("{prefix}{label}")];
                     let mine = record(got);
                     checked += 1;
-                    if &mine != want {
-                        failures.push(format!(
-                            "{text} {field} shard_size {shard_size} slice {label}:\n  got    {}\n  Lucene {}",
-                            &mine[..mine.len().min(300)],
-                            &want[..want.len().min(300)]
-                        ));
-                    }
+                    failures.check(
+                        &mine == want,
+                        format_args!(
+                            "{text} {field} shard_size {shard_size} slice {label}:\n  got    {mine:.300}\n  Lucene {want:.300}"
+                        ),
+                    );
                 }
             }
         }
     }
     assert!(checked > 400, "{checked}");
     assert!(pruned > 50, "runs past shard_size: {pruned}");
-    assert!(
-        failures.is_empty(),
-        "{} of {checked} disagree:\n{}",
-        failures.len(),
-        failures
-            .iter()
-            .take(8)
-            .cloned()
-            .collect::<Vec<_>>()
-            .join("\n")
-    );
+    failures.assert_empty(checked);
 }
 
 #[test]
@@ -225,4 +216,48 @@ fn global_ordinals_cover_every_term_once_and_are_kept_per_reader() {
     ));
     assert_eq!(reader.global_ords("nosuch").unwrap().value_count(), 0);
     assert!(reader.global_ords("r").unwrap().value_count() == 0);
+}
+
+#[test]
+fn phrase_buckets_recombine_across_noncontiguous_slices_before_pruning() {
+    let reader = DirectoryReader::open(&FsDirectory::open(fixture_dir())).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let readers = reader.segment_readers();
+    let phrase = query("(p w0 w1)");
+    let whole = terms(&segments, readers, &phrase, "kw", 1000).unwrap();
+    assert!(whole.buckets.len() > 1);
+    assert_eq!(whole.other_doc_count, 0);
+    let sliced = terms_sliced(
+        &segments,
+        readers,
+        &phrase,
+        "kw",
+        1000,
+        &[vec![0, 2], vec![1, 3]],
+    )
+    .unwrap();
+    let mut merged = std::collections::BTreeMap::new();
+    for slice in sliced {
+        assert_eq!(slice.other_doc_count, 0);
+        for (term, count) in slice.buckets {
+            *merged.entry(term).or_insert(0_u64) += count;
+        }
+    }
+    assert_eq!(whole.buckets, merged.into_iter().collect::<Vec<_>>());
+
+    let pruned = terms(&segments, readers, &phrase, "kw", 1).unwrap();
+    assert_eq!(pruned.buckets.len(), 1);
+    let kept = &pruned.buckets[0];
+    assert!(whole.buckets.contains(kept));
+    assert_eq!(kept.1, whole.buckets.iter().map(|(_, n)| *n).max().unwrap());
+    assert_eq!(
+        pruned.other_doc_count,
+        whole
+            .buckets
+            .iter()
+            .filter(|b| *b != kept)
+            .map(|(_, n)| n)
+            .sum::<u64>()
+    );
 }

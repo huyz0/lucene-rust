@@ -34,30 +34,10 @@ fn dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/data/queryparser_flexible")
 }
 
-/// `AnalysisRows.esc` undone.
+mod common;
+
 fn unesc(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut it = s.chars();
-    while let Some(c) = it.next() {
-        if c != '\\' {
-            out.push(c);
-            continue;
-        }
-        match it.next() {
-            Some('t') => out.push('\t'),
-            Some('n') => out.push('\n'),
-            Some('r') => out.push('\r'),
-            Some('u') => {
-                let h: String = it.by_ref().take(4).collect();
-                out.push(
-                    char::from_u32(u32::from_str_radix(&h, 16).unwrap()).unwrap_or('\u{fffd}'),
-                );
-            }
-            Some(o) => out.push(o),
-            None => out.push('\\'),
-        }
-    }
-    out
+    common::decode(s, Some(char::REPLACEMENT_CHARACTER))
 }
 
 fn standard() -> Analyzer {
@@ -195,11 +175,7 @@ fn standard_query_parser_matches_lucene() {
                 Err(e) => format!("X\t{}: {}", e.class, e.message),
             };
             total += 1;
-            if got != want {
-                bad.push(format!(
-                    "{config} {query:?}\n  want {want:?}\n  got  {got:?}"
-                ));
-            }
+            common::compare(&mut bad, format_args!("{config} {query:?}"), &want, &got);
         }
     }
     // the classic parser's seeded fragment joins under std: query, the
@@ -218,20 +194,10 @@ fn standard_query_parser_matches_lucene() {
             Err(e) => format!("X\t{}: {}", e.class, e.message),
         };
         total += 1;
-        if got != want {
-            bad.push(format!(
-                "fragments {query:?}\n  want {want:?}\n  got  {got:?}"
-            ));
-        }
+        common::compare(&mut bad, format_args!("fragments {query:?}"), &want, &got);
     }
     assert!(total > 5000, "only {total} rows");
-    let shown: Vec<&str> = bad.iter().take(40).map(String::as_str).collect();
-    assert!(
-        bad.is_empty(),
-        "{} of {total} differ:\n{}",
-        bad.len(),
-        shown.join("\n")
-    );
+    common::assert_match(&bad, total, 40);
 }
 
 /// `GenQueryParserFlexible.writeDates`' configurations, in its default
@@ -281,20 +247,11 @@ fn date_ranges_match_lucene() {
                 Err(e) => format!("X\t{}: {}", e.class, e.message),
             };
             total += 1;
-            if got != want {
-                bad.push(format!(
-                    "{config} {query:?}\n  want {want:?}\n  got  {got:?}"
-                ));
-            }
+            common::compare(&mut bad, format_args!("{config} {query:?}"), &want, &got);
         }
     }
     assert!(total > 150, "only {total} rows");
-    assert!(
-        bad.is_empty(),
-        "{} of {total} differ:\n{}",
-        bad.len(),
-        bad.join("\n")
-    );
+    common::assert_match(&bad, total, bad.len());
 }
 
 /// `QueryParserUtil`'s helpers over `GenQueryParserFlexible.util()`'s calls.
@@ -365,18 +322,10 @@ fn number_formats_match_java() {
         };
         let want = unesc(cols[4]);
         total += 1;
-        if got != want {
-            bad.push(format!("{line}\n  got {got:?}"));
-        }
+        common::compare(&mut bad, format_args!("{line}"), &want, &got);
     }
     assert!(total > 1200, "only {total} rows");
-    let shown: Vec<&str> = bad.iter().take(40).map(String::as_str).collect();
-    assert!(
-        bad.is_empty(),
-        "{} of {total} differ:\n{}",
-        bad.len(),
-        shown.join("\n")
-    );
+    common::assert_match(&bad, total, 40);
 }
 
 /// `GenQueryParserFlexible.pointsConfigs()`, in the default zone GMT-05:00.
@@ -463,17 +412,10 @@ fn point_fields_match_lucene() {
         let query = unesc(cols[0]);
         let (want, got) = compare(&p, &query, &cols[1..], "");
         total += 1;
-        if got != want {
-            bad.push(format!("{query:?}\n  want {want:?}\n  got  {got:?}"));
-        }
+        common::compare(&mut bad, format_args!("{query:?}"), &want, &got);
     }
     assert!(total > 70, "only {total} rows");
-    assert!(
-        bad.is_empty(),
-        "{} of {total} differ:\n{}",
-        bad.len(),
-        bad.join("\n")
-    );
+    common::assert_match(&bad, total, bad.len());
 }
 
 /// `GenQueryParserFlexible.ESCAPE_PIECES`, each after 1024 terms: the
@@ -510,19 +452,14 @@ fn escaped_messages_match_lucene() {
             let piece = unesc(cols[0]);
             let (want, got) = compare(&p, &format!("{fill}{piece}"), &cols[1..], &message_fill);
             total += 1;
-            if got != want {
-                bad.push(format!(
-                    "{config} {piece:?}\n  want {want:?}\n  got  {got:?}"
-                ));
-            }
+            common::compare(&mut bad, format_args!("{config} {piece:?}"), &want, &got);
         }
     }
     assert!(total > 500, "only {total} rows");
-    let shown: Vec<&str> = bad.iter().take(40).map(String::as_str).collect();
-    assert!(
-        bad.is_empty(),
-        "{} of {total} differ:\n{}",
-        bad.len(),
-        shown.join("\n")
-    );
+    common::assert_match(&bad, total, 40);
+}
+
+#[test]
+fn a_lone_java_surrogate_preserves_the_surrounding_query() {
+    assert_eq!(unesc(r"f:\uD800x"), "f:\u{fffd}x");
 }

@@ -31,28 +31,10 @@ fn dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/data/queryparser_classic")
 }
 
-/// `AnalysisRows.esc` undone.
+mod common;
+
 fn unesc(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut it = s.chars();
-    while let Some(c) = it.next() {
-        if c != '\\' {
-            out.push(c);
-            continue;
-        }
-        match it.next() {
-            Some('t') => out.push('\t'),
-            Some('n') => out.push('\n'),
-            Some('r') => out.push('\r'),
-            Some('u') => {
-                let h: String = it.by_ref().take(4).collect();
-                out.push(char::from_u32(u32::from_str_radix(&h, 16).unwrap()).unwrap());
-            }
-            Some(o) => out.push(o),
-            None => out.push('\\'),
-        }
-    }
-    out
+    common::decode(s, None)
 }
 
 fn standard() -> Analyzer {
@@ -237,18 +219,11 @@ fn date_ranges_match_lucene() {
             total += 1;
             let got = row(p.parse(&query));
             let want = want(&cols);
-            if got != want {
-                bad.push(format!("{file} {query:?}\n  want {want:?}\n  got  {got:?}"));
-            }
+            common::compare(&mut bad, format_args!("{file} {query:?}"), &want, &got);
         }
     }
     assert!(total > 300, "only {total} rows compared");
-    assert!(
-        bad.is_empty(),
-        "{} of {total} rows differ:\n{}",
-        bad.len(),
-        bad.join("\n")
-    );
+    common::assert_match(&bad, total, bad.len());
 }
 
 /// A parse's outcome as a fixture row prints it.
@@ -281,9 +256,7 @@ fn check(file: &str, config: &str) -> (usize, Vec<String>) {
         rows += 1;
         let got = row(p.parse(&query));
         let want = want(&cols);
-        if got != want {
-            bad.push(format!("{file} {query:?}\n  want {want:?}\n  got  {got:?}"));
-        }
+        common::compare(&mut bad, format_args!("{file} {query:?}"), &want, &got);
     }
     (rows, bad)
 }
@@ -331,13 +304,7 @@ fn classic_query_parser_matches_lucene() {
         all_bad.extend(bad);
     }
     assert!(total > 28_000, "only {total} rows compared");
-    let shown: Vec<&str> = all_bad.iter().take(40).map(String::as_str).collect();
-    assert!(
-        all_bad.is_empty(),
-        "{} of {total} rows differ:\n{}",
-        all_bad.len(),
-        shown.join("\n")
-    );
+    common::assert_match(&all_bad, total, 40);
 }
 
 /// `MultiFieldQueryParser`'s static `parse` helpers (`static.tsv`).
@@ -369,4 +336,23 @@ fn multi_field_static_helpers_match_lucene() {
         seen += 1;
     }
     assert_eq!(seen, 8);
+}
+
+#[test]
+fn analysis_rows_escapes_preserve_literal_backslashes_and_controls() {
+    assert_eq!(unesc(r"\\n\t\n\r\u0000🦀\"), "\\n\t\n\r\0🦀\\");
+}
+
+#[test]
+fn fixture_failures_distinguish_tabs_from_spaces_and_count_all_bad_rows() {
+    let mut bad = Vec::new();
+    for (row, got) in [("first", "a b"), ("second", "a\tb"), ("third", "ab")] {
+        common::compare(&mut bad, format_args!("{row}"), &"a\tb", &got);
+    }
+    let panic = std::panic::catch_unwind(|| common::assert_match(&bad, 3, 1)).unwrap_err();
+    let message = panic.downcast_ref::<String>().unwrap();
+    assert_eq!(
+        message,
+        "2 of 3 rows differ:\nfirst\n  want \"a\\tb\"\n  got  \"a b\""
+    );
 }
