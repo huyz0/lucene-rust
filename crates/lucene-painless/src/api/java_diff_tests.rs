@@ -17,8 +17,8 @@ fn arg(t: &str) -> Value {
     if t == "null" || t == "-" {
         return Value::Null;
     }
-    let v = &t[2..];
-    match &t[..1] {
+    let (kind, v) = t.split_once(':').expect("expected tagged argument");
+    match kind {
         "i" => Value::Int(v.parse().unwrap()),
         "l" => Value::Long(v.parse().unwrap()),
         "d" => Value::Double(num(v)),
@@ -28,7 +28,7 @@ fn arg(t: &str) -> Value {
         } else {
             v.encode_utf16().next().unwrap()
         }),
-        "b" => Value::Bool(v == "true"),
+        "b" => Value::Bool(v.parse().unwrap()),
         "s" => Value::string(v.replace("\\n", "\n").replace("\\t", "\t")),
         k => panic!("argument kind {k}"),
     }
@@ -68,48 +68,120 @@ fn show(r: std::result::Result<Value, crate::vm::Throw>) -> String {
     }
 }
 
-fn run(kind: &str, class: &str, name: &str, args: &[Value]) -> String {
-    match kind {
-        "F" => {
-            let f = args[0].java_to_string();
-            show(string::format(&f, &args[1..]).map(Value::string))
+fn run(
+    kind: &str,
+    class: &str,
+    name: &str,
+    args: &[Value],
+) -> Option<std::result::Result<Value, crate::vm::Throw>> {
+    Some(match kind {
+        "F" => string::format(&args[0].java_to_string(), &args[1..]).map(Value::string),
+        "S" => vm_call(static_method(class, name, args.len())?, args),
+        "I" => call(&args[0], name, &args[1..]),
+        _ => panic!("unknown library call {kind}"),
+    })
+}
+
+/// Only a dispatch refusal can skip a row. The same words in returned text
+/// or another exception must still be compared with the JDK.
+fn compare_call(spec: &str, want: &str) -> Option<std::result::Result<(), String>> {
+    let f: Vec<&str> = spec.split('\t').collect();
+    let args: Vec<Value> = f[3..].iter().map(|a| arg(a)).collect();
+    let result = run(f[0], f[1], f[2], &args)?;
+    if let Err(e) = &result {
+        let class = e.class();
+        if class == UNSUPPORTED
+            || (class == "java.lang.IllegalArgumentException"
+                && e.message().is_some_and(|msg| {
+                    msg.starts_with("dynamic method [") && msg.ends_with("] not found")
+                }))
+        {
+            return None;
         }
-        "S" => match static_method(class, name, args.len()) {
-            Some(f) => show(vm_call(f, args)),
-            None => "?missing".into(),
-        },
-        _ => show(call(&args[0], name, &args[1..])),
+        // Exception messages vary between JDK releases.
+        if want
+            .strip_prefix('!')
+            .and_then(|w| w.split_once(':'))
+            .is_some_and(|(c, _)| c == class)
+        {
+            return Some(Ok(()));
+        }
     }
+    let got = escape(&show(result));
+    Some(if got == want {
+        Ok(())
+    } else {
+        Err(format!("{spec}\n    got  {got}\n    want {want}"))
+    })
+}
+
+#[test]
+fn malformed_arguments_cannot_silently_change_library_calls() {
+    for corrupt in ["b:flase", "s|hello", "x:42"] {
+        assert!(
+            std::panic::catch_unwind(|| arg(corrupt)).is_err(),
+            "{corrupt}"
+        );
+    }
+}
+
+#[test]
+fn returned_strings_are_not_dispatch_failures() {
+    for text in [
+        "Unsupported",
+        "not found",
+        "?missing",
+        "!java.lang.Exception: fake",
+    ] {
+        let spec = format!("I\tjava.lang.String\ttoString\ts:{text}");
+        let mismatch = compare_call(&spec, "!java.lang.Exception: other")
+            .unwrap()
+            .unwrap_err();
+        assert!(mismatch.contains(&format!("got  {text}")));
+    }
+}
+
+#[test]
+fn array_results_and_exceptions_use_distinct_jdk_representations() {
+    assert_eq!(
+        compare_call("I\tjava.lang.String\ttoCharArray\ts:ab", "[a, b]"),
+        Some(Ok(()))
+    );
+    let spec = "I\tjava.lang.String\tcharAt\ts:a\ti:1";
+    assert_eq!(
+        compare_call(
+            spec,
+            "!java.lang.StringIndexOutOfBoundsException: different text"
+        ),
+        Some(Ok(()))
+    );
+    let detail = compare_call(spec, "!java.lang.IllegalArgumentException: bad index")
+        .unwrap()
+        .unwrap_err();
+    assert!(detail.contains("got  !java.lang.StringIndexOutOfBoundsException:"));
+}
+
+#[test]
+#[should_panic(expected = "unknown library call")]
+fn malformed_call_cannot_run_as_an_instance_method() {
+    let _ = compare_call("X\tjava.lang.String\tlength\ts:a", "1");
 }
 
 #[test]
 fn library_calls_match_the_jdk() {
     let (mut rows, mut bad) = (0, Vec::new());
-    for line in include_str!("java_reference.tsv").lines() {
+    let calls = include_str!("java_reference.tsv");
+    assert_eq!(calls.lines().count(), 7885);
+    for line in calls.lines() {
         let (spec, want) = line.split_once("\t#\t").unwrap();
-        let f: Vec<&str> = spec.split('\t').collect();
-        let args: Vec<Value> = f[3..].iter().map(|a| arg(a)).collect();
-        let got = escape(&run(f[0], f[1], f[2], &args));
-        // A member the runtime lacks is refused before it runs, so only an
-        // answer that differs matters.
-        let lacks =
-            got.contains("not found") || got.contains("?missing") || got.contains("Unsupported");
-        // A throw matches by class: the message varies with the JDK, and the
-        // plugin re-runs a failing script in Java for its exact text.
-        let both_throw = got.starts_with('!') && want.starts_with('!');
-        let class = |x: &str| x.split(':').next().unwrap_or_default().to_string();
-        let same = got == want || (both_throw && class(&got) == class(want));
-        if !same && !lacks {
-            bad.push(format!(
-                "{}\t{}\t{}\t{}\n    got  {got}\n    want {want}",
-                f[0],
-                f[1].rsplit('.').next().unwrap(),
-                f[2],
-                f[3..].join(" ")
-            ));
+        if let Some(result) = compare_call(spec, want) {
+            rows += 1;
+            if let Err(detail) = result {
+                bad.push(detail);
+            }
         }
-        rows += 1;
     }
+    assert!(rows >= 7681, "only {rows} supported library calls");
     let report = bad.join("\n");
     if let Ok(p) = std::env::var("JAVA_DIFF_REPORT") {
         std::fs::write(p, &report).unwrap();
@@ -122,6 +194,26 @@ fn library_calls_match_the_jdk() {
     );
 }
 
+fn matcher_index(op: &str) -> Option<i32> {
+    match op.get(1..) {
+        Some("") => None,
+        Some(suffix) if op.starts_with(['f', 'g', 's', 'e']) => {
+            Some(suffix.parse().expect("invalid matcher index"))
+        }
+        _ => panic!("unexpected matcher operation {op:?}"),
+    }
+}
+
+#[test]
+fn malformed_matcher_arguments_do_not_select_another_overload() {
+    for op in ["gfoo", "s2147483648", "r2", ""] {
+        assert!(
+            std::panic::catch_unwind(|| matcher_index(op)).is_err(),
+            "{op}"
+        );
+    }
+}
+
 /// `java_regex.tsv` rows are `pattern input ops # results`: each op is one
 /// `Matcher` call (`m` matches, `l` lookingAt, `f[n]` find, `g[n]` group,
 /// `s[n]` start, `e[n]` end, `c` groupCount, `r` reset, `h` hitEnd, `A`/`F`
@@ -129,18 +221,23 @@ fn library_calls_match_the_jdk() {
 #[test]
 fn matcher_calls_match_the_jdk() {
     let mut bad = Vec::new();
-    for line in include_str!("java_regex.tsv").lines() {
+    let mut checked = 0;
+    let cases = include_str!("java_regex.tsv");
+    assert_eq!(cases.lines().count(), 224);
+    for line in cases.lines() {
         let (spec, want) = line.split_once("\t#\t").unwrap();
         let f: Vec<&str> = spec.split('\t').collect();
+        assert_eq!(f.len(), 3, "malformed matcher spec {spec:?}");
         // A pattern the engine cannot run natively (a back-reference, an inline
         // flag) is refused before it runs.
         let Ok(pat) = regex::compile_pattern(f[0], 0) else {
             continue;
         };
+        checked += 1;
         let m = call(&pat, "matcher", &[Value::str(f[1])]).unwrap();
         let mut got = Vec::new();
         for op in f[2].split(',') {
-            let n = op[1..].parse::<i32>().ok();
+            let n = matcher_index(op);
             let name = match &op[..1] {
                 "m" => "matches",
                 "l" => "lookingAt",
@@ -152,7 +249,8 @@ fn matcher_calls_match_the_jdk() {
                 "h" => "hitEnd",
                 "A" => "replaceAll",
                 "F" => "replaceFirst",
-                _ => "reset",
+                "r" => "reset",
+                _ => panic!("unknown matcher operation {op}"),
             };
             let args: Vec<Value> = match (name, n) {
                 (_, Some(n)) => vec![Value::Int(n)],
@@ -171,6 +269,7 @@ fn matcher_calls_match_the_jdk() {
             bad.push(format!("{spec}\n    got  {got}\n    want {want}"));
         }
     }
+    assert!(checked >= 144, "only {checked} matcher cases");
     assert!(bad.is_empty(), "{} differ:\n{}", bad.len(), bad.join("\n"));
 }
 
@@ -179,15 +278,21 @@ fn matcher_calls_match_the_jdk() {
 #[test]
 fn collections_match_the_jdk() {
     let mut bad = Vec::new();
-    for line in include_str!("java_collections.tsv").lines() {
+    let cases = include_str!("java_collections.tsv");
+    assert_eq!(cases.lines().count(), 21);
+    for line in cases.lines() {
         let (spec, want) = line.split_once("\t#\t").unwrap();
         let (class, ops) = spec.split_once('\t').unwrap();
-        let Some(make) = constructor(class, 0) else {
-            continue;
-        };
+        let make =
+            constructor(class, 0).unwrap_or_else(|| panic!("missing constructor for {class}"));
         let recv = vm_call(make, &[]).unwrap();
         let want: Vec<&str> = want.split(" | ").collect();
         let mut got = Vec::new();
+        assert_eq!(
+            ops.split(';').count() + 1,
+            want.len(),
+            "one result per call and final state: {line}"
+        );
         for (op, java) in ops.split(';').zip(&want) {
             let mut p = op.split(',');
             let name = p.next().unwrap();

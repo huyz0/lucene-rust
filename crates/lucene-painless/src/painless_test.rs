@@ -10,23 +10,7 @@ use crate::front::source;
 use crate::ingest::IngestError;
 use crate::ir::Constant;
 use crate::specialize::{specialize, Facts};
-use crate::value::Value;
-use crate::vm::{Env, Throw, Vm};
-
-struct TestEnv {
-    params: Value,
-}
-
-impl Env for TestEnv {
-    fn internal(&mut self, name: &str, _args: &[Value]) -> Result<Value, Throw> {
-        match name {
-            "getParams" => Ok(self.params.clone()),
-            _ => Err(Throw::unsupported(format!(
-                "[{name}] is not available in this context"
-            ))),
-        }
-    }
-}
+use crate::vm::{ParamsEnv, Vm};
 
 /// Runs `source` with `params` and returns what it returns, as text
 /// (`Objects.toString`: `null` for no value).
@@ -55,7 +39,7 @@ pub fn evaluate(source: &str, params: &Constant) -> Result<String, IngestError> 
         },
     )
     .map_err(|r| IngestError::Refused(r.0))?;
-    let mut env = TestEnv { params };
+    let mut env = ParamsEnv { params };
     let value = Vm::new(Rc::new(program), &mut env)
         .execute(&[])
         .map_err(|t| {
@@ -85,6 +69,34 @@ mod tests {
         assert_eq!(evaluate("return 1.0 * params.a", &params()).unwrap(), "2.0");
         assert_eq!(evaluate("[1, 'x']", &params()).unwrap(), "[1, x]");
         assert_eq!(evaluate("'hi'", &params()).unwrap(), "hi");
+    }
+
+    #[test]
+    fn missing_parameters_are_null_and_nested_parameters_keep_their_types() {
+        let nested = Constant::Map(vec![(Constant::Str("obj".into()), params())]);
+        assert_eq!(evaluate("params.obj.a + 7", &nested).unwrap(), "9");
+        assert_eq!(evaluate("params.missing", &nested).unwrap(), "null");
+    }
+
+    #[test]
+    fn unsupported_input_is_distinct_from_a_script_exception() {
+        let pattern = Constant::Map(vec![(
+            Constant::Str("p".into()),
+            Constant::Pattern("x".into(), 198),
+        )]);
+        assert!(matches!(
+            evaluate("params.p", &pattern),
+            Err(IngestError::Unsupported(reason)) if reason.contains("pattern flags")
+        ));
+        let err = evaluate(
+            "throw new IllegalArgumentException('unsupported')",
+            &params(),
+        )
+        .unwrap_err();
+        assert!(matches!(
+            err, IngestError::Thrown { class, message } if class == "java.lang.IllegalArgumentException"
+                && message.as_deref() == Some("unsupported")
+        ));
     }
 
     #[test]
