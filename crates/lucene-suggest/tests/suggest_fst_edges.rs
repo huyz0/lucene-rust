@@ -4,38 +4,40 @@
 
 use std::collections::BTreeSet;
 
-use lucene_store::SliceInput;
+use lucene_search::directory_reader::DirectoryReader;
+use lucene_store::{FsDirectory, SliceInput};
+use lucene_suggest::dictionary::DocumentDictionary;
 use lucene_suggest::fst_completion::{
     BytesRefSorter, FstCompletion, FstCompletionBuilder, FstCompletionLookup, InMemorySorter,
 };
 use lucene_suggest::input::{InputIterator, InputIteratorWrapper, UnsortedInputIterator};
 use lucene_suggest::lookup::Lookup;
+use lucene_suggest::spell::Dictionary;
 use lucene_suggest::wfst::WfstCompletionLookup;
 
-/// An iterator that claims payloads or contexts.
-struct Claims {
-    payloads: bool,
-    contexts: bool,
-}
-
-impl InputIterator for Claims {
-    fn next(&mut self) -> Option<Vec<u8>> {
-        None
-    }
-    fn weight(&self) -> i64 {
-        0
-    }
-    fn payload(&self) -> Option<&[u8]> {
-        None
-    }
-    fn has_payloads(&self) -> bool {
-        self.payloads
-    }
-    fn contexts(&self) -> Option<&BTreeSet<Vec<u8>>> {
-        None
-    }
-    fn has_contexts(&self) -> bool {
-        self.contexts
+fn rejects_unsupported_metadata(lookup: &mut dyn Lookup) {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures/data/suggest_fst/index");
+    let reader = DirectoryReader::open(&FsDirectory::open(path)).unwrap();
+    // Unsupported capabilities must be rejected even for an empty dictionary.
+    for (field, first) in [("nofield", None), ("title", Some(b"title 0".as_slice()))] {
+        let dictionary = || DocumentDictionary::new(&reader, field, "weight");
+        for (dictionary, refused) in [
+            (
+                dictionary().with_payload("payload"),
+                "doesn't support payloads",
+            ),
+            (
+                dictionary().with_contexts("ctx"),
+                "doesn't support contexts",
+            ),
+        ] {
+            let mut entries = dictionary.get_entry_iterator().unwrap();
+            let err = lookup.build(entries.as_mut()).unwrap_err();
+            assert!(message(err).contains(refused));
+            // Metadata support must be checked before consuming a dictionary entry.
+            assert_eq!(entries.next().as_deref(), first);
+        }
     }
 }
 
@@ -103,25 +105,7 @@ fn fst_completion_lookup_unbuilt_and_unsupported() {
     assert_eq!(l.get_count().unwrap(), 0);
 
     let mut l = FstCompletionLookup::with_options(4, false);
-    for (claims, refused) in [
-        (
-            Claims {
-                payloads: true,
-                contexts: false,
-            },
-            "doesn't support payloads",
-        ),
-        (
-            Claims {
-                payloads: false,
-                contexts: true,
-            },
-            "doesn't support contexts",
-        ),
-    ] {
-        let mut claims = claims;
-        assert!(message(l.build(&mut claims).unwrap_err()).contains(refused));
-    }
+    rejects_unsupported_metadata(&mut l);
     // contexts are refused before the unbuilt state is noticed
     let ctx = BTreeSet::new();
     let err = message(l.lookup("a", Some(&ctx), false, 1).unwrap_err());
@@ -135,25 +119,7 @@ fn wfst_unsupported_inputs_and_unbuilt_state() {
     assert!(l.lookup("a", None, false, 3).unwrap().is_empty());
     let mut out = lucene_store::VecDataOutput::new();
     assert!(!l.store(&mut out).unwrap());
-    for (claims, refused) in [
-        (
-            Claims {
-                payloads: true,
-                contexts: false,
-            },
-            "doesn't support payloads",
-        ),
-        (
-            Claims {
-                payloads: false,
-                contexts: true,
-            },
-            "doesn't support contexts",
-        ),
-    ] {
-        let mut claims = claims;
-        assert!(message(l.build(&mut claims).unwrap_err()).contains(refused));
-    }
+    rejects_unsupported_metadata(&mut l);
     let mut terms = InputIteratorWrapper::new(vec![b"abc".to_vec()].into_iter());
     l.build(&mut terms).unwrap();
     assert_eq!(l.get_count().unwrap(), 1);

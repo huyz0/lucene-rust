@@ -2,10 +2,13 @@
 //! `FreeTextSuggester` answers as Lucene's does over a free-text corpus for
 //! unigram to four-gram models, writes Lucene's bytes, and reads them back.
 
+mod support;
+
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
+use support::unesc;
 
 use lucene_analysis::Analyzer;
 use lucene_store::{SliceInput, VecDataOutput};
@@ -15,31 +18,6 @@ use lucene_suggest::lookup::{Lookup, LookupResult};
 
 fn dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/data/suggest_freetext")
-}
-
-/// `AnalysisRows.esc` undone.
-fn unesc(s: &str) -> String {
-    let mut out: Vec<u16> = Vec::new();
-    let mut it = s.chars();
-    while let Some(c) = it.next() {
-        if c != '\\' {
-            let mut buf = [0u16; 2];
-            out.extend_from_slice(c.encode_utf16(&mut buf));
-            continue;
-        }
-        match it.next() {
-            Some('u') => {
-                let h: String = it.by_ref().take(4).collect();
-                out.push(u16::from_str_radix(&h, 16).unwrap());
-            }
-            Some('t') => out.push(9),
-            Some('n') => out.push(10),
-            Some('r') => out.push(13),
-            Some(o) => out.push(o as u16),
-            None => out.push(u16::from(b'\\')),
-        }
-    }
-    String::from_utf16_lossy(&out)
 }
 
 /// Rows as an `InputIterator`.
@@ -330,4 +308,27 @@ fn refuses_what_lucene_refuses() {
         "load_separator",
         other.load(&mut SliceInput::new(&bin)).unwrap_err(),
     );
+}
+
+#[test]
+fn buffered_phrase_metadata_is_rejected_before_consuming_a_row() {
+    use lucene_suggest::input::BufferedInputIterator;
+
+    let mut model = FreeTextSuggester::new(plain());
+    model.build(&mut Rows::of(&["red fox"])).unwrap();
+    let before = stored(&model);
+    for payloads in [true, false] {
+        let mut rows = Rows::of(&["blue sky"]);
+        rows.payloads = payloads;
+        rows.contexts = (!payloads).then(|| BTreeSet::from([b"place".to_vec()]));
+        let mut buffered = BufferedInputIterator::new(&mut rows);
+        let err = model.build(&mut buffered).unwrap_err();
+        let refused = if payloads { "payloads" } else { "contexts" };
+        assert!(err.to_string().contains(refused), "{err}");
+        assert_eq!(buffered.next().as_deref(), Some(b"blue sky".as_slice()));
+        assert_eq!(buffered.weight(), 1);
+        assert_eq!(buffered.payload(), rows.payload());
+        assert_eq!(buffered.contexts(), rows.contexts());
+        assert_eq!(stored(&model), before);
+    }
 }
