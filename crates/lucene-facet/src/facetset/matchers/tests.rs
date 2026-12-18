@@ -3,18 +3,18 @@
 use super::*;
 use crate::facetset::{FloatFacetSet, LongFacetSet};
 
-/// A facet set of no dimensions, which the public sets refuse to build.
-struct Empty;
+/// A custom set whose dimensions are independent of the built-in constructors.
+struct Coordinates(Vec<i64>);
 
-impl FacetSet for Empty {
+impl FacetSet for Coordinates {
     fn dims(&self) -> usize {
-        0
+        self.0.len()
     }
     fn get_comparable_values(&self) -> Vec<i64> {
-        Vec::new()
+        self.0.clone()
     }
     fn class_name(&self) -> &str {
-        "Empty"
+        "Coordinates"
     }
 }
 
@@ -27,7 +27,7 @@ fn exact_matches_only_the_equal_set() {
     let f = ExactFacetSetMatcher::new("f", &FloatFacetSet::new(vec![0.5]).unwrap()).unwrap();
     assert!(f.matches(&[i64::from(float_to_sortable_int(0.5))]));
     assert!(matches!(
-        ExactFacetSetMatcher::new("x", &Empty),
+        ExactFacetSetMatcher::new("x", &Coordinates(vec![])),
         Err(Error::IllegalArgument(m)) if m == "dims must be greater than 0: 0"
     ));
 }
@@ -57,4 +57,19 @@ fn dim_ranges_move_exclusive_ends_and_print_as_java() {
     assert_eq!(d.max, double_to_sortable_long(1.0f64.next_down()));
     let f = DimRange::from_floats(-1.0, true, 1.0, true).unwrap();
     assert_eq!(f.max, i64::from(float_to_sortable_int(1.0)));
+}
+
+#[test]
+fn exact_match_uses_the_snapshot_of_a_custom_sets_packed_coordinates() {
+    use crate::facetset::{decode_longs, FacetSetsField};
+    let mut coords = Coordinates(vec![i64::MIN, 0, i64::MAX]);
+    let matcher = ExactFacetSetMatcher::new("extremes", &coords).unwrap();
+    let field = FacetSetsField::create("location", &[&coords]).unwrap();
+    coords.0.reverse();
+    let mut decoded = [0; 3];
+    assert_eq!(decode_longs(field.value(), 4, &mut decoded).unwrap(), 24);
+    assert_eq!(decoded, [i64::MIN, 0, i64::MAX]);
+    assert!(matcher.matches(&decoded));
+    assert!(!matcher.matches(&coords.0));
+    assert!(!matcher.matches(&decoded[..2]));
 }

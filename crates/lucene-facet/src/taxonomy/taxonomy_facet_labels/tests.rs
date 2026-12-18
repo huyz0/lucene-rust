@@ -77,55 +77,34 @@ fn a_document_without_the_field_has_no_label() {
 }
 
 #[test]
-fn an_ordinal_past_the_taxonomy_is_an_error() {
-    /// One document (0) holding the one ordinal `self.0`.
-    struct One(i64);
-    impl lucene_search::reader::DocIdSetIterator for One {
-        fn doc_id(&self) -> i32 {
-            0
-        }
-        fn next_doc(&mut self) -> Result<i32> {
-            Ok(lucene_search::reader::NO_MORE_DOCS)
-        }
-        fn advance(&mut self, _: i32) -> Result<i32> {
-            Ok(lucene_search::reader::NO_MORE_DOCS)
-        }
-        fn cost(&self) -> i64 {
-            1
-        }
+fn a_bad_ordinal_does_not_hide_the_next_label_or_poison_the_next_document() {
+    use lucene_index::document::SortedNumericDocValuesField;
+    // Root, A and A/x are the only categories. Put invalid ordinals before
+    // and after the valid ordinal in a separate sorted numeric field.
+    let mut first = doc("d0", vec![ff("A", &["x"])]);
+    for ord in [-2, 2, 3] {
+        first.1.add(SortedNumericDocValuesField::new("ord", ord));
     }
-    impl lucene_search::reader::DocValuesIterator for One {
-        fn advance_exact(&mut self, _: i32) -> Result<bool> {
-            Ok(true)
-        }
-    }
-    impl SortedNumericDocValues for One {
-        fn next_value(&mut self) -> Result<i64> {
-            Ok(self.0)
-        }
-        fn doc_value_count(&self) -> i32 {
-            1
-        }
-    }
-    let config = FacetsConfig::new();
-    let index = build(&config, vec![doc("d0", vec![ff("A", &["x"])])], &[], &[]);
-    index.with(|_, _, taxo| {
-        let size = taxo.get_size().unwrap();
-        for bad in [size, -2] {
-            let mut r = FacetLabelReader {
-                taxo_reader: taxo,
-                ordinal_values: Box::new(One(i64::from(bad))),
-                current_doc_id: -1,
-                current_doc_has_values: false,
-                current_pos: 0,
-                current_doc_ordinal_count: 0,
-            };
-            match r.next_facet_label_in(0, "A") {
-                Err(Error::IllegalArgument(m)) => {
-                    assert_eq!(m, format!("Index {bad} out of bounds for length {size}"))
-                }
-                other => panic!("{other:?}"),
-            }
-        }
+    let mut second = doc("d1", vec![]);
+    second.1.add(SortedNumericDocValuesField::new("ord", 2));
+    let index = build(&FacetsConfig::new(), vec![first, second], &[], &[]);
+    index.with(|_, reader, taxo| {
+        assert_eq!(taxo.get_size().unwrap(), 3);
+        let leaf = IndexReader::leaves(reader)[0];
+        let mut r = TaxonomyFacetLabels::new(taxo, "ord")
+            .get_facet_label_reader(leaf)
+            .unwrap();
+        let next = |reader: &mut FacetLabelReader<'_, '_>| reader.next_facet_label_in(0, "A");
+        assert!(matches!(next(&mut r), Err(Error::IllegalArgument(m))
+            if m == "Index -2 out of bounds for length 3"));
+        assert_eq!(joined(next(&mut r).unwrap()).as_deref(), Some("A/x"));
+        assert!(matches!(next(&mut r), Err(Error::IllegalArgument(m))
+            if m == "Index 3 out of bounds for length 3"));
+        assert_eq!(next(&mut r).unwrap(), None);
+        assert_eq!(
+            joined(r.next_facet_label_in(1, "A").unwrap()).as_deref(),
+            Some("A/x")
+        );
+        assert_eq!(r.next_facet_label(1).unwrap(), None);
     });
 }

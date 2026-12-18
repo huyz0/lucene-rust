@@ -159,7 +159,7 @@ fn a_length_the_primary_disagrees_on_fails_the_copy() {
 /// A job whose steps are scripted.
 struct Scripted {
     core: CopyJobCore,
-    steps: Mutex<Vec<Result<bool>>>,
+    step: Mutex<Box<dyn FnMut() -> Result<bool> + Send>>,
 }
 
 impl CopyJob for Scripted {
@@ -173,7 +173,7 @@ impl CopyJob for Scripted {
         Ok(())
     }
     fn visit(&self) -> Result<bool> {
-        lock(&self.steps).pop().unwrap_or(Ok(true))
+        lock(&self.step)()
     }
     fn finish(&self) -> Result<()> {
         Ok(())
@@ -185,7 +185,7 @@ impl CopyJob for Scripted {
 
 fn scripted(
     dest: &Arc<ReplicaCore>,
-    steps: Vec<Result<bool>>,
+    step: impl FnMut() -> Result<bool> + Send + 'static,
     done: &Arc<AtomicUsize>,
 ) -> Arc<dyn CopyJob> {
     let done = Arc::clone(done);
@@ -199,7 +199,7 @@ fn scripted(
     });
     Arc::new(Scripted {
         core: CopyJobCore::new("s", None, Arc::clone(dest), false, Some(once_done)).unwrap(),
-        steps: Mutex::new(steps),
+        step: Mutex::new(Box::new(step)),
     })
 }
 
@@ -216,108 +216,84 @@ fn the_jobs_thread_runs_steps_until_done_and_cancels_what_fails() {
     let dest = replica();
     let jobs = Jobs::start(Arc::clone(&dest.node));
     let done = Arc::new(AtomicUsize::new(0));
-    // Two steps, then done.
-    jobs.launch(scripted(&dest, vec![Ok(true), Ok(false), Ok(false)], &done))
-        .unwrap();
-    // A step that fails: the job is cancelled and its onceDone runs, whose
-    // own failure is only logged.
-    jobs.launch(scripted(&dest, vec![Err(io_error("boom"))], &done))
-        .unwrap();
-    jobs.launch(scripted(
+    // A failed callback must not prevent the worker from completing later jobs.
+    let failed = scripted(&dest, || Err(io_error("boom")), &done);
+    let closed = scripted(
         &dest,
-        vec![Err(Error::AlreadyClosed("gone".to_string()))],
+        || Err(Error::AlreadyClosed("gone".to_string())),
         &done,
-    ))
-    .unwrap();
-    wait_for(&done, 3);
-    let first = scripted(&dest, vec![], &done);
-    let second = scripted(&dest, vec![], &done);
-    jobs.cancel_conflicting_jobs(first.as_ref()).unwrap();
-    jobs.cancel_conflicting_jobs(second.as_ref()).unwrap();
-    jobs.close();
-    assert!(matches!(jobs.launch(first), Err(Error::AlreadyClosed(_))));
-    jobs.close();
-}
-
-#[test]
-fn closing_the_jobs_thread_cancels_the_jobs_still_queued() {
-    let dest = replica();
-    let jobs = Jobs::start(Arc::clone(&dest.node));
-    let done = Arc::new(AtomicUsize::new(0));
-    // Never finishes by itself.
-    let endless: Vec<Result<bool>> = (0..100_000).map(|_| Ok(false)).collect();
-    jobs.launch(scripted(&dest, endless, &done)).unwrap();
-    std::thread::sleep(Duration::from_millis(20));
-    jobs.close();
-    assert_eq!(
-        done.load(Ordering::SeqCst),
-        1,
-        "onceDone ran after the cancel"
     );
-}
-
-/// A job whose step blocks until released, then never finishes.
-struct Gated {
-    core: CopyJobCore,
-    entered: AtomicBool,
-    release: AtomicBool,
-}
-
-impl CopyJob for Gated {
-    fn core(&self) -> &CopyJobCore {
-        &self.core
+    let visits = Arc::new(AtomicUsize::new(0));
+    let seen = Arc::clone(&visits);
+    let success = scripted(
+        &dest,
+        move || Ok(seen.fetch_add(1, Ordering::SeqCst) == 2),
+        &done,
+    );
+    for job in [&failed, &closed, &success] {
+        jobs.launch(Arc::clone(job)).unwrap();
     }
-    fn start(&self) -> Result<()> {
-        Ok(())
-    }
-    fn run_blocking(&self) -> Result<()> {
-        Ok(())
-    }
-    fn visit(&self) -> Result<bool> {
-        self.entered.store(true, Ordering::SeqCst);
-        while !self.release.load(Ordering::SeqCst) {
-            std::thread::sleep(Duration::from_millis(1));
-        }
-        Ok(false)
-    }
-    fn finish(&self) -> Result<()> {
-        Ok(())
-    }
-    fn copy_state(&self) -> Option<&CopyState> {
-        None
-    }
+    wait_for(&done, 3);
+    assert!(failed.failed());
+    assert!(closed.failed());
+    assert!(!success.failed());
+    assert_eq!(visits.load(Ordering::SeqCst), 3);
+    jobs.close();
+    let late = scripted(&dest, || Ok(true), &done);
+    assert!(matches!(jobs.launch(late), Err(Error::AlreadyClosed(_))));
+    jobs.close();
 }
 
 #[test]
 fn a_new_job_cancels_queued_conflicts_and_close_cancels_the_rest() {
+    use std::sync::mpsc::channel;
     let dest = replica();
     let jobs = Jobs::start(Arc::clone(&dest.node));
-    let gated = Arc::new(Gated {
-        core: CopyJobCore::new("g", None, Arc::clone(&dest), true, None).unwrap(),
-        entered: AtomicBool::new(false),
-        release: AtomicBool::new(false),
-    });
-    jobs.launch(gated.clone()).unwrap();
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while !gated.entered.load(Ordering::SeqCst) {
-        assert!(Instant::now() < deadline, "timed out");
-        std::thread::sleep(Duration::from_millis(1));
-    }
-    // The thread is busy with `gated`, so this one waits in the queue.
-    let src = source(false);
-    let queued: Arc<dyn CopyJob> = Arc::new(
-        LocalCopyJob::new(
-            "q",
-            src.clone(),
-            Some(point(&[("f", 10)])),
-            Arc::clone(&dest),
-            one_file(),
-            false,
-            None,
-        )
-        .unwrap(),
+    // Pause the first visit while the worker holds this job. Closing the
+    // queue must cancel it when the visit returns it for another step.
+    let (entered, waiting) = channel();
+    let (release, resume) = channel();
+    let gate_done = Arc::new(AtomicUsize::new(0));
+    let gate = scripted(
+        &dest,
+        move || {
+            entered.send(()).unwrap();
+            resume.recv_timeout(Duration::from_secs(20)).unwrap();
+            Ok(false)
+        },
+        &gate_done,
     );
-    jobs.launch(Arc::clone(&queued)).unwrap();
+    jobs.launch(gate.clone()).unwrap();
+    waiting.recv_timeout(Duration::from_secs(20)).unwrap();
+
+    let src = source(false);
+    put(&src.dir, "g", b"abcdefghij");
+    let (done, completed) = channel();
+    let enqueue = |name: &'static str| {
+        let cs = point(&[(name, 10)]);
+        let files = Arc::clone(&cs.files);
+        let done = done.clone();
+        let job = Arc::new(
+            LocalCopyJob::new(
+                name,
+                src.clone(),
+                Some(cs),
+                Arc::clone(&dest),
+                Some(files),
+                false,
+                Some(Arc::new(move |job| {
+                    done.send((name, job.failed())).unwrap();
+                    Ok(())
+                })),
+            )
+            .unwrap(),
+        );
+        job.start().unwrap();
+        jobs.launch(job.clone()).unwrap();
+        job
+    };
+    let conflict = enqueue("f");
+    let other = enqueue("g");
     let newer = LocalCopyJob::new(
         "n",
         src.clone(),
@@ -329,16 +305,27 @@ fn a_new_job_cancels_queued_conflicts_and_close_cancels_the_rest() {
     )
     .unwrap();
     jobs.cancel_conflicting_jobs(&newer).unwrap();
-    assert!(queued.failed(), "the queued job copies the same file");
-    assert_eq!(
-        src.released.load(Ordering::SeqCst),
-        1,
-        "cancelling gives its point back"
-    );
-    // `gated` never finishes: closing the thread cancels it.
-    gated.release.store(true, Ordering::SeqCst);
-    jobs.close();
-    assert!(gated.failed());
+    assert!(conflict.failed());
+    assert!(!other.failed());
+    assert_eq!(src.released.load(Ordering::SeqCst), 1);
+
+    std::thread::scope(|scope| {
+        scope.spawn(|| jobs.close());
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while !lock(&jobs.inner.queue).finish {
+            assert!(Instant::now() < deadline, "shutdown did not start");
+            std::thread::yield_now();
+        }
+        release.send(()).unwrap();
+    });
+    assert!(gate.failed());
+    assert_eq!(gate_done.load(Ordering::SeqCst), 1);
+    assert!(other.failed());
+    assert_eq!(src.released.load(Ordering::SeqCst), 2);
+    let mut callbacks: Vec<_> = completed.try_iter().collect();
+    callbacks.sort_unstable();
+    assert_eq!(callbacks, [("f", true), ("g", true)]);
+    assert!(dest.dir().list_all().unwrap().is_empty());
 }
 
 #[test]
