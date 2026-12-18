@@ -2388,15 +2388,18 @@ fn next_postings_batches_sixteen_docs_below_up_to() {
     assert_eq!(pe.doc_id(), 38);
 }
 
-/// One document whose term vectors are canned; every field stores vectors.
-struct TvLeaf(FieldInfos, TermVectorsDocument);
+/// Each document has the same canned term vectors and no other values.
+struct TvLeaf(FieldInfos, TermVectorsDocument, i32);
 
 impl TvLeaf {
-    fn leaf(names: &[&str], positions: bool) -> Arc<dyn LeafReader> {
+    fn leaf(names: &[&str], positions: bool, max_doc: i32) -> Arc<dyn LeafReader> {
         let mut fields = Vec::new();
         let mut vectors = Vec::new();
         for (n, name) in (0..).zip(names) {
             let mut fi = FieldInfo::new(*name, n);
+            // Java only retains term vectors for indexed fields.
+            fi.index_options = lucene_codecs::field_infos::IndexOptions::DocsAndFreqsAndPositions;
+            fi.omit_norms = true;
             fi.store_term_vectors = true;
             fields.push(fi);
             vectors.push(lucene_codecs::term_vectors::TermVectorField {
@@ -2410,16 +2413,17 @@ impl TvLeaf {
         Arc::new(TvLeaf(
             FieldInfos { fields },
             TermVectorsDocument { fields: vectors },
+            max_doc,
         ))
     }
 }
 
 impl IndexReader for TvLeaf {
     fn max_doc(&self) -> i32 {
-        1
+        self.2
     }
     fn num_docs(&self) -> i32 {
-        1
+        self.2
     }
     fn leaves(&self) -> Vec<LeafReaderContext<'_>> {
         vec![LeafReaderContext {
@@ -2488,10 +2492,80 @@ impl LeafReader for TvLeaf {
 }
 
 #[test]
+fn parallel_fields_do_not_fall_through_to_a_later_reader() {
+    let indexed = seg(&fixture("multi"), 0);
+    let vectors = TvLeaf::leaf(
+        &[
+            "body", "rank", "bin", "kw", "nums", "tags", "pt", "vec", "bvec",
+        ],
+        false,
+        indexed.max_doc(),
+    );
+
+    // Even a single delegate can opt out of caching. The wrapper must
+    // preserve that choice for both the core and the reader.
+    let single = ParallelLeafReader::new(vec![vectors.clone()]).unwrap();
+    assert!(single.core_cache_helper().is_none());
+    assert!(single.reader_cache_helper().is_none());
+
+    // A field is owned by its first reader even when only the second reader
+    // has the requested kind of value. Stored fields are selected separately.
+    for indexed_first in [false, true] {
+        let readers = if indexed_first {
+            vec![indexed.clone(), vectors.clone()]
+        } else {
+            vec![vectors.clone(), indexed.clone()]
+        };
+        let p =
+            ParallelLeafReader::with_stored_fields_readers(readers, vec![vectors.clone()]).unwrap();
+        assert_eq!(p.terms("body").unwrap().is_some(), indexed_first);
+        assert_eq!(p.norm_values("body").unwrap().is_some(), indexed_first);
+        assert_eq!(
+            p.numeric_doc_values("rank").unwrap().is_some(),
+            indexed_first
+        );
+        assert_eq!(p.binary_doc_values("bin").unwrap().is_some(), indexed_first);
+        assert_eq!(p.sorted_doc_values("kw").unwrap().is_some(), indexed_first);
+        assert_eq!(
+            p.sorted_numeric_doc_values("nums").unwrap().is_some(),
+            indexed_first
+        );
+        assert_eq!(
+            p.sorted_set_doc_values("tags").unwrap().is_some(),
+            indexed_first
+        );
+        assert_eq!(p.point_values("pt").unwrap().is_some(), indexed_first);
+        assert_eq!(
+            p.float_vector_values("vec").unwrap().is_some(),
+            indexed_first
+        );
+        assert_eq!(
+            p.byte_vector_values("bvec").unwrap().is_some(),
+            indexed_first
+        );
+        // The id exists only on the indexed reader, so it remains searchable.
+        assert!(p.terms("id").unwrap().is_some());
+        let mut stored = Recorder::default();
+        p.document(0, &mut stored).unwrap();
+        assert!(stored.0.is_empty());
+        // The indexed reader deletes document 4. Only the first reader's
+        // deletions determine the parallel view.
+        assert_eq!(p.num_docs(), if indexed_first { 5 } else { 6 });
+        assert_eq!(
+            p.live_docs().map(|bits| {
+                assert_eq!(bits.len(), 6);
+                bits.get(4)
+            }),
+            indexed_first.then_some(false)
+        );
+    }
+}
+
+#[test]
 fn parallel_term_vectors_come_from_each_fields_first_reader() {
     // "b" is in both readers; Java's tvFieldToReader reads it from the first.
-    let first = TvLeaf::leaf(&["a", "b"], true);
-    let second = TvLeaf::leaf(&["b", "c"], false);
+    let first = TvLeaf::leaf(&["a", "b"], true, 1);
+    let second = TvLeaf::leaf(&["b", "c"], false, 1);
     let p = ParallelLeafReader::new(vec![first, second]).unwrap();
     let tv = p.term_vectors(0).unwrap().unwrap();
     let got: Vec<(String, bool)> = tv
