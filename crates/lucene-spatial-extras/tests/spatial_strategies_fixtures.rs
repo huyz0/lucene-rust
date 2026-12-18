@@ -84,9 +84,10 @@ fn index_options_ordinal(o: IndexOptions) -> u8 {
     match o {
         IndexOptions::None => 0,
         IndexOptions::Docs => 1,
-        IndexOptions::DocsAndFreqs | IndexOptions::DocsAndCustomFreqs => 2,
+        IndexOptions::DocsAndFreqs => 2,
         IndexOptions::DocsAndFreqsAndPositions => 3,
         IndexOptions::DocsAndFreqsAndPositionsAndOffsets => 4,
+        IndexOptions::DocsAndCustomFreqs => 5,
     }
 }
 
@@ -526,14 +527,11 @@ fn field_descriptions_use_lucene_enum_ordinals() {
             Docs,
             DocsAndFreqs,
             DocsAndFreqsAndPositions,
-            DocsAndFreqsAndPositionsAndOffsets
+            DocsAndFreqsAndPositionsAndOffsets,
+            DocsAndCustomFreqs
         ]
         .map(index_options_ordinal),
-        [0, 1, 2, 3, 4]
-    );
-    assert_eq!(
-        index_options_ordinal(DocsAndCustomFreqs),
-        index_options_ordinal(DocsAndFreqs)
+        [0, 1, 2, 3, 4, 5]
     );
     assert_eq!(
         [
