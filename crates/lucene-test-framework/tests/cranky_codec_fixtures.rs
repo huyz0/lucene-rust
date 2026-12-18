@@ -1,6 +1,6 @@
 //! Actual CrankyCodec factories, component identity and one shared RNG stream.
-//! Only four probe components perform callbacks here. The other component
-//! operation contracts belong to their existing format-specific fixtures.
+//! The Java trace exercises four callback probes. A separate regression test
+//! checks the propagation of reader construction errors through the codec.
 use lucene_codecs::{
     compound_format,
     field_infos::{self, FieldInfos},
@@ -83,6 +83,10 @@ struct Handle {
     state: Rc<State>,
 }
 impl Handle {
+    fn reader_failure(&self, kind: &str) -> io::Error {
+        self.state.events.borrow_mut().push(format!("{kind}:read"));
+        io::Error::other(format!("delegate:{kind}:read"))
+    }
     fn call(&self, name: &str) -> io::Result<()> {
         self.state.events.borrow_mut().push(name.into());
         if self.state.fail_operation.get() {
@@ -234,7 +238,7 @@ impl SegmentInfoFormatDelegate for Handle {
         _: &str,
         _: &[u8; 16],
     ) -> segment_info::Result<SegmentInfo> {
-        unreachable!("composition fixture never reads segment info")
+        Err(lucene_store::Error::Io(self.reader_failure("segmentInfo")).into())
     }
     fn write(
         &mut self,
@@ -253,7 +257,7 @@ impl CompoundFormat for Handle {
         _: &'d dyn Directory,
         _: &CompoundInfo<'_>,
     ) -> lucene_store::Result<CompoundReader<'d>> {
-        unreachable!("composition fixture never opens compound files")
+        Err(lucene_store::Error::Io(self.reader_failure("compound")))
     }
     fn write(&mut self, _: &dyn Directory, _: &CompoundInfo<'_>) -> compound_format::Result<()> {
         self.call("compound:write")
@@ -273,7 +277,7 @@ impl dv::DocValuesFormat for Handle {
         unreachable!("composition-only component")
     }
     fn fields_producer(&mut self, _: dv::ReadState<'_>) -> dv::Result<Self::Producer> {
-        unreachable!("composition-only component")
+        Err(lucene_store::Error::Io(self.reader_failure("docValues")).into())
     }
 }
 impl post::PostingsFormat for Handle {
@@ -289,7 +293,7 @@ impl post::PostingsFormat for Handle {
         unreachable!("composition-only component")
     }
     fn fields_producer(&mut self, _: post::ReadState<'_>) -> post::Result<Self::Producer> {
-        unreachable!("composition-only component")
+        Err(lucene_store::Error::Io(self.reader_failure("postings")).into())
     }
 }
 impl norm::NormsFormat for Handle {
@@ -299,7 +303,7 @@ impl norm::NormsFormat for Handle {
         unreachable!("composition-only component")
     }
     fn norms_producer(&mut self, _: &norm::NormsState<'_>) -> norms::Result<Self::Producer> {
-        unreachable!("composition-only component")
+        Err(lucene_store::Error::Io(self.reader_failure("norms")).into())
     }
 }
 impl point::PointsFormat for Handle {
@@ -309,7 +313,7 @@ impl point::PointsFormat for Handle {
         unreachable!("composition-only component")
     }
     fn fields_reader<'a>(&mut self, _: point::ReadState<'a>) -> point::Result<Self::Reader<'a>> {
-        unreachable!("composition-only component")
+        Err(lucene_store::Error::Io(self.reader_failure("points")).into())
     }
 }
 impl stored::StoredFieldsFormat for Handle {
@@ -327,7 +331,7 @@ impl stored::StoredFieldsFormat for Handle {
         &mut self,
         _: stored::StoredFieldsReadState<'a>,
     ) -> stored_fields::Result<Self::Reader<'a>> {
-        unreachable!("composition-only component")
+        Err(lucene_store::Error::Io(self.reader_failure("storedFields")).into())
     }
 }
 impl vector::TermVectorsFormat for Handle {
@@ -337,7 +341,7 @@ impl vector::TermVectorsFormat for Handle {
         unreachable!("composition-only component")
     }
     fn vectors_reader(&mut self, _: &vector::VectorState<'_>) -> io::Result<Self::Reader> {
-        unreachable!("composition-only component")
+        Err(self.reader_failure("termVectors"))
     }
 }
 fn row(out: &mut String, fields: &[String]) {
@@ -817,4 +821,135 @@ fn actual_java_component_factories_identity_and_interleaved_rng_match() {
     for (index, (actual, expected)) in actual.lines().zip(expected.lines()).enumerate() {
         assert_eq!(actual, expected, "actual Java fixture row {}", index + 1);
     }
+}
+
+#[test]
+fn reader_open_failures_preserve_the_delegate_error_and_random_stream() {
+    use dv::DocValuesFormat as _;
+    use lucene_codecs::segment_state::SegmentReadState;
+    use norm::NormsFormat as _;
+    use point::PointsFormat as _;
+    use post::PostingsFormat as _;
+    use stored::StoredFieldsFormat as _;
+    use vector::TermVectorsFormat as _;
+    let random = Rc::new(RefCell::new(JavaRandom::new(42)));
+    let codec = CrankyCodec::new(RecordingCodec::new(), random.clone());
+    let directory = ByteBuffersDirectory::new();
+    let fields = FieldInfos::new(vec![]).unwrap();
+    let segment = SegmentReadState {
+        max_doc: 1,
+        segment_id: &ID,
+        segment_suffix: "",
+        field_infos: &fields,
+    };
+    let files = &dv::Files::new();
+    fn check<T, E: fmt::Display>(state: &State, name: &str, result: Result<T, E>) {
+        assert_eq!(
+            result
+                .err()
+                .expect("reader unexpectedly opened")
+                .to_string(),
+            format!("delegate:{name}:read")
+        );
+        assert_eq!(
+            state.events.take(),
+            [format!("factory:{name}"), format!("{name}:read")]
+        );
+    }
+    let state = &codec.delegate().state;
+    check(
+        state,
+        "segmentInfo",
+        codec
+            .segment_info_format()
+            .unwrap()
+            .read(&directory, "_p", &ID),
+    );
+    check(
+        state,
+        "compound",
+        codec.compound_format().unwrap().get_compound_reader(
+            &directory,
+            &CompoundInfo {
+                name: "_p",
+                id: &ID,
+                files: &[],
+            },
+        ),
+    );
+    check(
+        state,
+        "docValues",
+        codec
+            .doc_values_format()
+            .unwrap()
+            .fields_producer(dv::ReadState { files, segment }),
+    );
+    check(
+        state,
+        "postings",
+        codec
+            .postings_format()
+            .unwrap()
+            .fields_producer(post::ReadState { files, segment }),
+    );
+    check(
+        state,
+        "norms",
+        codec
+            .norms_format()
+            .unwrap()
+            .norms_producer(&norm::NormsState {
+                directory: &directory,
+                segment: "_p",
+                id: &ID,
+                suffix: "",
+                max_doc: 1,
+            }),
+    );
+    check(
+        state,
+        "points",
+        codec
+            .points_format()
+            .unwrap()
+            .fields_reader(point::ReadState {
+                meta: &[],
+                index: &[],
+                data: &[],
+                fields: &fields,
+                suffix: "",
+                id: &ID,
+            }),
+    );
+    check(
+        state,
+        "storedFields",
+        codec
+            .stored_fields_format()
+            .unwrap()
+            .fields_reader(stored::StoredFieldsReadState {
+                fdt: &[],
+                fdx: &[],
+                fdm: &[],
+                suffix: "",
+                id: &ID,
+            }),
+    );
+    check(
+        state,
+        "termVectors",
+        codec
+            .term_vectors_format()
+            .unwrap()
+            .vectors_reader(&vector::VectorState {
+                directory: &directory,
+                segment: "_p",
+                max_doc: 1,
+            }),
+    );
+    assert_eq!(
+        random.borrow_mut().next_int(),
+        JavaRandom::new(42).next_int()
+    );
 }

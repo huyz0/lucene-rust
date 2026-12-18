@@ -354,7 +354,7 @@ fn actual_java_production_open_failure_order_matches() {
     ));
     for line in fixture.lines() {
         let f: Vec<_> = line.split('\t').collect();
-        let directory = FailingDirectory {
+        let mut directory = FailingDirectory {
             inner: ByteBuffersDirectory::new(),
             extension: f[0].into(),
             calls: Default::default(),
@@ -382,7 +382,32 @@ fn actual_java_production_open_failure_order_matches() {
                     "/../../fixtures/testframework/data/cranky_norms_open_failure.nvd"
                 ))
             );
+            assert_eq!(directory.list_all().unwrap(), ["_fail.nvd"]);
+            directory.delete_file("_fail.nvd").unwrap();
         }
+        assert!(directory.list_all().unwrap().is_empty());
+        // A failed open must release both names for a fresh write.
+        directory.extension.clear();
+        let retry = NormsState {
+            directory: &directory,
+            segment: "_fail",
+            id: &[0; 16],
+            suffix: "",
+            max_doc: 5,
+        };
+        let mut consumer = format.norms_consumer(&retry).unwrap();
+        consumer
+            .add_norms_field(NormsField::Dense(0, &[1, 2, 3, 4, 5]))
+            .unwrap();
+        consumer.close().unwrap();
+        directory
+            .sync(&["_fail.nvd".into(), "_fail.nvm".into()])
+            .unwrap();
+        format
+            .norms_producer(&retry)
+            .unwrap()
+            .check_integrity()
+            .unwrap();
     }
     assert_eq!(fixture.lines().count(), 2);
 }

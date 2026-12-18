@@ -296,6 +296,7 @@ fn real_java_archives_match_writer_and_reader_bytes() {
 }
 
 struct LaterOpenFailure {
+    fail_open: bool,
     inner: ByteBuffersDirectory,
     opened: std::sync::Mutex<Vec<String>>,
     lengths: std::sync::atomic::AtomicUsize,
@@ -311,7 +312,7 @@ impl Directory for LaterOpenFailure {
     }
     fn open(&self, name: &str) -> lucene_store::Result<lucene_store::Input> {
         self.opened.lock().unwrap().push(name.into());
-        if name == "_bad.bb" {
+        if self.fail_open && name == "_bad.bb" {
             return Err(lucene_store::Error::Io(std::io::Error::new(
                 std::io::ErrorKind::PermissionDenied,
                 "later open",
@@ -346,7 +347,8 @@ fn java_validates_each_member_before_opening_the_next() {
     for line in fixture.lines() {
         let fields: Vec<_> = line.split('\t').collect();
         let kind = fields[0];
-        let dir = LaterOpenFailure {
+        let mut dir = LaterOpenFailure {
+            fail_open: true,
             inner: ByteBuffersDirectory::new(),
             opened: Default::default(),
             lengths: Default::default(),
@@ -385,6 +387,21 @@ fn java_validates_each_member_before_opening_the_next() {
         // All failure exits must still close both memory outputs.
         assert!(!dir.inner.open("_bad.cfs").unwrap().is_empty());
         assert!(!dir.inner.open("_bad.cfe").unwrap().is_empty());
+        // Cleaning up a partial compound file must leave every input available for retry.
+        dir.delete_file("_bad.cfs").unwrap();
+        dir.delete_file("_bad.cfe").unwrap();
+        let mut expected = files.clone();
+        expected.sort();
+        assert_eq!(dir.list_all().unwrap(), expected);
+        if kind == "valid" {
+            dir.fail_open = false;
+            let segment = info("_bad", &files);
+            format.write(&dir, &segment).unwrap();
+            dir.sync(&["_bad.cfs".into(), "_bad.cfe".into()]).unwrap();
+            let reader = format.get_compound_reader(&dir, &segment).unwrap();
+            assert_eq!(reader.member_files().len(), files.len());
+            reader.check_integrity().unwrap();
+        }
     }
     assert_eq!(fixture.lines().count(), 3);
 }
