@@ -1,4 +1,4 @@
-//! `StandardTokenizer` and `StandardAnalyzer` against Lucene 10.5.0 over a
+//! `StandardTokenizer` and `StandardAnalyzer` against Lucene over a
 //! few megabytes of real multilingual text, token for token:
 //! `fixtures/src/GenStandardTokenizerCorpus.java`.
 //!
@@ -36,13 +36,16 @@ fn manifest() -> String {
     .expect("run scripts/gen-fixtures.sh --only GenStandardTokenizerCorpus")
 }
 
-/// The Lucene 10.5.0 jar of `module`, wherever this machine keeps it.
+// Keep this in sync with scripts/lib-lucene-jars.sh and the fixture digests.
+const LUCENE_VERSION: &str = "10.6.1";
+
+/// The Lucene jar of `module`, wherever this machine keeps it.
 fn find_jar(module: &str) -> Option<PathBuf> {
     let env = format!("{}_JAR", module.to_uppercase().replace('-', "_"));
     if let Some(jar) = std::env::var_os(env) {
         return Some(PathBuf::from(jar)).filter(|p| p.is_file());
     }
-    let file = format!("{module}-10.5.0.jar");
+    let file = format!("{module}-{LUCENE_VERSION}.jar");
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut dirs: Vec<PathBuf> = ["JARS", "LUCENE_JARS"]
         .iter()
@@ -56,7 +59,7 @@ fn find_jar(module: &str) -> Option<PathBuf> {
     let gradle = PathBuf::from(std::env::var_os("HOME")?)
         .join(".gradle/caches/modules-2/files-2.1/org.apache.lucene")
         .join(module)
-        .join("10.5.0");
+        .join(LUCENE_VERSION);
     std::fs::read_dir(gradle)
         .ok()?
         .filter_map(|e| e.ok())
@@ -225,7 +228,7 @@ fn standard_tokenizer_matches_lucene_over_a_multilingual_corpus() {
         if !jars.contains_key(module) {
             let Some(path) = find_jar(module) else {
                 eprintln!(
-                    "standard_tokenizer_corpus: skipped -- no {module}-10.5.0.jar \
+                    "standard_tokenizer_corpus: skipped -- no {module}-{LUCENE_VERSION}.jar \
                      (set {}_JAR, $LUCENE_JARS, or run scripts/gen-fixtures.sh)",
                     module.to_uppercase().replace('-', "_")
                 );
@@ -243,6 +246,24 @@ fn standard_tokenizer_matches_lucene_over_a_multilingual_corpus() {
         sources.insert(id.to_string(), Source { lines });
     }
 
+    let (chunks, total_tokens) =
+        check_chunks(&manifest, &sources).unwrap_or_else(|e| panic!("{e}"));
+    eprintln!(
+        "standard_tokenizer_corpus: {chunks} chunks, {total_tokens} tokens, {} sources",
+        sources.len()
+    );
+    assert!(
+        chunks >= 100 && total_tokens >= 1_000_000,
+        "{chunks} chunks"
+    );
+}
+
+/// Distinguish a wrong source jar from a tokenization difference. Only
+/// the latter can be reproduced by dumping the same line from Lucene.
+fn check_chunks(
+    manifest: &str,
+    sources: &std::collections::HashMap<String, Source>,
+) -> Result<(usize, usize), String> {
     let mut tokenizer = StandardTokenizer::new();
     let analyzer = Analyzer::new(StandardAnalyzer::new());
     let (mut chunks, mut total_tokens, mut failures) = (0usize, 0usize, Vec::new());
@@ -263,13 +284,18 @@ fn standard_tokenizer_matches_lucene_over_a_multilingual_corpus() {
         let got_text = text
             .iter()
             .fold(FNV_OFFSET, |h, l| fnv(fnv(h, l.as_bytes()), b"\n"));
-        assert_eq!(
-            got_text,
-            text_digest,
-            "{id} lines {first}..{}: the text read is not the text Lucene read \
-             (a different jar, or a different UTF-8 decoding)",
-            first + n
-        );
+        if got_text != text_digest {
+            return Err(format!(
+                "{id} lines {first}..{}: source text digest {got_text:016x} differs from Lucene {text_digest:016x} (a different jar or UTF-8 decoding)",
+                first + n
+            ));
+        }
+        if per_line.len() != n {
+            return Err(format!(
+                "{id} line {first}: line digest count {} differs from row count {n}",
+                per_line.len()
+            ));
+        }
         let (mut got, mut got_count) = (FNV_OFFSET, 0);
         for (k, t) in text.iter().enumerate() {
             let (toks, c) = match config {
@@ -279,10 +305,11 @@ fn standard_tokenizer_matches_lucene_over_a_multilingual_corpus() {
                         .unwrap();
                     tokens(&mut tokenizer)
                 }
-                _ => {
+                "std" => {
                     let mut ts = analyzer.token_stream("body", t).unwrap();
                     tokens(&mut ts)
                 }
+                _ => return Err(format!("{id}: unknown tokenizer configuration {config:?}")),
             };
             got = fnv(got, toks.as_bytes());
             got_count += c;
@@ -302,7 +329,7 @@ fn standard_tokenizer_matches_lucene_over_a_multilingual_corpus() {
         }
         if got != digest || got_count != count {
             failures.push(format!(
-                "{config} {id} lines {first}..{}: {got_count} tokens (Lucene {count}), \
+                "{config} {id} lines {first}..{}: token count {got_count} (Lucene {count}), \
                  digest {got:016x} (Lucene {digest:016x})",
                 first + n
             ));
@@ -310,18 +337,68 @@ fn standard_tokenizer_matches_lucene_over_a_multilingual_corpus() {
         chunks += 1;
         total_tokens += got_count;
     }
-    eprintln!(
-        "standard_tokenizer_corpus: {chunks} chunks, {total_tokens} tokens, {} sources",
-        sources.len()
+    if !failures.is_empty() {
+        return Err(format!(
+            "{} differences:\n{}",
+            failures.len(),
+            failures.join("\n")
+        ));
+    }
+    Ok((chunks, total_tokens))
+}
+
+#[test]
+fn corpus_lines_handle_crlf_and_a_truncated_character_like_the_java_reader() {
+    let bytes = b"first\r\n\rsecond\ncut \xf0\x9f";
+    assert_eq!(lines(bytes, 2), ["first", ""]);
+    assert_eq!(lines(bytes, 4), ["first", "", "second", "cut \u{fffd}"]);
+    assert_eq!(lines(b"only\r\n", 2), ["only"]);
+}
+
+#[test]
+fn token_rows_use_utf16_offsets_and_keep_the_trailing_whitespace_offset() {
+    let text = "A 😀 BC ";
+    let mut tokenizer = StandardTokenizer::new();
+    tokenizer
+        .set_reader(Box::new(StrReader::new(text)))
+        .unwrap();
+    let (raw, count) = tokens(&mut tokenizer);
+    assert_eq!(count, 3);
+    assert_eq!(
+        raw,
+        "A\x000,1,1,<ALPHANUM>\n😀\x002,4,1,<EMOJI>\nBC\x005,7,1,<ALPHANUM>\nend:8,0\n"
     );
-    assert!(
-        chunks >= 100 && total_tokens >= 1_000_000,
-        "{chunks} chunks"
+    let analyzer = Analyzer::new(StandardAnalyzer::new());
+    let mut stream = analyzer.token_stream("body", text).unwrap();
+    let (normalized, count) = tokens(&mut stream);
+    assert_eq!(count, 3);
+    assert_eq!(
+        normalized,
+        raw.replace("A\0", "a\0").replace("BC\0", "bc\0")
     );
-    assert!(
-        failures.is_empty(),
-        "{} differences:\n{}",
-        failures.len(),
-        failures.join("\n")
-    );
+}
+
+#[test]
+fn a_changed_source_is_distinct_from_a_token_mismatch_at_the_same_line() {
+    let sources = std::collections::HashMap::from([(
+        "sample".to_owned(),
+        Source {
+            lines: vec!["before".into(), "Cat".into()],
+        },
+    )]);
+    let row = |hash: u64| format!("C\tsample\t1\t1\t{hash:016x}\tstd\t2\t0\t00000000");
+    let source_error = check_chunks(&row(0), &sources).unwrap_err();
+    assert!(source_error.contains("sample lines 1..2: source text digest"));
+    assert!(!source_error.contains("--dump"));
+
+    let hash = fnv(FNV_OFFSET, b"Cat\n");
+    let token_error = check_chunks(&row(hash), &sources).unwrap_err();
+    assert!(token_error.contains("cat|0,3,1,<ALPHANUM>"));
+    assert!(token_error.contains("--dump sample 1 std"));
+    assert!(token_error.contains("token count 1 (Lucene 2)"));
+
+    let extra = check_chunks(&format!("{},00000000", row(hash)), &sources).unwrap_err();
+    assert!(extra.contains("line digest count 2 differs from row count 1"));
+    let unknown = check_chunks(&row(hash).replace("std", "typo"), &sources).unwrap_err();
+    assert!(unknown.contains("unknown tokenizer configuration"));
 }

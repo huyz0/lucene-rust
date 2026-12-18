@@ -13,10 +13,24 @@ use support::unesc;
 /// number of rows, and the tags they name.
 fn run(file: &str) -> (usize, std::collections::BTreeSet<String>) {
     let text = std::fs::read_to_string(support::data_dir("analysis_date_locales") + file).unwrap();
+    check_rows(file, &text).unwrap_or_else(|e| panic!("{e}"))
+}
+
+fn check_rows(
+    file: &str,
+    text: &str,
+) -> Result<(usize, std::collections::BTreeSet<String>), String> {
     let (mut rows, mut failures) = (0, Vec::new());
     let mut tags = std::collections::BTreeSet::new();
-    for line in text.lines() {
+    for (index, line) in text.lines().enumerate() {
         let f: Vec<&str> = line.split('\t').collect();
+        if f.len() != 4 {
+            return Err(format!(
+                "{file}:{}: expected four tab-separated columns, got {}",
+                index + 1,
+                f.len()
+            ));
+        }
         let (tag, pattern, input, want) = (f[0], unesc(f[1]), unesc(f[2]), f[3]);
         let locale =
             DateLocale::for_language_tag(tag).unwrap_or_else(|| panic!("{tag} has no data"));
@@ -30,13 +44,17 @@ fn run(file: &str) -> (usize, std::collections::BTreeSet<String>) {
         let got = format.parse(&input).map_or(-1, |e| e as i64).to_string();
         if got != want && failures.len() < 40 {
             failures.push(format!(
-                "{file}: {tag} {pattern:?} {input:?}: java {want}, rust {got}"
+                "{file}:{}: {tag} {pattern:?} {input:?}: java {want}, rust {got}",
+                index + 1
             ));
         }
         rows += 1;
     }
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
-    (rows, tags)
+    if failures.is_empty() {
+        Ok((rows, tags))
+    } else {
+        Err(failures.join("\n"))
+    }
 }
 
 #[test]
@@ -115,4 +133,41 @@ fn jdk_25_data() {
     let y = SimpleDateFormat::with_locale("y", sv).unwrap();
     assert_eq!((y.parse("\u{2212}12"), y.parse("-12")), (Some(3), None));
     assert_eq!(y.parse("1\u{d7}10^\u{2212}2"), Some(7));
+}
+
+#[test]
+fn adlam_month_offsets_count_utf16_units_and_stop_before_the_suffix() {
+    let locale = DateLocale::for_language_tag("ff-Adlm").unwrap();
+    let month = SimpleDateFormat::with_locale("MMMM", locale).unwrap();
+    // The JDK 25 corpus includes both a full month and a shared prefix.
+    let name = "𞤅𞤭𞤤𞤼𞤮";
+    assert_eq!(month.parse(&format!("{name}!")), Some(10));
+    assert_eq!(month.parse("𞤅"), None);
+    assert_eq!(month.parse(name), Some(name.encode_utf16().count()));
+}
+
+#[test]
+fn numeric_fields_after_an_adlam_month_use_the_complete_name() {
+    let locale = DateLocale::for_language_tag("ff-Adlm").unwrap();
+    let date = SimpleDateFormat::with_locale("d MMM y", locale).unwrap();
+    let input = "27 𞤅𞤭𞤤𞤼𞤮 1893";
+    let parsed = date.parse_fields(&format!("{input}, next")).unwrap();
+    assert_eq!(parsed.end, input.encode_utf16().count());
+    let fields: Vec<_> = parsed
+        .numeric
+        .iter()
+        .map(|n| (n.letter, n.value, n.two_digits))
+        .collect();
+    assert_eq!(fields, [(b'd', 27, true), (b'y', 1893, false)]);
+    assert!(date.parse_fields("27 𞤅 1893").is_none());
+}
+
+#[test]
+fn a_bad_locale_row_names_its_location_and_the_utf16_offset_difference() {
+    let rows = "en-US\tDEFAULT\tOct 3, 2077\t11\nff-Adlm\tMMMM\t𞤅𞤭𞤤𞤼𞤮\t5";
+    let error = check_rows("dates.tsv", rows).unwrap_err();
+    assert!(error.starts_with("dates.tsv:2: ff-Adlm"));
+    assert!(error.contains("java 5, rust 10"));
+    let malformed = check_rows("dates.tsv", "en-US\tDEFAULT\t").unwrap_err();
+    assert!(malformed.contains("dates.tsv:1: expected four tab-separated columns"));
 }
