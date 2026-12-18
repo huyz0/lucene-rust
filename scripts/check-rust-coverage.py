@@ -20,6 +20,10 @@ def read_trace(lines, root, tracked, counts, totals=None):
     source = None
     for number, line in enumerate(lines, 1):
         line = line.rstrip("\r\n")
+        # llvm-cov can omit the final newline. Concatenating such traces
+        # would attribute the next file's hits to the previous source.
+        if line.startswith("end_of_record") and line != "end_of_record":
+            raise ValueError(f"invalid record terminator at line {number}")
         if line.startswith("SF:"):
             if source is not None:
                 raise ValueError(f"unclosed source record at line {number}")

@@ -159,6 +159,14 @@ class PerFileCoverage(unittest.TestCase):
         coverage["read_trace"](trace, ROOT, {"a.rs"}, counts, totals)
         self.assertIsNone(totals["a.rs"])
 
+    def test_joined_traces_cannot_credit_the_previous_file(self):
+        counts = defaultdict(dict)
+        trace = ["SF:a.rs", "DA:1,0", "end_of_recordSF:b.rs", "DA:1,1", "end_of_record"]
+        for totals in (None, {}):
+            with self.assertRaisesRegex(ValueError, "invalid record terminator at line 3"):
+                coverage["read_trace"](trace, ROOT, {"a.rs", "b.rs"}, counts, totals)
+            self.assertEqual(counts, {"a.rs": {1: False}})
+
     def test_invalid_llvm_totals(self):
         for summary in [["LF:1"], ["LH:2", "LF:1"], ["LF:1", "LF:1"], ["LH:x"]]:
             with self.subTest(summary=summary), self.assertRaises(ValueError):
