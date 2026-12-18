@@ -281,8 +281,8 @@ fn java_negative_contracts_and_callback_order() {
 
 struct CountProbe(i32);
 impl Bits for CountProbe {
-    fn get(&self, _: usize) -> bool {
-        true
+    fn get(&self, index: usize) -> bool {
+        index == 0
     }
     fn length(&self) -> usize {
         2
@@ -293,25 +293,43 @@ impl LiveDocs for CountProbe {
         self.0
     }
     fn live_docs_iterator(&self) -> Box<dyn lucene_search::reader::DocIdSetIterator + '_> {
-        Box::new(Empty(17))
+        Box::new(SingleDoc {
+            doc: -1,
+            target: 0,
+            cost: 17,
+        })
     }
     fn deleted_docs_iterator(&self) -> Box<dyn lucene_search::reader::DocIdSetIterator + '_> {
-        Box::new(Empty(23))
+        Box::new(SingleDoc {
+            doc: -1,
+            target: 1,
+            cost: 23,
+        })
     }
 }
-struct Empty(i64);
-impl lucene_search::reader::DocIdSetIterator for Empty {
+// Distinct cost estimates catch wrappers that reconstruct the iterators.
+struct SingleDoc {
+    doc: i32,
+    target: i32,
+    cost: i64,
+}
+impl lucene_search::reader::DocIdSetIterator for SingleDoc {
     fn doc_id(&self) -> i32 {
-        NO_MORE_DOCS
+        self.doc
     }
     fn next_doc(&mut self) -> lucene_search::Result<i32> {
-        Ok(NO_MORE_DOCS)
+        self.advance(self.doc.saturating_add(1))
     }
-    fn advance(&mut self, _: i32) -> lucene_search::Result<i32> {
-        Ok(NO_MORE_DOCS)
+    fn advance(&mut self, target: i32) -> lucene_search::Result<i32> {
+        self.doc = if self.doc == -1 && target <= self.target {
+            self.target
+        } else {
+            NO_MORE_DOCS
+        };
+        Ok(self.doc)
     }
     fn cost(&self) -> i64 {
-        self.0
+        self.cost
     }
 }
 
@@ -323,10 +341,26 @@ fn generic_wrappers_forward_masks_and_iterators() {
     let mut mask = bits("10");
     plain.apply_mask_signed(&mut mask, 0);
     assert_eq!(bit_string(&mask), "10");
-    let wrapped = AssertingLiveDocs::new(CountProbe(0));
-    assert_eq!(wrapped.live_docs_iterator().cost(), 17);
-    assert_eq!(wrapped.deleted_docs_iterator().cost(), 23);
-    assert_eq!(wrapped.deleted_count(), 0);
+    let all_live = AssertingLiveDocs::new(DenseLiveDocs::new(bits("11")));
+    assert_eq!(all_live.deleted_count(), 0);
+    assert_eq!(
+        all_live.deleted_docs_iterator().next_doc().unwrap(),
+        NO_MORE_DOCS
+    );
+    let wrapped = AssertingLiveDocs::new(CountProbe(1));
+    assert_eq!(wrapped.deleted_count(), 1);
+    assert_eq!(bit_string(&wrapped), "10");
+    for (mut it, doc, cost) in [
+        (wrapped.live_docs_iterator(), 0, 17),
+        (wrapped.deleted_docs_iterator(), 1, 23),
+    ] {
+        assert_eq!(it.cost(), cost);
+        assert_eq!(it.doc_id(), -1);
+        assert_eq!(it.advance(0).unwrap(), doc);
+        assert_eq!(it.doc_id(), doc);
+        assert_eq!(it.next_doc().unwrap(), NO_MORE_DOCS);
+        assert_eq!(it.doc_id(), NO_MORE_DOCS);
+    }
     let dense = DenseLiveDocs::new(bits("10"));
     assert_eq!(dense.deleted_count(), 1);
 }

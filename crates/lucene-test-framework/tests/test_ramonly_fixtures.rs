@@ -77,6 +77,10 @@ impl TermsEnum for SelectedEnum<'_> {
 }
 
 fn unhex(s: &str) -> Vec<u8> {
+    assert!(
+        s.len().is_multiple_of(2) && s.bytes().all(|b| b.is_ascii_hexdigit()),
+        "invalid hex: {s}"
+    );
     s.as_bytes()
         .chunks_exact(2)
         .map(|h| u8::from_str_radix(std::str::from_utf8(h).unwrap(), 16).unwrap())
@@ -169,14 +173,28 @@ fn check_case(root: PathBuf, payloads: bool) {
     let selected = fs::read_to_string(root.join("selected.tsv")).unwrap();
     let all = fs::read_to_string(root.join("input.tsv")).unwrap();
     assert_eq!(selected == all, payloads);
-    for line in selected.lines() {
+    assert_eq!(selected.lines().count(), all.lines().count());
+    for (line, original) in selected.lines().zip(all.lines()) {
         let cells: Vec<_> = line.split('\t').collect();
+        let original: Vec<_> = original.split('\t').collect();
+        // Selecting fewer postings features does not change the TermsEnum
+        // statistics or which documents contain the term.
+        assert_eq!(cells[..3], original[..3]);
+        assert_eq!(cells.len(), original.len());
+        assert_eq!(cells.len() - 3, cells[1].parse::<usize>().unwrap());
+        let full_freq: usize = original[3..]
+            .iter()
+            .map(|doc| doc.split(':').nth(1).unwrap().parse::<usize>().unwrap())
+            .sum();
+        assert_eq!(full_freq, cells[2].parse::<usize>().unwrap());
         let mut input = TermPostings {
             term: unhex(cells[0]),
             ..TermPostings::default()
         };
-        for cell in &cells[3..] {
+        for (cell, full) in cells[3..].iter().zip(&original[3..]) {
             let values: Vec<_> = cell.split(':').collect();
+            assert_eq!(values[0], full.split_once(':').unwrap().0);
+            assert_eq!(values.len() - 2, values[1].parse::<usize>().unwrap());
             input
                 .docs
                 .push((values[0].parse().unwrap(), values[1].parse().unwrap()));
@@ -224,6 +242,40 @@ fn check_case(root: PathBuf, payloads: bool) {
             PostingsFlags::None
         },
     };
+    // The no-payload source requested NONE. Its observed frequencies can
+    // differ from the original term statistics recorded in selected.tsv.
+    assert!(source.has_freqs() && source.has_positions());
+    assert!(!source.has_offsets());
+    assert_eq!(source.has_payloads(), payloads);
+    let stats = fs::read_to_string(root.join("stats.tsv")).unwrap();
+    assert_eq!(
+        format!(
+            "{}\t{}\t{}\t{}\n",
+            source.size(),
+            source.sum_doc_freq(),
+            source.sum_total_term_freq(),
+            source.doc_count()
+        ),
+        stats
+    );
+    let mut cursor = source.iterator().unwrap();
+    for row in fs::read_to_string(root.join("output0.tsv"))
+        .unwrap()
+        .lines()
+    {
+        let cells: Vec<_> = row.split('\t').collect();
+        let term = unhex(cells[0]);
+        assert_eq!(cursor.try_seek_ceil(&term).unwrap(), SeekStatus::Found);
+        assert_eq!(cursor.term().unwrap(), term);
+        assert_eq!(cursor.doc_freq().unwrap(), cells[1].parse::<i32>().unwrap());
+        assert_eq!(
+            cursor.total_term_freq().unwrap(),
+            cells[2].parse::<i64>().unwrap()
+        );
+    }
+    assert_eq!(cursor.try_seek_ceil(&[0]).unwrap(), SeekStatus::NotFound);
+    assert!(cursor.doc_freq().is_err());
+    assert!(cursor.total_term_freq().is_err());
     for slot in 0..2 {
         let mut consumer = format.fields_consumer();
         assert_eq!(
@@ -244,7 +296,7 @@ fn check_case(root: PathBuf, payloads: bool) {
                 terms.sum_total_term_freq(),
                 terms.doc_count()
             ),
-            fs::read_to_string(root.join("stats.tsv")).unwrap()
+            stats
         );
         for probe in fs::read_to_string(root.join("seeks.tsv")).unwrap().lines() {
             let cells: Vec<_> = probe.split('\t').collect();

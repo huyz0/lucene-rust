@@ -30,6 +30,8 @@ fn random_pattern_matches_lucene() {
         let seed: i64 = parts.next().unwrap().parse().unwrap();
         let pattern = parts.next().unwrap();
         let next: i32 = parts.next().unwrap().parse().unwrap();
+        assert_eq!(seed, seeds);
+        assert_eq!(parts.next(), None, "extra field for seed {seed}");
         if random_regexpish_string(&mut JavaRandom::new(seed)) != source_of(pattern) {
             retried += 1;
         }
@@ -55,4 +57,12 @@ fn source_of(hex: &str) -> String {
         .map(|i| u16::from_str_radix(&hex[i..i + 4], 16).unwrap())
         .collect();
     String::from_utf16(&units).unwrap()
+}
+
+#[test]
+fn pattern_encoding_distinguishes_empty_nul_and_surrogate_pairs() {
+    for (source, encoded) in [("", "-"), ("\0", "0000"), ("-🦊", "002dd83edd8a")] {
+        assert_eq!(units_hex(source), encoded);
+        assert_eq!(source_of(encoded), source);
+    }
 }
