@@ -52,3 +52,8 @@ lucene-analysis-morfologik = { path = "../lucene-analysis-morfologik" }
 lucene-analysis-nori = { path = "../lucene-analysis-nori" }
 lucene-analysis-smartcn = { path = "../lucene-analysis-smartcn" }
 lucene-analysis-stempel = { path = "../lucene-analysis-stempel" }
+
+# Run the fixture checks in their own process with stock vector alignment.
+[[example]]
+name = "configurable_m_micro"
+test = true

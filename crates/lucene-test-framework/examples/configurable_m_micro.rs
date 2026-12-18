@@ -289,6 +289,13 @@ fn main() {
     let args: Vec<_> = std::env::args().collect();
     let warmup = args.get(1).map_or(500, |s| s.parse().unwrap());
     let measure = args.get(2).map_or(750, |s| s.parse().unwrap());
+    benchmark(warmup, measure);
+}
+
+fn benchmark(warmup: u64, measure: u64) {
+    // The Java fixtures and the timed writer must use the same byte layout.
+    // This process-wide setting stays inside the standalone example.
+    lucene_codecs::vectors::use_stock_vector_data_alignment();
     let root =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/testframework/data");
     report("configurable_m_construct", warmup, measure, 32, construct);
@@ -361,4 +368,10 @@ fn main() {
             || write_digest(&codec, &infos, max_doc, &source),
         );
     }
+}
+
+// Zero-duration loops still execute each operation once and check its digest.
+#[test]
+fn configurable_m_benchmark_matches_java_files_before_timing() {
+    benchmark(0, 0);
 }
