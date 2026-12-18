@@ -10,9 +10,10 @@
 //! point and vector, and every deleted document's `.liv`),
 //! having opened every segment the port wrote.
 //!
+//! Each run creates its own child of --dir and retains a failed index for replay.
 //! Usage: `format_suites [--seeds A..B | --seed N] [--java-cp CP] [--dir DIR]`.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Instant;
 
 use lucene_codecs::field_infos::{VectorEncoding, VectorSimilarityFunction};
@@ -31,7 +32,8 @@ use lucene_test_framework::index::base_stored_fields_format::StoredFieldsSuite;
 use lucene_test_framework::index::base_term_vectors_format::TermVectorsSuite;
 use lucene_test_framework::index::legacy_base_doc_values_format::DocValuesSuite;
 use lucene_test_framework::util::lucene_test_case::LuceneTestCase;
-use lucene_test_framework::util::test_util;
+mod workload;
+use workload::check;
 
 const SUITES: [(&str, &dyn IndexFileFormatSuite); 11] = [
     ("postings", &PostingsSuite),
@@ -59,48 +61,6 @@ const SUITES: [(&str, &dyn IndexFileFormatSuite); 11] = [
     ),
 ];
 
-/// Port and (with `java_cp`) Lucene `CheckIndex` over `path`; the number of
-/// segments checked.
-fn check(dir: &FsDirectory, path: &Path, java_cp: Option<&str>) -> Result<usize, String> {
-    test_util::check_index(dir)?;
-    let ours = lucene_index::segment_infos::read_latest(dir)
-        .map_err(|e| e.to_string())?
-        .segments
-        .len();
-    if let Some(cp) = java_cp {
-        let out = std::process::Command::new("java")
-            .args(["-cp", cp, "org.apache.lucene.index.CheckIndex"])
-            .arg(path)
-            .output()
-            .map_err(|e| format!("java: {e}"))?;
-        let text = String::from_utf8_lossy(&out.stdout);
-        // Gate rule #10: an exit status alone would pass over an index Java
-        // never opened; it must have checked every segment the port wrote.
-        let theirs = text
-            .split_whitespace()
-            .find_map(|w| w.strip_prefix("numSegments="))
-            .and_then(|n| n.parse::<usize>().ok());
-        if !out.status.success()
-            || !text.contains("No problems were detected")
-            || theirs != Some(ours)
-        {
-            // From Java's first failing check (its stack trace follows),
-            // or its last lines when nothing says which check failed.
-            let lines: Vec<&str> = text.lines().collect();
-            let from = lines
-                .iter()
-                .position(|l| l.contains("FAILED") || l.contains("ERROR"))
-                .unwrap_or(lines.len().saturating_sub(15));
-            let shown = &lines[from..lines.len().min(from + 20)];
-            return Err(format!(
-                "Lucene CheckIndex failed (numSegments {theirs:?}, ours {ours}):\n{}",
-                shown.join("\n")
-            ));
-        }
-    }
-    Ok(ours)
-}
-
 /// One suite's index for `seed`: documents, deletes, commits, maybe a
 /// forced merge; then the checks. The segments checked.
 fn round(
@@ -111,7 +71,6 @@ fn round(
     java_cp: Option<&str>,
 ) -> Result<usize, String> {
     let path = base.join(format!("{}-{seed}", name.replace(' ', "-")));
-    let _ = std::fs::remove_dir_all(&path);
     std::fs::create_dir_all(&path).map_err(|e| e.to_string())?;
     let dir = FsDirectory::open(&path);
     let mut t = LuceneTestCase::with_config(name, seed, false, 1);
@@ -140,7 +99,7 @@ fn round(
     }
     let segments = check(&dir, &path, java_cp)?;
     drop(dir);
-    let _ = std::fs::remove_dir_all(&path);
+    std::fs::remove_dir_all(&path).map_err(|e| format!("remove {}: {e}", path.display()))?;
     Ok(segments)
 }
 
@@ -165,25 +124,12 @@ fn main() {
     };
     assert!(first < end, "--seeds A..B needs A < B");
     let java_cp = value("--java-cp");
-    let base = value("--dir").map_or_else(
-        || std::env::temp_dir().join(format!("format-suites-{}", std::process::id())),
-        PathBuf::from,
-    );
+    let base = workload::run_directory(value("--dir"), "format-suites");
     let started = Instant::now();
     let (mut indexes, mut segments) = (0usize, 0usize);
     for (name, suite) in SUITES {
         for seed in first..end {
-            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                round(suite, name, seed, &base, java_cp)
-            }))
-            .unwrap_or_else(|panic| {
-                let text = panic
-                    .downcast_ref::<String>()
-                    .cloned()
-                    .or_else(|| panic.downcast_ref::<&str>().map(|s| s.to_string()))
-                    .unwrap_or_default();
-                Err(format!("panicked: {text}"))
-            });
+            let result = workload::attempt(|| round(suite, name, seed, &base, java_cp));
             match result {
                 Ok(n) => {
                     println!("{name} seed {seed}: ok -- {n} segment(s)");
@@ -191,14 +137,21 @@ fn main() {
                     segments += n;
                 }
                 Err(why) => {
-                    println!("{name} seed {seed}: FAIL -- {why}");
-                    println!("replay: format_suites --seed {seed}");
+                    println!(
+                        "{}",
+                        workload::failure_report(
+                            &format!("{name} seed {seed}: FAIL -- {why}"),
+                            &format!("format_suites --seed {seed}"),
+                            java_cp,
+                            &base,
+                        )
+                    );
                     std::process::exit(1);
                 }
             }
         }
     }
-    let _ = std::fs::remove_dir_all(&base);
+    workload::finish(&base);
     println!(
         "format_suites: {indexes} index(es), {segments} segment(s) checked{} in {:.1}s",
         if java_cp.is_some() {

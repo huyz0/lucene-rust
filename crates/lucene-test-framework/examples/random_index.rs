@@ -15,10 +15,11 @@
 //! After the writer closes, this port's `CheckIndex` must pass, and real
 //! Lucene's too with `--java-cp` (`org.apache.lucene.index.CheckIndex`).
 //!
+//! Each run creates its own child of --dir and retains a failed index for replay.
 //! Usage: `random_index [--seeds A..B | --seed N] [--ops N] [--java-cp CP] [--dir DIR]`.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -34,8 +35,9 @@ use lucene_store::FsDirectory;
 use lucene_test_framework::analysis::mock_analyzer::MockAnalyzer;
 use lucene_test_framework::index::asserting_leaf_reader::AssertingLeafReader;
 use lucene_test_framework::index::random_index_writer::{RandomIndexWriter, WriterEnv};
-use lucene_test_framework::util::test_util;
+mod workload;
 use lucene_util::java_random::JavaRandom;
+use workload::check;
 
 const WORDS: [&str; 12] = [
     "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa",
@@ -176,43 +178,44 @@ fn read(reader: &DirectoryReader) -> Result<(BTreeMap<i32, i64>, u64), String> {
     Ok((live, visited))
 }
 
-fn check(dir: &FsDirectory, path: &Path, java_cp: Option<&str>) -> Result<(), String> {
-    test_util::check_index(dir)?;
-    if let Some(cp) = java_cp {
-        let out = std::process::Command::new("java")
-            .args(["-cp", cp, "org.apache.lucene.index.CheckIndex"])
-            .arg(path)
-            .output()
-            .map_err(|e| format!("java: {e}"))?;
-        let text = String::from_utf8_lossy(&out.stdout);
-        // Gate rule #10: an exit status alone would pass over an index Java
-        // never opened; it must have checked every segment the port wrote.
-        let ours = lucene_index::segment_infos::read_latest(dir)
-            .map_err(|e| e.to_string())?
-            .segments
-            .len();
-        let theirs = text
-            .split_whitespace()
-            .find_map(|w| w.strip_prefix("numSegments="))
-            .and_then(|n| n.parse::<usize>().ok());
-        if !out.status.success()
-            || !text.contains("No problems were detected")
-            || theirs != Some(ours)
-        {
-            let tail: Vec<&str> = text.lines().rev().take(15).collect();
-            return Err(format!(
-                "Lucene CheckIndex failed (numSegments {theirs:?}, ours {ours}):\n{}",
-                tail.into_iter().rev().collect::<Vec<_>>().join("\n")
+fn compare_model(live: &BTreeMap<i32, i64>, model: &BTreeMap<i32, i64>) -> Result<(), String> {
+    if live != model {
+        let missing: Vec<_> = model
+            .keys()
+            .filter(|k| !live.contains_key(k))
+            .take(5)
+            .collect();
+        let extra: Vec<_> = live
+            .keys()
+            .filter(|k| !model.contains_key(k))
+            .take(5)
+            .collect();
+        let wrong: Vec<_> = live
+            .iter()
+            .filter_map(|(k, v)| model.get(k).filter(|m| *m != v).map(|m| (k, v, m)))
+            .take(5)
+            .collect();
+        return Err(format!(
+                "the reader disagrees with the model (first 5 each): missing {missing:?}, extra {extra:?}, \
+                 (id, n, model's n) {wrong:?}"
             ));
-        }
     }
     Ok(())
+}
+
+#[test]
+fn equal_counts_can_hide_wrong_ids_and_values() {
+    let live = BTreeMap::from([(1, 10), (3, -4), (5, 6)]);
+    let model = BTreeMap::from([(2, 11), (3, 0), (5, 6)]);
+    let message = compare_model(&live, &model).unwrap_err();
+    assert!(message.contains("missing [2], extra [1]"));
+    assert!(message.contains("[(3, -4, 0)]"));
+    compare_model(&live, &live).unwrap();
 }
 
 fn round(seed: u64, base: &Path, num_ops: i32, java_cp: Option<&str>) -> Result<Round, String> {
     let e = |e: lucene_search::directory_reader::Error| e.to_string();
     let path = base.join(format!("seed-{seed}"));
-    let _ = std::fs::remove_dir_all(&path);
     let dir = FsDirectory::open(&path);
     let mut r = JavaRandom::new(seed as i64);
     let analyzer = Arc::new(MockAnalyzer::new(&mut r).build());
@@ -225,19 +228,7 @@ fn round(seed: u64, base: &Path, num_ops: i32, java_cp: Option<&str>) -> Result<
     let verify = |w: &mut RandomIndexWriter<'_>, model: &BTreeMap<i32, i64>, out: &mut Round| {
         let reader = w.get_reader().map_err(|e| e.to_string())?;
         let (live, visited) = read(&reader)?;
-        if &live != model {
-            let missing: Vec<_> = model.keys().filter(|k| !live.contains_key(k)).collect();
-            let extra: Vec<_> = live.keys().filter(|k| !model.contains_key(k)).collect();
-            let wrong: Vec<_> = live
-                .iter()
-                .filter_map(|(k, v)| model.get(k).filter(|m| *m != v).map(|m| (k, v, m)))
-                .take(5)
-                .collect();
-            return Err(format!(
-                "the reader disagrees with the model: missing {missing:?}, extra {extra:?}, \
-                 (id, n, model's n) {wrong:?}"
-            ));
-        }
+        compare_model(&live, model).map_err(|e| format!("NRT: {e}"))?;
         out.readers += 1;
         out.postings += visited;
         Ok::<(), String>(())
@@ -309,19 +300,13 @@ fn round(seed: u64, base: &Path, num_ops: i32, java_cp: Option<&str>) -> Result<
             .map_err(|e| e.to_string())?;
     }
     let (live, _) = read(&reader)?;
-    if live != model {
-        return Err(format!(
-            "the committed index holds {} live docs, the model {}",
-            live.len(),
-            model.len()
-        ));
-    }
+    compare_model(&live, &model).map_err(|e| format!("committed: {e}"))?;
     if reader.num_docs() as usize != model.len() {
         return Err("numDocs disagrees with the model".into());
     }
     drop(reader);
     check(&dir, &path, java_cp)?;
-    let _ = std::fs::remove_dir_all(&path);
+    std::fs::remove_dir_all(&path).map_err(|e| format!("remove {}: {e}", path.display()))?;
     Ok(out)
 }
 
@@ -347,10 +332,7 @@ fn main() {
     };
     assert!(first < end, "--seeds A..B needs A < B");
     let java_cp = value("--java-cp");
-    let base = value("--dir").map_or_else(
-        || std::env::temp_dir().join(format!("random-index-{}", std::process::id())),
-        PathBuf::from,
-    );
+    let base = workload::run_directory(value("--dir"), "random-index");
     // A panic (an asserting wrapper firing, say) is this round's failure.
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -363,15 +345,7 @@ fn main() {
     let mut total = Round::default();
     let mut rounds = 0usize;
     for seed in first..end {
-        let result = std::panic::catch_unwind(|| round(seed, &base, num_ops, java_cp))
-            .unwrap_or_else(|panic| {
-                let text = panic
-                    .downcast_ref::<String>()
-                    .cloned()
-                    .or_else(|| panic.downcast_ref::<&str>().map(|s| s.to_string()))
-                    .unwrap_or_default();
-                Err(format!("panicked: {text}"))
-            });
+        let result = workload::attempt(|| round(seed, &base, num_ops, java_cp));
         match result {
             Ok(r) => {
                 println!(
@@ -386,14 +360,21 @@ fn main() {
                 total.postings += r.postings;
             }
             Err(why) => {
-                println!("seed {seed}: FAIL -- {why}");
-                println!("replay: random_index --seed {seed} --ops {num_ops}");
+                println!(
+                    "{}",
+                    workload::failure_report(
+                        &format!("seed {seed}: FAIL -- {why}"),
+                        &format!("random_index --seed {seed} --ops {num_ops}"),
+                        java_cp,
+                        &base,
+                    )
+                );
                 std::process::exit(1);
             }
         }
         rounds += 1;
     }
-    let _ = std::fs::remove_dir_all(&base);
+    workload::finish(&base);
     // Gate rule #10: a run that never deleted, updated, committed or read
     // proved nothing about those paths.
     if rounds >= 20
@@ -413,4 +394,20 @@ fn main() {
         total.postings,
         total.live
     );
+}
+
+#[test]
+fn reader_rejects_duplicate_live_ids_across_commits() {
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    let mut rng = JavaRandom::new(42);
+    let analyzer = Arc::new(MockAnalyzer::new(&mut rng).build());
+    let mut writer =
+        RandomIndexWriter::with_analyzer(&mut rng, &dir, analyzer, WriterEnv::new(4)).unwrap();
+    for n in [0, 1] {
+        writer.add_document(&document(4, n, &mut rng)).unwrap();
+        writer.commit().unwrap();
+    }
+    writer.close().unwrap();
+    let reader = DirectoryReader::open(&dir).unwrap();
+    assert_eq!(read(&reader).unwrap_err(), "id 4 is live twice");
 }

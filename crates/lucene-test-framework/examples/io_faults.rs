@@ -16,23 +16,25 @@
 //!    `--java-cp` (`org.apache.lucene.index.CheckIndex`);
 //! 4. a new writer appends to it and commits.
 //!
+//! Each run creates its own child of --dir and retains a failed index for replay.
 //! Usage: `io_faults [--seeds A..B | --seed N] [--ops N] [--java-cp CP] [--dir DIR]`.
 
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Instant;
 
 use lucene_codecs::stored_fields::{Document, FieldValue, StoredField};
 use lucene_index::index_writer::IndexWriter;
 use lucene_search::directory_reader::DirectoryReader;
-use lucene_store::{Directory, FsDirectory};
+use lucene_store::FsDirectory;
 use lucene_test_framework::store::base_directory_wrapper::{index_exists, BaseDirectoryWrapper};
 use lucene_test_framework::store::base_lock_factory::{add_doc, open_writer};
 use lucene_test_framework::store::mock_directory_wrapper::{
     is_injected_io_exception, MockDirectoryWrapper,
 };
-use lucene_test_framework::util::test_util;
+mod workload;
 use lucene_util::java_random::JavaRandom;
+use workload::check;
 
 /// What one round saw, for the run's evidence check.
 #[derive(Default)]
@@ -64,6 +66,38 @@ fn doc() -> Document {
     }
 }
 
+fn check_commit(possible: &BTreeSet<usize>, observed: Option<usize>) -> Result<(), String> {
+    if possible.contains(&observed.unwrap_or(0)) {
+        return Ok(());
+    }
+    let state = observed.map_or_else(|| "no index".to_owned(), |n| format!("{n} docs"));
+    Err(format!(
+        "observed {state}; commits could leave {possible:?}"
+    ))
+}
+
+#[test]
+fn failed_commit_can_publish_a_whole_commit_but_never_a_partial_one() {
+    let possible = BTreeSet::from([3, 7]);
+    check_commit(&possible, Some(3)).unwrap();
+    check_commit(&possible, Some(7)).unwrap();
+    assert_eq!(
+        check_commit(&possible, Some(5)).unwrap_err(),
+        "observed 5 docs; commits could leave {3, 7}"
+    );
+    assert!(check_commit(&possible, None)
+        .unwrap_err()
+        .contains("no index"));
+    check_commit(&BTreeSet::from([0, 2]), None).unwrap();
+}
+
+#[test]
+fn unrelated_errors_cannot_count_as_injected_faults() {
+    let mut round = Round::default();
+    assert!(injected(&"unexpected EOF", &mut round).is_err());
+    assert_eq!(round.injected, 0);
+}
+
 fn run_stream(
     dir: &MockDirectoryWrapper,
     rng: &mut JavaRandom,
@@ -85,11 +119,7 @@ fn run_stream(
                 });
             match opened {
                 Ok((w, base)) => {
-                    if !possible.contains(&base) {
-                        return Err(format!(
-                            "a writer opened {base} docs; commits could leave {possible:?}"
-                        ));
-                    }
+                    check_commit(&possible, Some(base)).map_err(|e| format!("on reopen: {e}"))?;
                     possible = BTreeSet::from([base]);
                     writer = Some((w, base, 0));
                 }
@@ -129,29 +159,8 @@ fn run_stream(
     Ok(possible)
 }
 
-fn check(dir: &dyn Directory, path: &Path, java_cp: Option<&str>) -> Result<(), String> {
-    test_util::check_index(dir)?;
-    if let Some(cp) = java_cp {
-        let out = std::process::Command::new("java")
-            .args(["-cp", cp, "org.apache.lucene.index.CheckIndex"])
-            .arg(path)
-            .output()
-            .map_err(|e| format!("java: {e}"))?;
-        if !out.status.success() {
-            let text = String::from_utf8_lossy(&out.stdout);
-            let tail: Vec<&str> = text.lines().rev().take(15).collect();
-            return Err(format!(
-                "Lucene CheckIndex failed:\n{}",
-                tail.into_iter().rev().collect::<Vec<_>>().join("\n")
-            ));
-        }
-    }
-    Ok(())
-}
-
 fn round(seed: u64, base: &Path, num_ops: usize, java_cp: Option<&str>) -> Result<Round, String> {
     let path = base.join(format!("seed-{seed}"));
-    let _ = std::fs::remove_dir_all(&path);
     let mut rng = JavaRandom::new(seed as i64);
     let mut round = Round::default();
     let dir = MockDirectoryWrapper::new(&mut rng, FsDirectory::open(&path));
@@ -171,22 +180,27 @@ fn round(seed: u64, base: &Path, num_ops: usize, java_cp: Option<&str>) -> Resul
             .map_err(|e| e.to_string())?
             .num_docs();
         let docs = usize::try_from(docs).map_err(|e| e.to_string())?;
-        if !possible.contains(&docs) {
-            return Err(format!(
-                "the index holds {docs} docs; commits could leave {possible:?}"
-            ));
-        }
+        check_commit(&possible, Some(docs))?;
         round.docs = docs;
         check(&bare, &path, java_cp)?;
-    } else if !possible.contains(&0) {
-        return Err(format!("no index; commits could leave {possible:?}"));
+    } else {
+        check_commit(&possible, None)?;
     }
     let mut w = open_writer(&bare).map_err(|e| format!("recovery open: {e}"))?;
     add_doc(&mut w);
     w.commit().map_err(|e| format!("recovery commit: {e}"))?;
     drop(w);
-    test_util::check_index(&bare).map_err(|e| format!("after recovery: {e}"))?;
-    let _ = std::fs::remove_dir_all(&path);
+    let recovered = DirectoryReader::open(&bare)
+        .map_err(|e| e.to_string())?
+        .num_docs();
+    if usize::try_from(recovered).ok() != Some(round.docs + 1) {
+        return Err(format!(
+            "recovery appended to {} docs but found {recovered}",
+            round.docs
+        ));
+    }
+    check(&bare, &path, java_cp).map_err(|e| format!("after recovery: {e}"))?;
+    std::fs::remove_dir_all(&path).map_err(|e| format!("remove {}: {e}", path.display()))?;
     Ok(round)
 }
 
@@ -212,10 +226,7 @@ fn main() {
     };
     assert!(first < end, "--seeds A..B needs A < B");
     let java_cp = value("--java-cp");
-    let base = value("--dir").map_or_else(
-        || std::env::temp_dir().join(format!("io-faults-{}", std::process::id())),
-        PathBuf::from,
-    );
+    let base = workload::run_directory(value("--dir"), "io-faults");
     // A panic is reported as this round's failure, not as a crash of the run.
     std::panic::set_hook(Box::new(|_| {}));
 
@@ -223,15 +234,7 @@ fn main() {
     let mut total = Round::default();
     let mut rounds = 0usize;
     for seed in first..end {
-        let result = std::panic::catch_unwind(|| round(seed, &base, num_ops, java_cp))
-            .unwrap_or_else(|panic| {
-                let text = panic
-                    .downcast_ref::<String>()
-                    .cloned()
-                    .or_else(|| panic.downcast_ref::<&str>().map(|s| s.to_string()))
-                    .unwrap_or_default();
-                Err(format!("panicked: {text}"))
-            });
+        let result = workload::attempt(|| round(seed, &base, num_ops, java_cp));
         match result {
             Ok(r) => {
                 println!(
@@ -244,14 +247,21 @@ fn main() {
                 total.docs += r.docs;
             }
             Err(why) => {
-                println!("seed {seed}: FAIL -- {why}");
-                println!("replay: io_faults --seed {seed} --ops {num_ops}");
+                println!(
+                    "{}",
+                    workload::failure_report(
+                        &format!("seed {seed}: FAIL -- {why}"),
+                        &format!("io_faults --seed {seed} --ops {num_ops}"),
+                        java_cp,
+                        &base,
+                    )
+                );
                 std::process::exit(1);
             }
         }
         rounds += 1;
     }
-    let _ = std::fs::remove_dir_all(&base);
+    workload::finish(&base);
     // Gate rule #10: a run that injected nothing, or never saw a commit both
     // survive and fail, proved nothing.
     if rounds >= 20
