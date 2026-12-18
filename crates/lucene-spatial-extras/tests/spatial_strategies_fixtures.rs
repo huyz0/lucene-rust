@@ -465,6 +465,103 @@ fn write_rust_index(dir: &std::path::Path) {
     w.commit().unwrap();
 }
 
+fn field_difference(got: &str, want: &str) -> Option<String> {
+    if got == want {
+        return None;
+    }
+    let g: Vec<&str> = got.split('\t').collect();
+    let w: Vec<&str> = want.split('\t').collect();
+    let first = g
+        .iter()
+        .zip(&w)
+        .position(|(a, b)| a != b)
+        .unwrap_or(g.len().min(w.len()));
+    Some(format!(
+        "doc {}: field {first}\n   java: {}\n   rust: {}",
+        g[0],
+        w.get(first).unwrap_or(&"<none>"),
+        g.get(first).unwrap_or(&"<none>")
+    ))
+}
+
+fn field_rows<'a>(docs: &'a str, fields: &'a str) -> impl Iterator<Item = (&'a str, &'a str)> {
+    assert_eq!(
+        docs.lines().count(),
+        fields.lines().count(),
+        "expected one field row per document"
+    );
+    docs.lines().zip(fields.lines())
+}
+
+#[test]
+#[should_panic(expected = "expected one field row per document")]
+fn a_truncated_field_fixture_cannot_drop_the_last_document() {
+    let _ = field_rows("1\n2\n", "1\tvalue\n");
+}
+
+#[test]
+fn field_difference_identifies_the_first_changed_or_missing_field() {
+    let row = "7\ta\tb";
+    assert_eq!(field_difference(row, row), None);
+    assert_eq!(
+        field_difference(row, "7\tx\ty").unwrap(),
+        "doc 7: field 1\n   java: x\n   rust: a"
+    );
+    assert_eq!(
+        field_difference(row, "7\ta").unwrap(),
+        "doc 7: field 2\n   java: <none>\n   rust: b"
+    );
+    assert_eq!(
+        field_difference("7\ta", row).unwrap(),
+        "doc 7: field 2\n   java: b\n   rust: <none>"
+    );
+}
+
+#[test]
+fn field_descriptions_use_lucene_enum_ordinals() {
+    use IndexOptions::*;
+    assert_eq!(
+        [
+            IndexOptions::None,
+            Docs,
+            DocsAndFreqs,
+            DocsAndFreqsAndPositions,
+            DocsAndFreqsAndPositionsAndOffsets
+        ]
+        .map(index_options_ordinal),
+        [0, 1, 2, 3, 4]
+    );
+    assert_eq!(
+        index_options_ordinal(DocsAndCustomFreqs),
+        index_options_ordinal(DocsAndFreqs)
+    );
+    assert_eq!(
+        [
+            DocValuesType::None,
+            DocValuesType::Numeric,
+            DocValuesType::Binary,
+            DocValuesType::Sorted,
+            DocValuesType::SortedNumeric,
+            DocValuesType::SortedSet
+        ]
+        .map(doc_values_ordinal),
+        [0, 1, 2, 3, 4, 5]
+    );
+}
+
+#[test]
+fn fixture_errors_preserve_the_class_and_escape_record_delimiters() {
+    use lucene_search::Error;
+    assert_eq!(
+        err(&Error::IllegalState("bad\tpath\nC:\\data".into())),
+        "E\tjava.lang.IllegalStateException\tbad\\tpath\\nC:\\\\data"
+    );
+    assert_eq!(
+        err(&Error::TooManyBuckets(8, 7)),
+        "E\trust\ttoo many buckets: at least 8, over the limit of 7"
+    );
+}
+
 #[test]
 fn every_spatial_strategy_makes_the_fields_lucene_makes() {
     let c = corpus();
@@ -472,7 +569,7 @@ fn every_spatial_strategy_makes_the_fields_lucene_makes() {
     let fields = read("fields.tsv");
     let mut failures = Vec::new();
     let mut n = 0;
-    for (doc, want) in docs.lines().zip(fields.lines()) {
+    for (doc, want) in field_rows(&docs, &fields) {
         let mut p = doc.split('\t');
         let mut got = p.next().unwrap().to_string();
         for f in p {
@@ -483,20 +580,8 @@ fn every_spatial_strategy_makes_the_fields_lucene_makes() {
                 n += 1;
             }
         }
-        if got != want {
-            let g: Vec<&str> = got.split('\t').collect();
-            let w: Vec<&str> = want.split('\t').collect();
-            let first = g
-                .iter()
-                .zip(&w)
-                .position(|(a, b)| a != b)
-                .unwrap_or(g.len().min(w.len()));
-            failures.push(format!(
-                "doc {}: field {first}\n   java: {}\n   rust: {}",
-                g[0],
-                w.get(first).unwrap_or(&"<none>"),
-                g.get(first).unwrap_or(&"<none>")
-            ));
+        if let Some(detail) = field_difference(&got, want) {
+            failures.push(detail);
         }
     }
     assert!(n > 4000, "only {n} fields");
