@@ -523,6 +523,12 @@ to run it again on the search action. When the cluster sets `search.default_sear
 the index's search statistics and writes the query slow log at the index's thresholds. `GET /_plugins/accelerated/stats` counts them as `direct_searches`.
 `benchmarks/native-node/direct_safety_check.py` checks all of this on a running node.
 
+The same endpoint reports `direct_fallbacks` by reason. The action filter counts one decision
+when it hands a search back to OpenSearch. For example, `window` counts unsupported pages,
+`shard_declined` counts a shard opting out, and `shard_failure` counts failed shard work.
+A REST request that succeeds through the direct action filter counts only as a direct search.
+Cancellation and breaker failures end the request without a retry.
+
 With several shards, or with the security plugin installed, the same body rules apply (minus aggregations,
 `docvalue_fields` and `stored_fields`) one step later, in an action filter ordered last on `indices:data/read/search`
 (`DirectShardSearch`): authorization, audit and the task are the search action's, and the native calls run under the

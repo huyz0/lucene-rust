@@ -80,6 +80,12 @@ plugin is installed. It writes the query slow log at the index's thresholds. A s
 keeps authorization and audit, and skips the slow log. Both count in the index's search statistics
 (`query_total`, `fetch_total` and their times; not in `groups`). `GET /_plugins/accelerated/stats` counts both as `direct_searches`.
 
+The same endpoint reports `direct_fallbacks` by reason. The action filter counts one decision
+when it hands a search back to OpenSearch. For example, `window` counts unsupported pages,
+`shard_declined` counts a shard opting out, and `shard_failure` counts failed shard work.
+A REST request that succeeds through the direct action filter counts only as a direct search.
+Cancellation and breaker failures end the request without a retry.
+
 Both keep the search action's guards:
 
 - **Tasks.** The search is an `indices:data/read/search` task while it waits and runs. `_tasks/<id>/_cancel`, search

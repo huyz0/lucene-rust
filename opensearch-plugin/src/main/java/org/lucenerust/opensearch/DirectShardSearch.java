@@ -10,7 +10,6 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executor;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReferenceArray;
 
 import org.apache.logging.log4j.LogManager;
@@ -160,6 +159,7 @@ final class DirectShardSearch implements ActionFilter {
             try {
                 plan = plan(search);
             } catch (Exception | LinkageError e) {
+                stats.directFallback(DirectFallback.PLANNING_FAILURE);
                 logger.debug("accelerated-search: direct search left to the search action", e);
             }
         }
@@ -174,12 +174,18 @@ final class DirectShardSearch implements ActionFilter {
         try {
             executor.execute(() -> run(p, task, answer, leave));
         } catch (java.util.concurrent.RejectedExecutionException e) {
+            stats.directFallback(DirectFallback.EXECUTOR_REJECTED);
             leave.run();
         }
     }
 
     /** What to search: the one index's shards, the copy of each, and the request's paging. */
     private record Plan(String index, SearchSourceBuilder source, ShardRouting[] copies, DirectWindow window, long start) {}
+
+    private Plan decline(DirectFallback reason) {
+        stats.directFallback(reason);
+        return null;
+    }
 
     private Plan plan(SearchRequest search) {
         long start = System.nanoTime();
@@ -189,40 +195,40 @@ final class DirectShardSearch implements ActionFilter {
             || source.aggregations() != null || source.docValueFields() != null || source.storedFields() != null
             || DirectSearch.plain(source) == false || DirectSearch.fieldSorts(source) == false || onlyPlainParts(source) == false
             || search.getCancelAfterTimeInterval() != null || DirectGuard.clusterTimeouts(cluster.get().getClusterSettings())) {
-            return null;
+            return decline(DirectFallback.REQUEST);
         }
         String preference = search.preference();
         if (preference != null && preference.startsWith("_") && preference.equals("_local") == false
             && preference.equals("_primary") == false && preference.equals("_primary_first") == false) {
-            return null;
+            return decline(DirectFallback.PREFERENCE);
         }
         for (String expression : search.indices()) {
             if (expression.indexOf(':') >= 0) {
-                return null;
+                return decline(DirectFallback.ROUTING);
             }
         }
         ClusterService clusterService = cluster.get();
         ClusterState state = clusterService.state();
         String[] concrete = resolver.get().concreteIndexNames(state, search);
         if (concrete.length != 1) {
-            return null;
+            return decline(DirectFallback.INDEX);
         }
         IndexMetadata meta = state.metadata().index(concrete[0]);
         if (meta == null || eligible(meta.getSettings()) == false || state.blocks().indexBlocked(org.opensearch.cluster.block.ClusterBlockLevel.READ, concrete[0])) {
-            return null;
+            return decline(DirectFallback.INDEX);
         }
         for (AliasMetadata alias : meta.getAliases().values()) {
             if (alias.filteringRequired()) {
-                return null;
+                return decline(DirectFallback.ALIAS);
             }
         }
         String pipeline = meta.getSettings().get("index.search.default_pipeline");
         if (pipeline != null && pipeline.equals("_none") == false) {
-            return null;
+            return decline(DirectFallback.PIPELINE);
         }
         DirectWindow window = DirectWindow.plan(source, meta.getSettings().getAsInt("index.max_result_window", 10_000));
         if (window == null) {
-            return null;
+            return decline(DirectFallback.WINDOW);
         }
         Map<String, java.util.Set<String>> routing = resolver.get().resolveSearchRouting(state, search.routing(), search.indices());
         GroupShardsIterator<ShardIterator> groups = clusterService.operationRouting().searchShards(state, concrete, routing, preference);
@@ -242,7 +248,7 @@ final class DirectShardSearch implements ActionFilter {
             DiscoveryNode node = chosen == null ? null : state.nodes().get(chosen.currentNodeId());
             if (node == null || node.getAttributes().containsKey(org.lucenerust.opensearch.join.JoinRequestFilter.NODE_ATTRIBUTE) == false) {
                 // A stock node in a mixed cluster has no shard-level handler: the search action searches it.
-                return null;
+                return decline(DirectFallback.ROUTING);
             }
             copies[i++] = chosen;
         }
@@ -323,6 +329,17 @@ final class DirectShardSearch implements ActionFilter {
         }
         ShardRouting[] copies = plan.copies();
         AtomicReferenceArray<ShardHits> results = new AtomicReferenceArray<>(copies.length);
+        DirectCompletion completion = new DirectCompletion(
+            (reason, stop) -> finish(plan, task, results, reason, stop, listener, leave)
+        );
+        completion.coordinate(() -> {
+            dispatch(plan, task, results, completion);
+            return true;
+        });
+    }
+
+    private void dispatch(Plan plan, Task task, AtomicReferenceArray<ShardHits> results, DirectCompletion completion) {
+        ShardRouting[] copies = plan.copies();
         String local = cluster.get().state().nodes().getLocalNodeId();
         Map<String, List<Integer>> byNode = new HashMap<>();
         List<Map.Entry<String, List<Integer>>> remote = new ArrayList<>();
@@ -335,113 +352,88 @@ final class DirectShardSearch implements ActionFilter {
             }
         }
         remote.addAll(byNode.entrySet());
-        AtomicInteger pending = new AtomicInteger(remote.size() + Math.max(locals.size(), 1));
-        java.util.concurrent.atomic.AtomicBoolean declined = new java.util.concurrent.atomic.AtomicBoolean();
-        // A cancellation or request breaker refusal on any shard: the search fails with it, as the search action's would.
-        java.util.concurrent.atomic.AtomicReference<RuntimeException> stopped = new java.util.concurrent.atomic.AtomicReference<>();
-        Runnable done = () -> {
-            if (pending.decrementAndGet() == 0) {
-                finish(plan, task, results, declined.get(), stopped.get(), listener, leave);
-            }
-        };
         for (Map.Entry<String, List<Integer>> e : remote) {
-            DiscoveryNode node = cluster.get().state().nodes().get(e.getKey());
-            int[] positions = e.getValue().stream().mapToInt(Integer::intValue).toArray();
-            int[] shardIds = new int[positions.length];
-            for (int k = 0; k < positions.length; k++) {
-                shardIds[k] = copies[positions[k]].shardId().id();
-            }
-            ShardRequest request = new ShardRequest(plan.index(), shardIds, plan.source(), plan.window().room(), plan.window().countLimit());
-            if (task != null) {
-                request.setParentTask(local, task.getId());
-            }
-            transport.sendRequest(node, SHARD_ACTION, request, TransportRequestOptions.EMPTY, new TransportResponseHandler<ShardResponse>() {
-                @Override
-                public ShardResponse read(StreamInput in) throws IOException {
-                    return new ShardResponse(in);
-                }
-
-                @Override
-                public void handleResponse(ShardResponse response) {
-                    if (response.declined) {
-                        declined.set(true);
-                    } else {
-                        for (int k = 0; k < positions.length; k++) {
-                            ShardHits s = new ShardHits(positions[k], copies[positions[k]].shardId(), e.getKey());
-                            s.total = response.totals[k];
-                            s.lowerBound = response.lowerBounds[k];
-                            s.maxScore = response.maxScores[k];
-                            s.fetched = response.hits[k];
-                            s.sort = response.sort;
-                            s.minMax = response.minMaxes[k];
-                            s.top = toScoreDocs(response.hits[k], response.docs[k], positions[k]);
-                            results.set(positions[k], s);
-                        }
-                    }
-                    done.run();
-                }
-
-                @Override
-                public void handleException(TransportException exp) {
-                    RuntimeException stop = DirectGuard.stopped(exp);
-                    if (stop != null) {
-                        stopped.compareAndSet(null, stop);
-                    } else {
-                        logger.debug("accelerated-search: direct shard search failed", exp);
-                    }
-                    declined.set(true);
-                    done.run();
-                }
-
-                @Override
-                public String executor() {
-                    return ThreadPool.Names.SAME;
+            completion.submit(slot -> send(plan, task, results, local, e, slot));
+        }
+        // The first local shard runs inline after the rest have been submitted.
+        for (int k = locals.size() - 1; k >= 0; k--) {
+            int i = locals.get(k);
+            boolean inline = k == 0;
+            completion.submit(slot -> {
+                Runnable search = () -> slot.complete(() -> searchInto(plan, task, i, local, results, completion));
+                if (inline) {
+                    search.run();
+                } else {
+                    executor.execute(search);
                 }
             });
         }
-        if (locals.isEmpty()) {
-            done.run();
-            return;
+    }
+
+    private void send(Plan plan, Task task, AtomicReferenceArray<ShardHits> results, String local,
+                      Map.Entry<String, List<Integer>> e, DirectCompletion.Slot slot) {
+        ShardRouting[] copies = plan.copies();
+        DiscoveryNode node = cluster.get().state().nodes().get(e.getKey());
+        int[] positions = e.getValue().stream().mapToInt(Integer::intValue).toArray();
+        int[] shardIds = new int[positions.length];
+        for (int k = 0; k < positions.length; k++) {
+            shardIds[k] = copies[positions[k]].shardId().id();
         }
-        // Local shards search in parallel, as the search action's query phase does: all but the first on the pool.
-        for (int k = 1; k < locals.size(); k++) {
-            int i = locals.get(k);
-            try {
-                executor.execute(() -> searchInto(plan, task, copies[i], i, local, results, declined, stopped, done));
-            } catch (java.util.concurrent.RejectedExecutionException e) {
-                declined.set(true);
-                done.run();
+        ShardRequest request = new ShardRequest(plan.index(), shardIds, plan.source(), plan.window().room(), plan.window().countLimit());
+        if (task != null) {
+            request.setParentTask(local, task.getId());
+        }
+        transport.sendRequest(node, SHARD_ACTION, request, TransportRequestOptions.EMPTY, new TransportResponseHandler<ShardResponse>() {
+            @Override
+            public ShardResponse read(StreamInput in) throws IOException {
+                return new ShardResponse(in);
             }
-        }
-        searchInto(plan, task, copies[locals.get(0)], locals.get(0), local, results, declined, stopped, done);
+
+            @Override
+            public void handleResponse(ShardResponse response) {
+                slot.complete(() -> {
+                    if (response.declined) {
+                        return false;
+                    }
+                    for (int k = 0; k < positions.length; k++) {
+                        ShardHits s = new ShardHits(positions[k], copies[positions[k]].shardId(), e.getKey());
+                        s.total = response.totals[k];
+                        s.lowerBound = response.lowerBounds[k];
+                        s.maxScore = response.maxScores[k];
+                        s.fetched = response.hits[k];
+                        s.sort = response.sort;
+                        s.minMax = response.minMaxes[k];
+                        s.top = toScoreDocs(response.hits[k], response.docs[k], positions[k]);
+                        results.set(positions[k], s);
+                    }
+                    return true;
+                });
+            }
+
+            @Override
+            public void handleException(TransportException exp) {
+                slot.fail(exp);
+            }
+
+            @Override
+            public String executor() {
+                return ThreadPool.Names.SAME;
+            }
+        });
     }
 
     @SuppressWarnings("try")
-    private void searchInto(Plan plan, Task task, ShardRouting copy, int i, String local, AtomicReferenceArray<ShardHits> results,
-                            java.util.concurrent.atomic.AtomicBoolean declined, java.util.concurrent.atomic.AtomicReference<RuntimeException> stopped,
-                            Runnable done) {
-        try {
-            if (declined.get() == false) {
-                ShardHits s;
-                try (NativeMemory.Scope scope = DirectGuard.scope(task)) {
-                    s = searchLocal(copy.shardId(), i, plan.source(), plan.window().room(), plan.window().countLimit(), local);
-                }
-                if (s == null) {
-                    declined.set(true);
-                } else {
-                    results.set(i, s);
-                }
-            }
-        } catch (Exception | LinkageError e) {
-            RuntimeException stop = DirectGuard.stopped(e);
-            if (stop != null) {
-                stopped.compareAndSet(null, stop);
-            } else {
-                logger.debug("accelerated-search: direct shard search left to the search action", e);
-            }
-            declined.set(true);
+    private boolean searchInto(Plan plan, Task task, int i, String local, AtomicReferenceArray<ShardHits> results,
+                               DirectCompletion completion) throws Exception {
+        if (completion.declined()) {
+            return false;
         }
-        done.run();
+        try (NativeMemory.Scope scope = DirectGuard.scope(task)) {
+            ShardHits hits = searchLocal(plan.copies()[i].shardId(), i, plan.source(), plan.window().room(), plan.window().countLimit(), local);
+            // Publish ownership before scope.close(), which can itself throw.
+            results.set(i, hits);
+            return hits != null;
+        }
     }
 
     private static ScoreDoc[] toScoreDocs(SearchHit[] hits, int[] docs, int shardIndex) {
@@ -512,7 +504,7 @@ final class DirectShardSearch implements ActionFilter {
             return s;
         } finally {
             if (keep == false) {
-                searcher.close();
+                DirectCompletion.release(searcher);
             }
         }
     }
@@ -628,18 +620,20 @@ final class DirectShardSearch implements ActionFilter {
     }
 
     @SuppressWarnings("try")
-    private void finish(Plan plan, Task task, AtomicReferenceArray<ShardHits> results, boolean declined, RuntimeException stopped,
+    private void finish(Plan plan, Task task, AtomicReferenceArray<ShardHits> results, DirectFallback reason, RuntimeException stopped,
                         ActionListener<SearchResponse> listener, Runnable leave) {
         try {
             // The outcome first, then exactly one of: a response, a failure, or the search action.
             SearchResponse response = null;
-            RuntimeException failure = stopped;
-            if (failure == null && declined == false) {
+            RuntimeException failure = DirectCompletion.failure(task, stopped);
+            if (failure == null && reason == null) {
                 try {
                     // The fetch of the local shards' hits, charged to the request breaker like the shard searches.
+                    SearchResponse merged;
                     try (NativeMemory.Scope scope = DirectGuard.scope(task)) {
-                        response = merge(plan, results);
+                        merged = merge(plan, results);
                     }
+                    response = merged;
                 } catch (Exception | LinkageError e) {
                     failure = DirectGuard.stopped(e);
                     if (failure == null) {
@@ -647,9 +641,12 @@ final class DirectShardSearch implements ActionFilter {
                     }
                 }
             }
+            // Stored fields can take long enough for cancellation to arrive during merge.
+            failure = DirectCompletion.failure(task, failure);
             if (failure != null) {
                 listener.onFailure(failure);
             } else if (response == null) {
+                stats.directFallback(reason == null ? DirectFallback.MERGE : reason);
                 leave.run();
             } else {
                 long took = System.nanoTime() - plan.start();
@@ -661,7 +658,7 @@ final class DirectShardSearch implements ActionFilter {
             for (int i = 0; i < results.length(); i++) {
                 ShardHits s = results.get(i);
                 if (s != null && s.searcher != null) {
-                    s.searcher.close();
+                    DirectCompletion.release(s.searcher);
                 }
             }
         }
@@ -1060,7 +1057,7 @@ final class DirectShardSearch implements ActionFilter {
             return DECLINED;
         } finally {
             for (ShardHits s : opened) {
-                s.searcher.close();
+                DirectCompletion.release(s.searcher);
             }
         }
     }
