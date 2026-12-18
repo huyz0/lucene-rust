@@ -8,13 +8,13 @@
 //! - `infix/update_100_refresh`: 100 `update`s of existing texts, then one
 //!   `refresh`.
 //! - `infix/lookup_*`: top-10 lookups, a frequent first word plus a short
-//!   prefix (`"ap pr"`) and a long prefix (`"apple con"`), unhighlighted.
+//!   prefix (`"apple pr"`) and a long prefix (`"apple con"`), unhighlighted.
 //! - `expr/*`: an expression's values read for every document of a 1M-doc
 //!   leaf, its variables bound to in-memory columns (one sparse) and the
 //!   scores, as a sort's comparator reads them; `expr/*_batch` the same
 //!   values 64 documents at a time, as a function query's scorer reads them.
 //!
-//! Run with `cargo bench -p lucene-search --bench suggest_expressions`.
+//! Run with `cargo bench -p lucene-search-integration --bench suggest_expressions`.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -125,12 +125,25 @@ fn built(rows: &[(String, i64)]) -> AnalyzingInfixSuggester {
 
 fn infix(c: &mut Criterion) {
     let rows = suggestions(50_000);
+    let mut input = Rows {
+        rows: &rows,
+        next: 0,
+    };
+    assert!(!input.has_payloads() && !input.has_contexts());
+    for (text, weight) in &rows {
+        assert_eq!(input.next().as_deref(), Some(text.as_bytes()));
+        assert_eq!(input.weight(), *weight);
+        assert!(input.payload().is_none() && input.contexts().is_none());
+    }
+    assert!(input.next().is_none());
+
     let mut g = c.benchmark_group("infix");
     g.sample_size(10);
     g.bench_function("build_50k", |b| {
         b.iter(|| black_box(built(&rows).get_count().unwrap()))
     });
     let mut s = built(&rows);
+    assert_eq!(s.get_count().unwrap(), rows.len() as u64);
     g.bench_function("refresh_clean", |b| {
         b.iter(|| s.refresh().unwrap());
     });
@@ -145,6 +158,8 @@ fn infix(c: &mut Criterion) {
             s.refresh().unwrap();
         })
     });
+    // Updates replace existing keys and must leave the visible count unchanged.
+    assert_eq!(s.get_count().unwrap(), rows.len() as u64);
     g.sample_size(30);
     for (name, key, all) in [
         ("lookup_ap_pr", "apple pr", true),
@@ -152,6 +167,11 @@ fn infix(c: &mut Criterion) {
         ("lookup_prefix_appl", "appl", true),
         ("lookup_any_ap_pr", "apple pr", false),
     ] {
+        let hits = s.lookup_with(key, None, 10, all, false).unwrap();
+        assert_eq!(hits.len(), 10, "{name}");
+        assert!(hits.windows(2).all(|w| w[0].value >= w[1].value));
+        assert!(hits.iter().all(|hit| hit.highlight_key.is_none()));
+        drop(hits);
         g.bench_function(name, |b| {
             b.iter(|| black_box(s.lookup_with(key, None, 10, all, false).unwrap().len()))
         });
@@ -227,13 +247,17 @@ fn column(seed: u64, every: usize, name: &'static str) -> Arc<dyn DoubleValuesSo
 
 fn expressions(c: &mut Criterion) {
     let mut bindings = SimpleBindings::new();
-    bindings.add_source("popularity", column(1, 0, "popularity"));
-    bindings.add_source("recency", column(2, 0, "recency"));
-    bindings.add_source("price", column(3, 10, "price"));
-    bindings.add_source("_score", vs::scores());
-    let scores = column(4, 0, "scores");
     let searcher = IndexSearcher::new(&[], &[]).unwrap();
     let ctx = ValuesContext::new(&searcher);
+    for (seed, every, name) in [(1, 0, "popularity"), (2, 0, "recency"), (3, 10, "price")] {
+        let source = column(seed, every, name);
+        assert_eq!(source.describe(), name);
+        assert!(source.is_cacheable(&ctx, 0));
+        assert!(!source.needs_scores());
+        bindings.add_source(name, source);
+    }
+    bindings.add_source("_score", vs::scores());
+    let scores = column(4, 0, "scores");
     let mut g = c.benchmark_group("expr");
     g.sample_size(20);
     for (name, text) in [
@@ -249,6 +273,30 @@ fn expressions(c: &mut Criterion) {
         let source = Arc::new(compile(text).unwrap())
             .double_values_source(&bindings)
             .unwrap();
+        let scored = name == "score_4vars_1m";
+        assert_eq!(source.needs_scores(), scored);
+        assert_eq!(source.is_cacheable(&ctx, 0), !scored);
+        // Compare a full batch including missing prices against a separate
+        // scalar cursor before measuring either path.
+        {
+            let values = || {
+                let scores = scores.get_values(&ctx, 0, None).unwrap();
+                source.get_values(&ctx, 0, Some(scores)).unwrap()
+            };
+            let mut scalar = values();
+            let mut batch = values();
+            assert!(batch.batch_capable());
+            let docs: Vec<i32> = (0..BATCH as i32).collect();
+            let mut out = [0.0; BATCH];
+            let mut has = [false; BATCH];
+            batch
+                .fill_batch(&docs, &[0.0; BATCH], &mut out, &mut has)
+                .unwrap();
+            for (i, &doc) in docs.iter().enumerate() {
+                assert!(has[i] && scalar.advance_exact(doc).unwrap());
+                assert_eq!(out[i], scalar.double_value().unwrap(), "{name} doc {doc}");
+            }
+        }
         g.bench_function(name, |b| {
             b.iter(|| {
                 let score_values = scores.get_values(&ctx, 0, None).unwrap();

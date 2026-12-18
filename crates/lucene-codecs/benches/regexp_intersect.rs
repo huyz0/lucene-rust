@@ -94,8 +94,15 @@ fn bench_regexp_intersect(c: &mut Criterion) {
     owned.sort_unstable();
     let terms: Vec<&[u8]> = owned.iter().map(|s| s.as_bytes()).collect();
 
-    // Two patterns that the skip wins on, and two it must not lose on.
-    for src in ["t1[0-9]", "t1*z", "t[0-9]{4}", "t.*99"] {
+    // The decimal dictionary gives us counts independent of both algorithms.
+    // A leading wildcard has no upper prefix bound and scans the whole array.
+    for (src, expected) in [
+        ("t1[0-9]", 10),
+        ("t1*z", 0),
+        ("t[0-9]{4}", 9_000),
+        ("t.*99", 10_000),
+        (".1[0-9]", 10),
+    ] {
         let pattern = RegexpPattern::new(src.as_bytes()).expect("valid pattern");
         let prefix = pattern.literal_prefix();
         let start = terms.partition_point(|t| *t < prefix.as_slice());
@@ -105,7 +112,12 @@ fn bench_regexp_intersect(c: &mut Criterion) {
         };
         assert_eq!(
             scan(&terms, start, end, &pattern),
+            expected,
+            "{src}: scan count"
+        );
+        assert_eq!(
             skip(&terms, start, end, &pattern),
+            expected,
             "{src}: the skip changed the match count"
         );
 
