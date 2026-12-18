@@ -77,6 +77,13 @@ fn truth_rows(total: usize, measured: usize, targeted: bool) -> usize {
     }
 }
 
+fn valid_neighbors(row: &[i32], documents: usize) -> bool {
+    row.len() >= K
+        && row[..K].iter().enumerate().all(|(i, &id)| {
+            usize::try_from(id).is_ok_and(|n| n < documents) && !row[..i].contains(&id)
+        })
+}
+
 fn measured_queries(total: usize, requested: usize) -> Result<usize, String> {
     if requested == 0 {
         return Err("--queries must be positive".into());
@@ -207,6 +214,15 @@ fn main() {
     if rows < required || gt_k < K {
         invalid(format!(
             "{prefix}.gt.ibin: expected at least {required} rows and {K} neighbours per query"
+        ));
+    }
+    if let Some(row) = gt
+        .chunks_exact(gt_k)
+        .take(required)
+        .position(|ids| !valid_neighbors(ids, n))
+    {
+        invalid(format!(
+            "{prefix}.gt.ibin: row {row} needs {K} distinct neighbours in 0..{n}"
         ));
     }
     let sample_rate: f32 = opt("--sample-rate").map_or(0.01, |s| s.parse().unwrap());
@@ -538,6 +554,18 @@ mod tests {
         assert!(measured_queries(200, 1).is_err());
         assert!(measured_queries(201, 0).unwrap_err().contains("--queries"));
         assert_eq!(measured_queries(201, 6), Ok(1));
+    }
+
+    #[test]
+    fn recall_counts_only_distinct_neighbors_from_the_index() {
+        let mut row = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, -1];
+        assert!(valid_neighbors(&row, 10));
+        assert!(!valid_neighbors(&row, 9));
+        assert!(!valid_neighbors(&row[..9], 10));
+        row[9] = 0;
+        assert!(!valid_neighbors(&row, 10));
+        row[9] = -1;
+        assert!(!valid_neighbors(&row, 10));
     }
 
     #[test]

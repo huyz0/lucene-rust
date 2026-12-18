@@ -164,8 +164,12 @@ fn main() {
         if rows != n || width != dim {
             invalid(format!("{base_path}: expected {n} rows of dimension {dim}"));
         }
-        let t = std::fs::read(&tenant_path)
-            .unwrap()
+        let bytes =
+            std::fs::read(&tenant_path).unwrap_or_else(|e| invalid(format!("{tenant_path}: {e}")));
+        if n.checked_mul(4) != Some(bytes.len()) {
+            invalid(format!("{tenant_path}: expected exactly {n} tenant IDs"));
+        }
+        let t = bytes
             .chunks_exact(4)
             .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
             .collect();
