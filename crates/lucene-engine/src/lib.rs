@@ -61,3 +61,6 @@ pub mod writer_error;
 pub mod writer_ops;
 
 pub use status::Status;
+
+#[cfg(test)]
+mod query_tests;

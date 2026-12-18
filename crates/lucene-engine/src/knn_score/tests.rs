@@ -155,3 +155,176 @@ fn equality_names_the_target_and_zero_byte_cosine_is_nan() {
     let c = source(Space::Cosine, false, Target::Bytes(vec![1, 2].into()));
     assert!(c.score_bytes(&[1, 2], &[0, 0]).is_nan());
 }
+
+#[test]
+fn decoder_checks_space_type_and_cosine_before_scoring() {
+    let target = Blob::default().u8(0).i32(1).f32(1.0);
+    for space in 1..=4 {
+        assert!(decoded(&node(space, 2, target.clone())).is_ok());
+    }
+    for (space, kind, half) in [(7, 0, 0), (0, 4, 0), (1, 0, 2)] {
+        let blob = Blob::default()
+            .u8(NODE_KNN_SCORE)
+            .term("f", "x")
+            .str("v")
+            .u8(space)
+            .u8(kind)
+            .u8(half)
+            .raw(&target)
+            .u8(0);
+        assert!(matches!(decoded(&blob), Err(Status::InvalidArgument)));
+    }
+}
+
+fn vector_index() -> lucene_search::directory_reader::DirectoryReader {
+    use lucene_index::document::{
+        BinaryDocValuesField, Document, KnnByteVectorField, KnnFloatVectorField,
+        SortedNumericDocValuesField, VectorSimilarityFunction,
+    };
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    let mut writer = lucene_index::index_writer::IndexWriter::open(
+        &dir,
+        Vec::new(),
+        "Lucene104",
+        lucene_index::merge_policy::upgrade::LATEST,
+    )
+    .unwrap();
+    for x in 1..=3u8 {
+        let mut doc = Document::new();
+        let similarity = VectorSimilarityFunction::Euclidean;
+        doc.add(KnnFloatVectorField::new("dense", vec![f32::from(x)], similarity).unwrap());
+        if x != 2 {
+            doc.add(KnnFloatVectorField::new("v", vec![f32::from(x)], similarity).unwrap());
+            doc.add(KnnByteVectorField::new("bytes", vec![x, 0xff], similarity).unwrap());
+            doc.add(BinaryDocValuesField::new(
+                "fp32",
+                f32::from(x).to_be_bytes().to_vec(),
+            ));
+            doc.add(BinaryDocValuesField::new(
+                "fp16",
+                0xc000_u16.to_le_bytes().to_vec(),
+            ));
+            doc.add(BinaryDocValuesField::new("raw", vec![x, 0xff]));
+            doc.add(BinaryDocValuesField::new("packed", vec![2, 1, x, 1, 0xff]));
+            doc.add(SortedNumericDocValuesField::new("bits", 15));
+            doc.add(SortedNumericDocValuesField::new("bits", i64::from(x)));
+        }
+        writer.add_fields_document(&doc).unwrap();
+    }
+    writer.commit().unwrap();
+    writer.close().unwrap();
+    lucene_search::directory_reader::DirectoryReader::open(&dir).unwrap()
+}
+
+#[test]
+fn sparse_vector_scores_follow_document_ids_even_in_reverse() {
+    let reader = vector_index();
+    let ctx = ValuesContext::for_reader(&reader.segment_readers()[0]);
+    for (field, kind, target) in [
+        ("v", DataType::Float, Target::Floats(vec![1.0].into())),
+        ("bytes", DataType::Byte, Target::Bytes(vec![1, 0xff].into())),
+    ] {
+        let mut s = source(Space::L2, false, target);
+        s.field = field.into();
+        s.data_type = kind;
+        assert!(!s.needs_scores());
+        assert!(s.is_cacheable(&ctx, 0));
+        assert!(s.describe().contains(field));
+        let mut values = s.get_values(&ctx, 0, None).unwrap();
+        assert!(values.advance_exact(2).unwrap());
+        assert_eq!(values.double_value().unwrap(), f64::from(0.2f32));
+        assert!(!values.advance_exact(1).unwrap());
+        assert!(values.advance_exact(0).unwrap());
+        assert_eq!(values.double_value().unwrap(), 1.0);
+
+        let formula = Blob::default().u8(0).f32(0.0).i32(1).u8(2);
+        let plain = s.equality_key();
+        s.painless = Some(Arc::new(
+            crate::knn_painless::decode(&mut Cursor::new(&formula.0)).unwrap(),
+        ));
+        assert_ne!(plain, s.equality_key());
+        let mut script = s.get_values(&ctx, 0, None).unwrap();
+        assert!(script.advance_exact(2).unwrap());
+        assert_eq!(script.double_value().unwrap(), 4.0);
+        assert!(
+            matches!(script.advance_exact(1), Err(Error::IllegalArgument(m)) if m.contains("document [1]") && m.contains(field))
+        );
+    }
+}
+
+#[test]
+fn doc_values_preserve_endianness_and_use_the_first_packed_or_smallest_numeric_value() {
+    let reader = vector_index();
+    let ctx = ValuesContext::for_reader(&reader.segment_readers()[0]);
+    for (field, kind, space, target, expected) in [
+        (
+            "fp32",
+            DataType::Float,
+            Space::L2,
+            Target::Floats(vec![1.0].into()),
+            1.0,
+        ),
+        (
+            "fp16",
+            DataType::HalfFloat,
+            Space::L2,
+            Target::Floats(vec![-1.0].into()),
+            0.5,
+        ),
+        (
+            "raw",
+            DataType::Byte,
+            Space::Hamming,
+            Target::Bytes(vec![1, 0xfe].into()),
+            0.5,
+        ),
+        (
+            "packed",
+            DataType::Byte,
+            Space::HammingBit,
+            Target::Bytes(vec![0, 1].into()),
+            1.0,
+        ),
+        (
+            "bits",
+            DataType::Long,
+            Space::HammingBit,
+            Target::Bytes(1i64.to_be_bytes().into()),
+            1.0,
+        ),
+    ] {
+        let mut s = source(space, false, target);
+        s.field = field.into();
+        s.data_type = kind;
+        let mut values = s.get_values(&ctx, 0, None).unwrap();
+        assert!(values.advance_exact(0).unwrap(), "{field}");
+        assert_eq!(values.double_value().unwrap(), expected, "{field}");
+        assert!(!values.advance_exact(1).unwrap(), "{field}");
+    }
+}
+
+#[test]
+fn zero_norm_and_opposite_vectors_have_distinct_half_cosine_scores() {
+    let reader = vector_index();
+    let ctx = ValuesContext::for_reader(&reader.segment_readers()[0]);
+    for (target, score) in [(0.0, 0.5), (-1.0, 0.0)] {
+        let mut s = source(Space::Cosine, true, Target::Floats(vec![target].into()));
+        s.field = "dense".into();
+        let mut values = s.get_values(&ctx, 0, None).unwrap();
+        assert!(values.advance_exact(1).unwrap());
+        assert_eq!(values.double_value().unwrap(), score);
+        s.field = "absent".into();
+        assert!(!s
+            .get_values(&ctx, 0, None)
+            .unwrap()
+            .advance_exact(1)
+            .unwrap());
+    }
+    let mut s = source(Space::Cosine, false, Target::Bytes(vec![0, 0].into()));
+    s.data_type = DataType::Byte;
+    s.field = "bytes".into();
+    let mut values = s.get_values(&ctx, 0, None).unwrap();
+    assert!(
+        matches!(values.advance_exact(0),Err(Error::IllegalArgument(m)) if m.contains("invalid score") && m.contains("doc [0]"))
+    );
+}

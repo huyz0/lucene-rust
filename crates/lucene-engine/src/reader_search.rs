@@ -2872,3 +2872,6 @@ pub mod test_support {
         pub static ENCODED_RUNS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     }
 }
+
+#[cfg(test)]
+mod tests;
