@@ -10,6 +10,7 @@
 //! exception. This loads the same files in Rust and requires every column to
 //! be equal.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use lucene_analysis::hunspell::{
@@ -20,10 +21,6 @@ use lucene_analysis::{
     AnalysisError, Analyzer, AnalyzerDefinition, KeywordTokenizer, TokenStream,
     TokenStreamComponents,
 };
-
-fn root() -> String {
-    concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/").to_string()
-}
 
 struct Chain {
     dictionary: Arc<Dictionary>,
@@ -232,23 +229,47 @@ fn check_file(
 /// The corpus and generated-data roots: the committed ones, or (opt-in,
 /// `scripts/check-hunspell-lucene-dictionaries.sh`) `HUNSPELL_CORPUS` and
 /// `HUNSPELL_DATA`, where every file is checked and the failures listed.
-fn roots() -> (String, String, bool) {
-    match (
-        std::env::var("HUNSPELL_CORPUS"),
-        std::env::var("HUNSPELL_DATA"),
-    ) {
-        (Ok(c), Ok(d)) => (c, d, true),
-        _ => (
-            format!("{}corpus/hunspell/", root()),
-            format!("{}data/hunspell/", root()),
-            false,
-        ),
+fn roots(
+    corpus: Option<PathBuf>,
+    data: Option<PathBuf>,
+) -> Result<(PathBuf, PathBuf, bool), &'static str> {
+    match (corpus, data) {
+        (Some(c), Some(d)) => Ok((c, d, true)),
+        (None, None) => {
+            let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
+            Ok((
+                root.join("corpus/hunspell"),
+                root.join("data/hunspell"),
+                false,
+            ))
+        }
+        _ => Err("set both HUNSPELL_CORPUS and HUNSPELL_DATA to compare external dictionaries"),
     }
+}
+
+/// Retain the failing file even when the panic comes from the dictionary
+/// loader rather than a row comparison. Continue with the next dictionary.
+fn check_external(
+    file: &str,
+    run: impl FnOnce() -> (bool, usize),
+) -> Result<(bool, usize), String> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)).map_err(|error| {
+        let message = error
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| error.downcast_ref::<&str>().copied())
+            .unwrap_or("dictionary check panicked");
+        format!("{file}: {}", message.lines().next().unwrap_or_default())
+    })
 }
 
 #[test]
 fn hunspell_matches_lucene_on_every_dictionary() {
-    let (corpus, data, opt_in) = roots();
+    let (corpus, data, opt_in) = roots(
+        std::env::var_os("HUNSPELL_CORPUS").map(PathBuf::from),
+        std::env::var_os("HUNSPELL_DATA").map(PathBuf::from),
+    )
+    .unwrap();
     let mut names: Vec<String> = std::fs::read_dir(&corpus)
         .unwrap()
         .filter_map(|e| {
@@ -256,28 +277,34 @@ fn hunspell_matches_lucene_on_every_dictionary() {
             n.strip_suffix(".aff").map(str::to_string)
         })
         .collect();
+    assert!(!names.is_empty(), "no .aff files in {}", corpus.display());
     names.sort();
     let (mut words, mut files, mut refused) = (0, 0, 0);
     let mut failures = Vec::new();
     for name in &names {
-        let aff = std::fs::read(format!("{corpus}{name}.aff")).unwrap();
-        let dic = std::fs::read(format!("{corpus}{name}.dic")).unwrap_or_default();
+        let aff = std::fs::read(corpus.join(format!("{name}.aff"))).unwrap();
+        // Invalid affix fixtures may intentionally have no dictionary.
+        let dic_path = corpus.join(format!("{name}.dic"));
+        let dic = match std::fs::read(&dic_path) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+            Err(e) => panic!("{}: {e}", dic_path.display()),
+        };
         for ignore_case in [false, true] {
-            let file = format!("{data}{name}{}.tsv", if ignore_case { ".ic" } else { "" });
-            let expected = std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{file}: {e}"));
+            let path = data.join(format!(
+                "{name}{}.tsv",
+                if ignore_case { ".ic" } else { "" }
+            ));
+            let file = path.display().to_string();
+            let expected = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{file}: {e}"));
             files += 1;
             let run = || check_file(&file, &aff, &dic, ignore_case, &expected);
             let (was_refused, n) = if opt_in {
-                match std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)) {
-                    Ok(r) => r,
-                    Err(e) => {
-                        let msg = e
-                            .downcast_ref::<String>()
-                            .cloned()
-                            .or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string()))
-                            .unwrap_or_default();
-                        failures.push(msg.lines().next().unwrap_or("").to_string());
-                        (false, 0)
+                match check_external(&file, run) {
+                    Ok(result) => result,
+                    Err(message) => {
+                        failures.push(message);
+                        continue;
                     }
                 }
             } else {
@@ -302,4 +329,33 @@ fn hunspell_matches_lucene_on_every_dictionary() {
         assert!(refused >= 58, "{refused} refused dictionaries");
         assert!(words >= 4400, "{words} words");
     }
+}
+
+#[test]
+fn external_dictionaries_report_the_failed_file_and_continue() {
+    let aff = b"SET UTF-16\n";
+    let dic = b"1\nword\n";
+    let mismatched = check_external("bad.tsv", || {
+        check_file("bad.tsv", aff, dic, false, "G\tword")
+    });
+    let message = mismatched.unwrap_err();
+    assert!(message.starts_with("bad.tsv: "));
+    assert!(message.contains("port refuses"));
+    let expected = "X\tUnsupportedOperationException";
+    let next = check_external("next.tsv", || {
+        check_file("next.tsv", aff, dic, true, expected)
+    });
+    assert_eq!(next, Ok((true, 0)));
+}
+
+#[test]
+fn a_partial_hunspell_override_never_silently_falls_back_to_the_default_corpus() {
+    let corpus = PathBuf::from("alternate/corpus");
+    let data = PathBuf::from("alternate/data");
+    assert!(roots(Some(corpus.clone()), None).is_err());
+    assert!(roots(None, Some(data.clone())).is_err());
+    let (c, d, external) = roots(Some(corpus.clone()), Some(data.clone())).unwrap();
+    assert!(external);
+    assert_eq!(c.join("sample.dic"), corpus.join("sample.dic"));
+    assert_eq!(d.join("sample.ic.tsv"), data.join("sample.ic.tsv"));
 }

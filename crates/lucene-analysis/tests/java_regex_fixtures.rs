@@ -29,6 +29,10 @@ const REFUSED: &[&str] = &["\\X", "\\X+", "\\N{LATIN SMALL LETTER A}"];
 
 fn check(file: &str) -> (usize, usize) {
     let text = std::fs::read_to_string(support::data_dir("java_regex") + file).unwrap();
+    check_rows(&text).unwrap_or_else(|e| panic!("{file}: {e}"))
+}
+
+fn check_rows(text: &str) -> Result<(usize, usize), String> {
     let (mut compared, mut refused, mut failures) = (0, 0, Vec::new());
     let mut failed_patterns = std::collections::BTreeSet::new();
     let mut pattern: Option<Result<JavaPattern, AnalysisError>> = None;
@@ -70,20 +74,22 @@ fn check(file: &str) -> (usize, usize) {
                 refused += 1;
             }
             Err(e) => {
-                if !want.starts_with("EXC") && failed_patterns.insert(source.clone()) {
+                if want != "EXC PatternSyntaxException" && failed_patterns.insert(source.clone()) {
                     failures.push(format!("{source:?} rejected, Java gives {want}: {e}"));
                 }
                 compared += 1;
             }
         }
     }
-    assert!(
-        failures.is_empty(),
-        "{file}: {} patterns fail:\n{}",
-        failed_patterns.len(),
-        failures.join("\n")
-    );
-    (compared, refused)
+    if failures.is_empty() {
+        Ok((compared, refused))
+    } else {
+        Err(format!(
+            "{} patterns fail:\n{}",
+            failed_patterns.len(),
+            failures.join("\n")
+        ))
+    }
 }
 
 #[test]
@@ -108,4 +114,22 @@ fn generated_patterns_match_java() {
     let (compared, refused) = check("random.txt");
     assert!(compared >= 19_000, "{compared}");
     assert_eq!(refused, 0);
+}
+
+#[test]
+fn only_a_java_syntax_error_matches_a_rejected_pattern() {
+    let rejected = "P\t[\nI\ta\tEXC PatternSyntaxException\nI\tb\tSOE";
+    assert_eq!(check_rows(rejected), Ok((1, 0)));
+    let different = "P\t[\nI\ta\tEXC IllegalStateException";
+    let failure = check_rows(different).unwrap_err();
+    assert!(failure.contains("Java gives EXC IllegalStateException"));
+}
+
+#[test]
+fn repeated_inputs_report_one_unexpected_compile_per_pattern() {
+    let rows = "P\ta\nI\ta\tEXC PatternSyntaxException\nI\tb\tEXC PatternSyntaxException\nP\t(a)\\\\1\nI\taa\tEXC PatternSyntaxException";
+    let failure = check_rows(rows).unwrap_err();
+    assert!(failure.starts_with("2 patterns fail"));
+    assert_eq!(failure.matches("compiled (shim)").count(), 1);
+    assert_eq!(failure.matches("compiled (bt)").count(), 1);
 }

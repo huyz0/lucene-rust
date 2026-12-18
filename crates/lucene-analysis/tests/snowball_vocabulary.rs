@@ -10,7 +10,7 @@
 //! The vocabularies are not redistributed (Greek's and French's are partly
 //! CC BY-SA, Arabic's GPL-3.0): `scripts/check-snowball-vocabulary.sh`
 //! fetches them pinned by SHA-256 and runs this with `SNOWBALL_DATA` naming
-//! the directory. Without it this test checks nothing and says so.
+//! the directory. The small regressions below run without it.
 
 use lucene_analysis::snowball::SnowballStemmer;
 
@@ -29,36 +29,74 @@ fn every_stemmer_reproduces_snowball_data() {
             std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
         };
         let (voc, output) = (read("voc.txt"), read("output.txt"));
-        let (voc, output): (Vec<&str>, Vec<&str>) =
-            (voc.lines().collect(), output.lines().collect());
-        assert_eq!(
-            voc.len(),
-            output.len(),
-            "{lang}: voc.txt and output.txt differ in length"
-        );
-        let mut s = SnowballStemmer::for_name(name).expect("a shipped stemmer");
-        let mut wrong = 0usize;
-        let mut first = Vec::new();
-        for (word, want) in voc.iter().zip(&output) {
-            s.set_current(word);
-            s.stem();
-            let got = s.current();
-            if got != *want {
-                wrong += 1;
-                if first.len() < 5 {
-                    first.push(format!("{word} -> {got} (snowball-data: {want})"));
-                }
+        match compare(name, &voc, &output) {
+            Ok(count) => {
+                eprintln!("{name}: {count} words");
+                total += count;
             }
-        }
-        eprintln!("{name}: {} words, {wrong} differ", voc.len());
-        total += voc.len();
-        if wrong > 0 {
-            failures.push(format!(
-                "{name}: {wrong} of {} differ, first {first:?}",
-                voc.len()
-            ));
+            Err(message) => failures.push(message),
         }
     }
     assert!(failures.is_empty(), "{failures:#?}");
     assert!(total > 10_000_000, "{total} words");
+}
+
+/// Compare in lockstep. Two extra vectors of line slices for the Arabic
+/// vocabulary alone would hold more than 18 million entries.
+fn compare(name: &str, voc: &str, output: &str) -> Result<usize, String> {
+    let mut stemmer = SnowballStemmer::for_name(name).expect("a shipped stemmer");
+    let mut stems = output.lines();
+    let mut count = 0;
+    let mut wrong = 0;
+    let mut first = Vec::new();
+    for word in voc.lines() {
+        let Some(want) = stems.next() else {
+            return Err(format!(
+                "{name}: output.txt ends after line {count}, before {word:?}"
+            ));
+        };
+        count += 1;
+        stemmer.set_current(word);
+        stemmer.stem();
+        let got = stemmer.current();
+        if got != want {
+            wrong += 1;
+            if first.len() < 5 {
+                first.push(format!(
+                    "line {count}: {word} -> {got} (snowball-data: {want})"
+                ));
+            }
+        }
+    }
+    if stems.next().is_some() {
+        return Err(format!(
+            "{name}: output.txt continues past vocabulary line {count}"
+        ));
+    }
+    if wrong > 0 {
+        return Err(format!(
+            "{name}: {wrong} of {count} differ, first {first:?}"
+        ));
+    }
+    Ok(count)
+}
+
+#[test]
+fn vocabulary_rows_preserve_empty_words_and_the_last_unterminated_line() {
+    assert_eq!(
+        compare("English", "skies\r\n\r\nrunning", "sky\n\nrun\n"),
+        Ok(3)
+    );
+    let error = compare("English", "skies\njumping\nrunning", "sky\njumping\nruns").unwrap_err();
+    assert!(error.contains("2 of 3 differ"));
+    assert!(error.contains("line 2: jumping -> jump"));
+}
+
+#[test]
+fn vocabulary_and_stems_must_end_together() {
+    let missing = compare("English", "skies\nrunning", "sky").unwrap_err();
+    assert!(missing.contains("after line 1"));
+    assert!(missing.contains("running"));
+    let extra = compare("English", "skies", "sky\nrun").unwrap_err();
+    assert!(extra.contains("continues past vocabulary line 1"));
 }

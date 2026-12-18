@@ -40,6 +40,50 @@ fn stem(a: &Analyzer, word: &str) -> String {
     s
 }
 
+/// Compare both entry points for every row. Bound the examples kept in
+/// memory if a broken stemmer disagrees across its entire vocabulary.
+fn compare_stems<'a>(
+    name: &'static str,
+    rows: impl Iterator<Item = (&'a str, &'a str)>,
+    limit: usize,
+) -> Result<usize, String> {
+    let analyzer = Analyzer::new(Chain(name));
+    let mut direct = SnowballStemmer::for_name(name).expect("a shipped stemmer");
+    assert_eq!(direct.name(), name);
+    let (mut count, mut wrong) = (0, 0);
+    let mut examples = Vec::new();
+    for (word, expected) in rows {
+        count += 1;
+        let filtered = stem(&analyzer, word);
+        assert!(direct.set_current(word));
+        direct.stem();
+        let current = direct.current();
+        if filtered != expected || current != expected {
+            wrong += 1;
+            if examples.len() < limit {
+                examples.push(format!(
+                    "line {count}: {word:?} -> filter {filtered:?}, direct {current:?}, Lucene {expected:?}"
+                ));
+            }
+        }
+    }
+    if wrong == 0 {
+        Ok(count)
+    } else {
+        Err(format!(
+            "{name}: {wrong} of {count} stems differ\n{}",
+            examples.join("\n")
+        ))
+    }
+}
+
+#[test]
+fn stem_failures_count_every_difference_and_show_the_first_failing_line() {
+    let rows = [("sky", "sky"), ("running", "running"), ("ponies", "ponies")];
+    let error = compare_stems("English", rows.into_iter(), 1).unwrap_err();
+    assert_eq!(error, "English: 2 of 3 stems differ\nline 2: \"running\" -> filter \"run\", direct \"run\", Lucene \"running\"");
+}
+
 #[test]
 fn every_snowball_stemmer_matches_lucenes_snowball_filter() {
     let mut languages = 0;
@@ -47,30 +91,10 @@ fn every_snowball_stemmer_matches_lucenes_snowball_filter() {
     for name in SnowballStemmer::names() {
         let text = std::fs::read_to_string(format!("{}{name}.words", dir()))
             .unwrap_or_else(|e| panic!("{name}.words: {e}"));
-        let a = Analyzer::new(Chain(name));
-        let mut direct = SnowballStemmer::for_name(name).expect("a shipped stemmer");
-        assert_eq!(direct.name(), name);
-        let mut mismatches = Vec::new();
-        for (i, line) in text.lines().enumerate() {
-            let (word, expected) = line.split_once('\t').unwrap_or((line, line));
-            let got = stem(&a, word);
-            if got != expected {
-                mismatches.push(format!("{word} -> {got} (Lucene: {expected})"));
-            }
-            if i % 5 == 0 {
-                direct.set_current(word);
-                direct.stem();
-                assert_eq!(direct.current(), expected, "{name} direct: {word}");
-            }
-            words += 1;
-        }
-        assert!(
-            mismatches.is_empty(),
-            "{name}: {} of {} stems differ, first: {:?}",
-            mismatches.len(),
-            text.lines().count(),
-            &mismatches[..mismatches.len().min(10)]
-        );
+        let rows = text
+            .lines()
+            .map(|line| line.split_once('\t').unwrap_or((line, line)));
+        words += compare_stems(name, rows, 10).unwrap_or_else(|e| panic!("{e}"));
         languages += 1;
     }
     assert_eq!(languages, 30);
@@ -126,6 +150,11 @@ fn no_stemmer_panics_on_random_strings() {
             let word: String = (0..len).map(|_| alphabet[next(alphabet.len())]).collect();
             let mut term = word.clone();
             s.stem_in_place(&mut term);
+            // The in-place path skips writing back an unchanged term.
+            // Compare it with the program's full UTF-16 result after reset.
+            assert!(s.set_current(&word));
+            s.stem();
+            assert_eq!(term, s.current(), "{name}: {word:?}");
             assert!(
                 term.len() <= 4 * word.len() + 16,
                 "{name}: {word} -> {term}"
@@ -149,22 +178,31 @@ fn random_strings_stem_as_in_lucene() {
     for name in SnowballStemmer::names() {
         let text = std::fs::read_to_string(format!("{fuzz}{name}.tsv"))
             .unwrap_or_else(|e| panic!("{name}.tsv: {e}"));
-        let a = Analyzer::new(Chain(name));
-        let mut mismatches = Vec::new();
-        for line in text.lines() {
-            let (word, expected) = line.split_once('\t').expect("word\\tstem");
-            let got = stem(&a, word);
-            if got != expected {
-                mismatches.push(format!("{word:?} -> {got:?} (Lucene: {expected:?})"));
-            }
-            words += 1;
-        }
-        assert!(
-            mismatches.is_empty(),
-            "{name}: {} differ, first: {:?}",
-            mismatches.len(),
-            &mismatches[..mismatches.len().min(5)]
-        );
+        let rows = text
+            .lines()
+            .map(|line| line.split_once('\t').expect("word\\tstem"));
+        words += compare_stems(name, rows, 5).unwrap_or_else(|e| panic!("{e}"));
     }
     assert!(words >= 30 * 1900, "{words} words");
+}
+
+#[test]
+fn reusable_stemmers_handle_exceptions_and_unedited_terms_after_suffix_removal() {
+    // Adjacent edits, exceptions and unchanged words from English.words
+    // exercise both the direct API and the analyzer's reusable token stream.
+    let analyzer = Analyzer::new(Chain("English"));
+    let mut direct = SnowballStemmer::for_name("English").unwrap();
+    for (word, expected) in [
+        ("relational", "relat"),
+        ("skies", "sky"),
+        ("sky", "sky"),
+        ("dying", "die"),
+        ("", ""),
+        ("ponies'", "poni"),
+    ] {
+        let mut term = word.to_owned();
+        direct.stem_in_place(&mut term);
+        assert_eq!(term, expected, "{word}");
+        assert_eq!(stem(&analyzer, word), expected, "{word}");
+    }
 }

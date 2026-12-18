@@ -143,13 +143,23 @@ pub fn stable(class: &str, message: &str) -> String {
     }
     // A SAX parse error's location (GenAnalysisFactories.stable cuts it too).
     const SAX: &str = "org.xml.sax.SAXParseException; ";
-    if let Some(rest) = message
-        .strip_prefix(SAX)
-        .filter(|r| r.starts_with("systemId: "))
-    {
-        if let Some(at) = rest.find("columnNumber: ") {
-            if let Some(end) = rest[at..].find("; ") {
-                return format!("{SAX}{}", &rest[at + end + 2..]);
+    if let Some(rest) = message.strip_prefix(SAX) {
+        let mut fields = rest.splitn(4, "; ");
+        let coordinate = |value: &str, label: &str| {
+            value.strip_prefix(label).is_some_and(|n| {
+                let n = n.strip_prefix('-').unwrap_or(n);
+                !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())
+            })
+        };
+        if let (Some(system), Some(line), Some(column), Some(detail)) =
+            (fields.next(), fields.next(), fields.next(), fields.next())
+        {
+            if system.starts_with("systemId: ")
+                && !system.contains(';')
+                && coordinate(line, "lineNumber: ")
+                && coordinate(column, "columnNumber: ")
+            {
+                return format!("{SAX}{detail}");
             }
         }
     }

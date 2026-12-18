@@ -125,3 +125,41 @@ fn the_registered_names_are_lucenes() {
     filters.insert("suggestStop".to_string());
     assert_eq!(filters, lucene_names("F"));
 }
+
+#[test]
+fn replacement_parameters_preserve_escaped_controls_and_embedded_separators() {
+    use lucene_analysis::TokenStream;
+    let steps = parse(&[
+        "controls",
+        "tok:keyword",
+        "tf:patternReplace",
+        "pattern=x",
+        r"replacement=a:b=c\n\r\t\u0021",
+    ]);
+    let analyzer = build(&steps).unwrap();
+    let mut stream = analyzer.token_stream("f", "x").unwrap();
+    stream.reset().unwrap();
+    assert!(stream.increment_token().unwrap());
+    assert_eq!(stream.attributes().term(), "a:b=c\n\r\t!");
+    assert!(!stream.increment_token().unwrap());
+    stream.end().unwrap();
+    stream.close().unwrap();
+    assert_eq!(factory_config::unesc("ends\\"), "ends\\");
+}
+
+#[test]
+fn sax_diagnostics_strip_only_a_complete_numeric_location() {
+    let sax = "org.xml.sax.SAXParseException; ";
+    let detail = "missing element; expected a name";
+    let full =
+        format!("{sax}systemId: file:/tmp/a.xml; lineNumber: -1; columnNumber: 23; {detail}");
+    assert_eq!(stable("IOException", &full), format!("{sax}{detail}"));
+    for location in [
+        "systemId: file:/tmp/a.xml; columnNumber: 2",
+        "systemId: file:/tmp/a.xml; lineNumber: 4; columnNumber: unknown",
+        "systemId: file:/tmp/a.xml; lineNumber: -; columnNumber: 6",
+    ] {
+        let message = format!("{sax}{location}; {detail}");
+        assert_eq!(stable("IOException", &message), message);
+    }
+}
