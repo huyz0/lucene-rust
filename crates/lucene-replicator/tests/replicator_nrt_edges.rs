@@ -1,39 +1,35 @@
 //! `ReplicaNode`'s start-up against directories it should not trust, and its
-//! behaviour once closed. No primary is involved: the transport refuses
-//! every job.
+//! behaviour once the primary or the replica is closed.
 
-use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
+use lucene_index::{index_writer::IndexWriter, merge_policy::upgrade::LATEST};
 use lucene_replicator::nrt::{
-    CopyJob, FileMetaData, OnceDone, ReplicaCore, ReplicaHooks, ReplicaNode,
+    local::{LocalPrimaryHooks, LocalReplicaHooks},
+    PrimaryNode, ReplicaNode,
 };
-use lucene_search::{Error, Result};
-use lucene_store::{Directory, FsDirectory};
+use lucene_search::Error;
+use lucene_store::{ByteBuffersDirectory, Directory, FsDirectory};
 use lucene_util::test_support::TempDir;
 
-struct NoPrimary;
-
-impl ReplicaHooks for NoPrimary {
-    fn new_copy_job(
-        &self,
-        _core: &Arc<ReplicaCore>,
-        _reason: &str,
-        _files: Option<Arc<BTreeMap<String, FileMetaData>>>,
-        _prev_files: Option<Arc<BTreeMap<String, FileMetaData>>>,
-        _high_priority: bool,
-        _once_done: Option<OnceDone>,
-    ) -> Result<Arc<dyn CopyJob>> {
-        Err(ReplicaNode::communication_error("no primary", "none here"))
-    }
-
-    fn launch(&self, _job: Arc<dyn CopyJob>) -> Result<()> {
-        Ok(())
-    }
-
-    fn send_new_replica(&self) -> Result<()> {
-        Ok(())
-    }
+/// The transport retains the primary's shared state after shutdown. A
+/// request for its point must surface as a communication error.
+fn disconnected() -> Arc<LocalReplicaHooks> {
+    let dir = Arc::new(ByteBuffersDirectory::new());
+    let writer = Mutex::new(IndexWriter::open(&*dir, Vec::new(), "Lucene104", LATEST).unwrap());
+    let primary = PrimaryNode::new(
+        &writer,
+        dir.clone(),
+        0,
+        1,
+        -1,
+        None,
+        LocalPrimaryHooks::new(1),
+    )
+    .unwrap();
+    let hooks = LocalReplicaHooks::new(primary.source(), None);
+    primary.close().unwrap();
+    hooks
 }
 
 fn touch(dir: &FsDirectory, name: &str) {
@@ -45,7 +41,7 @@ fn a_pending_segments_file_moves_the_generation_up() {
     let tmp = TempDir::new("replicator-edge-pending");
     let dir = Arc::new(FsDirectory::open(tmp.path()));
     touch(&dir, "pending_segments_9");
-    let replica = ReplicaNode::new(1, dir.clone(), None, Arc::new(NoPrimary)).unwrap();
+    let replica = ReplicaNode::new(1, dir.clone(), None, disconnected()).unwrap();
     replica.start(1).unwrap();
     replica.commit().unwrap();
     // 9 + 1, in base 36.
@@ -58,7 +54,7 @@ fn a_pending_segments_file_with_a_bad_name_is_corrupt() {
     let tmp = TempDir::new("replicator-edge-badpending");
     let dir = Arc::new(FsDirectory::open(tmp.path()));
     touch(&dir, "pending_segments_!!");
-    let replica = ReplicaNode::new(1, dir, None, Arc::new(NoPrimary)).unwrap();
+    let replica = ReplicaNode::new(1, dir, None, disconnected()).unwrap();
     let err = replica.start(1).unwrap_err();
     assert!(err.to_string().contains("pending_segments_!!"), "{err}");
 }
@@ -67,7 +63,7 @@ fn a_pending_segments_file_with_a_bad_name_is_corrupt() {
 fn a_replica_that_is_closed_takes_no_more_points() {
     let tmp = TempDir::new("replicator-edge-closed");
     let dir = Arc::new(FsDirectory::open(tmp.path()));
-    let replica = ReplicaNode::new(1, dir, None, Arc::new(NoPrimary)).unwrap();
+    let replica = ReplicaNode::new(1, dir, None, disconnected()).unwrap();
     replica.start(1).unwrap();
     assert_eq!(replica.state(), "idle");
     assert!(!replica.is_closed());
@@ -83,9 +79,14 @@ fn a_replica_that_is_closed_takes_no_more_points() {
 fn a_replica_that_cannot_reach_the_primary_ignores_the_point() {
     let tmp = TempDir::new("replicator-edge-unreachable");
     let dir = Arc::new(FsDirectory::open(tmp.path()));
-    let replica = ReplicaNode::new(1, dir, None, Arc::new(NoPrimary)).unwrap();
+    let replica = ReplicaNode::new(1, dir, None, disconnected()).unwrap();
     replica.start(1).unwrap();
-    assert!(replica.new_nrt_point(1, 5).unwrap().is_none());
-    assert_eq!(replica.state(), "idle");
+    for version in [5, 6] {
+        assert!(replica.new_nrt_point(1, version).unwrap().is_none());
+        assert_eq!(replica.state(), "idle");
+        assert!(!replica.is_copying());
+    }
+    // The last local point is still committable after both failures.
+    replica.commit().unwrap();
     replica.close().unwrap();
 }
