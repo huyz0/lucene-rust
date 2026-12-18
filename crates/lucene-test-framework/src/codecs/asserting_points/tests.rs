@@ -421,3 +421,46 @@ fn failed_delegate_grow_preserves_previous_budget_and_failed_compare_preserves_p
     visitor.visit_value(1, &[6]).unwrap();
     assert_eq!(recorder.values, [(0, vec![5]), (1, vec![6])]);
 }
+
+#[test]
+fn failed_buffered_writes_leave_only_the_kept_prefix_before_retry() {
+    use lucene_store::Directory;
+    let mut directory = OutputDirectory {
+        fail_write: true,
+        ..OutputDirectory::default()
+    };
+    let flush = |dir: &OutputDirectory| {
+        let mut writer = AssertingPointsCodec
+            .fields_writer(write_state(dir))
+            .unwrap();
+        writer
+            .write_field(&write_field_info(), write_values())
+            .unwrap();
+        writer.finish().unwrap();
+        writer.close()
+    };
+    assert_eq!(flush(&directory).unwrap_err().to_string(), "write _ap.kdm");
+    let names = directory.list_all().unwrap();
+    assert_eq!(names.len(), 3);
+    for name in names {
+        // WriteVerdict::Fail keeps the first byte, then latches the failure.
+        // Closing the memory output publishes that prefix, not a valid file.
+        assert_eq!(directory.open(&name).unwrap().len(), 1, "{name}");
+        directory.delete_file(&name).unwrap();
+    }
+
+    directory.fail_write = false;
+    flush(&directory).unwrap();
+    let meta = directory.open("_ap.kdm").unwrap();
+    let index = directory.open("_ap.kdi").unwrap();
+    let data = directory.open("_ap.kdd").unwrap();
+    let reader = lucene_codecs::points::open(&meta, &index, &data, &WRITE_ID, "").unwrap();
+    let mut points: Vec<_> = reader
+        .decode_all_points(4)
+        .unwrap()
+        .into_iter()
+        .map(|p| (p.doc_id, p.packed_value))
+        .collect();
+    points.sort();
+    assert_eq!(points, [(0, vec![0]), (1, vec![255]), (1, vec![255])]);
+}

@@ -50,11 +50,20 @@ impl DocValuesProducer for Source {
             values: vec![3, 3],
         }))
     }
+    fn get_sorted(&self, _: &FieldInfo) -> Result<Cow<'_, SortedOrdsColumn>> {
+        self.getter("sorted")?;
+        Ok(Cow::Owned(SortedOrdsColumn::default()))
+    }
+    fn get_sorted_set(&self, _: &FieldInfo) -> Result<Cow<'_, SortedSetOrdsColumn>> {
+        self.getter("sortedSet")?;
+        Ok(Cow::Owned(SortedSetOrdsColumn::default()))
+    }
     fn check_integrity(&self) -> Result<()> {
         self.calls.record(format!("integrity:{}", self.index));
         Ok(())
     }
     fn close(&mut self) -> Result<()> {
+        self.calls.record(format!("source-close:{}", self.index));
         Ok(())
     }
 }
@@ -83,13 +92,14 @@ impl DocValuesConsumer for RequestingConsumer {
     fn add_sorted_numeric_field(&mut self, f: &FieldInfo, p: &dyn DocValuesProducer) -> Result<()> {
         self.request("sortedNumeric", f, p)
     }
-    fn add_sorted_field(&mut self, _: &FieldInfo, _: &dyn DocValuesProducer) -> Result<()> {
-        Err(failure("unexpected sorted add"))
+    fn add_sorted_field(&mut self, f: &FieldInfo, p: &dyn DocValuesProducer) -> Result<()> {
+        self.request("sorted", f, p)
     }
-    fn add_sorted_set_field(&mut self, _: &FieldInfo, _: &dyn DocValuesProducer) -> Result<()> {
-        Err(failure("unexpected sorted set add"))
+    fn add_sorted_set_field(&mut self, f: &FieldInfo, p: &dyn DocValuesProducer) -> Result<()> {
+        self.request("sortedSet", f, p)
     }
     fn close(&mut self) -> Result<()> {
+        self.0.record("delegate-close");
         Ok(())
     }
 }
@@ -193,6 +203,84 @@ fn lazy_source_getter_errors_follow_the_guard_and_preserve_callback_rng_order() 
                     "getter failure must not consume another RNG draw"
                 );
             }
+        }
+    }
+}
+
+#[test]
+fn ordinal_map_getters_precede_the_guard_and_merge_never_closes_the_source() {
+    for (kind, name, operation) in [
+        (DocValuesType::Sorted, "sorted", "addSortedField"),
+        (DocValuesType::SortedSet, "sortedSet", "addSortedSetField"),
+    ] {
+        let infos = FieldInfos::new(vec![FieldInfo::new("f", 0).with_doc_values(
+            kind,
+            DocValuesSkipIndexType::None,
+            -1,
+        )])
+        .unwrap();
+        // Seed 18 would fail the first guard. A source error during the
+        // ordinal-map pass takes precedence and leaves that draw for close.
+        for (seed, fails) in [(18, true), (18, false), (42, false)] {
+            let random = Rc::new(RefCell::new(JavaRandom::new(seed)));
+            let calls = Rc::new(Callbacks {
+                events: RefCell::new(vec![]),
+                random: random.clone(),
+            });
+            let mut source = Source {
+                index: 0,
+                fails,
+                calls: calls.clone(),
+            };
+            let mut consumer =
+                CrankyDocValuesConsumer::new(RequestingConsumer(calls.clone()), random.clone());
+            let result = consumer.merge(&MergeState {
+                sources: &[MergeSource {
+                    producer: Some(&source),
+                    field_infos: &infos,
+                    max_doc: 1,
+                    doc_map: &[0],
+                    live_docs: None,
+                }],
+                field_infos: &infos,
+                check_aborted: &|| Ok(()),
+            });
+            let mut rng = JavaRandom::new(seed);
+            let before = rng.clone().next_int();
+            let mut expected = vec![
+                format!("integrity:0:{before}"),
+                format!("getter:0:{name}:{before}"),
+            ];
+            if fails {
+                assert_eq!(result.unwrap_err().to_string(), "source 0 getter failure");
+            } else if rng.next_int_bounded(100) == 0 {
+                assert_eq!(
+                    result.unwrap_err().to_string(),
+                    format!("Fake IOException from DocValuesConsumer.{operation}()")
+                );
+            } else {
+                result.unwrap();
+                let after = rng.clone().next_int();
+                expected.push(format!("delegate:{name}:{after}"));
+                expected.push(format!("getter:0:{name}:{after}"));
+            }
+            expected.push(format!("delegate-close:{}", rng.clone().next_int()));
+            let close = consumer.close();
+            if rng.next_int_bounded(100) == 0 {
+                assert_eq!(
+                    close.unwrap_err().to_string(),
+                    "Fake IOException from DocValuesConsumer.close()"
+                );
+            } else {
+                close.unwrap();
+            }
+            source.close().unwrap();
+            expected.push(format!("source-close:0:{}", rng.next_int()));
+            assert_eq!(
+                *calls.events.borrow(),
+                expected,
+                "{name}, seed {seed}, fails {fails}"
+            );
         }
     }
 }
