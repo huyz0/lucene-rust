@@ -1,5 +1,5 @@
 //! (`expressions`) against Lucene 10.5.0: what `JavascriptCompiler`
-//! makes of 7,484 expressions -- Lucene's own tests' and random ones -- the
+//! makes of 12,098 compilation cases -- Lucene's own tests' and random ones -- the
 //! values it evaluates to bit for bit, the errors it reports, and
 //! `VariableContext.parse`.
 
@@ -73,6 +73,173 @@ fn custom() -> HashMap<String, ExprFunction> {
     m
 }
 
+fn expression_difference(
+    text: &str,
+    functions: &HashMap<String, ExprFunction>,
+    c: &[&str],
+) -> Option<String> {
+    let got = compile_with(text, functions);
+    if c[3] == "OK" {
+        match got {
+            Err(e) => Some(format!("compile failed: {e}")),
+            Ok(e) => {
+                // joined with U+001F, which `esc` escapes
+                let joined = unesc(c[4]);
+                let vars: Vec<String> = joined
+                    .split('\u{1f}')
+                    .filter(|v| !v.is_empty())
+                    .map(str::to_string)
+                    .collect();
+                if e.variables != vars {
+                    Some(format!("variables {:?} want {vars:?}", e.variables))
+                } else {
+                    let expected: Vec<&str> = c[5].split(',').collect();
+                    assert_eq!(expected.len(), SETS.len(), "{text}");
+                    let mut problem = None;
+                    for (k, set) in SETS.iter().enumerate() {
+                        let mut vals: Vec<BoxDoubleValues<'_>> = (0..e.variables.len())
+                            .map(|i| {
+                                Box::new(ConstantDoubleValues(set[(i + k) % set.len()]))
+                                    as BoxDoubleValues<'_>
+                            })
+                            .collect();
+                        let v = bits(e.evaluate(&mut vals).unwrap());
+                        if format!("{v:x}") != expected[k] {
+                            problem = Some(format!(
+                                "set {k}: got {v:x} ({}) want {}",
+                                f64::from_bits(v),
+                                expected[k]
+                            ));
+                            break;
+                        }
+                    }
+                    problem
+                }
+            }
+        }
+    } else {
+        // ERR, class, offset, message
+        match got {
+            Ok(_) => Some("compiled, Java refused".to_string()),
+            Err(Error::NumberFormat(message)) => {
+                let expected = unesc(c[6]);
+                (c[4] != "NumberFormatException" || c[5] != "-1" || message != expected).then(
+                    || {
+                        format!(
+                            "NumberFormatException at -1: {message:?} want {} at {}: {expected:?}",
+                            c[4], c[5]
+                        )
+                    },
+                )
+            }
+            Err(Error::Parse(p)) => {
+                let message = unesc(c[6]);
+                if c[4] != "ParseException" || p.error_offset.to_string() != c[5] {
+                    Some(format!(
+                        "{} at {} want {} at {}: {}",
+                        "ParseException", p.error_offset, c[4], c[5], message
+                    ))
+                } else if p.message != message {
+                    Some(format!("message {:?} want {message:?}", p.message))
+                } else {
+                    None
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn stale_expression_rows_report_the_first_disagreement() {
+    let defaults = default_functions();
+    let check = |row: &str, detail: &str| {
+        let c: Vec<_> = row.split('\t').collect();
+        let got =
+            expression_difference(&unesc(c[2]), &defaults, &c).expect("stale expectation accepted");
+        assert!(got.contains(detail), "{row}: {got}");
+    };
+    check("E\tD\tfoo()\tOK\t\t0,0,0,0", "compile failed");
+    check("E\tD\tx+y\tOK\ty\\u001fx\t0,0,0,0", "variables");
+    // Set 1 rotates y into a negative zero.
+    check(
+        "E\tD\tx ? y : y\tOK\tx\\u001fy\t3ff0000000000000,0,0,0",
+        "set 1: got 8000000000000000",
+    );
+    check(
+        "E\tD\t1\tERR\tParseException\t0\tbad",
+        "compiled, Java refused",
+    );
+    check(
+        "E\tD\t0xffffffffffffffff\tERR\tParseException\t0\tbad",
+        "want ParseException",
+    );
+    check(
+        "E\tD\tfoo()\tERR\tParseException\t1\tbad",
+        "at 0 want ParseException at 1",
+    );
+    check("E\tD\tfoo()\tERR\tParseException\t0\tbad", "message");
+    check(
+        "E\tD\tobject.0invalid\tERR\tParseException\t6\tunexpected token '.0' on line (1) position (6) was expecting one of RP",
+        "message",
+    );
+}
+
+#[test]
+fn call_arguments_distinguish_optional_and_required_expressions() {
+    let defaults = default_functions();
+    for (text, offset, message) in [
+        (
+            "cos(",
+            4,
+            "unexpected token '<EOF>' on line (1) position (4) was expecting one of RP",
+        ),
+        (
+            "max(\n>=",
+            5,
+            "unexpected token '>=' on line (2) position (0) was expecting one of RP",
+        ),
+        ("max(1,", 6, "unexpected end of expression"),
+        (
+            "max(1,)",
+            6,
+            "invalid sequence of tokens near ')' on line (1) position (6)",
+        ),
+        (
+            "x?1",
+            3,
+            "unexpected token '<EOF>' on line (1) position (3) was expecting one of COLON",
+        ),
+    ] {
+        let Err(Error::Parse(error)) = compile_with(text, &defaults) else {
+            panic!("expected a parse error for {text}");
+        };
+        assert_eq!(error.error_offset, offset, "{text}");
+        assert_eq!(error.message, message, "{text}");
+    }
+}
+
+#[test]
+fn escaped_expression_text_preserves_whitespace_and_utf16_pairs() {
+    assert_eq!(unesc(r"x\ty\nz\r\uD83D\uDE80\\"), "x\ty\nz\r🚀\\");
+    assert_eq!(unesc("x\\"), "x\\");
+}
+
+#[track_caller]
+fn assert_agreement(checked: usize, bad: &[String]) {
+    assert!(
+        bad.is_empty(),
+        "{} of {checked} differ:\n{}",
+        bad.len(),
+        bad[..bad.len().min(20)].join("\n")
+    );
+}
+
+#[test]
+#[should_panic(expected = "2 of 3 differ:\nfirst\nlast")]
+fn disagreement_reports_count_and_examples_in_fixture_order() {
+    assert_agreement(3, &["first".to_owned(), "last".to_owned()]);
+}
+
 #[test]
 fn compiled_expressions_equal_lucenes() {
     let want = fs::read_to_string(dir().join("expressions.tsv")).unwrap();
@@ -80,88 +247,27 @@ fn compiled_expressions_equal_lucenes() {
     let (mut checked, mut ok_rows, mut bad) = (0usize, 0usize, Vec::new());
     for row in want.lines().filter(|r| r.starts_with("E\t")) {
         let c: Vec<&str> = row.split('\t').collect();
-        let functions = if c[1] == "D" { &defaults } else { &custom };
+        assert!(
+            matches!(
+                c.as_slice(),
+                ["E", _, _, "OK", _, _] | ["E", _, _, "ERR", _, _, _]
+            ),
+            "malformed expression row {row:?}"
+        );
+        let functions = match c[1] {
+            "D" => &defaults,
+            "C" => &custom,
+            _ => panic!("unknown function set: {row}"),
+        };
         let text = unesc(c[2]);
         checked += 1;
-        let got = compile_with(&text, functions);
-        let mismatch = if c[3] == "OK" {
-            ok_rows += 1;
-            match got {
-                Err(e) => Some(format!("compile failed: {e}")),
-                Ok(e) => {
-                    // joined with U+001F, which `esc` escapes
-                    let joined = unesc(c[4]);
-                    let vars: Vec<String> = joined
-                        .split('\u{1f}')
-                        .filter(|v| !v.is_empty())
-                        .map(str::to_string)
-                        .collect();
-                    if e.variables != vars {
-                        Some(format!("variables {:?} want {vars:?}", e.variables))
-                    } else {
-                        let expected: Vec<&str> = c[5].split(',').collect();
-                        let mut problem = None;
-                        for (k, set) in SETS.iter().enumerate() {
-                            let mut vals: Vec<BoxDoubleValues<'_>> = (0..e.variables.len())
-                                .map(|i| {
-                                    Box::new(ConstantDoubleValues(set[(i + k) % set.len()]))
-                                        as BoxDoubleValues<'_>
-                                })
-                                .collect();
-                            let v = bits(e.evaluate(&mut vals).unwrap());
-                            if format!("{v:x}") != expected[k] {
-                                problem = Some(format!(
-                                    "set {k}: got {v:x} ({}) want {}",
-                                    f64::from_bits(v),
-                                    expected[k]
-                                ));
-                                break;
-                            }
-                        }
-                        problem
-                    }
-                }
-            }
-        } else {
-            // ERR, class, offset, message
-            match got {
-                Ok(_) => Some("compiled, Java refused".to_string()),
-                Err(Error::NumberFormat(_)) => {
-                    (c[4] != "NumberFormatException").then(|| format!("class {}", c[4]))
-                }
-                Err(Error::Parse(p)) => {
-                    let message = unesc(c.get(6).copied().unwrap_or(""));
-                    // a mismatched token's message lists ANTLR's expected
-                    // token set, which is not reproduced; every other
-                    // message is compared whole
-                    let compared = !message.contains(" was expecting ");
-                    if c[4] != "ParseException" || p.error_offset.to_string() != c[5] {
-                        Some(format!(
-                            "{} at {} want {} at {}: {}",
-                            "ParseException", p.error_offset, c[4], c[5], message
-                        ))
-                    } else if compared && p.message != message {
-                        Some(format!("message {:?} want {message:?}", p.message))
-                    } else {
-                        None
-                    }
-                }
-            }
-        };
-        if let Some(m) = mismatch {
+        ok_rows += usize::from(c[3] == "OK");
+        if let Some(m) = expression_difference(&text, functions, &c) {
             bad.push(format!("{} {text:?}: {m}", c[1]));
         }
     }
-    assert!(
-        bad.is_empty(),
-        "{} of {checked} differ:\n{}",
-        bad.len(),
-        bad.iter().take(12).cloned().collect::<Vec<_>>().join("\n")
-    );
-    assert!(
-        checked > 7000 && ok_rows > 2000,
-        "{checked} rows, {ok_rows} ok"
-    );
+    assert_agreement(checked, &bad);
+    assert_eq!((checked, ok_rows), (12_098, 8_958));
 }
 
 fn kind(t: Type) -> &'static str {
@@ -179,10 +285,14 @@ fn variable_contexts_equal_lucenes() {
     let (mut checked, mut bad) = (0usize, Vec::new());
     for row in want.lines().filter(|r| r.starts_with("V\t")) {
         let c: Vec<&str> = row.split('\t').collect();
+        assert_eq!(c.len(), 3, "malformed variable row {row:?}");
         let variable = unesc(c[1]);
-        let expected = c.get(2).copied().unwrap_or("");
+        let expected = c[2];
         let got = match variable_context::parse(&variable) {
-            Err(_) => "ERR".to_string(),
+            Err(e) if e.0.starts_with("For input string:") => {
+                "ERR NumberFormatException".to_owned()
+            }
+            Err(e) => format!("ERR {e}"),
             Ok(cs) => cs
                 .iter()
                 .map(|v| {
@@ -196,8 +306,8 @@ fn variable_contexts_equal_lucenes() {
                 .collect::<Vec<_>>()
                 .join("\u{1f}"),
         };
-        let expected = if expected.starts_with("ERR") {
-            "ERR".to_string()
+        let expected = if expected.starts_with("ERR ") {
+            expected.to_owned()
         } else {
             // escaped texts: compare after undoing `esc` on each part
             expected
@@ -215,13 +325,8 @@ fn variable_contexts_equal_lucenes() {
             bad.push(format!("{variable:?}: got {got:?} want {expected:?}"));
         }
     }
-    assert!(
-        bad.is_empty(),
-        "{} of {checked} differ:\n{}",
-        bad.len(),
-        bad.join("\n")
-    );
-    assert!(checked > 20, "{checked} rows");
+    assert_agreement(checked, &bad);
+    assert_eq!(checked, 97);
 }
 
 /// Every backend evaluates every fixture expression to Lucene's bits, one
@@ -239,7 +344,18 @@ fn every_backend_equals_lucene() {
         if c[3] != "OK" {
             continue;
         }
-        let functions = if c[1] == "D" { &defaults } else { &custom };
+        assert!(
+            matches!(
+                c.as_slice(),
+                ["E", _, _, "OK", _, _] | ["E", _, _, "ERR", _, _, _]
+            ),
+            "malformed expression row {row:?}"
+        );
+        let functions = match c[1] {
+            "D" => &defaults,
+            "C" => &custom,
+            _ => panic!("unknown function set: {row}"),
+        };
         let text = unesc(c[2]);
         let base = compile_with(&text, functions).unwrap();
         let expected: Vec<&str> = c[5].split(',').collect();
@@ -275,10 +391,6 @@ fn every_backend_equals_lucene() {
             }
         }
     }
-    assert!(
-        bad.is_empty(),
-        "{} of {checked} differ:\n{}",
-        bad.len(),
-        bad.iter().take(20).cloned().collect::<Vec<_>>().join("\n")
-    );
+    assert_eq!(checked, 8_958 * backends.len());
+    assert_agreement(checked, &bad);
 }

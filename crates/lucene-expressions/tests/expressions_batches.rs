@@ -239,7 +239,37 @@ fn expressions_score_the_same_with_and_without_batches() {
         let per_doc = |text: &str, caching: bool| -> Arc<dyn DoubleValuesSource> {
             Arc::new(PerDocument(expr(text, caching)))
         };
-        for (q, p) in queries(&expr).iter().zip(queries(&per_doc).iter()) {
+        let ctx = ValuesContext::new(&searcher);
+        // Guard against both sides silently taking the scalar path. The
+        // wrapper must hide batching without changing expression semantics.
+        for caching in [false, true] {
+            let source = expr("i + g", caching);
+            let scalar = PerDocument(source.clone());
+            assert_eq!(scalar.describe(), "expr(i + g)");
+            assert_eq!(scalar.needs_searcher(), source.needs_searcher());
+            assert!(scalar.wrapped_value_source().is_none());
+            let score = Explanation::match_(1.0, "query");
+            for leaf in 0..segments.len() {
+                assert_eq!(
+                    scalar.is_cacheable(&ctx, leaf),
+                    source.is_cacheable(&ctx, leaf)
+                );
+                assert!(source.get_values(&ctx, leaf, None).unwrap().batch_capable());
+                assert!(!scalar.get_values(&ctx, leaf, None).unwrap().batch_capable());
+                // Both columns are present on doc 1. Only g is present on 7.
+                for (doc, value) in [(1, 38.5), (7, 10.5)] {
+                    let detail = scalar.explain(&ctx, leaf, doc, &score).unwrap();
+                    assert_eq!(detail, source.explain(&ctx, leaf, doc, &score).unwrap());
+                    assert_eq!(detail.double_value(), value);
+                    assert_eq!(detail.details[0].matched, doc == 1);
+                }
+            }
+        }
+        let batched_queries = queries(&expr);
+        let scalar_queries = queries(&per_doc);
+        assert_eq!(batched_queries.len(), 18);
+        assert_eq!(scalar_queries.len(), batched_queries.len());
+        for (q, p) in batched_queries.iter().zip(&scalar_queries) {
             for n in [1, 10, 2000] {
                 let batched = run(&searcher, q, n);
                 let one_by_one = run(&searcher, p, n);
@@ -258,7 +288,6 @@ fn expressions_score_the_same_with_and_without_batches() {
                 3000,
             )
             .unwrap();
-        let ctx = ValuesContext::new(&searcher);
         let combine: Arc<lucene_search::rescorer::ValuesCombine> =
             Arc::new(|s, present, v| if present { s + v as f32 } else { s });
         let text = "ln(1 + abs(i)) * g + (g > 5 ? i : -g)";
@@ -274,6 +303,7 @@ fn expressions_score_the_same_with_and_without_batches() {
                 .map(|d| (d.doc, d.score.to_bits()))
                 .collect()
         };
+        assert_eq!(batched.total_hits, one_by_one.total_hits);
         assert_eq!(bits(&batched), bits(&one_by_one), "{backend:?} rescore");
         assert_eq!(batched.score_docs.len(), 500);
     }
