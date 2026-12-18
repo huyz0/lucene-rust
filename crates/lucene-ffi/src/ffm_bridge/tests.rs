@@ -661,3 +661,183 @@ fn a_collapsed_search_hands_back_its_encoding() {
     );
     assert_eq!(ffi_close_jvm_reader(h), 0);
 }
+
+#[test]
+fn cached_aggregates_and_hybrid_hits_outlive_their_reader() {
+    use lucene_engine::writer_blob::test_support::Blob;
+    // Keep the FFI allocations alive across reader close, even if a later
+    // assertion fails. Copying them before close would miss lifetime bugs.
+    struct Bytes(*mut u8, usize);
+    impl Drop for Bytes {
+        fn drop(&mut self) {
+            // SAFETY: each guard owns exactly one allocation from the bridge.
+            unsafe { ffi_jvm_free_bytes(self.0, self.1) };
+        }
+    }
+    impl Bytes {
+        fn as_slice(&self) -> &[u8] {
+            assert!(!self.0.is_null());
+            // SAFETY: the bridge returned these bytes and the guard still owns them.
+            unsafe { std::slice::from_raw_parts(self.0, self.1) }
+        }
+    }
+
+    let h = open();
+    let q = term_blob("body", "fox");
+    let tree = crate::jvm_aggs::tests::every_kind(false);
+    let expected = crate::jvm_aggs::aggregate_tree_blobs(h, &q, &tree).unwrap();
+    let (mut tree_ptr, mut tree_len) = (std::ptr::null_mut(), 0);
+    // SAFETY: both inputs live through the call and the outputs have distinct slots.
+    let rc = unsafe {
+        ffi_jvm_reader_aggregate_tree_cached_alloc(
+            h,
+            q.as_ptr(),
+            q.len(),
+            tree.as_ptr(),
+            tree.len(),
+            &mut tree_ptr,
+            &mut tree_len,
+        )
+    };
+    assert_eq!(rc, 0, "{}", last_error());
+
+    let encoded_tree = Bytes(tree_ptr, tree_len);
+    let request = Blob::default()
+        .u8(2)
+        .bytes(&q)
+        .bytes(&term_blob("body", "dog"))
+        .i32(2)
+        .i32(0)
+        .u8(0)
+        .0;
+    let hits = jvm_reader::search_hybrid_blobs(h, &request).unwrap();
+    let (mut hit_ptr, mut hit_len) = (std::ptr::null_mut(), 0);
+    // SAFETY: live request bytes, with separate writable slots for this allocation.
+    let rc = unsafe {
+        ffi_jvm_reader_search_hybrid_alloc(
+            h,
+            request.as_ptr(),
+            request.len(),
+            &mut hit_ptr,
+            &mut hit_len,
+        )
+    };
+    assert_eq!(rc, 0, "{}", last_error());
+    let encoded_hits = Bytes(hit_ptr, hit_len);
+    assert_eq!(ffi_close_jvm_reader(h), 0);
+    assert_eq!(encoded_tree.as_slice(), expected);
+    assert_eq!(encoded_hits.as_slice(), hits);
+}
+
+#[test]
+fn profile_reports_hits_and_clears_outputs_on_a_closed_reader() {
+    let h = open();
+    let q = term_blob("body", "fox");
+    let profile = |ptr: &mut *mut u8, len: &mut usize| {
+        // SAFETY: live input slice and distinct output slots for one allocation.
+        unsafe {
+            ffi_jvm_reader_profile_alloc(
+                h,
+                q.as_ptr(),
+                q.len(),
+                i32::from(lucene_engine::profile::COLLECT_MATCHES),
+                0,
+                0,
+                ptr,
+                len,
+            )
+        }
+    };
+    let (mut p, mut n) = (std::ptr::null_mut(), 0);
+    assert_eq!(profile(&mut p, &mut n), 0, "{}", last_error());
+    let answer = take(p, n);
+    let hits = i64::from_le_bytes(answer[8..16].try_into().unwrap());
+    assert!(hits > 0);
+    assert_eq!(hits, jvm_reader::doc_freq(h, b"body", b"fox").unwrap());
+    assert_eq!(ffi_close_jvm_reader(h), 0);
+    let mut sentinel = 0u8;
+    p = &mut sentinel;
+    assert_eq!(profile(&mut p, &mut n), FfiStatus::InvalidHandle.code());
+    assert!(p.is_null());
+    assert_eq!(n, 0);
+}
+
+#[test]
+fn script_check_returns_a_reason_only_for_unsupported_contexts() {
+    use lucene_engine::{painless_score::EXPR_SCRIPT, writer_blob::test_support::Blob};
+    use lucene_painless::ir;
+    let check = |context| {
+        let request = Blob::default()
+            .u8(EXPR_SCRIPT | context)
+            .bytes(b"1")
+            .bytes(&ir::encode_constant(&ir::Constant::Map(vec![])))
+            .bytes(b"products")
+            .i32(3)
+            .i32(17)
+            .i32(0)
+            .i32(0)
+            .0;
+        let (mut p, mut n) = (std::ptr::null_mut(), 0);
+        // SAFETY: live script bytes and separate output slots.
+        let rc = unsafe { ffi_jvm_painless_check(request.as_ptr(), request.len(), &mut p, &mut n) };
+        assert_eq!(rc, 0, "{}", last_error());
+        if context == 0 {
+            assert!(p.is_null());
+        }
+        String::from_utf8(take(p, n)).unwrap()
+    };
+    assert!(check(0).is_empty());
+    assert!(check(7).contains("expressions run in"));
+}
+
+#[test]
+fn analysis_reuses_registration_and_returns_java_offsets() {
+    use lucene_engine::{analysis::test_support::spec, writer_blob::test_support::Blob};
+    let spec = spec(&[], ("keyword", &[]), &[("lowercase", &[])], &[]);
+    let registration = Blob::default().bytes(&spec).bytes(b"BM25").0;
+    let register = |out: &mut i32| {
+        // SAFETY: the registration is live and out is a writable slot.
+        unsafe { ffi_jvm_analysis_register(registration.as_ptr(), registration.len(), out) }
+    };
+    let (mut first, mut second) = (-1, -2);
+    assert_eq!(register(&mut first), 0);
+    assert_eq!(register(&mut second), 0);
+    assert!(first >= 0);
+    assert_eq!(first, second);
+
+    let analyze = |text: &[u8], ptr: &mut *mut u8, len: &mut usize| {
+        // SAFETY: three live input slices and two independent writable slots.
+        unsafe {
+            ffi_jvm_analyze_alloc(
+                spec.as_ptr(),
+                spec.len(),
+                b"body".as_ptr(),
+                4,
+                text.as_ptr(),
+                text.len(),
+                ptr,
+                len,
+            )
+        }
+    };
+    let (mut ptr, mut len) = (std::ptr::null_mut(), 0);
+    assert_eq!(analyze("A🦀".as_bytes(), &mut ptr, &mut len), 0);
+    let tokens = take(ptr, len);
+    let prefix = Blob::default()
+        .i32(1)
+        .bytes("a🦀".as_bytes())
+        .i32(1)
+        .i32(1)
+        .i32(0)
+        .i32(3)
+        .0;
+    assert!(tokens.starts_with(&prefix));
+    let mut sentinel = 0;
+    ptr = &mut sentinel;
+    assert_eq!(
+        analyze(&[0xff], &mut ptr, &mut len),
+        FfiStatus::InvalidUtf8.code()
+    );
+    assert!(ptr.is_null());
+    assert_eq!(len, 0);
+}

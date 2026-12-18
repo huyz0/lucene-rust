@@ -5452,6 +5452,24 @@ fn derived_source_fields_are_listed_kept_by_merges_and_read_back() {
             )
         };
         assert_eq!(rc, 0, "{}", crate::error::last_error());
+        let owned_source = |doc, vectors| {
+            let fetch = if vectors {
+                crate::ffm_bridge::ffi_jvm_reader_derived_source_alloc
+            } else {
+                crate::ffm_bridge::ffi_jvm_reader_stored_source_alloc
+            };
+            let (mut ptr, mut len) = (std::ptr::null_mut(), 0);
+            // SAFETY: distinct writable output slots and an open reader.
+            let rc = unsafe { fetch(jh, 0, doc, &mut ptr, &mut len) };
+            assert_eq!(rc, 0, "{}", crate::error::last_error());
+            assert!(!ptr.is_null());
+            // SAFETY: copy exactly the returned bytes before returning ownership once.
+            unsafe {
+                let bytes = std::slice::from_raw_parts(ptr, len).to_vec();
+                crate::ffm_bridge::ffi_jvm_free_bytes(ptr, len);
+                FieldValue::Binary(bytes)
+            }
+        };
         for d in 0..seg.max_doc {
             let blob = crate::jvm_fetch::document_blob(jh, 0, d).unwrap();
             let mut want = source.to_le_bytes().to_vec();
@@ -5491,6 +5509,8 @@ fn derived_source_fields_are_listed_kept_by_merges_and_read_back() {
                 ),
                 stored
             );
+            assert_eq!(owned_source(d, true), spliced);
+            assert_eq!(owned_source(d, false), stored);
             assert_ne!(stored, spliced, "document {d}: nothing was spliced");
         }
         assert!(crate::jvm_fetch::source_blob(jh, 0, seg.max_doc, true).is_err());
@@ -6433,4 +6453,298 @@ fn a_vector_field_is_written_in_its_format_and_searched() {
     assert_eq!((n, total), (6, 6), "three hits from each of two segments");
     assert!((scores[0] - exact[0]).abs() < 1e-6);
     crate::jvm_reader::ffi_close_jvm_reader(r);
+}
+
+#[test]
+fn ingest_retries_short_buffers_and_consumes_only_the_matching_token() {
+    use crate::ffm_bridge::{
+        ffi_jvm_ingest_parse, ffi_jvm_ingest_prepare, ffi_jvm_ingest_register,
+        ffi_jvm_ingest_verify, ffi_jvm_ingest_verify_held,
+    };
+    let tmp = empty_index("ffi-ingest-token");
+    let h = open(&tmp, 0);
+    let f = setup(h);
+    let term = register(h, &field("_primary_term", 0, 0, 1, 0)).unwrap();
+    let version = register(h, &field("_version", 0, 0, 1, 0)).unwrap();
+    let source = register(h, &field("_source", 0, 1, 0, 0)).unwrap();
+    let path = register(h, &field("_nested_path", 1, 1, 0, 0)).unwrap();
+    // A single nested object and the writer's metadata field numbers.
+    let plan = Blob::default()
+        .i32(1)
+        .bytes(b"items")
+        .u8(lucene_engine::ingest::NESTED)
+        .u8(0)
+        .i32(0)
+        .i32(0)
+        .i32(0)
+        .u8(0)
+        .u8(0)
+        .i32(-1)
+        .i32(0)
+        .i32(10)
+        .i32(f.id)
+        .i32(f.seq)
+        .i32(term)
+        .i32(version)
+        .i32(source)
+        .i32(path)
+        .u8(0)
+        .i32(1)
+        .bytes(b"items")
+        .0;
+    let mut plan_id = -1;
+    // SAFETY: live plan bytes and an independent i32 slot.
+    let rc = unsafe { ffi_jvm_ingest_register(plan.as_ptr(), plan.len(), &mut plan_id) };
+    assert_eq!(rc, 0, "{}", crate::error::last_error());
+
+    let parse = |src: &[u8], out: &mut [u8]| {
+        let mut len = usize::MAX;
+        // SAFETY: disjoint slices of the reported lengths and an independent length slot.
+        let rc = unsafe {
+            ffi_jvm_ingest_parse(
+                plan_id,
+                src.as_ptr(),
+                src.len(),
+                out.as_mut_ptr(),
+                out.len(),
+                &mut len,
+            )
+        };
+        assert_eq!(rc, 0);
+        len
+    };
+    let nested = br#"{"items":[{},{}]}"#;
+    let mut short = [0xcc; 3];
+    let needed = parse(nested, &mut short);
+    assert!(needed > short.len());
+    assert_eq!(short, [0xcc; 3]);
+    let mut fragment = vec![0; needed];
+    assert_eq!(parse(nested, &mut fragment), needed);
+    assert_eq!(&fragment[..4], &2i32.to_le_bytes());
+    assert_eq!(parse(br#"{"other":1}"#, &mut short), 0);
+    assert_eq!(short, [0xcc; 3]);
+
+    let prepare = |src: &[u8], out: &mut [i64]| {
+        // SAFETY: both inputs live for their lengths and the output is an exclusive slice.
+        let rc = unsafe {
+            ffi_jvm_ingest_prepare(
+                plan_id,
+                src.as_ptr(),
+                src.len(),
+                b"a".as_ptr(),
+                1,
+                out.as_mut_ptr(),
+                out.len(),
+            )
+        };
+        assert_eq!(rc, 0, "{}", crate::error::last_error());
+        u64::try_from(out[0]).unwrap()
+    };
+    let mut slots = [-1; 5];
+    assert_eq!(prepare(nested, &mut slots[..4]), 0);
+    assert_eq!(slots, [0, -1, -1, -1, -1]);
+    let replaced = prepare(nested, &mut slots);
+    assert_ne!(replaced, 0);
+    assert_eq!(slots[1], 3);
+    assert!(slots[2] > 0);
+    assert_eq!(&slots[3..], &[0, 0]);
+
+    // The mapper operation for "{}" contains only metadata. Compare it with
+    // the held root, then change just the sequence number to test truncation.
+    let mapper = |seq| {
+        Blob::default()
+            .u8(OP_ADD)
+            .i32(1)
+            .i32(2)
+            .i32(f.id)
+            .u8(1)
+            .bytes(b"a")
+            .i32(source)
+            .u8(1)
+            .bytes(b"{}")
+            .i32(1)
+            .i32(f.id)
+            .u8(0)
+            .i32(1)
+            .bytes(b"a")
+            .i32(1)
+            .u8(0)
+            .i32(3)
+            .i32(f.seq)
+            .u8(0)
+            .i64(seq)
+            .i32(term)
+            .u8(0)
+            .i64(1)
+            .i32(version)
+            .u8(0)
+            .i64(1)
+            .i32(0)
+            .0
+    };
+    let expected = mapper(7);
+    let root = prepare(b"{}", &mut slots[..3]);
+    let verify = |token, diff: &mut [u8], len: &mut usize| {
+        // SAFETY: live operation bytes, disjoint output slice and length.
+        unsafe {
+            ffi_jvm_ingest_verify_held(
+                token,
+                7,
+                1,
+                1,
+                expected.as_ptr(),
+                expected.len(),
+                diff.as_mut_ptr(),
+                diff.len(),
+                len,
+            )
+        }
+    };
+    let mut diff = [0xee; 128];
+    let mut len = usize::MAX;
+    assert_eq!(
+        verify(replaced, &mut diff, &mut len),
+        FfiStatus::InvalidHandle.code()
+    );
+    assert_eq!(verify(root, &mut diff, &mut len), 0);
+    assert_eq!(len, 0, "{}", String::from_utf8_lossy(&diff[..len]));
+    assert_eq!(
+        verify(root, &mut diff, &mut len),
+        FfiStatus::InvalidHandle.code()
+    );
+    let changed = mapper(8);
+    // SAFETY: two live blobs, a 12-byte prefix of the output and a separate length.
+    let rc = unsafe {
+        ffi_jvm_ingest_verify(
+            expected.as_ptr(),
+            expected.len(),
+            changed.as_ptr(),
+            changed.len(),
+            diff.as_mut_ptr(),
+            12,
+            &mut len,
+        )
+    };
+    assert_eq!(rc, 0);
+    assert_eq!(len, 12);
+    assert_eq!(&diff[..12], b"document 0, ");
+    assert_eq!(diff[12], 0xee);
+
+    let apply_token = |token, kind, seq| {
+        let soft = b"__soft_deletes";
+        // SAFETY: the soft-delete field remains live for the entire call.
+        unsafe {
+            ffi_engine_writer_apply_ingested(
+                h,
+                token,
+                kind,
+                soft.as_ptr(),
+                soft.len(),
+                1,
+                seq,
+                1,
+                seq,
+            )
+        }
+    };
+    let add = prepare(b"{}", &mut slots);
+    assert_eq!(apply_token(root, 0, 1), FfiStatus::InvalidHandle.code());
+    assert_eq!(apply_token(add, 0, 1), 0, "{}", crate::error::last_error());
+    assert_eq!(apply_token(add, 0, 1), FfiStatus::InvalidHandle.code());
+    let update = prepare(b"{}", &mut slots);
+    assert_eq!(
+        apply_token(update, 1, 2),
+        0,
+        "{}",
+        crate::error::last_error()
+    );
+    assert_eq!(stats(h)[STAT_PENDING_DOCS], 2);
+    commit(h, &[]);
+    let infos = lucene_index::segment_infos::read_latest(&FsDirectory::open(tmp.path())).unwrap();
+    assert_eq!(
+        infos.segments.iter().map(|s| s.soft_del_count).sum::<i32>(),
+        1
+    );
+    assert_eq!(ffi_engine_writer_close(h), 0);
+    check(&tmp);
+}
+
+#[test]
+fn discarded_operations_stay_discarded_and_current_segments_need_no_upgrade() {
+    let tmp = empty_index("ffi-prepared-discard");
+    let h = open(&tmp, 0);
+    let f = setup(h);
+    let add = doc(
+        Blob::default().u8(OP_ADD).i32(1),
+        &f,
+        "a",
+        &["fox"],
+        1,
+        false,
+    )
+    .0;
+    let mut id = 0;
+    // SAFETY: the complete operation and the independent handle slot are live.
+    let rc = unsafe { ffi_engine_prepare(add.as_ptr(), add.len(), &mut id) };
+    assert_eq!(rc, 0);
+    assert_eq!(ffi_engine_prepared_free(id), 0);
+    assert_eq!(ffi_engine_prepared_free(id), 0);
+    assert_eq!(
+        ffi_engine_writer_apply_prepared(h, id),
+        FfiStatus::InvalidHandle.code()
+    );
+    assert_eq!(stats(h)[STAT_PENDING_DOCS], 0);
+
+    assert_eq!(ffi_engine_writer_set_merge_scheduler(h, 3, 1, 0, 25.0), 0);
+    assert_eq!(
+        ffi_engine_writer_set_merge_scheduler(h, 1, 2, 1, 50.0),
+        FfiStatus::InvalidArgument.code()
+    );
+    {
+        let w = lookup(h).unwrap();
+        assert_eq!(w.merges().max_merge_count(), 3);
+        assert_eq!(w.merges().max_thread_count(), 1);
+        assert!(!w.merges().auto_io_throttle());
+        assert_eq!(w.merges().force_merge_mb_per_sec(), 25.0);
+    }
+    assert_eq!(apply(h, &add), 0);
+    // Exercise the two-pass commit-data callback with a value larger than 512 bytes.
+    let value = "x".repeat(600);
+    let generation = commit(h, &[("payload", &value)]);
+    let infos = lucene_index::segment_infos::read_latest(&FsDirectory::open(tmp.path())).unwrap();
+    assert_eq!(infos.user_data, [("payload".to_string(), value)]);
+    let mut current = -1;
+    let mut count = -1;
+    // SAFETY: distinct writable output slots live for the entire call.
+    let rc = unsafe {
+        ffi_engine_writer_upgrade(h, VERSION.major, VERSION.minor, 0, &mut current, &mut count)
+    };
+    assert_eq!(rc, 0);
+    assert_eq!((current, count), (generation, 0));
+    assert_eq!(ffi_engine_writer_close(h), 0);
+    check(&tmp);
+}
+
+#[test]
+fn adaptive_auto_restores_the_commit_choice_when_reopened() {
+    use lucene_index::adaptive_auto::COMMIT_KEY;
+    for (value, expected) in [("true", 1), ("false", 0)] {
+        let tmp = empty_index("ffi-adaptive-choice");
+        let h = open(&tmp, 0);
+        let mut choice = 42;
+        assert_eq!(ffi_engine_writer_adaptive_choice(h, &mut choice), 0);
+        assert_eq!(choice, -1);
+        assert_eq!(
+            ffi_engine_writer_adaptive_choice(h, std::ptr::null_mut()),
+            FfiStatus::NullPointer.code()
+        );
+        commit(h, &[(COMMIT_KEY, value)]);
+        assert_eq!(ffi_engine_writer_close(h), 0);
+
+        let h = open(&tmp, 0);
+        assert_eq!(ffi_engine_writer_set_adaptive_auto(h), 0);
+        assert_eq!(ffi_engine_writer_adaptive_choice(h, &mut choice), 0);
+        assert_eq!(choice, expected);
+        assert_eq!(ffi_engine_writer_close(h), 0);
+    }
 }
