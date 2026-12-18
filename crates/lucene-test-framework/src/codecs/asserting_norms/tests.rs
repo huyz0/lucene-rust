@@ -14,6 +14,8 @@ fn error() -> lucene_search::Error {
 }
 struct Source {
     gets: Cell<usize>,
+    closes: usize,
+    checks: Cell<usize>,
     fail_get: usize,
     fail_next: bool,
     docs: Vec<(i32, i64)>,
@@ -22,6 +24,8 @@ impl Source {
     fn sparse() -> Self {
         Self {
             gets: Cell::new(0),
+            closes: 0,
+            checks: Cell::new(0),
             fail_get: 0,
             fail_next: false,
             docs: vec![(0, 7), (2, 9)],
@@ -59,7 +63,10 @@ impl DocIdSetIterator for Cursor<'_> {
 }
 impl DocValuesIterator for Cursor<'_> {
     fn advance_exact(&mut self, target: i32) -> Result<bool> {
-        Ok(self.advance(target)? == target)
+        // A miss must leave docID on the target and the next value unread.
+        self.position = self.source.docs.partition_point(|&(doc, _)| doc <= target);
+        self.doc = target;
+        Ok(self.position != 0 && self.source.docs[self.position - 1].0 == target)
     }
 }
 impl NumericDocValues for Cursor<'_> {
@@ -82,9 +89,11 @@ impl NormsProducer for Source {
         }
     }
     fn close(&mut self) -> Result<()> {
+        self.closes += 1;
         Ok(())
     }
     fn check_integrity(&self) -> Result<()> {
+        self.checks.set(self.checks.get() + 1);
         Ok(())
     }
     fn get_merge_instance(&self) -> Self {
@@ -314,4 +323,31 @@ fn incomplete_native_data_returns_an_integrity_error() {
         incomplete.check_integrity().unwrap_err().to_string(),
         "missing norms data footer"
     );
+}
+
+#[test]
+fn asserting_merge_norms_preserve_sparse_positions_and_delegate_lifecycle() {
+    let mut source = AssertingNormsProducer::new(Source::sparse(), 3);
+    let mut merge = source.get_merge_instance();
+    source.close().unwrap();
+    assert_eq!(source.delegate().closes, 2);
+    assert_eq!(merge.delegate().closes, 0);
+    merge.check_integrity().unwrap();
+    assert_eq!(merge.delegate().checks.get(), 1);
+    assert_eq!(source.delegate().checks.get(), 0);
+
+    let mut cursor = merge.get_norms(&field(0)).unwrap();
+    assert_eq!(cursor.cost(), 2);
+    assert_eq!(cursor.advance(0).unwrap(), 0);
+    assert_eq!(cursor.long_value(), 7);
+    assert!(!cursor.advance_exact(1).unwrap());
+    assert_eq!(cursor.doc_id(), 1);
+    assert!(catch_unwind(AssertUnwindSafe(|| cursor.long_value())).is_err());
+    assert_eq!(cursor.next_doc().unwrap(), 2);
+    assert!(cursor.advance_exact(2).unwrap());
+    assert_eq!(cursor.long_value(), 9);
+    assert_eq!(cursor.next_doc().unwrap(), NO_MORE_DOCS);
+    drop(cursor);
+    merge.close().unwrap();
+    assert_eq!(merge.delegate().closes, 2);
 }

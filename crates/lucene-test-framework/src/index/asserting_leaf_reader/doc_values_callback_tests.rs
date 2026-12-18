@@ -95,8 +95,9 @@ impl SortedDocValues for Probe {
     fn ord_value(&self) -> i32 {
         0
     }
-    fn lookup_ord(&mut self, _: i32) -> Result<Vec<u8>> {
-        Ok(vec![0])
+    fn lookup_ord(&mut self, ord: i32) -> Result<Vec<u8>> {
+        self.0.borrow_mut().calls.push("lookup");
+        Ok(vec![u8::try_from(ord).unwrap()])
     }
     fn value_count(&self) -> i32 {
         2
@@ -117,8 +118,9 @@ impl SortedSetDocValues for Probe {
     fn next_ord(&mut self) -> Result<i64> {
         self.value("ord")
     }
-    fn lookup_ord(&mut self, _: i64) -> Result<Vec<u8>> {
-        Ok(vec![0])
+    fn lookup_ord(&mut self, ord: i64) -> Result<Vec<u8>> {
+        self.0.borrow_mut().calls.push("lookup");
+        Ok(vec![u8::try_from(ord).unwrap()])
     }
     fn value_count(&self) -> i64 {
         2
@@ -292,4 +294,51 @@ fn failed_value_callbacks_keep_increment_and_assertion_message_reads() {
     });
     assert_eq!(set.ords_retrieved, 1);
     assert_eq!(state.borrow().calls, ["count"]);
+}
+
+#[test]
+fn missing_values_block_access_until_the_next_successful_seek() {
+    let state = Shared::default();
+    state.borrow_mut().exists = false;
+    let mut numeric = AssertingNumericDocValues::new(Box::new(Probe(state.clone())), 4);
+    let mut binary = AssertingBinaryDocValues::new(Box::new(Probe(state.clone())), 4);
+    assert_eq!(numeric.cost(), 1);
+    assert!(!numeric.advance_exact(0).unwrap());
+    assert!(!binary.advance_exact(0).unwrap());
+    panics(|| {
+        numeric.long_value();
+    });
+    panics(|| {
+        binary.binary_value();
+    });
+    state.borrow_mut().reported_doc = 1;
+    state.borrow_mut().exists = true;
+    assert!(numeric.advance_exact(1).unwrap());
+    assert!(binary.advance_exact(1).unwrap());
+    assert_eq!(numeric.long_value(), 7);
+    assert_eq!(binary.binary_value(), b"v");
+}
+
+#[test]
+fn dictionaries_delegate_valid_ordinals_and_reject_invalid_ones_before_lookup() {
+    let state = Shared::default();
+    let mut sorted = AssertingSortedDocValues::new(Box::new(Probe(state.clone())), 4);
+    let mut set = AssertingSortedSetDocValues::new(Box::new(Probe(state.clone())), 4);
+    assert_eq!(sorted.value_count(), 2);
+    assert_eq!(set.value_count(), 2);
+    assert_eq!(sorted.lookup_ord(1).unwrap(), [1]);
+    assert_eq!(set.lookup_ord(0).unwrap(), [0]);
+    for ord in [-1, 2] {
+        panics(|| {
+            let _ = sorted.lookup_ord(ord);
+        });
+        panics(|| {
+            let _ = set.lookup_ord(i64::from(ord));
+        });
+    }
+    assert_eq!(state.borrow().calls, ["lookup", "lookup"]);
+    assert_eq!(sorted.next_doc().unwrap(), 0);
+    assert_eq!(sorted.ord_value(), 0);
+    assert_eq!(set.next_doc().unwrap(), 0);
+    assert_eq!(set.next_ord().unwrap(), 0);
 }
