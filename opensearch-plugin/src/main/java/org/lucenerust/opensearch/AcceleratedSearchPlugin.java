@@ -7,11 +7,7 @@ import org.lucenerust.opensearch.hexid.HexIdDocValueFormat;
 import org.lucenerust.opensearch.hexid.HexIdFieldMapper;
 import org.lucenerust.opensearch.tensor.MaxSimQueryBuilder;
 import org.lucenerust.opensearch.tensor.MultiVectorFieldMapper;
-import org.lucenerust.opensearch.ml.MlActions;
 import org.lucenerust.opensearch.ml.MlCommons;
-import org.lucenerust.opensearch.ml.MlIndices;
-import org.lucenerust.opensearch.ml.MlRestHandlers;
-import org.lucenerust.opensearch.ml.MlSettings;
 import org.opensearch.cluster.node.DiscoveryNodeRole;
 import org.opensearch.indices.SystemIndexDescriptor;
 import org.opensearch.plugins.SystemIndexPlugin;
@@ -73,10 +69,7 @@ import org.lucenerust.opensearch.knn.KnnVectorFieldMapper;
 import org.lucenerust.opensearch.knn.DerivedSource;
 import org.opensearch.index.TieredMergePolicyProvider;
 import org.opensearch.index.shard.IndexSettingProvider;
-import org.lucenerust.opensearch.knn.rest.KnnModelActions;
-import org.lucenerust.opensearch.knn.rest.KnnModelHandlers;
 import org.lucenerust.opensearch.knn.KnnModels;
-import org.lucenerust.opensearch.knn.rest.KnnRestHandlers;
 import org.opensearch.action.ActionRequest;
 import org.opensearch.core.action.ActionResponse;
 import org.lucenerust.opensearch.neural.ml.MLCommonsClientAccessor;
@@ -280,6 +273,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
     private final boolean stockKnn;
     /** Whether the stock ml-commons plugin is installed beside this one: it then serves {@code _plugins/_ml}. */
     private final boolean stockMl;
+    private final ModelFeatures models;
 
     private MLCommonsClientAccessor mlClient;
     private org.opensearch.core.xcontent.NamedXContentRegistry xContentRegistry;
@@ -295,6 +289,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
         }
         this.stockKnn = stockKnnInstalled();
         this.stockMl = MlCommons.stockInstalled(pluginDir());
+        this.models = new ModelFeatures(stockKnn, stockMl);
         if (stockKnn) {
             logger.info("accelerated-search: the k-NN plugin is installed; it serves knn_vector and knn");
             org.lucenerust.opensearch.engine.AcceleratedEngineSupport.refuseKnnVectorFields();
@@ -809,15 +804,11 @@ public class AcceleratedSearchPlugin extends Plugin implements
         ));
         settings.addAll(org.lucenerust.opensearch.js.JsScripts.settings());
         settings.addAll(NeuralSearchSettings.all());
-        if (stockKnn == false) {
-            settings.addAll(KnnSettings.settings());
-        }
+        settings.addAll(models.knnSettings());
         settings.addAll(org.lucenerust.opensearch.engine.BpReorderSettings.settings());
         settings.addAll(org.lucenerust.opensearch.engine.SeqNoSettings.settings());
         settings.add(org.lucenerust.opensearch.engine.NativeIngest.SOURCE_PARSING);
-        if (stockMl == false) {
-            settings.addAll(MlSettings.all());
-        }
+        settings.addAll(models.mlSettings());
         return settings;
     }
 
@@ -1193,13 +1184,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
         handlers.add(org.lucenerust.opensearch.neural.NeuralStats.restHandler());
         handlers.add(new org.lucenerust.opensearch.sparse.SparseShardsTransport.Rest(true));
         handlers.add(new org.lucenerust.opensearch.sparse.SparseShardsTransport.Rest(false));
-        if (stockKnn == false) {
-            handlers.addAll(KnnRestHandlers.all(clusterService::get, indexNameExpressionResolver));
-            handlers.addAll(KnnModelHandlers.all(clusterService::get));
-        }
-        if (stockMl == false) {
-            handlers.addAll(MlRestHandlers.all());
-        }
+        models.addRestHandlers(handlers, clusterService::get, indexNameExpressionResolver);
         return handlers;
     }
 
@@ -1221,19 +1206,14 @@ public class AcceleratedSearchPlugin extends Plugin implements
                 org.lucenerust.opensearch.sparse.SparseShardsTransport.ClearCacheTransportAction.class
             )
         );
-        if (stockKnn == false) {
-            KnnRestHandlers.register(actions);
-        }
-        if (stockMl == false) {
-            actions.addAll(MlActions.handlers());
-        }
+        models.addActions(actions);
         return actions;
     }
 
     /** ml-commons' and k-NN's system indices, unless the stock plugin registers them. */
     @Override
     public Collection<SystemIndexDescriptor> getSystemIndexDescriptors(Settings settings) {
-        return KnnModelActions.withModelIndex(stockMl ? List.of() : MlIndices.descriptors(), stockKnn);
+        return models.systemIndices();
     }
 
     /** ml-commons' {@code ml} node role. */

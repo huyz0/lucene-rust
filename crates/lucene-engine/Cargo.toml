@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+lucene-sql = { path = "../lucene-sql", optional = true }
 lucene-util = { path = "../lucene-util" }
 memchr.workspace = true
 lucene-codecs = { path = "../lucene-codecs" }
@@ -39,6 +40,8 @@ lucene-analysis-phonetic = { path = "../lucene-analysis-phonetic", optional = tr
 lucene-script-js = { path = "../lucene-script-js", optional = true }
 
 [features]
+# Only SQL consumers need the DataFusion dependency.
+sql = ["dep:lucene-sql"]
 # `analysis::test_support`, for tests that drive the entry points.
 test-support = []
 default = [

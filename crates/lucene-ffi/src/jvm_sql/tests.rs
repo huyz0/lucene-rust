@@ -11,6 +11,14 @@ use lucene_index::segment_info::LuceneVersion;
 use lucene_store::FsDirectory;
 use lucene_util::test_support::TempDir;
 
+// The fixture encodes the Java wire format independently of the engine decoder.
+const TABLE_VERSION: u32 = 1;
+const KEY: u8 = 0;
+const LONG: u8 = 1;
+const KEYWORD: u8 = 2;
+const TEXT: u8 = 3;
+const VECTOR: u8 = 4;
+
 const DOCS: usize = 60;
 
 struct Shard {

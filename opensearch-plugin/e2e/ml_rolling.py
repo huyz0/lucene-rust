@@ -185,7 +185,28 @@ def check(calls, resources, seen, stage, local):
 PROBES = [f"quota-{stage}-{i}" for stage in range(7) for i in range(3)]
 
 
-def controller(calls, mid, stage):
+def deployment_count(name):
+    # Stock 3.9 acknowledges the transport request as "received" before
+    # deployControllerWithDeployedModel finishes updating the worker's cache.
+    logs = Path(nodectl.NODE_HOME) / "nodes" / name / "logs"
+    return sum(log.read_text(errors="replace").count("Successfully deployed model controller on node")
+               for log in logs.glob("*.log"))
+
+
+def update_budgets(caller, api, rules, stock_workers):
+    # An exhausted quota cannot be probed for readiness without consuming
+    # the newly granted prediction. Wait for each worker's callback instead.
+    before = {name: deployment_count(name) for name in stock_workers}
+    caller("PUT", api, {"user_rate_limiter": rules}, "owner")
+    for _ in range(100):
+        pending = [name for name, count in before.items() if deployment_count(name) <= count]
+        if not pending:
+            return
+        time.sleep(.1)
+    raise AssertionError(("stock controller deployment did not finish", pending))
+
+
+def controller(calls, mid, stage, stock_workers):
     api = "_plugins/_ml/controllers/" + mid
     rules = {"user_rate_limiter": {user: {"limit": "3", "unit": "DAYS"} for user in PROBES}}
 
@@ -220,7 +241,7 @@ def controller(calls, mid, stage):
         calls[index]("PUT", api, {"user_rate_limiter": {pending: {"limit": "3"}}}, "owner")
         for i, caller in enumerate(calls):
             caller("POST", predict, body, f"quota-{stage}-{i}", 429)
-        calls[index]("PUT", api, {"user_rate_limiter": {pending: {"unit": "DAYS"}}}, "owner")
+        update_budgets(calls[index], api, {pending: {"unit": "DAYS"}}, stock_workers)
         for i, caller in enumerate(calls):
             user = f"quota-{stage}-{i}"
             for _ in range(1 if index == 0 else 2):
@@ -229,7 +250,7 @@ def controller(calls, mid, stage):
         patch = {"user_rate_limiter": {f"quota-{stage}-{i}": {"limit": str(3 * allowance), "unit": "DAYS"}
                                        for i in range(3)}}
         limits = {user: {"limit": rule["limit"]} for user, rule in patch["user_rate_limiter"].items()}
-        calls[index]("PUT", api, {"user_rate_limiter": limits}, "owner")
+        update_budgets(calls[index], api, limits, stock_workers)
         for i, caller in enumerate(calls):
             user = f"quota-{stage}-{i}"
             if caller("GET", api, user="owner")["user_rate_limiter"][user] != patch["user_rate_limiter"][user]:
@@ -587,6 +608,7 @@ def run():
                 homes.append(home)
                 tls.append(configure(home, password))
             calls = [None] * 3
+            stock_workers = set()
 
             def launch(i, accelerated, initial=False):
                 settings = ["cluster.name=" + prefix, "discovery.seed_hosts=" + ",".join(f"127.0.0.1:{19580+j}" for j in range(3))]
@@ -596,6 +618,10 @@ def run():
                 nodectl.run(names[i], variants[accelerated], 19480 + i, transport=19580 + i, wait=False, settings=settings,
                             heap="1g", data=str(Path(data) / names[i]))
                 calls[i] = client(tls[accelerated], password, 19480 + i)
+                if accelerated:
+                    stock_workers.discard(names[i])
+                else:
+                    stock_workers.add(names[i])
 
             for i in range(3):
                 launch(i, False, initial=True)
@@ -622,7 +648,7 @@ def run():
             filters = filtered_embeddings(calls[0], local[0][0])
             trained = [training(calls[0])]
             check(calls, resources, seen, 0, local)
-            controller(calls, local[0][0], 0)
+            controller(calls, local[0][0], 0, stock_workers)
             calls[0]("PUT", "_snapshot/migration", {"type": "fs", "settings": {"location": "migration"}})
             snapshot(calls[0], 0)
             for stage, i in enumerate((0, 1, 2, 2, 1, 0), 1):
@@ -649,7 +675,7 @@ def run():
                 check(calls, resources, seen, stage, local)
                 await_workers(calls[0], [(mapping, None)])
                 ml_mapped.check(calls, names, mapped, stage)
-                controller(calls, local[0][0], stage)
+                controller(calls, local[0][0], stage, stock_workers)
                 for caller in calls:
                     for preference in ("_only_local", "_only_nodes:" + names[(stage + 1) % 3]):
                         ml_windows.compare(caller, reference, "&preference=" + preference)

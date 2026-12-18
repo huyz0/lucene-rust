@@ -13,7 +13,7 @@ rayon.workspace = true
 lucene-store = { path = "../lucene-store" }
 # What requests mean: the query blob decoders, analyzers from specs. The
 # analysis modules compiled in follow this crate's features.
-lucene-engine = { path = "../lucene-engine", default-features = false }
+lucene-engine = { path = "../lucene-engine", default-features = false, features = ["sql"] }
 # The `encrypted` store (`store.rs`): AWS-LC by default, its FIPS 140-3
 # module with feature `fips` (build with `--no-default-features`, see
 # scripts/build-fips.sh).

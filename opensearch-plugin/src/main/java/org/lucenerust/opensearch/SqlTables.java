@@ -16,7 +16,7 @@ import org.opensearch.index.mapper.NumberFieldMapper;
 import org.opensearch.index.mapper.TextFieldMapper;
 
 /**
- * An index's mapping as the SQL table the native side reads ({@code decode_table} in {@code jvm_sql.rs}): the
+ * An index's mapping as the SQL table the native side reads ({@code decode_table} in {@code sql_table.rs}): the
  * fields a statement can name, each by how its values are read.
  *
  * <ul>
