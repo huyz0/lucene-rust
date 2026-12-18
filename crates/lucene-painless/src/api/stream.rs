@@ -407,6 +407,26 @@ impl Stream {
                 )?;
                 match made {
                     Value::Array(a) => {
+                        // A generator must return exactly the requested size.
+                        // Delegate nonconforming generators to Java since sized
+                        // and unsized pipelines handle them differently.
+                        if a.borrow().items.len() != items.len() {
+                            return Err(crate::compile::missing("Stream.toArray generator length"));
+                        }
+                        let component = a.borrow().component.clone();
+                        // Object streams require a reference array. A generator
+                        // cannot silently turn a mismatched element into T.
+                        if crate::types::prim(&component).is_some() {
+                            return Err(crate::compile::missing("Stream.toArray primitive array"));
+                        }
+                        for item in &items {
+                            if !item.is_null() && !crate::types::instance_of(item, &component) {
+                                return Err(Throw::new(
+                                    "java.lang.ArrayStoreException",
+                                    item.class_name(),
+                                ));
+                            }
+                        }
                         a.borrow_mut().items = items;
                         Value::Array(a)
                     }

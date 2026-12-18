@@ -18,7 +18,7 @@ use lucene_painless::value::{MapKind, Value};
 use lucene_painless::vm::{ParamsEnv, Throw, Vm};
 
 mod common;
-use common::{matches, read_value, same, show, Rd};
+use common::{corpus, executions, matches, same, show, Expected, Outcome};
 
 /// A batch with no fields and no score, as the corpus's scripts read.
 struct NoDocs;
@@ -32,53 +32,153 @@ impl BatchEnv for NoDocs {
     }
 }
 
-fn run_corpus() {
-    let data = std::fs::read(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/tests/data/corpus.bin"
-    ))
-    .unwrap();
-    assert_eq!(&data[..4], b"PCO2");
-    let verbose = std::env::var("PAINLESS_CORPUS_VERBOSE").is_ok();
-    let filter = std::env::var("PAINLESS_CORPUS_FILTER").ok();
-    let mut r = Rd { b: &data, p: 4 };
+type Actual = Result<Value, Throw>;
+
+#[derive(Debug, PartialEq)]
+enum Comparison {
+    Exact,
+    ExceptionDetail(String),
+    Mismatch(String),
+}
+
+fn compare(expected: &Outcome, got: &Actual, at: i32) -> Comparison {
+    let reason = match (expected, got) {
+        (Ok(e), Ok(v)) if matches(e, v) => return Comparison::Exact,
+        (Err((class, message, offset)), Err(t)) if *class == t.class() => {
+            if *message == t.message() && *offset == at {
+                return Comparison::Exact;
+            }
+            return Comparison::ExceptionDetail(format!(
+                "expected {class} {message:?} at {offset}, got {} at {at}",
+                show(got)
+            ));
+        }
+        (_, Err(t)) if t.class() == lucene_painless::api::UNSUPPORTED => {
+            format!("runtime unsupported: {}", t.message().unwrap_or_default())
+        }
+        (Ok(_), Ok(_)) => "wrong value".to_string(),
+        (Ok(_), Err(t)) => format!("threw {}", t.class()),
+        (Err((c, ..)), Ok(_)) => format!("returned, expected {c}"),
+        (Err((c, ..)), Err(t)) => format!("threw {} expected {c}", t.class()),
+    };
+    Comparison::Mismatch(reason)
+}
+
+/// The known JVM method-handle differences cover message and offset only.
+fn checked_difference<'a>(src: &str, result: &'a Comparison) -> Option<&'a str> {
+    match result {
+        Comparison::Exact => None,
+        Comparison::ExceptionDetail(_) if KNOWN_GAPS.contains(&src) => None,
+        Comparison::ExceptionDetail(reason) | Comparison::Mismatch(reason) => Some(reason),
+    }
+}
+
+fn tier_difference(tier: &str, vm: &Actual, other: &Actual, expected: &Outcome) -> Option<String> {
+    // Java renders arrays by identity. Compare each tier to the structured
+    // fixture too, so stripping the identity cannot hide changed elements.
+    if let (Ok(want), Ok(a), Ok(b)) = (expected, vm, other) {
+        if matches(want, a) != matches(want, b) {
+            return Some(format!("{tier} and VM disagree on the recorded value"));
+        }
+    }
+    (!same(vm, other)).then(|| format!("vm {}\n{tier} {}", show(vm), show(other)))
+}
+
+#[test]
+fn wrong_classes_and_values_are_never_known_exception_gaps() {
+    let src = KNOWN_GAPS[0];
+    let thrown = Err(Throw::illegal_arg("bad argument"));
+    let expected = Err((
+        "java.lang.IllegalArgumentException".into(),
+        Some("bad argument".into()),
+        7,
+    ));
+    assert_eq!(compare(&expected, &thrown, 7), Comparison::Exact);
+    let offset = compare(&expected, &thrown, 8);
+    assert!(checked_difference("other", &offset)
+        .unwrap()
+        .contains("at 8"));
+    assert!(checked_difference(src, &offset).is_none());
+    let message = compare(&expected, &Err(Throw::illegal_arg("changed")), 7);
+    assert!(checked_difference("other", &message)
+        .unwrap()
+        .contains("changed"));
+    let value = Ok(Expected::Double(0.0_f64.to_bits()));
+    for (want, got, detail) in [
+        (
+            &expected,
+            Err(Throw::npe("null")),
+            "threw java.lang.NullPointerException expected",
+        ),
+        (&expected, Ok(Value::Null), "returned, expected"),
+        (&value, thrown, "threw java.lang.IllegalArgumentException"),
+        (&value, Ok(Value::Double(-0.0)), "wrong value"),
+        (
+            &value,
+            Err(Throw::new(lucene_painless::api::UNSUPPORTED, "method")),
+            "runtime unsupported: method",
+        ),
+    ] {
+        let result = compare(want, &got, 7);
+        assert!(checked_difference(src, &result).unwrap().contains(detail));
+    }
+}
+
+#[test]
+fn ordinary_text_after_an_at_sign_is_not_an_identity_hash() {
+    let text = |s| Ok(Value::str(s));
+    let diff =
+        tier_difference("typed", &text("a@abc"), &text("a@def"), &Ok(Expected::Null)).unwrap();
+    assert!(diff.contains("a@abc") && diff.contains("a@def"));
+    assert!(tier_difference(
+        "typed",
+        &Err(Throw::npe("abc@f")),
+        &Err(Throw::npe("abc@e")),
+        &Ok(Expected::Null)
+    )
+    .is_some());
+}
+
+#[test]
+fn array_identity_does_not_mask_a_changed_value_or_length() {
+    let want = Ok(Expected::Array("[I".into(), vec![Expected::Int(1)]));
+    let array = |items| Ok(Value::array("int", items));
+    let vm = array(vec![Value::Int(1)]);
+    assert!(tier_difference("typed", &vm, &array(vec![Value::Int(1)]), &want).is_none());
+    for other in [array(vec![Value::Int(2)]), array(vec![])] {
+        assert!(tier_difference("typed", &vm, &other, &want).is_some());
+    }
+}
+
+#[derive(Debug)]
+struct Summary {
+    total: usize,
+    pass: usize,
+    lowered: usize,
+    batched: usize,
+    checked: usize,
+    unsound: usize,
+    tier_mismatches: usize,
+}
+
+fn compare_cases(
+    cases: &mut dyn Iterator<Item = (String, Outcome, &[u8])>,
+    filter: Option<&str>,
+    verbose: bool,
+    dump: bool,
+) -> Summary {
     let (mut total, mut pass) = (0, 0);
     let (mut lowered, mut batched, mut tier_mismatches) = (0, 0, 0);
     let mut reasons: BTreeMap<String, usize> = BTreeMap::new();
     let mut refusals: BTreeMap<String, usize> = BTreeMap::new();
     let (mut checked, mut unsound) = (0, 0);
-    while r.p < data.len() {
-        let src = r.str();
-        let status = r.u8();
-        let expected = match status {
-            0 => Ok(read_value(&mut r)),
-            1 => {
-                let class = r.str();
-                let message = (r.u8() == 1).then(|| r.str());
-                Err((class, message, r.i32()))
-            }
-            3 => {
-                r.str();
-                continue;
-            }
-            _ => continue,
-        };
-        let blob = r.bytes();
-        if filter.as_deref().is_some_and(|f| !src.contains(f)) {
+    for (src, expected, blob) in cases {
+        if filter.is_some_and(|f| !src.contains(f)) {
             continue;
         }
         total += 1;
-        let script = match ir::decode(blob) {
-            Ok(s) => s,
-            Err(e) => {
-                if verbose {
-                    println!("--- decode: {e}\n{src}");
-                }
-                *reasons.entry(format!("decode: {e}")).or_default() += 1;
-                continue;
-            }
-        };
-        if std::env::var("PAINLESS_CORPUS_DUMP").is_ok() {
+        let script = ir::decode(blob).unwrap_or_else(|e| panic!("decode: {e}\n{src}"));
+        if dump {
             println!("{:#?}", script.functions);
             if let Ok(p) = compile(&script) {
                 for f in &p.funcs {
@@ -154,38 +254,17 @@ fn run_corpus() {
             }
         }
         for (tier, r) in runs {
-            if !same(&got, &r) {
-                println!(
-                    "--- {tier} differs\n{src}\n  vm {}\n  {tier} {}",
-                    show(&got),
-                    show(&r)
-                );
+            if let Some(detail) = tier_difference(tier, &got, &r, &expected) {
+                println!("--- {src}\n{detail}");
                 tier_mismatches += 1;
             }
         }
-        let ok = match (&expected, &got) {
-            (Ok(e), Ok(v)) => matches(e, v),
-            (Err((class, _, _)), Err(t)) => *class == t.class(),
-            _ => false,
-        };
-        // What the check passes runs exactly as Painless does: the value,
-        // or the exception with its message, at the same offset.
+        let result = compare(&expected, &got, at);
         match &verdict {
             Ok(()) => {
                 checked += 1;
-                let exact = match (&expected, &got) {
-                    (Err((class, message, offset)), Err(t)) => {
-                        *class == t.class() && *message == t.message() && *offset == at
-                    }
-                    _ => ok,
-                };
-                let known = KNOWN_GAPS.contains(&src.as_str())
-                    && matches!((&expected, &got), (Err((class, ..)), Err(t)) if *class == t.class());
-                if !exact && !known {
-                    println!(
-                        "--- passed the check, differs\n{src}\n  expected {expected:?}\n  got {} at {at}",
-                        show(&got)
-                    );
+                if let Some(detail) = checked_difference(&src, &result) {
+                    println!("--- passed the check, differs\n{src}\n  {detail}");
                     unsound += 1;
                 }
             }
@@ -197,28 +276,19 @@ fn run_corpus() {
                 *refusals.entry(key).or_default() += 1;
             }
         }
-        if ok {
-            pass += 1;
-            continue;
-        }
-        let key = match (&expected, &got) {
-            (_, Err(t)) if t.class() == lucene_painless::api::UNSUPPORTED => {
-                format!("runtime unsupported: {}", t.message().unwrap_or_default())
+        if let Comparison::Mismatch(reason) = result {
+            if verbose {
+                println!(
+                    "--- {reason}\n{src}\n  expected {expected:?}\n  got {}",
+                    show(&got)
+                );
             }
-            (Ok(_), Ok(_)) => "wrong value".to_string(),
-            (Ok(_), Err(t)) => format!("threw {}", t.class()),
-            (Err((c, ..)), Ok(_)) => format!("returned, expected {c}"),
-            (Err((c, ..)), Err(t)) => format!("threw {} expected {c}", t.class()),
-        };
-        let key: String = key.chars().take(90).collect();
-        if verbose {
-            let g = match &got {
-                Ok(v) => format!("{} {}", v.class_name(), v.java_to_string()),
-                Err(t) => format!("{} {:?}", t.class(), t.message()),
-            };
-            println!("--- {key}\n{src}\n  expected {expected:?}\n  got {g}");
+            *reasons
+                .entry(reason.chars().take(90).collect())
+                .or_default() += 1;
+        } else {
+            pass += 1;
         }
-        *reasons.entry(key).or_default() += 1;
     }
     let mut rs: Vec<_> = reasons.into_iter().collect();
     rs.sort_by_key(|r| std::cmp::Reverse(r.1));
@@ -232,6 +302,51 @@ fn run_corpus() {
     }
     println!("corpus: {pass}/{total} match Painless; {lowered} run typed, {batched} in batches");
     println!("check: {checked}/{total} pass, {unsound} of them differ from Painless");
+    Summary {
+        total,
+        pass,
+        lowered,
+        batched,
+        checked,
+        unsound,
+        tier_mismatches,
+    }
+}
+
+#[test]
+fn a_wrong_reference_value_is_counted_even_when_all_native_tiers_agree() {
+    let data = corpus();
+    let (_, _, blob) = executions(&data)
+        .find(|(src, result, _)| src.len() <= 12 && matches!(result, Ok(Expected::Int(_))))
+        .unwrap();
+    let cases = [
+        ("selected".into(), Ok(Expected::Null), blob),
+        ("excluded".into(), Ok(Expected::Null), blob),
+    ];
+    let summary = compare_cases(&mut cases.into_iter(), Some("selected"), true, true);
+    assert_eq!((summary.total, summary.checked, summary.pass), (1, 1, 0));
+    assert_eq!(summary.unsound, 1);
+    assert_eq!(summary.tier_mismatches, 0);
+}
+
+fn run_corpus() {
+    let verbose = std::env::var("PAINLESS_CORPUS_VERBOSE").is_ok();
+    let filter = std::env::var("PAINLESS_CORPUS_FILTER").ok();
+    let dump = std::env::var("PAINLESS_CORPUS_DUMP").is_ok();
+    let Summary {
+        total,
+        pass,
+        lowered,
+        batched,
+        checked,
+        unsound,
+        tier_mismatches,
+    } = compare_cases(&mut executions(&corpus()), filter.as_deref(), verbose, dump);
+    if filter.is_none() {
+        assert_eq!(total, 4964);
+        assert!(lowered >= 2364, "only {lowered} typed scripts");
+        assert!(batched >= 769, "only {batched} batch scripts");
+    }
     assert_eq!(unsound, 0, "scripts the check passes differ from Painless");
     assert!(
         checked >= MIN_CHECKED,

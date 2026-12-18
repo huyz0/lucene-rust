@@ -15,49 +15,11 @@ use lucene_painless::value::{MapKind, Value};
 use lucene_painless::vm::{ParamsEnv, Throw, Vm};
 
 mod common;
-use common::{matches, read_value, show, Expected, Rd};
+use common::{corpus, executions, matches, show, Outcome};
 
 /// The scripts that lowered and matched when this floor was last raised;
 /// it only goes up.
-const MIN_LOWERED: usize = 4947;
-
-type Outcome = Result<Expected, String>;
-
-/// Every script Painless compiled, with what it did.
-fn scripts() -> Vec<(String, Outcome)> {
-    let data = std::fs::read(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/tests/data/corpus.bin"
-    ))
-    .unwrap();
-    let mut r = Rd { b: &data, p: 4 };
-    let mut out = Vec::new();
-    while r.p < data.len() {
-        let src = r.str();
-        match r.u8() {
-            0 => {
-                let v = read_value(&mut r);
-                r.bytes();
-                out.push((src, Ok(v)));
-            }
-            1 => {
-                let class = r.str();
-                if r.u8() == 1 {
-                    r.bytes();
-                }
-                r.i32();
-                r.bytes();
-                out.push((src, Err(class)));
-            }
-            2 => {}
-            3 => {
-                r.bytes();
-            }
-            s => panic!("status {s}"),
-        }
-    }
-    out
-}
+const MIN_LOWERED: usize = 4948;
 
 fn run(src: &str, expected: &Outcome) -> Result<Result<(), String>, Refusal> {
     let ast = parse(src, &Limits::default()).expect("every corpus script parses");
@@ -76,7 +38,7 @@ fn run(src: &str, expected: &Outcome) -> Result<Result<(), String>, Refusal> {
     }
     let ok = match (expected, &got) {
         (Ok(e), Ok(v)) => matches(e, v),
-        (Err(class), Err(t)) => *class == t.class(),
+        (Err((class, ..)), Err(t)) => *class == t.class(),
         _ => false,
     };
     Ok(if ok {
@@ -86,21 +48,26 @@ fn run(src: &str, expected: &Outcome) -> Result<Result<(), String>, Refusal> {
     })
 }
 
-#[test]
-fn lowered_scripts_do_what_painless_did() {
-    let verbose = std::env::var("PAINLESS_FRONT_VERBOSE").is_ok();
-    let (mut total, mut lowered, mut mismatched, mut rejected) = (0, 0, 0, 0);
-    let mut refusals: BTreeMap<String, usize> = BTreeMap::new();
-    for (src, expected) in scripts() {
-        total += 1;
-        match run(&src, &expected) {
-            Ok(Ok(())) => lowered += 1,
+#[derive(Default)]
+struct Counts {
+    total: usize,
+    lowered: usize,
+    mismatched: usize,
+    rejected: usize,
+    refusals: BTreeMap<String, usize>,
+}
+
+impl Counts {
+    fn record(&mut self, src: &str, result: Result<Result<(), String>, Refusal>, verbose: bool) {
+        self.total += 1;
+        match result {
+            Ok(Ok(())) => self.lowered += 1,
             Ok(Err(why)) => {
-                mismatched += 1;
+                self.mismatched += 1;
                 println!("--- differs\n{src}\n  {why}");
             }
             Err(Refusal::Compile { offset, message }) => {
-                rejected += 1;
+                self.rejected += 1;
                 if verbose {
                     println!("--- rejected: {message} at {offset}\n{src}");
                 }
@@ -110,10 +77,97 @@ fn lowered_scripts_do_what_painless_did() {
                     println!("--- unsupported: {what}\n{src}");
                 }
                 let key: String = what.chars().take(60).collect();
-                *refusals.entry(key).or_default() += 1;
+                *self.refusals.entry(key).or_default() += 1;
             }
         }
     }
+}
+
+#[test]
+fn compile_rejections_and_wrong_results_are_not_unsupported_scripts() {
+    let mut counts = Counts::default();
+    let expected = Ok(common::Expected::Int(1));
+    for src in [
+        "return 1",
+        "return 2",
+        "throw new IllegalArgumentException('x')",
+        "return missingName",
+    ] {
+        counts.record(src, run(src, &expected), true);
+    }
+    assert_eq!(
+        (
+            counts.total,
+            counts.lowered,
+            counts.mismatched,
+            counts.rejected
+        ),
+        (4, 1, 2, 1)
+    );
+    assert!(counts.refusals.is_empty());
+}
+
+#[test]
+fn dynamic_stream_array_constructors_preserve_component_type() {
+    let src = "def l = new ArrayList(); l.add(1.0); l.add(2.0); return l.stream().toArray(Double[]::new);";
+    let expected = common::Expected::Array(
+        "[Ljava.lang.Double;".into(),
+        vec![
+            common::Expected::Double(1.0_f64.to_bits()),
+            common::Expected::Double(2.0_f64.to_bits()),
+        ],
+    );
+    run(src, &Ok(expected)).unwrap().unwrap();
+    let empty = "def l = new ArrayList(); return l.stream().toArray(def[]::new);";
+    run(
+        empty,
+        &Ok(common::Expected::Array(
+            "[Ljava.lang.Object;".into(),
+            vec![],
+        )),
+    )
+    .unwrap()
+    .unwrap();
+    let bad = "def l = new ArrayList(); l.add(1.0); return l.stream().toArray(String[]::new);";
+    run(
+        bad,
+        &Err(("java.lang.ArrayStoreException".into(), None, -1)),
+    )
+    .unwrap()
+    .unwrap();
+}
+
+#[test]
+fn object_streams_do_not_resize_or_retype_generated_arrays() {
+    for (generator, reason) in [
+        ("n -> new Object[n+1]", "generator length"),
+        ("int[]::new", "primitive array"),
+    ] {
+        let src =
+            format!("def l = new ArrayList(); l.add(1); return l.stream().toArray({generator});");
+        let refusal = run(&src, &Ok(common::Expected::Null)).unwrap_err();
+        assert!(
+            matches!(refusal, Refusal::Unsupported(ref msg) if msg.contains(reason)),
+            "{refusal}"
+        );
+    }
+}
+
+#[test]
+fn lowered_scripts_do_what_painless_did() {
+    let verbose = std::env::var("PAINLESS_FRONT_VERBOSE").is_ok();
+    let mut counts = Counts::default();
+    for (src, expected, _) in executions(&corpus()) {
+        counts.record(&src, run(&src, &expected), verbose);
+    }
+    let Counts {
+        total,
+        lowered,
+        mismatched,
+        rejected,
+        refusals,
+    } = counts;
+    assert_eq!(total, 4964);
     let mut rs: Vec<_> = refusals.into_iter().collect();
     rs.sort_by_key(|r| std::cmp::Reverse(r.1));
     for (k, n) in rs.iter().take(40) {

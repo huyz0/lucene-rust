@@ -37,6 +37,61 @@ impl<'a> Rd<'a> {
     }
 }
 
+/// The four outcomes written by tools/painless-corpus/Corpus.java. Only
+/// scripts with an encoded IR have an execution result.
+pub enum Status<'a> {
+    Executed(Outcome, &'a [u8]),
+    Rejected,
+    UnsupportedLayout,
+}
+
+pub type Outcome = Result<Expected, (String, Option<String>, i32)>;
+
+pub fn corpus() -> Vec<u8> {
+    std::fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/data/corpus.bin"
+    ))
+    .unwrap()
+}
+
+pub fn scripts(data: &[u8]) -> impl Iterator<Item = (String, Status<'_>)> {
+    assert!(data.starts_with(b"PCO2"), "invalid corpus header");
+    let mut r = Rd { b: data, p: 4 };
+    std::iter::from_fn(move || {
+        if r.p == data.len() {
+            return None;
+        }
+        let src = r.str();
+        let status = match r.u8() {
+            0 => Status::Executed(Ok(read_value(&mut r)), r.bytes()),
+            1 => {
+                let class = r.str();
+                let message = match r.u8() {
+                    0 => None,
+                    1 => Some(r.str()),
+                    flag => panic!("invalid message flag {flag}"),
+                };
+                Status::Executed(Err((class, message, r.i32())), r.bytes())
+            }
+            2 => Status::Rejected,
+            3 => {
+                r.bytes();
+                Status::UnsupportedLayout
+            }
+            status => panic!("unknown corpus status {status}"),
+        };
+        Some((src, status))
+    })
+}
+
+pub fn executions(data: &[u8]) -> impl Iterator<Item = (String, Outcome, &[u8])> {
+    scripts(data).filter_map(|(src, status)| match status {
+        Status::Executed(result, blob) => Some((src, result, blob)),
+        _ => None,
+    })
+}
+
 /// An expected value: the corpus encoding. The class names only show in
 /// the verbose mismatch output.
 #[derive(Debug, Clone)]
@@ -171,5 +226,9 @@ pub fn same(a: &Result<Value, Throw>, b: &Result<Value, Throw>) -> bool {
         }
         out
     };
-    strip(show(a)) == strip(show(b))
+    match (a, b) {
+        (Ok(Value::Str(a)), Ok(Value::Str(b))) => a == b,
+        (Err(a), Err(b)) => a.class() == b.class() && a.message() == b.message(),
+        _ => strip(show(a)) == strip(show(b)),
+    }
 }

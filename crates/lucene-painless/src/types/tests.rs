@@ -43,12 +43,14 @@ fn reference_arrays_are_covariant_but_primitive_arrays_are_not_boxed() {
         let a = Value::array(component, vec![]);
         assert!(instance_of(&a, &format!("[L{parent};")));
         assert!(instance_of(&a, "[Ljava.lang.Object;"));
+        assert!(instance_of(&a, &format!("[L{DEF};")));
         assert!(!instance_of(&a, "[Ljava.util.TreeMap;"));
     }
     let ints = Value::array("int", vec![]);
     assert!(instance_of(&ints, "[I"));
     assert!(!instance_of(&ints, "[J"));
     assert!(!instance_of(&ints, "[Ljava.lang.Object;"));
+    assert!(!instance_of(&ints, &format!("[L{DEF};")));
     assert!(instance_of(
         &Value::array("[I", vec![]),
         "[Ljava.lang.Object;"
@@ -88,4 +90,34 @@ fn java_long_cast_truncates_fractions_and_saturates_infinities() {
     assert_eq!(as_i64(&Value::Double(f64::INFINITY)), Some(i64::MAX));
     assert_eq!(as_i64(&Value::Double(f64::NAN)), Some(0));
     assert_eq!(as_i64(&Value::Bool(true)), None);
+}
+
+#[test]
+fn nested_array_casts_preserve_primitive_and_reference_boundaries() {
+    let doubles = Value::array("[Ljava.lang.Double;", vec![]);
+    assert!(instance_of(&doubles, &format!("[[L{DEF};")));
+    assert!(instance_of(&doubles, "[[Ljava.lang.Number;"));
+    assert!(!instance_of(&doubles, "[[Ljava.lang.String;"));
+    let ints = Value::array("[I", vec![]);
+    assert!(instance_of(&ints, "[[I"));
+    assert!(!instance_of(&ints, "[[J"));
+    assert!(!instance_of(&ints, &format!("[[L{DEF};")));
+    assert!(instance_of(&ints, &format!("[L{DEF};")));
+    assert!(instance_of(&ints, "[Ljava.lang.Cloneable;"));
+    assert!(instance_of(&ints, "[Ljava.io.Serializable;"));
+    assert!(!instance_of(&ints, "[Ljava.lang.Number;"));
+}
+
+#[test]
+fn array_casts_include_interfaces_from_the_java_allowlist() {
+    for (class, interface) in [
+        ("java.lang.Boolean", "java.lang.Comparable"),
+        ("java.util.HashSet", "java.util.Set"),
+    ] {
+        let array = Value::array(class, vec![]);
+        assert!(instance_of(&array, &format!("[L{interface};")));
+        let nested = Value::array(&format!("[L{class};"), vec![array]);
+        assert!(instance_of(&nested, &format!("[[L{interface};")));
+        assert!(!instance_of(&nested, "[[Ljava.lang.Number;"));
+    }
 }

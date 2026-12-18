@@ -306,14 +306,24 @@ pub fn instance_of(v: &Value, class: &str) -> bool {
 /// whose descriptor after the leading `[` is `inner`.
 fn array_assignable(comp: &str, inner: &str) -> bool {
     let desc = crate::value::descriptor(comp);
-    if desc == inner {
+    let (mut actual, mut target) = (desc.as_str(), inner);
+    // Array components are covariant at each reference dimension.
+    while let (Some(a), Some(t)) = (actual.strip_prefix('['), target.strip_prefix('[')) {
+        (actual, target) = (a, t);
+    }
+    if actual == target {
         return true;
     }
-    match inner.strip_prefix('L').and_then(|s| s.strip_suffix(';')) {
-        Some("java.lang.Object") => {
-            !matches!(desc.as_str(), "Z" | "B" | "S" | "C" | "I" | "J" | "F" | "D")
-        }
-        Some(c) => superclasses(comp).contains(&c),
+    fn class(s: &str) -> Option<&str> {
+        s.strip_prefix('L')?.strip_suffix(';')
+    }
+    match class(target) {
+        Some("java.lang.Object" | DEF) => actual.starts_with(['[', 'L']),
+        Some("java.lang.Cloneable" | "java.io.Serializable") if actual.starts_with('[') => true,
+        Some(c) => class(actual).is_some_and(|name| {
+            superclasses(name).contains(&c)
+                || crate::front::allowlist::Allowlist::get().is_assignable(name, c)
+        }),
         None => false,
     }
 }
