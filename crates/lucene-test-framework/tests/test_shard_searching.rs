@@ -78,6 +78,58 @@ fn assert_consistent(
     assert_eq!(expected, actual, "{what}");
 }
 
+#[test]
+fn shard_totals_must_be_compatible_even_when_one_collector_skips_hits() {
+    let exact = |value| TotalHits {
+        value,
+        relation: TotalHitsRelation::EqualTo,
+    };
+    let bound = |value| TotalHits {
+        value,
+        relation: TotalHitsRelation::GreaterThanOrEqualTo,
+    };
+    let page = [(3, Some(1.0_f32.to_bits()), vec![], vec![])];
+    let compare = |local, shard| assert_consistent("page", (local, &page), (shard, &page));
+    // Independent collectors can skip different numbers of matches.
+    compare(bound(1001), bound(1500));
+    compare(exact(1500), bound(1001));
+    compare(bound(1001), exact(1500));
+    compare(exact(1001), bound(1001));
+    for (local, shard) in [
+        (exact(1001), bound(1002)),
+        (bound(1002), exact(1001)),
+        (exact(1001), exact(1002)),
+    ] {
+        assert!(
+            std::panic::catch_unwind(|| compare(local, shard)).is_err(),
+            "{local:?} vs {shard:?}"
+        );
+    }
+}
+
+#[test]
+fn compatible_bounds_do_not_excuse_different_sorted_hits() {
+    let bound = TotalHits {
+        value: 1001,
+        relation: TotalHitsRelation::GreaterThanOrEqualTo,
+    };
+    let hit: Hit = (7, None, vec![9], vec![Some(b"abc".to_vec())]);
+    for changed in [
+        (8, None, vec![9], vec![Some(b"abc".to_vec())]),
+        (7, None, vec![10], vec![Some(b"abc".to_vec())]),
+        (7, None, vec![9], vec![None]),
+    ] {
+        assert!(std::panic::catch_unwind(|| {
+            assert_consistent(
+                "sorted page",
+                (bound, std::slice::from_ref(&hit)),
+                (bound, std::slice::from_ref(&changed)),
+            );
+        })
+        .is_err());
+    }
+}
+
 fn query_text(q: &BooleanQuery) -> String {
     format!("{q:?}")
 }
