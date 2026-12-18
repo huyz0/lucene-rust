@@ -4,11 +4,10 @@
 //! its verify hands the four verifiers (quantizing as the identity), and
 //! recorded their `Arrays.hashCode` and the stream's next int.
 
-use lucene_index::document::Document;
-use lucene_search::query::Clause;
+mod geo_point_case;
+use geo_point_case::PointCase::Capture;
 use lucene_test_framework::geo::base_geo_point::{BaseGeoPoint, GeoPointCase};
-use lucene_test_framework::geo::geo_test_util::Rect;
-use lucene_util::geo::{LatLonGeometry, Polygon};
+use lucene_util::geo::LatLonGeometry;
 use lucene_util::java_random::JavaRandom;
 
 fn fixture(name: &str) -> String {
@@ -20,24 +19,11 @@ fn fixture(name: &str) -> String {
     .expect("run scripts/gen-test-framework-fixtures.sh --only GenBaseGeoPoint")
 }
 
-/// Generates only: indexing or querying is a bug in the fixture's use.
-struct Capture;
-
-impl GeoPointCase for Capture {
-    fn add_point_to_doc(&self, _: &str, _: &mut Document, _: f64, _: f64) -> Result<(), String> {
-        unreachable!("capture must not index")
-    }
-    fn new_rect_query(&self, _: &str, _: &Rect) -> Result<Clause, String> {
-        unreachable!("capture must not query")
-    }
-    fn new_distance_query(&self, _: &str, _: f64, _: f64, _: f64) -> Result<Clause, String> {
-        unreachable!("capture must not query")
-    }
-    fn new_polygon_query(&self, _: &str, _: &[Polygon]) -> Result<Clause, String> {
-        unreachable!("capture must not query")
-    }
-    fn new_geometry_query(&self, _: &str, _: &[LatLonGeometry]) -> Result<Clause, String> {
-        unreachable!("capture must not query")
+#[test]
+fn capture_preserves_unquantized_coordinates() {
+    for v in [-0.0_f64, 90.0, -89.123456789] {
+        assert_eq!(Capture.quantize_lat(v).to_bits(), v.to_bits());
+        assert_eq!(Capture.quantize_lon(v).to_bits(), v.to_bits());
     }
 }
 
@@ -83,10 +69,21 @@ fn geometry(g: &LatLonGeometry) -> String {
 
 #[test]
 fn point_streams_match_java() {
+    let names = [
+        "random-tiny",
+        "random-medium",
+        "same-point",
+        "low-cardinality",
+        "all-lat",
+        "all-lon",
+    ];
     let mut rows = 0;
     for line in fixture("points").lines() {
         let f: Vec<&str> = line.split('\t').collect();
+        assert_eq!(f.len(), 7, "{line}");
         let seed: i64 = f[1].parse().unwrap();
+        assert_eq!(seed, i64::try_from(rows / names.len()).unwrap());
+        assert_eq!(f[0], names[rows % names.len()]);
         let mut r = JavaRandom::new(seed);
         let mut base = BaseGeoPoint::new(Capture, &mut r, 1);
         let (lats, lons) = match f[0] {
@@ -100,6 +97,7 @@ fn point_streams_match_java() {
         };
         assert_eq!(f[3], "rectangles,distances,polygons,geometries");
         assert_eq!(lats.len(), f[2].parse::<usize>().unwrap(), "{line}");
+        assert_eq!(lats.len(), lons.len(), "{line}");
         assert_eq!(java_hash(&lats), f[4].parse::<i32>().unwrap(), "{line}");
         assert_eq!(java_hash(&lons), f[5].parse::<i32>().unwrap(), "{line}");
         assert_eq!(r.next_int(), f[6].parse::<i32>().unwrap(), "{line}");
@@ -114,7 +112,9 @@ fn next_geometry_matches_java() {
     let mut stream: Option<(i64, JavaRandom)> = None;
     for line in fixture("geometry").lines() {
         let f: Vec<&str> = line.split('\t').collect();
+        assert_eq!(f.len(), 4, "{line}");
         let (seed, at): (i64, u32) = (f[0].parse().unwrap(), f[1].parse().unwrap());
+        assert_eq!((seed, at), (i64::from(rows / 8), rows % 8));
         if at == 0 {
             stream = Some((seed, JavaRandom::new(seed)));
         }

@@ -11,11 +11,11 @@ fn no_cfs_ratio(p: &LiveMergePolicy) -> f64 {
     p.kind().policy().compound_file_settings().no_cfs_ratio
 }
 
-fn merge_factor(p: &LiveMergePolicy) -> i32 {
-    let PolicyKind::Log(lmp) = &*p.kind() else {
-        unreachable!()
-    };
-    lmp.merge_factor()
+fn merge_factor(p: &LiveMergePolicy) -> Option<i32> {
+    match &*p.kind() {
+        PolicyKind::Log(lmp) => Some(lmp.merge_factor()),
+        _ => None,
+    }
 }
 
 #[test]
@@ -29,7 +29,7 @@ fn log_policy() {
     let cms = ConcurrentMergeScheduler::new();
     reduce_open_files(&live, Some(&cms));
     assert_eq!(no_cfs_ratio(&live), 1.0);
-    assert_eq!(merge_factor(&live), 5);
+    assert_eq!(merge_factor(&live), Some(5));
     assert_eq!((cms.max_merge_count(), cms.max_thread_count()), (3, 2));
     sync_concurrent_merges(&cms).unwrap();
 
@@ -41,29 +41,47 @@ fn log_policy() {
         lmp.set_merge_factor(3).unwrap();
     });
     reduce_open_files(&live, None);
-    assert_eq!(merge_factor(&live), 3);
+    assert_eq!(merge_factor(&live), Some(3));
 }
 
 #[test]
-fn tiered_policy() {
-    let mut tmp = TieredMergePolicy::default();
-    tmp.config.max_merge_at_once = 30;
-    tmp.config.segments_per_tier = 4.0;
-    let live = LiveMergePolicy::new(PolicyKind::Tiered(tmp));
-    reduce_open_files(&live, None);
-    assert_eq!(no_cfs_ratio(&live), 1.0);
-    let PolicyKind::Tiered(tmp) = &*live.kind() else {
-        unreachable!()
-    };
-    assert_eq!(
-        (tmp.config.max_merge_at_once, tmp.config.segments_per_tier),
-        (5, 4.0)
-    );
+fn tiered_limits_are_independently_capped_for_the_writers_live_policy() {
+    for (at_once, per_tier, expected) in
+        [(30, 4.0, (5, 4.0)), (3, 12.0, (3, 5.0)), (5, 5.0, (5, 5.0))]
+    {
+        let mut tmp = TieredMergePolicy::default();
+        tmp.config.max_merge_at_once = at_once;
+        tmp.config.segments_per_tier = per_tier;
+        let writer = LiveMergePolicy::new(PolicyKind::Tiered(tmp));
+        let shared = writer.clone();
+        for _ in 0..2 {
+            reduce_open_files(&shared, None);
+            assert_eq!(no_cfs_ratio(&writer), 1.0);
+            let PolicyKind::Tiered(policy) = &*writer.kind() else {
+                panic!("tiered policy replaced");
+            };
+            assert_eq!(
+                (
+                    policy.config.max_merge_at_once,
+                    policy.config.segments_per_tier
+                ),
+                expected
+            );
+        }
+    }
 }
 
 #[test]
-fn other_policies_only_go_compound() {
+fn scheduler_limits_are_reset_even_without_a_merge_policy() {
     let live = LiveMergePolicy::new(PolicyKind::NoMerge(NoMergePolicy::default()));
     reduce_open_files(&live, None);
     assert_eq!(no_cfs_ratio(&live), 1.0);
+    let cms = ConcurrentMergeScheduler::new();
+    cms.set_max_merges_and_threads(1, 1).unwrap();
+    reduce_open_files(&live, Some(&cms));
+    assert_eq!(no_cfs_ratio(&live), 1.0);
+    assert_eq!(merge_factor(&live), None);
+    assert!(matches!(&*live.kind(), PolicyKind::NoMerge(_)));
+    assert_eq!((cms.max_merge_count(), cms.max_thread_count()), (3, 2));
+    sync_concurrent_merges(&cms).unwrap();
 }

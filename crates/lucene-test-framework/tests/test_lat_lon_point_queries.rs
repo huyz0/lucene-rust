@@ -3,12 +3,11 @@
 //! queries), over the random tests the base ports; and `GeoTestUtil`'s
 //! generators.
 
-use std::sync::Arc;
+mod geo_point_case;
+use geo_point_case::{keyed, quantize_lat, quantize_lon, rect, PointCase::Indexed};
 
-use lucene_index::document::{Document, LatLonDocValuesField, LatLonPoint};
-use lucene_search::document::geo::{lat_lon_doc_values_field, lat_lon_point, QueryRelation};
-use lucene_search::document::DocumentQuery;
-use lucene_search::extended_query::DocumentClause;
+use lucene_index::document::{Document, LatLonDocValuesField};
+use lucene_search::document::geo::{lat_lon_doc_values_field, QueryRelation};
 use lucene_search::query::Clause;
 use lucene_test_framework::geo::base_geo_point::{rect_contains_point, BaseGeoPoint, GeoPointCase};
 use lucene_test_framework::geo::geo_test_util::{
@@ -16,91 +15,8 @@ use lucene_test_framework::geo::geo_test_util::{
     next_double_internal, Rect,
 };
 use lucene_test_framework::util::lucene_test_case::LuceneTestCase;
-use lucene_util::geo::{GeoEncodingUtils, LatLonGeometry, Polygon};
+use lucene_util::geo::{LatLonGeometry, Polygon};
 use lucene_util::java_random::JavaRandom;
-
-fn clause(key: String, q: Box<dyn DocumentQuery>) -> Clause {
-    DocumentClause::new(key, Arc::from(q)).into()
-}
-
-fn quantize_lat(lat: f64) -> f64 {
-    GeoEncodingUtils::decode_latitude(GeoEncodingUtils::encode_latitude(lat).expect("a latitude"))
-}
-
-fn quantize_lon(lon: f64) -> f64 {
-    GeoEncodingUtils::decode_longitude(
-        GeoEncodingUtils::encode_longitude(lon).expect("a longitude"),
-    )
-}
-
-fn rect(
-    field: &str,
-    r: &Rect,
-    q: lucene_search::Result<Box<dyn DocumentQuery>>,
-) -> Result<Clause, String> {
-    Ok(clause(
-        format!("box {field} {r:?}"),
-        q.map_err(|e| e.to_string())?,
-    ))
-}
-
-fn keyed(key: String, q: lucene_search::Result<Box<dyn DocumentQuery>>) -> Result<Clause, String> {
-    Ok(clause(key, q.map_err(|e| e.to_string())?))
-}
-
-/// `TestLatLonPointQueries`.
-struct PointCase;
-
-impl GeoPointCase for PointCase {
-    fn add_point_to_doc(
-        &self,
-        field: &str,
-        doc: &mut Document,
-        lat: f64,
-        lon: f64,
-    ) -> Result<(), String> {
-        doc.add(LatLonPoint::new(field, lat, lon).map_err(|e| e.to_string())?);
-        Ok(())
-    }
-
-    fn new_rect_query(&self, field: &str, r: &Rect) -> Result<Clause, String> {
-        let q = lat_lon_point::new_box_query(field, r.min_lat, r.max_lat, r.min_lon, r.max_lon);
-        rect(field, r, q)
-    }
-
-    fn new_distance_query(
-        &self,
-        field: &str,
-        lat: f64,
-        lon: f64,
-        radius: f64,
-    ) -> Result<Clause, String> {
-        let q = lat_lon_point::new_distance_query(field, lat, lon, radius);
-        keyed(format!("circle {field} {lat} {lon} {radius}"), q)
-    }
-
-    fn new_polygon_query(&self, field: &str, polygons: &[Polygon]) -> Result<Clause, String> {
-        let q = lat_lon_point::new_polygon_query(field, polygons);
-        keyed(format!("polygon {field} {polygons:?}"), q)
-    }
-
-    fn new_geometry_query(
-        &self,
-        field: &str,
-        geometries: &[LatLonGeometry],
-    ) -> Result<Clause, String> {
-        let q = lat_lon_point::new_geometry_query(field, QueryRelation::Intersects, geometries);
-        keyed(format!("geometry {field} {geometries:?}"), q)
-    }
-
-    fn quantize_lat(&self, lat: f64) -> f64 {
-        quantize_lat(lat)
-    }
-
-    fn quantize_lon(&self, lon: f64) -> f64 {
-        quantize_lon(lon)
-    }
-}
 
 /// `TestLatLonDocValuesQueries`.
 struct DocValuesCase;
@@ -207,7 +123,7 @@ fn run_all<C: GeoPointCase>(name: &str, make: impl Fn() -> C) {
 
 #[test]
 fn lat_lon_point_queries() {
-    run_all("TestLatLonPointQueries", || PointCase);
+    run_all("TestLatLonPointQueries", || Indexed);
 }
 
 #[test]
@@ -223,10 +139,18 @@ fn nightly_methods_run() {
     BaseGeoPoint::new(DocValuesCase, &mut r, 1).do_random_distance_test(2000, 10);
 }
 
-/// [`PointCase`] with one kind of query answering the wrong question:
+/// The indexed case with one kind of query answering the wrong question:
 /// boxes the whole world, circles a metre at the origin, polygons and
 /// geometries a tiny square there.
-struct Wrong(&'static str);
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Wrong {
+    Box,
+    Circle,
+    Polygon,
+    Geometry,
+    AcceptPoint,
+    TerseRadius,
+}
 
 impl Wrong {
     fn tiny() -> Polygon {
@@ -247,7 +171,10 @@ impl GeoPointCase for Wrong {
         lat: f64,
         lon: f64,
     ) -> Result<(), String> {
-        PointCase.add_point_to_doc(field, doc, lat, lon)
+        if *self == Self::AcceptPoint {
+            return Ok(());
+        }
+        Indexed.add_point_to_doc(field, doc, lat, lon)
     }
     fn new_rect_query(&self, field: &str, r: &Rect) -> Result<Clause, String> {
         let world = Rect {
@@ -256,7 +183,7 @@ impl GeoPointCase for Wrong {
             min_lon: -180.0,
             max_lon: 180.0,
         };
-        PointCase.new_rect_query(field, if self.0 == "box" { &world } else { r })
+        Indexed.new_rect_query(field, if *self == Self::Box { &world } else { r })
     }
     fn new_distance_query(
         &self,
@@ -265,17 +192,19 @@ impl GeoPointCase for Wrong {
         lon: f64,
         radius: f64,
     ) -> Result<Clause, String> {
-        if self.0 == "circle" {
-            PointCase.new_distance_query(field, 0.0, 0.0, 1.0)
+        if *self == Self::Circle {
+            Indexed.new_distance_query(field, 0.0, 0.0, 1.0)
+        } else if *self == Self::TerseRadius && radius < 0.0 {
+            Err("no".into())
         } else {
-            PointCase.new_distance_query(field, lat, lon, radius)
+            Indexed.new_distance_query(field, lat, lon, radius)
         }
     }
     fn new_polygon_query(&self, field: &str, polygons: &[Polygon]) -> Result<Clause, String> {
-        if self.0 == "polygon" {
-            PointCase.new_polygon_query(field, &[Self::tiny()])
+        if *self == Self::Polygon {
+            Indexed.new_polygon_query(field, &[Self::tiny()])
         } else {
-            PointCase.new_polygon_query(field, polygons)
+            Indexed.new_polygon_query(field, polygons)
         }
     }
     fn new_geometry_query(
@@ -283,10 +212,10 @@ impl GeoPointCase for Wrong {
         field: &str,
         geometries: &[LatLonGeometry],
     ) -> Result<Clause, String> {
-        if self.0 == "geometry" {
-            PointCase.new_geometry_query(field, &[LatLonGeometry::Polygon(Self::tiny())])
+        if *self == Self::Geometry {
+            Indexed.new_geometry_query(field, &[LatLonGeometry::Polygon(Self::tiny())])
         } else {
-            PointCase.new_geometry_query(field, geometries)
+            Indexed.new_geometry_query(field, geometries)
         }
     }
     fn quantize_lat(&self, lat: f64) -> f64 {
@@ -302,23 +231,23 @@ impl GeoPointCase for Wrong {
 #[test]
 fn verify_fails_on_a_wrong_query() {
     for (kind, names) in [
-        ("box", "Rect"),
-        ("circle", "radiusMeters"),
-        ("polygon", "Polygon"),
-        ("geometry", "["),
+        (Wrong::Box, "Rect"),
+        (Wrong::Circle, "radiusMeters"),
+        (Wrong::Polygon, "Polygon"),
+        (Wrong::Geometry, "["),
     ] {
         let err = std::panic::catch_unwind(|| {
-            BaseGeoPoint::new(Wrong(kind), &mut JavaRandom::new(5), 1).random_medium();
+            BaseGeoPoint::new(kind, &mut JavaRandom::new(5), 1).random_medium();
         })
-        .expect_err(kind);
+        .expect_err("wrong query");
         let msg = err.downcast_ref::<String>().cloned().unwrap_or_default();
         assert!(
             msg.contains("some hits were wrong") && msg.contains(names),
-            "{kind}: {msg}"
+            "{kind:?}: {msg}"
         );
     }
     let err = std::panic::catch_unwind(|| {
-        BaseGeoPoint::new(Wrong("box"), &mut JavaRandom::new(5), 1).multi_valued();
+        BaseGeoPoint::new(Wrong::Box, &mut JavaRandom::new(5), 1).multi_valued();
     })
     .expect_err("multi-valued");
     let msg = err.downcast_ref::<String>().cloned().unwrap_or_default();
@@ -328,78 +257,27 @@ fn verify_fails_on_a_wrong_query() {
 /// A case that accepts what Java rejects fails the invalid-value tests.
 #[test]
 fn invalid_value_tests_fail_on_a_lenient_case() {
-    struct Lenient;
-    impl GeoPointCase for Lenient {
-        fn add_point_to_doc(
-            &self,
-            _: &str,
-            _: &mut Document,
-            _: f64,
-            _: f64,
-        ) -> Result<(), String> {
-            Ok(())
-        }
-        fn new_rect_query(&self, field: &str, _: &Rect) -> Result<Clause, String> {
-            PointCase.new_distance_query(field, 0.0, 0.0, 1.0)
-        }
-        fn new_distance_query(&self, f: &str, _: f64, _: f64, _: f64) -> Result<Clause, String> {
-            PointCase.new_distance_query(f, 0.0, 0.0, 1.0)
-        }
-        fn new_polygon_query(&self, f: &str, _: &[Polygon]) -> Result<Clause, String> {
-            PointCase.new_distance_query(f, 0.0, 0.0, 1.0)
-        }
-        fn new_geometry_query(&self, f: &str, _: &[LatLonGeometry]) -> Result<Clause, String> {
-            PointCase.new_distance_query(f, 0.0, 0.0, 1.0)
-        }
-    }
-    for which in 0..2 {
+    // Each case passes the earlier checks so that a bad box cannot mask
+    // a lenient distance query or an incomplete radius error message.
+    for (fault, expected) in [
+        (Wrong::AcceptPoint, "expected an IllegalArgumentException"),
+        (Wrong::Box, "expected an IllegalArgumentException"),
+        (Wrong::Circle, "expected an IllegalArgumentException"),
+        (Wrong::TerseRadius, "lacks"),
+    ] {
         let err = std::panic::catch_unwind(|| {
             let mut r = JavaRandom::new(5);
-            let mut b = BaseGeoPoint::new(Lenient, &mut r, 1);
-            if which == 0 {
+            let mut b = BaseGeoPoint::new(fault, &mut r, 1);
+            if fault == Wrong::AcceptPoint {
                 b.index_values();
             } else {
                 b.invalid_queries();
             }
         })
-        .expect_err("lenient");
+        .expect_err("fault went undetected");
         let msg = err.downcast_ref::<String>().cloned().unwrap_or_default();
-        assert!(
-            msg.contains("expected an IllegalArgumentException"),
-            "{msg}"
-        );
+        assert!(msg.contains(expected), "{fault:?}: {msg}");
     }
-    // A message lacking the words Java requires.
-    struct Terse;
-    impl GeoPointCase for Terse {
-        fn add_point_to_doc(
-            &self,
-            _: &str,
-            _: &mut Document,
-            _: f64,
-            _: f64,
-        ) -> Result<(), String> {
-            Err("no".into())
-        }
-        fn new_rect_query(&self, _: &str, _: &Rect) -> Result<Clause, String> {
-            Err("no".into())
-        }
-        fn new_distance_query(&self, _: &str, _: f64, _: f64, _: f64) -> Result<Clause, String> {
-            Err("no".into())
-        }
-        fn new_polygon_query(&self, _: &str, _: &[Polygon]) -> Result<Clause, String> {
-            Err("no".into())
-        }
-        fn new_geometry_query(&self, _: &str, _: &[LatLonGeometry]) -> Result<Clause, String> {
-            Err("no".into())
-        }
-    }
-    let err = std::panic::catch_unwind(|| {
-        BaseGeoPoint::new(Terse, &mut JavaRandom::new(5), 1).invalid_queries();
-    })
-    .expect_err("terse");
-    let msg = err.downcast_ref::<String>().cloned().unwrap_or_default();
-    assert!(msg.contains("lacks"), "{msg}");
 }
 
 #[test]

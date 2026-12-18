@@ -616,6 +616,32 @@ impl LeafReader for FakeLeaf {
 }
 
 #[test]
+fn missing_doc_values_do_not_hide_unrelated_leaf_data() {
+    let dir = ByteBuffersDirectory::new();
+    let (_r, inner) = leaf(&dir);
+    let mut fake = FakeLeaf::over(Arc::clone(&inner));
+    fake.dv_nowhere = true;
+    let reader = AssertingLeafReader::new(Arc::new(fake));
+    fires("no Numeric doc values for n", || {
+        let _ = reader.numeric_doc_values("n");
+    });
+    let terms = reader.terms("body").unwrap().unwrap();
+    assert_eq!(terms.min().unwrap().unwrap(), b"common");
+    let mut visitor = DocumentVisitor::all();
+    reader.document(2, &mut visitor).unwrap();
+    assert_eq!(visitor.into_document().fields.len(), 2);
+    assert!(reader.term_vectors(2).unwrap().is_none());
+    assert!(reader.point_values("n").unwrap().is_none());
+    assert!(reader.float_vector_values("n").unwrap().is_none());
+    assert!(reader.byte_vector_values("n").unwrap().is_none());
+    assert!(reader.index_sort().is_none());
+    assert_eq!(
+        reader.reader_cache_helper().map(CacheHelper::key_id),
+        inner.reader_cache_helper().map(CacheHelper::key_id)
+    );
+}
+
+#[test]
 fn a_faulty_leaf_fires() {
     let dir = ByteBuffersDirectory::new();
     let (_r, inner) = leaf(&dir);

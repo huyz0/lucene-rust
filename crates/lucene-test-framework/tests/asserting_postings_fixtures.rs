@@ -317,6 +317,7 @@ fn actual_java_consumer_assertion_order_flags_reuse_errors_and_double_close() {
     let mut count = 0;
     for line in text.lines() {
         let row: Vec<_> = line.split('\t').collect();
+        assert_eq!(row.len(), 3, "{line}");
         let name = row[0];
         let events = Events::default();
         let c = Rc::new(if name.starts_with("close-") {
@@ -514,10 +515,49 @@ fn search_error(e: lucene_search::Error) -> Error {
     }
 }
 #[test]
+fn merge_reader_preserves_term_features_and_frequencies() {
+    for (name, offsets, payloads) in [
+        ("full", true, true),
+        ("positions", false, false),
+        ("positions-payloads", false, true),
+        ("offsets-no-payloads", true, false),
+    ] {
+        let original = AssertingFieldsProducer::new(ProbeProducer {
+            events: Events::default(),
+            c: Rc::new(Case::named(name)),
+            closes: Rc::default(),
+            fail_close: 0,
+            fail_terms: false,
+            fail_integrity: false,
+            distinct: true,
+        });
+        let merge = original.get_merge_instance();
+        let terms = merge.terms("f").unwrap().unwrap();
+        assert_eq!(terms.size(), 2);
+        assert!(terms.has_freqs() && terms.has_positions());
+        assert_eq!(terms.has_offsets(), offsets, "{name}");
+        assert_eq!(terms.has_payloads(), payloads, "{name}");
+        let mut it = terms.iterator().unwrap();
+        let mut total = 0;
+        for term in [b'a', 128] {
+            assert_eq!(it.next().unwrap(), Some([term].as_slice()));
+            assert_eq!(it.doc_freq().unwrap(), 2);
+            let freq = it.total_term_freq().unwrap();
+            assert_eq!(freq, 4);
+            total += freq;
+        }
+        assert!(it.next().unwrap().is_none());
+        assert_eq!(total, terms.sum_total_term_freq());
+    }
+}
+
+#[test]
 fn actual_java_producer_wraps_terms_merge_instances_and_double_close() {
     let text = include_str!("../../../fixtures/testframework/data/asserting_postings_producer.tsv");
+    assert_eq!(text.lines().count(), 17);
     for line in text.lines() {
         let row: Vec<_> = line.split('\t').collect();
+        assert_eq!(row.len(), 3, "{line}");
         let op = row[0];
         let events = Events::default();
         let c = Case {
