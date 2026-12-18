@@ -201,3 +201,23 @@ fn a_phrase_prefetch_warms_the_first_doc_and_position_pages() {
     prefetch_query(&positions_only, &query).unwrap();
     assert!(is_resident(first_pos));
 }
+
+#[test]
+fn only_watched_range_reads_contribute_to_the_prefetch_counters() {
+    let store = Slow::default();
+    let observer = store.clone();
+    store.put("postings", b"abcdefgh".to_vec()).unwrap();
+    assert_eq!(observer.list().unwrap(), ["postings"]);
+    assert_eq!(observer.size("postings").unwrap(), 8);
+    assert_eq!(observer.get_range("postings", 0, 2).unwrap(), b"ab");
+    store.watching.store(1, Ordering::SeqCst);
+    assert_eq!(&*observer.get("postings").unwrap(), b"abcdefgh");
+    assert_eq!(store.reads.load(Ordering::SeqCst), 0);
+    assert_eq!(observer.get_range("postings", 2, 3).unwrap(), b"cde");
+    assert_eq!(store.reads.load(Ordering::SeqCst), 1);
+    assert_eq!(store.peak.load(Ordering::SeqCst), 1);
+    assert_eq!(store.in_flight.load(Ordering::SeqCst), 0);
+    store.delete("postings").unwrap();
+    assert!(observer.list().unwrap().is_empty());
+    assert!(observer.get("postings").is_err());
+}
