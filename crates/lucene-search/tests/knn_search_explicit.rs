@@ -409,6 +409,15 @@ fn buffered_vectors_merge_with_disk_hits_in_global_doc_order_after_filtering() {
     assert_eq!(ids, expected.iter().map(|&(id, _)| id).collect::<Vec<_>>());
     // All three exact matches tie across disk and both buffered segments.
     assert_eq!(&ids[..3], &[4, 80, 198]);
+    assert!(got[..3].iter().all(|hit| hit.score == 1.0));
+    for (hit, &(_, score)) in got.iter().zip(&expected) {
+        assert!(
+            (hit.score - score).abs() < 1e-6,
+            "doc {}: {} vs {score}",
+            hit.doc_id,
+            hit.score
+        );
+    }
     assert!(search(&[], f32::NAN).is_err());
     buffer.segments = 1..4;
     assert!(
