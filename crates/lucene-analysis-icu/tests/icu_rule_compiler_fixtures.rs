@@ -3,7 +3,7 @@
 //! `rulefiles` runs) against ICU4J 77.1
 //! (`fixtures/src/GenAnalysisIcuRules.java`): over Lucene's own rule files
 //! and rule sets written for each rule feature, every boundary, rule status
-//! and status vector of 360 texts equal; and for every rule set ICU4J
+//! and status vector of 422 texts equal; and for every rule set ICU4J
 //! rejects, the same error code at the same line and column.
 
 use lucene_analysis_icu::icu4j::rbbi::{RuleBasedBreakIterator, DONE};
@@ -67,6 +67,7 @@ fn expected_error(tsv: &str) -> Option<String> {
 #[test]
 fn compiled_rules_match_icu4j() {
     let texts = texts();
+    assert_eq!(texts.len(), 422);
     let mut compiled = 0;
     let mut refused = 0;
     for name in names() {
@@ -100,7 +101,7 @@ fn compiled_rules_match_icu4j() {
         compiled += 1;
     }
     assert_eq!(compiled, 32, "rule sets compiled");
-    println!("{refused} rule sets refused");
+    assert_eq!(refused, 25, "rule sets refused");
 }
 
 /// `UCharacter.getCharFromExtendedName` over the names ICU4J reports for a
@@ -121,7 +122,7 @@ fn character_names_match_icu4j() {
         assert_eq!(got, want, "{name:?}");
         n += 1;
     }
-    assert!(n > 4000, "{n} names probed");
+    assert_eq!(n, 5621, "names probed");
 }
 
 /// `AnalysisRows.esc`'s inverse: a backslash, a tab, a newline and a
@@ -129,19 +130,25 @@ fn character_names_match_icu4j() {
 /// surrogate (as `u` and four hex digits).
 fn unescape(s: &str) -> String {
     let mut units: Vec<u16> = Vec::new();
-    let mut it = s.chars().peekable();
+    let mut it = s.chars();
     while let Some(c) = it.next() {
         if c == '\\' {
             match it.next() {
                 Some('u') => {
-                    let hex: String = (0..4).filter_map(|_| it.next()).collect();
+                    let hex: String = it.by_ref().take(4).collect();
+                    assert_eq!(hex.chars().count(), 4, "short Unicode escape");
+                    assert!(
+                        hex.bytes().all(|b| b.is_ascii_hexdigit()),
+                        "invalid Unicode escape"
+                    );
                     units.push(u16::from_str_radix(&hex, 16).unwrap());
                 }
                 Some('t') => units.push(9),
                 Some('n') => units.push(10),
                 Some('r') => units.push(13),
-                Some(other) => units.push(other as u16),
-                None => units.push(u16::from(b'\\')),
+                Some('\\') => units.push(u16::from(b'\\')),
+                Some(other) => panic!("unknown name escape {other:?}"),
+                None => panic!("unfinished name escape"),
             }
         } else {
             let mut b = [0u16; 2];
@@ -149,4 +156,19 @@ fn unescape(s: &str) -> String {
         }
     }
     String::from_utf16_lossy(&units)
+}
+
+#[test]
+fn name_probes_decode_controls_and_utf16_before_lookup() {
+    use lucene_analysis_icu::icu4j::unames::char_from_extended_name;
+    let name = unescape(r"LATIN SMALL LETTER \u0061");
+    assert_eq!(char_from_extended_name(&name), Some(0x61));
+    assert_eq!(unescape(r"\\\n\t\r\u0000"), "\\\n\t\r\0");
+    assert_eq!(unescape(r"\uD83D\uDE80\uD800"), "🚀\u{fffd}");
+    for malformed in [r"\u41", r"\u+041", r"\q", "x\\"] {
+        assert!(
+            std::panic::catch_unwind(|| unescape(malformed)).is_err(),
+            "{malformed}"
+        );
+    }
 }

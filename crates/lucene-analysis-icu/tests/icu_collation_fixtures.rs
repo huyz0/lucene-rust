@@ -85,12 +85,38 @@ fn hex(bytes: &[u8]) -> String {
 #[test]
 fn collators_and_keys() {
     let strings = strings();
+    assert_eq!(strings.len(), 1687);
+    let configs = read("coll_configs.tsv");
+    assert_eq!(configs.lines().count(), 1829);
+    let failures = compare_configs(&strings, &configs);
+    assert!(
+        failures.is_empty(),
+        "{} failures:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+}
+
+fn compare_configs(strings: &[Vec<u16>], configs: &str) -> Vec<String> {
     let mut failures = Vec::new();
-    let mut rows = 0;
-    for line in read("coll_configs.tsv").lines() {
-        rows += 1;
+    for line in configs.lines() {
+        if failures.len() >= 40 {
+            break;
+        }
         let cols: Vec<&str> = line.split('\t').collect();
         let spec = cols[0];
+        let expected = if cols.get(1) == Some(&"X") {
+            3
+        } else {
+            strings.len().div_ceil(100).checked_add(3).unwrap()
+        };
+        if cols.len() != expected {
+            failures.push(format!(
+                "{spec}: expected {expected} columns, got {}",
+                cols.len()
+            ));
+            continue;
+        }
         let c = match collator(spec) {
             Ok(c) => c,
             Err(e) => {
@@ -125,22 +151,42 @@ fn collators_and_keys() {
             for s in block {
                 h = fnv(h, &c.raw_collation_key_utf16(s));
             }
-            if format!("{h:x}") != cols[3 + b] {
+            if format!("{h:x}") != cols[3..][b] && failures.len() < 40 {
                 failures.push(format!("{spec}: block {b} differs"));
                 break;
             }
         }
-        if failures.len() > 40 {
-            break;
-        }
     }
-    assert!(rows > 1800, "{rows} rows");
-    assert!(
-        failures.is_empty(),
-        "{} failures:\n{}",
-        failures.len(),
-        failures.join("\n")
+    failures
+}
+
+#[test]
+fn config_comparison_reports_each_kind_of_disagreement() {
+    let configs = concat!(
+        "en|strength=7\tX\tMissingResourceException\n",
+        "en\tX\tIllegalArgumentException\n",
+        "en\tbogus\tbogus\twrong\n",
+        "en\ten\t\n",
+        "en\ten\t\t0\t1\n"
     );
+    let failures = compare_configs(&[vec![0x61]], configs);
+    assert_eq!(failures.len(), 6, "{failures:?}");
+    for (failure, expected) in failures.iter().zip([
+        "Rust IllegalArgumentException",
+        "Rust built a collator",
+        "locales Rust",
+        "block 0 differs",
+        "expected 4 columns, got 3",
+        "expected 4 columns, got 5",
+    ]) {
+        assert!(failure.contains(expected), "{failure}");
+    }
+}
+
+#[test]
+fn a_large_mismatch_stops_after_the_diagnostic_limit() {
+    let repeated = "en\tX\tIllegalArgumentException\n".repeat(50);
+    assert_eq!(compare_configs(&[], &repeated).len(), 40);
 }
 
 #[test]
@@ -157,6 +203,7 @@ fn full_keys() {
     ] {
         let c = collator(spec).unwrap();
         let expected = read(&format!("coll_keys_{name}.tsv"));
+        assert_eq!(expected.lines().count(), strings.len(), "{name}: key count");
         for (i, (s, want)) in strings.iter().zip(expected.lines()).enumerate() {
             let got = hex(&c.raw_collation_key_utf16(s));
             assert_eq!(got, want, "{name}: string {i} {:04x?}", s);
@@ -180,6 +227,7 @@ fn lucene_classes() {
         for line in &lines {
             let row = rows.next().unwrap();
             let cols: Vec<&str> = row.split('\t').collect();
+            assert_eq!(cols.len(), 3, "{loc}: {line}");
             assert_eq!(cols[0], loc);
             let mut ts = a.token_stream("f", line).unwrap();
             ts.reset().unwrap();
