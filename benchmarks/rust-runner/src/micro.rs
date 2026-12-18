@@ -1306,7 +1306,7 @@ fn bench_term_seek(w: Duration, m: Duration, index: &str) {
         let mut it = field.iter();
         let mut n = 0usize;
         while let Some((t, _)) = it.next() {
-            if n % 97 == 0 {
+            if n.is_multiple_of(97) {
                 terms.push(t.to_vec());
             }
             n += 1;

@@ -695,7 +695,7 @@ pub fn bench_stored_fields_write(w: Duration, m: Duration) {
     ];
     for (case, write) in cases {
         let (fdt, fdx, _) = write(&docs, &id, "");
-        if !selected(&case[..]) {
+        if !selected(case) {
             continue;
         }
         let mut digest = Fnv::new();
