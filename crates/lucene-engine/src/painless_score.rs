@@ -2369,3 +2369,6 @@ impl lucene_search::intervals::IntervalAccept for IntervalAccepter {
 
 mod similarity;
 pub use similarity::*;
+
+#[cfg(test)]
+mod tests;

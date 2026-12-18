@@ -316,6 +316,13 @@ fn missing_members() {
     let Ok(list) = std::fs::read_to_string("/tmp/members.txt") else {
         return;
     };
+    for missing in missing_signatures(&list) {
+        println!("MISSING {missing}");
+    }
+}
+
+fn missing_signatures(list: &str) -> Vec<String> {
+    let mut missing = Vec::new();
     let mut env = NoEnv;
     let mut vm = Vm::new(std::rc::Rc::new(crate::vm::Program::default()), &mut env);
     for line in list.lines() {
@@ -330,7 +337,105 @@ fn missing_members() {
                 Some(Ok(_)) => true,
             };
         if !found {
-            println!("MISSING {class} {name}/{arity}");
+            missing.push(format!("{class} {name}/{arity}"));
         }
     }
+    missing
+}
+
+#[test]
+fn temporal_member_probe_distinguishes_a_missing_method_from_invalid_arguments() {
+    let signatures = format!("{ZONED} getYear 0\n{INSTANT} plusSeconds 1\n{DURATION} unknown 0");
+    assert_eq!(
+        missing_signatures(&signatures),
+        [format!("{DURATION} unknown/0")]
+    );
+}
+
+#[test]
+fn temporal_comparisons_order_instants_before_local_components() {
+    let epoch = at(0, 0);
+    let ahead = Zoned::of_instant(epoch.instant().unwrap(), 3600).unwrap();
+    let behind = Zoned::of_instant(epoch.instant().unwrap(), -3600).unwrap();
+    assert_eq!(behind.compare_to(&epoch), Some(-1));
+    assert_eq!(ahead.compare_to(&epoch), Some(1));
+    assert_eq!(epoch.compare_to(&at(0, 1)), Some(-1));
+    assert!(epoch.java_equals(&at(0, 0)));
+    assert!(!epoch.java_equals(&ahead));
+    assert_eq!(epoch.compare_to(&Dur::ZERO), None);
+    for (first, second) in [(31, 32), (59, 60)] {
+        let midnight = at(first * 86400, 0);
+        let west = Zoned::of_instant(midnight.instant().unwrap(), -3600).unwrap();
+        assert!(west.compare_to(&midnight).unwrap() < 0);
+        assert!(midnight.compare_to(&at(second * 86400, 0)).unwrap() < 0);
+    }
+}
+
+#[test]
+fn temporal_types_keep_their_java_natural_order_and_reject_unrelated_types() {
+    fn ordered(left: &dyn JObject, right: &dyn JObject) {
+        assert!(left.compare_to(right).unwrap() < 0);
+        assert!(right.compare_to(left).unwrap() > 0);
+        assert!(left.java_equals(left));
+        assert!(!left.java_equals(right));
+        assert_eq!(left.compare_to(&at(0, 0)), None);
+    }
+    ordered(&Inst::of(-1, 0).unwrap(), &Inst::of(0, 0).unwrap());
+    ordered(&Dur::ZERO, &Dur::of(1, 0).unwrap());
+    // ZoneOffset compares eastern offsets first.
+    ordered(&Offset(3600), &Offset(0));
+    ordered(&DayOfWeek(0), &DayOfWeek(1));
+    ordered(&Month(0), &Month(11));
+    ordered(&Unit(0), &Unit(15));
+    ordered(&Field(0), &Field(1));
+}
+
+#[test]
+fn era_changes_and_subsecond_amounts_round_trip_across_epoch_boundaries() {
+    let epoch = at(0, 0);
+    let before = epoch.plus_unit(-1, Unit(14)).unwrap();
+    assert_eq!(before.ymd(), (-1969, 1, 1));
+    assert_eq!(before.plus_unit(1, Unit(14)).unwrap(), epoch);
+    assert_eq!(epoch.plus_unit(0, Unit(14)).unwrap(), epoch);
+    assert!(epoch.plus_unit(1, Unit(14)).is_err());
+    let d = Dur::of(1, 250_000_000).unwrap();
+    let earlier = epoch.plus_amount(d, -1).unwrap();
+    assert_eq!(earlier, at(-2, 750_000_000));
+    assert_eq!(earlier.plus_amount(d, 1).unwrap(), epoch);
+    assert_eq!(
+        utc_from_nanos(-1).unwrap().java_to_string(),
+        "1969-12-31T23:59:59.999999999Z"
+    );
+    assert_eq!(epoch.until(earlier, Unit(0)).unwrap(), -1_250_000_000);
+}
+
+#[test]
+fn calendar_units_have_estimated_durations_but_count_complete_calendar_periods() {
+    for (unit, seconds) in [
+        (9, 2_629_746),
+        (10, 31_556_952),
+        (11, 315_569_520),
+        (12, 3_155_695_200),
+        (13, 31_556_952_000),
+        (14, 31_556_952_000_000_000),
+    ] {
+        assert_eq!(Unit(unit).duration(), Dur::of(seconds, 0).unwrap());
+    }
+    assert_eq!(
+        Unit(15).duration(),
+        Dur {
+            secs: i64::MAX,
+            nanos: 999_999_999
+        }
+    );
+    let start = days_from_civil(1, 1, 1);
+    let end = days_from_civil(2000, 12, 31);
+    for (unit, count) in [(11, 199), (12, 19), (13, 1), (14, 0)] {
+        assert_eq!(date_until(start, end, Unit(unit)).unwrap(), count);
+    }
+    assert_eq!(
+        date_until(days_from_civil(0, 12, 31), start, Unit(14)).unwrap(),
+        1
+    );
+    assert!(date_until(start, end, Unit(15)).is_err());
 }

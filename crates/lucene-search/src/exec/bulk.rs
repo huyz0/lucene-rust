@@ -2332,3 +2332,94 @@ pub(crate) mod test_only_req_scorer_opt {
         WINDOWS.with(|w| w.replace(0))
     }
 }
+
+#[cfg(test)]
+mod window_tests {
+    use super::*;
+    use crate::exec::leaf::DocList;
+
+    #[derive(Default)]
+    struct Hits(Vec<(i32, f32)>);
+
+    impl ScoringCollector for Hits {
+        fn collect(&mut self, doc_id: i32, score: f32) {
+            self.0.push((doc_id, score));
+        }
+    }
+
+    #[test]
+    fn dismax_resumes_without_reusing_scores_from_the_previous_window() -> Result<()> {
+        let child = |docs, scores| (Bulk::scorer(Box::new(DocList::new(docs, scores))), 0);
+        let subs = vec![
+            child(
+                vec![0, 1, 64, 4096, 4097, 8200],
+                vec![10., 9., 4., 2., 1., 3.],
+            ),
+            child(vec![1, 64, 4096, 4098, 8200], vec![3., 8., 7., 0., 6.]),
+        ];
+        let mut bulk = Bulk::DisMaxOf(Box::new(DisMaxOf::new(subs, Some(8201))));
+        assert_eq!(bulk.kind(), "dismax_of");
+        assert_eq!(bulk.cost(), 11);
+        let mut live = FixedBitSet::new(8201);
+        live.set_range(0, 8201);
+        live.clear(64);
+        let mut hits = Hits::default();
+        // Start at 1 so that 4097 occupies the same slot in the next window.
+        let next = bulk.score(Mode::TopScores, Some(&live), &mut hits, 1, 4100)?;
+        assert_eq!(next, 8200);
+        assert_eq!(hits.0, [(1, 9.), (4096, 7.), (4097, 1.), (4098, 0.)]);
+        hits.0.clear();
+        assert_eq!(
+            bulk.score(Mode::TopScores, Some(&live), &mut hits, next, NO_MORE_DOCS)?,
+            NO_MORE_DOCS
+        );
+        assert_eq!(hits.0, [(8200, 6.)]);
+        Ok(())
+    }
+
+    #[test]
+    fn top_scores_dismax_filters_after_selecting_its_bulk_children() -> Result<()> {
+        use crate::exec::cache::{CachedScorer, CachedSet};
+        use crate::query::{DisjunctionMaxQuery, MatchAllDocsQuery, TermQuery};
+        let fields = lucene_codecs::blocktree::BlockTreeFields::default();
+        let ctx = LeafContext {
+            fields: &fields,
+            doc_in: None,
+            pos_in: None,
+            pay_in: None,
+            live_docs: None,
+            points: None,
+            norms: None,
+            global: None,
+            max_doc: Some(5),
+            cache: None,
+            reader: None,
+            similarity: None,
+        };
+        let all = Clause::MatchAllDocs(MatchAllDocsQuery::new(5));
+        let missing = Clause::Term(TermQuery::new("absent", "word"));
+        let dismax =
+            |b| Clause::DisjunctionMax(Box::new(DisjunctionMaxQuery::new([all.clone(), b], 0.)));
+        let single = bulk_clause(&ctx, &dismax(missing), 2., Mode::TopScores)?.unwrap();
+        assert_ne!(single.kind(), "dismax_of");
+        let pair = bulk_clause(&ctx, &dismax(all.clone()), 2., Mode::TopScores)?.unwrap();
+        assert_eq!(pair.kind(), "dismax_of");
+        let mut bits = FixedBitSet::new(5);
+        bits.set(1);
+        bits.set(4);
+        let filter = CachedScorer::new(std::sync::Arc::new(CachedSet::Bits {
+            bits,
+            cardinality: 2,
+        }));
+        let mut filtered = Bulk::Filtered(Box::new(pair), Box::new(filter));
+        assert_eq!(filtered.kind(), "filtered");
+        assert_eq!(filtered.cost(), 2);
+        let mut hits = Hits::default();
+        assert_eq!(
+            filtered.score(Mode::TopScores, None, &mut hits, 0, NO_MORE_DOCS)?,
+            NO_MORE_DOCS
+        );
+        assert_eq!(hits.0, [(1, 2.), (4, 2.)]);
+        Ok(())
+    }
+}

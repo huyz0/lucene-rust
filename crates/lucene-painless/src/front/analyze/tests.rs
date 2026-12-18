@@ -710,3 +710,66 @@ fn assignment_requires_a_writable_member() {
         assert!(matches!(refusal(src), Refusal::Unsupported(_)), "{src}");
     }
 }
+
+#[test]
+fn lambda_captures_follow_nested_control_flow_and_reference_receivers() {
+    let result = eval(
+        r#"
+        int limit=3; int step=2; int fallback=99;
+        String prefix='ok';
+        Optional.of(1).map(x -> {
+            int sum=0;
+            for (int i=0;i<limit;i++) {
+                if (i==1) { continue; } else { sum+=step; }
+            }
+            int j=0;
+            for (j=0; j<limit; j++) { if (j==1) break; sum+=step; }
+            while (j<limit) { j++; }
+            do { j--; } while (j>0);
+            for (v in [step]) { sum+=v; }
+            try {
+                Map values = ['k':sum];
+                int[] a = new int[] { step };
+                if (!(prefix instanceof String)) return fallback;
+                sum = Optional.of(values.k + a[0]).map(y -> { return y+step; }).get();
+            } catch (Exception e) {
+                return fallback;
+            }
+            return sum;
+        }).get()
+    "#,
+    );
+    assert!(matches!(result, Value::Int(12)), "{result:?}");
+    let result = eval(
+        "String s='abc'; Optional.of(1).map(x -> Optional.empty().orElseGet(s::length)).get()",
+    );
+    assert!(matches!(result, Value::Int(3)));
+}
+
+#[test]
+fn method_references_distinguish_bound_unbound_and_dynamic_receivers() {
+    let ast = parse(
+        "def o = Optional.of('abc'); o.map(String::length).get()",
+        &Limits::default(),
+    )
+    .unwrap();
+    assert!(
+        matches!(compile(&analyze(&ast).unwrap()), Err(crate::Error::Unsupported(reason)) if reason.contains("String::length"))
+    );
+
+    for src in [
+        "Optional.of('abc').map(String::length).get()",
+        "def o = Optional.of('3'); o.map(Integer::parseInt).get()",
+        "def o = Optional.empty(); String s='abc'; o.orElseGet(s::length)",
+    ] {
+        assert!(matches!(eval(src), Value::Int(3)), "{src}");
+    }
+    assert!(
+        message("Optional.of(1).map(this::missing)").contains("function [missing] is not defined")
+    );
+    assert!(
+        message("int pair(int a,int b){a+b} Optional.of(1).map(this::pair)")
+            .contains("different number of arguments")
+    );
+    assert!(message("Optional.of(1).map(String::missing)").contains("function reference"));
+}

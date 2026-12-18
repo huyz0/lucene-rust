@@ -337,4 +337,44 @@ mod tests {
         // `_score` is not a variable of a filter.
         assert!(compile("_score", 2).is_err());
     }
+
+    #[test]
+    fn field_discovery_visits_control_flow_and_collection_updates_without_guessing_dynamic_keys() {
+        let script = lower(
+            r#"
+            def x=0;
+            while (doc['cond'].value) { x=doc['loop'].value; break; }
+            if (doc['test'].value) { x=doc['yes'].value; } else { x=doc['no'].value; }
+            try { x=doc['attempt'].value; } catch (Exception e) { x=doc['fallback'].value; }
+            Map m=[doc['key'].value:doc['entry'].value];
+            List l=[0]; l[0]=doc['list'].value;
+            double[] a=new double[1]; a[0]=doc['array'].value;
+            def d=l; d[0]=doc['dynamic'].value;
+            for (v in l) { x+=doc['each'].value; }
+            if (params.x instanceof String) { x+=doc[params.x].value; }
+            return x + _score;
+        "#,
+        );
+        assert_eq!(
+            doc_fields(&script),
+            [
+                "cond", "loop", "test", "yes", "no", "attempt", "fallback", "key", "entry", "list",
+                "array", "dynamic", "each"
+            ]
+        );
+        assert!(reads_score(&script));
+    }
+
+    #[test]
+    fn refusal_text_distinguishes_invalid_source_from_unavailable_features() {
+        let error = compile("return 1;", 99).unwrap_err();
+        assert_eq!(error.to_string(), "unsupported: script context 99");
+        let error = compile("int n = 1; n.bad = 2;", 17).unwrap_err();
+        assert!(error.to_string().starts_with("unsupported: assignment"));
+        let error = compile("return 'text';", 1).unwrap_err();
+        let Refused::Compile { message, offset } = &error else {
+            panic!("{error}")
+        };
+        assert_eq!(error.to_string(), format!("{message} at offset {offset}"));
+    }
 }

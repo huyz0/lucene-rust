@@ -228,3 +228,125 @@ fn adapt_return(v: Value, ret: &str) -> Result<Value, Throw> {
         None => Ok(v),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::vm::{ParamsEnv, Program};
+
+    fn reference(target: Target) -> Value {
+        Value::object(Lambda {
+            target,
+            captures: vec![],
+            iface: None,
+            ret: None,
+        })
+    }
+
+    #[test]
+    fn by_name_references_dispatch_on_actual_arity_and_receiver() {
+        let mut env = ParamsEnv::default();
+        let mut vm = Vm::new(Rc::new(Program::default()), &mut env);
+        let by_name =
+            |class: &str, name: &str| reference(Target::ByName(class.into(), name.into()));
+        let length = by_name("java.lang.String", "length");
+        assert!(matches!(
+            invoke(&mut vm, &length, &[Value::str("abc")]),
+            Ok(Value::Int(3))
+        ));
+        assert_eq!(
+            invoke(&mut vm, &length, &[])
+                .unwrap_err()
+                .message()
+                .as_deref(),
+            Some("reference without a receiver")
+        );
+        for ctor in [
+            by_name("java.util.ArrayList", "new"),
+            reference(Target::Ctor("java.util.ArrayList".into())),
+        ] {
+            assert_eq!(invoke(&mut vm, &ctor, &[]).unwrap().java_to_string(), "[]");
+        }
+        for bad in [
+            by_name("java.lang.Integer", "new"),
+            reference(Target::Ctor("java.lang.Integer".into())),
+            reference(Target::Static(
+                "java.lang.Integer".into(),
+                "parseInt".into(),
+            )),
+        ] {
+            let error = invoke(&mut vm, &bad, &[]).unwrap_err();
+            assert_eq!(error.class(), crate::api::UNSUPPORTED);
+            assert!(error.message().unwrap().ends_with("/0"));
+        }
+        let object = Throw::illegal_arg("not callable").0;
+        assert_eq!(
+            invoke(&mut vm, &object, &[]).unwrap_err().class(),
+            "java.lang.ClassCastException"
+        );
+        assert_eq!(
+            adapt_return(Value::Null, "int").unwrap_err().class(),
+            "java.lang.NullPointerException"
+        );
+    }
+
+    #[test]
+    fn default_function_methods_apply_arguments_in_the_requested_order() {
+        let mut env = ParamsEnv::default();
+        let mut vm = Vm::new(Rc::new(Program::default()), &mut env);
+        let length = Lambda {
+            target: Target::Virtual("length".into()),
+            captures: vec![],
+            iface: Some("java.util.function.Function".into()),
+            ret: None,
+        };
+        assert!(length.instance_of("java.util.function.Function"));
+        assert!(length.instance_of("java.lang.Object"));
+        assert!(!length.instance_of("java.util.Comparator"));
+        let this = Value::object(length.clone());
+        let trim = reference(Target::Virtual("trim".into()));
+        let to_string = reference(Target::Virtual("toString".into()));
+        let composed = length
+            .call(&mut vm, &this, "compose", &[trim])
+            .unwrap()
+            .unwrap();
+        let after = length
+            .call(&mut vm, &this, "andThen", &[to_string])
+            .unwrap()
+            .unwrap();
+        let args = [Value::str(" abc ")];
+        assert!(matches!(
+            invoke(&mut vm, &composed, &args),
+            Ok(Value::Int(3))
+        ));
+        assert!(matches!(invoke(&mut vm, &after, &args), Ok(Value::Str(v)) if &*v == "5"));
+    }
+
+    #[test]
+    fn comparator_chaining_uses_case_only_as_a_tie_breaker() {
+        let mut env = ParamsEnv::default();
+        let mut vm = Vm::new(Rc::new(Program::default()), &mut env);
+        let primary = Lambda {
+            target: Target::Virtual("compareToIgnoreCase".into()),
+            captures: vec![],
+            iface: None,
+            ret: None,
+        };
+        assert!(primary.instance_of("java.util.Comparator"));
+        let secondary = reference(Target::Virtual("compareTo".into()));
+        let comparator = primary
+            .call(
+                &mut vm,
+                &Value::object(primary.clone()),
+                "thenComparing",
+                &[secondary],
+            )
+            .unwrap()
+            .unwrap();
+        for (left, right, order) in [("a", "B", -1), ("a", "A", 1), ("a", "a", 0)] {
+            let result =
+                invoke(&mut vm, &comparator, &[Value::str(left), Value::str(right)]).unwrap();
+            assert!(matches!(result, Value::Int(n) if n == order));
+        }
+    }
+}

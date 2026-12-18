@@ -2118,3 +2118,242 @@ mod tests {
         assert_eq!(v.docs, vec![5, 6, 7, 9]);
     }
 }
+
+#[cfg(test)]
+mod range_runs {
+    use super::*;
+    use crate::directory_reader::DirectoryReader;
+    use lucene_codecs::doc_values::Lucene90DocValuesFormat;
+    use lucene_index::document::{Document, LongPoint, NumericDocValuesField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+    use lucene_store::byte_buffers_directory::ByteBuffersDirectory;
+
+    #[test]
+    fn confirmed_runs_stop_before_a_partial_block() -> Result<()> {
+        let dir = ByteBuffersDirectory::new();
+        {
+            let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+            writer.set_default_doc_values_format(Lucene90DocValuesFormat::rust_adaptive());
+            for id in 0..5300 {
+                let mut doc = Document::new();
+                doc.add(NumericDocValuesField::indexed_field("skip", id));
+                doc.add(NumericDocValuesField::new("zone", id));
+                writer.add_fields_document(&doc).unwrap();
+            }
+            writer.commit().unwrap();
+        }
+        let reader = DirectoryReader::open(&dir)?;
+        let opened = reader.open_segments()?;
+        let ctx = crate::function::leaf_context(&opened.as_open_segments()[0], None, None, None);
+        for field in ["zone", "skip"] {
+            let q = NumericDocValuesRangeQuery::new(field, 0, 4200);
+            let mut s = numeric_range(&ctx, &q, 1., Mode::NoScores)?.unwrap();
+            assert!(s.two_phase());
+            assert_eq!(s.advance(13)?, 13);
+            assert!(s.matches()?);
+            assert_eq!(s.two_phase_run_end(), 4096, "{field}");
+            assert_eq!(s.advance(4200)?, 4200);
+            assert!(s.matches()?);
+            assert_eq!(s.two_phase_run_end(), 4200);
+            assert_eq!(s.next_doc()?, 4201);
+            assert!(!s.matches()?);
+            assert_eq!(s.advance(5300)?, NO_MORE_DOCS);
+            assert_eq!(s.two_phase_run_end(), NO_MORE_DOCS);
+        }
+        let q = NumericDocValuesRangeQuery::new("zone", 4096, 5300);
+        let mut tail = numeric_range(&ctx, &q, 1., Mode::NoScores)?.unwrap();
+        assert_eq!(tail.next_doc()?, 4096);
+        assert_eq!(tail.two_phase_run_end(), 5300);
+        Ok(())
+    }
+
+    #[test]
+    fn masked_multi_value_points_count_each_live_document_once() -> Result<()> {
+        let dir = ByteBuffersDirectory::new();
+        {
+            let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+            for values in [[1, 2], [2, 3], [4, 5], [1, 8], [9, 9]] {
+                let mut d = Document::new();
+                for v in values {
+                    d.add(LongPoint::new("p", &[v]).unwrap());
+                }
+                writer.add_fields_document(&d).unwrap();
+            }
+            writer.commit().unwrap();
+        }
+        let reader = DirectoryReader::open(&dir)?;
+        let mut opened = reader.open_segments()?;
+        opened.open_points()?;
+        let points = opened.as_open_segments()[0].points.unwrap();
+        let encode = |value| {
+            let mut bytes = [0; 8];
+            lucene_util::numeric_utils::long_to_sortable_bytes(value, &mut bytes, 0);
+            bytes
+        };
+        let mut live = FixedBitSet::new(5);
+        live.set_range(0, 5);
+        live.clear(1);
+        let count =
+            |field, lo, hi| masked_long_count(points, &live, field, &encode(lo), &encode(hi));
+        assert_eq!(count("p", 1, 3)?, Some(2));
+        assert_eq!(count("p", 2, 2)?, Some(1));
+        assert_eq!(count("p", 1, 9)?, Some(4));
+        assert_eq!(count("p", 10, 15)?, Some(0));
+        assert_eq!(count("absent", 1, 3)?, Some(0));
+        // Without the live mask an enclosing box can count documents
+        // directly. A partial box cannot count points as distinct documents.
+        let unmasked =
+            |name, lo, hi| point_range_count(points, name, &encode(lo), &encode(hi), 1, 8);
+        assert_eq!(unmasked("p", 1, 9)?, Some(5));
+        assert_eq!(unmasked("p", 1, 3)?, None);
+        assert_eq!(unmasked("absent", 1, 3)?, Some(0));
+        assert_eq!(point_range_count(points, "p", &[1], &[3], 1, 1)?, None);
+        let ctx = crate::function::leaf_context(&opened.as_open_segments()[0], None, None, None);
+        for (dims, width, expected) in [(2, 8, "numIndexDimensions=1"), (1, 4, "bytesPerDim=8")] {
+            assert!(matches!(points_field(&ctx,"p",dims,width,true),
+              Err(crate::Error::IllegalArgument(reason)) if reason.contains(expected)));
+        }
+        let number = points.field_number("p").unwrap();
+        let matcher = || {
+            points
+                .reader
+                .range_matcher(number, &encode(1), &encode(3))
+                .unwrap()
+        };
+        verify_word_boundaries::<false>(matcher());
+        verify_word_boundaries::<true>(matcher());
+        Ok(())
+    }
+
+    // A cell wholly inside (outside in inverse mode) may report ranges or
+    // bit sets. Both representations must clip at the segment's last bit.
+    fn verify_word_boundaries<const INVERSE: bool>(matcher: lucene_codecs::points::RangeMatcher) {
+        let mut visitor = BitsRangeVisitor::<INVERSE> {
+            matcher,
+            words: if INVERSE {
+                vec![u64::MAX, u64::MAX, 7]
+            } else {
+                vec![0; 3]
+            },
+            len: 131,
+        };
+        assert!(visitor.visit_range(1, 2));
+        assert!(visitor.visit_range(60, 69));
+        assert!(visitor.visit_range(131, 1));
+        assert!(visitor.visit_bitset(&[0b101, 1], 5, 3));
+        assert!(visitor.visit_bitset(&[0b1100, 1], 128, 3));
+        let bits = FixedBitSet::from_words(visitor.words, 131);
+        for doc in 0..131 {
+            let selected = matches!(doc, 1 | 2 | 5 | 7 | 60..=128 | 130);
+            assert_eq!(bits.get(doc), selected != INVERSE, "doc {doc}");
+        }
+        assert_eq!(bits.words()[2] & !7, 0);
+    }
+
+    #[test]
+    fn scored_document_ranges_prune_only_strictly_lower_competitors() -> Result<()> {
+        for prune in [false, true] {
+            let mut hits = ScoredDocs {
+                docs: vec![2, 5, 6, 9, 11],
+                scores: vec![2., 1., 3., 2., 5.],
+                doc: -1,
+                at: 0,
+                max: 5.,
+                min: 0.,
+                prune,
+            };
+            assert_eq!(hits.cost(), 5);
+            assert_eq!(hits.next_doc()?, 2);
+            hits.set_min_competitive_score(3.)?;
+            assert_eq!(hits.advance(4)?, if prune { 6 } else { 5 });
+            assert_eq!(hits.score()?, if prune { 3. } else { 1. });
+            assert_eq!(hits.max_score(NO_MORE_DOCS)?, 5.);
+            hits.set_min_competitive_score(5.)?;
+            assert_eq!(hits.next_doc()?, if prune { 11 } else { 6 });
+            assert_eq!(hits.advance(12)?, NO_MORE_DOCS);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn range_iterators_agree_on_the_same_half_open_interval() -> Result<()> {
+        let mut bits = FixedBitSet::new(70);
+        bits.set_range(0, 70);
+        assert!(bits_range(&FixedBitSet::new(70), 62, 66, 1., Mode::Complete).is_none());
+        let mut dense = DocRange {
+            doc: -1,
+            min: 62,
+            max: 66,
+        };
+        let mut sparse = BitsRange {
+            bits: &bits,
+            doc: -1,
+            min: 62,
+            max: 66,
+            cost: 4,
+        };
+        let mut checked = TwoPhaseDocs {
+            doc: -1,
+            max_doc: 70,
+            accept: |d| Ok((62..66).contains(&d)),
+            match_cost: 1.,
+        };
+        for s in [&mut dense as &mut dyn Scorer, &mut sparse, &mut checked] {
+            assert_eq!(s.max_score(NO_MORE_DOCS)?, 0.);
+            for doc in 62..66 {
+                assert_eq!(crate::exec::exact_next(s)?, doc);
+                assert_eq!(s.score()?, 0.);
+            }
+            assert_eq!(crate::exec::exact_next(s)?, NO_MORE_DOCS);
+        }
+        for doc in 60..70 {
+            assert_eq!(sparse.contains(doc), dense.contains(doc));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn skip_runs_expand_only_through_fully_matching_enclosing_intervals() -> Result<()> {
+        let dir = ByteBuffersDirectory::new();
+        {
+            let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+            writer.set_default_doc_values_format(Lucene90DocValuesFormat::new(16).unwrap());
+            for id in 0..256 {
+                let mut doc = Document::new();
+                doc.add(NumericDocValuesField::indexed_field("n", id));
+                if id != 5 {
+                    doc.add(NumericDocValuesField::new("sparse", id));
+                }
+                writer.add_fields_document(&doc).unwrap();
+            }
+            writer.commit().unwrap();
+        }
+        let reader = DirectoryReader::open(&dir)?;
+        let seg = &reader.segment_readers()[0];
+        let number = seg.field_infos().field_by_name("n").unwrap().number;
+        let index = seg.doc_values_skip_index(number)?.unwrap();
+        for (upper, end) in [(127, 128), (126, 16)] {
+            let skipper = lucene_codecs::doc_values::DocValuesSkipper::new(index);
+            let mut s = SkipBlockRange::new(skipper, 0, upper, |_, _| {
+                panic!("a whole interval needs no reads")
+            });
+            assert_eq!(s.next_doc()?, 0);
+            assert!(s.matches()?);
+            assert_eq!(s.two_phase_run_end(), end);
+            assert_eq!(s.score()?, 0.);
+            assert_eq!(s.max_score(end)?, 0.);
+        }
+        for (field, lo, hi) in [
+            ("n", 2, 1),
+            ("missing", 0, 5),
+            ("sparse", 0, 5),
+            ("n", 0, 5),
+        ] {
+            assert!(
+                dense_range_bits(seg, &NumericDocValuesRangeQuery::new(field, lo, hi))?.is_none()
+            );
+        }
+        Ok(())
+    }
+}
