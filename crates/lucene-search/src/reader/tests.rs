@@ -2397,6 +2397,9 @@ impl TvLeaf {
         let mut vectors = Vec::new();
         for (n, name) in (0..).zip(names) {
             let mut fi = FieldInfo::new(*name, n);
+            // Java only retains term vectors for indexed fields.
+            fi.index_options = lucene_codecs::field_infos::IndexOptions::DocsAndFreqsAndPositions;
+            fi.omit_norms = true;
             fi.store_term_vectors = true;
             fields.push(fi);
             vectors.push(lucene_codecs::term_vectors::TermVectorField {
