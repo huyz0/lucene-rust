@@ -2,7 +2,11 @@
 //! path, by tenant size, for tenants unrelated to the vector space (random
 //! documents) and tenants that are one region of it (the documents nearest
 //! an anchor), with queries from anywhere or from the tenant's own region.
+//! Reserve the last 64 query vectors for anchors, in addition to the
+//! measured queries (default 200). Each --sizes entry needs one anchor.
 #![allow(clippy::arithmetic_side_effects)]
+
+mod knn_anchors;
 
 use std::time::Instant;
 
@@ -21,21 +25,10 @@ use lucene_search::knn_search::{knn_top_hits_with, KnnTarget};
 use lucene_search::query::{Clause, TermQuery};
 use lucene_store::FsDirectory;
 
-const K: usize = 10;
+mod knn_input;
+use knn_input::{invalid, read_bin};
 
-fn read_bin(path: &str) -> (usize, usize, Vec<f32>) {
-    let bytes = std::fs::read(path).unwrap_or_else(|e| panic!("{path}: {e}"));
-    let n = u32::from_le_bytes(bytes[0..4].try_into().unwrap()) as usize;
-    let d = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
-    (
-        n,
-        d,
-        bytes[8..]
-            .chunks_exact(4)
-            .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
-            .collect(),
-    )
-}
+const K: usize = 10;
 
 fn mix(mut x: u64) -> u64 {
     x = x.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ 0xD1B5_4A32_D192_ED03;
@@ -105,10 +98,18 @@ fn main() {
         .collect();
     let only: Option<String> = opt("--filters");
     let fmt = opt("--format").unwrap_or_else(|| "ivf-f16".into());
-    let (n_all, dim, mut base) = read_bin(&format!("{prefix}.base.fbin"));
+    let (n_all, dim, mut base) = read_bin(&format!("{prefix}.base.fbin"), f32::from_le_bytes);
     let n = opt("--limit").map_or(n_all, |s| s.parse::<usize>().unwrap().min(n_all));
     base.truncate(n * dim);
-    let (nq_all, _, mut queries) = read_bin(&format!("{prefix}.query.fbin"));
+    let (nq_all, query_dim, mut queries) =
+        read_bin(&format!("{prefix}.query.fbin"), f32::from_le_bytes);
+    if query_dim != dim {
+        invalid(format!(
+            "{prefix}.query.fbin: expected dimension {dim}, found {query_dim}"
+        ));
+    }
+    let anchors_from = knn_anchors::start(nq_all, nq, sizes.len())
+        .unwrap_or_else(|error| invalid(format!("{prefix}.query.fbin: {error}")));
     for v in base
         .chunks_exact_mut(dim)
         .chain(queries.chunks_exact_mut(dim))
@@ -119,7 +120,6 @@ fn main() {
     // Tenants. Unclustered `u<size>`: random documents. Clustered `c<size>`:
     // the documents nearest an anchor (a query vector), queried with the
     // query vectors nearest that anchor (`c<size>-local`) or random ones.
-    let anchors_from = nq_all - 64;
     let mut tenants: Vec<Tenant> = vec![Tenant {
         label: "none".into(),
         term: String::new(),

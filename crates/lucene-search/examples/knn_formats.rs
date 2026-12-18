@@ -13,7 +13,8 @@
 //!                 faiss-hnsw and faiss-ivf-<nlist> (the `faiss` engine's
 //!                 `HNSW16` and `IVF<nlist>,Flat`; --nprobes sets the probes)
 //!                 (default hnsw, hnsw-int7, ivf, ivf-f16)
-//!   --queries N   measured queries (default 1000), after 200 warm-up ones
+//!   --queries N   up to N measured queries (default 1000), reserving 200 for warm-up
+//!                 (requires at least 201 query vectors)
 //!   --segments N  flushed segments, force-merged to one when --merge is set (default 1)
 //!   --nprobes L   IVF probes per segment, 0 = calibrated (default 0)
 //!   --ef L        HNSW candidate counts to sweep (default 100)
@@ -60,17 +61,34 @@ use lucene_search::knn_search::{knn_top_hits_with, KnnTarget};
 use lucene_store::FsDirectory;
 use lucene_util::quantization::ScalarEncoding;
 
-const K: usize = 10;
+mod knn_input;
+use knn_input::{invalid, read_bin};
 
-fn read_bin<T: Copy>(path: &str, decode: fn([u8; 4]) -> T) -> (usize, usize, Vec<T>) {
-    let bytes = std::fs::read(path).unwrap_or_else(|e| panic!("{path}: {e}"));
-    let n = u32::from_le_bytes(bytes[0..4].try_into().unwrap()) as usize;
-    let d = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
-    let data = bytes[8..]
-        .chunks_exact(4)
-        .map(|c| decode(c.try_into().unwrap()))
-        .collect();
-    (n, d, data)
+const K: usize = 10;
+const WARMUP: usize = 200;
+
+// fixed-tuneset measures another prefix from the spare queries, cycling
+// through them when there are fewer than the measurement count.
+fn truth_rows(total: usize, measured: usize, targeted: bool) -> usize {
+    if targeted {
+        measured.saturating_mul(2).min(total)
+    } else {
+        measured
+    }
+}
+
+fn measured_queries(total: usize, requested: usize) -> Result<usize, String> {
+    if requested == 0 {
+        return Err("--queries must be positive".into());
+    }
+    let available = total.saturating_sub(WARMUP);
+    if available == 0 {
+        return Err(format!(
+            "found {total} query vectors. Provide at least {} for {WARMUP} warm-up queries and one measurement",
+            WARMUP + 1,
+        ));
+    }
+    Ok(requested.min(available))
 }
 
 fn format(name: &str) -> KnnVectorsFormat {
@@ -148,6 +166,9 @@ fn main() {
     };
     let formats = opt("--formats").unwrap_or_else(|| "hnsw,hnsw-int7,ivf,ivf-f16".into());
     let segments: usize = opt("--segments").map_or(1, |s| s.parse().unwrap());
+    if segments == 0 {
+        invalid("--segments must be positive".into());
+    }
     let merge = args.iter().any(|a| a == "--merge");
     let mmap = args.iter().any(|a| a == "--mmap");
     let compound = args.iter().any(|a| a == "--compound");
@@ -167,15 +188,27 @@ fn main() {
         .map(|s| s.parse().unwrap())
         .collect();
     let (n, dim, base) = read_bin(&format!("{prefix}.base.fbin"), f32::from_le_bytes);
-    let (nq_all, _, queries) = read_bin(&format!("{prefix}.query.fbin"), f32::from_le_bytes);
-    let (_, gt_k, gt) = read_bin(&format!("{prefix}.gt.ibin"), i32::from_le_bytes);
-    let nq = opt("--queries")
-        .map_or(1000, |s| s.parse().unwrap())
-        .min(nq_all.saturating_sub(200));
+    let (nq_all, query_dim, queries) =
+        read_bin(&format!("{prefix}.query.fbin"), f32::from_le_bytes);
+    if query_dim != dim {
+        invalid(format!(
+            "{prefix}.query.fbin: expected dimension {dim}, found {query_dim}"
+        ));
+    }
+    let requested = opt("--queries").map_or(1000, |s| s.parse().unwrap());
+    let nq = measured_queries(nq_all, requested)
+        .unwrap_or_else(|error| invalid(format!("{prefix}.query.fbin: {error}")));
+    let (rows, gt_k, gt) = read_bin(&format!("{prefix}.gt.ibin"), i32::from_le_bytes);
     let reuse = args.iter().any(|a| a == "--reuse");
     let targets: Vec<f32> = opt("--targets").map_or_else(Vec::new, |s| {
         s.split(',').map(|s| s.parse().unwrap()).collect()
     });
+    let required = truth_rows(nq_all, nq, !targets.is_empty());
+    if rows < required || gt_k < K {
+        invalid(format!(
+            "{prefix}.gt.ibin: expected at least {required} rows and {K} neighbours per query"
+        ));
+    }
     let sample_rate: f32 = opt("--sample-rate").map_or(0.01, |s| s.parse().unwrap());
     let budget: f32 = opt("--budget").map_or(0.05, |s| s.parse().unwrap());
     let tune_queries: usize = opt("--tune-queries").map_or(3000, |s| s.parse().unwrap());
@@ -435,7 +468,7 @@ fn main() {
                 )
                 .unwrap()
             };
-            for q in nq..(nq + 200).min(nq_all) {
+            for q in nq..nq + WARMUP {
                 search(q);
             }
             let faults = || {
@@ -490,5 +523,34 @@ fn main() {
         if !reuse {
             let _ = std::fs::remove_dir_all(&path);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn measurements_need_at_least_one_query_besides_warmup() {
+        assert!(measured_queries(12, 6)
+            .unwrap_err()
+            .contains("at least 201"));
+        assert!(measured_queries(200, 1).is_err());
+        assert!(measured_queries(201, 0).unwrap_err().contains("--queries"));
+        assert_eq!(measured_queries(201, 6), Ok(1));
+    }
+
+    #[test]
+    fn ground_truth_must_also_cover_the_fixed_tuning_run() {
+        assert_eq!(truth_rows(240, 6, false), 6);
+        assert_eq!(truth_rows(240, 6, true), 12);
+        assert_eq!(truth_rows(500, 300, true), 500);
+    }
+
+    #[test]
+    fn measured_prefix_is_capped_without_shortening_warmup() {
+        assert_eq!(measured_queries(240, 6), Ok(6));
+        assert_eq!(measured_queries(240, 1000), Ok(40));
+        assert_eq!(measured_queries(10000, 1000), Ok(1000));
     }
 }
