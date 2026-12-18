@@ -31,8 +31,7 @@ use lucene_search::query::{
 use lucene_search::spans::payloads::SpanPayloadCheckQuery;
 use lucene_search::spans::SpanNode;
 use lucene_search::values_source::{
-    long_constant, long_from_long_field, BoxDoubleValues, BoxLongValues, LongValuesSource,
-    ValuesContext,
+    long_constant, long_from_long_field, scores, to_long_values_source,
 };
 use lucene_search::{Error, Result};
 use lucene_store::FsDirectory;
@@ -53,6 +52,17 @@ impl<'s> Parser<'s> {
             tok: spec.split(' ').collect(),
             pos: 0,
         }
+    }
+
+    fn complete(mut self) -> Result<Clause> {
+        let query = self.query()?;
+        assert_eq!(
+            self.pos,
+            self.tok.len(),
+            "trailing tokens in {:?}",
+            self.tok
+        );
+        Ok(query)
     }
 
     fn next(&mut self) -> &'s str {
@@ -263,14 +273,21 @@ fn open<T>(f: impl FnOnce(&IndexSearcher<'_, '_>) -> T) -> T {
 }
 
 #[test]
+#[should_panic(expected = "trailing tokens")]
+fn a_valid_query_prefix_cannot_hide_an_extra_clause() {
+    Parser::new("T body w1 T body w2").complete().unwrap();
+}
+
+#[test]
 fn sandbox_queries_score_as_lucene_does() {
     let text = std::fs::read_to_string(data().join("searches.tsv")).unwrap();
+    assert_eq!(text.lines().count(), 58);
     open(|searcher| {
         let mut bad = 0;
         for line in text.lines() {
             let (spec, want) = line.split_once('\t').unwrap();
             let got = Parser::new(spec)
-                .query()
+                .complete()
                 .and_then(|q| hits(searcher, q))
                 .unwrap_or_else(|e| format!("error {e:?}"));
             if got != want {
@@ -285,11 +302,12 @@ fn sandbox_queries_score_as_lucene_does() {
 #[test]
 fn sandbox_query_errors_are_lucenes() {
     let text = std::fs::read_to_string(data().join("errors.tsv")).unwrap();
+    assert_eq!(text.lines().count(), 22);
     open(|searcher| {
         let mut bad = 0;
         for line in text.lines() {
             let (spec, want) = line.split_once('\t').unwrap();
-            let got = match Parser::new(spec).query().and_then(|q| hits(searcher, q)) {
+            let got = match Parser::new(spec).complete().and_then(|q| hits(searcher, q)) {
                 Ok(_) => "OK".to_string(),
                 Err(e) => java(&e),
             };
@@ -318,29 +336,6 @@ fn same(searcher: &IndexSearcher<'_, '_>, a: Clause, b: Clause) {
     );
 }
 
-/// A minimum that reads scores, which `CoveringQuery` refuses.
-struct ScoreReading;
-
-impl LongValuesSource for ScoreReading {
-    fn get_values<'c>(
-        &self,
-        _ctx: &ValuesContext<'c>,
-        _leaf: usize,
-        _scores: Option<BoxDoubleValues<'c>>,
-    ) -> Result<BoxLongValues<'c>> {
-        unreachable!()
-    }
-    fn needs_scores(&self) -> bool {
-        true
-    }
-    fn is_cacheable(&self, _ctx: &ValuesContext<'_>, _leaf: usize) -> bool {
-        false
-    }
-    fn describe(&self) -> String {
-        "score".into()
-    }
-}
-
 #[test]
 fn covering_query_edges() {
     let t = |w: &str| Clause::Term(TermQuery::new("body", w));
@@ -350,7 +345,7 @@ fn covering_query_edges() {
         Err(Error::InvalidQuery(m)) if m == "too many clauses"
     ));
     assert_eq!(
-        java(&CoveringQuery::new([t("w1")], std::sync::Arc::new(ScoreReading)).unwrap_err()),
+        java(&CoveringQuery::new([t("w1")], to_long_values_source(scores())).unwrap_err()),
         "IllegalArgumentException: The minimum number of matches may not depend on the score."
     );
     // A multiset compared regardless of order, with its minimum's description.

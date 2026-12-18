@@ -31,30 +31,6 @@ fn dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures")
 }
 
-/// `AnalysisRows.esc` undone.
-fn unesc(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut it = s.chars();
-    while let Some(c) = it.next() {
-        if c != '\\' {
-            out.push(c);
-            continue;
-        }
-        match it.next() {
-            Some('t') => out.push('\t'),
-            Some('n') => out.push('\n'),
-            Some('r') => out.push('\r'),
-            Some('u') => {
-                let h: String = it.by_ref().take(4).collect();
-                out.push(char::from_u32(u32::from_str_radix(&h, 16).unwrap()).unwrap());
-            }
-            Some(o) => out.push(o),
-            None => out.push('\\'),
-        }
-    }
-    out
-}
-
 /// `GenMemoryIndex.gapped()`: `StandardAnalyzer` with gaps 100 and 10.
 struct Gapped(StandardAnalyzer);
 
@@ -179,33 +155,96 @@ fn corpus(name: &str) -> Vec<String> {
         .collect()
 }
 
+/// Java Float.floatToIntBits canonicalizes NaNs but preserves signed zero.
 fn bits(f: f32) -> String {
-    format!("{:x}", f.to_bits())
+    format!("{:x}", if f.is_nan() { 0x7fc00000 } else { f.to_bits() })
 }
 
 fn error(e: lucene_search::Error) -> String {
-    let class = match &e {
-        lucene_search::Error::IllegalState(m) if m.starts_with("java.") => {
-            return format!("X\t{m}");
-        }
-        lucene_search::Error::IllegalState(_) => "java.lang.IllegalStateException",
-        _ => "java.lang.IllegalArgumentException",
+    use lucene_search::Error;
+    let message = match e {
+        Error::IllegalState(m) if m.starts_with("java.") => m,
+        Error::IllegalState(m) => format!("java.lang.IllegalStateException: {m}"),
+        Error::IllegalArgument(m) => format!("java.lang.IllegalArgumentException: {m}"),
+        other => panic!("unexpected MemoryIndex failure: {other:?}"),
     };
-    let message = match &e {
-        lucene_search::Error::IllegalArgument(m) | lucene_search::Error::IllegalState(m) => {
-            m.clone()
+    format!("X\t{}", esc(&message))
+}
+
+#[test]
+fn generator_preserves_record_boundaries_and_float_bits() {
+    use lucene_search::Error;
+    assert_eq!(bits(-0.0), "80000000");
+    assert_eq!(bits(f32::from_bits(0xff80_0001)), "7fc00000");
+    assert_eq!(esc("x\\n\t\n\r\u{1e}😀"), r"x\\n\t\n\r\u001E😀");
+    assert_eq!(
+        error(Error::IllegalState("bad\tfield\n".into())),
+        "X\tjava.lang.IllegalStateException: bad\\tfield\\n"
+    );
+    let mut mi = MemoryIndex::new();
+    let text = lucene_index::document::TextField::new("f", "a b", Store::No);
+    assert_eq!(
+        error(mi.add_field(&text, None).unwrap_err()),
+        "X\tjava.lang.NullPointerException: a tokenized field needs an analyzer"
+    );
+}
+
+#[derive(Default)]
+struct Comparison {
+    rows: usize,
+    mismatches: usize,
+    examples: Vec<String>,
+}
+
+impl Comparison {
+    fn compare(&mut self, config: &str, want: &str, got: &str) {
+        assert_eq!(
+            want.lines().count(),
+            got.lines().count(),
+            "{config} row count"
+        );
+        for (w, g) in want.lines().zip(got.lines()) {
+            self.rows = self.rows.saturating_add(1);
+            if w != g {
+                self.mismatches = self.mismatches.saturating_add(1);
+                if self.examples.len() < 30 {
+                    self.examples
+                        .push(format!("{config}\n  want {w}\n  got  {g}"));
+                }
+            }
         }
-        other => other.to_string(),
-    };
-    format!("X\t{class}: {message}")
+    }
+}
+
+#[test]
+fn score_mismatches_still_count_after_the_diagnostic_limit() {
+    let mut comparison = Comparison::default();
+    comparison.compare("std", "D\t0\tfoo\n", "D\t0\tfoo\n");
+    comparison.compare(
+        "std",
+        &"S\t0\tfoo\t0\n".repeat(31),
+        &"S\t0\tfoo\t80000000\n".repeat(31),
+    );
+    assert_eq!((comparison.rows, comparison.mismatches), (32, 31));
+    assert_eq!(comparison.examples.len(), 30);
+    assert_eq!(
+        comparison.examples[0],
+        "std\n  want S\t0\tfoo\t0\n  got  S\t0\tfoo\t80000000"
+    );
+}
+
+#[test]
+#[should_panic(expected = "std row count")]
+fn missing_scores_cannot_match_a_common_prefix() {
+    Comparison::default().compare("std", "D\t0\tfoo\nS\t0\tfoo\t0\n", "D\t0\tfoo\n");
 }
 
 #[test]
 fn memory_index_matches_lucene() {
     let docs = corpus("memory-index-docs.txt");
     let queries = corpus("memory-index-queries.txt");
-    let mut bad = Vec::new();
-    let mut total = 0;
+    assert_eq!((docs.len(), queries.len(), CONFIGS.len()), (16, 56, 8));
+    let mut comparison = Comparison::default();
     for c in CONFIGS {
         let analyzer = Arc::new((c.analyzer)());
         let parser = QueryParser::new("body", Arc::clone(&analyzer));
@@ -233,26 +272,16 @@ fn memory_index_matches_lucene() {
                 got.push_str(&format!("S\t{d}\t{}\t{score}\n", esc(q)));
             }
         }
-        for (w, g) in want.lines().zip(got.lines()) {
-            total += 1;
-            if w != g {
-                bad.push(format!(
-                    "{}\n  want {}\n  got  {}",
-                    c.name,
-                    unesc(w),
-                    unesc(g)
-                ));
-            }
-        }
-        assert_eq!(want.lines().count(), got.lines().count(), "{}", c.name);
+        comparison.compare(c.name, &want, &got);
     }
-    assert!(total > 5000, "only {total} rows");
-    let shown: Vec<&str> = bad.iter().take(30).map(String::as_str).collect();
-    assert!(
-        bad.is_empty(),
-        "{} of {total} rows differ:\n{}",
-        bad.len(),
-        shown.join("\n")
+    assert_eq!(comparison.rows, 7296);
+    assert_eq!(
+        comparison.mismatches,
+        0,
+        "{} of {} rows differ:\n{}",
+        comparison.mismatches,
+        comparison.rows,
+        comparison.examples.join("\n")
     );
 }
 
@@ -265,7 +294,7 @@ fn esc(s: &str) -> String {
             '\t' => out.push_str("\\t"),
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
-            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04X}", c as u32)),
             c => out.push(c),
         }
     }
@@ -391,15 +420,18 @@ fn scenario(name: &str) -> Result<f32, lucene_search::Error> {
 fn memory_index_scenarios_match_lucene() {
     let want = fs::read_to_string(dir().join("data/memory_index/scenarios.tsv")).unwrap();
     let mut bad = Vec::new();
+    let mut names = std::collections::HashSet::new();
     for line in want.lines() {
         let (name, expected) = line.split_once('\t').unwrap();
+        assert!(names.insert(name), "duplicate scenario {name}");
         let got = match scenario(name) {
             Ok(s) => bits(s),
             Err(e) => error(e),
         };
-        if unesc(expected) != unesc(&got) {
-            bad.push(format!("{name}\n  want {}\n  got  {got}", unesc(expected)));
+        if expected != got {
+            bad.push(format!("{name}\n  want {expected}\n  got  {got}"));
         }
     }
+    assert_eq!(names.len(), 17);
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

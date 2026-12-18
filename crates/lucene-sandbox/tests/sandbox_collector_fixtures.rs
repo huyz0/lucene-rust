@@ -106,6 +106,7 @@ fn top_docs(searcher: &IndexSearcher<'_, '_>, spec: &str, req: i32, how_many: i3
 #[test]
 fn large_num_hits_collects_as_lucene_does() {
     let text = std::fs::read_to_string(data().join("large.tsv")).unwrap();
+    assert_eq!(text.lines().count(), 80);
     open(|searcher| {
         let mut bad = 0;
         for line in text.lines() {
@@ -129,9 +130,11 @@ fn large_num_hits_collects_as_lucene_does() {
 #[test]
 fn profilers_report_as_lucene_does() {
     let text = std::fs::read_to_string(data().join("profiler.tsv")).unwrap();
+    assert_eq!(text.lines().count(), 4);
     open(|searcher| {
         for line in text.lines() {
             let f: Vec<&str> = line.split('\t').collect();
+            assert_eq!(f.len(), 10, "{line}");
             let q = query(f[0]);
             // Java's `TopScoreDocCollector` is this port's `TopDocsCollector`.
             let rust_name = |s: &str| s.replace("TopScoreDocCollector", "TopDocsCollector");
@@ -172,6 +175,42 @@ fn profilers_report_as_lucene_does() {
     });
 }
 
+#[test]
+fn profiling_preserves_the_top_hit_and_lower_bound_relation() {
+    open(|searcher| {
+        let q = query("T w1");
+        let mut wrapped = ProfilerCollector::new(
+            TopDocsCollector::with_total_hits_threshold(1, 1),
+            "top",
+            Vec::new(),
+        );
+        searcher.search_collector(&q, &mut wrapped).unwrap();
+        let inner = wrapped.into_collector();
+        let mut direct = TopDocsCollector::with_total_hits_threshold(1, 1);
+        searcher.search_collector(&q, &mut direct).unwrap();
+        assert_eq!(inner.total_hits(), direct.total_hits());
+        assert_eq!(inner.top_docs(), direct.top_docs());
+        let total_hits = inner.total_hits();
+        assert!((2..=57).contains(&total_hits.value));
+        let td = TopDocs {
+            total_hits,
+            score_docs: inner
+                .top_docs()
+                .iter()
+                .map(|s| lucene_search::top_docs::ShardScoreDoc::new(s.doc_id, s.score))
+                .collect(),
+        };
+        // The first large.tsv row gives the exact count and best hit for this term.
+        assert_eq!(
+            render(&td),
+            format!(
+                "{}\tGREATER_THAN_OR_EQUAL_TO\t141:3f22b870,",
+                total_hits.value
+            )
+        );
+    });
+}
+
 /// Java's exception class and message.
 fn java<T>(r: Result<T>) -> String {
     match r {
@@ -184,6 +223,7 @@ fn java<T>(r: Result<T>) -> String {
 #[test]
 fn collector_errors_are_lucenes() {
     let text = std::fs::read_to_string(data().join("errors.tsv")).unwrap();
+    assert_eq!(text.lines().count(), 4);
     for line in text.lines() {
         let (spec, want) = line.split_once('\t').unwrap();
         let got = match spec {
