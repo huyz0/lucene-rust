@@ -993,3 +993,79 @@ fn explain_function(
         ))),
     }
 }
+
+#[cfg(test)]
+mod batch_tests {
+    use super::*;
+    use crate::bulk_scorer::DocScores;
+    use lucene_util::fixed_bit_set::FixedBitSet;
+
+    struct Values;
+    impl crate::function::FunctionValues for Values {
+        fn float_val(&mut self, doc: i32) -> Result<f32> {
+            Ok(match doc {
+                0 | 66 => 2.,
+                65 => 9.,
+                67 => f32::NAN,
+                129 => 3.,
+                _ => 1.,
+            })
+        }
+        fn to_string_doc(&mut self, doc: i32) -> Result<String> {
+            Ok(self.float_val(doc)?.to_string())
+        }
+    }
+
+    #[test]
+    fn minimum_score_skips_empty_batches_and_resumes_on_a_confirmed_match() -> Result<()> {
+        let inner = AllScorer {
+            vals: Box::new(Values),
+            boost: 2.,
+            doc: -1,
+            max_doc: 131,
+        };
+        let mut s = MinScoreScorer::new(Box::new(inner), 4.);
+        assert!(s.prefers_batches());
+        let mut live = FixedBitSet::new(131);
+        live.set_range(1, 131);
+        live.clear(65);
+        assert_eq!(s.next_doc()?, 0);
+        assert!(s.matches()?);
+        let mut out = DocScores::default();
+        s.next_docs_and_scores(68, Some(&live), &mut out)?;
+        assert_eq!(out.docs, [66]);
+        assert_eq!(out.scores, [4.]);
+        assert_eq!(s.doc_id(), 129);
+        assert_eq!(s.score()?, 6.);
+        s.next_docs_and_scores(NO_MORE_DOCS, Some(&live), &mut out)?;
+        assert_eq!(out.docs, [129]);
+        assert_eq!(out.scores, [6.]);
+        assert_eq!(s.doc_id(), NO_MORE_DOCS);
+        s.next_docs_and_scores(NO_MORE_DOCS, Some(&live), &mut out)?;
+        assert!(out.docs.is_empty() && out.scores.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn scalar_minimum_score_confirms_the_advanced_document_before_collecting() -> Result<()> {
+        let inner = super::super::leaf::DocList::new(vec![0, 2, 5, 9], vec![1., 3., f32::NAN, 4.]);
+        let mut s = MinScoreScorer::new(Box::new(inner), 3.);
+        assert!(!s.prefers_batches());
+        assert!(s.two_phase());
+        assert_eq!(s.cost(), 4);
+        assert_eq!(s.max_score(NO_MORE_DOCS)?, 4.);
+        assert_eq!(s.advance(1)?, 2);
+        assert!(s.matches()?);
+        let mut out = DocScores::default();
+        s.next_docs_and_scores(9, None, &mut out)?;
+        assert_eq!(out.docs, [2]);
+        assert_eq!(out.scores, [3.]);
+        assert_eq!(s.doc_id(), 9);
+        assert_eq!(s.score()?, 4.);
+        s.next_docs_and_scores(NO_MORE_DOCS, None, &mut out)?;
+        assert_eq!(out.docs, [9]);
+        assert_eq!(out.scores, [4.]);
+        assert_eq!(s.doc_id(), NO_MORE_DOCS);
+        Ok(())
+    }
+}

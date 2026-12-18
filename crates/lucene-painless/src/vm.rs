@@ -935,3 +935,121 @@ impl<'a> Vm<'a> {
         Ok(Flow::Normal)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Numbers;
+
+    impl Env for Numbers {
+        fn internal(&mut self, name: &str, args: &[Value]) -> Result<Value, Throw> {
+            assert_eq!(name, "get_score");
+            assert!(args.is_empty());
+            Ok(Value::Int(1))
+        }
+        fn doc_at(&mut self, field: usize, access: DocAccess, index: i32) -> Result<Value, Throw> {
+            match (field, access, index) {
+                (0, DocAccess::Get, 1) => Ok(Value::Long(42)),
+                (1, DocAccess::Get, 0) => Ok(Value::Double(-0.5)),
+                (0, DocAccess::Count, 0) => Ok(Value::Int(2)),
+                _ => Err(Throw::illegal_arg("invalid read")),
+            }
+        }
+    }
+
+    #[test]
+    fn numeric_accessors_keep_types_and_indices_and_propagate_missing_values() {
+        let mut env = Numbers;
+        assert_eq!(env.doc_count(0).unwrap(), 2);
+        assert_eq!(env.doc_long(0, 1).unwrap(), 42);
+        assert_eq!(env.doc_double(1, 0).unwrap(), -0.5);
+        assert_eq!(
+            env.doc_long(0, 2).unwrap_err().message().as_deref(),
+            Some("invalid read")
+        );
+        for (err, message) in [
+            (env.doc_long(1, 0).unwrap_err(), "doc long java.lang.Double"),
+            (
+                env.doc_double(0, 1).unwrap_err(),
+                "doc double java.lang.Long",
+            ),
+            (env.score().unwrap_err(), "score java.lang.Integer"),
+            (env.doc_contains("x").unwrap_err(), "doc.containsKey(x)"),
+            (
+                ParamsEnv::default()
+                    .doc_at(2, DocAccess::Value, 0)
+                    .unwrap_err(),
+                "doc field 2",
+            ),
+        ] {
+            assert_eq!(err.class(), crate::api::UNSUPPORTED);
+            assert_eq!(err.message().as_deref(), Some(message));
+        }
+        assert_eq!(
+            ParamsEnv::default().score().unwrap_err().class(),
+            "java.lang.UnsupportedOperationException"
+        );
+    }
+
+    #[test]
+    fn parsed_operator_symbols_distinguish_pattern_matching_from_search() {
+        for (name, symbol) in [
+            ("MUL", "*"),
+            ("DIV", "/"),
+            ("REM", "%"),
+            ("ADD", "+"),
+            ("SUB", "-"),
+            ("FIND", "=~"),
+            ("MATCH", "==~"),
+        ] {
+            assert_eq!(BinOp::parse(name).unwrap().symbol(), symbol);
+        }
+        assert!(BinOp::parse("EQ").is_none());
+        assert!(CmpOp::parse("ADD").is_none());
+    }
+
+    #[test]
+    fn program_diagnostics_identify_nested_control_flow_and_registers() {
+        let source = r#"
+            int twice(int x) { return x*2; }
+            int i=0;
+            try {
+                while (i<4) {
+                    i++;
+                    if (i==1) continue;
+                    if (params.value instanceof String) break;
+                }
+                def n = params.value ?: 2;
+                if (i>0) return 'value=' + Math.abs(-twice((int)n));
+                throw new IllegalArgumentException('bad');
+            } catch (Exception e) { return e.getMessage(); }
+        "#;
+        let script = crate::front::source::compile(source, 17).unwrap();
+        let program = crate::compile::compile(&script).unwrap();
+        let listing = format!("{program:?}");
+        for op in [
+            "loop ",
+            "break unless r",
+            "continue",
+            "ifnull r",
+            "instanceof java.lang.String",
+            "try ",
+            "throw r",
+            "return Some",
+            " = fn",
+            " = concat",
+            "Mul.Int",
+            "Neg r",
+        ] {
+            assert!(listing.contains(op), "missing {op} in {listing}");
+        }
+        let read = Op::Doc {
+            dst: 2,
+            field: 7,
+            access: DocAccess::Get,
+            index: 3,
+        };
+        assert_eq!(format!("{read:?}"), "r2 = doc[7].Get(r3)");
+    }
+}

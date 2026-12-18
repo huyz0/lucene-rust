@@ -759,3 +759,116 @@ pub fn cast(v: &Value, c: &CastOp) -> Result<Value, Throw> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::vm::{ParamsEnv, Program};
+    use std::rc::Rc;
+
+    #[test]
+    fn dynamic_bitwise_operators_validate_both_operands_before_conversion() {
+        let mut env = ParamsEnv::default();
+        let mut vm = Vm::new(Rc::new(Program::default()), &mut env);
+        let mut binary = |op, a, b| def_arith(&mut vm, op, &a, &b, 0, None);
+        assert!(matches!(
+            binary(BinOp::Or, Value::Byte(1), Value::Long(4)),
+            Ok(Value::Long(5))
+        ));
+        for (op, left, right, part) in [
+            (
+                BinOp::Lsh,
+                Value::str("s"),
+                Value::Int(1),
+                "Cannot apply [<<]",
+            ),
+            (BinOp::Rsh, Value::Int(1), Value::str("s"), "integral value"),
+            (
+                BinOp::Xor,
+                Value::Int(1),
+                Value::Bool(true),
+                "integral value",
+            ),
+            (
+                BinOp::Sub,
+                Value::str("s"),
+                Value::Int(1),
+                "Cannot apply [-]",
+            ),
+        ] {
+            let err = binary(op, left, right).unwrap_err();
+            assert_eq!(err.class(), "java.lang.ClassCastException");
+            assert!(err.message().unwrap().contains(part));
+        }
+        for (left, right) in [(Value::Null, Value::Int(1)), (Value::Int(1), Value::Null)] {
+            let err = binary(BinOp::Lsh, left, right).unwrap_err();
+            assert_eq!(err.class(), "java.lang.NullPointerException");
+        }
+    }
+
+    #[test]
+    fn incompatible_comparisons_and_unary_operations_name_the_operator() {
+        for (op, symbol) in [
+            (CmpOp::Lt, "<"),
+            (CmpOp::Lte, "<="),
+            (CmpOp::Gt, ">"),
+            (CmpOp::Gte, ">="),
+        ] {
+            let error = compare(op, None, true, &Value::Int(1), &Value::str("a")).unwrap_err();
+            assert_eq!(error.class(), "java.lang.ClassCastException");
+            assert!(error.message().unwrap().contains(&format!("[{symbol}]")));
+        }
+        for (op, symbol) in [(UnOp::Neg, "-"), (UnOp::BwNot, "~")] {
+            let err = unary(op, None, &Value::str("a"), None, false).unwrap_err();
+            assert!(err.message().unwrap().contains(&format!("[{symbol}]")));
+        }
+        for (op, ty) in [
+            (UnOp::Not, None),
+            (UnOp::Neg, None),
+            (UnOp::Neg, Some(Prim::Int)),
+        ] {
+            let err = unary(op, ty, &Value::Null, None, false).unwrap_err();
+            assert_eq!(err.class(), "java.lang.NullPointerException");
+        }
+        let error = unary(UnOp::Not, None, &Value::Int(1), None, false).unwrap_err();
+        assert!(error.message().unwrap().contains("to boolean"));
+    }
+
+    #[test]
+    fn call_site_casts_distinguish_reference_identity_and_null_unboxing() {
+        assert!(identical(&Value::Null, &Value::Null));
+        assert!(matches!(
+            call_site_return(Value::Null, "java.lang.Long"),
+            Ok(Value::Null)
+        ));
+        assert_eq!(
+            call_site_return(Value::Null, "long").unwrap_err().class(),
+            "java.lang.NullPointerException"
+        );
+        let error = call_site_return(Value::Int(1), "java.lang.Long").unwrap_err();
+        assert_eq!(
+            error.message().as_deref(),
+            Some("Cannot cast java.lang.Integer to java.lang.Long")
+        );
+        let cast_long = |unbox| {
+            cast(
+                &Value::Null,
+                &CastOp::Prim {
+                    to: Prim::Long,
+                    unbox,
+                },
+            )
+        };
+        assert!(matches!(cast_long(false), Ok(Value::Null)));
+        assert_eq!(
+            cast_long(true).unwrap_err().class(),
+            "java.lang.NullPointerException"
+        );
+        assert_eq!(
+            cast(&Value::Null, &CastOp::CharToString)
+                .unwrap_err()
+                .class(),
+            "java.lang.NullPointerException"
+        );
+    }
+}

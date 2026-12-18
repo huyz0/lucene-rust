@@ -586,3 +586,62 @@ fn cache_lookup_timing() {
         best.as_secs_f64() * 1e6 / f64::from(rounds)
     );
 }
+
+#[test]
+fn exact_bit_probes_move_only_on_hits_and_stop_after_pruning() -> Result<()> {
+    let mut bits = FixedBitSet::new(66);
+    bits.set(2);
+    bits.set(65);
+    let mut s = CachedScorer::constant(
+        Arc::new(CachedSet::Bits {
+            bits,
+            cardinality: 2,
+        }),
+        3.,
+        true,
+    );
+    assert_eq!(s.advance_exact_cheap(-1), Some(false));
+    assert_eq!(s.doc_id(), -1);
+    assert_eq!(s.advance_exact_cheap(2), Some(true));
+    assert_eq!(s.advance_exact_cheap(64), Some(false));
+    assert_eq!(s.doc_id(), 2);
+    s.set_min_competitive_score(3.)?;
+    assert_eq!(s.advance_exact_cheap(65), Some(true));
+    assert_eq!(s.advance_exact_cheap(66), Some(false));
+    assert_eq!(s.doc_id(), 65);
+    s.set_min_competitive_score(3.5)?;
+    assert_eq!(s.advance_exact_cheap(65), None);
+    assert!(s.constant_bits().is_none());
+    assert_eq!(s.next_doc()?, NO_MORE_DOCS);
+    let mut sparse = CachedScorer::new(Arc::new(CachedSet::Docs(vec![2])));
+    assert_eq!(sparse.advance_exact_cheap(2), None);
+    assert_eq!(sparse.next_doc()?, 2);
+    Ok(())
+}
+
+#[test]
+fn numeric_group_column_charges_members_and_value_order_to_the_cache() -> Result<()> {
+    let cache = SegmentQueryCache::default();
+    let mut build = || {
+        Ok(SortColumn::Groups {
+            ids: vec![0, -1, 1, 0],
+            values: vec![50, 10],
+            groups: 3,
+            starts: vec![0, 1, 3, 4],
+            members: vec![1, 0, 3, 2],
+            by_value: vec![1, 0],
+        })
+    };
+    assert!(cache
+        .sort_column("groups", MIN_SEGMENT_SIZE, &mut build)?
+        .is_none());
+    let first = cache
+        .sort_column("groups", MIN_SEGMENT_SIZE, &mut build)?
+        .unwrap();
+    let again = cache
+        .sort_column("groups", MIN_SEGMENT_SIZE, &mut || unreachable!())?
+        .unwrap();
+    assert!(Arc::ptr_eq(&first, &again));
+    assert_eq!(lock(&cache.columns).bytes, 72);
+    Ok(())
+}

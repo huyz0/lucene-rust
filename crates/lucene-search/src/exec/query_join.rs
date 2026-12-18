@@ -901,3 +901,67 @@ mod tests {
         assert_eq!(v.next_score(), 0.0);
     }
 }
+
+#[cfg(test)]
+mod target_tests {
+    use super::*;
+    use crate::directory_reader::DirectoryReader;
+    use crate::exec::cache::{SegmentQueryCache, MIN_SEGMENT_SIZE};
+    use crate::query::{Clause, TermQuery};
+    use lucene_index::document::{Document, SortedDocValuesField, Store, StringField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+    use lucene_store::byte_buffers_directory::ByteBuffersDirectory;
+
+    #[test]
+    fn target_column_reuses_ordinals_across_scores_and_deletions() -> Result<()> {
+        let dir = ByteBuffersDirectory::new();
+        {
+            let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+            writer.set_max_buffered_docs(MIN_SEGMENT_SIZE).unwrap();
+            for doc in 0..MIN_SEGMENT_SIZE {
+                let mut d = Document::new();
+                let role = if doc < 4 { "parent" } else { "child" };
+                d.add(StringField::new("role", role, Store::No));
+                if doc != 2 {
+                    d.add(SortedDocValuesField::new(
+                        "group",
+                        if doc == 1 { "b" } else { "a" },
+                    ));
+                }
+                writer.add_fields_document(&d).unwrap();
+            }
+            writer.commit().unwrap();
+        }
+        let reader = DirectoryReader::open(&dir)?;
+        let opened = reader.open_segments()?;
+        let seg = &opened.as_open_segments()[0];
+        let cache = SegmentQueryCache::default();
+        let mut live = FixedBitSet::new(MIN_SEGMENT_SIZE as usize);
+        live.set_range(1, MIN_SEGMENT_SIZE as usize);
+        let ctx = LeafContext {
+            cache: Some(&cache),
+            live_docs: Some(&live),
+            ..crate::function::leaf_context(seg, None, None, None)
+        };
+        let target = Clause::Term(TermQuery::new("role", "parent"));
+        assert!(target_column(&ctx, "group", &target, |_| unreachable!())?.is_none());
+        let mut b = target_column(&ctx, "group", &target, |ord| (ord == 1).then_some(4.))?.unwrap();
+        assert_eq!(b.next_doc()?, 1);
+        assert_eq!(b.score()?, 4.);
+        assert_eq!(b.next_doc()?, NO_MORE_DOCS);
+        // The segment core is shared. A search with a different live mask
+        // must still see doc 0 and apply its own ordinal scores.
+        let all = LeafContext {
+            live_docs: None,
+            ..ctx
+        };
+        let mut a = target_column(&all, "group", &target, |ord| (ord == 0).then_some(7.))?.unwrap();
+        for doc in [0, 3] {
+            assert_eq!(a.next_doc()?, doc);
+            assert_eq!(a.score()?, 7.);
+        }
+        assert_eq!(a.next_doc()?, NO_MORE_DOCS);
+        Ok(())
+    }
+}
