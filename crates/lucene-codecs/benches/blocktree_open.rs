@@ -50,7 +50,7 @@ fn load_corpus(variable: &str, generated: &str, generator: &str) -> Option<Corpu
     let test_mode =
         !std::env::args_os().any(|a| a == "--bench") || std::env::args_os().any(|a| a == "--test");
     let (dir, required) = match std::env::var_os(variable) {
-        Some(p) => (PathBuf::from(p), false),
+        Some(p) => (PathBuf::from(p), test_mode),
         None if test_mode => (root.join("fixtures/data/regexp_intersect_index"), true),
         None => (root.join("benchmarks/.corpus").join(generated), false),
     };
