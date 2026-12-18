@@ -201,3 +201,129 @@ fn doc_and_score_bases_must_ascend() {
     let negative = Blob::default().u8(NODE_DOC_AND_SCORE).i32(1).i32(-1);
     assert!(decode_blob(&negative).is_err());
 }
+
+#[test]
+fn pattern_phrase_flags_are_validated_before_the_analyzer_spec() {
+    for (template, general, reason) in [(2, 0, "template flag 2"), (1, 2, "general flag 2")] {
+        let blob = Blob::default()
+            .u8(NODE_PATTERN_PHRASE)
+            .str("body")
+            .bytes(&[])
+            .u8(template)
+            .u8(general);
+        assert!(matches!(decode_blob(&blob), Err(Status::InvalidArgument)));
+        assert!(crate::status::last_error().contains(reason));
+    }
+}
+
+#[test]
+fn knn_target_and_query_tag_errors_identify_the_invalid_component() {
+    let target = |encoding, x| {
+        Blob::default()
+            .u8(NODE_KNN)
+            .str("v")
+            .u8(encoding)
+            .i32(1)
+            .f32(x)
+    };
+    for (blob, reason) in [
+        (target(2, 1.0), "target encoding"),
+        (target(KNN_TARGET_FLOAT, f32::NAN), "not finite"),
+        (target(KNN_TARGET_FLOAT, 1.0).u8(2), "KNN kind"),
+        (
+            target(KNN_TARGET_FLOAT, 1.0)
+                .u8(KNN_TOP_K)
+                .i32(2)
+                .i32(8)
+                .u8(2),
+            "KNN filter flag",
+        ),
+    ] {
+        assert!(matches!(decode_blob(&blob), Err(Status::InvalidArgument)));
+        assert!(crate::status::last_error().contains(reason));
+    }
+}
+
+#[test]
+fn visitor_subtrees_keep_occurrence_and_guard_with_their_leaves() {
+    use lucene_search::query_visitor::Occur;
+    for (tag, occur) in [
+        (0, Occur::Must),
+        (1, Occur::Filter),
+        (2, Occur::Should),
+        (3, Occur::MustNot),
+    ] {
+        let b = Blob::default()
+            .i32(1)
+            .u8(VISIT_SUB)
+            .u8(tag)
+            .i32(1)
+            .u8(VISIT_LEAF)
+            .u8(1)
+            .str("title");
+        let mut cursor = Cursor::new(&b.0);
+        let mut nodes = 0;
+        let result = visit_record(&mut cursor, 0, &mut nodes).unwrap();
+        assert_eq!(nodes, 2);
+        assert_eq!(cursor.remaining(), 0);
+        assert_eq!(
+            result.events,
+            vec![VisitEvent::Sub(
+                occur,
+                VisitRecord {
+                    events: vec![VisitEvent::Leaf {
+                        guard: Some("title".into())
+                    }]
+                }
+            )]
+        );
+    }
+}
+
+#[test]
+fn visitor_rejects_bad_event_tags_and_depth_overflow() {
+    for (blob, depth, reason) in [
+        (Blob::default().i32(1).u8(255), 0, "visit event"),
+        (Blob::default().i32(1).u8(VISIT_LEAF).u8(2), 0, "guard flag"),
+        (Blob::default().i32(1).u8(VISIT_SUB).u8(4), 0, "Occur tag"),
+        (
+            Blob::default().i32(0),
+            crate::clauses::MAX_CLAUSE_DEPTH,
+            "nesting depth",
+        ),
+    ] {
+        let result = visit_record(&mut Cursor::new(&blob.0), depth, &mut 0);
+        assert!(matches!(result, Err(Status::InvalidArgument)));
+        assert!(crate::status::last_error().contains(reason));
+    }
+}
+
+#[test]
+fn minimum_score_wraps_a_plain_term_or_extended_child_join() {
+    let child = Blob::default()
+        .u8(NODE_TO_CHILD)
+        .term("type", "parent")
+        .term("owner", "alice");
+    let term = Blob::default().term("owner", "alice");
+    for node in [term, child] {
+        let original = decode_blob(&node).unwrap();
+        let wrapped = Blob::default().u8(NODE_MIN_SCORE).f32(1.25).raw(&node);
+        let clause = decode_blob(&wrapped).unwrap();
+        assert!(matches!(clause,Clause::Extended(q) if matches!(&*q,
+            ExtendedQuery::FunctionScore(score) if score.min_score==Some(1.25) && *score.in_query==original
+        )));
+    }
+}
+
+#[test]
+fn document_scores_reject_negative_global_ids() {
+    let node = Blob::default()
+        .u8(NODE_DOC_AND_SCORE)
+        .i32(1)
+        .i32(0)
+        .i32(1)
+        .i32(-1)
+        .f32(1.0);
+    assert!(matches!(decode_blob(&node), Err(Status::InvalidArgument)));
+    assert!(crate::status::last_error().contains("negative doc id"));
+}

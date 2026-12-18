@@ -66,3 +66,28 @@ pub(crate) fn environment() -> Result<&'static Environment> {
         .get()
         .ok_or_else(|| MlError::Runtime("the ONNX Runtime library is not loaded".into()))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_library_reports_the_requested_path() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml/missing.so");
+        assert!(matches!(init(&path, 0), Err(MlError::Runtime(message))
+            if message == format!("no ONNX Runtime library at {}", path.display())));
+        assert!(!is_loaded());
+    }
+
+    #[test]
+    fn a_loader_failure_does_not_publish_an_environment() {
+        // A regular file reaches the dynamic loader but cannot be a library.
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+        assert!(path.is_file());
+        assert!(matches!(init(&path, 1), Err(MlError::Runtime(message))
+            if message.contains("Cargo.toml") && !message.starts_with("no ONNX Runtime library")));
+        assert!(!is_loaded());
+        assert!(matches!(environment(), Err(MlError::Runtime(message))
+            if message.contains("not loaded")));
+    }
+}

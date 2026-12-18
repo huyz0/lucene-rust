@@ -300,3 +300,34 @@ fn search_failure_preserves_the_java_error() {
         format!("{}: reader closed", error.class())
     );
 }
+
+#[test]
+fn a_prefix_expanding_past_the_clause_limit_reports_a_java_exception_for_the_hit() {
+    use lucene_engine::query_blob::{NODE_PREFIX, QUERY_TREE};
+    use lucene_search::extended_query::MAX_CLAUSE_COUNT;
+
+    let mut query = vec![QUERY_TREE, NODE_PREFIX];
+    put_bytes(&mut query, b"body");
+    put_bytes(&mut query, b"pre");
+    let req = request(&query, 0, 100, 1);
+    let text = (0..=MAX_CLAUSE_COUNT)
+        .map(|i| format!("pre{i:04}"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let answer = highlight(&req, &[&utf16(&text)], 0, None, -1).unwrap();
+    let mut c = Cursor::new(&answer);
+    assert_eq!(c.u8().unwrap(), STATUS_THROWS);
+    assert_eq!(
+        c.bytes().unwrap(),
+        b"org.apache.lucene.search.IndexSearcher$TooManyClauses"
+    );
+    assert_eq!(
+        c.bytes().unwrap(),
+        format!("maxClauseCount is set to {MAX_CLAUSE_COUNT}").as_bytes()
+    );
+    assert_eq!(c.remaining(), 0);
+
+    // The request is cached. A later hit must still produce fragments.
+    let answer = highlight(&req, &[&utf16("prefix")], 0, None, -1).unwrap();
+    assert_eq!(decode_result(&answer).0[0].1, "<em>prefix</em>");
+}

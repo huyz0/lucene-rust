@@ -587,4 +587,49 @@ mod tests {
             ]
         );
     }
+
+    #[test]
+    fn native_vector_files_include_graphs_for_both_large_field_encodings() {
+        use lucene_codecs::field_infos::VectorSimilarityFunction;
+        use lucene_codecs::hnsw::HnswGraphView;
+        use lucene_codecs::hnsw_vectors::HnswVectorsReader;
+
+        // At 700 points the graph search estimate is below a full scan.
+        let count = 700;
+        let field = |field_number, values| FlatVectorsField {
+            field_number,
+            values,
+            dimension: 1,
+            similarity: VectorSimilarityFunction::Euclidean,
+            docs: (0..count).collect(),
+        };
+        let floats = field(
+            0,
+            FieldVectorData::Float32((0..count).map(|i| i as f32).collect()),
+        );
+        let bytes = field(
+            1,
+            FieldVectorData::Byte((0..count).map(|i| i as u8).collect()),
+        );
+        let id = [3; lucene_store::codec_util::ID_LENGTH];
+        let files = vector_files(&[floats, bytes], count, &id).unwrap();
+        let get = |ext: &str| {
+            files
+                .iter()
+                .find(|(name, _)| *name == ext)
+                .unwrap()
+                .1
+                .as_slice()
+        };
+        let reader = HnswVectorsReader::open(
+            get("vem"),
+            get("vex"),
+            &id,
+            &per_field_codec_suffix(KNN_VECTORS_FORMAT_NAME),
+        )
+        .unwrap();
+        for number in [0, 1] {
+            assert_eq!(reader.graph(number).unwrap().unwrap().size(), count);
+        }
+    }
 }

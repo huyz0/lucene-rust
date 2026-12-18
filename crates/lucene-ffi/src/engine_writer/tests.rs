@@ -2773,6 +2773,17 @@ fn a_view_searches_the_buffers_beside_a_reader() {
     want.push(lucene_engine::fetch::DV_NONE);
     assert_eq!(values, want);
 
+    // A text field has no points. The host must receive an empty result
+    // with no allocation to free, even when it reuses its output slots.
+    let (mut bounds, mut length) = (want.as_mut_ptr(), want.len());
+    // SAFETY: both output slots are writable for the duration of the call.
+    let rc = unsafe {
+        crate::live::ffi_live_view_point_bounds_alloc(view, 0, f.body, &mut bounds, &mut length)
+    };
+    assert_eq!(rc, 0, "{}", crate::error::last_error());
+    assert!(bounds.is_null());
+    assert_eq!(length, 0);
+
     assert_eq!(ffi_live_view_close(view), 0);
     assert_ne!(ffi_live_view_close(view), 0);
     assert_eq!(ffi_engine_writer_release_live(h, key), 0);

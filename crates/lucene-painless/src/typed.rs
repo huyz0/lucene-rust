@@ -1773,12 +1773,16 @@ mod tests {
             },
             Op::Return(Some(1)),
         ];
+        program(2, body)
+    }
+
+    fn program(regs: usize, body: Vec<Op>) -> Program {
         Program {
             funcs: vec![Func {
                 name: "execute".into(),
                 arity: 0,
-                regs: 2,
-                reg_types: vec![None; 2],
+                regs,
+                reg_types: vec![None; regs],
                 body: body.into(),
                 max_loop_counter: 1000,
             }],
@@ -1833,18 +1837,7 @@ mod tests {
             },
             Op::Return(Some(3)),
         ];
-        Program {
-            funcs: vec![Func {
-                name: "execute".into(),
-                arity: 0,
-                regs: 4,
-                reg_types: vec![None; 4],
-                body: body.into(),
-                max_loop_counter: 1000,
-            }],
-            entry: 0,
-            binding_sites: 0,
-        }
+        program(4, body)
     }
 
     #[test]
@@ -1857,5 +1850,117 @@ mod tests {
     #[test]
     fn a_conditional_of_a_boolean_and_a_number_stays_unlowered() {
         assert!(lower(&ternary(true, Value::Bool(true), Value::Long(1)), &[]).is_none());
+    }
+
+    #[test]
+    fn def_addition_overflows_before_widening_the_result() {
+        let body = vec![
+            Op::Const(0, Value::Int(i32::MAX)),
+            Op::Const(1, Value::Int(1)),
+            Op::DefArith {
+                dst: 2,
+                op: BinOp::Add,
+                a: 0,
+                b: 1,
+                flags: 0,
+                ret: Some("double".into()),
+            },
+            Op::Return(Some(2)),
+        ];
+        let p = program(3, body);
+        assert!(matches!(run(&p), Some(Value::Double(x)) if x == f64::from(i32::MIN)));
+    }
+
+    struct Score(f64);
+
+    impl Env for Score {
+        fn internal(&mut self, name: &str, args: &[Value]) -> Result<Value, Throw> {
+            assert_eq!(name, "get_score");
+            assert!(args.is_empty());
+            Ok(Value::Double(self.0))
+        }
+    }
+
+    struct Scores<'a>(&'a [f64]);
+
+    impl BatchEnv for Scores<'_> {
+        fn column(&mut self, field: usize) -> Result<(&[u64], &[u64]), Throw> {
+            unreachable!("score-only script read field {field}")
+        }
+        fn scores(&mut self, out: &mut [u64]) -> Result<(), Throw> {
+            assert_eq!(out.len(), self.0.len());
+            for (dst, score) in out.iter_mut().zip(self.0) {
+                *dst = score.to_bits();
+            }
+            Ok(())
+        }
+    }
+
+    fn score_script(src: &str) -> Typed {
+        let script = crate::front::source::compile(src, 0).unwrap();
+        let program = crate::compile::compile(&script).unwrap();
+        let typed = lower(&program, &[]).unwrap_or_else(|| panic!("cannot lower {src}"));
+        assert!(typed.batchable(), "{src}");
+        typed
+    }
+
+    #[test]
+    fn batch_scores_keep_java_integer_and_float_semantics() {
+        for (src, expected) in [
+            (
+                "int x = (int)_score; return (x * 4 - 1) / 3;",
+                [2., -3., 5.],
+            ),
+            ("int x = (int)_score; return (~x & 7) + -x;", [3., 3., -1.]),
+            (
+                "long x = (long)_score; return (~x ^ -x) * 2L;",
+                [6., 6., 14.],
+            ),
+            (
+                "float x = (float)_score; return -x * 0.25f;",
+                [-0.5, 0.5, -1.],
+            ),
+            ("return Math.round(-_score + 0.5);", [-1., 3., -3.]),
+        ] {
+            let script = score_script(src);
+            let scores = [2., -2., 4.];
+            let mut regs = script.regs();
+            let mut out = [0.; 3];
+            let failure = script
+                .run_batch(&mut Scores(&scores), &mut BatchRegs::default(), &mut out)
+                .unwrap();
+            assert!(failure.is_none(), "{src}: {failure:?}");
+            assert_eq!(out, expected, "{src}");
+            for (score, batch) in scores.into_iter().zip(out) {
+                let scalar = script
+                    .run_double(&mut Score(score), &mut regs)
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(scalar, batch, "{src} for {score}");
+            }
+        }
+    }
+
+    #[test]
+    fn batch_division_reports_the_first_active_zero_divisor() {
+        for ty in ["int", "long"] {
+            for (operator, expected) in [("/", 3.), ("%", 2.)] {
+                let src =
+                    format!("{ty} x = ({ty})_score; return _score < 0 ? -1 : 11 {operator} x;");
+                let script = score_script(&src);
+                let mut out = [0.; 4];
+                let (index, error, _) = script
+                    .run_batch(
+                        &mut Scores(&[-0.5, 3., 0., 0.]),
+                        &mut BatchRegs::default(),
+                        &mut out,
+                    )
+                    .unwrap()
+                    .expect("zero divisor");
+                assert_eq!(index, 2, "{src}");
+                assert_eq!(error.class(), "java.lang.ArithmeticException");
+                assert_eq!(&out[..2], &[-1., expected], "{src}");
+            }
+        }
     }
 }

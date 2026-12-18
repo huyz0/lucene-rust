@@ -229,3 +229,84 @@ fn decodes_a_grouped_request() {
     let r = decode(&recall).unwrap();
     assert!(r.group_by.is_some() && r.recall.is_some());
 }
+
+#[test]
+fn grouped_search_collapses_missing_keys_and_applies_point_filters() {
+    use crate::query_blob::NODE_POINT_RANGE;
+    use crate::writer_blob::test_support::Blob;
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures/data/vectors_filter_index");
+    let dir = lucene_store::FsDirectory::open(&path);
+    let infos = std::fs::read(path.join("segments_1")).unwrap();
+    let reader = Arc::new(
+        crate::reader_handle::open_reader(
+            path.to_str().unwrap(),
+            &dir,
+            &infos,
+            1,
+            None,
+            &[1200],
+            None,
+            &[],
+        )
+        .unwrap(),
+    );
+    let mut req = decode(&request(3, 10, None)).unwrap();
+    req.field = "dense_f32".into();
+    req.target = lucene_search::knn_search::KnnTarget::Float(vec![0.; 16]);
+    req.group_by = Some(KnnGroupBy {
+        field: "missing".into(),
+        kind: lucene_search::top_field::CollapseKind::Keyword,
+        per_group: 1,
+    });
+    let hits = search(&reader, &req, &[]).unwrap();
+    assert_eq!(hits.len(), 1);
+    let doc = hits[0].doc_id;
+    assert!((0..1200).contains(&doc));
+    assert!(hits[0].score.is_finite());
+
+    // The Java fixture stores no fields and has no derived source.
+    assert_eq!(
+        crate::fetch::document_blob(&reader, 0, doc).unwrap(),
+        0i32.to_le_bytes()
+    );
+    assert_eq!(
+        crate::fetch::source_blob(&reader, 0, doc, false),
+        Err(Status::InvalidArgument)
+    );
+    assert!(crate::status::last_error().contains("no derived source"));
+    assert_eq!(
+        crate::fetch::stored_value(&reader, 0, doc, 0),
+        Err(Status::InvalidArgument)
+    );
+
+    let filter = Blob::default()
+        .u8(NODE_POINT_RANGE)
+        .bytes(b"missing_points")
+        .i64(1)
+        .i64(10)
+        .0;
+    req.filter = decode(&request(3, 10, Some(&filter))).unwrap().filter;
+    assert!(search(&reader, &req, &[]).unwrap().is_empty());
+}
+
+#[test]
+fn malformed_optional_sections_report_the_offending_flag() {
+    let mut header = request_without_nested(3, 10, None);
+    assert_eq!(header.pop(), Some(0));
+    let all = crate::query_blob::NODE_MATCH_ALL;
+    for (tail, reason) in [
+        (&[2][..], "filter flag"),
+        (&[0, 2], "nested flag"),
+        (&[0, 1, all, 2], "expand flag"),
+    ] {
+        let mut bytes = header.clone();
+        bytes.extend_from_slice(tail);
+        assert!(matches!(decode(&bytes), Err(Status::InvalidArgument)));
+        assert!(crate::status::last_error().contains(reason));
+    }
+    let mut bytes = with_recall(request(3, 10, None), 0.95, 0.01, 0.05, "i/0/v");
+    bytes.push(0);
+    assert!(matches!(decode(&bytes), Err(Status::InvalidArgument)));
+    assert!(crate::status::last_error().contains("trailing bytes"));
+}

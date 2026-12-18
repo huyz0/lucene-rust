@@ -362,6 +362,12 @@ mod tests {
             handle: 1,
             files: Arc::new(parse_files(&files).unwrap()),
         };
+        assert_eq!(store.list().unwrap(), ["_0.cfs"]);
+        assert_eq!(&store.get("_0.cfs").unwrap()[..], DATA);
+        assert!(store.get("missing").is_err());
+        assert!(
+            matches!(store.put("_0.cfs", Vec::new()), Err(Error::IllegalArgument(message)) if message.contains("read-only"))
+        );
         assert_eq!(store.get_range("_0.cfs", 15, 100).unwrap(), b"fghij");
         assert!(store.get_range("missing", 0, 1).is_err());
         let failing = JvmBlobStore {
@@ -369,6 +375,7 @@ mod tests {
             files: store.files.clone(),
         };
         assert!(failing.get_range("_0.cfs", 0, 4).is_err());
+        assert!(matches!(failing.get("_0.cfs"), Err(Error::Io(_))));
 
         unbind(key);
         assert!(directory(key).unwrap().is_none());

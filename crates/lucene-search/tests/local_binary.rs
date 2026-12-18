@@ -170,3 +170,34 @@ fn a_finished_exact_cursor_cannot_block_a_later_column() {
     assert!(values.advance_exact(1).unwrap());
     assert_eq!(values.binary_value(), &[0; WIDTH]);
 }
+
+#[test]
+fn missing_and_non_binary_columns_are_absent_but_variable_width_is_an_error() {
+    use lucene_index::document::NumericDocValuesField;
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    let mut writer = IndexWriter::open(
+        &dir,
+        Vec::new(),
+        "Lucene104",
+        lucene_index::merge_policy::upgrade::LATEST,
+    )
+    .unwrap();
+    for bytes in [vec![1], vec![2, 3]] {
+        let mut doc = Document::new();
+        doc.add(NumericDocValuesField::new("rank", 42));
+        doc.add(BinaryDocValuesField::new("payload", bytes));
+        writer.add_fields_document(&doc).unwrap();
+    }
+    writer.commit().unwrap();
+    writer.close().unwrap();
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let segment = &reader.segment_readers()[0];
+    assert!(segment
+        .local_fixed_binary_column("missing")
+        .unwrap()
+        .is_none());
+    assert!(segment.local_fixed_binary_column("rank").unwrap().is_none());
+    assert!(
+        matches!(segment.local_fixed_binary_column("payload"),Err(lucene_search::Error::IllegalState(message)) if message.contains("fixed-width"))
+    );
+}

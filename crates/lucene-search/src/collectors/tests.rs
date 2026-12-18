@@ -269,3 +269,66 @@ fn multi_collector_manager_reduces_each_manager() {
     let c = single.new_collector().unwrap();
     assert_eq!(c.min_competitive_score(), None);
 }
+
+#[test]
+fn single_wrapped_collector_keeps_the_batch_and_losing_score_paths() {
+    let mut top = TopDocsCollector::with_total_hits_threshold(2, 3);
+    {
+        let mut wrapped =
+            MultiCollector::wrap(vec![None, Some(Box::new(&mut top) as BoxCollector<'_>)]).unwrap();
+        assert_eq!(wrapped.constant_score_hits_needed(), Some(4));
+        assert_eq!(wrapped.collect_many(&[0, 1, 2], &[3.0, 2.0, 1.0], 10), 3);
+        assert_eq!(wrapped.constant_score_hits_needed(), Some(1));
+        assert!(!wrapped.count_losing_hits(1, 4.0));
+        assert!(wrapped.count_losing_hits(2, 1.0));
+        assert_eq!(wrapped.constant_score_hits_needed(), Some(0));
+        assert!(!wrapped.add_hits(1));
+        assert_eq!(wrapped.into_collectors().len(), 1);
+    }
+    assert_eq!(top.total_hits().value, 5);
+    assert_eq!(
+        top.top_docs()
+            .iter()
+            .map(|hit| hit.doc_id)
+            .collect::<Vec<_>>(),
+        [10, 11]
+    );
+}
+
+#[test]
+fn multiple_collectors_require_all_hits_and_receive_each_range_once() {
+    let mut a = TopDocsCollector::new(1);
+    let mut b = Rec::default();
+    {
+        let mut m = MultiCollector::wrap(vec![
+            Some(Box::new(&mut a) as BoxCollector<'_>),
+            Some(Box::new(&mut b)),
+        ])
+        .unwrap();
+        m.collect(1, 4.0);
+        assert_eq!(m.collect_many(&[2, 3], &[1.0, 1.0], 0), 0);
+        assert!(!m.add_hits(2));
+        assert!(!m.count_losing_hits(2, 1.0));
+        assert_eq!(m.constant_score_hits_needed(), None);
+        m.collect_range(2, 4, 1.0);
+    }
+    assert_eq!(a.total_hits().value, 3);
+    assert_eq!(a.top_docs()[0].doc_id, 1);
+    assert_eq!(b.hits, [(1, 4.0), (2, 1.0), (3, 1.0)]);
+}
+
+#[test]
+fn managed_collectors_prune_only_once_both_queues_have_a_threshold() {
+    let one = TopN(1);
+    let two = TopN(2);
+    let manager = MultiCollectorManager::new(vec![&one, &two]).unwrap();
+    let mut both = manager.new_collector().unwrap();
+    both.collect(0, 4.0);
+    assert_eq!(both.min_competitive_score(), None);
+    both.collect(1, 1.0);
+    let mut second = two.new_collector().unwrap();
+    second.collect(0, 4.0);
+    second.collect(1, 1.0);
+    assert!(second.min_competitive_score().is_some());
+    assert_eq!(both.min_competitive_score(), second.min_competitive_score());
+}
