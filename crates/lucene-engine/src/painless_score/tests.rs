@@ -8,11 +8,14 @@ use lucene_search::directory_reader::DirectoryReader;
 use lucene_search::values_source::{ConstantDoubleValues, EmptyDoubleValues};
 use lucene_util::numeric_utils::double_to_sortable_long;
 
-fn index(name: &str) -> DirectoryReader {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+fn fixture(name: &str) -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../fixtures/data")
         .join(name)
-        .join("index");
+}
+
+fn index(name: &str) -> DirectoryReader {
+    let path = fixture(name).join("index");
     DirectoryReader::open(&lucene_store::FsDirectory::open(&path)).unwrap()
 }
 
@@ -563,8 +566,8 @@ fn interval_and_similarity_getters_match_property_access() {
 
 #[test]
 fn scripted_similarity_sums_term_scores_and_explains_a_missing_doc_count() {
-    let fixture = include_bytes!("../../../../fixtures/data/painless-score/similarity.bin");
-    let mut c = Cursor::new(fixture);
+    let bytes = std::fs::read(fixture("painless-score/similarity.bin")).unwrap();
+    let mut c = Cursor::new(&bytes);
     assert_eq!(c.take(4).unwrap(), b"PSS1");
     assert!(c.i32().unwrap() > 0);
     let source = c.bytes().unwrap();
