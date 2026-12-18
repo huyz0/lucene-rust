@@ -41,23 +41,54 @@ const WRITTEN_BY_RUST: [&str; 5] = ["optimize-", "expunge-", "delete-", "add-", 
 /// generation: `commit: segments_N (generation=N, segs=S)` as
 /// `commit: {c} segs=S)`.
 fn mask_version(id: &str, text: &str) -> String {
-    text.lines()
-        .map(|l| {
-            if l.starts_with("version: ") {
-                "version: {v}".to_string()
-            } else if l.starts_with("format: ") {
-                "format: {f}".to_string()
-            } else if id.starts_with("delete-") && l.starts_with("commit: ") {
-                match l.split_once(" segs=") {
-                    Some((_, segs)) => format!("commit: {{c}} segs={segs}"),
-                    None => l.to_string(),
-                }
-            } else {
-                l.to_string()
-            }
-        })
-        .map(|l| format!("{l}\n"))
-        .collect()
+    let mut output = String::new();
+    for line in text.split_inclusive('\n') {
+        let value = line.strip_suffix('\n').unwrap_or(line);
+        if value
+            .strip_prefix("version: ")
+            .is_some_and(|v| v.parse::<u64>().is_ok())
+        {
+            output.push_str("version: {v}");
+        } else if matches!(
+            value,
+            "format: Lucene 10.6 or later" | "format: Lucene 8.6 or later"
+        ) {
+            output.push_str("format: {f}");
+        } else if let Some(segs) = value
+            .strip_prefix("commit: segments_4 (generation=4, segs=")
+            .or_else(|| value.strip_prefix("commit: segments_5 (generation=5, segs="))
+            .filter(|_| id.starts_with("delete-"))
+        {
+            output.push_str("commit: {c} segs=");
+            output.push_str(segs);
+        } else {
+            output.push_str(value);
+        }
+        if line.ends_with('\n') {
+            output.push('\n');
+        }
+    }
+    output
+}
+
+#[test]
+fn only_the_known_delete_commit_difference_is_ignored() {
+    let mask = |text| mask_version("delete-overview", text);
+    let java = "commit: segments_5 (generation=5, segs=1)\n";
+    let rust = "commit: segments_4 (generation=4, segs=1)\n";
+    assert_eq!(mask(java), mask(rust));
+    assert_eq!(mask_version("add-overview", rust), rust);
+    assert_ne!(
+        mask(java),
+        mask("commit: segments_4 (generation=4, segs=2)\n")
+    );
+    assert_ne!(
+        mask(java),
+        mask("commit: segments_4 (generation=5, segs=1)\n")
+    );
+    assert_ne!(mask(java), mask(java.trim_end()));
+    let invalid = "version: unknown\nformat: Lucene 10.6 or later (UNSUPPORTED)\n";
+    assert_eq!(mask(invalid), invalid);
 }
 
 #[test]
@@ -67,7 +98,6 @@ fn every_case_prints_what_lukes_models_returned() {
     let fixture = data.to_string_lossy().into_owned();
     let scratch = tmp.path().to_string_lossy().into_owned();
     let cases = read(&data.join("cases.tsv"));
-    let mut failures = Vec::new();
     let mut count = 0usize;
     for line in cases.lines().filter(|l| !l.is_empty()) {
         let mut cols = line.split('\t');
@@ -88,13 +118,10 @@ fn every_case_prints_what_lukes_models_returned() {
             expected = mask_version(id, &expected);
         }
         let failed = expected.contains("\nerror: ") || expected.starts_with("error: ");
-        if printed != expected || !err.is_empty() || (code != 0) != failed {
-            failures.push(format!(
-                "{id} (exit {code}):\n--- expected\n{expected}--- printed\n{printed}--- stderr\n{err}"
-            ));
-        }
+        assert_eq!(printed, expected, "{id} stdout");
+        assert!(err.is_empty(), "{id} stderr: {err}");
+        assert_eq!(code != 0, failed, "{id} exit status {code}");
         count += 1;
     }
     assert_eq!(count, 73, "every case ran");
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

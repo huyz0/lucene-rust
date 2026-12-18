@@ -96,7 +96,7 @@ fn clean(s: &str, docs: &str, fixture: &str, tmp: &str) -> String {
 /// A walk lists the directory in the file system's order: its lines compare
 /// as a multiset.
 fn sorted_lines(s: &str) -> Vec<&str> {
-    let mut lines: Vec<&str> = s.lines().collect();
+    let mut lines: Vec<&str> = s.split_inclusive('\n').collect();
     lines.sort_unstable();
     lines
 }
@@ -105,17 +105,27 @@ fn sorted_lines(s: &str) -> Vec<&str> {
 /// see [`sorted_lines`].
 fn mask_doc_ids(s: &str) -> Vec<String> {
     let mut lines: Vec<String> = s
-        .lines()
+        .split_inclusive('\n')
         .map(|l| match l.strip_prefix("doc=") {
-            Some(rest) => {
+            Some(rest) if rest.as_bytes().first().is_some_and(u8::is_ascii_digit) => {
                 let tail = rest.trim_start_matches(|c: char| c.is_ascii_digit());
                 format!("doc=#{tail}")
             }
-            None => l.to_string(),
+            _ => l.to_string(),
         })
         .collect();
     lines.sort_unstable();
     lines
+}
+
+#[test]
+fn walk_comparisons_keep_duplicate_hits_scores_and_line_endings() {
+    let hits = mask_doc_ids("doc=12 score=1.0\ndoc=3 score=1.0\n");
+    assert_eq!(hits, ["doc=# score=1.0\n", "doc=# score=1.0\n"]);
+    assert_ne!(hits, mask_doc_ids("doc= score=1.0\ndoc=3 score=1.0\n"));
+    assert_ne!(hits, mask_doc_ids("doc=2 score=1.0\ndoc=3 score=1.1\n"));
+    assert_eq!(sorted_lines("b\na\na\n"), ["a\n", "a\n", "b\n"]);
+    assert_ne!(sorted_lines("a\nb"), sorted_lines("a\nb\n"));
 }
 
 fn run_case(tool: &str, args: &[String], stdin: &str) -> (i32, String, String) {
@@ -157,7 +167,6 @@ fn demo_tools_print_what_lucene_prints() {
     let scratch = tmp.path().to_str().unwrap().replace('\\', "/");
     let docs = padded_docs(tmp.path(), &data);
     let mut ran = 0;
-    let mut failed = Vec::new();
     for line in read(&data.join("cases.tsv")).lines() {
         let fields: Vec<&str> = line.split('\t').collect();
         let (id, stdin, tool) = (fields[0], fields[1], fields[2]);
@@ -191,36 +200,19 @@ fn demo_tools_print_what_lucene_prints() {
         let (code, out, err) = run_case(tool, &args, &stdin);
         let out = clean(&out, &docs, &fixture, &scratch);
         let err = clean(&err, &docs, &fixture, &scratch);
-        let same_out = if id.starts_with("walk-") && tool == "IndexFiles" {
-            sorted_lines(&out) == sorted_lines(&want_out)
+        if id.starts_with("walk-") && tool == "IndexFiles" {
+            assert_eq!(sorted_lines(&out), sorted_lines(&want_out), "{id}");
         } else if id.starts_with("walk-") {
-            // the walk's order numbered the documents, so a search over a
-            // walked index names the same hits under other doc ids
-            mask_doc_ids(&out) == mask_doc_ids(&want_out)
+            // The walk's order determines the document IDs.
+            assert_eq!(mask_doc_ids(&out), mask_doc_ids(&want_out), "{id}");
         } else {
-            out == want_out
-        };
-        if !same_out || err != want_err || code != code_want {
-            failed.push(format!(
-                "{id}:
-  out  {out:?}
-  want {want_out:?}
-  err  {err:?}
-  want {want_err:?}
-  code {code} want {code_want}"
-            ));
+            assert_eq!(out, want_out, "{id} stdout");
         }
+        assert_eq!(err, want_err, "{id} stderr");
+        assert_eq!(code, code_want, "{id} exit status");
         ran += 1;
     }
-    assert!(
-        failed.is_empty(),
-        "{}",
-        failed.join(
-            "
-"
-        )
-    );
-    assert!(ran >= 35, "only {ran} cases ran");
+    assert_eq!(ran, 46, "every demo case ran");
     // `search-all` lists the documents in index order, so it compares which
     // segments `TieredMergePolicy` merged and in what order -- provided the
     // index built a file at a time holds a merged segment.
