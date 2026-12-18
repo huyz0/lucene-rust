@@ -270,8 +270,8 @@ fn actual_java_callback_error_rng_trace() {
                 8 => format
                     .fields_producer(read(&infos, 4, &empty_files))
                     .map(|actual| status = Rc::ptr_eq(&actual.0, &producer).to_string()),
-                9 => producer.check_integrity(),
-                10 => event(&state, "producerClose"),
+                9 => ProducerHandle(producer.clone()).check_integrity(),
+                10 => ProducerHandle(producer.clone()).close(),
                 11 => consumer.merge(&merge),
                 12 => consumer.merge_sorted_field(&infos.fields[2], &merge),
                 13 => consumer.merge_sorted_set_field(&infos.fields[4], &merge),
@@ -510,5 +510,30 @@ fn empty_native_close_matches_actual_java() {
     assert_eq!(
         fixture.lines().last().unwrap(),
         format!("rng\t{}", random.borrow_mut().next_int())
+    );
+}
+
+#[test]
+fn native_consumer_reads_each_empty_column_from_its_matching_source() {
+    let infos = trace_infos();
+    let state = Rc::new(RefCell::new(Events::default()));
+    let mut source = RecordingProducer(state.clone());
+    let mut native = Lucene90DocValuesFormat(dv::Lucene90DocValuesFormat::new(4).unwrap());
+    let mut consumer = native.fields_consumer(write(&infos, 4)).unwrap();
+    for field in &infos.fields {
+        add(&mut consumer, field, &source).unwrap();
+    }
+    consumer.close().unwrap();
+    source.close().unwrap();
+    assert_eq!(
+        state.borrow().events,
+        [
+            "getNumeric:n",
+            "getBinary:b",
+            "getSorted:s",
+            "getSortedNumeric:sn",
+            "getSortedSet:ss",
+            "producerClose"
+        ]
     );
 }

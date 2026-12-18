@@ -200,6 +200,7 @@ fn check_segments(dir: &dyn Directory, codec: &str) {
     let infos = lucene_index::segment_infos::read_latest(dir).unwrap();
     assert!(!infos.segments.is_empty());
     let reader = DirectoryReader::open(dir).unwrap();
+    assert_eq!(infos.segments.len(), reader.segment_readers().len());
     for (sci, seg) in infos.segments.iter().zip(reader.segment_readers()) {
         assert_eq!(sci.codec_name, codec);
         let name = &sci.segment_name;
@@ -363,7 +364,24 @@ fn java_written_segments() {
     lucene_test_framework::codecs::register_codecs();
     for codec in CODECS {
         let path = std::path::Path::new(&root).join(codec).join("merged");
-        let dir = FsDirectory::open(&path);
+        // Preserve the mixed Rust/Java commit for repeat runs. Merging the
+        // original in place would silently skip the compound reader next time.
+        let tmp = TempDir::new("filter-codecs-java");
+        for entry in std::fs::read_dir(&path).unwrap() {
+            let entry = entry.unwrap();
+            std::fs::copy(entry.path(), tmp.path().join(entry.file_name())).unwrap();
+        }
+        let dir = FsDirectory::open(tmp.path());
+        let before = lucene_index::segment_infos::read_latest(&dir).unwrap();
+        assert_eq!(before.segments.len(), 2, "{codec}");
+        let java = &before.segments[1];
+        let si = dir.open(&format!("{}.si", java.segment_name)).unwrap();
+        assert!(
+            lucene_index::segment_info::parse(&si, &java.segment_id)
+                .unwrap()
+                .is_compound_file,
+            "{codec}"
+        );
         let total = fixture::PER_SEGMENT * (fixture::SEGMENTS + 1);
         check_segments(&dir, codec);
         assert_eq!(read_back(&dir), expected(total), "{codec}");
@@ -376,6 +394,14 @@ fn java_written_segments() {
         w.force_merge(1).unwrap();
         w.commit().unwrap();
         drop(w);
+        assert_eq!(
+            lucene_index::segment_infos::read_latest(&dir)
+                .unwrap()
+                .segments
+                .len(),
+            1,
+            "{codec}"
+        );
         check_segments(&dir, codec);
         assert_eq!(read_back(&dir), expected(total), "{codec} merged");
         if codec == "Asserting" {
