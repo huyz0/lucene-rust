@@ -627,3 +627,94 @@ fn live_deletions_mask_docs_without_removing_their_terms() {
             .contains(&format!("document {bad} outside 0..10")));
     }
 }
+
+fn tagged_doc(body: &str) -> Doc {
+    vec![
+        ("body", body.split_whitespace().map(String::from).collect()),
+        ("tag", vec!["green".into()]),
+    ]
+}
+
+#[test]
+fn span_near_stops_at_a_missing_term_but_span_or_checks_every_branch() {
+    use crate::query::SpanQuery;
+    use crate::span_search::require_span_positions;
+
+    let (_dir, reader) = flushed(&[tagged_doc("alpha beta")]);
+    let opened = reader.open_segments().unwrap();
+    let fields = opened.as_open_segments()[0].fields;
+    let tag = SpanQuery::span_term("tag", "green");
+    for missing in [
+        SpanQuery::span_term("tag", "absent"),
+        SpanQuery::span_term("unknown", "green"),
+    ] {
+        let near = SpanQuery::span_near([missing, tag.clone()], 0, true);
+        require_span_positions(fields, &near).unwrap();
+    }
+    let positioned = SpanQuery::span_near(
+        [
+            SpanQuery::span_term("body", "alpha"),
+            SpanQuery::span_term("body", "beta"),
+        ],
+        0,
+        true,
+    );
+    let or = SpanQuery::span_or([positioned, tag]);
+    let error = require_span_positions(fields, &or).unwrap_err();
+    assert!(matches!(error, crate::Error::IllegalState(message)
+        if message.contains("tag") && message.contains("term=green")));
+}
+
+#[test]
+fn phrase_prefix_expands_in_leaf_order_and_matches_all_three_positions() {
+    use crate::extended_query::MultiPhrasePrefixQuery;
+    let docs = [
+        tagged_doc("the red z2 z3 z4 z5"),
+        tagged_doc("red the z2"),
+        tagged_doc("the red z1 z2 z6 z7"),
+        tagged_doc("the red z8 z9"),
+    ];
+    let (_dir, reader) = flushed_in(&docs, 2);
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    assert_eq!(segments.len(), 2);
+    let prefix = |field| {
+        MultiPhrasePrefixQuery::new(
+            field,
+            vec![
+                vec![b"the".to_vec()],
+                vec![b"red".to_vec()],
+                vec![b"z".to_vec()],
+            ],
+            vec![0, 1, 2],
+            0,
+        )
+        .unwrap()
+        .with_max_expansions(8)
+    };
+    let resolved = prefix("body").resolve(&segments).unwrap();
+    let Clause::MultiPhrase(phrase) = &resolved else {
+        panic!("expected a phrase")
+    };
+    assert_eq!(
+        phrase.term_arrays[2],
+        ["z2", "z3", "z4", "z5", "z1", "z6", "z7", "z8"].map(|term| term.as_bytes().to_vec())
+    );
+    let query = BooleanQuery::new().with_must([resolved]);
+    let norms = vec![None; segments.len()];
+    let searcher = IndexSearcher::new(&segments, &norms).unwrap();
+    let mut docs: Vec<_> = hits(&searcher, &query)
+        .1
+        .into_iter()
+        .map(|(doc, _)| doc)
+        .collect();
+    docs.sort_unstable();
+    assert_eq!(docs, [0, 2, 3]);
+    let missing = prefix("absent").resolve(&segments).unwrap();
+    assert_eq!(
+        searcher
+            .count(&BooleanQuery::new().with_must([missing]))
+            .unwrap(),
+        0
+    );
+}

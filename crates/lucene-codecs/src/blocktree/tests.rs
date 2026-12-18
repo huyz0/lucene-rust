@@ -3705,3 +3705,24 @@ fn ngram_candidates_require_exact_matches_and_dictionary_entries() {
     );
     assert!(walk.next().is_none());
 }
+
+#[test]
+fn floor_records_reject_a_wrapping_pointer_or_an_exhausted_list() {
+    // One follow-on block at label 'b', delta one with the has-terms bit set.
+    let index = [1, b'b', 3];
+    let error = expand_floor(&index, usize::MAX as u64, true, Some(0)).unwrap_err();
+    assert!(
+        matches!(error, Error::Store(lucene_store::Error::Corrupted(reason))
+        if reason.contains("floor block delta 1 overflows"))
+    );
+    assert_eq!(
+        expand_floor(&index, 42, false, Some(0)).unwrap(),
+        [(42, false), (43, true)]
+    );
+    let mut frame = Frame::default();
+    let error = frame.scan_floor_records(&[], u32::from(b'b')).unwrap_err();
+    assert!(
+        matches!(error, Error::Store(lucene_store::Error::Corrupted(reason))
+        if reason.contains("floor block list exhausted"))
+    );
+}

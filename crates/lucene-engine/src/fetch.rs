@@ -581,3 +581,6 @@ pub fn prefetch_documents(h: &JvmReaderHandle, segment: i32, docs: &[i32]) -> Re
         Status::Decode
     })
 }
+
+#[cfg(test)]
+mod tests;

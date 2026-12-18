@@ -290,4 +290,66 @@ mod tests {
         assert!(out[1] >= out[0].min(0));
         assert!(out[7] > 0, "the query caches have a budget");
     }
+
+    #[test]
+    fn process_cache_and_host_limits_are_independent() {
+        // The limits and the permanent host callback belong to this child
+        // process only. Concurrent tests must keep their own defaults.
+        const CHILD: &str = "LUCENE_FFI_TEST_MEMORY_LIMITS";
+        if std::env::var_os(CHILD).is_none() {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .arg("--exact")
+                .arg("memory::tests::process_cache_and_host_limits_are_independent")
+                .arg("--nocapture")
+                .env(CHILD, "1")
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "{output:?}");
+            assert!(
+                String::from_utf8_lossy(&output.stdout).contains("memory limits checked"),
+                "{output:?}"
+            );
+            return;
+        }
+        assert_eq!(ffi_memory_set_process_limit(1 << 20), 0);
+        assert_eq!(ffi_query_cache_set_budget(8192), 0);
+        assert_eq!(memory::process_limit(), 1 << 20);
+        assert_eq!(lucene_search::query_cache_budget::node_stats().1, 8192);
+        let scope = memory::enter(Scope::new("limited", 0, None));
+        assert_eq!(
+            memory::reserve(2 << 20).unwrap_err().reason,
+            memory::Reason::Process
+        );
+        drop(scope);
+        assert_eq!(ffi_memory_set_process_limit(0), 0);
+        assert_eq!(lucene_search::query_cache_budget::node_stats().1, 8192);
+        assert_eq!(ffi_query_cache_set_budget(-1), 0);
+        assert_eq!(lucene_search::query_cache_budget::node_stats().1, 0);
+        // With no process limit, the host can still refuse a single request.
+        extern "C" fn grant(token: i64, bytes: i64) -> i32 {
+            i32::from(token != 91 || bytes <= 0)
+        }
+        // SAFETY: grant is a stateless function valid for the process lifetime.
+        let rc = unsafe { ffi_memory_set_upcall(Some(grant)) };
+        assert_eq!(rc, 0);
+        for token in [91, 92] {
+            let label = b"host";
+            // SAFETY: label is readable for its full length.
+            let rc = unsafe { ffi_memory_scope_begin(token, 0, label.as_ptr(), label.len()) };
+            assert_eq!(rc, 0);
+            let result = memory::reserve(2 << 20);
+            let mut granted = -1;
+            // SAFETY: granted is writable for one i64.
+            let rc = unsafe { ffi_memory_scope_end(&mut granted, 1) };
+            assert_eq!(rc, 0);
+            if token == 91 {
+                result.unwrap();
+                assert!(granted >= 2 << 20);
+            } else {
+                assert_eq!(result.unwrap_err().reason, memory::Reason::Request);
+                assert_eq!(granted, 0);
+            }
+        }
+        println!("memory limits checked");
+    }
 }

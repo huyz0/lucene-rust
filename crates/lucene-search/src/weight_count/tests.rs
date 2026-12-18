@@ -476,3 +476,60 @@ fn masked_range_counts_match_the_scorer_on_every_leaf_shape() {
         }
     }
 }
+
+#[test]
+fn sparse_term_range_count_deduplicates_points_and_applies_live_docs() {
+    use crate::directory_reader::DirectoryReader;
+    use crate::query::{BooleanQuery, Clause, PointsRangeQuery};
+    use lucene_index::document::{Document, LongPoint, Store, StringField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+    for id in 0..1024 {
+        let mut doc = Document::new();
+        let group = if matches!(id, 7 | 64 | 900 | 901) {
+            "rare"
+        } else {
+            "common"
+        };
+        doc.add(StringField::new("group", group, Store::No));
+        doc.add(LongPoint::new("price", &[id]).unwrap());
+        if id == 64 {
+            doc.add(LongPoint::new("price", &[65]).unwrap());
+        }
+        writer.add_fields_document(&doc).unwrap();
+    }
+    writer.commit().unwrap();
+    writer.close().unwrap();
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let mut opened = reader.open_segments().unwrap();
+    let term = Clause::Term(TermQuery::new("group", "rare"));
+    let pair = |field: &str, min, max| BooleanQuery {
+        filter: vec![
+            Clause::PointsRange(PointsRangeQuery::new(field, min, max)),
+            term.clone(),
+        ],
+        ..Default::default()
+    };
+    let query = pair("price", 64, 900);
+    assert_eq!(
+        count_pair(&opened.as_open_segments()[0], &query).unwrap(),
+        None
+    );
+    opened.open_points().unwrap();
+    let mut live = FixedBitSet::new(1024);
+    live.set_range(0, 1024);
+    live.clear(900);
+    let mut seg = opened.as_open_segments().remove(0);
+    assert_eq!(count_pair(&seg, &query).unwrap(), Some(2));
+    assert_eq!(count_pair(&seg, &pair("price", 65, 65)).unwrap(), Some(1));
+    assert_eq!(count_pair(&seg, &pair("absent", 0, 10)).unwrap(), None);
+    assert_eq!(count_pair(&seg, &pair("price", 10, 0)).unwrap(), None);
+    seg.live_docs = Some(&live);
+    assert_eq!(count_pair(&seg, &query).unwrap(), Some(1));
+    let short = FixedBitSet::new(64);
+    seg.live_docs = Some(&short);
+    assert_eq!(count_pair(&seg, &query).unwrap(), None);
+}

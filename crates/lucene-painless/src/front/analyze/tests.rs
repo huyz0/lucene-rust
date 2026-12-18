@@ -684,3 +684,29 @@ fn division_of_integral_literals_by_zero_is_a_compile_error() {
     let source = parse("int divisor = 0; 1 / divisor", &Limits::default()).expect("parses");
     assert!(analyze(&source).is_ok());
 }
+
+#[test]
+fn null_receivers_fail_at_runtime_for_fields_and_bean_properties() {
+    for src in [
+        "BytesRef b = null; b.offset += 1; return 0;",
+        "BytesRef b = null; b.length = 2; return 0;",
+        "Collator c = null; c.strength += 1; return 0;",
+        "Collator c = null; c.strength = 2; return 0;",
+    ] {
+        let ast = parse(src, &Limits::default()).unwrap();
+        let script = analyze(&ast).unwrap_or_else(|e| panic!("{src}: {e}"));
+        let program = Rc::new(compile(&script).unwrap());
+        let mut env = ParamsEnv {
+            params: Value::Null,
+        };
+        let thrown = Vm::new(program, &mut env).execute(&[]).unwrap_err();
+        assert_eq!(thrown.class(), "java.lang.NullPointerException", "{src}");
+    }
+}
+
+#[test]
+fn assignment_requires_a_writable_member() {
+    for src in ["int n = 1; n.value = 2;", "String s = 'a'; s.length = 3;"] {
+        assert!(matches!(refusal(src), Refusal::Unsupported(_)), "{src}");
+    }
+}

@@ -21,6 +21,20 @@ const VERSION: LuceneVersion = LuceneVersion {
     bugfix: 0,
 };
 const SEGMENTS: usize = 6;
+const PAGE: usize = 4096;
+
+// A pager can be present while this fixture's 4 KiB pages are unsupported.
+// In that case the directory reads through the cache and has no cold pages.
+fn supports_fixture_pages() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        lucene_store::paged_input::Pager::global().is_some_and(|pager| pager.supports(PAGE))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        false
+    }
+}
 
 /// A store whose ranged reads each take a while, recording the most in
 /// flight at once while `watching` is set.
@@ -66,8 +80,8 @@ impl BlobStore for Slow {
 
 #[test]
 fn a_cold_first_search_checks_every_segment_s_postings_in_one_round() {
-    if !lucene_store::demand_paging_available() {
-        eprintln!("no userfaultfd here: postings are read whole, nothing to prefetch");
+    if !supports_fixture_pages() {
+        eprintln!("4 KiB demand paging is unavailable");
         return;
     }
     let store = Slow::default();
@@ -93,7 +107,7 @@ fn a_cold_first_search_checks_every_segment_s_postings_in_one_round() {
     }
     let cache = Arc::new(
         PageCache::new(PageCacheConfig {
-            page_size: 4096,
+            page_size: PAGE,
             spill_min_bytes: None,
             ..PageCacheConfig::default()
         })
@@ -118,4 +132,72 @@ fn a_cold_first_search_checks_every_segment_s_postings_in_one_round() {
         peak >= SEGMENTS / 2,
         "at most {peak} of {reads} reads in flight at once"
     );
+}
+
+#[test]
+fn a_phrase_prefetch_warms_the_first_doc_and_position_pages() {
+    use lucene_search::prefetch::prefetch_query;
+    use lucene_search::query::{BooleanQuery, Clause, PhraseQuery, TermQuery};
+    use lucene_store::is_resident;
+
+    if !supports_fixture_pages() {
+        return;
+    }
+    // Keep the dictionary small enough to be resident at open. Sparse
+    // postings and variable positions put the middle terms on cold pages.
+    let store = InMemoryBlobStore::default();
+    {
+        let dir = BlobDirectory::new(store.clone());
+        let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", VERSION).unwrap();
+        writer.set_use_compound_file(false);
+        for doc in 0..1200 {
+            let mut d = Document::new();
+            let mut text = (0..160)
+                .filter(|i| (i * 37 + doc * 17 + doc * i) % 11 < 5)
+                .map(|i| format!("w{i:03}"))
+                .collect::<Vec<_>>()
+                .join(" ");
+            if doc == 0 {
+                text.push_str(" singleton");
+            }
+            d.add(TextField::new("body", text, Store::No));
+            writer.add_fields_document(&d).unwrap();
+        }
+        writer.commit().unwrap();
+    }
+    let cache = PageCache::new(PageCacheConfig {
+        page_size: PAGE,
+        download_window: Some(PAGE),
+        spill_min_bytes: None,
+        ..PageCacheConfig::default()
+    })
+    .unwrap();
+    let dir = CachedBlobDirectory::new(store, Arc::new(cache), "phrase");
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let segment = &segments[0];
+    let field = segment.fields.field("body").unwrap();
+    let meta = field.term_metadata(b"w080").unwrap().unwrap();
+    let first_doc = &segment.doc_in.unwrap().bytes()[meta.doc_start_fp as usize..][..1];
+    let first_pos = &segment.pos_in.unwrap().bytes()[meta.pos_start_fp as usize..][..1];
+    assert!(!is_resident(first_doc));
+    assert!(!is_resident(first_pos));
+    let query = BooleanQuery::new().with_must([
+        Clause::Phrase(PhraseQuery::new("body", ["w080", "w081"])),
+        Clause::Term(TermQuery::new("body", "singleton")),
+        Clause::Term(TermQuery::new("body", "absent")),
+        Clause::Term(TermQuery::new("missing", "w080")),
+    ]);
+    // An input that is not open must neither be touched nor prevent
+    // prefetching the other stream.
+    let mut docs_only = opened.as_open_segments();
+    docs_only[0].pos_in = None;
+    prefetch_query(&docs_only, &query).unwrap();
+    assert!(is_resident(first_doc));
+    assert!(!is_resident(first_pos));
+    let mut positions_only = opened.as_open_segments();
+    positions_only[0].doc_in = None;
+    prefetch_query(&positions_only, &query).unwrap();
+    assert!(is_resident(first_pos));
 }

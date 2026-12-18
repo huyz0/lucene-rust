@@ -459,4 +459,82 @@ mod tests {
             assert_eq!(h.join().expect("joined"), Ok(true));
         }
     }
+
+    #[test]
+    fn object_arrays_normalize_primitive_values_for_documents() {
+        let values = Value::array(
+            "java.lang.Object",
+            vec![
+                Value::Null,
+                Value::Bool(true),
+                Value::Byte(-2),
+                Value::Short(i16::MIN),
+                Value::Char(0x03bb),
+                Value::Char(0xd800),
+                Value::Float(0.5),
+            ],
+        );
+        assert_eq!(
+            from_value(&values).unwrap(),
+            Constant::List(vec![
+                Constant::Null,
+                Constant::Bool(true),
+                Constant::Int(-2),
+                Constant::Int(-32768),
+                s("λ"),
+                s("\u{fffd}"),
+                Constant::Double(0.5)
+            ])
+        );
+    }
+
+    #[test]
+    fn nested_non_string_keys_are_rejected_without_stringifying_them() {
+        let value = to_value(&doc(vec![(
+            "nested",
+            Constant::Map(vec![(Constant::Int(1), Constant::Null)]),
+        )]));
+        let error = from_value(&value).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "cannot store a value of a map key of java.lang.Integer"
+        );
+    }
+
+    #[test]
+    fn ingest_diagnostics_preserve_the_cause_and_source_location() {
+        let mut env = IngestEnv {
+            params: Value::Null,
+            ctx: Value::Null,
+        };
+        let unavailable = env.internal("getScore", &[]).unwrap_err();
+        assert_eq!(
+            thrown(&unavailable),
+            IngestError::Thrown {
+                class: "java.lang.UnsupportedOperationException".into(),
+                message: Some("[getScore] is not available in this context".into())
+            }
+        );
+        assert_eq!(
+            thrown(&crate::compile::missing("binding")),
+            IngestError::Unsupported("binding".into())
+        );
+        let error = IngestError::from(Refused::Unsupported("unknown binding".into()));
+        assert_eq!(error.to_string(), "unknown binding");
+        let error = IngestError::from(Refused::Compile {
+            offset: 4,
+            message: "invalid type".into(),
+        });
+        assert_eq!(error.to_string(), "invalid type at offset 4");
+        for (message, expected) in [
+            (Some("missing".into()), "Exception: missing"),
+            (None, "Exception"),
+        ] {
+            let error = IngestError::Thrown {
+                class: "Exception".into(),
+                message,
+            };
+            assert_eq!(error.to_string(), expected);
+        }
+    }
 }

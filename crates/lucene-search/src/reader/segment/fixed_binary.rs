@@ -160,3 +160,40 @@ impl SegmentReader {
         LocalFixedBinaryColumn::open(entry, input, self.max_doc).map(Some)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lucene_codecs::doc_values::{parse_meta, write_single_dense_binary_field};
+    use lucene_codecs::field_infos::{DocValuesType, FieldInfo, FieldInfos};
+
+    #[test]
+    fn invalid_dense_lengths_or_doc_counts_are_rejected_before_staging() {
+        let id = [5; 16];
+        let values = vec![vec![1, 2], vec![3, 4]];
+        let (meta, data, _) = write_single_dense_binary_field(0, &values, 2, &id, "").unwrap();
+        let mut field = FieldInfo::new("v", 0);
+        field.doc_values_type = DocValuesType::Binary;
+        let infos = FieldInfos::new(vec![field]).unwrap();
+        let (_, parsed) = parse_meta(&meta, &id, "", &infos).unwrap();
+        let entry = parsed.binary_entry(0).unwrap();
+        let input = Arc::new(Input::Owned(data));
+        let mut short = entry.clone();
+        short.data_length = 3;
+        let mut negative = entry.clone();
+        negative.data_offset = -1;
+        for (invalid, max_doc) in [(&short, 2), (&negative, 2), (entry, 3)] {
+            assert!(
+                matches!(LocalFixedBinaryColumn::open(invalid,&input,max_doc),Err(Error::IllegalState(message)) if message.contains("binary doc-values span"))
+            );
+        }
+        let column = LocalFixedBinaryColumn::open(entry, &input, 2).unwrap();
+        let mut cursor = column.cursor();
+        for outside in [-1, 2, i32::MAX] {
+            assert!(cursor.advance_exact(1).unwrap());
+            assert_eq!(cursor.binary_value(), [3, 4]);
+            assert!(!cursor.advance_exact(outside).unwrap());
+            assert!(cursor.binary_value().is_empty());
+        }
+    }
+}

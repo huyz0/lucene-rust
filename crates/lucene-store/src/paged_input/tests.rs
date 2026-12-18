@@ -1120,3 +1120,66 @@ fn expiring_an_unreadable_page_invalidates_a_racing_admission() {
     pager.drop_unreadable(Duration::ZERO);
     assert_eq!(pager.resident_bytes(), 0);
 }
+
+#[test]
+fn per_range_eviction_preserves_the_page_between_two_victims() {
+    static PAGER: OnceLock<Pager> = OnceLock::new();
+    let pager = PAGER.get_or_init(admission_pager);
+    // Use a private anonymous mapping so MADV_DONTNEED gives zero-filled
+    // pages back. A 64 KiB stride also accommodates larger OS pages.
+    let stride = 64 * 1024;
+    let mut mapping = memmap2::MmapMut::map_anon(3 * stride).unwrap();
+    mapping.fill(0x5a);
+    let (file, _) = registered_pages(pager, &mapping, false);
+    let base = file.base;
+    pager.drop_pages(&[]);
+    assert!(mapping.iter().all(|&byte| byte == 0x5a));
+
+    // With no batch descriptor the pager must release each range separately.
+    pager.drop_pages(&[
+        (file.clone(), base, stride),
+        (file, base + 2 * stride, stride),
+    ]);
+    assert!(mapping[..stride].iter().all(|&byte| byte == 0));
+    assert!(mapping[stride..2 * stride].iter().all(|&byte| byte == 0x5a));
+    assert!(mapping[2 * stride..].iter().all(|&byte| byte == 0));
+}
+
+#[test]
+fn lowering_the_budget_defers_eviction_until_the_hold_expires() {
+    static PAGER: OnceLock<Pager> = OnceLock::new();
+    let pager = PAGER.get_or_init(admission_pager);
+    let mut bytes = memmap2::MmapMut::map_anon(8192).unwrap();
+    bytes.fill(7);
+    let (file, reader) = registered_pages(pager, &bytes, false);
+    for i in 0..2 {
+        file.live[i].store(true, Ordering::Release);
+        pager.admit(&file, i);
+    }
+    let hold = residency::prefetch_pinned_on(pager, &[&bytes]).unwrap();
+    assert!(file.all_resident());
+    pager.set_budget(0);
+    assert!(!pager.evict_batch());
+    assert_eq!(pager.resident_bytes(), 8192);
+    // The fast path also requires the pager to be within budget. Both
+    // pages are still live while pinned, even though that check fails.
+    assert!(!file.all_resident());
+    assert!(file.missing(&[(0, bytes.len())]).is_empty());
+    drop(hold);
+    assert_eq!(pager.stats().evictions, 2);
+    assert_eq!(file.missing(&[(0, bytes.len())]), [0, 1]);
+    assert_eq!(pager.resident_bytes(), 0);
+    assert!(reader.requested.lock().unwrap().is_empty());
+}
+
+#[test]
+fn prefetch_ignores_ranges_outside_the_registered_slice() {
+    static PAGER: OnceLock<Pager> = OnceLock::new();
+    let pager = PAGER.get_or_init(admission_pager);
+    let bytes = vec![0u8; 3 * 4096];
+    prefetch_on(pager, &[&bytes]).unwrap();
+    let (file, reader) = registered_pages(pager, &bytes[4096..8192], false);
+    prefetch_on(pager, &[&bytes[..4096], &bytes[8192..]]).unwrap();
+    assert!(reader.requested.lock().unwrap().is_empty());
+    assert_eq!(file.missing(&[(0, 4096)]), [0]);
+}

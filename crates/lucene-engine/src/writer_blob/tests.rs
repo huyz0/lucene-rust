@@ -518,3 +518,38 @@ fn analyzed_fields_refuse_bad_metadata_and_incompatible_term_frequencies() {
         assert!(crate::status::last_error().contains("TermFrequencyAttribute"));
     }
 }
+
+#[test]
+fn faiss_schemas_keep_similarity_and_reject_byte_vectors() {
+    for (kind, similarity, expected) in [
+        (9, 1, VectorSimilarityFunction::DotProduct),
+        (10, 3, VectorSimilarityFunction::MaximumInnerProduct),
+    ] {
+        let schema = |encoding| {
+            Blob::default()
+                .u8(encoding)
+                .u8(similarity)
+                .u8(kind)
+                .i32(16)
+                .i32(100)
+                .u8(0)
+        };
+        let (encoding, sim, format) = decode_vector_schema(&mut Cursor::new(&schema(0).0)).unwrap();
+        assert_eq!(encoding, VectorEncoding::Float32);
+        assert_eq!(sim, expected);
+        let format = format.unwrap();
+        assert_eq!(format.faiss_params(), Some((false, 16, 100)));
+        assert_eq!(format.faiss_is_stock(), kind == 10);
+        assert_eq!(
+            decode_vector_schema(&mut Cursor::new(&schema(1).0)),
+            Err(Status::InvalidArgument)
+        );
+        assert!(crate::status::last_error().contains("float vectors only"));
+    }
+    for bad in [[2, 0, 0], [0, 4, 0], [0, 0, 255]] {
+        assert_eq!(
+            decode_vector_schema(&mut Cursor::new(&bad)),
+            Err(Status::Decode)
+        );
+    }
+}

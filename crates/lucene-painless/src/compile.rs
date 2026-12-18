@@ -1787,3 +1787,92 @@ fn is_statement(n: &Node) -> bool {
 pub fn missing(what: impl Into<String>) -> Throw {
     Throw::new(api::UNSUPPORTED, what)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::vm::ParamsEnv;
+
+    fn compile_body(body: Node) -> Result<Program> {
+        let function = ir::Function {
+            name: "execute".into(),
+            ret: DEF.into(),
+            param_names: vec!["receiver".into()],
+            param_types: vec![DEF.into()],
+            is_static: false,
+            synthetic: false,
+            max_loop_counter: 1000,
+            body,
+        };
+        compile(&ir::Script {
+            functions: vec![function],
+            classes: Default::default(),
+            sites: vec![],
+        })
+    }
+
+    #[test]
+    fn a_typed_reference_keeps_the_receiver_after_execute_returns() {
+        let interface = "java.util.function.IntSupplier";
+        let reference = Node::TypedCaptureReference {
+            ty: interface.into(),
+            method: "length".into(),
+            captures: vec!["receiver".into()],
+        };
+        let program = compile_body(Node::Return(Some(Box::new(reference)))).unwrap();
+        let mut env = ParamsEnv {
+            params: Value::Null,
+        };
+        let mut vm = Vm::new(Rc::new(program), &mut env);
+        let reference = vm.execute(&[Value::str("hello")]).unwrap();
+        assert_eq!(reference.class_name(), interface);
+        let value = crate::lambda::invoke(&mut vm, &reference, &[]).unwrap();
+        assert!(matches!(value, Value::Int(5)));
+    }
+
+    #[test]
+    fn invalid_member_accesses_report_the_reason_at_compile_time() {
+        let mut field = ir::Field {
+            class: "java.lang.Integer".into(),
+            name: "MAX_VALUE".into(),
+            is_static: true,
+            ty: "int".into(),
+        };
+        let store = Node::StoreDot {
+            ty: "void".into(),
+            store_ty: "int".into(),
+            field: field.clone(),
+            child: Box::new(Node::Constant {
+                ty: "int".into(),
+                value: Constant::Int(0),
+            }),
+        };
+        assert!(
+            matches!(compile_body(store), Err(Error::Unsupported(why)) if why == "static field store java.lang.Integer.MAX_VALUE")
+        );
+        field.is_static = false;
+        let missing_receiver = Node::LoadDot {
+            ty: "int".into(),
+            field,
+        };
+        assert!(
+            matches!(compile_body(missing_receiver), Err(Error::Ir(why)) if why == "stack underflow")
+        );
+        let member = Node::LoadFieldMember {
+            ty: "int".into(),
+            name: "counter".into(),
+            is_static: false,
+        };
+        assert!(
+            matches!(compile_body(member), Err(Error::Unsupported(why)) if why == "script field counter")
+        );
+        let missing_capture = Node::TypedCaptureReference {
+            ty: "java.util.function.IntSupplier".into(),
+            method: "length".into(),
+            captures: vec!["missing".into()],
+        };
+        assert!(
+            matches!(compile_body(missing_capture), Err(Error::Ir(why)) if why == "unknown variable missing")
+        );
+    }
+}

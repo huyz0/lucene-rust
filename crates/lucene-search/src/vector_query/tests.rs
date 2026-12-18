@@ -701,3 +701,208 @@ fn the_rank_walk_accepts_what_the_lookups_accept() {
     // Docs 2, 3 and 63 are live; 63 is the 43rd document with a vector.
     assert_eq!(have, vec![1, 2, 42]);
 }
+
+#[test]
+fn sparse_vector_acceptance_uses_document_ids_even_when_the_live_mask_is_short() {
+    let dir = lucene_store::FsDirectory::open(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/data/vectors_index"
+    ));
+    let reader = crate::directory_reader::DirectoryReader::open(&dir).unwrap();
+    let segment = &reader.segment_readers()[0];
+    let number = segment
+        .field_infos()
+        .field_by_name("sparse_f32")
+        .unwrap()
+        .number;
+    let live = bits(10, &[0, 1, 4, 6, 9]);
+    let input = VectorsInput {
+        flat: segment.flat_vectors_reader_for(number).unwrap().unwrap(),
+        hnsw: None,
+        field_infos: segment.field_infos(),
+        live_docs: Some(&live),
+        filter: None,
+        max_doc: segment.max_doc,
+    };
+    let query = KnnFloatVectorQuery::new("sparse_f32", vec![1.0; 8], 2).unwrap();
+    let field = resolve_field(&input, &query).unwrap();
+    let values = input.flat.float_vector_values(number).unwrap();
+    let maps = OrdDocMaps {
+        ord_to_doc: &|ord| Ok(values.ord_to_doc(ord)?),
+        ord_to_docs: &|docs| Ok(values.ord_to_docs(docs)?),
+        doc_to_ord: &|| Ok(values.doc_to_ord()?),
+    };
+    // The Java fixture stores a vector every third document. A short mask
+    // must never admit a later vector just because its ordinal is small.
+    let accepted = accept_ords(&input, &field, &maps).unwrap().unwrap();
+    assert_eq!(accepted.bits().cardinality(), 3);
+    for ord in 0..values.size() {
+        assert_eq!(
+            accepted.bits().get_doc(ord),
+            matches!(ord, 0 | 2 | 3),
+            "ordinal {ord}"
+        );
+    }
+}
+
+#[test]
+fn a_deadline_marks_a_patient_search_partial_even_when_the_queue_is_full() {
+    let mut scores = Table(vec![0.25, 0.75, 0.5]);
+    let scan = |scores: &mut Table, k, extras: &LeafExtras| {
+        approximate(
+            scores,
+            &LeafGraph::ScanAll,
+            k,
+            u64::MAX,
+            SearchOptions::default(),
+            extras,
+        )
+        .unwrap()
+    };
+    let baseline = scan(&mut scores, 2, &LeafExtras::default());
+    assert_eq!(baseline, (vec![(1, 0.75), (2, 0.5)], false));
+    let expired = LeafExtras {
+        deadline: Some(std::time::Instant::now()),
+        patience: Some((0.9, 10)),
+        ..Default::default()
+    };
+    // ScanAll visits the whole field even after expiry. The collector still
+    // reports the deadline when handing back the hits it collected.
+    assert_eq!(scan(&mut scores, 2, &expired), (baseline.0, true));
+    assert_eq!(scan(&mut scores, 0, &expired), (vec![], false));
+}
+
+// Half the documents have vectors. With 1024 vectors we clear the disk
+// graph threshold (100 * ln(1024)), so both backends build a real graph.
+const GRAPH_DOCS: usize = 2048;
+
+fn sparse_graph_reader(
+    format: lucene_codecs::per_field_knn_vectors::KnnVectorsFormat,
+) -> crate::directory_reader::DirectoryReader {
+    use lucene_codecs::field_infos::FieldInfo;
+    use lucene_codecs::stored_fields::{Document, FieldValue, StoredField};
+    use lucene_index::index_writer::{DocumentVector, IndexWriter};
+    use lucene_index::merge_policy::upgrade::LATEST;
+
+    let fields = vec![
+        FieldInfo::new("id", 0),
+        FieldInfo::new("v", 1).with_vectors(
+            16,
+            VectorEncoding::Float32,
+            VectorSimilarityFunction::Euclidean,
+        ),
+    ];
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    let mut writer = IndexWriter::open(&dir, fields, "Lucene104", LATEST).unwrap();
+    writer.set_vector_field(Some("v")).unwrap();
+    writer.set_knn_vectors_format_for_field("v", format);
+    let mut seed = 19u32;
+    for id in 0..GRAPH_DOCS {
+        let doc = Document {
+            fields: vec![StoredField {
+                field_number: 0,
+                value: FieldValue::String(id.to_string()),
+            }],
+        };
+        let vectors = if id % 2 == 0 {
+            let vector = (0..16)
+                .map(|_| {
+                    seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                    (seed >> 16) as f32 / 65536.0
+                })
+                .collect::<Vec<_>>();
+            vec![DocumentVector::float32("v", vector)]
+        } else {
+            Vec::new()
+        };
+        writer.add_document_with_vectors(doc, vectors).unwrap();
+    }
+    writer.commit().unwrap();
+    writer.close().unwrap();
+    crate::directory_reader::DirectoryReader::open(&dir).unwrap()
+}
+
+#[test]
+fn filtered_graphs_defer_to_exact_search_when_passing_docs_lack_vectors() {
+    use lucene_codecs::per_field_knn_vectors::KnnVectorsFormat;
+    let plan = LeafPlan {
+        k: 2,
+        per_leaf_top_k: 2,
+        collector_k: 4,
+        visited_limit: u64::MAX,
+        filtered: true,
+        extras: LeafExtras::default(),
+    };
+    let small = bits(GRAPH_DOCS, &[0, 2, 4]);
+    let mut odd = FixedBitSet::new(GRAPH_DOCS);
+    for doc in (1..GRAPH_DOCS).step_by(2) {
+        odd.set(doc);
+    }
+    let mut even = FixedBitSet::new(GRAPH_DOCS);
+    for doc in (0..GRAPH_DOCS).step_by(2) {
+        even.set(doc);
+    }
+    for format in [
+        KnnVectorsFormat::faiss(false, 16, 100).unwrap(),
+        KnnVectorsFormat::hnsw_disk(0, 16, 100).unwrap(),
+    ] {
+        let reader = sparse_graph_reader(format);
+        let segment = &reader.segment_readers()[0];
+        let number = segment.field_infos().field_by_name("v").unwrap().number;
+        let mut input = VectorsInput {
+            flat: segment.flat_vectors_reader_for(number).unwrap().unwrap(),
+            field_infos: segment.field_infos(),
+            max_doc: segment.max_doc,
+            filter: Some(&small),
+            live_docs: None,
+            hnsw: None,
+        };
+        let query = KnnFloatVectorQuery::new("v", vec![0.5; 16], 2).unwrap();
+        let resolved = resolve_field(&input, &query).unwrap();
+        let other = ResolvedField {
+            field_number: 0,
+            entry: resolved.entry.clone(),
+        };
+        let faiss = segment.faiss_for(number).unwrap();
+        let disk = segment.disk_hnsw_for(number).unwrap();
+        let search = |input: &VectorsInput<'_>, field: &ResolvedField, plan: &LeafPlan| {
+            match (&faiss, &disk) {
+                (Some(f), None) => faiss_leaf_results(f, input, field, &query.target, plan),
+                (None, Some(d)) => disk_hnsw_leaf_results(d, input, field, &query.target, plan),
+                _ => panic!("expected one graph reader"),
+            }
+            .unwrap()
+        };
+        assert!(search(&input, &other, &plan).is_none());
+        assert!(
+            search(&input, &resolved, &plan).is_none(),
+            "three accepted documents are cheaper to scan"
+        );
+        input.filter = Some(&odd);
+        // The filter admits half the segment, but none of its vectors.
+        // Only locally staged disk nodes can finish the exact scan here.
+        let result = search(&input, &resolved, &plan);
+        if disk.as_ref().is_some_and(|d| d.has_local_nodes()) {
+            let (hits, partial) = result.unwrap();
+            assert!(hits.hits.is_empty() && !partial);
+        } else {
+            assert!(result.is_none());
+        }
+        input.filter = Some(&even);
+        let (hits, partial) = search(&input, &resolved, &plan).unwrap();
+        assert!(!partial);
+        assert_eq!(hits.hits.len(), 2);
+        assert!(hits.hits.iter().all(|hit| even.get_doc(hit.doc_id)));
+        assert!(hits.hits[0].score >= hits.hits[1].score);
+        if disk.is_some() {
+            let impatient = LeafPlan {
+                extras: LeafExtras {
+                    patience: Some((0.9, 2)),
+                    ..Default::default()
+                },
+                ..plan
+            };
+            assert!(search(&input, &resolved, &impatient).is_none());
+        }
+    }
+}

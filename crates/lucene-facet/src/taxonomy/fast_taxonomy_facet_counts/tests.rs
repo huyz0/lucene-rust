@@ -2,10 +2,12 @@
 #![allow(clippy::arithmetic_side_effects)]
 
 use super::*;
+use crate::taxonomy::{ordinal_mapping_leaf_reader, FacetLabel};
 use crate::test_index::{
     basic_config, basic_docs, basic_index, build, collect, doc, ff, match_all, term,
 };
-use crate::{FacetValue, Facets};
+use crate::{DocIdSet, FacetValue, Facets, MatchingDocs};
+use std::sync::Arc;
 
 fn int(v: i32) -> FacetValue {
     FacetValue::Int(v)
@@ -287,41 +289,87 @@ fn a_field_without_doc_values_counts_nothing() {
 
 #[test]
 fn an_ordinal_past_the_taxonomy_is_an_error() {
-    let mut counts = vec![0; 3];
-    struct One(i64);
-    impl lucene_search::reader::DocIdSetIterator for One {
-        fn doc_id(&self) -> i32 {
-            0
+    let config = FacetsConfig::new();
+    let index = build(
+        &config,
+        vec![doc("first", vec![ff("Author", &["Ada"])])],
+        &[],
+        &[],
+    );
+    index.with(|_, reader, taxo| {
+        let size = taxo.get_size().unwrap();
+        let mut map: Vec<_> = (0..size).collect();
+        let ada = taxo
+            .get_ordinal(&FacetLabel::new(["Author", "Ada"]).unwrap())
+            .unwrap();
+        map[ada as usize] = size;
+        let mapped = ordinal_mapping_leaf_reader(
+            Arc::new(reader.segment_readers()[0].clone()),
+            map.into(),
+            &config,
+        );
+        assert_eq!(
+            ia_message(FastTaxonomyFacetCounts::count_all(
+                DEFAULT_INDEX_FIELD_NAME,
+                &mapped,
+                taxo,
+                &config
+            )),
+            format!("Index {size} out of bounds for length {size}")
+        );
+    });
+}
+
+#[test]
+fn mapped_hits_use_the_new_ordinals_with_dense_and_sparse_counters() {
+    let config = FacetsConfig::new();
+    let docs = (0..1100)
+        .map(|i| {
+            doc(
+                &format!("d{i}"),
+                vec![ff("Author", &[&format!("a{i}")]), ff("Tag", &["shared"])],
+            )
+        })
+        .collect();
+    let index = build(&config, docs, &[], &[]);
+    index.with(|_, reader, taxo| {
+        let mut map: Vec<_> = (0..taxo.get_size().unwrap()).collect();
+        let author = |name| {
+            taxo.get_ordinal(&FacetLabel::new(["Author", name]).unwrap())
+                .unwrap() as usize
+        };
+        map.swap(author("a0"), author("a1099"));
+        let mapped = ordinal_mapping_leaf_reader(
+            Arc::new(reader.segment_readers()[0].clone()),
+            map.into(),
+            &config,
+        );
+        // Both selections include the first document and exclude the last.
+        // Only the smaller selection qualifies for sparse counting.
+        for hits in [2, 200] {
+            let mut fc = FacetsCollector::new(false);
+            fc.push_matching_docs(MatchingDocs {
+                context: mapped.leaves()[0],
+                bits: DocIdSet::Array((0..hits).collect()),
+                total_hits: hits,
+                scores: None,
+            });
+            let facets = FastTaxonomyFacetCounts::new(taxo, &config, &fc).unwrap();
+            assert_eq!(matches!(facets.counts, OrdValues::Sparse(_)), hits == 2);
+            assert_eq!(
+                facets.get_specific_value("Author", &["a1099"]).unwrap(),
+                int(1)
+            );
+            assert_eq!(
+                facets.get_specific_value("Author", &["a0"]).unwrap(),
+                int(0)
+            );
+            assert_eq!(
+                facets.get_specific_value("Tag", &["shared"]).unwrap(),
+                int(hits)
+            );
         }
-        fn next_doc(&mut self) -> Result<i32> {
-            Ok(NO_MORE_DOCS)
-        }
-        fn advance(&mut self, _: i32) -> Result<i32> {
-            Ok(NO_MORE_DOCS)
-        }
-        fn cost(&self) -> i64 {
-            1
-        }
-    }
-    impl lucene_search::reader::DocValuesIterator for One {
-        fn advance_exact(&mut self, _: i32) -> Result<bool> {
-            Ok(true)
-        }
-    }
-    impl SortedNumericDocValues for One {
-        fn next_value(&mut self) -> Result<i64> {
-            Ok(self.0)
-        }
-        fn doc_value_count(&self) -> i32 {
-            1
-        }
-    }
-    count_values(&mut counts, &mut One(2)).unwrap();
-    assert_eq!(counts, vec![0, 0, 1]);
-    match count_values(&mut counts, &mut One(3)) {
-        Err(Error::IllegalArgument(m)) => assert_eq!(m, "Index 3 out of bounds for length 3"),
-        other => panic!("{other:?}"),
-    }
+    });
 }
 
 #[test]

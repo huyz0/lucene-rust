@@ -4402,3 +4402,45 @@ fn a_view_refuses_bad_arguments() {
     );
     assert_eq!(ffi_close_jvm_reader(base), 0);
 }
+
+#[test]
+fn a_profile_observes_the_readers_live_docs_and_rejects_a_closed_handle() {
+    use lucene_engine::profile::COLLECT_MATCHES;
+    let handle = open_doc4_deleted();
+    let query = term_blob("body", "fox");
+    let (_, total) = run(handle, &query, 8, true).unwrap();
+    let profile = profile_blobs(handle, &query, COLLECT_MATCHES, 0, 0).unwrap();
+    let mut cursor = Cursor::new(&profile);
+    cursor.i64().unwrap(); // The profiling clock.
+    assert_eq!(cursor.i64().unwrap(), total);
+    assert!(cursor.length().unwrap() > 0);
+    assert_eq!(ffi_close_jvm_reader(handle), 0);
+    assert_eq!(
+        profile_blobs(handle, &query, COLLECT_MATCHES, 0, 0),
+        Err(FfiStatus::InvalidHandle)
+    );
+}
+
+#[test]
+fn a_host_mask_with_an_unstable_length_fails_without_exposing_the_value() {
+    use lucene_codecs::value_mask::ValueMask;
+    extern "C" fn growing_mask(
+        _: *const u8,
+        _: usize,
+        _: *const u8,
+        _: usize,
+        _: *mut u8,
+        capacity: usize,
+    ) -> i64 {
+        // A too-small output buffer is a size query. A broken host keeps
+        // asking for more even after the caller supplies the requested room.
+        capacity.saturating_add(1) as i64
+    }
+    let mask = HostMask {
+        f: growing_mask,
+        name: b"customer".to_vec(),
+    };
+    let err = mask.apply(b"private customer value").unwrap_err();
+    assert!(matches!(err, lucene_store::Error::IllegalArgument(message)
+        if message == "the mask of field customer answered two different lengths"));
+}

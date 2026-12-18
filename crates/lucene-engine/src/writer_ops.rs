@@ -767,3 +767,6 @@ pub fn close(shared: &EngineWriter) {
     shared.writer().stop_merges();
     shared.writer().rollback();
 }
+
+#[cfg(test)]
+mod tests;
