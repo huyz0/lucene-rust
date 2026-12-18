@@ -18,9 +18,7 @@
 //!
 //! Each `(version, line)` is checked on its own -- a segment whose postings
 //! do not open still has its norms, doc values and stored fields compared --
-//! and the report lists every mismatch. [`EXPECTED_FAILURES`] names the lines
-//! this port cannot read yet; it must only shrink: a listed line that starts
-//! passing fails the test until it is removed, so the table stays honest.
+//! and the report includes missing and extra results and repeated expectations.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -52,15 +50,6 @@ const VERSIONS: &[&str] = &[
     "9.0.0", "9.1.0", "9.3.0", "9.4.2", "9.8.0", "9.11.1", "9.12.2", "10.0.0", "10.2.2", "10.4.0",
     "10.5.1", "10.6.0",
 ];
-
-/// Lines this port does not reproduce yet: `(version, kind, field)`, where
-/// `field` is the field name for per-field lines and `*` matches every field
-/// (or the segment-level line) of that kind in both segments.
-///
-/// Empty since the retired `Lucene90`..`Lucene95` HNSW readers landed (the
-/// last `vec`/`knn` lines of 9.0-9.8); kept so a future fixture version can
-/// record a known gap without weakening the whole-file comparison.
-const EXPECTED_FAILURES: &[(&str, &str, &str)] = &[];
 
 /// `fixtures/data/bwc-quantized/<version>/` (`fixtures/bwc/BwcQuantized.java`):
 /// per-field `Lucene99(Hnsw)ScalarQuantizedVectorsFormat` fields from every
@@ -1027,6 +1016,7 @@ fn vec_lines(dir: &dyn Directory, seg: &Segment, fi: &FieldInfo, out: &mut Lines
     })();
     match result {
         Ok(lines) => {
+            assert_eq!(keys.len(), lines.len(), "one result per vector check");
             for (key, line) in keys.into_iter().zip(lines) {
                 out.insert(key, Ok(line));
             }
@@ -1158,13 +1148,8 @@ fn key_of(line: &str) -> String {
     }
 }
 
-/// Every line of `version`'s fixture, as `(key, expected, actual)`.
-fn run_version(version: &str) -> Vec<(String, String, Result<String, String>)> {
-    run_dir(version, &fixture_dir(version))
-}
-
-/// Every line of the fixture in `path`, as `(key, expected, actual)`.
-fn run_dir(version: &str, path: &std::path::Path) -> Vec<(String, String, Result<String, String>)> {
+/// Compare both directions so a truncated expected.txt cannot silently pass.
+fn run_dir(version: &str, path: &std::path::Path) -> Vec<String> {
     let expected = std::fs::read_to_string(path.join("expected.txt"))
         .unwrap_or_else(|e| panic!("{version}: expected.txt: {e}"));
     let dir = FsDirectory::open(path);
@@ -1204,93 +1189,119 @@ fn run_dir(version: &str, path: &std::path::Path) -> Vec<(String, String, Result
             actual.insert("commit".into(), Err(e.to_string()));
         }
     }
-    expected
-        .lines()
-        .map(|line| {
-            let key = key_of(line);
-            let got = actual.remove(&key).unwrap_or_else(|| {
-                // A line whose segment did not open inherits that failure.
-                let seg = key.split(' ').nth(1).unwrap_or("");
-                Err(match seg_errors.get(seg) {
-                    Some(e) => format!("segment did not open: {e}"),
-                    None => "not produced".to_string(),
-                })
-            });
-            (key, line.to_string(), got)
-        })
-        .collect()
+    compare_lines(version, &expected, actual, &seg_errors)
 }
 
-fn listed_as_failing(version: &str, key: &str) -> bool {
-    let parts: Vec<&str> = key.split(' ').collect();
-    let kind = parts[0];
-    let field = parts.get(2).copied().unwrap_or("");
-    EXPECTED_FAILURES
-        .iter()
-        .any(|&(v, k, f)| v == version && k == kind && (f == "*" || f == field))
+fn compare_lines(
+    version: &str,
+    expected: &str,
+    mut actual: Lines,
+    seg_errors: &BTreeMap<String, String>,
+) -> Vec<String> {
+    let mut failures = Vec::new();
+    for line in expected.lines() {
+        let key = key_of(line);
+        let result = actual.remove(&key).unwrap_or_else(|| {
+            let segment = key.split(' ').nth(1).unwrap_or("");
+            Err(match seg_errors.get(segment) {
+                Some(e) => format!("segment did not open: {e}"),
+                None => "not produced or duplicate expectation".to_string(),
+            })
+        });
+        let detail = match result {
+            Ok(got) if got == line => continue,
+            Ok(got) => format!("got      {got}"),
+            Err(e) => format!("error    {e}"),
+        };
+        failures.push(format!("{version}: {key}\n  expected {line}\n  {detail}"));
+    }
+    for key in actual.keys() {
+        failures.push(format!("{version}: {key} missing from expected.txt"));
+    }
+    failures
 }
 
 #[test]
 fn bwc_fixtures_match_lucene() {
-    let mut unexpected = Vec::new();
-    let mut stale = Vec::new();
-    let mut summary = Vec::new();
+    let mut failures = Vec::new();
     for version in VERSIONS {
-        let lines = run_version(version);
-        let (mut pass, mut fail) = (0, 0);
-        for (key, expected, got) in &lines {
-            let ok = matches!(got, Ok(g) if g == expected);
-            let listed = listed_as_failing(version, key);
-            if ok {
-                pass += 1;
-                if listed {
-                    stale.push(format!(
-                        "{version}: {key} passes but is in EXPECTED_FAILURES"
-                    ));
-                }
-            } else {
-                fail += 1;
-                if !listed {
-                    let got = match got {
-                        Ok(g) => format!("got      {g}"),
-                        Err(e) => format!("error    {e}"),
-                    };
-                    unexpected.push(format!("{version}: {key}\n  expected {expected}\n  {got}"));
-                }
-            }
-        }
-        summary.push(format!("{version}: {pass} pass, {fail} fail"));
+        failures.extend(run_dir(version, &fixture_dir(version)));
     }
     for version in QUANTIZED_VERSIONS {
-        let lines = run_dir(version, &quantized_fixture_dir(version));
-        let mut pass = 0;
-        for (key, expected, got) in &lines {
-            if matches!(got, Ok(g) if g == expected) {
-                pass += 1;
-            } else {
-                let got = match got {
-                    Ok(g) => format!("got      {g}"),
-                    Err(e) => format!("error    {e}"),
-                };
-                unexpected.push(format!(
-                    "quantized {version}: {key}\n  expected {expected}\n  {got}"
-                ));
-            }
-        }
-        summary.push(format!(
-            "quantized {version}: {pass} of {} lines",
-            lines.len()
+        failures.extend(run_dir(
+            &format!("quantized {version}"),
+            &quantized_fixture_dir(version),
         ));
     }
-    eprintln!("{}", summary.join("\n"));
     assert!(
-        unexpected.is_empty() && stale.is_empty(),
-        "{} unexpected mismatches, {} stale EXPECTED_FAILURES entries:\n{}\n{}",
-        unexpected.len(),
-        stale.len(),
-        unexpected.join("\n"),
-        stale.join("\n")
+        failures.is_empty(),
+        "{} mismatches:\n{}",
+        failures.len(),
+        failures.join("\n")
     );
+}
+
+#[test]
+fn comparison_preserves_read_errors_and_catches_changes_to_either_line_set() {
+    let lines = Lines::from([
+        ("commit".into(), Ok("commit gen=1".into())),
+        ("seg _0".into(), Err("bad header".into())),
+        ("stored _1".into(), Ok("stored _1 abc".into())),
+        ("tv _1".into(), Ok("tv _1 123".into())),
+    ]);
+    let errors = BTreeMap::from([("_0".into(), "bad header".into())]);
+    let failures = compare_lines(
+        "test",
+        "commit gen=1\ncommit gen=1\nseg _0\nlive _0\nstored _1 def",
+        lines,
+        &errors,
+    );
+    assert_eq!(failures.len(), 5);
+    for (failure, detail) in failures.iter().zip([
+        "duplicate expectation",
+        "error    bad header",
+        "segment did not open: bad header",
+        "got      stored _1 abc",
+        "tv _1 missing from expected.txt",
+    ]) {
+        assert!(failure.contains(detail), "{failure}");
+    }
+}
+
+#[test]
+fn stored_digest_preserves_numeric_types_signed_zero_and_binary_lengths() {
+    let names = FieldInfos {
+        fields: vec![FieldInfo::new("f", 7)],
+    };
+    let mut actual = Fnv::new();
+    let mut visitor = StoredDigest {
+        f: &mut actual,
+        names: &names,
+    };
+    visitor.binary_field(7, &[0, 255]).unwrap();
+    visitor.int_field(7, -1).unwrap();
+    visitor.long_field(7, i64::MIN).unwrap();
+    visitor.float_field(7, -0.0).unwrap();
+    visitor
+        .double_field(7, f64::from_bits(0x7ff8000000000042))
+        .unwrap();
+
+    // BwcDump widens raw float bits as a signed Java int.
+    let mut expected = Fnv::new();
+    expected.b(b"f");
+    expected.l(1);
+    expected.b(&[0, 255]);
+    for (tag, bits) in [
+        (2, -1),
+        (3, i64::MIN),
+        (4, -2147483648),
+        (5, 0x7ff8000000000042),
+    ] {
+        expected.b(b"f");
+        expected.l(tag);
+        expected.l(bits);
+    }
+    assert_eq!(actual.hex(), expected.hex());
 }
 
 // ---------------------------------------------------------------------------
@@ -1443,6 +1454,7 @@ fn every_version_searches_like_the_current_codec() {
     for version in VERSIONS.iter().filter(|v| **v != "10.4.0") {
         match search_version(version) {
             Ok(got) => {
+                assert_eq!(got.len(), reference.len(), "{version}: search result count");
                 for (g, r) in got.iter().zip(&reference) {
                     if g != r {
                         failures.push(format!("{version}:\n  got      {g}\n  10.4.0   {r}"));
@@ -1607,6 +1619,11 @@ fn every_version_force_merges_into_lucene104() {
         };
         let before = totals(before);
         let after = totals(search_dir(tmp.path()).unwrap_or_else(|e| panic!("{version}: {e}")));
+        assert_eq!(
+            before.len(),
+            after.len(),
+            "{version}: exact search count after merge"
+        );
         for (b, a) in before.iter().zip(&after) {
             if b != a {
                 failures.push(format!("{version}: before {b}, after {a}"));
@@ -1787,4 +1804,66 @@ fn quantized_fixtures_check_clean_and_force_merge_into_lucene104() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn missing_files_report_each_affected_family_without_masking_other_checks() {
+    let source = fixture_dir("10.4.0");
+    let tmp = lucene_util::test_support::TempDir::new("bwc-incomplete");
+    std::fs::copy(source.join("expected.txt"), tmp.path().join("expected.txt")).unwrap();
+    let no_commit = run_dir("incomplete", tmp.path());
+    assert!(no_commit
+        .iter()
+        .any(|e| e.starts_with("incomplete: commit\n") && e.contains("error    ")));
+
+    // Keep the first segment readable but omit data files from independent
+    // families. The second segment cannot open at all without its .si.
+    for entry in std::fs::read_dir(source).unwrap() {
+        let entry = entry.unwrap();
+        let name = entry.file_name().into_string().unwrap();
+        if name.ends_with(".txt")
+            || name == "_1.si"
+            || (name.starts_with("_0")
+                && [".tim", ".dvd", ".nvd", ".kdd", ".vec"]
+                    .iter()
+                    .any(|ext| name.ends_with(ext)))
+        {
+            continue;
+        }
+        std::fs::copy(entry.path(), tmp.path().join(name)).unwrap();
+    }
+    let failures = run_dir("incomplete", tmp.path());
+    for family in ["postings", "dv", "norms", "points", "vec", "knn"] {
+        let prefix = format!("incomplete: {family} _0 ");
+        assert!(
+            failures
+                .iter()
+                .any(|e| e.starts_with(&prefix) && e.contains("error    ")),
+            "{prefix}"
+        );
+    }
+    assert!(failures
+        .iter()
+        .any(|e| e.starts_with("incomplete: stored _1") && e.contains("segment did not open")));
+    for kind in ["stored", "tv", "live", "field"] {
+        let prefix = format!("incomplete: {kind} _0");
+        assert!(!failures.iter().any(|e| e.starts_with(&prefix)), "{prefix}");
+    }
+}
+
+#[test]
+fn segment_file_list_includes_shared_doc_value_updates_exactly_once() {
+    let dir = FsDirectory::open(fixture_dir("10.4.0"));
+    let infos = segment_infos::read_latest(&dir).unwrap();
+    let mut seg = open_segment(&dir, &infos.segments[0]).unwrap();
+    seg.commit.field_infos_files = vec!["_0_2.fnm".into()];
+    let update = vec!["_0_2.dvm".to_string(), "_0_2.dvd".to_string()];
+    seg.commit.dv_update_files = vec![(1, update.clone()), (2, update)];
+    let line = seg_line(&seg);
+    let (_, files) = line.split_once("files=[").unwrap();
+    let files: Vec<_> = files.strip_suffix(']').unwrap().split(", ").collect();
+    assert!(files.windows(2).all(|pair| pair[0] < pair[1]));
+    for required in ["_0.si", "_0_1.liv", "_0_2.dvd", "_0_2.dvm", "_0_2.fnm"] {
+        assert!(files.contains(&required), "{required} absent from {line}");
+    }
 }

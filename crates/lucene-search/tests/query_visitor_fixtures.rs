@@ -15,6 +15,8 @@
 
 mod extended_support;
 
+mod fixture_checks;
+
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -123,7 +125,7 @@ fn query_visitor_matches_real_lucene() {
     let m = Manifest::load(&fixture("query_visitor/cases.txt"));
     let probes: Rc<Vec<String>> = Rc::new(m.get("probes").split(' ').map(str::to_string).collect());
     let n: usize = m.get("query_count").parse().unwrap();
-    let mut failures = Vec::new();
+    let mut failures = fixture_checks::Failures::default();
     for i in 0..n {
         let text = m.get(&format!("q.{i}"));
         let clause = GRAMMAR.clause(text);
@@ -132,12 +134,11 @@ fn query_visitor_matches_real_lucene() {
             .map(|t| format!("{}:{}", t.field, String::from_utf8_lossy(&t.bytes)))
             .collect();
         let want_terms = m.get(&format!("terms.{i}"));
-        if terms.join(",") != want_terms {
-            failures.push(format!(
-                "{text}: terms {:?} vs {want_terms}",
-                terms.join(",")
-            ));
-        }
+        let terms = terms.join(",");
+        failures.check(
+            terms == want_terms,
+            format_args!("{text}: terms {terms:?} vs {want_terms}"),
+        );
         for (key, only) in [("trace", None), ("trace_body", Some("body"))] {
             let log = Rc::new(RefCell::new(Vec::new()));
             let mut t = Trace {
@@ -151,15 +152,12 @@ fn query_visitor_matches_real_lucene() {
             got.sort();
             let got = got.join(" | ");
             let want = m.get(&format!("{key}.{i}"));
-            if got != want {
-                failures.push(format!("{text} ({key}):\n  got  {got}\n  want {want}"));
-            }
+            failures.check(
+                got == want,
+                format_args!("{text} ({key}):\n  got  {got}\n  want {want}"),
+            );
         }
     }
-    assert!(
-        failures.is_empty(),
-        "{} disagreements:\n{}",
-        failures.len(),
-        failures.join("\n")
-    );
+    assert_eq!(n, 31);
+    failures.finish();
 }

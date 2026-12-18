@@ -14,6 +14,8 @@
 //! Each run compares the hits (documents, sort values, score bits), the total,
 //! the documents let through and whether the search ended early.
 
+mod fixture_checks;
+
 use std::collections::HashMap;
 
 use lucene_search::directory_reader::DirectoryReader;
@@ -204,8 +206,8 @@ fn terminate_after_matches_real_lucene() {
     let norms: Vec<Option<&HashMap<String, FieldNorms<'_>>>> = owned.iter().map(Some).collect();
 
     let runs: usize = m.get("run_count").parse().unwrap();
-    assert!(runs > 500, "the fixture records every combination");
-    let mut failures = Vec::new();
+    assert_eq!(runs, 864);
+    let mut failures = fixture_checks::Failures::default();
     let (mut terminated, mut not_terminated, mut counted, mut tracked, mut ranged) =
         (0, 0, 0, 0, 0);
     let mut unreachable = 0;
@@ -216,7 +218,7 @@ fn terminate_after_matches_real_lucene() {
         let n: u64 = m.get(&format!("{k}.n")).parse().unwrap();
         let total: u64 = m.get(&format!("{k}.total")).parse().unwrap();
         let collected: u64 = m.get(&format!("{k}.collected")).parse().unwrap();
-        let want_terminated = m.get(&format!("{k}.terminated")) == "true";
+        let want_terminated = m.get(&format!("{k}.terminated")).parse::<bool>().unwrap();
         if want_terminated {
             terminated += 1;
         } else {
@@ -226,11 +228,7 @@ fn terminate_after_matches_real_lucene() {
         // neither reached nor stopped early at.
         if cannot_reach(&segments, &q, n) {
             unreachable += 1;
-            if want_terminated || collected >= n {
-                failures.push(format!(
-                    "run {r}: {text} n={n}: cannot_reach, but Lucene collected {collected} terminated {want_terminated}"
-                ));
-            }
+            failures.check(!want_terminated && collected < n, format_args!("run {r}: {text} n={n}: cannot_reach, but Lucene collected {collected} terminated {want_terminated}"));
         }
         let spec = m.get(&format!("{k}.sort"));
         if spec == "count" {
@@ -238,24 +236,20 @@ fn terminate_after_matches_real_lucene() {
             let got = count_until(&segments, &q, &cut).unwrap();
             if countable(text) {
                 counted += 1;
-                if got != Some(total)
-                    || cut.collected != collected
-                    || cut.terminated != want_terminated
-                {
-                    failures.push(format!(
-                        "run {r}: {text} n={n} count: got {got:?} collected {} terminated {}, Lucene {total} {collected} {want_terminated}",
-                        cut.collected, cut.terminated
-                    ));
-                }
-            } else if got.is_some() {
-                failures.push(format!(
-                    "run {r}: {text}: a segment count for a query without one"
-                ));
+                failures.check(got == Some(total) && cut.collected == collected && cut.terminated == want_terminated,
+                    format_args!("run {r}: {text} n={n} count: got {got:?} collected {} terminated {}, Lucene {total} {collected} {want_terminated}", cut.collected, cut.terminated));
+            } else {
+                failures.check(
+                    got.is_none(),
+                    format_args!("run {r}: {text}: a segment count for a query without one"),
+                );
             }
             continue;
         }
         let top_n: usize = m.get(&format!("{k}.top_n")).parse().unwrap();
-        let track = m.0.contains_key(&format!("{k}.track"));
+        let track =
+            m.0.get(&format!("{k}.track"))
+                .is_some_and(|v| v.parse::<bool>().unwrap());
         if !per_document(text, spec, track) {
             // Lucene hands this search's matches out in collectRange batches
             // (DenseConjunctionBulkScorer), and the top-docs collector loses
@@ -289,21 +283,14 @@ fn terminate_after_matches_real_lucene() {
                 "nan" => got.max_score.is_nan(),
                 bits => got.max_score.to_bits() as i32 == bits.parse::<i32>().unwrap(),
             };
-        if got.hits != want
-            || cut.collected != total
-            || cut.collected != collected
-            || cut.terminated != want_terminated
-            || !max_ok
-        {
-            failures.push(format!(
-                "run {r}: {text} by {spec}, n={n}, track {track}\n  got    {:?} collected {} terminated {} max {}\n  Lucene {:?} total {total} collected {collected} terminated {want_terminated}",
-                got.hits.iter().take(4).collect::<Vec<_>>(),
-                cut.collected,
-                cut.terminated,
-                got.max_score,
-                want.iter().take(4).collect::<Vec<_>>(),
-            ));
-        }
+        failures.check(
+            got.hits == want && got.total.value == total
+            && got.total.relation == lucene_search::collector::TotalHitsRelation::EqualTo
+            && cut.collected == total && cut.collected == collected
+            && cut.terminated == want_terminated && max_ok,
+            format_args!("run {r}: {text} by {spec}, n={n}, track {track}\n  got    {:?} total {} collected {} terminated {} max {}\n  Lucene {:?} total {total} collected {collected} terminated {want_terminated}",
+                &got.hits[..got.hits.len().min(4)], got.total, cut.collected, cut.terminated, got.max_score,
+                &want[..want.len().min(4)]));
     }
     assert!(
         terminated > 100 && not_terminated > 50,
@@ -316,17 +303,7 @@ fn terminate_after_matches_real_lucene() {
         unreachable > 20,
         "runs whose limit cannot be reached: {unreachable}"
     );
-    assert!(
-        failures.is_empty(),
-        "{} of {runs} runs disagree with Lucene:\n{}",
-        failures.len(),
-        failures
-            .iter()
-            .take(20)
-            .cloned()
-            .collect::<Vec<_>>()
-            .join("\n")
-    );
+    failures.finish();
 }
 
 /// A concurrent `size: 0` count's `terminated_early`: per slice, OpenSearch's
@@ -342,8 +319,8 @@ fn concurrent_count_termination_matches_real_lucene() {
     opened.open_points().expect("open points");
     let segments = opened.as_open_segments();
     let counts: usize = m.get("count_count").parse().unwrap();
-    assert!(counts > 200, "count records: {counts}");
-    let (mut terminated, mut failures) = (0, Vec::new());
+    assert_eq!(counts, 488);
+    let (mut terminated, mut failures) = (0, fixture_checks::Failures::default());
     for c in 0..counts {
         let k = format!("count.{c}");
         let text = m.get(&format!("{k}.query"));
@@ -351,14 +328,19 @@ fn concurrent_count_termination_matches_real_lucene() {
         let iterate: Vec<bool> = m
             .get(&format!("{k}.iterate"))
             .chars()
-            .map(|ch| ch == '1')
+            .map(|ch| match ch {
+                '1' => true,
+                '0' => false,
+                _ => panic!("invalid iteration flag {ch} in {k}"),
+            })
             .collect();
+        assert_eq!(iterate.len(), segments.len(), "{k}");
         let slices: Vec<Vec<usize>> = m
             .get(&format!("{k}.slices"))
             .split('|')
             .map(|s| s.split(',').map(|i| i.parse().unwrap()).collect())
             .collect();
-        let want = m.get(&format!("{k}.terminated")) == "true";
+        let want = m.get(&format!("{k}.terminated")).parse::<bool>().unwrap();
         terminated += usize::from(want);
         let got = lucene_search::terminate::count_terminates(
             &segments,
@@ -369,20 +351,13 @@ fn concurrent_count_termination_matches_real_lucene() {
             None,
         )
         .unwrap();
-        if got != want {
-            failures.push(format!("count {c}: {text} n={n} slices {slices:?} iterate {iterate:?}: got {got}, Lucene {want}"));
-        }
+        failures.check(got == want, format_args!("count {c}: {text} n={n} slices {slices:?} iterate {iterate:?}: got {got}, Lucene {want}"));
     }
     assert!(
         terminated > 50 && terminated < counts - 50,
         "both outcomes: {terminated} of {counts}"
     );
-    assert!(
-        failures.is_empty(),
-        "{} of {counts} disagree:\n{}",
-        failures.len(),
-        failures.join("\n")
-    );
+    failures.finish();
 }
 
 /// The shapes the recorded queries leave out. `count_until` reads

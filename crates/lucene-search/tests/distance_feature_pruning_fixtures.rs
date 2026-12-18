@@ -11,6 +11,8 @@
 
 #![allow(clippy::arithmetic_side_effects)]
 
+mod fixture_checks;
+
 use lucene_search::collector::TotalHitsRelation;
 use lucene_search::directory_reader::DirectoryReader;
 use lucene_search::document::geo::lat_lon_point;
@@ -86,13 +88,14 @@ fn distance_feature_pruning_counts_what_lucene_counts() {
     assert_eq!(segments.len(), 4, "segments");
     let text = std::fs::read_to_string(root().join("queries.tsv"))
         .expect("run scripts/gen-fixtures.sh --only GenDistanceFeaturePruning");
-    let mut failures = Vec::new();
+    let mut failures = fixture_checks::Failures::default();
     let mut n = 0;
     let mut pruned = 0;
     let mut nans = 0;
     for line in text.lines() {
         let (query, want) = line.split_once("\t=>\t").unwrap();
         let a: Vec<&str> = query.split('\t').collect();
+        assert_eq!(a.len(), 6, "{query}");
         let got = run(&segments, &a);
         // A NaN pivot scores every document NaN. Lucene never prunes it
         // (`Math.nextUp(NaN) > minCompetitiveScore` is false), so the count
@@ -102,24 +105,13 @@ fn distance_feature_pruning_counts_what_lucene_counts() {
         // and keeps the segment's last document there. Compared whole, like
         // every other row.
         nans += usize::from(a[4] == "NaN");
-        if got != want {
-            let short = |s: &str| s.chars().take(200).collect::<String>();
-            failures.push(format!(
-                "{query}\n  java: {}\n  rust: {}",
-                short(want),
-                short(&got)
-            ));
-        }
+        failures.check(
+            got == want,
+            format_args!("{query}\n  java: {want:.200}\n  rust: {got:.200}"),
+        );
         pruned += usize::from(want.contains("GREATER_THAN_OR_EQUAL_TO"));
         n += 1;
     }
-    assert!(
-        failures.is_empty(),
-        "{} of {n} queries differ:\n{}",
-        failures.len(),
-        failures[..failures.len().min(25)].join("\n")
-    );
-    assert!(n > 200, "{n} queries");
-    assert!(pruned > 100, "only {pruned} queries pruned");
-    assert!(nans >= 16, "only {nans} NaN-pivot queries");
+    failures.finish();
+    assert_eq!((n, pruned, nans), (208, 192, 16));
 }
