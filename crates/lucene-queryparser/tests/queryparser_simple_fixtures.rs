@@ -17,28 +17,10 @@ fn dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/data/queryparser_simple")
 }
 
-/// `AnalysisRows.esc` undone.
+mod common;
+
 fn unesc(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut it = s.chars();
-    while let Some(c) = it.next() {
-        if c != '\\' {
-            out.push(c);
-            continue;
-        }
-        match it.next() {
-            Some('t') => out.push('\t'),
-            Some('n') => out.push('\n'),
-            Some('r') => out.push('\r'),
-            Some('u') => {
-                let h: String = it.by_ref().take(4).collect();
-                out.push(char::from_u32(u32::from_str_radix(&h, 16).unwrap()).unwrap());
-            }
-            Some(o) => out.push(o),
-            None => out.push('\\'),
-        }
-    }
-    out
+    common::decode(s, None)
 }
 
 fn standard() -> Analyzer {
@@ -91,9 +73,7 @@ fn check(file: &str, config: &str) -> (usize, Vec<String>) {
             "Q" => format!("Q\t{}\t{}", unesc(cols[2]), unesc(cols[3])),
             k => format!("{k}\t{}", unesc(cols[2])),
         };
-        if got != want {
-            bad.push(format!("{file} {query:?}\n  want {want:?}\n  got  {got:?}"));
-        }
+        common::compare(&mut bad, format_args!("{file} {query:?}"), &want, &got);
     }
     (rows, bad)
 }
@@ -126,13 +106,7 @@ fn simple_query_parser_matches_lucene() {
         all_bad.extend(bad);
     }
     assert!(total > 15_000, "only {total} rows compared");
-    let shown: Vec<&str> = all_bad.iter().take(40).map(String::as_str).collect();
-    assert!(
-        all_bad.is_empty(),
-        "{} of {total} rows differ:\n{}",
-        all_bad.len(),
-        shown.join("\n")
-    );
+    common::assert_match(&all_bad, total, 40);
 }
 
 #[test]

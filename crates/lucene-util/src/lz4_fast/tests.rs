@@ -186,3 +186,25 @@ fn random_bytes_never_decode_what_the_reference_refuses() {
         check(&src, 0, &start, pre, end);
     }
 }
+
+#[test]
+fn resumes_after_a_literal_run_with_multiple_length_bytes() {
+    // A 270-byte literal uses both a 255 extension and a terminating zero.
+    // Both matches point back to the very first literal.
+    let mut src = block(&[(270, 4, 270), (0, 16, 274)]);
+    src.extend([0xf0, 49]);
+    src.extend([9; 64]);
+    let mut dest = [0xee; 354];
+    let end = dest.len();
+
+    assert_eq!(decode_common(&src, 0, &mut dest, 0, end), (0, 0));
+    let (s, d) = reference_step(&src, 0, &mut dest, 0, end).unwrap();
+    assert_eq!((s, d), (275, 274));
+    assert_eq!(&dest[270..274], &[0, 1, 2, 3]);
+
+    let (s, d) = decode_common(&src, s, &mut dest, d, end);
+    assert_eq!((s, d), (278, 290));
+    assert_eq!(&dest[274..290], &dest[..16]);
+    assert_eq!(reference_step(&src, s, &mut dest, d, end), None);
+    assert_eq!(&dest[d..], &[9; 64]);
+}

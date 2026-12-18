@@ -23,28 +23,10 @@ fn dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/data/queryparser_complexphrase")
 }
 
-/// `AnalysisRows.esc` undone.
+mod common;
+
 fn unesc(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    let mut it = s.chars();
-    while let Some(c) = it.next() {
-        if c != '\\' {
-            out.push(c);
-            continue;
-        }
-        match it.next() {
-            Some('t') => out.push('\t'),
-            Some('n') => out.push('\n'),
-            Some('r') => out.push('\r'),
-            Some('u') => {
-                let h: String = it.by_ref().take(4).collect();
-                out.push(char::from_u32(u32::from_str_radix(&h, 16).unwrap()).unwrap());
-            }
-            Some(o) => out.push(o),
-            None => out.push('\\'),
-        }
-    }
-    out
+    common::decode(s, None)
 }
 
 fn text(b: &[u8]) -> String {
@@ -207,21 +189,11 @@ fn complex_phrase_parser_matches_lucene() {
                 }
             };
             checked += 1;
-            if got != want {
-                bad.push(format!(
-                    "{config} {query:?}\n  want {want:?}\n  got  {got:?}"
-                ));
-            }
+            common::compare(&mut bad, format_args!("{config} {query:?}"), &want, &got);
         }
     }
     assert!(checked > 120, "only {checked} rows");
-    let shown: Vec<&str> = bad.iter().take(30).map(String::as_str).collect();
-    assert!(
-        bad.is_empty(),
-        "{} of {checked} differ:\n{}",
-        bad.len(),
-        shown.join("\n")
-    );
+    common::assert_match(&bad, checked, 30);
 }
 
 /// Contents no query string makes (the analyzer here makes no synonyms, the
@@ -295,4 +267,16 @@ fn contents_the_corpus_cannot_make_rewrite_as_lucene_would() {
     );
     // a lone fuzzy term is the fuzzy query's own rewrite
     assert_eq!(rewrite(Some(fuzzy("quikc"))), "Boost(Term(body:quick)^0.8)");
+}
+
+#[test]
+fn canonical_boolean_keeps_filters_separate_from_the_minimum_should_match() {
+    let q = ParsedQuery::Boolean(lucene_queryparser::ParsedBoolean {
+        clauses: vec![
+            (Occur::Should, ParsedQuery::MatchNoDocs("empty".into())),
+            (Occur::Filter, ParsedQuery::MatchAll),
+        ],
+        minimum_should_match: 1,
+    });
+    assert_eq!(canon(&q), "Bool(#MatchAllDocsQuery(*:*) None )~1");
 }

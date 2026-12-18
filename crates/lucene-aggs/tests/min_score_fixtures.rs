@@ -1,4 +1,4 @@
-#![allow(clippy::arithmetic_side_effects, dead_code)]
+#![allow(clippy::arithmetic_side_effects)]
 //! **`min_score` against real Lucene.**
 //!
 //! `fixtures/src/GenMinScore.java` writes three segments of 3,000 documents,
@@ -15,6 +15,8 @@
 //! its relation, the `size: 0` count, and the aggregations' view: a
 //! `value_count` and a `sum` of `v` over the passing documents.
 
+mod common;
+
 use std::collections::HashMap;
 
 use lucene_aggs::metric_aggs::{
@@ -28,7 +30,6 @@ use lucene_search::multi_segment::{
 };
 use lucene_search::query::{MatchAllDocsQuery, PointsRangeQuery};
 use lucene_search::segment_match::MinScore;
-use lucene_search::top_field::{FieldDoc, Selector, SortField, SortType};
 use lucene_search::{BooleanQuery, Clause, PhraseQuery, TermQuery};
 use lucene_store::FsDirectory;
 
@@ -59,55 +60,6 @@ impl Manifest {
             .get(key)
             .unwrap_or_else(|| panic!("manifest key {key} missing"))
     }
-}
-
-fn field_doc(s: &str) -> FieldDoc {
-    let mut parts = s.split(':');
-    let doc = parts.next().unwrap().parse().unwrap();
-    FieldDoc {
-        doc,
-        values: parts.map(|v| v.parse().unwrap()).collect(),
-        terms: Vec::new(),
-    }
-}
-
-fn hits(s: &str) -> Vec<FieldDoc> {
-    if s.is_empty() {
-        return Vec::new();
-    }
-    s.split(',').map(field_doc).collect()
-}
-
-fn sort(spec: &str) -> Vec<SortField> {
-    spec.split(',')
-        .map(|k| {
-            let p: Vec<&str> = k.split(':').collect();
-            SortField {
-                nested: None,
-                rewritten: None,
-                convert: lucene_search::top_field::ChildConvert::None,
-                uninverted: false,
-                no_pruning: false,
-                field: p[0].to_string(),
-                ty: match p[1] {
-                    "score" => SortType::Score,
-                    "doc" => SortType::Doc,
-                    "long" => SortType::Long,
-                    "int" => SortType::Int,
-                    "double" => SortType::Double,
-                    "float" => SortType::Float,
-                    other => panic!("type {other}"),
-                },
-                selector: if p[2] == "max" {
-                    Selector::Max
-                } else {
-                    Selector::Min
-                },
-                reverse: p[3] == "true",
-                missing: p[4].parse().unwrap(),
-            }
-        })
-        .collect()
 }
 
 /// GenMixedBooleanScoring's grammar, as far as these queries use it.
@@ -204,7 +156,8 @@ fn min_score_matches_real_lucene() {
 
     let runs: usize = m.get("run_count").parse().unwrap();
     assert!(runs > 100, "the fixture records every combination");
-    let (mut failures, mut pruned, mut none_pass) = (Vec::new(), 0, 0);
+    let mut failures = common::Mismatches::new(20);
+    let (mut pruned, mut none_pass) = (0, 0);
     for r in 0..runs {
         let k = format!("run.{r}");
         let text = m.get(&format!("{k}.query"));
@@ -241,21 +194,21 @@ fn min_score_matches_real_lucene() {
         } else {
             !got_gte && got_total.value == total
         };
-        if got != want || !total_ok {
-            failures.push(format!(
-                "run {r}: {text} min {min} threshold {threshold}: got {:?} total {} gte {got_gte}, Lucene {:?} total {total} gte {gte}",
-                got.iter().take(3).collect::<Vec<_>>(),
-                got_total.value,
-                want.iter().take(3).collect::<Vec<_>>()
-            ));
-        }
+        failures.check(
+            got == want && total_ok,
+            format_args!(
+                "run {r}: {text} min {min} threshold {threshold}: got {got:?} total {} gte {got_gte}, Lucene {want:?} total {total} gte {gte}",
+                got_total.value
+            ),
+        );
         let (count, lower) =
             count_boolean_query_min_score(&segments, &q, &norms, min, u64::MAX).unwrap();
-        if count != passing || lower {
-            failures.push(format!(
-                "run {r}: {text} min {min}: count {count}, Lucene {passing}"
-            ));
-        }
+        failures.check(
+            count == passing && !lower,
+            format_args!(
+                "run {r}: {text} min {min}: count {count} lower bound {lower}, Lucene {passing}"
+            ),
+        );
         let min_score = MinScore { min, norms: &norms };
         let states = aggregate_sliced_min_score(
             &segments,
@@ -269,25 +222,78 @@ fn min_score_matches_real_lucene() {
         )
         .unwrap();
         let s = &states[0].0[0];
-        if s.count != passing || s.sum + s.delta != v_sum {
-            failures.push(format!(
+        failures.check(
+            s.count == passing && s.sum + s.delta == v_sum,
+            format_args!(
                 "run {r}: {text} min {min}: aggregated {} docs summing {}, Lucene {passing} summing {v_sum}",
                 s.count,
                 s.sum + s.delta
-            ));
-        }
+            ),
+        );
     }
     assert!(pruned > 5, "threshold runs that prune: {pruned}");
     assert!(none_pass > 5, "runs nothing passes: {none_pass}");
-    assert!(
-        failures.is_empty(),
-        "{} of {runs} runs disagree with Lucene:\n{}",
-        failures.len(),
-        failures
+    failures.assert_empty(runs);
+}
+
+#[test]
+fn sliced_match_all_counts_live_docs_at_the_inclusive_score_boundary() {
+    let reader = DirectoryReader::open(&FsDirectory::open(fixture_dir())).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let readers = reader.segment_readers();
+    let slices = [vec![2, 0], vec![1]];
+    let q = query("(all)");
+    let specs = [MetricSpec {
+        field: "v".into(),
+        kind: ValueKind::Long,
+        source: Source::DocValues,
+        needs: NEED_ALL,
+    }];
+    // All live documents score exactly 1.0, so a single ULP removes every match.
+    for (min, passes) in [(1.0_f32, true), (1.0_f32.next_up(), false)] {
+        let (results, counts) = lucene_aggs::metric_aggs::aggregate_sliced_counting(
+            &segments,
+            readers,
+            &q,
+            &specs,
+            &[],
+            &[],
+            &slices,
+            Some(&MinScore { min, norms: &[] }),
+        )
+        .unwrap();
+        let expected: Vec<u64> = readers
             .iter()
-            .take(20)
-            .cloned()
-            .collect::<Vec<_>>()
-            .join("\n")
+            .map(|r| if passes { r.num_docs() as u64 } else { 0 })
+            .collect();
+        assert_eq!(
+            counts,
+            expected.iter().copied().map(Some).collect::<Vec<_>>()
+        );
+        assert_eq!(results.len(), slices.len());
+        for ((states, _), slice) in results.iter().zip(&slices) {
+            assert_eq!(
+                states[0].count,
+                slice.iter().map(|&i| expected[i]).sum::<u64>()
+            );
+        }
+        let (count, lower_bound) =
+            count_boolean_query_min_score(&segments, &q, &[], min, 0).unwrap();
+        assert_eq!((count, lower_bound), (expected[0], passes));
+    }
+}
+
+#[test]
+fn one_run_can_have_multiple_disagreements() {
+    let mut failures = common::Mismatches::new(1);
+    failures.check(true, format_args!("correct hits"));
+    failures.check(false, format_args!("incorrect count"));
+    failures.check(false, format_args!("incorrect sum"));
+    let panic = std::panic::catch_unwind(|| failures.assert_empty(1)).unwrap_err();
+    let message = panic.downcast_ref::<String>().unwrap();
+    assert_eq!(
+        message,
+        "Found 2 mismatches in the fixture (rows checked = 1)\nincorrect count"
     );
 }

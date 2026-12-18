@@ -362,11 +362,12 @@ impl Overrides for Failing {
     }
     fn bare_fuzzy(
         &self,
-        _: Option<&str>,
-        _: &str,
-        _: &str,
+        field: Option<&str>,
+        slop: &str,
+        term: &str,
     ) -> Result<Option<ParsedQuery>, QueryParserError> {
-        Ok(None)
+        let distance = slop.trim_start_matches('~').parse().unwrap_or(2.0);
+        self.fuzzy_query(field, term, distance)
     }
     fn boolean_query(
         &self,
@@ -387,4 +388,35 @@ fn an_override_error_is_the_parsers_own() {
         .parse_with_overrides("a", &Failing(false))
         .expect_err("fails");
     assert!(!e.is_parse_exception(), "{e}");
+}
+
+#[test]
+fn omitted_override_leaves_do_not_fall_back_to_analyzed_terms() {
+    let parser = named();
+    for input in [
+        r#"f:"a b"~2"#,
+        "f:[a TO b]",
+        "f:a?b",
+        "f:/a+/",
+        "f:a*",
+        "f:a~2",
+        "f:a* OR f:b*",
+    ] {
+        let query = parser.parse_with_overrides(input, &Failing(true)).unwrap();
+        assert!(
+            matches!(query, ParsedQuery::Boolean(b) if b.clauses.is_empty()),
+            "{input}"
+        );
+    }
+}
+
+#[test]
+fn a_boost_wraps_the_overridden_leaf_and_syntax_errors_still_propagate() {
+    let parser = named();
+    let base = parser.parse_with_overrides("f:a*", &Named).unwrap();
+    assert_eq!(
+        parser.parse_with_overrides("f:a*^3", &Named).unwrap(),
+        ParsedQuery::Boost(Box::new(base), 3.0)
+    );
+    assert!(reasons(&parser, "f:(").contains("Cannot parse 'f:('"));
 }
