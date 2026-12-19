@@ -7,6 +7,8 @@ from pathlib import Path
 import runpy
 import secrets
 import signal
+import subprocess
+import sys
 import threading
 import time
 
@@ -62,6 +64,19 @@ def contention(nodes, worker, files):
     print("Verified registration contention and recovery", worker, flush=True)
 
 
+def prepare_stock():
+    # All stock JVMs share one config directory. On a clean runner their
+    # first starts can race creating the same opensearch.keystore.tmp.
+    # The plugin variant already creates its keystore during installation.
+    home = Path(ml.nodectl.dist("stock"))
+    keystore = home / "config" / "opensearch.keystore"
+    if not keystore.exists():
+        env = dict(os.environ, OPENSEARCH_JAVA_HOME=str(home / "jdk"),
+                   OPENSEARCH_PATH_CONF=str(home / "config"))
+        subprocess.run([home / "bin" / "opensearch-keystore", "create"], env=env, check=True)
+        ml.nodectl._chown(keystore)
+
+
 def prove(variant, files, lose_coordinator=False, overlap=False):
     archive = files.content
     prefix = "deploy-" + secrets.token_hex(5)
@@ -73,6 +88,8 @@ def prove(variant, files, lose_coordinator=False, overlap=False):
         nodes.append(ml.Node("http://localhost:19269"))
     settings = ["cluster.name=" + prefix, "discovery.seed_hosts=127.0.0.1:19366,127.0.0.1:19367,127.0.0.1:19368",
                 "cluster.initial_cluster_manager_nodes=" + ",".join((names[0], names[2]))]
+    if variant != "plugin":
+        prepare_stock()
     try:
         for i, name in enumerate(names):
             # Keep both copies of ML metadata on the surviving data nodes.
@@ -81,8 +98,14 @@ def prove(variant, files, lose_coordinator=False, overlap=False):
             if variant == "reverse":
                 kind = "stock" if i == 1 else "plugin"
             ml.nodectl.run(name, kind, 19266+i, transport=19366+i, heap="1g", settings=settings + roles, wait=False)
-        for node in nodes:
-            ml.wait(node)
+        try:
+            for node in nodes:
+                ml.wait(node)
+        except (Exception, SystemExit):
+            for name in names:
+                lines = ml.nodectl.logs(name).splitlines()
+                print(f"{name} startup log:", *lines[-40:], sep="\n", file=sys.stderr)
+            raise
         health = coord.ok("GET", f"/_cluster/health?wait_for_nodes={len(nodes)}&timeout=60s")
         if health["timed_out"]:
             raise AssertionError(health)
