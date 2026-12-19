@@ -36,7 +36,7 @@ pub mod store_registry;
 
 pub use blob_directory::{BlobDirectory, BlobStore, InMemoryBlobStore};
 pub use byte_buffers_directory::ByteBuffersDirectory;
-pub use cached_blob_directory::CachedBlobDirectory;
+pub use cached_blob_directory::{is_versioned_key, CachedBlobDirectory};
 pub use data_input::{DataInput, SliceInput};
 pub use data_output::{DataOutput, VecDataOutput};
 pub use directory::{

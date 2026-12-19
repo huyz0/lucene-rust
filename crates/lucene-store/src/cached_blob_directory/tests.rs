@@ -1132,3 +1132,101 @@ fn a_file_is_resident_when_the_disk_tier_holds_all_its_pages() {
     // A name that does not exist is an error, as for any open.
     assert!(d.is_resident("nope").is_err());
 }
+
+/// [`Counting`], with a version for every object: what a store whose
+/// objects are written once reports.
+#[derive(Clone, Default)]
+struct CountingVersioned(Counting);
+
+impl BlobStore for CountingVersioned {
+    fn list(&self) -> Result<Vec<String>> {
+        self.0.list()
+    }
+    fn get(&self, name: &str) -> Result<Input> {
+        self.0.get(name)
+    }
+    fn get_range(&self, name: &str, offset: u64, len: usize) -> Result<Vec<u8>> {
+        self.0.get_range(name, offset, len)
+    }
+    fn size(&self, name: &str) -> Result<u64> {
+        self.0.size(name)
+    }
+    fn version(&self, name: &str) -> Result<Option<String>> {
+        Ok(Some(format!("blob/{name}")))
+    }
+    fn list_with_sizes(&self) -> Result<Option<Vec<(String, u64)>>> {
+        self.0.list_with_sizes()
+    }
+    fn put(&self, name: &str, bytes: Vec<u8>) -> Result<()> {
+        self.0.put(name, bytes)
+    }
+    fn delete(&self, name: &str) -> Result<()> {
+        self.0.delete(name)
+    }
+}
+
+#[test]
+fn a_kept_tier_serves_a_restarted_cache_without_a_request() {
+    let tmp = lucene_util::test_support::TempDir::new("cached-blob-kept");
+    let config = PageCacheConfig {
+        page_size: 64 * 1024,
+        disk_dir: Some(tmp.path().join("cache")),
+        disk_keep: Some("store-a".to_owned()),
+        demand_paging: false,
+        spill_min_bytes: None,
+        ..PageCacheConfig::default()
+    };
+    let big = data(300_000, 3);
+    let store = CountingVersioned::default();
+    put(
+        &CachedBlobDirectory::new(
+            store.clone(),
+            Arc::new(PageCache::new(PageCacheConfig::default()).unwrap()),
+            "idx",
+        ),
+        "_0.doc",
+        &big,
+    );
+    let unversioned = Counting::default();
+    unversioned.put("_0.doc", big.clone()).unwrap();
+
+    let cache = Arc::new(PageCache::new(config.clone()).unwrap());
+    assert_eq!(
+        cache.kept_tier().unwrap().empty_because.as_deref(),
+        Some("no saved index")
+    );
+    let d = CachedBlobDirectory::new(store.clone(), Arc::clone(&cache), "idx");
+    assert!(d.open("_0.doc").unwrap()[..] == big[..]);
+    let plain = CachedBlobDirectory::new(unversioned.clone(), Arc::clone(&cache), "plain");
+    assert!(plain.open("_0.doc").unwrap()[..] == big[..]);
+    let saved = cache.save_disk(&is_versioned_key).unwrap().unwrap();
+    assert_eq!(saved.bytes, 300_000, "only the versioned file's pages");
+    drop((d, plain, cache));
+
+    let fetched = store.0.ranges.load(Ordering::Relaxed);
+    let cache = Arc::new(PageCache::new(config).unwrap());
+    assert_eq!(cache.kept_tier().unwrap().bytes, 300_000);
+    let d = CachedBlobDirectory::new(store.clone(), Arc::clone(&cache), "idx");
+    assert!(d.open("_0.doc").unwrap()[..] == big[..]);
+    assert_eq!(
+        store.0.ranges.load(Ordering::Relaxed),
+        fetched,
+        "no ranged read"
+    );
+    assert_eq!(cache.stats().fetched_pages, 0);
+    assert_eq!(cache.stats().disk_rejected_pages, 0);
+    // A cache without a kept tier saves nothing.
+    let plain = PageCache::new(PageCacheConfig::default()).unwrap();
+    assert!(plain.save_disk(&is_versioned_key).unwrap().is_none());
+    assert!(plain.kept_tier().is_none());
+}
+
+#[test]
+fn only_keys_made_with_a_version_are_versioned() {
+    assert!(is_versioned_key("ns\u{0}f\u{0}10\u{0}p\u{0}v3:abc"));
+    assert!(!is_versioned_key("ns\u{0}f\u{0}10\u{0}p"));
+    assert!(!is_versioned_key("ns\u{0}f\u{0}10\u{0}p\u{0}v4:abc"));
+    assert!(!is_versioned_key("ns\u{0}f\u{0}10\u{0}p\u{0}v0:"));
+    assert!(!is_versioned_key("ns\u{0}f\u{0}10\u{0}p\u{0}vx:abc"));
+    assert!(!is_versioned_key("v3abc"));
+}

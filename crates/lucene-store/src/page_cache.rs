@@ -30,6 +30,7 @@ use crate::fetch_budget::{FetchBudget, FetchPermit};
 use crate::lock::lock_ignoring_poison;
 use crate::page_disk::DiskTier;
 pub use crate::page_disk::Resident as ResidentPage;
+pub use crate::page_disk::{KeptTier, SavedTier};
 
 #[cfg(target_os = "linux")]
 pub(crate) mod local_slices;
@@ -101,8 +102,20 @@ pub struct PageCacheConfig {
     /// number of units closest to it, at least one.
     pub page_size: usize,
     /// The local disk tier's directory, or `None` for no disk tier. Its
-    /// contents are deleted when the cache is created.
+    /// contents are deleted when the cache is created, unless
+    /// [`Self::disk_keep`] finds a saved tier there.
     pub disk_dir: Option<PathBuf>,
+    /// Keeps the disk tier across a restart: `Some(identity)` loads the
+    /// pages a [`PageCache::save_disk`] saved under [`Self::disk_dir`] with
+    /// the same identity, page size and slot sizes, instead of emptying it,
+    /// and locks the directory for this cache's life. The identity names
+    /// what the keys are keys of (a store, a key format): pages saved under
+    /// another are dropped. A tier with no saved index, or one that does
+    /// not match or read, starts empty ([`PageCache::kept_tier`] says why).
+    /// Each loaded page is checked against a CRC-32 on its first read. A
+    /// kept tier also checksums every page it stores. `None` (the default)
+    /// empties the directory, as before.
+    pub disk_keep: Option<String>,
     /// The disk tier's budget in bytes; unpinned pages past it are evicted,
     /// least recently used first.
     pub disk_budget: u64,
@@ -226,6 +239,7 @@ impl Default for PageCacheConfig {
         Self {
             page_size: DEFAULT_PAGE_SIZE,
             disk_dir: None,
+            disk_keep: None,
             disk_budget: u64::MAX,
             eviction_chances: 1,
             download_window: None,
@@ -307,6 +321,10 @@ pub struct PageCacheStats {
     /// Files opened demand-filled through `userfaultfd` since the cache was
     /// created.
     pub demand_paged_opens: u64,
+    /// Pages loaded from a saved disk tier ([`PageCacheConfig::disk_keep`])
+    /// that were dropped on their first read because their bytes no longer
+    /// matched their checksum.
+    pub disk_rejected_pages: u64,
 }
 
 #[derive(Default)]
@@ -484,6 +502,8 @@ type LocalHeapAdmission = Box<dyn Fn(u64) -> Result<LocalHeapCharge> + Send + Sy
 pub struct PageCache {
     config: PageCacheConfig,
     disk: Option<DiskTier>,
+    /// What opening a kept disk tier found.
+    kept: Option<KeptTier>,
     inflight: Mutex<HashMap<PageKey, Arc<Slot>>>,
     counters: Counters,
     tuner: Tuner,
@@ -592,7 +612,8 @@ impl std::fmt::Debug for PageCache {
 }
 
 impl PageCache {
-    /// A cache with `config`, emptying its disk tier's directory.
+    /// A cache with `config`, emptying its disk tier's directory or, with
+    /// [`PageCacheConfig::disk_keep`], loading the tier saved there.
     pub fn new(config: PageCacheConfig) -> Result<PageCache> {
         if config.page_size == 0 || config.max_request == 0 {
             return Err(Error::IllegalArgument(
@@ -606,17 +627,31 @@ impl PageCache {
                 config.max_inflight_bytes, config.max_request
             )));
         }
-        let disk = match &config.disk_dir {
-            Some(dir) => Some(DiskTier::open(
-                dir,
-                config.disk_budget,
-                config.page_size,
-                config.eviction_chances,
-            )?),
-            None => None,
+        let (disk, kept) = match (&config.disk_dir, &config.disk_keep) {
+            (Some(dir), Some(identity)) => {
+                let (disk, kept) = DiskTier::open_kept(
+                    dir,
+                    config.disk_budget,
+                    config.page_size,
+                    config.eviction_chances,
+                    identity,
+                )?;
+                (Some(disk), Some(kept))
+            }
+            (Some(dir), None) => (
+                Some(DiskTier::open(
+                    dir,
+                    config.disk_budget,
+                    config.page_size,
+                    config.eviction_chances,
+                )?),
+                None,
+            ),
+            (None, _) => (None, None),
         };
         Ok(PageCache {
             disk,
+            kept,
             inflight: Mutex::new(HashMap::new()),
             counters: Counters::default(),
             tuner: Tuner::default(),
@@ -655,6 +690,7 @@ impl PageCache {
             download_window: self.download_window() as u64,
             disk_metadata_bytes: self.disk.as_ref().map_or(0, |d| d.metadata_bytes() as u64),
             disk_footprint_bytes: self.disk.as_ref().map_or(0, DiskTier::footprint),
+            disk_rejected_pages: self.disk.as_ref().map_or(0, DiskTier::rejected),
             spill_open_bytes: self.spill_open.load(Ordering::Relaxed),
             local_input_bytes: self.local_input_open.load(Ordering::Relaxed),
             spill_opens: c.spill_opens.load(Ordering::Relaxed),
@@ -692,6 +728,29 @@ impl PageCache {
     pub fn insert_page(&self, key: &str, page: u64, bytes: &[u8]) {
         if let Some(d) = &self.disk {
             d.put(&Arc::from(key), page, bytes);
+        }
+    }
+
+    /// What opening the kept disk tier found: `None` unless
+    /// [`PageCacheConfig::disk_keep`] is set.
+    pub fn kept_tier(&self) -> Option<&KeptTier> {
+        self.kept.as_ref()
+    }
+
+    /// Saves the kept disk tier for the next cache over the same directory
+    /// ([`PageCacheConfig::disk_keep`]), naming the pages of the files whose
+    /// cache key `keep_key` accepts, and stops storing pages: call it when
+    /// the cache is done fetching, as the process stops. Reads still serve
+    /// from the tier. `Ok(None)` without a kept tier.
+    ///
+    /// # Errors
+    ///
+    /// The slabs or the index cannot be synced or written; no index is left
+    /// then, and the next cache starts empty.
+    pub fn save_disk(&self, keep_key: &dyn Fn(&str) -> bool) -> Result<Option<SavedTier>> {
+        match (&self.disk, &self.kept) {
+            (Some(disk), Some(_)) => disk.save(keep_key).map(Some),
+            _ => Ok(None),
         }
     }
 
