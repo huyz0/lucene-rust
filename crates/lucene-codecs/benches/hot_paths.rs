@@ -484,7 +484,7 @@ fn bench_varying_bpv_numeric(c: &mut Criterion) {
 /// `.doc` postings iteration through [`postings::LazyDocsCursor`] -- the
 /// decode-on-demand cursor every scored query walks.
 ///
-/// Two shapes, because they hit different code:
+/// Two baseline shapes and a boundary sweep:
 ///
 /// - **`tail_block`**: a `docFreq == 200` term, i.e. entirely one group-varint
 ///   tail block with no level-0 skip header at all. This is what the vast
@@ -493,6 +493,8 @@ fn bench_varying_bpv_numeric(c: &mut Criterion) {
 /// - **`full_blocks`**: a `docFreq == 2600` term -- ten full 256-doc
 ///   `ForUtil`/`PForUtil` blocks plus a 40-doc tail -- which is where the
 ///   bit-unpacking kernel and the level-0 header walk actually show up.
+///
+/// - **`sweep`**: scan and jump near 128, 256 and 8192 postings.
 ///
 /// Bytes come from this crate's own writer rather than a fixture, because no
 /// checked-in fixture has a term with a tail block big enough to time (the
@@ -519,7 +521,12 @@ fn bench_postings_lazy_cursor(c: &mut Criterion) {
         },
         ..Default::default()
     };
-    let terms = vec![term_with(b"big", 2600), term_with(b"small", 200)];
+    // Include the legacy 128-doc boundary, Lucene104's 256-doc
+    // blocks, and the 32-block level-1 skip interval.
+    let mut terms = vec![term_with(b"big", 2600), term_with(b"small", 200)];
+    for n in [127, 128, 129, 255, 256, 257, 8191, 8192, 8193] {
+        terms.push(term_with(format!("sweep{n:04}").as_bytes(), n));
+    }
     let max_doc = terms
         .iter()
         .flat_map(|t| t.docs.iter())
@@ -530,9 +537,8 @@ fn bench_postings_lazy_cursor(c: &mut Criterion) {
     let input = postings_writer::FieldPostingsInput {
         field_number: 0,
         index_options: IndexOptions::DocsAndFreqs,
-        // Both terms use the same doc-ID progression, so the "small" term's
-        // docs are a prefix of the "big" one's: 2600 distinct docs in all.
-        doc_count: 2600,
+        // Every list is a prefix of the longest one.
+        doc_count: 8193,
         has_payloads: false,
         terms: &terms,
     };
@@ -574,7 +580,31 @@ fn bench_postings_lazy_cursor(c: &mut Criterion) {
     let field = fields.field("f").unwrap();
 
     let mut group = c.benchmark_group("postings/lazy_cursor");
-    for (name, term) in [("tail_block", &b"small"[..]), ("full_blocks", &b"big"[..])] {
+    for input in &terms {
+        let term = input.term.as_slice();
+        let name = match term {
+            b"small" => "tail_block",
+            b"big" => "full_blocks",
+            _ => std::str::from_utf8(term).unwrap(),
+        };
+        let mut cursor = field.lazy_postings(term, &doc_in).unwrap().unwrap();
+        for &(doc, freq) in &input.docs {
+            assert_eq!(cursor.next_doc().unwrap(), doc);
+            assert_eq!(cursor.freq(), Some(freq));
+        }
+        assert_eq!(cursor.next_doc().unwrap(), postings::NO_MORE_DOCS);
+        // Seek to the last posting from a fresh cursor, forcing the skip
+        // reader to cross the boundary when the tail contains one doc.
+        let (last, freq) = *input.docs.last().unwrap();
+        let jump = || {
+            let mut cursor = field
+                .lazy_postings(black_box(term), &doc_in)
+                .unwrap()
+                .unwrap();
+            (cursor.advance(black_box(last)).unwrap(), cursor.freq())
+        };
+        assert_eq!(jump(), (last, Some(freq)));
+        group.bench_function(format!("advance/{name}"), |b| b.iter(jump));
         group.bench_function(name, |b| {
             b.iter(|| {
                 let mut cursor = field.lazy_postings(term, &doc_in).unwrap().unwrap();
