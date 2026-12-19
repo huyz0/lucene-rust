@@ -657,9 +657,9 @@ impl SegmentQueryCache {
                 return Ok(None);
             }
             let Some(mut s) = uncached()? else {
-                return Ok(Some(Arc::new(CachedSet::Docs(Vec::new()))));
+                return Ok(Some(CacheResult::Empty));
             };
-            collect(&mut *s, max_doc).map(Some)
+            collect(&mut *s, max_doc).map(CacheResult::Hit).map(Some)
         })
     }
 
@@ -701,7 +701,7 @@ impl SegmentQueryCache {
             }
             let bits = FixedBitSet::from_words(words, len);
             let cardinality = bits.cardinality() as i64;
-            Ok(Some(Arc::new(CachedSet::Bits { bits, cardinality })))
+            Ok(Some(CacheResult::Hit(Arc::new(CachedSet::Bits { bits, cardinality }))))
         })
     }
 
@@ -711,7 +711,7 @@ impl SegmentQueryCache {
         max_doc: i32,
         cacheable: bool,
         (costly, composite, never): (bool, bool, bool),
-        build: impl FnOnce() -> Result<Option<Arc<CachedSet>>>,
+        build: impl FnOnce() -> Result<Option<CacheResult>>,
     ) -> Result<Option<CacheResult>> {
         if self.query_results_disabled() || never || max_doc < MIN_SEGMENT_SIZE {
             return Ok(None);
@@ -744,15 +744,13 @@ impl SegmentQueryCache {
         }
         // Build outside the lock. Concurrent inserts replace one another.
         // None declines caching, whereas an empty set is a reusable answer.
-        let Some(set) = build()? else {
-            return Ok(None);
-        };
-        self.insert(key, Arc::clone(&set));
-        Ok(Some(if set.is_empty() {
-            CacheResult::Empty
-        } else {
-            CacheResult::Hit(set)
-        }))
+        let result = build()?;
+        match &result {
+            Some(CacheResult::Hit(set)) => self.insert(key, Arc::clone(set)),
+            Some(CacheResult::Empty) => self.insert(key, Arc::new(CachedSet::Docs(Vec::new()))),
+            None => {}
+        }
+        Ok(result)
     }
 
     /// The sort column `key` of a segment of `max_doc` documents: cached,
