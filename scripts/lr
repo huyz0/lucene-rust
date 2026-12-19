@@ -80,7 +80,7 @@ changed_crates() { # crate names touched since the merge base with origin/main; 
 static_checks() { # every check runs; the failures are listed at the end
     say "static checks"
     local s failed=()
-    for s in check-arith-allows check-port-invariants test-bench-micro-report check-parity check-wire-constants \
+    for s in check-arith-allows check-port-invariants test-bench-micro-report test-bench-gate check-parity check-wire-constants \
         check-dev-notes test-benchhttp test-nodectl; do
         python3 "scripts/$s.py" || failed+=("$s")
     done

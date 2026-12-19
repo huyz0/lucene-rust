@@ -205,7 +205,9 @@ jobs:
         run: python3 scripts/check-port-invariants.py
 
       - name: The benchmark report rejects malformed or incomplete results
-        run: python3 scripts/test-bench-micro-report.py
+        run: |
+          python3 scripts/test-bench-micro-report.py
+          python3 scripts/test-bench-gate.py
 
       - name: Coverage reporting and wildcard refusal checks
         run: python3 scripts/test-quality-checks.py
