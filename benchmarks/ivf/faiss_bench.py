@@ -22,30 +22,38 @@ Indexes (all over the same nlist):
 import argparse
 import time
 
-import faiss
-import numpy as np
-
 K = 10
 
 
 def read_bin(path, dtype):
+    import numpy as np
+
     with open(path, "rb") as f:
         n, d = np.fromfile(f, dtype=np.uint32, count=2)
         return np.fromfile(f, dtype=dtype, count=int(n) * int(d)).reshape(int(n), int(d))
 
 
 def recall(found, gt):
+    if not len(gt) or len(found) != len(gt):
+        raise ValueError("expected one result row per nonempty truth query")
     hits = 0
     for f, g in zip(found, gt):
-        hits += len(set(f[:K].tolist()) & set(g[:K].tolist()))
+        if len(f) < K or len(g) < K:
+            raise ValueError(f"expected at least {K} neighbors per row")
+        hits += len(set(f[:K]) & set(g[:K]))
     return hits / (len(gt) * K)
 
 
 def size_mb(index):
+    import faiss
+
     return faiss.serialize_index(index).nbytes / 1e6
 
 
 def main():
+    import faiss
+    import numpy as np
+
     p = argparse.ArgumentParser()
     p.add_argument("prefix")
     p.add_argument("metric")
@@ -57,8 +65,11 @@ def main():
     p.add_argument("--batched", action="store_true")
     a = p.parse_args()
     base = read_bin(a.prefix + ".base.fbin", np.float32)
-    queries = read_bin(a.prefix + ".query.fbin", np.float32)[: a.queries]
-    gt = read_bin(a.prefix + ".gt.ibin", np.int32)[: a.queries]
+    queries = read_bin(a.prefix + ".query.fbin", np.float32)
+    gt = read_bin(a.prefix + ".gt.ibin", np.int32)
+    if a.queries <= 0 or not len(queries) or len(queries) != len(gt) or gt.shape[1] < K:
+        p.error("expected matching nonempty query and truth sets with at least ten neighbors")
+    queries, gt = queries[:a.queries], gt[:a.queries]
     n, dim = base.shape
     metric = faiss.METRIC_L2
     if a.metric == "cosine":
