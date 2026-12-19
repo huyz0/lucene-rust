@@ -72,6 +72,11 @@ struct ReplicaState {
     cur_nrt_copy: Option<Arc<dyn CopyJob>>,
     /// `lastPrimaryGen`.
     last_primary_gen: i64,
+    // A new primary can announce work before its first point opens.
+    point_primary_gen: i64,
+    // A failed metadata sync may also fail to undo the rename. Keep
+    // these references until a later durable commit supersedes them.
+    uncertain_files: Vec<String>,
 }
 
 /// `ReplicaNode`.
@@ -369,6 +374,7 @@ impl ReplicaNode {
             self.message("top: same primary as before");
         }
 
+        st.point_primary_gen = st.last_primary_gen;
         if infos.generation < max_pending_gen {
             self.message(&format!(
                 "top: move infos generation from {} to {max_pending_gen}",
@@ -401,27 +407,26 @@ impl ReplicaNode {
         let _commit = lock(&self.commit_lock);
         let mgr = self.manager()?;
         let dir = Arc::clone(self.core.dir());
-        let (mut infos, index_files) = {
-            let _node = lock(&self.state);
+        let (mut infos, index_files, last_primary_gen) = {
+            let st = lock(&self.state);
             let infos = mgr.current_infos();
+            if infos.generation == i64::MAX {
+                return Err(illegal_state("replica commit generation exhausted"));
+            }
             let index_files = files_of_infos(dir.as_ref(), &infos, false)?;
             self.core
                 .deleter
                 .inc_ref(index_files.iter().map(String::as_str));
-            (infos, index_files)
+            (infos, index_files, st.point_primary_gen)
         };
-        let last_primary_gen = lock(&self.state).last_primary_gen;
         self.message(&format!(
             "top: commit primaryGen={last_primary_gen} infos={} files={index_files:?}",
             describe(&infos)
         ));
-        dir.sync(&index_files)?;
+
         let commit_data = vec![
             (PRIMARY_GEN_KEY.to_string(), last_primary_gen.to_string()),
-            (
-                VERSION_KEY.to_string(),
-                self.current_searching_version()?.to_string(),
-            ),
+            (VERSION_KEY.to_string(), infos.version.to_string()),
         ];
         infos.user_data = commit_data.clone();
         infos.generation = if infos.generation < 0 {
@@ -429,7 +434,43 @@ impl ReplicaNode {
         } else {
             infos.generation.saturating_add(1)
         };
-        let segments_file = segment_infos::write(&infos, dir.as_ref())?;
+        let mut publishing = false;
+        let mut write = || -> Result<String> {
+            dir.sync(&index_files)?;
+            segment_infos::write_pending(&infos, dir.as_ref())?;
+            publishing = true;
+            match segment_infos::finish_pending(&infos, dir.as_ref()) {
+                Ok(name) => Ok(name),
+                Err(err) => {
+                    segment_infos::rollback_pending(&infos, dir.as_ref());
+                    Err(err.into())
+                }
+            }
+        };
+        let segments_file = match write() {
+            Ok(name) => name,
+            Err(err) => {
+                let name = segments_file_name(&infos);
+                let mut st = lock(&self.state);
+                if !publishing || dir.list_all().is_ok_and(|files| !files.contains(&name)) {
+                    if let Err(cleanup) = self
+                        .core
+                        .deleter
+                        .dec_ref(index_files.iter().map(String::as_str))
+                    {
+                        self.message(&format!("commit cleanup failed: {cleanup}"));
+                    }
+                } else {
+                    // Publication is uncertain. Do not reuse this generation
+                    // or delete either potentially live commit.
+                    mgr.reserve_generation(infos.generation);
+                    self.core.deleter.inc_ref([name.as_str()]);
+                    st.uncertain_files.extend(index_files);
+                    st.uncertain_files.push(name);
+                }
+                return Err(err);
+            }
+        };
         mgr.committed(infos.version, infos.generation, commit_data.clone());
         self.message(&format!(
             "top: commit wrote segments file {segments_file} version={} sis={} commitData={commit_data:?}",
@@ -442,11 +483,13 @@ impl ReplicaNode {
             "top: commit decRef lastCommitFiles={:?}",
             st.last_commit_files
         ));
-        self.core
-            .deleter
-            .dec_ref(st.last_commit_files.iter().map(String::as_str))?;
+        let mut previous = std::mem::take(&mut st.uncertain_files);
+        previous.extend(std::mem::take(&mut st.last_commit_files));
         st.last_commit_files = index_files.into_iter().collect();
         st.last_commit_files.insert(segments_file);
+        self.core
+            .deleter
+            .dec_ref(previous.iter().map(String::as_str))?;
         self.message(&format!(
             "top: commit version={} files now {:?}",
             infos.version, st.last_commit_files
@@ -498,6 +541,7 @@ impl ReplicaNode {
                 describe(&infos)
             ));
             self.manager()?.set_current_infos(infos)?;
+            st.point_primary_gen = copy_state.primary_gen;
             let new_files: BTreeSet<String> = copy_state.files.keys().cloned().collect();
             self.message(&format!("top: incRef newNRTFiles={new_files:?}"));
             self.core
