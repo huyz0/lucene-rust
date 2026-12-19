@@ -140,6 +140,7 @@ fn metric_aggregations_match_opensearch_bit_for_bit() {
         let text = &m[&format!("run.{r}.query")];
         let got = metric_states(&segments, reader.segment_readers(), &query(text), &specs)
             .unwrap_or_else(|e| panic!("{text}: {e}"));
+        assert_eq!(got.len(), specs.len(), "{text}: metric states");
         for ((field, _), state) in fields.iter().zip(&got) {
             let want = &m[&format!("run.{r}.{field}")];
             let hex = |d: f64| format!("{:x}", d.to_bits());
@@ -175,7 +176,9 @@ fn metric_aggregations_match_opensearch_bit_for_bit() {
             &slices,
         )
         .unwrap_or_else(|e| panic!("{text}: {e}"));
+        assert_eq!(got.len(), slices.len(), "{text}: slices");
         for (sl, states) in got.iter().enumerate() {
+            assert_eq!(states.len(), specs.len(), "{text}: slice {sl} states");
             for ((field, _), state) in fields.iter().zip(states) {
                 let mine = format!(
                     "{}:{}:{}:{}:{}:{}:{}",
@@ -204,12 +207,14 @@ fn metric_aggregations_match_opensearch_bit_for_bit() {
     for r in 0..runs {
         let q = query(&m[&format!("run.{r}.query")]);
         let full = metric_states(&segments, reader.segment_readers(), &q, &specs).unwrap();
+        assert_eq!(full.len(), specs.len());
         for needs in [NEED_MIN, NEED_MAX, NEED_COUNT, NEED_COUNT | NEED_SUM] {
             let part: Vec<MetricSpec> = specs
                 .iter()
                 .map(|s| MetricSpec { needs, ..s.clone() })
                 .collect();
             let got = metric_states(&segments, reader.segment_readers(), &q, &part).unwrap();
+            assert_eq!(got.len(), part.len(), "run {r} needs {needs}");
             for (g, f) in got.iter().zip(&full) {
                 let pick = |s: &lucene_aggs::metric_aggs::MetricState| match needs {
                     NEED_MIN => hex(s.min_of_mins),
@@ -232,6 +237,8 @@ fn metric_aggregations_match_opensearch_bit_for_bit() {
             .flat_map(|s| [NEED_SUM, NEED_MIN].map(|needs| MetricSpec { needs, ..s.clone() }))
             .collect();
         let got = metric_states(&segments, reader.segment_readers(), &q, &both).unwrap();
+        assert_eq!(full.len(), specs.len());
+        assert_eq!(got.len(), both.len());
         for (k, f) in full.iter().enumerate() {
             let (sum, min) = (&got[2 * k], &got[2 * k + 1]);
             assert_eq!(

@@ -167,6 +167,14 @@ name = "geo_queries"
 harness = false
 
 [[example]]
+name = "knn_nested"
+test = true
+
+[[example]]
+name = "knn_grouped"
+test = true
+
+[[example]]
 name = "knn_formats"
 test = true
 

@@ -68,6 +68,30 @@ impl BitSetProducer for Parents {
     }
 }
 
+// Keep the lowest child ID on a tie, then the lowest parent at the cutoff.
+fn best_children(
+    parents: usize,
+    rows: impl Iterator<Item = (usize, usize, f32)>,
+) -> Vec<(usize, usize)> {
+    let mut best = vec![None; parents];
+    for (p, row, score) in rows {
+        assert!(score.is_finite());
+        if best[p].is_none_or(|(s, id)| score > s || (score == s && row < id)) {
+            best[p] = Some((score, row));
+        }
+    }
+    let mut eligible: Vec<_> = best
+        .into_iter()
+        .enumerate()
+        .filter_map(|(p, v)| v.map(|(score, row)| (score, p, row)))
+        .collect();
+    if eligible.len() > K {
+        eligible.select_nth_unstable_by(K, |a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+        eligible.truncate(K);
+    }
+    eligible.into_iter().map(|(_, p, row)| (p, row)).collect()
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let prefix = &args[1];
@@ -87,8 +111,10 @@ fn main() {
     let nprobes = list("--nprobes", "0");
     let efs = list("--ef", "10");
     let max_children: usize = opt("--children").map_or(8, |s| s.parse().unwrap());
+    assert!(max_children > 0, "children must be positive");
     let order = opt("--order").unwrap_or_else(|| "local".into());
     let filter = opt("--filter").unwrap_or_else(|| "none".into());
+    assert!(matches!(filter.as_str(), "none" | "half"), "unknown filter");
     let fmt = opt("--format").unwrap_or_else(|| "ivf-f16".into());
     let file = match order.as_str() {
         "local" => "local",
@@ -98,7 +124,12 @@ fn main() {
     let (n_all, dim, mut base) = read_bin(&format!("{prefix}.{file}.fbin"));
     let n = opt("--limit").map_or(n_all, |s| s.parse::<usize>().unwrap().min(n_all));
     base.truncate(n * dim);
-    let (_, _, mut queries) = read_bin(&format!("{prefix}.query.fbin"));
+    let (rows, query_dim, mut queries) = read_bin(&format!("{prefix}.query.fbin"));
+    assert!(n > 0 && dim > 0, "empty base");
+    assert_eq!(dim, query_dim);
+    assert!(nq > 0 && nq <= rows, "invalid query count");
+    assert_eq!(queries.len(), rows * dim);
+    assert_eq!(base.len(), n * dim);
     for v in base
         .chunks_exact_mut(dim)
         .chain(queries.chunks_exact_mut(dim))
@@ -222,33 +253,30 @@ fn main() {
         })
     });
     // Each query's exact best `K` parents.
-    let truth: Vec<Vec<usize>> = (0..nq)
+    let truth: Vec<Vec<(usize, usize)>> = (0..nq)
         .map(|q| {
             let qv = &queries[q * dim..(q + 1) * dim];
-            let mut best = vec![f32::NEG_INFINITY; parents_n];
-            for row in (0..n).filter(|&r| keep(r)) {
-                let s = dot(&base[row * dim..(row + 1) * dim], qv);
-                let b = &mut best[parent_of[row]];
-                *b = b.max(s);
-            }
-            let mut s: Vec<(f32, usize)> = best
-                .into_iter()
-                .enumerate()
-                .filter(|(_, s)| s.is_finite())
-                .map(|(p, s)| (s, p))
-                .collect();
-            s.select_nth_unstable_by(K, |a, b| b.0.total_cmp(&a.0));
-            s.truncate(K);
-            s.into_iter().map(|(_, p)| p).collect()
+            best_children(
+                parents_n,
+                (0..n).filter(|&r| keep(r)).map(|row| {
+                    (
+                        parent_of[row],
+                        row,
+                        dot(&base[row * dim..(row + 1) * dim], qv),
+                    )
+                }),
+            )
         })
         .collect();
+    let total: usize = truth.iter().map(Vec::len).sum();
+    assert!(total > 0, "no eligible parents");
     let settings: Vec<(usize, usize)> = if fmt.starts_with("ivf") {
         nprobes.iter().map(|&p| (p, K)).collect()
     } else {
         efs.iter().map(|&e| (0, e)).collect()
     };
     println!(
-        "index,vectors,parents,order,format,filter,setting,recall@{K},min_q_recall,mean_us,p99_us"
+        "index,vectors,parents,order,format,filter,setting,recall@{K},min_q_recall,mean_us,p99_us,child_recall"
     );
     for &(np, ef) in &settings {
         let search = |q: usize| {
@@ -269,19 +297,28 @@ fn main() {
             search(q);
         }
         let mut times = Vec::new();
-        let (mut found, mut worst) = (0usize, 1f64);
+        let (mut found, mut worst, mut children) = (0usize, 1f64, 0usize);
         for (q, want) in truth.iter().enumerate() {
             let tm = Instant::now();
             let hits = search(q);
             times.push(tm.elapsed().as_secs_f64() * 1e6);
-            let got: Vec<usize> = hits
+            assert!(hits.len() <= want.len());
+            let mut got = std::collections::HashMap::new();
+            for h in hits {
+                let row = docs[h.doc_id as usize].expect("a child");
+                assert!(keep(row));
+                assert!(
+                    got.insert(parent_of[row], row).is_none(),
+                    "duplicate parent"
+                );
+            }
+            let f = want.iter().filter(|(p, _)| got.contains_key(p)).count();
+            children += want
                 .iter()
-                .take(K)
-                .map(|h| parent_of[docs[h.doc_id as usize].expect("a child")])
-                .collect();
-            let f = want.iter().filter(|p| got.contains(p)).count();
+                .filter(|(p, row)| got.get(p) == Some(row))
+                .count();
             found += f;
-            worst = worst.min(f as f64 / K as f64);
+            worst = worst.min(f as f64 / want.len() as f64);
         }
         times.sort_by(f64::total_cmp);
         let m = times.len();
@@ -291,11 +328,27 @@ fn main() {
             format!("ef={ef}")
         };
         println!(
-            "{},{n},{parents_n},{order},{fmt},{filter},{setting},{:.4},{worst:.2},{:.0},{:.0}",
+            "{},{n},{parents_n},{order},{fmt},{filter},{setting},{:.4},{worst:.2},{:.0},{:.0},{:.4}",
             prefix.rsplit('/').next().unwrap(),
-            found as f64 / (nq * K) as f64,
+            found as f64 / total as f64,
             times.iter().sum::<f64>() / m as f64,
-            times[(m * 99 / 100).min(m - 1)]
+            times[(m * 99 / 100).min(m - 1)],
+            children as f64 / total as f64
         );
     }
+}
+
+#[test]
+fn truth_handles_small_sets_and_ties() {
+    for n in [0, 1, 9, 10, 11] {
+        let mut got = best_children(n, (0..n).map(|i| (i, i, 1.0)));
+        got.sort_unstable();
+        assert_eq!(got, (0..n.min(K)).map(|i| (i, i)).collect::<Vec<_>>());
+    }
+    let rows = [(0, 0, 0.6), (0, 1, 0.9), (0, 2, 0.6)];
+    assert_eq!(best_children(1, rows.into_iter()), vec![(0, 1)]);
+    assert_eq!(
+        best_children(1, rows.into_iter().filter(|(_, id, _)| *id != 1)),
+        vec![(0, 0)]
+    );
 }
