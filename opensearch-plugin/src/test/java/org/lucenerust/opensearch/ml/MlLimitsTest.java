@@ -53,6 +53,20 @@ public class MlLimitsTest {
     }
 
     @Test
+    public void emptyRemoteAndCoordinatorPayloadsRejectDuplicateDeployments() {
+        for (byte[] payload : new byte[][] { new byte[0], "node".getBytes(java.nio.charset.StandardCharsets.UTF_8) }) {
+            var loads = new LocalModels.Loads();
+            var listener = org.opensearch.core.action.ActionListener.<Void>wrap(v -> {}, e -> org.junit.Assert.fail(e.toString()));
+            boolean explicit = MlTaskActivity.explicitDeployment(payload);
+            var owner = loads.begin("model", explicit, () -> true, listener);
+            assertThrows(MlTaskActivity.MLLimitExceededException.class,
+                () -> loads.begin("model", explicit, () -> true, listener));
+            assertNull(loads.begin("model", MlTaskActivity.explicitDeployment(new byte[] { 1 }), () -> true, listener));
+            owner.onResponse(null);
+        }
+    }
+
+    @Test
     public void retryDuringNativeCleanupKeepsItsOwnCompletion() {
         var loads = new LocalModels.Loads();
         var slots = new MlTaskActivity();
