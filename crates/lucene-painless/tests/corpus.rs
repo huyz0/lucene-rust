@@ -10,8 +10,10 @@ use std::rc::Rc;
 
 use lucene_painless::check::{check, Served};
 use lucene_painless::compile::compile;
-use lucene_painless::ir;
+use lucene_painless::ingest::IngestError;
+use lucene_painless::ir::{self, Constant};
 use lucene_painless::jmap::{JMap, Order};
+use lucene_painless::painless_test::evaluate;
 use lucene_painless::specialize::{specialize, Facts};
 use lucene_painless::typed::{lower, BatchEnv, BatchRegs};
 use lucene_painless::value::{MapKind, Value};
@@ -159,6 +161,45 @@ struct Summary {
     checked: usize,
     unsound: usize,
     tier_mismatches: usize,
+    fallback: Vec<String>,
+}
+
+/// Each row ties the decoded IR refusal to the public source evaluator's
+/// fallback signal and the recorded stock Painless value or exception.
+/// Escape multiline scripts so that every execution occupies one TSV row.
+fn fallback_row(src: &str, stage: &str, reason: &str, stock: &Outcome) -> String {
+    let source = evaluate(src, &Constant::Map(vec![]));
+    match (stage, source) {
+        ("compile", Err(IngestError::Unsupported(msg)))
+        | ("check", Err(IngestError::Refused(msg))) => assert_eq!(msg, reason, "{src}"),
+        (_, other) => panic!("{src}: expected {stage} fallback, got {other:?}"),
+    }
+    let result = if src.contains("UUID.randomUUID()") {
+        // The stock script already checks UUID.fromString(s).equals(a).
+        // Round-trip its random result rather than pinning the sample.
+        let Ok(Expected::Str(s)) = stock else {
+            panic!("UUID script returned {stock:?}")
+        };
+        let bits = u128::from_str_radix(&s.replace('-', ""), 16).unwrap();
+        assert_eq!((bits >> 76) & 15, 4, "UUID version");
+        assert_eq!(bits >> 62 & 3, 2, "UUID variant");
+        let hex = format!("{bits:032x}");
+        assert_eq!(
+            *s,
+            format!(
+                "{}-{}-{}-{}-{}",
+                &hex[..8],
+                &hex[8..12],
+                &hex[12..16],
+                &hex[16..20],
+                &hex[20..]
+            )
+        );
+        "UUIDv4".to_string()
+    } else {
+        format!("{stock:?}")
+    };
+    format!("{src:?}\t{stage}\t{reason}\t{result}")
 }
 
 fn compare_cases(
@@ -167,6 +208,7 @@ fn compare_cases(
     verbose: bool,
     dump: bool,
 ) -> Summary {
+    let mut fallback = Vec::new();
     let (mut total, mut pass) = (0, 0);
     let (mut lowered, mut batched, mut tier_mismatches) = (0, 0, 0);
     let mut reasons: BTreeMap<String, usize> = BTreeMap::new();
@@ -189,6 +231,7 @@ fn compare_cases(
         let prog = match compile(&script) {
             Ok(p) => Rc::new(p),
             Err(e) => {
+                fallback.push(fallback_row(&src, "compile", &e.to_string(), &expected));
                 let key = format!("compile: {e}");
                 let key: String = key.chars().take(90).collect();
                 if verbose {
@@ -269,6 +312,7 @@ fn compare_cases(
                 }
             }
             Err(why) => {
+                fallback.push(fallback_row(&src, "check", &why.to_string(), &expected));
                 if verbose {
                     println!("--- check refused: {why}\n{src}");
                 }
@@ -310,6 +354,7 @@ fn compare_cases(
         checked,
         unsound,
         tier_mismatches,
+        fallback,
     }
 }
 
@@ -341,8 +386,19 @@ fn run_corpus() {
         checked,
         unsound,
         tier_mismatches,
+        fallback,
     } = compare_cases(&mut executions(&corpus()), filter.as_deref(), verbose, dump);
     if filter.is_none() {
+        // Check exact source, stage and reason including duplicate cases. A
+        // newly admitted script must not hide another losing support.
+        let mut expected: Vec<_> = include_str!("data/fallback.tsv").lines().collect();
+        let mut actual = fallback;
+        expected.sort_unstable();
+        actual.sort_unstable();
+        assert_eq!(actual.len(), expected.len(), "fallback count");
+        for (got, want) in actual.iter().zip(expected) {
+            assert_eq!(got, want, "changed Painless fallback");
+        }
         assert_eq!(total, 4964);
         assert!(lowered >= 2364, "only {lowered} typed scripts");
         assert!(batched >= 769, "only {batched} batch scripts");

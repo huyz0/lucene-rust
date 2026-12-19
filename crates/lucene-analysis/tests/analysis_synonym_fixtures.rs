@@ -20,7 +20,8 @@ use lucene_analysis::synonym::{
 };
 use lucene_analysis::util::WhitespaceTokenizer;
 use lucene_analysis::{
-    Analyzer, CharArraySet, LowerCaseFilter, StandardTokenizer, StopFilter, ENGLISH_STOP_WORDS,
+    Analyzer, CharArraySet, LowerCaseFilter, StandardTokenizer, StopFilter, TokenStream,
+    ENGLISH_STOP_WORDS,
 };
 use support::{chain, comps, esc, exception_name, unesc};
 
@@ -223,13 +224,7 @@ fn build(name: &str, m: &Maps) -> Option<Analyzer> {
                 true,
             ))
         }),
-        "std_stop_graph_expand" => chain(move || {
-            comps(SynonymGraphFilter::new(
-                StopFilter::new(std_lower(), english()),
-                Arc::clone(&we),
-                false,
-            ))
-        }),
+        "std_stop_graph_expand" => support::stop_graph(we),
         "std_lower_graph_wordnet" => {
             chain(move || comps(SynonymGraphFilter::new(std_lower(), Arc::clone(&we), false)))
         }
@@ -283,4 +278,25 @@ fn synonym_chains_match_lucene_token_for_token() {
         build(n, &m)
     });
     assert_eq!(checked, 16);
+}
+
+#[test]
+fn abandoned_graph_does_not_leak_buffered_synonyms_or_offsets() {
+    let m = maps();
+    let a = support::stop_graph(m.wordnet_expand);
+    let (lines, expected) = support::stop_graph_cases();
+    let mut rows = Vec::new();
+    for (ln, line) in lines.iter().enumerate() {
+        // Simulate a caller that stops after the first match. "couch" has
+        // two synonyms and its original token stacked at one position.
+        {
+            let mut ts = a.token_stream("f", "the couch 😀 and the couch").unwrap();
+            ts.reset().unwrap();
+            assert!(ts.increment_token().unwrap());
+            assert_eq!(ts.attributes().term_bytes(), b"sofa");
+            ts.close().unwrap();
+        }
+        support::analyze_line(&a, ln, line, &mut rows);
+    }
+    assert_eq!(rows, expected);
 }
