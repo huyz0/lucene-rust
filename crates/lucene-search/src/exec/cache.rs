@@ -885,7 +885,7 @@ impl SegmentQueryCache {
         let node = self.node;
         {
             let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-            if bytes.saturating_mul(16) > node.budget.load(Relaxed) {
+            if bytes > MAX_BYTES || bytes.saturating_mul(16) > node.budget.load(Relaxed) {
                 return;
             }
             let now = CLOCK.fetch_add(1, Relaxed);

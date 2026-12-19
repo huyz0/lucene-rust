@@ -439,8 +439,7 @@ fn the_least_recently_used_entries_are_evicted_past_the_bounds() {
         matches!(r, Some(CacheResult::Hit(_))),
         "rebuilt after eviction"
     );
-    // A set over the byte bound evicts everything older, then itself fits
-    // alone only if under the bound: 16 MB of bits is 134M documents.
+    // The scorer can still use a set too large to retain in the cache.
     let huge = Clause::Prefix(PrefixQuery::new("f", "huge"));
     let max_doc = i32::try_from(MAX_BYTES * 8 + 64).unwrap();
     assert!(cache
@@ -729,4 +728,23 @@ fn dense_exclusion_masks_obey_admission_and_cache_limits() {
         .scorer(&term, max_doc, || panic!("ordinary term"))
         .unwrap()
         .is_none());
+}
+
+#[test]
+fn metadata_pushing_an_entry_over_the_limit_preserves_the_hot_set() {
+    // Allow enough node memory that only the segment limit applies.
+    let node = Box::leak(Box::new(Node::new(MAX_BYTES * 32)));
+    let cache = SegmentQueryCache::in_node(node);
+    cache.insert("hot".into(), Arc::new(CachedSet::Docs(vec![42])));
+    let before = cache.stats();
+    let large = Arc::new(CachedSet::Bits {
+        bits: FixedBitSet::new((MAX_BYTES - 8) * 8),
+        cardinality: 0,
+    });
+    assert!(large.ram_bytes() < MAX_BYTES);
+    assert!(Entry::charge(&"large".into(), &large) > MAX_BYTES);
+    cache.insert("large".into(), large);
+    assert_eq!(cache.stats(), before);
+    assert_eq!(node.evictions.load(Relaxed), 0);
+    assert_eq!(node.bytes.load(Relaxed), before.1);
 }
