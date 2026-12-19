@@ -115,6 +115,22 @@ impl<S: BlobStore + 'static> std::fmt::Debug for CachedBlobDirectory<S> {
     }
 }
 
+/// Whether `key`, a page cache key this directory made, names the
+/// file's content as well as its name: one made with a store version.
+/// A kept disk tier ([`crate::page_cache::PageCacheConfig::disk_keep`])
+/// should save only such files: a page under a name alone may belong to
+/// content the store has since replaced.
+pub fn is_versioned_key(key: &str) -> bool {
+    let Some(last) = key.rsplit('\u{0}').next() else {
+        return false;
+    };
+    let Some((len, version)) = last.strip_prefix('v').and_then(|r| r.split_once(':')) else {
+        return false;
+    };
+    len.parse::<usize>()
+        .is_ok_and(|len| len == version.len() && len > 0)
+}
+
 impl<S: BlobStore + 'static> CachedBlobDirectory<S> {
     /// A directory over `store` reading through `cache`. `namespace` tells
     /// this store's files apart from other stores' in a shared cache (a

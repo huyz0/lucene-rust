@@ -38,7 +38,7 @@ use std::sync::Arc;
 use lucene_store::{CachedBlobDirectory, PageCache, PageCacheConfig};
 
 let cache = Arc::new(PageCache::new(PageCacheConfig {
-    disk_dir: Some("/nvme/lucene-cache".into()),   // emptied on start
+    disk_dir: Some("/nvme/lucene-cache".into()),   // emptied on start unless disk_keep
     disk_budget: 200 << 30,
     ..PageCacheConfig::default()                    // 256 KiB pages, auto window
 })?);
@@ -95,8 +95,20 @@ let dir = CachedBlobDirectory::new(MyS3Store::new("bucket", "idx/"), cache, "buc
   so a small file or a file's short last page takes the smallest class that
   holds it; the budget counts the slots in use, and an evicted slot's space
   is given back to the file system (hole punching on Linux). It holds about
-  24 bytes of RAM per page (2 TB of 256 KiB pages: about 200 MB).
+  28 bytes of RAM per page (2 TB of 256 KiB pages: about 230 MB).
   `PageCacheStats` reports it, with `disk_footprint_bytes`.
+- `PageCacheConfig::disk_keep: Some(identity)` keeps the disk tier across a
+  restart, for a directory on a disk that outlives the process.
+  `PageCache::save_disk(keep_key)` (at stop, once the cache is done fetching)
+  freezes the tier, syncs its slabs and writes an index of the pages whose
+  file key `keep_key` accepts (`is_versioned_key`: only keys that carry a
+  store version, so a name whose content changed is never kept). The next
+  cache over the directory with the same identity, page size and slot sizes
+  loads it (evicting down to a smaller budget), deletes the index before it
+  writes anything, and checks each page's CRC-32 on its first read: a page
+  whose bytes changed is a miss (`disk_rejected_pages`). No index, or one that
+  does not match or read, starts empty, as without `disk_keep`; so does a
+  crash, which saves nothing. The directory is locked while the cache is open.
 - File lengths come from the store's listing when it carries them
   (`BlobStore::list_with_sizes`, as S3's `ListObjectsV2` does), so opening a
   file sends no length request. Lucene writes each file once, so a length

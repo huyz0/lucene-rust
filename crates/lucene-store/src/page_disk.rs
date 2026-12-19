@@ -17,10 +17,17 @@
 //! afterwards that the slot still holds the same page (its generation did
 //! not change): a slot evicted and reused while it was being read is a
 //! miss, never another page's bytes.
+//!
+//! A kept tier ([`DiskTier::open_kept`]) survives a restart: [`DiskTier::save`]
+//! freezes it and writes its records to an index file beside the slabs, and
+//! the next open with the same identity loads them instead of emptying the
+//! directory (see [`keep`]). Each kept page carries a CRC-32 of its bytes,
+//! checked on its first read after the load.
 
 use std::collections::HashMap;
 use std::fs::File;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use crate::error::{Error, Result};
@@ -45,9 +52,12 @@ struct Slot {
     page: u32,
     /// Bytes stored.
     len: u32,
+    /// CRC-32 of the bytes stored, in a kept tier; 0 otherwise.
+    crc: u32,
     /// Bumped on every reuse.
     generation: u16,
-    /// Pinned (bit 1), being written (bit 2), and CLOCK's chance counter
+    /// Loaded from a saved index and not yet read back (bit 0), pinned
+    /// (bit 1), being written (bit 2), and CLOCK's chance counter
     /// (bits 3 to 5): each read adds one up to the tier's ceiling, each pass
     /// of the hand takes one, and a page with none left is evicted.
     flags: u8,
@@ -61,10 +71,13 @@ const CHANCE_ONE: u8 = 1 << CHANCE_SHIFT;
 const CHANCE_MASK: u8 = 0b111 << CHANCE_SHIFT;
 /// The largest number of chances a page can hold.
 const MAX_CHANCES: u8 = 7;
+const UNVERIFIED: u8 = 1;
 const PINNED: u8 = 2;
 const WRITING: u8 = 4;
 
-/// A cached page, as listed by [`DiskTier::resident`].
+/// A cached page, as listed by [`DiskTier::resident`]. A page loaded from a
+/// saved index is listed before its first read checks it, so one listed may
+/// still turn out a miss (never other bytes).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Resident {
     /// The file's cache key.
@@ -144,6 +157,14 @@ pub(crate) struct DiskTier {
     max_chances: u8,
     state: Mutex<State>,
     slabs: Mutex<Vec<Vec<Arc<File>>>>,
+    /// Set for a kept tier: what it was opened as, and the lock on its
+    /// directory held for the tier's life.
+    kept: Option<keep::Kept>,
+    /// Set by [`Self::save`]: no page is stored and no slot's space released
+    /// after the index is written, so the slabs stay as it describes them.
+    frozen: AtomicBool,
+    /// Pages loaded from an index whose bytes did not match their CRC.
+    rejected: AtomicU64,
 }
 
 impl DiskTier {
@@ -158,12 +179,44 @@ impl DiskTier {
         page_size: usize,
         chances: u8,
     ) -> Result<DiskTier> {
+        // A kept tier another process has open is not emptied under it.
+        keep::refuse_if_locked(root)?;
         match std::fs::remove_dir_all(root) {
             Ok(()) => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
             Err(e) => return Err(Error::Io(e)),
         }
         std::fs::create_dir_all(root)?;
+        Self::empty(root, budget, page_size, chances, None)
+    }
+
+    /// A kept tier under `root`: the pages a [`Self::save`] with the same
+    /// `identity`, page size and slot sizes left there are loaded (evicted
+    /// down to `budget` if they take more), and anything else in the
+    /// directory is removed, as [`Self::open`] would. The directory is
+    /// locked for the tier's life, so a second process opening it fails.
+    pub(crate) fn open_kept(
+        root: &Path,
+        budget: u64,
+        page_size: usize,
+        chances: u8,
+        identity: &str,
+    ) -> Result<(DiskTier, keep::Loaded)> {
+        std::fs::create_dir_all(root)?;
+        let kept = keep::Kept::lock(root, identity)?;
+        let tier = Self::empty(root, budget, page_size, chances, Some(kept))?;
+        let loaded = keep::load(&tier)?;
+        Ok((tier, loaded))
+    }
+
+    /// An empty tier over `root`, which exists.
+    fn empty(
+        root: &Path,
+        budget: u64,
+        page_size: usize,
+        chances: u8,
+        kept: Option<keep::Kept>,
+    ) -> Result<DiskTier> {
         let extra = (page_size / 64).max(4096);
         let slot_len = page_size
             .checked_add(extra)
@@ -197,7 +250,16 @@ impl DiskTier {
                 classes,
                 ..State::default()
             }),
+            kept,
+            frozen: AtomicBool::new(false),
+            rejected: AtomicU64::new(0),
         })
+    }
+
+    /// Pages loaded from a saved index that were dropped on their first
+    /// read because their bytes did not match.
+    pub(crate) fn rejected(&self) -> u64 {
+        self.rejected.load(Ordering::Relaxed)
     }
 
     /// The ceiling of chances a page's reads can buy it.
@@ -226,11 +288,13 @@ impl DiskTier {
         let files = &mut slabs[class];
         while files.len() <= n {
             let path = self.root.join(format!("slab-{class}-{}", files.len()));
+            // A kept tier's slabs hold the pages its index loaded; a fresh
+            // tier's directory was emptied, so there is nothing to cut.
             let file = std::fs::OpenOptions::new()
                 .read(true)
                 .write(true)
                 .create(true)
-                .truncate(true)
+                .truncate(self.kept.is_none())
                 .open(path)?;
             files.push(Arc::new(file));
         }
@@ -239,6 +303,10 @@ impl DiskTier {
 
     /// Gives `slot`'s disk space back to the filesystem.
     fn discard(&self, slot: u32) {
+        if self.frozen.load(Ordering::Acquire) {
+            // The saved index may name this slot's bytes; they stay.
+            return;
+        }
         let (class, _) = split(slot);
         let len = u64::from(self.class_len[class]);
         if let Ok((file, offset)) = self.slab(slot) {
@@ -357,7 +425,12 @@ impl DiskTier {
     }
 
     fn read(&self, key: &Arc<str>, page: u64, count: bool) -> Option<Arc<[u8]>> {
-        let (slot, generation, len) = {
+        // A saved tier serves nothing more: once saved it lets go of its
+        // directory, which the next opener may write.
+        if self.frozen.load(Ordering::Acquire) {
+            return None;
+        }
+        let (slot, generation, len, check) = {
             let mut st = lock_ignoring_poison(&self.state);
             let slot = Self::slot_of(&st, key, page)?;
             let rec = st.slot_mut(slot)?;
@@ -368,22 +441,37 @@ impl DiskTier {
                 }
                 rec.hits = rec.hits.saturating_add(1);
             }
-            (slot, rec.generation, rec.len)
+            let check = (rec.flags & UNVERIFIED != 0).then_some(rec.crc);
+            (slot, rec.generation, rec.len, check)
         };
         let mut buf = vec![0u8; len as usize];
         let read = self
             .slab(slot)
             .and_then(|(file, offset)| read_exact_at(&file, &mut buf, offset));
+        // A page loaded from a saved index is served only once its bytes
+        // are the ones that were saved.
+        let corrupt = read.is_ok() && check.is_some_and(|crc| crc32fast::hash(&buf) != crc);
+        // Saved while reading: the bytes may be the next opener's.
+        if self.frozen.load(Ordering::Acquire) {
+            return None;
+        }
         let mut st = lock_ignoring_poison(&self.state);
         let same = st
             .slot(slot)
             .is_some_and(|r| r.generation == generation && r.flags & WRITING == 0);
-        if read.is_err() && same {
+        if (read.is_err() || corrupt) && same {
             // An unreadable slot is dropped, so the page is fetched and
             // cached again rather than failing every later read.
+            if corrupt {
+                self.rejected.fetch_add(1, Ordering::Relaxed);
+            }
             self.free(&mut st, slot);
+        } else if same && check.is_some() {
+            if let Some(rec) = st.slot_mut(slot) {
+                rec.flags &= !UNVERIFIED;
+            }
         }
-        (read.is_ok() && same).then(|| Arc::from(buf))
+        (read.is_ok() && !corrupt && same).then(|| Arc::from(buf))
     }
 
     pub(crate) fn put(&self, key: &Arc<str>, page: u64, bytes: &[u8]) {
@@ -396,9 +484,17 @@ impl DiskTier {
         let Some(class) = self.class_len.iter().position(|&c| len <= c) else {
             return;
         };
+        // A kept tier records each page's CRC, checked when it is loaded.
+        let crc = if self.kept.is_some() {
+            crc32fast::hash(bytes)
+        } else {
+            0
+        };
         let (slot, id, generation) = {
             let mut st = lock_ignoring_poison(&self.state);
-            if Self::slot_of(&st, key, page).is_some() {
+            // Checked under the lock `save` sets it under: no slot is
+            // allocated, and so none evicted, once the index is taken.
+            if self.frozen.load(Ordering::Acquire) || Self::slot_of(&st, key, page).is_some() {
                 return;
             }
             let id = Self::id_of(&mut st, key);
@@ -412,6 +508,7 @@ impl DiskTier {
             rec.file = id;
             rec.page = page32;
             rec.len = len;
+            rec.crc = crc;
             rec.generation = rec.generation.wrapping_add(1);
             rec.flags = WRITING | if pinned { PINNED } else { 0 };
             rec.hits = 0;
@@ -728,6 +825,9 @@ fn write_all_at(file: &File, mut buf: &[u8], mut offset: u64) -> std::io::Result
     }
     Ok(())
 }
+
+mod keep;
+pub use keep::{Loaded as KeptTier, Saved as SavedTier};
 
 #[cfg(test)]
 mod tests;
