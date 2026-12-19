@@ -1957,6 +1957,83 @@ mod fixture {
         .to_string()
     }
 
+    #[test]
+    fn bit_filtered_terms_resume_and_prune_like_the_scorer_tree() {
+        let reader = DirectoryReader::open(&lucene_store::FsDirectory::open(dir())).unwrap();
+        let mut opened = reader.open_segments().unwrap();
+        opened.open_points().unwrap();
+        let segments = opened.as_open_segments();
+        let norms = reader.field_norms_by_field(&["body".to_string()]).unwrap();
+        let seg = &segments[0];
+        assert!(seg.live_docs.is_some());
+        // The point range leads the frequent term, but follows the rare one.
+        let mut leads = BTreeSet::new();
+        for text in [
+            "(b 0 (+ (t w0)) (# (r 1000 8000)))",
+            "(b 0 (+ (t w9)) (# (r 200 11700)))",
+            "(b 0 (+ (boost -0.0 (t w0))) (# (r 1000 8000)))",
+        ] {
+            let q = parse(text);
+            let ctx = LeafContext {
+                fields: seg.fields,
+                doc_in: seg.doc_in,
+                pos_in: seg.pos_in,
+                pay_in: seg.pay_in,
+                live_docs: seg.live_docs,
+                points: seg.points,
+                norms: Some(&norms[0]),
+                global: None,
+                max_doc: seg.max_doc,
+                cache: seg.cache,
+                reader: seg.reader,
+                similarity: None,
+            };
+            for threshold in [0, 100, u64::MAX] {
+                let run = |scalar| {
+                    super::BATCHES_OFF.with(|off| off.set(scalar));
+                    let mut bulk = bulk_boolean(&ctx, &q, 1.0, Mode::TopScores)
+                        .unwrap()
+                        .unwrap();
+                    super::BATCHES_OFF.with(|off| off.set(false));
+                    let mut top = crate::TopDocsCollector::with_total_hits_threshold(10, threshold);
+                    let mut min = 0;
+                    let mut next = Vec::new();
+                    for max in [63, 127, 1023, 4097, 8193, crate::exec::NO_MORE_DOCS] {
+                        next.push(
+                            bulk.score(Mode::TopScores, seg.live_docs, &mut top, min, max)
+                                .unwrap(),
+                        );
+                        min = max;
+                    }
+                    let lead = match &bulk {
+                        crate::exec::Bulk::BitFilteredTerm(term, _, cost) => {
+                            Some(*cost <= term.cost)
+                        }
+                        _ => None,
+                    };
+                    (
+                        lead,
+                        (
+                            next,
+                            bulk.cost(),
+                            top.top_docs()
+                                .iter()
+                                .map(|d| (d.doc_id, d.score.to_bits()))
+                                .collect::<Vec<_>>(),
+                            top.total_hits(),
+                        ),
+                    )
+                };
+                let (lead, actual) = run(false);
+                leads.insert(lead.expect("specialized scorer"));
+                let (generic, reference) = run(true);
+                assert_eq!(generic, None);
+                assert_eq!(actual, reference, "{text}, threshold {threshold}");
+            }
+        }
+        assert_eq!(leads, BTreeSet::from([false, true]));
+    }
+
     /// `GenMixedBooleanScoring`'s grammar, as `tests/mixed_boolean_fixtures.rs`
     /// parses it.
     pub(super) fn parse(text: &str) -> BooleanQuery {

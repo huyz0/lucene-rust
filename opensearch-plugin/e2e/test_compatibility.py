@@ -177,6 +177,33 @@ class SearchChecks(unittest.TestCase):
                 ml["remote_deploy_pair"](node, "/model")
                 self.assertEqual(node.task.call_count, 3)
 
+    def test_stock_duplicate_before_task_creation(self):
+        reason = '{"w":"Duplicate deploy model task"}'
+        cause = {"type": "m_l_exception", "reason": reason}
+        duplicate = (500, {"status": 500, "error": dict(cause, root_cause=[cause])})
+        accepted = (200, {"task_id": "first"})
+        good = {"state": "COMPLETED"}
+
+        def run(stock=True, worker="w", replies=(duplicate, accepted), winner=good):
+            node = Mock()
+            node.call.side_effect = replies
+            node.ok.side_effect = [{"nodes": {worker: {}}}] * sum(status == 500 for status, _ in replies) + [
+                {"task_id": "second"},
+                {"task_id": "third"}, {"inference_results": [1]}]
+            node.task.side_effect = [winner, good, good]
+            ml["remote_deploy_pair"](node, "/model", stock=stock)
+            return node
+
+        node = run()
+        self.assertEqual([c.args[0] for c in node.task.call_args_list], ["first", "second", "third"])
+        self.assertEqual(node.ok.call_args.args[1], "/model/_predict")
+        wrong = dict(cause, reason="unrelated error")
+        for bad in (dict(stock=False), dict(worker="other"), dict(winner={"state": "FAILED"}),
+                    dict(replies=(duplicate, duplicate)),
+                    dict(replies=(accepted, (500, {"status": 500, "error": dict(wrong, root_cause=[cause])})))):
+            with self.subTest(bad=bad), self.assertRaises(AssertionError):
+                run(**bad)
+
     def test_remote_conflict_requires_stock_same_model_winner_and_distinct_retry(self):
         good = {"state": "COMPLETED"}
         failed = {"state": "FAILED"}

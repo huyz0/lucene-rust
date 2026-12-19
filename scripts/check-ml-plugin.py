@@ -530,6 +530,21 @@ def stock_model_conflict(path, status, response):
             and str(cause.get("reason")).startswith(f"[{mid}]: version conflict,"))
 
 
+def stock_duplicate_deploy(node, status, response):
+    """Stock may report the worker's duplicate synchronously, before returning a task."""
+    if status != 500 or not isinstance(response, dict) or response.get("status") != 500:
+        return False
+    error = response.get("error")
+    if not isinstance(error, dict) or error.get("type") != "m_l_exception":
+        return False
+    workers = node.ok("GET", "/_nodes")["nodes"]
+    if len(workers) != 1:
+        return False
+    reason = json.dumps({next(iter(workers)): "Duplicate deploy model task"}, separators=(",", ":"))
+    cause = {"type": "m_l_exception", "reason": reason}
+    return error == dict(cause, root_cause=[cause])
+
+
 def remote_deploy_pair(node, path, *, stock=False):
     """Race two explicit remote loads. A submission arriving after completion is a warm hit."""
     barrier = threading.Barrier(2)
@@ -545,13 +560,14 @@ def remote_deploy_pair(node, path, *, stock=False):
     for status, response in replies:
         if status == 200:
             ids.append(response["task_id"])
-        elif not stock or not stock_model_conflict(path, status, response):
+        elif not stock or not (stock_model_conflict(path, status, response)
+                               or stock_duplicate_deploy(node, status, response)):
             raise AssertionError(("unexpected deployment response", status, response))
     if not ids or len(set(ids)) != len(ids):
         raise AssertionError(("missing or duplicate remote tasks", replies))
     results = [node.task(task_id) for task_id in ids]
     if len(ids) == 1:
-        # Stock can reject a concurrent model document update before it
+        # Stock can reject a concurrent update or duplicate load before it
         # returns a task. Require the winner to complete, then resubmit
         # the loser once and still verify two independent task results.
         if results[0]["state"] != "COMPLETED" or results[0].get("error"):
