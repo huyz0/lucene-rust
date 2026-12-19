@@ -334,7 +334,9 @@ impl ReplicaNode {
             let mut sync_infos = segment_infos::parse(&copy_state.infos_bytes, copy_state.gen)?;
             sync_infos.generation = infos.generation;
             infos = sync_infos;
-            debug_assert_eq!(infos.version, copy_state.version);
+            if infos.version != copy_state.version {
+                return Err(illegal_state("copy version differs from segment infos"));
+            }
             self.message(&format!(
                 "  version={} segments={}",
                 infos.version,
@@ -515,32 +517,36 @@ impl ReplicaNode {
         ));
         {
             let mut st = lock(&self.state);
-            if self.core.node.state() == "syncing" {
-                self.core.node.set_state("idle");
-            }
             let is_current = st
                 .cur_nrt_copy
                 .as_ref()
                 .is_some_and(|c| std::ptr::eq(c.core(), job.core()));
-            if is_current {
-                self.message("top: now clear curNRTCopy");
-                st.cur_nrt_copy = None;
-            } else {
-                debug_assert!(job.failed());
-                self.message("top: skip clear curNRTCopy: we were cancelled");
+            if !is_current {
+                // A late callback must not change the replacement job's state.
+                return Ok(());
+            }
+            st.cur_nrt_copy = None;
+            if self.core.node.state() == "syncing" {
+                self.core.node.set_state("idle");
             }
             if job.failed() {
                 return Ok(());
             }
-            job.finish()?;
-            let infos = segment_infos::parse(&copy_state.infos_bytes, copy_state.gen)?;
-            debug_assert_eq!(infos.version, copy_state.version);
-            self.message(&format!(
-                "  version={} segments={}",
-                infos.version,
-                describe(&infos)
-            ));
-            self.manager()?.set_current_infos(infos)?;
+            let publish = || -> Result<()> {
+                if copy_state.primary_gen != st.last_primary_gen {
+                    return Err(illegal_state("copy belongs to a superseded primary"));
+                }
+                let infos = segment_infos::parse(&copy_state.infos_bytes, copy_state.gen)?;
+                if infos.version != copy_state.version {
+                    return Err(illegal_state("copy version differs from segment infos"));
+                }
+                job.finish()?;
+                self.manager()?.set_current_infos(infos)
+            };
+            if let Err(err) = publish() {
+                let _ = job.cancel("failed to publish NRT point", Some(&err.to_string()));
+                return Err(err);
+            }
             st.point_primary_gen = copy_state.primary_gen;
             let new_files: BTreeSet<String> = copy_state.files.keys().cloned().collect();
             self.message(&format!("top: incRef newNRTFiles={new_files:?}"));
@@ -605,9 +611,6 @@ impl ReplicaNode {
         }
         let mut st = lock(&self.state);
         self.maybe_new_primary(&mut st, new_primary_gen)?;
-        if self.core.node.state() == "idle" {
-            self.core.node.set_state("syncing");
-        }
         let cur_version = self.current_searching_version()?;
         self.message(&format!("top: start sync sis.version={version}"));
         if version == cur_version {
@@ -641,53 +644,57 @@ impl ReplicaNode {
                 self.message(&format!(
                     "top: ignoring communication exception creating CopyJob: {e}"
                 ));
-                if self.core.node.state() == "syncing" {
-                    self.core.node.set_state("idle");
-                }
                 return Ok(None);
             }
             Err(e) => return Err(e),
         };
-        debug_assert_eq!(
-            job.copy_state().map(|c| c.primary_gen),
-            Some(new_primary_gen)
-        );
+        if job.copy_state().map(|c| c.primary_gen) != Some(new_primary_gen) {
+            job.cancel("unexpected copy generation", None)?;
+            return Err(illegal_state(
+                "copy generation differs from announced primary",
+            ));
+        }
         self.message(&format!(
             "top: newNRTPoint: job files={:?}",
             job.file_names()
         ));
-        if let Some(prev) = st.cur_nrt_copy.take() {
-            job.transfer_and_cancel(prev.as_ref())?;
-            debug_assert!(prev.failed());
-        }
-        st.cur_nrt_copy = Some(Arc::clone(&job));
-        for file_name in job.file_names_to_copy() {
-            debug_assert!(
-                !st.last_commit_files.contains(&file_name),
-                "fileName={file_name} is in lastCommitFiles and is being copied?"
-            );
-            for merge_job in lock(&self.merge_copy_jobs).iter() {
-                if merge_job.file_names().contains(&file_name) {
-                    self.message(&format!(
+        let mut launch = || -> Result<()> {
+            if let Some(prev) = st.cur_nrt_copy.take() {
+                job.transfer_and_cancel(prev.as_ref())?;
+                debug_assert!(prev.failed());
+            }
+
+            for file_name in job.file_names_to_copy() {
+                debug_assert!(
+                    !st.last_commit_files.contains(&file_name),
+                    "fileName={file_name} is in lastCommitFiles and is being copied?"
+                );
+                for merge_job in lock(&self.merge_copy_jobs).iter() {
+                    if merge_job.file_names().contains(&file_name) {
+                        self.message(&format!(
                         "top: now cancel merge copy job={}: file {file_name} is now being copied via NRT point",
                         merge_job.core().reason
                     ));
-                    merge_job.cancel("newNRTPoint is copying over the same file", None)?;
+                        merge_job.cancel("newNRTPoint is copying over the same file", None)?;
+                    }
                 }
             }
-        }
-        match job.start() {
-            Ok(()) => {}
-            Err(Error::NodeCommunication(e)) => {
-                self.message(&format!("top: ignoring exception starting CopyJob: {e}"));
-                if self.core.node.state() == "syncing" {
-                    self.core.node.set_state("idle");
-                }
+            job.start()?;
+            self.hooks.launch(Arc::clone(&job))
+        };
+        if let Err(err) = launch() {
+            let _ = job.cancel("failed to start NRT copy", Some(&err.to_string()));
+            if self.core.node.state() == "syncing" {
+                self.core.node.set_state("idle");
+            }
+            if matches!(err, Error::NodeCommunication(_)) {
+                self.message(&format!("top: ignoring exception starting CopyJob: {err}"));
                 return Ok(None);
             }
-            Err(e) => return Err(e),
+            return Err(err);
         }
-        self.hooks.launch(Arc::clone(&job))?;
+        st.cur_nrt_copy = Some(Arc::clone(&job));
+        self.core.node.set_state("syncing");
         Ok(Some(job))
     }
 
@@ -696,6 +703,9 @@ impl ReplicaNode {
         st: &mut MutexGuard<'_, ReplicaState>,
         new_primary_gen: i64,
     ) -> Result<()> {
+        if new_primary_gen < st.last_primary_gen {
+            return Err(illegal_state("primary generation moved backwards"));
+        }
         if new_primary_gen != st.last_primary_gen {
             let pending: Vec<String> = lock(&self.pending_merge_files).iter().cloned().collect();
             self.message(&format!(
