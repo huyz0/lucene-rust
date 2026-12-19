@@ -718,7 +718,7 @@ def run():
                 # Training, controllers and snapshots can add indices after the
                 # last restart. Do not stop a primary before its replica is ready.
                 await_cluster(names, calls)
-                deployed = [*local, (mapping, None), (highlighter, None), (chat[2], None)]
+                deployed = [*local, (resources[2], None), (mapping, None), (highlighter, None), (chat[2], None)]
                 for caller in calls:
                     await_workers(caller, deployed, members=names)
                 nodectl.stop(names[i])
