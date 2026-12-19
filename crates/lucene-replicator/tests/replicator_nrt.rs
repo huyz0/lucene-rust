@@ -50,11 +50,7 @@ struct Group {
     _replica_dirs: Vec<TempDir>,
 }
 
-#[test]
-fn replicas_follow_the_primary_point_by_point() {
-    let primary_tmp = TempDir::new("replicator-primary");
-    let primary_dir: &'static FsDirectory =
-        Box::leak(Box::new(FsDirectory::open(primary_tmp.path())));
+fn primary_writer(primary_dir: &FsDirectory) -> Mutex<IndexWriter<'_>> {
     let fields = vec![FieldInfo {
         index_options: IndexOptions::Docs,
         omit_norms: true,
@@ -67,7 +63,14 @@ fn replicas_follow_the_primary_point_by_point() {
     };
     let mut w = IndexWriter::open(primary_dir, fields, "Lucene104", version).unwrap();
     w.set_postings_field(Some("id")).unwrap();
-    let writer = Mutex::new(w);
+    Mutex::new(w)
+}
+
+#[test]
+fn replicas_follow_the_primary_point_by_point() {
+    let primary_tmp = TempDir::new("replicator-primary");
+    let primary_dir = FsDirectory::open(primary_tmp.path());
+    let writer = primary_writer(&primary_dir);
 
     let log = Arc::new(Mutex::new(Vec::<String>::new()));
     let sink = Arc::clone(&log);
@@ -309,7 +312,106 @@ fn replicas_follow_the_primary_point_by_point() {
     };
 }
 
+#[test]
+fn reopen_failure_preserves_the_searchable_commit() {
+    failed_publication(Fault::Reopen);
+}
+
+#[test]
+fn second_rename_failure_cleans_the_remaining_copy() {
+    failed_publication(Fault::CopyRename(2));
+}
+
+fn failed_publication(fault: Fault) {
+    let primary_tmp = TempDir::new("nrt-publish-primary");
+    let replica_tmp = TempDir::new("nrt-publish-replica");
+    let primary_dir = FsDirectory::open(primary_tmp.path());
+    let writer = primary_writer(&primary_dir);
+    let primary = PrimaryNode::new(
+        &writer,
+        Arc::new(FsDirectory::open(primary_tmp.path())),
+        0,
+        1,
+        -1,
+        None,
+        LocalPrimaryHooks::new(1),
+    )
+    .unwrap();
+    let control = Arc::new(Mutex::new(None));
+    let transport = LocalReplicaHooks::new(primary.source(), None);
+    let replica = ReplicaNode::new(
+        1,
+        Arc::new(CommitDirectory(
+            FsDirectory::open(replica_tmp.path()),
+            control.clone(),
+        )),
+        None,
+        transport.clone(),
+    )
+    .unwrap();
+    replica.start(1).unwrap();
+    let publish = |id| {
+        writer.lock().unwrap().add_document(doc(id)).unwrap();
+        assert!(primary.flush_and_refresh().unwrap());
+        primary.copy_state_version()
+    };
+    let copy = |version| {
+        let job = replica.new_nrt_point(1, version).unwrap().unwrap();
+        wait_for("NRT publication", || !replica.is_copying());
+        assert_eq!(replica.state(), "idle");
+        job
+    };
+    let dir = &**replica.core().dir();
+    let check = |version: i64, expected_b: i64| {
+        let live = replica.acquire().unwrap();
+        assert_eq!(live.segment_infos.version, version);
+        assert_eq!(live.doc_freq("id", b"a").unwrap(), 1);
+        assert_eq!(live.doc_freq("id", b"b").unwrap(), expected_b);
+        replica.commit().unwrap();
+        let disk = lucene_search::directory_reader::DirectoryReader::open(dir).unwrap();
+        assert_eq!(disk.segment_infos.version, version);
+        assert!(disk
+            .segment_infos
+            .user_data
+            .iter()
+            .any(|(k, v)| k == VERSION_KEY && v == &version.to_string()));
+        assert_eq!(disk.doc_freq("id", b"a").unwrap(), 1);
+        assert_eq!(disk.doc_freq("id", b"b").unwrap(), expected_b);
+    };
+
+    let a = publish("a");
+    assert!(!copy(a).failed());
+    check(a, 0);
+
+    let b = publish("b");
+    assert!(b > a);
+    *control.lock().unwrap() = Some(fault);
+    let job = copy(b);
+    assert!(control.lock().unwrap().is_none(), "fault never fired");
+    assert!(job.failed());
+    let state = job.core().state();
+    assert_eq!(
+        state.cancel_reason.as_deref(),
+        Some("failed to publish NRT point")
+    );
+    assert!(state.exc.as_deref().unwrap().contains("injected"));
+    drop(state);
+    assert!(sorted_files(dir).iter().all(|f| !f.ends_with(".tmp")));
+    check(a, 0);
+
+    assert!(!copy(b).failed());
+    check(b, 1);
+    let saved = lucene_index::segment_infos::read_latest(dir).unwrap();
+    let named = lucene_index::index_file_deleter::files_of_infos(dir, &saved, true).unwrap();
+    assert_eq!(sorted_files(dir), named.into_iter().collect());
+    replica.close().unwrap();
+    transport.close();
+    primary.close().unwrap();
+}
+
 enum Fault {
+    Reopen,
+    CopyRename(usize),
     Sync,
     Pending,
     Rename,
@@ -321,16 +423,16 @@ enum Fault {
 struct CommitDirectory(FsDirectory, Arc<Mutex<Option<Fault>>>);
 
 impl CommitDirectory {
-    fn inject(&self, matches: impl FnOnce(&Fault) -> bool) -> Result<()> {
+    fn inject(&self, matches: impl FnOnce(&mut Fault) -> bool) -> Result<()> {
         let mut fault = self.1.lock().unwrap();
-        if fault.as_ref().is_some_and(matches) {
+        if fault.as_mut().is_some_and(matches) {
             if let Some(Fault::Pause(tx, rx)) = fault.take() {
                 drop(fault);
                 tx.send(()).unwrap();
                 rx.recv_timeout(Duration::from_secs(35)).unwrap();
                 return Ok(());
             }
-            return Err(std::io::Error::other("injected commit failure").into());
+            return Err(std::io::Error::other("injected directory failure").into());
         }
         Ok(())
     }
@@ -348,6 +450,14 @@ impl Directory for CommitDirectory {
     fn rename(&self, a: &str, b: &str) -> Result<()> {
         if a.starts_with("pending_segments_") {
             self.inject(|f| matches!(f, Fault::Rename))?;
+        } else {
+            self.inject(|f| {
+                if let Fault::CopyRename(remaining) = f {
+                    *remaining -= 1;
+                    return *remaining == 0;
+                }
+                false
+            })?;
         }
         self.0.rename(a, b)?;
         // Report failure after the directory entry has become visible.
@@ -378,7 +488,13 @@ impl Directory for CommitDirectory {
         self.0.list_all()
     }
     fn open(&self, n: &str) -> Result<Input> {
-        self.0.open(n)
+        // Only fail an existing file. Looking for a missing file during
+        // copy planning must still report the original "not found".
+        let input = self.0.open(n)?;
+        if n.ends_with(".fnm") {
+            self.inject(|f| matches!(f, Fault::Reopen))?;
+        }
+        Ok(input)
     }
     fn create_output(&self, n: &str) -> Result<FsIndexOutput> {
         self.0.create_output(n)
