@@ -16,6 +16,7 @@
 #  10. Java writes -> Java deletes -> Rust merges -> both read
 #  11. Rust writes from 4 threads, merging and deleting concurrently -> both read
 #  12. Shared field-infos corruption with and without a valid checksum
+#  13. Alternating doc-values generations, a delete and a merge on compound segments
 #
 # Directions 9 and 10 merge compound segments that carry deletions: the
 # `.liv` sits beside the archive, not in it.
@@ -144,6 +145,13 @@ PYTHON
   done
 }
 
+d13() {
+  local d="$WORK/13"
+  step "13" java updates "$d" 0 && step "13" rust updates "$d" 1 \
+    && step "13" java updates "$d" 2 && step "13" rust updates "$d" 3 \
+    && step "13" java updates "$d" 3
+}
+
 echo "verify-interop: Lucene $LUCENE_VERSION and this port on one index"
 direction "1. Java writes -> Rust reads" d1
 direction "2. Rust writes -> Java reads" d2
@@ -158,6 +166,8 @@ direction "10. Java writes -> Java deletes -> Rust merges -> both read" d10
 direction "11. Rust writes from 4 threads, merging and deleting concurrently -> both read" d11
 
 direction "12. Both reject damaged field infos, even after CRC repair" d12
+
+direction "13. Alternate numeric and binary updates, deletes and merge" d13
 
 echo
 if [ "$failed" -eq 0 ]; then
