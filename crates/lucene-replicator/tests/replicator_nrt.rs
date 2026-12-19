@@ -7,7 +7,7 @@
 //! `replicator_nrt_fixtures.rs` checks those against Lucene's.
 
 use std::collections::BTreeSet;
-use std::sync::{Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use lucene_codecs::field_infos::{FieldInfo, IndexOptions};
@@ -314,15 +314,20 @@ fn replicas_follow_the_primary_point_by_point() {
 
 #[test]
 fn reopen_failure_preserves_the_searchable_commit() {
-    failed_publication(Fault::Reopen);
+    failed_publication(PublicationFailure::Reopen);
 }
 
 #[test]
 fn second_rename_failure_cleans_the_remaining_copy() {
-    failed_publication(Fault::CopyRename(2));
+    failed_publication(PublicationFailure::SecondRename);
 }
 
-fn failed_publication(fault: Fault) {
+enum PublicationFailure {
+    Reopen,
+    SecondRename,
+}
+
+fn failed_publication(fault: PublicationFailure) {
     let primary_tmp = TempDir::new("nrt-publish-primary");
     let replica_tmp = TempDir::new("nrt-publish-replica");
     let primary_dir = FsDirectory::open(primary_tmp.path());
@@ -339,13 +344,18 @@ fn failed_publication(fault: Fault) {
     .unwrap();
     let control = Arc::new(Mutex::new(None));
     let transport = LocalReplicaHooks::new(primary.source(), None);
+    let (written, published) = mpsc::channel();
     let replica = ReplicaNode::new(
         1,
         Arc::new(CommitDirectory(
             FsDirectory::open(replica_tmp.path()),
             control.clone(),
         )),
-        None,
+        Some(Arc::new(move |line: &str| {
+            if line.contains("top: commit wrote segments file") {
+                let _ = written.send(());
+            }
+        })),
         transport.clone(),
     )
     .unwrap();
@@ -385,8 +395,30 @@ fn failed_publication(fault: Fault) {
 
     let b = publish("b");
     assert!(b > a);
-    *control.lock().unwrap() = Some(fault);
+    let worker = match fault {
+        PublicationFailure::SecondRename => {
+            *control.lock().unwrap() = Some(Fault::CopyRename(2));
+            None
+        }
+        PublicationFailure::Reopen => {
+            // Drain the first commit notification. Pause the next commit of
+            // A after it pins its infos. Reopening B then resumes A and waits
+            // for A to publish segments_N before failing the reader refresh.
+            published.recv_timeout(Duration::from_secs(30)).unwrap();
+            let (paused, entered) = mpsc::channel();
+            let (resume, start) = mpsc::channel();
+            *control.lock().unwrap() = Some(Fault::Pause(paused, start));
+            let committing = replica.clone();
+            let worker = std::thread::spawn(move || committing.commit());
+            entered.recv_timeout(Duration::from_secs(30)).unwrap();
+            *control.lock().unwrap() = Some(Fault::Reopen(resume, published));
+            Some(worker)
+        }
+    };
     let job = copy(b);
+    if let Some(worker) = worker {
+        worker.join().unwrap().unwrap();
+    }
     assert!(control.lock().unwrap().is_none(), "fault never fired");
     assert!(job.failed());
     let state = job.core().state();
@@ -397,11 +429,23 @@ fn failed_publication(fault: Fault) {
     assert!(state.exc.as_deref().unwrap().contains("injected"));
     drop(state);
     assert!(sorted_files(dir).iter().all(|f| !f.ends_with(".tmp")));
+    let latest = || {
+        lucene_index::segment_infos::read_latest(dir)
+            .unwrap()
+            .generation
+    };
+    let before = latest();
     check(a, 0);
+    let retry = latest();
+    assert!(
+        retry > before,
+        "rollback must not reuse a published generation"
+    );
 
     assert!(!copy(b).failed());
     check(b, 1);
     let saved = lucene_index::segment_infos::read_latest(dir).unwrap();
+    assert!(saved.generation > retry);
     let named = lucene_index::index_file_deleter::files_of_infos(dir, &saved, true).unwrap();
     assert_eq!(sorted_files(dir), named.into_iter().collect());
     replica.close().unwrap();
@@ -410,7 +454,7 @@ fn failed_publication(fault: Fault) {
 }
 
 enum Fault {
-    Reopen,
+    Reopen(mpsc::Sender<()>, mpsc::Receiver<()>),
     CopyRename(usize),
     Sync,
     Pending,
@@ -426,11 +470,15 @@ impl CommitDirectory {
     fn inject(&self, matches: impl FnOnce(&mut Fault) -> bool) -> Result<()> {
         let mut fault = self.1.lock().unwrap();
         if fault.as_mut().is_some_and(matches) {
-            if let Some(Fault::Pause(tx, rx)) = fault.take() {
-                drop(fault);
+            let active = fault.take().unwrap();
+            drop(fault);
+            let pause_only = matches!(active, Fault::Pause(..));
+            if let Fault::Pause(tx, rx) | Fault::Reopen(tx, rx) = active {
                 tx.send(()).unwrap();
                 rx.recv_timeout(Duration::from_secs(35)).unwrap();
-                return Ok(());
+                if pause_only {
+                    return Ok(());
+                }
             }
             return Err(std::io::Error::other("injected directory failure").into());
         }
@@ -492,7 +540,7 @@ impl Directory for CommitDirectory {
         // copy planning must still report the original "not found".
         let input = self.0.open(n)?;
         if n.ends_with(".fnm") {
-            self.inject(|f| matches!(f, Fault::Reopen))?;
+            self.inject(|f| matches!(f, Fault::Reopen(..)))?;
         }
         Ok(input)
     }

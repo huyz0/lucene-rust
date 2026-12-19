@@ -473,14 +473,17 @@ impl ReplicaNode {
                 return Err(err);
             }
         };
-        mgr.committed(infos.version, infos.generation, commit_data.clone());
         self.message(&format!(
             "top: commit wrote segments file {segments_file} version={} sis={} commitData={commit_data:?}",
             infos.version,
             describe(&infos)
         ));
         self.core.deleter.inc_ref([segments_file.as_str()]);
+        // A concurrent reopen installs provisional infos under this lock.
+        // Wait for publication or rollback before advancing the generation,
+        // or rollback could discard the generation just written to disk.
         let mut st = lock(&self.state);
+        mgr.committed(infos.version, infos.generation, commit_data);
         self.message(&format!(
             "top: commit decRef lastCommitFiles={:?}",
             st.last_commit_files
