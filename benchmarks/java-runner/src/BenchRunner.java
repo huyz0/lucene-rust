@@ -76,6 +76,16 @@ public final class BenchRunner {
 
         try (org.apache.lucene.store.Directory dir = MMapDirectory.open(index);
              DirectoryReader reader = DirectoryReader.open(dir)) {
+            // Small corpora can fit in one flush even without a force merge.
+            String layout = System.getenv("BENCH_EXPECT_LAYOUT");
+            int leaves = reader.leaves().size();
+            if (layout != null && !switch (layout) {
+                case "merged" -> leaves == 1;
+                case "segmented" -> leaves > 1;
+                default -> throw new IllegalArgumentException("Unknown layout " + layout);
+            }) {
+                throw new IllegalStateException("Expected " + layout + " index, found " + leaves + " leaves");
+            }
             IndexSearcher searcher = new IndexSearcher(reader);   // single-threaded, no executor
             // BENCH_NO_QUERY_CACHE: every query runs, none answered from the cache.
             if (System.getenv("BENCH_NO_QUERY_CACHE") != null) searcher.setQueryCache(null);

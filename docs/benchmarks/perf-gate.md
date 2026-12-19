@@ -35,6 +35,11 @@ The 1.5×/80% target stays recorded as not met.
 
 ## Result validation
 
+The nightly job sets `BENCH_EXPECT_LAYOUT`. The Java reader checks for one
+leaf on the merged index and more than one on the segmented index. A small
+unmerged corpus can contain just one segment. Check the generated manifest
+before using such a corpus for comparisons across segments.
+
 Each runner must report every requested ID exactly once. Retries must
 cover exactly the requested subset. The gate rejects empty runs, unknown
 recall verdicts, invalid rates, inconsistent hit sets and changes to an

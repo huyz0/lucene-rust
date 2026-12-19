@@ -77,6 +77,8 @@ jobs:
           key: perf-history-${{ matrix.variant }}-${{ github.run_id }}
           restore-keys: perf-history-${{ matrix.variant }}-
       - name: Gate
+        env:
+          BENCH_EXPECT_LAYOUT: ${{ matrix.variant }}
         run: |
           args=(--index "benchmarks/.corpus/${{ matrix.variant }}"
                 --baseline "benchmarks/baseline/ci/${{ matrix.variant }}.tsv")
