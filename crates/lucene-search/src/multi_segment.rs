@@ -2047,8 +2047,9 @@ impl IntersectVisitor for AscendingPage<'_, '_> {
 /// `NumericComparator`'s competitive iterator.
 ///
 /// Small ascending pages can fill the collector directly from the low
-/// end of a single-valued BKD tree. For larger pages or descending order
-/// the initial scan stays sequential.
+/// end of a dense, single-valued BKD tree. Sparse columns stay in doc order
+/// to avoid rewinding IndexedDISI on every backward step. Larger pages and
+/// descending sorts also keep the sequential initial scan.
 ///
 /// Once the shared collector is full, a later segment can only contribute a
 /// document whose value strictly beats the collector's bottom (a tie loses on
@@ -2129,6 +2130,7 @@ pub fn search_numeric_range_sorted_by_field_multi_segment_with_points(
         if let Some((p, _)) = usable.filter(|(_, f)| {
             direction == SortDirection::Ascending
                 && top_n != 0
+                && seg.sort_entry.is_dense()
                 && f.num_leaves > 1
                 && top_n <= f.max_points_in_leaf_node as usize
                 && f.point_count == i64::from(f.doc_count)

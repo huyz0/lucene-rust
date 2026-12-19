@@ -1888,3 +1888,65 @@ mod global_stats_across_concurrent_leaves {
         std::fs::remove_dir_all(&dir_path).ok();
     }
 }
+
+#[test]
+fn sparse_numeric_pages_scan_in_doc_order_without_opening_point_leaves() {
+    use lucene_codecs::{doc_values, points};
+    let id = [9; lucene_store::codec_util::ID_LENGTH];
+    // Every BKD step to a higher value would move the sparse cursor backwards.
+    let docs: Vec<_> = (0..128).map(|i| (2 * i, 127 - i64::from(i))).collect();
+    let (dvm, dvd, _) =
+        doc_values::write_single_sparse_numeric_field(0, &docs, 256, &id, "").unwrap();
+    let (_, meta) = doc_values::parse_meta(&dvm, &id, "", &numeric_field_infos(0)).unwrap();
+    let entry = meta.numeric_entry(0).unwrap();
+    assert!(!entry.is_dense());
+    let field = points::WritePointsField {
+        field_number: 0,
+        num_dims: 1,
+        num_index_dims: 1,
+        bytes_per_dim: 8,
+        points: docs
+            .iter()
+            .map(|&(doc, key)| (doc, crate::points_query::pack_i64(key).to_vec()))
+            .collect(),
+    };
+    let (kdm, kdi, kdd) = points::write(&[field], 32, &id, "").unwrap();
+    let fields = points::open_meta(&kdm, &kdi, &kdd, &id, "").unwrap();
+    // Keep real metadata but withhold leaf bytes to detect any BKD traversal.
+    let reader = points::PointsReader::with_meta(&kdi, &[], &fields);
+    let seg = DocValueSegment {
+        range_data: &dvd,
+        range_entry: entry,
+        sort_data: &dvd,
+        sort_entry: entry,
+        live_docs: None,
+        max_doc: 256,
+        doc_base: 0,
+    };
+    let hits = search_numeric_range_sorted_by_field_multi_segment_with_points(
+        &[seg],
+        &[Some(SortPoints {
+            reader: &reader,
+            field_number: 0,
+        })],
+        3,
+        64,
+        SortDirection::Ascending,
+        MissingValue::Exclude,
+        2,
+    )
+    .unwrap();
+    assert_eq!(
+        hits,
+        [
+            FieldValueDoc {
+                doc_id: 248,
+                value: 3
+            },
+            FieldValueDoc {
+                doc_id: 246,
+                value: 4
+            },
+        ]
+    );
+}
