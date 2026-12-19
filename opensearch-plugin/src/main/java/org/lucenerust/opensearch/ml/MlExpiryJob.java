@@ -52,7 +52,7 @@ final class MlExpiryJob implements AutoCloseable {
 
     private boolean active(long term) {
         var state = ml.clusterState();
-        return !closed && state.term() == term && state.nodes().isLocalNodeElectedClusterManager()
+        return !closed && MlRoutingSync.localManager(state) && state.term() == term
             && ml.setting(MlSettings.ML_COMMONS_MEMORY_RETENTION_ENABLED)
             && ml.setting(MlSettings.ML_COMMONS_AGENTIC_MEMORY_ENABLED) && !remote(ml)
             && state.nodes().getNodes().values().stream().allMatch(MlStockNodes::ours);
@@ -60,7 +60,8 @@ final class MlExpiryJob implements AutoCloseable {
 
     private void tick() {
         long interval = TimeUnit.HOURS.toMillis(ml.setting(MlSettings.ML_COMMONS_MEMORY_RETENTION_JOB_INTERVAL_HOURS));
-        if (MlCommons.now() - last < interval || !active(ml.clusterState().term())) return;
+        var state = ml.clusterState();
+        if (MlCommons.now() - last < interval || !MlRoutingSync.localManager(state) || !active(state.term())) return;
         last = MlCommons.now();
         if (!ml.clusterState().metadata().hasIndex(".plugins-ml-jobs")) {
             trigger();

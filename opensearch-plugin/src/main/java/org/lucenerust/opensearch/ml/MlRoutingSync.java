@@ -22,6 +22,7 @@ import org.opensearch.action.search.ClearScrollResponse;
 import org.opensearch.action.search.SearchRequest;
 import org.opensearch.action.search.SearchResponse;
 import org.opensearch.action.search.SearchScrollRequest;
+import org.opensearch.cluster.ClusterState;
 import org.opensearch.cluster.node.DiscoveryNode;
 import org.opensearch.index.query.QueryBuilders;
 import org.opensearch.search.builder.SearchSourceBuilder;
@@ -76,7 +77,7 @@ final class MlRoutingSync implements AutoCloseable {
     /** Stock's scheduler may still own the job during a roll. Only take over once every node is accelerated. */
     private boolean canPoll(long term) {
         var state = cluster.state();
-        return state.term() == term && state.nodes().isLocalNodeElectedClusterManager()
+        return localManager(state) && state.term() == term
             && state.routingTable().index(MlIndices.TASK) != null
             && ml.setting(MlSettings.ML_COMMONS_OFFLINE_BATCH_INFERENCE_ENABLED) && ml.remote().enabled()
             && state.nodes().getNodes().values().stream().allMatch(MlStockNodes::ours);
@@ -84,8 +85,15 @@ final class MlRoutingSync implements AutoCloseable {
 
     private record Job(String id, String tenant) {}
 
+    // Scheduled jobs can run before the first cluster state has been applied.
+    static boolean localManager(ClusterState state) {
+        return state != null && state.nodes().isLocalNodeElectedClusterManager();
+    }
+
     private void poll() {
-        long term = cluster.state().term();
+        var state = cluster.state();
+        if (!localManager(state)) return;
+        long term = state.term();
         if (!canPoll(term) || !polling.compareAndSet(false, true)) return;
         try {
             var query = QueryBuilders.boolQuery().filter(QueryBuilders.termQuery("task_type", "BATCH_PREDICTION"))
@@ -131,7 +139,7 @@ final class MlRoutingSync implements AutoCloseable {
     private void tick() {
         var state = cluster.state();
         int interval = ml.setting(MlSettings.ML_COMMONS_SYNC_UP_JOB_INTERVAL_IN_SECONDS);
-        if (interval <= 0 || !state.nodes().isLocalNodeElectedClusterManager()
+        if (interval <= 0 || !localManager(state)
             || state.routingTable().index(MlIndices.MODEL) == null || MlCommons.now() - lastRun < interval * 1000L
             || !running.compareAndSet(false, true)) {
             return;
@@ -147,7 +155,7 @@ final class MlRoutingSync implements AutoCloseable {
 
     private void publish(String[] ids, long term, SyncUpResponse response) {
         var state = cluster.state();
-        if (job.isCancelled() || state.term() != term || !state.nodes().isLocalNodeElectedClusterManager()
+        if (job.isCancelled() || !localManager(state) || state.term() != term
             || response.hasFailures() || response.getNodes().size() != ids.length || state.nodes().getSize() != ids.length) {
             running.set(false);
             return;
@@ -256,7 +264,7 @@ final class MlRoutingSync implements AutoCloseable {
         private void page(SearchResponse response) {
             scrollId = response.getScrollId();
             var current = cluster.state();
-            if (!job.isCancelled() && current.term() == term && current.nodes().isLocalNodeElectedClusterManager()
+            if (!job.isCancelled() && localManager(current) && current.term() == term
                 && current.nodes().getNodes().equals(members.getNodes())
                 && response.getFailedShards() == 0 && !response.isTimedOut()) {
                 for (var hit : response.getHits()) {

@@ -21,6 +21,12 @@ import static org.junit.Assert.assertTrue;
 
 public class MlPipelineTest {
     @Test
+    public void scheduledJobsWaitForClusterStateAndManagerElection() {
+        org.junit.Assert.assertFalse(MlRoutingSync.localManager(null));
+        org.junit.Assert.assertFalse(MlRoutingSync.localManager(org.opensearch.cluster.ClusterState.EMPTY_STATE));
+    }
+
+    @Test
     public void outputPathsDistinguishLiteralKeysAndFullResponse() {
         var values = Map.of("a.b", 1, "a", Map.of("b", 2));
         assertEquals(1, InferenceMapping.outputField(values, "a.b", false, false));
