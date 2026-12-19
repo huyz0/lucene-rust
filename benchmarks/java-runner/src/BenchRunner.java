@@ -118,6 +118,7 @@ public final class BenchRunner {
                             : searcher.search(query, TOP_N);
                     sampleList.add((System.nanoTime() - s) / 1000);
                 } while ((System.nanoTime() - t0) / 1_000_000 < measureMs || sampleList.size() < 5);
+                double wallSec = (System.nanoTime() - t0) / 1e9;
                 // One extra, untimed, instrumented run: the counting wrapper is
                 // kept out of the timed loop so it cannot bias the timings.
                 {
@@ -135,7 +136,6 @@ public final class BenchRunner {
                     searcher.search(query, new CountingCollector(c));
                     scoredPerIter = scoredDocs;
                 }
-                double wallSec = (System.nanoTime() - t0) / 1e9;
                 int iters = sampleList.size();
 
                 long[] samples = new long[sampleList.size()];

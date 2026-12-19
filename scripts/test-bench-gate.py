@@ -66,6 +66,20 @@ class GateTests(unittest.TestCase):
                     self.assertEqual(proc.returncode, 0, proc.stderr)
                     self.assertEqual(GATE["read_pass"](self.path, self.query)["a"]["recall"], verdict)
 
+    def test_sorted_first_document_is_not_a_score_tie(self):
+        rust, java = self.root / "rust", self.root / "java"
+        rust.write_text(RUNNER + ROW)
+        for kind in ("sorted", "dv_sort"):
+            self.query.write_text(f"a\t{kind}\tbody\t(all)\tdoc\n")
+            for score in ("NaN", "1.0"):
+                with self.subTest(kind=kind, score=score):
+                    java.write_text(RUNNER + ROW.replace("\t3\t", "\t4\t").replace("1.0", score))
+                    subprocess.run([sys.executable, "-B", HERE / "bench-join.py",
+                                    rust, java, self.path, self.query],
+                                   check=True, capture_output=True)
+                    result = GATE["read_pass"](self.path, self.query)
+                    self.assertEqual(result["a"]["recall"], "mismatch")
+
     def test_sorted_unscored_placeholder(self):
         self.query.write_text("a\tsorted\tbody\t(all)\tdoc\n")
         self.path.write_text(RUNNER + ROW.replace("1.0", "NaN"))
