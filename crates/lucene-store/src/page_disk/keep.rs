@@ -100,18 +100,33 @@ pub struct Saved {
 impl DiskTier {
     /// Freezes the tier and writes its index, naming the published pages of
     /// the files whose key `keep_key` accepts. The tier serves reads after
-    /// it but stores nothing more. An error leaves no index, so the next
-    /// start is empty.
+    /// it but stores nothing more, and saves only once. An error leaves
+    /// either no index, so the next start is empty, or a complete one.
     pub(crate) fn save(&self, keep_key: &dyn Fn(&str) -> bool) -> Result<Saved> {
         let Some(kept) = &self.kept else {
             return Err(Error::IllegalArgument(
                 "only a kept disk tier can be saved".into(),
             ));
         };
+        let keys: Vec<(Arc<str>, u32)> = {
+            let st = lock_ignoring_poison(&self.state);
+            if self.frozen.swap(true, Ordering::AcqRel) {
+                return Err(Error::IllegalArgument(
+                    "the disk tier was already saved".into(),
+                ));
+            }
+            st.ids.iter().map(|(k, id)| (Arc::clone(k), *id)).collect()
+        };
+        // Asked without the tier's lock, so `keep_key` may use the cache. A
+        // frozen tier only loses files meanwhile, never gains them.
+        let kept_ids: HashSet<u32> = keys
+            .into_iter()
+            .filter(|(key, _)| keep_key(key))
+            .map(|(_, id)| id)
+            .collect();
         let (bytes, pages, held) = {
             let st = lock_ignoring_poison(&self.state);
-            self.frozen.store(true, Ordering::Release);
-            encode(&st, &kept.identity, &self.class_len, keep_key)
+            encode(&st, &kept.identity, &self.class_len, &kept_ids)
         };
         for files in lock_ignoring_poison(&self.slabs).iter() {
             for file in files {
@@ -141,15 +156,10 @@ pub(crate) fn load(tier: &DiskTier) -> Result<Loaded> {
         return Ok(Loaded::default());
     };
     let path = tier.root.join(INDEX);
-    let read = match File::open(&path) {
-        Ok(file) => decode(
-            BufReader::new(file),
-            &kept.identity,
-            &tier.class_len,
-            tier.max_chances,
-        ),
+    let read = match read_index(&path, max_index_bytes(tier.budget)) {
+        Ok(bytes) => decode(&bytes, &kept.identity, &tier.class_len, tier.max_chances),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err("no saved index".to_owned()),
-        Err(e) => Err(format!("the saved index does not open: {e}")),
+        Err(e) => Err(format!("the saved index does not read: {e}")),
     };
     // Gone, and its removal durable, before any slab is written.
     match std::fs::remove_file(&path) {
@@ -203,6 +213,41 @@ pub(crate) fn load(tier: &DiskTier) -> Result<Loaded> {
     })
 }
 
+/// The longest index a tier of `budget` bytes can have written: a record
+/// and a ring entry for every 4 KiB slot it could hold, plus room for keys.
+fn max_index_bytes(budget: u64) -> u64 {
+    (budget / 4096).saturating_mul(32).saturating_add(256 << 20)
+}
+
+/// The index at `path`, refused past `max` bytes so a damaged length cannot
+/// ask for unbounded memory.
+fn read_index(path: &Path, max: u64) -> std::io::Result<Vec<u8>> {
+    let file = File::open(path)?;
+    let len = file.metadata()?.len();
+    if len > max {
+        return Err(std::io::Error::other(format!(
+            "{len} bytes, more than a tier of this budget writes ({max})"
+        )));
+    }
+    let mut bytes = Vec::with_capacity(usize::try_from(len).unwrap_or(0));
+    BufReader::new(file).take(max).read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
+/// Locks `root`'s lock file, if there is one, only to see that no kept tier
+/// holds it: an error when one does.
+pub(crate) fn refuse_if_locked(root: &Path) -> Result<()> {
+    match File::open(root.join(LOCK)) {
+        Ok(file) => file.try_lock().map_err(|e| {
+            Error::Io(std::io::Error::other(format!(
+                "the disk tier at {} is in use by another process: {e}",
+                root.display()
+            )))
+        }),
+        Err(_) => Ok(()),
+    }
+}
+
 /// Removes everything in `root` but the lock and the first `slabs[c]` slab
 /// files of each class `c`.
 fn clean(root: &Path, slabs: &[usize]) -> Result<()> {
@@ -252,14 +297,8 @@ fn encode(
     st: &State,
     identity: &str,
     class_len: &[u32],
-    keep_key: &dyn Fn(&str) -> bool,
+    kept: &HashSet<u32>,
 ) -> (Vec<u8>, u64, u64) {
-    let kept: HashSet<u32> = st
-        .ids
-        .iter()
-        .filter(|(key, _)| keep_key(key))
-        .map(|(_, id)| *id)
-        .collect();
     let saved = |s: &Slot| s.file != NONE && s.flags & WRITING == 0 && kept.contains(&s.file);
     // Only files with a page in the index.
     let named: HashSet<u32> = st
@@ -329,19 +368,17 @@ fn put_text(out: &mut Vec<u8>, text: &str) {
     out.extend_from_slice(text.as_bytes());
 }
 
-/// Reads an index, summing what it reads.
-struct Input<R> {
-    inner: R,
-    sum: crc32fast::Hasher,
+/// Reads an index body whose checksum matched.
+struct Input<'a> {
+    inner: &'a [u8],
 }
 
-impl<R: Read> Input<R> {
+impl Input<'_> {
     fn bytes<const N: usize>(&mut self) -> std::result::Result<[u8; N], String> {
         let mut b = [0u8; N];
         self.inner
             .read_exact(&mut b)
             .map_err(|e| format!("the saved index is cut short: {e}"))?;
-        self.sum.update(&b);
         Ok(b)
     }
 
@@ -366,22 +403,30 @@ impl<R: Read> Input<R> {
         self.inner
             .read_exact(&mut b)
             .map_err(|e| format!("the saved index is cut short: {e}"))?;
-        self.sum.update(&b);
         String::from_utf8(b).map_err(|_| "the saved index holds a key that is not UTF-8".to_owned())
     }
 }
 
 /// The state an index describes, or why it cannot be used.
-fn decode<R: Read>(
-    inner: R,
+fn decode(
+    bytes: &[u8],
     identity: &str,
     class_len: &[u32],
     max_chances: u8,
 ) -> std::result::Result<State, String> {
-    let mut input = Input {
-        inner,
-        sum: crc32fast::Hasher::new(),
-    };
+    // The checksum first: nothing is sized from a field it does not vouch for.
+    let body_len = bytes
+        .len()
+        .checked_sub(4)
+        .ok_or("the saved index is cut short")?;
+    let (body, trailer) = bytes.split_at(body_len);
+    let trailer: [u8; 4] = trailer
+        .try_into()
+        .map_err(|_| "the saved index is cut short")?;
+    if u32::from_le_bytes(trailer) != crc32fast::hash(body) {
+        return Err("the saved index does not match its checksum".to_owned());
+    }
+    let mut input = Input { inner: body };
     if &input.bytes::<8>()? != MAGIC {
         return Err("the saved index is not an index".to_owned());
     }
@@ -410,7 +455,10 @@ fn decode<R: Read>(
     for _ in 0..nfiles {
         let id = input.u32()?;
         let key: Arc<str> = Arc::from(input.text()?);
-        if id == NONE || files.contains_key(&id) || ids.contains_key(&key) {
+        if id >= NONE - 1 {
+            return Err("the saved index names a file past the ids".to_owned());
+        }
+        if files.contains_key(&id) || ids.contains_key(&key) {
             return Err("the saved index names a file twice".to_owned());
         }
         next_id = next_id.max(id.saturating_add(1));
@@ -500,18 +548,8 @@ fn decode<R: Read>(
     if st.hand >= st.ring.len() {
         st.hand = 0;
     }
-    let sum = input.sum.clone().finalize();
-    let mut trailer = [0u8; 4];
-    input
-        .inner
-        .read_exact(&mut trailer)
-        .map_err(|e| format!("the saved index is cut short: {e}"))?;
-    if u32::from_le_bytes(trailer) != sum {
-        return Err("the saved index does not match its checksum".to_owned());
-    }
-    let mut rest = [0u8; 1];
-    if input.inner.read(&mut rest).map_err(|e| e.to_string())? != 0 {
-        return Err("the saved index runs past its checksum".to_owned());
+    if !input.inner.is_empty() {
+        return Err("the saved index runs past its ring".to_owned());
     }
     Ok(st)
 }

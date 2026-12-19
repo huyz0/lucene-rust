@@ -75,7 +75,9 @@ const UNVERIFIED: u8 = 1;
 const PINNED: u8 = 2;
 const WRITING: u8 = 4;
 
-/// A cached page, as listed by [`DiskTier::resident`].
+/// A cached page, as listed by [`DiskTier::resident`]. A page loaded from a
+/// saved index is listed before its first read checks it, so one listed may
+/// still turn out a miss (never other bytes).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Resident {
     /// The file's cache key.
@@ -177,6 +179,8 @@ impl DiskTier {
         page_size: usize,
         chances: u8,
     ) -> Result<DiskTier> {
+        // A kept tier another process has open is not emptied under it.
+        keep::refuse_if_locked(root)?;
         match std::fs::remove_dir_all(root) {
             Ok(()) => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}

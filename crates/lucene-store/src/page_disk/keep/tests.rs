@@ -237,10 +237,11 @@ fn an_index_that_does_not_read_or_hold_together_starts_the_tier_empty() {
     let w = why(load_edited("keep-cut", |b| b.truncate(FILES_AT + 2)));
     assert!(w.contains("cut short"), "{w}");
     let w = why(load_edited("keep-past", |b| b.push(0)));
-    assert!(
-        w.contains("ring does not hold") || w.contains("checksum"),
-        "{w}"
-    );
+    assert!(w.contains("runs past its ring"), "{w}");
+    let w = why(load_edited("keep-id", |b| {
+        b[FILES_AT + 4..FILES_AT + 8].copy_from_slice(&(NONE - 1).to_le_bytes())
+    }));
+    assert!(w.contains("past the ids"), "{w}");
     // Two files with one id.
     let w = why(load_edited("keep-dup", |b| {
         let first = u32::from_le_bytes(b[FILES_AT + 4..FILES_AT + 8].try_into().unwrap());
@@ -302,5 +303,61 @@ fn a_bad_checksum_or_trailing_bytes_start_the_tier_empty() {
     bytes.push(0);
     std::fs::write(root.join(INDEX), &bytes).unwrap();
     let (_d, loaded) = open(&root, 1 << 20, "id");
-    assert!(why(loaded).contains("runs past its checksum"));
+    assert!(why(loaded).contains("checksum"));
+
+    // A page number damaged by one bit is refused by the checksum before
+    // anything is sized from it.
+    let tmp = TempDir::new("keep-page-bit");
+    let root = saved(&tmp);
+    let mut bytes = std::fs::read(root.join(INDEX)).unwrap();
+    let page = FILES_AT + 4 + 2 * 9 + 4 + 4 + 3;
+    bytes[page] ^= 0x80;
+    std::fs::write(root.join(INDEX), &bytes).unwrap();
+    let (_d, loaded) = open(&root, 1 << 20, "id");
+    assert!(why(loaded).contains("checksum"));
+
+    let tmp = TempDir::new("keep-short");
+    let root = saved(&tmp);
+    std::fs::write(root.join(INDEX), [1, 2]).unwrap();
+    let (_d, loaded) = open(&root, 1 << 20, "id");
+    assert!(why(loaded).contains("cut short"));
+}
+
+#[test]
+fn an_index_longer_than_its_budget_could_write_is_not_read() {
+    assert_eq!(max_index_bytes(0), 256 << 20);
+    let tmp = TempDir::new("keep-huge");
+    let root = saved(&tmp);
+    let index = root.join(INDEX);
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(&index)
+        .unwrap()
+        .set_len(max_index_bytes(1 << 20) + 1)
+        .unwrap();
+    let (_d, loaded) = open(&root, 1 << 20, "id");
+    assert!(why(loaded).contains("more than a tier"));
+}
+
+#[test]
+fn a_tier_saves_once_and_keep_key_may_use_the_tier() {
+    let tmp = TempDir::new("keep-once");
+    let root = tmp.path().join("t");
+    let (d, _) = open(&root, 1 << 20, "id");
+    d.put(&key("a"), 0, &[1; 100]);
+    let s = d.save(&|k| d.contains(&key(k), 0)).unwrap();
+    assert_eq!(s.pages, 1);
+    assert!(matches!(d.save(&all), Err(Error::IllegalArgument(_))));
+}
+
+#[test]
+fn a_plain_tier_does_not_empty_a_kept_one_in_use() {
+    let tmp = TempDir::new("keep-plain-lock");
+    let root = tmp.path().join("t");
+    let (d, _) = open(&root, 1 << 20, "id");
+    d.put(&key("a"), 0, &[1; 100]);
+    assert!(DiskTier::open(&root, 1 << 20, PAGE, 1).is_err());
+    assert_eq!(&d.get(&key("a"), 0).unwrap()[..], &[1; 100][..]);
+    drop(d);
+    assert!(DiskTier::open(&root, 1 << 20, PAGE, 1).is_ok());
 }
