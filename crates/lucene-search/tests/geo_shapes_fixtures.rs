@@ -16,13 +16,15 @@
 
 use std::borrow::Cow;
 
-use lucene_index::buffered_updates::Term;
-use lucene_index::document::{
-    Document, LatLonShape, LatLonShapeDocValues, ShapeField, ShapeTriangle, Store, StringField,
-    XYShape, XYShapeDocValues,
+#[path = "support/geo_shapes.rs"]
+mod geo_shapes;
+use geo_shapes::{
+    latlon_doc_value, latlon_fields, parse_latlon, parse_xy, read, root, write_rust_index,
+    xy_doc_value, xy_fields,
 };
-use lucene_index::index_writer::IndexWriter;
-use lucene_index::segment_info::LuceneVersion;
+use lucene_index::document::{
+    LatLonShape, LatLonShapeDocValues, ShapeField, ShapeTriangle, XYShape, XYShapeDocValues,
+};
 use lucene_search::directory_reader::DirectoryReader;
 use lucene_search::document::geo::{
     lat_lon_shape, xy_shape, LatLonShapeDocValuesQuery, QueryRelation, XYShapeDocValuesQuery,
@@ -30,123 +32,8 @@ use lucene_search::document::geo::{
 use lucene_search::document::{self as dq, DocumentQuery};
 use lucene_search::multi_segment::OpenSegment;
 use lucene_store::FsDirectory;
-use lucene_util::geo::{
-    Circle, GeoError, LatLonGeometry, Line, Point, Polygon, Rectangle, XYCircle, XYGeometry,
-    XYLine, XYPoint, XYPolygon, XYRectangle,
-};
+use lucene_util::geo::{LatLonGeometry, XYGeometry};
 use lucene_util::test_support::TempDir;
-
-fn root() -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/data/geo_shapes")
-}
-
-fn read(file: &str) -> String {
-    std::fs::read_to_string(root().join(file))
-        .expect("run scripts/gen-fixtures.sh --only GenGeoShapes")
-}
-
-// ---------------------------------------------------------------- specs
-
-fn nums(s: &str) -> Vec<f64> {
-    s.split(',').map(|v| v.parse::<f64>().unwrap()).collect()
-}
-
-fn ring_d(s: &str) -> (Vec<f64>, Vec<f64>) {
-    s.split(';')
-        .map(|p| {
-            let (x, y) = p.split_once(' ').unwrap();
-            (x.parse::<f64>().unwrap(), y.parse::<f64>().unwrap())
-        })
-        .unzip()
-}
-
-fn ring_f(s: &str) -> (Vec<f32>, Vec<f32>) {
-    s.split(';')
-        .map(|p| {
-            let (x, y) = p.split_once(' ').unwrap();
-            (x.parse::<f32>().unwrap(), y.parse::<f32>().unwrap())
-        })
-        .unzip()
-}
-
-/// A `GeoCorpus.spec` back into lat/lon geometries.
-fn parse_latlon(spec: &str) -> Result<Vec<LatLonGeometry>, GeoError> {
-    spec.split(" + ")
-        .map(|g| {
-            let (kind, body) = g.split_at(2);
-            Ok(match kind {
-                "P:" => {
-                    let v = nums(body);
-                    LatLonGeometry::Point(Point::new(v[0], v[1])?)
-                }
-                "L:" => {
-                    let (lats, lons) = ring_d(body);
-                    LatLonGeometry::Line(Line::new(&lats, &lons)?)
-                }
-                "G:" => {
-                    let mut rings = body.split('|');
-                    let (lats, lons) = ring_d(rings.next().unwrap());
-                    let holes = rings
-                        .map(|r| {
-                            let (la, lo) = ring_d(r);
-                            Polygon::new(&la, &lo, vec![])
-                        })
-                        .collect::<Result<Vec<_>, _>>()?;
-                    LatLonGeometry::Polygon(Polygon::new(&lats, &lons, holes)?)
-                }
-                "C:" => {
-                    let v = nums(body);
-                    LatLonGeometry::Circle(Circle::new(v[0], v[1], v[2])?)
-                }
-                "R:" => {
-                    let v = nums(body);
-                    LatLonGeometry::Rectangle(Rectangle::new(v[0], v[1], v[2], v[3])?)
-                }
-                other => panic!("{other}"),
-            })
-        })
-        .collect()
-}
-
-fn parse_xy(spec: &str) -> Result<Vec<XYGeometry>, GeoError> {
-    let fl = |s: &str| -> Vec<f32> { s.split(',').map(|v| v.parse().unwrap()).collect() };
-    spec.split(" + ")
-        .map(|g| {
-            let (kind, body) = g.split_at(2);
-            Ok(match kind {
-                "P:" => {
-                    let v = fl(body);
-                    XYGeometry::Point(XYPoint::new(v[0], v[1])?)
-                }
-                "L:" => {
-                    let (x, y) = ring_f(body);
-                    XYGeometry::Line(XYLine::new(&x, &y)?)
-                }
-                "G:" => {
-                    let mut rings = body.split('|');
-                    let (x, y) = ring_f(rings.next().unwrap());
-                    let holes = rings
-                        .map(|r| {
-                            let (a, b) = ring_f(r);
-                            XYPolygon::new(&a, &b, vec![])
-                        })
-                        .collect::<Result<Vec<_>, _>>()?;
-                    XYGeometry::Polygon(XYPolygon::new(&x, &y, holes)?)
-                }
-                "C:" => {
-                    let v = fl(body);
-                    XYGeometry::Circle(XYCircle::new(v[0], v[1], v[2])?)
-                }
-                "R:" => {
-                    let v = fl(body);
-                    XYGeometry::Rectangle(XYRectangle::new(v[0], v[1], v[2], v[3])?)
-                }
-                other => panic!("{other}"),
-            })
-        })
-        .collect()
-}
-
 fn relation(s: &str) -> QueryRelation {
     match s {
         "INTERSECTS" => QueryRelation::Intersects,
@@ -165,122 +52,6 @@ fn f(s: &str) -> f32 {
     s.parse().unwrap()
 }
 
-// ---------------------------------------------------------------- documents
-
-/// `GenGeoShapes.fields`: a lat/lon shape's triangle fields.
-fn latlon_fields(name: &str, g: &LatLonGeometry) -> Vec<ShapeTriangle> {
-    match g {
-        LatLonGeometry::Point(p) => LatLonShape::create_point_fields(name, p.lat(), p.lon()),
-        LatLonGeometry::Line(l) => LatLonShape::create_line_fields(name, l),
-        LatLonGeometry::Polygon(p) => LatLonShape::create_indexable_fields(name, p),
-        other => panic!("not a shape: {other:?}"),
-    }
-    .unwrap()
-}
-
-fn xy_fields(name: &str, g: &XYGeometry) -> Vec<ShapeTriangle> {
-    match g {
-        XYGeometry::Point(p) => XYShape::create_point_fields(name, p.x(), p.y()),
-        XYGeometry::Line(l) => XYShape::create_line_fields(name, l),
-        XYGeometry::Polygon(p) => XYShape::create_indexable_fields(name, p),
-        other => panic!("not a shape: {other:?}"),
-    }
-    .unwrap()
-}
-
-/// `GenGeoShapes.latLonDocValue`: Java's way to one shape's doc value.
-fn latlon_doc_value(
-    name: &str,
-    g: &LatLonGeometry,
-) -> lucene_index::document::LatLonShapeDocValuesField {
-    match g {
-        LatLonGeometry::Point(p) => {
-            LatLonShape::create_point_doc_value_field(name, p.lat(), p.lon())
-        }
-        LatLonGeometry::Line(l) => LatLonShape::create_line_doc_value_field(name, l),
-        LatLonGeometry::Polygon(p) => LatLonShape::create_doc_value_field(name, p),
-        other => panic!("not a shape: {other:?}"),
-    }
-    .unwrap()
-}
-
-fn xy_doc_value(name: &str, g: &XYGeometry) -> lucene_index::document::XYShapeDocValuesField {
-    match g {
-        XYGeometry::Point(p) => XYShape::create_point_doc_value_field(name, p.x(), p.y()),
-        XYGeometry::Line(l) => XYShape::create_line_doc_value_field(name, l),
-        XYGeometry::Polygon(p) => XYShape::create_doc_value_field(name, p),
-        other => panic!("not a shape: {other:?}"),
-    }
-    .unwrap()
-}
-
-/// `GenGeoShapes.document`: `id`, every shape's triangles in line order,
-/// then the `shape` doc value, then the `xy` one.
-fn document(line: &str) -> Document {
-    let p: Vec<&str> = line.split('\t').collect();
-    let mut doc = Document::new();
-    doc.add(StringField::new("id", p[0], Store::Yes));
-    let (mut shape, mut shapes) = (Vec::new(), Vec::new());
-    let (mut xy, mut xys) = (Vec::new(), Vec::new());
-    for pair in p[1..].chunks(2) {
-        let (field, spec) = (pair[0], pair[1]);
-        if field == "xy" {
-            let g = parse_xy(spec).unwrap().remove(0);
-            let fs = xy_fields(field, &g);
-            for t in &fs {
-                doc.add(t.clone());
-            }
-            xy.extend(fs);
-            xys.push(g);
-        } else {
-            let g = parse_latlon(spec).unwrap().remove(0);
-            let fs = latlon_fields(field, &g);
-            for t in &fs {
-                doc.add(t.clone());
-            }
-            if field == "shape" {
-                shape.extend(fs);
-                shapes.push(g);
-            }
-        }
-    }
-    match shapes.len() {
-        0 => {}
-        1 => doc.add(latlon_doc_value("shape", &shapes[0])),
-        _ => doc.add(LatLonShape::create_doc_value_field_from_fields("shape", &shape).unwrap()),
-    }
-    match xys.len() {
-        0 => {}
-        1 => doc.add(xy_doc_value("xy", &xys[0])),
-        _ => doc.add(XYShape::create_doc_value_field_from_fields("xy", &xy).unwrap()),
-    }
-    doc
-}
-
-/// The same documents, written by this port: every commit and delete
-/// `GenGeoShapes.main` made, in order.
-fn write_rust_index(dir: &std::path::Path) {
-    let fs = FsDirectory::open(dir);
-    let version = LuceneVersion {
-        major: 10,
-        minor: 5,
-        bugfix: 0,
-    };
-    let mut w = IndexWriter::open(&fs, Vec::new(), "Lucene104", version).unwrap();
-    for (i, line) in read("docs.tsv").lines().enumerate() {
-        w.add_fields_document(&document(line)).unwrap();
-        // GenGeoShapes commits after each 500-document segment and the
-        // 40-document one.
-        if matches!(i + 1, 500 | 1000 | 1500 | 1540) {
-            w.commit().unwrap();
-        }
-    }
-    for id in read("deletes.tsv").lines() {
-        w.delete_documents_by_term(&[Term::new("id", id)]).unwrap();
-    }
-    w.commit().unwrap();
-}
-
 // ---------------------------------------------------------------- answers
 
 fn hex_bits(hits: &[i32]) -> String {
@@ -289,9 +60,7 @@ fn hex_bits(hits: &[i32]) -> String {
     for &d in hits {
         b[(d >> 3) as usize] |= 1 << (d & 7);
     }
-    while b.last() == Some(&0) {
-        b.pop();
-    }
+    // The highest hit sets a bit in the last byte. Empty input already has zero bytes.
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
@@ -364,50 +133,36 @@ fn run(segments: &[OpenSegment<'_>], a: &[&str]) -> String {
     constant(segments, q)
 }
 
-/// Every query against `dir`; returns how many ran.
-fn check_queries(dir: &std::path::Path) -> usize {
+/// Every query against `dir`.
+fn check_queries(dir: &std::path::Path) {
     let reader = DirectoryReader::open(&FsDirectory::open(dir)).expect("open");
     let opened = reader.open_segments().expect("open segments");
     let segments = opened.as_open_segments();
     assert_eq!(segments.len(), 4, "segments");
-    let mut failures = Vec::new();
-    let mut n = 0;
-    for line in read("queries.tsv").lines() {
+    let queries = read("queries.tsv");
+    assert_eq!(queries.lines().count(), 1576, "GenGeoShapes queries");
+    for (i, line) in queries.lines().enumerate() {
         let (query, want) = line.split_once("\t=>\t").unwrap();
         let a: Vec<&str> = query.split('\t').collect();
-        let got = run(&segments, &a);
-        if got != want {
-            let short = |s: &str| s.chars().take(240).collect::<String>();
-            failures.push(format!(
-                "{}\n  java: {}\n  rust: {}",
-                short(query),
-                short(want),
-                short(&got)
-            ));
-        }
-        n += 1;
+        assert_eq!(
+            run(&segments, &a),
+            want,
+            "queries.tsv line {}: {query}",
+            i + 1
+        );
     }
-    assert!(
-        failures.is_empty(),
-        "{} of {n} queries differ:\n{}",
-        failures.len(),
-        failures[..failures.len().min(25)].join("\n")
-    );
-    n
 }
 
 #[test]
 fn every_shape_query_matches_lucene_on_lucenes_index() {
-    let n = check_queries(&root().join("index"));
-    assert!(n > 1500, "{n} queries");
+    check_queries(&root().join("index"));
 }
 
 #[test]
 fn every_shape_query_matches_lucene_on_this_ports_index() {
     let tmp = TempDir::new("geo-shapes-write");
     write_rust_index(tmp.path());
-    let n = check_queries(tmp.path());
-    assert!(n > 1500, "{n} queries");
+    check_queries(tmp.path());
 }
 
 #[test]
@@ -625,4 +380,19 @@ fn java_relation(r: lucene_util::geo::Relation) -> &'static str {
         lucene_util::geo::Relation::CellOutsideQuery => "CELL_OUTSIDE_QUERY",
         lucene_util::geo::Relation::CellCrossesQuery => "CELL_CROSSES_QUERY",
     }
+}
+
+#[test]
+fn fixture_output_preserves_existing_files() {
+    let tmp = TempDir::new("geo-output");
+    let dir = tmp.join("index");
+    geo_shapes::prepare_output(&dir).unwrap();
+    geo_shapes::prepare_output(&dir).unwrap();
+    let marker = dir.join("previous.txt");
+    std::fs::write(&marker, "keep").unwrap();
+    assert_eq!(
+        geo_shapes::prepare_output(&dir).unwrap_err().kind(),
+        std::io::ErrorKind::DirectoryNotEmpty
+    );
+    assert_eq!(std::fs::read_to_string(marker).unwrap(), "keep");
 }
