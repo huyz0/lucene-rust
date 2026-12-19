@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # the differential operation-stream fuzzer: the same seeded stream of
 # adds, updates, deletes (by id and by body word), numeric doc-values updates,
-# flushes and commits, applied to real Lucene 10.5.0's IndexWriter
+# flushes and commits, applied to real Lucene's IndexWriter
 # (fixtures/src/OpStreamFuzz.java) and to this port's
 # (crates/lucene-search/examples/op_stream_fuzz.rs), each index then dumped
 # semantically -- every live document with its doc values and points, the live
@@ -32,8 +32,8 @@ while [ $# -gt 0 ]; do
     *) echo "op-stream-fuzz: unknown argument: $1" >&2; exit 2 ;;
   esac
 done
-if [ "$JOBS" -lt 1 ] || [ "$END" -le "$FIRST" ]; then
-  echo "op-stream-fuzz: need --jobs >= 1 and a non-empty --seeds range" >&2
+if ! [[ "$JOBS" =~ ^[1-9][0-9]*$ && "$OPS" =~ ^[1-9][0-9]*$ && "$FIRST" =~ ^(0|[1-9][0-9]*)$ && "$END" =~ ^[1-9][0-9]*$ && "$END" -gt "$FIRST" ]]; then
+  echo "op-stream-fuzz: need positive --jobs and --ops and a non-empty --seeds range" >&2
   exit 2
 fi
 
@@ -67,7 +67,7 @@ rc=0
 for i in "${!pids[@]}"; do
   if ! wait "${pids[$i]}"; then
     echo "op-stream-fuzz: a job failed -- ${logs[$i]}:"
-    grep -v '^Picked up JAVA_TOOL_OPTIONS' "${logs[$i]}" | tail -15 | sed 's/^/    /'
+    sed '/^Picked up JAVA_TOOL_OPTIONS/d' "${logs[$i]}" | tail -15 | sed 's/^/    /'
     rc=1
   fi
 done
@@ -76,12 +76,17 @@ if [ "$rc" -ne 0 ]; then
   exit 1
 fi
 
+# Identically truncated dumps are not evidence of agreement.
+if ! python3 scripts/check-op-stream.py "$OUT" "$FIRST" "$END"; then
+  echo "op-stream-fuzz: invalid output, dumps kept in $OUT"
+  exit 1
+fi
 failed=0
 for (( seed = FIRST; seed < END; seed++ )); do
   if ! cmp -s "$OUT/$seed.java.txt" "$OUT/$seed.rust.txt"; then
     if [ "$failed" -lt 3 ]; then
       echo "seed $seed: the engines disagree (< Lucene, > this port)"
-      diff "$OUT/$seed.java.txt" "$OUT/$seed.rust.txt" | head -12 | sed 's/^/    /'
+      diff "$OUT/$seed.java.txt" "$OUT/$seed.rust.txt" | sed -n '1,12s/^/    /p' || true
     fi
     failed=$((failed+1))
   fi

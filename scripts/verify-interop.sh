@@ -15,6 +15,8 @@
 #   9. Java writes -> Rust deletes -> Rust merges -> both read
 #  10. Java writes -> Java deletes -> Rust merges -> both read
 #  11. Rust writes from 4 threads, merging and deleting concurrently -> both read
+#  12. Shared field-infos corruption with and without a valid checksum
+#  13. Alternating doc-values generations, a delete and a merge on compound segments
 #
 # Directions 9 and 10 merge compound segments that carry deletions: the
 # `.liv` sits beside the archive, not in it.
@@ -119,6 +121,37 @@ d11() { local d="$WORK/11"
   step "11" rust write-concurrent "$d" 6000 250 4 \
     && step "11" java verify "$d" 6000 1000 w7 && step "11" rust verify "$d" 6000 w7; }
 
+d12() {
+  local d="$WORK/12" state
+  step "12" rust write "$d" 0 10 10 && step "12" rust verify "$d" 10 && step "12" java verify "$d" 10 1 || return 1
+  for state in clean flipped resigned; do
+    python3 - "$d" "$state" <<'PYTHON' || return 1
+from pathlib import Path
+import sys
+import zlib
+path, = Path(sys.argv[1]).glob("*.fnm")
+data = bytearray(path.read_bytes())
+if sys.argv[2] == "flipped":
+    # Field name followed by a one-byte field number (2), flags, IndexOptions.
+    offset = data.index(b"\x05score\x02") + 8
+    assert data[offset] == 0
+    data[offset] = 255
+    path.write_bytes(data)
+elif sys.argv[2] == "resigned":
+    data[-8:] = zlib.crc32(data[:-8]).to_bytes(8, "big")
+    path.write_bytes(data)
+PYTHON
+    step "12" rust check-fields "$d" "$state" && step "12" java check-fields "$d" "$state" || return 1
+  done
+}
+
+d13() {
+  local d="$WORK/13"
+  step "13" java updates "$d" 0 && step "13" rust updates "$d" 1 \
+    && step "13" java updates "$d" 2 && step "13" rust updates "$d" 3 \
+    && step "13" java updates "$d" 3
+}
+
 echo "verify-interop: Lucene $LUCENE_VERSION and this port on one index"
 direction "1. Java writes -> Rust reads" d1
 direction "2. Rust writes -> Java reads" d2
@@ -131,6 +164,10 @@ direction "8. Rust writes -> Java deletes by term -> both read" d8
 direction "9. Java writes -> Rust deletes -> Rust merges -> both read" d9
 direction "10. Java writes -> Java deletes -> Rust merges -> both read" d10
 direction "11. Rust writes from 4 threads, merging and deleting concurrently -> both read" d11
+
+direction "12. Both reject damaged field infos, even after CRC repair" d12
+
+direction "13. Alternate numeric and binary updates, deletes and merge" d13
 
 echo
 if [ "$failed" -eq 0 ]; then

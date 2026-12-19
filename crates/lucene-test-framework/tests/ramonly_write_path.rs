@@ -192,6 +192,14 @@ fn check(merge: bool) {
         .collect();
     assert!(names.contains(&"postings.field_summary:body"));
 
+    let report = lucene_index::checksum_verify::verify_directory(&routed_dir).unwrap();
+    assert!(!report.all_passed());
+    assert_eq!(report.failed_count(), ids.len());
+    for check in report.failures() {
+        assert!(ids.contains(&&check.file_name));
+        assert_eq!(check.message, "unsupported: footerless dictionary token");
+    }
+
     let (expected, actual) = (hits(&default_dir), hits(&routed_dir));
     assert_eq!(expected, actual);
     for deleted in ["tag:t3", "body:b28"] {
@@ -201,6 +209,26 @@ fn check(merge: bool) {
     for odd in ["body:\u{1D400}x", "body:\u{FB00}y"] {
         let hits = &actual.iter().find(|(q, _)| q == odd).unwrap().1;
         assert!(!hits.is_empty(), "{odd}");
+    }
+
+    let companion = files
+        .iter()
+        .find(|f| f.ends_with("_Lucene104_0.tmd"))
+        .unwrap();
+    let path = routed_path.path().join(companion);
+    let mut bytes = std::fs::read(&path).unwrap();
+    bytes[0] ^= 1;
+    std::fs::write(path, bytes).unwrap();
+    std::fs::remove_file(routed_path.path().join(ids[0])).unwrap();
+    let damaged = lucene_index::checksum_verify::verify_directory(&routed_dir).unwrap();
+    assert_eq!(damaged.failed_count(), ids.len() + 1);
+    for name in [ids[0], companion] {
+        let failure = damaged
+            .failures()
+            .into_iter()
+            .find(|f| &f.file_name == name)
+            .unwrap();
+        assert!(!failure.message.starts_with("unsupported"), "{failure:?}");
     }
 }
 

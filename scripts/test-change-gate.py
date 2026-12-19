@@ -119,6 +119,20 @@ class ChangeGate(unittest.TestCase):
         self.write(SKILL, VALID)
         self.assertIn("unstaged", self.cmd(sys.executable, "scripts/change-gate.py", "--staged", fail=True))
 
+    def test_compatibility_inputs_require_full_validation(self):
+        self.write("Cargo.toml", '[workspace]\nmembers = ["crates/lucene-a", "crates/lucene-codecs"]')
+        self.write("crates/lucene-codecs/Cargo.toml", '[package]\nname="lucene-codecs"')
+        self.cmd("git", "add", ".")
+        self.commit()
+        for path in ("crates/lucene-codecs/src/per_field_postings.rs",
+                     "crates/lucene-a/examples/write_fixture.rs",
+                     "crates/lucene-a/Cargo.toml", "fixtures/src/VerifyIndex.java"):
+            with self.subTest(path=path):
+                self.write(path, "changed")
+                self.cmd("git", "add", path)
+                self.assertEqual(self.plan("--staged"), "full")
+                self.commit()
+
     def test_renames_and_shared_changes(self):
         self.assertEqual(self.plan(), "full")
         self.cmd("git", "mv", "crates/lucene-a/src/lib.rs", "docs/new.md")

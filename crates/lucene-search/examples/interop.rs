@@ -1,7 +1,7 @@
 //! The Rust half of the interoperability matrix: indexes written
 //! partly by real Lucene and partly by this port, in either order, and read
 //! back by both. `fixtures/src/InteropIndex.java` is the Java half, and
-//! `scripts/verify-interop.sh` drives the eight directions.
+//! `scripts/verify-interop.sh` drives each direction.
 //!
 //! Document `i` is the same in both engines (`InteropIndex.java` has the same
 //! table):
@@ -463,10 +463,161 @@ fn verify(path: &str, num_docs: i64, deleted: Option<i64>) -> usize {
     failures
 }
 
+/// Only the structurally invalid, rechecksummed variant should escape the CRC pass.
+fn check_fields(path: &str, state: &str) {
+    let dir = FsDirectory::open(path);
+    let report = lucene_index::checksum_verify::verify_directory(&dir).unwrap();
+    assert!(report.files.iter().any(|f| f.file_name.ends_with(".fnm")));
+    if state == "flipped" {
+        assert_eq!(report.failed_count(), 1, "{report:?}");
+        assert!(report.failures()[0].file_name.ends_with(".fnm"));
+    } else {
+        assert!(report.all_passed(), "{report:?}");
+    }
+    let checks = lucene_index::check_index::check_directory(&dir).unwrap();
+    if state == "clean" {
+        assert!(checks.iter().all(|r| r.all_passed()));
+    } else {
+        assert!(checks
+            .iter()
+            .flat_map(|r| r.failures())
+            .any(|c| c.name == "fnm.open"));
+        assert!(DirectoryReader::open(&dir).is_err());
+    }
+}
+
+fn check_updates(reader: &DirectoryReader, generation: usize) {
+    let mut seen = std::collections::BTreeSet::new();
+    assert_eq!(
+        reader.segment_readers().len(),
+        if generation == 3 { 1 } else { 3 }
+    );
+    for seg in reader.segment_readers() {
+        let number = |name: &str| {
+            seg.field_infos()
+                .fields
+                .iter()
+                .find(|f| f.name == name)
+                .unwrap()
+                .number
+        };
+        let key = number("key");
+        let n = number("n");
+        let b = number("b");
+        let (keys, key_data) = seg.doc_values_for_field(key).unwrap();
+        let (nums, n_data) = seg.doc_values_for_field(n).unwrap();
+        let (bins, b_data) = seg.doc_values_for_field(b).unwrap();
+        for doc in 0..seg.max_doc {
+            if seg.live_docs().is_some_and(|live| !live.get(doc as usize)) {
+                continue;
+            }
+            let id = doc_values::numeric_value(key_data, keys.numeric_entry(key).unwrap(), doc)
+                .unwrap()
+                .unwrap();
+            assert!(seen.insert(id), "duplicate {id}");
+            let (want_n, want_b) = match (generation, id) {
+                (1, 0) | (2 | 3, 1) => (Some(0), Some(Vec::new())),
+                (1, 1) | (2 | 3, 0) => (None, None),
+                _ => (Some(id + 10), Some(format!("v{id}").into_bytes())),
+            };
+            let numeric =
+                doc_values::numeric_value(n_data, nums.numeric_entry(n).unwrap(), doc).unwrap();
+            let binary = doc_values::binary_value(b_data, bins.binary_entry(b).unwrap(), doc)
+                .unwrap()
+                .map(|v| v.to_vec());
+            assert_eq!(
+                (numeric, binary),
+                (want_n, want_b),
+                "key {id} generation {generation}"
+            );
+        }
+    }
+    assert_eq!(
+        seen,
+        (0..9).filter(|&id| generation < 2 || id != 4).collect()
+    );
+}
+
+fn updates(path: &str, generation: usize) {
+    use lucene_index::buffered_updates::DocValuesUpdate;
+    let dir = FsDirectory::open(path);
+    let old = DirectoryReader::open(&dir).unwrap();
+    check_updates(&old, generation - 1);
+    let fields = vec![
+        FieldInfo {
+            index_options: IndexOptions::Docs,
+            omit_norms: true,
+            ..field("id", 0)
+        },
+        FieldInfo {
+            doc_values_type: DocValuesType::Numeric,
+            ..field("key", 1)
+        },
+        FieldInfo {
+            doc_values_type: DocValuesType::Numeric,
+            ..field("n", 2)
+        },
+        FieldInfo {
+            doc_values_type: DocValuesType::Binary,
+            ..field("b", 3)
+        },
+    ];
+    let mut writer = IndexWriter::open(
+        &dir,
+        fields,
+        "Lucene104",
+        LuceneVersion {
+            major: 10,
+            minor: 5,
+            bugfix: 0,
+        },
+    )
+    .unwrap();
+    if generation == 1 {
+        for (id, present) in [("0", true), ("1", false)] {
+            let term = Term::new("id", id);
+            writer
+                .update_doc_values(
+                    term.clone(),
+                    &[
+                        DocValuesUpdate::Numeric {
+                            term: term.clone(),
+                            field: "n".into(),
+                            value: present.then_some(0),
+                        },
+                        DocValuesUpdate::Binary {
+                            term,
+                            field: "b".into(),
+                            value: present.then(Vec::new),
+                        },
+                    ],
+                )
+                .unwrap();
+        }
+    } else {
+        assert_eq!(generation, 3);
+        writer.set_merge_policy(Some(MergePolicyConfig {
+            max_merge_at_once: 100,
+            segments_per_tier: 2.0,
+            max_merged_segment_size: u64::MAX / 4,
+            floor_segment_size: 1 << 40,
+            ..MergePolicyConfig::default()
+        }));
+    }
+    writer.commit().unwrap();
+    check_updates(&old, generation - 1);
+    check_updates(&DirectoryReader::open(&dir).unwrap(), generation);
+    for result in lucene_index::check_index::check_directory(&dir).unwrap() {
+        assert!(result.all_passed(), "{:?}", result.failures());
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let arg = |n: usize| -> &str { args.get(n).map(String::as_str).expect("missing argument") };
     match arg(0) {
+        "updates" => updates(arg(1), arg(2).parse().unwrap()),
+        "check-fields" => check_fields(arg(1), arg(2)),
         "write" => write(
             arg(1),
             arg(2).parse().expect("from"),

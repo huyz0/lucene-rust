@@ -147,6 +147,8 @@ fn run(path: &Path, seed: u64, num_ops: usize) -> Result<(), String> {
     let mut rng = Rng::new(seed);
     let max_buffered_docs = 2 + rng.below(20) as i32;
     let mut live: BTreeMap<u64, u64> = BTreeMap::new();
+    // Deleting a parent must not let a later replacement reuse its block identity.
+    let mut versions = BTreeMap::<u64, u64>::new();
     let mut next_id = 0u64;
     let dir = FsDirectory::open(path);
     let e = |e: lucene_index::index_writer::Error| e.to_string();
@@ -218,7 +220,9 @@ fn run(path: &Path, seed: u64, num_ops: usize) -> Result<(), String> {
             }
         } else if roll <= 59 {
             let id = pick.expect("picked");
-            let v = live.get(&id).map_or(1, |v| v + 1);
+            let version = versions.entry(id).or_default();
+            *version += 1;
+            let v = *version;
             // One update in four replaces the document with a block: new
             // children, then the document's new version as their parent
             // (`updateDocuments`).
@@ -425,7 +429,12 @@ fn dump(path: &Path) -> Result<String, String> {
     block_lines(&blocks, &positions, &mut out);
     std::fs::write(
         path.with_extension("meta"),
-        format!("{} {}\n", reader.segment_readers().len(), id_of.len()),
+        format!(
+            "{} {} {}\n",
+            reader.segment_readers().len(),
+            id_of.len(),
+            reader.num_docs()
+        ),
     )
     .map_err(|e| e.to_string())?;
 
@@ -538,4 +547,16 @@ fn main() {
     }
     let _ = std::fs::remove_dir_all(&work);
     println!("op_stream_fuzz: this port ran seeds {first}..{end}");
+}
+
+#[test]
+fn a_recreated_parent_does_not_rejoin_its_deleted_block() {
+    let tmp = lucene_util::test_support::TempDir::new("op-stream-reinsert");
+    let index = tmp.path().join("index");
+    std::fs::create_dir(&index).unwrap();
+    run(&index, 170, 200).unwrap();
+    let rows = dump(&index).unwrap();
+    assert!(rows.lines().any(|row| row.starts_with("doc 8 ver 2 ")));
+    assert!(rows.lines().any(|row| row == "block 8@1 1 ok"));
+    assert!(!rows.contains(" broken"));
 }
