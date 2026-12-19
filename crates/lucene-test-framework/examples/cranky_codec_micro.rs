@@ -183,7 +183,7 @@ impl SegmentInfoFormatDelegate for Handle {
         _: &str,
         _: &[u8; 16],
     ) -> segment_info::Result<SegmentInfo> {
-        unreachable!("composition fixture never reads segment info")
+        panic!("segment info reader")
     }
     fn write(
         &mut self,
@@ -202,7 +202,7 @@ impl CompoundFormat for Handle {
         _: &'d dyn Directory,
         _: &CompoundInfo<'_>,
     ) -> lucene_store::Result<CompoundReader<'d>> {
-        unreachable!("composition fixture never opens compound files")
+        panic!("compound reader")
     }
     fn write(&mut self, _: &dyn Directory, _: &CompoundInfo<'_>) -> compound_format::Result<()> {
         self.call("compound:write")
@@ -216,49 +216,49 @@ impl dv::DocValuesFormat for Handle {
     type Consumer<'a> = <dv::Lucene90DocValuesFormat as dv::DocValuesFormat>::Consumer<'a>;
     type Producer = <dv::Lucene90DocValuesFormat as dv::DocValuesFormat>::Producer;
     fn name(&self) -> &str {
-        "PerFieldDV40"
+        "ProbeDV"
     }
     fn fields_consumer<'a>(&mut self, _: SegmentWriteState<'a>) -> dv::Result<Self::Consumer<'a>> {
-        unreachable!("composition-only component")
+        panic!("doc values consumer")
     }
     fn fields_producer(&mut self, _: dv::ReadState<'_>) -> dv::Result<Self::Producer> {
-        unreachable!("composition-only component")
+        panic!("doc values producer")
     }
 }
 impl post::PostingsFormat for Handle {
     type Consumer<'a> = <post::Lucene104PostingsFormat as post::PostingsFormat>::Consumer<'a>;
     type Producer = <post::Lucene104PostingsFormat as post::PostingsFormat>::Producer;
     fn name(&self) -> &str {
-        "PerField40"
+        "ProbePostings"
     }
     fn fields_consumer<'a>(
         &mut self,
         _: SegmentWriteState<'a>,
     ) -> post::Result<Self::Consumer<'a>> {
-        unreachable!("composition-only component")
+        panic!("postings consumer")
     }
     fn fields_producer(&mut self, _: post::ReadState<'_>) -> post::Result<Self::Producer> {
-        unreachable!("composition-only component")
+        panic!("postings producer")
     }
 }
 impl norm::NormsFormat for Handle {
     type Consumer = <norm::Lucene90NormsFormat as norm::NormsFormat>::Consumer;
     type Producer = <norm::Lucene90NormsFormat as norm::NormsFormat>::Producer;
     fn norms_consumer(&mut self, _: &norm::NormsState<'_>) -> norms::Result<Self::Consumer> {
-        unreachable!("composition-only component")
+        panic!("norms consumer")
     }
     fn norms_producer(&mut self, _: &norm::NormsState<'_>) -> norms::Result<Self::Producer> {
-        unreachable!("composition-only component")
+        panic!("norms producer")
     }
 }
 impl point::PointsFormat for Handle {
     type Writer<'a> = <point::Lucene90PointsFormat as point::PointsFormat>::Writer<'a>;
     type Reader<'a> = <point::Lucene90PointsFormat as point::PointsFormat>::Reader<'a>;
     fn fields_writer<'a>(&mut self, _: point::WriteState<'a>) -> point::Result<Self::Writer<'a>> {
-        unreachable!("composition-only component")
+        panic!("points writer")
     }
     fn fields_reader<'a>(&mut self, _: point::ReadState<'a>) -> point::Result<Self::Reader<'a>> {
-        unreachable!("composition-only component")
+        panic!("points reader")
     }
 }
 impl stored::StoredFieldsFormat for Handle {
@@ -270,23 +270,23 @@ impl stored::StoredFieldsFormat for Handle {
         &mut self,
         _: stored::StoredFieldsState<'a>,
     ) -> stored_fields::Result<Self::Writer<'a>> {
-        unreachable!("composition-only component")
+        panic!("stored fields writer")
     }
     fn fields_reader<'a>(
         &mut self,
         _: stored::StoredFieldsReadState<'a>,
     ) -> stored_fields::Result<Self::Reader<'a>> {
-        unreachable!("composition-only component")
+        panic!("stored fields reader")
     }
 }
 impl vector::TermVectorsFormat for Handle {
     type Writer = <vector::SimpleTextVectorsFormat as vector::TermVectorsFormat>::Writer;
     type Reader = <vector::SimpleTextVectorsFormat as vector::TermVectorsFormat>::Reader;
     fn vectors_writer(&mut self, _: &vector::VectorState<'_>) -> io::Result<Self::Writer> {
-        unreachable!("composition-only component")
+        panic!("vectors writer")
     }
     fn vectors_reader(&mut self, _: &vector::VectorState<'_>) -> io::Result<Self::Reader> {
-        unreachable!("composition-only component")
+        panic!("vectors reader")
     }
 }
 
@@ -504,4 +504,177 @@ fn main() {
         }
         println!("#check\t{name}\t{expected}\t256");
     }
+}
+
+#[test]
+fn readers_forward_the_delegate_result_without_consuming_randomness() {
+    let inputs = Inputs::new();
+    let random = Rc::new(RefCell::new(JavaRandom::new(42)));
+    let codec = CrankyCodec::new(Probe::new(), random.clone());
+    let fields = codec
+        .field_infos_format()
+        .unwrap()
+        .read(&inputs.dir, "_p", &ID, "")
+        .unwrap();
+    assert!(fields.fields.is_empty());
+    let live = codec.live_docs_format().unwrap();
+    assert_eq!(
+        live.read_live_docs(&inputs.dir, &inputs.live)
+            .unwrap()
+            .len(),
+        1
+    );
+    let mut files = vec!["original".to_owned()];
+    live.files(&inputs.live, &mut files).unwrap();
+    assert_eq!(files, ["original", "delegate-file"]);
+    assert_eq!(codec.delegate().state.operations.get(), 3);
+    assert_eq!(
+        random.borrow_mut().next_int(),
+        JavaRandom::new(42).next_int()
+    );
+}
+
+#[test]
+fn composed_open_guards_match_the_java_draw_order_on_delegate_failure() {
+    use dv::DocValuesFormat;
+    use lucene_codecs::segment_state::SegmentReadState;
+    use norm::NormsFormat;
+    use point::PointsFormat;
+    use post::PostingsFormat;
+    use stored::StoredFieldsFormat;
+    use vector::TermVectorsFormat;
+
+    let inputs = Inputs::new();
+    let mut expected = JavaRandom::new(42);
+    let random = Rc::new(RefCell::new(expected.clone()));
+    let codec = CrankyCodec::new(Probe::new(), random.clone());
+    let write = SegmentWriteState {
+        max_doc: 1,
+        segment_id: &ID,
+        segment_suffix: "",
+        field_infos: &inputs.fields,
+    };
+    let read = SegmentReadState {
+        max_doc: 1,
+        segment_id: &ID,
+        segment_suffix: "",
+        field_infos: &inputs.fields,
+    };
+
+    // Like Java's inert probe, these delegates panic on entry. Verify which
+    // callback reached the delegate, then check the shared RNG after each
+    // failure. Only guarded opens draw before forwarding the call.
+    let mut forwarded = |callback: &str, guarded: bool, op: &mut dyn FnMut()| {
+        if guarded {
+            assert_ne!(expected.next_int_bounded(100), 0);
+        }
+        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(op))
+            .expect_err("delegate failure must propagate");
+        assert_eq!(panic.downcast_ref::<&str>().copied(), Some(callback));
+        assert_eq!(
+            random.borrow().clone().next_int(),
+            expected.clone().next_int(),
+            "{callback}"
+        );
+    };
+    let mut dv = codec.doc_values_format().unwrap();
+    assert_eq!(dv.name(), "ProbeDV");
+    forwarded("doc values producer", false, &mut || {
+        let _ = dv.fields_producer(dv::ReadState {
+            files: &dv::Files::new(),
+            segment: read,
+        });
+    });
+    forwarded("doc values consumer", true, &mut || {
+        let _ = dv.fields_consumer(write);
+    });
+    let mut postings = codec.postings_format().unwrap();
+    assert_eq!(postings.name(), "ProbePostings");
+    forwarded("postings producer", false, &mut || {
+        let _ = postings.fields_producer(post::ReadState {
+            files: &post::Files::new(),
+            segment: read,
+        });
+    });
+    forwarded("postings consumer", true, &mut || {
+        let _ = postings.fields_consumer(write);
+    });
+    let mut norms = codec.norms_format().unwrap();
+    let ns = norm::NormsState {
+        directory: &inputs.dir,
+        segment: "_p",
+        id: &ID,
+        suffix: "",
+        max_doc: 1,
+    };
+    forwarded("norms producer", false, &mut || {
+        let _ = norms.norms_producer(&ns);
+    });
+    forwarded("norms consumer", true, &mut || {
+        let _ = norms.norms_consumer(&ns);
+    });
+    let mut points = codec.points_format().unwrap();
+    forwarded("points reader", false, &mut || {
+        let _ = points.fields_reader(point::ReadState {
+            meta: &[],
+            index: &[],
+            data: &[],
+            id: &ID,
+            fields: &inputs.fields,
+            suffix: "",
+        });
+    });
+    forwarded("points writer", false, &mut || {
+        let _ = points.fields_writer(point::WriteState {
+            directory: &inputs.dir,
+            segment: "_p",
+            id: &ID,
+            suffix: "",
+            max_doc: 1,
+            max_points_in_leaf_node: 4,
+        });
+    });
+    let mut stored = codec.stored_fields_format().unwrap();
+    forwarded("stored fields reader", false, &mut || {
+        let _ = stored.fields_reader(stored::StoredFieldsReadState {
+            fdt: &[],
+            fdx: &[],
+            fdm: &[],
+            id: &ID,
+            suffix: "",
+        });
+    });
+    forwarded("stored fields writer", true, &mut || {
+        let _ = stored.fields_writer(stored::StoredFieldsState {
+            directory: &inputs.dir,
+            segment: "_p",
+            id: &ID,
+            suffix: "",
+            mode: stored_fields::Mode::BestSpeed,
+        });
+    });
+    let mut vectors = codec.term_vectors_format().unwrap();
+    let vs = vector::VectorState {
+        directory: &inputs.dir,
+        segment: "_p",
+        max_doc: 1,
+    };
+    forwarded("vectors reader", false, &mut || {
+        let _ = vectors.vectors_reader(&vs);
+    });
+    forwarded("vectors writer", true, &mut || {
+        let _ = vectors.vectors_writer(&vs);
+    });
+    forwarded("segment info reader", false, &mut || {
+        let _ = codec
+            .segment_info_format()
+            .unwrap()
+            .read(&inputs.dir, "_p", &ID);
+    });
+    forwarded("compound reader", false, &mut || {
+        let _ = codec
+            .compound_format()
+            .unwrap()
+            .get_compound_reader(&inputs.dir, &inputs.compound);
+    });
 }

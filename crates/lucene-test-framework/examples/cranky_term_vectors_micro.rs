@@ -128,7 +128,11 @@ struct Bench {
 impl Bench {
     fn new() -> Self {
         let random = Rc::new(RefCell::new(JavaRandom::new(42)));
-        let bytes = std::fs::read("fixtures/testframework/data/cranky_term_vectors.tvc").unwrap();
+        let bytes = std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../fixtures/testframework/data/cranky_term_vectors.tvc"
+        ))
+        .unwrap();
         Self {
             guard: CrankyTermVectorsWriter::new(Digest::default(), random.clone()),
             format: CrankyTermVectorsFormat::new(SimpleTextVectorsFormat, random.clone()),
@@ -256,4 +260,26 @@ fn main() {
             time.as_nanos() as f64 / operations as f64
         );
     }
+}
+
+#[test]
+fn vector_finish_and_close_faults_straddle_delegation() {
+    let seed = (0..)
+        .find(|&seed| JavaRandom::new(seed).next_int_bounded(100) == 0)
+        .unwrap();
+    let rng = Rc::new(RefCell::new(JavaRandom::new(seed)));
+    let mut writer = CrankyTermVectorsWriter::new(Digest::default(), rng.clone());
+    assert!(writer
+        .finish(4)
+        .unwrap_err()
+        .to_string()
+        .contains("finish()"));
+    assert_eq!(writer.delegate().0, 0);
+    rng.borrow_mut().set_seed(42);
+    writer.finish(4).unwrap();
+    assert_eq!(writer.delegate().0, 8 * 31 + 4);
+    assert_eq!(writer.ram_bytes_used(), 0);
+    rng.borrow_mut().set_seed(seed);
+    assert!(writer.close().unwrap_err().to_string().contains("close()"));
+    assert_eq!(writer.delegate().0, (8 * 31 + 4) * 31 + 9);
 }

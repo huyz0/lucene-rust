@@ -354,3 +354,38 @@ fn main() {
         hash(digest, writer.delegate().closed)
     });
 }
+
+#[test]
+fn field_faults_leave_input_untouched_and_success_reaches_the_delegate() {
+    // The Java probe rejects unexpected callbacks. A guard failure must
+    // precede that rejection, and must leave the entire input unread.
+    let random = Rc::new(RefCell::new(JavaRandom::new(first(10000))));
+    let mut writer = CrankyStoredFieldsWriter::new(CountWriter { closed: 0 }, random.clone());
+    let mut input = SliceInput::new(&[1, 2]);
+    let err = writer.write_field_data_input(0, &mut input, 2).unwrap_err();
+    assert_eq!(err.to_string(), FAKE_FIELD_ERROR);
+    assert_eq!(input.position(), 0);
+    assert_eq!(writer.ram_bytes_used(), 0);
+    assert!(writer.child_resources().is_empty());
+    use std::panic::{catch_unwind, AssertUnwindSafe};
+    for (op, message) in [
+        (0, "start guard bypassed"),
+        (1, "field guard bypassed"),
+        (2, "input guard bypassed"),
+        (3, "finish-document guard bypassed"),
+        (4, "finish guard bypassed"),
+    ] {
+        random.borrow_mut().set_seed(0);
+        let panic = catch_unwind(AssertUnwindSafe(|| match op {
+            0 => writer.start_document(),
+            1 => writer.write_field(0, &FieldValue::Int(7)),
+            2 => writer.write_field_data_input(0, &mut input, 2),
+            3 => writer.finish_document(),
+            _ => writer.finish(1),
+        }))
+        .expect_err("the non-faulting draw must delegate");
+        assert_eq!(panic.downcast_ref::<&str>(), Some(&message));
+    }
+    assert_eq!(input.position(), 0);
+    assert_eq!(writer.delegate().closed, 0);
+}
