@@ -57,6 +57,7 @@ echo "gate: benchmark report rejects malformed or incomplete paired results"
 python3 scripts/test-bench-micro-report.py
 python3 scripts/test-quality-checks.py
 python3 opensearch-plugin/e2e/test_compatibility.py
+python3 scripts/test-check-ml-plugin.py
 
 echo "gate: fixture selection compiles source dependencies and preserves full checks"
 python3 scripts/test-test-framework-fixture-selection.py

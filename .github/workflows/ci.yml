@@ -211,7 +211,9 @@ jobs:
         run: python3 scripts/test-quality-checks.py
 
       - name: OpenSearch differential harness negative controls
-        run: python3 opensearch-plugin/e2e/test_compatibility.py
+        run: |
+          python3 opensearch-plugin/e2e/test_compatibility.py
+          python3 scripts/test-check-ml-plugin.py
 
       - name: Test-framework fixture source selection
         run: python3 scripts/test-test-framework-fixture-selection.py
