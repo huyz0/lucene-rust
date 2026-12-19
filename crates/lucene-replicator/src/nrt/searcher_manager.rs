@@ -94,6 +94,10 @@ impl SegmentInfosSearcherManager {
         self.manager.maybe_refresh_blocking()
     }
 
+    pub(crate) fn reserve_generation(&self, generation: i64) {
+        lock(&self.current_infos).generation = generation;
+    }
+
     /// Records the commit of the point at `version` just written:
     /// `infos.updateGeneration(...)` plus the user data `commit()` set on the
     /// same object in Java. The generation always carries over (as
