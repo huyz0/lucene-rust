@@ -12,8 +12,13 @@
 //! Usage: `concurrent_soak --dir PATH [--duration SECS] [--threads N]
 //! [--seed S] [--ids N] [--report SECS]`. Exits non-zero on the first
 //! mismatch, naming the id, the expected and the committed state.
+//! PATH is a parent directory. Each run leaves its index in a new child
+//! directory and reports that path on stderr.
 // Example code: see `docs/arithmetic-gate.md`'s "Test code" section.
 #![allow(clippy::arithmetic_side_effects)]
+
+#[path = "support/run_directory.rs"]
+mod run_directory;
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -153,6 +158,31 @@ fn resources() -> (u64, usize) {
     (rss, fds)
 }
 
+fn check_commit(
+    model: &BTreeMap<String, u32>,
+    got: &BTreeMap<String, u32>,
+    commits: u64,
+    last: i64,
+) -> Result<(), String> {
+    if got != model {
+        let bad = model
+            .iter()
+            .map(|(k, v)| (k, Some(*v), got.get(k).copied()))
+            .chain(
+                got.iter()
+                    .filter(|(k, _)| !model.contains_key(*k))
+                    .map(|(k, v)| (k, None, Some(*v))),
+            )
+            .find(|(_, want, have)| want != have);
+        return Err(format!(
+            "commit {commits} (last seq {last}): {} live, model {}; first difference {bad:?}",
+            got.len(),
+            model.len()
+        ));
+    }
+    Ok(())
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let value = |flag: &str| {
@@ -161,7 +191,7 @@ fn main() {
             .and_then(|i| args.get(i + 1))
             .cloned()
     };
-    let path = value("--dir").expect("--dir PATH");
+    let parent = value("--dir").expect("--dir PATH");
     let duration =
         Duration::from_secs(value("--duration").map_or(60, |v| v.parse().expect("--duration")));
     let threads: usize = value("--threads").map_or(4, |v| v.parse().expect("--threads"));
@@ -170,8 +200,9 @@ fn main() {
     let report =
         Duration::from_secs(value("--report").map_or(60, |v| v.parse().expect("--report")));
 
-    let _ = std::fs::remove_dir_all(&path);
-    std::fs::create_dir_all(&path).expect("create dir");
+    let path = run_directory::create(std::path::Path::new(&parent), "concurrent-soak")
+        .unwrap_or_else(|e| panic!("cannot create soak directory under {parent}: {e}"));
+    eprintln!("concurrent_soak: index at {}", path.display());
     let dir = FsDirectory::open(&path);
     let mut single = IndexWriter::open(
         &dir,
@@ -219,6 +250,9 @@ fn main() {
                     let k = rng.below(ids) as usize;
                     let id = format!("t{t}x{k}");
                     let term = Term::new("id", id.clone().into_bytes());
+                    // A commit may include the write before the writer returns.
+                    // Keep its log locked until the sequence number is visible.
+                    let mut log = logs[t].lock().unwrap();
                     let op = if rng.below(10) < 8 {
                         versions[k] += 1;
                         let seq = w
@@ -229,7 +263,7 @@ fn main() {
                         let seq = w.delete_documents_by_term(&[term]).expect("delete");
                         (seq, id, None)
                     };
-                    logs[t].lock().unwrap().push(op);
+                    log.push(op);
                     ops_done.fetch_add(1, Ordering::Relaxed);
                 }
             });
@@ -260,22 +294,7 @@ fn main() {
             }
             let (got, segments) = committed(&dir)?;
             last_segments = segments;
-            if got != model {
-                let bad = model
-                    .iter()
-                    .map(|(k, v)| (k, Some(*v), got.get(k).copied()))
-                    .chain(
-                        got.iter()
-                            .filter(|(k, _)| !model.contains_key(*k))
-                            .map(|(k, v)| (k, None, Some(*v))),
-                    )
-                    .find(|(_, want, have)| want != have);
-                return Err(format!(
-                    "commit {commits} (last seq {last}): {} live, model {}; first difference {bad:?}",
-                    got.len(),
-                    model.len()
-                ));
-            }
+            check_commit(&model, &got, commits, last)?;
             if commits % 25 == 0 {
                 for result in check_index::check_directory(&dir).map_err(|e| e.to_string())? {
                     if !result.all_passed() {
@@ -331,4 +350,28 @@ impl Drop for StopOnDrop<'_> {
     fn drop(&mut self) {
         self.0.store(true, Ordering::Release);
     }
+}
+
+#[test]
+fn commit_diagnostics_identify_missing_stale_and_unexpected_documents() {
+    let model = BTreeMap::from([("a".into(), 1), ("b".into(), 3)]);
+    check_commit(&model, &model, 2, 9).unwrap();
+
+    let mut got = model.clone();
+    got.remove("b");
+    assert_eq!(
+        check_commit(&model, &got, 2, 9).unwrap_err(),
+        r#"commit 2 (last seq 9): 1 live, model 2; first difference Some(("b", Some(3), None))"#
+    );
+    got.insert("b".into(), 2);
+    assert_eq!(
+        check_commit(&model, &got, 2, 9).unwrap_err(),
+        r#"commit 2 (last seq 9): 2 live, model 2; first difference Some(("b", Some(3), Some(2)))"#
+    );
+    got.insert("b".into(), 3);
+    got.insert("z".into(), 1);
+    assert_eq!(
+        check_commit(&model, &got, 2, 9).unwrap_err(),
+        r#"commit 2 (last seq 9): 3 live, model 2; first difference Some(("z", None, Some(1)))"#
+    );
 }

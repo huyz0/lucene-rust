@@ -50,9 +50,14 @@
 //!            [--kill | --concurrent] [--java-cp CLASSPATH] [--dir PATH]
 //! ```
 //!
-//! A failure prints its seed; `--seed S` replays it exactly.
+//! Each round owns a new child of PATH (default: the system temporary
+//! directory). A failed round leaves its files there and prints the path
+//! and seed. Use `--seed S` to replay the operation stream.
 // Example code: see `docs/arithmetic-gate.md`'s "Test code" section.
 #![allow(clippy::arithmetic_side_effects)]
+
+#[path = "support/run_directory.rs"]
+mod run_directory;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -594,10 +599,22 @@ fn restart_dir(path: &Path, seed: u64) -> Box<dyn Directory> {
     }
 }
 
-fn fresh(dir: &Path) -> PathBuf {
-    let _ = std::fs::remove_dir_all(dir);
-    std::fs::create_dir_all(dir).expect("create dir");
-    dir.to_path_buf()
+/// Each round starts empty. Clean up only after every check passed and
+/// every directory handle owned by the round has been dropped.
+fn in_round_directory<T>(
+    parent: &Path,
+    run: impl FnOnce(&Path) -> Result<T, String>,
+) -> Result<T, String> {
+    let base = run_directory::create(parent, "crash-fuzz")
+        .map_err(|e| format!("create round under {}: {e}", parent.display()))?;
+    let result = run(&base).map_err(|e| format!("{}: {e}", base.display()))?;
+    std::fs::remove_dir_all(&base).map_err(|e| format!("remove {}: {e}", base.display()))?;
+    Ok(result)
+}
+
+fn fresh(dir: PathBuf) -> Result<PathBuf, String> {
+    std::fs::create_dir(&dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
+    Ok(dir)
 }
 
 /// What one round saw, for the per-run evidence check in `main`.
@@ -621,7 +638,7 @@ fn power_loss_round(
     // makes, so the crash point is uniform over all of them. It must also
     // *be* crash-free: a writer error here would otherwise shrink the range
     // and pass every round.
-    let dry = fresh(&base.join("dry"));
+    let dry = fresh(base.join("dry"))?;
     let dir = CrashingDirectory::new(&dry, seed);
     let dry_run = run(&dir, Some(&dir), seed, num_ops, |_, _| {});
     if let Some(error) = dry_run.error {
@@ -635,7 +652,7 @@ fn power_loss_round(
     }
     let total = dir.ops().max(1);
 
-    let path = fresh(&base.join("crash"));
+    let path = fresh(base.join("crash"))?;
     let dir = CrashingDirectory::new(&path, seed);
     let crash_at = 1 + Rng::new(seed ^ 0xc4a5_4000).below(total);
     dir.crash_after(crash_at);
@@ -652,19 +669,19 @@ fn power_loss_round(
     let visible = check_after_crash(seed, &path, &allowed, java_cp)
         .map_err(|why| format!("crash at dir op {crash_at}/{total} ({crash_point}): {why}"))?;
     Ok(Round {
-        summary: format!(
-            "crash at dir op {crash_at}/{total} ({crash_point}) in {:?} after {} ops; kept {}/{} unpublished changes, {} unsynced files; visible = {visible}",
-            outcome.crashed_in,
-            outcome.ops_done,
-            loss.kept_events,
-            loss.pending_events,
-            loss.damaged.len()
-        ),
-        visible,
-        crashed_in: outcome.crashed_in,
-        crash_point,
-        killed_mid_run: false,
-    })
+            summary: format!(
+                "crash at dir op {crash_at}/{total} ({crash_point}) in {:?} after {} ops; kept {}/{} unpublished changes, {} unsynced files; visible = {visible}",
+                outcome.crashed_in,
+                outcome.ops_done,
+                loss.kept_events,
+                loss.pending_events,
+                loss.damaged.len()
+            ),
+            visible,
+            crashed_in: outcome.crashed_in,
+            crash_point,
+            killed_mid_run: false,
+        })
 }
 
 /// One concurrent round: `2 + seed % 3` threads updating and deleting their
@@ -681,7 +698,7 @@ fn concurrent_round(
     num_ops: usize,
     java_cp: Option<&str>,
 ) -> Result<Round, String> {
-    let dry = fresh(&base.join("dry"));
+    let dry = fresh(base.join("dry"))?;
     let dir = CrashingDirectory::new(&dry, seed);
     let dry_run = concurrent_run(&dir, seed, num_ops);
     if let Some(error) = dry_run.error {
@@ -689,59 +706,21 @@ fn concurrent_round(
     }
     let total = dir.ops().max(1);
 
-    let path = fresh(&base.join("crash"));
+    let path = fresh(base.join("crash"))?;
     let dir = CrashingDirectory::new(&path, seed);
     let crash_at = 1 + Rng::new(seed ^ 0xc0c0_4000).below(total);
     dir.crash_after(crash_at);
-    let run = concurrent_run(&dir, seed, num_ops);
-    if let Some(error) = run.error {
+    let mut run = concurrent_run(&dir, seed, num_ops);
+    if let Some(error) = &run.error {
         return Err(format!("a writer error that is not the crash: {error}"));
     }
     let crash_point = dir.crash_point().unwrap_or_default();
     dir.power_loss().map_err(|e| format!("power loss: {e}"))?;
 
     let visible = read_model(restart_dir(&path, seed).as_ref())?.unwrap_or_default();
-    // The ops in sequence order; the prefix up to the last returned commit
-    // is the least the index may hold.
-    let mut ops = run.ops;
-    ops.sort_by_key(|&(seq, _, _)| seq);
-    let mut prefix = Model::new();
-    let mut i = 0;
-    while i < ops.len() && ops[i].0 <= run.last_commit {
-        apply_op(&mut prefix, &ops[i]);
-        i += 1;
-    }
-    // An operation a thread saw fail (the crash) may or may not be in: its
-    // id is compared loosely -- either the prefix's value or the failed op's.
-    let matches = |prefix: &Model| {
-        let ids: BTreeSet<i64> = prefix.keys().chain(visible.keys()).copied().collect();
-        ids.into_iter().all(|id| {
-            let (want, got) = (prefix.get(&id), visible.get(&id));
-            want == got
-                || run
-                    .uncertain
-                    .iter()
-                    .any(|&(u, v)| u == id && got == v.as_ref())
-        })
-    };
-    let mut found = matches(&prefix).then_some(i);
-    while found.is_none() && i < ops.len() {
-        apply_op(&mut prefix, &ops[i]);
-        i += 1;
-        if matches(&prefix) {
-            found = Some(i);
-        }
-    }
-    let at = found.ok_or_else(|| {
-        format!(
-            "crash at dir op {crash_at}/{total} ({crash_point}): visible state ({} docs) is no prefix of the {} ops at or past the last commit (seq {}){}",
-            visible.len(),
-            ops.len(),
-            run.last_commit,
-            first_difference(&visible, &prefix)
-        )
-    })?;
-    let past_commit = ops[..at].iter().filter(|o| o.0 > run.last_commit).count();
+    let past_commit = run
+        .operations_past_commit(&visible)
+        .map_err(|why| format!("crash at dir op {crash_at}/{total} ({crash_point}): {why}"))?;
     let visible_label = if past_commit == 0 {
         "last commit"
     } else {
@@ -751,17 +730,17 @@ fn concurrent_round(
     check_after_crash(seed, &path, &[&visible], java_cp)
         .map_err(|why| format!("crash at dir op {crash_at}/{total} ({crash_point}): {why}"))?;
     Ok(Round {
-        summary: format!(
-            "concurrent, {} threads: crash at dir op {crash_at}/{total} ({crash_point}) after {} ops, {} commits; visible = {visible_label} ({past_commit} ops past it)",
-            concurrent_threads(seed),
-            ops.len(),
-            run.commits
-        ),
-        visible: visible_label,
-        crashed_in: None,
-        crash_point,
-        killed_mid_run: false,
-    })
+            summary: format!(
+                "concurrent, {} threads: crash at dir op {crash_at}/{total} ({crash_point}) after {} ops, {} commits; visible = {visible_label} ({past_commit} ops past it)",
+                concurrent_threads(seed),
+                run.ops.len(),
+                run.commits
+            ),
+            visible: visible_label,
+            crashed_in: None,
+            crash_point,
+            killed_mid_run: false,
+        })
 }
 
 fn concurrent_threads(seed: u64) -> usize {
@@ -775,16 +754,70 @@ fn apply_op(model: &mut Model, &(_, id, version): &(i64, i64, Option<i64>)) {
     };
 }
 
+struct InterruptedOp {
+    id: i64,
+    version: Option<i64>,
+    // The previous successful write by this worker, even on another ID.
+    predecessor: Option<i64>,
+}
+
 /// What a concurrent run did: each operation that returned, with its
 /// sequence number; the operations that failed (at most one per thread);
 /// the sequence number of the last commit that returned.
 #[derive(Default)]
 struct ConcurrentRun {
     ops: Vec<(i64, i64, Option<i64>)>,
-    uncertain: Vec<(i64, Option<i64>)>,
+    uncertain: Vec<InterruptedOp>,
     last_commit: i64,
     commits: usize,
     error: Option<String>,
+}
+
+impl ConcurrentRun {
+    fn operations_past_commit(&mut self, visible: &Model) -> Result<usize, String> {
+        // The ops in sequence order; the prefix up to the last returned commit
+        // is the least the index may hold.
+        let ops = &mut self.ops;
+        ops.sort_by_key(|&(seq, _, _)| seq);
+        let mut prefix = Model::new();
+        let mut i = 0;
+        while i < ops.len() && ops[i].0 <= self.last_commit {
+            apply_op(&mut prefix, &ops[i]);
+            i += 1;
+        }
+        let committed = i;
+        loop {
+            // Each worker has its own IDs. An interrupted write can be
+            // visible only after all earlier writes by that worker.
+            let through = i.checked_sub(1).map(|last| ops[last].0);
+            let ids: BTreeSet<_> = prefix.keys().chain(visible.keys()).copied().collect();
+            let mut interrupted = 0;
+            let matches = ids.into_iter().all(|id| {
+                let got = visible.get(&id);
+                if prefix.get(&id) == got {
+                    return true;
+                }
+                interrupted += 1;
+                self.uncertain.iter().any(|op| {
+                    op.id == id && op.version.as_ref() == got && op.predecessor <= through
+                })
+            });
+            if matches {
+                return Ok(i - committed + interrupted);
+            }
+            let Some(op) = ops.get(i) else { break };
+            apply_op(&mut prefix, op);
+            i += 1;
+        }
+        Err(            format!(
+                "visible state ({} docs) is no prefix of the {} ops at or past the last commit (seq {}){}",
+                visible.len(),
+                ops.len(),
+                self.last_commit,
+                first_difference(visible, &prefix)
+            )
+        )
+    }
 }
 
 fn concurrent_run(dir: &CrashingDirectory, seed: u64, num_ops: usize) -> ConcurrentRun {
@@ -817,6 +850,7 @@ fn concurrent_run(dir: &CrashingDirectory, seed: u64, num_ops: usize) -> Concurr
             let (writer, stop, working, shared, fail) = (&writer, &stop, &working, &shared, &fail);
             scope.spawn(move || {
                 let mut rng = Rng::new(seed ^ ((t as u64 + 1) << 40));
+                let mut predecessor = None;
                 let mut versions: BTreeMap<i64, i64> = BTreeMap::new();
                 for _ in 0..num_ops / threads {
                     if stop.load(Ordering::Acquire) || dir.crashed() {
@@ -839,11 +873,16 @@ fn concurrent_run(dir: &CrashingDirectory, seed: u64, num_ops: usize) -> Concurr
                                 Some(v) => versions.insert(id, v),
                                 None => versions.remove(&id),
                             };
+                            predecessor = Some(seq);
                             shared.lock().unwrap().ops.push((seq, id, after));
                         }
                         Err(e) => {
                             if dir.crashed() {
-                                shared.lock().unwrap().uncertain.push((id, after));
+                                shared.lock().unwrap().uncertain.push(InterruptedOp {
+                                    id,
+                                    version: after,
+                                    predecessor,
+                                });
                             } else {
                                 fail(format!("thread {t}: {e}"));
                             }
@@ -880,10 +919,10 @@ fn concurrent_run(dir: &CrashingDirectory, seed: u64, num_ops: usize) -> Concurr
             std::thread::sleep(Duration::from_micros(200 + rng.below(3000)));
         }
         stop.store(true, Ordering::Release);
-        if let Ok(Err(e)) = merger.join() {
-            if !dir.crashed() {
-                fail(format!("merge thread: {e}"));
-            }
+        match merger.join() {
+            Err(_) => fail("merge thread panicked".to_owned()),
+            Ok(Err(e)) if !dir.crashed() => fail(format!("merge thread: {e}")),
+            _ => {}
         }
     });
     let s = shared.into_inner().unwrap();
@@ -896,18 +935,17 @@ fn concurrent_run(dir: &CrashingDirectory, seed: u64, num_ops: usize) -> Concurr
 }
 
 /// The child side of `--kill`: runs the stream to the end over a plain
-/// directory, journaling each commit's start and end with an fsync, so the
-/// parent knows which commits could be durable when it kills us.
+/// directory, writing commit boundaries to a separate file. This tests
+/// process termination with the OS page cache intact, not journal fsync.
 fn child(seed: u64, path: &Path, num_ops: usize) {
     use std::io::Write;
     let dir = FsDirectory::open(path);
     let mut journal = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
+        .create_new(true)
+        .write(true)
         .open(path.with_extension("journal"))
         .expect("journal");
     let outcome = run(&dir, None, seed, num_ops, |k, begun| {
-        // One `write` per line, so a kill leaves whole lines or none.
         let line = format!("{} {k}\n", if begun { "begin" } else { "end" });
         journal.write_all(line.as_bytes()).expect("journal");
     });
@@ -919,6 +957,38 @@ fn child(seed: u64, path: &Path, num_ops: usize) {
     }
 }
 
+fn child_interrupted(status: std::process::ExitStatus, requested: bool) -> Result<bool, String> {
+    if status.success() {
+        return Ok(false);
+    }
+    #[cfg(unix)]
+    let killed = std::os::unix::process::ExitStatusExt::signal(&status) == Some(9);
+    #[cfg(not(unix))]
+    let killed = status.code().is_none();
+    if requested && killed {
+        Ok(true)
+    } else {
+        Err(format!("the child failed on its own: {status}"))
+    }
+}
+
+fn wait_or_interrupt(
+    child: &mut std::process::Child,
+    delay: Duration,
+) -> std::io::Result<(std::process::ExitStatus, bool)> {
+    let started = Instant::now();
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok((status, false));
+        }
+        if started.elapsed() >= delay {
+            let requested = child.kill().is_ok();
+            return Ok((child.wait()?, requested));
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
 /// One `kill -9` round for `seed`.
 fn kill_round(
     seed: u64,
@@ -926,9 +996,8 @@ fn kill_round(
     num_ops: usize,
     java_cp: Option<&str>,
 ) -> Result<Round, String> {
-    let path = fresh(&base.join("kill"));
+    let path = fresh(base.join("kill"))?;
     let journal = path.with_extension("journal");
-    let _ = std::fs::remove_file(&journal);
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut child = std::process::Command::new(exe)
         .args(["--child", &seed.to_string(), "--ops", &num_ops.to_string()])
@@ -936,21 +1005,8 @@ fn kill_round(
         .spawn()
         .map_err(|e| format!("spawn: {e}"))?;
     let delay = Duration::from_millis(5 + Rng::new(seed ^ 0x4b11).below(400));
-    let started = Instant::now();
-    while started.elapsed() < delay {
-        if child.try_wait().map_err(|e| e.to_string())?.is_some() {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(1));
-    }
-    let _ = child.kill(); // SIGKILL
-    let status = child.wait().map_err(|e| e.to_string())?;
-    // Killed: no exit code. Finished before the kill: code 0. Anything else
-    // is the writer failing on its own.
-    let killed_mid_run = status.code().is_none();
-    if status.code().is_some_and(|c| c != 0) {
-        return Err(format!("the child failed on its own: {status}"));
-    }
+    let (status, requested) = wait_or_interrupt(&mut child, delay).map_err(|e| e.to_string())?;
+    let killed_mid_run = child_interrupted(status, requested)?;
 
     let text = std::fs::read_to_string(&journal).unwrap_or_default();
     let (mut ended, mut begun) = (0usize, 0usize);
@@ -1021,7 +1077,7 @@ impl Evidence {
         }
     }
 
-    fn require_power_loss_windows(&self) {
+    fn require_power_loss_windows(&self) -> Result<(), String> {
         let windows = [
             ("a crash visible as the last commit", self.last_commit),
             ("a crash visible as the in-flight commit", self.in_flight),
@@ -1034,21 +1090,41 @@ impl Evidence {
         ];
         for (what, count) in windows {
             if count == 0 {
-                println!("crash_fuzz: FAIL -- no round produced {what}");
-                std::process::exit(1);
+                return Err(format!("no round produced {what}"));
             }
         }
+        Ok(())
     }
 
-    fn require_kills_mid_run(&self, rounds: u64) {
+    fn require_kills_mid_run(&self, rounds: u64) -> Result<(), String> {
         if self.killed_mid_run * 2 < rounds {
-            println!(
-                "crash_fuzz: FAIL -- only {}/{rounds} kills landed mid-run",
+            return Err(format!(
+                "only {}/{rounds} kills landed mid-run",
                 self.killed_mid_run
-            );
-            std::process::exit(1);
+            ));
         }
+        Ok(())
     }
+}
+
+// The wrapper retains the last three lines. Keep the retained path and the
+// complete replay command visible even when Java returns a multiline report.
+fn failure_report(
+    seed: u64,
+    ops: usize,
+    mode: &str,
+    cp: Option<&str>,
+    parent: &Path,
+    why: &str,
+) -> String {
+    let quote = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
+    let reason = why.trim_end().replace(['\r', '\n'], " ");
+    let mut replay = format!("crash_fuzz --seed {seed} --ops {ops}{mode}");
+    if let Some(cp) = cp {
+        replay.push_str(&format!(" --java-cp {}", quote(cp)));
+    }
+    replay.push_str(&format!(" --dir {}", quote(&parent.to_string_lossy())));
+    format!("seed {seed}: FAIL -- {reason}\nreplay: {replay}")
 }
 
 fn main() {
@@ -1087,39 +1163,38 @@ fn main() {
     let kill = args.iter().any(|a| a == "--kill");
     let concurrent = args.iter().any(|a| a == "--concurrent");
     let java_cp = value("--java-cp");
-    let base = value("--dir").map_or_else(
-        || std::env::temp_dir().join(format!("crash-fuzz-{}", std::process::id())),
-        PathBuf::from,
-    );
+    let parent = value("--dir").map_or_else(std::env::temp_dir, PathBuf::from);
 
     let started = Instant::now();
     let mut seed = first;
     let mut rounds = 0u64;
     let mut evidence = Evidence::default();
     loop {
-        let result = if kill {
-            kill_round(seed, &base, num_ops, java_cp)
-        } else if concurrent {
-            concurrent_round(seed, &base, num_ops, java_cp)
-        } else {
-            power_loss_round(seed, &base, num_ops, java_cp)
-        };
+        let result = in_round_directory(&parent, |base| {
+            if kill {
+                kill_round(seed, base, num_ops, java_cp)
+            } else if concurrent {
+                concurrent_round(seed, base, num_ops, java_cp)
+            } else {
+                power_loss_round(seed, base, num_ops, java_cp)
+            }
+        });
         match result {
             Ok(round) => {
                 println!("seed {seed}: ok -- {}", round.summary);
                 evidence.record(&round);
             }
             Err(why) => {
-                println!("seed {seed}: FAIL -- {why}");
+                let mode = if kill {
+                    " --kill"
+                } else if concurrent {
+                    " --concurrent"
+                } else {
+                    ""
+                };
                 println!(
-                    "replay: crash_fuzz --seed {seed} --ops {num_ops}{}",
-                    if kill {
-                        " --kill"
-                    } else if concurrent {
-                        " --concurrent"
-                    } else {
-                        ""
-                    }
+                    "{}",
+                    failure_report(seed, num_ops, mode, java_cp, &parent, &why)
                 );
                 std::process::exit(1);
             }
@@ -1134,16 +1209,20 @@ fn main() {
             break;
         }
     }
-    let _ = std::fs::remove_dir_all(&base);
     // A fixed seed range long enough to expect every window must have hit
     // every window -- otherwise a change to the stream or the writer could
     // quietly stop exercising, say, the publish rename, and every round
     // would still pass.
-    if duration.is_none() && rounds >= 100 && !kill && !concurrent {
-        evidence.require_power_loss_windows();
-    }
-    if duration.is_none() && rounds >= 20 && kill {
-        evidence.require_kills_mid_run(rounds);
+    let result = if duration.is_none() && rounds >= 100 && !kill && !concurrent {
+        evidence.require_power_loss_windows()
+    } else if duration.is_none() && rounds >= 20 && kill {
+        evidence.require_kills_mid_run(rounds)
+    } else {
+        Ok(())
+    };
+    if let Err(reason) = result {
+        println!("crash_fuzz: FAIL -- {reason}");
+        std::process::exit(1);
     }
     println!(
         "crash_fuzz: {rounds} {} round(s) passed in {:.1}s",
@@ -1156,4 +1235,304 @@ fn main() {
         },
         started.elapsed().as_secs_f64()
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lucene_util::test_support::TempDir;
+
+    /// Fixed committed documents, with no injected failure or process termination.
+    fn commit(path: &Path, docs: &[(i64, i64)]) {
+        let dir = FsDirectory::open(path);
+        let mut writer = open_writer(&dir, &Stream::new(0)).unwrap();
+        for &(id, version) in docs {
+            writer.add_document(document(id, version)).unwrap();
+        }
+        writer.commit().unwrap();
+    }
+
+    #[test]
+    fn recovery_rejects_a_wrong_version_before_adding_the_marker() {
+        let tmp = TempDir::new("recovery-versions");
+        commit(tmp.path(), &[(1, 2), (4, 9)]);
+        let previous = Model::from([(1, 2), (4, 8)]);
+        let later = Model::from([(1, 2), (4, 10)]);
+        let actual = Model::from([(1, 2), (4, 9)]);
+        let err = check_after_crash(0, tmp.path(), &[&previous, &later], None).unwrap_err();
+        assert_eq!(err, "visible state (2 docs) is none of the allowed ones (2 docs, 2 docs); id 4 at version 9, want 8");
+        let dir = FsDirectory::open(tmp.path());
+        assert_eq!(read_model(&dir).unwrap(), Some(actual.clone()));
+        assert_eq!(
+            check_after_crash(1, tmp.path(), &[&previous, &actual], None).unwrap(),
+            "in-flight commit"
+        );
+        let mut expected = actual;
+        expected.insert(1_000_000_000, 7);
+        assert_eq!(read_model(&dir).unwrap(), Some(expected));
+    }
+
+    #[test]
+    fn logical_comparison_distinguishes_dropped_and_resurrected_ids() {
+        let before = Model::from([(2, 4), (5, 8)]);
+        let after = Model::from([(5, 8)]);
+        assert_eq!(
+            first_difference(&before, &after),
+            "; id 2 (version 4) should not be there"
+        );
+        assert_eq!(first_difference(&after, &before), "; id 2 missing");
+        assert!(first_difference(&after, &after).is_empty());
+    }
+
+    #[test]
+    fn duplicate_live_ids_cannot_be_collapsed_into_one_model_entry() {
+        let tmp = TempDir::new("duplicate-live-id");
+        commit(tmp.path(), &[(7, 1), (7, 2)]);
+        let dir = FsDirectory::open(tmp.path());
+        assert_eq!(read_model(&dir).unwrap_err(), "id 7 is live twice");
+    }
+
+    #[test]
+    fn recovery_detects_an_abandoned_pending_commit() {
+        let tmp = TempDir::new("unreferenced-files");
+        commit(tmp.path(), &[(1, 2)]);
+        let dir = FsDirectory::open(tmp.path());
+        check_only_live_files(&dir).unwrap();
+        std::fs::write(tmp.join("pending_segments_2"), []).unwrap();
+        assert_eq!(
+            check_only_live_files(&dir).unwrap_err(),
+            r#"files the recovered commit does not reference: ["pending_segments_2"]"#
+        );
+        assert_eq!(read_model(&dir).unwrap(), Some(Model::from([(1, 2)])));
+    }
+
+    #[test]
+    fn a_writer_lock_failure_is_not_an_injected_crash() {
+        let tmp = TempDir::new("recovery-writer-held");
+        let dir = CrashingDirectory::new(tmp.path(), 0);
+        let _held = open_writer(&dir, &Stream::new(0)).unwrap();
+        let single = run(&dir, Some(&dir), 0, 0, |_, _| panic!("unexpected commit"));
+        assert!(single.error.unwrap().starts_with("open: "));
+        assert!(single.crashed_in.is_none());
+        let concurrent = concurrent_run(&dir, 0, 0);
+        assert!(concurrent.error.unwrap().starts_with("open: "));
+        assert!(concurrent.ops.is_empty());
+        assert!(!dir.crashed());
+    }
+
+    #[test]
+    fn an_unreadable_segment_must_not_pass_check_index() {
+        let tmp = TempDir::new("missing-stored-data");
+        commit(tmp.path(), &[(4, 1)]);
+        let dir = FsDirectory::open(tmp.path());
+        check_index(&dir, tmp.path(), None).unwrap();
+        let segment = &lucene_index::segment_infos::read_latest(&dir)
+            .unwrap()
+            .segments[0];
+        let file = format!("{}.fdt", segment.segment_name);
+        dir.delete_file(&file).unwrap();
+        let error = check_index(&dir, tmp.path(), None).unwrap_err();
+        assert!(
+            error.starts_with(&format!("CheckIndex {}:", segment.segment_name)),
+            "{error}"
+        );
+        assert!(error.contains(&file), "{error}");
+    }
+
+    #[test]
+    fn round_cleanup_preserves_existing_inputs_and_failed_rounds() {
+        let tmp = TempDir::new("round-ownership");
+        for name in ["dry", "crash", "kill"] {
+            let dir = fresh(tmp.join(name)).unwrap();
+            std::fs::write(dir.join("keep"), name).unwrap();
+        }
+        std::fs::write(tmp.join("kill.journal"), "old").unwrap();
+
+        let failed = in_round_directory(tmp.path(), |base| {
+            let path = fresh(base.join("crash"))?;
+            commit(&path, &[(3, 4)]);
+            fresh(path)
+        })
+        .unwrap_err();
+        let retained = std::fs::read_dir(tmp.path())
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .find(|p| {
+                p.file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .starts_with("crash-fuzz-")
+            })
+            .unwrap();
+        assert!(failed.contains(&retained.display().to_string()));
+
+        let completed = in_round_directory(tmp.path(), |base| {
+            let path = fresh(base.join("dry"))?;
+            commit(&path, &[(5, 6)]);
+            check_only_live_files(&FsDirectory::open(&path))?;
+            Ok(base.to_path_buf())
+        })
+        .unwrap();
+        assert!(!completed.exists());
+        assert_eq!(
+            read_model(&FsDirectory::open(retained.join("crash"))).unwrap(),
+            Some(Model::from([(3, 4)]))
+        );
+        for name in ["dry", "crash", "kill"] {
+            assert_eq!(
+                std::fs::read_to_string(tmp.join(name).join("keep")).unwrap(),
+                name
+            );
+        }
+        assert_eq!(
+            std::fs::read_to_string(tmp.join("kill.journal")).unwrap(),
+            "old"
+        );
+    }
+
+    #[test]
+    fn only_a_complete_sequence_prefix_can_survive_recovery() {
+        let mut run = ConcurrentRun {
+            ops: vec![
+                (4, 2, None),
+                (1, 1, Some(6)),
+                (3, 1, Some(7)),
+                (2, 2, Some(9)),
+            ],
+            uncertain: vec![
+                InterruptedOp {
+                    id: 3,
+                    version: Some(5),
+                    predecessor: None,
+                },
+                InterruptedOp {
+                    id: 1,
+                    version: None,
+                    predecessor: Some(3),
+                },
+            ],
+            last_commit: 2,
+            commits: 1,
+            error: None,
+        };
+        for (docs, past) in [
+            (vec![(1, 6), (2, 9)], 0),
+            (vec![(1, 7), (2, 9), (3, 5)], 2),
+            (vec![(1, 6), (2, 9), (3, 5)], 1),
+            (vec![(1, 7)], 2),
+            (vec![(2, 9)], 2),
+        ] {
+            assert_eq!(
+                run.operations_past_commit(&Model::from_iter(docs)),
+                Ok(past)
+            );
+        }
+        // No prefix can drop the second document while keeping the first at 6.
+        let err = run
+            .operations_past_commit(&Model::from([(1, 6)]))
+            .unwrap_err();
+        assert!(err.contains("no prefix"), "{err}");
+        assert!(err.contains("seq 2"), "{err}");
+        assert!(run
+            .operations_past_commit(&Model::from([(1, 7), (3, 4)]))
+            .is_err());
+    }
+
+    #[test]
+    fn interrupted_delete_cannot_skip_an_earlier_write_by_the_same_worker() {
+        let mut run = ConcurrentRun {
+            ops: vec![
+                (1, 1, Some(6)),
+                (2, 2, Some(9)),
+                (3, 2, None),
+                (4, 1, Some(7)),
+            ],
+            last_commit: 2,
+            uncertain: vec![InterruptedOp {
+                id: 1,
+                version: None,
+                predecessor: Some(4),
+            }],
+            ..Default::default()
+        };
+        assert!(run.operations_past_commit(&Model::from([(2, 9)])).is_err());
+        assert_eq!(run.operations_past_commit(&Model::new()), Ok(3));
+    }
+
+    #[test]
+    fn an_exited_child_is_never_reported_as_a_requested_kill() {
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .arg("--list")
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let finished = child.wait().unwrap();
+        assert!(finished.success());
+        assert_eq!(
+            wait_or_interrupt(&mut child, Duration::ZERO).unwrap(),
+            (finished, false)
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn only_the_requested_kill_counts_as_an_interruption() {
+        use std::os::unix::process::ExitStatusExt;
+        use std::process::ExitStatus;
+        assert_eq!(child_interrupted(ExitStatus::from_raw(0), true), Ok(false));
+        assert_eq!(child_interrupted(ExitStatus::from_raw(9), true), Ok(true));
+        for (raw, requested) in [(9, false), (11, true), (2 << 8, true)] {
+            assert!(child_interrupted(ExitStatus::from_raw(raw), requested).is_err());
+        }
+    }
+
+    #[test]
+    fn evidence_requires_each_publish_window_and_at_least_half_the_kills() {
+        let mut e = Evidence::default();
+        assert!(e
+            .require_power_loss_windows()
+            .unwrap_err()
+            .contains("last commit"));
+        let mut round = Round {
+            summary: String::new(),
+            visible: "last commit",
+            crashed_in: Some(Op::Add),
+            crash_point: "create".into(),
+            killed_mid_run: true,
+        };
+        e.record(&round);
+        assert!(e
+            .require_power_loss_windows()
+            .unwrap_err()
+            .contains("in-flight"));
+        round.visible = "in-flight commit";
+        round.crashed_in = Some(Op::TwoPhaseCommit);
+        round.killed_mid_run = false;
+        e.record(&round);
+        assert!(e
+            .require_power_loss_windows()
+            .unwrap_err()
+            .contains("rename"));
+        round.crash_point = "rename pending_segments_1".into();
+        e.record(&round);
+        e.require_power_loss_windows().unwrap();
+        e.require_kills_mid_run(2).unwrap();
+        assert_eq!(
+            e.require_kills_mid_run(3).unwrap_err(),
+            "only 1/3 kills landed mid-run"
+        );
+    }
+
+    #[test]
+    fn java_failures_retain_replay_arguments_in_the_log_tail() {
+        let report = failure_report(
+            3,
+            60,
+            " --concurrent",
+            Some("java's jars/*"),
+            Path::new("my  runs"),
+            "my  runs/run-1: error\nmore detail\n",
+        );
+        assert_eq!(report, "seed 3: FAIL -- my  runs/run-1: error more detail\nreplay: crash_fuzz --seed 3 --ops 60 --concurrent --java-cp 'java'\\''s jars/*' --dir 'my  runs'");
+    }
 }
