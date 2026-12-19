@@ -455,7 +455,7 @@ for case in "${CASES[@]}"; do
   IFS='|' read -r _ _ _ verifier _ <<<"$case"
   if [ -z "$ONLY" ] || [ "$verifier" = "$ONLY" ]; then selected+=("$case"); fi
 done
-if [ "${#selected[@]}" -eq 0 ]; then
+if [ "${#selected[@]}" -eq 0 ] && [ "$ONLY" != VerifyReplica ]; then
   echo "verify-write-path: no case for $ONLY" >&2; exit 2
 fi
 
@@ -504,8 +504,17 @@ done
 # ignored test or a test that returned early cannot satisfy this check.
 require_test() {
   local package="$1" suite="$2" name="$3" log="$WORK/$2.log"
+  shift 3
   if cargo test --quiet -p "$package" --test "$suite" -- --exact "$name" --show-output --format pretty >"$log" 2>&1 &&
       grep -Fxq "test $name ... ok" "$log" && ! grep -q skipped "$log"; then
+    local marker
+    for marker in "$@"; do
+      if ! grep -Fxq "$marker" "$log"; then
+        echo "  FAIL                $suite ($name) missing '$marker'"
+        failed=$((failed+1))
+        return
+      fi
+    done
     echo "  ok                  $suite ($name)"
   else
     echo "  FAIL                $suite ($name)"
@@ -519,6 +528,14 @@ if [ -z "$ONLY" ] || [ "$ONLY" = VerifyFilterCodecs ]; then
   FILTER_CODECS_INDEX_DIR="$WORK/filter-codecs" require_test lucene-test-framework filter_codecs_write_path java_written_segments
 fi
 
+# Verify the replica commits before the tests remove their temporary directories.
+if [ -z "$ONLY" ] || [ "$ONLY" = VerifyReplica ]; then
+  export LUCENE_REPLICA_CP="$CLASSES:$CP"
+  require_test lucene-replicator replicator_nrt_fixtures a_rust_replica_copies_a_point_a_java_primary_published \
+    "verified replica plain" "verified replica merged"
+  require_test lucene-replicator replicator_nrt replicas_follow_the_primary_point_by_point "verified replica rust"
+fi
+
 # Not a file format but the same contract: the Rust writer's write.lock and
 # Lucene's NativeFSLockFactory must exclude each other on one directory, or a
 # Rust and a Java IndexWriter could both open an index. The Rust test drives
@@ -529,7 +546,7 @@ if [ -n "$ONLY" ]; then
   [ "$failed" -eq 0 ] && echo "verify-write-path: ok (--only $ONLY)" || echo "verify-write-path: FAILED (--only $ONLY)"
   exit "$failed"
 fi
-total=$(( ${#CASES[@]} + 3 ))
+total=$(( ${#CASES[@]} + 5 ))
 LUCENE_CORE_JAR=$(lucene_resolve_jar lucene-core)
 export LUCENE_CORE_JAR
 require_test lucene-store native_lock_interop rust_and_java_native_locks_exclude_each_other

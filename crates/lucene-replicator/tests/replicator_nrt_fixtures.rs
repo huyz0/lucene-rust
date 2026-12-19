@@ -13,6 +13,8 @@
 //! * a Rust replica copies a point a Java primary published -- the bytes
 //!   arrive identical, and the reader over them sees Java's documents.
 
+mod common;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -266,6 +268,7 @@ fn a_rust_replica_copies_a_point_a_java_primary_published() {
 
         replica.close().unwrap();
         transport.close();
+        common::verify_replica(tmp.path(), &tag, point.version, point.primary_gen);
         assert!(
             *source.released.lock().unwrap() >= 1,
             "{tag}: point released"

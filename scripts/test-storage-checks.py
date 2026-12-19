@@ -52,6 +52,20 @@ class StorageChecks(unittest.TestCase):
                 )
                 self.assertEqual(result.returncode, expected, (result.stdout, result.stderr))
 
+        replica_tests = (
+            "test a_rust_replica_copies_a_point_a_java_primary_published ... ok\n"
+            "test replicas_follow_the_primary_point_by_point ... ok\n"
+            "verified replica plain\nverified replica rust"
+        )
+        for suffix, expected in (("", 1), ("\nverified replica merged", 0)):
+            with self.subTest(suffix=suffix):
+                result = subprocess.run(
+                    ["bash", script, "--only", "VerifyReplica"], cwd=SCRIPTS,
+                    env=dict(os.environ, PATH=f"{self.work}:{os.environ['PATH']}", LOG=replica_tests + suffix, RC="0"),
+                    capture_output=True,
+                )
+                self.assertEqual(result.returncode, expected, (result.stdout, result.stderr))
+
     def test_semantic_dump(self):
         path = self.work / "0.java.txt"
         queries = [f"term w{i} []" for i in range(10)] + [f"term x{i} []" for i in range(13)]

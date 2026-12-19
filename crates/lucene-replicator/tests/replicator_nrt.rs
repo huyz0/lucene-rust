@@ -6,11 +6,13 @@
 //! files' headers and footers, `segments_N` bytes from `SegmentInfos.write`);
 //! `replicator_nrt_fixtures.rs` checks those against Lucene's.
 
+mod common;
+
 use std::collections::BTreeSet;
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use lucene_codecs::field_infos::{FieldInfo, IndexOptions};
+use lucene_codecs::field_infos::{DocValuesType, FieldInfo, IndexOptions};
 use lucene_codecs::stored_fields::{Document, FieldValue, StoredField};
 use lucene_index::buffered_updates::Term;
 use lucene_index::index_writer::IndexWriter;
@@ -22,10 +24,16 @@ use lucene_util::test_support::TempDir;
 
 fn doc(id: &str) -> Document {
     Document {
-        fields: vec![StoredField {
-            field_number: 0,
-            value: FieldValue::String(id.to_string()),
-        }],
+        fields: vec![
+            StoredField {
+                field_number: 0,
+                value: FieldValue::String(id.to_string()),
+            },
+            StoredField {
+                field_number: 1,
+                value: FieldValue::Long(7 * i64::from(id.as_bytes()[0] - b'a')),
+            },
+        ],
     }
 }
 
@@ -51,11 +59,17 @@ struct Group {
 }
 
 fn primary_writer(primary_dir: &FsDirectory) -> Mutex<IndexWriter<'_>> {
-    let fields = vec![FieldInfo {
-        index_options: IndexOptions::Docs,
-        omit_norms: true,
-        ..FieldInfo::new("id", 0)
-    }];
+    let fields = vec![
+        FieldInfo {
+            index_options: IndexOptions::Docs,
+            omit_norms: true,
+            ..FieldInfo::new("id", 0)
+        },
+        FieldInfo {
+            doc_values_type: DocValuesType::Numeric,
+            ..FieldInfo::new("n", 1)
+        },
+    ];
     let version = LuceneVersion {
         major: 10,
         minor: 5,
@@ -63,6 +77,7 @@ fn primary_writer(primary_dir: &FsDirectory) -> Mutex<IndexWriter<'_>> {
     };
     let mut w = IndexWriter::open(primary_dir, fields, "Lucene104", version).unwrap();
     w.set_postings_field(Some("id")).unwrap();
+    w.set_doc_values_field(Some("n")).unwrap();
     Mutex::new(w)
 }
 
@@ -177,6 +192,7 @@ fn replicas_follow_the_primary_point_by_point() {
     let worker = std::thread::spawn(move || committing.commit());
     entered.recv_timeout(Duration::from_secs(30)).unwrap();
 
+    let first_reader = replicas[0].acquire().unwrap();
     // Point 2: a delete and an add; the replica keeps point 1's segment and
     // takes the new files only.
     {
@@ -246,10 +262,15 @@ fn replicas_follow_the_primary_point_by_point() {
         "the replica holds exactly its commit's files"
     );
 
+    assert_eq!(first_reader.num_docs(), 3);
+    assert_eq!(first_reader.doc_freq("id", b"d").unwrap(), 0);
+    drop(first_reader);
+
     // Restart: the replica reopens its commit, same primary.
     replica.close().unwrap();
     assert!(replica.is_closed());
     transports[0].close();
+    common::verify_replica(replica_tmps[0].path(), "rust", v2, 1);
     let transport = LocalReplicaHooks::new(primary.source(), None);
     let reopened = ReplicaNode::new(
         9,
