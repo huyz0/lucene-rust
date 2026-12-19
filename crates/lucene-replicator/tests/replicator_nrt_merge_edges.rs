@@ -37,6 +37,8 @@ fn wait_for(what: &str, mut done: impl FnMut() -> bool) {
 }
 
 struct Held {
+    reject_next: AtomicBool,
+    rejected: Mutex<Option<Arc<dyn CopyJob>>>,
     inner: Arc<LocalReplicaHooks>,
 }
 
@@ -54,7 +56,11 @@ impl ReplicaHooks for Held {
             .new_copy_job(core, reason, files, prev_files, high_priority, once_done)
     }
 
-    fn launch(&self, _job: Arc<dyn CopyJob>) -> Result<()> {
+    fn launch(&self, job: Arc<dyn CopyJob>) -> Result<()> {
+        if self.reject_next.swap(false, Ordering::SeqCst) {
+            *self.rejected.lock().unwrap() = Some(job);
+            return Err(lucene_search::Error::IllegalState("launch rejected".into()));
+        }
         Ok(())
     }
 
@@ -64,7 +70,9 @@ impl ReplicaHooks for Held {
 }
 
 struct Rig {
-    _tmps: Vec<TempDir>,
+    held: Arc<Held>,
+    _primary_tmp: TempDir,
+    replica_tmp: TempDir,
     log: Arc<Mutex<Vec<String>>>,
     inner: Arc<LocalReplicaHooks>,
     replica: Arc<ReplicaNode>,
@@ -113,18 +121,23 @@ fn rig(primary_gen: i64, replica_gen: i64) -> Rig {
 
     let rtmp = TempDir::new("replicator-mergeedge-replica");
     let inner = LocalReplicaHooks::new(primary.source(), None);
+    let held = Arc::new(Held {
+        inner: Arc::clone(&inner),
+        reject_next: AtomicBool::new(false),
+        rejected: Mutex::new(None),
+    });
     let replica = ReplicaNode::new(
         1,
         Arc::new(FsDirectory::open(rtmp.path())),
         Some(printer),
-        Arc::new(Held {
-            inner: Arc::clone(&inner),
-        }),
+        held.clone(),
     )
     .unwrap();
     replica.start(replica_gen).unwrap();
     Rig {
-        _tmps: vec![ptmp, rtmp],
+        held,
+        _primary_tmp: ptmp,
+        replica_tmp: rtmp,
         log,
         inner,
         replica,
@@ -200,6 +213,70 @@ fn an_nrt_point_that_needs_the_same_files_cancels_the_merge_copy() {
     rig.inner.launch(point).unwrap();
     wait_for("the point", || {
         !rig.replica.is_copying() && rig.replica.current_searching_version().unwrap() == rig.version
+    });
+    assert_eq!(rig.replica.acquire().unwrap().num_docs(), 1);
+    rig.close();
+}
+
+#[test]
+fn rejected_merge_launch_cancels_and_unregisters_the_job() {
+    let rig = rig(2, 2);
+    rig.held.reject_next.store(true, Ordering::SeqCst);
+    let finished = Arc::new(AtomicBool::new(false));
+    let result = rig
+        .replica
+        .launch_pre_copy_merge(Arc::clone(&finished), 2, (*rig.files).clone());
+    assert!(result
+        .err()
+        .unwrap()
+        .to_string()
+        .contains("launch rejected"));
+    let job = rig.held.rejected.lock().unwrap().take().unwrap();
+    assert!(job.failed());
+    assert_eq!(Arc::strong_count(&job), 1, "replica retained rejected job");
+    assert!(finished.load(Ordering::SeqCst));
+    rig.close();
+}
+
+#[test]
+fn partial_merge_rename_failure_signals_completion_and_cleans_up() {
+    let rig = rig(2, 2);
+    let finished = Arc::new(AtomicBool::new(false));
+    let job = rig
+        .replica
+        .launch_pre_copy_merge(Arc::clone(&finished), 2, (*rig.files).clone())
+        .unwrap();
+    job.run_blocking().unwrap();
+    // Leave the first rename intact and block the second destination.
+    let copied = job.core().state().copied_files.clone();
+    assert!(copied.len() > 2);
+    let blocker = rig.replica_tmp.path().join(copied.keys().nth(1).unwrap());
+    std::fs::create_dir(&blocker).unwrap();
+    let done = job.core().once_done.as_ref().unwrap();
+    assert!(done(job.as_ref()).is_err());
+    assert!(finished.load(Ordering::SeqCst));
+    assert!(job.failed());
+    assert!(!rig.logged("to pendingMergeFiles"));
+    let files = rig.replica.core().dir().list_all().unwrap();
+    for tmp in copied.values() {
+        assert!(!files.contains(tmp), "leaked {tmp}");
+    }
+    std::fs::remove_dir(blocker).unwrap();
+    // Retry the same merge, reusing the first complete file.
+    let retried = Arc::new(AtomicBool::new(false));
+    let retry = rig
+        .replica
+        .launch_pre_copy_merge(Arc::clone(&retried), 2, (*rig.files).clone())
+        .unwrap();
+    assert_eq!(retry.file_names_to_copy().len(), copied.len() - 1);
+    retry.run_blocking().unwrap();
+    retry.core().once_done.as_ref().unwrap()(retry.as_ref()).unwrap();
+    assert!(retried.load(Ordering::SeqCst));
+    let point = rig.replica.new_nrt_point(2, rig.version).unwrap().unwrap();
+    assert!(point.file_names_to_copy().is_empty());
+    rig.inner.launch(point).unwrap();
+    wait_for("the retried point", || {
+        rig.replica.current_searching_version().unwrap() == rig.version
     });
     assert_eq!(rig.replica.acquire().unwrap().num_docs(), 1);
     rig.close();
