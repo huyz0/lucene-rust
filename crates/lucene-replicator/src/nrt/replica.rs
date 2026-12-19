@@ -763,10 +763,9 @@ impl ReplicaNode {
         }
         let weak: Weak<Self> = Arc::downgrade(self);
         let names = file_names.clone();
-        let once_done: OnceDone = Arc::new(move |job: &dyn CopyJob| {
+        let complete = move |job: &dyn CopyJob| -> Result<()> {
             let Some(node) = weak.upgrade() else {
-                finished.store(true, Ordering::SeqCst);
-                return Ok(());
+                return job.cancel("replica dropped during merge copy", None);
             };
             node.merge_copy_jobs_remove(job);
             node.message(&format!(
@@ -800,7 +799,12 @@ impl ReplicaNode {
                         if abort {
                             job.cancel("merged segment was separately copied via NRT point", None)?;
                         } else {
-                            job.finish()?;
+                            if let Err(err) = job.finish() {
+                                // A partial rename leaves the unrenamed files owned by the job.
+                                let _ = job
+                                    .cancel("failed to finish merge copy", Some(&err.to_string()));
+                                return Err(err);
+                            }
                             node.message(&format!("merge pre copy finished files={names:?}"));
                             for f in &names {
                                 node.message(&format!("add file {f} to pendingMergeFiles"));
@@ -812,8 +816,14 @@ impl ReplicaNode {
                     node.message("merge copy finished with failure");
                 }
             }
-            finished.store(true, Ordering::SeqCst);
             Ok(())
+        };
+        let callback_finished = Arc::clone(&finished);
+        let once_done: OnceDone = Arc::new(move |job| {
+            // The primary waits on this flag even when finish or cancellation fails.
+            let result = complete(job);
+            callback_finished.store(true, Ordering::SeqCst);
+            result
         });
         let job = self.hooks.new_copy_job(
             &self.core,
@@ -823,10 +833,18 @@ impl ReplicaNode {
             false,
             Some(once_done),
         )?;
-        job.start()?;
-        debug_assert_eq!(job.file_names_to_copy().len(), job.file_names().len());
-        lock(&self.merge_copy_jobs).push(Arc::clone(&job));
-        self.hooks.launch(Arc::clone(&job))?;
+        let launch = || -> Result<()> {
+            job.start()?;
+            // A retry may already have files renamed by the previous attempt.
+            lock(&self.merge_copy_jobs).push(Arc::clone(&job));
+            self.hooks.launch(Arc::clone(&job))
+        };
+        if let Err(err) = launch() {
+            self.merge_copy_jobs_remove(job.as_ref());
+            let _ = job.cancel("failed to start merge copy", Some(&err.to_string()));
+            finished.store(true, Ordering::SeqCst);
+            return Err(err);
+        }
         Ok(job)
     }
 
