@@ -1063,6 +1063,36 @@ impl Scorer for CachedScorer {
         Ok(())
     }
 
+    fn fill_filter_bits(&mut self, min: i32, end: i32, words: &mut [u64]) -> Result<bool> {
+        if self.top_scores || self.score != 0.0 {
+            return Ok(false);
+        }
+        let CachedSet::Bits { bits, .. } = &*self.set else {
+            return Ok(false);
+        };
+        // A prior window may already have advanced past this one.
+        if self.doc >= end {
+            return Ok(true);
+        }
+        let lo = self.doc.max(min) as usize;
+        let hi = (end as usize).min(bits.len());
+        if lo < hi {
+            // Word zero starts at the window's aligned base, even when
+            // the iterator is several words ahead of the first document.
+            let base = min as usize >> 6;
+            let start = lo >> 6;
+            let stop = hi.div_ceil(64);
+            let dst = &mut words[start.saturating_sub(base)..stop.saturating_sub(base)];
+            dst.copy_from_slice(&bits.words()[start..stop]);
+            dst[0] &= u64::MAX << (lo & 63);
+            if hi & 63 != 0 {
+                *dst.last_mut().expect("nonempty bit range") &= (1u64 << (hi & 63)) - 1;
+            }
+        }
+        self.advance(end)?;
+        Ok(true)
+    }
+
     fn constant_bits(&self) -> Option<(Arc<CachedSet>, f32)> {
         (!self.emptied && matches!(&*self.set, CachedSet::Bits { .. }))
             .then(|| (Arc::clone(&self.set), self.score))

@@ -645,3 +645,42 @@ fn numeric_group_column_charges_members_and_value_order_to_the_cache() -> Result
     assert_eq!(lock(&cache.columns).bytes, 72);
     Ok(())
 }
+
+#[test]
+fn cached_filter_windows_mask_edges_and_resume_at_the_first_unseen_match() {
+    let mut bits = FixedBitSet::new(4200);
+    let ids = [0, 1, 63, 64, 65, 4158, 4159, 4160, 4199];
+    for &id in &ids {
+        bits.set(id);
+    }
+    let set = Arc::new(CachedSet::Bits {
+        bits,
+        cardinality: ids.len() as i64,
+    });
+    let mut scorer = CachedScorer::new(set.clone());
+    for (min, end, next) in [
+        (1, 63, 63),
+        (63, 4159, 4159),
+        (4159, 4160, 4160),
+        (4160, 8192, NO_MORE_DOCS),
+    ] {
+        let mut words = [0; 65];
+        assert!(scorer.fill_filter_bits(min, end, &mut words).unwrap());
+        let mut expected = [0; 65];
+        for &id in &ids {
+            if (min..end).contains(&(id as i32)) {
+                expected[(id >> 6) - (min as usize >> 6)] |= 1u64 << (id & 63);
+            }
+        }
+        assert_eq!(words, expected);
+        assert_eq!(scorer.doc_id(), next);
+    }
+    for mut skipped in [
+        CachedScorer::constant(set.clone(), 1.0, false),
+        CachedScorer::constant(set, 0.0, true),
+        CachedScorer::new(Arc::new(CachedSet::Docs(vec![1]))),
+    ] {
+        assert!(!skipped.fill_filter_bits(0, 64, &mut [0]).unwrap());
+        assert_eq!(skipped.doc_id(), -1);
+    }
+}
