@@ -754,13 +754,20 @@ fn apply_op(model: &mut Model, &(_, id, version): &(i64, i64, Option<i64>)) {
     };
 }
 
+struct InterruptedOp {
+    id: i64,
+    version: Option<i64>,
+    // The previous successful write by this worker, even on another ID.
+    predecessor: Option<i64>,
+}
+
 /// What a concurrent run did: each operation that returned, with its
 /// sequence number; the operations that failed (at most one per thread);
 /// the sequence number of the last commit that returned.
 #[derive(Default)]
 struct ConcurrentRun {
     ops: Vec<(i64, i64, Option<i64>)>,
-    uncertain: Vec<(i64, Option<i64>)>,
+    uncertain: Vec<InterruptedOp>,
     last_commit: i64,
     commits: usize,
     error: Option<String>,
@@ -778,38 +785,38 @@ impl ConcurrentRun {
             apply_op(&mut prefix, &ops[i]);
             i += 1;
         }
-        // An operation a thread saw fail (the crash) may or may not be in: its
-        // id is compared loosely -- either the prefix's value or the failed op's.
-        let matches = |prefix: &Model| {
-            let ids: BTreeSet<i64> = prefix.keys().chain(visible.keys()).copied().collect();
-            ids.into_iter().all(|id| {
-                let (want, got) = (prefix.get(&id), visible.get(&id));
-                want == got
-                    || self
-                        .uncertain
-                        .iter()
-                        .any(|&(u, v)| u == id && got == v.as_ref())
-            })
-        };
-        let mut found = matches(&prefix).then_some(i);
-        while found.is_none() && i < ops.len() {
-            apply_op(&mut prefix, &ops[i]);
-            i += 1;
-            if matches(&prefix) {
-                found = Some(i);
+        let committed = i;
+        loop {
+            // Each worker has its own IDs. An interrupted write can be
+            // visible only after all earlier writes by that worker.
+            let through = i.checked_sub(1).map(|last| ops[last].0);
+            let ids: BTreeSet<_> = prefix.keys().chain(visible.keys()).copied().collect();
+            let mut interrupted = 0;
+            let matches = ids.into_iter().all(|id| {
+                let got = visible.get(&id);
+                if prefix.get(&id) == got {
+                    return true;
+                }
+                interrupted += 1;
+                self.uncertain.iter().any(|op| {
+                    op.id == id && op.version.as_ref() == got && op.predecessor <= through
+                })
+            });
+            if matches {
+                return Ok(i - committed + interrupted);
             }
+            let Some(op) = ops.get(i) else { break };
+            apply_op(&mut prefix, op);
+            i += 1;
         }
-        let at = found.ok_or_else(|| {
-            format!(
+        Err(            format!(
                 "visible state ({} docs) is no prefix of the {} ops at or past the last commit (seq {}){}",
                 visible.len(),
                 ops.len(),
                 self.last_commit,
                 first_difference(visible, &prefix)
             )
-        })?;
-        let past_commit = ops[..at].iter().filter(|o| o.0 > self.last_commit).count();
-        Ok(past_commit)
+        )
     }
 }
 
@@ -843,6 +850,7 @@ fn concurrent_run(dir: &CrashingDirectory, seed: u64, num_ops: usize) -> Concurr
             let (writer, stop, working, shared, fail) = (&writer, &stop, &working, &shared, &fail);
             scope.spawn(move || {
                 let mut rng = Rng::new(seed ^ ((t as u64 + 1) << 40));
+                let mut predecessor = None;
                 let mut versions: BTreeMap<i64, i64> = BTreeMap::new();
                 for _ in 0..num_ops / threads {
                     if stop.load(Ordering::Acquire) || dir.crashed() {
@@ -865,11 +873,16 @@ fn concurrent_run(dir: &CrashingDirectory, seed: u64, num_ops: usize) -> Concurr
                                 Some(v) => versions.insert(id, v),
                                 None => versions.remove(&id),
                             };
+                            predecessor = Some(seq);
                             shared.lock().unwrap().ops.push((seq, id, after));
                         }
                         Err(e) => {
                             if dir.crashed() {
-                                shared.lock().unwrap().uncertain.push((id, after));
+                                shared.lock().unwrap().uncertain.push(InterruptedOp {
+                                    id,
+                                    version: after,
+                                    predecessor,
+                                });
                             } else {
                                 fail(format!("thread {t}: {e}"));
                             }
@@ -906,10 +919,10 @@ fn concurrent_run(dir: &CrashingDirectory, seed: u64, num_ops: usize) -> Concurr
             std::thread::sleep(Duration::from_micros(200 + rng.below(3000)));
         }
         stop.store(true, Ordering::Release);
-        if let Ok(Err(e)) = merger.join() {
-            if !dir.crashed() {
-                fail(format!("merge thread: {e}"));
-            }
+        match merger.join() {
+            Err(_) => fail("merge thread panicked".to_owned()),
+            Ok(Err(e)) if !dir.crashed() => fail(format!("merge thread: {e}")),
+            _ => {}
         }
     });
     let s = shared.into_inner().unwrap();
@@ -944,6 +957,38 @@ fn child(seed: u64, path: &Path, num_ops: usize) {
     }
 }
 
+fn child_interrupted(status: std::process::ExitStatus, requested: bool) -> Result<bool, String> {
+    if status.success() {
+        return Ok(false);
+    }
+    #[cfg(unix)]
+    let killed = std::os::unix::process::ExitStatusExt::signal(&status) == Some(9);
+    #[cfg(not(unix))]
+    let killed = status.code().is_none();
+    if requested && killed {
+        Ok(true)
+    } else {
+        Err(format!("the child failed on its own: {status}"))
+    }
+}
+
+fn wait_or_interrupt(
+    child: &mut std::process::Child,
+    delay: Duration,
+) -> std::io::Result<(std::process::ExitStatus, bool)> {
+    let started = Instant::now();
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok((status, false));
+        }
+        if started.elapsed() >= delay {
+            let requested = child.kill().is_ok();
+            return Ok((child.wait()?, requested));
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
 /// One `kill -9` round for `seed`.
 fn kill_round(
     seed: u64,
@@ -960,21 +1005,8 @@ fn kill_round(
         .spawn()
         .map_err(|e| format!("spawn: {e}"))?;
     let delay = Duration::from_millis(5 + Rng::new(seed ^ 0x4b11).below(400));
-    let started = Instant::now();
-    while started.elapsed() < delay {
-        if child.try_wait().map_err(|e| e.to_string())?.is_some() {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(1));
-    }
-    let _ = child.kill(); // SIGKILL
-    let status = child.wait().map_err(|e| e.to_string())?;
-    // Killed: no exit code. Finished before the kill: code 0. Anything else
-    // is the writer failing on its own.
-    let killed_mid_run = status.code().is_none();
-    if status.code().is_some_and(|c| c != 0) {
-        return Err(format!("the child failed on its own: {status}"));
-    }
+    let (status, requested) = wait_or_interrupt(&mut child, delay).map_err(|e| e.to_string())?;
+    let killed_mid_run = child_interrupted(status, requested)?;
 
     let text = std::fs::read_to_string(&journal).unwrap_or_default();
     let (mut ended, mut begun) = (0usize, 0usize);
@@ -1367,16 +1399,28 @@ mod tests {
                 (3, 1, Some(7)),
                 (2, 2, Some(9)),
             ],
-            uncertain: vec![(3, Some(5)), (1, None)],
+            uncertain: vec![
+                InterruptedOp {
+                    id: 3,
+                    version: Some(5),
+                    predecessor: None,
+                },
+                InterruptedOp {
+                    id: 1,
+                    version: None,
+                    predecessor: Some(3),
+                },
+            ],
             last_commit: 2,
             commits: 1,
             error: None,
         };
         for (docs, past) in [
             (vec![(1, 6), (2, 9)], 0),
-            (vec![(1, 7), (2, 9), (3, 5)], 1),
+            (vec![(1, 7), (2, 9), (3, 5)], 2),
+            (vec![(1, 6), (2, 9), (3, 5)], 1),
             (vec![(1, 7)], 2),
-            (vec![(2, 9)], 0),
+            (vec![(2, 9)], 2),
         ] {
             assert_eq!(
                 run.operations_past_commit(&Model::from_iter(docs)),
@@ -1392,6 +1436,54 @@ mod tests {
         assert!(run
             .operations_past_commit(&Model::from([(1, 7), (3, 4)]))
             .is_err());
+    }
+
+    #[test]
+    fn interrupted_delete_cannot_skip_an_earlier_write_by_the_same_worker() {
+        let mut run = ConcurrentRun {
+            ops: vec![
+                (1, 1, Some(6)),
+                (2, 2, Some(9)),
+                (3, 2, None),
+                (4, 1, Some(7)),
+            ],
+            last_commit: 2,
+            uncertain: vec![InterruptedOp {
+                id: 1,
+                version: None,
+                predecessor: Some(4),
+            }],
+            ..Default::default()
+        };
+        assert!(run.operations_past_commit(&Model::from([(2, 9)])).is_err());
+        assert_eq!(run.operations_past_commit(&Model::new()), Ok(3));
+    }
+
+    #[test]
+    fn an_exited_child_is_never_reported_as_a_requested_kill() {
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .arg("--list")
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let finished = child.wait().unwrap();
+        assert!(finished.success());
+        assert_eq!(
+            wait_or_interrupt(&mut child, Duration::ZERO).unwrap(),
+            (finished, false)
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn only_the_requested_kill_counts_as_an_interruption() {
+        use std::os::unix::process::ExitStatusExt;
+        use std::process::ExitStatus;
+        assert_eq!(child_interrupted(ExitStatus::from_raw(0), true), Ok(false));
+        assert_eq!(child_interrupted(ExitStatus::from_raw(9), true), Ok(true));
+        for (raw, requested) in [(9, false), (11, true), (2 << 8, true)] {
+            assert!(child_interrupted(ExitStatus::from_raw(raw), requested).is_err());
+        }
     }
 
     #[test]

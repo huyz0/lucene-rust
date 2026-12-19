@@ -250,6 +250,9 @@ fn main() {
                     let k = rng.below(ids) as usize;
                     let id = format!("t{t}x{k}");
                     let term = Term::new("id", id.clone().into_bytes());
+                    // A commit may include the write before the writer returns.
+                    // Keep its log locked until the sequence number is visible.
+                    let mut log = logs[t].lock().unwrap();
                     let op = if rng.below(10) < 8 {
                         versions[k] += 1;
                         let seq = w
@@ -260,7 +263,7 @@ fn main() {
                         let seq = w.delete_documents_by_term(&[term]).expect("delete");
                         (seq, id, None)
                     };
-                    logs[t].lock().unwrap().push(op);
+                    log.push(op);
                     ops_done.fetch_add(1, Ordering::Relaxed);
                 }
             });
