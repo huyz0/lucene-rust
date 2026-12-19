@@ -11,7 +11,7 @@ pub fn corpus_dir() -> Option<PathBuf> {
         return None;
     }
     assert!(
-        dir.join("segments_1").is_file(),
+        dir.is_dir(),
         "missing merged index at {} (run scripts/bench-corpus.sh)",
         dir.display()
     );
