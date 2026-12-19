@@ -21,6 +21,17 @@ import static org.junit.Assert.assertTrue;
 
 public class MlPipelineTest {
     @Test
+    public void scheduledJobsWaitForClusterStateAndManagerElection() {
+        var beforeJoin = MlRoutingSync.scheduledState(false, () -> {
+            throw new AssertionError("cluster state read before initialization");
+        });
+        org.junit.Assert.assertFalse(MlRoutingSync.localManager(beforeJoin));
+        var empty = org.opensearch.cluster.ClusterState.EMPTY_STATE;
+        org.junit.Assert.assertSame(empty, MlRoutingSync.scheduledState(true, () -> empty));
+        org.junit.Assert.assertFalse(MlRoutingSync.localManager(empty));
+    }
+
+    @Test
     public void outputPathsDistinguishLiteralKeysAndFullResponse() {
         var values = Map.of("a.b", 1, "a", Map.of("b", 2));
         assertEquals(1, InferenceMapping.outputField(values, "a.b", false, false));

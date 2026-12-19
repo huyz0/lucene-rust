@@ -13,6 +13,9 @@ The heavy OpenSearch k-NN job and `scripts/lr test full` also run the
 [ML Commons and mixed-node checks](plugin-parity.md). Each selected ML
 and Neural Search section must compare at least one result. The mixed
 test uses one worker per model to exercise both transport directions.
+The separate ML recovery job interrupts workers and coordinators on
+disposable stock, accelerated and mixed clusters. It checks overlapping
+deployment requests, retries and predictions on the surviving nodes.
 
 ## The one required check: `ci-ok`
 
@@ -38,7 +41,7 @@ turns them all on.
 On a push to main, a change to `docs/`, a `*.md` file or the licence files runs `checks` only:
 the parity ledger and its size budget, the port inventory, the licence table,
 the arithmetic and port-invariant gates. A change only under
-`opensearch-plugin/` runs `checks` and the three OpenSearch jobs.
+`opensearch-plugin/` runs `checks` and the selected OpenSearch jobs.
 
 The filters err towards running: `scripts/` turns on everything that calls a
 script, and any crate turns on the plugin jobs, because lucene-ffi links them

@@ -279,17 +279,19 @@ def run_rows(index, rows, label, plugin, stock, shards, expect_override=None):
     """Each row on the stock node (the reference) and on the plugin node: same
     answer, and the plugin's counters show where it ran."""
     on(stock)
-    reference = {}
+    reference, rejected = {}, {}
     for name, body, _ in rows:
-        url, b = vo.search_url(index, body)
         try:
-            reference[name] = vo.shape(vo.complete(vo.search(index, body)), b)
+            reference[name] = vo.matrix_reference(index, name, body, rejected)
         except RuntimeError as e:
             vo.UNVERIFIABLE.append(f"{label} {index} [{name}]")
-            print(f"UNVERIFIABLE: {label} {index} [{name}]: the stock node failed: {str(e)[:300]}")
+            vo.check(False, f"{label} {index} [{name}] reference failed: {str(e)[:300]}")
     on(plugin)
     native = 0
     for name, body, expect in rows:
+        if name in rejected:
+            vo.compare_rejection(index, name, body, label, rejected[name])
+            continue
         if name not in reference:
             continue
         expect = expect_override or expect
@@ -331,16 +333,27 @@ def run_rows(index, rows, label, plugin, stock, shards, expect_override=None):
     return native
 
 
+def upgrade_rows(rows):
+    # On restored or merged shards without deletions, a single term can
+    # shortcut counting even with track_total_hits. The resulting competitive
+    # iterator calls advance() on a stock multi-value wrapper that throws.
+    for name, body, expect in rows:
+        if name in ("sort mode avg", "nested avg desc"):
+            text = body["query"]["match"]["body"]
+            body = {**body, "track_total_hits": True, "query": {"match": {"body": text + " beta"}}}
+        yield name, body, expect
+
+
 def serve_all(label, plugin, stock, prefix="", merged=False):
     native = 0
     for base, shards in (("single", 1), ("multi", 3)):
         index = prefix + base
-        native += run_rows(index, vo.matrix() + vector_rows(False), label, plugin, stock, shards)
+        native += run_rows(index, list(upgrade_rows(vo.matrix())) + vector_rows(False), label, plugin, stock, shards)
     # Once a force merge has dropped every deletion, OpenSearch answers a term's total without
     # counting (shortcutTotalHitCount), which leaves a count limit of `size`: past it Lucene's
     # comparator skips, which a nested key does not natively, so such a sort falls back.
     # Rows that stay in Java anyway (an aggregation it cannot run) keep their own reason.
-    nest = [(n, b, e) for n, b, e in vo.nested_rows()]
+    nest = list(upgrade_rows(vo.nested_rows()))
     if merged:
         # A sort that sums, averages or filters the children: stock is not its reference here.
         oracle = {"nested double sum", "nested double avg missing", "nested float sum",

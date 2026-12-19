@@ -40,8 +40,10 @@ finds or downloads its own the same way, unless --our-libtorch names one
 Needs the plugin zip in opensearch-plugin/build/distributions
 (`gradle -p opensearch-plugin bundlePlugin`).
 """
+from contextlib import ExitStack
 import argparse, base64, glob, hashlib, http.server, importlib.util, io, json, os, shutil, subprocess, sys, threading, time, zipfile
 import struct, urllib.error, urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "opensearch-plugin", "e2e"))
@@ -169,6 +171,17 @@ def serve(zips):
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
 
+def same_flags(a, b):
+    """Python considers True == 1 even in nested task and model documents."""
+    if isinstance(a, bool) or isinstance(b, bool):
+        return a is b
+    if isinstance(a, dict) and isinstance(b, dict):
+        return all(same_flags(a[k], b[k]) for k in a.keys() & b.keys())
+    if isinstance(a, (tuple, list)) and isinstance(b, (tuple, list)):
+        return all(same_flags(x, y) for x, y in zip(a, b))
+    return True
+
+
 class Check:
     def __init__(self):
         self.rows, self.failed = 0, []
@@ -184,7 +197,7 @@ class Check:
 
     def same(self, what, ours, stock):
         self.rows += 1
-        if ours != stock:
+        if ours != stock or not same_flags(ours, stock):
             self.failed.append(f"{what}: ours {ours!r} stock {stock!r}")
 
     def true(self, what, cond, detail=""):
@@ -229,6 +242,8 @@ def close(a, b):
 
 def approx(a, b):
     """Equal, floats within TOLERANCE, byte buffers compared as their little-endian floats."""
+    if isinstance(a, bool) or isinstance(b, bool):
+        return a is b
     if isinstance(a, dict) and isinstance(b, dict):
         if a.keys() != b.keys():
             return False
@@ -498,6 +513,73 @@ def interrupted(c, ours, stock, z):
             node.call("DELETE", model)
 
 
+def stock_model_conflict(path, status, response):
+    """The stock coordinator's optimistic update lost a race on this model."""
+    if status != 409 or not isinstance(response, dict) or response.get("status") != 409:
+        return False
+    mid = path.rsplit("/", 1)[-1]
+    error = response.get("error")
+    if not isinstance(error, dict):
+        return False
+    cause = error.get("caused_by")
+    return (error.get("type") == "status_exception"
+            and error.get("reason") == f"Document version conflict updating {mid} in index .plugins-ml-model"
+            and isinstance(cause, dict)
+            and cause.get("type") == "version_conflict_engine_exception"
+            and cause.get("index") == ".plugins-ml-model"
+            and str(cause.get("reason")).startswith(f"[{mid}]: version conflict,"))
+
+
+def remote_deploy_pair(node, path, *, stock=False):
+    """Race two explicit remote loads. A submission arriving after completion is a warm hit."""
+    barrier = threading.Barrier(2)
+
+    def submit():
+        barrier.wait(timeout=10)
+        return node.call("POST", path + "/_deploy")
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        tasks = [pool.submit(submit) for _ in range(2)]
+        replies = [task.result() for task in tasks]
+    ids = []
+    for status, response in replies:
+        if status == 200:
+            ids.append(response["task_id"])
+        elif not stock or not stock_model_conflict(path, status, response):
+            raise AssertionError(("unexpected deployment response", status, response))
+    if not ids or len(set(ids)) != len(ids):
+        raise AssertionError(("missing or duplicate remote tasks", replies))
+    results = [node.task(task_id) for task_id in ids]
+    if len(ids) == 1:
+        # Stock can reject a concurrent model document update before it
+        # returns a task. Require the winner to complete, then resubmit
+        # the loser once and still verify two independent task results.
+        if results[0]["state"] != "COMPLETED" or results[0].get("error"):
+            raise AssertionError(("competing deployment failed", results))
+        second = node.ok("POST", path + "/_deploy")["task_id"]
+        if second in ids:
+            raise AssertionError(("duplicate remote task id", second))
+        warm = node.task(second)
+        if warm["state"] != "COMPLETED" or warm.get("error"):
+            raise AssertionError(("resubmitted deployment failed", warm))
+        results.append(warm)
+    if not any(t["state"] == "COMPLETED" for t in results):
+        raise AssertionError(("neither deployment succeeded", results))
+    for task in results:
+        if task["state"] == "COMPLETED" and not task.get("error"):
+            continue
+        if task["state"] != "FAILED" or json.loads(task.get("error", "{}")) != {
+                task["worker_node"][0]: "Duplicate deploy model task"}:
+            raise AssertionError(("unexpected remote task", task))
+    # A duplicate failure must not prevent another explicit deployment.
+    retry = node.task(node.ok("POST", path + "/_deploy")["task_id"])
+    if retry["state"] != "COMPLETED" or retry.get("error"):
+        raise AssertionError(("remote retry", retry))
+    prediction = node.ok("POST", path + "/_predict", {"parameters": {"q": "x"}})
+    if not prediction.get("inference_results"):
+        raise AssertionError(("remote prediction", prediction))
+
+
 def task_limits(c, ours, stock, z):
     base = "/_plugins/_ml/"
     root = "plugins.ml_commons."
@@ -562,6 +644,8 @@ def task_limits(c, ours, stock, z):
                 status, result = n.call("POST", remote + "/_predict", {"parameters": {"q": "x"}})
                 c.same(side + " model disables implicit deployment", (status, result.get("error", {}).get("reason")),
                        (400, "Auto deployment disabled for this model, please deploy model first Model ID: " + reg["model_id"]))
+                settings({keys[0]: 2})
+                remote_deploy_pair(n, remote, stock=side == "stock")
             finally:
                 n.call("POST", remote + "/_undeploy")
                 n.call("DELETE", remote)
@@ -634,6 +718,19 @@ def placement(c, ours, stock, z):
 
 
 def models(c, ours, stock, zips):
+    # A stale MLSyncUpCron routing snapshot can overwrite a successful
+    # undeploy with DEPLOY_FAILED. Isolate these direct lifecycle writes,
+    # as in ml-remote-check. The interrupted section exercises reconciliation.
+    key = "plugins.ml_commons.sync_up_job_interval_in_seconds"
+    with ExitStack() as restore:
+        for node in (ours, stock):
+            prior = node.ok("GET", "/_cluster/settings?flat_settings=true")["transient"].get(key)
+            restore.callback(node.ok, "PUT", "/_cluster/settings", {"transient": {key: prior}})
+            node.ok("PUT", "/_cluster/settings", {"transient": {key: 0}})
+        compare_models(c, ours, stock, zips)
+
+
+def compare_models(c, ours, stock, zips):
     texts = golden.TEXTS
     for name, model_type in golden.MODELS:
         z = zips[name]
@@ -657,7 +754,8 @@ def models(c, ours, stock, zips):
                                   {"text_docs": ["hello world"], "target_response": ["sentence_embedding"]})
                 s_del, r_del = n.call("DELETE", f"/_plugins/_ml/models/{mid}")
                 u = n.ok("POST", f"/_plugins/_ml/models/{mid}/_undeploy")
-                _, mu = n.call("GET", f"/_plugins/_ml/models/{mid}")
+                mu = n.ok("GET", f"/_plugins/_ml/models/{mid}")
+                c.same(f"{label} {side} post-undeploy state", mu.get("model_state"), "UNDEPLOYED")
                 s_d2, _ = n.call("DELETE", f"/_plugins/_ml/models/{mid}")
                 s_g, r_g = n.call("GET", f"/_plugins/_ml/models/{mid}")
                 state[side] = dict(register=(r.get("status"), pick(t, TASK_FIELDS)), model=pick(m, MODEL_FIELDS),
@@ -665,7 +763,7 @@ def models(c, ours, stock, zips):
                                    deploy_task=pick(dt, TASK_FIELDS), deployed=pick(md, MODEL_FIELDS), outs=outs,
                                    target=(s_t, o_t), delete_deployed=(s_del, reason(r_del)),
                                    undeploy=sorted(v["stats"][mid] for v in u.values()),
-                                   undeployed=pick(mu if "error" not in mu else {}, ["model_state", "planning_worker_node_count", "current_worker_node_count"]),
+                                   undeployed=pick(mu, ["model_state", "planning_worker_node_count", "current_worker_node_count"]),
                                    delete=s_d2, get_deleted=(s_g, reason(r_g).replace(mid, "<id>")))
             a, b = state["ours"], state["stock"]
             for k in ("register", "model", "before", "deploy", "deploy_task", "deployed", "delete_deployed",

@@ -64,7 +64,33 @@ def searches(call):
     return {s["routing"]["node"]: s["search"]["query_total"] for s in shards}
 
 
-def check(calls, names, requests, stage):
+def denied_rerank(call, path, requests, stage, coordinator, stock):
+    # Stock MLInferenceSearchResponseProcessor sizes a grouped listener for
+    # all hits, but stops dispatch on the first failure. A fast 403 can leave
+    # it waiting forever for the next hit. Check both visible hits separately
+    # there, with the hidden hit in each query. Keep the multi-hit denial on
+    # accelerated coordinators and multi-hit success on every coordinator.
+    expected = ["1", "4"]
+    hits = call("POST", path, {"query": {"match_all": {}}}, "other")["hits"]["hits"]
+    if sorted(h["_id"] for h in hits) != expected:
+        raise AssertionError(("denial precondition", stage, coordinator, hits))
+    probes = [{"query": {"match_all": {}}}]
+    if stock:
+        probes = []
+        for doc in expected:
+            query = {"query": {"ids": {"values": [doc, "9"]}}}
+            hits = call("POST", path, query, "other")["hits"]["hits"]
+            if [h["_id"] for h in hits] != [doc]:
+                raise AssertionError(("single-hit denial precondition", stage, coordinator, doc, hits))
+            probes.append(query)
+    for query in probes:
+        mark = len(requests)
+        call("POST", path + "&search_pipeline=visible", query, "other", 403)
+        if len(requests) != mark:
+            raise AssertionError(("denied rerank called provider", stage, coordinator))
+
+
+def check(calls, names, requests, stage, stock_workers):
     for i, call in enumerate(calls):
         label = f"ITEM-{stage}-{i}"
         lower = label.lower()
@@ -82,14 +108,7 @@ def check(calls, names, requests, stage):
         shard = names[(i+1) % 3]
         path = f"ranked/_search?preference=_only_nodes:{shard}"
         query = {"query": {"match_all": {}}}
-        # The denied caller can read the same filtered documents without inference.
-        hits = call("POST", path, query, "other")["hits"]["hits"]
-        if sorted(h["_id"] for h in hits) != ["1", "4"]:
-            raise AssertionError(("denial precondition", hits))
-        mark = len(requests)
-        call("POST", path + "&search_pipeline=visible", query, "other", 403)
-        if len(requests) != mark:
-            raise AssertionError(("denied rerank called provider", stage, i))
+        denied_rerank(call, path, requests, stage, names[i], names[i] in stock_workers)
         for user in ("owner", "peer"):
             mark = len(requests)
             hits = call("POST", path + "&search_pipeline=visible", query, user)["hits"]["hits"]

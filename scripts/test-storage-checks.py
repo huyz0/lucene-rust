@@ -12,7 +12,11 @@ validate = runpy.run_path(str(SCRIPTS / "check-op-stream.py"))["validate"]
 
 class StorageChecks(unittest.TestCase):
     def setUp(self):
-        work = tempfile.TemporaryDirectory()
+        # Docker mounts /tmp noexec. A skipped stand-in would invoke real
+        # cargo or javac via PATH, so use the executable build directory.
+        target = Path(os.environ.get("CARGO_TARGET_DIR", SCRIPTS.parent / "target")).resolve()
+        target.mkdir(parents=True, exist_ok=True)
+        work = tempfile.TemporaryDirectory(dir=target)
         self.addCleanup(work.cleanup)
         self.work = Path(work.name)
 
@@ -38,6 +42,7 @@ class StorageChecks(unittest.TestCase):
                 '#!/bin/bash\nif [[ "$1" = test ]]; then echo "$LOG"; exit "$RC"; fi\n'
             )
             tool.chmod(0o755)
+            self.assertTrue(os.access(tool, os.X_OK), f"stand-in is not executable: {tool}")
         passed = "test java_written_segments ... ok"
         for log, rc, expected in (
             (passed, 0, 0), (passed, 1, 1), (passed + "\nskipped", 0, 1),

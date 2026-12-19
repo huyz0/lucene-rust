@@ -278,10 +278,41 @@ def controller(calls, mid, stage, stock_workers):
     print("Verified controller at stage", stage, flush=True)
 
 
-def await_workers(call, local, worker=None, absent=False):
-    expected = {worker} if worker else set(call("GET", "_nodes")["nodes"])
-    if absent:
-        expected = set()
+class IncompleteDeployment(AssertionError):
+    def __init__(self, expected, actual, plans):
+        super().__init__(("incomplete deployments", expected, actual, plans))
+        self.expected, self.actual, self.plans = expected, actual, plans
+
+    def stock_conflict(self, joining, offsets):
+        # Stock 3.9 submits its retry counter update and the deployment
+        # concurrently. Only retry a failure of the deployment itself, for
+        # the exact missing model, in fresh stock logs from this join.
+        missing = {mid: ids for mid, ids in self.actual.items() if ids != self.expected}
+        if joining not in self.expected or not missing:
+            return False
+        for mid, workers in missing.items():
+            plan = self.plans[mid]
+            if (workers != self.expected - {joining} or plan["model_state"] != "PARTIALLY_DEPLOYED"
+                    or set(plan["planning_worker_nodes"] or []) != self.expected
+                    or plan["current_worker_node_count"] != len(workers)
+                    or plan["deploy_to_all_nodes"] is not True or not plan["auto_redeploy_retry_times"]):
+                return False
+            failure = (f"Failed to deploy model {mid}\nOpenSearchStatusException[Document version conflict "
+                       f"updating {mid} in index .plugins-ml-model]; nested: VersionConflictEngineException[[{mid}]:")
+            if not any(f"TransportDeployModelAction] [{name}] {failure}" in nodectl.logs(name)[offset:]
+                       for name, offset in offsets.items()):
+                return False
+        return True
+
+
+def await_workers(call, local, worker=None, absent=False, members=None):
+    if worker or absent:
+        expected = set() if absent else {worker}
+    else:
+        nodes = call("GET", "_nodes")["nodes"]
+        if members is not None and sorted(node["name"] for node in nodes.values()) != sorted(members):
+            raise AssertionError(("unexpected deployment membership", members, list(nodes)))
+        expected = set(nodes)
     for _ in range(90):
         profiles = call("GET", "_plugins/_ml/profile/models?view=model").get("models", {})
         actual = {mid: set(profiles.get(mid, {}).get("worker_nodes", [])) for mid, _ in local}
@@ -293,7 +324,38 @@ def await_workers(call, local, worker=None, absent=False):
         model = call("GET", "_plugins/_ml/models/" + mid)
         plans[mid] = {k: model.get(k) for k in ("model_state", "planning_worker_nodes", "current_worker_node_count",
                                                 "auto_redeploy_retry_times", "deploy_to_all_nodes")}
-    raise AssertionError(("incomplete deployments", expected, actual, plans))
+    raise IncompleteDeployment(expected, actual, plans)
+
+
+def await_survivors(call):
+    health = call("GET", "_cluster/health?wait_for_nodes=2&wait_for_status=yellow&timeout=20s")
+    if health["timed_out"]:
+        raise AssertionError(health)
+
+
+def await_replacement(names, calls, i, deployed, offsets):
+    await_cluster(names, calls)
+    try:
+        for caller in calls:
+            await_workers(caller, deployed, members=names)
+    except IncompleteDeployment as failure:
+        nodes = calls[0]("GET", "_nodes")["nodes"]
+        joining = next(k for k, node in nodes.items() if node["name"] == names[i])
+        if not failure.stock_conflict(joining, offsets):
+            raise
+        # Rejoin once without manually deploying any models. All original
+        # worker, permission and inference checks still apply.
+        print("Stock deployment version conflict, repeating join", names[i], failure, flush=True)
+        nodectl.stop(names[i])
+        remaining = [name for name in names if name != names[i]]
+        for j, caller in enumerate(calls):
+            if j != i:
+                await_survivors(caller)
+                await_workers(caller, deployed, members=remaining)
+        nodectl.start(names[i], wait=False)
+        await_cluster(names, calls)
+        for caller in calls:
+            await_workers(caller, deployed, members=names)
 
 
 def snapshot(call, stage):
@@ -634,8 +696,9 @@ def run():
             await_cluster(names, calls)
             mapping = ml_mapped.setup(calls[0], f"http://127.0.0.1:{server.server_port}/mapped", resources[0])
             await_cluster(names, calls)
-            await_workers(calls[0], [(mapping, None)])
-            ml_mapped.check(calls, names, mapped, 0)
+            for caller in calls:
+                await_workers(caller, [(mapping, None)], members=names)
+            ml_mapped.check(calls, names, mapped, 0, stock_workers)
             highlighter = register_highlights(calls[0], resources[0], f"http://127.0.0.1:{server.server_port}/highlights")
             await_cluster(names, calls)
             fragments = highlights(calls, names, highlighter, highlight_requests)
@@ -655,26 +718,33 @@ def run():
                 # Training, controllers and snapshots can add indices after the
                 # last restart. Do not stop a primary before its replica is ready.
                 await_cluster(names, calls)
+                deployed = [*local, (resources[2], None), (mapping, None), (highlighter, None), (chat[2], None)]
+                for caller in calls:
+                    await_workers(caller, deployed, members=names)
                 nodectl.stop(names[i])
                 survivors = [call for j, call in enumerate(calls) if j != i]
                 for j, call in enumerate(survivors):
-                    health = call("GET", "_cluster/health?wait_for_nodes=2&wait_for_status=yellow&timeout=20s")
-                    if health["timed_out"]:
-                        raise AssertionError(health)
+                    await_survivors(call)
                     call("PUT", f"records/_doc/transition-{stage}-{j}?pipeline=embed&refresh=true",
                          {"body": "hello"}, status=201)
+                # The replacement reuses its persistent node ID. Wait for ML
+                # routing on both survivors to drop the departed worker so
+                # a stale route cannot count as a recovered deployment.
+                remaining = [name for name in names if name != names[i]]
+                for caller in survivors:
+                    await_workers(caller, deployed, members=remaining)
+                offsets = {name: len(nodectl.logs(name)) for name in stock_workers if name != names[i]}
                 launch(i, stage <= 3)
-                await_cluster(names, calls)
+                await_replacement(names, calls, i, deployed, offsets)
                 if stage == 3:
                     mid, vector = register_local(calls[0], resources[0], archive, "tiny-bert-accelerated")
                     if any(abs(a - b) > 1e-5 for a, b in zip(vector, local[0][1])):
                         raise AssertionError("accelerated upload differs from original stock vector")
                     local.append((mid, local[0][1]))
-                for caller in calls:
-                    await_workers(caller, local)
+                    for caller in calls:
+                        await_workers(caller, [*local, (mapping, None)], members=names)
                 check(calls, resources, seen, stage, local)
-                await_workers(calls[0], [(mapping, None)])
-                ml_mapped.check(calls, names, mapped, stage)
+                ml_mapped.check(calls, names, mapped, stage, stock_workers)
                 controller(calls, local[0][0], stage, stock_workers)
                 for caller in calls:
                     for preference in ("_only_local", "_only_nodes:" + names[(stage + 1) % 3]):

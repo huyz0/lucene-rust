@@ -59,6 +59,9 @@ python3 scripts/test-bench-micro-report.py
 python3 scripts/test-bench-gate.py
 python3 benchmarks/ivf/test_faiss_bench.py
 python3 scripts/test-quality-checks.py
+python3 opensearch-plugin/e2e/test_compatibility.py
+python3 scripts/test-check-ml-plugin.py
+python3 opensearch-plugin/e2e/test_ml_rolling.py
 
 echo "gate: fixture selection compiles source dependencies and preserves full checks"
 python3 scripts/test-test-framework-fixture-selection.py

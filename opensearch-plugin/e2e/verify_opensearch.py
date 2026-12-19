@@ -22,6 +22,7 @@ Usage: verify_opensearch.py <base-url> <container-name> [--docs N] [--bench-out 
 import argparse
 import benchhttp as bh
 import json
+import math
 import nodectl
 import os
 import random
@@ -32,6 +33,7 @@ import time
 import urllib.error
 import urllib.request
 
+from check_reflect_fallbacks import require_clean
 import geo_matrix
 import extended_matrix
 import hex_id_matrix
@@ -40,9 +42,7 @@ import compact_wildcard_matrix
 BASE = "http://localhost:9200"
 FAILURES = []
 CHECKS = [0]
-# Rows the stock engine itself failed to answer (an OpenSearch error, e.g. its sort-mode
-# comparators on a large merged segment): nothing to compare the native answer with. Reported,
-# not counted as failures of the native path.
+# Keep failed reference names for the end-of-run summary.
 UNVERIFIABLE = []
 # Similarities the e2e index maps on `tuned.*`. OpenSearch 2.x has no `LegacyBM25` type, so
 # verify_upgrade.py, whose indices 2.x creates, drops it.
@@ -841,6 +841,8 @@ def shape(resp, body):
 
 def same(a, b):
     """Equal, with scores compared to 1e-5; hits whose scores tie may swap."""
+    if a.get("timed_out") or b.get("timed_out"):
+        return "timed out"
     if a.get("failed_shards") or b.get("failed_shards"):
         return f"failed shards: {a.get('failed_shards')} vs {b.get('failed_shards')}"
     if a["total"] != b["total"]:
@@ -848,21 +850,34 @@ def same(a, b):
     for k in ("aggs", "highlight", "suggest", "terminated_early", "timed_out"):
         if a.get(k) != b.get(k):
             return f"{k} differ: {json.dumps(a.get(k), sort_keys=True)[:1500]} vs {json.dumps(b.get(k), sort_keys=True)[:1500]}"
+    for page in (a, b):
+        for score in [page["max_score"], *(h[1] for h in page["hits"])]:
+            if score is not None and (type(score) not in (int, float) or not math.isfinite(score)):
+                return f"invalid score {score}"
     ma, mb = a["max_score"], b["max_score"]
     if (ma is None) != (mb is None) or (ma is not None and abs(ma - mb) > 1e-5 * max(1, abs(mb))):
         return f"max_score {ma} vs {mb}"
     if len(a["hits"]) != len(b["hits"]):
         return f"{len(a['hits'])} hits vs {len(b['hits'])}"
+    # Match each reference occurrence once. Equal scores do not override a secondary sort.
+    remaining = {}
+    for doc, score, sort in b["hits"]:
+        remaining.setdefault(doc, []).append((score, sort))
     for i, (x, y) in enumerate(zip(a["hits"], b["hits"])):
         sx, sy = x[1], y[1]
-        if (sx is None) != (sy is None) or (sx is not None and abs(sx - sy) > 1e-5 * max(1, abs(sy))):
+        if x[2] != y[2] or (sx is None) != (sy is None) or (
+                sx is not None and abs(sx - sy) > 1e-5 * max(1, abs(sy))):
             return f"hit {i}: {x} vs {y}"
-        if x[0] != y[0]:
-            ties = [h for h in b["hits"] if h[1] is not None and sx is not None and abs(h[1] - sx) <= 1e-5 * max(1, abs(sx))]
-            if x[0] not in [h[0] for h in ties]:
-                return f"hit {i}: {x} vs {y}"
-        if x[2] != y[2]:
-            return f"hit {i}: sort {x[2]} vs {y[2]}"
+        if sx is None and x[0] != y[0]:
+            return f"hit {i}: {x} vs {y}"
+        candidates = remaining.get(x[0], [])
+        for j, (score, sort) in enumerate(candidates):
+            if sort == x[2] and ((sx is None and score is None) or (
+                    sx is not None and score is not None and abs(score - sx) <= 1e-5 * max(1, abs(score)))):
+                candidates.pop(j)
+                break
+        else:
+            return f"unmatched hit {i}: {x}"
     return None
 
 
@@ -937,21 +952,69 @@ def check_exact_approximation(index, shards, label):
         check(diff is None, f"{label} {index} [{name}]: exact approximation differs from the exact answer: {diff}")
 
 
+# Some versions reject these requests before collecting any hits. Only
+# these exact errors are usable references. Compare the candidate too.
+_COMPILER_OPTIONS = "illegal compiler options [{max_loop_counter=100}] specified"
+_WILDCARD_SORT = ("Can't load fielddata on [wc] because fielddata is unsupported on "
+                  "fields of type [wildcard]. Use doc values instead.")
+_REJECTIONS = {
+    "terms_set script options": _COMPILER_OPTIONS,
+    "intervals script filter options": _COMPILER_OPTIONS,
+    "sort wildcard": _WILDCARD_SORT,
+    "sort wildcard desc": _WILDCARD_SORT,
+}
+
+
+def matrix_reference(index, name, body, rejected):
+    _, request = search_url(index, body)
+    if name not in _REJECTIONS:
+        return shape(complete(search(index, body)), request)
+    status, resp = raw_search(index, body)
+    if status == 200:
+        return shape(complete(resp), request)
+    err = resp.get("error", {})
+    causes = err.get("root_cause", []) if isinstance(err, dict) else []
+    # The intervals parser wraps the compiler exception in a field error.
+    if (name == "intervals script filter options" and len(causes) == 1
+            and causes[0].get("type") == "x_content_parse_exception"
+            and causes[0].get("reason", "").endswith("[match] failed to parse field [filter]")):
+        causes = [err.get("caused_by", {})]
+    if (status != 400 or not causes or any(
+            c.get("type") != "illegal_argument_exception" or c.get("reason") != _REJECTIONS[name]
+            for c in causes)):
+        raise RuntimeError(f"unexpected stock response {status}: {resp}")
+    rejected[name] = (status, error_shape(resp))
+    return None
+
+
+def compare_rejection(index, name, body, label, expected):
+    status, resp = raw_search(index, body)
+    actual = (status, error_shape(resp))
+    check(actual == expected, f"{label} {index} [{name}] expected {expected}, got {actual}")
+
+
 def run_matrix_rows(index, shards, label, shapes, index_sorted, rows):
-    queries = rows if rows is not None else matrix()
+    queries = list(rows) if rows is not None else matrix()
+    if not queries or len({name for name, _, _ in queries}) != len(queries):
+        raise AssertionError(f"{label} {index}: empty or duplicate matrix rows")
     set_native(index, False)
-    reference = {}
+    before = stats()
+    reference, rejected = {}, {}
     for name, body, _ in queries:
-        url, b = search_url(index, body)
         try:
-            reference[name] = shape(complete(search(index, body)), b)
+            reference[name] = matrix_reference(index, name, body, rejected)
         except RuntimeError as e:
-            # A row the stock engine itself cannot answer is no reference.
+            check(False, f"{label} {index} [{name}] reference failed: {str(e)[:300]}")
             UNVERIFIABLE.append(f"{label} {index} [{name}]")
-            print(f"UNVERIFIABLE: {label} {index} [{name}]: the stock engine failed: {str(e)[:300]}")
+    after = stats()
+    for key in ("accelerated_queries", "direct_searches"):
+        check(before[key] == after[key], f"{label} {index} reference advanced {key}")
     set_native(index, True)
     native_total = 0
     for name, body, expect in queries:
+        if name in rejected:
+            compare_rejection(index, name, body, label, rejected[name])
+            continue
         if name not in reference:
             continue
         if expect == "slow":
@@ -1396,6 +1459,7 @@ def crash(container, indices):
         lines.append(json.dumps({"body": "late arrival alpha", "title": "late", "tuned": "late", "tag": "late", "n": -n}))
     req("POST", "/_bulk", "\n".join(lines) + "\n", ndjson=True)
     counts[indices[0]] += 200
+    require_clean(stats())
     nodectl.kill(container)
     time.sleep(2)
     nodectl.start(container, wait=False)

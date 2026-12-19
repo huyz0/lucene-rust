@@ -102,13 +102,13 @@ run_yaml() { # port out-dir
     local as=()
     [[ $(id -u) == 0 ]] && as=(runuser -u nobody --)
     mkdir -p "$2" && chmod 777 "$2"
+    local rc=0
     (cd "$2" && "${as[@]}" "$java_bin" -ea -cp "$cp:$cp/*" \
         -Dtests.rest.cluster="localhost:$1" -Dtests.cluster="localhost:$1" \
         -Dtests.clustername=accelerated-search-e2e -Dtests.rest.suite="$YAML_SUITES" \
         -Dtests.security.manager=false -Djava.io.tmpdir="$2" \
-        org.junit.runner.JUnitCore org.lucenerust.opensearch.LuceneRustYamlIT >"$2/out.txt" 2>&1 || true)
-    grep -E '^[0-9]+\) ' "$2/out.txt" | sed 's/^[0-9]*) //' | sort >"$2/failures.txt" || true
-    grep -E '^(OK|Tests run)' "$2/out.txt" | tail -1
+        org.junit.runner.JUnitCore org.lucenerust.opensearch.LuceneRustYamlIT >"$2/out.txt" 2>&1) || rc=$?
+    echo "$rc" >"$2/status"
 }
 # Checked now: the YAML stage below replaces this container, and its log with it.
 check_jvm() {
@@ -130,8 +130,10 @@ if [[ $YAML == 1 && $status == 0 ]]; then
     for p in "$PORT" "$((PORT + 2))"; do
         for _ in $(seq 1 90); do curl -sf "localhost:$p" >/dev/null && break; sleep 2; done
     done
-    echo "yaml (lucene-rust): $(run_yaml "$PORT" "$work/rust")"
-    echo "yaml (stock):       $(run_yaml "$((PORT + 2))" "$work/stock")"
+    run_yaml "$PORT" "$work/rust"
+    run_yaml "$((PORT + 2))" "$work/stock"
+    export LC_ALL=C
+    python3 opensearch-plugin/e2e/yaml_results.py "$work"
     stats=$(curl -s "localhost:${PORT}/_plugins/accelerated/stats")
     echo "yaml: plugin stats $stats"
     # Failures that are the plugin's design, each with its reason in the file. An entry that no
@@ -164,5 +166,6 @@ if [[ $YAML == 1 && $status == 0 ]]; then
 fi
 if [[ $YAML == 1 ]]; then
     check_jvm "$NAME"
+    python3 opensearch-plugin/e2e/check_reflect_fallbacks.py "http://localhost:${PORT}" || status=1
 fi
 exit $status

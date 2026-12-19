@@ -14,16 +14,19 @@ import sys
 import urllib.request
 
 
+def require_clean(stats):
+    fallbacks = stats["fallbacks"]
+    reflect = {k: v for k, v in fallbacks.items() if k.endswith(("_reflect", "_reflection")) and v}
+    if reflect:
+        raise AssertionError(f"reflective reads found nothing: {reflect}")
+
+
 def main() -> int:
     url = sys.argv[1].rstrip("/") + "/_plugins/accelerated/stats"
     with urllib.request.urlopen(url, timeout=60) as r:
         stats = json.load(r)
-    fallbacks = stats.get("fallbacks", {})
-    reflect = {k: v for k, v in fallbacks.items() if k.endswith(("_reflect", "_reflection")) and v}
-    if reflect:
-        print(f"check_reflect_fallbacks: reflective reads found nothing: {reflect}", file=sys.stderr)
-        return 1
-    print(f"check_reflect_fallbacks: no *_reflect fallbacks among {len(fallbacks)} fallback reasons seen")
+    require_clean(stats)
+    print("check_reflect_fallbacks: no reflection failures")
     return 0
 
 
