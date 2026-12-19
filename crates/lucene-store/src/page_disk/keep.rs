@@ -27,7 +27,7 @@ use std::fs::File;
 use std::io::{BufReader, Read, Write};
 use std::path::Path;
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use super::{
     join, split, Class, DiskTier, FileSlots, Slot, State, CHANCE_MASK, CHANCE_SHIFT, INDEX_MASK,
@@ -47,8 +47,8 @@ const MAX_TEXT: u32 = 64 << 10;
 /// What a kept tier was opened as.
 pub(crate) struct Kept {
     identity: String,
-    /// Held locked for the tier's life.
-    _lock: File,
+    /// Held locked until the tier is saved or dropped.
+    lock: Mutex<Option<File>>,
 }
 
 impl Kept {
@@ -68,7 +68,7 @@ impl Kept {
         })?;
         Ok(Kept {
             identity: identity.to_owned(),
-            _lock: file,
+            lock: Mutex::new(Some(file)),
         })
     }
 }
@@ -141,6 +141,9 @@ impl DiskTier {
         }
         std::fs::rename(&tmp, self.root.join(INDEX))?;
         sync_dir(&self.root)?;
+        // Saved and frozen: it reads and writes nothing more, so the next
+        // opener (another process, or this one) may have the directory.
+        drop(lock_ignoring_poison(&kept.lock).take());
         Ok(Saved {
             pages,
             bytes: held,

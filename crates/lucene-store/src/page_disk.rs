@@ -425,6 +425,11 @@ impl DiskTier {
     }
 
     fn read(&self, key: &Arc<str>, page: u64, count: bool) -> Option<Arc<[u8]>> {
+        // A saved tier serves nothing more: once saved it lets go of its
+        // directory, which the next opener may write.
+        if self.frozen.load(Ordering::Acquire) {
+            return None;
+        }
         let (slot, generation, len, check) = {
             let mut st = lock_ignoring_poison(&self.state);
             let slot = Self::slot_of(&st, key, page)?;
@@ -446,6 +451,10 @@ impl DiskTier {
         // A page loaded from a saved index is served only once its bytes
         // are the ones that were saved.
         let corrupt = read.is_ok() && check.is_some_and(|crc| crc32fast::hash(&buf) != crc);
+        // Saved while reading: the bytes may be the next opener's.
+        if self.frozen.load(Ordering::Acquire) {
+            return None;
+        }
         let mut st = lock_ignoring_poison(&self.state);
         let same = st
             .slot(slot)

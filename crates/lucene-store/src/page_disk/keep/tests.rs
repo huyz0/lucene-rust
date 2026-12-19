@@ -122,7 +122,7 @@ fn a_page_whose_bytes_changed_is_a_miss_and_its_slot_is_freed() {
 }
 
 #[test]
-fn a_saved_tier_stores_nothing_more_but_still_serves() {
+fn a_saved_tier_stores_and_serves_nothing_more_and_lets_go_of_its_directory() {
     let tmp = TempDir::new("keep-frozen");
     let root = tmp.path().join("t");
     let (d, _) = open(&root, 1 << 20, "id");
@@ -130,13 +130,16 @@ fn a_saved_tier_stores_nothing_more_but_still_serves() {
     d.save(&all).unwrap();
     d.put(&key("a"), 1, &[2; 100]);
     assert!(!d.contains(&key("a"), 1));
-    assert_eq!(&d.get(&key("a"), 0).unwrap()[..], &[1; 100][..]);
+    // The next opener may write the slabs: a saved tier reads none.
+    assert!(d.get(&key("a"), 0).is_none());
     // A forgotten file's slot is not released: the index still names it.
     d.forget_prefix("a");
-    drop(d);
-    let (d, loaded) = open(&root, 1 << 20, "id");
+    // Opened again while the saved tier is still alive, in this process.
+    let (again, loaded) = open(&root, 1 << 20, "id");
     assert_eq!(loaded.pages, 1);
-    assert_eq!(&d.get(&key("a"), 0).unwrap()[..], &[1; 100][..]);
+    assert_eq!(&again.get(&key("a"), 0).unwrap()[..], &[1; 100][..]);
+    drop(d);
+    assert_eq!(&again.get(&key("a"), 0).unwrap()[..], &[1; 100][..]);
 }
 
 #[test]
