@@ -40,6 +40,7 @@ finds or downloads its own the same way, unless --our-libtorch names one
 Needs the plugin zip in opensearch-plugin/build/distributions
 (`gradle -p opensearch-plugin bundlePlugin`).
 """
+from contextlib import ExitStack
 import argparse, base64, glob, hashlib, http.server, importlib.util, io, json, os, shutil, subprocess, sys, threading, time, zipfile
 import struct, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -717,6 +718,19 @@ def placement(c, ours, stock, z):
 
 
 def models(c, ours, stock, zips):
+    # A stale MLSyncUpCron routing snapshot can overwrite a successful
+    # undeploy with DEPLOY_FAILED. Isolate these direct lifecycle writes,
+    # as in ml-remote-check. The interrupted section exercises reconciliation.
+    key = "plugins.ml_commons.sync_up_job_interval_in_seconds"
+    with ExitStack() as restore:
+        for node in (ours, stock):
+            prior = node.ok("GET", "/_cluster/settings?flat_settings=true")["transient"].get(key)
+            restore.callback(node.ok, "PUT", "/_cluster/settings", {"transient": {key: prior}})
+            node.ok("PUT", "/_cluster/settings", {"transient": {key: 0}})
+        compare_models(c, ours, stock, zips)
+
+
+def compare_models(c, ours, stock, zips):
     texts = golden.TEXTS
     for name, model_type in golden.MODELS:
         z = zips[name]
@@ -740,7 +754,8 @@ def models(c, ours, stock, zips):
                                   {"text_docs": ["hello world"], "target_response": ["sentence_embedding"]})
                 s_del, r_del = n.call("DELETE", f"/_plugins/_ml/models/{mid}")
                 u = n.ok("POST", f"/_plugins/_ml/models/{mid}/_undeploy")
-                _, mu = n.call("GET", f"/_plugins/_ml/models/{mid}")
+                mu = n.ok("GET", f"/_plugins/_ml/models/{mid}")
+                c.same(f"{label} {side} post-undeploy state", mu.get("model_state"), "UNDEPLOYED")
                 s_d2, _ = n.call("DELETE", f"/_plugins/_ml/models/{mid}")
                 s_g, r_g = n.call("GET", f"/_plugins/_ml/models/{mid}")
                 state[side] = dict(register=(r.get("status"), pick(t, TASK_FIELDS)), model=pick(m, MODEL_FIELDS),
@@ -748,7 +763,7 @@ def models(c, ours, stock, zips):
                                    deploy_task=pick(dt, TASK_FIELDS), deployed=pick(md, MODEL_FIELDS), outs=outs,
                                    target=(s_t, o_t), delete_deployed=(s_del, reason(r_del)),
                                    undeploy=sorted(v["stats"][mid] for v in u.values()),
-                                   undeployed=pick(mu if "error" not in mu else {}, ["model_state", "planning_worker_node_count", "current_worker_node_count"]),
+                                   undeployed=pick(mu, ["model_state", "planning_worker_node_count", "current_worker_node_count"]),
                                    delete=s_d2, get_deleted=(s_g, reason(r_g).replace(mid, "<id>")))
             a, b = state["ours"], state["stock"]
             for k in ("register", "model", "before", "deploy", "deploy_task", "deployed", "delete_deployed",
