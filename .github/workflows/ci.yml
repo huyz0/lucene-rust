@@ -214,6 +214,7 @@ jobs:
         run: |
           python3 opensearch-plugin/e2e/test_compatibility.py
           python3 scripts/test-check-ml-plugin.py
+          python3 opensearch-plugin/e2e/test_ml_rolling.py
 
       - name: Test-framework fixture source selection
         run: python3 scripts/test-test-framework-fixture-selection.py
