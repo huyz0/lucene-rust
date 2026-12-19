@@ -109,20 +109,20 @@ fn hyphenation_xml() -> String {
     x.push_str("\n</classes>\n<patterns>\n");
     for i in 0..3000 {
         let mut p = String::new();
-        if r.next() % 6 == 0 {
+        if r.next().is_multiple_of(6) {
             p.push('.');
         }
         let n = 1 + r.next() % 7;
         for _ in 0..n {
-            if r.next() % 3 == 0 {
+            if r.next().is_multiple_of(3) {
                 p.push(char::from(b'0' + (r.next() % 10) as u8));
             }
             p.push(char::from(ALPHA[(r.next() % ALPHA.len() as u64) as usize]));
         }
-        if r.next() % 3 == 0 {
+        if r.next().is_multiple_of(3) {
             p.push(char::from(b'0' + (r.next() % 10) as u8));
         }
-        if r.next() % 6 == 0 {
+        if r.next().is_multiple_of(6) {
             p.push('.');
         }
         x.push_str(&p);

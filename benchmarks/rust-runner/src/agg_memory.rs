@@ -112,19 +112,6 @@ extern "C" {
         live_word_counts: *const usize,
         out_handle: *mut u64,
     ) -> i32;
-    fn ffi_jvm_reader_search(
-        handle: u64,
-        query: *const u8,
-        query_len: usize,
-        top_n: usize,
-        count_limit: i64,
-        out_docs: *mut i32,
-        out_scores: *mut f32,
-        buf_len: usize,
-        out_hit_count: *mut usize,
-        out_total: *mut i64,
-        out_total_is_lower_bound: *mut bool,
-    ) -> i32;
     fn ffi_jvm_reader_search_sorted_alloc(
         handle: u64,
         query: *const u8,
@@ -147,22 +134,6 @@ extern "C" {
         query_len: usize,
         tree: *const u8,
         tree_len: usize,
-        out_ptr: *mut *mut u8,
-        out_len: *mut usize,
-    ) -> i32;
-    fn ffi_jvm_reader_document_alloc(
-        handle: u64,
-        segment: i32,
-        doc: i32,
-        out_ptr: *mut *mut u8,
-        out_len: *mut usize,
-    ) -> i32;
-    fn ffi_jvm_reader_doc_values_alloc(
-        handle: u64,
-        segment: i32,
-        doc: i32,
-        fields: *const i32,
-        count: usize,
         out_ptr: *mut *mut u8,
         out_len: *mut usize,
     ) -> i32;
@@ -201,10 +172,6 @@ impl Blob {
     }
     fn i64(&mut self, v: i64) -> &mut Self {
         self.0.extend_from_slice(&v.to_le_bytes());
-        self
-    }
-    fn f64(&mut self, v: f64) -> &mut Self {
-        self.0.extend_from_slice(&v.to_bits().to_le_bytes());
         self
     }
     fn bytes(&mut self, b: &[u8]) -> &mut Self {

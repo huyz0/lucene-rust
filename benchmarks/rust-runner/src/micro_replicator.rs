@@ -105,3 +105,17 @@ pub fn bench_replicator(w: Duration, m: Duration) {
     let _ = std::fs::remove_dir_all(&tmp);
     let _ = std::fs::remove_dir_all(&src_path);
 }
+
+#[test]
+fn single_file_benchmark_rejects_primary_requests() {
+    let source: &dyn CopySource = &NoPrimary;
+    let requests = [("_0.si".to_string(), 0)];
+    for error in [
+        source.copy_state().err(),
+        source.open_files(&requests).err(),
+    ] {
+        assert!(
+            matches!(error, Some(lucene_search::Error::IllegalState(message)) if message == "no primary")
+        );
+    }
+}

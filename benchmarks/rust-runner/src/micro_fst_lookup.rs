@@ -54,9 +54,8 @@ fn prefixes(rows: &[(String, i64)]) -> Vec<String> {
     let mut seen = HashSet::new();
     let mut out = Vec::new();
     for (t, _) in rows {
-        let ends = t.char_indices().skip(1).map(|(i, _)| i);
-        for end in ends.chain(std::iter::once(t.len())).take(3) {
-            let p = t[..end].to_string();
+        for (start, ch) in t.char_indices().take(3) {
+            let p = t[..start + ch.len_utf8()].to_string();
             if seen.insert(p.clone()) {
                 out.push(p);
             }
@@ -102,4 +101,25 @@ pub fn bench_fst_lookup(w: Duration, m: Duration) {
         black_box(b.get_count().unwrap());
         rows.len() as u64
     });
+}
+
+#[test]
+fn weighted_terms_keep_utf8_boundaries_and_first_seen_prefix_order() {
+    let rows = [
+        ("é😃xy".to_string(), 7),
+        (String::new(), 867),
+        ("é😃".to_string(), 4),
+        ("a".to_string(), 2),
+    ];
+    assert_eq!(prefixes(&rows), ["é", "é😃", "é😃x", "a"]);
+    let mut input = entries(&rows);
+    assert!(!input.has_contexts());
+    assert!(!input.has_payloads());
+    for (term, weight) in &rows {
+        assert_eq!(input.next().as_deref(), Some(term.as_bytes()));
+        assert_eq!(input.weight(), *weight);
+        assert_eq!(input.contexts(), None);
+        assert_eq!(input.payload(), None);
+    }
+    assert_eq!(input.next(), None);
 }
