@@ -1,7 +1,7 @@
 //! The Rust half of the interoperability matrix: indexes written
 //! partly by real Lucene and partly by this port, in either order, and read
 //! back by both. `fixtures/src/InteropIndex.java` is the Java half, and
-//! `scripts/verify-interop.sh` drives the eight directions.
+//! `scripts/verify-interop.sh` drives each direction.
 //!
 //! Document `i` is the same in both engines (`InteropIndex.java` has the same
 //! table):
@@ -463,10 +463,34 @@ fn verify(path: &str, num_docs: i64, deleted: Option<i64>) -> usize {
     failures
 }
 
+/// Only the structurally invalid, rechecksummed variant should escape the CRC pass.
+fn check_fields(path: &str, state: &str) {
+    let dir = FsDirectory::open(path);
+    let report = lucene_index::checksum_verify::verify_directory(&dir).unwrap();
+    assert!(report.files.iter().any(|f| f.file_name.ends_with(".fnm")));
+    if state == "flipped" {
+        assert_eq!(report.failed_count(), 1, "{report:?}");
+        assert!(report.failures()[0].file_name.ends_with(".fnm"));
+    } else {
+        assert!(report.all_passed(), "{report:?}");
+    }
+    let checks = lucene_index::check_index::check_directory(&dir).unwrap();
+    if state == "clean" {
+        assert!(checks.iter().all(|r| r.all_passed()));
+    } else {
+        assert!(checks
+            .iter()
+            .flat_map(|r| r.failures())
+            .any(|c| c.name == "fnm.open"));
+        assert!(DirectoryReader::open(&dir).is_err());
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let arg = |n: usize| -> &str { args.get(n).map(String::as_str).expect("missing argument") };
     match arg(0) {
+        "check-fields" => check_fields(arg(1), arg(2)),
         "write" => write(
             arg(1),
             arg(2).parse().expect("from"),

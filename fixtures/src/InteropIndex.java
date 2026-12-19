@@ -269,6 +269,17 @@ public class InteropIndex {
   public static void main(String[] args) throws IOException {
     Path path = Path.of(args[1]);
     switch (args[0]) {
+      case "check-fields":
+        boolean clean = "clean".equals(args[2]);
+        try (Directory dir = FSDirectory.open(path); CheckIndex checker = new CheckIndex(dir)) {
+          if (checker.checkIndex().clean != clean) throw new AssertionError(args[2]);
+          try (DirectoryReader reader = DirectoryReader.open(dir)) {
+            if (!clean || reader.numDocs() != 10) throw new AssertionError(args[2]);
+          } catch (org.apache.lucene.index.CorruptIndexException expected) {
+            if (clean) throw expected;
+          }
+        }
+        break;
       case "write":
         write(path, Integer.parseInt(args[2]), Integer.parseInt(args[3]), Integer.parseInt(args[4]));
         System.out.println("InteropIndex: Lucene wrote documents " + args[2] + ".." + args[3]);
