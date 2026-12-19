@@ -278,10 +278,14 @@ def controller(calls, mid, stage, stock_workers):
     print("Verified controller at stage", stage, flush=True)
 
 
-def await_workers(call, local, worker=None, absent=False):
-    expected = {worker} if worker else set(call("GET", "_nodes")["nodes"])
-    if absent:
-        expected = set()
+def await_workers(call, local, worker=None, absent=False, members=None):
+    if worker or absent:
+        expected = set() if absent else {worker}
+    else:
+        nodes = call("GET", "_nodes")["nodes"]
+        if members is not None and sorted(node["name"] for node in nodes.values()) != sorted(members):
+            raise AssertionError(("unexpected deployment membership", members, list(nodes)))
+        expected = set(nodes)
     for _ in range(90):
         profiles = call("GET", "_plugins/_ml/profile/models?view=model").get("models", {})
         actual = {mid: set(profiles.get(mid, {}).get("worker_nodes", [])) for mid, _ in local}
@@ -634,8 +638,9 @@ def run():
             await_cluster(names, calls)
             mapping = ml_mapped.setup(calls[0], f"http://127.0.0.1:{server.server_port}/mapped", resources[0])
             await_cluster(names, calls)
-            await_workers(calls[0], [(mapping, None)])
-            ml_mapped.check(calls, names, mapped, 0)
+            for caller in calls:
+                await_workers(caller, [(mapping, None)], members=names)
+            ml_mapped.check(calls, names, mapped, 0, stock_workers)
             highlighter = register_highlights(calls[0], resources[0], f"http://127.0.0.1:{server.server_port}/highlights")
             await_cluster(names, calls)
             fragments = highlights(calls, names, highlighter, highlight_requests)
@@ -655,6 +660,9 @@ def run():
                 # Training, controllers and snapshots can add indices after the
                 # last restart. Do not stop a primary before its replica is ready.
                 await_cluster(names, calls)
+                deployed = [*local, (mapping, None)]
+                for caller in calls:
+                    await_workers(caller, deployed, members=names)
                 nodectl.stop(names[i])
                 survivors = [call for j, call in enumerate(calls) if j != i]
                 for j, call in enumerate(survivors):
@@ -663,6 +671,12 @@ def run():
                         raise AssertionError(health)
                     call("PUT", f"records/_doc/transition-{stage}-{j}?pipeline=embed&refresh=true",
                          {"body": "hello"}, status=201)
+                # The replacement reuses its persistent node ID. Wait for ML
+                # routing on both survivors to drop the departed worker so
+                # a stale route cannot count as a recovered deployment.
+                remaining = [name for name in names if name != names[i]]
+                for caller in survivors:
+                    await_workers(caller, deployed, members=remaining)
                 launch(i, stage <= 3)
                 await_cluster(names, calls)
                 if stage == 3:
@@ -671,10 +685,9 @@ def run():
                         raise AssertionError("accelerated upload differs from original stock vector")
                     local.append((mid, local[0][1]))
                 for caller in calls:
-                    await_workers(caller, local)
+                    await_workers(caller, [*local, (mapping, None)], members=names)
                 check(calls, resources, seen, stage, local)
-                await_workers(calls[0], [(mapping, None)])
-                ml_mapped.check(calls, names, mapped, stage)
+                ml_mapped.check(calls, names, mapped, stage, stock_workers)
                 controller(calls, local[0][0], stage, stock_workers)
                 for caller in calls:
                     for preference in ("_only_local", "_only_nodes:" + names[(stage + 1) % 3]):
