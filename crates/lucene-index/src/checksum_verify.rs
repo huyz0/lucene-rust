@@ -19,6 +19,10 @@
 //! payload bytes themselves, which `retrieve_checksum` by design does not
 //! detect).
 //!
+//! Registered footerless dictionary tokens have no CRC to verify. They return
+//! an unsupported diagnostic and count against `all_passed`, even if the
+//! structural reader accepts them. Missing files remain read errors.
+//!
 //! This is deliberately **not** a replacement for `check_index.rs`: it does
 //! not open `.fnm`/`.liv`/stored-fields/postings/points and cross-checks
 //! nothing between files. It is useful precisely because it is cheap -- one
@@ -179,6 +183,15 @@ fn verify_file(dir: &dyn Directory, segment_name: &str, file_name: &str) -> File
             };
         }
     };
+
+    if lucene_codecs::per_field_postings::is_unchecksummed_dictionary_file(file_name) {
+        return FileCheck {
+            segment_name: segment_name.to_string(),
+            file_name: file_name.to_string(),
+            passed: false,
+            message: "unsupported: footerless dictionary token".to_string(),
+        };
+    }
 
     // `CodecUtil.checksumEntireFile` -- the same helper `merge.rs` calls
     // before a byte-copy merge (`StoredFieldsReader::check_integrity`)
