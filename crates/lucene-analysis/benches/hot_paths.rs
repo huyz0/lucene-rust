@@ -435,9 +435,58 @@ fn bench_chains(c: &mut Criterion) {
     g.finish();
 }
 
+#[path = "../tests/support/mod.rs"]
+mod support;
+
+fn bench_synonym_reuse(c: &mut Criterion) {
+    use lucene_analysis::synonym::WordnetSynonymParser;
+    use lucene_analysis::{LowerCaseFilter, StandardTokenizer};
+    use std::sync::Arc;
+
+    let lower = support::chain(|| support::comps(LowerCaseFilter::new(StandardTokenizer::new())));
+    let mut parser = WordnetSynonymParser::new(true, true, &lower);
+    parser
+        .parse(include_str!(
+            "../../../fixtures/corpus/synonyms-wordnet.txt"
+        ))
+        .unwrap();
+    let map = Arc::new(parser.build().unwrap());
+    let build = || support::stop_graph(Arc::clone(&map));
+    let (lines, expected) = support::stop_graph_cases();
+    let reused = build();
+
+    // Check offsets, graph positions and end attributes against Lucene
+    // before timing. The dictionary is compiled once in both cases.
+    let mut group = c.benchmark_group("analysis_synonym");
+    group.throughput(Throughput::Bytes(
+        lines.iter().map(|line| line.len() as u64).sum(),
+    ));
+    for (name, fresh) in [("fresh", true), ("reused", false)] {
+        let mut rows = Vec::new();
+        for (ln, line) in lines.iter().enumerate() {
+            let analyzer = fresh.then(build);
+            support::analyze_line(analyzer.as_ref().unwrap_or(&reused), ln, line, &mut rows);
+        }
+        assert_eq!(rows, expected, "{name}");
+        group.bench_function(name, |b| {
+            b.iter(|| {
+                let mut n = 0;
+                for line in &lines {
+                    let analyzer = fresh.then(build);
+                    let a = analyzer.as_ref().unwrap_or(&reused);
+                    let mut ts = a.token_stream("f", black_box(line)).unwrap();
+                    n += consume(&mut ts);
+                }
+                n
+            })
+        });
+    }
+    group.finish();
+}
+
 criterion_group! {
     name = benches;
     config = Criterion::default().sample_size(20).warm_up_time(std::time::Duration::from_millis(500)).measurement_time(std::time::Duration::from_secs(2));
-    targets = bench_chains
+    targets = bench_chains, bench_synonym_reuse
 }
 criterion_main!(benches);

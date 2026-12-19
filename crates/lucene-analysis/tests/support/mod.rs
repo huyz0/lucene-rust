@@ -351,3 +351,50 @@ pub fn check_chains_over(
     }
     checked
 }
+
+/// The WordNet graph with stop-word holes from GenAnalysisSynonym.
+pub fn stop_graph(map: std::sync::Arc<lucene_analysis::synonym::SynonymMap>) -> Analyzer {
+    use lucene_analysis::synonym::SynonymGraphFilter;
+    use lucene_analysis::{
+        CharArraySet, LowerCaseFilter, StandardTokenizer, StopFilter, ENGLISH_STOP_WORDS,
+    };
+    use std::sync::Arc;
+
+    let stops = Arc::new(CharArraySet::from_words(ENGLISH_STOP_WORDS, false));
+    chain(move || {
+        comps(SynonymGraphFilter::new(
+            StopFilter::new(
+                LowerCaseFilter::new(StandardTokenizer::new()),
+                Arc::clone(&stops),
+            ),
+            Arc::clone(&map),
+            false,
+        ))
+    })
+}
+
+/// GenAnalysisSynonym with one extra line appended to analysis-synonym.txt.
+/// The emoji and Deseret capital letter both span two UTF-16 code units.
+/// Trailing stop words also change the position increment at end().
+pub fn stop_graph_cases() -> (Vec<String>, Vec<String>) {
+    let mut lines = corpus("analysis-synonym.txt");
+    assert_eq!(lines.len(), 26);
+    lines.push("😀 the couch and 𐐀 and the".into());
+    let mut expected: Vec<_> =
+        include_str!("../../../../fixtures/data/analysis_synonym/std_stop_graph_expand.tsv")
+            .lines()
+            .map(normalise_expected)
+            .collect();
+    expected.extend(
+        [
+            "T\t26\t😀\t0\t2\t1\t1\t<EMOJI>\t0\t-\t0\t1",
+            "T\t26\tsofa\t7\t12\t1\t1\tSYNONYM\t0\t-\t0\t1",
+            "T\t26\tlounge\t7\t12\t0\t1\tSYNONYM\t0\t-\t0\t1",
+            "T\t26\tcouch\t7\t12\t0\t1\t<ALPHANUM>\t0\t-\t0\t1",
+            "T\t26\t𐐨\t17\t19\t2\t1\t<ALPHANUM>\t0\t-\t0\t1",
+            "E\t26\t27\t27\t2",
+        ]
+        .map(String::from),
+    );
+    (lines, expected)
+}
