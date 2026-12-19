@@ -211,6 +211,7 @@ fn replicas_follow_the_primary_point_by_point() {
     for r in &replicas {
         assert!(r.new_nrt_point(1, v2).unwrap().is_none());
         assert!(r.new_nrt_point(1, v1).unwrap().is_none());
+        assert_eq!(r.state(), "idle");
     }
 
     // Merely hearing from another primary cannot relabel the last opened point.

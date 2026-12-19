@@ -82,16 +82,22 @@ impl SegmentInfosSearcherManager {
     /// # Errors
     /// A segment of `infos` could not be opened.
     pub fn set_current_infos(&self, mut infos: SegmentInfos) -> Result<()> {
-        {
+        let previous = {
             let mut cur = lock(&self.current_infos);
             infos.generation = cur.generation;
             self.node.message(&format!(
                 "mgr.setCurrentInfos: carry over infos gen={}",
                 segments_file_name(&infos)
             ));
-            *cur = infos;
+            std::mem::replace(&mut *cur, infos)
+        };
+        // Replica publication holds the node state lock throughout refresh.
+        // A failed reopen must leave commit() looking at the active reader.
+        if let Err(err) = self.manager.maybe_refresh_blocking() {
+            *lock(&self.current_infos) = previous;
+            return Err(err);
         }
-        self.manager.maybe_refresh_blocking()
+        Ok(())
     }
 
     pub(crate) fn reserve_generation(&self, generation: i64) {

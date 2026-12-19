@@ -342,13 +342,15 @@ impl CopyJob for LocalCopyJob {
             st.tot_bytes_copied,
             st.copied_files.len()
         ));
-        for (file_name, tmp_name) in std::mem::take(&mut st.copied_files) {
+        while let Some((file_name, tmp_name)) = st.copied_files.first_key_value() {
             if self.core.dest.is_verbose_files() {
                 self.core
                     .dest
                     .message(&format!("rename file {tmp_name} to {file_name}"));
             }
-            self.core.dest.dir().rename(&tmp_name, &file_name)?;
+            self.core.dest.dir().rename(tmp_name, file_name)?;
+            // Cancellation still owns all unrenamed temporary files.
+            st.copied_files.pop_first();
         }
         Ok(())
     }
