@@ -49,6 +49,13 @@ pub(crate) enum Bulk<'a> {
     /// of the term's postings at a time. See
     /// [`crate::bulk_scorer::score_filtered_term_window`].
     FilteredTerm(Box<TermLeg<'a>>, BoxScorer<'a>, DocScores),
+    /// A top-scoring term intersected with a filter's bit set. Keep the
+    /// scorer tree's per-hit publication and iterator order.
+    BitFilteredTerm(
+        Box<TermLeg<'a>>,
+        std::sync::Arc<super::cache::CachedSet>,
+        i64,
+    ),
     /// One scoring term and a two-phase filter over every document that
     /// confirms runs of documents at once. See
     /// [`crate::bulk_scorer::score_term_two_phase_window`].
@@ -171,6 +178,7 @@ impl<'a> Bulk<'a> {
         match self {
             Bulk::Scorer(s, _) => s.cost(),
             Bulk::Term(leg, _) => leg.cost,
+            Bulk::BitFilteredTerm(leg, _, cost) => leg.cost.min(*cost),
             Bulk::Conjunction(legs, _)
             | Bulk::ReqOpt(legs, _, _)
             | Bulk::DenseConjunction(legs) => min(legs.iter().map(|l| l.cost)),
@@ -210,6 +218,7 @@ impl<'a> Bulk<'a> {
             Bulk::Term(..) => "term",
             Bulk::Conjunction(..) => "conjunction",
             Bulk::FilteredTerm(..) => "filtered_term",
+            Bulk::BitFilteredTerm(..) => "bit_filtered_term",
             Bulk::TwoPhaseTerm(..) => "two_phase_term",
             Bulk::Filtered(..) => "filtered",
             Bulk::ScorerConjunction(..) => "scorer_conjunction",
@@ -251,6 +260,12 @@ impl<'a> Bulk<'a> {
         match self {
             Bulk::Scorer(s, published) => {
                 default_score(&mut **s, published, mode, live_docs, collector, min, max)
+            }
+            Bulk::BitFilteredTerm(leg, set, cost) => {
+                let super::cache::CachedSet::Bits { bits, .. } = &**set else {
+                    unreachable!("checked by constant_bits")
+                };
+                bit_filtered_term(leg, bits, *cost, live_docs, collector, min, max)
             }
             Bulk::Term(leg, buf) => score_term_window(leg, buf, live_docs, collector, min, max),
             Bulk::Conjunction(legs, state) => state.score(legs, live_docs, collector, min, max),
@@ -1165,6 +1180,53 @@ fn publish<S: super::Scorer + ?Sized, C: ScoringCollector + ?Sized>(
     Ok(())
 }
 
+/// `DefaultBulkScorer` over `ConjunctionScorer` for a term and a bitset.
+/// Preserve its cost order (the filter wins ties), including the first match
+/// past a scoring window. Unlike a term batch this counts every visited hit
+/// after the collector publishes a minimum competitive score.
+fn bit_filtered_term<C: ScoringCollector + ?Sized>(
+    term: &mut TermLeg<'_>,
+    bits: &FixedBitSet,
+    filter_cost: i64,
+    live: Option<&FixedBitSet>,
+    collector: &mut C,
+    min: i32,
+    max: i32,
+) -> Result<i32> {
+    term.set_min_competitive_score(min_competitive_score(collector));
+    let filter_leads = filter_cost <= term.cost;
+    let mut doc = term.doc_id();
+    let mut target = min;
+    loop {
+        if doc < target {
+            if filter_leads {
+                let Some(next) = bits.next_set_bit(target as usize) else {
+                    return Ok(NO_MORE_DOCS);
+                };
+                doc = term.tree_advance(next as i32)?;
+            } else if doc.saturating_add(1) == target {
+                doc = term.tree_next_doc()?;
+            } else {
+                doc = term.tree_advance(target)?;
+            }
+        }
+        if doc == NO_MORE_DOCS {
+            return Ok(doc);
+        }
+        if bits.get_doc(doc) {
+            if doc >= max {
+                return Ok(doc);
+            }
+            if live.is_none_or(|l| l.get_doc(doc)) {
+                // ConjunctionScorer sums from +0, even for a -0 boost.
+                collector.collect(doc, 0.0 + term.score()?);
+                term.set_min_competitive_score(min_competitive_score(collector));
+            }
+        }
+        target = doc.saturating_add(1);
+    }
+}
+
 /// `ReqExclBulkScorer.score` (Lucene 10.6): windows of 4096 documents, each
 /// with the excluded clause's matches bulk-loaded and inverted into the mask
 /// (and-ed with the live documents) the required bulk scorer collects
@@ -1622,6 +1684,16 @@ pub(crate) fn bulk_boolean_own<'a>(
                 })
             }
         } else if mode == Mode::TopScores && must.len() <= 1 {
+            if must_not.is_empty() && super::batches_on() {
+                if let ([(Child::Leg(_), _)], [(Child::Scorer(s), _)]) = (&must[..], &filter[..]) {
+                    if let Some((set, _)) = s.constant_bits() {
+                        let Child::Leg(leg) = must.pop().expect("one term").0 else {
+                            unreachable!()
+                        };
+                        return Ok(Some(Bulk::BitFilteredTerm(leg, set, s.cost())));
+                    }
+                }
+            }
             // `requiredBulkScorer`: one scoring clause (or none) under
             // `TOP_SCORES` gets no bulk scorer of its own, but
             // `DefaultBulkScorer` over `ConjunctionScorer`, which collects --
