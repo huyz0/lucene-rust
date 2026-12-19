@@ -701,7 +701,10 @@ impl SegmentQueryCache {
             }
             let bits = FixedBitSet::from_words(words, len);
             let cardinality = bits.cardinality() as i64;
-            Ok(Some(CacheResult::Hit(Arc::new(CachedSet::Bits { bits, cardinality }))))
+            Ok(Some(CacheResult::Hit(Arc::new(CachedSet::Bits {
+                bits,
+                cardinality,
+            }))))
         })
     }
 
