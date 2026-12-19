@@ -46,7 +46,7 @@ CP=$(lucene_classpath lucene-core lucene-analysis-common)
 OUT=$(mktemp -d); trap 'rm -rf "$OUT"' EXIT
 
 echo "bench-compare: building runners"
-( cd benchmarks/rust-runner && cargo build --release --quiet )
+( cd benchmarks/rust-runner && cargo build --release --quiet --bin bench-runner )
 javac -nowarn -cp "$CP" -d "$OUT/classes" benchmarks/java-runner/src/BenchRunner.java
 
 # Refuse to measure on a busy machine. the own risk section named "measuring
