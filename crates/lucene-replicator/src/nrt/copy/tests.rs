@@ -184,6 +184,50 @@ fn vlongs_and_big_endian_longs_are_read() {
 }
 
 #[test]
+fn local_reuse_checks_length_but_does_not_rescan_the_body() {
+    let (dest, _) = replica();
+    let (meta, bytes) = file(&[3; 20]);
+    let offset = meta.header.len();
+    let mut short = bytes.clone();
+    short.remove(offset);
+    let mut long = bytes.clone();
+    long.insert(offset, 0);
+    let mut flipped = bytes.clone();
+    flipped[offset] ^= 1;
+    let mut files = BTreeMap::new();
+    for (name, data) in [
+        ("clean", bytes),
+        ("short", short),
+        ("long", long),
+        ("flipped", flipped),
+    ] {
+        let mut out = dest.dir().create_output(name).unwrap();
+        out.write_bytes(&data);
+        out.close().unwrap();
+        let local = dest.node.read_local_file_metadata(name).unwrap().unwrap();
+        assert_eq!(local.header, meta.header);
+        assert_eq!(local.footer, meta.footer);
+        assert_eq!(local.length, data.len() as u64);
+        files.insert(name.to_string(), meta.clone());
+    }
+    let selected: Vec<_> = dest
+        .files_to_copy(&files)
+        .unwrap()
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    assert_eq!(selected, ["long", "short"]);
+
+    // A full integrity scan sees damage the metadata fast path cannot detect.
+    let data = dest.dir().open("flipped").unwrap();
+    assert!(lucene_store::codec_util::check_whole_file_footer(
+        &data,
+        data.len() - meta.footer.len()
+    )
+    .is_err());
+}
+
+#[test]
 fn a_job_copies_only_what_the_replica_lacks() {
     let (dest, _log) = replica();
     let (meta, bytes) = file(&[3u8; 20]);
