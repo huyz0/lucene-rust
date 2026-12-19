@@ -464,3 +464,31 @@ fn sorted_exclusion_counts_reuse_the_original_query_across_pages() {
         after = hits.hits.last().cloned();
     }
 }
+
+#[test]
+fn sorted_exclusion_pages_exhaust_tied_and_missing_keys_across_leaves() {
+    let tmp = TempDir::new("newest-n-all-pages");
+    let reader = index(&tmp);
+    assert!(reader.segment_readers().len() > 1);
+    let q = BooleanQuery {
+        must: vec![term("c", "a")],
+        must_not: vec![term("c", "rare")],
+        ..Default::default()
+    };
+    for (reverse, missing) in [(false, i64::MAX), (true, i64::MIN)] {
+        let sort = key("t", SortType::Long, reverse, missing, Selector::Min);
+        let all = run(&reader, &q, &sort, 13_000, u64::MAX, None, true);
+        assert_eq!(all.total.value, all.hits.len() as u64);
+        assert!(all.hits.len() > 1000);
+        assert_eq!(all.hits.last().unwrap().values[0], missing);
+        let mut after = None;
+        for page in all.hits.chunks(97) {
+            let top = run(&reader, &q, &sort, 97, 1000, after.as_ref(), false);
+            assert_eq!(top.hits, page);
+            assert!(top.total.value > 1000 && top.total.value <= all.total.value);
+            after = top.hits.last().cloned();
+        }
+        let end = run(&reader, &q, &sort, 97, 1000, after.as_ref(), false);
+        assert!(end.hits.is_empty());
+    }
+}
