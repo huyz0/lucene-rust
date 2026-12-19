@@ -208,6 +208,7 @@ jobs:
         run: |
           python3 scripts/test-bench-micro-report.py
           python3 scripts/test-bench-gate.py
+          python3 benchmarks/ivf/test_faiss_bench.py
 
       - name: Coverage reporting and wildcard refusal checks
         run: python3 scripts/test-quality-checks.py
