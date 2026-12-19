@@ -1104,4 +1104,9 @@ jobs:
           RESULTS: ${{ toJSON(needs) }}
         run: |
           echo "$RESULTS" | jq -r 'to_entries[] | "\(.key)\t\(.value.result)"'
+          # A selected Java oracle must actually run, even if a job
+          # condition is changed independently of the path selector.
+          echo "$RESULTS" | jq -e '
+            if .changes.outputs.rust == "true" and .changes.outputs.heavy == "true"
+            then .["write-path"].result == "success" else true end' >/dev/null
           echo "$RESULTS" | jq -e 'all(.[]; .result == "success" or .result == "skipped")' >/dev/null
