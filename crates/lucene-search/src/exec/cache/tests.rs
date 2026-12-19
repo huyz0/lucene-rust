@@ -684,3 +684,49 @@ fn cached_filter_windows_mask_edges_and_resume_at_the_first_unseen_match() {
         assert_eq!(skipped.doc_id(), -1);
     }
 }
+
+#[test]
+fn dense_exclusion_masks_obey_admission_and_cache_limits() {
+    let term = Clause::Term(TermQuery::new("body", "common"));
+    let max_doc = MIN_SEGMENT_SIZE + 17;
+    let mut bits = FixedBitSet::new(max_doc as usize);
+    bits.set_range(0, max_doc as usize);
+    bits.clear(63);
+    bits.clear(8192);
+    let mut dense = bits_scorer(bits);
+    let mut sparse = bits_scorer(FixedBitSet::new(max_doc as usize));
+    let cache = SegmentQueryCache::default();
+    let disabled = cache.empty_view();
+    disabled.disable_query_results();
+    let small = SegmentQueryCache::in_node(Box::leak(Box::new(Node::new(512))));
+    for _ in 0..6 {
+        for c in [&disabled, &small] {
+            assert!(c
+                .dense_exclusion(&term, max_doc, &mut dense)
+                .unwrap()
+                .is_none());
+            assert_eq!(c.stats().0, 0);
+        }
+        assert!(cache
+            .dense_exclusion(&term, max_doc, &mut sparse)
+            .unwrap()
+            .is_none());
+    }
+    for _ in 0..4 {
+        assert!(cache
+            .dense_exclusion(&term, max_doc, &mut dense)
+            .unwrap()
+            .is_none());
+    }
+    assert_eq!(dense.doc_id(), -1);
+    let mut mask = hit(cache.dense_exclusion(&term, max_doc, &mut dense).unwrap());
+    assert_eq!(mask.cost(), i64::from(max_doc - 2));
+    assert_eq!(mask.advance(63).unwrap(), 64);
+    assert_eq!(mask.advance(8192).unwrap(), 8193);
+    assert_eq!(mask.advance(max_doc - 1).unwrap(), max_doc - 1);
+    assert_eq!(mask.next_doc().unwrap(), NO_MORE_DOCS);
+    assert!(cache
+        .scorer(&term, max_doc, || panic!("ordinary term"))
+        .unwrap()
+        .is_none());
+}

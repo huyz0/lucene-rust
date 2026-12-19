@@ -3543,6 +3543,35 @@ fn must_not_bulk_scoring_matches_brute_force() {
     let norms: Vec<_> = owned.iter().map(Some).collect();
     let searcher = IndexSearcher::new(&segs, &norms).unwrap();
 
+    // A repeated near-universal prohibition can reuse the core mask.
+    // Reverse the two clauses so the prohibition has high document frequency.
+    // The cold and warm searches must agree across deletions and the gap.
+    let mut dense = BooleanQuery::new();
+    dense
+        .must
+        .push(Clause::Term(TermQuery::new("tags", "banned")));
+    dense
+        .must_not
+        .push(Clause::Term(TermQuery::new("tags", "eligible")));
+    let expected: Vec<_> = (0..DOCS)
+        .filter(|&i| banned(i) && !eligible(i) && !deleted(i))
+        .map(|i| i as i32)
+        .collect();
+    let cache = reader.segment_readers()[0].query_cache();
+    for pass in 0..7 {
+        let all = searcher.search(&dense, DOCS).unwrap();
+        assert_eq!(all.total_hits.value, expected.len() as u64);
+        assert!(all
+            .score_docs
+            .iter()
+            .map(|h| h.doc)
+            .eq(expected.iter().copied()));
+        if pass == 0 {
+            assert_eq!(cache.stats().0, 0);
+        }
+    }
+    assert_eq!(cache.stats().0, 1);
+
     // A single dense exclusion with a gap, a deleted tail and windows
     // whose ends split postings blocks. A filter scores zero and must
     // keep counting even after the collector publishes a threshold.

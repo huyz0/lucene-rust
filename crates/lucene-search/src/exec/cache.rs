@@ -23,7 +23,9 @@
 //! an `IndexOrDocValuesQuery` clause, the one kind built here with its
 //! conjunction's lead cost, and the "at least half the average leaf" size
 //! rule is not ported, so a clause can be cached where Lucene would have run
-//! it uncached. None of these changes a hit or a score.
+//! it uncached. A repeatedly bulk-scored dense term exclusion can also
+//! retain its decoded mask (see [`SegmentQueryCache::dense_exclusion`]).
+//! None of these changes a hit or a score.
 
 use std::cell::Cell;
 use std::cmp::Reverse;
@@ -650,11 +652,68 @@ impl SegmentQueryCache {
         skip: impl FnOnce() -> Result<bool>,
         uncached: impl FnOnce() -> Result<Option<BoxScorer<'a>>>,
     ) -> Result<Option<CacheResult>> {
-        if self.query_results_disabled() {
+        self.get_or_build(clause, max_doc, cacheable, shape(clause), || {
+            if skip()? {
+                return Ok(None);
+            }
+            let Some(mut s) = uncached()? else {
+                return Ok(Some(Arc::new(CachedSet::Docs(Vec::new()))));
+            };
+            collect(&mut *s, max_doc).map(Some)
+        })
+    }
+
+    /// A near-universal prohibited term has to decode almost every postings
+    /// block on each bulk search. Retain its raw membership after five uses,
+    /// under the same LRU and byte limits. Ordinary term searches never ask
+    /// for this mask. Live documents are applied by the required scorer.
+    pub(super) fn dense_exclusion(
+        &self,
+        clause: &Clause,
+        max_doc: i32,
+        scorer: &mut dyn Scorer,
+    ) -> Result<Option<CacheResult>> {
+        if !matches!(clause, Clause::Term(_))
+            || scorer.cost().saturating_mul(8) < i64::from(max_doc) * 7
+        {
             return Ok(None);
         }
-        let (costly, composite, never) = shape(clause);
-        if never || max_doc < MIN_SEGMENT_SIZE {
+        let len = usize::try_from(max_doc).unwrap_or(0);
+        let bytes = len.div_ceil(64).saturating_mul(8);
+        if bytes > MAX_BYTES || bytes > self.node.budget.load(Relaxed) / 16 {
+            return Ok(None);
+        }
+        self.get_or_build(clause, max_doc, true, (false, false, false), || {
+            if !lucene_util::memory::try_reserve(bytes) {
+                return Ok(None);
+            }
+            let mut words = crate::bit_set_pool::take(len)
+                .unwrap_or_else(|| FixedBitSet::new(len))
+                .into_words();
+            let mut start = 0i32;
+            for chunk in words.chunks_mut(64) {
+                lucene_util::memory::checkpoint()?;
+                let end = start.saturating_add(4096).min(max_doc);
+                if !scorer.fill_filter_bits(start, end, chunk)? {
+                    return Ok(None);
+                }
+                start = end;
+            }
+            let bits = FixedBitSet::from_words(words, len);
+            let cardinality = bits.cardinality() as i64;
+            Ok(Some(Arc::new(CachedSet::Bits { bits, cardinality })))
+        })
+    }
+
+    fn get_or_build(
+        &self,
+        clause: &Clause,
+        max_doc: i32,
+        cacheable: bool,
+        (costly, composite, never): (bool, bool, bool),
+        build: impl FnOnce() -> Result<Option<Arc<CachedSet>>>,
+    ) -> Result<Option<CacheResult>> {
+        if self.query_results_disabled() || never || max_doc < MIN_SEGMENT_SIZE {
             return Ok(None);
         }
         let key = clause_key(clause);
@@ -680,21 +739,20 @@ impl SegmentQueryCache {
             }
             inner.policy.should_cache(&policy_key)
         };
-        if !cache || skip()? {
+        if !cache {
             return Ok(None);
         }
-        // Built without the lock: another search may build the same set at
-        // the same time, and the second insert simply replaces the first.
-        // An empty answer is cached too (`LRUQueryCache` keeps
-        // `DocIdSet.EMPTY`): a filter that matches nothing in a segment is
-        // not recomputed on every use.
-        let Some(mut s) = uncached()? else {
-            self.insert(key, Arc::new(CachedSet::Docs(Vec::new())));
-            return Ok(Some(CacheResult::Empty));
+        // Build outside the lock. Concurrent inserts replace one another.
+        // None declines caching, whereas an empty set is a reusable answer.
+        let Some(set) = build()? else {
+            return Ok(None);
         };
-        let set = collect(&mut *s, max_doc)?;
         self.insert(key, Arc::clone(&set));
-        Ok(Some(CacheResult::Hit(set)))
+        Ok(Some(if set.is_empty() {
+            CacheResult::Empty
+        } else {
+            CacheResult::Hit(set)
+        }))
     }
 
     /// The sort column `key` of a segment of `max_doc` documents: cached,

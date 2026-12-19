@@ -1941,7 +1941,19 @@ pub(crate) fn bulk_boolean_own<'a>(
             .map(|c| c.into_scorer(Mode::NoScores))
             .collect();
         let excl: BoxScorer<'a> = if excluded.len() == 1 {
-            excluded.pop().expect("one prohibited clause")
+            let mut scorer = excluded.pop().expect("one prohibited clause");
+            if let (Some(cache), Some(max_doc), [clause]) =
+                (ctx.cache, ctx.max_doc, q.must_not.as_slice())
+            {
+                match cache.dense_exclusion(clause, max_doc, &mut *scorer)? {
+                    Some(super::cache::CacheResult::Hit(set)) => {
+                        scorer = Box::new(super::cache::CachedScorer::new(set));
+                    }
+                    Some(super::cache::CacheResult::Empty) => return Ok(Some(positive)),
+                    None => {}
+                }
+            }
+            scorer
         } else {
             Box::new(DisjunctionScorer::new(excluded, Combine::Sum, false))
         };
