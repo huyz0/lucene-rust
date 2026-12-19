@@ -177,3 +177,11 @@ test = true
 [[example]]
 name = "knn_tenants"
 test = true
+
+[[example]]
+name = "concurrent_soak"
+test = true
+
+[[example]]
+name = "crash_fuzz"
+test = true
