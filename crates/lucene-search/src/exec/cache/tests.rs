@@ -439,8 +439,7 @@ fn the_least_recently_used_entries_are_evicted_past_the_bounds() {
         matches!(r, Some(CacheResult::Hit(_))),
         "rebuilt after eviction"
     );
-    // A set over the byte bound evicts everything older, then itself fits
-    // alone only if under the bound: 16 MB of bits is 134M documents.
+    // The scorer can still use a set too large to retain in the cache.
     let huge = Clause::Prefix(PrefixQuery::new("f", "huge"));
     let max_doc = i32::try_from(MAX_BYTES * 8 + 64).unwrap();
     assert!(cache
@@ -644,4 +643,108 @@ fn numeric_group_column_charges_members_and_value_order_to_the_cache() -> Result
     assert!(Arc::ptr_eq(&first, &again));
     assert_eq!(lock(&cache.columns).bytes, 72);
     Ok(())
+}
+
+#[test]
+fn cached_filter_windows_mask_edges_and_resume_at_the_first_unseen_match() {
+    let mut bits = FixedBitSet::new(4200);
+    let ids = [0, 1, 63, 64, 65, 4158, 4159, 4160, 4199];
+    for &id in &ids {
+        bits.set(id);
+    }
+    let set = Arc::new(CachedSet::Bits {
+        bits,
+        cardinality: ids.len() as i64,
+    });
+    let mut scorer = CachedScorer::new(set.clone());
+    for (min, end, next) in [
+        (1, 63, 63),
+        (63, 4159, 4159),
+        (4159, 4160, 4160),
+        (4160, 8192, NO_MORE_DOCS),
+    ] {
+        let mut words = [0; 65];
+        assert!(scorer.fill_filter_bits(min, end, &mut words).unwrap());
+        let mut expected = [0; 65];
+        for &id in &ids {
+            if (min..end).contains(&(id as i32)) {
+                expected[(id >> 6) - (min as usize >> 6)] |= 1u64 << (id & 63);
+            }
+        }
+        assert_eq!(words, expected);
+        assert_eq!(scorer.doc_id(), next);
+    }
+    for mut skipped in [
+        CachedScorer::constant(set.clone(), 1.0, false),
+        CachedScorer::constant(set, 0.0, true),
+        CachedScorer::new(Arc::new(CachedSet::Docs(vec![1]))),
+    ] {
+        assert!(!skipped.fill_filter_bits(0, 64, &mut [0]).unwrap());
+        assert_eq!(skipped.doc_id(), -1);
+    }
+}
+
+#[test]
+fn dense_exclusion_masks_obey_admission_and_cache_limits() {
+    let term = Clause::Term(TermQuery::new("body", "common"));
+    let max_doc = MIN_SEGMENT_SIZE + 17;
+    let mut bits = FixedBitSet::new(max_doc as usize);
+    bits.set_range(0, max_doc as usize);
+    bits.clear(63);
+    bits.clear(8192);
+    let mut dense = bits_scorer(bits);
+    let mut sparse = bits_scorer(FixedBitSet::new(max_doc as usize));
+    let cache = SegmentQueryCache::default();
+    let disabled = cache.empty_view();
+    disabled.disable_query_results();
+    let small = SegmentQueryCache::in_node(Box::leak(Box::new(Node::new(512))));
+    for _ in 0..6 {
+        for c in [&disabled, &small] {
+            assert!(c
+                .dense_exclusion(&term, max_doc, &mut dense)
+                .unwrap()
+                .is_none());
+            assert_eq!(c.stats().0, 0);
+        }
+        assert!(cache
+            .dense_exclusion(&term, max_doc, &mut sparse)
+            .unwrap()
+            .is_none());
+    }
+    for _ in 0..4 {
+        assert!(cache
+            .dense_exclusion(&term, max_doc, &mut dense)
+            .unwrap()
+            .is_none());
+    }
+    assert_eq!(dense.doc_id(), -1);
+    let mut mask = hit(cache.dense_exclusion(&term, max_doc, &mut dense).unwrap());
+    assert_eq!(mask.cost(), i64::from(max_doc - 2));
+    assert_eq!(mask.advance(63).unwrap(), 64);
+    assert_eq!(mask.advance(8192).unwrap(), 8193);
+    assert_eq!(mask.advance(max_doc - 1).unwrap(), max_doc - 1);
+    assert_eq!(mask.next_doc().unwrap(), NO_MORE_DOCS);
+    assert!(cache
+        .scorer(&term, max_doc, || panic!("ordinary term"))
+        .unwrap()
+        .is_none());
+}
+
+#[test]
+fn metadata_pushing_an_entry_over_the_limit_preserves_the_hot_set() {
+    // Allow enough node memory that only the segment limit applies.
+    let node = Box::leak(Box::new(Node::new(MAX_BYTES * 32)));
+    let cache = SegmentQueryCache::in_node(node);
+    cache.insert("hot".into(), Arc::new(CachedSet::Docs(vec![42])));
+    let before = cache.stats();
+    let large = Arc::new(CachedSet::Bits {
+        bits: FixedBitSet::new((MAX_BYTES - 8) * 8),
+        cardinality: 0,
+    });
+    assert!(large.ram_bytes() < MAX_BYTES);
+    assert!(Entry::charge(&"large".into(), &large) > MAX_BYTES);
+    cache.insert("large".into(), large);
+    assert_eq!(cache.stats(), before);
+    assert_eq!(node.evictions.load(Relaxed), 0);
+    assert_eq!(node.bytes.load(Relaxed), before.1);
 }
