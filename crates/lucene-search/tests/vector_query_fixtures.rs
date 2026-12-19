@@ -1362,3 +1362,41 @@ fn knn_queries_refuse_a_field_they_cannot_search() {
         }
     }
 }
+
+/// Mirror Java's sparse leaf into two doc ranges. Deleting the winner
+/// from the first breaks one tie, leaving a tie at the final cutoff.
+#[test]
+fn sparse_leaf_deletions_and_ties_use_global_doc_order() {
+    let m = Manifest::load("vectors_index");
+    let seg = SegmentBytes::single(&m);
+    let infos = seg.field_infos();
+    let field = m.get("f1.name");
+    let query = KnnFloatVectorQuery::new(field, float_vec(m.get("q.f1.0.vec")), 10).unwrap();
+    let top = parse_hits(m.get("q.f1.0.exact"));
+    assert_eq!(top.len(), 10);
+    let live =
+        lucene_search::accept_bitset((0..seg.max_doc).filter(|&d| d != top[0].0), seg.max_doc);
+    let filter = lucene_search::accept_bitset(top.iter().map(|&(doc, _)| doc), seg.max_doc);
+    let mut want = vec![(top[0].0 + seg.max_doc, top[0].1)];
+    for &(doc, score) in &top[1..] {
+        want.extend([(doc, score), (doc + seg.max_doc, score)]);
+    }
+    want.truncate(10);
+    for mask in [None, Some(&filter)] {
+        let leaves = [
+            KnnSegment {
+                vectors: seg.input(&infos, true, Some(&live), mask),
+                doc_base: 0,
+            },
+            KnnSegment {
+                vectors: seg.input(&infos, true, None, mask),
+                doc_base: seg.max_doc,
+            },
+        ];
+        let got = search_knn_float_vector_query_multi_segment(&leaves, &query).unwrap();
+        assert_hits_match(&got, &want, "sparse ties");
+        let parallel =
+            search_knn_float_vector_query_multi_segment_concurrent(&leaves, &query).unwrap();
+        assert_eq!(parallel, got);
+    }
+}
