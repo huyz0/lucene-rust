@@ -25,6 +25,7 @@ import org.apache.lucene.index.SegmentInfo;
 import org.apache.lucene.index.VectorEncoding;
 import org.apache.lucene.index.VectorSimilarityFunction;
 import org.apache.lucene.search.BooleanClause;
+import org.apache.lucene.search.FieldDoc;
 import org.apache.lucene.search.IndexSearcher;
 import org.apache.lucene.search.Query;
 import org.apache.lucene.search.ScoreDoc;
@@ -391,7 +392,26 @@ public final class ExtendedQueriesMicro {
             };
         TopDocs td = searcher.search(query, new TopFieldCollectorManager(sort, 10, null, 1000));
         Fnv digest = new Fnv();
-        for (ScoreDoc sd : td.scoreDocs) digest.add(sd.doc & 0xffffffffL);
+        // Different competitive iterators can stop at different lower bounds.
+        if (td.totalHits.relation() != org.apache.lucene.search.TotalHits.Relation.EQUAL_TO
+            && td.totalHits.value() <= 1000) throw new AssertionError(td.totalHits);
+        digest.add(Math.min(1001, td.totalHits.value()));
+        digest.add(td.scoreDocs.length);
+        for (ScoreDoc sd : td.scoreDocs) {
+          digest.add(sd.doc);
+          for (Object value : ((FieldDoc) sd).fields) {
+            if (value == null) {
+              digest.add(-1L);
+            } else if (value instanceof BytesRef term) {
+              digest.add(term.length);
+              for (int i = 0; i < term.length; i++) digest.add(term.bytes[term.offset + i] & 255);
+            } else if (value instanceof Float score) {
+              digest.add(Float.floatToIntBits(score) & 0xffffffffL);
+            } else {
+              digest.add(((Number) value).longValue());
+            }
+          }
+        }
         check(name, digest, 1);
         measure(name, op);
       }

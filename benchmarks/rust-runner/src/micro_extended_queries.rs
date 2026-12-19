@@ -461,8 +461,8 @@ pub fn bench_sort_pruning(w: Duration, m: Duration, index: &str) {
         let case = format!("sort_{}", f[0]);
         let bq = sexpr::root(sexpr::parse(f[2], f[3]));
         let sort = sexpr::sort(f[4]);
-        let run = |digest: &mut Fnv| {
-            let top = lucene_search::top_field::search_sorted(
+        let run = || {
+            lucene_search::top_field::search_sorted(
                 &segments,
                 reader.segment_readers(),
                 black_box(&bq),
@@ -472,20 +472,44 @@ pub fn bench_sort_pruning(w: Duration, m: Duration, index: &str) {
                 1000,
                 None,
             )
-            .expect("sorted");
-            for h in &top.hits {
-                digest.add(h.doc as u32 as u64);
-            }
+            .expect("sorted")
         };
         if !selected(&case[..]) {
             continue;
         }
         let mut digest = Fnv::new();
-        run(&mut digest);
+        let top = run();
+        // Compare exact totals through the threshold, then the guaranteed minimum.
+        if top.total.relation != lucene_search::collector::TotalHitsRelation::EqualTo {
+            assert!(top.total.value > 1000, "{case}: invalid lower bound");
+        }
+        digest.add(top.total.value.min(1001));
+        digest.add(top.hits.len() as u64);
+        for h in &top.hits {
+            digest.add(h.doc as u64);
+            assert_eq!(h.values.len(), sort.len());
+            for (i, key) in sort.iter().enumerate() {
+                use lucene_search::top_field::SortType;
+                if matches!(key.ty, SortType::String | SortType::StringVal) {
+                    if let Some(term) = &h.terms[i] {
+                        digest.add(term.len() as u64);
+                        for &byte in term {
+                            digest.add(u64::from(byte));
+                        }
+                    } else {
+                        digest.add(u64::MAX);
+                    }
+                } else {
+                    digest.add(h.values[i] as u64);
+                }
+            }
+        }
         check(&case, digest, 1);
         measure(&case, w, m, || {
             let mut sink = Fnv::new();
-            run(&mut sink);
+            for h in &run().hits {
+                sink.add(h.doc as u32 as u64);
+            }
             black_box(sink.0);
             1
         });
