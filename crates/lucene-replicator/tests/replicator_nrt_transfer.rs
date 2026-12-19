@@ -72,6 +72,7 @@ struct Held {
     inner: Arc<LocalReplicaHooks>,
     held: Mutex<Vec<Arc<dyn CopyJob>>>,
     unreachable: AtomicBool,
+    refuse_launch: AtomicBool,
 }
 
 impl ReplicaHooks for Held {
@@ -95,6 +96,9 @@ impl ReplicaHooks for Held {
     }
 
     fn launch(&self, job: Arc<dyn CopyJob>) -> Result<()> {
+        if self.refuse_launch.swap(false, Ordering::SeqCst) {
+            return Err(Error::AlreadyClosed("queue closed".into()));
+        }
         self.held.lock().unwrap().push(job);
         Ok(())
     }
@@ -145,6 +149,7 @@ fn a_newer_point_takes_over_the_files_already_copied() {
         inner: Arc::clone(&inner),
         held: Mutex::new(Vec::new()),
         unreachable: AtomicBool::new(false),
+        refuse_launch: AtomicBool::new(true),
     });
     let replica = ReplicaNode::new(
         1,
@@ -168,6 +173,11 @@ fn a_newer_point_takes_over_the_files_already_copied() {
 
     // The first job copies a file and stops in the middle of the big one.
     let v1 = publish_docs(vec![big_doc("a"), doc("b")]);
+    assert!(replica.new_nrt_point(1, v1).is_err());
+    assert!(!replica.is_copying());
+    assert_eq!(replica.state(), "idle");
+    assert!(replica.new_nrt_point(0, v1).is_err());
+    assert_eq!(replica.state(), "idle");
     let job1 = replica.new_nrt_point(1, v1).unwrap().expect("a job");
     assert!(replica.is_copying());
     while job1.core().state().current.is_none() {
@@ -181,6 +191,11 @@ fn a_newer_point_takes_over_the_files_already_copied() {
     let job2 = replica.new_nrt_point(1, v2).unwrap().expect("a job");
     assert!(job1.failed());
     assert!(!job2.failed());
+    replica
+        .finish_nrt_copy(job1.as_ref(), Instant::now())
+        .unwrap();
+    assert_eq!(replica.state(), "syncing");
+    assert!(replica.is_copying());
     assert!(log
         .lock()
         .unwrap()

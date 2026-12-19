@@ -31,7 +31,7 @@ CHECKS=()
 for density in dense sparse; do
   for mode in next advance; do CHECKS+=(--require-check "bulk_wrapper_${density}_${mode}"); done
 done
-python3 scripts/bench-micro-report.py "$WORK" 3 "${CHECKS[@]}"
+python3 scripts/bench-micro-report.py "$WORK" 3 --units-in-check "${CHECKS[@]}"
 for engine in rust java; do
   for rep in 1 2 3; do sed "s/^/$engine rep=$rep /" "$WORK/$engine.$rep.tsv"; done
 done

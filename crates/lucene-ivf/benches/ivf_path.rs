@@ -239,6 +239,70 @@ fn search(c: &mut Criterion) {
     }
 }
 
+/// Both masks accept 400 of 4,800 documents. One follows a generating
+/// centre and the other samples all twelve centres evenly.
+fn filtered(c: &mut Criterion) {
+    let (n, dim) = (4800, 32);
+    let data = clustered(n, dim, 71);
+    let query = &data[..dim];
+    let mut g = c.benchmark_group("filtered_ivf");
+    for spill in [None, Some(1.0)] {
+        let params = IvfParams {
+            spill,
+            rerank_encoding: VectorEncoding::F32,
+            target_cluster_size: 100,
+            ..IvfParams::default()
+        };
+        let reader = open(&write(
+            &data,
+            dim,
+            Similarity::Euclidean,
+            &OsqFactory::bbq(),
+            &params,
+        ));
+        let field = reader.field(0).unwrap();
+        assert_eq!(field.entries(), if spill.is_some() { 2 * n } else { n });
+        for clustered in [true, false] {
+            let label = if clustered { "clustered" } else { "scattered" };
+            let accept = |doc: i32| if clustered { doc % 12 == 0 } else { doc < 400 };
+            let mut exact: Vec<_> = data
+                .chunks_exact(dim)
+                .enumerate()
+                .filter(|(i, _)| accept(*i as i32))
+                .map(|(i, v)| (lucene_util::simd::square_distance_f32(query, v), i as i32))
+                .collect();
+            assert_eq!(exact.len(), 400);
+            exact.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+            let run = |p: &SearchParams| {
+                reader
+                    .search_with(0, query, p, Some(&accept), None)
+                    .unwrap()
+            };
+            let all = run(&SearchParams::new(K, field.clusters(), field.entries()));
+            assert_eq!(
+                all.stats.clusters_scanned + all.stats.clusters_empty,
+                field.clusters()
+            );
+            assert_eq!(
+                all.hits.iter().map(|h| h.doc).collect::<Vec<_>>(),
+                exact.iter().take(K).map(|x| x.1).collect::<Vec<_>>()
+            );
+            let p = SearchParams::new(K, 8, 80);
+            let out = run(&p);
+            let docs: std::collections::HashSet<_> = out.hits.iter().map(|h| h.doc).collect();
+            assert_eq!(docs.len(), K);
+            assert!(docs.iter().all(|&d| accept(d)));
+            assert!((1..=8).contains(&out.stats.clusters_scanned));
+            assert!((K..=80).contains(&out.stats.reranked));
+            let recall = all.hits.iter().filter(|h| docs.contains(&h.doc)).count();
+            let id = format!("{label}_spill_{}", spill.is_some());
+            eprintln!("{id}: {recall}/{K} exact matches, {:?}", out.stats);
+            g.bench_function(id, |b| b.iter(|| run(&p)));
+        }
+    }
+    g.finish();
+}
+
 /// Four 15k-vector segments searched one after another, each probing its
 /// share of 16 clusters, with and without a threshold shared between them.
 fn segments(c: &mut Criterion) {
@@ -342,5 +406,5 @@ fn build(c: &mut Criterion) {
     g.finish();
 }
 
-criterion_group!(benches, scorer, search, segments, build);
+criterion_group!(benches, filtered, scorer, search, segments, build);
 criterion_main!(benches);

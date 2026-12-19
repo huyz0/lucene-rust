@@ -1505,6 +1505,8 @@ fn reusing_merge_reads_spilled_sources() {
             reused.vector(1, 1900).unwrap().unwrap(),
             b.vector(1, 200).unwrap().unwrap(),
         );
+        assert_eq!(got.len(), dim);
+        assert_eq!(want.len(), dim);
         assert!(got.iter().zip(&want).all(|(x, y)| (x - y).abs() < 0.02));
         let (got, want) = merged_recall([&reused, &fresh], &data, dim, 4);
         assert!(got >= want - 0.02, "{encoding:?}: {got} against {want}");

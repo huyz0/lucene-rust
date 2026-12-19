@@ -448,7 +448,8 @@ fn read_model(dir: &dyn Directory) -> Result<Option<Model>, String> {
 }
 
 fn check_index(dir: &dyn Directory, path: &Path, java_cp: Option<&str>) -> Result<(), String> {
-    for result in lucene_index::check_index::check_directory(dir).map_err(|e| e.to_string())? {
+    let results = lucene_index::check_index::check_directory(dir).map_err(|e| e.to_string())?;
+    for result in &results {
         if !result.all_passed() {
             return Err(format!(
                 "CheckIndex {}: {:?}",
@@ -463,16 +464,47 @@ fn check_index(dir: &dyn Directory, path: &Path, java_cp: Option<&str>) -> Resul
             .arg(path)
             .output()
             .map_err(|e| format!("java: {e}"))?;
-        if !out.status.success() {
-            let text = String::from_utf8_lossy(&out.stdout);
-            let tail: Vec<&str> = text.lines().rev().take(15).collect();
-            return Err(format!(
-                "Lucene CheckIndex failed:\n{}",
-                tail.into_iter().rev().collect::<Vec<_>>().join("\n")
-            ));
-        }
+        check_java_report(
+            // check_directory starts with one commit result, followed by the leaves.
+            results.iter().skip(1).count(),
+            out.status.success(),
+            &String::from_utf8_lossy(&out.stdout),
+            &String::from_utf8_lossy(&out.stderr),
+        )?;
     }
     Ok(())
+}
+
+fn check_java_report(
+    segments: usize,
+    success: bool,
+    text: &str,
+    stderr: &str,
+) -> Result<(), String> {
+    let found = text
+        .split_whitespace()
+        .find_map(|w| w.strip_prefix("numSegments="))
+        .and_then(|n| n.parse::<usize>().ok());
+    if success && found == Some(segments) && text.contains("No problems were detected") {
+        return Ok(());
+    }
+    let tail: Vec<&str> = text.lines().rev().take(15).collect();
+    Err(format!(
+        "Lucene CheckIndex failed (segments {found:?}, expected {segments}):\n{}\n{stderr}",
+        tail.into_iter().rev().collect::<Vec<_>>().join("\n")
+    ))
+}
+
+#[test]
+fn java_must_check_the_whole_commit() {
+    let clean = "segments_3 numSegments=2\nNo problems were detected";
+    check_java_report(2, true, clean, "").unwrap();
+    assert!(check_java_report(1, true, clean, "").is_err());
+    assert!(check_java_report(2, true, "", "").is_err());
+    assert!(check_java_report(2, true, "numSegments=2\nFAILED", "").is_err());
+    assert!(check_java_report(2, false, "", "java startup failed")
+        .unwrap_err()
+        .contains("java startup failed"));
 }
 
 /// Checks 1-4 over the crashed index at `path`, given which states it may
@@ -1215,7 +1247,7 @@ fn main() {
     // would still pass.
     let result = if duration.is_none() && rounds >= 100 && !kill && !concurrent {
         evidence.require_power_loss_windows()
-    } else if duration.is_none() && rounds >= 20 && kill {
+    } else if duration.is_none() && (rounds >= 20 || java_cp.is_some() && rounds >= 3) && kill {
         evidence.require_kills_mid_run(rounds)
     } else {
         Ok(())

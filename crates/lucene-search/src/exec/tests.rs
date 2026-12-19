@@ -3507,6 +3507,8 @@ fn must_not_bulk_scoring_matches_brute_force() {
         minor: 5,
         bugfix: 0,
     };
+    let eligible = |i: usize| !i.is_multiple_of(17);
+    let banned = |i: usize| i % 23 != 1 && !(8192..16384).contains(&i);
     let deleted = |i: usize| i % 97 == 3 || (5_000..5_300).contains(&i);
     {
         let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", version).unwrap();
@@ -3514,6 +3516,12 @@ fn must_not_bulk_scoring_matches_brute_force() {
             let mut d = Document::new();
             d.add(StringField::new("id", i.to_string(), Store::No));
             d.add(StringField::new("body", "all", Store::No));
+            if eligible(i) {
+                d.add(StringField::new("tags", "eligible", Store::No));
+            }
+            if banned(i) {
+                d.add(StringField::new("tags", "banned", Store::No));
+            }
             d.add(NumericDocValuesField::indexed_field("ts", (i / 100) as i64));
             let field = if i % 128 != 0 { "dense" } else { "sparse" };
             d.add(StringField::new(field, format!("t{}", i % 7), Store::No));
@@ -3535,6 +3543,85 @@ fn must_not_bulk_scoring_matches_brute_force() {
     let norms: Vec<_> = owned.iter().map(Some).collect();
     let searcher = IndexSearcher::new(&segs, &norms).unwrap();
 
+    // A single dense exclusion with a gap, a deleted tail and windows
+    // whose ends split postings blocks. A filter scores zero and must
+    // keep counting even after the collector publishes a threshold.
+    let want: Vec<_> = (0..DOCS)
+        .filter(|&i| eligible(i) && !banned(i) && !deleted(i))
+        .map(|i| i as i32)
+        .collect();
+    for filter in [false, true] {
+        let mut query = BooleanQuery::new();
+        let required = Clause::Term(TermQuery::new("tags", "eligible"));
+        if filter {
+            query.filter.push(required);
+        } else {
+            query.must.push(required);
+        }
+        query
+            .must_not
+            .push(Clause::Term(TermQuery::new("tags", "banned")));
+        let cut = crate::terminate::terminate_after(&segs, &query, 10).unwrap();
+        assert!(cut.terminated);
+        assert_eq!(cut.last, Some((0, want[9])));
+        if filter {
+            // A threshold above zero cannot prune a FILTER. A cancellation
+            // still ends the search at the next request checkpoint.
+            struct CancelOnFirst(Tripping);
+            impl ScoringCollector for CancelOnFirst {
+                fn collect(&mut self, _doc: i32, score: f32) {
+                    assert_eq!(score, 0.0);
+                    self.0.add(1);
+                }
+                fn score_mode(&self) -> ScoreMode {
+                    ScoreMode::TopScores
+                }
+                fn min_competitive_score(&self) -> Option<f32> {
+                    (self.0.seen > 0).then_some(1.0)
+                }
+            }
+            let scope = lucene_util::memory::Scope::new("cancel filter", 0, None);
+            scope.set_check_docs(4099);
+            let _scope = lucene_util::memory::enter(scope.clone());
+            let mut collector = CancelOnFirst(Tripping {
+                seen: 0,
+                trip: 1,
+                scope,
+            });
+            let error = searcher
+                .search_collector(&query, &mut collector)
+                .unwrap_err();
+            assert!(
+                matches!(error, crate::Error::Memory(e) if e.reason == lucene_util::memory::Reason::Cancelled)
+            );
+            assert_eq!(
+                collector.0.seen as usize,
+                want.partition_point(|&d| d < 4099)
+            );
+        }
+        for stride in [0, 63, 4099] {
+            let scope = lucene_util::memory::Scope::new("exclusions", 0, None);
+            scope.set_check_docs(stride);
+            let _scope = (stride != 0).then(|| lucene_util::memory::enter(scope));
+            let all = searcher.search(&query, DOCS).unwrap();
+            assert_eq!(all.total_hits.value, want.len() as u64);
+            assert!(all
+                .score_docs
+                .iter()
+                .map(|h| h.doc)
+                .eq(want.iter().copied()));
+            let top = searcher.search(&query, 10).unwrap();
+            assert!(top
+                .score_docs
+                .iter()
+                .map(|h| h.doc)
+                .eq(want[..10].iter().copied()));
+            if filter {
+                assert_eq!(top.total_hits.value, want.len() as u64);
+                assert!(all.score_docs.iter().all(|h| h.score == 0.0));
+            }
+        }
+    }
     let terms = |field: &str| {
         let mut q = BooleanQuery::new();
         for t in 0..7 {

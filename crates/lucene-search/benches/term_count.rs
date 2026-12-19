@@ -12,8 +12,7 @@
 //! the whole postings walk. This bench is the two sides of that, on the real benchmark corpus
 //! (`benchmarks/.corpus/merged`, ~5M documents, one segment) rather than on a
 //! synthetic list, because what the shortcut skips is postings decode and a
-//! synthetic list has none. **The bench skips itself when that corpus is
-//! absent.**
+//! synthetic list has none. Set LUCENE_BENCH_INDEX for a different merged index.
 //!
 //! Shapes:
 //! - `t0` -- a term in a large share of the corpus, where the walk is long.
@@ -30,19 +29,11 @@ use lucene_search::weight_count::count_term_query;
 use lucene_search::CountCollector;
 use lucene_store::MmapDirectory;
 
-fn corpus_dir() -> Option<String> {
-    let dir = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../benchmarks/.corpus/merged"
-    );
-    std::path::Path::new(dir)
-        .join("segments_1")
-        .exists()
-        .then(|| dir.to_string())
-}
+#[path = "support/corpus.rs"]
+mod corpus;
 
 fn bench(c: &mut Criterion) {
-    let Some(dir_path) = corpus_dir() else {
+    let Some(dir_path) = corpus::corpus_dir() else {
         eprintln!(
             "term_count: benchmarks/.corpus/merged is absent -- \
              run scripts/bench-corpus.sh to measure this. Skipping."
@@ -54,7 +45,9 @@ fn bench(c: &mut Criterion) {
     let reader = DirectoryReader::open(&dir).expect("open index");
     let opened = reader.open_segments().expect("open segments");
     let segments = opened.as_open_segments();
+    assert_eq!(segments.len(), 1, "expected a merged index");
     let seg = &segments[0];
+    assert!(seg.live_docs.is_none(), "expected an undeleted corpus");
 
     for term in ["t0", "tz"] {
         let query = TermQuery::new("body", term);
@@ -71,6 +64,7 @@ fn bench(c: &mut Criterion) {
             i64::from(counter.count),
             "the shortcut and the walk must agree on `body:{term}`"
         );
+        assert!(shortcut > 0);
         eprintln!("term_count: body:{term} matches {shortcut} documents");
 
         let mut group = c.benchmark_group(format!("count_{term}"));

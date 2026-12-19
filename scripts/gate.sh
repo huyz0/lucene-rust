@@ -13,6 +13,7 @@ scripts/preflight.sh container
 
 python3 scripts/change-gate.py --skills
 python3 scripts/test-change-gate.py
+python3 scripts/test-storage-checks.py
 
 echo "gate: cargo fmt --check"
 cargo fmt --all --check
@@ -55,6 +56,8 @@ python3 scripts/check-port-invariants.py
 
 echo "gate: benchmark report rejects malformed or incomplete paired results"
 python3 scripts/test-bench-micro-report.py
+python3 scripts/test-bench-gate.py
+python3 benchmarks/ivf/test_faiss_bench.py
 python3 scripts/test-quality-checks.py
 python3 opensearch-plugin/e2e/test_compatibility.py
 python3 scripts/test-check-ml-plugin.py

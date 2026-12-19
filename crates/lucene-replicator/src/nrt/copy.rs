@@ -107,8 +107,13 @@ impl ReplicaCore {
         Ok(self.dir().create_temp_output(prefix, suffix)?)
     }
 
-    /// `getFilesToCopy(files)`: the entries the replica does not already
-    /// hold byte for byte (same header and footer).
+    /// `getFilesToCopy(files)`: copy every file whose metadata differs.
+    ///
+    /// As in Lucene's `ReplicaNode.fileIsIdentical`, reuse trusts immutable
+    /// local files and their cached metadata. Check the length as well as
+    /// the header and footer (including the stored CRC). A same-length
+    /// body flip with an unchanged footer requires an integrity scan to
+    /// detect. Newly copied bytes are checked in [`CopyOneFile::visit`].
     ///
     /// # Errors
     /// Reading a local file failed.
@@ -129,10 +134,10 @@ impl ReplicaCore {
         let Some(dest) = self.node.read_local_file_metadata(file_name)? else {
             return Ok(false);
         };
-        if dest.header != src.header || dest.footer != src.footer {
+        if dest != *src {
             if self.is_verbose_files() {
                 self.message(&format!(
-                    "file {file_name}: will copy [header/footer is different]"
+                    "file {file_name}: will copy [file metadata differs]"
                 ));
             }
             return Ok(false);

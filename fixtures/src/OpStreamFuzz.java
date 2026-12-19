@@ -115,6 +115,9 @@ public class OpStreamFuzz {
     int maxBufferedDocs = 2 + (int) rng.below(20);
     // id -> version, for choosing an existing document exactly as the Rust side does.
     TreeMap<Long, Long> live = new TreeMap<>();
+    // A deletion removes the live entry, but a replacement must never
+    // reuse an older block parent's (id, version) pair.
+    TreeMap<Long, Long> versions = new TreeMap<>();
     long nextId = 0;
     IndexWriterConfig cfg = new IndexWriterConfig();
     cfg.setMaxBufferedDocs(maxBufferedDocs);
@@ -158,8 +161,7 @@ public class OpStreamFuzz {
             live.put(id, 0L);
           }
         } else if (roll <= 59) {
-          Long current = live.get(pick);
-          long v = current == null ? 1 : current + 1;
+          long v = versions.merge(pick, 1L, Long::sum);
           // One update in four replaces the document with a block.
           if (rng.below(4) == 0) {
             long children = 1 + rng.below(3);
@@ -311,7 +313,7 @@ public class OpStreamFuzz {
     try (Directory dir = FSDirectory.open(dirPath);
         DirectoryReader reader = DirectoryReader.open(dir)) {
       Path meta = out.resolveSibling(out.getFileName().toString().replace(".txt", ".meta"));
-      Files.writeString(meta, reader.leaves().size() + " " + reader.maxDoc() + "\n");
+      Files.writeString(meta, reader.leaves().size() + " " + reader.maxDoc() + " " + reader.numDocs() + "\n");
     }
   }
 

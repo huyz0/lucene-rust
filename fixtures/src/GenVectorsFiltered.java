@@ -198,6 +198,14 @@ public class GenVectorsFiltered {
             tv.append(Float.floatToRawIntBits(target[i]));
           }
           String qk = "q.f0." + q;
+          // Six accepted documents give cost = perLeafTopK + 1, equal and - 1.
+          for (int limit = 5; limit <= 7; limit++) {
+            m.append(qk)
+                .append(".boundary").append(limit).append('=')
+                .append(GenVectorsMulti.render(searcher.search(
+                    new KnnFloatVectorQuery(FLOAT_FIELD, target, limit, selective), limit)))
+                .append('\n');
+          }
           m.append(qk).append(".vec=").append(tv).append('\n');
           m.append(qk)
               .append(".hnsw=")
@@ -230,6 +238,14 @@ public class GenVectorsFiltered {
             tv.append(target[i]);
           }
           String qk = "q.f1." + q;
+          // Six accepted documents give cost = perLeafTopK + 1, equal and - 1.
+          for (int limit = 5; limit <= 7; limit++) {
+            m.append(qk)
+                .append(".boundary").append(limit).append('=')
+                .append(GenVectorsMulti.render(searcher.search(
+                    new KnnByteVectorQuery(BYTE_FIELD, target, limit, selective), limit)))
+                .append('\n');
+          }
           m.append(qk).append(".vec=").append(tv).append('\n');
           m.append(qk)
               .append(".hnsw=")

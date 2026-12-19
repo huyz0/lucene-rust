@@ -8,12 +8,14 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.apache.lucene.document.BinaryDocValuesField;
 import org.apache.lucene.document.Document;
 import org.apache.lucene.document.Field;
 import org.apache.lucene.document.LongPoint;
 import org.apache.lucene.document.NumericDocValuesField;
 import org.apache.lucene.document.SortedDocValuesField;
 import org.apache.lucene.document.StoredField;
+import org.apache.lucene.document.StringField;
 import org.apache.lucene.document.TextField;
 import org.apache.lucene.index.CheckIndex;
 import org.apache.lucene.index.DirectoryReader;
@@ -266,9 +268,92 @@ public class InteropIndex {
     }
   }
 
+  /** Key 0 alternates between zero/empty and missing, key 1 does the reverse. */
+  static void checkUpdates(DirectoryReader reader, int generation) throws IOException {
+    var seen = new java.util.HashSet<Integer>();
+    for (var context : reader.leaves()) {
+      var leaf = context.reader();
+      var stored = leaf.storedFields();
+      var numeric = leaf.getNumericDocValues("n");
+      var binary = leaf.getBinaryDocValues("b");
+      var live = leaf.getLiveDocs();
+      for (int i = 0; i < leaf.maxDoc(); i++) {
+        if (live != null && !live.get(i)) continue;
+        int key = Integer.parseInt(stored.document(i).get("id"));
+        if (key < 0 || key >= 9 || !seen.add(key) || (generation >= 2 && key == 4)) {
+          throw new AssertionError("unexpected key " + key);
+        }
+        boolean updated = generation > 0 && key < 2;
+        boolean present = !updated || key == (generation == 1 ? 0 : 1);
+        if (numeric.advanceExact(i) != present || binary.advanceExact(i) != present) {
+          throw new AssertionError("presence at key " + key);
+        }
+        if (present && (numeric.longValue() != (updated ? 0 : key + 10)
+            || !binary.binaryValue().equals(new BytesRef(updated ? "" : "v" + key)))) {
+          throw new AssertionError("value at key " + key);
+        }
+      }
+    }
+    if (seen.size() != (generation >= 2 ? 8 : 9)) throw new AssertionError(seen);
+    if (reader.leaves().size() != (generation == 3 ? 1 : 3)) throw new AssertionError(reader);
+  }
+
+  static void updates(Path path, int generation) throws IOException {
+    try (var dir = FSDirectory.open(path)) {
+      if (generation == 0) {
+        var config = new IndexWriterConfig().setUseCompoundFile(true).setMergePolicy(NoMergePolicy.INSTANCE);
+        try (var writer = new IndexWriter(dir, config)) {
+          for (int i = 0; i < 9; i++) {
+            var doc = new Document();
+            doc.add(new StringField("id", Integer.toString(i), Field.Store.YES));
+            doc.add(new NumericDocValuesField("key", i));
+            doc.add(new NumericDocValuesField("n", i + 10));
+            doc.add(new BinaryDocValuesField("b", new BytesRef("v" + i)));
+            writer.addDocument(doc);
+            if (i % 3 == 2) writer.commit();
+          }
+        }
+        if (java.util.Arrays.stream(dir.listAll()).filter(f -> f.endsWith(".cfs")).count() != 3) {
+          throw new AssertionError("expected three compound segments");
+        }
+      } else if (generation == 2) {
+        try (var old = DirectoryReader.open(dir)) {
+          checkUpdates(old, 1);
+          try (var writer = new IndexWriter(dir, new IndexWriterConfig().setMergePolicy(NoMergePolicy.INSTANCE))) {
+            writer.updateDocValues(new Term("id", "0"),
+                new NumericDocValuesField("n", (Long) null), new BinaryDocValuesField("b", null));
+            writer.updateDocValues(new Term("id", "1"),
+                new NumericDocValuesField("n", 0L), new BinaryDocValuesField("b", new BytesRef()));
+            writer.deleteDocuments(new Term("id", "4"));
+            writer.commit();
+          }
+          checkUpdates(old, 1);
+        }
+      }
+      try (var reader = DirectoryReader.open(dir); var checker = new CheckIndex(dir)) {
+        checkUpdates(reader, generation);
+        if (!checker.checkIndex().clean) throw new AssertionError("generation " + generation);
+      }
+    }
+  }
+
   public static void main(String[] args) throws IOException {
     Path path = Path.of(args[1]);
     switch (args[0]) {
+      case "updates":
+        updates(path, Integer.parseInt(args[2]));
+        break;
+      case "check-fields":
+        boolean clean = "clean".equals(args[2]);
+        try (Directory dir = FSDirectory.open(path); CheckIndex checker = new CheckIndex(dir)) {
+          if (checker.checkIndex().clean != clean) throw new AssertionError(args[2]);
+          try (DirectoryReader reader = DirectoryReader.open(dir)) {
+            if (!clean || reader.numDocs() != 10) throw new AssertionError(args[2]);
+          } catch (org.apache.lucene.index.CorruptIndexException expected) {
+            if (clean) throw expected;
+          }
+        }
+        break;
       case "write":
         write(path, Integer.parseInt(args[2]), Integer.parseInt(args[3]), Integer.parseInt(args[4]));
         System.out.println("InteropIndex: Lucene wrote documents " + args[2] + ".." + args[3]);

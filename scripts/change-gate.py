@@ -53,6 +53,14 @@ def select(files):
             manifest = Path("crates", name, "Cargo.toml")
             if not manifest.is_file() or f'"crates/{name}"' not in workspace_members():
                 return ["full"]
+            # Package tests alone omit downstream readers and the Java
+            # write-path oracle. Every example can be a verifier input.
+            if (name in {"lucene-store", "lucene-store-crypto", "lucene-codecs",
+                         "lucene-index", "lucene-search", "lucene-replicator",
+                         "lucene-test-framework"}
+                    or path.endswith("/Cargo.toml") or "/examples/" in path
+                    or path.endswith("/standard_tokenizer_corpus.rs")):
+                return ["full"]
             gates.add("crate:" + name)
         else:
             return ["full"]

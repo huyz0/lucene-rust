@@ -403,3 +403,92 @@ fn escalating_search_keeps_the_same_page_when_all_segments_fit_one_step() {
     assert_eq!(got.hits, want.hits);
     assert_eq!(got.total, want.total);
 }
+
+#[test]
+fn sorted_exclusion_counts_reuse_the_original_query_across_pages() {
+    let tmp = TempDir::new("newest-n-exclusion");
+    let dir = FsDirectory::open(tmp.path());
+    let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", VERSION).unwrap();
+    // One leaf large enough for query caching. Every fifth row survives
+    // the exclusion, apart from deletions. Equal sort values span pages.
+    for i in 0..12_000 {
+        let mut doc = Document::new();
+        doc.add_boxed(b(d::StringField::new("body", "required", Store::No)));
+        if i % 5 != 0 {
+            doc.add_boxed(b(d::StringField::new("body", "excluded", Store::No)));
+        }
+        if i % 100 == 0 {
+            doc.add_boxed(b(d::StringField::new("del", "x", Store::No)));
+        }
+        let value = i / 100;
+        doc.add_boxed(b(d::LongPoint::new("t", &[value]).unwrap()));
+        doc.add_boxed(b(d::NumericDocValuesField::new("t", value)));
+        w.add_fields_document(&doc).unwrap();
+    }
+    w.commit().unwrap();
+    w.delete_documents_by_term(&[Term::new("del", "x")])
+        .unwrap();
+    w.commit().unwrap();
+    drop(w);
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let q = BooleanQuery {
+        must: vec![term("body", "required")],
+        must_not: vec![term("body", "excluded")],
+        ..Default::default()
+    };
+    let sort = key("t", SortType::Long, false, i64::MAX, Selector::Min);
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    assert_eq!(segments.len(), 1);
+    for _ in 0..6 {
+        let total = super::count(&segments, &q, 1_000, 10).unwrap();
+        assert_eq!(total.value, 1_001);
+        assert_eq!(total.relation, TotalHitsRelation::GreaterThanOrEqualTo);
+    }
+    assert_eq!(segments[0].cache.unwrap().stats().0, 1);
+    let exact = super::count(&segments, &q, u64::MAX, 10).unwrap();
+    assert_eq!(exact.value, 2_280);
+    assert_eq!(exact.relation, TotalHitsRelation::EqualTo);
+    let mut after = None;
+    for page in 0..3 {
+        let hits = run(&reader, &q, &sort, 10, 1_000, after.as_ref(), false);
+        let expected: Vec<_> = (0..12_000)
+            .filter(|i| i % 5 == 0 && i % 100 != 0)
+            .skip(page * 10)
+            .take(10)
+            .collect();
+        assert_eq!(
+            hits.hits.iter().map(|h| h.doc).collect::<Vec<_>>(),
+            expected
+        );
+        after = hits.hits.last().cloned();
+    }
+}
+
+#[test]
+fn sorted_exclusion_pages_exhaust_tied_and_missing_keys_across_leaves() {
+    let tmp = TempDir::new("newest-n-all-pages");
+    let reader = index(&tmp);
+    assert!(reader.segment_readers().len() > 1);
+    let q = BooleanQuery {
+        must: vec![term("c", "a")],
+        must_not: vec![term("c", "rare")],
+        ..Default::default()
+    };
+    for (reverse, missing) in [(false, i64::MAX), (true, i64::MIN)] {
+        let sort = key("t", SortType::Long, reverse, missing, Selector::Min);
+        let all = run(&reader, &q, &sort, 13_000, u64::MAX, None, true);
+        assert_eq!(all.total.value, all.hits.len() as u64);
+        assert!(all.hits.len() > 1000);
+        assert_eq!(all.hits.last().unwrap().values[0], missing);
+        let mut after = None;
+        for page in all.hits.chunks(97) {
+            let top = run(&reader, &q, &sort, 97, 1000, after.as_ref(), false);
+            assert_eq!(top.hits, page);
+            assert!(top.total.value > 1000 && top.total.value <= all.total.value);
+            after = top.hits.last().cloned();
+        }
+        let end = run(&reader, &q, &sort, 97, 1000, after.as_ref(), false);
+        assert!(end.hits.is_empty());
+    }
+}

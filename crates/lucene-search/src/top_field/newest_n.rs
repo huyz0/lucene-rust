@@ -635,6 +635,9 @@ fn count(
 ) -> Result<TotalHits> {
     let limit = threshold.max(n).saturating_add(1);
     let mut total = 0u64;
+    // Count the original query through the same no-score cache as the
+    // ordinary collector. A slice's extra range must never enter this key.
+    let mut clause = None;
     for seg in segments {
         if let crate::terminate::LeafCount::Whole(c) = crate::terminate::leaf_count(seg, query)? {
             total = total.saturating_add(c);
@@ -657,11 +660,11 @@ fn count(
             reader: seg.reader,
             similarity: seg.similarity,
         };
-        let Some(mut scorer) =
-            exec::build::build_boolean_root(&ctx, query, 1.0, Mode::NoScores, true)?
-        else {
+        let original = clause.get_or_insert_with(|| rewritten_clause(query));
+        let Some(child) = exec::build::child(&ctx, original, 1.0, Mode::NoScores, true)? else {
             continue;
         };
+        let mut scorer = child.into_scorer(Mode::NoScores);
         let mut doc = exec::exact_next(scorer.as_mut())?;
         while doc != NO_MORE_DOCS {
             if seg.live_docs.is_none_or(|l| l.get_doc(doc)) {

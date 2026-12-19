@@ -23,7 +23,8 @@ Preview with `scripts/docker-test.sh gate --plan`, then run
 | `AGENTS.md`, `.agents/skills/*/SKILL.md` | Validate skill names, descriptions, length, enforcement sections, relative links and router references |
 | Markdown in `docs/`, `site/src/`, the root or a package README | Check changed pages for missing relative link targets and conflict markers, then check the parity ledger and documented settings |
 | `docs/inventory/lucene-*.tsv` | Compare each changed inventory with its module jar |
-| Workspace crates | Run `cargo test --locked -p <package> --tests` for the affected packages together. Cargo builds required dependencies and runs only the selected packages’ unit and integration tests. |
+| Store, store-crypto, codecs, index, search, replicator, test framework, tokenizer corpus test, crate manifests and examples | Full gate. On PRs the Java write-path job must succeed. |
+| Other workspace crates | Run `cargo test --locked -p <package> --tests` for the affected packages together. Cargo builds required dependencies and runs only the selected packages’ unit and integration tests. |
 | Shared inputs, unknown paths or no reliable comparison | Run the full gate |
 
 Manual runs include branch changes since the merge base with `origin/main`,
@@ -33,8 +34,8 @@ the working tree, so unrelated local edits may still affect the result.
 Renames count as a deletion and an addition. The PR compares the merged
 tree with its base parent.
 
-For example, a change to `crates/lucene-store/src/` and `docs/parity/`
-runs the docs checks and `lucene-store` tests. A change to the root
+For example, a change to `crates/lucene-facet/src/` and `docs/parity/`
+runs the docs checks and `lucene-facet` tests. A change to the root
 `Cargo.toml` expands that run to the full workspace. Force this explicitly
 with `scripts/docker-test.sh gate --full` when downstream behaviour is at
 risk. On a native Linux runner use `bash scripts/change-gate.sh native` or

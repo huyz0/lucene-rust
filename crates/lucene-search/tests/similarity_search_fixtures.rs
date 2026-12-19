@@ -66,7 +66,7 @@ fn searches_under_every_similarity_match_lucene_bit_for_bit() {
     let norms: Vec<Option<&HashMap<String, FieldNorms<'_>>>> = owned.iter().map(Some).collect();
 
     let (mut cases, mut hits, mut failures) = (0, 0, Vec::new());
-    let mut sims = std::collections::BTreeSet::new();
+    let mut sims = HashMap::<_, std::collections::BTreeSet<_>>::new();
     for line in text.lines() {
         let [name, q, want] = line.split('\t').collect::<Vec<_>>()[..] else {
             panic!("bad line {line}");
@@ -91,13 +91,21 @@ fn searches_under_every_similarity_match_lucene_bit_for_bit() {
         let got: Vec<(i32, u32)> = got.iter().map(|h| (h.doc_id, h.score.to_bits())).collect();
         cases += 1;
         hits += want.len();
-        sims.insert(name);
+        assert!(
+            sims.entry(name).or_default().insert(q),
+            "duplicate {name} [{q}]"
+        );
         if got != want {
             failures.push(format!("{name} [{q}]\n  rust {got:x?}\n  java {want:x?}"));
         }
     }
+    let expected = &sims["bm25"];
+    assert_eq!(expected.len(), 44);
+    for (name, queries) in &sims {
+        assert_eq!(queries, expected, "query set for {name}");
+    }
     assert!(
-        cases >= 12 * 21 && sims.len() == 12 && hits > cases * 15,
+        sims.len() == 12 && hits > cases * 15,
         "{cases} searches, {} similarities, {hits} hits",
         sims.len()
     );

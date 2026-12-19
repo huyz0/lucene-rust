@@ -25,7 +25,6 @@ have failed. A gate nobody has seen fail is not trusted (AGENTS.md #10).
 Exit 0 pass, 1 fail, 2 usage or harness error. Standard library only.
 """
 import argparse
-import csv
 import datetime
 import json
 import os
@@ -33,28 +32,33 @@ import subprocess
 import sys
 import tempfile
 
+from bench_results import load_tsv, positive, queries
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-
-def load_tsv(path):
-    with open(path) as f:
-        return {r["id"]: r for r in csv.DictReader(f, delimiter="\t")}
 
 
 def compare(args, queries, env):
     """One bench-compare pass; its joined per-query rows."""
-    with tempfile.NamedTemporaryFile(suffix=".tsv", delete=False) as t:
-        out = t.name
-    cmd = [os.path.join(ROOT, "scripts", "bench-compare.sh"), "--index", args.index,
-           "--queries", queries, "--tsv", out,
-           "--warmup-ms", str(args.warmup_ms), "--measure-ms", str(args.measure_ms)]
-    r = subprocess.run(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    sys.stdout.write(r.stdout)
-    if r.returncode != 0:
-        print(f"bench-gate: bench-compare exited {r.returncode}", file=sys.stderr)
-        sys.exit(2)
-    rows = load_tsv(out)
-    os.unlink(out)
+    with tempfile.TemporaryDirectory() as folder:
+        out = os.path.join(folder, "results.tsv")
+        cmd = [os.path.join(ROOT, "scripts", "bench-compare.sh"), "--index", args.index,
+               "--queries", queries, "--tsv", out,
+               "--warmup-ms", str(args.warmup_ms), "--measure-ms", str(args.measure_ms)]
+        r = subprocess.run(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        sys.stdout.write(r.stdout)
+        if r.returncode != 0:
+            print(f"bench-gate: bench-compare exited {r.returncode}", file=sys.stderr)
+            sys.exit(2)
+        return read_pass(out, queries)
+
+
+def read_pass(path, query_file):
+    rows = load_tsv(path, queries(query_file))
+    for key, row in rows.items():
+        if row["recall"] not in ("ok", "tie", "mismatch"):
+            raise ValueError(f"{key}: invalid recall verdict")
+        if positive(row["ratio"]) != positive(row["rust_qps"]) / positive(row["java_qps"]):
+            raise ValueError(f"{key}: inconsistent ratio")
     return rows
 
 
@@ -84,12 +88,19 @@ def main():
     p.add_argument("--measure-ms", type=int, default=3000)
     args = p.parse_args()
 
+    if args.warmup_ms < 0 or args.measure_ms <= 0:
+        p.error("warmup must be nonnegative and measurement must be positive")
+    if args.retries < 0 or not 0 <= args.regress < 1:
+        p.error("invalid retry or regression setting")
+    if args.negative_control > 1 and args.update_baseline:
+        p.error("negative controls cannot update baselines")
+    lines = queries(args.queries)
     env = dict(os.environ)
     if args.negative_control > 1:
         env["BENCH_NEGATIVE_CONTROL"] = str(args.negative_control)
     baseline = {}
     if os.path.exists(args.baseline) and not args.update_baseline:
-        baseline = {k: float(v["ratio"]) for k, v in load_tsv(args.baseline).items()}
+        baseline = {k: positive(v["ratio"]) for k, v in load_tsv(args.baseline, lines).items()}
     elif not args.update_baseline:
         # Ratios move with the CPU: a baseline is only meaningful on the
         # machine class that recorded it, so none means no regression rule.
@@ -101,28 +112,22 @@ def main():
     recall = {k: v["recall"] for k, v in rows.items()}
 
     # Re-measure what failed on timing alone; a recall mismatch is not noise.
-    lines = {}
-    with open(args.queries) as f:
-        for line in f:
-            if line.strip() and not line.startswith("#"):
-                lines[line.split("\t", 1)[0]] = line
     for attempt in range(args.retries):
         again = [q for q in best
                  if recall[q] != "mismatch" and verdict(q, best[q], recall[q], baseline, args.regress)]
         if not again:
             break
         print(f"bench-gate: re-measuring {len(again)} (attempt {attempt + 2}): {', '.join(again)}")
-        with tempfile.NamedTemporaryFile("w", suffix=".tsv", delete=False) as t:
-            t.writelines(lines[q] for q in again if q in lines)
-            subset = t.name
-        for q, r in compare(args, subset, env).items():
-            best[q] = max(best[q], float(r["ratio"]))
-            if r["recall"] == "mismatch":
-                recall[q] = "mismatch"
-        os.unlink(subset)
+        with tempfile.TemporaryDirectory() as folder:
+            subset = os.path.join(folder, "retry.tsv")
+            with open(subset, "w") as t:
+                t.writelines(lines[q] for q in again)
+            for q, r in compare(args, subset, env).items():
+                best[q] = max(best[q], float(r["ratio"]))
+                if r["recall"] == "mismatch":
+                    recall[q] = "mismatch"
 
     failures = {q: v for q in best if (v := verdict(q, best[q], recall[q], baseline, args.regress))}
-    missing = sorted(set(baseline) - set(best))
 
     variant = os.path.basename(os.path.normpath(args.index))
     ratios = sorted(best.values())
@@ -137,8 +142,6 @@ def main():
         summary += [f"| {q} | {why} |" for q, why in sorted(failures.items())]
     else:
         summary.append("No query is slower than Lucene or regressed from the baseline.")
-    if missing:
-        summary.append(f"\nIn the baseline but not measured: {', '.join(missing)}")
     text = "\n".join(summary)
     print(text)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
@@ -167,6 +170,9 @@ def main():
         print(f"bench-gate: baseline written to {args.baseline}")
 
     if args.negative_control > 1:
+        if "mismatch" in recall.values():
+            print("bench-gate: recall mismatch invalidates negative control", file=sys.stderr)
+            return 1
         if failures:
             print(f"bench-gate: negative control caught ({len(failures)} queries failed)")
             return 0
@@ -177,4 +183,8 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except (KeyError, ValueError, OSError) as error:
+        print(f"bench-gate: {error}", file=sys.stderr)
+        sys.exit(2)

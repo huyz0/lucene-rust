@@ -55,25 +55,52 @@ impl Manifest {
         let dir = format!("{}/../../fixtures/data/{name}/", env!("CARGO_MANIFEST_DIR"));
         let text = std::fs::read_to_string(format!("{dir}manifest.properties"))
             .expect("run scripts/gen-fixtures.sh first (GenVectors)");
-        Manifest {
-            dir,
-            kv: text
-                .lines()
-                .filter(|l| !l.is_empty() && !l.starts_with('#'))
-                .filter_map(|l| l.split_once('='))
-                .map(|(k, v)| (k.to_string(), v.to_string()))
-                .collect(),
+        let mut kv = HashMap::new();
+        for line in text
+            .lines()
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        {
+            let (k, v) = line.split_once('=').expect("key=value");
+            assert!(
+                kv.insert(k.to_string(), v.to_string()).is_none(),
+                "{name}: duplicate {k}"
+            );
         }
+        let m = Manifest { dir, kv };
+        let fields: &[&str] = match name {
+            "vectors_index" | "vectors_multi_index" => {
+                &["dense_f32", "sparse_f32", "mip_f32", "byte_dot"]
+            }
+            "vectors_filter_index" => &["dense_f32", "byte_dot"],
+            "vectors_seeded_index" => &["dense_f32"],
+            _ => panic!("unexpected fixture {name}"),
+        };
+        for (f, field) in fields.iter().enumerate() {
+            assert_eq!(m.get(&format!("f{f}.name")), *field);
+            assert_eq!(m.int(&format!("q.f{f}.count")), 20, "{name} {field}");
+            for q in 0..20 {
+                m.get(&format!("q.f{f}.{q}.vec"));
+                m.get(&format!("q.f{f}.{q}.hnsw"));
+            }
+        }
+        for suffix in [".vec", ".hnsw", ".count"] {
+            let n =
+                m.kv.keys()
+                    .filter(|k| k.starts_with("q.") && k.ends_with(suffix))
+                    .count();
+            assert_eq!(
+                n,
+                fields.len() * if suffix == ".count" { 1 } else { 20 },
+                "{name}: {suffix}"
+            );
+        }
+        m
     }
 
     fn get(&self, key: &str) -> &str {
         self.kv
             .get(key)
             .unwrap_or_else(|| panic!("manifest key {key} missing"))
-    }
-
-    fn opt(&self, key: &str) -> Option<&str> {
-        self.kv.get(key).map(|s| s.as_str())
     }
 
     fn int(&self, key: &str) -> i32 {
@@ -224,14 +251,15 @@ fn knn_queries_reproduce_lucene_over_one_segment() {
     let infos = seg.field_infos();
     let input = seg.input(&infos, true, None, None);
     let mut checked = 0;
-    for f in 0..m.int("field_count") {
+    // The fifth field has no graph and is tested separately.
+    assert_eq!(m.int("field_count"), 5);
+    assert_eq!(m.get("f4.name"), "tiny_f32");
+    for f in 0..4 {
         let fk = format!("f{f}");
-        let Some(count) = m.opt(&format!("q.{fk}.count")) else {
-            continue;
-        };
+        let count = m.int(&format!("q.{fk}.count"));
         let field = m.get(&format!("{fk}.name")).to_string();
         let float = m.get(&format!("{fk}.encoding")) == "FLOAT32";
-        for q in 0..count.parse::<i32>().unwrap() {
+        for q in 0..count {
             let qk = format!("q.{fk}.{q}");
             let expected = parse_hits(m.get(&format!("{qk}.hnsw")));
             let got = if float {
@@ -249,7 +277,7 @@ fn knn_queries_reproduce_lucene_over_one_segment() {
             checked += 1;
         }
     }
-    assert!(checked >= 60, "expected several fields' worth of queries");
+    assert_eq!(checked, 80);
 }
 
 /// With no `.vem`/`.vex` opened the dispatch takes its exhaustive branch,
@@ -481,11 +509,9 @@ fn multi_segment_knn_reproduces_lucene() {
     let k = f.m.int("k") as usize;
     let mut checked = 0;
     for fk in ["f0", "f1", "f2"] {
-        let Some(count) = f.m.opt(&format!("q.{fk}.count")) else {
-            continue;
-        };
+        let count = f.m.int(&format!("q.{fk}.count"));
         let field = f.m.get(&format!("{fk}.name")).to_string();
-        for q in 0..count.parse::<i32>().unwrap() {
+        for q in 0..count {
             let qk = format!("q.{fk}.{q}");
             let query =
                 KnnFloatVectorQuery::new(&field, float_vec(f.m.get(&format!("{qk}.vec"))), k)
@@ -495,7 +521,7 @@ fn multi_segment_knn_reproduces_lucene() {
             checked += 1;
         }
     }
-    assert!(checked >= 20, "expected the fixture's full query set");
+    assert_eq!(checked, 60);
 }
 
 /// The BYTE encoding takes the same fan-out.
@@ -1033,10 +1059,13 @@ fn single_segment_filtered_knn_reproduces_lucene() {
         for q in 0..count {
             let qk = format!("q.{fk}.{q}");
             let spec = f.m.get(&format!("{qk}.vec")).to_string();
-            for (key, filter) in [
-                ("hnsw", None),
-                ("selective", Some(&selective)),
-                ("permissive", Some(&permissive)),
+            for (key, filter, k) in [
+                ("hnsw", None, k),
+                ("selective", Some(&selective), k),
+                ("permissive", Some(&permissive), k),
+                ("boundary5", Some(&selective), 5),
+                ("boundary6", Some(&selective), 6),
+                ("boundary7", Some(&selective), 7),
             ] {
                 let input = f.seg.input(&infos, true, None, filter);
                 let got = if byte {
@@ -1052,7 +1081,7 @@ fn single_segment_filtered_knn_reproduces_lucene() {
             }
         }
     }
-    assert_eq!(checked, 120, "the fixture's whole query set");
+    assert_eq!(checked, 240, "the fixture's whole query set");
 }
 
 /// Every hit a filtered search returns is in the filter — the assertion a
@@ -1360,5 +1389,43 @@ fn knn_queries_refuse_a_field_they_cannot_search() {
         if traversal == f32::NEG_INFINITY {
             assert_eq!(got, exact);
         }
+    }
+}
+
+/// Mirror Java's sparse leaf into two doc ranges. Deleting the winner
+/// from the first breaks one tie, leaving a tie at the final cutoff.
+#[test]
+fn sparse_leaf_deletions_and_ties_use_global_doc_order() {
+    let m = Manifest::load("vectors_index");
+    let seg = SegmentBytes::single(&m);
+    let infos = seg.field_infos();
+    let field = m.get("f1.name");
+    let query = KnnFloatVectorQuery::new(field, float_vec(m.get("q.f1.0.vec")), 10).unwrap();
+    let top = parse_hits(m.get("q.f1.0.exact"));
+    assert_eq!(top.len(), 10);
+    let live =
+        lucene_search::accept_bitset((0..seg.max_doc).filter(|&d| d != top[0].0), seg.max_doc);
+    let filter = lucene_search::accept_bitset(top.iter().map(|&(doc, _)| doc), seg.max_doc);
+    let mut want = vec![(top[0].0 + seg.max_doc, top[0].1)];
+    for &(doc, score) in &top[1..] {
+        want.extend([(doc, score), (doc + seg.max_doc, score)]);
+    }
+    want.truncate(10);
+    for mask in [None, Some(&filter)] {
+        let leaves = [
+            KnnSegment {
+                vectors: seg.input(&infos, true, Some(&live), mask),
+                doc_base: 0,
+            },
+            KnnSegment {
+                vectors: seg.input(&infos, true, None, mask),
+                doc_base: seg.max_doc,
+            },
+        ];
+        let got = search_knn_float_vector_query_multi_segment(&leaves, &query).unwrap();
+        assert_hits_match(&got, &want, "sparse ties");
+        let parallel =
+            search_knn_float_vector_query_multi_segment_concurrent(&leaves, &query).unwrap();
+        assert_eq!(parallel, got);
     }
 }

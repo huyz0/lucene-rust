@@ -56,11 +56,16 @@ fn dot(a: &[f32], b: &[f32]) -> f32 {
 
 /// The best `size` rows of each of the best `k` groups of `hits` (best
 /// first), as rows; and the groups `hits` cover.
-fn group(hits: &[(f32, usize)], groups: &[u32], k: usize, size: usize) -> (Vec<usize>, usize) {
+fn group(
+    hits: impl IntoIterator<Item = usize>,
+    groups: &[u32],
+    k: usize,
+    size: usize,
+) -> (Vec<usize>, usize) {
     let mut kept: std::collections::HashMap<u32, usize> = std::collections::HashMap::new();
     let mut seen = std::collections::HashSet::new();
     let mut out = Vec::new();
-    for &(_, row) in hits {
+    for row in hits {
         let g = groups[row];
         seen.insert(g);
         let n = kept.len();
@@ -76,6 +81,20 @@ fn group(hits: &[(f32, usize)], groups: &[u32], k: usize, size: usize) -> (Vec<u
         }
     }
     (out, seen.len())
+}
+
+// A fixed prefix may miss an entire group. The maximum requested size
+// contains every row needed to answer all smaller group sizes.
+fn exact_groups(scores: &mut [(f32, usize)], groups: &[u32], size: usize) -> Vec<usize> {
+    scores.sort_unstable_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+    group(scores.iter().map(|&(_, row)| row), groups, K, size).0
+}
+
+#[test]
+fn exact_groups_include_the_final_row_and_break_ties_by_id() {
+    let mut scores = [(1.0, 2), (1.0, 1), (1.0, 0)];
+    assert_eq!(exact_groups(&mut scores, &[1, 1, 2], 1), vec![0, 2]);
+    assert_eq!(exact_groups(&mut scores[..1], &[1], 1), vec![0]);
 }
 
 fn main() {
@@ -96,11 +115,18 @@ fn main() {
     let nq: usize = opt("--queries").map_or(200, |s| s.parse().unwrap());
     let efs = list("--ef", "100");
     let sizes = list("--size", "1,3");
+    assert!(sizes.iter().all(|&size| size > 0));
+    let max_size = *sizes.iter().max().unwrap();
     let overs = list("--over", "10,100");
     let fmt = opt("--format").unwrap_or_else(|| "hnsw".into());
     let groups_file = opt("--groups").expect("--groups FILE");
     let (n, dim, mut base) = read_bin(&format!("{prefix}.base.fbin"));
-    let (_, _, mut queries) = read_bin(&format!("{prefix}.query.fbin"));
+    let (rows, query_dim, mut queries) = read_bin(&format!("{prefix}.query.fbin"));
+    assert!(n > 0 && dim > 0, "empty base");
+    assert_eq!(dim, query_dim);
+    assert!(nq > 0 && nq <= rows, "invalid query count");
+    assert_eq!(queries.len(), rows * dim);
+    assert_eq!(base.len(), n * dim);
     for v in base
         .chunks_exact_mut(dim)
         .chain(queries.chunks_exact_mut(dim))
@@ -197,19 +223,13 @@ fn main() {
     // Each query's every score, best first, once: the exact grouped answers
     // come from it.
     let t = Instant::now();
-    let ranked: Vec<Vec<(f32, usize)>> = (0..nq)
+    let ranked: Vec<Vec<usize>> = (0..nq)
         .map(|q| {
             let qv = &queries[q * dim..(q + 1) * dim];
             let mut s: Vec<(f32, usize)> = (0..n)
                 .map(|row| (dot(&base[row * dim..(row + 1) * dim], qv), row))
                 .collect();
-            // Enough rows for any answer asked for: the best groups' members
-            // are near the top.
-            let keep = 50_000.min(n - 1);
-            s.select_nth_unstable_by(keep, |a, b| b.0.total_cmp(&a.0));
-            s.truncate(keep);
-            s.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
-            s
+            exact_groups(&mut s, &groups, max_size)
         })
         .collect();
     eprintln!("exact scores in {:.1}s", t.elapsed().as_secs_f64());
@@ -223,7 +243,7 @@ fn main() {
     for &size in &sizes {
         let truth: Vec<Vec<usize>> = ranked
             .iter()
-            .map(|r| group(r, &groups, K, size).0)
+            .map(|r| group(r.iter().copied(), &groups, K, size).0)
             .collect();
         let by = KnnGroupBy {
             field: "g".into(),
@@ -241,7 +261,7 @@ fn main() {
                 format!("k={K} ef={ef}"),
                 Box::new(move |q| {
                     let hits = knn_top_hits_with(segs, "v", &target(q), K, ef, None, 0).unwrap();
-                    group(&rows(&hits), groups, K, size)
+                    group(hits.iter().map(|h| h.doc_id as usize), groups, K, size)
                 }),
             ));
             for &over in &overs {
@@ -252,7 +272,7 @@ fn main() {
                     Box::new(move |q| {
                         let hits = knn_top_hits_with(segs, "v", &target(q), k, ef.max(k), None, 0)
                             .unwrap();
-                        group(&rows(&hits), groups, K, size)
+                        group(hits.iter().map(|h| h.doc_id as usize), groups, K, size)
                     }),
                 ));
             }

@@ -13,6 +13,8 @@
 //! * a Rust replica copies a point a Java primary published -- the bytes
 //!   arrive identical, and the reader over them sees Java's documents.
 
+mod common;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -266,6 +268,7 @@ fn a_rust_replica_copies_a_point_a_java_primary_published() {
 
         replica.close().unwrap();
         transport.close();
+        common::verify_replica(tmp.path(), &tag, point.version, point.primary_gen);
         assert!(
             *source.released.lock().unwrap() >= 1,
             "{tag}: point released"
@@ -360,7 +363,7 @@ fn a_replica_rejects_java_bytes_that_do_not_match_javas_checksum() {
 /// How a [`Faulty`] primary misbehaves.
 #[derive(Clone, Copy)]
 enum Fault {
-    /// `CMD_FETCH_FILES` is refused.
+    /// Only the first `CMD_FETCH_FILES` is refused, to exercise a retry.
     RefuseOpen,
     /// The stream breaks after this many bytes.
     BreakAfter(usize),
@@ -404,7 +407,7 @@ impl CopySource for Faulty {
         self.inner.release_copy_state(copy_state);
     }
     fn open_files(&self, requests: &[(String, u64)]) -> lucene_search::Result<Box<dyn CopyStream>> {
-        if let Fault::RefuseOpen = self.fault {
+        if matches!(self.fault, Fault::RefuseOpen) && *self.inner.released.lock().unwrap() == 0 {
             return Err(lucene_search::Error::IllegalState(
                 "connection refused".to_string(),
             ));
@@ -462,15 +465,30 @@ fn a_point_the_primary_cannot_serve_is_skipped() {
     .unwrap();
     replica.start(point.primary_gen).unwrap();
     let before = replica.current_searching_version().unwrap();
+    let mut files = replica.core().dir().list_all().unwrap();
+    files.sort();
     assert!(replica
         .new_nrt_point(point.primary_gen, point.version)
         .unwrap()
         .is_none());
     assert_eq!(replica.current_searching_version().unwrap(), before);
-    assert!(
-        *source.inner.released.lock().unwrap() >= 1,
-        "the point is given back"
-    );
+    assert!(!replica.is_copying());
+    assert_eq!(replica.state(), "idle");
+    assert_eq!(*source.inner.released.lock().unwrap(), 1);
+    let mut after = replica.core().dir().list_all().unwrap();
+    after.sort();
+    assert_eq!(files, after, "a refused transfer leaked files");
+
+    replica
+        .new_nrt_point(point.primary_gen, point.version)
+        .unwrap()
+        .expect("retry identical point");
+    wait_for("plain retry", || {
+        !replica.is_copying() && replica.current_searching_version().unwrap() == point.version
+    });
+    assert_eq!(replica.acquire().unwrap().num_docs(), 14);
+    assert_eq!(replica.state(), "idle");
+    assert_eq!(*source.inner.released.lock().unwrap(), 2);
     replica.close().unwrap();
     transport.close();
 }

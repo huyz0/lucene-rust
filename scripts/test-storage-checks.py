@@ -1,0 +1,90 @@
+"""Regression tests for false positives in the compatibility scripts."""
+import os
+from pathlib import Path
+import runpy
+import subprocess
+import tempfile
+import unittest
+
+SCRIPTS = Path(__file__).resolve().parent
+validate = runpy.run_path(str(SCRIPTS / "check-op-stream.py"))["validate"]
+
+
+class StorageChecks(unittest.TestCase):
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.work = Path(work.name)
+
+    def test_selector_requires_a_case(self):
+        for args in ([], [""], ["VerifyMissing"], ["VerifyFilterCodecs", "--only", "VerifyMissing"]):
+            with self.subTest(args=args):
+                result = subprocess.run(
+                    ["bash", SCRIPTS / "verify-write-path.sh", "--only", *args],
+                    cwd=SCRIPTS, capture_output=True,
+                )
+                self.assertEqual(result.returncode, 2, result.stderr)
+
+    def test_named_test_is_required_even_when_cargo_succeeds(self):
+        # Exercise the actual selector and shell pipeline with stand-in tools.
+        script = self.work / "verify-write-path.sh"
+        script.write_bytes((SCRIPTS / script.name).read_bytes())
+        (self.work / "lib-lucene-jars.sh").write_text(
+            "LUCENE_VERSION=test\nlucene_classpath() { :; }\nthirdparty_classpath() { :; }\n"
+        )
+        for name in ("java", "javac", "cargo"):
+            tool = self.work / name
+            tool.write_text(
+                '#!/bin/bash\nif [[ "$1" = test ]]; then echo "$LOG"; exit "$RC"; fi\n'
+            )
+            tool.chmod(0o755)
+        passed = "test java_written_segments ... ok"
+        for log, rc, expected in (
+            (passed, 0, 0), (passed, 1, 1), (passed + "\nskipped", 0, 1),
+            ("test result: ok. 0 passed", 0, 1), ("test renamed ... ok", 0, 1),
+            ("test java_written_segments ... ignored", 0, 1),
+        ):
+            with self.subTest(log=log, rc=rc):
+                result = subprocess.run(
+                    ["bash", script, "--only", "VerifyFilterCodecs"], cwd=SCRIPTS,
+                    env=dict(os.environ, PATH=f"{self.work}:{os.environ['PATH']}", LOG=log, RC=str(rc)),
+                    capture_output=True,
+                )
+                self.assertEqual(result.returncode, expected, (result.stdout, result.stderr))
+
+        replica_tests = (
+            "test a_rust_replica_copies_a_point_a_java_primary_published ... ok\n"
+            "test replicas_follow_the_primary_point_by_point ... ok\n"
+            "verified replica plain\nverified replica rust"
+        )
+        for suffix, expected in (("", 1), ("\nverified replica merged", 0)):
+            with self.subTest(suffix=suffix):
+                result = subprocess.run(
+                    ["bash", script, "--only", "VerifyReplica"], cwd=SCRIPTS,
+                    env=dict(os.environ, PATH=f"{self.work}:{os.environ['PATH']}", LOG=replica_tests + suffix, RC="0"),
+                    capture_output=True,
+                )
+                self.assertEqual(result.returncode, expected, (result.stdout, result.stderr))
+
+    def test_semantic_dump(self):
+        path = self.work / "0.java.txt"
+        queries = [f"term w{i} []" for i in range(10)] + [f"term x{i} []" for i in range(13)]
+        queries += [f"phrase w{i} w{j} []" for i in range(10) for j in (0, 3, 6, 9)]
+        queries += [f"phrase w{i} x{i} []" for i in range(10)] + ["range pt -20..150 []"]
+        doc = "doc 1 ver 1 score 0 cat a pt [1]"
+        path.with_suffix(".meta").write_text("0 0 0")
+        path.write_text("\n".join(queries))
+        validate(path)
+        for meta, lines in (
+            ("0 0 0", []), ("0 0 0", queries[:-1]), ("1 1 1", queries),
+            ("1 2 2", [doc, doc, *queries]), ("1 1", queries), ("1 0 0", queries),
+            ("0 0 0", [*queries[:-1], "range pt -20..150 [1]"]),
+        ):
+            with self.subTest(meta=meta), self.assertRaises(ValueError):
+                path.with_suffix(".meta").write_text(meta)
+                path.write_text("\n".join(lines))
+                validate(path)
+
+
+if __name__ == "__main__":
+    unittest.main()

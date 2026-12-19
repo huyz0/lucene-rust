@@ -891,6 +891,47 @@ public final class SweepMicro {
         });
   }
 
+  /** Match the Rust SweepDigest's ordered values and length-prefixed byte strings. */
+  static final class Digest {
+    long hash = 0xcbf29ce484222325L;
+    int count;
+
+    void mix(long x) {
+      hash = (hash ^ x) * 0x100000001b3L;
+    }
+
+    void bytes(BytesRef value) {
+      mix(value.length);
+      for (int i = 0; i < value.length; i++) mix(value.bytes[value.offset + i] & 0xff);
+    }
+
+    void row(long id) {
+      count++;
+      mix(id);
+    }
+
+    void score(float actual, double expected) {
+      // Validate each SIMD result, including near-zero scores, before hashing
+      // the common scalar reference rounded to the nearest millionth.
+      if (!(Math.abs(actual - expected) <= 1e-5 * Math.max(1.0, Math.abs(expected)))) {
+        throw new AssertionError("vector " + count + ": " + actual + " differs from " + expected);
+      }
+      row(count);
+      mix((long) Math.rint(expected * 1e6));
+    }
+  }
+
+  interface Check {
+    void run(Digest h) throws IOException;
+  }
+
+  static void check(String name, Check op) throws IOException {
+    if (onlyCase != null && !onlyCase.equals(name)) return;
+    Digest h = new Digest();
+    op.run(h);
+    System.out.printf("#check\t%s\t%016x\t%d%n", name, h.hash, h.count);
+  }
+
   /**
    * The similarity kernels every vector search spends its time in, over 1024 stored vectors
    * against one query: {@code org.apache.lucene.util.VectorUtil}, which runs Lucene's Panama
@@ -900,6 +941,35 @@ public final class SweepMicro {
     for (int dim : new int[] {128, 768}) {
       float[][] docs = floatVectors(1024, dim, 0xF00D + dim);
       float[] q = floatVectors(1, dim, 0xBEEF + dim)[0];
+      double[] dot = new double[docs.length];
+      double[] distance = new double[docs.length];
+      double[] cosine = new double[docs.length];
+      for (int i = 0; i < docs.length; i++) {
+        double q2 = 0, d2 = 0;
+        for (int j = 0; j < dim; j++) {
+          double x = q[j], y = docs[i][j];
+          dot[i] += x * y;
+          distance[i] += (x - y) * (x - y);
+          q2 += x * x;
+          d2 += y * y;
+        }
+        cosine[i] = dot[i] / Math.sqrt(q2 * d2);
+      }
+      check("dot_f32_" + dim, h -> {
+        for (int i = 0; i < docs.length; i++) {
+          h.score(org.apache.lucene.util.VectorUtil.dotProduct(q, docs[i]), dot[i]);
+        }
+      });
+      check("l2_f32_" + dim, h -> {
+        for (int i = 0; i < docs.length; i++) {
+          h.score(org.apache.lucene.util.VectorUtil.squareDistance(q, docs[i]), distance[i]);
+        }
+      });
+      check("cos_f32_" + dim, h -> {
+        for (int i = 0; i < docs.length; i++) {
+          h.score(org.apache.lucene.util.VectorUtil.cosine(q, docs[i]), cosine[i]);
+        }
+      });
       measure(
           "dot_f32_" + dim,
           () -> {
@@ -926,6 +996,16 @@ public final class SweepMicro {
           });
       byte[][] bdocs = byteVectors(1024, dim, 0xB17E + dim);
       byte[] bq = byteVectors(1, dim, 0xB0B + dim)[0];
+      check("dot_u8_" + dim, h -> {
+        for (int i = 0; i < bdocs.length; i++) {
+          int expected = 0;
+          for (int j = 0; j < dim; j++) expected += bq[j] * bdocs[i][j];
+          int actual = org.apache.lucene.util.VectorUtil.dotProduct(bq, bdocs[i]);
+          if (actual != expected) throw new AssertionError("byte vector " + i);
+          h.row(i);
+          h.mix(actual);
+        }
+      });
       measure(
           "dot_u8_" + dim,
           () -> {
@@ -966,7 +1046,15 @@ public final class SweepMicro {
     Terms terms = leaf.terms("body");
     for (String term : new String[] {"t0", "t1", "tz", "t2s"}) {
       TermsEnum te = terms.iterator();
-      if (!te.seekExact(new BytesRef(term))) continue;
+      if (!te.seekExact(new BytesRef(term))) throw new AssertionError("missing term " + term);
+      check(term, h -> {
+        h.bytes(te.term());
+        PostingsEnum pe = te.postings(null, PostingsEnum.FREQS);
+        for (int d = pe.nextDoc(); d != DocIdSetIterator.NO_MORE_DOCS; d = pe.nextDoc()) {
+          h.row(d);
+          h.mix(pe.freq());
+        }
+      });
       measure(
           term,
           () -> {
@@ -1033,14 +1121,38 @@ public final class SweepMicro {
     for (var c : List.of(List.of("seek_hit", hits), List.of("seek_miss", misses))) {
       @SuppressWarnings("unchecked")
       List<BytesRef> targets = (List<BytesRef>) c.get(1);
+      String name = (String) c.get(0);
+      check(name, h -> {
+        TermsEnum te = leaf.terms(field).iterator();
+        for (BytesRef t : targets) {
+          boolean found = te.seekExact(t);
+          if (found != name.equals("seek_hit")) throw new AssertionError(name + ": " + t);
+          h.row(h.count);
+          h.bytes(t);
+          h.mix(found ? 1 : 0);
+          if (found) {
+            h.mix(te.docFreq());
+            h.mix(te.totalTermFreq());
+          }
+        }
+      });
       measure(
-          (String) c.get(0),
+          name,
           () -> {
             TermsEnum te = leaf.terms(field).iterator();
             for (BytesRef t : targets) if (te.seekExact(t)) sink += te.docFreq();
             return targets.size();
           });
     }
+    check("next_all", h -> {
+      TermsEnum te = leaf.terms(field).iterator();
+      for (BytesRef t = te.next(); t != null; t = te.next()) {
+        h.row(h.count);
+        h.bytes(t);
+        h.mix(te.docFreq());
+        h.mix(te.totalTermFreq());
+      }
+    });
     measure(
         "next_all",
         () -> {
@@ -1056,6 +1168,14 @@ public final class SweepMicro {
 
   static void docValues(LeafReader leaf) throws IOException {
     final int maxDoc = leaf.maxDoc();
+    check("numeric_seq", h -> {
+      h.mix(maxDoc);
+      NumericDocValues v = leaf.getNumericDocValues("num");
+      for (int d = v.nextDoc(); d != DocIdSetIterator.NO_MORE_DOCS; d = v.nextDoc()) {
+        h.row(d);
+        h.mix(v.longValue());
+      }
+    });
     measure(
         "numeric_seq",
         () -> {
@@ -1068,6 +1188,16 @@ public final class SweepMicro {
           return maxDoc;
         });
     final int stride = 37;
+    check("numeric_stride37", h -> {
+      h.mix(maxDoc);
+      NumericDocValues v = leaf.getNumericDocValues("num");
+      for (int d = 0; d < maxDoc; d += stride) {
+        boolean present = v.advanceExact(d);
+        h.row(d);
+        h.mix(present ? 1 : 0);
+        if (present) h.mix(v.longValue());
+      }
+    });
     measure(
         "numeric_stride37",
         () -> {
@@ -1080,6 +1210,14 @@ public final class SweepMicro {
           sink += s;
           return n;
         });
+    check("sorted_ord_seq", h -> {
+      h.mix(maxDoc);
+      SortedDocValues v = leaf.getSortedDocValues("keyword");
+      for (int d = v.nextDoc(); d != DocIdSetIterator.NO_MORE_DOCS; d = v.nextDoc()) {
+        h.row(d);
+        h.mix(v.ordValue());
+      }
+    });
     measure(
         "sorted_ord_seq",
         () -> {
@@ -1091,6 +1229,16 @@ public final class SweepMicro {
           sink += s;
           return maxDoc;
         });
+    check("sorted_set_seq", h -> {
+      h.mix(maxDoc);
+      SortedSetDocValues v = leaf.getSortedSetDocValues("cat");
+      for (int d = v.nextDoc(); d != DocIdSetIterator.NO_MORE_DOCS; d = v.nextDoc()) {
+        int count = v.docValueCount();
+        h.row(d);
+        h.mix(count);
+        for (int i = 0; i < count; i++) h.mix(v.nextOrd());
+      }
+    });
     measure(
         "sorted_set_seq",
         () -> {
@@ -1105,6 +1253,15 @@ public final class SweepMicro {
         });
     SortedDocValues sorted = leaf.getSortedDocValues("keyword");
     final int valueCount = sorted.getValueCount();
+    check("lookup_ord", h -> {
+      h.mix(valueCount);
+      int ord = 0;
+      for (int k = 0; k < 4096; k++) {
+        ord = (ord + 4099) % valueCount;
+        h.row(ord);
+        h.bytes(sorted.lookupOrd(ord));
+      }
+    });
     measure(
         "lookup_ord",
         () -> {

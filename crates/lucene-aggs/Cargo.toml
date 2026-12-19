@@ -15,5 +15,10 @@ rayon.workspace = true
 jiff.workspace = true
 
 [dev-dependencies]
+criterion.workspace = true
 proptest.workspace = true
 lucene-util = { path = "../lucene-util", features = ["test-support"] }
+
+[[bench]]
+name = "sliced"
+harness = false
