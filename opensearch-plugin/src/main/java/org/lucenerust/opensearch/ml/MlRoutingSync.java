@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 import org.opensearch.action.update.UpdateRequest;
 import org.opensearch.action.update.UpdateResponse;
 import org.opensearch.action.support.WriteRequest;
@@ -90,8 +91,13 @@ final class MlRoutingSync implements AutoCloseable {
         return state != null && state.nodes().isLocalNodeElectedClusterManager();
     }
 
+    // ClusterService.state() asserts initialization when assertions are enabled.
+    static ClusterState scheduledState(boolean initialized, Supplier<ClusterState> read) {
+        return initialized ? read.get() : null;
+    }
+
     private void poll() {
-        var state = cluster.state();
+        var state = scheduledState(cluster.isStateInitialised(), cluster::state);
         if (!localManager(state)) return;
         long term = state.term();
         if (!canPoll(term) || !polling.compareAndSet(false, true)) return;
@@ -137,7 +143,7 @@ final class MlRoutingSync implements AutoCloseable {
     }
 
     private void tick() {
-        var state = cluster.state();
+        var state = scheduledState(cluster.isStateInitialised(), cluster::state);
         int interval = ml.setting(MlSettings.ML_COMMONS_SYNC_UP_JOB_INTERVAL_IN_SECONDS);
         if (interval <= 0 || !localManager(state)
             || state.routingTable().index(MlIndices.MODEL) == null || MlCommons.now() - lastRun < interval * 1000L

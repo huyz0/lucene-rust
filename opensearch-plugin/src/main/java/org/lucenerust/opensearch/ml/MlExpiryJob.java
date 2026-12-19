@@ -60,7 +60,7 @@ final class MlExpiryJob implements AutoCloseable {
 
     private void tick() {
         long interval = TimeUnit.HOURS.toMillis(ml.setting(MlSettings.ML_COMMONS_MEMORY_RETENTION_JOB_INTERVAL_HOURS));
-        var state = ml.clusterState();
+        var state = MlRoutingSync.scheduledState(ml.clusterService.isStateInitialised(), ml::clusterState);
         if (MlCommons.now() - last < interval || !MlRoutingSync.localManager(state) || !active(state.term())) return;
         last = MlCommons.now();
         if (!ml.clusterState().metadata().hasIndex(".plugins-ml-jobs")) {
