@@ -49,10 +49,35 @@ and minimum ratio rules still apply. A negative control succeeds only
 on a timing failure with matching recall.
 
 The runners compare the returned hit count, document ID set and top
-score. Field sorts may have no score, so their comparison uses IDs.
+score. Field sorts may have no score. They must agree on the first
+document as well as the returned ID set.
 This check cannot detect a change in the order or scores of lower hits.
 
-### Paired microbenchmarks
+### Sorted exclusion query q76
+
+The bounded collector counts the original Boolean query through the
+no-score cache. A slice's range limits which hits can enter the queue, so
+it must stay out of the cache key used for the total. Fast whole-leaf
+counts still avoid building a scorer.
+
+A local warm-cache check used Lucene 10.6.1, JDK 21, the release micro
+runner and the default seed from `scripts/bench-corpus.sh --docs 1000000`.
+For q76 alone, four process pairs alternated which engine ran first, with
+1.5 seconds of warmup and 2 seconds of measurement per process. All pairs
+matched on ordered IDs, sort values and the thresholded total.
+
+| Layout | Rust median | Java median |
+| --- | ---: | ---: |
+| One leaf | 13.8 µs | 190.4 µs |
+| Six leaves | 38.6 µs | 421.2 µs |
+
+The host was shared with other builds. These measurements use the micro
+runner's top 10. The nightly mix collects 50 hits and needs its own hosted
+baseline. To exercise q76 with the other sorted cases, run
+`scripts/bench-micro.sh --bench sort_pruning --index benchmarks/.corpus/merged`
+and repeat with the segmented index.
+
+## Paired microbenchmarks
 
 Every `scripts/bench-micro.sh` family lists its expected rows in
 [`cases.tsv`](../../benchmarks/micro/cases.tsv). Keep the declarations
