@@ -1,15 +1,12 @@
 # lucene-replicator -- near-real-time index replication (M14 T14.3, M14.e)
 
-[Index](../parity.md). `org.apache.lucene.replicator.nrt`: a primary node turns each NRT point of
-its `IndexWriter` into a `CopyState` -- every file's `FileMetaData` (index header, codec footer,
-length, checksum) and the `segments_N` bytes naming them -- and replica nodes copy the files they
-lack, reference-count them so a file goes only when no point or commit uses it, and open readers
-over the copied point. Lucene 10.5.0's replicator is this package alone: the revision replicator
-(`Replicator`, `LocalReplicator`, `IndexRevision`, `ReplicationClient`, `SessionToken`, the HTTP
-servlet and client) was removed before 10.0 and is not in the jar, so there is nothing of it to
-port (`docs/inventory/lucene-replicator.tsv`). How bytes travel between nodes is abstract in Java
-(the test framework's `SimplePrimaryNode`/`SimpleReplicaNode` speak a socket protocol); here it is
-the `PrimaryHooks`/`ReplicaHooks` traits plus an in-process transport.
+[Index](../parity.md). In `org.apache.lucene.replicator.nrt`, a primary publishes each
+`IndexWriter` point as a `CopyState` with `segments_N` bytes and `FileMetaData`
+(header, footer, length, checksum). Replicas copy missing files, pin live points and
+commits by reference count, then open readers. Lucene removed the revision replicator
+and its HTTP transport before 10.0 (see `docs/inventory/lucene-replicator.tsv`).
+Java abstracts transport, with sockets in the test framework. Rust uses
+`PrimaryHooks` and `ReplicaHooks` with an in-process transport.
 
 | Java | Rust | Status |
 |---|---|---|
