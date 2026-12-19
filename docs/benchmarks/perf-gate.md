@@ -33,6 +33,20 @@ gate that is always red is ignored. The gate instead holds what the build does
 meet and must keep: nothing slower than Lucene, and nothing slower than it was.
 The 1.5×/80% target stays recorded as not met.
 
+## Hosted measurements
+
+The workflow builds one release runner and measures four interleaved groups of
+queries per layout. Each group runs Rust and Java on the same host with the
+same warmup, measurement time and timing retries as the local gate. A worker
+uploads its best paired rows as `result-<layout>-<part>`. A recall mismatch
+on any attempt stays a failure even if another attempt was faster.
+
+The final job for each layout checks the exact query IDs in every group and
+recomputes the verdicts before writing history or a baseline. Missing groups
+fail that layout. If a runner disappears, inspect the surviving group
+artifacts and rerun failed jobs to recover the missing measurements.
+The local command still runs the full mix in a single process per engine.
+
 ## Result validation
 
 The nightly job sets `BENCH_EXPECT_LAYOUT`. The Java reader checks for one

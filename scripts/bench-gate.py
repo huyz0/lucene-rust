@@ -25,6 +25,7 @@ have failed. A gate nobody has seen fail is not trusted (AGENTS.md #10).
 Exit 0 pass, 1 fail, 2 usage or harness error. Standard library only.
 """
 import argparse
+import csv
 import datetime
 import json
 import os
@@ -44,8 +45,7 @@ def compare(args, queries, env):
         cmd = [os.path.join(ROOT, "scripts", "bench-compare.sh"), "--index", args.index,
                "--queries", queries, "--tsv", out,
                "--warmup-ms", str(args.warmup_ms), "--measure-ms", str(args.measure_ms)]
-        r = subprocess.run(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        sys.stdout.write(r.stdout)
+        r = subprocess.run(cmd, env=env)
         if r.returncode != 0:
             print(f"bench-gate: bench-compare exited {r.returncode}", file=sys.stderr)
             sys.exit(2)
@@ -53,7 +53,11 @@ def compare(args, queries, env):
 
 
 def read_pass(path, query_file):
-    rows = load_tsv(path, queries(query_file))
+    return validate_pass(path, queries(query_file))
+
+
+def validate_pass(path, expected):
+    rows = load_tsv(path, expected)
     for key, row in rows.items():
         if row["recall"] not in ("ok", "tie", "mismatch"):
             raise ValueError(f"{key}: invalid recall verdict")
@@ -74,6 +78,20 @@ def verdict(qid, ratio, recall, baseline, regress):
     return None
 
 
+def partition(lines, part, count):
+    if not 0 <= part < count <= len(lines):
+        raise ValueError("invalid query partition")
+    return dict(list(lines.items())[part::count])
+
+
+def combine(folder, lines, count):
+    rows = {}
+    for part in range(count):
+        path = os.path.join(folder, f"part-{part}.tsv")
+        rows.update(validate_pass(path, partition(lines, part, count)))
+    return {q: rows[q] for q in lines}
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--index", required=True)
@@ -86,7 +104,16 @@ def main():
     p.add_argument("--negative-control", type=int, default=0)
     p.add_argument("--warmup-ms", type=int, default=2000)
     p.add_argument("--measure-ms", type=int, default=3000)
+    p.add_argument("--parts", type=int, default=1)
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--part", type=int, help="measure a zero-based partition and save its TSV")
+    mode.add_argument("--combine", help="gate the completed partition files in this directory")
     args = p.parse_args()
+
+    if args.parts < 1 or (args.parts != 1 and args.part is None and not args.combine):
+        p.error("specify a positive partition count and a partition mode")
+    if args.part is not None and args.history:
+        p.error("only the combined gate writes history")
 
     if args.warmup_ms < 0 or args.measure_ms <= 0:
         p.error("warmup must be nonnegative and measurement must be positive")
@@ -107,12 +134,22 @@ def main():
         print(f"bench-gate: no baseline at {args.baseline}; only the "
               "slower-than-Lucene and recall rules apply")
 
-    rows = compare(args, args.queries, env)
+    if args.combine is not None:
+        rows = combine(args.combine, lines, args.parts)
+    elif args.part is not None:
+        lines = partition(lines, args.part, args.parts)
+        with tempfile.TemporaryDirectory() as folder:
+            subset = os.path.join(folder, "queries.tsv")
+            with open(subset, "w") as f:
+                f.writelines(lines.values())
+            rows = compare(args, subset, env)
+    else:
+        rows = compare(args, args.queries, env)
     best = {k: float(v["ratio"]) for k, v in rows.items()}
     recall = {k: v["recall"] for k, v in rows.items()}
 
     # Re-measure what failed on timing alone; a recall mismatch is not noise.
-    for attempt in range(args.retries):
+    for attempt in range(0 if args.combine is not None else args.retries):
         again = [q for q in best
                  if recall[q] != "mismatch" and verdict(q, best[q], recall[q], baseline, args.regress)]
         if not again:
@@ -123,9 +160,22 @@ def main():
             with open(subset, "w") as t:
                 t.writelines(lines[q] for q in again)
             for q, r in compare(args, subset, env).items():
-                best[q] = max(best[q], float(r["ratio"]))
+                if float(r["ratio"]) > best[q]:
+                    rows[q] = r
+                    best[q] = float(r["ratio"])
                 if r["recall"] == "mismatch":
                     recall[q] = "mismatch"
+
+    # Publish even failing measurements. Only the complete layout can pass
+    # the gate, write history or establish a baseline.
+    if args.part is not None:
+        with open(f"part-{args.part}.tsv", "w", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=["id", "rust_qps", "java_qps", "ratio", "recall"],
+                                    delimiter="\t", lineterminator="\n")
+            writer.writeheader()
+            for q in lines:
+                writer.writerow(dict(rows[q], recall=recall[q]))
+        return 0
 
     failures = {q: v for q in best if (v := verdict(q, best[q], recall[q], baseline, args.regress))}
 

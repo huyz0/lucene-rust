@@ -1,5 +1,5 @@
 # The nightly performance gate. The benchmark query mix on both corpora,
-# Rust against Lucene 10.5.0 on the same index in the same job; fails when a
+# Rust against Lucene 10.6.1 on the same index in the same job; fails when a
 # query is slower than Lucene, regressed from the baseline recorded on this
 # runner class (benchmarks/baseline/ci/, committed from an `update_baseline`
 # run's artifact -- until then the regression rule is off), or disagrees with
@@ -33,21 +33,24 @@ env:
   # developer's machine with a build running beside it.
   BENCH_MAX_LOAD: '4'
 
+  PYTHONUNBUFFERED: '1'
+  NEGATIVE_CONTROL: ${{ github.event.inputs.negative_control || '0' }}
+  UPDATE_BASELINE: ${{ github.event.inputs.update_baseline || 'false' }}
+
+permissions:
+  contents: read
+
 jobs:
-  perf:
+  prepare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
-    strategy:
-      fail-fast: false
-      matrix:
-        variant: [merged, segmented]
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         with:
           path: |
             ~/.cargo/registry
@@ -55,12 +58,12 @@ jobs:
             benchmarks/rust-runner/target
           key: bench-${{ hashFiles('**/Cargo.toml', 'rust-toolchain.toml') }}
           restore-keys: bench-
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         with:
           path: fixtures/.jars
           key: lucene-jars-10.6.1
       # The corpus is a pure function of the generator and its seed.
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         id: corpus
         with:
           path: benchmarks/.corpus
@@ -68,10 +71,85 @@ jobs:
       - name: Build the corpus
         if: steps.corpus.outputs.cache-hit != 'true'
         run: scripts/bench-corpus.sh --docs 1000000
+      - name: Build the shared runner
+        run: |
+          cargo build --manifest-path benchmarks/rust-runner/Cargo.toml --release --bin bench-runner
+          strip --strip-debug -o bench-runner benchmarks/rust-runner/target/release/bench-runner
+      - uses: actions/upload-artifact@v4
+        with:
+          name: runner
+          overwrite: true
+          path: bench-runner
+          retention-days: 1
+          if-no-files-found: error
+
+  measure:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [merged, segmented]
+        part: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/download-artifact@v4
+        with:
+          name: runner
+      - uses: actions/cache/restore@v5
+        with:
+          path: fixtures/.jars
+          key: lucene-jars-10.6.1
+      - uses: actions/cache/restore@v5
+        id: corpus
+        with:
+          path: benchmarks/.corpus
+          key: corpus-1m-${{ hashFiles('scripts/bench-corpus.sh', 'benchmarks/corpus/src/GenCorpus.java') }}
+      - name: Rebuild on cache eviction
+        if: steps.corpus.outputs.cache-hit != 'true'
+        run: scripts/bench-corpus.sh --docs 1000000
+      - name: Measure paired queries
+        env:
+          BENCH_EXPECT_LAYOUT: ${{ matrix.variant }}
+          BENCH_RUNNER: ${{ github.workspace }}/bench-runner
+        run: |
+          chmod +x "$BENCH_RUNNER"
+          args=(--index "benchmarks/.corpus/${{ matrix.variant }}"
+                --baseline "benchmarks/baseline/ci/${{ matrix.variant }}.tsv"
+                --parts 4 --part ${{ matrix.part }} --negative-control "$NEGATIVE_CONTROL")
+          [ "$UPDATE_BASELINE" = true ] && args+=(--update-baseline)
+          python3 scripts/bench-gate.py "${args[@]}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: result-${{ matrix.variant }}-${{ matrix.part }}
+          path: part-${{ matrix.part }}.tsv
+          if-no-files-found: error
+          overwrite: true
+
+  perf:
+    needs: measure
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [merged, segmented]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: result-${{ matrix.variant }}-*
+          merge-multiple: true
+          path: results
       # The history accumulates run over run: restored from the last run's
       # cache entry, appended to, saved under this run's id -- failed runs
       # included, which are the ones worth having.
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v5
         with:
           path: perf-history-${{ matrix.variant }}.jsonl
           key: perf-history-${{ matrix.variant }}-${{ github.run_id }}
@@ -82,7 +160,8 @@ jobs:
         run: |
           args=(--index "benchmarks/.corpus/${{ matrix.variant }}"
                 --baseline "benchmarks/baseline/ci/${{ matrix.variant }}.tsv")
-          nc="${{ github.event.inputs.negative_control || '0' }}"
+          args+=(--parts 4 --combine results)
+          nc="$NEGATIVE_CONTROL"
           # A negative control's deliberately slow ratios stay out of the
           # nightly history.
           if [ "$nc" -gt 1 ]; then
@@ -90,9 +169,9 @@ jobs:
           else
             args+=(--history "perf-history-${{ matrix.variant }}.jsonl")
           fi
-          [ "${{ github.event.inputs.update_baseline }}" = "true" ] && args+=(--update-baseline)
+          [ "$UPDATE_BASELINE" = "true" ] && args+=(--update-baseline)
           python3 scripts/bench-gate.py "${args[@]}"
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@v5
         if: always()
         with:
           path: perf-history-${{ matrix.variant }}.jsonl
@@ -101,6 +180,7 @@ jobs:
         if: always()
         with:
           name: perf-${{ matrix.variant }}
+          overwrite: true
           path: |
             perf-history-${{ matrix.variant }}.jsonl
             negative-control.jsonl
