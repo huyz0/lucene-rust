@@ -72,6 +72,13 @@ impl Scorer for TermScorer<'_> {
         }
     }
 
+    fn fill_filter_bits(&mut self, min: i32, end: i32, words: &mut [u64]) -> Result<bool> {
+        if self.top_scores {
+            return Ok(false);
+        }
+        self.leg.fill_filter_bits(min, end, words)
+    }
+
     fn cost(&self) -> i64 {
         self.leg.cost
     }
@@ -276,6 +283,10 @@ impl<S: Scorer + ?Sized> Scorer for ZeroScorer<S> {
     fn advance(&mut self, target: i32) -> Result<i32> {
         self.0.advance(target)
     }
+    fn fill_filter_bits(&mut self, min: i32, end: i32, words: &mut [u64]) -> Result<bool> {
+        self.0.fill_filter_bits(min, end, words)
+    }
+
     fn cost(&self) -> i64 {
         self.0.cost()
     }
