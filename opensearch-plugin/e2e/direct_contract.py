@@ -37,10 +37,18 @@ def cases():
     yield "", {"size": 1, "sort": ["n"], "search_after": [1]}, True
     yield "", {"from": 1, "size": 0, "track_total_hits": 0}, True
     yield "", {"size": 1, "query": {"term": {"n": 1}}, "track_total_hits": 1}, True
-    yield "&size=2", {"size": 0, "aggs": {"s": {"stats": {"field": "n"}}}}, False
+    yield "&size=2", {"size": 0, "aggs": {"s": {"stats": {"field": "n"}}}}, "request"
     yield "", {"from": 99, "size": 1}, True
-    yield "", {"from": 100, "size": 1}, False
-    yield "", {"size": 101}, False
+    yield "", {"from": 100, "size": 1}, "window"
+    # DirectSearch.plain rejects size alone before DirectWindow checks from + size.
+    yield "", {"size": 101}, "request"
+
+
+def check_reason(before, after, expected):
+    delta = {k: after.get(k, 0) - before.get(k, 0) for k in before.keys() | after.keys()
+             if before.get(k, 0) != after.get(k, 0)}
+    if delta != ({} if expected is True else {expected: 1}):
+        raise AssertionError(f"fallback delta {delta}, expected {expected}")
 
 
 def valid_total(hits):
@@ -78,17 +86,23 @@ def check(plugin, stock, shards):
                 raise AssertionError(bulk)
         def counter():
             stats = benchhttp.req(plugin, "GET", "/_plugins/accelerated/stats")
-            fallbacks.append(sum(stats["direct_fallbacks"].values()))
+            fallbacks.append(stats["direct_fallbacks"])
             return stats["direct_searches"]
 
-        for suffix, body, expected in cases():
-            path = name + "/_search?request_cache=false" + suffix
+        alias = name + "-filtered"
+        for suffix, body, expected in [*cases(), ("", {"query": {"match_all": {}}}, "alias")]:
+            if expected == "alias":
+                for node in (plugin, stock):
+                    benchhttp.req(node, "PUT", name + "/_alias" + alias, {"filter": {"term": {"n": 1}}})
+            path = (alias if expected == "alias" else name) + "/_search?request_cache=false" + suffix
             try:
                 fallbacks = []
-                direct, action = run_pair(benchhttp.for_thread(plugin).json, counter, path, body, expected)
+                direct, action = run_pair(benchhttp.for_thread(plugin).json, counter, path, body, expected is True)
                 before, middle, after = fallbacks
-                if middle - before != int(not expected) or after - middle != 1:
-                    raise AssertionError(f"unexpected direct fallback counters {fallbacks}")
+                check_reason(before, middle, expected)
+                check_reason(middle, after, "request" if expected == "request" else "preference")
+                if expected == "alias" and [h["_id"] for h in direct["hits"]["hits"]] != ["1"]:
+                    raise AssertionError("filtered alias returned unexpected documents")
                 baseline = benchhttp.req(stock, "POST", path, body)
                 if not answer(direct) == answer(action) == answer(baseline):
                     raise AssertionError(f"candidate={answer(direct)} action={answer(action)} stock={answer(baseline)}")
@@ -104,5 +118,5 @@ if __name__ == "__main__":
     failures = [error for shards in (1, 2) for error in check(sys.argv[1], sys.argv[2], shards)]
     for error in failures:
         print(error)
-    print(f"direct search: {len(failures)} failures in {2 * len(list(cases()))} comparisons")
+    print(f"direct search: {len(failures)} failures in {2 * (len(list(cases())) + 1)} comparisons")
     sys.exit(bool(failures))

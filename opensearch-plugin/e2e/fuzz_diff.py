@@ -594,10 +594,10 @@ def sort_spec(r):
 # --------------------------------------------------------------------------- compare
 
 def close(a, b, rel=1e-4):
+    if isinstance(a, bool) or isinstance(b, bool):
+        return a is b
     if a == b:
         return True
-    if isinstance(a, bool) or isinstance(b, bool):
-        return False
     if isinstance(a, (int, float)) and isinstance(b, (int, float)):
         if isinstance(a, float) and isinstance(b, float) and math.isnan(a) and math.isnan(b):
             return True
@@ -661,37 +661,40 @@ def cmp_search(p, s, ordered):
             return f"error type plugin={pt} stock={st}: {str(pe)[:300]} || {str(se)[:300]}"
         return None
     pr, sr = p[1], s[1]
+    for side, page in (("plugin", pr), ("stock", sr)):
+        if page.get("timed_out") or page.get("_shards", {}).get("failed"):
+            return f"{side} incomplete response"
+        hits = page["hits"]["hits"]
+        if len(hits_map(page)) != len(hits):
+            return f"{side} duplicate hits"
+        if any(h.get("_score") is not None and not math.isfinite(h["_score"]) for h in hits):
+            return f"{side} nonfinite score"
+    if len(pr["hits"]["hits"]) != len(sr["hits"]["hits"]):
+        return "page lengths differ"
     if pr["hits"].get("total") != sr["hits"].get("total"):
         return f"total plugin={pr['hits'].get('total')} stock={sr['hits'].get('total')}"
     pm, sm = hits_map(pr), hits_map(sr)
     nh = len(sr["hits"]["hits"])
     if not ordered and nh and (sr["hits"].get("total") or {"value": nh})["value"] > nh and all(v is not None for v in sm.values()):
-        cut = min(sm.values()) * (1 + 1e-4) + 1e-9   # ties at the cut-off may pick different documents
-        pm = {k: v for k, v in pm.items() if v is None or v > cut}
-        sm = {k: v for k, v in sm.items() if v > cut}
-    score_page = ordered and nh and (sr["hits"].get("total") or {"value": nh})["value"] > nh and sr["hits"]["hits"][0].get("sort") \
-        and sr["hits"]["hits"][0]["sort"][0] == sr["hits"]["hits"][0].get("_score")
-    if set(pm) != set(sm) and not score_page:
+        cut = min(sm.values())
+        # Only hits at the actual cutoff may have interchangeable identities.
+        pm = {k: v for k, v in pm.items() if not close(v, cut)}
+        sm = {k: v for k, v in sm.items() if not close(v, cut)}
+    if set(pm) != set(sm):
         return f"hit ids differ: only plugin={sorted(set(pm) - set(sm))[:6]} only stock={sorted(set(sm) - set(pm))[:6]}"
     for k in pm:
-        if k in sm and not close(pm[k], sm[k], 1e-4):
+        if not close(pm[k], sm[k], 1e-4):
             return f"score of {k}: plugin={pm[k]} stock={sm[k]}"
-    if ordered and nh and (sr["hits"].get("total") or {"value": nh})["value"] > nh and all(h.get("_score") is not None for h in sr["hits"]["hits"]) \
-            and all(h.get("sort") and h["sort"][0] == h["_score"] for h in sr["hits"]["hits"][:1]):
-        # score-sorted page: hits tied with the last one within float error may be swapped for others
-        cut = sr["hits"]["hits"][-1]["_score"]
-        keep = lambda hs: [h for h in hs if h["_score"] is None or abs(h["_score"] - cut) > 1e-4 * max(abs(cut), 1e-9)]
-        pr = {**pr, "hits": {**pr["hits"], "hits": keep(pr["hits"]["hits"])}}
-        sr = {**sr, "hits": {**sr["hits"], "hits": keep(sr["hits"]["hits"])}}
-        pm, sm = hits_map(pr), hits_map(sr)
-        if set(pm) != set(sm):
-            return f"hit ids differ: only plugin={sorted(set(pm) - set(sm))[:6]} only stock={sorted(set(sm) - set(pm))[:6]}"
     if ordered:
         po = [h.get("_id") for h in pr["hits"]["hits"]]
         so = [h.get("_id") for h in sr["hits"]["hits"]]
         if po != so:
             return f"order differs: plugin={po[:8]} stock={so[:8]}"
         for hp, hs in zip(pr["hits"]["hits"], sr["hits"]["hits"]):
+            if not hp.get("sort") or not hs.get("sort"):
+                return "missing ordered sort tuple"
+            if hp["sort"][-1] != hs["sort"][-1]:
+                return "tie-break values differ"
             d = diff(hp.get("sort"), hs.get("sort"))
             if d:
                 return f"sort values of {hp['_id']}: {d}"
@@ -729,6 +732,24 @@ def run_case(plugin, stock, index, body, ordered, params=""):
     p = plugin.req("POST", path, body)
     s = stock.req("POST", path, body)
     return cmp_search(p, s, ordered), p, s
+
+
+def next_page(plugin, stock, index, body, first):
+    """Check both engines against a larger stock page as well as each other."""
+    hits = first["hits"]["hits"]
+    if not hits:
+        return None
+    cursor = {**body, "search_after": hits[-1]["sort"]}
+    error, candidate, reference = run_case(plugin, stock, index, cursor, True)
+    if error or reference[0] != 200:
+        return error or "second page failed"
+    full = stock.req("POST", f"/{index}/_search", {**body, "size": body["size"] * 2})
+    if full[0] != 200 or full[1].get("timed_out") or full[1].get("_shards", {}).get("failed"):
+        return "expanded reference page failed"
+    ids = [h["_id"] for h in hits + candidate[1]["hits"]["hits"]]
+    if len(ids) != len(set(ids)) or ids != [h["_id"] for h in full[1]["hits"]["hits"]]:
+        return "search_after duplicate or gap"
+    return None
 
 
 def plugin_stats(node):
@@ -779,15 +800,18 @@ def main():
         q = query(r)
         body = {"size": min(a.docs + 50, 500), "query": q, "track_total_hits": True}
         ordered = False
+        paginate = False
         if mode == "sort":
             body["sort"] = sort_spec(r)
             body["size"] = r.choice([5, 20, 100])
             body["track_scores"] = r.random() < .3
             ordered = True
             if r.random() < .2:
-                body["search_after"] = None
-                del body["search_after"]
-            if r.random() < .3:
+                paginate = True
+                # Sequence numbers are only unique within one shard.
+                if a.shards > 1:
+                    body["sort"][-1] = {"_id": "asc"}
+            elif r.random() < .3:
                 body["from"] = r.randint(0, 10)
         elif mode == "agg":
             body = {"size": 0, "query": r.choice([{"match_all": {}}, q]), "aggs": aggs(r), "track_total_hits": True}
@@ -814,6 +838,8 @@ def main():
         stats["cases"] += 1
         st0 = plugin_stats(plugin)
         d, p, s = run_case(plugin, stock, a.index, body, ordered)
+        if paginate and not d and s[0] == 200:
+            d = next_page(plugin, stock, a.index, body, s[1])
         st1 = plugin_stats(plugin)
         if st0 and st1:
             if st1.get("accelerated_errors", 0) > st0.get("accelerated_errors", 0) or st1.get("script_errors", 0) > st0.get("script_errors", 0):

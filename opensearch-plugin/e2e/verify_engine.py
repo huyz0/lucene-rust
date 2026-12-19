@@ -37,6 +37,7 @@ Standard library only.
 import argparse
 import json
 import nodectl
+from check_reflect_fallbacks import require_clean
 import os
 import random
 import subprocess
@@ -818,6 +819,7 @@ def wait_green(index, timeout=180):
 
 
 def restart(container, kill):
+    require_clean(must("GET", "/_plugins/accelerated/stats"))
     if kill:
         nodectl.kill(container)
         nodectl.start(container, wait=False)
@@ -1101,6 +1103,7 @@ def derived_source(container):
         for i in range(1, 3000, 17):
             # Some of these were deleted above: a 404 on both.
             req("POST", f"/{idx}/_update/d{i}", {"doc": {"i": -i}}, ok=(200, 201, 404))
+    require_clean(must("GET", "/_plugins/accelerated/stats"))
     nodectl.kill(container)
     nodectl.start(container, wait=False)
     check(wait_green(f"{java},{rust}", 300), "derived source: green after SIGKILL")
@@ -1360,6 +1363,7 @@ def encrypted(container):
     stats = must("GET", "/_plugins/accelerated/stats")
     check(stats.get("accelerated_errors", 0) == 0, f"no native errors on encrypted indices: {stats.get('accelerated_errors')}")
 
+    require_clean(must("GET", "/_plugins/accelerated/stats"))
     nodectl.kill(container)
     nodectl.start(container, wait=False)
     check(wait_green("enc_plain,enc_java,enc_rust", 300), "encrypted indices green after SIGKILL")

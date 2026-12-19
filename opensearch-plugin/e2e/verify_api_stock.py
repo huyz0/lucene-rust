@@ -33,6 +33,12 @@ def both(method, path, body=None, raw=False, ign=IGN, label=None, tol=1e-4):
         bad += 1
         print(f"[{label or path}] status plugin={p[0]} stock={s[0]}: {json.dumps(p[1])[:200]} || {json.dumps(s[1])[:200]}")
         return p, s
+    if p[0] == 200:
+        for response in (p[1], s[1]):
+            if isinstance(response, dict):
+                for part in [response, *response.get("responses", [])]:
+                    if part.get("timed_out") or part.get("_shards", {}).get("failed"):
+                        raise AssertionError((path, part))
     d = diff(p[1], s[1], "", tol, ign)
     if d:
         bad += 1
@@ -47,12 +53,12 @@ def setup():
         n.req("DELETE", "/api,api2,api_dst,percol")
         n.req("PUT", "/api", {"settings": {"number_of_shards": 2, "number_of_replicas": 0, "index.number_of_routing_shards": 2},
                               "mappings": {"properties": {"title": {"type": "text", "fields": {"raw": {"type": "keyword"}, "trigram": {"type": "text", "analyzer": "standard"}}},
-                                                          "body": {"type": "text", "term_vector": "with_positions_offsets_payloads"}, "tag": {"type": "keyword"}, "grp": {"type": "keyword"}, "n": {"type": "long"},
+                                                          "body": {"type": "text", "term_vector": "with_positions_offsets_payloads"}, "tag": {"type": "keyword"}, "grp": {"type": "keyword"}, "n": {"type": "long"}, "ordinal": {"type": "integer"},
                                                           "suggest": {"type": "completion"}, "ts": {"type": "date"},
                                                           "kids": {"type": "nested", "properties": {"name": {"type": "keyword"}, "score": {"type": "integer"}, "txt": {"type": "text"}}}}}})
     lines = []
     for i in range(300):
-        d = {"title": " ".join(r.choice(words) for _ in range(r.randint(1, 4))), "body": " ".join(r.choice(words) for _ in range(r.randint(5, 30))),
+        d = {"ordinal": i, "title": " ".join(r.choice(words) for _ in range(r.randint(1, 4))), "body": " ".join(r.choice(words) for _ in range(r.randint(5, 30))),
              "tag": r.choice(words[:5]), "grp": f"g{i % 7}", "n": r.randint(0, 100), "ts": f"20{10 + i % 12}-0{1 + i % 9}-1{i % 9}",
              "suggest": [r.choice(words) + r.choice(["", "x", "y"]) for _ in range(2)],
              "kids": [{"name": r.choice(words[:4]), "score": r.randint(1, 5), "txt": " ".join(r.choice(words) for _ in range(3))} for _ in range(r.randint(0, 3))]}
@@ -62,6 +68,36 @@ def setup():
         n.req("POST", "/api/_bulk?refresh=true", payload, raw=True)
         n.req("POST", "/api/_forcemerge?max_num_segments=1")
         n.req("POST", "/api/_refresh")
+
+
+def page(response):
+    status, data = response
+    if status != 200 or data["timed_out"] or data["_shards"]["failed"]:
+        raise AssertionError(response)
+    return data
+
+
+def scroll_ids(node):
+    result = page(node.req("POST", "/api/_search?scroll=1m", {
+        "size": 40, "query": {"match": {"body": "alpha"}}, "track_total_hits": True,
+        "sort": [{"n": "asc"}, {"ordinal": "asc"}], "_source": False}))
+    sid = result["_scroll_id"]
+    try:
+        expected = result["hits"]["total"]
+        if expected["relation"] != "eq":
+            raise AssertionError(expected)
+        ids = []
+        while result["hits"]["hits"]:
+            ids.extend(h["_id"] for h in result["hits"]["hits"])
+            if len(ids) > expected["value"] or len(set(ids)) != len(ids):
+                raise AssertionError("duplicate or extra scroll hits")
+            result = page(node.req("POST", "/_search/scroll", {"scroll": "1m", "scroll_id": sid}))
+            sid = result.get("_scroll_id", sid)
+        if len(ids) != expected["value"]:
+            raise AssertionError("incomplete scroll")
+        return ids
+    finally:
+        node.req("DELETE", "/_search/scroll", {"scroll_id": sid})
 
 
 def main():
@@ -89,21 +125,7 @@ def main():
     both("POST", "/api/_search", {"size": 0, "suggest": {"s": {"text": "alpah betta gama", "phrase": {"field": "title.trigram", "size": 3, "direct_generator": [{"field": "title.trigram", "suggest_mode": "always"}], "highlight": {"pre_tag": "<em>", "post_tag": "</em>"}}}}}, label="phrase suggest")
     both("POST", "/api/_search", {"size": 0, "suggest": {"s": {"prefix": "al", "completion": {"field": "suggest", "size": 5}}}}, label="completion suggest")
     both("POST", "/api/_search", {"size": 0, "suggest": {"s": {"prefix": "alpah", "completion": {"field": "suggest", "size": 5, "fuzzy": {"fuzziness": 1}}}}}, label="completion fuzzy")
-    # scroll paging
-    for n in (plugin, stock):
-        pass
-    outs = []
-    for n in (plugin, stock):
-        st, r = n.req("POST", "/api/_search?scroll=1m", {"size": 40, "query": {"match": {"body": "alpha"}}, "sort": [{"n": "asc"}, {"_seq_no": "asc"}], "_source": False})
-        ids = [h["_id"] for h in r["hits"]["hits"]]
-        sid = r.get("_scroll_id")
-        while True:
-            st, r = n.req("POST", "/_search/scroll", {"scroll": "1m", "scroll_id": sid})
-            if st != 200 or not r["hits"]["hits"]:
-                break
-            ids += [h["_id"] for h in r["hits"]["hits"]]
-        n.req("DELETE", "/_search/scroll", {"scroll_id": sid})
-        outs.append(ids)
+    outs = [scroll_ids(node) for node in (plugin, stock)]
     global total, bad
     total += 1
     if outs[0] != outs[1]:
@@ -113,21 +135,29 @@ def main():
     outs = []
     for n in (plugin, stock):
         st, r = n.req("POST", "/api/_search/point_in_time?keep_alive=1m")
-        pit = r.get("pit_id")
+        if st != 200 or not r.get("pit_id"):
+            raise AssertionError(r)
+        pit = r["pit_id"]
         ids, after = [], None
-        for _ in range(20):
-            q = {"size": 50, "pit": {"id": pit, "keep_alive": "1m"}, "sort": [{"n": "desc"}, {"_seq_no": "asc"}], "_source": False}
-            if after:
-                q["search_after"] = after
-            st, r = n.req("POST", "/_search", q)
-            if st != 200 or not r["hits"]["hits"]:
-                break
-            ids += [h["_id"] for h in r["hits"]["hits"]]
-            after = r["hits"]["hits"][-1]["sort"]
-        n.req("DELETE", "/_search/point_in_time", {"pit_id": [pit]})
+        try:
+            for _ in range(20):
+                q = {"size": 50, "pit": {"id": pit, "keep_alive": "1m"},
+                     "sort": [{"n": "desc"}, {"ordinal": "asc"}], "_source": False}
+                if after:
+                    q["search_after"] = after
+                r = page(n.req("POST", "/_search", q))
+                pit = r.get("pit_id", pit)
+                if not r["hits"]["hits"]:
+                    break
+                ids += [h["_id"] for h in r["hits"]["hits"]]
+                after = r["hits"]["hits"][-1]["sort"]
+            else:
+                raise AssertionError("PIT pagination did not terminate")
+        finally:
+            n.req("DELETE", "/_search/point_in_time", {"pit_id": [pit]})
         outs.append(ids)
     total += 1
-    if outs[0] != outs[1] or len(outs[0]) != 300:
+    if outs[0] != outs[1] or len(outs[0]) != 300 or len(set(outs[0])) != 300:
         bad += 1
         print(f"[pit] differ or incomplete: {len(outs[0])} vs {len(outs[1])}")
     # more_like_this, percolate

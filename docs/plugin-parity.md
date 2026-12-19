@@ -172,6 +172,11 @@ coordinator checks four filters as a peer against the initial stock
 responses and requires HTTP 403 for an unrelated user. The test repeats
 this for both worker types and checks that undeployment clears routing.
 
+The remote model limits check also submits two explicit loads together.
+It requires distinct tasks and a successful load. If the other load loses
+admission, its error must identify the duplicate on that worker. A warm
+hit may also complete. A new explicit deployment and prediction must succeed.
+
 ### Interrupted local deployments
 
 Run `python3 scripts/check-ml-deployment.py` by itself on a disposable

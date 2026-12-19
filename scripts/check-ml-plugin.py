@@ -42,6 +42,7 @@ Needs the plugin zip in opensearch-plugin/build/distributions
 """
 import argparse, base64, glob, hashlib, http.server, importlib.util, io, json, os, shutil, subprocess, sys, threading, time, zipfile
 import struct, urllib.error, urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "opensearch-plugin", "e2e"))
@@ -169,6 +170,17 @@ def serve(zips):
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
 
+def same_flags(a, b):
+    """Python considers True == 1 even in nested task and model documents."""
+    if isinstance(a, bool) or isinstance(b, bool):
+        return a is b
+    if isinstance(a, dict) and isinstance(b, dict):
+        return all(same_flags(a[k], b[k]) for k in a.keys() & b.keys())
+    if isinstance(a, (tuple, list)) and isinstance(b, (tuple, list)):
+        return all(same_flags(x, y) for x, y in zip(a, b))
+    return True
+
+
 class Check:
     def __init__(self):
         self.rows, self.failed = 0, []
@@ -184,7 +196,7 @@ class Check:
 
     def same(self, what, ours, stock):
         self.rows += 1
-        if ours != stock:
+        if ours != stock or not same_flags(ours, stock):
             self.failed.append(f"{what}: ours {ours!r} stock {stock!r}")
 
     def true(self, what, cond, detail=""):
@@ -229,6 +241,8 @@ def close(a, b):
 
 def approx(a, b):
     """Equal, floats within TOLERANCE, byte buffers compared as their little-endian floats."""
+    if isinstance(a, bool) or isinstance(b, bool):
+        return a is b
     if isinstance(a, dict) and isinstance(b, dict):
         if a.keys() != b.keys():
             return False
@@ -498,6 +512,37 @@ def interrupted(c, ours, stock, z):
             node.call("DELETE", model)
 
 
+def remote_deploy_pair(node, path):
+    """Race two explicit remote loads. A submission arriving after completion is a warm hit."""
+    barrier = threading.Barrier(2)
+
+    def submit():
+        barrier.wait(timeout=10)
+        return node.ok("POST", path + "/_deploy")["task_id"]
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        tasks = [pool.submit(submit) for _ in range(2)]
+        ids = [task.result() for task in tasks]
+    if ids[0] == ids[1]:
+        raise AssertionError(("duplicate remote task id", ids))
+    results = [node.task(task_id) for task_id in ids]
+    if not any(t["state"] == "COMPLETED" for t in results):
+        raise AssertionError(("neither deployment succeeded", results))
+    for task in results:
+        if task["state"] == "COMPLETED" and not task.get("error"):
+            continue
+        if task["state"] != "FAILED" or json.loads(task.get("error", "{}")) != {
+                task["worker_node"][0]: "Duplicate deploy model task"}:
+            raise AssertionError(("unexpected remote task", task))
+    # A duplicate failure must not prevent another explicit deployment.
+    retry = node.task(node.ok("POST", path + "/_deploy")["task_id"])
+    if retry["state"] != "COMPLETED":
+        raise AssertionError(("remote retry", retry))
+    prediction = node.ok("POST", path + "/_predict", {"parameters": {"q": "x"}})
+    if not prediction.get("inference_results"):
+        raise AssertionError(("remote prediction", prediction))
+
+
 def task_limits(c, ours, stock, z):
     base = "/_plugins/_ml/"
     root = "plugins.ml_commons."
@@ -562,6 +607,8 @@ def task_limits(c, ours, stock, z):
                 status, result = n.call("POST", remote + "/_predict", {"parameters": {"q": "x"}})
                 c.same(side + " model disables implicit deployment", (status, result.get("error", {}).get("reason")),
                        (400, "Auto deployment disabled for this model, please deploy model first Model ID: " + reg["model_id"]))
+                settings({keys[0]: 2})
+                remote_deploy_pair(n, remote)
             finally:
                 n.call("POST", remote + "/_undeploy")
                 n.call("DELETE", remote)

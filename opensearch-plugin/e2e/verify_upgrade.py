@@ -286,7 +286,7 @@ def run_rows(index, rows, label, plugin, stock, shards, expect_override=None):
             reference[name] = vo.shape(vo.complete(vo.search(index, body)), b)
         except RuntimeError as e:
             vo.UNVERIFIABLE.append(f"{label} {index} [{name}]")
-            print(f"UNVERIFIABLE: {label} {index} [{name}]: the stock node failed: {str(e)[:300]}")
+            vo.check(False, f"{label} {index} [{name}] reference failed: {str(e)[:300]}")
     on(plugin)
     native = 0
     for name, body, expect in rows:
