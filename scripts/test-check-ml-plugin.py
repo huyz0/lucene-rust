@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import Mock, call, patch
 
 ml = runpy.run_path(str(Path(__file__).with_name("check-ml-plugin.py")))
+recovery = runpy.run_path(str(Path(__file__).with_name("check-ml-deployment.py")))
 SYNC = "plugins.ml_commons.sync_up_job_interval_in_seconds"
 
 
@@ -22,6 +23,37 @@ def lifecycle(prior, state):
     node.task.side_effect = [{"model_id": "mid"}, {"state": "COMPLETED"}]
     node.call.side_effect = [(400, {}), (200, {}), (400, {}), (200, {}), (404, {"error": {"reason": "missing mid"}})]
     return node
+
+
+class RecoveryChecks(unittest.TestCase):
+    @patch("time.sleep")
+    def test_orphan_cleanup_waits_for_task_and_predictor(self, sleep):
+        node = Mock()
+        node.ok.side_effect = [
+            {"nodes": {"w": {"tasks": {"first": {}}}}},
+            {"nodes": {"w": {"models": {"m": {"model_state": "DEPLOYED"}}}}},
+            {}, {"nodes": {"w": {}}},
+        ]
+        recovery["wait_for_worker_cleanup"](node, "w", "m", "first")
+        self.assertEqual(sleep.call_count, 2)
+        node.ok.side_effect = [{}, {"nodes": {"other": {}}}]
+        with self.assertRaisesRegex(AssertionError, "missing deployment worker"):
+            recovery["wait_for_worker_cleanup"](node, "w", "m", "first")
+
+    def test_prediction_requires_one_correct_holder_on_every_survivor(self):
+        model = {"model_state": "DEPLOYED", "planning_worker_nodes": ["w"], "current_worker_node_count": 1}
+
+        def profile(holders, state="DEPLOYED"):
+            return {"models": {"m": {"nodes": {"w": {"model_state": state}}, "worker_nodes": holders}}}
+
+        for invalid in (profile([]), profile(["other"]), profile(["w", "other"]), profile(["w"], "DEPLOYING")):
+            nodes = [Mock() for _ in range(3)]
+            for node in nodes:
+                node.ok.side_effect = [model, profile(["w"])]
+            nodes[-1].ok.side_effect = [model, invalid]
+            with self.subTest(invalid=invalid), patch("time.monotonic", side_effect=[0, 61]), \
+                    self.assertRaisesRegex(AssertionError, "deployment not visible"):
+                recovery["wait_for_deployment"](nodes, "w", "m", False)
 
 
 class LifecycleChecks(unittest.TestCase):

@@ -77,6 +77,51 @@ def prepare_stock():
         ml.nodectl._chown(keystore)
 
 
+def wait_for_worker_cleanup(node, worker_id, model_id, task_id):
+    # A duplicate rejection updates the model document before the original
+    # worker has finished loading. Even after its task disappears the profile
+    # can briefly show a DEPLOYED predictor that orphan cleanup will evict.
+    deadline = time.monotonic() + 60
+    while True:
+        profile = node.ok("GET", base + "profile")
+        worker = profile.get("nodes", {}).get(worker_id, {})
+        if task_id not in worker.get("tasks", {}) and model_id not in worker.get("models", {}):
+            # Stock omits idle workers from the profile. Do not confuse a
+            # departed worker with an idle one.
+            local = node.ok("GET", "/_nodes/_local")["nodes"]
+            if set(local) != {worker_id}:
+                raise AssertionError(("missing deployment worker", worker_id, list(local)))
+            return
+        if time.monotonic() >= deadline:
+            raise AssertionError(("orphan still on worker", worker_id, worker))
+        time.sleep(.2)
+
+
+def wait_for_deployment(nodes, worker_id, model_id, mixed):
+    # The task acknowledgement can precede publication of the routing table.
+    # Stock coordinators cannot query plugin workers through stock's profile
+    # action, so check the actual worker there and the model on all survivors.
+    deadline = time.monotonic() + 45
+    for index, node in enumerate(nodes):
+        while True:
+            model = node.ok("GET", base + "models/" + model_id)
+            ready = (model["model_state"] == "DEPLOYED"
+                     and model.get("planning_worker_nodes") == [worker_id]
+                     and model.get("current_worker_node_count") == 1)
+            holders = None
+            if ready and (not mixed or index == 1):
+                profile = node.ok("GET", base + "profile/models?view=model")
+                entry = profile.get("models", {}).get(model_id, {})
+                holders = entry.get("worker_nodes")
+                worker = entry.get("nodes", {}).get(worker_id, {})
+                ready = holders == [worker_id] and worker.get("model_state") == "DEPLOYED"
+            if ready:
+                break
+            if time.monotonic() >= deadline:
+                raise AssertionError(("deployment not visible", node.url, model["model_state"], holders))
+            time.sleep(.2)
+
+
 def prove(variant, files, lose_coordinator=False, overlap=False):
     archive = files.content
     prefix = "deploy-" + secrets.token_hex(5)
@@ -115,7 +160,9 @@ def prove(variant, files, lose_coordinator=False, overlap=False):
             "plugins.ml_commons.only_run_on_ml_node": lose_coordinator,
             "plugins.ml_commons.max_deploy_model_tasks_per_node": 2 if overlap else 1,
             "plugins.ml_commons.model_auto_redeploy.enable": False,
-            "plugins.ml_commons.ml_task_timeout_in_seconds": 8,
+            # The worker-loss case asserts an eight-second timeout. An overlapping
+            # deployment can instead win on a cold worker and must finish loading.
+            "plugins.ml_commons.ml_task_timeout_in_seconds": 45 if overlap else 8,
             "plugins.ml_commons.sync_up_job_interval_in_seconds": 2}})
         if lose_coordinator:
             # A success on a local stock worker would bypass the wire contract.
@@ -253,6 +300,7 @@ def prove(variant, files, lose_coordinator=False, overlap=False):
                         or done.get("error") or done["worker_node"] != [ids[names[1]]]
                         or model.get("current_worker_node_count") != 1):
                     raise AssertionError(("surviving deployment", task, done))
+                wait_for_deployment(nodes[:3], ids[names[1]], mid, variant == "mixed")
                 for caller in nodes[:3]:
                     prediction = caller.ok("POST", base + "_predict/text_embedding/" + mid, {"text_docs": ["hello"]})
                     if len(prediction["inference_results"][0]["output"][0]["data"]) != 32:
@@ -277,13 +325,15 @@ def prove(variant, files, lose_coordinator=False, overlap=False):
                 if code != 400:
                     raise AssertionError(("orphan prediction", code))
             if overlap:
-                # A duplicate failure can precede cleanup of the original load. Clear the worker
-                # explicitly before recovery. The single-task case still retries directly.
+                if variant == "stock":
+                    wait_for_worker_cleanup(nodes[1], worker, mid, ack["task_id"])
                 spare.ok("POST", path + "/_undeploy")
             retry = spare.ok("POST", path + "/_deploy", {"node_ids": [ids[names[1]]]})
             done = coord.task(retry["task_id"])
             if done["state"] != "COMPLETED" or done["worker_node"] != [ids[names[1]]]:
                 raise AssertionError(done)
+            if overlap:
+                wait_for_deployment(nodes[:3], ids[names[1]], mid, variant == "mixed")
             for caller in nodes[:3]:
                 answer = caller.ok("POST", predict, {"text_docs": ["hello"]})
                 if len(answer["inference_results"][0]["output"][0]["data"]) != 32:
