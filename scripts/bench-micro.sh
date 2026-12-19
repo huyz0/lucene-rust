@@ -30,7 +30,6 @@ WARMUP=""
 # Set by a bench below, never taken from the environment.
 BENCH_WARMUP=""
 CASES=""
-REPORT_ARGS=()
 MEASURE=2000
 JARS="$PWD/fixtures/.jars"
 # Same pinning rationale as bench-compare.sh: this is a hybrid P/E-core part,
@@ -452,10 +451,7 @@ case "$BENCH" in
     MAIN=IntsRefFstEnumMicro
     SRC=benchmarks/micro/java/IntsRefFstEnumMicro.java
     EXTRA_SRC=benchmarks/micro/java/SweepMicro.java
-    JAR_MODULES="lucene-core"
-    for check in ints_enum_ceil ints_enum_exact ints_enum_floor ints_enum_next; do
-      REPORT_ARGS+=(--require-check "$check")
-    done ;;
+    JAR_MODULES="lucene-core" ;;
   stphrase)
     MAIN=SimpleTextPhraseMicro
     SRC=benchmarks/micro/java/SimpleTextPhraseMicro.java
@@ -595,11 +591,21 @@ if ! command -v taskset >/dev/null; then
   PINCMD=()
 fi
 
-# Interleave the two engines rather than running all of one then all of the
-# other. A run takes minutes and this machine drifts over that: whatever the
-# drift is, alternating makes it fall on both sides equally instead of biasing
-# whichever went second.
-#
+# Alternate the first engine across pairs to limit drift bias.
+run_rust() {
+    echo "bench-micro: rep $rep/$REPS rust ($BENCH${case:+ $case})" >&2
+    env ${case:+MICRO_CASE="$case"} MICRO_WARMUP_MS="$WARMUP" MICRO_MEASURE_MS="$MEASURE" \
+      "${PINCMD[@]}" "${RUST_BIN_DIR:-$RUST_TARGET_DIR/release}/$RUST_BIN" "${RUST_ARGS[@]}" \
+      >> "$OUT/rust.$rep.tsv"
+}
+
+run_java() {
+    echo "bench-micro: rep $rep/$REPS java ($BENCH${case:+ $case})" >&2
+    "${PINCMD[@]}" java --add-modules jdk.incubator.vector \
+      -DwarmupMs="$WARMUP" -DmeasureMs="$MEASURE" ${case:+"-DmicroCase=$case"} \
+      -cp "$CP:$OUT/classes" "$MAIN" ${JAVA_ARGS[@]+"${JAVA_ARGS[@]}"} ${NEEDS_INDEX:+"$INDEX"} >> "$OUT/java.$rep.tsv"
+}
+
 # A bench that sets CASES runs each of those cases in a process of its own
 # (`MICRO_CASE` / `-DmicroCase`), still alternating the engines, so no case is
 # measured in a JVM the cases before it have JIT-compiled for their own paths.
@@ -607,16 +613,14 @@ for rep in $(seq 1 "$REPS"); do
   : > "$OUT/rust.$rep.tsv"
   : > "$OUT/java.$rep.tsv"
   for case in ${CASES:-""}; do
-    echo "bench-micro: rep $rep/$REPS rust ($BENCH${case:+ $case})" >&2
-    env ${case:+MICRO_CASE="$case"} MICRO_WARMUP_MS="$WARMUP" MICRO_MEASURE_MS="$MEASURE" \
-      "${PINCMD[@]}" "${RUST_BIN_DIR:-$RUST_TARGET_DIR/release}/$RUST_BIN" "${RUST_ARGS[@]}" \
-      >> "$OUT/rust.$rep.tsv"
-
-    echo "bench-micro: rep $rep/$REPS java ($BENCH${case:+ $case})" >&2
-    "${PINCMD[@]}" java --add-modules jdk.incubator.vector \
-      -DwarmupMs="$WARMUP" -DmeasureMs="$MEASURE" ${case:+"-DmicroCase=$case"} \
-      -cp "$CP:$OUT/classes" "$MAIN" ${JAVA_ARGS[@]+"${JAVA_ARGS[@]}"} ${NEEDS_INDEX:+"$INDEX"} >> "$OUT/java.$rep.tsv"
+    if (( rep % 2 )); then
+      run_rust
+      run_java
+    else
+      run_java
+      run_rust
+    fi
   done
 done
 
-python3 scripts/bench-micro-report.py "$OUT" "$REPS" "${REPORT_ARGS[@]}"
+python3 scripts/bench-micro-report.py "$OUT" "$REPS" --bench "$BENCH"

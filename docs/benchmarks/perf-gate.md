@@ -33,6 +33,35 @@ gate that is always red is ignored. The gate instead holds what the build does
 meet and must keep: nothing slower than Lucene, and nothing slower than it was.
 The 1.5×/80% target stays recorded as not met.
 
+## Result validation
+
+Each runner must report every requested ID exactly once. Retries must
+cover exactly the requested subset. The gate rejects empty runs, unknown
+recall verdicts, invalid rates, inconsistent hit sets and changes to an
+existing baseline's ID set. After an intentional query mix change, review
+a fresh run with `--update-baseline`. With no baseline file, the recall
+and minimum ratio rules still apply. A negative control succeeds only
+on a timing failure with matching recall.
+
+The runners compare the returned hit count, document ID set and top
+score. Field sorts may have no score, so their comparison uses IDs.
+This check cannot detect a change in the order or scores of lower hits.
+
+### Paired microbenchmarks
+
+Every `scripts/bench-micro.sh` family lists its expected rows in
+[`cases.tsv`](../../benchmarks/micro/cases.tsv). Keep the declarations
+in sync with both runners. A corpus lacking one of a family's cases
+cannot produce a complete report. Rows marked `digest` must return the
+same check in both engines across all repetitions. The work count of
+each timing must be positive, though the engines can finish different
+numbers of iterations. Unchecked timings establish no result equality.
+
+The harness alternates which engine runs first. A tilde marks ratios
+inside that case's own spread or lacking repetitions. The displayed
+median spread summarizes the run. It cannot establish statistical
+significance or detect shared errors in the workload.
+
 ## Baseline
 
 `benchmarks/baseline/local/{merged,segmented}.tsv`, recorded with
