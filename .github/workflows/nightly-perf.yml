@@ -152,7 +152,7 @@ jobs:
       - uses: actions/cache/restore@v5
         with:
           path: perf-history-${{ matrix.variant }}.jsonl
-          key: perf-history-${{ matrix.variant }}-${{ github.run_id }}
+          key: perf-history-${{ matrix.variant }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: perf-history-${{ matrix.variant }}-
       - name: Gate
         env:
@@ -170,12 +170,17 @@ jobs:
             args+=(--history "perf-history-${{ matrix.variant }}.jsonl")
           fi
           [ "$UPDATE_BASELINE" = "true" ] && args+=(--update-baseline)
-          python3 scripts/bench-gate.py "${args[@]}"
+          status=0
+          python3 scripts/bench-gate.py "${args[@]}" || status=$?
+          if [ "$status" -le 1 ] && [ "$nc" -le 1 ]; then
+            echo "history_ready=true" >> "$GITHUB_ENV"
+          fi
+          exit "$status"
       - uses: actions/cache/save@v5
-        if: always()
+        if: always() && env.history_ready == 'true'
         with:
           path: perf-history-${{ matrix.variant }}.jsonl
-          key: perf-history-${{ matrix.variant }}-${{ github.run_id }}
+          key: perf-history-${{ matrix.variant }}-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
