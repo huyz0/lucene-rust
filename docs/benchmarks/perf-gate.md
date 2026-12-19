@@ -35,6 +35,11 @@ The 1.5×/80% target stays recorded as not met.
 
 ## Hosted measurements
 
+The hosted release build uses `--no-default-features --bin bench-runner`
+and omits debug symbols. The default `ffi-tools` feature still provides the
+four binaries that need the plugin library. The query runner keeps the same
+release optimizations and avoids compiling the plugin and SQL engine.
+
 The workflow builds one release runner and measures four interleaved groups of
 queries per layout. Each group runs Rust and Java on the same host with the
 same warmup, measurement time and timing retries as the local gate. A worker

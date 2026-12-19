@@ -72,8 +72,17 @@ jobs:
         if: steps.corpus.outputs.cache-hit != 'true'
         run: scripts/bench-corpus.sh --docs 1000000
       - name: Build the shared runner
+        env:
+          CARGO_PROFILE_RELEASE_DEBUG: '0'
+          CARGO_BUILD_JOBS: '2'
         run: |
-          cargo build --manifest-path benchmarks/rust-runner/Cargo.toml --release --bin bench-runner
+          args=(--manifest-path benchmarks/rust-runner/Cargo.toml --no-default-features)
+          cargo tree "${args[@]}" --prefix none > runner-dependencies.txt
+          if grep -E '^(lucene-ffi|datafusion) ' runner-dependencies.txt; then
+            echo "Unexpected FFI or SQL dependency in the query runner" >&2
+            exit 1
+          fi
+          cargo build "${args[@]}" --release --bin bench-runner
           strip --strip-debug -o bench-runner benchmarks/rust-runner/target/release/bench-runner
       - uses: actions/upload-artifact@v4
         with:

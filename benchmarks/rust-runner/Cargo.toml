@@ -5,6 +5,12 @@ edition = "2021"
 license = "Apache-2.0"
 publish = false
 
+# Keep the standalone query runner free of the SQL engine and ML runtime.
+# The four FFI tools remain available in every default build.
+[features]
+default = ["ffi-tools"]
+ffi-tools = ["dep:lucene-ffi"]
+
 [dependencies]
 # The allocator the plugin library ships with (lucene-ffi feature `mimalloc`),
 # so allocation costs here are the ones the engine pays in production.
@@ -26,7 +32,7 @@ lucene-monitor = { path = "../../crates/lucene-monitor" }
 lucene-highlighter = { path = "../../crates/lucene-highlighter" }
 lucene-codecs = { path = "../../crates/lucene-codecs", features = ["test-support"] }
 lucene-index = { path = "../../crates/lucene-index" }
-lucene-ffi = { path = "../../crates/lucene-ffi" }
+lucene-ffi = { path = "../../crates/lucene-ffi", optional = true }
 lucene-util = { path = "../../crates/lucene-util" }
 lucene-spatial3d = { path = "../../crates/lucene-spatial3d" }
 lucene-spatial4j = { path = "../../crates/lucene-spatial4j" }
@@ -48,6 +54,7 @@ path = "src/main.rs"
 
 [[bin]]
 name = "alloc-profile"
+required-features = ["ffi-tools"]
 path = "src/alloc_profile.rs"
 
 [[bin]]
@@ -60,10 +67,12 @@ path = "src/merge_bench.rs"
 
 [[bin]]
 name = "agg-memory"
+required-features = ["ffi-tools"]
 path = "src/agg_memory.rs"
 
 [[bin]]
 name = "sweep"
+required-features = ["ffi-tools"]
 path = "src/sweep.rs"
 
 [[bin]]
@@ -84,4 +93,5 @@ path = "src/logs_write.rs"
 
 [[bin]]
 name = "ingest-bench"
+required-features = ["ffi-tools"]
 path = "src/ingest_bench.rs"
