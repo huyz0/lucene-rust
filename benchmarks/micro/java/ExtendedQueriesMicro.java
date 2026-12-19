@@ -305,6 +305,7 @@ public final class ExtendedQueriesMicro {
     "B 2 0 0 T body t0 T body tz",
     "B 0 3 0 T body tz T body t2s T title t1",
     "P body 0 2 t0 t1",
+    "T body no_such_term",
   };
 
   static final String[] SPAN_QUERIES = {
@@ -341,12 +342,17 @@ public final class ExtendedQueriesMicro {
         searcher.setSimilarity((Similarity) c[1]);
         List<Query> queries = new ArrayList<>();
         String[] texts = (String[]) c[2];
-        for (int k = 0; k < texts.length; k++) {
-          if (querySelected(k)) queries.add(parseSim(texts[k]));
-        }
         Fnv digest = new Fnv();
-        for (Query q : queries) {
-          for (ScoreDoc sd : searcher.search(q, 10).scoreDocs) digest.hit(sd.doc, sd.score);
+        for (int k = 0; k < texts.length; k++) {
+          if (!querySelected(k)) continue;
+          Query query = parseSim(texts[k]);
+          queries.add(query);
+          byte[] text = texts[k].getBytes(StandardCharsets.UTF_8);
+          ScoreDoc[] hits = searcher.search(query, 10).scoreDocs;
+          digest.add(text.length);
+          digest.bytes(text);
+          digest.add(hits.length);
+          for (ScoreDoc sd : hits) digest.hit(sd.doc, sd.score);
         }
         check(name, digest, queries.size());
         measure(

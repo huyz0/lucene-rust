@@ -30,27 +30,46 @@ fn floats(n: usize, seed: u64) -> Vec<f32> {
 
 fn bench_similarity(c: &mut Criterion) {
     let mut g = c.benchmark_group("similarity");
-    for dim in [100usize, 384, 768] {
-        let (a, b) = (floats(dim, 1), floats(dim, 2));
-        g.throughput(Throughput::Elements(dim as u64));
-        g.bench_function(format!("dot/{dim}"), |x| {
-            x.iter(|| simd::dot_f32(black_box(&a), &b))
-        });
-        g.bench_function(format!("dot_scalar/{dim}"), |x| {
-            x.iter(|| simd::dot_f32_scalar(black_box(&a), &b))
-        });
-        g.bench_function(format!("l2/{dim}"), |x| {
-            x.iter(|| simd::square_distance_f32(black_box(&a), &b))
-        });
-        g.bench_function(format!("l2_scalar/{dim}"), |x| {
-            x.iter(|| simd::square_distance_f32_scalar(black_box(&a), &b))
-        });
-        g.bench_function(format!("cosine/{dim}"), |x| {
-            x.iter(|| simd::cosine_parts_f32(black_box(&a), &b))
-        });
-        g.bench_function(format!("cosine_scalar/{dim}"), |x| {
-            x.iter(|| simd::cosine_parts_f32_scalar(black_box(&a), &b))
-        });
+    eprintln!("runtime SIMD level {:?}", lucene_util::cpu::level());
+    for dim in [100usize, 127, 128, 129, 383, 384, 385, 768] {
+        let (left, right) = (floats(dim + 1, 1), floats(dim + 1, 2));
+        for offset in 0..=1 {
+            let a = &left[offset..offset + dim];
+            let b = &right[offset..offset + dim];
+            let label = if offset == 0 {
+                dim.to_string()
+            } else {
+                format!("{dim}_offset1")
+            };
+            assert_eq!(simd::dot_f32(a, b), simd::dot_f32_scalar(a, b));
+            assert_eq!(
+                simd::square_distance_f32(a, b),
+                simd::square_distance_f32_scalar(a, b)
+            );
+            assert_eq!(
+                simd::cosine_parts_f32(a, b),
+                simd::cosine_parts_f32_scalar(a, b)
+            );
+            g.throughput(Throughput::Elements(dim as u64));
+            g.bench_function(format!("dot/{label}"), |x| {
+                x.iter(|| simd::dot_f32(black_box(a), b))
+            });
+            g.bench_function(format!("dot_scalar/{label}"), |x| {
+                x.iter(|| simd::dot_f32_scalar(black_box(a), b))
+            });
+            g.bench_function(format!("l2/{label}"), |x| {
+                x.iter(|| simd::square_distance_f32(black_box(a), b))
+            });
+            g.bench_function(format!("l2_scalar/{label}"), |x| {
+                x.iter(|| simd::square_distance_f32_scalar(black_box(a), b))
+            });
+            g.bench_function(format!("cosine/{label}"), |x| {
+                x.iter(|| simd::cosine_parts_f32(black_box(a), b))
+            });
+            g.bench_function(format!("cosine_scalar/{label}"), |x| {
+                x.iter(|| simd::cosine_parts_f32_scalar(black_box(a), b))
+            });
+        }
     }
     g.finish();
 }

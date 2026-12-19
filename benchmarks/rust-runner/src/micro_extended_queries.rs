@@ -48,6 +48,11 @@ impl Fnv {
         self.add(doc as u32 as u64);
         self.add(score.to_bits() as u64);
     }
+    fn begin_query(&mut self, text: &str, hits: usize) {
+        self.add(text.len() as u64);
+        self.add_bytes(text.as_bytes());
+        self.add(hits as u64);
+    }
     fn add_bytes(&mut self, bytes: &[u8]) {
         for &b in bytes {
             self.add(b as u64);
@@ -321,13 +326,14 @@ pub fn bench_extended_corpus(w: Duration, m: Duration, index: &str) {
 }
 
 /// `ExtendedQueriesMicro.SIM_QUERIES`, in `GenSimilaritySearch`' grammar.
-const SIM_QUERIES: [&str; 6] = [
+const SIM_QUERIES: [&str; 7] = [
     "T body t1",
     "T body tz",
     "B 0 2 0 T body t1 T body t2",
     "B 2 0 0 T body t0 T body tz",
     "B 0 3 0 T body tz T body t2s T title t1",
     "P body 0 2 t0 t1",
+    "T body no_such_term",
 ];
 
 /// `ExtendedQueriesMicro.SPAN_QUERIES`: spans as scorer-tree clauses.
@@ -392,14 +398,14 @@ pub fn bench_similarity(w: Duration, m: Duration, index: &str) {
         &SPAN_QUERIES[..],
     ));
     for (case, sim, texts) in &cases {
-        let queries: Vec<BooleanQuery> = texts
+        let queries: Vec<_> = texts
             .iter()
             .enumerate()
             .filter(|&(i, _)| query_selected(i))
-            .map(|(_, t)| simgrammar::query(t))
+            .map(|(_, t)| (*t, simgrammar::query(t)))
             .collect();
-        let run = |digest: &mut Fnv| {
-            for q in &queries {
+        let run = |digest: &mut Fnv, check: bool| {
+            for (text, q) in &queries {
                 let hits = search_boolean_query_multi_segment_with_similarity(
                     &segments,
                     black_box(q),
@@ -408,6 +414,9 @@ pub fn bench_similarity(w: Duration, m: Duration, index: &str) {
                     sim.as_ref(),
                 )
                 .expect("search");
+                if check {
+                    digest.begin_query(text, hits.len());
+                }
                 for h in &hits {
                     digest.add_hit(h.doc_id, h.score);
                 }
@@ -417,11 +426,11 @@ pub fn bench_similarity(w: Duration, m: Duration, index: &str) {
             continue;
         }
         let mut digest = Fnv::new();
-        run(&mut digest);
+        run(&mut digest, true);
         check(case, digest, queries.len());
         measure(case, w, m, || {
             let mut sink = Fnv::new();
-            run(&mut sink);
+            run(&mut sink, false);
             black_box(sink.0);
             queries.len() as u64
         });
@@ -708,4 +717,22 @@ pub fn bench_stored_fields_write(w: Duration, m: Duration) {
             docs.len() as u64
         });
     }
+}
+
+#[test]
+fn a_hit_moved_between_queries_changes_the_result_check() {
+    let digest = |first: bool, second: &str| {
+        let mut d = Fnv::new();
+        d.begin_query("first", usize::from(first));
+        if first {
+            d.add_hit(3, 1.0);
+        }
+        d.begin_query(second, usize::from(!first));
+        if !first {
+            d.add_hit(3, 1.0);
+        }
+        d.0
+    };
+    assert_ne!(digest(true, "second"), digest(false, "second"));
+    assert_ne!(digest(true, "second"), digest(true, "another"));
 }

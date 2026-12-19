@@ -1,4 +1,10 @@
 bench	case	check
+aggs	aggs_reduce_dense	digest
+aggs	aggs_reduce_sparse	digest
+aggs	aggs_stats_dense_term_cat	digest
+aggs	aggs_stats_dense_term_keyword	digest
+aggs	aggs_stats_sparse_term_cat	digest
+aggs	aggs_stats_sparse_term_keyword	digest
 aggs	aggs_terms_dense_range_cat	digest
 aggs	aggs_terms_dense_range_keyword	digest
 aggs	aggs_terms_dense_term_cat	digest
