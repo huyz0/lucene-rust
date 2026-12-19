@@ -51,6 +51,20 @@ class SearchChecks(unittest.TestCase):
                     self.assertEqual(raw.call_count, 2)
                     self.assertEqual(len(vo.FAILURES), errors)
 
+    def test_intervals_wrapper_must_contain_the_compiler_error(self):
+        name = "intervals script filter options"
+        cause = {"type": "illegal_argument_exception", "reason": vo._COMPILER_OPTIONS}
+        error = {"root_cause": [{"type": "x_content_parse_exception",
+                                 "reason": "[1:161] [match] failed to parse field [filter]"}],
+                 "caused_by": cause}
+        rejected = {}
+        with patch.object(vo, "raw_search", return_value=(400, {"error": error})):
+            vo.matrix_reference("idx", name, {}, rejected)
+            self.assertIn(name, rejected)
+            cause["reason"] = "invalid field"
+            with self.assertRaises(RuntimeError):
+                vo.matrix_reference("idx", name, {}, {})
+
     def test_unexpected_stock_failure_is_never_a_reference(self):
         name = "sort wildcard"
         for status, reason in [(500, vo._WILDCARD_SORT), (400, "unrelated error")]:

@@ -972,7 +972,13 @@ def matrix_reference(index, name, body, rejected):
     status, resp = raw_search(index, body)
     if status == 200:
         return shape(complete(resp), request)
-    causes = resp.get("error", {}).get("root_cause", [])
+    err = resp.get("error", {})
+    causes = err.get("root_cause", []) if isinstance(err, dict) else []
+    # The intervals parser wraps the compiler exception in a field error.
+    if (name == "intervals script filter options" and len(causes) == 1
+            and causes[0].get("type") == "x_content_parse_exception"
+            and causes[0].get("reason", "").endswith("[match] failed to parse field [filter]")):
+        causes = [err.get("caused_by", {})]
     if (status != 400 or not causes or any(
             c.get("type") != "illegal_argument_exception" or c.get("reason") != _REJECTIONS[name]
             for c in causes)):
