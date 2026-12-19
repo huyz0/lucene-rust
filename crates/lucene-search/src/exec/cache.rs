@@ -120,6 +120,7 @@ impl CachedSet {
 }
 
 struct Entry {
+    cost: i64,
     set: Arc<CachedSet>,
     last_used: u64,
     bytes: usize,
@@ -652,14 +653,28 @@ impl SegmentQueryCache {
         skip: impl FnOnce() -> Result<bool>,
         uncached: impl FnOnce() -> Result<Option<BoxScorer<'a>>>,
     ) -> Result<Option<CacheResult>> {
+        self.scorer_with_cost(clause, max_doc, cacheable, skip, uncached)
+            .map(|answer| answer.map(|(result, _)| result))
+    }
+
+    /// Also retain the source iterator's estimate for a scored child.
+    pub(super) fn scorer_with_cost<'a>(
+        &self,
+        clause: &Clause,
+        max_doc: i32,
+        cacheable: bool,
+        skip: impl FnOnce() -> Result<bool>,
+        uncached: impl FnOnce() -> Result<Option<BoxScorer<'a>>>,
+    ) -> Result<Option<(CacheResult, i64)>> {
         self.get_or_build(clause, max_doc, cacheable, shape(clause), || {
             if skip()? {
                 return Ok(None);
             }
             let Some(mut s) = uncached()? else {
-                return Ok(Some(CacheResult::Empty));
+                return Ok(Some((CacheResult::Empty, 0)));
             };
-            collect(&mut *s, max_doc).map(CacheResult::Hit).map(Some)
+            let cost = s.cost();
+            Ok(Some((CacheResult::Hit(collect(&mut *s, max_doc)?), cost)))
         })
     }
 
@@ -701,11 +716,12 @@ impl SegmentQueryCache {
             }
             let bits = FixedBitSet::from_words(words, len);
             let cardinality = bits.cardinality() as i64;
-            Ok(Some(CacheResult::Hit(Arc::new(CachedSet::Bits {
-                bits,
+            Ok(Some((
+                CacheResult::Hit(Arc::new(CachedSet::Bits { bits, cardinality })),
                 cardinality,
-            }))))
+            )))
         })
+        .map(|answer| answer.map(|(result, _)| result))
     }
 
     fn get_or_build(
@@ -714,8 +730,8 @@ impl SegmentQueryCache {
         max_doc: i32,
         cacheable: bool,
         (costly, composite, never): (bool, bool, bool),
-        build: impl FnOnce() -> Result<Option<CacheResult>>,
-    ) -> Result<Option<CacheResult>> {
+        build: impl FnOnce() -> Result<Option<(CacheResult, i64)>>,
+    ) -> Result<Option<(CacheResult, i64)>> {
         if self.query_results_disabled() || never || max_doc < MIN_SEGMENT_SIZE {
             return Ok(None);
         }
@@ -736,9 +752,9 @@ impl SegmentQueryCache {
             if let Some(entry) = inner.entries.get_mut(&key) {
                 entry.last_used = now;
                 if entry.set.is_empty() {
-                    return Ok(Some(CacheResult::Empty));
+                    return Ok(Some((CacheResult::Empty, entry.cost)));
                 }
-                return Ok(Some(CacheResult::Hit(Arc::clone(&entry.set))));
+                return Ok(Some((CacheResult::Hit(Arc::clone(&entry.set)), entry.cost)));
             }
             inner.policy.should_cache(&policy_key)
         };
@@ -749,8 +765,12 @@ impl SegmentQueryCache {
         // None declines caching, whereas an empty set is a reusable answer.
         let result = build()?;
         match &result {
-            Some(CacheResult::Hit(set)) => self.insert(key, Arc::clone(set)),
-            Some(CacheResult::Empty) => self.insert(key, Arc::new(CachedSet::Docs(Vec::new()))),
+            Some((CacheResult::Hit(set), cost)) => {
+                self.insert_with_cost(key, Arc::clone(set), *cost)
+            }
+            Some((CacheResult::Empty, _)) => {
+                self.insert_with_cost(key, Arc::new(CachedSet::Docs(Vec::new())), 0)
+            }
             None => {}
         }
         Ok(result)
@@ -852,7 +872,12 @@ impl SegmentQueryCache {
         Ok(Some(col))
     }
 
+    #[cfg(test)]
     fn insert(&self, key: CacheKey, set: Arc<CachedSet>) {
+        self.insert_with_cost(key, set, 0);
+    }
+
+    fn insert_with_cost(&self, key: CacheKey, set: Arc<CachedSet>, cost: i64) {
         let bytes = Entry::charge(&key, &set);
         // A set the node's budget cannot hold beside a few others is not
         // kept at all (`LRUQueryCache`'s maxRamBytesUsed / 1000 rule, on the
@@ -869,6 +894,7 @@ impl SegmentQueryCache {
             if let Some(old) = inner.entries.insert(
                 key,
                 Entry {
+                    cost,
                     set,
                     last_used: now,
                     bytes,

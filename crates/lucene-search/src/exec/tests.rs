@@ -4304,3 +4304,75 @@ fn substring_advance_skips_blocks_without_losing_hits_in_the_current_block() {
             .is_none()
     );
 }
+
+#[test]
+fn a_scored_prefix_disjunction_reuses_matches_without_changing_cost_or_totals() {
+    use crate::directory_reader::DirectoryReader;
+    use crate::query::{BooleanQuery, Clause, PrefixQuery, TermQuery};
+    let dir = lucene_store::FsDirectory::open(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../fixtures/data/mixed_boolean_scoring_index"
+    ));
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let mut query = BooleanQuery::new();
+    query
+        .should
+        .push(Clause::Prefix(PrefixQuery::new("body", "w1")));
+    query
+        .should
+        .push(Clause::Term(TermQuery::new("body", b"w2".to_vec())));
+    let owned: Vec<std::collections::HashMap<_, _>> = reader
+        .field_norms("body")
+        .unwrap()
+        .into_iter()
+        .map(|n| n.into_iter().map(|n| ("body".to_owned(), n)).collect())
+        .collect();
+    let norms: Vec<_> = owned.iter().map(Some).collect();
+    let run = |threshold| {
+        let (hits, total) =
+            crate::multi_segment::search_boolean_query_multi_segment_maxscore_counting(
+                &segments, &query, &norms, 50, threshold,
+            )
+            .unwrap();
+        (
+            hits.into_iter()
+                .map(|h| (h.doc_id, h.score.to_bits()))
+                .collect::<Vec<_>>(),
+            total.value,
+            total.relation,
+        )
+    };
+    let cost = |seg: &crate::multi_segment::OpenSegment<'_>, boost: f32| {
+        let ctx = super::build::LeafContext {
+            cache: seg.cache,
+            ..super::build::LeafContext::for_spans(seg)
+        };
+        let mut scorer = super::build::build(&ctx, &query.should[0], boost, Mode::TopScores, false)
+            .unwrap()
+            .unwrap();
+        assert_ne!(scorer.next_doc().unwrap(), NO_MORE_DOCS);
+        assert_eq!(scorer.score().unwrap(), boost);
+        scorer.cost()
+    };
+    let expected = run(1000);
+    let costs = segments
+        .iter()
+        .map(|seg| {
+            let uncached = super::build::LeafContext::for_spans(seg);
+            super::build::build(&uncached, &query.should[0], 1.0, Mode::TopScores, false)
+                .unwrap()
+                .unwrap()
+                .cost()
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(expected.0.len(), 50);
+    assert_eq!(run(1000), expected);
+    for (seg, cold) in segments.iter().zip(costs) {
+        assert_eq!(seg.cache.unwrap().stats().0, 1);
+        assert_eq!(cost(seg, 2.5), cold);
+    }
+    assert_eq!(run(1000), expected);
+    assert_eq!(run(u64::MAX).0, expected.0);
+}

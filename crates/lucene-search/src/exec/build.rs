@@ -186,9 +186,15 @@ pub(crate) fn build_unchecked<'a>(
     // These rewrites only score the outer boost. Reuse the same unscored
     // segment matches as a filter, then apply the current boost. Never
     // retain scores, live docs or competitive cutoffs in the cache.
-    // A child scorer also controls its parent's block pruning and thus
-    // the lower bound reported for track_total_hits.
-    if top_level && mode.needs_scores() && !super::profile::active() && constant_expansion(clause) {
+    // A scored prefix inside a Boolean query would otherwise enumerate
+    // the dictionary on every search. Its original iterator cost controls
+    // the parent's pruning order, hence the reported lower-bound total.
+    let reuse = if top_level {
+        constant_expansion(clause)
+    } else {
+        matches!(clause, Clause::Prefix(_)) && ctx.doc_in.is_some()
+    };
+    if reuse && mode.needs_scores() && !super::profile::active() {
         if let (Some(cache), Some(max_doc)) = (ctx.cache, ctx.max_doc) {
             let core = LeafContext {
                 live_docs: None,
@@ -196,21 +202,29 @@ pub(crate) fn build_unchecked<'a>(
                 ..*ctx
             };
             let cacheable = crate::segment_cacheable::is_cacheable(clause, ctx.reader);
-            match cache.scorer_if_cacheable(
+            match cache.scorer_with_cost(
                 clause,
                 max_doc,
                 cacheable,
                 || Ok(false),
                 || build_unchecked(&core, clause, 1.0, Mode::NoScores, false),
             )? {
-                Some(super::cache::CacheResult::Hit(set)) => {
+                Some((super::cache::CacheResult::Hit(set), cost)) => {
+                    if !top_level {
+                        let inner = super::cache::CachedScorer::new(set).with_cost(cost);
+                        return Ok(Some(Box::new(ConstantScorer::new(
+                            Box::new(inner),
+                            boost,
+                            mode == Mode::TopScores,
+                        ))));
+                    }
                     return Ok(Some(Box::new(super::cache::CachedScorer::constant(
                         set,
                         boost,
                         mode == Mode::TopScores,
-                    ))))
+                    ))));
                 }
-                Some(super::cache::CacheResult::Empty) => return Ok(None),
+                Some((super::cache::CacheResult::Empty, _)) => return Ok(None),
                 None => {}
             }
         }
