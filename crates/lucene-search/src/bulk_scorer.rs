@@ -905,6 +905,31 @@ impl<'a> TermLeg<'a> {
         self.cursor.doc_id_run_end()
     }
 
+    /// Bulk-load only a plain filter's postings. Scoring legs and constant
+    /// scorers retain their competitive-score and impacts handling.
+    pub(crate) fn fill_filter_bits(
+        &mut self,
+        min: i32,
+        end: i32,
+        words: &mut [u64],
+    ) -> Result<bool> {
+        if !self.is_constant() || self.constant_scorer {
+            return Ok(false);
+        }
+        let TermPostings::Binary(cursor) = &mut self.cursor else {
+            return Ok(false);
+        };
+        if cursor.doc_id() < min {
+            cursor
+                .advance(min)
+                .map_err(crate::blocktree::Error::Postings)?;
+        }
+        cursor
+            .into_window(min & !63, end, words)
+            .map_err(crate::blocktree::Error::Postings)?;
+        Ok(true)
+    }
+
     /// `TermScorer.advanceShallow`.
     pub(crate) fn shallow_advance(&mut self, target: i32) -> Result<i32> {
         self.advance_shallow(target)

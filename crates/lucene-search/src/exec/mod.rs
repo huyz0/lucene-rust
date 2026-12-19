@@ -170,6 +170,12 @@ pub(crate) trait Scorer {
     fn two_phase_run_end(&self) -> i32 {
         self.doc_id()
     }
+    /// An exact zero-scoring filter that ignores competitive thresholds may
+    /// mark its matches in [min, end) and advance to the first doc >= end.
+    /// Word zero starts at min rounded down to 64. On false nothing moved.
+    fn fill_filter_bits(&mut self, _min: i32, _end: i32, _words: &mut [u64]) -> Result<bool> {
+        Ok(false)
+    }
     /// Whether the approximation holds `target` (`> doc_id()`), when that is
     /// cheap to tell without moving past it: `Some(true)` positions on
     /// `target`, as [`Self::advance`] would; `Some(false)` leaves the

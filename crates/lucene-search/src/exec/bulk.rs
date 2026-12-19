@@ -1198,13 +1198,46 @@ fn req_excl_score<C: ScoringCollector + ?Sized>(
             continue;
         }
         let (lo, hi) = (window_min as usize, window_max as usize);
+        // A 4096-doc window can span 65 words when the required scorer
+        // resumes mid-word. Keep dense postings in their bit-set encoding.
+        let mut prohibited = [0u64; 65];
+        let marked = excl.fill_filter_bits(window_min, window_max, &mut prohibited)?;
+        if marked {
+            if let Bulk::Scorer(required, _) = req {
+                let mut matched = [0u64; 65];
+                if required.fill_filter_bits(window_min, window_max, &mut matched)? {
+                    // A lone FILTER scores every match zero, including
+                    // losing hits after the top-k threshold is published.
+                    for (i, &word) in matched.iter().enumerate() {
+                        let mut bits = word & !prohibited[i];
+                        if bits == 0 {
+                            continue;
+                        }
+                        let at = (lo >> 6) + i;
+                        if let Some(live) = live_docs {
+                            bits &= live.words().get(at).copied().unwrap_or(0);
+                        }
+                        while bits != 0 {
+                            // ARITH: only bits below window_max were marked.
+                            collector
+                                .collect(((at << 6) + bits.trailing_zeros() as usize) as i32, 0.0);
+                            bits &= bits - 1;
+                        }
+                    }
+                    up_to = required.doc_id();
+                    continue;
+                }
+            }
+        }
         window.clear_range(previous.0, previous.1.min(window.len()));
         if window.len() < hi {
             *window = FixedBitSet::new(hi.max(window.len().saturating_mul(2)));
         }
         // An exact iterator can decode a postings block at a time. A
         // two-phase iterator first needs confirmation on the current doc.
-        if !excl.two_phase() {
+        if marked {
+            window.or_words_at(lo >> 6, &prohibited);
+        } else if !excl.two_phase() {
             while excl.doc_id() < window_max {
                 excl.next_docs_unscored(window_max, None, &mut excluded)?;
                 for &doc in &excluded.docs {
