@@ -11,8 +11,11 @@
 //! ~89 KB `.tip`, 579k distinct terms. Point `ACCELERATED_BENCH_INDEX` at
 //! another index directory to use that instead.
 //!
-//! Every case is **skipped, not failed**, when the corpus is absent, because
-//! it is a generated artifact and not checked in.
+//! Measured runs skip absent generated corpora. Criterion test runs use the
+//! checked-in Lucene regexp fixture by default so both paths can be checked
+//! without generating either corpus. Explicit index paths take precedence.
+//! ACCELERATED_BENCH_TERMS_INDEX selects the dictionary for intersections.
+//! Its generated default is the million decimal terms from GenTermCorpus.java.
 //!
 //! Run with: `cargo bench -p lucene-codecs --bench blocktree_open`
 // Test-support code opts out of the arithmetic gate at the file boundary:
@@ -40,54 +43,45 @@ struct Corpus {
     suffix: String,
 }
 
-fn corpus_dir() -> PathBuf {
-    match std::env::var_os("ACCELERATED_BENCH_INDEX") {
-        Some(p) => PathBuf::from(p),
-        None => Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../benchmarks/.corpus/merged")
-            .to_path_buf(),
+/// Match Criterion's test mode (cargo test --benches or an explicit --test).
+/// The fixture must never substitute for the measured corpus.
+fn load_corpus(variable: &str, generated: &str, generator: &str) -> Option<Corpus> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let test_mode =
+        !std::env::args_os().any(|a| a == "--bench") || std::env::args_os().any(|a| a == "--test");
+    let (dir, required) = match std::env::var_os(variable) {
+        Some(p) => (PathBuf::from(p), test_mode),
+        None if test_mode => (root.join("fixtures/data/regexp_intersect_index"), true),
+        None => (root.join("benchmarks/.corpus").join(generated), false),
+    };
+    let corpus = load_corpus_at(&dir);
+    if corpus.is_none() {
+        assert!(!required, "cannot load Lucene fixture at {}", dir.display());
+        eprintln!(
+            "blocktree_open: no corpus at {} -- skipping (run {generator})",
+            dir.display()
+        );
     }
+    corpus
 }
 
-/// The `t0`..`t999999` dictionary the term-intersection cases run over --
-/// `benchmarks/corpus/src/GenTermCorpus.java`, the shape
-/// the dead-prefix skip is measured on.
-fn terms_dir() -> PathBuf {
-    match std::env::var_os("ACCELERATED_BENCH_TERMS_INDEX") {
-        Some(p) => PathBuf::from(p),
-        None => Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../benchmarks/.corpus/terms1m")
-            .to_path_buf(),
-    }
-}
-
-/// Finds the one file in `dir` ending in `ext`, or `None`.
-fn find(dir: &Path, ext: &str) -> Option<PathBuf> {
-    let mut hits: Vec<PathBuf> = std::fs::read_dir(dir)
+fn load_corpus_at(dir: &Path) -> Option<Corpus> {
+    // Choose one dictionary deterministically, then use its exact siblings.
+    let tim_path = std::fs::read_dir(dir)
         .ok()?
         .filter_map(|e| e.ok())
         .map(|e| e.path())
-        .filter(|p| p.to_string_lossy().ends_with(ext))
-        .collect();
-    hits.sort();
-    hits.into_iter().next()
-}
-
-fn load_corpus_at(dir: PathBuf) -> Option<Corpus> {
-    let tim_path = find(&dir, ".tim")?;
+        .filter(|p| p.extension().is_some_and(|e| e == "tim"))
+        .min()?;
     let tim = std::fs::read(&tim_path).ok()?;
-    let tip = std::fs::read(find(&dir, ".tip")?).ok()?;
-    let tmd = std::fs::read(find(&dir, ".tmd")?).ok()?;
-    let fnm = std::fs::read(find(&dir, ".fnm")?).ok()?;
+    let tip = std::fs::read(tim_path.with_extension("tip")).ok()?;
+    let tmd = std::fs::read(tim_path.with_extension("tmd")).ok()?;
 
     // `_1z_Lucene104_0.tim` -> `Lucene104_0`; the codec suffix is part of every
     // index header this triple carries.
-    let name = tim_path.file_name()?.to_string_lossy().to_string();
-    let stem = name.strip_suffix(".tim")?;
-    let suffix = stem
-        .trim_start_matches('_')
-        .split_once('_')
-        .map(|(_, s)| s.to_string())?;
+    let stem = tim_path.file_stem()?.to_str()?;
+    let (segment, suffix) = stem.strip_prefix('_')?.split_once('_')?;
+    let fnm = std::fs::read(dir.join(format!("_{segment}.fnm"))).ok()?;
 
     // The segment id is the 16 bytes after the `IndexHeader`'s magic/codec
     // name/version -- read it straight off the `.tim` rather than parsing the
@@ -104,7 +98,7 @@ fn load_corpus_at(dir: PathBuf) -> Option<Corpus> {
         tmd,
         field_infos,
         segment_id,
-        suffix,
+        suffix: suffix.to_owned(),
     })
 }
 
@@ -136,11 +130,11 @@ fn shuffle<T>(v: &mut [T]) {
 }
 
 fn bench_blocktree(c: &mut Criterion) {
-    let Some(corpus) = load_corpus_at(corpus_dir()) else {
-        eprintln!(
-            "blocktree_open: no benchmark corpus at {} -- skipping (run scripts/bench-corpus.sh)",
-            corpus_dir().display()
-        );
+    let Some(corpus) = load_corpus(
+        "ACCELERATED_BENCH_INDEX",
+        "merged",
+        "scripts/bench-corpus.sh",
+    ) else {
         return;
     };
 
@@ -150,8 +144,7 @@ fn bench_blocktree(c: &mut Criterion) {
     group.finish();
 
     let fields = corpus.open();
-    // The widest field in the corpus is the analysed `body` text field; fall
-    // back to whichever field has the most terms if this index has no `body`.
+    // Benchmark the widest indexed field (body in the generated corpus).
     let (field_name, field) = fields
         .iter_fields()
         .max_by_key(|(_, f)| f.num_terms)
@@ -162,22 +155,43 @@ fn bench_blocktree(c: &mut Criterion) {
     );
 
     // A sample of real terms, in a shuffled order, plus their misses.
-    let mut terms: Vec<Vec<u8>> = Vec::new();
+    let mut sampled = Vec::new();
     let mut it = field.iter();
     let mut n = 0usize;
-    while let Some((t, _)) = it.next() {
+    while let Some((t, stats)) = it.try_next().expect("decode the next term") {
         if n.is_multiple_of(97) {
-            terms.push(t.to_vec());
+            sampled.push((t.to_vec(), stats));
         }
         n += 1;
     }
-    shuffle(&mut terms);
-    terms.truncate(2000);
+    assert_eq!(
+        i64::try_from(n).unwrap(),
+        field.num_terms,
+        "incomplete term walk"
+    );
+    shuffle(&mut sampled);
+    sampled.truncate(2000);
+    // Validate the same inputs with fallible APIs before timing the original
+    // convenience methods. The hit and miss groups keep identical loop bodies.
+    let terms: Vec<_> = sampled
+        .into_iter()
+        .map(|(term, stats)| {
+            assert_eq!(field.try_seek_exact(&term).expect("seek hit"), Some(stats));
+            term
+        })
+        .collect();
     let misses: Vec<Vec<u8>> = terms
         .iter()
         .map(|t| {
             let mut m = t.clone();
             m.push(b'~');
+            while field
+                .try_seek_exact(&m)
+                .expect("check miss candidate")
+                .is_some()
+            {
+                m.push(b'~');
+            }
             m
         })
         .collect();
@@ -230,12 +244,11 @@ fn bench_blocktree(c: &mut Criterion) {
 /// `scan` is the same walk with the skip taken out: seek to the pattern's
 /// literal prefix, then `next()` through the range testing every term.
 fn bench_regexp_intersect(c: &mut Criterion) {
-    let Some(corpus) = load_corpus_at(terms_dir()) else {
-        eprintln!(
-            "blocktree_open: no term corpus at {} -- skipping the intersect cases \
-             (javac benchmarks/corpus/src/GenTermCorpus.java and run it)",
-            terms_dir().display()
-        );
+    let Some(corpus) = load_corpus(
+        "ACCELERATED_BENCH_TERMS_INDEX",
+        "terms1m",
+        "benchmarks/corpus/src/GenTermCorpus.java",
+    ) else {
         return;
     };
     let fields = corpus.open();
@@ -269,7 +282,48 @@ fn bench_regexp_intersect(c: &mut Criterion) {
             hits
         };
         let skip = || field.regexp_intersect(&pattern).count();
-        assert_eq!(scan(), skip(), "{src}: the skip changed the match count");
+
+        // Before timing, check order, bytes and statistics against an
+        // independent full scan. Equal counts alone can hide substitutions.
+        let mut all = field.iter();
+        let mut range = field.iter();
+        range.try_seek_ceil(&prefix).expect("seek literal prefix");
+        let mut matches = field.regexp_intersect(&pattern);
+        let mut expected = 0;
+        while let Some((term, stats)) = all.try_next().expect("scan dictionary") {
+            if term.starts_with(&prefix) {
+                assert_eq!(
+                    range.try_current().expect("read prefix range"),
+                    Some((term, stats)),
+                    "{src}: prefix range"
+                );
+                range.try_next().expect("advance prefix range");
+            }
+            if pattern.matches(term) {
+                assert!(
+                    term.starts_with(&prefix),
+                    "{src}: literal prefix excluded {term:?}"
+                );
+                let (got, actual) = matches.next().expect("missing match").expect("read match");
+                assert_eq!(got, term, "{src}: unexpected term");
+                assert_eq!(actual, stats, "{src}: term statistics for {term:?}");
+                expected += 1;
+            }
+        }
+        assert!(!range
+            .try_current()
+            .expect("end of prefix range")
+            .is_some_and(|(t, _)| t.starts_with(&prefix)));
+        assert!(
+            matches
+                .next()
+                .transpose()
+                .expect("finish intersection")
+                .is_none(),
+            "{src}: extra match"
+        );
+        assert_eq!(scan(), expected, "{src}: literal prefix excluded matches");
+        assert_eq!(skip(), expected, "{src}: the skip changed the match count");
 
         let mut group = c.benchmark_group(format!("blocktree/regexp_intersect/{src}"));
         group.sample_size(10);
