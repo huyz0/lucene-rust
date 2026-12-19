@@ -952,17 +952,51 @@ def check_exact_approximation(index, shards, label):
         check(diff is None, f"{label} {index} [{name}]: exact approximation differs from the exact answer: {diff}")
 
 
+# Some versions reject these requests before collecting any hits. Only
+# these exact errors are usable references. Compare the candidate too.
+_COMPILER_OPTIONS = "illegal compiler options [{max_loop_counter=100}] specified"
+_WILDCARD_SORT = ("Can't load fielddata on [wc] because fielddata is unsupported on "
+                  "fields of type [wildcard]. Use doc values instead.")
+_REJECTIONS = {
+    "terms_set script options": _COMPILER_OPTIONS,
+    "intervals script filter options": _COMPILER_OPTIONS,
+    "sort wildcard": _WILDCARD_SORT,
+    "sort wildcard desc": _WILDCARD_SORT,
+}
+
+
+def matrix_reference(index, name, body, rejected):
+    _, request = search_url(index, body)
+    if name not in _REJECTIONS:
+        return shape(complete(search(index, body)), request)
+    status, resp = raw_search(index, body)
+    if status == 200:
+        return shape(complete(resp), request)
+    causes = resp.get("error", {}).get("root_cause", [])
+    if (status != 400 or not causes or any(
+            c.get("type") != "illegal_argument_exception" or c.get("reason") != _REJECTIONS[name]
+            for c in causes)):
+        raise RuntimeError(f"unexpected stock response {status}: {resp}")
+    rejected[name] = (status, error_shape(resp))
+    return None
+
+
+def compare_rejection(index, name, body, label, expected):
+    status, resp = raw_search(index, body)
+    actual = (status, error_shape(resp))
+    check(actual == expected, f"{label} {index} [{name}] expected {expected}, got {actual}")
+
+
 def run_matrix_rows(index, shards, label, shapes, index_sorted, rows):
     queries = list(rows) if rows is not None else matrix()
     if not queries or len({name for name, _, _ in queries}) != len(queries):
         raise AssertionError(f"{label} {index}: empty or duplicate matrix rows")
     set_native(index, False)
     before = stats()
-    reference = {}
+    reference, rejected = {}, {}
     for name, body, _ in queries:
-        url, b = search_url(index, body)
         try:
-            reference[name] = shape(complete(search(index, body)), b)
+            reference[name] = matrix_reference(index, name, body, rejected)
         except RuntimeError as e:
             check(False, f"{label} {index} [{name}] reference failed: {str(e)[:300]}")
             UNVERIFIABLE.append(f"{label} {index} [{name}]")
@@ -972,6 +1006,9 @@ def run_matrix_rows(index, shards, label, shapes, index_sorted, rows):
     set_native(index, True)
     native_total = 0
     for name, body, expect in queries:
+        if name in rejected:
+            compare_rejection(index, name, body, label, rejected[name])
+            continue
         if name not in reference:
             continue
         if expect == "slow":

@@ -35,6 +35,31 @@ class SearchChecks(unittest.TestCase):
         candidate["hits"][0] = ("b", float("nan"), None)
         self.assertTrue(vo.same(candidate, hits("ab")))
 
+    def test_stock_validation_error_requires_identical_candidate(self):
+        for name, reason in vo._REJECTIONS.items():
+            failure = {"error": {"root_cause": [
+                {"type": "illegal_argument_exception", "reason": reason}]}}
+            for candidate, errors in [((400, failure), 0), ((200, response("ab")), 1),
+                                      ((500, failure), 1), ((400, {"error": "different"}), 1)]:
+                counters = {"accelerated_queries": 0, "direct_searches": 0}
+                with self.subTest(name=name, candidate=candidate), \
+                        patch.object(vo, "FAILURES", []), patch.object(vo, "CHECKS", [0]), \
+                        patch.object(vo, "set_native"), patch.object(vo, "stats", return_value=counters), \
+                        patch.object(vo, "raw_search", side_effect=[(400, failure), candidate]) as raw, \
+                        redirect_stdout(StringIO()):
+                    vo.run_matrix_rows("idx", 1, "stage", "all", False, [(name, {}, "native")])
+                    self.assertEqual(raw.call_count, 2)
+                    self.assertEqual(len(vo.FAILURES), errors)
+
+    def test_unexpected_stock_failure_is_never_a_reference(self):
+        name = "sort wildcard"
+        for status, reason in [(500, vo._WILDCARD_SORT), (400, "unrelated error")]:
+            failure = {"error": {"root_cause": [
+                {"type": "illegal_argument_exception", "reason": reason}]}}
+            with patch.object(vo, "raw_search", return_value=(status, failure)), \
+                    self.assertRaises(RuntimeError):
+                vo.matrix_reference("idx", name, {}, {})
+
     def test_reference_failures_count_against_gate(self):
         for failure in (RuntimeError("HTTP 503"), {"_shards": {"total": 2, "failed": 1}}):
             counters = {"accelerated_queries": 0, "direct_searches": 0}
