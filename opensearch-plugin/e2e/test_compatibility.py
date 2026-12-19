@@ -166,7 +166,8 @@ class SearchChecks(unittest.TestCase):
         good = {"state": "COMPLETED"}
         for error in ("Duplicate deploy model task", "unexpected"):
             node = Mock()
-            node.ok.side_effect = [{"task_id": i} for i in range(3)] + [{"inference_results": [1]}]
+            node.call.side_effect = [(200, {"task_id": i}) for i in range(2)]
+            node.ok.side_effect = [{"task_id": 2}, {"inference_results": [1]}]
             node.task.side_effect = [good, {"state": "FAILED", "worker_node": ["w"],
                                           "error": '{"w": "' + error + '"}'}, good]
             if error == "unexpected":
@@ -175,6 +176,39 @@ class SearchChecks(unittest.TestCase):
             else:
                 ml["remote_deploy_pair"](node, "/model")
                 self.assertEqual(node.task.call_count, 3)
+
+    def test_remote_conflict_requires_stock_same_model_winner_and_distinct_retry(self):
+        good = {"state": "COMPLETED"}
+        failed = {"state": "FAILED"}
+        cause = {"index": ".plugins-ml-model", "type": "version_conflict_engine_exception",
+                 "reason": "[mid]: version conflict, required seqNo [641]"}
+        error = {"type": "status_exception", "caused_by": cause,
+                 "reason": "Document version conflict updating mid in index .plugins-ml-model"}
+        conflict = (409, {"status": 409, "error": error})
+        accepted = (200, {"task_id": "first"})
+
+        def run(stock=True, replies=(accepted, conflict), tasks=(good, good, good), second="second"):
+            node = Mock()
+            node.call.side_effect = replies
+            node.ok.side_effect = [{"task_id": second}, {"task_id": "third"}, {"inference_results": [1]}]
+            node.task.side_effect = tasks
+            ml["remote_deploy_pair"](node, "/_plugins/_ml/models/mid", stock=stock)
+            return node
+
+        node = run()
+        self.assertEqual([c.args[0] for c in node.task.call_args_list], ["first", "second", "third"])
+        self.assertEqual(node.ok.call_args.args[1], "/_plugins/_ml/models/mid/_predict")
+        for bad in (dict(stock=False), dict(replies=(conflict, conflict)), dict(second="first"),
+                    dict(tasks=(failed, good, good)), dict(tasks=(good, failed, good)),
+                    dict(tasks=(good, good, failed)), dict(replies=(accepted, (409, {}))),
+                    dict(replies=(accepted, (500, conflict[1])))):
+            with self.subTest(bad=bad), self.assertRaises(AssertionError):
+                run(**bad)
+        for change in (dict(reason="[other]: version conflict,"), dict(index=".plugins-ml-task"),
+                       dict(type="another_exception")):
+            body = {"status": 409, "error": dict(error, caused_by=dict(cause, **change))}
+            with self.subTest(change=change), self.assertRaises(AssertionError):
+                run(replies=(accepted, (409, body)))
 
 
 if __name__ == "__main__":

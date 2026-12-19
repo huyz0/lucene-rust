@@ -512,20 +512,56 @@ def interrupted(c, ours, stock, z):
             node.call("DELETE", model)
 
 
-def remote_deploy_pair(node, path):
+def stock_model_conflict(path, status, response):
+    """The stock coordinator's optimistic update lost a race on this model."""
+    if status != 409 or not isinstance(response, dict) or response.get("status") != 409:
+        return False
+    mid = path.rsplit("/", 1)[-1]
+    error = response.get("error")
+    if not isinstance(error, dict):
+        return False
+    cause = error.get("caused_by")
+    return (error.get("type") == "status_exception"
+            and error.get("reason") == f"Document version conflict updating {mid} in index .plugins-ml-model"
+            and isinstance(cause, dict)
+            and cause.get("type") == "version_conflict_engine_exception"
+            and cause.get("index") == ".plugins-ml-model"
+            and str(cause.get("reason")).startswith(f"[{mid}]: version conflict,"))
+
+
+def remote_deploy_pair(node, path, *, stock=False):
     """Race two explicit remote loads. A submission arriving after completion is a warm hit."""
     barrier = threading.Barrier(2)
 
     def submit():
         barrier.wait(timeout=10)
-        return node.ok("POST", path + "/_deploy")["task_id"]
+        return node.call("POST", path + "/_deploy")
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         tasks = [pool.submit(submit) for _ in range(2)]
-        ids = [task.result() for task in tasks]
-    if ids[0] == ids[1]:
-        raise AssertionError(("duplicate remote task id", ids))
+        replies = [task.result() for task in tasks]
+    ids = []
+    for status, response in replies:
+        if status == 200:
+            ids.append(response["task_id"])
+        elif not stock or not stock_model_conflict(path, status, response):
+            raise AssertionError(("unexpected deployment response", status, response))
+    if not ids or len(set(ids)) != len(ids):
+        raise AssertionError(("missing or duplicate remote tasks", replies))
     results = [node.task(task_id) for task_id in ids]
+    if len(ids) == 1:
+        # Stock can reject a concurrent model document update before it
+        # returns a task. Require the winner to complete, then resubmit
+        # the loser once and still verify two independent task results.
+        if results[0]["state"] != "COMPLETED" or results[0].get("error"):
+            raise AssertionError(("competing deployment failed", results))
+        second = node.ok("POST", path + "/_deploy")["task_id"]
+        if second in ids:
+            raise AssertionError(("duplicate remote task id", second))
+        warm = node.task(second)
+        if warm["state"] != "COMPLETED" or warm.get("error"):
+            raise AssertionError(("resubmitted deployment failed", warm))
+        results.append(warm)
     if not any(t["state"] == "COMPLETED" for t in results):
         raise AssertionError(("neither deployment succeeded", results))
     for task in results:
@@ -536,7 +572,7 @@ def remote_deploy_pair(node, path):
             raise AssertionError(("unexpected remote task", task))
     # A duplicate failure must not prevent another explicit deployment.
     retry = node.task(node.ok("POST", path + "/_deploy")["task_id"])
-    if retry["state"] != "COMPLETED":
+    if retry["state"] != "COMPLETED" or retry.get("error"):
         raise AssertionError(("remote retry", retry))
     prediction = node.ok("POST", path + "/_predict", {"parameters": {"q": "x"}})
     if not prediction.get("inference_results"):
@@ -608,7 +644,7 @@ def task_limits(c, ours, stock, z):
                 c.same(side + " model disables implicit deployment", (status, result.get("error", {}).get("reason")),
                        (400, "Auto deployment disabled for this model, please deploy model first Model ID: " + reg["model_id"]))
                 settings({keys[0]: 2})
-                remote_deploy_pair(n, remote)
+                remote_deploy_pair(n, remote, stock=side == "stock")
             finally:
                 n.call("POST", remote + "/_undeploy")
                 n.call("DELETE", remote)
