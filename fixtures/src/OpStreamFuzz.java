@@ -311,7 +311,7 @@ public class OpStreamFuzz {
     try (Directory dir = FSDirectory.open(dirPath);
         DirectoryReader reader = DirectoryReader.open(dir)) {
       Path meta = out.resolveSibling(out.getFileName().toString().replace(".txt", ".meta"));
-      Files.writeString(meta, reader.leaves().size() + " " + reader.maxDoc() + "\n");
+      Files.writeString(meta, reader.leaves().size() + " " + reader.maxDoc() + " " + reader.numDocs() + "\n");
     }
   }
 

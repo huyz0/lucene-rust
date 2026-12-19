@@ -183,6 +183,7 @@ jobs:
       - run: |
           python3 scripts/change-gate.py --skills
           python3 scripts/test-change-gate.py
+          python3 scripts/test-storage-checks.py
       # The fixture-selection test compiles and runs small generators.
       - uses: actions/setup-java@v5
         with:

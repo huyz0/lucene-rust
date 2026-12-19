@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run the reverse-direction differential tests: Rust writes real Lucene bytes,
-# and a Java program confirms unmodified Lucene 10.5.0 can read them back.
+# and a Java program confirms unmodified Lucene can read them back.
 #
 # Every fixture under fixtures/data is Java-writes/Rust-reads. These verifiers
 # are the opposite direction, and they are the only automated evidence that this
@@ -33,24 +33,15 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --jars) JARS="$2"; shift 2 ;;
     --keep) KEEP=1; shift ;;
-    --only) ONLY="$2"; shift 2 ;;
+    --only)
+      if [ -n "$ONLY" ] || [ -z "${2:-}" ]; then
+        echo "verify-write-path: expected one nonempty verifier name" >&2; exit 2
+      fi
+      ONLY="$2"; shift 2 ;;
     -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
     *) echo "verify-write-path: unknown argument: $1" >&2; exit 2 ;;
   esac
 done
-
-# shellcheck source=scripts/lib-lucene-jars.sh
-source "$(dirname "$0")/lib-lucene-jars.sh"
-# lucene-spatial-extras' Spatial4j and S2 jars, for VerifySpatialExtras.
-# lucene-test-framework (and the JUnit, Hamcrest and randomizedtesting jars
-# its classes link against), whose postings formats VerifyPerFieldFormats
-# reads through Lucene's SPI.
-CP=$(lucene_classpath "${LUCENE_MODULES[@]}" lucene-test-framework):$(thirdparty_classpath "${SPATIAL_EXTRAS_DEPS[@]}" "${TEST_FRAMEWORK_DEPS[@]}")
-
-WORK=$(mktemp -d)
-CLASSES=$(mktemp -d)
-cleanup() { [ "$KEEP" -eq 1 ] && echo "verify-write-path: fixtures kept in $WORK" || rm -rf "$WORK"; rm -rf "$CLASSES"; }
-trap cleanup EXIT
 
 # crate | example [example args] | output subdir | verifier class | optional verifier args
 CASES=(
@@ -459,6 +450,28 @@ CASES=(
   "lucene-facet|write_taxonomy_fixture|taxonomy|VerifyTaxonomy"
 )
 
+selected=()
+for case in "${CASES[@]}"; do
+  IFS='|' read -r _ _ _ verifier _ <<<"$case"
+  if [ -z "$ONLY" ] || [ "$verifier" = "$ONLY" ]; then selected+=("$case"); fi
+done
+if [ "${#selected[@]}" -eq 0 ]; then
+  echo "verify-write-path: no case for $ONLY" >&2; exit 2
+fi
+
+# shellcheck source=scripts/lib-lucene-jars.sh
+source "$(dirname "$0")/lib-lucene-jars.sh"
+# lucene-spatial-extras' Spatial4j and S2 jars, for VerifySpatialExtras.
+# lucene-test-framework (and the JUnit, Hamcrest and randomizedtesting jars
+# its classes link against), whose postings formats VerifyPerFieldFormats
+# reads through Lucene's SPI.
+CP=$(lucene_classpath "${LUCENE_MODULES[@]}" lucene-test-framework):$(thirdparty_classpath "${SPATIAL_EXTRAS_DEPS[@]}" "${TEST_FRAMEWORK_DEPS[@]}")
+
+WORK=$(mktemp -d)
+CLASSES=$(mktemp -d)
+cleanup() { [ "$KEEP" -eq 1 ] && echo "verify-write-path: fixtures kept in $WORK" || rm -rf "$WORK"; rm -rf "$CLASSES"; }
+trap cleanup EXIT
+
 echo "verify-write-path: compiling verifiers"
 # ShapeAccess reaches Lucene's package-private shape doc-values queries for
 # VerifyGeoShapes (it lives in org.apache.lucene.document).
@@ -469,11 +482,8 @@ javac -nowarn -cp "$CP" -d "$CLASSES" "$FIXTURES"/src/Verify*.java "$FIXTURES"/s
 
 echo "verify-write-path: writing fixtures from Rust and verifying with Lucene $LUCENE_VERSION"
 failed=0
-for case in "${CASES[@]}"; do
+for case in "${selected[@]}"; do
   IFS='|' read -r crate example subdir verifier extra <<<"$case"
-  if [ -n "$ONLY" ] && [ "$verifier" != "$ONLY" ]; then
-    continue
-  fi
   out="$WORK/$subdir"
   read -r example example_args <<<"$example"
   # shellcheck disable=SC2086 -- $example_args is a deliberate word split
@@ -481,33 +491,32 @@ for case in "${CASES[@]}"; do
     echo "  FAIL (rust write)   $example"; failed=$((failed+1)); continue
   fi
   # shellcheck disable=SC2086 -- $extra is a deliberate word split
-  if java "${LUCENE_FIXTURE_JVM_OPTS[@]}" --enable-native-access=ALL-UNNAMED -cp "$CLASSES:$CP" "$verifier" "$out" $extra >/dev/null 2>&1; then
+  if java "${LUCENE_FIXTURE_JVM_OPTS[@]}" --enable-native-access=ALL-UNNAMED -cp "$CLASSES:$CP" "$verifier" "$out" $extra >"$WORK/verify.log" 2>&1; then
     echo "  ok                  $verifier <- $example"
   else
     echo "  FAIL (java verify)  $verifier <- $example"
-    # shellcheck disable=SC2086
-    java "${LUCENE_FIXTURE_JVM_OPTS[@]}" --enable-native-access=ALL-UNNAMED -cp "$CLASSES:$CP" "$verifier" "$out" $extra 2>&1 | sed 's/^/      /' | tail -15
+    tail -15 "$WORK/verify.log" | sed 's/^/      /'
     failed=$((failed+1))
   fi
 done
 
-# VerifyFilterCodecs leaves each filter codec's index with a Lucene-written
-# segment appended; this port must read it and merge it under the same codec.
-# Without the directory the test skips, so here a skip fails.
-if [ -z "$ONLY" ] || [ "$ONLY" = VerifyFilterCodecs ]; then
-  if [ ! -d "$WORK/filter-codecs" ]; then
-    echo "  FAIL (no index)     filter_codecs_write_path"; failed=$((failed+1))
-  elif FILTER_CODECS_INDEX_DIR="$WORK/filter-codecs" \
-      cargo test --quiet -p lucene-test-framework --test filter_codecs_write_path java_written_segments -- --nocapture 2>&1 \
-      | tee "$WORK/filter-codecs.log" | grep -q "skipped"; then
-    echo "  FAIL (skipped)      filter_codecs_write_path"; failed=$((failed+1))
-  elif grep -q "test result: ok" "$WORK/filter-codecs.log"; then
-    echo "  ok                  filter_codecs_write_path <- VerifyFilterCodecs"
+# Read the complete log after Cargo exits. A successful empty selection,
+# ignored test or a test that returned early cannot satisfy this check.
+require_test() {
+  local package="$1" suite="$2" name="$3" log="$WORK/$2.log"
+  if cargo test --quiet -p "$package" --test "$suite" -- --exact "$name" --show-output --format pretty >"$log" 2>&1 &&
+      grep -Fxq "test $name ... ok" "$log" && ! grep -q skipped "$log"; then
+    echo "  ok                  $suite ($name)"
   else
-    echo "  FAIL                filter_codecs_write_path"
-    tail -15 "$WORK/filter-codecs.log" | sed 's/^/      /'
+    echo "  FAIL                $suite ($name)"
+    tail -15 "$log" | sed 's/^/      /'
     failed=$((failed+1))
   fi
+}
+
+# VerifyFilterCodecs appends a Java segment. Read it and merge under the same codec.
+if [ -z "$ONLY" ] || [ "$ONLY" = VerifyFilterCodecs ]; then
+  FILTER_CODECS_INDEX_DIR="$WORK/filter-codecs" require_test lucene-test-framework filter_codecs_write_path java_written_segments
 fi
 
 # Not a file format but the same contract: the Rust writer's write.lock and
@@ -521,33 +530,14 @@ if [ -n "$ONLY" ]; then
   exit "$failed"
 fi
 total=$(( ${#CASES[@]} + 3 ))
-if LUCENE_CORE_JAR=$(lucene_resolve_jar lucene-core) \
-    cargo test --quiet -p lucene-store --test native_lock_interop -- --nocapture 2>&1 \
-    | tee "$WORK/native-lock.log" | grep -q "skipped"; then
-  echo "  FAIL (skipped)      native_lock_interop"; failed=$((failed+1))
-elif grep -q "test result: ok" "$WORK/native-lock.log"; then
-  echo "  ok                  NativeFSLockFactory <-> NativeFsLockFactory"
-else
-  echo "  FAIL                native_lock_interop"
-  tail -15 "$WORK/native-lock.log" | sed 's/^/      /'
-  failed=$((failed+1))
-fi
+LUCENE_CORE_JAR=$(lucene_resolve_jar lucene-core)
+export LUCENE_CORE_JAR
+require_test lucene-store native_lock_interop rust_and_java_native_locks_exclude_each_other
 
-# Not the write path either, but the job that has the jars: the
-# StandardTokenizer corpus test reads its text out of them (the fixture holds
-# only digests), and passes vacuously without them -- so here a skip fails.
-if LUCENE_TEST_FRAMEWORK_JAR=$(lucene_resolve_jar lucene-test-framework) \
-   LUCENE_ANALYSIS_COMMON_JAR=$(lucene_resolve_jar lucene-analysis-common) \
-    cargo test --quiet -p lucene-analysis --test standard_tokenizer_corpus -- --nocapture 2>&1 \
-    | tee "$WORK/tokenizer-corpus.log" | grep -q "skipped"; then
-  echo "  FAIL (skipped)      standard_tokenizer_corpus"; failed=$((failed+1))
-elif grep -q "test result: ok" "$WORK/tokenizer-corpus.log"; then
-  echo "  ok                  StandardTokenizer over the europarl + stopword corpus"
-else
-  echo "  FAIL                standard_tokenizer_corpus"
-  tail -15 "$WORK/tokenizer-corpus.log" | sed 's/^/      /'
-  failed=$((failed+1))
-fi
+LUCENE_TEST_FRAMEWORK_JAR=$(lucene_resolve_jar lucene-test-framework)
+LUCENE_ANALYSIS_COMMON_JAR=$(lucene_resolve_jar lucene-analysis-common)
+export LUCENE_TEST_FRAMEWORK_JAR LUCENE_ANALYSIS_COMMON_JAR
+require_test lucene-analysis standard_tokenizer_corpus standard_tokenizer_matches_lucene_over_a_multilingual_corpus
 
 echo
 if [ "$failed" -eq 0 ]; then

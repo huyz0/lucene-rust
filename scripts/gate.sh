@@ -13,6 +13,7 @@ scripts/preflight.sh container
 
 python3 scripts/change-gate.py --skills
 python3 scripts/test-change-gate.py
+python3 scripts/test-storage-checks.py
 
 echo "gate: cargo fmt --check"
 cargo fmt --all --check

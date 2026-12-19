@@ -50,7 +50,7 @@ if [ -n "$DURATION" ]; then
   exit "${PIPESTATUS[0]}"
 fi
 
-# The four runs are independent, so they run at once (wall time: the longest,
+# The runs are independent, so they run at once (wall time: the longest,
 # the power-loss run). Each stays one process over its whole seed range:
 # crash_fuzz only demands its every-window evidence of a power-loss run of 100
 # rounds or more and a kill run of 20 or more, so slicing them would drop it.
@@ -67,6 +67,10 @@ start power-loss --seeds 0..150
 start java --seeds 1000..1025 --java-cp "$CP"
 start kill --kill --seeds 0..40
 start concurrent --concurrent --seeds 0..40 --ops 600
+# Keep the unsliced runs above for window coverage. Also exercise independent
+# kill and concurrent recoveries under the real Java reader.
+start java-kill --kill --ops 50000 --seeds 2000..2003 --java-cp "$CP"
+start java-concurrent --concurrent --seeds 3000..3003 --ops 600 --java-cp "$CP"
 rc=0
 for i in "${!pids[@]}"; do
   if wait "${pids[$i]}"; then

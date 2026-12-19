@@ -425,7 +425,12 @@ fn dump(path: &Path) -> Result<String, String> {
     block_lines(&blocks, &positions, &mut out);
     std::fs::write(
         path.with_extension("meta"),
-        format!("{} {}\n", reader.segment_readers().len(), id_of.len()),
+        format!(
+            "{} {} {}\n",
+            reader.segment_readers().len(),
+            id_of.len(),
+            reader.num_docs()
+        ),
     )
     .map_err(|e| e.to_string())?;
 
