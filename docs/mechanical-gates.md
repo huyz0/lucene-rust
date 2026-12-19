@@ -1161,8 +1161,16 @@ duplicate timing/check rows, missing timings/checks in later repetitions,
 changed digests or operation counts, malformed/empty checks, and nonnumeric,
 zero, negative or nonfinite timing values must fail. Valid paired reports,
 including zero-byte memory rows, must pass; memory rows must not enter timing
-statistics. The loader and integer-FST scripts pass explicit `--require-check`
-case names so removing both twins' checks cannot make them pass unchecked.
+statistics. Each timing ratio is compared against its own variation across
+runs. A single repetition cannot establish a speed difference.
+
+`scripts/bench-micro.sh` supplies `--bench` to enforce the complete case list
+in `benchmarks/micro/cases.tsv`. Declare each new case as `digest` when both
+engines check a fixed workload outside the timed loop, or `timing` when the
+case only measures performance. For example, sorted searches check document
+order, sort values and total hits up to the collector threshold. Above that
+threshold, engines can stop at different lower bounds. Standalone harnesses
+can require named checks with `--require-check`.
 
 The regression suite itself was seen to fail against three temporary report
 copies: accepting duplicate timing rows produced one failed test; ignoring

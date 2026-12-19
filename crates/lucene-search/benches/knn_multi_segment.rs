@@ -24,9 +24,10 @@ use lucene_codecs::field_infos::{self, FieldInfos};
 use lucene_codecs::hnsw_vectors::HnswVectorsReader;
 use lucene_codecs::vectors::FlatVectorsReader;
 use lucene_search::vector_query::{
-    search_knn_float_vector_query, search_knn_float_vector_query_multi_segment,
-    search_knn_float_vector_query_multi_segment_concurrent, KnnFloatVectorQuery, KnnSegment,
-    VectorsInput,
+    search_knn_byte_vector_query, search_knn_float_vector_query,
+    search_knn_float_vector_query_multi_segment,
+    search_knn_float_vector_query_multi_segment_concurrent, KnnByteVectorQuery,
+    KnnFloatVectorQuery, KnnSegment, VectorsInput,
 };
 use lucene_util::fixed_bit_set::FixedBitSet;
 
@@ -190,6 +191,67 @@ fn bench(c: &mut Criterion) {
     }
 
     let mut group = c.benchmark_group("knn");
+    // The same six eligible documents straddle the per-leaf top-K boundary.
+    let filtered = Manifest::load("vectors_filter_index");
+    let seg = SegmentBytes::read(&filtered, "", 0);
+    let infos = seg.field_infos();
+    let mask = lucene_search::accept_bitset(doc_list(filtered.get("selective_docs")), seg.max_doc);
+    assert_eq!(mask.cardinality(), 6);
+    let input = seg.input(&infos, Some(&mask));
+    for (field, kind) in [("f0", "float"), ("f1", "byte")] {
+        let name = filtered.get(&format!("{field}.name"));
+        for k in 5..=7 {
+            enum Query {
+                Byte(KnnByteVectorQuery),
+                Float(KnnFloatVectorQuery),
+            }
+            let targets: Vec<_> = (0..20)
+                .map(|i| {
+                    let spec = filtered.get(&format!("q.{field}.{i}.vec"));
+                    if kind == "byte" {
+                        let bytes = spec
+                            .split(',')
+                            .map(|v| v.parse::<i8>().unwrap() as u8)
+                            .collect();
+                        Query::Byte(KnnByteVectorQuery::new(name, bytes, k).unwrap())
+                    } else {
+                        Query::Float(KnnFloatVectorQuery::new(name, float_vec(spec), k).unwrap())
+                    }
+                })
+                .collect();
+            let run = |query: &Query| match query {
+                Query::Byte(q) => search_knn_byte_vector_query(&input, q).unwrap(),
+                Query::Float(q) => search_knn_float_vector_query(&input, q).unwrap(),
+            };
+            for (i, spec) in targets.iter().enumerate() {
+                let key = format!("q.{field}.{i}.boundary{k}");
+                let expected: Vec<_> = filtered
+                    .get(&key)
+                    .split(';')
+                    .filter(|s| !s.is_empty())
+                    .collect();
+                let got = run(spec);
+                assert_eq!(got.len(), k.min(6));
+                assert_eq!(got.len(), expected.len());
+                for (hit, want) in got.iter().zip(expected) {
+                    let (doc, bits) = want.split_once(':').unwrap();
+                    assert_eq!(hit.doc_id, doc.parse::<i32>().unwrap(), "{key}");
+                    let score = f32::from_bits(bits.parse::<i32>().unwrap() as u32);
+                    assert!(
+                        (hit.score - score).abs() <= 1e-6 * score.abs().max(1.0),
+                        "{key}"
+                    );
+                }
+            }
+            group.bench_function(format!("filter_6_{kind}_k{k}"), |b| {
+                b.iter(|| {
+                    for spec in &targets {
+                        std::hint::black_box(run(spec));
+                    }
+                })
+            });
+        }
+    }
     // 20 queries per iteration, so one sample is a stable batch rather than
     // one lucky graph walk.
     group.bench_function("one_segment_4000_docs", |b| {

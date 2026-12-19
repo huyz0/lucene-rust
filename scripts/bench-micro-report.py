@@ -18,9 +18,9 @@ and marks any case whose ratio sits inside the noise floor as `~`, meaning
 indistinguishable. A `~` is not a small result. It is the absence of one.
 
 Timing case sets must agree in every repetition. Result checks observed in
-any file are required in all files. A harness with known checks must also pass
---require-check CASE for each one, so simultaneous omission cannot pass.
-Legacy harnesses without checks remain supported when no checks are required.
+any file are required in all files. Pass --bench for the complete manifest
+of timings and required checks. Standalone callers can use --require-check
+CASE to catch simultaneous omission of a known result check.
 """
 import argparse
 import csv

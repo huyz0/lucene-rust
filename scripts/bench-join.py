@@ -19,7 +19,10 @@ for i in ids:
     elif j["top1score"] is not None and abs(float(r["top1score"]) - float(j["top1score"])) > 1e-5:
         mismatch.append((i, "top1score", r["top1score"], j["top1score"]))
     elif r["top1doc"] != j["top1doc"]:
-        tie_only.append(i)          # same set, same score, different tie-break
+        if ids[i].split("\t")[1] in ("sorted", "dv_sort"):
+            mismatch.append((i, "top1doc", r["top1doc"], j["top1doc"]))
+        else:
+            tie_only.append(i)
 
 print(f"{'query':<6} {'rust qps':>11} {'java qps':>11} {'ratio':>7}  {'rust p99':>9} {'java p99':>9}  recall")
 print("-" * 76)

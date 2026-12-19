@@ -1010,6 +1010,85 @@ fn byte_vectors(n: usize, dim: usize, seed: u64) -> Vec<Vec<u8>> {
         .collect()
 }
 
+/// One untimed pass per selected case. Match SweepMicro's wrapping long
+/// arithmetic and length-prefix byte strings to preserve field boundaries.
+struct SweepDigest {
+    hash: u64,
+    count: usize,
+}
+
+impl SweepDigest {
+    fn new() -> Self {
+        Self {
+            hash: 0xcbf29ce484222325,
+            count: 0,
+        }
+    }
+
+    fn mix(&mut self, x: i64) {
+        self.hash = (self.hash ^ x as u64).wrapping_mul(0x100000001b3);
+    }
+
+    fn bytes(&mut self, bytes: &[u8]) {
+        self.mix(bytes.len() as i64);
+        for &b in bytes {
+            self.mix(i64::from(b));
+        }
+    }
+
+    fn row(&mut self, id: i64) {
+        self.count += 1;
+        self.mix(id);
+    }
+
+    fn float(&mut self, actual: f32, expected: f64) {
+        // SIMD reduction order can change low bits, especially near zero
+        // after cancellation. Check every result before hashing the oracle.
+        let error = (f64::from(actual) - expected).abs();
+        assert!(
+            error <= 1e-5 * expected.abs().max(1.0),
+            "vector {}: {actual} differs from {expected}",
+            self.count
+        );
+        self.row(self.count as i64);
+        self.mix((expected * 1e6).round_ties_even() as i64);
+    }
+}
+
+fn sweep_check(name: &str, run: impl FnOnce(&mut SweepDigest)) {
+    if std::env::var("MICRO_CASE").is_ok_and(|only| only != name) {
+        return;
+    }
+    let mut digest = SweepDigest::new();
+    run(&mut digest);
+    println!("#check\t{name}\t{:016x}\t{}", digest.hash, digest.count);
+}
+
+#[test]
+fn sweep_digest_keeps_order_and_term_boundaries() {
+    let hash = |terms: &[&[u8]]| {
+        let mut digest = SweepDigest::new();
+        for term in terms {
+            digest.bytes(term);
+        }
+        digest.hash
+    };
+    assert_ne!(hash(&[b"ab", b"c"]), hash(&[b"a", b"bc"]));
+    assert_ne!(hash(&[b"ab", b"c"]), hash(&[b"c", b"ab"]));
+}
+
+#[test]
+fn vector_check_rejects_nonfinite_and_out_of_tolerance_scores() {
+    for score in [f32::NAN, f32::INFINITY, 1.001] {
+        assert!(std::panic::catch_unwind(|| SweepDigest::new().float(score, 1.0)).is_err());
+    }
+    let mut exact = SweepDigest::new();
+    let mut rounded = SweepDigest::new();
+    exact.float(1.0, 1.0);
+    rounded.float(1.000001, 1.0);
+    assert_eq!(exact.hash, rounded.hash);
+}
+
 /// The similarity kernels vector search spends its time in -- see
 /// `SweepMicro.vectors`.
 fn bench_vectors(w: Duration, m: Duration) {
@@ -1017,6 +1096,36 @@ fn bench_vectors(w: Duration, m: Duration) {
     for dim in [128usize, 768] {
         let docs = float_vectors(1024, dim, 0xF00D + dim as u64);
         let q = &float_vectors(1, dim, 0xBEEF + dim as u64)[0];
+        // Strict scalar f64 references shared by the three kernels.
+        let oracle: Vec<_> = docs
+            .iter()
+            .map(|d| {
+                let (mut dot, mut distance, mut q2, mut d2) = (0.0, 0.0, 0.0, 0.0);
+                for (&a, &b) in q.iter().zip(d) {
+                    let (x, y) = (f64::from(a), f64::from(b));
+                    dot += x * y;
+                    distance += (x - y) * (x - y);
+                    q2 += x * x;
+                    d2 += y * y;
+                }
+                (dot, distance, dot / (q2 * d2).sqrt())
+            })
+            .collect();
+        sweep_check(&format!("dot_f32_{dim}"), |h| {
+            for (d, &(dot, _, _)) in docs.iter().zip(&oracle) {
+                h.float(vectors::dot_product(q, d), dot);
+            }
+        });
+        sweep_check(&format!("l2_f32_{dim}"), |h| {
+            for (d, &(_, l2, _)) in docs.iter().zip(&oracle) {
+                h.float(vectors::square_distance(q, d), l2);
+            }
+        });
+        sweep_check(&format!("cos_f32_{dim}"), |h| {
+            for (d, &(_, _, cos)) in docs.iter().zip(&oracle) {
+                h.float(vectors::cosine(q, d), cos);
+            }
+        });
         measure(&format!("dot_f32_{dim}"), w, m, || {
             let mut s = 0.0f32;
             for d in &docs {
@@ -1043,6 +1152,19 @@ fn bench_vectors(w: Duration, m: Duration) {
         });
         let bdocs = byte_vectors(1024, dim, 0xB17E + dim as u64);
         let bq = &byte_vectors(1, dim, 0xB0B + dim as u64)[0];
+        sweep_check(&format!("dot_u8_{dim}"), |h| {
+            for (i, d) in bdocs.iter().enumerate() {
+                let expected: i32 = bq
+                    .iter()
+                    .zip(d)
+                    .map(|(&a, &b)| i32::from(a as i8) * i32::from(b as i8))
+                    .sum();
+                let actual = vectors::dot_product_bytes(bq, d);
+                assert_eq!(actual, expected, "byte vector {i}");
+                h.row(i as i64);
+                h.mix(i64::from(actual));
+            }
+        });
         measure(&format!("dot_u8_{dim}"), w, m, || {
             let mut s = 0i64;
             for d in &bdocs {
@@ -1250,15 +1372,34 @@ fn bench_postings_freq(w: Duration, m: Duration, index: &str) {
         let field = seg.fields.field("body").expect("body");
         let doc_in = seg.doc_in.expect("doc_in");
         for term in ["t0", "t1", "tz", "t2s"] {
-            measure(term, w, m, || {
-                let mut c = field
-                    .lazy_postings_with_flags(
-                        term.as_bytes(),
+            // Both harnesses seek once, then reopen postings for each pass.
+            let state = field
+                .seek_term_state(term.as_bytes())
+                .unwrap()
+                .expect("term");
+            let postings = || {
+                field
+                    .lazy_postings_for(
+                        &state,
                         doc_in,
                         lucene_codecs::postings::PostingsFlags::Freqs,
                     )
                     .unwrap()
-                    .expect("term");
+            };
+            sweep_check(term, |h| {
+                h.bytes(term.as_bytes());
+                let mut c = postings();
+                loop {
+                    let doc = c.next_doc().unwrap();
+                    if doc == lucene_codecs::postings::NO_MORE_DOCS {
+                        break;
+                    }
+                    h.row(i64::from(doc));
+                    h.mix(i64::from(c.freq().expect("frequency")));
+                }
+            });
+            measure(term, w, m, || {
+                let mut c = postings();
                 let (mut n, mut f) = (0u64, 0u64);
                 while c.next_doc().unwrap() != lucene_codecs::postings::NO_MORE_DOCS {
                     n += 1;
@@ -1329,6 +1470,19 @@ fn bench_term_seek(w: Duration, m: Duration, index: &str) {
             })
             .collect();
         for (name, targets) in [("seek_hit", &terms), ("seek_miss", &misses)] {
+            sweep_check(name, |h| {
+                for (i, t) in targets.iter().enumerate() {
+                    let stats = field.seek_exact(t);
+                    assert_eq!(stats.is_some(), name == "seek_hit", "{name}: {t:?}");
+                    h.row(i as i64);
+                    h.bytes(t);
+                    h.mix(i64::from(stats.is_some()));
+                    if let Some(s) = stats {
+                        h.mix(i64::from(s.doc_freq));
+                        h.mix(s.total_term_freq);
+                    }
+                }
+            });
             measure(name, w, m, || {
                 let mut acc = 0i64;
                 for t in targets {
@@ -1340,6 +1494,15 @@ fn bench_term_seek(w: Duration, m: Duration, index: &str) {
                 targets.len() as u64
             });
         }
+        sweep_check("next_all", |h| {
+            let mut it = field.iter();
+            while let Some((t, s)) = it.next() {
+                h.row(h.count as i64);
+                h.bytes(t);
+                h.mix(i64::from(s.doc_freq));
+                h.mix(s.total_term_freq);
+            }
+        });
         measure("next_all", w, m, || {
             let mut it = field.iter();
             let mut ops = 0u64;
@@ -1370,6 +1533,15 @@ fn bench_doc_values(w: Duration, m: Duration, index: &str) {
         // The `_seq` cases use each engine's sequential API: Java's `nextDoc`
         // loop, and `for_each_value` here, which is what this port's range and
         // sort consumers call. `numeric_stride37` is the random-access one.
+        sweep_check("numeric_seq", |h| {
+            h.mix(i64::from(max_doc));
+            doc_values::NumericReader::new(data, num_entry)
+                .for_each_value(0, max_doc, |d, x| {
+                    h.row(i64::from(d));
+                    h.mix(x);
+                })
+                .unwrap();
+        });
         measure("numeric_seq", w, m, || {
             let mut v = doc_values::NumericReader::new(data, num_entry);
             let mut s = 0i64;
@@ -1377,6 +1549,18 @@ fn bench_doc_values(w: Duration, m: Duration, index: &str) {
                 .unwrap();
             black_box(s);
             max_doc as u64
+        });
+        sweep_check("numeric_stride37", |h| {
+            h.mix(i64::from(max_doc));
+            let mut v = doc_values::NumericReader::new(data, num_entry);
+            for d in (0..max_doc).step_by(37) {
+                let x = v.value(d).unwrap();
+                h.row(i64::from(d));
+                h.mix(i64::from(x.is_some()));
+                if let Some(x) = x {
+                    h.mix(x);
+                }
+            }
         });
         measure("numeric_stride37", w, m, || {
             let mut v = doc_values::NumericReader::new(data, num_entry);
@@ -1394,6 +1578,15 @@ fn bench_doc_values(w: Duration, m: Duration, index: &str) {
         });
         let (meta, data) = r.doc_values_for_field(kw).expect("dv");
         let kw_entry = meta.sorted_entry(kw).expect("keyword sorted entry");
+        sweep_check("sorted_ord_seq", |h| {
+            h.mix(i64::from(max_doc));
+            doc_values::NumericReader::new(data, &kw_entry.ords)
+                .for_each_value(0, max_doc, |d, x| {
+                    h.row(i64::from(d));
+                    h.mix(x);
+                })
+                .unwrap();
+        });
         measure("sorted_ord_seq", w, m, || {
             let mut v = doc_values::NumericReader::new(data, &kw_entry.ords);
             let mut s = 0i64;
@@ -1404,6 +1597,32 @@ fn bench_doc_values(w: Duration, m: Duration, index: &str) {
         });
         let (meta, data) = r.doc_values_for_field(cat).expect("dv");
         let cat_entry = meta.sorted_set_entry(cat).expect("cat entry");
+        sweep_check("sorted_set_seq", |h| {
+            h.mix(i64::from(max_doc));
+            match &cat_entry.kind {
+                SortedSetKind::Single(e) => {
+                    doc_values::NumericReader::new(data, &e.ords)
+                        .for_each_value(0, max_doc, |d, x| {
+                            h.row(i64::from(d));
+                            h.mix(1);
+                            h.mix(x);
+                        })
+                        .unwrap();
+                }
+                SortedSetKind::Multi { ords, .. } => {
+                    for d in 0..max_doc {
+                        let values = doc_values::sorted_numeric_values(data, ords, d).unwrap();
+                        if !values.is_empty() {
+                            h.row(i64::from(d));
+                            h.mix(values.len() as i64);
+                            for x in values {
+                                h.mix(x);
+                            }
+                        }
+                    }
+                }
+            }
+        });
         measure("sorted_set_seq", w, m, || {
             let mut s = 0i64;
             match &cat_entry.kind {
@@ -1427,6 +1646,15 @@ fn bench_doc_values(w: Duration, m: Duration, index: &str) {
         let value_count = kw_entry.terms.terms_dict_size;
         let mut dict = lucene_codecs::terms_dict::TermsDict::open(kw_data, &kw_entry.terms)
             .expect("keyword terms dict");
+        sweep_check("lookup_ord", |h| {
+            h.mix(value_count);
+            let mut ord = 0;
+            for _ in 0..4096 {
+                ord = (ord + 4099) % value_count;
+                h.row(ord);
+                h.bytes(dict.lookup_ord(ord).unwrap());
+            }
+        });
         measure("lookup_ord", w, m, || {
             let mut s = 0usize;
             let mut ord = 0i64;

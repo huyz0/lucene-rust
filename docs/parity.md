@@ -11,8 +11,8 @@ Rust-only. This page is the index; the rows live in one file per area under
 (M14's last criterion): every class of every 10.6.0 module is `ported` or
 `not-needed` with a reason in `docs/inventory/*.tsv`, and
 `scripts/check-port-inventory.py` passes with nothing allowlisted. The
-52 rows below still marked **partial** name narrower behaviour inside
-ported classes (each under its **Gap:**), not missing classes.
+rows marked **partial** describe the remaining gaps within ported classes.
+Each row lists the affected behaviour under **Gap:**.
 
 ## Reading a row
 
