@@ -131,17 +131,22 @@ final class MlTaskActivity {
         return true;
     }
 
+    // Only the auto-deploy marker bypasses explicit admission. Remote
+    // deployments send an empty payload instead of a coordinator ID.
+    static boolean explicitDeployment(byte[] payload) {
+        return payload.length != 1 || payload[0] != 1;
+    }
+
     void deploy(MlCommons ml, LocalModels local, MlStats stats, String modelId, byte[] payload) {
-        // Empty and single-byte messages retain their existing explicit and automatic meanings.
-        boolean automatic = payload.length == 1 && payload[0] == 1;
+        boolean explicit = explicitDeployment(payload);
         String coordinator = payload.length > 1 ? new String(payload, java.nio.charset.StandardCharsets.UTF_8) : null;
         String function = local.function(modelId);
-        boolean counted = !automatic && !local.isDeployed(modelId);
+        boolean counted = explicit && !local.isDeployed(modelId);
         if (counted) acquireDeployment(ml.setting(MlSettings.ML_COMMONS_MAX_DEPLOY_MODEL_TASKS_PER_NODE));
         stats.executing.incrementAndGet();
         try {
             PlainActionFuture<Void> f = PlainActionFuture.newFuture();
-            local.deploy(modelId, () -> ml.stockNodes.canReport(ml, coordinator), f);
+            local.deploy(modelId, explicit, () -> ml.stockNodes.canReport(ml, coordinator), f);
             f.actionGet(TimeValue.timeValueMinutes(10));
             stats.request(String.valueOf(local.function(modelId)), modelId, "deploy");
         } catch (RuntimeException e) {
@@ -165,7 +170,11 @@ final class MlTaskActivity {
 
     static final class MLLimitExceededException extends org.opensearch.OpenSearchException {
         MLLimitExceededException() {
-            super(LIMIT);
+            this(LIMIT);
+        }
+
+        MLLimitExceededException(String message) {
+            super(message);
         }
     }
 }

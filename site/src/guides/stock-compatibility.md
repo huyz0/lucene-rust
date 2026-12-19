@@ -37,6 +37,11 @@ If the coordinating node disappears after accepting a deployment, the
 task can stay `CREATED` even after the model reaches `DEPLOY_FAILED`.
 Check the model before retrying. A successful retry has a new task ID.
 
+Avoid issuing two explicit deployments of the same model at once. If a
+coordinator disconnects, check the model state and worker count before
+retrying. When a duplicate task reports an error and the model has no
+active workers, undeploy the failed model before starting another deployment.
+
 A coordinating node can send local model registration to a dedicated ML
 worker in either direction during migration. Check the task's `worker_node`
 and wait for `COMPLETED` before deployment. With a custom `model_id`, a

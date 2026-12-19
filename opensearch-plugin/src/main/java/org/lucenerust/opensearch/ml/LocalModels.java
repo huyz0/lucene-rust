@@ -66,7 +66,7 @@ public final class LocalModels {
     private final Map<String, Deployed> models = new ConcurrentHashMap<>();
     private final Map<String, RateLimit> limits = new ConcurrentHashMap<>();
     /** The listeners of each deploy in flight here, by model id; guarded by itself. */
-    private record Waiter(java.util.function.BooleanSupplier present, ActionListener<Void> listener) {}
+    private record Waiter(boolean explicit, java.util.function.BooleanSupplier present, ActionListener<Void> listener) {}
     private final Loads deploying = new Loads();
     private volatile boolean runtimeLoaded;
     private volatile boolean torchLoaded;
@@ -162,20 +162,19 @@ public final class LocalModels {
 
     /**
      * Deploys {@code modelId} on this node: reads its document and chunks, then opens it. The chunk
-     * writes, unzip and model load run on the deploy pool, whatever thread answers the reads. A
-     * deploy of a model already being deployed here waits for that one rather than racing it over
-     * the same files.
+     * writes, unzip and model load run on the deploy pool, whatever thread answers the reads. Automatic
+     * loads can share work. Concurrent explicit deployment tasks compete for the model.
      */
     public void deploy(String modelId, ActionListener<Void> listener) {
-        deploy(modelId, () -> true, listener);
+        deploy(modelId, false, () -> true, listener);
     }
 
-    void deploy(String modelId, java.util.function.BooleanSupplier present, ActionListener<Void> listener) {
+    void deploy(String modelId, boolean explicit, java.util.function.BooleanSupplier present, ActionListener<Void> listener) {
         if (models.containsKey(modelId)) {
             listener.onResponse(null);
             return;
         }
-        var all = deploying.begin(modelId, present, listener);
+        var all = deploying.begin(modelId, explicit, present, listener);
         if (all == null) return;
         MlIndices.system(client, l -> client.get(new GetRequest(MlIndices.MODEL, modelId), l), onDeployPool(ActionListener.<GetResponse>wrap(r -> {
             if (r.isExists() == false) {
@@ -217,9 +216,13 @@ public final class LocalModels {
     static final class Loads {
         private final Map<String, List<Waiter>> pending = new java.util.HashMap<>();
 
-        synchronized ActionListener<Void> begin(String id, java.util.function.BooleanSupplier present, ActionListener<Void> listener) {
+        synchronized ActionListener<Void> begin(String id, boolean explicit, java.util.function.BooleanSupplier present, ActionListener<Void> listener) {
             var waiting = pending.computeIfAbsent(id, key -> new ArrayList<>());
-            waiting.add(new Waiter(present, listener));
+            // MLModelCacheHelper rejects a second explicit deploy while the first still owns the load.
+            if (explicit && waiting.stream().anyMatch(Waiter::explicit)) {
+                throw new MlTaskActivity.MLLimitExceededException("Duplicate deploy model task");
+            }
+            waiting.add(new Waiter(explicit, present, listener));
             if (waiting.size() > 1) return null;
             return ActionListener.wrap(v -> finish(id, waiting, null), e -> finish(id, waiting, e));
         }
