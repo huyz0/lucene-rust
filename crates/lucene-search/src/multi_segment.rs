@@ -108,6 +108,7 @@ use std::collections::HashMap;
 use std::time::Instant;
 
 use lucene_codecs::blocktree::BlockTreeFields;
+use lucene_codecs::points::{IntersectVisitor, Relation};
 use lucene_codecs::postings::{DocInput, PayInput, PosInput};
 use lucene_util::fixed_bit_set::FixedBitSet;
 
@@ -1975,9 +1976,80 @@ pub struct SortPoints<'a> {
     pub field_number: i32,
 }
 
+/// Collect a small ascending page in the first competitive leaves. The
+/// one-dimensional BKD walk visits lower values first, so each new bottom
+/// can cut off entire unvisited subtrees, even in a single segment.
+struct AscendingPage<'a, 'b> {
+    segment: &'a DocValueSegment<'b>,
+    collector: &'a mut TopFieldCollector,
+    values: lucene_codecs::doc_values::NumericReader<'b>,
+    min: i64,
+    max: i64,
+    error: Option<crate::Error>,
+}
+
+impl IntersectVisitor for AscendingPage<'_, '_> {
+    fn compare(&mut self, low: &[u8], high: &[u8]) -> Relation {
+        use crate::points_query::pack_i64;
+        let limit = self
+            .collector
+            .bottom_value()
+            .unwrap_or(self.max)
+            .min(self.max);
+        // Equal values can still win on doc ID within this segment.
+        if self.error.is_some()
+            || high < pack_i64(self.min).as_slice()
+            || low > pack_i64(limit).as_slice()
+        {
+            Relation::CellOutsideQuery
+        } else {
+            // Inside would bulk-accept a whole subtree without checking
+            // the tighter bottom that its first leaf may establish.
+            Relation::CellCrossesQuery
+        }
+    }
+
+    fn visit(&mut self, doc: i32) {
+        if self.error.is_some() {
+            return;
+        }
+        let seg = self.segment;
+        if !(0..seg.max_doc).contains(&doc) {
+            self.error = Some(
+                crate::top_field::SortError::PointsDoc {
+                    field_number: seg.sort_entry.field_number,
+                    doc,
+                    max_doc: seg.max_doc,
+                }
+                .into(),
+            );
+        } else if seg.live_docs.is_none_or(|bits| bits.get_doc(doc)) {
+            match self.values.value(doc) {
+                Ok(Some(value)) if (self.min..=self.max).contains(&value) => {
+                    // ARITH: a global doc id, below the reader's `max_doc`.
+                    #[allow(clippy::arithmetic_side_effects)]
+                    self.collector.offer(seg.doc_base + doc, value);
+                }
+                Err(e) => self.error = Some(e.into()),
+                _ => {}
+            }
+        }
+    }
+
+    fn visit_with_value(&mut self, doc: i32, _: &[u8]) {
+        // Points choose candidates. The doc-values column supplies the key.
+        self.visit(doc);
+    }
+}
+
 /// [`search_numeric_range_sorted_by_field_multi_segment`] that also skips
 /// non-competitive documents with the sort field's points --
 /// `NumericComparator`'s competitive iterator.
+///
+/// Small ascending pages can fill the collector directly from the low
+/// end of a dense, single-valued BKD tree. Sparse columns stay in doc order
+/// to avoid rewinding IndexedDISI on every backward step. Larger pages and
+/// descending sorts also keep the sequential initial scan.
 ///
 /// Once the shared collector is full, a later segment can only contribute a
 /// document whose value strictly beats the collector's bottom (a tie loses on
@@ -2009,14 +2081,15 @@ pub fn search_numeric_range_sorted_by_field_multi_segment_with_points(
         let seg = &segments[i];
         let same_column = std::ptr::eq(seg.range_data, seg.sort_data)
             && std::ptr::eq(seg.range_entry, seg.sort_entry);
-        let usable = matches!(missing, MissingValue::Exclude)
-            && same_column
-            && points.get(i).copied().flatten().is_some_and(|p| {
-                p.reader
-                    .field(p.field_number)
-                    .is_some_and(|f| f.num_dims == 1 && f.bytes_per_dim == 8)
-            });
-        if let (true, Some(bottom)) = (usable, collector.bottom_value()) {
+        let usable = points.get(i).copied().flatten().and_then(|p| {
+            let field = p.reader.field(p.field_number)?;
+            (matches!(missing, MissingValue::Exclude)
+                && same_column
+                && field.num_dims == 1
+                && field.bytes_per_dim == 8)
+                .then_some((p, field))
+        });
+        if let (Some((p, _)), Some(bottom)) = (usable, collector.bottom_value()) {
             // The competitive sub-range of `[min, max]`; empty means nothing in
             // this segment can enter.
             let (lo, hi) = match direction {
@@ -2029,9 +2102,6 @@ pub fn search_numeric_range_sorted_by_field_multi_segment_with_points(
             if lo > hi {
                 continue;
             }
-            let Some(p) = points.get(i).copied().flatten() else {
-                continue;
-            };
             let mut hits = crate::collector::VecCollector::default();
             crate::points_query::search_points_range(
                 p.reader,
@@ -2054,6 +2124,33 @@ pub fn search_numeric_range_sorted_by_field_multi_segment_with_points(
                         collector.offer(seg.doc_base + doc, v);
                     }
                 }
+            }
+            continue;
+        }
+        if let Some((p, _)) = usable.filter(|(_, f)| {
+            direction == SortDirection::Ascending
+                && top_n != 0
+                && seg.sort_entry.is_dense()
+                && f.num_leaves > 1
+                && top_n <= f.max_points_in_leaf_node as usize
+                && f.point_count == i64::from(f.doc_count)
+                && f.point_count == seg.sort_entry.num_values
+                && f.min_packed_value != f.max_packed_value
+        }) {
+            let mut page = AscendingPage {
+                segment: seg,
+                collector: &mut collector,
+                values: lucene_codecs::doc_values::NumericReader::new(
+                    seg.sort_data,
+                    seg.sort_entry,
+                ),
+                min,
+                max,
+                error: None,
+            };
+            p.reader.intersect(p.field_number, &mut page)?;
+            if let Some(error) = page.error {
+                return Err(error);
             }
             continue;
         }

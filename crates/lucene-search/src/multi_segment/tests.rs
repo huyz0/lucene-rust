@@ -1155,38 +1155,112 @@ fn sort_by_field_with_points_matches_the_full_scan() {
             s
         })
         .collect();
-    for mask in [0b111111u32, 0b101010, 0] {
-        let points: Vec<Option<SortPoints<'_>>> = readers
-            .iter()
-            .enumerate()
-            .map(|(i, r)| {
-                (mask >> i & 1 == 1).then_some(SortPoints {
-                    reader: r,
-                    field_number: 0,
+    // Repeat with every third document deleted, including on the first
+    // leaf where no earlier segment has established a bottom yet.
+    let live: Vec<_> = segments
+        .iter()
+        .map(|seg| {
+            let mut bits = FixedBitSet::new(seg.max_doc as usize);
+            bits.set_range(0, bits.len());
+            for i in (0..bits.len()).step_by(3) {
+                bits.clear(i);
+            }
+            bits
+        })
+        .collect();
+    let mut segments = segments;
+    for deleted in [false, true] {
+        for (segment, bits) in segments.iter_mut().zip(&live) {
+            segment.live_docs = deleted.then_some(bits);
+        }
+        for mask in [0b111111u32, 0b101010, 0] {
+            let points: Vec<Option<SortPoints<'_>>> = readers
+                .iter()
+                .enumerate()
+                .map(|(i, r)| {
+                    (mask >> i & 1 == 1).then_some(SortPoints {
+                        reader: r,
+                        field_number: 0,
+                    })
                 })
-            })
-            .collect();
-        for direction in [SortDirection::Ascending, SortDirection::Descending] {
-            for top_n in [1usize, 3, 10, 50, 5000] {
-                for (min, max) in [(i64::MIN, i64::MAX), (-50, 120), (390, 399), (1000, 2000)] {
-                    for missing in [MissingValue::Exclude, MissingValue::Default(7)] {
-                        let want = search_numeric_range_sorted_by_field_multi_segment(
-                            &segments, min, max, direction, missing, top_n,
-                        )
-                        .unwrap();
-                        let got = search_numeric_range_sorted_by_field_multi_segment_with_points(
-                            &segments, &points, min, max, direction, missing, top_n,
-                        )
-                        .unwrap();
-                        assert_eq!(
-                            got, want,
-                            "mask {mask:b} {direction:?} n={top_n} [{min},{max}]"
-                        );
+                .collect();
+            for direction in [SortDirection::Ascending, SortDirection::Descending] {
+                for top_n in [0usize, 1, 3, 10, 50, 64, 65, 5000] {
+                    for (min, max) in [(i64::MIN, i64::MAX), (-50, 120), (390, 399), (1000, 2000)] {
+                        for missing in [MissingValue::Exclude, MissingValue::Default(7)] {
+                            let want = search_numeric_range_sorted_by_field_multi_segment(
+                                &segments, min, max, direction, missing, top_n,
+                            )
+                            .unwrap();
+                            let got =
+                                search_numeric_range_sorted_by_field_multi_segment_with_points(
+                                    &segments, &points, min, max, direction, missing, top_n,
+                                )
+                                .unwrap();
+                            assert_eq!(
+                                got, want,
+                                "{deleted} {mask:b} {direction:?} n={top_n} [{min},{max}]"
+                            );
+                        }
                     }
                 }
             }
         }
     }
+}
+
+#[test]
+fn the_first_numeric_page_prunes_higher_cells_but_keeps_equal_keys_and_live_docs() {
+    use crate::points_query::pack_i64;
+    let (dvd, entry) = write_numeric_segment(&[i64::MIN, -5, -5, 6, i64::MAX]);
+    let mut live = FixedBitSet::new(5);
+    live.set_range(1, 5);
+    let seg = DocValueSegment {
+        range_data: &dvd,
+        range_entry: &entry,
+        sort_data: &dvd,
+        sort_entry: &entry,
+        live_docs: Some(&live),
+        max_doc: 5,
+        doc_base: 70,
+    };
+    let mut collector = TopFieldCollector::new(1, SortDirection::Ascending);
+    let mut page = AscendingPage {
+        segment: &seg,
+        collector: &mut collector,
+        values: lucene_codecs::doc_values::NumericReader::new(&dvd, &entry),
+        min: i64::MIN,
+        max: i64::MAX,
+        error: None,
+    };
+    let higher =
+        |page: &mut AscendingPage<'_, '_>| page.compare(&pack_i64(-4), &pack_i64(i64::MAX));
+    assert_eq!(higher(&mut page), Relation::CellCrossesQuery);
+    page.visit(0);
+    assert!(page.collector.top_docs().is_empty());
+    page.visit(2);
+    assert_eq!(higher(&mut page), Relation::CellOutsideQuery);
+    assert_eq!(
+        page.compare(&pack_i64(-5), &pack_i64(0)),
+        Relation::CellCrossesQuery
+    );
+    page.visit(1);
+    assert_eq!(
+        page.collector.top_docs(),
+        &[FieldValueDoc {
+            doc_id: 71,
+            value: -5
+        }]
+    );
+    page.visit(5);
+    page.visit(-1);
+    assert!(matches!(
+        page.error,
+        Some(crate::Error::Sort(crate::top_field::SortError::PointsDoc {
+            doc: 5,
+            ..
+        }))
+    ));
 }
 
 #[test]
@@ -1813,4 +1887,66 @@ mod global_stats_across_concurrent_leaves {
 
         std::fs::remove_dir_all(&dir_path).ok();
     }
+}
+
+#[test]
+fn sparse_numeric_pages_scan_in_doc_order_without_opening_point_leaves() {
+    use lucene_codecs::{doc_values, points};
+    let id = [9; lucene_store::codec_util::ID_LENGTH];
+    // Every BKD step to a higher value would move the sparse cursor backwards.
+    let docs: Vec<_> = (0..128).map(|i| (2 * i, 127 - i64::from(i))).collect();
+    let (dvm, dvd, _) =
+        doc_values::write_single_sparse_numeric_field(0, &docs, 256, &id, "").unwrap();
+    let (_, meta) = doc_values::parse_meta(&dvm, &id, "", &numeric_field_infos(0)).unwrap();
+    let entry = meta.numeric_entry(0).unwrap();
+    assert!(!entry.is_dense());
+    let field = points::WritePointsField {
+        field_number: 0,
+        num_dims: 1,
+        num_index_dims: 1,
+        bytes_per_dim: 8,
+        points: docs
+            .iter()
+            .map(|&(doc, key)| (doc, crate::points_query::pack_i64(key).to_vec()))
+            .collect(),
+    };
+    let (kdm, kdi, kdd) = points::write(&[field], 32, &id, "").unwrap();
+    let fields = points::open_meta(&kdm, &kdi, &kdd, &id, "").unwrap();
+    // Keep real metadata but withhold leaf bytes to detect any BKD traversal.
+    let reader = points::PointsReader::with_meta(&kdi, &[], &fields);
+    let seg = DocValueSegment {
+        range_data: &dvd,
+        range_entry: entry,
+        sort_data: &dvd,
+        sort_entry: entry,
+        live_docs: None,
+        max_doc: 256,
+        doc_base: 0,
+    };
+    let hits = search_numeric_range_sorted_by_field_multi_segment_with_points(
+        &[seg],
+        &[Some(SortPoints {
+            reader: &reader,
+            field_number: 0,
+        })],
+        3,
+        64,
+        SortDirection::Ascending,
+        MissingValue::Exclude,
+        2,
+    )
+    .unwrap();
+    assert_eq!(
+        hits,
+        [
+            FieldValueDoc {
+                doc_id: 248,
+                value: 3
+            },
+            FieldValueDoc {
+                doc_id: 246,
+                value: 4
+            },
+        ]
+    );
 }
