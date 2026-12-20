@@ -80,7 +80,7 @@ Every area file is one table, `| Java | Rust | Status |`:
 | [geo-shapes.md](parity/geo-shapes.md) | Geo shape fields and queries (M9 T9.3) | 8 |
 | [spatial3d.md](parity/spatial3d.md) | `lucene-spatial3d` (M9 T9.4) | 16 |
 | [spatial-extras.md](parity/spatial-extras.md) | `lucene-spatial-extras` (M9 T9.5) | 25 |
-| [joins.md](parity/joins.md) | Document blocks and block joins, `lucene-join` (M10) | 11 |
+| [joins.md](parity/joins.md) | Document blocks and block joins, `lucene-join` (M10) | 12 |
 | [grouping.md](parity/grouping.md) | `lucene-grouping` (M10 T10.4) | 13 |
 | [facet.md](parity/facet.md) | `lucene-facet`'s taxonomy index (T13.4a), counting (T13.4b), drill-down (T13.4c), value, range and facet-set counting (T13.4d1), and sorted-set counts, sampling and taxonomy utilities (T13.4d2) | 40 |
 | [neural-sparse.md](parity/neural-sparse.md) | `lucene-sparse`: OpenSearch neural-search's Seismic sparse index (reader, writer and approximate query), its hybrid search, stats API, `neural` query, `query_text`, ingest processors, rerank, two-phase and the semantic field | 12 |

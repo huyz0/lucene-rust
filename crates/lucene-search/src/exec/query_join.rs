@@ -23,7 +23,7 @@ use super::{exact_advance, exact_next, BoxScorer, Mode, Scorer, NO_MORE_DOCS};
 use crate::explain::Explanation;
 use crate::extended_query::ExtendedQuery;
 use crate::join::query_time::{
-    bit, global_ord, segment_map, CollectedOrdinals, GlobalOrdinalsQuery,
+    bit, join_ord, segment_map, CollectedOrdinals, GlobalOrdinalsQuery,
     GlobalOrdinalsWithScoreQuery, PointInSetIncludingScoreQuery, TermsIncludingScoreQuery,
 };
 use crate::reader::doc_values::SortedOrds;
@@ -417,8 +417,7 @@ impl GlobalOrdinalScorer<'_> {
                 ord: seg,
                 global,
             } => {
-                let map = segment_map(map.as_deref(), *seg)?;
-                let g = global_ord(map, seg_ord)?;
+                let g = join_ord(map.as_deref(), Some(*seg), seg_ord)?;
                 match global {
                     GlobalAccept::Found(found, score) => {
                         self.score = *score;
@@ -666,7 +665,12 @@ pub(crate) fn global_ordinals<'a>(
     }
     let accept = if q.ordinal_map.is_none() {
         OrdinalMatch::Found(Arc::clone(&q.found_ords), boost)
-    } else if translate_up_front(&approximation, values.dict()) {
+    } else if !q
+        .ordinal_map
+        .as_ref()
+        .is_some_and(|m| m.join_starts.is_some())
+        && translate_up_front(&approximation, values.dict())
+    {
         let found = segment_ordinals(
             values.dict(),
             q.ordinal_map.as_ref(),
@@ -730,7 +734,12 @@ pub(crate) fn global_ordinals_with_score<'a>(
     let c = &q.collected;
     let accept = if q.ordinal_map.is_none() {
         OrdinalMatch::Direct(Arc::clone(c), boost)
-    } else if translate_up_front(&approximation, values.dict()) {
+    } else if !q
+        .ordinal_map
+        .as_ref()
+        .is_some_and(|m| m.join_starts.is_some())
+        && translate_up_front(&approximation, values.dict())
+    {
         let mut scores = Vec::new();
         let found = segment_ordinals(
             values.dict(),

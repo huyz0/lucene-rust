@@ -2698,6 +2698,8 @@ pub type SegmentNorms<'a> = Vec<HashMap<String, crate::field_norms::FieldNorms<'
 pub struct DirectoryReader {
     pub segment_infos: SegmentInfos,
     segments: Vec<SegmentReader>,
+    /// One bounded join scope, never shared across reader views.
+    pub(crate) scoped_joins: crate::join::scoped::Cache,
     /// Keyword fields' global ordinals, built on first use and kept for the
     /// reader's life -- the `OrdinalMap` Lucene caches per reader and field.
     global_ords:
@@ -2907,6 +2909,7 @@ impl DirectoryReader {
         Ok(DirectoryReader {
             segment_infos,
             segments,
+            scoped_joins: Default::default(),
             global_ords: std::sync::Mutex::default(),
             appended_ords: Arc::default(),
             ords_cache: None,
@@ -3098,6 +3101,7 @@ impl DirectoryReader {
         DirectoryReader {
             segment_infos: self.segment_infos.clone(),
             segments,
+            scoped_joins: Default::default(),
             global_ords: std::sync::Mutex::default(),
             appended_ords: Arc::default(),
             ords_cache: None,
@@ -3135,6 +3139,7 @@ impl DirectoryReader {
         Ok(DirectoryReader {
             segment_infos: self.segment_infos.clone(),
             segments,
+            scoped_joins: Default::default(),
             global_ords: std::sync::Mutex::default(),
             appended_ords: Arc::default(),
             // A view of a view shares its parent's: their segments are the
@@ -3186,6 +3191,7 @@ impl DirectoryReader {
         Ok(DirectoryReader {
             segment_infos: self.segment_infos.clone(),
             segments,
+            scoped_joins: Default::default(),
             global_ords: std::sync::Mutex::default(),
             appended_ords: Arc::default(),
             ords_cache: None,
@@ -3212,6 +3218,7 @@ impl DirectoryReader {
         DirectoryReader {
             segment_infos: self.segment_infos.clone(),
             segments,
+            scoped_joins: Default::default(),
             global_ords: std::sync::Mutex::default(),
             appended_ords: Arc::default(),
             ords_cache: None,

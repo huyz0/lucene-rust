@@ -1503,11 +1503,23 @@ pub(crate) fn segment_map(map: Option<&OrdinalMap>, ord: usize) -> Result<Option
     }
 }
 
-/// The table [`segment_map`] answered for leaf `seg` when the collector
-/// moved to it (`None` without a map).
+/// Translate a local ordinal, accounting for any skipped dictionary prefix.
+/// An out-of-scope key has no bit in the collected set.
 #[inline]
-fn leaf_map(map: Option<&OrdinalMap>, seg: Option<usize>) -> Option<&[i64]> {
-    map.zip(seg).and_then(|(m, s)| m.segment_ords(s))
+pub(crate) fn join_ord(map: Option<&OrdinalMap>, seg: Option<usize>, ord: i32) -> Result<i64> {
+    let Some((map, seg)) = map.zip(seg) else {
+        return Ok(i64::from(ord));
+    };
+    let values = segment_map(Some(map), seg)?;
+    if let Some(starts) = &map.join_starts {
+        // SENTINEL: outside the scoped dictionary never matches a collected bit.
+        return Ok(usize::try_from(ord)
+            .ok()
+            .and_then(|o| o.checked_sub(*starts.get(seg)?))
+            .and_then(|i| values?.get(i).copied())
+            .unwrap_or(-1));
+    }
+    global_ord(values, ord)
 }
 
 /// `segmentOrdToGlobalOrdLookup.get(segmentOrd)`, or the segment ordinal
@@ -1620,8 +1632,7 @@ impl<'a> SegmentCollector<'a> for GlobalOrdinalsCollector<'a> {
     fn collect(&mut self, doc: i32, _score: f32) -> Result<()> {
         if let Some(values) = self.values.as_mut() {
             if let Some(ord) = values.ord(doc)? {
-                let map = leaf_map(self.ordinal_map.as_deref(), self.seg);
-                let g = global_ord(map, ord)?;
+                let g = join_ord(self.ordinal_map.as_deref(), self.seg, ord)?;
                 set_bit(&mut self.collected, g);
             }
         }
@@ -1776,8 +1787,7 @@ impl<'a> SegmentCollector<'a> for GlobalOrdinalsWithScoreCollector<'a> {
         let Some(ord) = values.ord(doc)? else {
             return Ok(());
         };
-        let map = leaf_map(self.ordinal_map.as_deref(), self.seg);
-        let g = global_ord(map, ord)?;
+        let g = join_ord(self.ordinal_map.as_deref(), self.seg, ord)?;
         let s = &mut self.state;
         set_bit(&mut s.collected, g);
         let Ok(o) = usize::try_from(g) else {
@@ -1830,9 +1840,16 @@ impl fmt::Debug for GlobalOrdinalsQuery {
 
 impl PartialEq for GlobalOrdinalsQuery {
     fn eq(&self, o: &Self) -> bool {
+        // Equal bits in two scoped dictionaries can name unrelated keys.
+        let scoped = |map: &Option<Arc<OrdinalMap>>| {
+            map.as_ref()
+                .filter(|m| m.join_starts.is_some())
+                .map(Arc::as_ptr)
+        };
         self.join_field == o.join_field
             && self.to_query == o.to_query
             && self.from_query == o.from_query
+            && scoped(&self.ordinal_map) == scoped(&o.ordinal_map)
             && (Arc::ptr_eq(&self.found_ords, &o.found_ords) || self.found_ords == o.found_ords)
     }
 }
@@ -1925,7 +1942,11 @@ pub fn create_global_ordinals_join_query(
                 MatchNoDocsQuery::new().with_reason("JoinUtil.createJoinQuery with no segments"),
             ))
         }
-        [one] => {
+        [one]
+            if !ordinal_map
+                .as_ref()
+                .is_some_and(|m| m.join_starts.is_some()) =>
+        {
             use crate::reader::LeafReader;
             match leaf_reader(one)?.sorted_doc_values(join_field)? {
                 Some(values) => (None, usize::try_from(values.value_count()).unwrap_or(0)),
@@ -1997,6 +2018,8 @@ pub fn create_global_ordinals_join_query(
 /// against a searcher, before the query is searched.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LateJoinQuery {
+    /// Optional nonempty byte prefix of the shared join key on both sides.
+    pub scope_prefix: Option<Vec<u8>>,
     /// `joinField`: the `SORTED` field both sides share.
     pub join_field: String,
     /// `innerQuery`: the documents whose join values are collected.
@@ -2047,7 +2070,34 @@ pub fn resolve_late_joins(
     searcher: &IndexSearcher<'_, '_>,
     ordinal_map: &dyn Fn(&str) -> Result<Option<Arc<OrdinalMap>>>,
 ) -> Result<Option<BooleanQuery>> {
+    resolve_impl(query, searcher, ordinal_map, None)
+}
+
+/// Resolve joins using the reader's global or prefix-scoped maps.
+///
+/// # Errors
+/// As for [`resolve_late_joins`]. Scoped joins require the same leaves in order.
+pub fn resolve_reader_joins(
+    query: &BooleanQuery,
+    searcher: &IndexSearcher<'_, '_>,
+    reader: &crate::directory_reader::DirectoryReader,
+) -> Result<Option<BooleanQuery>> {
+    resolve_impl(
+        query,
+        searcher,
+        &|field| reader.global_ords(field).map(|g| Some(g.ordinal_map())),
+        Some(reader),
+    )
+}
+
+fn resolve_impl(
+    query: &BooleanQuery,
+    searcher: &IndexSearcher<'_, '_>,
+    ordinal_map: &dyn Fn(&str) -> Result<Option<Arc<OrdinalMap>>>,
+    reader: Option<&crate::directory_reader::DirectoryReader>,
+) -> Result<Option<BooleanQuery>> {
     struct Ctx<'c, 's, 'a> {
+        reader: Option<&'c crate::directory_reader::DirectoryReader>,
         searcher: &'c IndexSearcher<'s, 'a>,
         ordinal_map: &'c dyn Fn(&str) -> Result<Option<Arc<OrdinalMap>>>,
     }
@@ -2059,19 +2109,29 @@ pub fn resolve_late_joins(
                     let from = from.as_ref().unwrap_or(&q.from_query);
                     let to = clause(&q.to_query, ctx)?;
                     let to = to.as_ref().unwrap_or(&q.to_query);
-                    let map = if ctx.searcher.segments().len() > 1 {
+                    let map = if let Some(prefix) = &q.scope_prefix {
+                        Some(super::scoped::map(
+                            ctx.searcher,
+                            ctx.reader,
+                            &q.join_field,
+                            prefix,
+                        )?)
+                    } else if ctx.searcher.segments().len() > 1 {
                         (ctx.ordinal_map)(&q.join_field)?
                     } else {
                         None
                     };
-                    if ctx.searcher.segments().len() > 1 && map.is_none() {
+                    if (ctx.searcher.segments().len() > 1 && map.is_none())
+                        || (q.scope_prefix.is_some()
+                            && map.as_ref().is_some_and(|m| m.value_count() == 0))
+                    {
                         // No segment has the field: no document joins.
                         return Ok(Some(Clause::MatchNoDocs(
                             MatchNoDocsQuery::new()
                                 .with_reason("JoinUtil.createJoinQuery: no join values"),
                         )));
                     }
-                    Some(create_global_ordinals_join_query(
+                    let joined = create_global_ordinals_join_query(
                         &q.join_field,
                         from,
                         to,
@@ -2080,7 +2140,15 @@ pub fn resolve_late_joins(
                         map,
                         q.min,
                         q.max,
-                    )?)
+                    )?;
+                    // Partial counts can incorrectly satisfy max_children.
+                    if q.scope_prefix.is_some()
+                        && (ctx.searcher.timed_out()
+                            || ctx.searcher.timeout().is_some_and(|t| t.should_exit()))
+                    {
+                        return Err(Error::ExitingReader("scoped join cancelled".into()));
+                    }
+                    Some(joined)
                 }
                 other if other.children().into_iter().any(clause_has) => {
                     return Err(Error::IllegalArgument(format!(
@@ -2147,6 +2215,7 @@ pub fn resolve_late_joins(
     boolean(
         query,
         &Ctx {
+            reader,
             searcher,
             ordinal_map,
         },
