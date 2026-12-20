@@ -63,6 +63,9 @@ use crate::compound_reader::CompoundReader;
 use crate::segment_info;
 use crate::segment_infos::SegmentCommitInfo;
 
+mod overlay;
+pub use overlay::open_overlay;
+
 /// `PerFieldDocValuesFormat.PER_FIELD_FORMAT_KEY`.
 pub const PER_FIELD_FORMAT_KEY: &str = "PerFieldDocValuesFormat.format";
 /// `PerFieldDocValuesFormat.PER_FIELD_SUFFIX_KEY`.
@@ -500,6 +503,9 @@ fn finish_generation(
 
     let field = &mut infos.fields[index];
     field.doc_values_gen = gen;
+    // Rust writes a complete replacement. Older deltas are no longer live.
+    sci.dv_overlays
+        .retain(|(number, _, _)| *number != field.number);
     // `PerFieldDocValuesFormat.getInstance` stamps these on the cloned
     // `FieldInfo` it writes into the generational `.fnm`. A field that already
     // had a column in this segment carries them already -- and
@@ -754,6 +760,21 @@ pub(crate) fn read_current_column(
     index: usize,
     per_field: &str,
 ) -> Result<Option<(DocValuesMeta, Input)>> {
+    if let Some(column) = open_overlay(dir, sci, &infos.fields[index])? {
+        return Ok(Some(column));
+    }
+    read_layer(dir, sci, si_files, infos, index, per_field, false)
+}
+
+fn read_layer(
+    dir: &dyn Directory,
+    sci: &SegmentCommitInfo,
+    si_files: &[String],
+    infos: &FieldInfos,
+    index: usize,
+    per_field: &str,
+    verify: bool,
+) -> Result<Option<(DocValuesMeta, Input)>> {
     let field = &infos.fields[index];
     let field_number = field.number;
 
@@ -787,6 +808,9 @@ pub(crate) fn read_current_column(
             })?;
         let (version, mut meta) =
             doc_values::parse_meta(&meta_bytes, &sci.segment_id, &suffix, &only)?;
+        if verify {
+            overlay::verify_layer(&data_bytes, sci, &suffix, None)?;
+        }
         if doc_values::has_disi_file(version) {
             let disi_name = generation_file_name(&sci.segment_name, gen, per_field, "dvp");
             let disi_bytes = dir
@@ -797,6 +821,9 @@ pub(crate) fn read_current_column(
                     gen,
                     ext: "dvp",
                 })?;
+            if verify {
+                overlay::verify_layer(&disi_bytes, sci, &suffix, Some(version))?;
+            }
             meta.attach_disi(doc_values::DisiBytes::new(std::sync::Arc::new(disi_bytes)));
         }
         return Ok(Some((meta, data_bytes)));
@@ -838,6 +865,9 @@ pub(crate) fn read_current_column(
     let data_bytes = dir.open(data_name)?;
     let (version, mut meta) =
         doc_values::parse_meta(&meta_bytes, &sci.segment_id, per_field, infos)?;
+    if verify {
+        overlay::verify_layer(&data_bytes, sci, per_field, None)?;
+    }
     if doc_values::has_disi_file(version) {
         let disi_name = si_files
             .iter()
@@ -850,6 +880,9 @@ pub(crate) fn read_current_column(
                 suffix: per_field.to_string(),
             })?;
         let disi_bytes = dir.open(disi_name)?;
+        if verify {
+            overlay::verify_layer(&disi_bytes, sci, per_field, Some(version))?;
+        }
         meta.attach_disi(doc_values::DisiBytes::new(std::sync::Arc::new(disi_bytes)));
     }
     // The `Input` itself, not a copy: the base `.dvd` holds every

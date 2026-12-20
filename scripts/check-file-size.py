@@ -25,7 +25,7 @@ OVER = {
     "crates/lucene-aggs/src/bucket_aggs.rs": 5505,
     "crates/lucene-codecs/src/postings.rs": 6840,
     "crates/lucene-index/src/merge.rs": 4289,
-    "crates/lucene-index/src/check_index.rs": 5668,
+    "crates/lucene-index/src/check_index.rs": 5667,
     "crates/lucene-codecs/src/doc_values.rs": 6046,
     "crates/lucene-search/src/top_field.rs": 5630,
     "crates/lucene-codecs/src/blocktree.rs": 5696,

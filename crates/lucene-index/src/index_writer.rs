@@ -12020,8 +12020,7 @@ pub(crate) fn generate_segment_id(salt: i64) -> [u8; ID_LENGTH] {
     id
 }
 
-/// Whether two segment lists would be written identically into a
-/// `segments_N`: the same segments, in the same order, each with the same
+/// Identical `segments_N` entries have the same order and the same
 /// persisted per-commit state. The in-memory-only bookkeeping
 /// ([`SegmentCommitInfo::buffered_deletes_gen`], the `next_write_*_gen`
 /// counters) is not part of a commit and is ignored.
@@ -12039,6 +12038,7 @@ fn same_committed_segments(a: &[SegmentCommitInfo], b: &[SegmentCommitInfo]) -> 
                 && x.sci_id == y.sci_id
                 && x.field_infos_files == y.field_infos_files
                 && x.dv_update_files == y.dv_update_files
+                && x.dv_overlays == y.dv_overlays
         })
 }
 

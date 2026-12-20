@@ -57,7 +57,9 @@ cleanup() { [ "$KEEP" -eq 1 ] && echo "verify-interop: indexes kept in $WORK" ||
 trap cleanup EXIT
 
 echo "verify-interop: compiling InteropIndex and building the interop example"
-javac -nowarn -cp "$CP" -d "$CLASSES" "$FIXTURES/src/InteropIndex.java"
+javac -nowarn -cp "$CP" -d "$CLASSES" "$FIXTURES/src/InteropIndex.java" "$FIXTURES/src/VerifyDocValuesOverlays.java"
+echo "verify-interop: Java overlays -> Rust updates and merges -> Java reads"
+LUCENE_VERIFY_OVERLAYS_CP="$CLASSES:$CP" cargo test --locked -p lucene-search --test doc_values_overlay_fixtures
 cargo build --quiet -p lucene-search --example interop
 RUST="$(cargo metadata --format-version 1 --no-deps | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')/debug/examples/interop"
 
