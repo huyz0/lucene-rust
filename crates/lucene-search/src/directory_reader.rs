@@ -176,12 +176,10 @@ pub struct SegmentReader {
     /// `numDocs()`: `max_doc` less the deletions in [`Self::live_docs`],
     /// counted once when the live docs are set rather than on every call.
     num_docs: i32,
-    /// `SegmentInfo.getIndexSort()`: the sort this segment's documents are
-    /// in, `None` for an unsorted segment.
+    /// `SegmentInfo.getIndexSort()`, absent for unsorted segments.
     index_sort: Option<Arc<Vec<lucene_index::segment_info::IndexSortField>>>,
-    /// `LeafMetaData.hasBlocks()`: the segment holds document blocks
-    /// (`SegmentInfo.getHasBlocks`), so an index sort orders whole blocks by
-    /// their parent and not each document.
+    pub(crate) created_major: Option<i32>,
+    pub(crate) min_version: Option<lucene_index::segment_info::LuceneVersion>,
     has_blocks: bool,
     /// `SegmentInfo.getDiagnostics()`: what wrote the segment (`source` is
     /// `flush`, `merge` or `addIndexes(CodecReader...)`), from the `.si`
@@ -1087,6 +1085,8 @@ impl SegmentReader {
             query_cache: Arc::default(),
             segment_name: name,
             index_sort: None,
+            created_major: None,
+            min_version: None,
             has_blocks: false,
             diagnostics: Arc::default(),
             derived_source: None,
@@ -2892,8 +2892,8 @@ impl DirectoryReader {
         for reader in opened {
             let mut reader = reader?;
             let limit = crate::reader::multi_reader::MAX_DOCS;
-            // `doc_base <= MAX_DOCS < i32::MAX` here (checked below on the
-            // previous segment), so the narrowing cannot fail.
+            reader.created_major = Some(segment_infos.index_created_version_major);
+            // The previous iteration checked the document base against MAX_DOCS.
             reader.doc_base = i32::try_from(doc_base).unwrap_or(i32::MAX);
             doc_base = doc_base.saturating_add(i64::from(reader.max_doc));
             if doc_base > limit {

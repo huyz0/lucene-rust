@@ -480,6 +480,15 @@ impl SegmentReader {
             stored_serial: super::next_stored_serial(),
             index_sort: (!core.info.index_sort.is_empty())
                 .then(|| Arc::new(core.info.index_sort.clone())),
+            created_major: None,
+            min_version: core
+                .info
+                .min_version
+                .map(|v| lucene_index::segment_info::LuceneVersion {
+                    major: v.major(),
+                    minor: v.minor(),
+                    bugfix: v.bugfix(),
+                }),
             has_blocks: core.info.has_blocks,
             diagnostics: Arc::new(core.info.diagnostics.clone()),
             derived_source: None,

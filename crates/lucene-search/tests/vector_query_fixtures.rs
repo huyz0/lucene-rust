@@ -246,7 +246,16 @@ impl SegmentBytes {
 /// produced.
 #[test]
 fn knn_queries_reproduce_lucene_over_one_segment() {
+    use lucene_search::knn_search::KnnTarget;
+    use lucene_search::reader::LeafReader;
     let m = Manifest::load("vectors_index");
+    let directory = lucene_store::FsDirectory::open(std::path::Path::new(&m.dir));
+    let reader = lucene_search::directory_reader::DirectoryReader::open(&directory).unwrap();
+    let leaf = &reader.segment_readers()[0];
+    let meta = leaf.metadata();
+    assert_eq!(meta.created_version_major, Some(10));
+    assert_eq!(meta.min_version.unwrap().major, 10);
+    assert!(!meta.has_blocks && meta.sort.is_none());
     let seg = SegmentBytes::single(&m);
     let infos = seg.field_infos();
     let input = seg.input(&infos, true, None, None);
@@ -262,6 +271,16 @@ fn knn_queries_reproduce_lucene_over_one_segment() {
         for q in 0..count {
             let qk = format!("q.{fk}.{q}");
             let expected = parse_hits(m.get(&format!("{qk}.hnsw")));
+            let value = m.get(&format!("{qk}.vec"));
+            let target = if float {
+                KnnTarget::Float(float_vec(value))
+            } else {
+                KnnTarget::Byte(byte_vec(value))
+            };
+            let nearest = leaf
+                .search_nearest_vectors(&field, target, 10, None)
+                .unwrap();
+            assert_hits_match(&nearest, &expected, &qk);
             let got = if float {
                 let query =
                     KnnFloatVectorQuery::new(&field, float_vec(m.get(&format!("{qk}.vec"))), 10)
@@ -1044,7 +1063,12 @@ impl FilterFixture {
 /// `visitedLimit = cost + 1`.
 #[test]
 fn single_segment_filtered_knn_reproduces_lucene() {
+    use lucene_search::knn_search::KnnTarget;
+    use lucene_search::reader::LeafReader;
     let f = FilterFixture::load();
+    let directory = lucene_store::FsDirectory::open(std::path::Path::new(&f.m.dir));
+    let reader = lucene_search::directory_reader::DirectoryReader::open(&directory).unwrap();
+    let leaf = &reader.segment_readers()[0];
     let infos = f.seg.field_infos();
     let k = f.m.int("k") as usize;
     let selective = f.filter("selective_docs");
@@ -1076,6 +1100,15 @@ fn single_segment_filtered_knn_reproduces_lucene() {
                     search_knn_float_vector_query(&input, &query).unwrap()
                 };
                 let want = parse_hits(f.m.get(&format!("{qk}.{key}")));
+                let target = if byte {
+                    KnnTarget::Byte(byte_vec(&spec))
+                } else {
+                    KnnTarget::Float(float_vec(&spec))
+                };
+                let nearest = leaf
+                    .search_nearest_vectors(&field, target, k, filter)
+                    .unwrap();
+                assert_hits_match(&nearest, &want, &qk);
                 assert_hits_match(&got, &want, &format!("{qk}.{key}"));
                 checked += 1;
             }
