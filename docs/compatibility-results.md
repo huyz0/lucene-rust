@@ -1,0 +1,64 @@
+# Compatibility evidence
+
+The baseline is `f9296f058`. Java fixture and file-format checks target
+Lucene 10.6.1. OpenSearch 3.9.0 bundles Lucene 10.5.1, so its stock
+distribution is a separate behavioral reference. The accelerated side
+explicitly requests `index.engine.accelerated=true`.
+
+## Changes and checks
+
+| Change | Evidence | Limits |
+|---|---|---|
+| #913 sparse updates | Java reads all four columns after Rust updates and merge. CheckIndex level 3 and damaged-layer tests cover integrity. | Resolving an updated field materializes its column in memory. |
+| #914 term vectors | Seven mapping variants, repeated fields, insert, bulk, refresh, merge, reopen and replacement. | The writer duplicates inverted data for term vectors. |
+| #915 completion | Exact, fuzzy and category-filtered suggestions with weights, merge, reopen and replacement. | Uses the supported completion formats. Arbitrary codecs remain outside the writer contract. |
+| #916 deletes | Java and Rust compare six sets of surviving IDs, including point, doc-values, phrase, wildcard and cutoff cases. | Search predicates can open additional segment readers. |
+| #917 syntax | Parser fixtures and a direct Java probe for escapes, fuzzy edits, wildcards and per-field analysis. | Use the classic parser for strict syntax and date ranges. The search helper keeps its permissive wildcard default. |
+| #918 inventory | Four outstanding classes implemented. All 32 jar inventories checked, including a negative test for deferred entries. | Inventory membership does not establish every method's behavior. |
+| #919 plugin coverage | Three restored index-sort cases passed three iterations each. Lucene HNSW mappings compared with stock. | One Java-only merge fault injector still bypasses the native path. |
+| #920 deployment race | Harness tests require a distinct failed duplicate task for the same worker and model, a winning task, retry and prediction. | A generic 500 still fails. |
+| Readers | Compare metadata, 80 direct top-k searches, a masked search and early termination with Java. Run 240 query-level filtered and control cases separately. | Bounded searches can scan raw values on optional backends. No visited-count API. |
+| Parent fields | Compare field registration and import with FieldInfos.FieldNumbers.verifyParentFieldName. Test matching, missing and conflicting names. | The Rust writer configures its parent field after open. |
+
+## Baseline reconciliation
+
+Number the 65 rows from zero in the output of
+`git grep -F '**partial**' f9296f058 -- docs/parity` in file order.
+The table records which tests or limits apply. A reference to an existing
+suite describes its coverage. It does not imply that every variation
+was compared on a live cluster in this pass.
+
+| Rows | Area | Disposition |
+|---|---|---|
+| 0–1 | Analysis | Streaming synonym rules, keep-original flags and n-grams have analysis_synonym_fixtures and ngram tests. The convenience analyzer supports a narrower set of rules. |
+| 2–5 | Codecs and suggestions | Direct monotonic reads and floor lookup, term-vector chunks, WFST and wildcard intersection have round-trip or Java fixtures. Java bounds helpers, block sharing, compression ratio, ranked traversal and intersection start/suffix optimizations differ. |
+| 6 | Grouping | Numeric and sorted keys have comparators. Standalone STRING_VAL and arbitrary custom comparators remain unsupported. |
+| 7–11 | Writer | Document, norms, points, directory tracking and postings paths have flush and merge tests. Java producer lifetimes, IOContext, panic recovery and adapter memory differ. |
+| 12 | Blocks | Parent name validation now precedes copies. The pre-10 sorted-block exemption and constructor timing remain different. |
+| 13–14 | k-NN | check-knn-plugin.py and the MMR cases in check-neural-plugin.py cover supported routes. Other scoring scripts can use Java. Cross-cluster MMR remains unverified. |
+| 15 | Monitor | monitor_fixtures and facade cover batch matching. Partitioned matching replaces the separate parallel matcher type. |
+| 16–20 | Neural | check-hybrid.py, check-sparse-plugin.py and check-neural-plugin.py cover hybrid, stats, neural queries, reranking and semantic fields. Model and processor support is limited to the plugin matrix. |
+| 21–25 | Scripts | The IR, allowlisted methods, lookups, time zones and expressions have a restricted execution subset. Region zones, formatters, source and special lookups require Java where available. |
+| 26–32 | Query scripts | Score, filter, sort, aggregation, terms-set, interval and similarity contexts use native eligibility checks. Nested and string sorts, some score readers and unsupported aggregations stay in Java. |
+| 33–38 | Other scripts | Ingest, grouping and metric contexts have context-specific tests. Memory limits, constant folding and error details can differ from the JVM. |
+| 39–43 | Collection | Sort and aggregation fast paths cover subsets of orders and types. See terminate_after_fixtures and the REST matrix for thresholds. Breaker accounting and some date resolutions differ. |
+| 44–49 | Collapse, facets and highlighting | Collapse keys and facet associations are limited. Range counts, passage scoring, offsets and sentence breaks have fixtures. Java locale tailoring and all offset strategies are not covered. |
+| 50–53 | Scoring and cache | Searcher, matches and explanation fixtures cover common similarities, fuzzy and multi-phrase matches. Production caches follow segment cores. Standalone caches need explicit invalidation. Named clauses and negative Indri scores have limited coverage. |
+| 54–58 | Queries | Boolean, span, multi-valued doc-values and parser fixtures cover query results. Rewrite shape, span transport and selector or multi-key optimizations differ. See #917. |
+| 59–63 | Readers | CheckIndex corruption cases, direct vectors, cache lifecycle and reopen tests. DirectoryReader already retries via find_segments_file. Merge wrappers that transform values and global skipper helpers remain limited. |
+| 64 | Store | Mock directory tests cover durability and injected failures. The full Java test framework is outside the production API. |
+
+## Fallbacks
+
+Use [the feature matrix](feature-matrix.md) for routing and
+[plugin parity](plugin-parity.md) for individual suites. Query rewrites,
+phrase gaps, vector existence, scoring scripts, scrolls, approximate
+post-filters, sort keys and aggregation shapes can delegate to OpenSearch.
+Compare values and errors on the stock node when testing those routes.
+An acceleration counter alone cannot establish correctness.
+
+For global ordinals the stock and accelerated nodes returned five identical
+buckets of 18 documents across three segments. Stock reported 168 bytes of
+fielddata and the accelerated node reported zero. The existing exception in
+`opensearch-plugin/e2e/yaml-known-differences.txt` covers that allocation
+difference. The plugin does not synthesize a JVM allocation.
