@@ -344,7 +344,7 @@ index/DocValues	ported	crates/lucene-search/src/directory_reader.rs::doc_values_
 index/DocValuesFieldUpdates	ported	crates/lucene-index/src/field_updates.rs::write_field_updates
 index/DocValuesIterator	ported	crates/lucene-codecs/src/doc_values.rs::NumericReader
 index/DocValuesLeafReader	not-needed	internal adapter exposing in-RAM DocValuesWriters to IndexSorter at flush; Rust reads sort keys straight from the buffered documents (segment_writer::sort_permutation).
-index/DocValuesOverlayMerger	not-supported	crates/lucene-index/src/segment_infos.rs::UnsupportedDocValuesOverlays -- Lucene 10.6's doc-values overlay layer (IndexWriterConfig.setMaxDocValuesOverlays); a commit that lists overlays is refused rather than read with stale values
+index/DocValuesOverlayMerger	ported	crates/lucene-index/src/field_updates/overlay.rs::open_overlay
 index/DocValuesSkipIndexType	ported	crates/lucene-codecs/src/field_infos.rs::DocValuesSkipIndexType
 index/DocValuesSkipper	ported	crates/lucene-codecs/src/doc_values.rs::DocValuesSkipper
 index/DocValuesType	ported	crates/lucene-codecs/src/field_infos.rs::DocValuesType
@@ -443,9 +443,9 @@ index/NumericDocValuesWriter	ported	crates/lucene-index/src/index_writer.rs::bui
 index/OneMergeWrappingMergePolicy	ported	crates/lucene-index/src/merge_policy/filter.rs::OneMergeWrappingMergePolicy
 index/OrdTermState	ported	crates/lucene-codecs/src/terms_dict.rs::lookup_ord
 index/OrdinalMap	ported	crates/lucene-search/src/ordinal_map.rs::OrdinalMap
-index/OverlayBinaryDocValues	not-supported	crates/lucene-index/src/segment_infos.rs::UnsupportedDocValuesOverlays -- Lucene 10.6's doc-values overlay layer (IndexWriterConfig.setMaxDocValuesOverlays); a commit that lists overlays is refused rather than read with stale values
-index/OverlayNumericDocValues	not-supported	crates/lucene-index/src/segment_infos.rs::UnsupportedDocValuesOverlays -- Lucene 10.6's doc-values overlay layer (IndexWriterConfig.setMaxDocValuesOverlays); a commit that lists overlays is refused rather than read with stale values
-index/OverlaySortedNumericDocValues	not-supported	crates/lucene-index/src/segment_infos.rs::UnsupportedDocValuesOverlays -- Lucene 10.6's doc-values overlay layer (IndexWriterConfig.setMaxDocValuesOverlays); a commit that lists overlays is refused rather than read with stale values
+index/OverlayBinaryDocValues	ported	crates/lucene-index/src/field_updates/overlay.rs::open_overlay
+index/OverlayNumericDocValues	ported	crates/lucene-index/src/field_updates/overlay.rs::open_overlay
+index/OverlaySortedNumericDocValues	ported	crates/lucene-index/src/field_updates/overlay.rs::open_overlay
 index/ParallelCompositeReader	ported	crates/lucene-search/src/reader/parallel.rs::ParallelCompositeReader
 index/ParallelLeafReader	ported	crates/lucene-search/src/reader/parallel.rs::ParallelLeafReader
 index/ParallelPostingsArray	ported	crates/lucene-index/src/inverter.rs::FieldInverter

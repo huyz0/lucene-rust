@@ -93,6 +93,14 @@ impl SegmentReader {
         };
 
         let field_infos = read_field_infos(&files, commit)?;
+        for (number, _, _) in &commit.dv_overlays {
+            if field_infos.field_by_number(*number).is_none() {
+                return Err(Error::Store(lucene_store::Error::Corrupted(format!(
+                    "{}: unknown overlay field {number}",
+                    commit.segment_name
+                ))));
+            }
+        }
         let ((fields, segment_suffix, doc_buf, pos_buf, pay_buf, postings_files), multi_format) =
             open_postings(&files, &field_infos)?;
         let live_docs = read_live_docs(&files, commit)?;
@@ -105,7 +113,7 @@ impl SegmentReader {
             data: dv_data,
             dvs,
             generations: dv_generations,
-        } = open_doc_values(&files, &field_infos)?;
+        } = open_doc_values(&files, &field_infos, commit)?;
         let (norms_meta, norms_data) = open_norms(&files, &field_infos)?;
         let term_vectors = open_term_vectors(&files)?;
         let vectors = open_vector_groups(&files)?;
@@ -412,6 +420,7 @@ fn open_stored_files(
 fn open_doc_values(
     files: &SegmentFiles<'_>,
     field_infos: &Arc<FieldInfos>,
+    commit: &segment_infos::SegmentCommitInfo,
 ) -> Result<OpenedDocValues> {
     let (dir, compound, si) = (files.dir, &files.compound, files.si);
     let (segment_name, segment_id) = (files.segment_name, files.segment_id);
@@ -502,6 +511,16 @@ fn open_doc_values(
         }
     }
     for field in &field_infos.fields {
+        if let Some((meta, data)) = field_updates::open_overlay(dir, commit, field)
+            .map_err(|e| lucene_store::Error::Corrupted(e.to_string()))?
+        {
+            dv_generations.push(DocValuesGeneration {
+                field_number: field.number,
+                meta: Arc::new(meta),
+                data: Arc::new(data),
+            });
+            continue;
+        }
         if field.doc_values_gen == -1 {
             continue;
         }
