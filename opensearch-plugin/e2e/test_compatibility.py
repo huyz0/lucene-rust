@@ -177,20 +177,24 @@ class SearchChecks(unittest.TestCase):
                 ml["remote_deploy_pair"](node, "/model")
                 self.assertEqual(node.task.call_count, 3)
 
-    def test_stock_duplicate_before_task_creation(self):
+    def test_duplicate_before_task_response(self):
         reason = '{"w":"Duplicate deploy model task"}'
         cause = {"type": "m_l_exception", "reason": reason}
         duplicate = (500, {"status": 500, "error": dict(cause, root_cause=[cause])})
         accepted = (200, {"task_id": "first"})
-        good = {"state": "COMPLETED"}
+        good = {"state": "COMPLETED", "task_type": "DEPLOY_MODEL", "model_id": "model"}
 
-        def run(stock=True, worker="w", replies=(duplicate, accepted), winner=good):
+        failed = {"model_id": "model", "state": "FAILED", "task_type": "DEPLOY_MODEL",
+                  "worker_node": ["w"], "error": reason}
+
+        def run(stock=True, worker="w", replies=(duplicate, accepted), winner=good, loser=failed):
             node = Mock()
             node.call.side_effect = replies
-            node.ok.side_effect = [{"nodes": {worker: {}}}] * sum(status == 500 for status, _ in replies) + [
+            recorded = [] if stock else [{"hits": {"hits": [{"_id": "loser", "_source": loser}]}}]
+            node.ok.side_effect = [{"nodes": {worker: {}}}] * sum(status == 500 for status, _ in replies) + recorded + [
                 {"task_id": "second"},
                 {"task_id": "third"}, {"inference_results": [1]}]
-            node.task.side_effect = [winner, good, good]
+            node.task.side_effect = [winner, good, good] if stock else [winner, loser, good, good]
             ml["remote_deploy_pair"](node, "/model", stock=stock)
             return node
 
@@ -198,7 +202,12 @@ class SearchChecks(unittest.TestCase):
         self.assertEqual([c.args[0] for c in node.task.call_args_list], ["first", "second", "third"])
         self.assertEqual(node.ok.call_args.args[1], "/model/_predict")
         wrong = dict(cause, reason="unrelated error")
-        for bad in (dict(stock=False), dict(worker="other"), dict(winner={"state": "FAILED"}),
+        run(stock=False)
+        for bad in (dict(stock=False, loser=dict(failed, model_id="other")),
+                    dict(stock=False, winner=dict(good, model_id="other")),
+                    dict(stock=False, loser=dict(failed, state="COMPLETED")),
+                    dict(stock=False, loser=dict(failed, error="different")),
+                    dict(worker="other"), dict(winner={"state": "FAILED"}),
                     dict(replies=(duplicate, duplicate)),
                     dict(replies=(accepted, (500, {"status": 500, "error": dict(wrong, root_cause=[cause])})))):
             with self.subTest(bad=bad), self.assertRaises(AssertionError):
