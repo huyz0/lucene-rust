@@ -7,12 +7,11 @@ Rust-only. This page is the index; the rows live in one file per area under
 `scripts/check-parity.py` (every Rust path and `::item` exists, every
 `crates/*/src/*.rs` has a row, the index links every area file, budgets).
 
-**Status (2026-10-28): the port is complete** by the roadmap's definition
-(M14's last criterion): every class of every 10.6.0 module is `ported` or
-`not-needed` with a reason in `docs/inventory/*.tsv`, and
-`scripts/check-port-inventory.py` passes with nothing allowlisted. The
-rows marked **partial** describe the remaining gaps within ported classes.
-Each row lists the affected behaviour under **Gap:**.
+For Lucene 10.6.1, check each module with
+`scripts/check-port-inventory.py --module NAME --milestone M14 --require-jar`.
+This checks jar membership and rejects unfinished M14 classes, including
+deferred ones. The inventory separately identifies unsupported classes
+and exclusions. Rows marked **partial** describe remaining behavior gaps.
 
 ## Reading a row
 

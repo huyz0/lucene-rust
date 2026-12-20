@@ -31,6 +31,45 @@ use lucene_store::FsDirectory;
 
 struct TopManager;
 
+#[test]
+fn scoreless_slices_replay_only_into_scoreless_collectors() {
+    use lucene_search::collector::{ScoreMode, ScoringCollector};
+    use lucene_search::collectors::CachingCollectorManager;
+    struct Docs(Vec<i32>);
+    impl ScoringCollector for Docs {
+        fn collect(&mut self, doc: i32, _: f32) {
+            self.0.push(doc);
+        }
+        fn score_mode(&self) -> ScoreMode {
+            ScoreMode::CompleteNoScores
+        }
+    }
+    struct Manager;
+    impl CollectorManager for Manager {
+        type Collector = Docs;
+        type Output = Vec<Vec<i32>>;
+        fn new_collector(&self) -> Result<Docs> {
+            Ok(Docs(vec![]))
+        }
+        fn reduce(&self, cs: Vec<Docs>) -> Result<Self::Output> {
+            Ok(cs.into_iter().map(|c| c.0).collect())
+        }
+    }
+    assert!(CachingCollectorManager::new(Manager, false, None, None).is_err());
+    assert!(CachingCollectorManager::new(Manager, false, Some(0.1), Some(1)).is_err());
+    let cache = CachingCollectorManager::new(Manager, false, None, Some(1)).unwrap();
+    let mut cs = vec![];
+    for d in [3, 8] {
+        let mut c = cache.new_collector().unwrap();
+        c.collect(d, 0.0);
+        cs.push(c);
+    }
+    let first = cache.reduce(cs).unwrap();
+    assert_eq!(first, vec![vec![3], vec![8]]);
+    assert_eq!(first, cache.replay(&Manager).unwrap());
+    assert!(cache.replay(&TopManager).is_err());
+}
+
 impl CollectorManager for TopManager {
     type Collector = TopDocsCollector;
     type Output = (Vec<ScoreDoc>, u64);
@@ -153,6 +192,34 @@ fn index_searcher_and_collectors_match_real_lucene() {
 
         // search(query, collectorManager): two slices, concurrently.
         let (top, top2) = (TopManager, TopManager);
+        let cache = lucene_search::collectors::CachingCollectorManager::new(
+            TopManager,
+            true,
+            Some(4.0),
+            None,
+        )
+        .unwrap();
+        assert!(!cache.is_cached());
+        assert!(cache.replay(&top).is_err());
+        let (first, n) = searcher.search_manager(&q, &cache).unwrap();
+        assert_eq!(bits(&first), want);
+        assert_eq!(n, total);
+        let (second, n) = cache.replay(&top).unwrap();
+        assert_eq!(bits(&second), want);
+        assert_eq!(n, total);
+        let tiny = lucene_search::collectors::CachingCollectorManager::new(
+            TopManager,
+            false,
+            None,
+            Some(0),
+        )
+        .unwrap();
+        let (_, n) = searcher.search_manager(&q, &tiny).unwrap();
+        assert_eq!(n, total);
+        assert_eq!(tiny.is_cached(), total == 0);
+        if total > 0 {
+            assert!(tiny.replay(&top).is_err());
+        }
         let (hits, t) = searcher.search_manager(&q, &top).unwrap();
         assert_eq!(bits(&hits), want, "{text}: manager");
         assert_eq!(t, total);

@@ -447,9 +447,25 @@ fn facet<'a>(
 ) -> lucene_search::Result<String> {
     let n = |k: &str| p[k].parse::<usize>().unwrap();
     let prefix = (p["prefix"] != "-").then(|| p["prefix"].as_bytes().to_vec());
+    let manager = lucene_grouping::TermGroupFacetCollectorManager::new(
+        p["group"],
+        p["field"],
+        p["mv"] == "1",
+        prefix.clone(),
+        n("size"),
+        p["min"].parse().unwrap(),
+        p["bycount"] == "1",
+    );
+    let managed = search_manager(searcher, &query(p["q"]), &manager)?;
     let mut c = TermGroupFacetCollector::new(p["group"], p["field"], p["mv"] == "1", prefix);
     search_segments(searcher, &query(p["q"]), &mut c)?;
     let res = c.merge_segment_results(n("size"), p["min"].parse().unwrap(), p["bycount"] == "1")?;
+    assert_eq!(managed.total_count(), res.total_count());
+    assert_eq!(managed.total_missing_count(), res.total_missing_count());
+    assert_eq!(
+        managed.facet_entries(0, n("size")),
+        res.facet_entries(0, n("size"))
+    );
     let mut b = format!(
         "total={} missing={}",
         res.total_count(),
@@ -515,7 +531,11 @@ fn grouping_matches_lucene() {
                 },
                 &p,
             ),
-            "facet" => facet(&searcher, &p),
+            "facet" => {
+                let result = facet(&searcher, &p);
+                assert_eq!(result.as_ref().ok(), facet(&sliced, &p).as_ref().ok());
+                result
+            }
             k => panic!("kind {k}"),
         };
         if want.starts_with("ERR ") {

@@ -392,6 +392,106 @@ impl<C: ScoringCollector> ScoringCollector for CachingCollector<C> {
     }
 }
 
+/// Caches each search slice separately for a second collector manager.
+/// Use a fresh manager per search. Results are available after reduction.
+pub struct CachingCollectorManager<M> {
+    delegate: M,
+    scores: bool,
+    limit: usize,
+    slices: std::sync::Mutex<std::sync::Arc<Vec<CachingCollector<NoOpCollector>>>>,
+}
+
+impl<M: CollectorManager> CachingCollectorManager<M> {
+    /// Exactly one budget must be set, applied independently per slice.
+    pub fn new(
+        delegate: M,
+        scores: bool,
+        max_ram_mb: Option<f64>,
+        max_docs: Option<usize>,
+    ) -> Result<Self> {
+        let limit = match (max_ram_mb, max_docs) {
+            (None, Some(n)) => n,
+            (Some(mb), None) => CachingCollector::create(scores, mb).max_docs_to_cache,
+            _ => {
+                return Err(Error::IllegalArgument(
+                    "Exactly one of maxRAMMB or maxDocsToCache must be set".into(),
+                ))
+            }
+        };
+        Ok(Self {
+            delegate,
+            scores,
+            limit,
+            slices: Default::default(),
+        })
+    }
+
+    fn snapshot(&self) -> std::sync::Arc<Vec<CachingCollector<NoOpCollector>>> {
+        self.slices
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    pub fn is_cached(&self) -> bool {
+        let slices = self.snapshot();
+        !slices.is_empty() && slices.iter().all(CachingCollector::is_cached)
+    }
+
+    pub fn replay<N: CollectorManager>(&self, second: &N) -> Result<N::Output> {
+        let slices = self.snapshot();
+        if slices.is_empty() || !slices.iter().all(CachingCollector::is_cached) {
+            return Err(Error::IllegalState(
+                "cache is not available; re-run the query instead".into(),
+            ));
+        }
+        let mut results = Vec::with_capacity(slices.len());
+        for slice in slices.iter() {
+            let mut target = second.new_collector()?;
+            if !slice.cache_scores && !slice.docs.is_empty() && target.score_mode().needs_scores() {
+                return Err(Error::IllegalState(
+                    "replay requires scores that were not cached".into(),
+                ));
+            }
+            slice.replay(&mut target)?;
+            results.push(target);
+        }
+        second.reduce(results)
+    }
+}
+
+impl<M: CollectorManager> CollectorManager for CachingCollectorManager<M> {
+    type Collector = CachingCollector<M::Collector>;
+    type Output = M::Output;
+
+    fn new_collector(&self) -> Result<Self::Collector> {
+        Ok(CachingCollector::with_max_docs(
+            self.delegate.new_collector()?,
+            self.scores,
+            self.limit,
+        ))
+    }
+
+    fn reduce(&self, collectors: Vec<Self::Collector>) -> Result<Self::Output> {
+        let mut slices = Vec::with_capacity(collectors.len());
+        let mut originals = Vec::with_capacity(collectors.len());
+        for cache in collectors {
+            originals.push(cache.inner);
+            slices.push(CachingCollector {
+                inner: NoOpCollector,
+                cache_scores: cache.cache_scores,
+                max_docs_to_cache: cache.max_docs_to_cache,
+                docs: cache.docs,
+                scores: cache.scores,
+                cached: cache.cached,
+            });
+        }
+        let result = self.delegate.reduce(originals)?;
+        *self.slices.lock().unwrap_or_else(|e| e.into_inner()) = std::sync::Arc::new(slices);
+        Ok(result)
+    }
+}
+
 /// `CollectorManager<C, T>`: makes one collector per slice of a concurrent
 /// search and reduces them to a result.
 pub trait CollectorManager: Sync {

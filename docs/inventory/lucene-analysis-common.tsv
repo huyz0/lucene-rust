@@ -207,7 +207,7 @@ analysis/hunspell/ConvTable	ported	crates/lucene-analysis/src/hunspell/conv_tabl
 analysis/hunspell/DictEntries	ported	crates/lucene-analysis/src/hunspell/dictionary.rs::lookup_entries -- M11 T11.4
 analysis/hunspell/DictEntry	ported	crates/lucene-analysis/src/hunspell/dictionary.rs::DictEntry -- M11 T11.4
 analysis/hunspell/Dictionary	ported	crates/lucene-analysis/src/hunspell/dictionary.rs::Dictionary -- M11 T11.4
-analysis/hunspell/DictionarySuggester	deferred:M14	Lucene 10.6 hunspell class not ported yet; Suggester and Hunspell::suggest are
+analysis/hunspell/DictionarySuggester	ported	crates/lucene-analysis/src/hunspell/suggester.rs::DictionarySuggester
 analysis/hunspell/EntrySuggestion	ported	crates/lucene-analysis/src/hunspell/entry_suggestion.rs::EntrySuggestion
 analysis/hunspell/FlagEnumerator	ported	crates/lucene-analysis/src/hunspell/flags.rs::FlagEnumerator -- M11 T11.4
 analysis/hunspell/FlyweightEntry	ported	crates/lucene-analysis/src/hunspell/word_storage.rs::WordEntry -- M11 T11.4

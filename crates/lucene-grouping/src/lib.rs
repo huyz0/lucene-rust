@@ -61,7 +61,9 @@ pub use collectors::{
     FirstPassGroupingCollectorManager, GroupCount, GroupHead, GroupHeadsResult, GroupTopDocs,
     SecondPassGroupingCollector, TopGroupsCollector, TopGroupsCollectorManager,
 };
-pub use facet::{FacetEntry, GroupedFacetResult, TermGroupFacetCollector};
+pub use facet::{
+    FacetEntry, GroupedFacetResult, TermGroupFacetCollector, TermGroupFacetCollectorManager,
+};
 pub use search::{GroupingSearch, GroupingSearchResult};
 pub use selector::{
     DoubleRange, DoubleRangeFactory, DoubleRangeGroupSelector, LongRange, LongRangeFactory,
