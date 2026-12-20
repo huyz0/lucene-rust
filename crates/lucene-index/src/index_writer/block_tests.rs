@@ -169,6 +169,36 @@ fn parents_in_order(ids: &[String]) -> Vec<String> {
         .collect()
 }
 
+#[test]
+fn add_indexes_checks_parent_fields_before_copying_segments() {
+    let src_tmp = TempDir::new("import-parent-source");
+    let src = FsDirectory::open(src_tmp.path());
+    {
+        let mut w = writer(&src);
+        w.set_parent_field(Some("_parent")).unwrap();
+        w.add_fields_documents(&block(1, 2, 5)).unwrap();
+        w.commit().unwrap();
+    }
+    for parent in [None, Some("_other"), Some("_parent")] {
+        let tmp = TempDir::new("import-parent-target");
+        let dir = FsDirectory::open(tmp.path());
+        let mut w = writer(&dir);
+        w.set_parent_field(parent).unwrap();
+        if parent == Some("_parent") {
+            w.add_indexes(&[&src]).unwrap();
+            let infos = w.commit().unwrap();
+            assert_eq!(parent_docs(&dir, &infos.segments[0]).1, vec![2]);
+        } else {
+            for result in [w.add_indexes(&[&src]), w.add_indexes_merged(&[&src])] {
+                assert!(
+                    matches!(result, Err(Error::AddIndexes(s)) if s.contains("parent document field"))
+                );
+            }
+            assert!(w.commit().unwrap().segments.is_empty());
+        }
+    }
+}
+
 /// `IndexingChain.processDocument(docId, doc, lastDocInBlock)`: the last
 /// document of every add -- a lone document too -- gets `-1` in the parent
 /// field, whose `FieldInfo` says so; the parent field is numbered before the

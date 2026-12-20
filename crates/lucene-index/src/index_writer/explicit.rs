@@ -237,6 +237,38 @@ impl ExplicitFields {
     }
 }
 
+pub(super) fn verify_parent_field(
+    parent: Option<&str>,
+    info: &FieldInfo,
+) -> std::result::Result<(), String> {
+    // `FieldInfos.FieldNumbers.verifyParentFieldName`.
+    match (parent, info.parent_field) {
+        (None, true) => {
+            return Err(format!(
+                "can't add field [{}] as parent document field; this IndexWriter has no \
+                     parent document field configured",
+                info.name
+            ));
+        }
+        (Some(parent), true) if parent != info.name => {
+            return Err(format!(
+                "can't add field [{}] as parent document field; this IndexWriter is \
+                     configured with [{parent}] as parent document field",
+                info.name
+            ));
+        }
+        (Some(parent), false) if parent == info.name => {
+            return Err(format!(
+                "can't add [{}] as non parent document field; this IndexWriter is \
+                     configured with [{parent}] as parent document field",
+                info.name
+            ));
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 pub(crate) fn explicit_error(message: impl Into<String>) -> Error {
     Error::Explicit(message.into())
 }
@@ -1813,31 +1845,7 @@ impl<'d> IndexWriter<'d> {
                 info.name
             )));
         }
-        // `FieldInfos.FieldNumbers.verifyParentFieldName`.
-        match (self.cfg.parent_field.as_deref(), info.parent_field) {
-            (None, true) => {
-                return Err(explicit_error(format!(
-                    "can't add field [{}] as parent document field; this IndexWriter has no \
-                     parent document field configured",
-                    info.name
-                )));
-            }
-            (Some(parent), true) if parent != info.name => {
-                return Err(explicit_error(format!(
-                    "can't add field [{}] as parent document field; this IndexWriter is \
-                     configured with [{parent}] as parent document field",
-                    info.name
-                )));
-            }
-            (Some(parent), false) if parent == info.name => {
-                return Err(explicit_error(format!(
-                    "can't add [{}] as non parent document field; this IndexWriter is \
-                     configured with [{parent}] as parent document field",
-                    info.name
-                )));
-            }
-            _ => {}
-        }
+        verify_parent_field(self.cfg.parent_field.as_deref(), &info).map_err(explicit_error)?;
         // `IndexingChain.validateIndexSortDVType`: a field the index sort
         // names must carry the doc values the sort reads.
         if let Some(sf) = self
