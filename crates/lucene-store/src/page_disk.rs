@@ -385,7 +385,12 @@ impl DiskTier {
                 let at = lengths
                     .iter()
                     .take_while(|len| **len <= key.len())
-                    .filter_map(|len| key.get(..*len).and_then(|head| first.get(head)))
+                    .filter_map(|len| {
+                        let head = key.get(..*len)?;
+                        #[cfg(test)]
+                        tests::record_prefix_probe();
+                        first.get(head)
+                    })
                     .min();
                 let Some(&at) = at else {
                     continue;
