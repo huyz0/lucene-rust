@@ -120,6 +120,33 @@ class GateTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.run_gate([first, bad])
 
+    def test_parts_require_every_expected_query_and_keep_retries(self):
+        self.query.write_text("a\tterm\tbody\tt0\nb\tterm\tbody\tt1\nc\tterm\tbody\tt2")
+        args = ("--parts", "2")
+        combine = (*args, "--combine", str(self.root))
+        with contextlib.chdir(self.root):
+            slow = "a\t50\t100\t0.5\tok\n"
+            first = slow + PASS.replace("a", "c")
+            self.assertEqual(self.run_gate([first, PASS], *args, "--part", "0"), 0)
+            with self.assertRaises(FileNotFoundError):
+                self.run_gate([], *combine)
+            self.assertEqual(self.run_gate([PASS.replace("a", "b")], *args, "--part", "1"), 0)
+            self.assertEqual(self.run_gate([], *combine, "--update-baseline"), 0)
+            self.assertEqual(self.baseline.read_text().splitlines(),
+                             ["id\tratio", "a\t2.0000", "b\t2.0000", "c\t2.0000"])
+            self.assertEqual(self.run_gate([first, slow.replace("ok", "mismatch")],
+                                           *args, "--part", "0"), 0)
+            self.assertEqual(self.run_gate([], *combine), 1)
+            self.assertEqual(self.run_gate([], *combine, "--negative-control", "3"), 1)
+            Path("part-1.tsv").write_text(JOIN + PASS)
+            with self.assertRaises(ValueError):
+                self.run_gate([], *combine)
+
+    def test_partition_bounds(self):
+        for part, count in [(-1, 1), (1, 1), (0, 0), (0, 2)]:
+            with self.assertRaises(ValueError):
+                GATE["partition"]({"a": "line"}, part, count)
+
     def test_negative_control_requires_timing_failure(self):
         args = ("--negative-control", "5", "--retries", "0")
         self.assertEqual(self.run_gate([PASS.replace("ok", "mismatch")], *args), 1)

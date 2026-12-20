@@ -46,7 +46,10 @@ CP=$(lucene_classpath lucene-core lucene-analysis-common)
 OUT=$(mktemp -d); trap 'rm -rf "$OUT"' EXIT
 
 echo "bench-compare: building runners"
-( cd benchmarks/rust-runner && cargo build --release --quiet --bin bench-runner )
+if [[ -z "${BENCH_RUNNER:-}" ]]; then
+  ( cd benchmarks/rust-runner && cargo build --release --quiet --bin bench-runner )
+  BENCH_RUNNER="${CARGO_TARGET_DIR:-./benchmarks/rust-runner/target}/release/bench-runner"
+fi
 javac -nowarn -cp "$CP" -d "$OUT/classes" benchmarks/java-runner/src/BenchRunner.java
 
 # Refuse to measure on a busy machine. the own risk section named "measuring
@@ -68,8 +71,10 @@ fi
 command -v taskset >/dev/null && PINCMD=(taskset -c "$PIN") || PINCMD=()
 
 echo "bench-compare: index=$INDEX warmup=${WARMUP}ms measure=${ITERS}ms pinned=${PIN:-none}"
-"${PINCMD[@]}" "${CARGO_TARGET_DIR:-./benchmarks/rust-runner/target}/release/bench-runner" \
+echo "bench-compare: running Rust"
+"${PINCMD[@]}" "$BENCH_RUNNER" \
     "$INDEX" "$QUERIES" "$WARMUP" "$ITERS" > "$OUT/rust.tsv"
+echo "bench-compare: running Java"
 "${PINCMD[@]}" java --enable-native-access=ALL-UNNAMED --add-modules jdk.incubator.vector \
     -Xmx4g -cp "$OUT/classes:$CP" BenchRunner \
     "$INDEX" "$QUERIES" "$WARMUP" "$ITERS" > "$OUT/java.tsv" 2>"$OUT/java.err" || {
