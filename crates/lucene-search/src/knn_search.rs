@@ -440,7 +440,7 @@ pub(crate) fn nearest_in_leaf<R: crate::reader::LeafReader + ?Sized>(
     let mut hits = crate::collector::TopDocsCollector::new(k.min(max));
     let accepted = |doc: i32| {
         let i = doc as usize;
-        i < max && accept.is_none_or(|b| b.get(i))
+        i < max && accept.is_none_or(|bits| bits.get(i))
     };
     let mut visited = 0u64;
     let sim = info.vector_similarity_function;
