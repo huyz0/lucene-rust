@@ -11,6 +11,31 @@
 use super::segment_partitions::set_attribute;
 use super::{IndexWriter, IndexingConfig, Result};
 use crate::segment_infos::SegmentCommitInfo;
+use lucene_codecs::field_infos::FieldInfo;
+
+pub(super) fn record_field(
+    seen: &mut std::collections::BTreeMap<String, usize>,
+    fields: &mut Vec<FieldInfo>,
+    field: FieldInfo,
+) {
+    use lucene_codecs::per_field_postings::{PER_FIELD_FORMAT_KEY, PER_FIELD_SUFFIX_KEY};
+    let Some(&index) = seen.get(&field.name) else {
+        seen.insert(field.name.clone(), fields.len());
+        fields.push(field);
+        return;
+    };
+    let attrs = &mut fields[index].attributes;
+    let has_format = |f: &(String, String)| f.0 == PER_FIELD_FORMAT_KEY;
+    if !attrs.iter().any(has_format) && field.attributes.iter().any(has_format) {
+        attrs.retain(|(key, _)| key != PER_FIELD_SUFFIX_KEY);
+        attrs.extend(
+            field
+                .attributes
+                .into_iter()
+                .filter(|(key, _)| key == PER_FIELD_FORMAT_KEY || key == PER_FIELD_SUFFIX_KEY),
+        );
+    }
+}
 
 impl IndexingConfig {
     /// The attributes a flushed segment records.

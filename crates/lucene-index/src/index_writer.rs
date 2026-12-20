@@ -6623,12 +6623,12 @@ impl<'d> IndexWriter<'d> {
     }
 
     /// The fields of the segments this writer holds, as their `FieldInfos`
-    /// record them, attributes included: per name, the first segment's.
+    /// record them, using the first postings format even after empty fields.
     /// A writer opened on an index learns from these what the plugin's
     /// mapping asked of a field (its per-field formats) before any document
     /// registers it again.
     pub fn segment_fields(&self) -> Result<Vec<FieldInfo>> {
-        let mut seen = std::collections::BTreeSet::new();
+        let mut seen = std::collections::BTreeMap::new();
         let mut out = Vec::new();
         for segment in self
             .segment_infos
@@ -6637,9 +6637,9 @@ impl<'d> IndexWriter<'d> {
             .chain(&self.flushed_segments)
         {
             for field in segment_field_infos(self.dir, segment)?.fields {
-                if seen.insert(field.name.clone()) {
-                    out.push(field);
-                }
+                // An empty token stream leaves the format unset.
+                // Consult later segments before selecting merge codecs.
+                segment_attributes::record_field(&mut seen, &mut out, field);
             }
         }
         Ok(out)

@@ -2,6 +2,24 @@ use super::*;
 use std::sync::LazyLock;
 
 #[test]
+fn only_completion_postings_select_the_suggestion_writer() {
+    use lucene_codecs::field_infos::FieldInfo;
+    use lucene_codecs::per_field_postings::{PER_FIELD_FORMAT_KEY, PER_FIELD_SUFFIX_KEY};
+    for (key, value, expected) in [
+        (PER_FIELD_FORMAT_KEY, "Completion90", true),
+        (PER_FIELD_FORMAT_KEY, "Completion99", true),
+        (PER_FIELD_FORMAT_KEY, "Completion912", true),
+        (PER_FIELD_FORMAT_KEY, "Completion101", true),
+        (PER_FIELD_FORMAT_KEY, "Completion104", true),
+        (PER_FIELD_FORMAT_KEY, "Lucene104", false),
+        (PER_FIELD_SUFFIX_KEY, "Completion104", false),
+    ] {
+        let field = FieldInfo::new("suggest", 3).with_attributes(vec![(key.into(), value.into())]);
+        assert_eq!(completion_field(&field), expected);
+    }
+}
+
+#[test]
 fn live_buffers_reject_index_sort_but_accept_an_empty_sort_descriptor() {
     assert!(parse_open_sort(&[0], OPEN_LIVE_SEARCH).unwrap().is_none());
     assert!(matches!(

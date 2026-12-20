@@ -130,6 +130,7 @@ if [[ $YAML == 1 && $status == 0 ]]; then
     for p in "$PORT" "$((PORT + 2))"; do
         for _ in $(seq 1 90); do curl -sf "localhost:$p" >/dev/null && break; sleep 2; done
     done
+    python3 opensearch-plugin/e2e/compare_completion.py "http://localhost:$((PORT + 2))" "http://localhost:$PORT" || status=1
     run_yaml "$PORT" "$work/rust"
     run_yaml "$((PORT + 2))" "$work/stock"
     export LC_ALL=C

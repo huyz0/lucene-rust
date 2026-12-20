@@ -33,6 +33,8 @@ Each row is something `AcceleratedSearchPlugin` registers. Where a stock plugin 
 
 ## Compatible with Lucene by construction
 
+Completion fields use Lucene's `Completion104` format, including suggestions added through later mapping updates.
+
 The port follows Lucene's **on-disk formats**, not its class hierarchy. The files the engine writes
 are the files Lucene reads, and the other way round.
 
