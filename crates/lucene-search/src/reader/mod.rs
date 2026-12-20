@@ -1057,7 +1057,7 @@ pub trait LeafReader: IndexReader {
         accept: Option<&FixedBitSet>,
     ) -> Result<Vec<crate::collector::ScoreDoc>> {
         Ok(self
-            .search_nearest_vectors_with_limit(field, target, k, accept, i32::MAX as u64)?
+            .search_nearest_vectors_with_limit(field, target, k, accept, u64::MAX)?
             .0)
     }
 

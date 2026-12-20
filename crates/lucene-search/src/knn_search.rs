@@ -425,8 +425,16 @@ pub(crate) fn nearest_in_leaf<R: crate::reader::LeafReader + ?Sized>(
     }
     if let Some(reader) = leaf.segment_reader() {
         if let Some(owned) = open_leaf(reader, field)? {
-            let input = owned.input(reader, accept, None);
-            return vector_query::direct::nearest(&input, field, target, k, limit);
+            // Only the in-memory HNSW traversal honors a visit budget.
+            // For bounded calls on other readers, scan their raw values.
+            let budgeted = owned.graph.is_some()
+                && owned.ivf.is_none()
+                && owned.disk_hnsw.is_none()
+                && owned.faiss.is_none();
+            if budgeted || limit == u64::MAX {
+                let input = owned.input(reader, accept, None);
+                return vector_query::direct::nearest(&input, field, target, k, limit);
+            }
         }
     }
     let mut hits = crate::collector::TopDocsCollector::new(k.min(max));

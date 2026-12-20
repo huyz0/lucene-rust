@@ -264,6 +264,11 @@ fn knn_queries_reproduce_lucene_over_one_segment() {
             .unwrap();
         assert!(early && hits.is_empty());
     }
+    let tiny = KnnTarget::Float(vec![0.0; 4]);
+    let (hits, early) = leaf
+        .search_nearest_vectors_with_limit("tiny_f32", tiny, 10, None, 0)
+        .unwrap();
+    assert!(early && hits.is_empty());
     assert!(leaf
         .search_nearest_vectors("dense_f32", probe, 0, None)
         .unwrap()
