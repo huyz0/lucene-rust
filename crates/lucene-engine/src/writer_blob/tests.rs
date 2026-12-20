@@ -4,6 +4,73 @@ use super::test_support::Blob;
 use super::*;
 
 #[test]
+fn vector_axes_are_independent_of_postings() {
+    let blob = |flags, norm| {
+        Blob::default()
+            .i32(7)
+            .u8(3)
+            .u8(flags)
+            .i32(2)
+            .bytes(b"z")
+            .i32(1)
+            .u8(7)
+            .i32(0)
+            .i32(1)
+            .i32(2)
+            .bytes(b"payload")
+            .bytes(b"a")
+            .i32(1)
+            .u8(3)
+            .i32(1)
+            .i32(3)
+            .i32(4)
+            .u8(norm)
+            .i32(2)
+            .bytes(b"z")
+            .i32(1)
+            .u8(0)
+            .bytes(b"a")
+            .i32(1)
+            .u8(0)
+    };
+    for flags in [0, 1, 2, 3, 5, 7] {
+        let b = blob(flags, 0);
+        let mut vectors = Vec::new();
+        let mut c = Cursor::new(&b.0);
+        let inv = inverted_field(&mut c, &mut vectors).unwrap();
+        assert!(inv
+            .terms
+            .iter()
+            .all(|t| t.positions.is_empty() && t.offsets.is_empty()));
+        assert_eq!(c.remaining(), 0);
+        let tv = &vectors[0];
+        assert_eq!(tv.field_number, 7);
+        assert_eq!(tv.terms[0].term, b"a");
+        assert_eq!(tv.terms[0].positions, (flags & 1 != 0).then_some(vec![1]));
+        assert_eq!(
+            tv.terms[1].start_offsets,
+            (flags & 2 != 0).then_some(vec![1])
+        );
+        assert_eq!(tv.terms[1].end_offsets, (flags & 2 != 0).then_some(vec![2]));
+        assert_eq!(
+            tv.terms[0].payloads,
+            (flags & 4 != 0).then_some(vec![vec![]])
+        );
+        assert_eq!(
+            tv.terms[1].payloads,
+            (flags & 4 != 0).then_some(vec![b"payload".to_vec()])
+        );
+    }
+    for bad in [blob(4, 0), blob(8, 0), blob(1, 2)] {
+        assert!(inverted_field(&mut Cursor::new(&bad.0), &mut Vec::new()).is_err());
+    }
+    let good = blob(7, 0);
+    for end in 0..good.0.len() {
+        assert!(inverted_field(&mut Cursor::new(&good.0[..end]), &mut Vec::new()).is_err());
+    }
+}
+
+#[test]
 fn every_value_kind_decodes() {
     let d = Blob::default()
         .i32(6)

@@ -315,8 +315,8 @@ the affected index; this takes effect at once and needs no restart.
 <operation> failed in the accelerated writer (status <code>): <message>
 ```
 
-- A **document the engine refuses** (a term vector, a vector field, a payload,
-  ...; see [the list](opensearch-engine.md#what-it-refuses)) is a 400 on that
+- A **document the engine refuses** (for example, a completion field,
+  see [the list](opensearch-engine.md#what-it-refuses)) is a 400 on that
   document. The shard carries on.
 - A **breaker trip** is a 429 on the request; retry with backoff, as for any
   OpenSearch breaker.
