@@ -238,6 +238,14 @@ fn a_file_matching_nested_or_repeated_prefixes_is_listed_under_the_first_asked()
     assert!(d.resident(&[], 10).is_empty());
 }
 
+thread_local! {
+    static PREFIX_PROBES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+pub(super) fn record_prefix_probe() {
+    PREFIX_PROBES.set(PREFIX_PROBES.get() + 1);
+}
+
 #[test]
 fn listing_many_shards_prefixes_over_many_files_is_not_files_times_prefixes() {
     let tmp = lucene_util::test_support::TempDir::new("page-disk-many");
@@ -250,16 +258,19 @@ fn listing_many_shards_prefixes_over_many_files_is_not_files_times_prefixes() {
         }
     }
     let asked: Vec<&str> = prefixes.iter().map(String::as_str).collect();
-    let started = std::time::Instant::now();
+    PREFIX_PROBES.set(0);
     let listed = d.resident(&asked, 100);
-    let took = started.elapsed();
-    assert!(listed.iter().all(|l| l.len() == 5));
-    // 40,000 files against 8,000 prefixes: 320 million comparisons by scan,
-    // most of a second even optimised; by lookup it is a few milliseconds.
-    assert!(
-        took < std::time::Duration::from_millis(150),
-        "took {took:?}"
-    );
+    // Shard IDs have one to four digits. Each file needs at most one
+    // lookup per distinct prefix length, regardless of runner speed.
+    let probes = PREFIX_PROBES.get();
+    assert!((1..=shards * 5 * 4).contains(&probes), "{probes} probes");
+    assert_eq!(listed.len(), asked.len());
+    for (pages, prefix) in listed.iter().zip(asked) {
+        assert_eq!(pages.len(), 5);
+        for (f, page) in pages.iter().enumerate() {
+            assert_eq!(&*page.key, format!("{prefix}1\0_0.f{f}\0123\0p"));
+        }
+    }
 }
 
 /// How many of `hot` pages survive a one-pass scan through a full tier whose
