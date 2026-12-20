@@ -86,14 +86,9 @@
 //!
 //! **Fuzzy**: `term~` (no digits) requests the default edit distance
 //! ([`crate::query::FuzzyQuery::new`]'s default, `max_edits == 2`); `term~N`
-//! for `N` in `0..=2` requests that many edits explicitly (matching real
-//! `FuzzyQuery`'s supported range --
-//! `LevenshteinAutomata.MAXIMUM_SUPPORTED_DISTANCE == 2`); `N > 2` is a
-//! [`ParseError::InvalidFuzziness`], not silently clamped. A `~` after a
-//! wildcard or prefix bareword is **ignored**, because real
-//! `QueryParserBase.handleBareTokenQuery` tests `wildcard`/`prefix` before
-//! `fuzzy`. The fuzzy term is never run through the analyzer, matching
-//! `getFuzzyQuery`.
+//! caps whole edit distances at two. Similarities between zero and one
+//! convert using the normalized term's Unicode code-point length.
+//! Wildcard and prefix queries take precedence over a fuzzy suffix.
 //!
 //! **Phrase slop**: `"a b"~N` sets the phrase's slop, real
 //! `QueryParserBase.handleQuotedTerm`'s `(int) Float.parseFloat(...)` --
@@ -161,23 +156,10 @@
 //!   algebra beyond one flat `^N` per atom** -- a `^` after a `)` applies
 //!   exactly the same single [`crate::query::BoostQuery`] wrap a term/phrase
 //!   boost gets, nothing fancier.
-//! - **Fuzziness `~` with a fractional similarity (e.g. `term~0.8`, the
-//!   pre-4.0 float-similarity convention real Lucene still lexes and then
-//!   rejects with "Fractional edit distances are not allowed!" for values
-//!   `>= 1.0`)** -- only bare `~` or `~` followed by an integer `0..=2` is
-//!   accepted on a *bareword*; a `~` followed by a decimal point is a
-//!   [`ParseError::InvalidFuzziness`]. A fractional *phrase* slop is accepted
-//!   and truncated, as Java does.
-//! - **`MultiFieldQueryParser`** -- one default field only; no
-//!   fan-out-across-fields rewriting.
-//! - **A leading `*`/`?` guard.** Real `QueryParserBase` throws
-//!   `"'*' or '?' not allowed as first character in WildcardQuery"` unless
-//!   `setAllowLeadingWildcard(true)`; this module always allows it, since
-//!   [`lucene_codecs::wildcard::WildcardPattern`] has no
-//!   pathological-cost cliff that guard exists to protect against here.
-//! - **Any escaping edge case beyond the single `\`-then-any-byte rule
-//!   above** (e.g. Unicode `\uXXXX` escapes, which real
-//!   `QueryParserBase.escape` doesn't even round-trip for parsing).
+//! - String and date ranges use `lucene_queryparser::classic::QueryParser`.
+//!   This search helper interprets ranges as numeric points. Its existing
+//!   entry points accept leading wildcards. Use [`parse_query_with_options`]
+//!   to select the classic parser's leading wildcard policy.
 
 use crate::query::{
     BooleanQuery, BoostQuery, Clause, FuzzyQuery, PhraseQuery, PointsRangeQuery, PrefixQuery,
@@ -211,8 +193,7 @@ pub enum ParseError {
     /// `parse_query` was called with `default_field: None`.
     #[error("term at byte {0} has no field and no default field was given")]
     MissingField(usize),
-    /// `~` was followed by something other than an optional plain integer
-    /// (e.g. a decimal, or an integer outside `0..=2`).
+    /// Invalid similarity or a fractional edit distance at least one.
     #[error("invalid fuzziness at byte {0}: {1}")]
     InvalidFuzziness(usize, String),
     /// `^` was followed by something that doesn't parse as a finite `f32`.
@@ -306,12 +287,7 @@ pub fn parse_query(input: &str, default_field: Option<&str>) -> Result<Clause, P
 /// text through the same `Analyzer` used at index time rather than treating
 /// the raw query string as literal terms.
 ///
-/// **Not analyzed**: wildcard (`Clause::Wildcard`/`Clause::Prefix`), fuzzy
-/// (`Clause::Fuzzy`), and regexp (`Clause::Regexp`) pattern text. Real
-/// Lucene's classic `QueryParser` does not analyze these either -- running an
-/// analyzer (tokenization, lowercasing, stopword removal) over glob/regex
-/// syntax would corrupt the pattern (e.g. splitting `c*t` into `c`/`t` tokens,
-/// destroying the wildcard).
+/// Multi-term patterns use field normalization without tokenization.
 ///
 /// **Multi-token/zero-token handling** for an analyzed bareword or phrase
 /// word (a simplification of real `QueryParserBase.newFieldQuery`'s fuller
@@ -345,6 +321,18 @@ pub fn parse_query_with_operator(
     analyzer: Option<&Analyzer>,
     default_operator: DefaultOperator,
 ) -> Result<Clause, ParseError> {
+    parse_query_with_options(input, default_field, analyzer, default_operator, true)
+}
+
+/// As [`parse_query_with_operator`], with the classic parser's
+/// `setAllowLeadingWildcard` option (false by default in Java).
+pub fn parse_query_with_options(
+    input: &str,
+    default_field: Option<&str>,
+    analyzer: Option<&Analyzer>,
+    default_operator: DefaultOperator,
+    allow_leading_wildcard: bool,
+) -> Result<Clause, ParseError> {
     let bytes: Vec<char> = input.chars().collect();
     let mut parser = Parser {
         chars: &bytes,
@@ -352,6 +340,7 @@ pub fn parse_query_with_operator(
         default_field,
         analyzer,
         default_operator,
+        allow_leading_wildcard,
         multi_fields: &[],
         used_default_field: false,
         depth: 0,
@@ -420,6 +409,7 @@ pub fn parse_multi_field_query_with_boosts(
         default_field: Some(&owned[0].0),
         analyzer,
         default_operator,
+        allow_leading_wildcard: true,
         multi_fields: &owned,
         used_default_field: false,
         depth: 0,
@@ -446,11 +436,20 @@ fn apply_field_boost(clause: Clause, boost: f32) -> Clause {
 /// strings in order. `None` means "no analysis" -- `text` passes through
 /// unchanged as a single term, preserving this parser's pre-analyzer literal
 /// behavior exactly.
-fn analyze_term_text(analyzer: Option<&Analyzer>, text: &str) -> Vec<String> {
-    match analyzer {
-        None => vec![text.to_string()],
-        Some(analyzer) => analyzer.analyze(text).into_iter().map(|t| t.term).collect(),
-    }
+fn analyze_term_text(
+    analyzer: Option<&Analyzer>,
+    field: &str,
+    text: &str,
+    pos: usize,
+) -> Result<Vec<String>, ParseError> {
+    let Some(analyzer) = analyzer else {
+        return Ok(vec![text.to_string()]);
+    };
+    let tokens = analyzer
+        .token_stream(field, text)
+        .and_then(|mut stream| lucene_analysis::collect_tokens(&mut stream))
+        .map_err(|err| ParseError::UnsupportedSyntax(pos, err.to_string()))?;
+    Ok(tokens.tokens.into_iter().map(|t| t.term).collect())
 }
 
 /// A [`Clause`] that matches no documents -- an empty [`BooleanQuery`] (no
@@ -485,6 +484,7 @@ struct Parser<'a> {
     pos: usize,
     default_field: Option<&'a str>,
     analyzer: Option<&'a Analyzer>,
+    allow_leading_wildcard: bool,
     default_operator: DefaultOperator,
     /// `MultiFieldQueryParser.fields` + `.boosts`, or empty for the
     /// single-field parser. See [`parse_multi_field_query_with_boosts`].
@@ -785,10 +785,7 @@ impl<'a> Parser<'a> {
     ///   branch with `maxTerms == 1` -- one sub-query per field, zipped
     ///   trivially. **If `clause_from_analyzed_terms` ever gains a `Boolean`
     ///   shape, this expansion silently produces the wrong query and must be
-    ///   changed to zip.** (A single `Analyzer` for all fields is a separate,
-    ///   smaller point: Java calls `super.getFieldQuery(fields[i], ...)` per
-    ///   field so a *per-field* analyzer can differ, and this parser has
-    ///   none, so every field's parse of the same span is identical.)
+    ///   changed to zip.** Each field gets its own analyzer token stream.
     /// - **Nested groups expand once, not twice.** `used_default_field` is
     ///   cleared here, so `(cat dog)` has each of `cat`/`dog` expanded by its
     ///   own `parse_boosted_atom` and the enclosing group sees no bare field
@@ -815,6 +812,7 @@ impl<'a> Parser<'a> {
                 pos: atom_start,
                 default_field: Some(field),
                 analyzer: self.analyzer,
+                allow_leading_wildcard: self.allow_leading_wildcard,
                 default_operator: self.default_operator,
                 multi_fields: &[],
                 used_default_field: false,
@@ -902,10 +900,7 @@ impl<'a> Parser<'a> {
         while matches!(self.peek(), Some(c) if c.is_ascii_digit()) {
             self.pos += 1;
         }
-        let integer_part: String = self.chars[digits_start..self.pos].iter().collect();
-        let mut fractional = false;
         if self.peek() == Some('.') {
-            fractional = true;
             self.pos += 1;
             while matches!(self.peek(), Some(c) if c.is_ascii_digit()) {
                 self.pos += 1;
@@ -914,7 +909,7 @@ impl<'a> Parser<'a> {
         let text: String = self.chars[digits_start..self.pos].iter().collect();
 
         match clause {
-            Clause::Phrase(phrase) => {
+            Clause::Phrase(phrase) if bare.is_none() => {
                 // `handleQuotedTerm`: `(int) Float.parseFloat(image)`, i.e. a
                 // fractional slop truncates toward zero; an unparsable value
                 // silently keeps the default (Java swallows the exception).
@@ -923,6 +918,7 @@ impl<'a> Parser<'a> {
             }
             // `handleBareTokenQuery` checks wildcard/prefix before fuzzy.
             other @ (Clause::Wildcard(_) | Clause::Prefix(_)) => Ok(other),
+            other if matches!(bare, Some(BareToken::Quoted)) => Ok(other),
             _ => {
                 let Some(BareToken::Text { field, text: term }) = bare else {
                     return Err(ParseError::UnsupportedSyntax(
@@ -930,20 +926,27 @@ impl<'a> Parser<'a> {
                         "'~' is only meaningful after a quoted phrase or a bareword".to_string(),
                     ));
                 };
-                if fractional {
+                let term = self.normalize(&field, &term)?;
+                let similarity = if text.is_empty() {
+                    2.0
+                } else {
+                    text.parse::<f32>()
+                        .map_err(|_| ParseError::InvalidFuzziness(tilde_pos, text.clone()))?
+                };
+                if !(0.0..=i32::MAX as f32).contains(&similarity)
+                    || (similarity >= 1.0 && similarity.fract() != 0.0)
+                {
                     return Err(ParseError::InvalidFuzziness(tilde_pos, text));
                 }
-                let mut fuzzy = FuzzyQuery::new(field, term);
-                if !integer_part.is_empty() {
-                    let edits: u32 = integer_part.parse().map_err(|_| {
-                        ParseError::InvalidFuzziness(tilde_pos, integer_part.clone())
-                    })?;
-                    if edits > 2 {
-                        return Err(ParseError::InvalidFuzziness(tilde_pos, integer_part));
-                    }
-                    fuzzy = fuzzy.with_max_edits(edits as u8);
-                }
-                Ok(Clause::Fuzzy(fuzzy))
+                // FuzzyQuery.floatToEdits uses a double subtraction after Float.parseFloat.
+                let edits = if similarity == 0.0 || similarity >= 1.0 {
+                    similarity.min(2.0) as u8
+                } else {
+                    ((1.0 - f64::from(similarity)) * term.chars().count() as f64).min(2.0) as u8
+                };
+                Ok(Clause::Fuzzy(
+                    FuzzyQuery::new(field, term).with_max_edits(edits),
+                ))
             }
         }
     }
@@ -1008,7 +1011,11 @@ impl<'a> Parser<'a> {
         };
 
         match self.peek() {
-            Some('"') => Ok((self.parse_phrase(&field)?, None)),
+            Some('"') => {
+                let clause = self.parse_phrase(&field)?;
+                let marker = (!matches!(clause, Clause::Phrase(_))).then_some(BareToken::Quoted);
+                Ok((clause, marker))
+            }
             Some('/') => Ok((self.parse_regexp(&field)?, None)),
             Some('[') | Some('{') => Ok((self.parse_range(&field)?, None)),
             None => Err(ParseError::UnexpectedEnd("a term after ':'")),
@@ -1139,15 +1146,27 @@ impl<'a> Parser<'a> {
     /// `None`.
     fn try_parse_field(&mut self) -> Result<Option<String>, ParseError> {
         let start = self.pos;
-        let mut i = self.pos;
-        while i < self.chars.len() && is_field_char(self.chars[i]) {
-            i += 1;
+        let mut name = String::new();
+        while let Some(c) = self.peek() {
+            if c == ':' && !name.is_empty() {
+                self.advance();
+                return Ok(Some(name));
+            }
+            if c == '\\' {
+                self.advance();
+                match self.advance() {
+                    Some('u') => name.push(self.unicode_escape()?),
+                    Some(ch) => name.push(ch),
+                    None => break,
+                }
+            } else if is_field_char(c) {
+                self.advance();
+                name.push(c);
+            } else {
+                break;
+            }
         }
-        if i > start && self.chars.get(i) == Some(&':') {
-            let name: String = self.chars[start..i].iter().collect();
-            self.pos = i + 1;
-            return Ok(Some(name));
-        }
+        self.pos = start;
         Ok(None)
     }
 
@@ -1161,26 +1180,39 @@ impl<'a> Parser<'a> {
                 Some('"') => break,
                 Some('\\') => match self.advance() {
                     None => return Err(ParseError::UnclosedQuote(open_pos)),
+                    Some('u') => text.push(self.unicode_escape()?),
                     Some(c) => text.push(c),
                 },
                 Some(c) => text.push(c),
             }
         }
-        // Real Lucene's `QueryParser` analyzes phrase query text word-by-word
-        // too (not the whole phrase as one blob -- that would let the
-        // tokenizer merge words across the original whitespace boundaries).
-        // Each whitespace-separated word gets the same zero/one/multi-token
-        // treatment as a bareword, but spliced flat into the phrase's term
-        // sequence in order (a "multi-token per word" here just means that
-        // one input word can contribute more than one phrase position, e.g.
-        // an analyzer that splits "state-of-the-art" into several tokens);
-        // a word that analyzes to zero tokens (a stopword) simply
-        // contributes nothing, same as real `StopFilter` removing it from a
-        // phrase's token stream.
-        let terms: Vec<String> = text
-            .split_whitespace()
-            .flat_map(|word| analyze_term_text(self.analyzer, word))
-            .collect();
+        if let Some(analyzer) = self.analyzer {
+            let mut tokens = analyzer
+                .token_stream(field, &text)
+                .and_then(|mut stream| lucene_analysis::collect_tokens(&mut stream))
+                .map_err(|e| ParseError::UnsupportedSyntax(open_pos, e.to_string()))?
+                .tokens;
+            if tokens.len() == 1 {
+                return Ok(Clause::Term(TermQuery::new(field, tokens.remove(0).term)));
+            }
+            if tokens.iter().skip(1).any(|t| t.position_increment != 1) {
+                let mut position = 0;
+                let terms = tokens.into_iter().enumerate().map(|(i, t)| {
+                    if i != 0 {
+                        position += t.position_increment
+                    }
+                    (t.term, position)
+                });
+                return PhraseQuery::with_positions(field, terms)
+                    .map(Clause::Phrase)
+                    .map_err(|e| ParseError::UnsupportedSyntax(open_pos, e.to_string()));
+            }
+            return Ok(clause_from_analyzed_terms(
+                field,
+                tokens.into_iter().map(|t| t.term).collect(),
+            ));
+        }
+        let terms: Vec<_> = text.split_whitespace().collect();
         if terms.is_empty() {
             return Ok(no_match_clause());
         }
@@ -1206,7 +1238,70 @@ impl<'a> Parser<'a> {
                 Some(c) => text.push(c),
             }
         }
-        Ok(Clause::Regexp(RegexpQuery::new(field, text)))
+        Ok(Clause::Regexp(RegexpQuery::new(
+            field,
+            self.normalize(field, &text)?,
+        )))
+    }
+
+    fn normalize(&self, field: &str, text: &str) -> Result<String, ParseError> {
+        let Some(a) = self.analyzer else {
+            return Ok(text.to_owned());
+        };
+        let bytes = a
+            .normalize(field, text)
+            .map_err(|e| ParseError::UnsupportedSyntax(self.pos, e.to_string()))?;
+        String::from_utf8(bytes).map_err(|e| ParseError::UnsupportedSyntax(self.pos, e.to_string()))
+    }
+
+    fn normalize_wildcard(&self, field: &str, text: &str) -> Result<String, ParseError> {
+        let mut out = String::new();
+        let mut start = 0;
+        let mut chars = text.char_indices();
+        while let Some((i, c)) = chars.next() {
+            if matches!(c, '*' | '?' | '\\') {
+                if i > start {
+                    out.push_str(&self.normalize(field, &text[start..i])?);
+                }
+                if c == '\\' {
+                    chars.next();
+                }
+                start = text.len() - chars.as_str().len();
+                out.push_str(&text[i..start]);
+            }
+        }
+        if start < text.len() {
+            out.push_str(&self.normalize(field, &text[start..])?);
+        }
+        Ok(out)
+    }
+
+    fn unicode_escape(&mut self) -> Result<char, ParseError> {
+        let start = self.pos - 2;
+        let invalid = || ParseError::UnsupportedSyntax(start, "invalid Unicode escape".into());
+        let mut value = 0;
+        for i in 0..2 {
+            let mut unit = 0;
+            for _ in 0..4 {
+                unit = unit * 16
+                    + self
+                        .advance()
+                        .and_then(|c| c.to_digit(16))
+                        .ok_or_else(invalid)?;
+            }
+            if i == 0 {
+                if !(0xd800..=0xdbff).contains(&unit) {
+                    return char::from_u32(unit).ok_or_else(invalid);
+                }
+                value = (unit - 0xd800) * 1024 + 0x10000;
+                if self.advance() != Some('\\') || self.advance() != Some('u') {
+                    return Err(invalid());
+                }
+            } else if (0xdc00..=0xdfff).contains(&unit) {
+                return char::from_u32(value + unit - 0xdc00).ok_or_else(invalid);
+            }
+        }
+        Err(invalid())
     }
 
     /// A bareword: runs of non-whitespace, non-`"/():^~` characters (with
@@ -1215,6 +1310,12 @@ impl<'a> Parser<'a> {
     /// [`Self::parse_tilde_suffix`]'s job, which is why a plain bareword also
     /// returns its raw, *unanalyzed* text as a [`BareToken`].
     fn parse_wordterm(&mut self, field: &str) -> Result<(Clause, Option<BareToken>), ParseError> {
+        if !self.allow_leading_wildcard && matches!(self.peek(), Some('*' | '?')) {
+            return Err(ParseError::UnsupportedSyntax(
+                self.pos,
+                "leading wildcard".into(),
+            ));
+        }
         // `text` is the fully-unescaped bareword, used for Term/Fuzzy/Prefix
         // (none of which re-interpret `\` at resolve time -- `PrefixQuery`
         // never does, and Term/Fuzzy match byte-for-byte). `wildcard_text`
@@ -1246,9 +1347,10 @@ impl<'a> Parser<'a> {
                     match self.advance() {
                         None => return Err(ParseError::UnexpectedEnd("a character after '\\'")),
                         Some(c) => {
+                            let escape_start = self.pos - 2;
+                            let c = if c == 'u' { self.unicode_escape()? } else { c };
                             text.push(c);
-                            wildcard_text.push('\\');
-                            wildcard_text.push(c);
+                            wildcard_text.extend(&self.chars[escape_start..self.pos]);
                             last_char_is_unescaped_star = false;
                         }
                     }
@@ -1292,16 +1394,19 @@ impl<'a> Parser<'a> {
                 // Safe to strip the last (unescaped, real) `*` off `text`
                 // for the prefix literal: PrefixQuery never re-interprets
                 // backslashes, so the fully-unescaped `text` is correct here.
-                let prefix = text[..text.len() - 1].to_string();
+                let prefix = self.normalize(field, &text[..text.len() - 1])?;
                 return Ok((Clause::Prefix(PrefixQuery::new(field, prefix)), None));
             }
             return Ok((
-                Clause::Wildcard(WildcardQuery::new(field, wildcard_text)),
+                Clause::Wildcard(WildcardQuery::new(
+                    field,
+                    self.normalize_wildcard(field, &wildcard_text)?,
+                )),
                 None,
             ));
         }
 
-        let terms = analyze_term_text(self.analyzer, &text);
+        let terms = analyze_term_text(self.analyzer, field, &text, self.pos)?;
         Ok((
             clause_from_analyzed_terms(field, terms),
             Some(BareToken::Text {
@@ -1317,11 +1422,12 @@ impl<'a> Parser<'a> {
 /// *unanalyzed* term -- real Lucene's `getFuzzyQuery` never runs the analyzer
 /// over a fuzzy term either.
 enum BareToken {
+    Quoted,
     Text { field: String, text: String },
 }
 
 fn is_field_char(c: char) -> bool {
-    c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '.'
+    c.is_alphanumeric() || c == '_' || c == '-' || c == '.'
 }
 
 /// Characters that end a bareword token -- whitespace, the delimiters this

@@ -3,6 +3,31 @@ use super::*;
 use crate::query::{BooleanQuery, PrefixQuery, WildcardQuery};
 
 #[test]
+fn normalize_literal_runs_and_preserve_quoted_positions() {
+    let stop = HashSet::from(["the".to_string()]);
+    let a = Analyzer::standard(Some(&stop));
+    let parse = |q| parse_query_with_analyzer(q, Some("f"), Some(&a)).unwrap();
+    assert_eq!(
+        parse(r"A\B?C"),
+        Clause::Wildcard(WildcardQuery::new("f", r"a\B?c"))
+    );
+    assert_eq!(
+        parse(r"\u0041?"),
+        Clause::Wildcard(WildcardQuery::new("f", r"\u0041?"))
+    );
+    assert_eq!(parse(r"tit\u006ce:FoO"), term("title", "foo"));
+    assert_eq!(
+        parse("foo-bar~0.8"),
+        Clause::Fuzzy(FuzzyQuery::new("f", "foo-bar").with_max_edits(1))
+    );
+    assert_eq!(parse(r#""Only"~2"#), term("f", "only"));
+    assert_eq!(
+        parse(r#""quick the fox""#),
+        Clause::Phrase(PhraseQuery::with_positions("f", [("quick", 0), ("fox", 2)]).unwrap())
+    );
+}
+
+#[test]
 fn deeply_nested_groups_are_refused_instead_of_overflowing_the_stack() {
     // The limits fit an unoptimised build on a 2 MiB thread; a coverage-
     // instrumented build's frames are larger, so run on a big stack.
@@ -561,15 +586,61 @@ fn fuzzy_explicit_edit_distance() {
 }
 
 #[test]
-fn fuzzy_edit_distance_over_two_is_an_error() {
-    let err = parse_query("body:cat~3", None).unwrap_err();
-    assert!(matches!(err, ParseError::InvalidFuzziness(_, _)));
+fn fuzzy_similarities_and_edit_distances_follow_float_to_edits() {
+    for (input, term, edits) in [
+        ("cat~3", "cat", 2),
+        ("cat~0.8", "cat", 0),
+        ("abcdef~0.8", "abcdef", 1),
+        ("cat~1.0", "cat", 1),
+        ("猫🐱~0.5", "猫🐱", 1),
+    ] {
+        assert_eq!(
+            parse_query(input, Some("body")).unwrap(),
+            Clause::Fuzzy(FuzzyQuery::new("body", term).with_max_edits(edits))
+        );
+    }
+    assert!(matches!(
+        parse_query("body:cat~1.2", None),
+        Err(ParseError::InvalidFuzziness(..))
+    ));
 }
 
 #[test]
-fn fuzzy_fractional_similarity_is_an_error() {
-    let err = parse_query("body:cat~0.8", None).unwrap_err();
-    assert!(matches!(err, ParseError::InvalidFuzziness(_, _)));
+fn unicode_escapes_and_leading_wildcards() {
+    let parse = |q| super::parse_query_with_options(q, Some("f"), None, DefaultOperator::Or, false);
+    assert_eq!(
+        parse(r"\u0041\ud83d\ude00").unwrap(),
+        Clause::Term(TermQuery::new("f", "A😀"))
+    );
+    for bad in [r"\u00", r"\uZZZZ", r"\ud800", "*foo", "?bar"] {
+        assert!(parse(bad).is_err(), "{bad}");
+    }
+    assert_eq!(
+        parse(r"\*foo").unwrap(),
+        Clause::Term(TermQuery::new("f", "*foo"))
+    );
+}
+
+#[test]
+fn multi_field_uses_the_field_analyzer() {
+    use lucene_analysis::miscellaneous::PerFieldAnalyzerWrapper;
+    let a = PerFieldAnalyzerWrapper::new(
+        Analyzer::standard(None),
+        std::collections::HashMap::from([("title".into(), Analyzer::keyword())]),
+    )
+    .into_analyzer();
+    let Clause::Boolean(q) =
+        super::parse_multi_field_query("Quick", &["title", "body"], Some(&a)).unwrap()
+    else {
+        panic!("expected disjunction")
+    };
+    assert_eq!(
+        q.should,
+        vec![
+            Clause::Term(TermQuery::new("title", "Quick")),
+            Clause::Term(TermQuery::new("body", "quick"))
+        ]
+    );
 }
 
 #[test]
@@ -1091,37 +1162,32 @@ fn bareword_analyzer_splits_into_multiple_tokens_becomes_phrase() {
 }
 
 #[test]
-fn wildcard_pattern_text_is_not_analyzed() {
-    // Uppercase letters in a wildcard pattern must survive untouched --
-    // the analyzer must never see wildcard/prefix/fuzzy/regexp pattern
-    // text.
+fn wildcard_pattern_text_uses_normalization() {
     let analyzer = Analyzer::standard(None);
     let clause = parse_query_with_analyzer("body:C?T", None, Some(&analyzer)).unwrap();
-    assert_eq!(clause, Clause::Wildcard(WildcardQuery::new("body", "C?T")));
+    assert_eq!(clause, Clause::Wildcard(WildcardQuery::new("body", "c?t")));
 }
 
 #[test]
-fn prefix_pattern_text_is_not_analyzed() {
+fn prefix_pattern_text_uses_normalization() {
     let analyzer = Analyzer::standard(None);
     let clause = parse_query_with_analyzer("body:CA*", None, Some(&analyzer)).unwrap();
-    assert_eq!(clause, Clause::Prefix(PrefixQuery::new("body", "CA")));
+    assert_eq!(clause, Clause::Prefix(PrefixQuery::new("body", "ca")));
 }
 
 #[test]
-fn fuzzy_pattern_text_is_not_analyzed() {
+fn fuzzy_pattern_text_uses_normalization() {
     let analyzer = Analyzer::standard(None);
     let clause = parse_query_with_analyzer("body:CAT~", None, Some(&analyzer)).unwrap();
-    assert_eq!(clause, Clause::Fuzzy(FuzzyQuery::new("body", "CAT")));
+    assert_eq!(clause, Clause::Fuzzy(FuzzyQuery::new("body", "cat")));
 }
 
 #[test]
-fn regexp_pattern_text_is_not_analyzed() {
-    // A would-be-stopword-shaped substring ("the") inside the pattern
-    // must survive verbatim, and case must be untouched.
+fn regexp_pattern_text_uses_normalization() {
     let stopwords: HashSet<String> = ["the".to_string()].into_iter().collect();
     let analyzer = Analyzer::standard(Some(&stopwords));
     let clause = parse_query_with_analyzer("body:/THE.*/", None, Some(&analyzer)).unwrap();
-    assert_eq!(clause, Clause::Regexp(RegexpQuery::new("body", "THE.*")));
+    assert_eq!(clause, Clause::Regexp(RegexpQuery::new("body", "the.*")));
 }
 
 #[test]
