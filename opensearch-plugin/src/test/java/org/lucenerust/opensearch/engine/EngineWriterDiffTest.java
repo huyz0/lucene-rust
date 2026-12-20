@@ -157,7 +157,7 @@ public final class EngineWriterDiffTest {
         check(scan.apply("{\"properties\":{\"s\":{\"type\":\"completion\"}}}") == null, "completion is served");
         check(scan.apply("{\"properties\":{\"o\":{\"properties\":{\"s\":{\"type\":\"completion\"}}}}}") == null, "nested completion is served");
         check(scan.apply("{\"properties\":{\"v\":{\"type\":\"knn_vector\",\"dimension\":4}}}") == null, "knn_vector is served");
-        check("t.tv (term_vector)".equals(scan.apply("{\"properties\":{\"t\":{\"type\":\"text\",\"fields\":{\"tv\":{\"type\":\"text\",\"term_vector\":\"yes\"}}}}}")), "multi-field falls back");
+        check(scan.apply("{\"properties\":{\"t\":{\"type\":\"text\",\"fields\":{\"tv\":{\"type\":\"text\",\"term_vector\":\"yes\"}}}}}") == null, "term vector multi-field is served");
         String dyn = scan.apply("{\"dynamic_templates\":[{\"sugg\":{\"match\":\"*_s\",\"mapping\":{\"type\":\"completion\"}}}]}");
         check(dyn == null, "completion dynamic template is served");
     }
@@ -927,7 +927,11 @@ public final class EngineWriterDiffTest {
             tv.setStoreTermVectors(true);
             ParseContext.Document d = new ParseContext.Document();
             d.add(new Field("tv", "a b", tv));
-            check(refused(w, d, "term vectors"), "term vectors are refused");
+            w.addDocument(d, null);
+            FieldType positioned = new FieldType(tv);
+            positioned.setStoreTermVectorPositions(true);
+            d.add(new Field("tv", "b", positioned));
+            check(refused(w, d, "storeTermVectorPositions changed"), "mixed term vector options are refused");
             ParseContext.Document inconsistent = new ParseContext.Document();
             inconsistent.add(new StringField("x", "a", Field.Store.NO));
             w.addDocument(inconsistent, null);
@@ -940,7 +944,7 @@ public final class EngineWriterDiffTest {
             w.addDocument(inconsistent, null);
             w.commit();
             check(w.getTragicException() == null, "refusals are not tragic");
-            check(w.getPendingNumDocs() == 2, "two documents indexed, got " + w.getPendingNumDocs());
+            check(w.getPendingNumDocs() == 3, "three documents indexed, got " + w.getPendingNumDocs());
             w.close();
             checkIndex("refusals", dir);
         } finally {

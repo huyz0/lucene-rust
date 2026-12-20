@@ -681,7 +681,7 @@ public final class AcceleratedEngineSupport {
 
     /**
      * The first field of {@code mapping} (a mapping's source, as parsed) whose documents the Rust
-     * writer would refuse -- term vectors and, beside the
+     * writer would refuse beside the
      * stock k-NN plugin, its {@code knn_vector} fields, in its properties or dynamic templates -- or
      * {@code null}. An index that only inherits {@link #ENGINE_DEFAULT} and is created
      * with such a mapping is served by OpenSearch's engine; one that asked for the Rust engine
@@ -710,10 +710,6 @@ public final class AcceleratedEngineSupport {
                     Object type = field.get("type");
                     if (refuseKnnVector && "knn_vector".equals(type)) {
                         return e.getKey() + " (" + type + ")";
-                    }
-                    Object tv = field.get("term_vector");
-                    if (tv != null && "no".equals(tv) == false) {
-                        return e.getKey() + " (term_vector)";
                     }
                     @SuppressWarnings("unchecked")
                     String nested = unsupportedField((Map<String, Object>) field);

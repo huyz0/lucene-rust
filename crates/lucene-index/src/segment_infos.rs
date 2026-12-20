@@ -65,12 +65,8 @@ pub enum Error {
     InvalidSciIdMarker(u8),
     #[error("invalid doc-values field count: {0} (segment={1})")]
     InvalidDocValuesFieldCount(i32, String),
-    #[error(
-        "segment {0} carries incremental doc-values overlays (Lucene 10.6 \
-         IndexWriterConfig.setMaxDocValuesOverlays), which this reader does not apply; \
-         reading the base column would return stale values"
-    )]
-    UnsupportedDocValuesOverlays(String),
+    #[error("invalid doc-values overlay in segment {0}")]
+    InvalidDocValuesOverlay(String),
     #[error(
         "creation version [{created}.x] can't be greater than the version that wrote the segment \
          infos: [{major}.{minor}.{bugfix}]"
@@ -698,6 +694,7 @@ pub fn parse(buf: &[u8], generation: i64) -> Result<SegmentInfos> {
             let files = input.read_set_of_strings()?;
             dv_update_files.push((field_number, files));
         }
+        let mut dv_overlays = Vec::new();
         if header.version >= VERSION_10_6 {
             let num_overlay_fields = input.read_be_i32()?;
             if num_overlay_fields < 0 || num_overlay_fields as usize > input.remaining() {
@@ -706,8 +703,33 @@ pub fn parse(buf: &[u8], generation: i64) -> Result<SegmentInfos> {
                     segment_name,
                 ));
             }
-            if num_overlay_fields > 0 {
-                return Err(Error::UnsupportedDocValuesOverlays(segment_name));
+            let mut seen = std::collections::HashSet::new();
+            for _ in 0..num_overlay_fields {
+                let field = input.read_be_i32()?;
+                let base = input.read_be_u64()? as i64;
+                let count = input.read_be_i32()?;
+                if field < 0
+                    || !seen.insert(field)
+                    || base < -1
+                    || base == 0
+                    || count <= 0
+                    || count as usize > input.remaining() / 8
+                {
+                    return Err(Error::InvalidDocValuesOverlay(segment_name));
+                }
+                let mut deltas = Vec::with_capacity(count as usize);
+                for _ in 0..count {
+                    let gen = input.read_be_u64()? as i64;
+                    if gen <= 0
+                        || gen <= base
+                        || gen > doc_values_gen
+                        || deltas.last().is_some_and(|prev| gen >= *prev)
+                    {
+                        return Err(Error::InvalidDocValuesOverlay(segment_name));
+                    }
+                    deltas.push(gen);
+                }
+                dv_overlays.push((field, base, deltas));
             }
         }
 
@@ -723,7 +745,7 @@ pub fn parse(buf: &[u8], generation: i64) -> Result<SegmentInfos> {
             sci_id,
             field_infos_files,
             dv_update_files,
-            dv_overlays: Vec::new(),
+            dv_overlays,
             // Java's `SegmentCommitInfo` constructor derives all three from
             // the generations it just read; the `0` sentinel does that
             // lazily (see `SegmentCommitInfo::next_write_del_gen`).

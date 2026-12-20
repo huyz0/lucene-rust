@@ -13,7 +13,7 @@ Each row is something `AcceleratedSearchPlugin` registers. Where a stock plugin 
 
 | OpenSearch extension point | What the plugin plugs in |
 |---|---|
-| `EnginePlugin` engine factory | The accelerated engine for indices that opt in: writer, merges, refresh, realtime search, translog. Stock follower engine for CCR. |
+| `EnginePlugin` engine factory | The accelerated writer, merges, refresh, realtime search and translog. Term vectors follow each field's mapping even when added to a live index. Stock follower engine for CCR. |
 | `EnginePlugin` codec service | k-NN and sparse codecs per index setting. |
 | `SearchPlugin` query phase searcher | Encodes the request for native execution; falls back to Lucene and counts the reason. |
 | `SearchPlugin` queries, search exts, highlighters, collector contexts, concurrent-search decider | `neural_sparse`, `max_sim`, native joins, `hybrid`, and `knn`, `neural`, `agentic_search`\*; `ext.rerank`; native `unified`, `plain` and `fvh` highlighters; k-NN's concurrent decider\*. |
@@ -41,6 +41,7 @@ are the files Lucene reads, and the other way round.
 | | |
 |---|---|
 | **Pinned Lucene** | 10.6.1. The index format written is 10.5's by default and 10.6's on request, so a node whose Lucene is older can still open new segments. |
+| **Incremental doc values** | The Rust directory reader resolves Lucene 10.6 numeric, binary and sorted numeric overlays into a single column in memory. Opening a field can cost memory proportional to its full contents. Rust updates replace the entire affected column. |
 | **What is ported** | Codecs, index writing and merging, searching, aggregations, facets, grouping, highlighting, query parsing, spatial, suggesters, the join, misc and sandbox modules, and the analysis modules with their language dictionaries. Every class of every 10.6.0 module is `ported` or `not-needed` with a reason in the [parity ledger](https://github.com/huyz0/lucene-rust/blob/main/docs/parity.md); rows marked partial name their gaps. |
 | **Old segments** | Segments written by older Lucene majors are read and can be rewritten; Lucene 8 and earlier are not supported. |
 | **Upstream** | [Lucene port anchor](contributing/gates/lucene-port-anchor.md) says which Lucene state the port is based on and how to list what landed upstream since. |

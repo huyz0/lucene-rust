@@ -3227,9 +3227,7 @@ fn check_doc_values(
     }
 }
 
-/// One doc-values column as [`check_doc_values`] reads it: a base
-/// `PerFieldDocValuesFormat` instance's `.dvm`/`.dvd`(/`.dvs`), or one update
-/// generation's, with the segment suffix every one of its headers carries.
+/// A base, generation or resolved overlay column for [`check_doc_values`].
 struct DocValuesColumn {
     meta: doc_values::DocValuesMeta,
     dvd: lucene_store::directory::Input,
@@ -3247,18 +3245,9 @@ fn column_key(fi: &field_infos::FieldInfo) -> (i64, String) {
     )
 }
 
-/// `SegmentDocValuesProducer`'s choice of producer for one field, opened:
-/// the update generation `docValuesGen` names (whose `.dvm` describes that
-/// one field, so it is parsed against it alone, as Java hands the
-/// generation's producer a one-field `FieldInfos`), or the base column of the
-/// format instance the field's attributes name. A base field with no
-/// attributes falls back to the first `.dvm` the `.si` lists, the one column
-/// a single-format segment has.
-///
-/// `wants_dvs` opens the column's `.dvs` skip-index file: true when any
-/// field that reads this column declares a skip index. `verify_dvd` checks
-/// the `.dvd`'s header and footer, which the value checks do once and the
-/// sort and soft-deletes checks, re-reading the same column, do not repeat.
+/// Resolve overlays first, then single-field updates and base columns.
+/// Open skip data on demand and verify each physical column once during value checks.
+/// Overlay layers always need verification before their bytes are discarded.
 fn open_field_column(
     dir: &dyn Directory,
     commit: &SegmentCommitInfo,
@@ -3268,6 +3257,16 @@ fn open_field_column(
     wants_dvs: bool,
     verify_dvd: bool,
 ) -> Result<DocValuesColumn, String> {
+    if let Some((meta, dvd)) =
+        crate::field_updates::open_overlay(dir, commit, fi).map_err(|e| e.to_string())?
+    {
+        return Ok(DocValuesColumn {
+            meta,
+            dvd,
+            dvs: None,
+            suffix: String::new(),
+        });
+    }
     let component = crate::field_updates::field_per_field_component(fi);
     let (dvm_name, dvd_name, dvs_name, dvp_name, suffix, only);
     if fi.doc_values_gen != -1 {

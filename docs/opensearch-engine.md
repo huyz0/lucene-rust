@@ -177,6 +177,14 @@ pass is 82 to 85k against stock's 53 to 56k). The JSON read itself takes about
 0.5 microseconds of a document's 25: the gain is the document mapper and field
 encoder the library replaces.
 
+## Term vectors
+
+The writer indexes term vectors on fields added at creation or by a later
+mapping update. Positions, offsets and payloads follow the field's
+`term_vector` options independently of `index_options`. The comparison in
+`opensearch-plugin/e2e/compare_term_vectors.py` checks single and bulk writes,
+merge, reopen and search against a stock node.
+
 ## What it refuses
 
 When an index is created:
@@ -194,7 +202,6 @@ mapping outside any template -- has its documents refused this way on an
 index that never asked for the accelerated engine. Set `index.engine.accelerated:
 false` on such indices, or add their fields to the creation mapping:
 
-- term vectors
 - vector fields
 - custom term frequencies
 - any per-field postings or doc-values format other than Lucene104 / Lucene90

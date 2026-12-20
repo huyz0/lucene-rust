@@ -407,6 +407,20 @@ final class DocumentEncoder {
             return fields.get(name);
         }
 
+        Inverted inverted(String name, IndexableFieldType type) {
+            Inverted postings = inverted(name, type.indexOptions());
+            if (type.storeTermVectors()) {
+                // TermVectorsConsumerPerField receives the same tokens, but has
+                // independent frequencies, positions, offsets and payloads.
+                postings.vectorFlags = Inverted.vectorOptions(type);
+                IndexOptions vectorOptions = type.storeTermVectorOffsets()
+                    ? IndexOptions.DOCS_AND_FREQS_AND_POSITIONS_AND_OFFSETS
+                    : type.storeTermVectorPositions() ? IndexOptions.DOCS_AND_FREQS_AND_POSITIONS : IndexOptions.DOCS_AND_FREQS;
+                postings.vector = inverted(name, vectorOptions);
+            }
+            return postings;
+        }
+
         Inverted inverted(String name, IndexOptions options) {
             if (used == pool.size()) {
                 pool.add(new Inverted(blocks));
@@ -528,7 +542,7 @@ final class DocumentEncoder {
                 pf.texts.add(field.stringValue());
             } else if (type.indexOptions() != IndexOptions.NONE) {
                 if (pf.inverted == null) {
-                    pf.inverted = ws.inverted(pf.schema.name, type.indexOptions());
+                    pf.inverted = ws.inverted(pf.schema.name, type);
                 }
                 invert(pf.inverted, field);
             }
@@ -633,6 +647,9 @@ final class DocumentEncoder {
      * this document.
      */
     private void invert(Inverted inv, IndexableField field) throws IOException {
+        if (inv.vector != null) {
+            inv.checkVectorOptions(field.fieldType());
+        }
         if (field.invertableType() == InvertableType.BINARY) {
             invertTerm(inv, field);
             return;
@@ -762,6 +779,24 @@ final class DocumentEncoder {
         boolean hasFreq;
         boolean hasProx;
         boolean hasOffsets;
+        Inverted vector;
+        int vectorFlags;
+
+        static int vectorOptions(IndexableFieldType type) {
+            return (type.storeTermVectorPositions() ? 1 : 0) | (type.storeTermVectorOffsets() ? 2 : 0)
+                | (type.storeTermVectorPayloads() ? 4 : 0);
+        }
+
+        void checkVectorOptions(IndexableFieldType type) {
+            int changed = vectorFlags ^ vectorOptions(type);
+            if (changed != 0) {
+                String option = (changed & 1) != 0 ? "Positions" : (changed & 2) != 0 ? "Offsets" : "Payloads";
+                throw new IllegalArgumentException(
+                    "all instances of a given field name must have the same term vectors settings (storeTermVector"
+                        + option + " changed for field=\"" + name + "\")"
+                );
+            }
+        }
         int position;
         int length;
         int numOverlap;
@@ -830,6 +865,8 @@ final class DocumentEncoder {
         /** A fresh state for field {@code name}; {@link #terms} is already empty. */
         void reset(String name, IndexOptions options) {
             terms.reinit();
+            vector = null;
+            vectorFlags = 0;
             this.name = name;
             this.options = options;
             hasFreq = options.compareTo(IndexOptions.DOCS_AND_FREQS) >= 0;
@@ -847,6 +884,10 @@ final class DocumentEncoder {
 
         /** {@code TermsHashPerField.add}: {@code newTerm} or {@code addTerm} for this document. */
         void add(BytesRef term, int termFreq, int startOffset, int endOffset, BytesRef payload, String fieldName) {
+            if (vector != null) {
+                vector.position = position;
+                vector.add(term, termFreq, startOffset, endOffset, (vectorFlags & 4) != 0 ? payload : null, fieldName);
+            }
             if (term.length > IndexWriter.MAX_TERM_LENGTH) {
                 byte[] prefix = Arrays.copyOfRange(term.bytes, term.offset, term.offset + 30);
                 throw new IllegalArgumentException(
@@ -917,6 +958,10 @@ final class DocumentEncoder {
         /** The field's entry of the blob, norm computed as {@code PerField.finish} does. */
         void write(Blob b, int number, Similarity similarity, int indexCreatedVersionMajor) {
             b.i32(number);
+            if (vector != null && vector.terms.size() > 0) {
+                b.u8(3).u8(vectorFlags);
+                vector.writeTerms(b);
+            }
             if (similarity == null) {
                 b.u8(0);
             } else {
@@ -942,6 +987,10 @@ final class DocumentEncoder {
                 }
                 b.u8(1).i64(norm);
             }
+            writeTerms(b);
+        }
+
+        private void writeTerms(Blob b) {
             int n = terms.size();
             b.i32(n);
             BytesRef scratch = new BytesRef();
