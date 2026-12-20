@@ -120,6 +120,8 @@ pub(crate) enum Bulk<'a> {
     /// The same over `ReqOptSumScorer(ReqExclScorer(ConjunctionScorer,
     /// TermScorer), TermScorer)` (`+a +b ?c -d`).
     ReqExclOptTerm(Box<ReqExclOptTerm<'a>>, f32),
+    /// The same approximation with cached prohibited term membership.
+    ReqBitsExclOptTerm(Box<ReqExclOptTerm<'a, super::cache::CachedScorer>>, f32),
     /// `ReqExclBulkScorer`.
     ReqExcl(Box<Bulk<'a>>, BoxScorer<'a>, FixedBitSet),
     /// A dismax of terms, a window at a time. See `DisMaxBulk`.
@@ -156,8 +158,8 @@ pub(crate) type ReqOptTermSum<'a> = ReqOptSumScorer<TermScorer<'a>, TermSum<'a>>
 pub(crate) type FilterOptTermSum<'a> = ReqOptSumScorer<ZeroScorer<TermScorer<'a>>, TermSum<'a>>;
 
 /// [`Bulk::ReqExclOptTerm`]' scorer.
-pub(crate) type ReqExclOptTerm<'a> =
-    ReqOptSumScorer<ReqExclScorer<LegConjunctionScorer<'a>, TermScorer<'a>>, TermScorer<'a>>;
+pub(crate) type ReqExclOptTerm<'a, E = TermScorer<'a>> =
+    ReqOptSumScorer<ReqExclScorer<LegConjunctionScorer<'a>, E>, TermScorer<'a>>;
 
 impl<'a> Bulk<'a> {
     pub(crate) fn scorer(s: BoxScorer<'a>) -> Self {
@@ -202,6 +204,7 @@ impl<'a> Bulk<'a> {
             Bulk::ReqBitsOptTerm(s, _) => super::Scorer::cost(&**s),
             Bulk::ReqOptTermSum(s, _) => super::Scorer::cost(&**s),
             Bulk::FilterOptTermSum(s, _) => super::Scorer::cost(&**s),
+            Bulk::ReqBitsExclOptTerm(s, _) => super::Scorer::cost(&**s),
             Bulk::ReqExclOptTerm(s, _) => super::Scorer::cost(&**s),
             Bulk::ReqExcl(req, ..) => req.cost(),
             Bulk::Combined(window) => window.cost(),
@@ -235,6 +238,7 @@ impl<'a> Bulk<'a> {
             Bulk::ReqBitsOptTerm(..) => "req_bits_opt_term",
             Bulk::ReqOptTermSum(..) => "req_opt_term_sum",
             Bulk::FilterOptTermSum(..) => "filter_opt_term_sum",
+            Bulk::ReqBitsExclOptTerm(..) => "req_bits_excl_opt_term",
             Bulk::ReqExclOptTerm(..) => "req_excl_opt_term",
             Bulk::ReqExcl(..) => "req_excl",
             Bulk::DisMax(..) => "dismax",
@@ -309,6 +313,9 @@ impl<'a> Bulk<'a> {
             ),
             Bulk::ReqScorerOpt(req, leg) => {
                 req_scorer_opt_score(&mut **req, leg, live_docs, collector, min, max)
+            }
+            Bulk::ReqBitsExclOptTerm(s, published) => {
+                default_score(&mut **s, published, mode, live_docs, collector, min, max)
             }
             Bulk::ReqExclOptTerm(s, published) => {
                 default_score(&mut **s, published, mode, live_docs, collector, min, max)
@@ -1909,9 +1916,34 @@ pub(crate) fn bulk_boolean_own<'a>(
             true,
         );
         let excl = must_not.pop().expect("one prohibited clause").into_leg();
-        let req = ReqExclScorer::new(Box::new(conj), Box::new(TermScorer::new(excl, false)));
+        let mut excl = TermScorer::new(excl, false);
         let (opt, _) = should.pop().expect("one optional clause");
         let opt = Box::new(TermScorer::new(opt.into_leg(), true));
+        // A sparse lead rarely probes the exclusion. Keep its postings
+        // cursor, and do not count such a search towards mask admission.
+        if let (Some(cache), Some(max_doc), [clause]) =
+            (ctx.cache, ctx.max_doc, q.must_not.as_slice())
+        {
+            if q.must.len() == 2
+                && q.filter.is_empty()
+                && super::Scorer::cost(&conj).saturating_mul(4) >= i64::from(max_doc)
+            {
+                if let Some(super::cache::CacheResult::Hit(set)) =
+                    cache.exclusion_mask(clause, max_doc, &mut excl)?
+                {
+                    let exclude = super::cache::CachedScorer::new(set);
+                    let req = ReqExclScorer::new(
+                        Box::new(conj.prefer_sequential_pair()),
+                        Box::new(exclude),
+                    );
+                    return Ok(Some(Bulk::ReqBitsExclOptTerm(
+                        Box::new(ReqExclOptTerm::new(Box::new(req), opt, true)?),
+                        0.0,
+                    )));
+                }
+            }
+        }
+        let req = ReqExclScorer::new(Box::new(conj), Box::new(excl));
         Some(Bulk::ReqExclOptTerm(
             Box::new(ReqExclOptTerm::new(Box::new(req), opt, true)?),
             0.0,

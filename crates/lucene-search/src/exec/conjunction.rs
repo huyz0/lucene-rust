@@ -340,6 +340,7 @@ impl Scorer for BlockMaxConjunctionScorer<'_> {
 pub(crate) struct LegConjunctionScorer<'a> {
     /// Cheapest first; `legs[0]` leads.
     legs: Vec<TermLeg<'a>>,
+    sequential_pair: bool,
     /// Indices into `legs` of the scoring ones.
     scoring: Vec<usize>,
     /// `TOP_SCORES`: a lone scoring leg may be handed a threshold, after
@@ -379,12 +380,20 @@ impl<'a> LegConjunctionScorer<'a> {
         }
         Self {
             legs,
+            sequential_pair: false,
             scoring: scoring_idx,
             top_scores,
             impacts: false,
             is_scoring,
             buf: crate::bulk_scorer::DocScores::default(),
         }
+    }
+
+    /// The lead and follower are both dense scoring terms. A lone scoring
+    /// leg can receive a competitive threshold and must use its impacts.
+    pub(super) fn prefer_sequential_pair(mut self) -> Self {
+        self.sequential_pair = self.scoring.len() == 2 && self.legs.len() == 2;
+        self
     }
 
     #[inline]
@@ -450,6 +459,36 @@ impl Scorer for LegConjunctionScorer<'_> {
     }
 
     fn advance(&mut self, target: i32) -> Result<i32> {
+        // The two scoring terms of a nested conjunction never receive a
+        // competitive score individually. Step the lead directly on adjacent
+        // targets, keeping its decoded documents in sequential order.
+        if self.sequential_pair {
+            if let [lead, other] = self.legs.as_mut_slice() {
+                let mut doc = if target == lead.doc_id().saturating_add(1) {
+                    lead.next_doc()?
+                } else {
+                    lead.advance(target)?
+                };
+                while doc != NO_MORE_DOCS {
+                    let mut at = other.doc_id();
+                    if at < doc {
+                        match crate::bulk_scorer::BulkLeg::advance_exact_cheap(other, doc) {
+                            Some(true) => break,
+                            Some(false) => {
+                                doc = lead.next_doc()?;
+                                continue;
+                            }
+                            None => at = other.advance(doc)?,
+                        }
+                    }
+                    if at == doc {
+                        break;
+                    }
+                    doc = lead.advance(at)?;
+                }
+                return Ok(doc);
+            }
+        }
         let doc = self.advance_leg(0, target)?;
         self.do_next(doc)
     }
