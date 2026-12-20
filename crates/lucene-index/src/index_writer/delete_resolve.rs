@@ -1,5 +1,35 @@
 use super::*;
 
+// A query can read a column updated by the same batch. On a partial failure
+// replaying against the new values could delete additional documents.
+pub(super) fn retry_snapshot(
+    packets: &[FrozenBufferedUpdates],
+    committed: &[SegmentCommitInfo],
+    flushed: &[SegmentCommitInfo],
+) -> Option<Vec<SegmentCommitInfo>> {
+    (packets.iter().any(|p| !p.delete_queries.is_empty())
+        && packets.iter().any(|p| !p.field_updates.is_empty()))
+    .then(|| committed.iter().chain(flushed).cloned().collect())
+}
+
+pub(super) fn restore_snapshot(
+    snapshot: Option<Vec<SegmentCommitInfo>>,
+    committed: &mut [SegmentCommitInfo],
+    flushed: &mut [SegmentCommitInfo],
+) {
+    let Some(snapshot) = snapshot else { return };
+    for (mut before, after) in snapshot
+        .into_iter()
+        .zip(committed.iter_mut().chain(flushed))
+    {
+        // Never reuse the names of files the failed attempt may have created.
+        before.set_next_write_del_gen(after.next_write_del_gen());
+        before.set_next_write_field_infos_gen(after.next_write_field_infos_gen());
+        before.set_next_write_doc_values_gen(after.next_write_doc_values_gen());
+        *after = before;
+    }
+}
+
 /// Everything resolving a buffered delete against one segment needs, owned:
 /// this port's slice of Java's `ReadersAndUpdates`. [`OpenedDeleteSegment::view`]
 /// turns it into the borrowed form the resolvers take, which is the only way to
@@ -104,7 +134,7 @@ impl IndexingConfig {
         // predicate every filter below uses, so the mapping cannot be applied
         // in one place and forgotten in another.
         let owned = self.open_segment_for_deletes(dir, sci)?;
-        let opened = owned.view()?;
+        let opened = owned.view(dir, sci)?;
         let max_doc = opened.max_doc;
         // A doc id the postings decoder produced out of range is the
         // `DocOutOfRange` corruption `deletes::mark_deleted` reports; checking
@@ -279,7 +309,7 @@ impl IndexingConfig {
             )?;
         }
         // `PendingDeletes.isFullyDeleted`: `getDelCount() == info.info.maxDoc()`.
-        Ok(i64::from(sci.del_count) == opened.max_doc as i64)
+        Ok(i64::from(sci.del_count) == max_doc as i64)
     }
 
     /// Writes one doc-values-update generation for `sci` --
@@ -493,7 +523,11 @@ impl IndexingConfig {
 }
 
 impl OpenedDeleteSegment {
-    pub(super) fn view(&self) -> Result<DeleteSegmentView<'_>> {
+    fn view<'a>(
+        &'a self,
+        dir: &'a dyn Directory,
+        sci: &'a SegmentCommitInfo,
+    ) -> Result<DeleteSegmentView<'a>> {
         let doc_in = match &self.postings.doc_input {
             Some(bytes) if self.postings.combined => {
                 Some(lucene_codecs::postings::DocInput::validated(bytes))
@@ -506,6 +540,8 @@ impl OpenedDeleteSegment {
             None => None,
         };
         Ok(DeleteSegmentView {
+            dir,
+            sci,
             max_doc: self.max_doc,
             live_docs: self.live_docs.as_ref(),
             fields: &self.postings.fields,
@@ -516,6 +552,8 @@ impl OpenedDeleteSegment {
 
 /// The borrowed view of an [`OpenedDeleteSegment`] the delete resolvers take.
 pub(super) struct DeleteSegmentView<'a> {
+    pub(super) dir: &'a dyn Directory,
+    pub(super) sci: &'a SegmentCommitInfo,
     pub(super) max_doc: usize,
     pub(super) live_docs: Option<&'a FixedBitSet>,
     pub(super) fields: &'a lucene_codecs::blocktree::BlockTreeFields,

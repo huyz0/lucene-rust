@@ -50,6 +50,7 @@ mod bulk_scorer;
 pub mod collector;
 pub mod collectors;
 pub mod common_terms;
+pub mod delete_query;
 pub mod derived_source;
 pub mod directory_reader;
 pub mod doc_value_query;
