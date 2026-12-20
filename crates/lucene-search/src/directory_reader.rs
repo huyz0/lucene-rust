@@ -2698,12 +2698,8 @@ pub type SegmentNorms<'a> = Vec<HashMap<String, crate::field_norms::FieldNorms<'
 pub struct DirectoryReader {
     pub segment_infos: SegmentInfos,
     segments: Vec<SegmentReader>,
-    /// One bounded join scope, never shared across reader views.
-    pub(crate) scoped_joins: crate::join::scoped::Cache,
-    /// Keyword fields' global ordinals, built on first use and kept for the
-    /// reader's life -- the `OrdinalMap` Lucene caches per reader and field.
-    global_ords:
-        std::sync::Mutex<std::collections::HashMap<String, Arc<crate::global_ords::GlobalOrds>>>,
+    /// Global ordinals cached for this reader view.
+    pub(crate) ordinals: crate::global_ords::ReaderOrdinals,
     /// Global ordinals of the readers made from this one with segments
     /// appended ([`Self::with_readers_appended`]), which share its segments.
     appended_ords: Arc<crate::global_ords::GlobalOrdsCache>,
@@ -2909,8 +2905,7 @@ impl DirectoryReader {
         Ok(DirectoryReader {
             segment_infos,
             segments,
-            scoped_joins: Default::default(),
-            global_ords: std::sync::Mutex::default(),
+            ordinals: Default::default(),
             appended_ords: Arc::default(),
             ords_cache: None,
             norm_tables: std::sync::Mutex::default(),
@@ -2947,13 +2942,8 @@ impl DirectoryReader {
             return self.global_ords(field);
         }
         let slot = format!("\u{1}{field}");
-        if let Some(g) = self
-            .global_ords
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(&slot)
-        {
-            return Ok(Arc::clone(g));
+        if let Some(g) = self.ordinals.get(&slot) {
+            return Ok(g);
         }
         let built = match &self.ords_cache {
             Some(cache) => cache.ords_with(&self.segments, field, true)?,
@@ -2970,8 +2960,7 @@ impl DirectoryReader {
         } else {
             self.global_ords(field)?
         };
-        let mut map = self.global_ords.lock().unwrap_or_else(|e| e.into_inner());
-        Ok(map.entry(slot).or_insert(built).clone())
+        Ok(self.ordinals.publish(slot, built))
     }
 
     /// `field`'s global ordinals over this reader's segments, built on the
@@ -2980,17 +2969,9 @@ impl DirectoryReader {
     /// # Errors
     /// What building them reports ([`crate::global_ords::GlobalOrds::build`]).
     pub fn global_ords(&self, field: &str) -> crate::Result<Arc<crate::global_ords::GlobalOrds>> {
-        let cached = |m: &std::collections::HashMap<
-            String,
-            Arc<crate::global_ords::GlobalOrds>,
-        >| { m.get(field).cloned() };
-        // A poisoned lock only means another thread panicked while holding
-        // it; the map it guards is always whole.
-        if let Some(g) = cached(&self.global_ords.lock().unwrap_or_else(|e| e.into_inner())) {
+        if let Some(g) = self.ordinals.get(field) {
             return Ok(g);
         }
-        // Built outside the lock: two threads may both build, and one's map
-        // is kept -- the same map either way.
         let built = match &self.ords_cache {
             Some(cache) => cache.ords(&self.segments, field)?,
             None => Arc::new(crate::global_ords::GlobalOrds::build(
@@ -2998,8 +2979,7 @@ impl DirectoryReader {
                 field,
             )?),
         };
-        let mut map = self.global_ords.lock().unwrap_or_else(|e| e.into_inner());
-        Ok(map.entry(field.to_string()).or_insert(built).clone())
+        Ok(self.ordinals.publish(field.to_string(), built))
     }
 
     /// `DirectoryReader.openIfChanged(DirectoryReader)`-equivalent: checks
@@ -3101,8 +3081,7 @@ impl DirectoryReader {
         DirectoryReader {
             segment_infos: self.segment_infos.clone(),
             segments,
-            scoped_joins: Default::default(),
-            global_ords: std::sync::Mutex::default(),
+            ordinals: Default::default(),
             appended_ords: Arc::default(),
             ords_cache: None,
             norm_tables: std::sync::Mutex::default(),
@@ -3139,8 +3118,7 @@ impl DirectoryReader {
         Ok(DirectoryReader {
             segment_infos: self.segment_infos.clone(),
             segments,
-            scoped_joins: Default::default(),
-            global_ords: std::sync::Mutex::default(),
+            ordinals: Default::default(),
             appended_ords: Arc::default(),
             // A view of a view shares its parent's: their segments are the
             // same reader's.
@@ -3191,8 +3169,7 @@ impl DirectoryReader {
         Ok(DirectoryReader {
             segment_infos: self.segment_infos.clone(),
             segments,
-            scoped_joins: Default::default(),
-            global_ords: std::sync::Mutex::default(),
+            ordinals: Default::default(),
             appended_ords: Arc::default(),
             ords_cache: None,
             norm_tables: std::sync::Mutex::default(),
@@ -3218,8 +3195,7 @@ impl DirectoryReader {
         DirectoryReader {
             segment_infos: self.segment_infos.clone(),
             segments,
-            scoped_joins: Default::default(),
-            global_ords: std::sync::Mutex::default(),
+            ordinals: Default::default(),
             appended_ords: Arc::default(),
             ords_cache: None,
             norm_tables: std::sync::Mutex::default(),

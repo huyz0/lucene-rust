@@ -83,7 +83,8 @@ pub(super) fn map(
             return Err(Error::IllegalArgument("scoped join reader mismatch".into()));
         }
         if let Some(hit) = r
-            .scoped_joins
+            .ordinals
+            .scoped
             .0
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -145,7 +146,11 @@ pub(super) fn map(
             .map(<[i64]>::len)
             .sum();
         if count <= 400_000 && leaves.len() <= 4096 && prefix.len() <= 4096 && field.len() <= 4096 {
-            *r.scoped_joins.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(Entry {
+            *r.ordinals
+                .scoped
+                .0
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()) = Some(Entry {
                 field: field.into(),
                 prefix: prefix.into(),
                 map: map.clone(),
