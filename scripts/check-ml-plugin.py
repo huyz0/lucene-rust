@@ -530,8 +530,8 @@ def stock_model_conflict(path, status, response):
             and str(cause.get("reason")).startswith(f"[{mid}]: version conflict,"))
 
 
-def stock_duplicate_deploy(node, status, response):
-    """Stock may report the worker's duplicate synchronously, before returning a task."""
+def duplicate_deploy(node, status, response):
+    """The worker can report a duplicate synchronously, before returning a task ID."""
     if status != 500 or not isinstance(response, dict) or response.get("status") != 500:
         return False
     error = response.get("error")
@@ -543,6 +543,25 @@ def stock_duplicate_deploy(node, status, response):
     reason = json.dumps({next(iter(workers)): "Duplicate deploy model task"}, separators=(",", ":"))
     cause = {"type": "m_l_exception", "reason": reason}
     return error == dict(cause, root_cause=[cause])
+
+
+def failed_duplicate_task(node, path, response, winner):
+    """Require the plugin to have recorded the failed attempt against this model."""
+    mid = path.rsplit("/", 1)[-1]
+    tasks = node.ok("POST", "/_plugins/_ml/tasks/_search", {
+        "query": {"bool": {"filter": [{"term": {"model_id": mid}}, {"term": {"task_type": "DEPLOY_MODEL"}}]}}
+    })["hits"]["hits"]
+    reason = response["error"]["reason"]
+    worker = next(iter(json.loads(reason)))
+    matches = [t for t in tasks if t["_id"] != winner and t["_source"].get("model_id") == mid
+               and t["_source"].get("task_type") == "DEPLOY_MODEL"]
+    if len(matches) != 1:
+        raise AssertionError(("missing or ambiguous failed duplicate task", mid, len(matches)))
+    # finishTask updates the task asynchronously. Its ID is already visible.
+    task = node.task(matches[0]["_id"])
+    if (task.get("state") != "FAILED" or task.get("worker_node") != [worker]
+            or task.get("error") != reason or task.get("model_id") != mid):
+        raise AssertionError(("unexpected duplicate deployment task", mid, task))
 
 
 def remote_deploy_pair(node, path, *, stock=False):
@@ -560,18 +579,22 @@ def remote_deploy_pair(node, path, *, stock=False):
     for status, response in replies:
         if status == 200:
             ids.append(response["task_id"])
-        elif not stock or not (stock_model_conflict(path, status, response)
-                               or stock_duplicate_deploy(node, status, response)):
+        elif not ((stock and stock_model_conflict(path, status, response))
+                  or duplicate_deploy(node, status, response)):
             raise AssertionError(("unexpected deployment response", status, response))
     if not ids or len(set(ids)) != len(ids):
         raise AssertionError(("missing or duplicate remote tasks", replies))
     results = [node.task(task_id) for task_id in ids]
     if len(ids) == 1:
-        # Stock can reject a concurrent update or duplicate load before it
+        # A node can reject a concurrent update or duplicate load before it
         # returns a task. Require the winner to complete, then resubmit
         # the loser once and still verify two independent task results.
         if results[0]["state"] != "COMPLETED" or results[0].get("error"):
             raise AssertionError(("competing deployment failed", results))
+        if not stock:
+            if results[0].get("model_id") != path.rsplit("/", 1)[-1] or results[0].get("task_type") != "DEPLOY_MODEL":
+                raise AssertionError(("wrong winning deployment", path, results))
+            failed_duplicate_task(node, path, next(r for s, r in replies if s == 500), ids[0])
         second = node.ok("POST", path + "/_deploy")["task_id"]
         if second in ids:
             raise AssertionError(("duplicate remote task id", second))
