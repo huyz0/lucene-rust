@@ -517,21 +517,22 @@ fn write_single_segment_round_trips() {
 }
 
 #[test]
-fn a_commit_with_doc_values_overlays_is_refused_not_read_stale() {
+fn a_commit_preserves_newest_first_overlay_generations() {
     let dir_path = tempdir();
     let dir = lucene_store::FsDirectory::open(&dir_path);
     let mut sis = sample_sis(2);
     sis.min_segment_lucene_version = Some(sis.lucene_version);
     let mut seg = sample_segment("_0");
     seg.dv_overlays = vec![(1, 3, vec![5, 4])];
+    seg.doc_values_gen = 5;
     sis.segments.push(seg);
 
     let file_name = write(&sis, &dir).unwrap();
     let bytes = std::fs::read(dir_path.join(&file_name)).unwrap();
-    match parse(&bytes, 2) {
-        Err(Error::UnsupportedDocValuesOverlays(name)) => assert_eq!(name, "_0"),
-        other => panic!("expected the overlay refusal, got {other:?}"),
-    }
+    assert_eq!(
+        parse(&bytes, 2).unwrap().segments[0].dv_overlays,
+        vec![(1, 3, vec![5, 4])]
+    );
 
     std::fs::remove_dir_all(&dir_path).ok();
 }
@@ -961,7 +962,31 @@ fn absurd_doc_values_field_count_errors_instead_of_reserving_for_it() {
 }
 
 #[test]
-fn invalid_overlay_counts_are_rejected_before_the_unsupported_format_check() {
+fn malformed_overlay_metadata_is_refused() {
+    for overlays in [
+        vec![(1, -1, vec![])],
+        vec![(1, -1, vec![1, 2])],
+        vec![(1, 2, vec![2])],
+        vec![(1, -1, vec![4])],
+        vec![(1, -1, vec![2]), (1, -1, vec![1])],
+    ] {
+        let dir = lucene_store::ByteBuffersDirectory::new();
+        let mut sis = sample_sis(2);
+        sis.min_segment_lucene_version = Some(sis.lucene_version);
+        let mut seg = sample_segment("_0");
+        seg.doc_values_gen = 3;
+        seg.dv_overlays = overlays;
+        sis.segments.push(seg);
+        let file = write(&sis, &dir).unwrap();
+        assert!(matches!(
+            parse(&dir.open(&file).unwrap(), 2),
+            Err(Error::InvalidDocValuesOverlay(_))
+        ));
+    }
+}
+
+#[test]
+fn invalid_overlay_counts_are_rejected() {
     for count in [Some(-1), Some(i32::MAX), None, Some(0)] {
         let mut builder = SisBuilder::valid(1);
         builder.format_version = VERSION_10_6;
