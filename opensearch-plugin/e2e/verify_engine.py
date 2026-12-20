@@ -970,10 +970,12 @@ def unsupported():
     must("DELETE", "/fuzzy_later")
     create("tv_rust", True)
     must("PUT", "/tv_rust/_mapping", {"properties": {"tv": {"type": "text", "term_vector": "with_positions"}}})
-    status, out = req("PUT", "/tv_rust/_doc/1", {"tv": "some text"})
-    check(status == 400 and "term vectors" in json.dumps(out), f"term vectors are refused per document: {status}")
+    must("PUT", "/tv_rust/_doc/1?refresh=true", {"tv": "some text some"})
+    tv = must("GET", "/tv_rust/_termvectors/1?fields=tv&realtime=false")["term_vectors"]["tv"]["terms"]
+    check(tv["some"]["term_freq"] == 2 and [t["position"] for t in tv["some"]["tokens"]] == [0, 2],
+          f"term vector retains repeated token positions: {tv}")
     status, out = req("PUT", "/tv_rust/_doc/2", {"n": 1})
-    check(status in (200, 201), "the shard carries on after a refused document")
+    check(status in (200, 201), "a subsequent document can omit the vector field")
     must("DELETE", "/tv_rust")
     nodes = must("GET", "/_nodes/settings?flat_settings=true")["nodes"].values()
     if all(n["settings"].get("indices.engine.accelerated.default", "true") == "true" for n in nodes):

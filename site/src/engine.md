@@ -13,7 +13,7 @@ Each row is something `AcceleratedSearchPlugin` registers. Where a stock plugin 
 
 | OpenSearch extension point | What the plugin plugs in |
 |---|---|
-| `EnginePlugin` engine factory | The accelerated engine for indices that opt in: writer, merges, refresh, realtime search, translog. Stock follower engine for CCR. |
+| `EnginePlugin` engine factory | The accelerated writer, merges, refresh, realtime search and translog. Term vectors follow each field's mapping even when added to a live index. Stock follower engine for CCR. |
 | `EnginePlugin` codec service | k-NN and sparse codecs per index setting. |
 | `SearchPlugin` query phase searcher | Encodes the request for native execution; falls back to Lucene and counts the reason. |
 | `SearchPlugin` queries, search exts, highlighters, collector contexts, concurrent-search decider | `neural_sparse`, `max_sim`, native joins, `hybrid`, and `knn`, `neural`, `agentic_search`\*; `ext.rerank`; native `unified`, `plain` and `fvh` highlighters; k-NN's concurrent decider\*. |

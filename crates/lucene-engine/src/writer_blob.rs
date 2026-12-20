@@ -12,6 +12,7 @@ use lucene_codecs::field_infos::{
 };
 use lucene_codecs::per_field_knn_vectors::{KnnVectorsFormat, IVF_PRODUCT_QUANTIZER};
 use lucene_codecs::stored_fields::{FieldValue, StoredField};
+use lucene_codecs::term_vectors::{TermVectorField, TermVectorTerm};
 use lucene_index::buffered_updates::Term;
 use lucene_index::index_writer::{
     DocumentVector, ExplicitDocument, ExplicitFields, IndexWriter, InvertedField, InvertedTerms,
@@ -198,14 +199,35 @@ fn presized_terms(c: &Cursor<'_>, n: usize) -> InvertedTerms {
     terms
 }
 
-fn inverted_field(c: &mut Cursor<'_>) -> Result<InvertedField, Status> {
+fn inverted_field(
+    c: &mut Cursor<'_>,
+    vectors: &mut Vec<TermVectorField>,
+) -> Result<InvertedField, Status> {
     let field_number = c.i32("inverted field number")?;
-    let norm = match c.u8("norm flag")? {
+    let mut tag = c.u8("norm flag")?;
+    if tag == 3 {
+        let flags = c.u8("term vector options")?;
+        let terms = inverted_terms(c)?;
+        vectors.push(term_vector(field_number, flags, &terms)?);
+        tag = c.u8("norm flag")?;
+        if tag > 1 {
+            return Err(decode_error("term vector norm flag"));
+        }
+    }
+    let norm = match tag {
         0 => None,
         1 => Some(c.i64("norm")?),
         2 => return analyzed_field(c, field_number),
         _ => return Err(decode_error("norm flag")),
     };
+    Ok(InvertedField {
+        field_number,
+        terms: inverted_terms(c)?,
+        norm,
+    })
+}
+
+fn inverted_terms(c: &mut Cursor<'_>) -> Result<InvertedTerms, Status> {
     // A term is at least its length, its freq and its flags.
     let n = c.count(9, "term count")?;
     let mut terms = presized_terms(c, n);
@@ -244,10 +266,55 @@ fn inverted_field(c: &mut Cursor<'_>) -> Result<InvertedField, Status> {
             }
         }
     }
-    Ok(InvertedField {
+    Ok(terms)
+}
+
+// TermVectorsConsumerPerField sorts by term and stores payloads only if
+// at least one token had a nonempty payload. The postings can omit axes
+// the vector requests, or include axes the vector omits.
+fn term_vector(
+    field_number: i32,
+    flags: u8,
+    input: &InvertedTerms,
+) -> Result<TermVectorField, Status> {
+    let has_positions = flags & 1 != 0;
+    let has_offsets = flags & 2 != 0;
+    if flags & !7 != 0 || flags & 4 != 0 && !has_positions || input.is_empty() {
+        return Err(decode_error("term vector options"));
+    }
+    let has_payloads = flags & 4 != 0 && input.iter().any(|t| !t.payloads.is_empty());
+    let mut terms = try_with_capacity(input.len())?;
+    for t in input.iter() {
+        let freq = usize::try_from(t.freq).map_err(|_| decode_error("term vector frequency"))?;
+        if freq == 0
+            || has_positions && t.positions.len() != freq
+            || has_offsets && t.offsets.len() != freq
+        {
+            return Err(decode_error("term vector occurrences"));
+        }
+        terms.push(TermVectorTerm {
+            term: t.term.to_vec(),
+            freq: t.freq,
+            positions: has_positions.then(|| t.positions.to_vec()),
+            start_offsets: has_offsets.then(|| t.offsets.iter().map(|p| p.0).collect()),
+            end_offsets: has_offsets.then(|| t.offsets.iter().map(|p| p.1).collect()),
+            payloads: has_payloads.then(|| {
+                if t.payloads.is_empty() {
+                    // Positions were checked above, so freq is bounded by the blob.
+                    vec![Vec::new(); freq]
+                } else {
+                    t.payloads.iter().map(<[u8]>::to_vec).collect()
+                }
+            }),
+        });
+    }
+    terms.sort_unstable_by(|a, b| a.term.cmp(&b.term));
+    Ok(TermVectorField {
         field_number,
+        has_positions,
+        has_offsets,
+        has_payloads,
         terms,
-        norm,
     })
 }
 
@@ -283,7 +350,8 @@ fn analyzed_field(c: &mut Cursor<'_>, field_number: i32) -> Result<InvertedField
 ///   4 payloads), [freq x i32 position], [freq x (i32 start, i32 end)],
 ///   [freq x (i32 len, bytes) payload]` -- a zero-length payload is an
 ///   occurrence without one; or `i32 field, u8 2` and a field to analyze
-///   here ([`analyzed_field`])
+///   here ([`analyzed_field`]). Tag 3 before has_norm prefixes a separate
+///   vector (u8 requested axes, then a term count and the same term records).
 /// - doc values: `i32 field, u8 kind (0 long, 1 bytes), i64 | (i32 len, bytes)`
 /// - points: `i32 field, i32 len, packed bytes`
 ///
@@ -292,7 +360,8 @@ fn document(c: &mut Cursor<'_>) -> Result<ExplicitDocument, Status> {
     let n = c.count(9, "stored count")?;
     let stored = stored_entries(c, n)?;
     let n = c.count(9, "inverted count")?;
-    let inverted = inverted_entries(c, n)?;
+    let mut term_vectors = Vec::new();
+    let inverted = inverted_entries(c, n, &mut term_vectors)?;
     let n = c.count(9, "doc values count")?;
     let doc_values = doc_value_entries(c, n)?;
     let n = c.count(8, "points count")?;
@@ -304,7 +373,7 @@ fn document(c: &mut Cursor<'_>) -> Result<ExplicitDocument, Status> {
             doc_values,
             points,
             registered: Vec::new(),
-            term_vectors: Vec::new(),
+            term_vectors,
         },
     })
 }
@@ -321,10 +390,14 @@ fn stored_entries(c: &mut Cursor<'_>, n: usize) -> Result<Vec<StoredField>, Stat
     Ok(stored)
 }
 
-fn inverted_entries(c: &mut Cursor<'_>, n: usize) -> Result<Vec<InvertedField>, Status> {
+fn inverted_entries(
+    c: &mut Cursor<'_>,
+    n: usize,
+    vectors: &mut Vec<TermVectorField>,
+) -> Result<Vec<InvertedField>, Status> {
     let mut inverted = try_with_capacity(n)?;
     for _ in 0..n {
-        inverted.push(inverted_field(c)?);
+        inverted.push(inverted_field(c, vectors)?);
     }
     Ok(inverted)
 }
@@ -369,14 +442,15 @@ pub fn document_from_sections(
     let mut inverted = Cursor::new(sections[1]);
     let mut doc_values = Cursor::new(sections[2]);
     let mut points = Cursor::new(sections[3]);
+    let mut term_vectors = Vec::new();
     let doc = ExplicitDocument {
         stored: stored_entries(&mut stored, n(0)?)?,
         fields: ExplicitFields {
-            inverted: inverted_entries(&mut inverted, n(1)?)?,
+            inverted: inverted_entries(&mut inverted, n(1)?, &mut term_vectors)?,
             doc_values: doc_value_entries(&mut doc_values, n(2)?)?,
             points: point_entries(&mut points, n(3)?)?,
             registered: Vec::new(),
-            term_vectors: Vec::new(),
+            term_vectors,
         },
     };
     stored.finish("trailing bytes after the stored section")?;
