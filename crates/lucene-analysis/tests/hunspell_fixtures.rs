@@ -264,6 +264,29 @@ fn check_external(
 }
 
 #[test]
+fn replace_dictionary_suggestions() {
+    use lucene_analysis::hunspell::{DictionarySuggester, WordCase};
+    struct Custom;
+    impl DictionarySuggester for Custom {
+        fn suggest(
+            &self,
+            _: &lucene_analysis::hunspell::Hunspell<'_>,
+            lower: &str,
+            case: WordCase,
+            previous: &[String],
+        ) -> Vec<String> {
+            assert_eq!(lower, "zzzzzz");
+            assert_eq!(case, WordCase::Lower);
+            assert!(previous.is_empty());
+            vec!["cat".into(), "cat".into()]
+        }
+    }
+    let dict = Dictionary::new(b"SET UTF-8\nTRY aczt\n", &[b"1\ncat\n"], false).unwrap();
+    let s = Suggester::new(&dict).with_dictionary_suggester(&Custom);
+    assert_eq!(s.suggest_no_timeout("zzzzzz"), ["cat"]);
+}
+
+#[test]
 fn hunspell_matches_lucene_on_every_dictionary() {
     let (corpus, data, opt_in) = roots(
         std::env::var_os("HUNSPELL_CORPUS").map(PathBuf::from),

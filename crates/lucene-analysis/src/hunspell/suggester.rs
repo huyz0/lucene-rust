@@ -186,11 +186,25 @@ impl Hunspell<'_> {
     }
 }
 
+/// Hunspell's dictionary fallback, invoked when edits produce no good
+/// suggestion. Candidates pass through the usual case and output conversion.
+/// The dictionary has no separate optional suggestible-entry cache in Rust.
+pub trait DictionarySuggester: Send + Sync {
+    fn suggest(
+        &self,
+        hunspell: &Hunspell<'_>,
+        lower_case: &str,
+        case: WordCase,
+        previous: &[String],
+    ) -> Vec<String>;
+}
+
 /// `org.apache.lucene.analysis.hunspell.Suggester`: suggestions for a
 /// misspelled word, with Lucene's tuning options.
 #[derive(Clone, Copy)]
 pub struct Suggester<'d> {
     dictionary: &'d Dictionary,
+    dictionary_suggester: Option<&'d dyn DictionarySuggester>,
     fragment_checker: &'d dyn FragmentChecker,
     proceed_past_rep: bool,
 }
@@ -201,8 +215,17 @@ impl<'d> Suggester<'d> {
     pub fn new(dictionary: &'d Dictionary) -> Self {
         Suggester {
             dictionary,
+            dictionary_suggester: None,
             fragment_checker: &EverythingPossible,
             proceed_past_rep: false,
+        }
+    }
+
+    /// Replace the default n-gram dictionary search.
+    pub fn with_dictionary_suggester(self, suggester: &'d dyn DictionarySuggester) -> Self {
+        Self {
+            dictionary_suggester: Some(suggester),
+            ..self
         }
     }
 
@@ -324,8 +347,26 @@ impl<'d> Suggester<'d> {
         .suggest();
         if !has_good && d.max_ngram_suggestions > 0 {
             let lower = d.to_lower_case(word);
-            let generated =
-                GeneratingSuggester { speller: &speller }.suggest(&lower, case, suggestions);
+            let generated = if let Some(custom) = self.dictionary_suggester {
+                if speller.canceled() {
+                    return None;
+                }
+                let previous: Vec<_> = suggestions
+                    .items
+                    .iter()
+                    .map(|s| String::from_utf16_lossy(&s.raw))
+                    .collect();
+                let raw =
+                    custom.suggest(&speller, &String::from_utf16_lossy(&lower), case, &previous);
+                if speller.canceled() {
+                    return None;
+                }
+                raw.into_iter()
+                    .map(|s| s.encode_utf16().collect())
+                    .collect()
+            } else {
+                GeneratingSuggester { speller: &speller }.suggest(&lower, case, suggestions)
+            };
             for raw in generated {
                 suggestions.add(Suggestion::new(raw, word, case, &speller));
             }

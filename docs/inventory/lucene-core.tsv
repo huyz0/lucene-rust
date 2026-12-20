@@ -606,7 +606,7 @@ search/BulkScorer	ported	crates/lucene-search/src/exec/bulk.rs::Bulk
 search/ByteVectorSimilarityQuery	ported	crates/lucene-search/src/vector_query.rs::ByteVectorSimilarityQuery
 search/ByteVectorSimilarityValuesSource	ported	crates/lucene-search/src/values_source.rs::byte_vector_similarity
 search/CachingCollector	ported	crates/lucene-search/src/collectors.rs::CachingCollector
-search/CachingCollectorManager	deferred:M14	CollectorManager that caches hits so CachingCollector can replay them across slices of a concurrent search (Lucene 10.6, #16247); not ported yet
+search/CachingCollectorManager	ported	crates/lucene-search/src/collectors.rs::CachingCollectorManager
 search/CheckedIntConsumer	not-needed	Java functional interface existing only to let a lambda throw checked exceptions.
 search/CollectionStatistics	ported	crates/lucene-search/src/similarities.rs::CollectionStatistics
 search/CollectionTerminatedException	not-needed	Java control-flow exception for early termination; Rust collection paths stop by return value (weight_count.rs, terminate.rs).

@@ -1552,6 +1552,42 @@ pub struct GlobalOrdinalsCollector<'a> {
     collected: FixedBitSet,
 }
 
+/// Collect global ordinals independently on each search slice.
+pub struct GlobalOrdinalsCollectorManager {
+    field: String,
+    map: Option<Arc<OrdinalMap>>,
+    count: usize,
+}
+
+impl GlobalOrdinalsCollectorManager {
+    pub fn new(field: &str, map: Option<Arc<OrdinalMap>>, count: usize) -> Self {
+        Self {
+            field: field.to_owned(),
+            map,
+            count,
+        }
+    }
+}
+
+impl<'a> crate::leaf_collector::SegmentCollectorManager<'a> for GlobalOrdinalsCollectorManager {
+    type Collector = GlobalOrdinalsCollector<'a>;
+    type Output = FixedBitSet;
+    fn new_collector(&self) -> Result<Self::Collector> {
+        Ok(GlobalOrdinalsCollector::new(
+            &self.field,
+            self.map.clone(),
+            self.count,
+        ))
+    }
+    fn reduce(&self, collectors: Vec<Self::Collector>) -> Result<Self::Output> {
+        let mut result = FixedBitSet::new(self.count);
+        for c in collectors {
+            result.or(&c.collected);
+        }
+        Ok(result)
+    }
+}
+
 impl<'a> GlobalOrdinalsCollector<'a> {
     /// `new GlobalOrdinalsCollector(field, ordinalMap, valueCount)`.
     pub fn new(field: &str, ordinal_map: Option<Arc<OrdinalMap>>, value_count: usize) -> Self {
@@ -1917,11 +1953,12 @@ pub fn create_global_ordinals_join_query(
         ..Default::default()
     };
     if score_mode == ScoreMode::None && min <= 1 && max == i32::MAX {
-        let mut c = GlobalOrdinalsCollector::new(join_field, ordinal_map.clone(), value_count);
-        search_segments(searcher, &from, &mut c)?;
+        let manager =
+            GlobalOrdinalsCollectorManager::new(join_field, ordinal_map.clone(), value_count);
+        let ords = crate::leaf_collector::search_manager(searcher, &from, &manager)?;
         return Ok(Clause::Extended(Box::new(ExtendedQuery::GlobalOrdinals(
             GlobalOrdinalsQuery {
-                found_ords: Arc::new(c.into_ordinals()),
+                found_ords: Arc::new(ords),
                 join_field: join_field.to_string(),
                 ordinal_map,
                 leaves,

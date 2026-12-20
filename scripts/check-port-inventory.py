@@ -34,7 +34,7 @@ What the gate checks, always:
   - every status is one of the above, with the detail it needs;
   - every `ported`/`partial` location exists (and names its symbol).
 
-`--milestone M7` additionally fails while any class is `todo:M7` or a
+`--milestone M7` additionally fails while any class is `todo:M7`, `deferred:M7` or a
 `partial` whose gap is tagged `M7` -- the milestone's own "done". `--summary` prints the
 counts per status and package.
 
@@ -227,7 +227,7 @@ def main() -> int:
         m = args.milestone
         for cls, (status, detail) in sorted(rows.items()):
             gap = PARTIAL_GAP.search(detail) if status == "partial" else None
-            if status == f"todo:{m}" or (gap and gap.group(1) == m):
+            if status in (f"todo:{m}", f"deferred:{m}") or (gap and gap.group(1) == m):
                 errors.append(f"{cls}: {m} is not done: {status} {detail}")
 
     if args.summary:

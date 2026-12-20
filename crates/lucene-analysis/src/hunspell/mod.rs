@@ -29,8 +29,9 @@ pub use dictionary::{DictEntry, Dictionary};
 pub use entry_suggestion::EntrySuggestion;
 pub use speller::Hunspell;
 pub use stemmer::Stemmer;
-pub use suggester::Suggester;
+pub use suggester::{DictionarySuggester, Suggester};
 pub use timeout::{CheckCanceled, SuggestionTimeout, TimeoutPolicy, SUGGEST_TIME_LIMIT};
+pub use word_case::WordCase;
 pub use word_form_generator::{
     EverythingPossible, FragmentChecker, NGramFragmentChecker, WordFormGenerator,
 };

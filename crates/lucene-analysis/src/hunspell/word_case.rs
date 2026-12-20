@@ -5,7 +5,7 @@ use crate::java_character as jc;
 
 /// `WordCase`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum WordCase {
+pub enum WordCase {
     /// `WORD`.
     Upper,
     /// `Word`.

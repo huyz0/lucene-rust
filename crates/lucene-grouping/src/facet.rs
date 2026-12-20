@@ -165,6 +165,90 @@ impl SegmentResult<'_> {
 /// `None` for a missing one.
 type GroupedFacetHit = (Option<Vec<u8>>, Option<Vec<u8>>);
 
+/// Reduce group/term pairs, not per-slice totals: the same group can
+/// contribute the same term in more than one segment.
+pub struct TermGroupFacetCollectorManager {
+    group: String,
+    facet: String,
+    multi: bool,
+    prefix: Option<Vec<u8>>,
+    size: usize,
+    min: i32,
+    by_count: bool,
+}
+
+impl TermGroupFacetCollectorManager {
+    pub fn new(
+        group: &str,
+        facet: &str,
+        multi: bool,
+        prefix: Option<Vec<u8>>,
+        size: usize,
+        min: i32,
+        by_count: bool,
+    ) -> Self {
+        Self {
+            group: group.into(),
+            facet: facet.into(),
+            multi,
+            prefix,
+            size,
+            min,
+            by_count,
+        }
+    }
+}
+
+impl<'a> lucene_search::leaf_collector::SegmentCollectorManager<'a>
+    for TermGroupFacetCollectorManager
+{
+    type Collector = TermGroupFacetCollector<'a>;
+    type Output = GroupedFacetResult;
+    fn new_collector(&self) -> Result<Self::Collector> {
+        Ok(TermGroupFacetCollector::new(
+            &self.group,
+            &self.facet,
+            self.multi,
+            self.prefix.clone(),
+        ))
+    }
+    fn reduce(&self, collectors: Vec<Self::Collector>) -> Result<Self::Output> {
+        let mut pairs = FxHashSet::default();
+        let mut counts = std::collections::BTreeMap::<Vec<u8>, i32>::new();
+        for collector in collectors {
+            pairs.extend(collector.grouped_facet_hits);
+            if self.min == 0 {
+                for mut r in collector.segment_results {
+                    while r.merge_pos < r.max_term_pos {
+                        r.next_term()?;
+                        if let Some(term) = r.merge_term.take() {
+                            counts.entry(term).or_default();
+                        }
+                        r.merge_pos += 1;
+                    }
+                }
+            }
+        }
+        let mut missing = 0i32;
+        let mut total = 0i32;
+        for (_, facet) in pairs {
+            if let Some(term) = facet {
+                let count = counts.entry(term).or_default();
+                *count = count.wrapping_add(1);
+                total = total.wrapping_add(1);
+            } else {
+                missing = missing.wrapping_add(1);
+            }
+        }
+        let mut result =
+            GroupedFacetResult::new(self.size, self.min, self.by_count, total, missing);
+        for (term, count) in counts {
+            result.add_facet_count(term, count);
+        }
+        Ok(result)
+    }
+}
+
 /// `TermGroupFacetCollector` (`createTermGroupFacetCollector(groupField,
 /// facetField, facetFieldMultivalued, facetPrefix, initialSize)`).
 pub struct TermGroupFacetCollector<'a> {
@@ -175,8 +259,8 @@ pub struct TermGroupFacetCollector<'a> {
     /// `groupedFacetHits`: every (group, facet value) pair counted.
     grouped_facet_hits: Vec<GroupedFacetHit>,
     /// `segmentGroupedFacetHits`: the segment's pairs, as
-    /// `groupOrd * (facetValueCount + 1) + facetOrd` in `int` arithmetic.
-    segment_grouped_facet_hits: FxHashSet<i32>,
+    /// `groupOrd * (facetValueCount + 1) + facetOrd`, widened before multiplication.
+    segment_grouped_facet_hits: FxHashSet<i64>,
     /// `MV`'s per-document ordinals, reused across documents.
     ords_buf: Vec<i32>,
     segment_results: Vec<SegmentResult<'a>>,
@@ -315,10 +399,8 @@ impl<'a> TermGroupFacetCollector<'a> {
     }
 
     /// `segmentGroupedFacetsIndex`.
-    fn pair_index(group_ord: i32, value_count: i32, facet_ord: i32) -> i32 {
-        group_ord
-            .wrapping_mul(value_count.wrapping_add(1))
-            .wrapping_add(facet_ord)
+    fn pair_index(group_ord: i32, value_count: i32, facet_ord: i32) -> i64 {
+        i64::from(group_ord) * (i64::from(value_count) + 1) + i64::from(facet_ord)
     }
 
     fn group_ord(&mut self, doc: i32) -> Result<i32> {
@@ -638,6 +720,14 @@ impl<'a> TermGroupFacetCollector<'a> {
         };
         Ok(Some(r))
     }
+}
+
+#[test]
+fn large_group_ordinals_do_not_alias() {
+    assert_ne!(
+        TermGroupFacetCollector::pair_index(0, 65535, 0),
+        TermGroupFacetCollector::pair_index(65536, 65535, 0)
+    );
 }
 
 impl<'a> SegmentCollector<'a> for TermGroupFacetCollector<'a> {
