@@ -115,6 +115,9 @@ impl LeafReader for SlowCodecReaderWrapper {
     fn term_vectors(&self, doc: i32) -> Result<Option<TermVectorsDocument>> {
         self.in_.term_vectors(doc)
     }
+    fn metadata(&self) -> super::LeafMetaData<'_> {
+        self.in_.metadata()
+    }
     fn index_sort(&self) -> Option<&[IndexSortField]> {
         self.in_.index_sort()
     }
@@ -166,6 +169,7 @@ impl SlowCompositeCodecReaderWrapper {
     }
 
     fn new(readers: Vec<Arc<dyn CodecReader>>) -> Result<Self> {
+        super::check_created_major(&readers)?;
         let multi = MultiReader::new(
             readers
                 .iter()
@@ -335,6 +339,9 @@ impl LeafReader for SlowCompositeCodecReaderWrapper {
         let (r, _, local) = self.locate(doc)?;
         Ok(r.term_vectors(local)?
             .map(|d| remap_term_vectors(d, r.field_infos(), &self.field_infos)))
+    }
+    fn metadata(&self) -> super::LeafMetaData<'_> {
+        super::combine_metadata(&self.readers, None)
     }
     fn index_sort(&self) -> Option<&[IndexSortField]> {
         None

@@ -84,6 +84,7 @@ impl ParallelLeafReader {
             }
         }
         let mut builder = FieldInfosBuilder::default();
+        super::check_created_major(&readers)?;
         let mut index_sort: Option<Vec<IndexSortField>> = None;
         let mut field_to_reader = HashMap::new();
         let mut terms_field_to_reader = HashMap::new();
@@ -277,6 +278,9 @@ impl LeafReader for ParallelLeafReader {
         Ok((!fields.is_empty()).then(|| TermVectorsDocument {
             fields: fields.into_values().collect(),
         }))
+    }
+    fn metadata(&self) -> super::LeafMetaData<'_> {
+        super::combine_metadata(&self.parallel_readers, self.index_sort())
     }
     fn index_sort(&self) -> Option<&[IndexSortField]> {
         self.index_sort.as_deref()

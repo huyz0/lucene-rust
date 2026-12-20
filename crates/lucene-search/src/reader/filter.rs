@@ -312,6 +312,9 @@ impl<R: ?Sized + LeafReader + AsDynLeaf> LeafReader for FilterLeafReader<R> {
     fn term_vectors(&self, doc: i32) -> Result<Option<TermVectorsDocument>> {
         self.filter.term_vectors(self.in_.as_dyn_leaf(), doc)
     }
+    fn metadata(&self) -> super::LeafMetaData<'_> {
+        self.in_.metadata()
+    }
     fn index_sort(&self) -> Option<&[IndexSortField]> {
         self.in_.index_sort()
     }

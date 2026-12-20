@@ -136,6 +136,8 @@ impl SegmentReader {
             query_cache: Arc::default(),
             segment_name,
             index_sort: si.index_sort.clone().map(Arc::new),
+            created_major: None,
+            min_version: si.min_version,
             has_blocks: si.has_blocks,
             diagnostics: Arc::new(si.diagnostics.clone()),
             derived_source: crate::derived_source::DerivedFields::from_attributes(

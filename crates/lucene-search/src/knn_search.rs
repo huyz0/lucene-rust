@@ -384,6 +384,99 @@ impl<'r> LeafVectors<'r> {
     }
 }
 
+/// Use the segment codec when possible. A remapped reader exposes vectors
+/// in a different document space and must score its own ordinals.
+pub(crate) fn nearest_in_leaf<R: crate::reader::LeafReader + ?Sized>(
+    leaf: &R,
+    field: &str,
+    target: KnnTarget,
+    k: usize,
+    accept: Option<&FixedBitSet>,
+    limit: u64,
+) -> Result<(Vec<ScoreDoc>, bool)> {
+    use lucene_codecs::field_infos::VectorEncoding;
+    let max = leaf.max_doc() as usize;
+    if k == 0 || max == 0 {
+        return Ok((Vec::new(), false));
+    }
+    if accept.is_some_and(|bits| bits.len() != max) {
+        return Err(Error::IllegalArgument(
+            "acceptDocs must span the leaf".into(),
+        ));
+    }
+    let Some(info) = leaf
+        .field_infos()
+        .field_by_name(field)
+        .filter(|f| f.vector_dimension > 0)
+    else {
+        return Ok((Vec::new(), false));
+    };
+    let (encoding, dim) = match &target {
+        KnnTarget::Float(v) => (VectorEncoding::Float32, v.len()),
+        KnnTarget::Byte(v) => (VectorEncoding::Byte, v.len()),
+    };
+    if info.vector_encoding != encoding {
+        return Ok((Vec::new(), false));
+    }
+    if info.vector_dimension as usize != dim {
+        return Err(Error::IllegalArgument(format!(
+            "vector dimension mismatch for {field}"
+        )));
+    }
+    if let Some(reader) = leaf.segment_reader() {
+        if let Some(owned) = open_leaf(reader, field)? {
+            // Only the in-memory HNSW traversal honors a visit budget.
+            // For bounded calls on other readers, scan their raw values.
+            let budgeted = owned.graph.is_some()
+                && owned.ivf.is_none()
+                && owned.disk_hnsw.is_none()
+                && owned.faiss.is_none();
+            if budgeted || limit == u64::MAX {
+                let input = owned.input(reader, accept, None);
+                return vector_query::direct::nearest(&input, field, target, k, limit);
+            }
+        }
+    }
+    let mut hits = crate::collector::TopDocsCollector::new(k.min(max));
+    let accepted = |doc: i32| {
+        let i = doc as usize;
+        i < max && accept.is_none_or(|bits| bits.get(i))
+    };
+    let mut visited = 0u64;
+    let sim = info.vector_similarity_function;
+    match target {
+        KnnTarget::Float(v) => {
+            if let Some(values) = leaf.float_vector_values(field)? {
+                for ord in 0..values.size() {
+                    let doc = values.ord_to_doc(ord)?;
+                    if accepted(doc) {
+                        if visited >= limit {
+                            break;
+                        }
+                        visited += 1;
+                        hits.collect(doc, sim.score(&v, &values.vector_value(ord)?));
+                    }
+                }
+            }
+        }
+        KnnTarget::Byte(v) => {
+            if let Some(values) = leaf.byte_vector_values(field)? {
+                for ord in 0..values.size() {
+                    let doc = values.ord_to_doc(ord)?;
+                    if accepted(doc) {
+                        if visited >= limit {
+                            break;
+                        }
+                        visited += 1;
+                        hits.collect(doc, sim.score_bytes(&v, &values.vector_value(ord)?));
+                    }
+                }
+            }
+        }
+    }
+    Ok((hits.top_docs().to_vec(), visited >= limit))
+}
+
 /// `field`'s vector readers in `reader`, `None` when the segment has no
 /// vectors for it.
 fn open_leaf<'r>(reader: &'r SegmentReader, field: &str) -> Result<Option<LeafVectors<'r>>> {

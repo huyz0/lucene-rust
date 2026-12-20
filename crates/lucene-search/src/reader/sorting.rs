@@ -437,6 +437,12 @@ impl LeafReader for SortingCodecReader {
     }
     /// The sort it was wrapped with; `None` for an empty one (a reordered
     /// merge's view, which Java wraps with a `null` sort).
+    fn metadata(&self) -> super::LeafMetaData<'_> {
+        super::LeafMetaData {
+            sort: self.index_sort(),
+            ..self.in_.metadata()
+        }
+    }
     fn index_sort(&self) -> Option<&[IndexSortField]> {
         (!self.sort.is_empty()).then_some(self.sort.as_slice())
     }

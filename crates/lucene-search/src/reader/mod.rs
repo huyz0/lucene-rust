@@ -978,11 +978,101 @@ pub fn leaf_for_doc<'a>(
     Ok((*leaf, doc - leaf.doc_base))
 }
 
+/// Immutable metadata for a leaf. A standalone segment may have no
+/// enclosing commit from which to read the index creation major.
+#[derive(Debug, Clone, Copy)]
+pub struct LeafMetaData<'a> {
+    pub created_version_major: Option<i32>,
+    pub min_version: Option<lucene_index::segment_info::LuceneVersion>,
+    pub sort: Option<&'a [IndexSortField]>,
+    pub has_blocks: bool,
+}
+
+fn combine_metadata<'a, R: LeafReader + ?Sized>(
+    readers: &[Arc<R>],
+    sort: Option<&'a [IndexSortField]>,
+) -> LeafMetaData<'a> {
+    if readers.is_empty() {
+        use lucene_index::merge_policy::upgrade::LATEST;
+        return LeafMetaData {
+            created_version_major: Some(LATEST.major),
+            min_version: Some(LATEST),
+            sort,
+            has_blocks: false,
+        };
+    }
+    let created_version_major = readers
+        .first()
+        .and_then(|r| r.metadata().created_version_major);
+    let min_version = readers
+        .iter()
+        .map(|r| r.metadata().min_version)
+        .min_by_key(|v| v.map(|v| (v.major, v.minor, v.bugfix)))
+        .flatten();
+    LeafMetaData {
+        created_version_major,
+        min_version,
+        sort,
+        has_blocks: readers.iter().any(|r| r.metadata().has_blocks),
+    }
+}
+
+fn check_created_major<R: LeafReader + ?Sized>(readers: &[Arc<R>]) -> Result<()> {
+    let mut known = readers
+        .iter()
+        .filter_map(|r| r.metadata().created_version_major);
+    if let Some(first) = known.next() {
+        if known.any(|v| v != first) {
+            return Err(Error::IllegalArgument(
+                "incompatible index creation versions".into(),
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// `LeafReader`: one segment, or a view that reads like one.
 ///
 /// Every accessor is by field name and returns `None` for a field the leaf
 /// does not have in that form, as Java returns `null`.
 pub trait LeafReader: IndexReader {
+    /// `getMetaData()`: creation major comes from the commit, minimum
+    /// version and block status from the segment.
+    fn metadata(&self) -> LeafMetaData<'_> {
+        let segment = self.segment_reader();
+        LeafMetaData {
+            created_version_major: segment.and_then(|s| s.created_major),
+            min_version: segment.and_then(|s| s.min_version),
+            sort: self.index_sort(),
+            has_blocks: segment.is_some_and(|s| s.has_blocks()),
+        }
+    }
+
+    /// Search local document IDs. Pass live_docs() to exclude deletions.
+    fn search_nearest_vectors(
+        &self,
+        field: &str,
+        target: crate::knn_search::KnnTarget,
+        k: usize,
+        accept: Option<&FixedBitSet>,
+    ) -> Result<Vec<crate::collector::ScoreDoc>> {
+        Ok(self
+            .search_nearest_vectors_with_limit(field, target, k, accept, u64::MAX)?
+            .0)
+    }
+
+    /// Returns the hits and whether the traversal reached its visit budget.
+    fn search_nearest_vectors_with_limit(
+        &self,
+        field: &str,
+        target: crate::knn_search::KnnTarget,
+        k: usize,
+        accept: Option<&FixedBitSet>,
+        visited_limit: u64,
+    ) -> Result<(Vec<crate::collector::ScoreDoc>, bool)> {
+        crate::knn_search::nearest_in_leaf(self, field, target, k, accept, visited_limit)
+    }
+
     /// `getFieldInfos()`.
     fn field_infos(&self) -> &FieldInfos;
     /// `getLiveDocs()`: `None` when no document is deleted.

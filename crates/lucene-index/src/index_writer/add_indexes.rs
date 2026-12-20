@@ -313,6 +313,8 @@ impl IndexWriter<'_> {
         // Java's FieldInfos iterator visits ascending field numbers.
         incoming.sort_by_key(|field| field.number);
         for theirs in &incoming {
+            super::explicit::verify_parent_field(self.cfg.parent_field.as_deref(), theirs)
+                .map_err(Error::AddIndexes)?;
             // Configured fields retain their declared capabilities, while
             // optional writers determine the effective persisted schema. A
             // matching declaration must not hide a conflicting live segment.
