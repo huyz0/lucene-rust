@@ -118,7 +118,7 @@ final class PlainSearch {
         return reason;
     }
 
-    /** Whether an approximated range must run on OpenSearch's collector. */
+    /** Whether a range or a numeric sort must run on OpenSearch's collector. */
     String refuseApproximate() {
         String reason = null;
         // OpenSearch's approximate match_all/range (ApproximateScoreQuery resolved to its
@@ -127,7 +127,9 @@ final class PlainSearch {
         // (NATIVE_APPROXIMATE), on OpenSearch's when the index turns that off.
         // Not over buffered documents: the approximation walks the reader's points alone, where
         // they have none, so only the native engine finds them.
-        if (reason == null && approximated(query) && buffered(searcher) == false && SearchFlags.of(ctx).nativeApproximate() == false) {
+        if (buffered(searcher) == false && SearchFlags.of(ctx).nativeApproximate() == false
+            && (approximated(query) || (ctx.sort() != null && ctx.size() > 0 && ctx.collapse() == null
+                && SortEncoder.usesReducedNumericSort(ctx.sort().sort)))) {
             reason = FallbackReason.APPROXIMATE.key();
         }
         return reason;

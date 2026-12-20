@@ -505,6 +505,20 @@ public final class SortEncoder {
         return modeOrReason(f) instanceof Mode m ? m : null;
     }
 
+    /**
+     * Stock can prune the leading comparator using individual indexed points
+     * even though it orders documents by a reduction of several values.
+     * Only the stock collector reproduces its skipped hits and iterator errors.
+     */
+    static boolean usesReducedNumericSort(Sort sort) {
+        SortField[] fields = sort.getSort();
+        if (fields.length == 0) {
+            return false;
+        }
+        Mode m = mode(fields[0]);
+        return m != null && (m.flags() == MODE_SUM || m.flags() == MODE_AVG || m.flags() == MODE_MEDIAN);
+    }
+
     /** {@code ScriptSortBuilder}'s comparator source for a {@code number} script sort. */
     private static final String SCRIPT_SORT_SOURCE = "org.opensearch.search.sort.ScriptSortBuilder$";
 

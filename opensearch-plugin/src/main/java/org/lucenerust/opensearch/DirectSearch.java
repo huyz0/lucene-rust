@@ -379,6 +379,10 @@ final class DirectSearch {
             return null;
         }
         SortAndFormats sorted = source.sorts() == null ? null : SortBuilder.buildSort(source.sorts(), context).orElse(null);
+        if (sorted != null && SearchFlags.of(service.getIndexSettings()).nativeApproximate() == false
+            && SortEncoder.usesReducedNumericSort(sorted.sort)) {
+            return null;
+        }
         SimilarityEncoder similarities = new SimilarityEncoder(indexSearcher.getSimilarity());
         EncodeContext encodeContext = new EncodeContext(reader.getContext(), service.mapperService()::fieldType, false, EncodeContext.Reader.SEARCH, false);
         QueryEncoder.Encoded encoded = QueryEncoder.encode(query, similarities, encodeContext);

@@ -9,23 +9,30 @@
 //! `SORTED_NUMERIC` doc values and the key's selector, as
 //! `SortedNumericSortField` reads them), or a keyword field (`STRING`,
 //! `TermOrdValComparator`, through `SORTED` or `SORTED_SET` doc values and
-//! the selector). A slot holds the value Java's `value(slot)` returns
+//! the selector), or raw bytes (`STRING_VAL`, `TermValComparator`, through
+//! `BINARY` doc values). A slot holds the value Java's `value(slot)` returns
 //! ([`GroupSortValue`]), and every comparison is `compareValues` over two of
 //! them -- which orders exactly as Java's slot comparisons do: a keyword
 //! comparator compares ordinals within a segment and terms across them, and
 //! ordinals are in term order.
 //!
-//! Not supported here: `STRING_VAL` and custom keys
-//! ([`Error::Unsupported`]).
+//! Custom keys read their leaf comparator's long or byte values and use the
+//! source's `compareValues` order across slots and segments.
 
 use std::cmp::Ordering;
+use std::sync::Arc;
 
 use super::FxHashMap;
 use lucene_codecs::field_infos::DocValuesType;
 use lucene_search::multi_segment::OpenSegment;
 use lucene_search::reader::doc_values::{self as dv, SortedOrds};
-use lucene_search::reader::{NumericDocValues, SortedNumericDocValues, SortedSetDocValues};
-use lucene_search::top_field::{Selector, SortField, SortType};
+use lucene_search::reader::{
+    BinaryDocValues, NumericDocValues, SortedNumericDocValues, SortedSetDocValues,
+};
+use lucene_search::top_field::{
+    custom_comparator, key_needs_scores, FieldComparator, LeafCtx, LeafFieldComparator, Selector,
+    SortField, SortType, SortValue,
+};
 use lucene_search::{Error, Result};
 use lucene_util::numeric_utils::{
     self, double_to_sortable_long, float_to_sortable_int, sortable_long_to_double,
@@ -40,6 +47,20 @@ use lucene_util::numeric_utils::{
 pub struct Sort {
     pub fields: Vec<SortField>,
     relevance: bool,
+    custom: Vec<CustomOrder>,
+}
+
+/// Keep the comparator for slot comparisons, including reductions across leaves.
+#[derive(Clone)]
+struct CustomOrder {
+    field: SortField,
+    comparator: Arc<dyn FieldComparator>,
+}
+
+impl std::fmt::Debug for CustomOrder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.field.fmt(f)
+    }
 }
 
 impl PartialEq for Sort {
@@ -54,6 +75,7 @@ impl Sort {
         Self {
             fields: vec![SortField::score()],
             relevance: true,
+            custom: Vec::new(),
         }
     }
 
@@ -64,10 +86,35 @@ impl Sort {
 
     /// `new Sort(fields...)`.
     pub fn new(fields: Vec<SortField>) -> Self {
+        let custom = fields
+            .iter()
+            .filter_map(|field| {
+                let SortType::Custom(id) = field.ty else {
+                    return None;
+                };
+                // An unresolved source is reported when opening the leaf.
+                let comparator = custom_comparator(id, field, 1).ok()?;
+                Some(CustomOrder {
+                    field: field.clone(),
+                    comparator: comparator.into(),
+                })
+            })
+            .collect();
         Self {
             fields,
             relevance: false,
+            custom,
         }
+    }
+
+    fn compare(&self, field: &SortField, a: &GroupSortValue, b: &GroupSortValue) -> Ordering {
+        if matches!(field.ty, SortType::Custom(_)) {
+            // Fields are public and may have been replaced since construction.
+            if let Some(order) = self.custom.iter().find(|order| &order.field == field) {
+                return compare_custom(order.comparator.as_ref(), a, b);
+            }
+        }
+        compare_values(field, a, b)
     }
 
     /// Whether this is `Sort.RELEVANCE` itself (Java's `==`).
@@ -82,7 +129,7 @@ impl Sort {
 
     /// `needsScores()`.
     pub fn needs_scores(&self) -> bool {
-        self.fields.iter().any(|f| f.ty == SortType::Score)
+        self.fields.iter().any(key_needs_scores)
     }
 
     /// The `reverseMul`s.
@@ -103,7 +150,7 @@ pub enum GroupSortValue {
     Long(i64),
     /// The document (`Integer`, its global id), or an `INT` key's value.
     Int(i32),
-    /// A keyword key's term, `None` for a document without one.
+    /// A keyword term or binary value, `None` for a document without one.
     Bytes(Option<Vec<u8>>),
 }
 
@@ -125,6 +172,10 @@ fn sortable_int_to_float(v: i64) -> f32 {
 /// (ascending, before `reverse`).
 pub fn compare_values(field: &SortField, a: &GroupSortValue, b: &GroupSortValue) -> Ordering {
     use GroupSortValue as V;
+    if let SortType::Custom(id) = field.ty {
+        return custom_comparator(id, field, 1)
+            .map_or(Ordering::Equal, |c| compare_custom(c.as_ref(), a, b));
+    }
     match (a, b) {
         // `RelevanceComparator.compareValues`: `Float.compare(second, first)`.
         (V::Float(x), V::Float(y)) if field.ty == SortType::Score => float_compare(*y, *x),
@@ -132,31 +183,30 @@ pub fn compare_values(field: &SortField, a: &GroupSortValue, b: &GroupSortValue)
         (V::Double(x), V::Double(y)) => double_compare(*x, *y),
         (V::Long(x), V::Long(y)) => x.cmp(y),
         (V::Int(x), V::Int(y)) => x.cmp(y),
-        // `TermOrdValComparator.compareValues`: a missing value sorts first
-        // (`STRING_FIRST`) or last (`STRING_LAST`).
-        (V::Bytes(x), V::Bytes(y)) => {
-            let missing_last = field.missing == 1;
-            match (x, y) {
-                (None, None) => Ordering::Equal,
-                (None, Some(_)) => {
-                    if missing_last {
-                        Ordering::Greater
-                    } else {
-                        Ordering::Less
-                    }
-                }
-                (Some(_), None) => {
-                    if missing_last {
-                        Ordering::Less
-                    } else {
-                        Ordering::Greater
-                    }
-                }
-                (Some(x), Some(y)) => x.cmp(y),
-            }
-        }
+        (V::Bytes(x), V::Bytes(y)) => compare_bytes(field, x.as_deref(), y.as_deref()),
         // Values of different keys never meet; order them stably.
         _ => Ordering::Equal,
+    }
+}
+
+fn compare_custom(c: &dyn FieldComparator, a: &GroupSortValue, b: &GroupSortValue) -> Ordering {
+    match (a, b) {
+        (GroupSortValue::Long(x), GroupSortValue::Long(y)) => {
+            c.compare_values(&SortValue::Long(*x), &SortValue::Long(*y))
+        }
+        (GroupSortValue::Bytes(x), GroupSortValue::Bytes(y)) => {
+            c.compare_values(&SortValue::Bytes(x.clone()), &SortValue::Bytes(y.clone()))
+        }
+        _ => Ordering::Equal,
+    }
+}
+
+/// TermValComparator and TermOrdValComparator use unsigned byte order.
+fn compare_bytes(field: &SortField, x: Option<&[u8]>, y: Option<&[u8]>) -> Ordering {
+    match (x, y) {
+        (None, Some(_)) if field.missing == 1 => Ordering::Greater,
+        (Some(_), None) if field.missing == 1 => Ordering::Less,
+        _ => x.cmp(&y),
     }
 }
 
@@ -200,6 +250,8 @@ enum LeafKey<'a> {
     /// ordinal, any other is resolved once by `lookupTerm`
     /// (`TermOrdValComparator`'s `bottomOrd`/`bottomSameReader`).
     Str(StrValues<'a>, Placed),
+    Binary(Box<dyn BinaryDocValues + 'a>),
+    Custom(Box<dyn LeafFieldComparator + 'a>),
 }
 
 /// The slot terms a keyword key placed in one segment, with their positions
@@ -353,11 +405,21 @@ impl<'a> LeafKeys<'a> {
                     };
                     LeafKey::Str(values, Placed::default())
                 }
-                SortType::StringVal | SortType::Custom(_) => {
-                    return Err(Error::Unsupported(format!(
-                        "grouping does not sort by {:?} keys",
-                        f.ty
-                    )))
+                SortType::StringVal => {
+                    let reader = leaf.reader.ok_or_else(|| {
+                        Error::MissingSegmentReader(format!("sort field {}", f.field))
+                    })?;
+                    LeafKey::Binary(dv::get_binary(reader, &f.field)?)
+                }
+                SortType::Custom(id) => {
+                    let reader = leaf.reader.ok_or_else(|| {
+                        Error::MissingSegmentReader(format!("sort field {}", f.field))
+                    })?;
+                    let cmp = custom_comparator(id, f, 1)?;
+                    LeafKey::Custom(cmp.leaf(LeafCtx {
+                        reader,
+                        doc_base: leaf.doc_base,
+                    })?)
                 }
             });
         }
@@ -376,6 +438,10 @@ impl<'a> LeafKeys<'a> {
         let f = &sort.fields[i];
         Ok(match &mut self.keys[i] {
             LeafKey::Score => GroupSortValue::Float(score),
+            LeafKey::Custom(c) => match c.value(doc, score)? {
+                SortValue::Long(v) => GroupSortValue::Long(v),
+                SortValue::Bytes(v) => GroupSortValue::Bytes(v),
+            },
             LeafKey::Doc(base) => GroupSortValue::Int(base.saturating_add(doc)),
             LeafKey::Single(values) => {
                 let v = if values.advance_exact(doc)? {
@@ -396,6 +462,11 @@ impl<'a> LeafKeys<'a> {
                 let v = f.selector.pick(f.ty, buf).unwrap_or(f.missing);
                 numeric_value(f.ty, v)
             }
+            LeafKey::Binary(values) => GroupSortValue::Bytes(
+                values
+                    .advance_exact(doc)?
+                    .then(|| values.binary_value().to_vec()),
+            ),
             LeafKey::Str(values, placed) => match values.doc_ord(doc, f.selector)? {
                 Some(ord) => {
                     let term = values.lookup_ord(ord)?;
@@ -422,6 +493,23 @@ impl<'a> LeafKeys<'a> {
     ) -> Result<Ordering> {
         let f = &sort.fields[i];
         match (&mut self.keys[i], slot) {
+            (LeafKey::Custom(c), _) => {
+                let bottom = match slot {
+                    GroupSortValue::Long(v) => SortValue::Long(*v),
+                    GroupSortValue::Bytes(v) => SortValue::Bytes(v.clone()),
+                    _ => {
+                        return Err(Error::IllegalState(
+                            "invalid custom grouping sort value".into(),
+                        ))
+                    }
+                };
+                c.set_bottom(&bottom)?;
+                if let Some(order) = c.compare_bottom(&bottom, doc, score)? {
+                    return Ok(order);
+                }
+                let v = self.value(sort, i, doc, score)?;
+                Ok(sort.compare(f, slot, &v))
+            }
             (LeafKey::Score, GroupSortValue::Float(b)) => Ok(float_compare(score, *b)),
             (LeafKey::Doc(base), GroupSortValue::Int(b)) => Ok(b.cmp(&base.saturating_add(doc))),
             (LeafKey::Single(values), _) => {
@@ -446,6 +534,10 @@ impl<'a> LeafKeys<'a> {
                 }
                 let v = f.selector.pick(f.ty, buf).unwrap_or(f.missing);
                 Ok(compare_numeric(f.ty, slot, v))
+            }
+            (LeafKey::Binary(values), GroupSortValue::Bytes(term)) => {
+                let bytes = values.advance_exact(doc)?.then(|| values.binary_value());
+                Ok(compare_bytes(f, term.as_deref(), bytes))
             }
             (LeafKey::Str(values, placed), GroupSortValue::Bytes(slot_term)) => {
                 let doc_ord = values.doc_ord(doc, f.selector)?;
@@ -577,7 +669,7 @@ pub(crate) fn compare_all(
     b: &[GroupSortValue],
 ) -> Ordering {
     for (i, f) in sort.fields.iter().enumerate() {
-        let c = compare_values(f, &a[i], &b[i]);
+        let c = sort.compare(f, &a[i], &b[i]);
         let c = if reversed[i] < 0 { c.reverse() } else { c };
         if c != Ordering::Equal {
             return c;

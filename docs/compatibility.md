@@ -86,7 +86,7 @@ for the accelerated engine refuses those documents one by one.
 | `index.search.accelerated`, `index.fetch.accelerated`, `index.highlight.accelerated` | `true` | native search, answers identical to stock in the differential suites |
 | `index.highlight.accelerated_extended` | `false` | **opt-in**: also highlights realtime views, derived fields, Thai, unpaired surrogates, `more_like_this` on `plain`, and throws OpenSearch's own errors from the native path; off, those run on OpenSearch's highlighters |
 | `index.script.accelerated_extended` | `false` | **opt-in**: also runs natively the script shapes that measured slower than OpenSearch's own classes on a whole-index scan of 300k documents: Painless over `date` values (`java.time` through `def`, 2-5x slower), `random_score` seeded by `_id` (about 2x slower, every scored document's stored `_id` is decompressed), and Lucene expressions that score, sort or filter (1.5-2x slower). Off, those run on OpenSearch's script and function score classes; every other script and function score shape, and expression aggregations, stay native either way |
-| `index.search.approximation.exact` | `true` | **deviates, bounded**: a sorted `match_all` or `range` that stock answers with its approximation returns the exact top hits, 4-5x faster. Only which documents of the last hit's value survive a BKD-leaf tie can differ from stock's |
+| `index.search.approximation.exact` | `true` | A sorted `match_all` or `range` that stock answers with its approximation returns the exact top hits, 4-5x faster. Only which documents of the last hit's value survive a BKD-leaf tie can differ from stock's. With a leading numeric `sum`, `avg` or `median` sort, native search orders by the reduced values. Set `false` to use stock point skipping for ordinary top hits, including its possible skipped hits and shard errors. |
 | `index.codec.stored_fields.recompress_on_merge` | `off` | see section 2 |
 | `index.codec.adaptive_doc_values` | `false` | see section 2. Opt-in with `indices.codec.adaptive_doc_values.default: auto` (or per index). Only `true` is stored in a new index; `auto` and `false` leave the index without the setting (it follows `indices.codec.adaptive_doc_values.default`), so a node without the plugin still opens it. Verified by soak `plugin_swap`: rolling removal and re-adding kept every acknowledged write. Measured cost of leaving it off versus `auto` (1M documents, force merged): time-ordered logs aggregations 0.78x instead of 0.54x of stock's time, store 41.9 instead of 36.9 MiB; taxi trips in file order 0.66x instead of 0.61x, store 88.4 instead of 62.0 MiB; shuffled data no change |
 | `index.search.aggregation_segment_cache.enabled` | `false` | **opt-in**, same results |
@@ -155,7 +155,7 @@ metadata, and when it reaches a stock node:
 
 1. Refresh is a commit; recovery replays only the unrefreshed tail, history retention releases sooner.
 2. `_segments` and `_cat/segments` count hard deletes only.
-3. `index.search.approximation.exact`: exact hits, tie-leaf survivors may differ.
+3. `index.search.approximation.exact`: exact hits can differ at ties and when stock skips on individual points for a reduced numeric sort.
 4. Document order after a force merge can differ from stock's, and sort ties across shards, t-digest results and floating-point sums depend on it (stock varies run to run on ties).
 5. No `infoStream`.
 6. One plugin per node may register a `QueryPhaseSearcher`: `neural-search` cannot run beside this plugin.

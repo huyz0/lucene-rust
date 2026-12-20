@@ -80,7 +80,7 @@ it; a plugin's similarity or a refused script falls back (`field_similarity`), a
 |---|---|---|
 | top hits by score, `from`/`size`, `track_total_hits` (any value), `track_scores` | ✅ | |
 | `sort` on numeric, `date`, `keyword` fields, `_score`, `_doc`; `missing`; modes `min`, `max`, `avg`, `median` | ✅ | index-sorted shards and nested sort keys included |
-| `sort` with `mode: sum` on a top-level field | ↩ | `sort_*` |
+| Leading numeric `sum`, `avg` or `median` on ordinary top hits | ✅ | `index.search.approximation.exact=false` uses stock point skipping, including its errors and pagination behavior |
 | `search_after` | ✅ | |
 | `scroll` | ✅ | a sorted scroll page without sort values falls back (`scroll_after`) |
 | `post_filter` | ✅ | an approximate `range` post filter falls back |

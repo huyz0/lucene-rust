@@ -32,7 +32,7 @@ was compared on a live cluster in this pass.
 |---|---|---|
 | 0–1 | Analysis | Streaming synonym rules, keep-original flags and n-grams have analysis_synonym_fixtures and ngram tests. The convenience analyzer supports a narrower set of rules. |
 | 2–5 | Codecs and suggestions | Direct monotonic reads and floor lookup, term-vector chunks, WFST and wildcard intersection have round-trip or Java fixtures. Java bounds helpers, block sharing, compression ratio, ranked traversal and intersection start/suffix optimizations differ. |
-| 6 | Grouping | Numeric and sorted keys have comparators. Standalone STRING_VAL and arbitrary custom comparators remain unsupported. |
+| 6 | Grouping | Binary keys and custom long and byte comparators now have grouping tests over four Java segments. See the sort follow-up below. |
 | 7–11 | Writer | Document, norms, points, directory tracking and postings paths have flush and merge tests. Java producer lifetimes, IOContext, panic recovery and adapter memory differ. |
 | 12 | Blocks | Parent name validation now precedes copies. The pre-10 sorted-block exemption and constructor timing remain different. |
 | 13–14 | k-NN | check-knn-plugin.py and the MMR cases in check-neural-plugin.py cover supported routes. Other scoring scripts can use Java. Cross-cluster MMR remains unverified. |
@@ -62,3 +62,26 @@ buckets of 18 documents across three segments. Stock reported 168 bytes of
 fielddata and the accelerated node reported zero. The existing exception in
 `opensearch-plugin/e2e/yaml-known-differences.txt` covers that allocation
 difference. The plugin does not synthesize a JVM allocation.
+
+## Sort follow-up
+
+Starting from `a58af35c6`, compare both grouping passes with Java Lucene
+10.6.1. Use the four segments in `fixtures/data/function/index`, group by
+`k`, and order both groups and their hits by the tested key then document ID.
+Request five groups with four hits each. The cases in `grouping_fixtures.rs`
+cover missing and empty bytes, both directions, an absent field, a wrong
+column type and the two comparator sources from `GenSortVal.java`.
+
+Run `python3 opensearch-plugin/e2e/compare_sort_modes.py STOCK_URL PLUGIN_URL`
+on dedicated OpenSearch 3.9.0 nodes. Each mode checks 408 combinations of
+field, direction, reduction, missing order, collapse and refresh or merge.
+Uncollapsed cases request a second page when the first succeeds.
+
+On the baseline, 57 cases differed even with `index.search.approximation.exact=false`.
+Stock can skip documents using an individual point when the sort key is
+the sum, average or median of several values. Its iterator can also throw
+`unsupported_operation_exception`. With the setting off, ordinary top-hit
+requests use stock collection for these leading sorts. All 408 comparisons
+matched, including 44 errors. The default exact path matched all 408
+doc-values-only controls without errors. The controls disable indexing
+on the three numeric sort fields on stock, preserving their doc values.
