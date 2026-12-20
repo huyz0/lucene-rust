@@ -135,6 +135,14 @@ pub fn open_writer(
         // merge before any document registers a field again must still
         // write it in the format its mapping chose.
         let existing = writer.segment_fields()?;
+        for field in &existing {
+            if completion_field(field) {
+                writer.set_postings_format_for_field(
+                    &field.name,
+                    lucene_codecs::per_field_postings::Lucene104PostingsFormat::completion104(),
+                );
+            }
+        }
         restore_vectors_formats(&mut writer, &existing);
         restore_substring_formats(&mut writer, &existing);
         if knn {
@@ -199,18 +207,39 @@ impl EngineWriter {
     }
 }
 
+// The codec choice arrives in the field blob for new mappings and in
+// PerFieldPostingsFormat's field attributes on reopen before any new writes.
+fn completion_field(info: &lucene_codecs::field_infos::FieldInfo) -> bool {
+    use lucene_codecs::per_field_postings::{is_completion_format, PER_FIELD_FORMAT_KEY};
+    info.attributes
+        .iter()
+        .any(|(k, v)| k == PER_FIELD_FORMAT_KEY && is_completion_format(v))
+}
+
 /// Registers a decoded field and writes its global number.
 pub fn register_field(
     w: &EngineWriter,
-    info: lucene_codecs::field_infos::FieldInfo,
+    mut info: lucene_codecs::field_infos::FieldInfo,
     format: Option<lucene_codecs::per_field_knn_vectors::KnnVectorsFormat>,
 ) -> Result<i32, Status> {
     let name = info.name.clone();
     let derived = derived_source_list(&info);
     let substring = substring_format(&info);
+    let completion = completion_field(&info);
+    if completion {
+        // The flush stamps the actual format and group number exactly once.
+        info.attributes
+            .retain(|(key, _)| key != lucene_codecs::per_field_postings::PER_FIELD_FORMAT_KEY);
+    }
     w.writer()
         .with_writer(|iw| {
             let number = iw.register_field(info)?;
+            if completion {
+                iw.set_postings_format_for_field(
+                    &name,
+                    lucene_codecs::per_field_postings::Lucene104PostingsFormat::completion104(),
+                );
+            }
             if let Some(format) = format {
                 iw.set_knn_vectors_format_for_field(&name, format);
             }

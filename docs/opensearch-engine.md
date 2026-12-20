@@ -203,9 +203,13 @@ index that never asked for the accelerated engine. Set `index.engine.accelerated
 false` on such indices, or add their fields to the creation mapping:
 
 - vector fields
-- completion fields (their postings format)
 - custom term frequencies
 - any per-field postings or doc-values format other than Lucene104 / Lucene90
+
+The writer routes completion fields to `Completion104`, including fields
+added after index creation. On reopen it restores the format from the
+segment before a merge can run. `compare_completion.py` checks weighted,
+fuzzy and category suggestions against stock.
 
 **Replication.** Both modes work. With document replication, primaries and
 replicas both run the accelerated engine on enabled nodes. Each applies mutations to its own

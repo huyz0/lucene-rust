@@ -681,7 +681,7 @@ public final class AcceleratedEngineSupport {
 
     /**
      * The first field of {@code mapping} (a mapping's source, as parsed) whose documents the Rust
-     * writer would refuse -- completion fields (their postings format) and, beside the
+     * writer would refuse beside the
      * stock k-NN plugin, its {@code knn_vector} fields, in its properties or dynamic templates -- or
      * {@code null}. An index that only inherits {@link #ENGINE_DEFAULT} and is created
      * with such a mapping is served by OpenSearch's engine; one that asked for the Rust engine
@@ -708,7 +708,7 @@ public final class AcceleratedEngineSupport {
             for (Map.Entry<?, ?> e : props.entrySet()) {
                 if (e.getValue() instanceof Map<?, ?> field) {
                     Object type = field.get("type");
-                    if ("completion".equals(type) || (refuseKnnVector && "knn_vector".equals(type))) {
+                    if (refuseKnnVector && "knn_vector".equals(type)) {
                         return e.getKey() + " (" + type + ")";
                     }
                     @SuppressWarnings("unchecked")
@@ -945,7 +945,9 @@ public final class AcceleratedEngineSupport {
         }
         if (schema.indexOptions != IndexOptions.NONE && codec.postingsFormat() instanceof PerFieldPostingsFormat p) {
             String name = p.getPostingsFormatForField(field).getName();
-            if (name.equals("Lucene104") == false) {
+            if (name.equals("Completion104")) {
+                schema.attributes.put(PerFieldPostingsFormat.PER_FIELD_FORMAT_KEY, name);
+            } else if (name.equals("Lucene104") == false) {
                 return "field [" + field + "] uses postings format [" + name + "], which the accelerated engine does not write";
             }
         }
