@@ -688,8 +688,22 @@ impl SegmentQueryCache {
         max_doc: i32,
         scorer: &mut dyn Scorer,
     ) -> Result<Option<CacheResult>> {
+        if scorer.cost().saturating_mul(8) < i64::from(max_doc) * 7 {
+            return Ok(None);
+        }
+        self.exclusion_mask(clause, max_doc, scorer)
+    }
+
+    /// Point lookups in a two-phase conjunction can pay for a mask at
+    /// lower densities than a bulk exclusion that already decodes by word.
+    pub(super) fn exclusion_mask(
+        &self,
+        clause: &Clause,
+        max_doc: i32,
+        scorer: &mut dyn Scorer,
+    ) -> Result<Option<CacheResult>> {
         if !matches!(clause, Clause::Term(_))
-            || scorer.cost().saturating_mul(8) < i64::from(max_doc) * 7
+            || scorer.cost().saturating_mul(4) < i64::from(max_doc)
         {
             return Ok(None);
         }

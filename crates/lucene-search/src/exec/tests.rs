@@ -1958,6 +1958,84 @@ mod fixture {
     }
 
     #[test]
+    fn dense_prohibited_terms_preserve_scores_thresholds_and_window_resumes() {
+        let reader = DirectoryReader::open(&lucene_store::FsDirectory::open(dir())).unwrap();
+        let opened = reader.open_segments().unwrap();
+        let segments = opened.as_open_segments();
+        let norms = reader.field_norms_by_field(&["body".to_string()]).unwrap();
+        let q = parse("(b 0 (+ (t w0)) (+ (t w1)) (? (t w2)) (- (t w3)))");
+        for (i, seg) in segments.iter().enumerate() {
+            let run = |cache, threshold, live| {
+                let ctx = LeafContext {
+                    cache,
+                    live_docs: live,
+                    norms: Some(&norms[i]),
+                    ..LeafContext::for_spans(seg)
+                };
+                let mut bulk = bulk_boolean(&ctx, &q, 1.0, Mode::TopScores)
+                    .unwrap()
+                    .unwrap();
+                let mut top = crate::TopDocsCollector::with_total_hits_threshold(10, threshold);
+                let mut min = 0;
+                let mut next = Vec::new();
+                for max in [63, 129, 4096, 8193, crate::exec::NO_MORE_DOCS] {
+                    next.push(
+                        bulk.score(Mode::TopScores, live, &mut top, min, max)
+                            .unwrap(),
+                    );
+                    min = max;
+                }
+                let hits = top
+                    .top_docs()
+                    .iter()
+                    .map(|d| (d.doc_id, d.score.to_bits()))
+                    .collect::<Vec<_>>();
+                (bulk.kind(), (next, bulk.cost(), hits, top.total_hits()))
+            };
+            for n in 0..7 {
+                let threshold = [0, 100, u64::MAX][n % 3];
+                let live = if n == 5 { None } else { seg.live_docs };
+                let (kind, actual) = run(seg.cache, threshold, live);
+                assert_eq!(actual, run(None, threshold, live).1);
+                assert_eq!(
+                    kind,
+                    if n < 4 {
+                        "req_excl_opt_term"
+                    } else {
+                        "req_bits_excl_opt_term"
+                    }
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn sparse_leads_and_exclusions_do_not_admit_term_masks() {
+        let reader = DirectoryReader::open(&lucene_store::FsDirectory::open(dir())).unwrap();
+        let opened = reader.open_segments().unwrap();
+        let segments = opened.as_open_segments();
+        let seg = &segments[0];
+        let cache = seg.cache.unwrap();
+        let ctx = LeafContext {
+            cache: Some(cache),
+            ..LeafContext::for_spans(seg)
+        };
+        for text in [
+            "(b 0 (+ (t w40)) (+ (t w1)) (? (t w2)) (- (t w3)))",
+            "(b 0 (+ (t w0)) (+ (t w1)) (? (t w2)) (- (t w40)))",
+        ] {
+            let q = parse(text);
+            for _ in 0..6 {
+                let bulk = bulk_boolean(&ctx, &q, 1.0, Mode::TopScores)
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(bulk.kind(), "req_excl_opt_term");
+            }
+            assert_eq!(cache.stats().0, 0);
+        }
+    }
+
+    #[test]
     fn bit_filtered_terms_resume_and_prune_like_the_scorer_tree() {
         let reader = DirectoryReader::open(&lucene_store::FsDirectory::open(dir())).unwrap();
         let mut opened = reader.open_segments().unwrap();
