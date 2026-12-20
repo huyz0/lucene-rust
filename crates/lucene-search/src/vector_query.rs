@@ -2300,27 +2300,8 @@ pub fn search_knn_byte_vector_query(
     search_one_segment(input, query)
 }
 
-fn search_one_segment<Q: KnnQuery>(input: &VectorsInput<'_>, query: &Q) -> Result<Vec<ScoreDoc>> {
-    check_k(query.k())?;
-    let resolved = resolve_field(input, query)?;
-    let plan = LeafPlan {
-        k: query.k(),
-        per_leaf_top_k: query.k(),
-        collector_k: query.k().max(query.ef_search()),
-        visited_limit: visit_limit(query),
-        filtered: input.filter.is_some(),
-        extras: LeafExtras {
-            filtered_search_threshold: query.filtered_search_threshold(),
-            ivf_nprobes: query.ivf_nprobes(),
-            exploration_slack: query.exploration_slack(),
-            search_effort: query.search_effort(),
-            ..LeafExtras::default()
-        },
-    };
-    let (mut leaf, _) = search_leaf(input, &resolved, query.target(), &plan, None, None)?;
-    leaf.hits.truncate(query.k());
-    Ok(leaf.hits)
-}
+pub(crate) mod direct;
+use direct::search_one_segment;
 
 fn visit_limit<Q: KnnQuery>(query: &Q) -> u64 {
     if query.visited_limit() == 0 {

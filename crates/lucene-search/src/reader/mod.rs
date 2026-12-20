@@ -992,6 +992,15 @@ fn combine_metadata<'a, R: LeafReader + ?Sized>(
     readers: &[Arc<R>],
     sort: Option<&'a [IndexSortField]>,
 ) -> LeafMetaData<'a> {
+    if readers.is_empty() {
+        use lucene_index::merge_policy::upgrade::LATEST;
+        return LeafMetaData {
+            created_version_major: Some(LATEST.major),
+            min_version: Some(LATEST),
+            sort,
+            has_blocks: false,
+        };
+    }
     let created_version_major = readers
         .first()
         .and_then(|r| r.metadata().created_version_major);
@@ -1039,8 +1048,7 @@ pub trait LeafReader: IndexReader {
         }
     }
 
-    /// Search this leaf in local document space, intersecting the optional
-    /// accept set with its live documents.
+    /// Search local document IDs. Pass live_docs() to exclude deletions.
     fn search_nearest_vectors(
         &self,
         field: &str,
@@ -1048,7 +1056,21 @@ pub trait LeafReader: IndexReader {
         k: usize,
         accept: Option<&FixedBitSet>,
     ) -> Result<Vec<crate::collector::ScoreDoc>> {
-        crate::knn_search::nearest_in_leaf(self, field, target, k, accept)
+        Ok(self
+            .search_nearest_vectors_with_limit(field, target, k, accept, i32::MAX as u64)?
+            .0)
+    }
+
+    /// Returns the hits and whether the traversal reached its visit budget.
+    fn search_nearest_vectors_with_limit(
+        &self,
+        field: &str,
+        target: crate::knn_search::KnnTarget,
+        k: usize,
+        accept: Option<&FixedBitSet>,
+        visited_limit: u64,
+    ) -> Result<(Vec<crate::collector::ScoreDoc>, bool)> {
+        crate::knn_search::nearest_in_leaf(self, field, target, k, accept, visited_limit)
     }
 
     /// `getFieldInfos()`.

@@ -22,8 +22,8 @@ use crate::segment_info::LuceneVersion;
 /// `Version.LATEST` of the Lucene this port pins.
 pub const LATEST: LuceneVersion = LuceneVersion {
     major: 10,
-    minor: 5,
-    bugfix: 2,
+    minor: 6,
+    bugfix: 1,
 };
 
 /// `UpgradeIndexMergePolicy`.

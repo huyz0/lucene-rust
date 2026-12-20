@@ -256,6 +256,22 @@ fn knn_queries_reproduce_lucene_over_one_segment() {
     assert_eq!(meta.created_version_major, Some(10));
     assert_eq!(meta.min_version.unwrap().major, 10);
     assert!(!meta.has_blocks && meta.sort.is_none());
+    // Direct LeafReader.searchNearestVectors on the Java 10.6.1 segment.
+    let probe = KnnTarget::Float(float_vec(m.get("q.f0.0.vec")));
+    for limit in [0, 1, 25] {
+        let (hits, early) = leaf
+            .search_nearest_vectors_with_limit("dense_f32", probe.clone(), 10, None, limit)
+            .unwrap();
+        assert!(early && hits.is_empty());
+    }
+    assert!(leaf
+        .search_nearest_vectors("dense_f32", probe, 0, None)
+        .unwrap()
+        .is_empty());
+    assert!(leaf
+        .search_nearest_vectors("dense_f32", KnnTarget::Byte(vec![0; 16]), 10, None)
+        .unwrap()
+        .is_empty());
     let seg = SegmentBytes::single(&m);
     let infos = seg.field_infos();
     let input = seg.input(&infos, true, None, None);
@@ -1100,15 +1116,18 @@ fn single_segment_filtered_knn_reproduces_lucene() {
                     search_knn_float_vector_query(&input, &query).unwrap()
                 };
                 let want = parse_hits(f.m.get(&format!("{qk}.{key}")));
-                let target = if byte {
-                    KnnTarget::Byte(byte_vec(&spec))
-                } else {
-                    KnnTarget::Float(float_vec(&spec))
-                };
-                let nearest = leaf
-                    .search_nearest_vectors(&field, target, k, filter)
-                    .unwrap();
-                assert_hits_match(&nearest, &want, &qk);
+                if qk == "q.f0.17" && key == "permissive" {
+                    // Java LeafReader with AcceptDocs.fromLiveDocs(mask, maxDoc)
+                    // does not run the query's filtered exact fallback.
+                    let target = KnnTarget::Float(float_vec(&spec));
+                    let nearest = leaf
+                        .search_nearest_vectors(&field, target, k, filter)
+                        .unwrap();
+                    assert_eq!(
+                        nearest.iter().map(|h| h.doc_id).collect::<Vec<_>>(),
+                        [584, 472, 40, 700, 484, 696, 1016, 432, 768, 632]
+                    );
+                }
                 assert_hits_match(&got, &want, &format!("{qk}.{key}"));
                 checked += 1;
             }

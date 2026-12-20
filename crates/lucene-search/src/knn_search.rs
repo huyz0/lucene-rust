@@ -392,12 +392,16 @@ pub(crate) fn nearest_in_leaf<R: crate::reader::LeafReader + ?Sized>(
     target: KnnTarget,
     k: usize,
     accept: Option<&FixedBitSet>,
-) -> Result<Vec<ScoreDoc>> {
+    limit: u64,
+) -> Result<(Vec<ScoreDoc>, bool)> {
     use lucene_codecs::field_infos::VectorEncoding;
     let max = leaf.max_doc() as usize;
-    if k == 0 || accept.is_some_and(|bits| bits.len() != max) {
+    if k == 0 || max == 0 {
+        return Ok((Vec::new(), false));
+    }
+    if accept.is_some_and(|bits| bits.len() != max) {
         return Err(Error::IllegalArgument(
-            "k must be positive and acceptDocs must span the leaf".into(),
+            "acceptDocs must span the leaf".into(),
         ));
     }
     let Some(info) = leaf
@@ -405,37 +409,32 @@ pub(crate) fn nearest_in_leaf<R: crate::reader::LeafReader + ?Sized>(
         .field_by_name(field)
         .filter(|f| f.vector_dimension > 0)
     else {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), false));
     };
     let (encoding, dim) = match &target {
         KnnTarget::Float(v) => (VectorEncoding::Float32, v.len()),
         KnnTarget::Byte(v) => (VectorEncoding::Byte, v.len()),
     };
-    if info.vector_encoding != encoding || info.vector_dimension as usize != dim {
+    if info.vector_encoding != encoding {
+        return Ok((Vec::new(), false));
+    }
+    if info.vector_dimension as usize != dim {
         return Err(Error::IllegalArgument(format!(
-            "vector encoding or dimension mismatch for {field}"
+            "vector dimension mismatch for {field}"
         )));
     }
     if let Some(reader) = leaf.segment_reader() {
         if let Some(owned) = open_leaf(reader, field)? {
-            let input = owned.input(reader, leaf.live_docs(), accept);
-            return match target {
-                KnnTarget::Float(v) => vector_query::search_knn_float_vector_query(
-                    &input,
-                    &KnnFloatVectorQuery::new(field, v, k)?,
-                ),
-                KnnTarget::Byte(v) => vector_query::search_knn_byte_vector_query(
-                    &input,
-                    &KnnByteVectorQuery::new(field, v, k)?,
-                ),
-            };
+            let input = owned.input(reader, accept, None);
+            return vector_query::direct::nearest(&input, field, target, k, limit);
         }
     }
     let mut hits = crate::collector::TopDocsCollector::new(k.min(max));
     let accepted = |doc: i32| {
         let i = doc as usize;
-        i < max && accept.is_none_or(|b| b.get(i)) && leaf.live_docs().is_none_or(|b| b.get(i))
+        i < max && accept.is_none_or(|b| b.get(i))
     };
+    let mut visited = 0u64;
     let sim = info.vector_similarity_function;
     match target {
         KnnTarget::Float(v) => {
@@ -443,6 +442,10 @@ pub(crate) fn nearest_in_leaf<R: crate::reader::LeafReader + ?Sized>(
                 for ord in 0..values.size() {
                     let doc = values.ord_to_doc(ord)?;
                     if accepted(doc) {
+                        if visited >= limit {
+                            break;
+                        }
+                        visited += 1;
                         hits.collect(doc, sim.score(&v, &values.vector_value(ord)?));
                     }
                 }
@@ -453,13 +456,17 @@ pub(crate) fn nearest_in_leaf<R: crate::reader::LeafReader + ?Sized>(
                 for ord in 0..values.size() {
                     let doc = values.ord_to_doc(ord)?;
                     if accepted(doc) {
+                        if visited >= limit {
+                            break;
+                        }
+                        visited += 1;
                         hits.collect(doc, sim.score_bytes(&v, &values.vector_value(ord)?));
                     }
                 }
             }
         }
     }
-    Ok(hits.top_docs().to_vec())
+    Ok((hits.top_docs().to_vec(), visited >= limit))
 }
 
 /// `field`'s vector readers in `reader`, `None` when the segment has no
