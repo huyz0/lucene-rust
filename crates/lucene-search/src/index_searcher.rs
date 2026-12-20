@@ -168,6 +168,39 @@ impl<'s, 'a> IndexSearcher<'s, 'a> {
         self.partial_result.load(Ordering::Relaxed)
     }
 
+    /// Run a collection that cannot use partial results. A timed search
+    /// needs its own interruption flag because callers can reuse this
+    /// searcher concurrently and its public flag is cumulative.
+    pub(crate) fn require_complete<T>(
+        &self,
+        collect: impl FnOnce(&Self) -> Result<T>,
+    ) -> Result<T> {
+        let Some(timeout) = &self.timeout else {
+            return collect(self);
+        };
+        let local = Self {
+            segments: self.segments,
+            norms: self.norms,
+            similarity: self.similarity,
+            statistics: self.statistics,
+            slices: self.slices.clone(),
+            timeout: Some(Arc::clone(timeout)),
+            partial_result: AtomicBool::new(false),
+            #[cfg(any(test, feature = "asserting"))]
+            scorer_only: self.scorer_only,
+        };
+        let result = collect(&local);
+        let interrupted = local.timed_out();
+        if interrupted {
+            self.partial_result.store(true, Ordering::Relaxed);
+        }
+        let value = result?;
+        if interrupted || timeout.should_exit() {
+            return Err(Error::ExitingReader("collection cancelled".into()));
+        }
+        Ok(value)
+    }
+
     /// `setSimilarity(similarity)`.
     pub fn set_similarity(&mut self, similarity: &'s dyn Similarity) {
         self.similarity = Some(similarity);

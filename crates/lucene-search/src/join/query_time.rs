@@ -2076,12 +2076,25 @@ pub fn resolve_late_joins(
 /// Resolve joins using the reader's global or prefix-scoped maps.
 ///
 /// # Errors
-/// As for [`resolve_late_joins`]. Scoped joins require the same leaves in order.
+/// As for [`resolve_late_joins`]. Both join types require the same reader leaves in the same order.
 pub fn resolve_reader_joins(
     query: &BooleanQuery,
     searcher: &IndexSearcher<'_, '_>,
     reader: &crate::directory_reader::DirectoryReader,
 ) -> Result<Option<BooleanQuery>> {
+    // Ordinal maps use leaf positions. A different order can silently
+    // translate a valid segment ordinal to the wrong parent key.
+    if !searcher
+        .segments()
+        .iter()
+        .map(|leaf| leaf.reader.map(std::ptr::from_ref))
+        .eq(reader
+            .segment_readers()
+            .iter()
+            .map(|r| Some(std::ptr::from_ref(r))))
+    {
+        return Err(Error::IllegalArgument("join reader mismatch".into()));
+    }
     resolve_impl(
         query,
         searcher,
@@ -2101,55 +2114,53 @@ fn resolve_impl(
         searcher: &'c IndexSearcher<'s, 'a>,
         ordinal_map: &'c dyn Fn(&str) -> Result<Option<Arc<OrdinalMap>>>,
     }
+    fn join(q: &LateJoinQuery, ctx: &Ctx<'_, '_, '_>) -> Result<Clause> {
+        let from = clause(&q.from_query, ctx)?;
+        let from = from.as_ref().unwrap_or(&q.from_query);
+        let to = clause(&q.to_query, ctx)?;
+        let to = to.as_ref().unwrap_or(&q.to_query);
+        let map = if let Some(prefix) = &q.scope_prefix {
+            Some(super::scoped::map(
+                ctx.searcher,
+                ctx.reader,
+                &q.join_field,
+                prefix,
+            )?)
+        } else if ctx.searcher.segments().len() > 1 {
+            (ctx.ordinal_map)(&q.join_field)?
+        } else {
+            None
+        };
+        if (ctx.searcher.segments().len() > 1 && map.is_none())
+            || (q.scope_prefix.is_some() && map.as_ref().is_some_and(|m| m.value_count() == 0))
+        {
+            // No segment has the field: no document joins.
+            return Ok(Clause::MatchNoDocs(
+                MatchNoDocsQuery::new().with_reason("JoinUtil.createJoinQuery: no join values"),
+            ));
+        }
+        create_global_ordinals_join_query(
+            &q.join_field,
+            from,
+            to,
+            ctx.searcher,
+            q.score_mode,
+            map,
+            q.min,
+            q.max,
+        )
+    }
+
     fn clause(c: &Clause, ctx: &Ctx<'_, '_, '_>) -> Result<Option<Clause>> {
         Ok(match c {
             Clause::Extended(e) => match e.as_ref() {
-                ExtendedQuery::LateJoin(q) => {
-                    let from = clause(&q.from_query, ctx)?;
-                    let from = from.as_ref().unwrap_or(&q.from_query);
-                    let to = clause(&q.to_query, ctx)?;
-                    let to = to.as_ref().unwrap_or(&q.to_query);
-                    let map = if let Some(prefix) = &q.scope_prefix {
-                        Some(super::scoped::map(
-                            ctx.searcher,
-                            ctx.reader,
-                            &q.join_field,
-                            prefix,
-                        )?)
-                    } else if ctx.searcher.segments().len() > 1 {
-                        (ctx.ordinal_map)(&q.join_field)?
-                    } else {
-                        None
-                    };
-                    if (ctx.searcher.segments().len() > 1 && map.is_none())
-                        || (q.scope_prefix.is_some()
-                            && map.as_ref().is_some_and(|m| m.value_count() == 0))
-                    {
-                        // No segment has the field: no document joins.
-                        return Ok(Some(Clause::MatchNoDocs(
-                            MatchNoDocsQuery::new()
-                                .with_reason("JoinUtil.createJoinQuery: no join values"),
-                        )));
-                    }
-                    let joined = create_global_ordinals_join_query(
-                        &q.join_field,
-                        from,
-                        to,
-                        ctx.searcher,
-                        q.score_mode,
-                        map,
-                        q.min,
-                        q.max,
-                    )?;
-                    // Partial counts can incorrectly satisfy max_children.
-                    if q.scope_prefix.is_some()
-                        && (ctx.searcher.timed_out()
-                            || ctx.searcher.timeout().is_some_and(|t| t.should_exit()))
-                    {
-                        return Err(Error::ExitingReader("scoped join cancelled".into()));
-                    }
-                    Some(joined)
-                }
+                // A partial count can incorrectly satisfy max_children. Include
+                // nested joins in the same interruption check.
+                ExtendedQuery::LateJoin(q) if q.scope_prefix.is_some() => Some(
+                    ctx.searcher
+                        .require_complete(|searcher| join(q, &Ctx { searcher, ..*ctx }))?,
+                ),
+                ExtendedQuery::LateJoin(q) => Some(join(q, ctx)?),
                 other if other.children().into_iter().any(clause_has) => {
                     return Err(Error::IllegalArgument(format!(
                         "a join inside a {} cannot be resolved",

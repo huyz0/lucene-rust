@@ -1048,3 +1048,109 @@ fn scoped_join_identity_and_cancellation() {
         Err(lucene_search::Error::ExitingReader(_))
     ));
 }
+
+#[test]
+fn reader_joins_reject_reordered_leaves() {
+    use lucene_search::join::resolve_reader_joins;
+    let reader = DirectoryReader::open(&FsDirectory::open(data().join("index"))).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let mut leaves = opened.as_open_segments();
+    assert!(leaves.len() > 1);
+    leaves.reverse();
+    let norms = vec![None; leaves.len()];
+    let s = IndexSearcher::new(&leaves, &norms).unwrap();
+    for prefix in [None, Some(b"k1".as_slice())] {
+        let q = scoped_query(prefix, ScoreMode::None, 0, i32::MAX);
+        assert!(matches!(
+            resolve_reader_joins(&q, &s, &reader),
+            Err(lucene_search::Error::IllegalArgument(message)) if message.contains("reader mismatch")
+        ));
+    }
+}
+
+#[test]
+fn scoped_join_timeout_is_local_to_the_collection() {
+    use lucene_search::join::resolve_reader_joins;
+    use lucene_search::reader::exitable::QueryTimeout;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    // On a warm map the first poll is the cache lookup. Interrupt one
+    // collection window only, so polling again cannot detect the lost hits.
+    #[derive(Debug)]
+    struct Once(AtomicUsize);
+    impl QueryTimeout for Once {
+        fn should_exit(&self) -> bool {
+            self.0.fetch_add(1, Ordering::Relaxed) == 1
+        }
+    }
+
+    let reader = DirectoryReader::open(&FsDirectory::open(data().join("index"))).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let leaves = opened.as_open_segments();
+    let norms = vec![None; leaves.len()];
+    let fresh = IndexSearcher::new(&leaves, &norms).unwrap();
+    let mut reused = IndexSearcher::new(&leaves, &norms).unwrap();
+    for mode in [ScoreMode::None, ScoreMode::Avg] {
+        let q = scoped_query(Some(b"k1"), mode, 0, i32::MAX);
+        let hits = |s: &IndexSearcher<'_, '_>| {
+            let resolved = resolve_reader_joins(&q, s, &reader).unwrap().unwrap();
+            s.search(&resolved, 100_000)
+                .unwrap()
+                .score_docs
+                .into_iter()
+                .map(|h| (h.doc, h.score.to_bits()))
+                .collect::<Vec<_>>()
+        };
+        let expected = hits(&fresh);
+        assert!(!expected.is_empty());
+        reused.set_timeout(Some(Arc::new(Once(AtomicUsize::new(0)))));
+        assert!(matches!(
+            resolve_reader_joins(&q, &reused, &reader),
+            Err(lucene_search::Error::ExitingReader(_))
+        ));
+        assert!(reused.timed_out());
+        reused.set_timeout(None);
+        assert_eq!(hits(&reused), expected);
+        assert!(reused.timed_out());
+        reused.set_timeout(Some(Arc::new(Once(AtomicUsize::new(2)))));
+        assert_eq!(hits(&reused), expected);
+    }
+}
+
+#[test]
+fn scoped_join_rejects_interrupted_nested_collection() {
+    use lucene_search::extended_query::ExtendedQuery;
+    use lucene_search::join::resolve_reader_joins;
+    use lucene_search::reader::exitable::QueryTimeout;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    #[derive(Debug)]
+    struct FirstPoll(AtomicBool);
+    impl QueryTimeout for FirstPoll {
+        fn should_exit(&self) -> bool {
+            self.0.swap(false, Ordering::Relaxed)
+        }
+    }
+
+    let reader = DirectoryReader::open(&FsDirectory::open(data().join("index"))).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let leaves = opened.as_open_segments();
+    let norms = vec![None; leaves.len()];
+    let mut s = IndexSearcher::new(&leaves, &norms).unwrap();
+    let mut outer = scoped_query(Some(b"k1"), ScoreMode::Avg, 0, 3);
+    let Clause::Extended(e) = &mut outer.must[0] else {
+        unreachable!()
+    };
+    let ExtendedQuery::LateJoin(join) = e.as_mut() else {
+        unreachable!()
+    };
+    *join.from_query = scoped_query(None, ScoreMode::None, 0, i32::MAX)
+        .must
+        .remove(0);
+    s.set_timeout(Some(Arc::new(FirstPoll(AtomicBool::new(true)))));
+    assert!(matches!(
+        resolve_reader_joins(&outer, &s, &reader),
+        Err(lucene_search::Error::ExitingReader(_))
+    ));
+    assert!(s.timed_out());
+}

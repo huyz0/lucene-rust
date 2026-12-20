@@ -75,13 +75,6 @@ pub(super) fn map(
     check()?;
     let leaves = searcher.segments();
     if let Some(r) = reader {
-        if !leaves.iter().map(|s| s.reader.map(std::ptr::from_ref)).eq(r
-            .segment_readers()
-            .iter()
-            .map(|r| Some(std::ptr::from_ref(r))))
-        {
-            return Err(Error::IllegalArgument("scoped join reader mismatch".into()));
-        }
         if let Some(hit) = r
             .ordinals
             .scoped
