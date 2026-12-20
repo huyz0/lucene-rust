@@ -75,6 +75,7 @@ pub fn writer_error(e: index_writer::Error) -> Status {
         // I/O, decode and corrupt-index failures; `MergeAbortedException` is an
         // `IOException` in Java.
         index_writer::Error::Store(_)
+        | index_writer::Error::DeleteQuery(_)
         | index_writer::Error::MergeThreadPanicked(_)
         | index_writer::Error::SegmentWriter(_)
         | index_writer::Error::SegmentInfos(_)
