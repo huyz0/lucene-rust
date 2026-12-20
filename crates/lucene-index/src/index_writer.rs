@@ -215,6 +215,8 @@ pub enum Error {
     /// see [`crate::concurrent_writer::ConcurrentIndexWriter::live_snapshot`].
     #[error("live search: {0}")]
     LiveSearch(String),
+    #[error("delete query: {0}")]
+    DeleteQuery(String),
     /// A [`crate::document::Document`] the document API refuses -- Java's
     /// `IllegalArgumentException` from `IndexingChain` or a field.
     #[error("document: {0}")]
@@ -7468,8 +7470,7 @@ impl IndexWriter<'_> {
     /// each. `delete_all` is not a buffered operation, so -- as in Java -- the
     /// returned sequence number is the one `deleteAll` itself takes.
     ///
-    /// See [`DeleteQuery`] for why this port's query type is a closed enum
-    /// rather than `lucene_search::Query`.
+    /// Richer predicates come from `lucene_search::delete_query`.
     pub fn delete_documents_by_query(&mut self, queries: &[DeleteQuery]) -> Result<SeqNo> {
         self.write_pending_try_changes()?;
         if queries.iter().any(|q| matches!(q, DeleteQuery::MatchAll)) {
@@ -11032,19 +11033,13 @@ impl IndexWriter<'_> {
         // the merged segment carries their live documents forward, so applying
         // it to the merged segment reaches exactly the same documents.
 
-        // `std::mem::take` rather than an index loop: the apply below mutates
-        // each segment while borrowing the writer's config, and the segment
-        // lists are put back verbatim (plus their new generations) once it is
-        // done.
-        //
         // On a failed apply the lists still go back, and so do the packets:
         // returning early would drop both, so the next commit would publish a
         // `segments_N` naming none of the committed segments and the deleter
         // would reclaim their files. Java never reaches that state, because a
         // failed packet apply is a tragic event that closes the writer
         // (`onTragicEvent(t, "applyUpdatesPacket")`); this writer stays
-        // usable, so a retry re-applies the packets, which is idempotent for
-        // the segments the failed round already reached.
+        // usable. A retry must see the same doc values as the first attempt.
         //
         // Segments are applied in parallel: each one reads only its own
         // files and writes only its own `.liv`/doc-values generations, the
@@ -11061,6 +11056,7 @@ impl IndexWriter<'_> {
         };
         let mut committed = std::mem::take(&mut self.segment_infos.segments);
         let mut flushed = std::mem::take(&mut self.flushed_segments);
+        let snapshot = delete_resolve::retry_snapshot(&packets, &committed, &flushed);
         let (committed_results, flushed_results): (Vec<Result<bool>>, Vec<Result<bool>>) =
             rayon::join(
                 || committed.par_iter_mut().map(apply).collect(),
@@ -11074,6 +11070,11 @@ impl IndexWriter<'_> {
             match (committed_fully_deleted, flushed_fully_deleted) {
                 (Ok(c), Ok(f)) => (c, f),
                 (Err(e), _) | (_, Err(e)) => {
+                    delete_resolve::restore_snapshot(
+                        snapshot,
+                        &mut self.segment_infos.segments,
+                        &mut self.flushed_segments,
+                    );
                     self.updates_stream.restore_pending(packets);
                     return Err(e);
                 }
@@ -11167,13 +11168,11 @@ impl IndexWriter<'_> {
         self.prune_segment_versions();
     }
 
-    /// `FrozenBufferedUpdates.applyQueryDeletes`' inner
-    /// `weight.scorer(readerContext)` walk, for the query shapes this crate
-    /// can resolve on its own -- see [`DeleteQuery`] for why the set is closed.
+    /// `FrozenBufferedUpdates.applyQueryDeletes`' scorer walk.
     ///
     /// `max_doc_bound` bounds the doc space [`DeleteQuery::MatchAll`] and
-    /// [`DeleteQuery::Not`] enumerate; every other shape derives its docs from
-    /// the term dictionary and ignores it.
+    /// [`DeleteQuery::Not`] enumerate. The packet filters all other results
+    /// through its pre-sort document limit after resolution.
     fn resolve_delete_query(
         query: &DeleteQuery,
         opened: &DeleteSegmentView<'_>,
@@ -11181,6 +11180,7 @@ impl IndexWriter<'_> {
     ) -> Result<Vec<i32>> {
         let live = |doc: i32| opened.live_docs.is_none_or(|b| b.get(doc as usize));
         Ok(match query {
+            DeleteQuery::Search(q) => q.resolve(opened.dir, opened.sci)?,
             DeleteQuery::Term(term) => term_delete::resolve_term_doc_ids(
                 opened.fields,
                 opened.doc_in.as_ref(),

@@ -56,12 +56,12 @@
 //! `lucene-search` depends on `lucene-index`, so `lucene-index` cannot name
 //! a `lucene_search::Query` without inverting that edge — the same constraint
 //! [`crate::term_delete`] and [`crate::points_delete`] already document.
-//! [`DeleteQuery`] is therefore a small, closed enum of the query shapes this
-//! crate can resolve with the primitives it *does* own (a blocktree term
-//! dictionary and a postings reader): exact term, term prefix, term range,
-//! match-all, and boolean composition of those. `lucene-search`/`lucene-ffi`
-//! can lower their richer `Query` onto it. Anything outside that set is a
-//! caller-side resolution today.
+//! [`DeleteQuery`] resolves simple term predicates directly. Richer queries
+//! bring a segment scorer from `lucene_search::delete_query` to the same
+//! packet, including the writer's private flush and sort-map limits.
+
+mod search;
+pub use search::SegmentPredicate;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -120,13 +120,13 @@ fn sum_bytes(parts: impl IntoIterator<Item = usize>) -> usize {
     parts.into_iter().fold(0usize, usize::saturating_add)
 }
 
-/// The query shapes `deleteDocuments(Query...)` can carry in this port — see
-/// the module doc for why this is a closed enum rather than
-/// `lucene_search::Query`. Resolution lives in
+/// Predicates for `deleteDocuments(Query...)`. Resolution lives in
 /// [`crate::index_writer::IndexWriter`], against one already-opened segment,
 /// exactly like [`crate::term_delete::resolve_term_doc_ids`].
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum DeleteQuery {
+    /// A search-layer predicate, resolved when the packet is applied.
+    Search(SegmentPredicate),
     /// `TermQuery`.
     Term(Term),
     /// `PrefixQuery`: every term in `field` starting with `prefix`.
@@ -158,6 +158,7 @@ impl DeleteQuery {
     /// fixed per-entry figure because its queries are opaque objects).
     pub fn ram_bytes(&self) -> usize {
         let heap = match self {
+            DeleteQuery::Search(q) => q.ram_bytes(),
             DeleteQuery::Term(t) => t.ram_bytes(),
             DeleteQuery::Prefix { field, prefix } => {
                 field.capacity().saturating_add(prefix.capacity())

@@ -57,7 +57,9 @@ cleanup() { [ "$KEEP" -eq 1 ] && echo "verify-interop: indexes kept in $WORK" ||
 trap cleanup EXIT
 
 echo "verify-interop: compiling InteropIndex and building the interop example"
-javac -nowarn -cp "$CP" -d "$CLASSES" "$FIXTURES/src/InteropIndex.java"
+javac -nowarn -cp "$CP" -d "$CLASSES" "$FIXTURES/src/InteropIndex.java" "$FIXTURES/src/VerifyQueryDeletes.java"
+LUCENE_DELETE_INTEROP_DIR="$WORK" cargo test --quiet -p lucene-search --test delete_queries
+java --enable-native-access=ALL-UNNAMED -cp "$CLASSES:$CP" VerifyQueryDeletes "$WORK"
 cargo build --quiet -p lucene-search --example interop
 RUST="$(cargo metadata --format-version 1 --no-deps | python3 -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')/debug/examples/interop"
 
