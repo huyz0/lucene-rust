@@ -390,7 +390,7 @@ Java engine. See [the CCR setup](../opensearch-plugin/ccr/README.md).
 
 | What | Where |
 |---|---|
-| OpenSearch's own `InternalEngineTests`, derived to build `AcceleratedEngine` | `scripts/opensearch-engine-tests.sh`. 118 pass. The 33 skipped are each listed with a reason in `opensearch-plugin/tools/derive_engine_tests.py`: the refusals above, failure injection through a Java `IndexWriter` or in-memory `Directory`, and the differences above. |
+| OpenSearch's own `InternalEngineTests`, derived to build `AcceleratedEngine` | `scripts/opensearch-engine-tests.sh`. Sorted and nested sorted segments run through merge. The 30 skipped are each listed with a reason in `opensearch-plugin/tools/derive_engine_tests.py`: the refusals above, failure injection through a Java `IndexWriter` or in-memory `Directory`, and the differences above. |
 | The Rust writer against Lucene's `IndexWriter` on the same operations | `EngineWriterDiffTest` (`gradle -p opensearch-plugin check`) |
 | One node, the accelerated engine against OpenSearch's, operation for operation: bulk results, OCC, get, search, scores, aggregations; then restart, SIGKILL, a panic, the breaker, the refusals | `scripts/verify-opensearch.sh --engine` (`opensearch-plugin/e2e/verify_engine.py`) |
 | OpenSearch's REST YAML suites with every index on the accelerated engine, against a stock node | `scripts/verify-opensearch.sh --engine --yaml` |

@@ -470,7 +470,6 @@ public class AcceleratedEngineTests extends AcceleratedEngineTestCase {
         }
     }
 
-    @org.junit.Ignore("index sorting is refused (AcceleratedEngineSupport.checkSupported)")
     public void testSegmentsWithIndexSort() throws Exception {
         Sort indexSort = new Sort(new SortedSetSortField("field", false));
         try (
@@ -503,7 +502,6 @@ public class AcceleratedEngineTests extends AcceleratedEngineTestCase {
         }
     }
 
-    @org.junit.Ignore("index sorting is refused (AcceleratedEngineSupport.checkSupported)")
     public void testSegmentsWithNestedFieldIndexSort() throws Exception {
         Sort indexSort = new Sort(new SortedSetSortField("foo1", false));
         try (
@@ -530,7 +528,6 @@ public class AcceleratedEngineTests extends AcceleratedEngineTestCase {
         }
     }
 
-    @org.junit.Ignore("index sorting is refused (AcceleratedEngineSupport.checkSupported)")
     public void testSegmentsWithNestedFieldIndexSortWithMerge() throws Exception {
         Sort indexSort = new Sort(new SortedSetSortField("foo1", false));
         try (
@@ -3544,7 +3541,7 @@ public class AcceleratedEngineTests extends AcceleratedEngineTestCase {
         }
     }
 
-    @org.junit.Ignore("index sorting is refused (AcceleratedEngineSupport.checkSupported)")
+    @org.junit.Ignore("injects mergeTerms failure in a Java MockDirectoryWrapper that the native filesystem writer never calls")
     public void testUnreferencedFileCleanUpOnSegmentMergeFailureWithCleanUpEnabledWithIndexSort() throws Exception {
         MockDirectoryWrapper wrapper = newMockFSDirectory(createTempDir());
         final CountDownLatch cleanupCompleted = new CountDownLatch(1);

@@ -1318,6 +1318,8 @@ def main():
     try:
         wait(OURS[1])
         wait(STOCK[1])
+        from compare_vector_mapping import compare
+        compare(f"http://127.0.0.1:{STOCK[1]}", f"http://127.0.0.1:{OURS[1]}")
         before = req(OURS[1], "GET", "/_plugins/accelerated/stats")
         checked = 0
         for group, specs in (("exact", EXACT), ("quantized", QUANTIZED)):

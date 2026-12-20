@@ -10,7 +10,7 @@ the plugin's package with InternalEngine replaced by AcceleratedEngine.
 
 Tests that exercise what the Rust engine does not have -- Lucene's IndexWriter itself (a custom
 IndexWriter or merge policy injected to fail, IndexWriter infoStream, merge scheduling), or index
-configurations it refuses (index sorting, compound files) -- are marked @Ignore with the reason,
+configurations it refuses -- are marked @Ignore with the reason,
 listed in SKIPPED below: that list is the unsupported matrix, and nothing else is skipped.
 
 Usage: derive_engine_tests.py <dir holding InternalEngineTests.java> <test framework sources> <out dir>
@@ -43,11 +43,8 @@ SKIPPED: dict[str, str] = {
     "testShardFailsForCompositeIndexWriterInCaseAddIndexesThrewExceptionWithAppend": "context-aware segments are refused (AcceleratedEngineSupport.checkSupported)",
     "testShardFailsForCompositeIndexWriterInCaseAddIndexesThrewExceptionWithUpdate": "context-aware segments are refused (AcceleratedEngineSupport.checkSupported)",
     "testSegmentFileSizesAccumulatesAllFilesIncludingDuplicateExtensions": "index.optimize_doc_id_lookup.fuzzy_set.enabled is refused (AcceleratedEngineSupport.checkSupported)",
-    "testSegmentsWithIndexSort": "index sorting is refused (AcceleratedEngineSupport.checkSupported)",
-    "testSegmentsWithNestedFieldIndexSort": "index sorting is refused (AcceleratedEngineSupport.checkSupported)",
-    "testSegmentsWithNestedFieldIndexSortWithMerge": "index sorting is refused (AcceleratedEngineSupport.checkSupported)",
-    "testUnreferencedFileCleanUpOnSegmentMergeFailureWithCleanUpEnabledWithIndexSort": "index sorting is refused (AcceleratedEngineSupport.checkSupported)",
     # Failure injection through Java's writer or directory.
+    "testUnreferencedFileCleanUpOnSegmentMergeFailureWithCleanUpEnabledWithIndexSort": "injects mergeTerms failure in a Java MockDirectoryWrapper that the native filesystem writer never calls",
     "testHandleDocumentFailure": "injects failures through a Java IndexWriter subclass (IndexWriterFactory); the accelerated engine builds no Java IndexWriter",
     "testDeleteFailureDocAlreadyDeleted": "injects failures through a Java IndexWriter subclass (IndexWriterFactory); the accelerated engine builds no Java IndexWriter",
     "testNoOpFailure": "injects failures through a Java IndexWriter subclass (IndexWriterFactory); the accelerated engine builds no Java IndexWriter",
