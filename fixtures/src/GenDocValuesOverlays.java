@@ -10,7 +10,7 @@ import org.apache.lucene.util.BytesRef;
 public class GenDocValuesOverlays {
   public static void main(String[] args) throws Exception {
     for (boolean compound : new boolean[] {false, true}) {
-      Path path = Path.of(args[0], compound ? "compound" : "loose");
+      Path path = Path.of(args[0], "dv_overlays", compound ? "compound" : "loose");
       try (var dir = FSDirectory.open(path)) {
         var config = new IndexWriterConfig().setOpenMode(IndexWriterConfig.OpenMode.CREATE)
             .setUseCompoundFile(compound).setMergePolicy(NoMergePolicy.INSTANCE)
