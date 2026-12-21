@@ -61,7 +61,6 @@ SKIPPED: dict[str, str] = {
     # Documented behaviour differences (docs/opensearch-engine.md).
     "testTranslogReplay": "refresh is a Rust commit, so every refreshed operation is already in the last commit",
     "testNRTSegmentInfosCarriesLastCommittedUserData": "refresh is a Rust commit, so every refreshed operation is already in the last commit",
-    "testSegments": "segment stats count only hard deletes: OpenSearch reads them off the unwrapped SegmentReader, as on NRTReplicationEngine replicas",
     "testMergeSegmentsOnCommit": "merges are the accelerated writer's own policy, run at commit; index.merge_on_flush is not honoured",
     "testMergeSegmentsOnCommitDefault": "merges are the accelerated writer's own policy, run at commit; index.merge_on_flush is not honoured",
     "testMergeSegmentsOnCommitIsDisabled": "merges are the accelerated writer's own policy, run at commit; index.merge_on_flush is not honoured",

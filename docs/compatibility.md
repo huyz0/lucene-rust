@@ -133,7 +133,7 @@ update-heavy indices until a force merge (refresh is a commit, so deletes are re
 | neural search, neural sparse, seismic | served by this plugin itself (`scripts/check-neural-plugin.py`, `check-sparse-plugin.py`); the bundled `neural-search` plugin registers a `QueryPhaseSearcher` of its own and OpenSearch allows one per node, so it is removed from a node that runs this plugin |
 | cross-cluster replication | leader: **same**. On OpenSearch 3.9.0, stock CCR followers of indexes with `index.engine.accelerated: true` can write accelerated segments and follow `extended` k-NN fields when all follower nodes set `indices.engine.accelerated.ccr_followers: true`. By default CCR runs the Java follower engine. |
 | `GET /_plugins/accelerated/stats`, `_plugins/accelerated/*` | new endpoints; stock tools ignore them |
-| `_stats`, `_segments`, `_cat/segments` | **deviates**: `_segments` counts hard deletes only (soft deletes are not applied on the unwrapped reader, as on `NRTReplicationEngine` replicas); index-level `docs.count` and `docs.deleted` are exact |
+| `_stats`, `_segments`, `_cat/segments` | **same** for live and deleted document counts on accelerated primaries. Segment counts include retained soft deletes. |
 | segment replication | Rust primary, replicas run `NRTReplicationEngine`; the plugin needs one reflective write into `IndexModule` unless OpenSearch exposes `Engine#lastRefreshedCheckpoint` (upstream change prepared) |
 | remote-backed storage | **same**: the accelerated engine writes, refreshes upload as on stock, `_remotestore/_restore` restores. One difference: segments written while a restore replays its translog upload at the next refresh, not at once (OpenSearch's upload retry asks for `InternalEngine` by class) |
 | searchable snapshots (`index.store.type: remote_snapshot`) | **same**: OpenSearch's read-only engine opens the shard; native search reads it through OpenSearch's file cache, so blocks are fetched and evicted as on stock |
@@ -154,13 +154,12 @@ metadata, and when it reaches a stock node:
 ## 5. Known deviations, in one place
 
 1. Refresh is a commit; recovery replays only the unrefreshed tail, history retention releases sooner.
-2. `_segments` and `_cat/segments` count hard deletes only.
-3. `index.search.approximation.exact`: exact hits can differ at ties and when stock skips on individual points for a reduced numeric sort.
-4. Document order after a force merge can differ from stock's, and sort ties across shards, t-digest results and floating-point sums depend on it (stock varies run to run on ties).
-5. No `infoStream`.
-6. One plugin per node may register a `QueryPhaseSearcher`: `neural-search` cannot run beside this plugin.
-7. Opt-in own formats are not readable by stock; the default configuration writes none. Set `indices.codec.adaptive_doc_values.default: auto` once stock-readability no longer matters.
-8. Indices carrying `index.engine.accelerated: true` cannot be opened by a node without the plugin: reindex first.
+2. `index.search.approximation.exact` can change hits at ties and when stock skips on individual points for a reduced numeric sort.
+3. Document order after a force merge can differ from stock's, and sort ties across shards, t-digest results and floating-point sums depend on it (stock varies run to run on ties).
+4. No `infoStream`.
+5. One plugin per node may register a `QueryPhaseSearcher`. `neural-search` cannot run beside this plugin.
+6. Opt-in formats are unreadable by stock. The default configuration writes none. Set `indices.codec.adaptive_doc_values.default: auto` once stock-readability no longer matters.
+7. Reindex before opening indices carrying `index.engine.accelerated: true` on a node without the plugin.
 
 ## 5a. Mixed clusters (stock nodes and plugin nodes together)
 

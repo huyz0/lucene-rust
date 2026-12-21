@@ -57,6 +57,21 @@ parsing and explicit epoch milliseconds. The runs included fixed and
 calendar intervals in UTC, New York, Lord Howe and Kathmandu. Historical
 offsets still depend on the time-zone database installed on each side.
 
+## Segment reporting after #926
+
+After replacements, deletes and a merge, the accelerated primary reported
+16 live documents and no deletions in `_segments`. Stock and both nodes'
+index statistics reported six live documents and ten retained deletions.
+`EngineAccess.segmentInfo` now takes counts from the leaf that applies soft
+deletes. The external reader takes precedence over the internal reader,
+and the commit supplies counts for segments present only in the commit.
+
+`compare_segment_counts.py` checks both segment APIs, index statistics,
+live hits and two point-in-time snapshots against stock OpenSearch 3.9.0.
+The derived `testSegments` checks counts by segment. Lucene 10.6.1's
+`GenTestFrameworkSoftDeletes` supplies 1,045 reader snapshots for the
+separate Rust soft-delete comparison.
+
 ## Baseline reconciliation
 
 Number the 65 rows from zero in the output of

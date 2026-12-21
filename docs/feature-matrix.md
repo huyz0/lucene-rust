@@ -159,7 +159,7 @@ comparator to keep `shard_size` buckets and adds the discarded counts to `sum_ot
 | `index.use_compound_file`, `index.compound_format` | ✅ | honoured, as stock's defaults |
 
 The engine's behaviour where it differs from OpenSearch's (refresh is a commit,
-segment stats, scores on update-heavy indices until a force merge) is in
+scores on update-heavy indices until a force merge) is in
 [`opensearch-engine.md`](opensearch-engine.md#where-it-behaves-differently).
 
 ## Falls back, and why

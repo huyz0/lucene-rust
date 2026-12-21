@@ -183,7 +183,6 @@ cancellation and streaming still need end-to-end verification. See the
 | A hybrid query with aggregations under the security plugin can return a different top-N window than stock. | Check results if you depend on exact windows. |
 | Indices with `index.engine.accelerated: true` cannot be opened by a node without the plugin. | Reindex before removing the plugin. |
 | The `adaptive` doc-value format written by a plugin node cannot be read by stock. | Off by default (`indices.codec.adaptive_doc_values.default: false`); turn it on only when no stock node holds a copy. |
-| `_segments` and `_cat/segments` count hard deletes only. | Use index-level `docs.count` and `docs.deleted`, which are exact. |
 | One plugin per node may register a `QueryPhaseSearcher`, so stock `neural-search` cannot run on the same node. | Install this plugin instead of it, not beside it. |
 
 The full list of deviations is in [Compatibility, section 5](https://huyz0.github.io/lucene-rust/reference/compatibility#5-known-deviations-in-one-place).
