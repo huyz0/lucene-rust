@@ -2647,6 +2647,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "lucene-mvcc"
+version = "0.1.0"
+dependencies = [
+ "criterion",
+ "lucene-codecs",
+ "lucene-index",
+ "lucene-search",
+ "lucene-store",
+ "lucene-util",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "lucene-painless"
 version = "0.1.0"
 dependencies = [

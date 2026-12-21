@@ -12,8 +12,8 @@ LAYERS = (
     "analysis-icu analysis-kuromoji analysis-morfologik analysis-nori analysis-opennlp "
     "analysis-phonetic analysis-smartcn analysis-stempel",
     "search",
-    "aggs classification expressions facet grouping highlighter misc monitor pattern-text queryparser "
-    "replicator sandbox sparse spatial-extras sql suggest tensor",
+    "aggs classification expressions facet grouping highlighter misc monitor mvcc pattern-text "
+    "queryparser replicator sandbox sparse spatial-extras sql suggest tensor",
     "engine tools test-framework search-integration",
     "ffi",
 )
