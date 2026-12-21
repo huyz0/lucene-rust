@@ -11,15 +11,58 @@ pub(super) fn verify_layer(
     data: &[u8],
     sci: &SegmentCommitInfo,
     suffix: &str,
-    disi: Option<i32>,
+    version: i32,
+    disi: bool,
 ) -> Result<()> {
     use lucene_store::codec_util::{check_whole_file_footer, FOOTER_LENGTH};
-    if let Some(version) = disi {
+    if disi {
         doc_values::check_disi_header_footer(data, &sci.segment_id, suffix, version)?;
     } else {
-        doc_values::check_data_header_footer(data, &sci.segment_id, suffix)?;
+        let actual = doc_values::check_data_header_footer(data, &sci.segment_id, suffix)?;
+        check_version(version, actual, "dvd")?;
     }
     check_whole_file_footer(data, data.len().saturating_sub(FOOTER_LENGTH))?;
+    Ok(())
+}
+
+fn check_version(meta: i32, actual: i32, ext: &str) -> Result<()> {
+    if actual != meta {
+        return Err(Error::Store(lucene_store::Error::Corrupted(format!(
+            "Format versions mismatch: meta={meta}, {ext}={actual}"
+        ))));
+    }
+    Ok(())
+}
+
+// The materialized column does not carry the original skip index. Check
+// it here, while the layer's files and their expected suffix are known.
+pub(super) fn verify_sidecars(
+    dir: &dyn Directory,
+    sci: &SegmentCommitInfo,
+    files: &[String],
+    meta_name: &str,
+    suffix: &str,
+    version: i32,
+) -> Result<()> {
+    use lucene_store::codec_util::{check_whole_file_footer, FOOTER_LENGTH};
+    let required = |ext: &str| {
+        let name = format!("{}.{ext}", meta_name.trim_end_matches(".dvm"));
+        if !files.contains(&name) {
+            return Err(Error::Store(lucene_store::Error::Corrupted(format!(
+                "{name} missing from overlay file list"
+            ))));
+        }
+        Ok(name)
+    };
+    if doc_values::has_disi_file(version) {
+        required("dvp")?;
+    }
+    if version >= doc_values::VERSION_SKIPPER_SEPARATE_FILE {
+        let data = dir.open(&required("dvs")?)?;
+        let actual = doc_values::check_skip_index_header_footer(&data, &sci.segment_id, suffix)?;
+        check_version(version, actual, "dvs")?;
+        check_whole_file_footer(&data, data.len().saturating_sub(FOOTER_LENGTH))?;
+    }
     Ok(())
 }
 
@@ -98,7 +141,7 @@ pub fn open_overlay(
             }
             only.fields[0].doc_values_gen = gen;
             layers
-                .push(read_layer(dir, sci, &[], &only, 0, &component, true)?.ok_or_else(invalid)?);
+                .push(read_layer(dir, sci, live, &only, 0, &component, true)?.ok_or_else(invalid)?);
         }
     }
     let id = &sci.segment_id;
