@@ -4075,15 +4075,30 @@ fn region_zones_are_named_as_the_tz_database_spells_them() {
     }
     assert_eq!(paris.offset_ms(1_700_000_000_000), 3_600_000);
     assert_eq!(paris.offset_ms(1_690_000_000_000), 7_200_000);
-    // Dates past the tz database's range take its nearest rules.
-    assert_eq!(
-        paris.offset_ms(i64::MAX),
-        paris.offset_ms(253_402_207_199_999)
-    );
-    assert_eq!(
-        paris.offset_ms(i64::MIN),
-        paris.offset_ms(-377_705_116_800_000)
-    );
+    // Java ZoneRules uses local mean time before the first transition.
+    assert_eq!(paris.offset_ms(i64::MIN), 561_000);
+    assert_eq!(paris.offset_ms(i64::MAX), 7_200_000);
+}
+
+#[test]
+fn region_zone_extended_dates_match_stock_buckets() {
+    let ny = region("America/New_York");
+    let hour = DateRounding::in_region(RoundingKind::Unit(DateUnit::Hour), ny, 0);
+    assert_eq!(hour.round(-400_000_000_000_000), -400_000_003_438_000);
+    let fixed = DateRounding::in_region(RoundingKind::Interval(2_700_000), ny, -600_000);
+    assert_eq!(fixed.round(-377_705_116_800_000), -377_705_118_538_000);
+    // Move the 2021 New York gap and overlap to 10021. Both transition
+    // instants and offsets must follow the Gregorian cycle.
+    let shift = 20 * 146_097 * 86_400_000_i64;
+    let day = DateRounding::in_region(RoundingKind::Unit(DateUnit::Day), ny, 0);
+    for at in [1_615_705_200_000, 1_636_264_800_000] {
+        for t in [at - 1, at, at + 1_800_000] {
+            for rounding in [hour, day, fixed] {
+                let (a, b) = rounding.bucket(t).unwrap();
+                assert_eq!(rounding.bucket(t + shift), Some((a + shift, b + shift)));
+            }
+        }
+    }
 }
 
 /// A day is 23 hours long when the clocks go forward and 25 when they go
