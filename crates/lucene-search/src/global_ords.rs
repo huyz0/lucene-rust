@@ -16,6 +16,34 @@ use crate::directory_reader::SegmentReader;
 use crate::ordinal_map::{KeptTerms, OrdinalMap, SegmentSource, TermCursor};
 use crate::Result;
 
+/// Per-reader caches. A new reader view always gets fresh slots for both
+/// full dictionaries and the most recent bounded join scope.
+#[derive(Debug, Default)]
+pub(crate) struct ReaderOrdinals {
+    fields: std::sync::Mutex<HashMap<String, Arc<GlobalOrds>>>,
+    pub(crate) scoped: crate::join::scoped::Cache,
+}
+
+impl ReaderOrdinals {
+    pub(crate) fn get(&self, key: &str) -> Option<Arc<GlobalOrds>> {
+        self.fields
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(key)
+            .cloned()
+    }
+
+    /// Builders race outside the lock. Keep the first complete map.
+    pub(crate) fn publish(&self, key: String, built: Arc<GlobalOrds>) -> Arc<GlobalOrds> {
+        self.fields
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(key)
+            .or_insert(built)
+            .clone()
+    }
+}
+
 /// A segment's ordinal column for the field.
 pub enum Ords<'a> {
     Absent,

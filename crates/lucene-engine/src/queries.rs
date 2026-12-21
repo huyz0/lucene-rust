@@ -692,6 +692,7 @@ pub fn decode(
             let from_query = crate::query_blob::decode_node(c, depth.saturating_add(1), nodes)?;
             return Ok(Clause::Extended(Box::new(ExtendedQuery::LateJoin(
                 lucene_search::join::LateJoinQuery {
+                    scope_prefix: None,
                     join_field,
                     from_query: Box::new(from_query),
                     to_query: Box::new(to_query),

@@ -214,6 +214,8 @@ impl MergeQueue {
 /// `org.apache.lucene.index.OrdinalMap`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OrdinalMap {
+    /// For internal join maps only, the first ordinal retained per segment.
+    pub(crate) join_starts: Option<Vec<usize>>,
     /// `segmentToGlobalOrds[segment][segmentOrd] == globalOrd`.
     segment_to_global: Vec<Arc<[i64]>>,
     /// `OrdinalMap.valueCount` — the number of distinct terms across every
@@ -264,6 +266,7 @@ impl OrdinalMap {
             + first_segments.len() * 4
             + first_segment_ords.len() * 8;
         Self {
+            join_starts: None,
             segment_to_global,
             value_count,
             first_segments,

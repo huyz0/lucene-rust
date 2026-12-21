@@ -71,7 +71,7 @@ impl DirectoryReader {
         DirectoryReader {
             segment_infos: self.segment_infos.clone(),
             segments,
-            global_ords: std::sync::Mutex::default(),
+            ordinals: Default::default(),
             appended_ords: Arc::default(),
             ords_cache: None,
             norm_tables: std::sync::Mutex::default(),

@@ -821,6 +821,7 @@ fn late_joins_resolve_to_lucenes_joins() {
         p.eat(b',');
         let to = p.query();
         let late = Clause::Extended(Box::new(ExtendedQuery::LateJoin(LateJoinQuery {
+            scope_prefix: None,
             join_field: "gj".into(),
             from_query: Box::new(from),
             to_query: Box::new(to),
@@ -858,4 +859,298 @@ fn late_joins_resolve_to_lucenes_joins() {
         checked += 1;
     }
     assert!(checked >= 50, "{checked} joins");
+}
+
+fn scoped_query(prefix: Option<&[u8]>, mode: ScoreMode, min: i32, max: i32) -> BooleanQuery {
+    use lucene_search::extended_query::ExtendedQuery;
+    use lucene_search::join::LateJoinQuery;
+    let join = LateJoinQuery {
+        scope_prefix: prefix.map(<[u8]>::to_vec),
+        join_field: "gj".into(),
+        from_query: Box::new(term("type", "from")),
+        to_query: Box::new(term("type", "to")),
+        score_mode: mode,
+        min,
+        max,
+    };
+    BooleanQuery {
+        must: vec![Clause::Extended(Box::new(ExtendedQuery::LateJoin(join)))],
+        ..Default::default()
+    }
+}
+
+#[test]
+fn scoped_joins_match_filtered_global_hits() {
+    use lucene_search::join::{resolve_late_joins, resolve_reader_joins};
+    use lucene_search::reader::doc_values::get_sorted;
+    let reader = DirectoryReader::open(&FsDirectory::open(data().join("index"))).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let leaves = opened.as_open_segments();
+    let mut keys = HashMap::new();
+    for leaf in &leaves {
+        let mut col = get_sorted(leaf.reader.unwrap(), "gj").unwrap();
+        while col.next_doc().unwrap() != i32::MAX {
+            let ord = col.ord_value();
+            keys.insert(leaf.doc_base + col.doc_id(), col.lookup_ord(ord).unwrap());
+        }
+    }
+    let mut matched = 0;
+    for segs in [&leaves[..], &leaves[..1]] {
+        let norms = vec![None; segs.len()];
+        let s = IndexSearcher::new(segs, &norms).unwrap();
+        let run = |q: &BooleanQuery| {
+            let resolved = if segs.len() == leaves.len() {
+                resolve_reader_joins(q, &s, &reader)
+            } else {
+                resolve_late_joins(q, &s, &|_| panic!("full map"))
+            }
+            .unwrap()
+            .unwrap();
+            s.search(&resolved, 100000)
+                .unwrap()
+                .score_docs
+                .into_iter()
+                .map(|h| (h.doc, h.score.to_bits()))
+                .collect::<Vec<_>>()
+        };
+        for mode in [
+            ScoreMode::None,
+            ScoreMode::Avg,
+            ScoreMode::Min,
+            ScoreMode::Max,
+            ScoreMode::Total,
+        ] {
+            for (min, max) in [(0, i32::MAX), (2, 3)] {
+                let all = run(&scoped_query(None, mode, min, max));
+                for prefix in [b"k1".as_slice(), b"k", b"k9", b"a", b"z"] {
+                    let expected = all
+                        .iter()
+                        .copied()
+                        .filter(|(doc, _)| keys[doc].starts_with(prefix))
+                        .collect::<Vec<_>>();
+                    let q = scoped_query(Some(prefix), mode, min, max);
+                    assert_eq!(run(&q), expected);
+                    assert_eq!(run(&q), expected);
+                    if prefix == b"k1" {
+                        matched += expected.len()
+                    }
+                }
+            }
+        }
+        assert!(resolve_reader_joins(
+            &scoped_query(Some(b""), ScoreMode::None, 0, 10),
+            &s,
+            &reader
+        )
+        .is_err());
+    }
+    assert!(matched > 0);
+}
+
+#[test]
+#[ignore = "release microbenchmark, run with --ignored --nocapture"]
+fn scoped_join_benchmark() {
+    use lucene_search::join::{resolve_late_joins, resolve_reader_joins};
+    let reader = DirectoryReader::open(&FsDirectory::open(data().join("index"))).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let leaves = opened.as_open_segments();
+    let norms = vec![None; leaves.len()];
+    let s = IndexSearcher::new(&leaves, &norms).unwrap();
+    let mut filtered = scoped_query(None, ScoreMode::Avg, 0, i32::MAX);
+    // GenQueryTimeJoin.to indexes the same key in pk and gj.
+    filtered
+        .filter
+        .push(lucene_search::query::PrefixQuery::new("pk", b"k1".to_vec()).into());
+    let scoped = |p| scoped_query(p, ScoreMode::Avg, 0, i32::MAX);
+    let hits = |q| {
+        s.search(
+            &resolve_reader_joins(q, &s, &reader).unwrap().unwrap(),
+            100000,
+        )
+        .unwrap()
+        .score_docs
+        .into_iter()
+        .map(|d| (d.doc, d.score.to_bits()))
+        .collect::<Vec<_>>()
+    };
+    assert_eq!(hits(&filtered), hits(&scoped(Some(b"k1"))));
+    for (label, q) in [
+        ("full", scoped(None)),
+        ("full + pk filter", filtered),
+        ("k1", scoped(Some(b"k1"))),
+        ("k", scoped(Some(b"k"))),
+    ] {
+        let before = lucene_search::ordinal_map::held_bytes();
+        let resolved = resolve_late_joins(&q, &s, &|f| ordinal_map(&s, f).map(Some))
+            .unwrap()
+            .unwrap();
+        println!(
+            "{label} ordinal array bytes {}",
+            lucene_search::ordinal_map::held_bytes() - before
+        );
+        drop(resolved);
+        for cached in [false, true] {
+            let run = || {
+                let query = if cached {
+                    resolve_reader_joins(&q, &s, &reader)
+                } else {
+                    resolve_late_joins(&q, &s, &|f| ordinal_map(&s, f).map(Some))
+                }
+                .unwrap()
+                .unwrap();
+                std::hint::black_box(s.search(&query, 10).unwrap());
+            };
+            run();
+            let mut times = Vec::new();
+            for _ in 0..9 {
+                let start = std::time::Instant::now();
+                for _ in 0..200 {
+                    run()
+                }
+                times.push(start.elapsed() / 200);
+            }
+            times.sort();
+            println!("{label} cached {cached} median {:?}", times[4]);
+        }
+    }
+}
+
+#[test]
+fn scoped_join_identity_and_cancellation() {
+    use lucene_search::join::resolve_reader_joins;
+    use lucene_search::reader::exitable::QueryTimeout;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    #[derive(Debug)]
+    struct AfterFirstCheck(AtomicUsize);
+    impl QueryTimeout for AfterFirstCheck {
+        fn should_exit(&self) -> bool {
+            self.0.fetch_add(1, Ordering::Relaxed) > 0
+        }
+    }
+    let reader = DirectoryReader::open(&FsDirectory::open(data().join("index"))).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let leaves = opened.as_open_segments();
+    let norms = vec![None; leaves.len()];
+    let mut s = IndexSearcher::new(&leaves, &norms).unwrap();
+    let q = |p: &[u8]| scoped_query(Some(p), ScoreMode::None, 0, i32::MAX);
+    let a = resolve_reader_joins(&q(b"k8"), &s, &reader)
+        .unwrap()
+        .unwrap();
+    let b = resolve_reader_joins(&q(b"k9"), &s, &reader)
+        .unwrap()
+        .unwrap();
+    assert_ne!(a.must, b.must);
+    let other = DirectoryReader::open(&FsDirectory::open(data().join("index"))).unwrap();
+    assert!(resolve_reader_joins(&q(b"k9"), &s, &other).is_err());
+    s.set_timeout(Some(Arc::new(AfterFirstCheck(AtomicUsize::new(0)))));
+    assert!(matches!(
+        resolve_reader_joins(&q(b"k9"), &s, &reader),
+        Err(lucene_search::Error::ExitingReader(_))
+    ));
+}
+
+#[test]
+fn reader_joins_reject_reordered_leaves() {
+    use lucene_search::join::resolve_reader_joins;
+    let reader = DirectoryReader::open(&FsDirectory::open(data().join("index"))).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let mut leaves = opened.as_open_segments();
+    assert!(leaves.len() > 1);
+    leaves.reverse();
+    let norms = vec![None; leaves.len()];
+    let s = IndexSearcher::new(&leaves, &norms).unwrap();
+    for prefix in [None, Some(b"k1".as_slice())] {
+        let q = scoped_query(prefix, ScoreMode::None, 0, i32::MAX);
+        assert!(matches!(
+            resolve_reader_joins(&q, &s, &reader),
+            Err(lucene_search::Error::IllegalArgument(message)) if message.contains("reader mismatch")
+        ));
+    }
+}
+
+#[test]
+fn scoped_join_timeout_is_local_to_the_collection() {
+    use lucene_search::join::resolve_reader_joins;
+    use lucene_search::reader::exitable::QueryTimeout;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    // On a warm map the first poll is the cache lookup. Interrupt one
+    // collection window only, so polling again cannot detect the lost hits.
+    #[derive(Debug)]
+    struct Once(AtomicUsize);
+    impl QueryTimeout for Once {
+        fn should_exit(&self) -> bool {
+            self.0.fetch_add(1, Ordering::Relaxed) == 1
+        }
+    }
+
+    let reader = DirectoryReader::open(&FsDirectory::open(data().join("index"))).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let leaves = opened.as_open_segments();
+    let norms = vec![None; leaves.len()];
+    let fresh = IndexSearcher::new(&leaves, &norms).unwrap();
+    let mut reused = IndexSearcher::new(&leaves, &norms).unwrap();
+    for mode in [ScoreMode::None, ScoreMode::Avg] {
+        let q = scoped_query(Some(b"k1"), mode, 0, i32::MAX);
+        let hits = |s: &IndexSearcher<'_, '_>| {
+            let resolved = resolve_reader_joins(&q, s, &reader).unwrap().unwrap();
+            s.search(&resolved, 100_000)
+                .unwrap()
+                .score_docs
+                .into_iter()
+                .map(|h| (h.doc, h.score.to_bits()))
+                .collect::<Vec<_>>()
+        };
+        let expected = hits(&fresh);
+        assert!(!expected.is_empty());
+        reused.set_timeout(Some(Arc::new(Once(AtomicUsize::new(0)))));
+        assert!(matches!(
+            resolve_reader_joins(&q, &reused, &reader),
+            Err(lucene_search::Error::ExitingReader(_))
+        ));
+        assert!(reused.timed_out());
+        reused.set_timeout(None);
+        assert_eq!(hits(&reused), expected);
+        assert!(reused.timed_out());
+        reused.set_timeout(Some(Arc::new(Once(AtomicUsize::new(2)))));
+        assert_eq!(hits(&reused), expected);
+    }
+}
+
+#[test]
+fn scoped_join_rejects_interrupted_nested_collection() {
+    use lucene_search::extended_query::ExtendedQuery;
+    use lucene_search::join::resolve_reader_joins;
+    use lucene_search::reader::exitable::QueryTimeout;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    #[derive(Debug)]
+    struct FirstPoll(AtomicBool);
+    impl QueryTimeout for FirstPoll {
+        fn should_exit(&self) -> bool {
+            self.0.swap(false, Ordering::Relaxed)
+        }
+    }
+
+    let reader = DirectoryReader::open(&FsDirectory::open(data().join("index"))).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let leaves = opened.as_open_segments();
+    let norms = vec![None; leaves.len()];
+    let mut s = IndexSearcher::new(&leaves, &norms).unwrap();
+    let mut outer = scoped_query(Some(b"k1"), ScoreMode::Avg, 0, 3);
+    let Clause::Extended(e) = &mut outer.must[0] else {
+        unreachable!()
+    };
+    let ExtendedQuery::LateJoin(join) = e.as_mut() else {
+        unreachable!()
+    };
+    *join.from_query = scoped_query(None, ScoreMode::None, 0, i32::MAX)
+        .must
+        .remove(0);
+    s.set_timeout(Some(Arc::new(FirstPoll(AtomicBool::new(true)))));
+    assert!(matches!(
+        resolve_reader_joins(&outer, &s, &reader),
+        Err(lucene_search::Error::ExitingReader(_))
+    ));
+    assert!(s.timed_out());
 }
