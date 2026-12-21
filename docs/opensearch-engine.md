@@ -374,10 +374,6 @@ Java engine. See [the CCR setup](../opensearch-plugin/ccr/README.md).
   such as a replica's `unsafe_version_map` refresh -- through an internal
   refresh listener, where `InternalEngineTests` records only flushes
   (`COMMIT_MODEL` in `opensearch-plugin/tools/derive_engine_tests.py`).
-- **Segment stats count only hard deletes.** `_segments` and `_cat/segments`
-  read document counts off the unwrapped `SegmentReader`, which here does not
-  have the soft deletes applied, as on `NRTReplicationEngine` replicas.
-  Index-level `docs.count` and `docs.deleted` are exact.
 - **Merges run in the accelerated writer.** Its merge threads take the
   `index.merge.policy.*` (tiered or `log_byte_size`, and `index.merge.enabled`),
   `index.merge.scheduler.*` and `index.merge_on_flush.*` settings, and report each merge to the engine as OpenSearch's merge
@@ -394,7 +390,7 @@ Java engine. See [the CCR setup](../opensearch-plugin/ccr/README.md).
 
 | What | Where |
 |---|---|
-| OpenSearch's own `InternalEngineTests`, derived to build `AcceleratedEngine` | `scripts/opensearch-engine-tests.sh`. Sorted and nested sorted segments run through merge. The 30 skipped are each listed with a reason in `opensearch-plugin/tools/derive_engine_tests.py`: the refusals above, failure injection through a Java `IndexWriter` or in-memory `Directory`, and the differences above. |
+| OpenSearch's own `InternalEngineTests`, derived to build `AcceleratedEngine` | `scripts/opensearch-engine-tests.sh`. Sorted and nested sorted segments run through merge. `testSegments` checks retained deletes. The 29 skipped are each listed with a reason in `opensearch-plugin/tools/derive_engine_tests.py`: the refusals above, failure injection through a Java `IndexWriter` or in-memory `Directory`, and the differences above. |
 | The Rust writer against Lucene's `IndexWriter` on the same operations | `EngineWriterDiffTest` (`gradle -p opensearch-plugin check`) |
 | One node, the accelerated engine against OpenSearch's, operation for operation: bulk results, OCC, get, search, scores, aggregations; then restart, SIGKILL, a panic, the breaker, the refusals | `scripts/verify-opensearch.sh --engine` (`opensearch-plugin/e2e/verify_engine.py`) |
 | OpenSearch's REST YAML suites with every index on the accelerated engine, against a stock node | `scripts/verify-opensearch.sh --engine --yaml` |

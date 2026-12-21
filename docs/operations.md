@@ -455,8 +455,8 @@ The rehearsal found two defects, both fixed before these numbers:
   toward the request breaker and `indices.memory.off_heap.limit`. A document
   is still decompressed whole, so `_source: false` on a 100 MB document costs
   about 240 ms (Lucene stops before the `_source` field).
-- **Accelerated engine**: `_segments` counts only hard deletes, refresh is a
-  commit, and on update-heavy indices scores can differ from OpenSearch's
+- The **accelerated engine** commits on refresh. On update-heavy indices
+  scores can differ from OpenSearch's
   engine until a force merge. See
   [where it behaves differently](opensearch-engine.md#where-it-behaves-differently)
   and the [compatibility ledger](compatibility.md).

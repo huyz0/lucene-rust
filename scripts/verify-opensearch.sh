@@ -132,6 +132,7 @@ if [[ $YAML == 1 && $status == 0 ]]; then
     done
     python3 opensearch-plugin/e2e/compare_completion.py "http://localhost:$((PORT + 2))" "http://localhost:$PORT" || status=1
     python3 opensearch-plugin/e2e/compare_sort_modes.py "http://localhost:$((PORT + 2))" "http://localhost:$PORT" || status=1
+    python3 opensearch-plugin/e2e/compare_segment_counts.py "http://localhost:$((PORT + 2))" "http://localhost:$PORT" || status=1
     run_yaml "$PORT" "$work/rust"
     run_yaml "$((PORT + 2))" "$work/stock"
     export LC_ALL=C

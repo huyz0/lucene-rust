@@ -589,7 +589,6 @@ public class AcceleratedEngineTests extends AcceleratedEngineTestCase {
         }
     }
 
-    @org.junit.Ignore("segment stats count only hard deletes: OpenSearch reads them off the unwrapped SegmentReader, as on NRTReplicationEngine replicas")
     public void testSegments() throws Exception {
         final AtomicLong globalCheckpoint = new AtomicLong(SequenceNumbers.NO_OPS_PERFORMED);
         try (
