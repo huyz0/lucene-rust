@@ -96,7 +96,7 @@ fn long(field_number: i32, ts: Ts) -> StoredField {
     }
 }
 
-/// What [`write`] put in the directory.
+/// What [`write()`] put in the directory.
 pub(crate) struct Written {
     /// The buffer's documents, in the segment's order.
     pub(crate) docs: Vec<u32>,
@@ -208,7 +208,7 @@ fn corrupt(e: impl std::fmt::Display) -> Error {
     Error::Corrupt(e.to_string())
 }
 
-/// Opens what [`write`] left in `dir`.
+/// Opens what [`write()`] left in `dir`.
 pub(crate) fn open(schema: &Schema, dir: &dyn Directory) -> Result<Opened> {
     let reserved = Reserved::of(schema)?;
     let infos = segment_infos::read_latest(dir).map_err(corrupt)?;
