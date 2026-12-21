@@ -431,9 +431,11 @@ def matrix():
     # threshold of one, and that shard throws. Whether a shard is sent its request after two
     # others answered is timing: "sort mode avg" on the three-shard index lost its third shard
     # so on one arm64 CI run (its two value-0 hits missing from the stock answer). An exact
-    # total turns both the rewrite and the skipping off, so every row whose mode sort matches
+    # total prevents that rewrite, so every row whose mode sort matches
     # more than 10,000 documents across two shards asks for one.
-    add("sort mode avg", {"track_total_hits": True, "query": {"match": {"body": "alpha"}}, "sort": [{"m": {"order": "asc", "mode": "avg"}}]}, "native")
+    # Reduced numeric sorts still need stock's collector in compatibility mode.
+    # check_exact_approximation requires the native path with the default setting.
+    add("sort mode avg", {"track_total_hits": True, "query": {"match": {"body": "alpha"}}, "sort": [{"m": {"order": "asc", "mode": "avg"}}]}, "approximate")
     # sum: OpenSearch's comparator skips with the points of the single values,
     # which a sum can pass -- its answer depends on where skipping starts, so it
     # runs natively only where Lucene's cannot skip: an exact total here, over
@@ -446,25 +448,25 @@ def matrix():
     # whatever the mode. A shard's largest sum is above its largest value, so a
     # shard holding the top sums is dropped depending on which shard answered
     # first (OpenSearch 3.8.0). An exact total turns that pruning off.
-    add("sort mode sum", {"track_total_hits": True, "query": {"match": {"body": "beta omega"}}, "sort": [{"m": {"order": "desc", "mode": "sum"}}, "_doc"]}, "native")
-    add("sort mode sum double", {"track_total_hits": True, "query": {"match": {"body": "gamma omega"}}, "sort": [{"md": {"order": "asc", "mode": "sum"}}, "_doc"]}, "native")
+    add("sort mode sum", {"track_total_hits": True, "query": {"match": {"body": "beta omega"}}, "sort": [{"m": {"order": "desc", "mode": "sum"}}, "_doc"]}, "approximate")
+    add("sort mode sum double", {"track_total_hits": True, "query": {"match": {"body": "gamma omega"}}, "sort": [{"md": {"order": "asc", "mode": "sum"}}, "_doc"]}, "approximate")
     # OpenSearch's own comparators (half_float, unsigned_long, the wildcard
     # field's non-pruning keyword sort): native without skipping, so where
     # Lucene's cannot skip either -- an exact total, or a small shard.
     add("sort half_float", {"track_total_hits": True, "query": {"match": {"body": "alpha omega"}}, "sort": [{"hf": "desc"}, {"n": "asc"}]}, "native")
-    add("sort half_float avg missing", {"track_total_hits": True, "query": {"match": {"body": "beta omega"}}, "sort": [{"hf": {"order": "asc", "mode": "avg", "missing": 3.3}}, "_doc"]}, "native")
+    add("sort half_float avg missing", {"track_total_hits": True, "query": {"match": {"body": "beta omega"}}, "sort": [{"hf": {"order": "asc", "mode": "avg", "missing": 3.3}}, "_doc"]}, "approximate")
     add("sort half_float default total", {"query": {"match": {"body": "alpha"}}, "sort": [{"hf": "asc"}, {"n": "desc"}]}, "either")
     add("sort unsigned_long", {"track_total_hits": True, "query": {"match": {"body": "delta omega"}}, "sort": [{"ul": "desc"}]}, "native")
     add("sort unsigned_long search_after", {"track_total_hits": True, "query": {"match": {"body": "alpha omega"}}, "sort": [{"ul": "asc"}, {"n": "asc"}], "search_after": [18_000_000_000_000_000_700, 100], "size": 7}, "native")
     add("sort unsigned_long max track_scores", {"track_total_hits": True, "query": {"match": {"body": "gamma omega"}}, "sort": [{"ul": {"order": "asc", "mode": "max"}}], "track_scores": True}, "native")
     add("sort wildcard", {"track_total_hits": True, "query": {"match": {"body": "omega beta"}}, "sort": [{"wc": "asc"}, {"n": "asc"}]}, "native")
     add("sort wildcard desc", {"track_total_hits": True, "query": {"match": {"body": "kappa omega"}}, "sort": [{"wc": "desc"}, {"n": "asc"}]}, "native")
-    add("sort mode median", {"query": {"match": {"body": "gamma"}}, "sort": [{"m": {"order": "asc", "mode": "median", "missing": "_first"}}]}, "native")
-    add("sort mode avg double", {"track_total_hits": True, "query": {"match": {"body": "alpha"}}, "sort": [{"md": {"order": "desc", "mode": "avg"}}, "_doc"]}, "native")
-    add("sort mode median double", {"track_total_hits": True, "query": {"match_all": {}}, "sort": [{"md": {"order": "asc", "mode": "median"}}, {"n": "asc"}]}, "native")
-    add("sort mode avg int", {"query": {"match": {"body": "sigma omega"}}, "sort": [{"mi": {"order": "desc", "mode": "avg", "missing": 0}}, "_doc"]}, "native")
-    add("sort mode median int", {"query": {"match": {"body": "tau omega"}}, "sort": [{"mi": {"order": "desc", "mode": "median"}}, "_doc"]}, "native")
-    add("sort mode median int missing first", {"size": 25, "query": {"match_all": {}}, "sort": [{"mi": {"order": "asc", "mode": "median", "missing": "_first"}}]}, "native")
+    add("sort mode median", {"query": {"match": {"body": "gamma"}}, "sort": [{"m": {"order": "asc", "mode": "median", "missing": "_first"}}]}, "approximate")
+    add("sort mode avg double", {"track_total_hits": True, "query": {"match": {"body": "alpha"}}, "sort": [{"md": {"order": "desc", "mode": "avg"}}, "_doc"]}, "approximate")
+    add("sort mode median double", {"track_total_hits": True, "query": {"match_all": {}}, "sort": [{"md": {"order": "asc", "mode": "median"}}, {"n": "asc"}]}, "approximate")
+    add("sort mode avg int", {"query": {"match": {"body": "sigma omega"}}, "sort": [{"mi": {"order": "desc", "mode": "avg", "missing": 0}}, "_doc"]}, "approximate")
+    add("sort mode median int", {"query": {"match": {"body": "tau omega"}}, "sort": [{"mi": {"order": "desc", "mode": "median"}}, "_doc"]}, "approximate")
+    add("sort mode median int missing first", {"size": 25, "query": {"match_all": {}}, "sort": [{"mi": {"order": "asc", "mode": "median", "missing": "_first"}}]}, "approximate")
     add("sort track_scores", {"query": {"match": {"body": "alpha"}}, "sort": [{"n": "desc"}], "track_scores": True}, "native")
     add("sort keyword track_scores", {"query": {"match": {"body": "beta gamma"}}, "sort": [{"tag": "asc"}, "_doc"], "track_scores": True}, "native")
     # Metric aggregations: top level, numeric or date fields, no missing/script.
@@ -928,8 +930,9 @@ def run_matrix(index, shards, label, shapes="fast", index_sorted=False, rows=Non
 
 def check_exact_approximation(index, shards, label):
     """With `index.search.approximation.exact` at its default, the rows OpenSearch would approximate run
-    natively: their hits are the exact ones (OpenSearch's with `track_total_hits: true`, which
-    turns the approximation off), their totals OpenSearch's own."""
+    natively. Exact totals disable range approximation. The numeric rows use queries
+    where stock agrees with exact sorting. compare_sort_modes.py covers cases where
+    even an exact total leaves point skipping enabled."""
     # A post_filter's approximation is not the query's: those rows stay on OpenSearch either way.
     rows = [(n, b) for n, b, e in matrix() if e == "approximate" and "post_filter" not in b]
     check(rows, f"{label} {index}: no approximate rows")
