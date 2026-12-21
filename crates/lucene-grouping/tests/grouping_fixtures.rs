@@ -556,6 +556,160 @@ fn grouping_matches_lucene() {
     assert!(kinds.len() == 4, "{kinds:?}");
 }
 
+#[path = "../../lucene-search/tests/support/sort_sources.rs"]
+mod custom;
+
+/// Lucene 10.6.1 GroupingSearch("k") over GenFunction's four segments.
+/// Both sorts use the tested key then FIELD_DOC, with a four-document limit.
+#[test]
+fn binary_and_custom_group_sorts_match_lucene() {
+    let dir = data().join("../function/index");
+    let reader = DirectoryReader::open(&FsDirectory::open(dir)).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let norms = vec![None; segments.len()];
+    let searcher = IndexSearcher::new(&segments, &norms).unwrap();
+    let run = |key| {
+        let sort = Sort::new(vec![key, SortField::doc()]);
+        GroupingSearch::new(|| TermGroupSelector::new("k"))
+            .set_group_sort(sort.clone())
+            .set_sort_within_group(sort)
+            .set_group_docs_limit(4)
+            .set_include_max_score(false)
+            .search(&searcher, &query("all"), 0, 5)
+    };
+    let ids = |groups: &[lucene_grouping::GroupDocs<Vec<u8>>]| {
+        groups
+            .iter()
+            .map(|g| {
+                g.score_docs
+                    .iter()
+                    .map(|d| d.doc.to_string())
+                    .collect::<Vec<_>>()
+                    .join(",")
+            })
+            .collect::<Vec<_>>()
+            .join("|")
+    };
+    for (field, reverse, last, first, expected) in [
+        (
+            "b",
+            false,
+            false,
+            None,
+            "2,16,18,0|8,28,63,31|12,24,30,49|14,50,3,22|38,52,69,70",
+        ),
+        (
+            "b",
+            false,
+            true,
+            Some(""),
+            "0,19,26,27|3,22,6,75|7,42,68,20|21,71,74,41|31,77,8,28",
+        ),
+        (
+            "b",
+            true,
+            false,
+            Some("bin8"),
+            "9,15,29,65|48,61,41,74|10,62,39|46,73,1,13|75,6,3,22",
+        ),
+        (
+            "b",
+            true,
+            true,
+            None,
+            "2,16,18,25|8,28,63,77|12,24,30,49|14,50,75,6|38,69,70,52",
+        ),
+        (
+            "absent",
+            false,
+            true,
+            None,
+            "0,2,16,18|1,13,23,33|3,6,14,22|4,5,7,9|8,28,31,63",
+        ),
+    ] {
+        let groups = run(SortField::binary(field, reverse, last))
+            .unwrap()
+            .top_groups
+            .groups;
+        assert_eq!(
+            groups[0].group_sort_values[0],
+            GroupSortValue::Bytes(first.map(|s| s.as_bytes().to_vec()))
+        );
+        assert_eq!(
+            ids(&groups),
+            expected,
+            "{field} reverse={reverse} last={last}"
+        );
+    }
+    let (mod3, length) = custom::ids();
+    for (field, source, reverse, expected) in [
+        (
+            "i",
+            mod3,
+            false,
+            "45,0,18,19|50,75,6,14|69,70,38,52|8,28,77,31|11,58,60,44",
+        ),
+        (
+            "i",
+            mod3,
+            true,
+            "57,35,37,44|63,31,77,28|1,46,13,73|21,48,41,74|78,2,16,27",
+        ),
+        (
+            "b",
+            length,
+            false,
+            "2,16,18,0|8,28,63,31|12,24,30,49|14,50,3,22|38,52,69,70",
+        ),
+        (
+            "b",
+            length,
+            true,
+            "9,15,29,65|48,61,41,74|10,62,39|46,73,1,13|75,6,3,22",
+        ),
+    ] {
+        let groups = run(SortField::custom(field, source, reverse))
+            .unwrap()
+            .top_groups
+            .groups;
+        assert_eq!(ids(&groups), expected, "{field} reverse={reverse}");
+    }
+    assert!(matches!(
+        run(SortField::string_val("s", false)),
+        Err(lucene_search::Error::IllegalState(_))
+    ));
+}
+
+/// GenSortVal.LengthSource on unequal byte lengths. Lucene's descending
+/// lexical order would return 34 and 286 in the last two slots.
+#[test]
+fn custom_byte_order_within_a_group() {
+    let dir = data().join("../sort_val_index");
+    let reader = DirectoryReader::open(&FsDirectory::open(dir)).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let norms = vec![None; segments.len()];
+    let searcher = IndexSearcher::new(&segments, &norms).unwrap();
+    let sort = Sort::new(vec![
+        SortField::custom("bv", custom::ids().1, true),
+        SortField::doc(),
+    ]);
+    let result = GroupingSearch::new(|| TermGroupSelector::new("k"))
+        .set_group_sort(sort.clone())
+        .set_sort_within_group(sort)
+        .set_group_docs_limit(10)
+        .set_include_max_score(false)
+        .search(&searcher, &query("all"), 0, 5)
+        .unwrap();
+    assert_eq!(result.top_groups.groups.len(), 1);
+    let hits = &result.top_groups.groups[0].score_docs;
+    assert_eq!(
+        hits.iter().map(|d| d.doc).collect::<Vec<_>>(),
+        [164, 483, 74, 621, 625, 643, 379, 634, 190, 229]
+    );
+}
+
 /// What the recorded searches do not reach: the collectors driven directly,
 /// their accessors, and their refusals.
 #[test]
@@ -621,9 +775,8 @@ fn grouping_edges() {
         "only doc 0 fits"
     );
 
-    // A key grouping does not sort by, and a segment without a reader.
-    let mut by_val = SortField::string("s", false);
-    by_val.ty = SortType::StringVal;
+    // A STRING_VAL key over a SORTED column, and a segment without a reader.
+    let by_val = SortField::string_val("s", false);
     let mut bad = FirstPassGroupingCollector::new(
         TermGroupSelector::new("g"),
         Sort::new(vec![by_val]),

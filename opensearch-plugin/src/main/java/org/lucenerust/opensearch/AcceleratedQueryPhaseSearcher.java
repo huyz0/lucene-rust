@@ -97,7 +97,8 @@ public final class AcceleratedQueryPhaseSearcher implements QueryPhaseSearcher {
      * across a leaf boundary it may keep other documents of that value than the exact answer
      * does (the same values, other ties): the answer OpenSearch gives without the approximation.
      * On by default, since it is 4-5x faster on a sorted match-all or range; {@code false} keeps
-     * OpenSearch's approximate answer.
+     * OpenSearch's approximate answer. The same choice applies to point skipping for a
+     * leading numeric sum, average or median sort on an ordinary top-hits request.
      */
     public static final Setting<Boolean> NATIVE_APPROXIMATE = Setting.boolSetting(
         "index.search.approximation.exact",

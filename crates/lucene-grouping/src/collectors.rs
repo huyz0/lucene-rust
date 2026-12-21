@@ -10,7 +10,7 @@ use std::marker::PhantomData;
 
 use lucene_util::fixed_bit_set::FixedBitSet;
 
-use super::sort::{compare_all, compare_values, GroupSortValue, LeafKeys, Sort};
+use super::sort::{compare_all, GroupSortValue, LeafKeys, Sort};
 use super::{
     non_nan_max, CollectedSearchGroup, GroupDocs, GroupIndex, GroupReducer, GroupScoreDoc,
     GroupSelector, GroupState, IdIndex, ScoreMergeMode, SearchGroup, SegmentCollectorManager,
@@ -1375,15 +1375,12 @@ where
                         Ordering::Less => false,
                     }
                 } else {
-                    let mut cmp = Ordering::Equal;
-                    for (k, f) in self.sort_within_group.fields.iter().enumerate() {
-                        let c = compare_values(f, &head.sort_values[k], &values[k]);
-                        let c = if reversed[k] < 0 { c.reverse() } else { c };
-                        if c != Ordering::Equal {
-                            cmp = c;
-                            break;
-                        }
-                    }
+                    let cmp = compare_all(
+                        &self.sort_within_group,
+                        &reversed,
+                        &head.sort_values,
+                        values,
+                    );
                     cmp == Ordering::Less || (cmp == Ordering::Equal && head.doc < *doc)
                 };
                 if competitive {

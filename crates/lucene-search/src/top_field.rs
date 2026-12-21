@@ -408,8 +408,8 @@ pub fn register_comparator_source(source: Arc<dyn FieldComparatorSource>) -> Cus
 /// (their `rewritten` source answers first).
 const UNREGISTERED: CustomSortId = CustomSortId(u32::MAX);
 
-/// The comparator a custom key sorts with.
-pub(crate) fn custom_comparator(
+/// The comparator a custom key sorts with. An unknown source returns an error.
+pub fn custom_comparator(
     id: CustomSortId,
     f: &SortField,
     num_hits: usize,
