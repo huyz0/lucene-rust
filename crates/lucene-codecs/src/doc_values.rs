@@ -104,7 +104,7 @@ const ADAPTIVE_ADDRESS_BLOCK_SHIFT: u32 = 16;
 /// statistics may be than Lucene90's packing of the same ordinals.
 const ORDS_SLACK_PERCENT: usize = 3;
 const VERSION_START: i32 = 0;
-const VERSION_SKIPPER_SEPARATE_FILE: i32 = 1;
+pub const VERSION_SKIPPER_SEPARATE_FILE: i32 = 1;
 const VERSION_SKIPPER_MAX_VALUE_COUNT: i32 = 2;
 /// Lucene 10.6: a sparse field's `IndexedDISI` moves from `.dvd` into its own
 /// `.dvp` file (`Lucene90DocValuesFormat.VERSION_DISI_SEPARATE_FILE`).

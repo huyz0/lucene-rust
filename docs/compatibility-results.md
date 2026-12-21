@@ -20,6 +20,21 @@ explicitly requests `index.engine.accelerated=true`.
 | Readers | Compare metadata, 80 direct top-k searches, a masked search and early termination with Java. Run 240 query-level filtered and control cases separately. | Bounded searches can scan raw values on optional backends. No visited-count API. |
 | Parent fields | Compare field registration and import with FieldInfos.FieldNumbers.verifyParentFieldName. Test matching, missing and conflicting names. | The Rust writer configures its parent field after open. |
 
+## Sparse update integrity after #924
+
+Lucene 10.6.1 rejects an absent `.dvs` at open and reports checksum
+damage in `checkIntegrity`. Rust now checks both at open because resolving
+an overlay replaces the original bytes. The overlay fixture tests cover
+missing files, unlisted generation files, corrupt checksums and mismatched
+data or skip-index versions with valid checksums. Java reads all four
+columns after Rust updates and merges the two 12-document segments.
+
+OpenSearch 3.9.0 uses Lucene 10.5.1 and cannot exercise the 10.6 overlay
+format. A separate stock comparison checked late mappings before and
+after replacement and deletion, then after flush and merge. The stored
+and doc-values-only variants covered existence, field retrieval, ranges
+and terms buckets across 11 field types where applicable.
+
 ## Baseline reconciliation
 
 Number the 65 rows from zero in the output of

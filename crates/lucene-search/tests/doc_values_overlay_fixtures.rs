@@ -17,25 +17,78 @@ fn fixture(layout: &str) -> lucene_util::test_support::TempDir {
 
 #[test]
 fn corrupted_layers_are_not_reencoded_with_a_fresh_checksum() {
-    for layer in ["_0_1", "_0"] {
-        for extension in ["dvd", "dvp"] {
+    for layer in ["_0_1", "_0_2", "_0"] {
+        for extension in ["dvd", "dvp", "dvs"] {
             let tmp = fixture("loose");
             let file = tmp.path().join(format!("{layer}_Lucene90_0.{extension}"));
             let mut data = std::fs::read(&file).unwrap();
-            let at = data.len().checked_sub(17).unwrap();
+            // An empty skip index has no payload. Damage the stored CRC.
+            let at = data.len() - if extension == "dvs" { 1 } else { 17 };
             data[at] ^= 1;
             std::fs::write(file, data).unwrap();
-            assert!(DirectoryReader::open(&FsDirectory::open(tmp.path())).is_err());
+            assert!(
+                DirectoryReader::open(&FsDirectory::open(tmp.path())).is_err(),
+                "{layer}.{extension}"
+            );
         }
     }
 }
 
 #[test]
 fn missing_delta_is_not_silently_ignored() {
-    let tmp = fixture("loose");
+    for extension in ["dvd", "dvm", "dvp", "dvs"] {
+        let tmp = fixture("loose");
+        let dir = FsDirectory::open(tmp.path());
+        std::fs::remove_file(tmp.path().join(format!("_0_2_Lucene90_0.{extension}"))).unwrap();
+        assert!(DirectoryReader::open(&dir).is_err(), "{extension}");
+    }
+}
+
+#[test]
+fn layer_versions_must_agree_even_with_valid_checksums() {
+    use lucene_store::codec_util::{write_footer, FOOTER_LENGTH};
+    for ext in ["dvd", "dvs"] {
+        let tmp = fixture("loose");
+        let file = tmp.path().join(format!("_0_2_Lucene90_0.{ext}"));
+        let mut bytes = std::fs::read(&file).unwrap();
+        // Codec header: magic, a short ASCII codec name, then the version.
+        let start = 5 + usize::from(bytes[4]);
+        assert_eq!(&bytes[start..start + 4], &3_i32.to_be_bytes());
+        bytes[start..start + 4].copy_from_slice(&2_i32.to_be_bytes());
+        bytes.truncate(bytes.len() - FOOTER_LENGTH);
+        write_footer(&mut bytes);
+        std::fs::write(file, bytes).unwrap();
+        assert!(
+            DirectoryReader::open(&FsDirectory::open(tmp.path())).is_err(),
+            "{ext}"
+        );
+    }
+}
+
+#[test]
+fn unlisted_overlay_files_are_not_safe_to_reuse() {
+    let tmp = fixture("compound");
     let dir = FsDirectory::open(tmp.path());
-    std::fs::remove_file(tmp.path().join("_0_1_Lucene90_0.dvd")).unwrap();
-    assert!(DirectoryReader::open(&dir).is_err());
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let field = reader.segment_readers()[0]
+        .field_infos()
+        .field_by_name("n")
+        .unwrap();
+    let commit = segment_infos::read_latest(&dir).unwrap();
+    for ext in [".dvm", ".dvd", ".dvs", ".dvp"] {
+        let mut segment = commit.segments[0].clone();
+        let (_, files) = segment
+            .dv_update_files
+            .iter_mut()
+            .find(|(n, _)| *n == field.number)
+            .unwrap();
+        let at = files.iter().position(|file| file.ends_with(ext)).unwrap();
+        files.remove(at);
+        assert!(
+            lucene_index::field_updates::open_overlay(&dir, &segment, field).is_err(),
+            "{ext}"
+        );
+    }
 }
 
 #[test]

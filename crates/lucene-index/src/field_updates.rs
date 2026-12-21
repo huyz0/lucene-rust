@@ -809,7 +809,8 @@ fn read_layer(
         let (version, mut meta) =
             doc_values::parse_meta(&meta_bytes, &sci.segment_id, &suffix, &only)?;
         if verify {
-            overlay::verify_layer(&data_bytes, sci, &suffix, None)?;
+            overlay::verify_layer(&data_bytes, sci, &suffix, version, false)?;
+            overlay::verify_sidecars(dir, sci, si_files, &meta_name, &suffix, version)?;
         }
         if doc_values::has_disi_file(version) {
             let disi_name = generation_file_name(&sci.segment_name, gen, per_field, "dvp");
@@ -822,7 +823,7 @@ fn read_layer(
                     ext: "dvp",
                 })?;
             if verify {
-                overlay::verify_layer(&disi_bytes, sci, &suffix, Some(version))?;
+                overlay::verify_layer(&disi_bytes, sci, &suffix, version, true)?;
             }
             meta.attach_disi(doc_values::DisiBytes::new(std::sync::Arc::new(disi_bytes)));
         }
@@ -866,7 +867,8 @@ fn read_layer(
     let (version, mut meta) =
         doc_values::parse_meta(&meta_bytes, &sci.segment_id, per_field, infos)?;
     if verify {
-        overlay::verify_layer(&data_bytes, sci, per_field, None)?;
+        overlay::verify_layer(&data_bytes, sci, per_field, version, false)?;
+        overlay::verify_sidecars(dir, sci, si_files, meta_name, per_field, version)?;
     }
     if doc_values::has_disi_file(version) {
         let disi_name = si_files
@@ -881,7 +883,7 @@ fn read_layer(
             })?;
         let disi_bytes = dir.open(disi_name)?;
         if verify {
-            overlay::verify_layer(&disi_bytes, sci, per_field, Some(version))?;
+            overlay::verify_layer(&disi_bytes, sci, per_field, version, true)?;
         }
         meta.attach_disi(doc_values::DisiBytes::new(std::sync::Arc::new(disi_bytes)));
     }
