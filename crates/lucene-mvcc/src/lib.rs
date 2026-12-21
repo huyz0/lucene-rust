@@ -53,6 +53,14 @@
 //! format of a sealed segment makes it, and for a buffer once its vectors are
 //! in a graph ([`VersionedIndex::maintain`]). The same snapshot can then find
 //! slightly different neighbours when asked again.
+//!
+//! # Status
+//!
+//! No engine uses this crate yet, and its API may still change. The buffer
+//! keeps each document as given beside plain per-term lists: about 3 KB of
+//! heap for a version of 50 tokens, where the buffers of
+//! `lucene_index::concurrent_writer` take about 0.4 KB. Seal early, or
+//! budget for it.
 #![forbid(unsafe_code)]
 
 mod buffer;
