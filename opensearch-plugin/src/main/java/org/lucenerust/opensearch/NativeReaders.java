@@ -467,33 +467,10 @@ public final class NativeReaders {
                     return FallbackReason.READER_NOT_STANDARD.key();
                 }
             }
-            FieldInfos shown = top.getFieldInfos();
-            FieldInfos all = bottom.getFieldInfos();
-            List<String> gone = new ArrayList<>();
-            for (FieldInfo fi : all) {
-                FieldInfo seen = shown.fieldInfo(fi.name);
-                if (maskedHere.contains(fi.name)) {
-                    // Every read of it answers null in the wrapper: nothing is left of it to search.
-                    gone.add(fi.name);
-                } else if (shownMasked.contains(fi.name)) {
-                    // Its stored values and masked doc values remain; the plugin's field info for it
-                    // says it is indexed no more, which the native view does as well.
-                    if (seen == null || seen.getDocValuesType() != fi.getDocValuesType()) {
-                        return FallbackReason.READER_NOT_STANDARD.key();
-                    }
-                } else if (seen == null) {
-                    gone.add(fi.name);
-                } else if (sameShape(fi, seen) == false) {
-                    return FallbackReason.READER_NOT_STANDARD.key();
-                }
+            hidden[i] = hiddenFields(top.getFieldInfos(), bottom.getFieldInfos(), maskedHere, shownMasked);
+            if (hidden[i] == null) {
+                return FallbackReason.READER_NOT_STANDARD.key();
             }
-            for (FieldInfo fi : shown) {
-                if (all.fieldInfo(fi.name) == null) {
-                    return FallbackReason.READER_NOT_STANDARD.key();
-                }
-            }
-            java.util.Collections.sort(gone);
-            hidden[i] = gone.toArray(new String[0]);
             Bits bits = top.getLiveDocs();
             digest.update(Integer.toString(hidden[i].length).getBytes(StandardCharsets.UTF_8));
             for (String name : hidden[i]) {
@@ -517,6 +494,42 @@ public final class NativeReaders {
             fingerprint(digest, e.getKey(), e.getValue());
         }
         return new View(hidden, live, masks, java.util.HexFormat.of().formatHex(digest.digest()));
+    }
+
+    private static final String[] NO_HIDDEN_FIELDS = new String[0];
+
+    /** Fields missing from this view, or null if the native reader cannot represent it. */
+    private static String[] hiddenFields(FieldInfos shown, FieldInfos all, Set<String> maskedHere, Set<String> shownMasked) {
+        // With unrestricted fields the security reader returns its delegate's FieldInfos.
+        // Masks and live documents are independent of that identity.
+        if (shown == all && maskedHere.isEmpty() && shownMasked.isEmpty()) {
+            return NO_HIDDEN_FIELDS;
+        }
+        List<String> gone = new ArrayList<>();
+        for (FieldInfo fi : all) {
+            FieldInfo seen = shown.fieldInfo(fi.name);
+            if (maskedHere.contains(fi.name)) {
+                // Every read of it answers null in the wrapper: nothing is left of it to search.
+                gone.add(fi.name);
+            } else if (shownMasked.contains(fi.name)) {
+                // Its stored values and masked doc values remain; the plugin's field info for it
+                // says it is indexed no more, which the native view does as well.
+                if (seen == null || seen.getDocValuesType() != fi.getDocValuesType()) {
+                    return null;
+                }
+            } else if (seen == null) {
+                gone.add(fi.name);
+            } else if (sameShape(fi, seen) == false) {
+                return null;
+            }
+        }
+        for (FieldInfo fi : shown) {
+            if (all.fieldInfo(fi.name) == null) {
+                return null;
+            }
+        }
+        java.util.Collections.sort(gone);
+        return gone.toArray(new String[0]);
     }
 
     /** Whether two masking functions of one field are the same one: they describe themselves alike and agree on the probes. */

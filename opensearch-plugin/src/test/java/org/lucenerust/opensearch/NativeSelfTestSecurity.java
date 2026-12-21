@@ -175,7 +175,8 @@ final class NativeSelfTestSecurity {
                 keep.add(fi);
             }
             this.hidden = gone;
-            this.infos = new FieldInfos(keep.toArray(new FieldInfo[0]));
+            // The security reader can share metadata even with document filters or masks.
+            this.infos = hidden.isEmpty() && shownMasked.isEmpty() ? in.getFieldInfos() : new FieldInfos(keep.toArray(new FieldInfo[0]));
             Bits base = in.getLiveDocs();
             FixedBitSet bits = new FixedBitSet(in.maxDoc());
             int n = 0;
@@ -373,6 +374,8 @@ final class NativeSelfTestSecurity {
             DirectoryReader plain = new HidingReader(base, Set.of(), 3);
             DirectoryReader hiding = new HidingReader(base, hidden, 0);
             DirectoryReader both = new HidingReader(base, hidden, 5);
+            check.accept(plain.leaves().getFirst().reader().getFieldInfos() == base.leaves().getFirst().reader().getFieldInfos(),
+                "security: live docs only shares field metadata");
             compare.run("security: live docs only", plain, readers, queries);
             compare.run("security: fields hidden", hiding, readers, queries);
             compare.run("security: fields and live docs hidden", both, readers, queries);
@@ -401,6 +404,8 @@ final class NativeSelfTestSecurity {
             compared += queries.size();
             // A masked field with no sorted values reads as null everywhere: hidden, native.
             DirectoryReader maskedPoints = new HidingReader(base, Set.of(), Set.of("n"), 0);
+            check.accept(maskedPoints.leaves().getFirst().reader().getFieldInfos() == base.leaves().getFirst().reader().getFieldInfos(),
+                "security: masked points share field metadata");
             compare.run("security: masked field without values", maskedPoints, readers, queries);
             NativeReaders.Acquired mp = readers.acquire(maskedPoints);
             NativeSelfTest.check(mp.handle() != 0, "security: a masked field without sorted values opens natively, was " + mp.fallbackReason());
