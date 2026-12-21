@@ -51,7 +51,8 @@ The correction applies to zone lookups and transition instants. Bucket
 keys stay on the original timeline.
 
 The rebuilt plugin matched stock on those 60 requests, 60 more around
-year 10021 transitions, and two 167-request runs using default date
+year 10021 transitions, 60 with fixed intervals from 7 to 30,000 days,
+and two 167-request runs using default date
 parsing and explicit epoch milliseconds. The runs included fixed and
 calendar intervals in UTC, New York, Lord Howe and Kathmandu. Historical
 offsets still depend on the time-zone database installed on each side.

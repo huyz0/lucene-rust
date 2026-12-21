@@ -4081,6 +4081,18 @@ fn region_zones_are_named_as_the_tz_database_spells_them() {
 }
 
 #[test]
+fn region_zone_wide_intervals_skip_recurring_transitions() {
+    let wide = RoundingKind::Interval(9_000_000_000_000_000_000);
+    let t = 8_000_000_000_000_000_000;
+    // The local epoch fell five hours behind UTC in New York. Reaching
+    // it one transition at a time would visit over 500 million changes.
+    let ny = DateRounding::in_region(wide, region("America/New_York"), 0);
+    assert_eq!(ny.round(t), 18_000_000);
+    let paris = DateRounding::in_region(wide, region("Europe/Paris"), 0);
+    assert_eq!(paris.round(t), -3_600_000);
+}
+
+#[test]
 fn region_zone_extended_dates_match_stock_buckets() {
     let ny = region("America/New_York");
     let hour = DateRounding::in_region(RoundingKind::Unit(DateUnit::Hour), ny, 0);

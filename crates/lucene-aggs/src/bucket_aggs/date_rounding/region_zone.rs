@@ -265,7 +265,20 @@ impl RegionZone {
                 }
             }
             match crossed {
-                Some(p) => utc = p - 1,
+                Some(p) => {
+                    // More than two days from either local boundary, every
+                    // possible zone offset gives the same interval key. Skip
+                    // that interior instead of visiting centuries of changes.
+                    // Near either end keep Java's transition-by-transition walk.
+                    const MARGIN: i64 = 2 * 86_400_000;
+                    let before = p - 1;
+                    let upper = rounded_local.saturating_add(interval);
+                    utc = if before < upper.saturating_sub(MARGIN) {
+                        before.min(rounded_local.saturating_add(MARGIN))
+                    } else {
+                        before
+                    };
+                }
                 None => return offsets[0].wrapping_neg().saturating_add(rounded_local),
             }
         }
