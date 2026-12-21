@@ -40,13 +40,21 @@ impl std::fmt::Debug for RegionZone {
     }
 }
 
-/// The first and last milliseconds a zone's rules answer for; a date outside
-/// takes the rules of the nearest one inside.
-const MIN_MS: i64 = -377_705_116_800_000;
-const MAX_MS: i64 = 253_402_207_199_999;
-
-fn timestamp(ms: i64) -> Timestamp {
-    Timestamp::from_millisecond(ms.clamp(MIN_MS, MAX_MS)).unwrap_or(Timestamp::UNIX_EPOCH)
+/// Java uses the first offset before recorded history and recurring zone
+/// rules in the far future. Gregorian weekdays and leap years repeat every
+/// 400 years. Project only the zone lookup, keeping bucket math in UTC.
+fn timestamp(ms: i64) -> (Timestamp, i64) {
+    match Timestamp::from_millisecond(ms) {
+        Ok(t) => (t, 0),
+        Err(_) if ms < 0 => (Timestamp::MIN, 0),
+        Err(_) => {
+            const CYCLE: i64 = 146_097 * 86_400_000;
+            const START_2800: i64 = 26_192_246_400_000;
+            let projected = START_2800 + (ms - START_2800) % CYCLE;
+            let t = Timestamp::from_millisecond(projected).expect("years 2800 through 3199 fit");
+            (t, ms - projected)
+        }
+    }
 }
 
 impl RegionZone {
@@ -80,20 +88,25 @@ impl RegionZone {
 
     /// `ZoneRules.getOffset(Instant)`, in milliseconds.
     pub fn offset_ms(&self, utc: i64) -> i64 {
-        i64::from(self.0.tz.to_offset(timestamp(utc)).seconds()) * 1000
+        i64::from(self.0.tz.to_offset(timestamp(utc).0).seconds()) * 1000
     }
 
     /// `ZoneRules.previousTransition(Instant)`: the latest offset change
     /// strictly before `utc`, in epoch milliseconds.
     fn previous_transition(&self, utc: i64) -> Option<i64> {
-        if utc <= MIN_MS {
+        const START_2400: i64 = 13_569_465_600_000;
+        let (at, shift) = timestamp(utc);
+        if at == Timestamp::MIN {
             return None;
         }
         self.0
             .tz
-            .preceding(timestamp(utc))
+            .preceding(at)
             .map(|t| t.timestamp().as_millisecond())
             .find(|&t| self.offset_ms(t) != self.offset_ms(t - 1))
+            // A zone without recurring rules may have its last change
+            // in recorded history. Leave that transition in its own year.
+            .map(|t| if t >= START_2400 { t + shift } else { t })
     }
 
     /// The offset changes within a day either side of `local`, as
@@ -102,10 +115,11 @@ impl RegionZone {
         const DAY: i64 = 86_400_000;
         let from = local.saturating_sub(2 * DAY);
         let to = local.saturating_add(2 * DAY);
+        let (at, shift) = timestamp(from);
         self.0
             .tz
-            .following(timestamp(from))
-            .map(|t| t.timestamp().as_millisecond())
+            .following(at)
+            .map_while(|t| t.timestamp().as_millisecond().checked_add(shift))
             .take_while(|&t| t <= to)
             .map(|t| (t, self.offset_ms(t - 1), self.offset_ms(t)))
             .filter(|&(_, before, after)| before != after)
@@ -251,7 +265,20 @@ impl RegionZone {
                 }
             }
             match crossed {
-                Some(p) => utc = p - 1,
+                Some(p) => {
+                    // More than two days from either local boundary, every
+                    // possible zone offset gives the same interval key. Skip
+                    // that interior instead of visiting centuries of changes.
+                    // Near either end keep Java's transition-by-transition walk.
+                    const MARGIN: i64 = 2 * 86_400_000;
+                    let before = p - 1;
+                    let upper = rounded_local.saturating_add(interval);
+                    utc = if before < upper.saturating_sub(MARGIN) {
+                        before.min(rounded_local.saturating_add(MARGIN))
+                    } else {
+                        before
+                    };
+                }
                 None => return offsets[0].wrapping_neg().saturating_add(rounded_local),
             }
         }

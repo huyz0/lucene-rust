@@ -35,6 +35,28 @@ after replacement and deletion, then after flush and merge. The stored
 and doc-values-only variants covered existence, field retrieval, ranges
 and terms buckets across 11 field types where applicable.
 
+## Stored fields and date histograms after #925
+
+Java Lucene 10.6.1 read Rust-written stored fields in both compression
+modes with signed long limits and binary payloads of 262,145 and 524,289
+bytes. On stock and accelerated OpenSearch 3.9.0, seven documents per
+codec retained their stored values across force merge.
+
+On the baseline, 45 of 60 extended-date histogram requests differed from
+stock. Region time zones could use a 1970 offset for ancient dates or a
+single winter offset for future dates. The reader now uses the earliest
+offset before recorded history and looks up recurring rules in a matching
+400-year Gregorian cycle for dates beyond the time library's upper limit.
+The correction applies to zone lookups and transition instants. Bucket
+keys stay on the original timeline.
+
+The rebuilt plugin matched stock on those 60 requests, 60 more around
+year 10021 transitions, 60 with fixed intervals from 7 to 30,000 days,
+and two 167-request runs using default date
+parsing and explicit epoch milliseconds. The runs included fixed and
+calendar intervals in UTC, New York, Lord Howe and Kathmandu. Historical
+offsets still depend on the time-zone database installed on each side.
+
 ## Baseline reconciliation
 
 Number the 65 rows from zero in the output of
