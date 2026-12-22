@@ -7,8 +7,9 @@ use lucene_index::index_writer::IndexWriter;
 use lucene_index::segment_infos;
 use lucene_store::directory::Directory;
 
-use super::{check_horizon, VersionedIndex};
-use crate::sealed::ends::Ends;
+use super::{check_horizon, dropped, ends_of, located, Moved, VersionedIndex};
+use crate::buffer::Ended;
+use crate::sealed::record::{Origin, Record, Source};
 use crate::sealed::{self, Sealed};
 use crate::{Error, Result, Ts};
 
@@ -32,44 +33,6 @@ pub struct MergeStats {
     pub ends: usize,
 }
 
-/// A segment being merged.
-struct Source {
-    sealed: Arc<Sealed>,
-    /// Its documents the merge keeps, ascending.
-    kept: Vec<u32>,
-    /// How many ends were set when they were chosen.
-    ends_set: usize,
-}
-
-impl Source {
-    /// Chooses the versions of `sealed` that have not ended at `horizon`,
-    /// and adds the ends of the others to `ends`, `before` documents coming
-    /// before them.
-    fn choose(sealed: &Arc<Sealed>, horizon: Ts, before: u32, ends: &mut Ends) -> Result<Self> {
-        let mut source = Source {
-            sealed: Arc::clone(sealed),
-            kept: Vec::new(),
-            // Before any end is read: one set in between is seen twice, not
-            // missed.
-            ends_set: sealed.versions.ends_set(),
-        };
-        let mut new = before;
-        for doc in 0u32.. {
-            let Some((begin, end)) = sealed.versions.of(doc) else {
-                break;
-            };
-            // The end of an older segment's version is not one itself.
-            if begin == Ts::MAX || end.is_some_and(|e| e <= horizon) {
-                continue;
-            }
-            ends.of_docs.extend(end.map(|e| (new, e)));
-            source.kept.push(doc);
-            new = new.checked_add(1).ok_or(Error::Full)?;
-        }
-        Ok(source)
-    }
-}
-
 impl VersionedIndex {
     /// What each sealed directory holds, oldest first: the order
     /// [`Self::open`] takes them in. `horizon` is the one a merge would be
@@ -79,7 +42,7 @@ impl VersionedIndex {
         let parts = self.parts();
         let horizon = horizon.max(parts.horizon);
         let of = |s: &Arc<Sealed>| SegmentStats {
-            versions: s.versions.begun(),
+            versions: s.versions.len(),
             dead: s.versions.dead_at(horizon),
         };
         parts.sealed.iter().map(of).collect()
@@ -135,67 +98,73 @@ impl VersionedIndex {
         let older = parts.sealed.get(..first).unwrap_or_default();
         let merged = parts.sealed.get(first..last).unwrap_or_default();
 
-        let mut ends = Ends::default();
-        let mut chosen: Vec<Source> = Vec::with_capacity(merged.len());
-        let mut versions = 0u32;
+        let mut moved = Vec::with_capacity(merged.len());
         for sealed in merged {
-            let source = Source::choose(sealed, horizon, versions, &mut ends)?;
-            let kept = u32::try_from(source.kept.len()).map_err(|_| Error::Full)?;
-            versions = versions.checked_add(kept).ok_or(Error::Full)?;
-            chosen.push(source);
+            let source = Source {
+                origin: Origin::Segment(sealed.id),
+                docs: u32::try_from(sealed.versions.len()).map_err(|_| Error::Full)?,
+                dropped: dropped(&sealed.versions, horizon),
+            };
+            moved.push(Moved::new(&sealed.versions, source));
         }
-        if !older.is_empty() {
-            for (sealed, dir) in merged.iter().zip(sources) {
-                for (key, end) in sealed.ended_elsewhere(*dir)? {
-                    if ends_one_of(older, &key, end)? {
-                        ends.elsewhere.push((key, end));
-                    }
+        // The ends the sources hold of versions in still older segments.
+        let mut elsewhere = Vec::new();
+        for dir in sources.iter().filter(|_| !older.is_empty()) {
+            for e in sealed::read(&self.schema, *dir)?.1.elsewhere {
+                if !merged.iter().any(|s| s.id == e.at.0) {
+                    elsewhere.push(Ended {
+                        key: e.key,
+                        end: e.end,
+                        at: Some(e.at),
+                    });
                 }
             }
         }
 
         // Those with something to keep.
-        let (read, with): (Vec<&dyn Directory>, Vec<&Source>) = sources
+        let (read, with): (Vec<&dyn Directory>, Vec<Source>) = sources
             .iter()
-            .zip(&chosen)
-            .filter(|(_, s)| !s.kept.is_empty())
-            .map(|(dir, s)| (*dir, s))
+            .zip(&moved)
+            .filter(|(_, m)| m.source.kept() > 0)
+            .map(|(dir, m)| (*dir, m.source.clone()))
             .unzip();
         let keep = |source: usize, doc: u32| {
-            with.get(source)
-                .is_some_and(|s| s.kept.binary_search(&doc).is_ok())
+            let source = with.get(source);
+            source.is_some_and(|s| s.place(doc).is_some())
         };
-        sealed::merge(&self.schema, &read, &keep, &ends, dir, horizon, configure)?;
+        let mut stats = MergeStats {
+            versions: 0,
+            dropped: 0,
+            ends: 0,
+        };
+        let record = || {
+            // The segments first: whatever ends they hold are among those
+            // read after.
+            let now = self.parts();
+            let newer = now.sealed.get(last..).unwrap_or_default();
+            let record = Record {
+                horizon,
+                newest: merged
+                    .iter()
+                    .map(|s| s.versions.newest())
+                    .max()
+                    .unwrap_or(0),
+                position: merged.iter().filter_map(|s| s.position).max(),
+                known: newer.iter().map(|s| s.id).collect(),
+                ends: ends_of(&mut moved),
+                elsewhere: located(older, elsewhere)?,
+                sources: moved.iter().map(|m| m.source.clone()).collect(),
+            };
+            stats.versions = usize::try_from(record.versions()?).map_err(|_| Error::Full)?;
+            let dropped = record.sources.iter().map(|s| s.dropped.len());
+            stats.dropped = dropped.fold(0, usize::saturating_add);
+            stats.ends = record.elsewhere.len();
+            Ok(record)
+        };
+        sealed::merge(&self.schema, &read, &keep, dir, configure, record)?;
         let opened = sealed::open(&self.schema, dir)?.sealed;
-        check_order(&opened, &chosen)?;
-        let stats = MergeStats {
-            versions: opened.versions.len(),
-            dropped: merged
-                .iter()
-                .map(|s| s.versions.begun())
-                .fold(0, usize::saturating_add)
-                .saturating_sub(opened.versions.len()),
-            ends: ends.elsewhere.len(),
-        };
-
-        let _writer = self.writer.lock().map_err(|_| Error::Poisoned)?;
-        let mut parts = (*self.parts()).clone();
-        // The ends set while the segment was being written. A buffer has
-        // them too, or a segment sealed since: `dir` need not.
-        let mut before = 0usize;
-        for source in &chosen {
-            for (end, old) in source.sealed.versions.ends_since(source.ends_set) {
-                if let Ok(at) = source.kept.binary_search(&old) {
-                    let new = u32::try_from(before.saturating_add(at)).unwrap_or(u32::MAX);
-                    opened.versions.end(new, end);
-                }
-            }
-            before = before.saturating_add(source.kept.len());
-        }
-        // Seals only added segments after these.
-        parts.sealed.splice(first..last, [opened]);
-        parts.horizon = parts.horizon.max(horizon);
-        self.install(parts);
+        check_order(&opened, merged, &moved)?;
+        self.replace_segments(first, &mut moved, opened, horizon)?;
         Ok(stats)
     }
 }
@@ -219,34 +188,27 @@ fn position(sealed: &[Arc<Sealed>], sources: &[&dyn Directory]) -> Result<usize>
     Ok(at)
 }
 
-/// Whether a version of `key` in `older` ended at `end`. When none did, it
-/// was merged away, or is among the segments being merged.
-fn ends_one_of(older: &[Arc<Sealed>], key: &[u8], end: Ts) -> Result<bool> {
-    for sealed in older.iter().rev() {
-        for doc in sealed.find(key)? {
-            if sealed.versions.of(doc).is_some_and(|v| v.1 == Some(end)) {
-                return Ok(true);
-            }
-        }
-    }
-    Ok(false)
-}
-
 /// The merged segment holds the chosen documents in their order: what the
 /// ends in and after it are placed by.
-fn check_order(opened: &Sealed, chosen: &[Source]) -> Result<()> {
-    let begin = |s: &Sealed, doc| s.versions.of(doc).map(|v| v.0);
+fn check_order(opened: &Sealed, merged: &[Arc<Sealed>], moved: &[Moved<'_>]) -> Result<()> {
     let mut new = 0u32;
-    for source in chosen {
-        for &old in &source.kept {
-            if begin(opened, new) != begin(&source.sealed, old) {
+    if moved.iter().all(|m| m.source.kept() == 0) {
+        return Ok(());
+    }
+    let mut merged_begins = opened.begins()?;
+    let kept = merged
+        .iter()
+        .zip(moved)
+        .filter(|(_, m)| m.source.kept() > 0);
+    for (sealed, moved) in kept {
+        let mut begins = sealed.begins()?;
+        let docs = (0..moved.source.docs).filter(|doc| moved.source.place(*doc).is_some());
+        for old in docs {
+            if merged_begins.of(new)? != begins.of(old)? {
                 return Err(sealed::corrupt("merged out of order"));
             }
             new = new.saturating_add(1);
         }
-    }
-    if begin(opened, new).is_some() {
-        return Err(sealed::corrupt("merged more than was chosen"));
     }
     Ok(())
 }

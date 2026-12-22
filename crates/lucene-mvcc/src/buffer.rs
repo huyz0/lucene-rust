@@ -9,9 +9,11 @@ use lucene_codecs::buffer_vectors::{BufferGraph, BufferVector};
 use lucene_index::concurrent_writer::{LiveBuffer, LiveRequest, VersionBuffer};
 use lucene_index::index_writer::{DocumentVector, ExplicitDocument, ExplicitFields, VectorValue};
 use lucene_util::fixed_bit_set::FixedBitSet;
+use lucene_util::string_helper::murmurhash3_x64_128;
 
 use crate::chunks::Chunks;
 use crate::document::{Document, Schema};
+use crate::sealed::record::Id;
 use crate::versions::{Versions, Weight};
 use crate::{Error, Result, Ts};
 
@@ -98,7 +100,26 @@ struct Inner {
     /// graphs share the values.
     vectors: Vec<(u32, u32, VectorValue)>,
     /// The versions outside this buffer that ended while it was active.
-    ended_elsewhere: Vec<(Vec<u8>, Ts)>,
+    ended_elsewhere: Vec<Ended>,
+    /// Of every document's key and begin, in order.
+    digest: u64,
+}
+
+/// A version outside a buffer that ended while it was active.
+#[derive(Debug, Clone)]
+pub(crate) struct Ended {
+    pub(crate) key: Vec<u8>,
+    pub(crate) end: Ts,
+    /// Where it was then, if in a sealed segment.
+    pub(crate) at: Option<(Id, u32)>,
+}
+
+/// `digest` with one more document. Written in files and compared between
+/// nodes: it must stay what it is.
+fn digest(digest: u64, key: &[u8], begin: Ts) -> u64 {
+    let [low, high] = murmurhash3_x64_128(key, 0).map(i64::cast_unsigned);
+    let mixed = (digest ^ low).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    (mixed.rotate_left(29) ^ high ^ begin).wrapping_mul(0xBF58_476D_1CE4_E5B9)
 }
 
 /// One document to seal.
@@ -116,6 +137,8 @@ pub(crate) struct Buffer {
     inner: RwLock<Inner>,
     /// By field number, for vector fields.
     graphs: Vec<Option<BufferGraph>>,
+    /// A commit changed something, if only an end another segment has already.
+    touched: AtomicBool,
     /// A sealed segment took over: the graphs are not grown any more.
     retired: AtomicBool,
     pub(crate) versions: Versions,
@@ -151,9 +174,11 @@ impl Buffer {
                 keys: Keys::default(),
                 vectors: Vec::new(),
                 ended_elsewhere: Vec::new(),
+                digest: 0,
             }),
             schema,
             graphs,
+            touched: AtomicBool::new(false),
             retired: AtomicBool::new(false),
             chunks: Chunks::default(),
         })
@@ -183,6 +208,17 @@ impl Buffer {
         inner.storage.is_empty() && inner.ended_elsewhere.is_empty()
     }
 
+    /// Notes that a commit was applied that was not here before.
+    pub(crate) fn touch(&self) {
+        self.touched.store(true, Ordering::Release);
+    }
+
+    /// Whether one was: the same for every node that applied the same log,
+    /// as [`Self::is_empty`] need not be.
+    pub(crate) fn touched(&self) -> bool {
+        self.touched.load(Ordering::Acquire)
+    }
+
     /// Adds documents beginning at `begin`.
     pub(crate) fn push(&self, begin: Ts, batch: Batch) -> Result<()> {
         let weights: Vec<Vec<Weight>> = batch.docs.iter().map(|d| self.weigh(d)).collect();
@@ -210,6 +246,7 @@ impl Buffer {
                 inner.vectors.push((doc, number, v.value));
             }
             inner.keys.push(key, doc);
+            inner.digest = digest(inner.digest, key, begin);
             self.versions.push(begin, weights);
         }
         Ok(())
@@ -234,16 +271,22 @@ impl Buffer {
         weights
     }
 
-    /// Records that `key`'s version in an older part ended at `ts`, for the
-    /// next seal to write down: that part's files do not change.
-    pub(crate) fn push_ended_elsewhere(&self, key: Vec<u8>, ts: Ts) -> Result<()> {
+    /// Records that a version in an older part ended, for the next seal to
+    /// write down: that part's files do not change.
+    pub(crate) fn push_ended_elsewhere(&self, ended: Ended) -> Result<()> {
         let mut inner = self.inner.write().map_err(|_| Error::Poisoned)?;
-        inner.ended_elsewhere.push((key, ts));
+        inner.ended_elsewhere.push(ended);
         Ok(())
     }
 
-    pub(crate) fn ended_elsewhere(&self) -> Vec<(Vec<u8>, Ts)> {
+    pub(crate) fn ended_elsewhere(&self) -> Vec<Ended> {
         self.read().ended_elsewhere.clone()
+    }
+
+    /// The same for two buffers that took the same versions in the same
+    /// order.
+    pub(crate) fn digest(&self) -> u64 {
+        self.read().digest
     }
 
     pub(crate) fn key(&self, doc: u32) -> Option<Vec<u8>> {
@@ -360,5 +403,22 @@ impl Buffer {
             }
         }
         (count, Some(ordinals))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::digest;
+
+    /// Nodes of two releases compare it.
+    #[test]
+    fn the_digest_stays_what_it_is() {
+        let one = digest(0, b"a", 1);
+        let two = digest(one, b"bc", 2);
+        assert_eq!(
+            (one, two),
+            (10_535_903_128_621_974_256, 16_301_243_073_990_343_373)
+        );
+        assert_ne!(two, digest(digest(0, b"bc", 2), b"a", 1));
     }
 }

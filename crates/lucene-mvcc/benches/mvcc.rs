@@ -244,9 +244,45 @@ fn merges(c: &mut Criterion) {
     g.finish();
 }
 
+/// Opening the index again: a segment, and one with the ends of a tenth of
+/// its versions.
+fn opens(c: &mut Criterion) {
+    let index = VersionedIndex::new(text()).unwrap();
+    let dirs = [ByteBuffersDirectory::new(), ByteBuffersDirectory::new()];
+    let mut ts = 0;
+    let rows = (0..DOCS).step_by(100).map(|from| (from, 1));
+    let again = (0..DOCS / 10).step_by(100).map(|from| (from, 10));
+    for (from, spread) in rows.chain(again) {
+        if (from, spread) == (0, 10) {
+            index.seal(&dirs[0], 0).unwrap().unwrap();
+        }
+        ts += 1;
+        let row = |k: u64| {
+            let doc = Document::default().with_text(0, &[format!("w{}", k % 1000)]);
+            Change::upsert((k * spread).to_be_bytes(), doc)
+        };
+        index
+            .apply(ts, (from..from + 100).map(row).collect())
+            .unwrap();
+    }
+    index.seal(&dirs[1], 0).unwrap().unwrap();
+    let dirs: Vec<&dyn Directory> = dirs.iter().map(|d| d as _).collect();
+    let mut g = c.benchmark_group("open");
+    for (name, at) in [("newest_snapshot", ts), ("older_snapshot", DOCS / 200)] {
+        g.bench_function(name, |b| {
+            b.iter(|| {
+                let index = VersionedIndex::open(text(), &dirs).unwrap();
+                black_box(index.snapshot(at).unwrap().len())
+            });
+        });
+    }
+    g.finish();
+}
+
 criterion_group!(
     benches,
     commits,
+    opens,
     commit_then_snapshot,
     searches,
     nearest,
