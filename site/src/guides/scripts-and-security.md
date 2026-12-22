@@ -34,8 +34,9 @@ heap and its circuit breakers. Review who can send scripts before enabling it.
 With the OpenSearch security plugin installed, native searches and fetches honour a user's document and
 field level security:
 
-- Each user's view hides the fields and documents their role hides, and two users never share a native
-  reader.
+- Each search checks the fields, live documents and masking rules of its security wrapper.
+  Equivalent views of the same underlying reader can reuse a native handle. Even an unrestricted
+  wrapper keeps a separate handle from the underlying reader.
 - **Field masking runs natively.** A masked field shows masked values wherever a value is emitted
   (bucket keys, sort values, top hits, collapse keys, script results, cardinality input), using the
   security plugin's exact hash, salt and regex. Queries and ordering use the raw values, as the plugin's
