@@ -86,23 +86,27 @@ final class SegmentQueryCache {
         int n
     ) {
         for (int[] slice : slices) {
-            Integer[] order = new Integer[slice.length];
-            for (int k = 0; k < slice.length; k++) {
-                order[k] = slice[k];
-            }
-            java.util.Arrays.sort(order, java.util.Comparator.comparingInt(i -> leaves.get(i).docBase));
+            // Counts are nonnegative. Exceeding n anywhere always stops the slice.
+            // At exactly n we stop only if a subsequent leaf exists, even a skipped
+            // one. This is equivalent to the last leaf contributing zero. Keep
+            // the last equal base, as the stable doc-base sort does.
             long collected = 0;
-            for (int i : order) {
-                if (collected >= n) {
+            int lastBase = -1;
+            long lastCount = 0;
+            for (int i : slice) {
+                long count = iterate[i] ? segCounts[i] : 0;
+                collected += count;
+                if (collected > n) {
                     return true;
                 }
-                if (iterate[i] == false) {
-                    continue;
+                int base = leaves.get(i).docBase;
+                if (base >= lastBase) {
+                    lastBase = base;
+                    lastCount = count;
                 }
-                if (collected + segCounts[i] > n) {
-                    return true;
-                }
-                collected += segCounts[i];
+            }
+            if (slice.length != 0 && collected == n && lastCount == 0) {
+                return true;
             }
         }
         return false;

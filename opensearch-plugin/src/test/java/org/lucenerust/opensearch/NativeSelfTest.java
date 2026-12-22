@@ -218,42 +218,53 @@ public final class NativeSelfTest {
      */
     @Test
     public void jvmSourcedReaders() throws Exception {
+        try (var dir = new org.apache.lucene.store.ByteBuffersDirectory()) {
+            checkJvmSource(dir);
+        }
+        Path path = Files.createTempDirectory("mapped-source");
+        // Small mapping chunks force multi-chunk ranges through the buffered fallback.
+        try (var dir = new org.apache.lucene.store.MMapDirectory(path, 1024)) {
+            checkJvmSource(dir);
+        } finally {
+            org.apache.lucene.util.IOUtils.rm(path);
+        }
+    }
+
+    private static void checkJvmSource(org.apache.lucene.store.Directory d) throws Exception {
         Random r = new Random(53);
         List<String> fields = List.of("body", "tag");
-        try (org.apache.lucene.store.ByteBuffersDirectory d = new org.apache.lucene.store.ByteBuffersDirectory()) {
-            try (IndexWriter w = new IndexWriter(d, new IndexWriterConfig(new StandardAnalyzer()))) {
-                for (int i = 0; i < 3000; i++) {
-                    w.addDocument(doc(r, i));
-                    if (i % 1000 == 999) {
-                        w.commit();
-                    }
-                }
-                for (int i = 0; i < 50; i++) {
-                    w.deleteDocuments(new Term("id", Integer.toString(r.nextInt(3000))));
+        try (IndexWriter w = new IndexWriter(d, new IndexWriterConfig(new StandardAnalyzer()))) {
+            for (int i = 0; i < 3000; i++) {
+                w.addDocument(doc(r, i));
+                if (i % 1000 == 999) {
+                    w.commit();
                 }
             }
-            java.util.function.Function<org.apache.lucene.store.Directory, java.nio.file.Path> paths = dir -> org.lucenerust.opensearch.store.JvmSources
-                .key(org.apache.lucene.store.FilterDirectory.unwrap(dir));
-            NativeReaders readers = new NativeReaders(c -> false, java.util.Set.of(), paths);
-            for (int round = 0; round < 2; round++) {
-                // Round 1 reopens on the binding round 0 made.
-                try (DirectoryReader reader = DirectoryReader.open(d)) {
-                    List<Query> queries = new ArrayList<>();
-                    for (int q = 0; q < 60; q++) {
-                        queries.add(randomQuery(r, fields, 0));
-                    }
-                    compare("jvm-sourced round " + round + " (" + reader.leaves().size() + " segments)", reader, readers, queries);
-                }
-                check(readers.openCount() == 0, "jvm-sourced: native readers closed with the Java reader");
+            for (int i = 0; i < 50; i++) {
+                w.deleteDocuments(new Term("id", Integer.toString(r.nextInt(3000))));
             }
-            check(org.lucenerust.opensearch.store.JvmSources.bound() == 1, "jvm-sourced: one binding per directory");
-            org.lucenerust.opensearch.store.JvmSources.release(d);
-            check(org.lucenerust.opensearch.store.JvmSources.bound() == 0, "jvm-sourced: release unbinds");
-            check(
-                org.lucenerust.opensearch.store.JvmSources.key(d) == null,
-                "jvm-sourced: a released directory is never bound again"
-            );
         }
+        java.util.function.Function<org.apache.lucene.store.Directory, java.nio.file.Path> paths = dir -> org.lucenerust.opensearch.store.JvmSources
+            .key(org.apache.lucene.store.FilterDirectory.unwrap(dir));
+        NativeReaders readers = new NativeReaders(c -> false, java.util.Set.of(), paths);
+        for (int round = 0; round < 2; round++) {
+            // Round 1 reopens on the binding round 0 made.
+            try (DirectoryReader reader = DirectoryReader.open(d)) {
+                List<Query> queries = new ArrayList<>();
+                for (int q = 0; q < 60; q++) {
+                    queries.add(randomQuery(r, fields, 0));
+                }
+                compare("jvm-sourced round " + round + " (" + reader.leaves().size() + " segments)", reader, readers, queries);
+            }
+            check(readers.openCount() == 0, "jvm-sourced: native readers closed with the Java reader");
+        }
+        check(org.lucenerust.opensearch.store.JvmSources.bound() == 1, "jvm-sourced: one binding per directory");
+        org.lucenerust.opensearch.store.JvmSources.release(d);
+        check(org.lucenerust.opensearch.store.JvmSources.bound() == 0, "jvm-sourced: release unbinds");
+        check(
+            org.lucenerust.opensearch.store.JvmSources.key(d) == null,
+            "jvm-sourced: a released directory is never bound again"
+        );
     }
 
     @Test
@@ -956,6 +967,14 @@ public final class NativeSelfTest {
                     long[] c1 = new long[4], c2 = new long[3];
                     String what = where + ": " + rewritten + " searchDocFreq top" + topN;
                     check(NativeSearch.searchDocFreq(acquired.handle(), enc.blob(), topN, topN, field, term, d1, s1, c1) == NativeBridge.OK, what);
+                    NativeSearch.ScorePage page = new NativeSearch.ScorePage();
+                    check(NativeSearch.scorePage(acquired.handle(), enc.blob(), topN, topN, shortcut, page) == NativeBridge.OK, what);
+                    check(java.util.Arrays.equals(page.counts, c1), what + ": score page counts");
+                    check((page.hits == null ? 0 : page.hits.length) == c1[0], what + ": score page size");
+                    for (int i = 0; i < c1[0]; i++) {
+                        check(page.hits[i].doc == d1[i] && Float.floatToRawIntBits(page.hits[i].score) == Float.floatToRawIntBits(s1[i]),
+                            what + ": score page hit " + i);
+                    }
                     check(c1[3] == reader.docFreq(shortcut), what + ": docFreq " + c1[3] + " vs " + reader.docFreq(shortcut));
                     if (topN > 0) {
                         check(NativeSearch.search(acquired.handle(), enc.blob(), topN, topN, d2, s2, c2) == NativeBridge.OK, what + ": search");
@@ -974,6 +993,17 @@ public final class NativeSelfTest {
                 float[] scores = new float[topN];
                 long[] counts = new long[3];
                 int rc = NativeSearch.search(acquired.handle(), enc.blob(), topN, Long.MAX_VALUE, docs, scores, counts);
+                NativeSearch.ScorePage direct = new NativeSearch.ScorePage();
+                int pageStatus = NativeSearch.scorePage(acquired.handle(), enc.blob(), topN, Long.MAX_VALUE, null, direct);
+                check(pageStatus == rc, where + ": score page status");
+                if (rc == NativeBridge.OK && pageStatus == NativeBridge.OK) {
+                    check(direct.hits.length == counts[0] && direct.counts[1] == counts[1] && direct.counts[2] == counts[2],
+                        where + ": score page totals");
+                    for (int i = 0; i < direct.hits.length; i++) {
+                        check(direct.hits[i].doc == docs[i] && Float.floatToRawIntBits(direct.hits[i].score) == Float.floatToRawIntBits(scores[i]),
+                            where + ": plain score page hit " + i);
+                    }
+                }
                 String what = where + ": " + rewritten + " top" + topN;
                 check(rc == NativeBridge.OK, what + ": native search status " + rc + " " + NativeBridge.lastError());
                 if (rc != NativeBridge.OK) {

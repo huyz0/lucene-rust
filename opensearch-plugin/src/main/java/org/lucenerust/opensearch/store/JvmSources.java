@@ -60,7 +60,7 @@ public final class JvmSources {
 
     private JvmSources() {}
 
-    /** A bound directory: its files, opened once each, cloned per read. */
+    /** A bound directory: its files, opened once each, with absolute mapped reads or short-lived clones. */
     private static final class Source {
         final long handle;
         final Directory dir;
@@ -227,18 +227,35 @@ public final class JvmSources {
         }
         IndexInput root = source.input(file);
         long n = Math.min(out.byteSize(), Math.max(0, root.length() - offset));
-        // A clone holds the file cache's block it reads until it is closed: closing it after each
-        // read leaves the blocks evictable, as Lucene's own short-lived clones do.
-        try (IndexInput in = root.clone()) {
-            in.seek(offset);
-            byte[] buf = BUFFER.get();
-            long done = 0;
-            while (done < n) {
-                int chunk = (int) Math.min(buf.length, n - done);
-                in.readBytes(buf, 0, chunk);
-                MemorySegment.copy(buf, 0, out, JAVA_BYTE, done, chunk);
-                done += chunk;
+        // Do not close a mapped clone or full-file slice. In Lucene 10.5
+        // those share the root's segment array and close clears it.
+        if (root instanceof org.apache.lucene.store.MemorySegmentAccessInput mapped) {
+            MemorySegment slice = mapped.segmentSliceOrNull(offset, n);
+            if (slice != null) {
+                MemorySegment.copy(slice, 0, out, 0, n);
+                return n;
             }
+            // A range crossing a mapping boundary needs the buffered path.
+            // The buffered read moves the shared cursor, so serialize these rare reads.
+            synchronized (root) {
+                return copyRange(root, offset, out, n);
+            }
+        }
+        // Close ordinary clones promptly so snapshot cache blocks remain evictable.
+        try (IndexInput in = root.clone()) {
+            return copyRange(in, offset, out, n);
+        }
+    }
+
+    private static long copyRange(IndexInput in, long offset, MemorySegment out, long n) throws IOException {
+        in.seek(offset);
+        byte[] buf = BUFFER.get();
+        long done = 0;
+        while (done < n) {
+            int chunk = (int) Math.min(buf.length, n - done);
+            in.readBytes(buf, 0, chunk);
+            MemorySegment.copy(buf, 0, out, JAVA_BYTE, done, chunk);
+            done += chunk;
         }
         return n;
     }

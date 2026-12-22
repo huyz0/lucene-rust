@@ -4,6 +4,8 @@
 package org.lucenerust.opensearch;
 
 import java.io.IOException;
+import org.apache.lucene.search.ScoreDoc;
+import org.apache.lucene.index.Term;
 import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
 import java.lang.foreign.Linker;
@@ -346,7 +348,7 @@ public final class NativeSearch {
             return refused;
         }
         try (Scratch s = Scratch.open()) {
-            return searchInto(s, handle, query, topN, countLimit, outDocs, outScores, outCounts);
+            return NativeScoreOutput.searchInto(H.SEARCH, s, handle, query, topN, countLimit, outDocs, outScores, outCounts, null);
         }
     }
 
@@ -376,47 +378,41 @@ public final class NativeSearch {
         return OK;
     }
 
-    private static int searchInto(
-        Scratch s,
-        long handle,
-        byte[] query,
-        int topN,
-        long countLimit,
-        int[] outDocs,
-        float[] outScores,
-        long[] outCounts
-    ) {
-        MemorySegment docs = s.room(JAVA_INT, topN);
-        MemorySegment scores = s.room(JAVA_FLOAT, topN);
-        MemorySegment counts = s.alloc(3 * Long.BYTES);
-        int rc;
-        try {
-            rc = (int) H.SEARCH.invokeExact(
-                handle,
-                s.bytes(query),
-                (long) query.length,
-                (long) topN,
-                countLimit,
-                docs,
-                scores,
-                (long) topN,
-                counts,
-                counts.asSlice(Long.BYTES),
-                counts.asSlice(2 * Long.BYTES)
-            );
-        } catch (Throwable t) {
-            throw rethrow(t);
+    /** Heap-owned hits constructed while the native scratch frame is still live. */
+    static final class ScorePage {
+        ScoreDoc[] hits;
+        final long[] counts = new long[4];
+    }
+
+    /** The unsorted collector's private output path. Only an inexact total
+     * needs the deletion-free term shortcut's separate dictionary lookup. */
+    static int scorePage(long handle, byte[] query, int topN, long limit, Term shortcut, ScorePage page) {
+        if (topN == 0 && shortcut != null) {
+            return searchDocFreq(handle, query, 0, limit, shortcut.field().getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                NativeScoreOutput.termBytes(shortcut), null, null, page.counts);
         }
-        if (rc != OK) {
+        if (topN < 0) {
+            return fail(INVALID_ARGUMENT, "topN " + topN + " is negative");
+        }
+        if (query == null) {
+            return nullArgument("query");
+        }
+        try (Scratch s = Scratch.open()) {
+            int rc = NativeScoreOutput.searchInto(H.SEARCH, s, handle, query, topN, limit, null, null, page.counts, page);
+            if (rc != OK || shortcut == null) {
+                return rc;
+            }
+            if (limit > 0 && page.counts[2] == 0) {
+                page.counts[3] = page.counts[1];
+                return OK;
+            }
+            MemorySegment df = s.alloc(Long.BYTES);
+            rc = docFreq(s, handle, shortcut.field().getBytes(java.nio.charset.StandardCharsets.UTF_8), NativeScoreOutput.termBytes(shortcut), df);
+            if (rc == OK) {
+                page.counts[3] = df.get(JAVA_LONG, 0);
+            }
             return rc;
         }
-        int n = Math.toIntExact(counts.get(JAVA_LONG, 0));
-        MemorySegment.copy(docs, JAVA_INT, 0, outDocs, 0, n);
-        MemorySegment.copy(scores, JAVA_FLOAT, 0, outScores, 0, n);
-        outCounts[0] = n;
-        outCounts[1] = counts.get(JAVA_LONG, Long.BYTES);
-        outCounts[2] = counts.get(JAVA_BOOLEAN, 2 * Long.BYTES) ? 1 : 0;
-        return OK;
     }
 
     /**
@@ -526,7 +522,7 @@ public final class NativeSearch {
                 if (refused != OK) {
                     return refused;
                 }
-                rc = searchInto(s, handle, query, topN, countLimit, outDocs, outScores, outCounts);
+                rc = NativeScoreOutput.searchInto(H.SEARCH, s, handle, query, topN, countLimit, outDocs, outScores, outCounts, null);
                 if (rc != OK) {
                     return rc;
                 }
