@@ -2,11 +2,16 @@
 // Test arithmetic on small constants; see docs/arithmetic-gate.md.
 #![allow(clippy::arithmetic_side_effects)]
 
-use lucene_codecs::field_infos::DocValuesSkipIndexType;
+use lucene_codecs::field_infos::{
+    DocValuesSkipIndexType, VectorEncoding, VectorSimilarityFunction,
+};
+use lucene_codecs::per_field_postings::Lucene104PostingsFormat;
 use lucene_codecs::term_vectors::{TermVectorField, TermVectorTerm};
+use lucene_store::directory::Directory;
 use lucene_store::ByteBuffersDirectory;
 
 use super::*;
+use crate::index_writer::{BufferedDocument, DocumentVector, VectorValue};
 use crate::index_writer::{InvertedField, InvertedTerm};
 use crate::segment_info::LuceneVersion;
 
@@ -192,21 +197,6 @@ fn request(r: &mut Random) -> LiveRequest {
     LiveRequest { fields }
 }
 
-/// Terms by bytes: a buffer gives them back in its own order.
-fn sorted(mut d: ExplicitDocument) -> String {
-    for inv in &mut d.fields.inverted {
-        inv.terms.edit(|t| {
-            t.sort_by(|a, b| a.term.cmp(&b.term));
-            for t in t {
-                if t.payloads.iter().all(Vec::is_empty) {
-                    t.payloads.clear();
-                }
-            }
-        });
-    }
-    format!("{:?}", d.fields)
-}
-
 /// `read` without the documents before `from` of the terms `request` wants
 /// with positions, which the live writer gives whole.
 fn from_on(mut read: LiveBuffer, from: i32, request: &LiveRequest) -> LiveBuffer {
@@ -233,7 +223,7 @@ fn from_on(mut read: LiveBuffer, from: i32, request: &LiveRequest) -> LiveBuffer
 }
 
 /// What it reads is what a one-slot live writer reads, over any run of
-/// documents, and its documents come back as they were given.
+/// documents.
 #[test]
 fn it_reads_as_the_live_writer_does() {
     let mut r = Random(0x9E37_79B9_7F4A_7C15);
@@ -276,19 +266,6 @@ fn it_reads_as_the_live_writer_does() {
     }
     assert_eq!(buffer.len(), given.len() as i32);
     assert!(buffer.checkpoints.ram_bytes() > 0);
-    for _ in 0..20 {
-        let from = r.below(600) as i32;
-        let to = r.below(700) as i32;
-        let got = buffer.documents(from..to).unwrap();
-        let want: Vec<String> = given
-            .iter()
-            .take(to as usize)
-            .skip(from as usize)
-            .cloned()
-            .map(sorted)
-            .collect();
-        assert_eq!(got.into_iter().map(sorted).collect::<Vec<_>>(), want);
-    }
 }
 
 /// A read that stops before the last document sees nothing after it.
@@ -423,4 +400,287 @@ fn matching_terms_go_on_from_those_seen() {
     assert!(found
         .iter()
         .all(|t| t.starts_with(b"w1") || t.starts_with(b"w2")));
+}
+
+const KEY: i32 = 6;
+const VECTOR: i32 = 7;
+
+/// [`writer`] with two fields the buffer does not know, its segments' files
+/// apart.
+fn wider(dir: &ByteBuffersDirectory) -> IndexWriter<'_> {
+    let mut w = writer(dir);
+    w.set_use_compound_file(false);
+    for f in [
+        FieldInfo::new("key", KEY)
+            .with_index_options(IndexOptions::Docs)
+            .with_omit_norms(true)
+            .with_doc_values(DocValuesType::Binary, DocValuesSkipIndexType::None, -1),
+        FieldInfo::new("vector", VECTOR).with_vectors(
+            2,
+            VectorEncoding::Float32,
+            VectorSimilarityFunction::Euclidean,
+        ),
+    ] {
+        let number = f.number;
+        assert_eq!(w.register_field(f).unwrap(), number);
+    }
+    w
+}
+
+fn more(i: i32) -> ExplicitFields {
+    let key = format!("k{}", i * 37 % 1000);
+    ExplicitFields {
+        inverted: vec![InvertedField {
+            field_number: KEY,
+            terms: vec![plain(&key)].into(),
+            norm: None,
+        }],
+        doc_values: vec![value(KEY, FieldValue::Binary(key.into_bytes()))],
+        ..ExplicitFields::default()
+    }
+}
+
+fn vectors(i: i32) -> Vec<DocumentVector> {
+    let vector = DocumentVector {
+        field_name: "vector".into(),
+        value: VectorValue::Float32(Arc::new(vec![i as f32, 1.0])),
+    };
+    (i % 3 > 0).then_some(vector).into_iter().collect()
+}
+
+fn buffered(number: i32) -> BufferedDocument {
+    BufferedDocument {
+        number,
+        more: more(number),
+        vectors: vectors(number),
+    }
+}
+
+/// Each segment's files, without their ids and checksums, but for the `.si`,
+/// which has the time in it.
+fn files(dir: &ByteBuffersDirectory) -> Vec<(String, Vec<u8>)> {
+    let infos = crate::segment_infos::read_latest(dir).unwrap();
+    let mut names = dir.list_all().unwrap();
+    names.sort();
+    names.retain(|n| n.starts_with('_') && !n.ends_with(".si"));
+    let mut out = Vec::new();
+    for name in names {
+        let mut bytes = dir.open(&name).unwrap().to_vec();
+        let checksum = bytes.len() - 8;
+        bytes.truncate(checksum);
+        for s in &infos.segments {
+            let id = s.segment_id;
+            while let Some(at) = bytes.windows(id.len()).position(|w| w == id) {
+                bytes[at..at + id.len()].fill(0);
+            }
+        }
+        out.push((name, bytes));
+    }
+    assert!(!out.is_empty());
+    out
+}
+
+/// Any of its documents are written as if they had been added to the writer.
+#[test]
+fn a_segment_written_from_it_has_the_files_of_one_built_anew() {
+    compare_with_built_anew(|_| {});
+}
+
+/// The same with a terms dictionary that needs every field laid out first.
+#[test]
+fn so_has_one_with_another_terms_dictionary() {
+    let ords = Lucene104PostingsFormat::block_tree_ords(10, 20).unwrap();
+    compare_with_built_anew(|w| w.set_postings_format_for_field("exact", ords));
+}
+
+fn compare_with_built_anew(configure: impl Fn(&mut IndexWriter<'_>)) {
+    let mut r = Random(0xD1B5_4A32_D192_ED03);
+    let small = ByteBuffersDirectory::new();
+    let mut buffer = VersionBuffer::new(&writer(&small)).unwrap();
+    let mut given: Vec<ExplicitDocument> = (0..700).map(|i| document(&mut r, i)).collect();
+    for inverted in given.iter_mut().flat_map(|d| &mut d.fields.inverted) {
+        // Zero for a field without terms and no other, as an analyzed one's.
+        let has = !inverted.terms.is_empty();
+        inverted.norm = inverted.norm.map(|n| if has { n.max(1) } else { 0 });
+    }
+    // The ids come beside the buffer's fields, whose numbers are higher, as
+    // the keys do, whose number is.
+    let mut ids = Vec::new();
+    for d in &mut given {
+        assert_eq!(d.fields.inverted[0].field_number, ID);
+        ids.push(d.fields.inverted.remove(0));
+    }
+    let more = |i: i32| {
+        let mut fields = more(i);
+        fields.inverted.insert(0, ids[i as usize].clone());
+        fields
+    };
+    buffer.append(given.clone()).unwrap();
+    let some: Vec<i32> = (0..700).filter(|_| r.below(3) > 0).collect();
+    let few: Vec<i32> = (0..700).filter(|_| r.below(40) == 0).collect();
+    let has_payloads = |d: &ExplicitDocument| {
+        let exact = d.fields.inverted.iter().find(|v| v.field_number == EXACT);
+        exact.is_some_and(|v| {
+            let mut terms = v.terms.iter();
+            terms.any(|t| (0..t.positions.len()).any(|i| !t.payloads.get(i).is_empty()))
+        })
+    };
+    let no_payloads: Vec<i32> = (0..700)
+        .filter(|&i| !has_payloads(&given[i as usize]))
+        .collect();
+    assert!(no_payloads.len() > 100);
+    for kept in [
+        (0..700).collect(),
+        some,
+        (650..700).collect(),
+        few,
+        no_payloads,
+    ] {
+        let (dir, model_dir) = (ByteBuffersDirectory::new(), ByteBuffersDirectory::new());
+        let (mut w, mut model) = (wider(&dir), wider(&model_dir));
+        configure(&mut w);
+        configure(&mut model);
+        let mut docs = Vec::new();
+        for &i in &kept {
+            let mut d = given[i as usize].clone();
+            d.fields.append(more(i));
+            docs.push(d);
+        }
+        let lists = kept.iter().map(|&i| vectors(i)).collect();
+        model
+            .add_explicit_documents_with_vectors(None, docs, lists)
+            .unwrap();
+        let documents = kept.iter().map(|&i| BufferedDocument {
+            more: more(i),
+            ..buffered(i)
+        });
+        w.write_buffered(&buffer, documents).unwrap();
+        model.commit().unwrap();
+        w.commit().unwrap();
+        let (got, want) = (files(&dir), files(&model_dir));
+        let names = |f: &[(String, Vec<u8>)]| f.iter().map(|f| f.0.clone()).collect::<Vec<_>>();
+        assert_eq!(names(&got), names(&want));
+        for (got, want) in got.iter().zip(&want) {
+            assert!(got.1 == want.1, "{} of {} documents", got.0, kept.len());
+        }
+        for checked in crate::check_index::check_directory(&dir).unwrap() {
+            assert!(checked.all_passed(), "{:?}", checked.failures());
+        }
+    }
+}
+
+/// What the writer had is a segment before it; nothing kept is no segment;
+/// and a refused write leaves neither a segment nor files.
+#[test]
+fn a_segment_joins_the_writers_others_or_is_not_there() {
+    let mut r = Random(21);
+    let small = ByteBuffersDirectory::new();
+    let mut buffer = VersionBuffer::new(&writer(&small)).unwrap();
+    buffer
+        .append((0..9).map(|i| document(&mut r, i)).collect())
+        .unwrap();
+    let dir = ByteBuffersDirectory::new();
+    let mut w = wider(&dir);
+    w.add_explicit_documents(vec![document(&mut r, 9)]).unwrap();
+    w.write_buffered(&buffer, Vec::new()).unwrap();
+    w.write_buffered(&buffer, [2, 5].map(buffered)).unwrap();
+    w.commit().unwrap();
+    let lengths = |dir: &ByteBuffersDirectory| {
+        let infos = crate::segment_infos::read_latest(dir).unwrap();
+        infos.segments.len()
+    };
+    assert_eq!(lengths(&dir), 2);
+    let checked = crate::check_index::check_directory(&dir).unwrap();
+    let docs: Vec<i32> = checked.iter().filter_map(|c| c.max_doc).collect();
+    assert_eq!(docs, [1, 2]);
+    let names = dir.list_all().unwrap();
+
+    let again = |mut d: BufferedDocument, number| {
+        let mut inverted = more(1).inverted;
+        inverted[0].field_number = number;
+        if number == BODY {
+            inverted[0].norm = Some(1);
+            inverted[0].terms.edit(|t| t[0].positions = vec![0]);
+        }
+        d.more.inverted.extend(inverted);
+        d
+    };
+    let mut unknown = buffered(1);
+    unknown.more.registered.push(99);
+    unknown.more.doc_values = vec![value(99, FieldValue::Long(1))];
+    let mut odd = buffered(1);
+    odd.vectors = [vectors(1), vectors(1)].concat();
+    for bad in [
+        vec![buffered(5), buffered(2)],
+        vec![buffered(5), buffered(5)],
+        vec![buffered(8), buffered(9)],
+        vec![buffered(-1)],
+        vec![again(buffered(3), ID)],
+        vec![unknown],
+        vec![odd],
+    ] {
+        assert!(w.write_buffered(&buffer, bad).is_err());
+    }
+    // A field the document lacks but the buffer has terms of.
+    let lacks = (0..9).find(|&i| {
+        let mut has = false;
+        buffer
+            .for_each_document(|n, f| {
+                has |= n == i as usize && f.inverted.iter().any(|v| v.field_number == BODY);
+                Ok(())
+            })
+            .unwrap();
+        !has
+    });
+    let refused = w.write_buffered(&buffer, [again(buffered(lacks.unwrap()), BODY)]);
+    assert!(refused.unwrap_err().to_string().contains("version buffer"));
+    w.commit().unwrap();
+    assert_eq!(
+        (lengths(&dir), dir.list_all().unwrap().len()),
+        (2, names.len())
+    );
+
+    // A build that fails: another has the name of a file it writes.
+    let next = (0..99).map(|i| format!("_{i}"));
+    let taken = next
+        .rev()
+        .find(|n| names.iter().any(|f| f.starts_with(&format!("{n}."))));
+    let next = format!("_{}.fnm", taken.unwrap()[1..].parse::<u32>().unwrap() + 1);
+    drop(dir.create_output(&next).unwrap());
+    let failed = (0..9).map(|_| w.write_buffered(&buffer, [buffered(1)]));
+    let failed = failed.take_while(Result::is_err).count();
+    assert_eq!(failed, 1);
+    w.commit().unwrap();
+    assert_eq!(lengths(&dir), 3);
+    let left = dir.list_all().unwrap();
+    let left: Vec<_> = left.iter().filter(|f| f.starts_with(&next[..3])).collect();
+    assert_eq!(left, [&next]);
+
+    let mut narrow = IndexWriter::open(&small, Vec::new(), "Lucene104", VERSION).unwrap();
+    let refused = narrow.write_buffered(&buffer, [buffered(1)]);
+    assert!(refused.unwrap_err().to_string().contains("not enabled"));
+    narrow.enable_explicit_documents().unwrap();
+    assert!(narrow.write_buffered(&buffer, [buffered(1)]).is_err());
+    let other = ByteBuffersDirectory::new();
+    let mut w = IndexWriter::open(&other, Vec::new(), "Lucene104", VERSION).unwrap();
+    w.enable_explicit_documents().unwrap();
+    for mut f in fields() {
+        if f.number == BODY {
+            f.index_options = IndexOptions::DocsAndFreqs;
+        }
+        w.register_field(f).unwrap();
+    }
+    let plain = BufferedDocument {
+        number: 1,
+        ..BufferedDocument::default()
+    };
+    let refused = w.write_buffered(&buffer, [plain]).unwrap_err();
+    assert!(refused.to_string().contains("not the version buffer's"));
+    let sorted = ByteBuffersDirectory::new();
+    let mut w = wider(&sorted);
+    w.set_index_sort(Some(&[crate::segment_info::IndexSortField::long(
+        "count", false, None,
+    )]))
+    .unwrap();
+    assert!(w.write_buffered(&buffer, [buffered(1)]).is_err());
 }

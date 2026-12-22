@@ -170,8 +170,12 @@ use lucene_store::directory::{pending_segments_file_name, Directory, Input};
 use lucene_util::fixed_bit_set::FixedBitSet;
 
 mod add_indexes;
+mod buffered_segment;
+pub use buffered_segment::BufferedDocument;
 mod delete_resolve;
+mod document_buffer;
 use delete_resolve::*;
+pub(crate) use document_buffer::DocumentBuffer;
 #[cfg(test)]
 mod block_tests;
 mod dv_columns;
@@ -1406,40 +1410,6 @@ pub(crate) struct SegmentTicket {
     global: Option<crate::buffered_updates::FrozenBufferedUpdates>,
 }
 
-/// A borrowed view of one buffer of documents -- the writer's own, or a
-/// [`crate::concurrent_writer`] thread's -- to build a segment from.
-pub(crate) struct DocumentBuffer<'b> {
-    pub(crate) docs: &'b [Document],
-    pub(crate) custom_freq_terms: &'b [Vec<(String, i32)>],
-    pub(crate) vectors: &'b [Vec<DocumentVector>],
-    /// Aligned with `docs` when the writer takes explicit documents; read only
-    /// then.
-    pub(crate) explicit: ExplicitDocs<'b>,
-    /// The explicit documents' postings, inverted as they were buffered, in
-    /// insertion-order doc ids (the flush renumbers them by `old_to_new`);
-    /// their `InvertedField`s then hold no terms. `None` for a buffer whose
-    /// `explicit` still carries every term.
-    pub(crate) postings: Option<&'b pending_postings::PendingPostings>,
-    /// Under an index sort, the flush's permutation: `old_to_new[d]` is
-    /// where buffered document `d` lands -- what the insertion-order doc
-    /// ids of `postings`, or of terms still in `explicit`, are remapped by.
-    /// `explicit` is already permuted.
-    pub(crate) old_to_new: Option<&'b [usize]>,
-    pub(crate) has_blocks: bool,
-    /// The stored fields, already compressed as the documents arrived; the
-    /// documents in `docs` then hold no values.
-    pub(crate) stored: Option<&'b FinishedStored>,
-    /// Writes only some of the buffer's documents: see [`BufferLimit`].
-    pub(crate) limit: Option<&'b BufferLimit>,
-    /// The group the documents were added under
-    /// ([`IndexWriter::set_segment_partitioning`]).
-    pub(crate) partition: Option<&'b str>,
-    /// Vector fields' graphs built as the documents arrived, in their
-    /// order: written instead of built when they are the graph the flush
-    /// would build ([`IndexWriter::build_vectors_output`]).
-    pub(crate) graphs: &'b [BufferGraphField],
-}
-
 /// The segments whose flushes wrote a graph their buffer kept
 /// ([`IndexWriter::kept_graph`]).
 #[cfg(test)]
@@ -1906,21 +1876,6 @@ pub(crate) struct FinishedStored {
     pub(crate) fields: std::collections::BTreeSet<i32>,
     /// Taken by the one write of the segment's stored fields.
     pub(crate) bytes: std::sync::Mutex<Option<segment_writer::StoredFieldsBytes>>,
-}
-
-impl DocumentBuffer<'_> {
-    /// `FlushInfo.estimatedSegmentSize`: the buffered documents' heap bytes
-    /// (Java passes the flushing `DocumentsWriterPerThread`'s `bytesUsed`).
-    pub(crate) fn estimated_bytes(&self) -> u64 {
-        let docs = self
-            .docs
-            .iter()
-            .map(document_ram_bytes)
-            .chain(std::iter::once(self.explicit.ram_bytes()))
-            .chain(self.postings.map(pending_postings::PendingPostings::bytes))
-            .fold(0usize, usize::saturating_add);
-        u64::try_from(docs).unwrap_or(u64::MAX)
-    }
 }
 
 /// One buffered document's doc-value (or point) fields, as the doc-values

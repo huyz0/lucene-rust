@@ -14,7 +14,7 @@ use lucene_codecs::doc_values::{self, BinaryEntry, NumericReader};
 use lucene_codecs::field_infos::{DocValuesSkipIndexType, DocValuesType, FieldInfo, IndexOptions};
 use lucene_codecs::stored_fields::{FieldValue, StoredField};
 use lucene_index::index_writer::{
-    ExplicitDocument, IndexWriter, InvertedField, InvertedTerms, DISABLE_AUTO_FLUSH_MB,
+    ExplicitFields, IndexWriter, InvertedField, InvertedTerms, DISABLE_AUTO_FLUSH_MB,
 };
 use lucene_index::merge_policy::upgrade::LATEST;
 use lucene_index::segment_infos;
@@ -163,55 +163,36 @@ pub(crate) fn write(
 ) -> Result<()> {
     let reserved = Reserved::of(schema)?;
     let mut writer = writer(schema, dir, configure)?;
-    let len = u32::try_from(buffer.versions.len()).map_err(|_| Error::Full)?;
-    let window = len.div_ceil(WINDOWS).max(SMALLEST_WINDOW);
-    let mut start = 0;
-    while start < len {
-        let end = start.saturating_add(window).min(len);
-        let (mut explicit, mut vectors) = (Vec::new(), Vec::new());
-        let keep = |doc| dropped.binary_search(&doc).is_err();
-        for kept in buffer.documents(start..end, keep)? {
-            let Some((begin, _)) = buffer.versions.of(kept.doc) else {
-                continue; // the buffer has every document below its length
-            };
-            let mut term = InvertedTerms::with_capacity(1, kept.key.len(), 0);
-            term.push::<&[u8]>(&kept.key, 1, &[], &[], &[]);
-            let mut fields = kept.fields;
-            fields.inverted.push(InvertedField {
+    let more = |doc, key: &[u8]| {
+        let mut term = InvertedTerms::with_capacity(1, key.len(), 0);
+        term.push::<&[u8]>(key, 1, &[], &[], &[]);
+        let begin = buffer.versions.of(doc).map_or(0, |(begin, _)| begin);
+        ExplicitFields {
+            inverted: vec![InvertedField {
                 field_number: reserved.key,
                 terms: term,
                 norm: None,
-            });
-            fields.doc_values = vec![
+            }],
+            doc_values: vec![
                 StoredField {
                     field_number: reserved.key,
-                    value: FieldValue::Binary(kept.key),
+                    value: FieldValue::Binary(key.to_vec()),
                 },
                 // Lucene's doc values are signed.
                 StoredField {
                     field_number: reserved.begin,
                     value: FieldValue::Long(begin.cast_signed()),
                 },
-            ];
-            explicit.push(ExplicitDocument {
-                stored: Vec::new(),
-                fields,
-            });
-            vectors.push(kept.vectors);
+            ],
+            ..ExplicitFields::default()
         }
-        if !explicit.is_empty() {
-            writer.add_explicit_documents_with_vectors(None, explicit, vectors)?;
-        }
-        start = end;
-    }
+    };
+    let keep = |doc| dropped.binary_search(&doc).is_err();
+    buffer.write(keep, more, |storage, documents| {
+        writer.write_buffered(storage, documents)
+    })?;
     commit(&mut writer, schema, dir, &record()?)
 }
-
-/// A buffer is written in this many parts at most, each at least this many
-/// documents, so few of them are held twice: each part goes through every
-/// term of the buffer.
-const WINDOWS: u32 = 8;
-const SMALLEST_WINDOW: u32 = 16_384;
 
 /// A sealed directory's segment, open for searching. Without documents when
 /// the seal or merge had nothing to keep.

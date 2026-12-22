@@ -8,7 +8,8 @@ use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard};
 use lucene_codecs::buffer_vectors::{BufferGraph, BufferVector};
 use lucene_codecs::points::PackedPointsField;
 use lucene_index::concurrent_writer::{LiveBuffer, LivePattern, LiveRequest, VersionBuffer};
-use lucene_index::index_writer::{DocumentVector, ExplicitDocument, ExplicitFields, VectorValue};
+use lucene_index::index_writer::{BufferedDocument, DocumentVector};
+use lucene_index::index_writer::{ExplicitDocument, ExplicitFields, VectorValue};
 use lucene_util::fixed_bit_set::FixedBitSet;
 use lucene_util::string_helper::murmurhash3_x64_128;
 
@@ -122,14 +123,6 @@ fn digest(digest: u64, key: &[u8], begin: Ts) -> u64 {
     let [low, high] = murmurhash3_x64_128(key, 0).map(i64::cast_unsigned);
     let mixed = (digest ^ low).wrapping_mul(0x9E37_79B9_7F4A_7C15);
     (mixed.rotate_left(29) ^ high ^ begin).wrapping_mul(0xBF58_476D_1CE4_E5B9)
-}
-
-/// One document to seal.
-pub(crate) struct Kept {
-    pub(crate) doc: u32,
-    pub(crate) key: Vec<u8>,
-    pub(crate) fields: ExplicitFields,
-    pub(crate) vectors: Vec<DocumentVector>,
 }
 
 /// See the module documentation. Appended to by one thread at a time (the
@@ -307,39 +300,38 @@ impl Buffer {
         self.read().keys.documents(key).find(|&doc| stop(doc))
     }
 
-    /// Those of documents `docs` that `keep` takes, as they were given.
-    pub(crate) fn documents(
+    /// Gives `write` the documents that `keep` takes, in order, each with the
+    /// fields `more` adds to it for its number and key, and the storage they
+    /// are in. A commit to this buffer would wait: it is not the active one.
+    pub(crate) fn write<T>(
         &self,
-        docs: Range<u32>,
         keep: impl Fn(u32) -> bool,
-    ) -> Result<Vec<Kept>> {
+        more: impl Fn(u32, &[u8]) -> ExplicitFields,
+        write: impl FnOnce(&VersionBuffer, &mut dyn Iterator<Item = BufferedDocument>) -> T,
+    ) -> T {
         let inner = self.read();
-        let range = docs.start.cast_signed()..docs.end.cast_signed();
-        let documents = inner.storage.documents(range)?;
-        let mut out = Vec::new();
-        for (doc, document) in docs.zip(documents).filter(|(d, _)| keep(*d)) {
-            let from = inner.vectors.partition_point(|(d, _, _)| *d < doc);
-            let vectors = inner
-                .vectors
-                .iter()
-                .skip(from)
-                .take_while(|(d, _, _)| *d == doc)
-                .filter_map(|(_, number, value)| {
-                    let field = self.schema.fields().get(usize::try_from(*number).ok()?)?;
-                    Some(DocumentVector {
-                        field_name: field.name.clone(),
-                        value: value.clone(),
-                    })
+        let mut vectors = inner.vectors.iter().peekable();
+        let mut documents = (0..inner.storage.len())
+            .take(self.versions.len())
+            .filter_map(|number| {
+                let doc = number.cast_unsigned();
+                let mut own = Vec::new();
+                while let Some((_, field, value)) = vectors.next_if(|(d, _, _)| *d <= doc) {
+                    let field = usize::try_from(*field).ok();
+                    own.extend(field.and_then(|f| self.schema.fields().get(f)).map(|f| {
+                        DocumentVector {
+                            field_name: f.name.clone(),
+                            value: value.clone(),
+                        }
+                    }));
+                }
+                keep(doc).then(|| BufferedDocument {
+                    number,
+                    more: more(doc, inner.keys.get(doc).unwrap_or_default()),
+                    vectors: own,
                 })
-                .collect();
-            out.push(Kept {
-                doc,
-                key: inner.keys.get(doc).unwrap_or_default().to_vec(),
-                fields: document.fields,
-                vectors,
             });
-        }
-        Ok(out)
+        write(&inner.storage, &mut documents)
     }
 
     /// The postings of documents `docs`, whichever of them are visible.

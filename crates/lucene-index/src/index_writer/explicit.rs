@@ -195,6 +195,15 @@ pub struct InvertedTerm {
 }
 
 impl ExplicitFields {
+    /// Adds `more`'s fields to these.
+    pub(crate) fn append(&mut self, more: ExplicitFields) {
+        self.inverted.extend(more.inverted);
+        self.doc_values.extend(more.doc_values);
+        self.points.extend(more.points);
+        self.registered.extend(more.registered);
+        self.term_vectors.extend(more.term_vectors);
+    }
+
     pub(crate) fn ram_bytes(&self) -> usize {
         let inverted: usize = self
             .inverted
@@ -433,7 +442,8 @@ impl IndexingConfig {
         self.explicit
     }
 
-    /// `FreqProxTermsWriter.flush`: the buffered postings' files. A
+    /// `FreqProxTermsWriter.flush`: the buffered postings' files, those
+    /// beside them in `buf` too, of other fields. A
     /// block-tree segment takes each field's terms a batch at a time,
     /// straight from the buffer ([`PendingPostings::stream_field_below`]); an
     /// installed postings writer or another terms dictionary needs every
@@ -442,11 +452,12 @@ impl IndexingConfig {
         &self,
         pending: &PendingPostings,
         fields: &[(super::pending_postings::FieldToFlush, IndexOptions)],
-        old_to_new: Option<&[usize]>,
-        range: Option<(i32, i32)>,
+        buf: &DocumentBuffer<'_>,
         norms: &[postings_writer::FieldNorms<'_>],
         state: lucene_codecs::postings_consumer::PostingsWriteState<'_>,
     ) -> Result<super::PostingsGroups> {
+        let (old_to_new, beside) = (buf.old_to_new, buf.beside);
+        let range = buf.limit.map(|l| (l.start, l.docs));
         let name_of = |n: i32| {
             self.fields
                 .iter()
@@ -466,7 +477,9 @@ impl IndexingConfig {
             // A big flush writes `.doc`/`.pos`/`.pay` as they are encoded: held
             // whole they are as large as the postings' encoding of the buffer.
             let stream_from = POSTINGS_STREAM_BYTES.load(std::sync::atomic::Ordering::Relaxed);
-            let sink = (pending.bytes() >= stream_from).then_some((state.directory, state.segment));
+            let bytes = beside.map_or(0, |b| b.postings.bytes());
+            let sink = (pending.bytes().saturating_add(bytes) >= stream_from)
+                .then_some((state.directory, state.segment));
             let streamed = per_field_postings::write_streaming::<Error>(
                 sink,
                 &specs,
@@ -476,7 +489,11 @@ impl IndexingConfig {
                 state.id,
                 &mut |i, writer| {
                     let (field, _) = fields[i];
-                    pending.stream_field_below(field.number, old_to_new, range, &mut |terms| {
+                    let (from, map, range) = match beside {
+                        Some(b) if b.postings.has_terms(field.number) => (b.postings, b.kept, None),
+                        _ => (pending, old_to_new, range),
+                    };
+                    from.stream_field_below(field.number, map, range, &mut |terms| {
                         writer.add_terms(terms, norms)?;
                         Ok(())
                     })?;
@@ -488,14 +505,24 @@ impl IndexingConfig {
             }
         }
         let flushed = pending.flushed_below(old_to_new, range)?;
-        let term_lists = flushed.term_lists();
+        let flushed_beside = beside
+            .map(|b| b.postings.flushed_below(b.kept, None))
+            .transpose()?;
+        let mut term_lists = flushed.term_lists();
+        if let Some(more) = &flushed_beside {
+            term_lists.extend(more.term_lists());
+        }
         let inputs: Vec<FieldPostingsInput<'_, _>> = term_lists
             .iter()
             .filter_map(|(n, docs, terms)| {
                 let (f, options) = fields.iter().find(|(f, _)| f.number == *n)?;
                 Some((
                     n,
-                    if range.is_some() { &f.doc_count } else { docs },
+                    if range.is_some() || beside.is_some() {
+                        &f.doc_count
+                    } else {
+                        docs
+                    },
                     terms,
                     f,
                     options,
@@ -1027,7 +1054,14 @@ impl IndexingConfig {
                 &inverted_here
             }
         };
+        // In any order: the writer sorts them by name.
         let mut flush_fields = pending.fields_to_flush();
+        if let Some(b) = &buf.beside {
+            flush_fields.extend(match b.kept {
+                Some(kept) => b.postings.fields_to_flush_of(kept)?,
+                None => b.postings.fields_to_flush(),
+            });
+        }
         if let Some(limit) = buf.limit {
             if !limit.postings {
                 flush_fields.clear();
@@ -1157,8 +1191,7 @@ impl IndexingConfig {
             Ok(Some(self.write_pending_postings(
                 pending,
                 &postings_fields,
-                buf.old_to_new,
-                buf.limit.map(|l| (l.start, l.docs)),
+                buf,
                 &norms_for_impacts,
                 lucene_codecs::postings_consumer::PostingsWriteState {
                     directory: dir,

@@ -2161,6 +2161,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
             vectors: &vectors,
             explicit,
             postings,
+            beside: None,
             old_to_new: old_to_new.as_deref(),
             has_blocks,
             stored: stored.as_ref(),
