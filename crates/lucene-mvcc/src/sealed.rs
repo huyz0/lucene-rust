@@ -41,14 +41,18 @@ fn describe(schema: &Schema) -> String {
         .fields()
         .iter()
         .map(|f| {
+            let points = match f.point_dimension_count {
+                0 => String::new(),
+                n => format!(" {n} {}", f.point_num_bytes),
+            };
             format!(
-                "{:?} {:?} {} {} {:?} {:?};",
+                "{:?} {:?} {} {} {:?} {:?}{points};",
                 f.name,
                 f.index_options,
                 f.omit_norms,
                 f.vector_dimension,
                 f.vector_encoding,
-                f.vector_similarity_function
+                f.vector_similarity_function,
             )
         })
         .collect()

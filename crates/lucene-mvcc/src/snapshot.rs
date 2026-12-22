@@ -4,20 +4,21 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use lucene_codecs::buffer_vectors::BufferQuery;
-use lucene_index::concurrent_writer::LiveRequest;
+use lucene_codecs::field_infos::FieldInfos;
 use lucene_index::index_writer::{DocumentVector, VectorValue};
 use lucene_search::field_norms::{avg_field_length, FieldNorms};
 use lucene_search::index_searcher::{IndexSearcher, SegmentNorms, StatisticsSource};
 use lucene_search::knn_search::{knn_top_hits_with, KnnTarget};
-use lucene_search::live_segment::{live_request, LiveInputs};
+use lucene_search::live_segment::LiveInputs;
 use lucene_search::multi_segment::OpenSegment;
+use lucene_search::points_query::PointsInput;
 use lucene_search::query::{BooleanQuery, Clause};
 use lucene_search::similarities::{CollectionStatistics, TermStatistics};
 use lucene_search::{ScoreMode, ScoringCollector};
 use lucene_util::fixed_bit_set::FixedBitSet;
 
 use crate::buffer::{Batch, Buffer};
-use crate::chunks::{self, Terms, View};
+use crate::chunks::{self, Request, Terms, View};
 use crate::document::{check_batch, Change, Document, Schema};
 use crate::sealed::Sealed;
 use crate::versions::{Mask, Totals};
@@ -127,7 +128,9 @@ impl Snapshot {
     ///
     /// # Errors
     /// [`Error::UnsupportedQuery`] for a clause buffers cannot answer:
-    /// points, spans, prefix and other multi-term queries.
+    /// spans, fuzzy terms, what reads doc values, a range of another shape
+    /// than the field's points, and a regexp that does not parse, is longer
+    /// than 1,000 bytes or is too large for an automaton.
     pub fn search(&self, query: &BooleanQuery, k: usize) -> Result<Vec<Hit>> {
         self.searching(query, |searcher, exact| {
             Ok(match exact {
@@ -157,14 +160,13 @@ impl Snapshot {
         query: &BooleanQuery,
         f: impl FnOnce(&IndexSearcher<'_, '_>, Option<&Exact>) -> Result<R>,
     ) -> Result<R> {
-        let request = live_request(&Clause::Boolean(Box::new(query.clone())))
-            .ok_or(Error::UnsupportedQuery)?;
+        let request = Request::new(&self.schema, &Clause::Boolean(Box::new(query.clone())))?;
         let terms = chunks::terms(&request);
         let live = self.live(&request, &terms)?;
         let live_inputs = live
             .iter()
             .map(|views| {
-                let inputs = views.iter().map(|v| v.chunk.segment.inputs());
+                let inputs = views.iter().map(|v| v.inputs(self.schema.infos()));
                 inputs.collect::<lucene_search::Result<Vec<_>>>()
             })
             .collect::<lucene_search::Result<Vec<_>>>()?;
@@ -172,11 +174,22 @@ impl Snapshot {
             .parts
             .iter()
             .map(|p| match &p.source {
-                Source::Sealed(s) if p.mask.visible > 0 => Ok(Some(s.reader.open_segments()?)),
+                Source::Sealed(s) if p.mask.visible > 0 => {
+                    let mut opened = s.reader.open_segments()?;
+                    if request.points.is_some() {
+                        opened.open_points()?;
+                    }
+                    Ok(Some(opened))
+                }
                 _ => Ok(None),
             })
             .collect::<Result<Vec<_>>>()?;
-        let fields: Vec<String> = request.fields.iter().map(|f| f.field.clone()).collect();
+        let fields: Vec<String> = request
+            .live
+            .fields
+            .iter()
+            .map(|f| f.field.clone())
+            .collect();
         let statistics = self.statistics(&fields)?;
         let average = |field: &str| {
             let t = statistics.get(field)?;
@@ -252,7 +265,7 @@ impl Snapshot {
     }
 
     /// Each buffer's postings for `request`, none for the other parts.
-    fn live(&self, request: &LiveRequest, terms: &Terms) -> Result<Vec<Vec<View>>> {
+    fn live(&self, request: &Request, terms: &Terms) -> Result<Vec<Vec<View>>> {
         self.parts
             .iter()
             .map(|p| match &p.source {
@@ -327,6 +340,7 @@ impl Snapshot {
         // Checked as a document's vector is.
         self.schema.check(&Document {
             inverted: Vec::new(),
+            points: Vec::new(),
             vectors: vec![DocumentVector {
                 field_name: field.to_string(),
                 value: match target {
@@ -339,9 +353,7 @@ impl Snapshot {
         if k == 0 {
             return Ok(Vec::new());
         }
-        let request = filter
-            .map(|c| live_request(c).ok_or(Error::UnsupportedQuery))
-            .transpose()?;
+        let request = filter.map(|c| Request::new(&self.schema, c)).transpose()?;
         let mut hits: Vec<(f32, i32)> = Vec::new();
         for (part, base) in self.parts.iter().zip(self.doc_bases()) {
             if part.mask.visible == 0 {
@@ -349,7 +361,10 @@ impl Snapshot {
             }
             match &part.source {
                 Source::Sealed(s) => {
-                    let opened = s.reader.open_segments()?;
+                    let mut opened = s.reader.open_segments()?;
+                    if request.as_ref().is_some_and(|r| r.points.is_some()) {
+                        opened.open_points()?;
+                    }
                     let live_docs = (!part.mask.sees_all()).then_some(&*part.mask.bits);
                     let segments: Vec<OpenSegment<'_>> = opened
                         .as_open_segments()
@@ -383,7 +398,7 @@ impl Snapshot {
                     }
                     let filtered = match (filter, &request) {
                         (Some(clause), Some(request)) => {
-                            Some(matching(b, &part.mask, clause, request)?)
+                            Some(matching(&self.schema, b, &part.mask, clause, request)?)
                         }
                         _ => None,
                     };
@@ -417,17 +432,18 @@ impl Snapshot {
 
 /// The documents of `buffer` that `mask` shows and `clause` matches.
 fn matching(
+    schema: &Schema,
     buffer: &Buffer,
     mask: &Mask,
     clause: &Clause,
-    request: &LiveRequest,
+    request: &Request,
 ) -> Result<FixedBitSet> {
     let views = buffer
         .chunks
         .view(buffer, request, &chunks::terms(request), mask)?;
     let inputs = views
         .iter()
-        .map(|v| v.chunk.segment.inputs())
+        .map(|v| v.inputs(schema.infos()))
         .collect::<lucene_search::Result<Vec<_>>>()?;
     let segments: Vec<OpenSegment<'_>> = views
         .iter()
@@ -442,15 +458,32 @@ fn matching(
     Ok(bits.0)
 }
 
+/// The opened files of a run, which its [`OpenSegment`] borrows.
+struct Inputs<'a> {
+    postings: LiveInputs<'a>,
+    points: Option<PointsInput<'a>>,
+}
+
 impl View {
+    fn inputs<'a>(&'a self, field_infos: &'a FieldInfos) -> lucene_search::Result<Inputs<'a>> {
+        Ok(Inputs {
+            postings: self.chunk.segment.inputs()?,
+            points: self.chunk.points.as_ref().map(|p| PointsInput {
+                reader: p.reader(),
+                field_infos,
+            }),
+        })
+    }
+
     /// Its run as a segment of the search, for a buffer whose documents
     /// start at `doc_base`.
-    fn segment<'a>(&'a self, inputs: &'a LiveInputs<'a>, doc_base: i32) -> OpenSegment<'a> {
+    fn segment<'a>(&'a self, inputs: &'a Inputs<'a>, doc_base: i32) -> OpenSegment<'a> {
         let start = i32::try_from(self.chunk.start).unwrap_or(i32::MAX);
         let base = doc_base.saturating_add(start);
         OpenSegment {
             live_docs: self.live.as_ref(),
-            ..self.chunk.segment.segment(inputs, base)
+            points: inputs.points.as_ref(),
+            ..self.chunk.segment.segment(&inputs.postings, base)
         }
     }
 }

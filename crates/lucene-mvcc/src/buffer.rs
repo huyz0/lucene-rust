@@ -6,7 +6,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard};
 
 use lucene_codecs::buffer_vectors::{BufferGraph, BufferVector};
-use lucene_index::concurrent_writer::{LiveBuffer, LiveRequest, VersionBuffer};
+use lucene_codecs::points::PackedPointsField;
+use lucene_index::concurrent_writer::{LiveBuffer, LivePattern, LiveRequest, VersionBuffer};
 use lucene_index::index_writer::{DocumentVector, ExplicitDocument, ExplicitFields, VectorValue};
 use lucene_util::fixed_bit_set::FixedBitSet;
 use lucene_util::string_helper::murmurhash3_x64_128;
@@ -41,6 +42,7 @@ impl Batch {
             stored: Vec::new(),
             fields: ExplicitFields {
                 inverted: doc.inverted,
+                points: doc.points,
                 ..ExplicitFields::default()
             },
         });
@@ -336,6 +338,26 @@ impl Buffer {
     /// The postings of documents `docs`, whichever of them are visible.
     pub(crate) fn postings(&self, docs: Range<i32>, request: &LiveRequest) -> Result<LiveBuffer> {
         Ok(self.read().storage.read(docs, request)?)
+    }
+
+    /// The terms `patterns` match in `field` after the first `seen`, and how
+    /// many it has: [`VersionBuffer::matching`].
+    pub(crate) fn matching(
+        &self,
+        field: &str,
+        patterns: &[LivePattern],
+        seen: u32,
+    ) -> (Vec<Vec<u8>>, u32) {
+        self.read().storage.matching(field, patterns, seen)
+    }
+
+    /// The points `fields` of documents `docs`, numbered from the first.
+    pub(crate) fn packed_points(
+        &self,
+        docs: Range<i32>,
+        fields: &[i32],
+    ) -> Result<Vec<PackedPointsField>> {
+        Ok(self.read().storage.points(docs, fields)?)
     }
 
     /// Inserts pending vectors into the graphs. Until then searches score
