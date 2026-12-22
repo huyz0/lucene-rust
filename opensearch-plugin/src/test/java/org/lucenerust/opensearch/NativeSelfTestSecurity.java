@@ -30,11 +30,15 @@ import org.apache.lucene.index.Terms;
 import org.apache.lucene.document.LongPoint;
 import org.apache.lucene.search.BooleanClause.Occur;
 import org.apache.lucene.search.BooleanQuery;
+import org.apache.lucene.search.ConstantScoreQuery;
 import org.apache.lucene.search.Query;
 import org.apache.lucene.search.TermQuery;
 import org.apache.lucene.store.FSDirectory;
 import org.apache.lucene.util.Bits;
 import org.apache.lucene.util.FixedBitSet;
+import org.lucenerust.opensearch.neural.query.HybridQuery;
+import org.lucenerust.opensearch.neural.query.HybridQueryContext;
+import org.lucenerust.opensearch.neural.util.HybridQueryUtil;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -339,7 +343,21 @@ final class NativeSelfTestSecurity {
         }
     }
 
+    private static void hybridRules(BiConsumer<Boolean, String> check) {
+        Query term = new TermQuery(new Term("tag", "alpha"));
+        Query rule = new ConstantScoreQuery(term);
+        Query hybrid = new HybridQuery(List.of(term), HybridQueryContext.builder().build());
+        BooleanQuery.Builder builder = new BooleanQuery.Builder().add(rule, Occur.SHOULD);
+        check.accept(!HybridQueryUtil.isHybridQueryExtendedWithDlsRules(builder.build(), null), "security: no hybrid clause");
+        builder.add(hybrid, Occur.MUST);
+        check.accept(HybridQueryUtil.isHybridQueryExtendedWithDlsRules(builder.build(), null), "security: hybrid after DLS rule");
+        BooleanQuery firstShould = new BooleanQuery.Builder().add(rule, Occur.SHOULD)
+            .add(hybrid, Occur.SHOULD).add(hybrid, Occur.MUST).build();
+        check.accept(!HybridQueryUtil.isHybridQueryExtendedWithDlsRules(firstShould, null), "security: first hybrid must be required");
+    }
+
     static void run(Random r, BiConsumer<Boolean, String> check, NativeSelfTestExtended.Compare compare) throws Exception {
+        hybridRules(check);
         Path dir = Files.createTempDirectory("accelerated-search-selftest-security");
         NativeReaders readers = new NativeReaders(c -> c.getClassLoader() != NativeSelfTestSecurity.class.getClassLoader()
             || c.getName().startsWith("org.apache.lucene"), Set.of(HidingLeaf.class.getName()));
