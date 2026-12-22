@@ -1,0 +1,252 @@
+//! The schema, and the documents and changes a caller hands over.
+
+use std::collections::{BTreeMap, HashSet};
+
+use lucene_codecs::field_infos::{DocValuesType, FieldInfo, IndexOptions, VectorEncoding};
+use lucene_index::index_writer::{DocumentVector, InvertedField, InvertedTerms, VectorValue};
+use lucene_util::small_float;
+
+use crate::{Error, Result};
+
+/// The prefix of the fields this crate adds to a sealed segment.
+pub(crate) const RESERVED: &str = "_mvcc_";
+
+/// The fields of an index: indexed terms, vectors, or both.
+#[derive(Debug, Clone)]
+pub struct Schema {
+    fields: Vec<FieldInfo>,
+}
+
+impl Schema {
+    /// `fields` numbered from `0` in order.
+    ///
+    /// # Errors
+    /// [`Error::InvalidSchema`] for a wrong number, a repeated or reserved
+    /// name, and what a buffer does not hold: points, doc values, term
+    /// vectors, offsets and payloads.
+    pub fn new(fields: Vec<FieldInfo>) -> Result<Self> {
+        let mut names = HashSet::new();
+        for (i, f) in fields.iter().enumerate() {
+            let refuse = |why: &str| Err(Error::InvalidSchema(format!("field {}: {why}", f.name)));
+            if usize::try_from(f.number) != Ok(i) {
+                return refuse("not numbered by its position");
+            }
+            if f.name.starts_with(RESERVED) {
+                return refuse("a reserved name");
+            }
+            if !names.insert(f.name.as_str()) {
+                return refuse("a repeated name");
+            }
+            if f.point_dimension_count != 0
+                || f.doc_values_type != DocValuesType::None
+                || f.store_term_vectors
+                || f.store_payloads
+                || f.index_options == IndexOptions::DocsAndFreqsAndPositionsAndOffsets
+            {
+                return refuse("only terms, frequencies, positions and vectors are supported");
+            }
+            if f.index_options == IndexOptions::None && f.vector_dimension <= 0 {
+                return refuse("neither terms nor a vector");
+            }
+        }
+        Ok(Schema { fields })
+    }
+
+    /// The fields, by number.
+    pub fn fields(&self) -> &[FieldInfo] {
+        &self.fields
+    }
+
+    pub(crate) fn number(&self, name: &str) -> Option<usize> {
+        self.fields.iter().position(|f| f.name == name)
+    }
+
+    /// Refuses a document the buffer or a later seal would fail on.
+    pub(crate) fn check(&self, doc: &Document) -> Result<()> {
+        let refuse =
+            |field: &str, why: &str| Err(Error::InvalidDocument(format!("field {field}: {why}")));
+        let mut seen = HashSet::new();
+        for f in &doc.inverted {
+            let Some(info) = usize::try_from(f.field_number)
+                .ok()
+                .and_then(|n| self.fields.get(n))
+                .filter(|i| i.index_options != IndexOptions::None)
+            else {
+                return refuse(&f.field_number.to_string(), "not an indexed field");
+            };
+            if !seen.insert(f.field_number) {
+                return refuse(&info.name, "given twice");
+            }
+            if f.norm.is_some() == info.omit_norms {
+                return refuse(&info.name, "a norm where the field has none, or none given");
+            }
+            let positions = has_positions(info);
+            let mut terms = HashSet::with_capacity(f.terms.len());
+            for t in f.terms.iter() {
+                if !terms.insert(t.term) {
+                    return refuse(&info.name, "a term given twice");
+                }
+                if t.term.len() > MAX_TERM_BYTES {
+                    return refuse(&info.name, "a term too long");
+                }
+                if t.freq < 1 || (info.index_options == IndexOptions::Docs && t.freq != 1) {
+                    return refuse(&info.name, "a frequency out of range");
+                }
+                let expected = if positions {
+                    usize::try_from(t.freq)
+                } else {
+                    Ok(0)
+                };
+                if Ok(t.positions.len()) != expected
+                    || t.positions.first().is_some_and(|&p| p < 0)
+                    || t.positions.windows(2).any(|w| w[0] > w[1])
+                {
+                    return refuse(&info.name, "positions that do not match the frequency");
+                }
+                if !t.offsets.is_empty() || !t.payloads.is_empty() {
+                    return refuse(&info.name, "offsets or payloads");
+                }
+            }
+        }
+        let mut seen = HashSet::new();
+        for v in &doc.vectors {
+            let name = &v.field_name;
+            let Some(info) = self
+                .number(name)
+                .and_then(|n| self.fields.get(n))
+                .filter(|i| i.vector_dimension > 0)
+            else {
+                return refuse(name, "not a vector field");
+            };
+            if !seen.insert(name.as_str()) {
+                return refuse(name, "given twice");
+            }
+            let (encoding, len) = match &v.value {
+                VectorValue::Float32(f) => {
+                    if f.iter().any(|x| !x.is_finite()) {
+                        return refuse(name, "a value that is not finite");
+                    }
+                    (VectorEncoding::Float32, f.len())
+                }
+                VectorValue::Byte(b) => (VectorEncoding::Byte, b.len()),
+            };
+            if encoding != info.vector_encoding || i32::try_from(len) != Ok(info.vector_dimension) {
+                return refuse(name, "a vector of another encoding or dimension");
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `IndexWriter.MAX_TERM_LENGTH`.
+pub(crate) const MAX_TERM_BYTES: usize = 32_766;
+
+/// Whether `info`'s postings hold positions.
+pub(crate) fn has_positions(info: &FieldInfo) -> bool {
+    info.index_options == IndexOptions::DocsAndFreqsAndPositions
+}
+
+/// A document already analysed: the caller tokenises, so it can use its own
+/// analyzers. [`Document::with_text`] and [`Document::with_keyword`] build
+/// the usual shapes.
+#[derive(Debug, Clone, Default)]
+pub struct Document {
+    pub inverted: Vec<InvertedField>,
+    pub vectors: Vec<DocumentVector>,
+}
+
+impl Document {
+    /// Adds a text field indexed with positions (its schema's
+    /// `DocsAndFreqsAndPositions`, norms kept) from its tokens in order.
+    #[must_use]
+    pub fn with_text<T: AsRef<[u8]>>(mut self, field_number: i32, tokens: &[T]) -> Self {
+        let mut by_term: BTreeMap<&[u8], Vec<i32>> = BTreeMap::new();
+        for (p, t) in tokens.iter().enumerate() {
+            by_term
+                .entry(t.as_ref())
+                .or_default()
+                .push(i32::try_from(p).unwrap_or(i32::MAX));
+        }
+        let bytes = by_term
+            .keys()
+            .map(|t| t.len())
+            .fold(0, usize::saturating_add);
+        let mut terms = InvertedTerms::with_capacity(by_term.len(), bytes, tokens.len());
+        for (t, positions) in &by_term {
+            let freq = i32::try_from(positions.len()).unwrap_or(i32::MAX);
+            terms.push::<&[u8]>(t, freq, positions, &[], &[]);
+        }
+        let length = u32::try_from(tokens.len()).unwrap_or(u32::MAX);
+        self.inverted.push(InvertedField {
+            field_number,
+            terms,
+            // `Similarity.computeNorm`: a Java `byte`, widened.
+            norm: Some(i64::from(small_float::int_to_byte4(length).cast_signed())),
+        });
+        self
+    }
+
+    /// Adds an exact-match field (its schema's `Docs`, norms omitted).
+    #[must_use]
+    pub fn with_keyword(mut self, field_number: i32, value: &[u8]) -> Self {
+        let mut terms = InvertedTerms::with_capacity(1, value.len(), 1);
+        terms.push::<&[u8]>(value, 1, &[], &[], &[]);
+        self.inverted.push(InvertedField {
+            field_number,
+            terms,
+            norm: None,
+        });
+        self
+    }
+
+    /// Adds a float vector.
+    #[must_use]
+    pub fn with_vector(mut self, field: &str, vector: Vec<f32>) -> Self {
+        self.vectors.push(DocumentVector::float32(field, vector));
+        self
+    }
+}
+
+/// One key's change in a commit.
+#[derive(Debug, Clone)]
+pub struct Change {
+    /// The caller's row key, at most 32,766 bytes.
+    pub key: Vec<u8>,
+    /// The key's new document, or `None` to delete it.
+    pub doc: Option<Document>,
+}
+
+impl Change {
+    /// Inserts `key` or replaces its document.
+    pub fn upsert(key: impl Into<Vec<u8>>, doc: Document) -> Self {
+        Change {
+            key: key.into(),
+            doc: Some(doc),
+        }
+    }
+
+    /// Deletes `key`; nothing happens when it has no document.
+    pub fn delete(key: impl Into<Vec<u8>>) -> Self {
+        Change {
+            key: key.into(),
+            doc: None,
+        }
+    }
+}
+
+/// Checks a batch whole, before any of it is applied.
+pub(crate) fn check_batch(schema: &Schema, changes: &[Change]) -> Result<()> {
+    let mut keys = HashSet::with_capacity(changes.len());
+    for c in changes {
+        if c.key.len() > MAX_TERM_BYTES {
+            return Err(Error::InvalidDocument("a key too long".into()));
+        }
+        if !keys.insert(c.key.as_slice()) {
+            return Err(Error::DuplicateKey);
+        }
+        if let Some(doc) = &c.doc {
+            schema.check(doc)?;
+        }
+    }
+    Ok(())
+}

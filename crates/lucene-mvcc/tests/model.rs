@@ -1,0 +1,796 @@
+//! The index against a model that keeps every version in a list: random
+//! commits, seals, restarts and snapshots, every answer compared with one
+//! worked out by hand over the model.
+#![allow(clippy::arithmetic_side_effects)]
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use lucene_codecs::field_infos::{
+    FieldInfo, IndexOptions, VectorEncoding, VectorSimilarityFunction,
+};
+use lucene_mvcc::{Change, Document, Error, Hit, Schema, Snapshot, VersionedIndex};
+use lucene_search::knn_search::KnnTarget;
+use lucene_search::query::{BooleanQuery, Clause, PhraseQuery, TermQuery};
+use lucene_store::byte_buffers_directory::ByteBuffersDirectory;
+use lucene_store::directory::Directory;
+
+const WORDS: u64 = 12;
+const KEYS: u64 = 60;
+
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self, n: u64) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0 % n
+    }
+}
+
+/// A row: its words, its tag, and its vector when it has one.
+#[derive(Debug, Clone, PartialEq)]
+struct Row {
+    body: Vec<String>,
+    tag: String,
+    vector: Option<Vec<f32>>,
+}
+
+impl Row {
+    fn random(rng: &mut Rng) -> Self {
+        let body = (0..1 + rng.next(12))
+            .map(|_| format!("w{}", rng.next(WORDS) * rng.next(WORDS) / WORDS))
+            .collect();
+        Row {
+            body,
+            tag: format!("t{}", rng.next(3)),
+            vector: (rng.next(4) > 0)
+                .then(|| (0..4).map(|_| rng.next(1000) as f32 / 100.0).collect()),
+        }
+    }
+
+    fn document(&self) -> Document {
+        let doc = Document::default()
+            .with_text(0, &self.body)
+            .with_keyword(1, self.tag.as_bytes());
+        match &self.vector {
+            Some(v) => doc.with_vector("vec", v.clone()),
+            None => doc,
+        }
+    }
+}
+
+fn schema() -> Schema {
+    Schema::new(vec![
+        FieldInfo::new("body", 0).with_index_options(IndexOptions::DocsAndFreqsAndPositions),
+        FieldInfo::new("tag", 1)
+            .with_index_options(IndexOptions::Docs)
+            .with_omit_norms(true),
+        FieldInfo::new("vec", 2).with_vectors(
+            4,
+            VectorEncoding::Float32,
+            VectorSimilarityFunction::Euclidean,
+        ),
+    ])
+    .unwrap()
+}
+
+fn term(field: &str, t: &str) -> Clause {
+    Clause::Term(TermQuery::new(field, t.as_bytes().to_vec()))
+}
+
+type State = BTreeMap<Vec<u8>, Row>;
+
+/// Queries with the predicate each stands for.
+type Case = (BooleanQuery, Box<dyn Fn(&Row) -> bool>);
+
+fn cases(rng: &mut Rng) -> Vec<Case> {
+    let (a, b) = (format!("w{}", rng.next(8)), format!("w{}", rng.next(8)));
+    let tag = format!("t{}", rng.next(3));
+    let has = |w: &str| {
+        let w = w.to_string();
+        move |r: &Row| r.body.contains(&w)
+    };
+    let mut out: Vec<Case> = Vec::new();
+    let mut q = BooleanQuery::new();
+    q.should.push(term("body", &a));
+    q.should.push(term("body", &b));
+    let (ha, hb) = (has(&a), has(&b));
+    out.push((q, Box::new(move |r| ha(r) || hb(r))));
+    let mut q = BooleanQuery::new();
+    q.must.push(term("body", &a));
+    q.filter.push(term("tag", &tag));
+    q.must_not.push(term("body", &b));
+    let (ha, hb, t) = (has(&a), has(&b), tag.clone());
+    out.push((q, Box::new(move |r| ha(r) && r.tag == t && !hb(r))));
+    let mut q = BooleanQuery::new();
+    q.must
+        .push(Clause::Phrase(PhraseQuery::new("body", [a.as_str(), &b])));
+    out.push((
+        q,
+        Box::new(move |r| r.body.windows(2).any(|w| w[0] == a && w[1] == b)),
+    ));
+    let mut q = BooleanQuery::new();
+    q.must.push(term("nowhere", "x"));
+    out.push((q, Box::new(|_| false)));
+    out
+}
+
+fn keys(hits: &[Hit]) -> BTreeSet<Vec<u8>> {
+    let set: BTreeSet<_> = hits.iter().map(|h| h.key.clone()).collect();
+    assert_eq!(set.len(), hits.len(), "a key returned twice");
+    set
+}
+
+/// `VectorSimilarityFunction.EUCLIDEAN`'s score.
+fn score(a: &[f32], b: &[f32]) -> f32 {
+    1.0 / (1.0 + a.iter().zip(b).map(|(x, y)| (x - y) * (x - y)).sum::<f32>())
+}
+
+/// Everything `snapshot` answers equals what `state` says.
+fn check(snapshot: &Snapshot, state: &State, rng: &mut Rng) {
+    assert_eq!(snapshot.len(), state.len());
+    assert_eq!(snapshot.is_empty(), state.is_empty());
+    for (query, matches) in cases(rng) {
+        let want: BTreeSet<Vec<u8>> = state
+            .iter()
+            .filter(|(_, r)| matches(r))
+            .map(|(k, _)| k.clone())
+            .collect();
+        let hits = snapshot.search(&query, 1000).unwrap();
+        assert_eq!(keys(&hits), want, "{query:?}");
+        assert!(hits.windows(2).all(|w| w[0].score >= w[1].score));
+        assert_eq!(snapshot.count(&query).unwrap(), want.len() as u64);
+        // The best few are the head of the whole ranking.
+        let few = snapshot.search(&query, 3).unwrap();
+        assert_eq!(few, hits[..hits.len().min(3)]);
+    }
+    let target: Vec<f32> = (0..4).map(|_| rng.next(1000) as f32 / 100.0).collect();
+    let tag = format!("t{}", rng.next(3));
+    for filter in [None, Some(term("tag", &tag))] {
+        let mut want: Vec<f32> = state
+            .values()
+            .filter(|r| filter.is_none() || r.tag == tag)
+            .filter_map(|r| Some(score(&target, r.vector.as_ref()?)))
+            .collect();
+        want.sort_by(|a, b| b.total_cmp(a));
+        want.truncate(5);
+        let hits = snapshot
+            .knn(
+                "vec",
+                &KnnTarget::Float(target.clone()),
+                5,
+                1000,
+                0,
+                filter.as_ref(),
+            )
+            .unwrap();
+        keys(&hits);
+        let got: Vec<f32> = hits.iter().map(|h| h.score).collect();
+        assert_eq!(got.len(), want.len());
+        for (g, w) in got.iter().zip(&want) {
+            assert!((g - w).abs() < 1e-5, "{got:?} is not {want:?}");
+        }
+        for h in &hits {
+            let row = &state[&h.key];
+            assert!((h.score - score(&target, row.vector.as_ref().unwrap())).abs() < 1e-5);
+        }
+    }
+}
+
+/// One commit's changes: `None` deletes the key.
+type Commit = Vec<(Vec<u8>, Option<Row>)>;
+
+/// One history: what each timestamp must show.
+struct Model {
+    /// `(timestamp, changes)` in apply order: the caller's log.
+    log: Vec<(u64, Commit)>,
+}
+
+impl Model {
+    fn at(&self, ts: u64) -> State {
+        let mut commits: Vec<_> = self.log.iter().filter(|(t, _)| *t <= ts).collect();
+        commits.sort_by_key(|(t, _)| *t);
+        let mut state = State::new();
+        for (key, row) in commits.into_iter().flat_map(|(_, c)| c) {
+            match row {
+                Some(row) => state.insert(key.clone(), row.clone()),
+                None => state.remove(key),
+            };
+        }
+        state
+    }
+}
+
+fn changes(of: &[(Vec<u8>, Option<Row>)]) -> Vec<Change> {
+    of.iter()
+        .map(|(key, row)| match row {
+            Some(row) => Change::upsert(key.clone(), row.document()),
+            None => Change::delete(key.clone()),
+        })
+        .collect()
+}
+
+fn random_changes(rng: &mut Rng, but: &BTreeSet<Vec<u8>>) -> Commit {
+    let keys: BTreeSet<Vec<u8>> = (0..1 + rng.next(5))
+        .map(|_| format!("k{}", rng.next(KEYS)).into_bytes())
+        .filter(|k| !but.contains(k))
+        .collect();
+    keys.into_iter()
+        .map(|k| {
+            let row = (rng.next(4) > 0).then(|| Row::random(rng));
+            (k, row)
+        })
+        .collect()
+}
+
+fn run(seed: u64) {
+    let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
+    let mut index = VersionedIndex::new(schema()).unwrap();
+    let mut model = Model { log: Vec::new() };
+    let mut dirs: Vec<ByteBuffersDirectory> = Vec::new();
+    let mut replay_from = 0;
+    let mut horizon = 0;
+    let mut open: Vec<(Snapshot, State)> = Vec::new();
+    let mut now = 10u64;
+    for _ in 0..120 {
+        match rng.next(12) {
+            0..=5 => {
+                // One commit, or two to different keys, the later first.
+                now += 2;
+                let first = random_changes(&mut rng, &BTreeSet::new());
+                if rng.next(3) == 0 {
+                    let taken = first.iter().map(|(k, _)| k.clone()).collect();
+                    let second = random_changes(&mut rng, &taken);
+                    index.apply(now + 1, changes(&second)).unwrap();
+                    model.log.push((now + 1, second));
+                }
+                index.apply(now, changes(&first)).unwrap();
+                model.log.push((now, first));
+                now += 1;
+            }
+            6 => index.maintain().unwrap(),
+            7 => {
+                let dir = ByteBuffersDirectory::new();
+                let position = model.log.len();
+                let raised = horizon.max(now.saturating_sub(rng.next(40)));
+                let stats = index.seal(&dir, raised).unwrap();
+                assert_eq!(index.buffered(), 0);
+                if stats.is_some() {
+                    horizon = raised;
+                    dirs.push(dir);
+                }
+                replay_from = position;
+            }
+            8 => {
+                // A restart, with the log replayed from before the seal.
+                let refs: Vec<&dyn Directory> = dirs.iter().map(|d| d as &dyn Directory).collect();
+                index = VersionedIndex::open(schema(), &refs).unwrap();
+                let from = replay_from - rng.next(replay_from as u64 + 1) as usize;
+                for (ts, c) in &model.log[from..] {
+                    index.apply(*ts, changes(c)).unwrap();
+                }
+                // Older than what a seal dropped: refused, never wrong.
+                if horizon > 1 {
+                    let e = index.snapshot(horizon - 1).err();
+                    assert!(matches!(e, Some(Error::SnapshotTooOld { .. })), "{e:?}");
+                }
+                check(&index.snapshot(now).unwrap(), &model.at(now), &mut rng);
+            }
+            9 => {
+                let ts = horizon.max(now.saturating_sub(rng.next(30)));
+                let snapshot = index.snapshot(ts).unwrap();
+                assert_eq!(snapshot.ts(), ts);
+                let state = model.at(ts);
+                check(&snapshot, &state, &mut rng);
+                now = now.max(ts);
+                open.push((snapshot, state));
+            }
+            10 => {
+                let snapshot = index.snapshot(now).unwrap();
+                let mut state = model.at(now);
+                let own = random_changes(&mut rng, &BTreeSet::new());
+                let mine = snapshot.with_own_writes(changes(&own)).unwrap();
+                let again = random_changes(&mut rng, &BTreeSet::new());
+                let twice = mine.with_own_writes(changes(&again)).unwrap();
+                check(&snapshot, &state, &mut rng);
+                for (step, seen) in [(own, mine), (again, twice)] {
+                    for (key, row) in step {
+                        match row {
+                            Some(row) => state.insert(key, row),
+                            None => state.remove(&key),
+                        };
+                    }
+                    check(&seen, &state, &mut rng);
+                }
+            }
+            _ => {
+                // An old snapshot still says what it said.
+                if !open.is_empty() {
+                    let i = rng.next(open.len() as u64) as usize;
+                    let (snapshot, state) = &open[i];
+                    check(snapshot, state, &mut rng);
+                }
+            }
+        }
+    }
+    for (snapshot, state) in &open {
+        check(snapshot, state, &mut rng);
+    }
+}
+
+#[test]
+fn random_histories_answer_as_the_model() {
+    for seed in 1..=40 {
+        println!("seed {seed}");
+        run(seed);
+    }
+}
+
+/// Whatever commits, seals and graph insertions happen, an open snapshot
+/// returns the same documents in the same order with the same scores.
+#[test]
+fn a_snapshot_repeats_its_scores() {
+    let mut rng = Rng(77);
+    let index = VersionedIndex::new(schema()).unwrap();
+    let dirs: Vec<ByteBuffersDirectory> = (0..4).map(|_| ByteBuffersDirectory::new()).collect();
+    let mut q = BooleanQuery::new();
+    q.should.push(term("body", "w1"));
+    q.should.push(term("body", "w3"));
+    let mut held: Vec<(Snapshot, Vec<Hit>)> = Vec::new();
+    for ts in 1..400u64 {
+        index
+            .apply(ts, changes(&random_changes(&mut rng, &BTreeSet::new())))
+            .unwrap();
+        if ts % 25 == 0 {
+            let s = index.snapshot(ts).unwrap();
+            let hits = s.search(&q, 20).unwrap();
+            held.push((s, hits));
+        }
+        if ts % 100 == 50 {
+            index.maintain().unwrap();
+            index.seal(&dirs[ts as usize / 100], ts).unwrap().unwrap();
+        }
+        for (s, hits) in &held {
+            if ts % 10 == 0 {
+                assert_eq!(&s.search(&q, 20).unwrap(), hits);
+            }
+        }
+    }
+}
+
+/// Buffered documents, a transaction's own among them, score as the flushed
+/// index of exactly the visible rows does: no trace of ended or hidden
+/// versions in the statistics.
+#[test]
+fn buffered_scores_are_those_of_an_index_of_the_visible_rows() {
+    let mut rng = Rng(5);
+    let index = VersionedIndex::new(schema()).unwrap();
+    let mut model = Model { log: Vec::new() };
+    for ts in 1..200 {
+        let c = random_changes(&mut rng, &BTreeSet::new());
+        index.apply(ts, changes(&c)).unwrap();
+        model.log.push((ts, c));
+    }
+    let committed = index.snapshot(199).unwrap();
+    let own: Vec<_> = (0..20)
+        .map(|k| {
+            let row = (k % 3 > 0).then(|| Row::random(&mut rng));
+            (format!("k{k}").into_bytes(), row)
+        })
+        .collect();
+    let mine = committed.with_own_writes(changes(&own)).unwrap();
+    let before = model.at(199);
+    model.log.push((200, own));
+    for (live, state) in [(committed, before), (mine, model.at(200))] {
+        let fresh = VersionedIndex::new(schema()).unwrap();
+        let rows: Vec<_> = state.into_iter().map(|(k, r)| (k, Some(r))).collect();
+        fresh.apply(1, changes(&rows)).unwrap();
+        fresh
+            .seal(&ByteBuffersDirectory::new(), 0)
+            .unwrap()
+            .unwrap();
+        let flushed = fresh.snapshot(1).unwrap();
+        for (query, _) in cases(&mut rng) {
+            let scores = |s: &Snapshot| -> BTreeMap<Vec<u8>, f32> {
+                let hits = s.search(&query, 1000).unwrap();
+                hits.into_iter().map(|h| (h.key, h.score)).collect()
+            };
+            assert_eq!(scores(&live), scores(&flushed), "{query:?}");
+        }
+    }
+}
+
+/// A commit applied while a seal writes its file ends versions the file
+/// holds as open, in memory at once and after a restart.
+#[test]
+fn a_commit_during_a_seal_is_not_lost() {
+    let index = VersionedIndex::new(schema()).unwrap();
+    let doc = |w: &str| Document::default().with_text(0, &[w]);
+    let first = vec![Change::upsert("a", doc("x")), Change::upsert("b", doc("x"))];
+    index.apply(1, first).unwrap();
+    let dirs = [ByteBuffersDirectory::new(), ByteBuffersDirectory::new()];
+    index
+        .seal_with(&dirs[0], 0, |_| {
+            let during = vec![Change::delete("a"), Change::upsert("b", doc("y"))];
+            index.apply(2, during).unwrap();
+            Ok(())
+        })
+        .unwrap()
+        .unwrap();
+    let seen = |index: &VersionedIndex, ts| {
+        let of = |w: &str| {
+            let mut q = BooleanQuery::new();
+            q.must.push(term("body", w));
+            index.snapshot(ts).unwrap().count(&q).unwrap()
+        };
+        (of("x"), of("y"))
+    };
+    assert_eq!(seen(&index, 1), (2, 0));
+    assert_eq!(seen(&index, 2), (0, 1));
+    index.seal(&dirs[1], 0).unwrap().unwrap();
+    assert_eq!(seen(&index, 2), (0, 1));
+    let index = VersionedIndex::open(schema(), &[&dirs[0], &dirs[1]]).unwrap();
+    assert_eq!(seen(&index, 1), (2, 0));
+    assert_eq!(seen(&index, 2), (0, 1));
+}
+
+/// Transfers between two words: every snapshot, taken while writers and a
+/// sealer run, sees both halves of each commit.
+#[test]
+fn concurrent_snapshots_see_whole_commits() {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    const COMMITS: u64 = 600;
+    let index = VersionedIndex::new(schema()).unwrap();
+    let dirs: Vec<ByteBuffersDirectory> = (0..6).map(|_| ByteBuffersDirectory::new()).collect();
+    let doc = |w: &str, ts: u64| {
+        Document::default()
+            .with_text(0, &[w])
+            .with_keyword(1, b"t")
+            .with_vector("vec", vec![ts as f32, 0.0, 0.0, 0.0])
+    };
+    let applied = AtomicU64::new(0);
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            for ts in 1..=COMMITS {
+                // Both rows carry the parity of their commit.
+                let w = if ts.is_multiple_of(2) { "even" } else { "odd" };
+                let batch = vec![
+                    Change::upsert("a", doc(w, ts)),
+                    Change::upsert("b", doc(w, ts)),
+                ];
+                index.apply(ts, batch).unwrap();
+                applied.store(ts, Ordering::Release);
+            }
+        });
+        s.spawn(|| {
+            for dir in &dirs {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+                index.maintain().unwrap();
+                index.seal(dir, 0).unwrap();
+            }
+        });
+        for _ in 0..2 {
+            s.spawn(|| loop {
+                let ts = applied.load(Ordering::Acquire);
+                let snapshot = index.snapshot(ts).unwrap();
+                if ts > 0 {
+                    let (w, other) = if ts.is_multiple_of(2) {
+                        ("even", "odd")
+                    } else {
+                        ("odd", "even")
+                    };
+                    for (word, n) in [(w, 2), (other, 0)] {
+                        let mut q = BooleanQuery::new();
+                        q.must.push(term("body", word));
+                        assert_eq!(snapshot.count(&q).unwrap(), n, "{word} at {ts}");
+                    }
+                    let target = KnnTarget::Float(vec![ts as f32, 0.0, 0.0, 0.0]);
+                    let hits = snapshot.knn("vec", &target, 5, 5, 0, None).unwrap();
+                    assert_eq!(hits.len(), 2);
+                    assert!(hits.iter().all(|h| h.score == 1.0), "{hits:?} at {ts}");
+                }
+                if ts == COMMITS {
+                    break;
+                }
+            });
+        }
+    });
+}
+
+/// Buffered vectors enough for their graph to be walked, not scanned: a
+/// snapshot held while more are committed, ended and inserted finds only what
+/// it sees, with right scores, and most of the true neighbours.
+#[test]
+fn a_held_snapshot_searches_a_graph_that_grew() {
+    const DIMENSION: usize = 512;
+    let fields = |every: bool| {
+        let schema = Schema::new(vec![
+            FieldInfo::new("tag", 0)
+                .with_index_options(IndexOptions::Docs)
+                .with_omit_norms(true),
+            FieldInfo::new("vec", 1).with_vectors(
+                DIMENSION as i32,
+                VectorEncoding::Float32,
+                VectorSimilarityFunction::Euclidean,
+            ),
+        ]);
+        (every, schema.unwrap())
+    };
+    // Every row with a vector (ordinals are documents), then not every one.
+    for (every, schema) in [fields(true), fields(false)] {
+        let mut rng = Rng(11);
+        let mut vector = || -> Vec<f32> {
+            // Few free dimensions, so that neighbours are near.
+            let seed: Vec<f32> = (0..8).map(|_| rng.next(1000) as f32 / 1000.0).collect();
+            (0..DIMENSION).map(|i| seed[i % 8]).collect()
+        };
+        let index = VersionedIndex::new(schema).unwrap();
+        let mut rows: BTreeMap<Vec<u8>, (bool, Vec<f32>)> = BTreeMap::new();
+        let mut put = |ts: u64, keys: std::ops::Range<u32>| {
+            let mut batch = Vec::new();
+            for k in keys {
+                let tag = k % 2 == 0;
+                let mut doc = Document::default().with_keyword(0, if tag { b"t" } else { b"f" });
+                if every || k % 5 != 0 {
+                    let v = vector();
+                    doc = doc.with_vector("vec", v.clone());
+                    if ts == 1 {
+                        rows.insert(k.to_be_bytes().to_vec(), (tag, v));
+                    }
+                }
+                batch.push(Change::upsert(k.to_be_bytes(), doc));
+            }
+            index.apply(ts, batch).unwrap();
+        };
+        put(1, 0..1_500);
+        let held = index.snapshot(1).unwrap();
+        // Replaces a third of what it sees and doubles the graph twice over.
+        put(2, 1_000..6_000);
+        index.maintain().unwrap();
+        for filter in [None, Some(term("tag", "t"))] {
+            let mut found = 0;
+            for (_, target) in rows.values().step_by(100) {
+                let mut want: Vec<f32> = rows
+                    .values()
+                    .filter(|(tag, _)| filter.is_none() || *tag)
+                    .map(|(_, v)| score(target, v))
+                    .collect();
+                want.sort_by(|a, b| b.total_cmp(a));
+                let query = KnnTarget::Float(target.clone());
+                let hits = held.knn("vec", &query, 10, 10, 0, filter.as_ref()).unwrap();
+                assert_eq!(keys(&hits).len(), 10);
+                for h in &hits {
+                    let (tag, v) = &rows[&h.key];
+                    assert!(filter.is_none() || *tag);
+                    assert!((h.score - score(target, v)).abs() < 1e-4);
+                }
+                found += hits.iter().filter(|h| h.score >= want[9] - 1e-4).count();
+            }
+            let asked = rows.values().step_by(100).len() * 10;
+            assert!(found * 10 >= asked * 8, "{found} of {asked} neighbours");
+        }
+    }
+}
+
+#[test]
+fn refusals_change_nothing() {
+    let index = VersionedIndex::new(schema()).unwrap();
+    let ok = || Document::default().with_text(0, &["x"]);
+    index.apply(5, vec![Change::upsert("a", ok())]).unwrap();
+    let bad = [
+        Document::default().with_text(9, &["x"]),
+        Document::default().with_text(2, &["x"]),
+        Document::default()
+            .with_text(0, &["x"])
+            .with_text(0, &["y"]),
+        Document::default().with_text(1, &["x"]),
+        Document::default().with_keyword(0, b"x"),
+        Document::default().with_keyword(1, &[b'x'; 40_000]),
+        Document::default().with_vector("vec", vec![0.0; 3]),
+        Document::default().with_vector("vec", vec![f32::NAN; 4]),
+        Document::default().with_vector("body", vec![0.0; 4]),
+        Document::default()
+            .with_vector("vec", vec![0.0; 4])
+            .with_vector("vec", vec![0.0; 4]),
+        Document {
+            vectors: vec![lucene_index::index_writer::DocumentVector::byte(
+                "vec",
+                vec![0; 4],
+            )],
+            ..Document::default()
+        },
+    ];
+    for doc in bad {
+        let e = index.apply(6, vec![Change::upsert("b", ok()), Change::upsert("c", doc)]);
+        assert!(matches!(e, Err(Error::InvalidDocument(_))), "{e:?}");
+    }
+    let twice = vec![Change::upsert("b", ok()), Change::delete("b")];
+    assert!(matches!(index.apply(6, twice), Err(Error::DuplicateKey)));
+    let long = vec![Change::delete(vec![b'k'; 40_000])];
+    assert!(matches!(
+        index.apply(6, long),
+        Err(Error::InvalidDocument(_))
+    ));
+    for ts in [0, u64::MAX] {
+        assert!(matches!(
+            index.apply(ts, vec![]),
+            Err(Error::InvalidTimestamp(_))
+        ));
+    }
+    assert!(matches!(
+        index.snapshot(u64::MAX),
+        Err(Error::InvalidTimestamp(_))
+    ));
+    let snapshot = index.snapshot(8).unwrap();
+    assert_eq!(snapshot.len(), 1);
+    assert!(matches!(
+        index.apply(8, vec![Change::delete("a")]),
+        Err(Error::LateCommit { ts: 8, snapshot: 8 })
+    ));
+    // Ended at 20, then changed at 15.
+    index.apply(20, vec![Change::delete("a")]).unwrap();
+    assert!(matches!(
+        index.apply(15, vec![Change::delete("a")]),
+        Err(Error::OutOfOrder { ts: 15, end: 20 })
+    ));
+    index.apply(20, vec![Change::delete("a")]).unwrap();
+    index.apply(21, vec![Change::delete("nobody")]).unwrap();
+    assert!(index.snapshot(21).unwrap().is_empty());
+}
+
+#[test]
+fn queries_the_buffer_cannot_answer_are_refused() {
+    let index = VersionedIndex::new(schema()).unwrap();
+    index
+        .apply(
+            1,
+            vec![Change::upsert(
+                "a",
+                Document::default().with_text(0, &["x"]),
+            )],
+        )
+        .unwrap();
+    let s = index.snapshot(1).unwrap();
+    let prefix = Clause::Prefix(lucene_search::query::PrefixQuery::new("body", "x"));
+    let mut q = BooleanQuery::new();
+    q.must.push(prefix.clone());
+    assert!(matches!(s.search(&q, 1), Err(Error::UnsupportedQuery)));
+    let target = KnnTarget::Float(vec![0.0; 4]);
+    let e = s.knn("vec", &target, 1, 1, 0, Some(&prefix));
+    assert!(matches!(e, Err(Error::UnsupportedQuery)));
+    let e = s.knn("body", &target, 1, 1, 0, None);
+    assert!(matches!(e, Err(Error::InvalidDocument(_))));
+    for bad in [KnnTarget::Float(vec![0.0; 3]), KnnTarget::Byte(vec![0; 4])] {
+        let e = s.knn("vec", &bad, 1, 1, 0, None);
+        assert!(matches!(e, Err(Error::InvalidDocument(_))), "{e:?}");
+    }
+    assert!(s.knn("vec", &target, 0, 1, 0, None).unwrap().is_empty());
+    assert!(s.knn("vec", &target, 1, 1, 0, None).unwrap().is_empty());
+}
+
+#[test]
+fn a_failed_seal_keeps_the_versions_and_the_next_one_writes_them() {
+    let index = VersionedIndex::new(schema()).unwrap();
+    let doc = |w: &str| Document::default().with_text(0, &[w]);
+    index
+        .apply(
+            1,
+            vec![Change::upsert("a", doc("x")), Change::upsert("b", doc("x"))],
+        )
+        .unwrap();
+    let dir = ByteBuffersDirectory::new();
+    let e = index.seal_with(&dir, 0, |w| w.set_max_buffered_docs(1));
+    assert!(matches!(e, Err(Error::Writer(_))));
+    // Commits go on, over what the failed seal froze.
+    index.apply(2, vec![Change::upsert("a", doc("y"))]).unwrap();
+    let count = |ts, w: &str| {
+        let mut q = BooleanQuery::new();
+        q.must.push(term("body", w));
+        index.snapshot(ts).unwrap().count(&q).unwrap()
+    };
+    assert_eq!((count(2, "x"), count(2, "y")), (1, 1));
+    let dirs = [ByteBuffersDirectory::new(), ByteBuffersDirectory::new()];
+    let first = index.seal(&dirs[0], 0).unwrap().unwrap();
+    assert_eq!((first.versions, first.dropped, first.ends), (2, 0, 0));
+    assert_eq!(index.buffered(), 1);
+    let second = index.seal(&dirs[1], 0).unwrap().unwrap();
+    assert_eq!((second.versions, second.dropped, second.ends), (1, 0, 1));
+    assert_eq!((count(2, "x"), count(2, "y")), (1, 1));
+    let empty = ByteBuffersDirectory::new();
+    assert_eq!(index.seal(&empty, 0).unwrap(), None);
+    // Reopened, the end of `a`'s first version is found in the second one.
+    let index = VersionedIndex::open(schema(), &[&dirs[0], &dirs[1]]).unwrap();
+    assert_eq!(index.snapshot(2).unwrap().len(), 2);
+    assert_eq!(index.schema().fields().len(), 3);
+}
+
+#[test]
+fn a_seal_drops_what_no_snapshot_can_see() {
+    let index = VersionedIndex::new(schema()).unwrap();
+    let doc = || Document::default().with_text(0, &["x"]);
+    for ts in 1..=9 {
+        index.apply(ts, vec![Change::upsert("a", doc())]).unwrap();
+    }
+    let old = index.snapshot(3).unwrap();
+    let dir = ByteBuffersDirectory::new();
+    let stats = index.seal(&dir, 7).unwrap().unwrap();
+    // Alive at 7 or later: the versions of 7, 8 and 9.
+    assert_eq!((stats.versions, stats.dropped, stats.ends), (3, 6, 0));
+    assert_eq!(old.len(), 1);
+    assert!(matches!(
+        index.snapshot(6),
+        Err(Error::SnapshotTooOld { ts: 6, horizon: 7 })
+    ));
+    // The horizon is in the files.
+    let index = VersionedIndex::open(schema(), &[&dir]).unwrap();
+    assert!(matches!(
+        index.snapshot(6),
+        Err(Error::SnapshotTooOld { .. })
+    ));
+    assert_eq!(index.snapshot(7).unwrap().len(), 1);
+    // Nothing survives: only the horizon is written.
+    let index = VersionedIndex::new(schema()).unwrap();
+    index.apply(1, vec![Change::upsert("a", doc())]).unwrap();
+    index.apply(2, vec![Change::delete("a")]).unwrap();
+    let dir = ByteBuffersDirectory::new();
+    let stats = index.seal(&dir, 2).unwrap().unwrap();
+    assert_eq!((stats.versions, stats.dropped, stats.ends), (0, 1, 0));
+    assert_eq!(index.buffered(), 0);
+    let index = VersionedIndex::open(schema(), &[&dir]).unwrap();
+    let e = index.snapshot(1).err();
+    assert!(matches!(
+        e,
+        Some(Error::SnapshotTooOld { ts: 1, horizon: 2 })
+    ));
+    assert!(index.snapshot(2).unwrap().is_empty());
+}
+
+#[test]
+fn directories_seal_did_not_write_are_refused() {
+    let index = VersionedIndex::new(schema()).unwrap();
+    let doc = Document::default().with_text(0, &["x"]);
+    index.apply(1, vec![Change::upsert("a", doc)]).unwrap();
+    let dir = ByteBuffersDirectory::new();
+    index.seal(&dir, 0).unwrap().unwrap();
+    let other = Schema::new(vec![
+        FieldInfo::new("id", 0).with_index_options(IndexOptions::Docs),
+        FieldInfo::new("body", 1).with_index_options(IndexOptions::DocsAndFreqsAndPositions),
+    ])
+    .unwrap();
+    // One field renamed, all else equal.
+    let mut renamed = schema().fields().to_vec();
+    renamed[0].name = "title".into();
+    for schema in [other, Schema::new(renamed).unwrap()] {
+        let e = VersionedIndex::open(schema, &[&dir]).err();
+        assert!(matches!(e, Some(Error::Corrupt(_))), "{e:?}");
+    }
+    let empty = ByteBuffersDirectory::new();
+    let e = VersionedIndex::open(schema(), &[&empty]).err();
+    assert!(matches!(e, Some(Error::Corrupt(_))), "{e:?}");
+}
+
+#[test]
+fn schemas_the_index_cannot_hold_are_refused() {
+    use lucene_codecs::field_infos::{DocValuesSkipIndexType, DocValuesType};
+    let text = |name: &str, n| FieldInfo::new(name, n).with_index_options(IndexOptions::Docs);
+    let bad = [
+        vec![text("a", 1)],
+        vec![text("a", 0), text("a", 1)],
+        vec![text("_mvcc_key", 0)],
+        vec![FieldInfo::new("a", 0)],
+        vec![text("a", 0).with_points(1, 1, 8)],
+        vec![text("a", 0).with_store_term_vectors(true)],
+        vec![text("a", 0).with_store_payloads(true)],
+        vec![text("a", 0).with_doc_values(
+            DocValuesType::Numeric,
+            DocValuesSkipIndexType::None,
+            -1,
+        )],
+        vec![FieldInfo::new("a", 0)
+            .with_index_options(IndexOptions::DocsAndFreqsAndPositionsAndOffsets)],
+    ];
+    for fields in bad {
+        assert!(matches!(Schema::new(fields), Err(Error::InvalidSchema(_))));
+    }
+}
