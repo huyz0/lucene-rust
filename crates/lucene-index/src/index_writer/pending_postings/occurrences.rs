@@ -3,9 +3,7 @@
 use std::collections::HashMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use lucene_codecs::postings_writer::TermPostings;
-
-use super::{Columns, Cursor, FieldRuns, Occurrence};
+use super::{live::LiveTerm, Columns, Cursor, FieldRuns, Occurrence};
 
 /// A term's streams are entered at most this many of its documents before
 /// those a read wants.
@@ -41,7 +39,7 @@ impl FieldRuns {
         term: &[u8],
         (start, end): (i32, i32),
         (checkpoints, number): (&Checkpoints, i32),
-    ) -> Option<TermPostings> {
+    ) -> Option<LiveTerm> {
         let id = self.terms.find(term)?;
         let run = self.runs.get(id as usize)?;
         let &[docs_start, prox_start] = self.starts.get(id as usize)?;
@@ -103,30 +101,6 @@ impl FieldRuns {
             let known = all.last().map_or(-1, |c| c.doc);
             all.extend(passed.into_iter().filter(|c| c.doc > known));
         }
-        (!cols.docs.is_empty()).then(|| self.postings_of(term, cols))
-    }
-
-    /// `cols`, one term's, as the postings writer takes them.
-    fn postings_of(&self, term: &[u8], cols: Columns) -> TermPostings {
-        let ranges = || {
-            let starts = std::iter::once(0).chain(cols.ends.iter().copied());
-            starts.zip(&cols.ends).map(|(a, &b)| a as usize..b as usize)
-        };
-        let mut out = TermPostings {
-            term: term.to_vec(),
-            positions: ranges()
-                .map(|r| cols.positions.get(r).unwrap_or_default().to_vec())
-                .collect(),
-            ..TermPostings::default()
-        };
-        if self.offsets {
-            out.offsets = ranges()
-                .map(|r| cols.offsets.get(r).unwrap_or_default().to_vec())
-                .collect();
-        }
-        out.docs = cols.docs;
-        out.payload_bytes = cols.payload_bytes;
-        out.payload_lengths = cols.payload_lengths;
-        out
+        (!cols.docs.is_empty()).then(|| LiveTerm::new(term, cols))
     }
 }

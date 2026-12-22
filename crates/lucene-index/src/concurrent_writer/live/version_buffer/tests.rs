@@ -218,8 +218,11 @@ fn from_on(mut read: LiveBuffer, from: i32, request: &LiveRequest) -> LiveBuffer
         for t in &mut field.terms {
             let docs = t.docs.partition_point(|d| d.0 < from);
             t.docs.drain(..docs);
-            t.offsets.drain(..docs.min(t.offsets.len()));
-            let occurrences: usize = t.positions.drain(..docs).map(|p| p.len()).sum();
+            let gone = t.ends.drain(..docs).next_back().unwrap_or(0);
+            t.ends.iter_mut().for_each(|e| *e -= gone);
+            let occurrences = gone as usize;
+            t.positions.drain(..occurrences);
+            t.offsets.drain(..occurrences.min(t.offsets.len()));
             let lengths = occurrences.min(t.payload_lengths.len());
             let bytes: u32 = t.payload_lengths.drain(..lengths).sum();
             t.payload_bytes.drain(..bytes as usize);

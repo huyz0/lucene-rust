@@ -42,12 +42,12 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, RwLockReadGuard};
 
 use lucene_codecs::field_infos::{DocValuesType, FieldInfo, IndexOptions};
-use lucene_codecs::postings_writer::TermPostings;
 use lucene_codecs::stored_fields::{FieldValue, StoredField};
 
 use super::{lock, read_slot, write_slot, ConcurrentIndexWriter, Dwpt};
 use crate::buffered_updates::{DocValuesUpdate, Term};
 use crate::index_writer::packed_fields::PackedFields;
+pub use crate::index_writer::pending_postings::LiveTerm;
 use crate::index_writer::pending_postings::{LiveFieldStats, PendingPostings};
 use crate::index_writer::ExplicitFields;
 use crate::index_writer::{DeleteNode, Error, IndexingConfig, KeptGraph, Result};
@@ -123,7 +123,7 @@ pub struct LiveBufferField {
     /// frequencies when positions were not requested.
     pub info: FieldInfo,
     /// The requested terms the buffer holds, in term order.
-    pub terms: Vec<TermPostings>,
+    pub terms: Vec<LiveTerm>,
     /// Each document's norm from document [`Self::norms_from`] on
     /// (`max_doc - norms_from` entries, `0` for a document without the
     /// field); `None` for a field without norms.
@@ -2251,7 +2251,7 @@ fn read_buffer(
         let mut terms = Vec::new();
         for &t in names {
             if let Some(mut p) = runs.live_term(t, w.positions, from)? {
-                truncate(&mut p, view.max_doc);
+                p.truncate(view.max_doc);
                 if !p.docs.is_empty() {
                     terms.push(p);
                 }
@@ -2354,26 +2354,6 @@ fn padded_or_empty<T: Clone + Default>(
     } else {
         padded(list, start, end)
     }
-}
-
-/// Drops `p`'s documents from `max_doc` on, with their occurrences.
-fn truncate(p: &mut TermPostings, max_doc: i32) {
-    let keep = p.docs.partition_point(|&(d, _)| d < max_doc);
-    if keep == p.docs.len() {
-        return;
-    }
-    if !p.payload_lengths.is_empty() {
-        let occurrences: usize = p.positions[..keep].iter().map(Vec::len).sum();
-        let bytes: usize = p.payload_lengths[..occurrences]
-            .iter()
-            .map(|&l| l as usize)
-            .sum();
-        p.payload_lengths.truncate(occurrences);
-        p.payload_bytes.truncate(bytes);
-    }
-    p.docs.truncate(keep);
-    p.positions.truncate(keep);
-    p.offsets.truncate(keep);
 }
 
 mod chunk_fields;

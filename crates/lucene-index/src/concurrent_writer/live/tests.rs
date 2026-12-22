@@ -193,7 +193,11 @@ fn buffered_documents_are_read_with_their_statistics() {
         field.info.index_options,
         IndexOptions::DocsAndFreqsAndPositions
     );
-    assert_eq!(field.terms[0].positions, vec![vec![1, 2]; 10]);
+    assert_eq!(field.terms[0].positions, [1, 2].repeat(10));
+    assert_eq!(
+        field.terms[0].ends,
+        (1..=10).map(|n| 2 * n).collect::<Vec<_>>()
+    );
 
     let ids = LiveRequest {
         fields: vec![LiveFieldRequest {
@@ -676,7 +680,7 @@ fn a_view_reads_its_buffers_as_of_its_opening() {
     let field = &b.fields[0];
     assert_eq!(field.terms[0].docs.len(), 9, "common");
     assert_eq!(field.terms[1].docs, [(0, 2), (3, 2), (6, 2)], "rare");
-    assert_eq!(field.terms[1].positions.len(), 3);
+    assert_eq!(field.terms[1].ends.len(), 3);
     assert_eq!(field.norms.as_ref().unwrap().len(), 9);
     assert_eq!(field.doc_count, 9, "statistics as of the view");
 
@@ -719,19 +723,27 @@ fn a_view_reads_its_buffers_as_of_its_opening() {
 /// occurrences and payloads in step.
 #[test]
 fn truncated_postings_keep_occurrences_and_payloads_in_step() {
-    let mut p = TermPostings {
+    let mut p = LiveTerm {
         term: b"t".to_vec(),
         docs: vec![(0, 2), (3, 1), (5, 1)],
-        positions: vec![vec![1, 2], vec![4], vec![6]],
-        offsets: Vec::new(),
+        ends: vec![2, 3, 4],
+        positions: vec![1, 2, 4, 6],
+        offsets: vec![(0, 1), (2, 3), (4, 5), (6, 7)],
         payload_bytes: b"abcdef".to_vec(),
         payload_lengths: vec![1, 2, 0, 3],
     };
-    truncate(&mut p, 4);
+    p.truncate(4);
     assert_eq!(p.docs, [(0, 2), (3, 1)]);
-    assert_eq!(p.positions, [vec![1, 2], vec![4]]);
+    assert_eq!(
+        (&p.positions[..], &p.ends[..]),
+        (&[1, 2, 4][..], &[2, 3][..])
+    );
     assert_eq!(p.payload_lengths, [1, 2, 0]);
     assert_eq!(p.payload_bytes, b"abc");
+    assert_eq!(p.offsets, [(0, 1), (2, 3), (4, 5)]);
+    p.truncate(0);
+    assert!(p.docs.is_empty() && p.ends.is_empty() && p.positions.is_empty());
+    assert!(p.offsets.is_empty() && p.payload_lengths.is_empty() && p.payload_bytes.is_empty());
 }
 
 /// A writer that keeps no live-search columns, and a buffer a delete by

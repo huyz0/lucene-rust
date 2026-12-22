@@ -3,10 +3,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use lucene_codecs::postings_writer::TermPostings;
 use lucene_index::concurrent_writer::{
     FieldTotals, LiveBuffer, LiveBufferField, LiveFieldRequest, LivePattern, LiveRequest,
-    LiveSnapshot,
+    LiveSnapshot, LiveTerm,
 };
 
 use super::{LiveField, LiveSegment};
@@ -252,7 +251,7 @@ pub fn tail_segment(
                 lucene_codecs::field_infos::IndexOptions::Docs
                     | lucene_codecs::field_infos::IndexOptions::None
             );
-            let terms: Vec<TermPostings> = f
+            let terms: Vec<LiveTerm> = f
                 .terms
                 .iter()
                 .filter_map(|t| range_of(t, start, buffer.max_doc))
@@ -308,7 +307,7 @@ pub fn range_segment(
         .iter()
         .map(|f| {
             let (from, to) = totals(f.info.number);
-            let terms: Vec<TermPostings> = f
+            let terms: Vec<LiveTerm> = f
                 .terms
                 .iter()
                 .filter_map(|t| range_of(t, start, end))
@@ -334,54 +333,45 @@ pub fn range_segment(
 
 /// `t`'s documents in `start..end`, renumbered from `start`; `None` when it
 /// has none there.
-fn range_of(t: &TermPostings, start: i32, end: i32) -> Option<TermPostings> {
+fn range_of(t: &LiveTerm, start: i32, end: i32) -> Option<LiveTerm> {
     let lo = t.docs.partition_point(|&(d, _)| d < start);
     let hi = t.docs.partition_point(|&(d, _)| d < end);
     if lo == hi {
         return None;
     }
-    // Payloads are one length per occurrence, the occurrences of every
-    // document in turn.
-    let occurrences = |docs: &[Vec<i32>]| docs.iter().map(Vec::len).sum::<usize>();
-    let (occ_lo, occ_hi) = if t.payload_lengths.is_empty() {
-        (0, 0)
-    } else {
-        let before = occurrences(t.positions.get(..lo).unwrap_or_default());
-        (
-            before,
-            before + occurrences(t.positions.get(lo..hi).unwrap_or_default()),
-        )
+    // Each document's occurrences follow the one's before.
+    let end_of = |docs: usize| -> usize {
+        let last = docs.checked_sub(1).and_then(|d| t.ends.get(d));
+        last.map_or(0, |&e| e as usize)
     };
+    let (occ_lo, occ_hi) = (end_of(lo), end_of(hi));
     let byte = |occ: usize| -> usize {
-        t.payload_lengths
-            .get(..occ)
-            .unwrap_or_default()
-            .iter()
-            .map(|&l| l as usize)
-            .sum()
+        let lengths = t.payload_lengths.get(..occ).unwrap_or_default();
+        lengths.iter().map(|&l| l as usize).sum()
     };
-    Some(TermPostings {
+    Some(LiveTerm {
         term: t.term.clone(),
         docs: t.docs[lo..hi]
             .iter()
             .map(|&(d, f)| (d.saturating_sub(start), f))
             .collect(),
-        positions: t.positions.get(lo..hi).unwrap_or_default().to_vec(),
-        offsets: t.offsets.get(lo..hi).unwrap_or_default().to_vec(),
-        payload_bytes: if t.payload_lengths.is_empty() {
-            Vec::new()
-        } else {
-            t.payload_bytes
-                .get(byte(occ_lo)..byte(occ_hi))
-                .unwrap_or_default()
-                .to_vec()
-        },
-        payload_lengths: t
-            .payload_lengths
-            .get(occ_lo..occ_hi)
+        ends: t
+            .ends
+            .get(lo..hi)
             .unwrap_or_default()
-            .to_vec(),
+            .iter()
+            .map(|e| e.saturating_sub(u32::try_from(occ_lo).unwrap_or(u32::MAX)))
+            .collect(),
+        positions: slice(&t.positions, occ_lo, occ_hi),
+        offsets: slice(&t.offsets, occ_lo, occ_hi),
+        payload_bytes: slice(&t.payload_bytes, byte(occ_lo), byte(occ_hi)),
+        payload_lengths: slice(&t.payload_lengths, occ_lo, occ_hi),
     })
+}
+
+/// `of[from..to]`, or nothing where `of` does not reach.
+fn slice<T: Clone>(of: &[T], from: usize, to: usize) -> Vec<T> {
+    of.get(from..to).unwrap_or_default().to_vec()
 }
 
 #[cfg(test)]
@@ -468,10 +458,10 @@ mod tests {
             deleted: vec![0, 3],
             fields: vec![LiveBufferField {
                 info: FieldInfo::new("body", 7).with_index_options(IndexOptions::DocsAndFreqs),
-                terms: vec![TermPostings {
+                terms: vec![LiveTerm {
                     term: b"alpha".to_vec(),
                     docs: vec![(0, 1), (2, 2), (3, 1), (4, 3)],
-                    ..TermPostings::default()
+                    ..LiveTerm::default()
                 }],
                 norms: Some(vec![2, 1, 3]),
                 norms_from: 2,
@@ -517,23 +507,20 @@ mod tests {
 
     #[test]
     fn sliced_postings_rebase_doc_ids_and_slice_payloads_by_occurrence() {
-        let postings = TermPostings {
+        let postings = LiveTerm {
             term: b"a".to_vec(),
             docs: vec![(0, 2), (3, 2), (5, 1), (7, 1)],
-            positions: vec![vec![1, 4], vec![2, 3], vec![4], vec![0]],
-            offsets: vec![
-                vec![(0, 1), (3, 4)],
-                vec![(2, 3), (4, 5)],
-                vec![(7, 9)],
-                vec![(0, 2)],
-            ],
+            ends: vec![2, 4, 5, 6],
+            positions: vec![1, 4, 2, 3, 4, 0],
+            offsets: vec![(0, 1), (3, 4), (2, 3), (4, 5), (7, 9), (0, 2)],
             payload_lengths: vec![1, 2, 0, 3, 1, 1],
             payload_bytes: b"abcdefgh".to_vec(),
         };
         let slice = range_of(&postings, 2, 7).unwrap();
         assert_eq!(slice.docs, [(1, 2), (3, 1)]);
-        assert_eq!(slice.positions, postings.positions[1..3]);
-        assert_eq!(slice.offsets, postings.offsets[1..3]);
+        assert_eq!(slice.ends, [2, 3]);
+        assert_eq!(slice.positions, [2, 3, 4]);
+        assert_eq!(slice.offsets, [(2, 3), (4, 5), (7, 9)]);
         assert_eq!(slice.payload_lengths, [0, 3, 1]);
         assert_eq!(slice.payload_bytes, b"defg");
         assert!(range_of(&postings, 1, 3).is_none());

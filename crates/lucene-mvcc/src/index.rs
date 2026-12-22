@@ -1,5 +1,7 @@
 //! The index: applying commits, opening snapshots, sealing.
 
+mod merge;
+
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 use lucene_index::index_writer::IndexWriter;
@@ -12,10 +14,14 @@ use crate::sealed::{self, Sealed};
 use crate::snapshot::{Part, Snapshot, Source};
 use crate::{Error, Result, Ts};
 
+pub use merge::{MergeStats, SegmentStats};
+
 /// The parts of the index, oldest first. Replaced whole, so whoever holds
 /// one keeps a consistent set.
 #[derive(Clone)]
 struct Parts {
+    /// One for each directory, those without a segment included. A seal only
+    /// adds to them; a merge, one at a time, replaces some.
     sealed: Vec<Arc<Sealed>>,
     /// A buffer being sealed: searched, no longer written to.
     frozen: Option<Arc<Buffer>>,
@@ -61,6 +67,8 @@ pub struct VersionedIndex {
     writer: Mutex<()>,
     /// Held for a whole seal: one at a time.
     sealing: Mutex<()>,
+    /// Held for a whole merge: one at a time, beside a seal.
+    merging: Mutex<()>,
     gate: Gate,
 }
 
@@ -74,7 +82,7 @@ impl VersionedIndex {
     }
 
     /// The index of the segments [`Self::seal`] wrote, in the order it wrote
-    /// them. Apply the log again from the position noted before the last
+    /// them, a [`Self::merge`]'s in the place of those it merged. Apply the log again from the position noted before the last
     /// seal to complete it.
     ///
     /// # Errors
@@ -94,7 +102,7 @@ impl VersionedIndex {
             // An end is of a version in a segment before the one saying so.
             let before = parts.sealed.len();
             ended.extend(opened.ended_elsewhere.into_iter().map(|e| (before, e)));
-            parts.sealed.extend(opened.sealed);
+            parts.sealed.push(opened.sealed);
             parts.horizon = parts.horizon.max(opened.horizon);
         }
         for (before, (key, ts)) in ended {
@@ -120,6 +128,7 @@ impl VersionedIndex {
             parts: RwLock::new(Arc::new(parts)),
             writer: Mutex::new(()),
             sealing: Mutex::new(()),
+            merging: Mutex::new(()),
             gate: Gate::default(),
         })
     }
@@ -205,7 +214,8 @@ impl VersionedIndex {
                 horizon: parts.horizon,
             });
         }
-        let sealed = parts.sealed.iter().map(|s| Part {
+        let searched = parts.sealed.iter().filter(|s| s.versions.len() > 0);
+        let sealed = searched.map(|s| Part {
             mask: s.versions.visible_at(ts),
             source: Source::Sealed(Arc::clone(s)),
         });
@@ -258,7 +268,8 @@ impl VersionedIndex {
     /// the horizon: keep it with the others.
     ///
     /// # Errors
-    /// What writing or reading `dir` fails with. The versions stay
+    /// [`Error::InvalidTimestamp`] for a horizon of `u64::MAX`, or what
+    /// writing or reading `dir` fails with. The versions stay
     /// searchable in memory, and the next call, with another empty
     /// directory, writes them and nothing newer: the log position that goes
     /// with it is the one noted before the call that failed.
@@ -277,6 +288,7 @@ impl VersionedIndex {
         horizon: Ts,
         configure: impl FnOnce(&mut IndexWriter<'_>) -> lucene_index::index_writer::Result<()>,
     ) -> Result<Option<SealStats>> {
+        check_horizon(horizon)?;
         let _sealing = self.sealing.lock().unwrap_or_else(PoisonError::into_inner);
         // A buffer an earlier seal failed on goes first, then the active
         // one: the segments' order is the commits' order for each key.
@@ -297,6 +309,7 @@ impl VersionedIndex {
                 }
             }
         };
+        let ends_set = frozen.versions.ends_set();
         let written = sealed::write(&self.schema, &frozen, dir, horizon, configure)?;
         let stats = SealStats {
             versions: written.docs.len(),
@@ -306,22 +319,30 @@ impl VersionedIndex {
         let opened = sealed::open(&self.schema, dir)?.sealed;
         let _writer = self.writer.lock().map_err(|_| Error::Poisoned)?;
         let mut parts = (*self.parts()).clone();
-        if let Some(sealed) = &opened {
-            // The ends set while the segment was being written. The active
-            // buffer has them too, for the next seal.
-            for (new, old) in (0u32..).zip(&written.docs) {
-                if let Some((_, Some(end))) = frozen.versions.of(*old) {
-                    sealed.versions.end(new, end);
-                }
+        // The ends set while the segment was being written. The active buffer
+        // has them too, for the next seal.
+        for (end, old) in frozen.versions.ends_since(ends_set) {
+            if let Ok(new) = written.docs.binary_search(&old) {
+                opened
+                    .versions
+                    .end(u32::try_from(new).unwrap_or(u32::MAX), end);
             }
-            parts.sealed.push(Arc::clone(sealed));
         }
+        parts.sealed.push(opened);
         parts.frozen = None;
         parts.horizon = parts.horizon.max(horizon);
         self.install(parts);
         frozen.retire();
         Ok(Some(stats))
     }
+}
+
+/// Under `u64::MAX` no snapshot could be opened ever again.
+fn check_horizon(horizon: Ts) -> Result<()> {
+    if horizon == Ts::MAX {
+        return Err(Error::InvalidTimestamp(horizon));
+    }
+    Ok(())
 }
 
 /// `key`'s newest version: in the newest part that has one, as a key's

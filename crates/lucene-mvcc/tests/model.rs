@@ -1,5 +1,5 @@
 //! The index against a model that keeps every version in a list: random
-//! commits, seals, restarts and snapshots, every answer compared with one
+//! commits, seals, merges, restarts and snapshots, every answer compared with one
 //! worked out by hand over the model.
 #![allow(clippy::arithmetic_side_effects)]
 
@@ -9,7 +9,7 @@ use lucene_codecs::field_infos::{
     FieldInfo, IndexOptions, VectorEncoding, VectorSimilarityFunction,
 };
 use lucene_index::index_writer::{InvertedField, InvertedTerms};
-use lucene_mvcc::{Change, Document, Error, Hit, Schema, Snapshot, VersionedIndex};
+use lucene_mvcc::{Change, Document, Error, Hit, Schema, SegmentStats, Snapshot, VersionedIndex};
 use lucene_search::knn_search::KnnTarget;
 use lucene_search::query::{BooleanQuery, Clause, PhraseQuery, TermQuery};
 use lucene_store::byte_buffers_directory::ByteBuffersDirectory;
@@ -256,11 +256,13 @@ fn run(seed: u64) {
     let mut model = Model { log: Vec::new() };
     let mut dirs: Vec<ByteBuffersDirectory> = Vec::new();
     let mut replay_from = 0;
+    // The log's length before the first of the seals failed since the last.
+    let mut failed: Option<usize> = None;
     let mut horizon = 0;
     let mut open: Vec<(Snapshot, State)> = Vec::new();
     let mut now = 10u64;
     for _ in 0..120 {
-        match rng.next(12) {
+        match rng.next(14) {
             0..=5 => {
                 // One commit, or two to different keys, the later first.
                 now += 2;
@@ -278,20 +280,84 @@ fn run(seed: u64) {
             6 => index.maintain().unwrap(),
             7 => {
                 let dir = ByteBuffersDirectory::new();
-                let position = model.log.len();
+                let position = failed.unwrap_or(model.log.len());
                 let raised = horizon.max(now.saturating_sub(rng.next(40)));
                 let stats = index.seal(&dir, raised).unwrap();
-                assert_eq!(index.buffered(), 0);
+                assert!(failed.take().is_some() || index.buffered() == 0);
                 if stats.is_some() {
                     horizon = raised;
                     dirs.push(dir);
                 }
                 replay_from = position;
             }
+            12 if !dirs.is_empty() => {
+                // Any run of segments, under any horizon, the last one's
+                // versions maybe ended by commits not sealed yet.
+                let first = rng.next(dirs.len() as u64) as usize;
+                let last = first + 1 + rng.next((dirs.len() - first) as u64) as usize;
+                let raised = horizon.max(now.saturating_sub(rng.next(40)));
+                let before = index.segments(raised);
+                let sources: Vec<&dyn Directory> = dirs[first..last]
+                    .iter()
+                    .map(|d| d as &dyn Directory)
+                    .collect();
+                let dir = ByteBuffersDirectory::new();
+                // Commits, and maybe a seal, while it runs.
+                let mut sealed = None;
+                let stats = index
+                    .merge_with(&sources, &dir, raised, |_| {
+                        for _ in 0..rng.next(4) {
+                            now += 2;
+                            let c = random_changes(&mut rng, &BTreeSet::new());
+                            index.apply(now, changes(&c)).unwrap();
+                            model.log.push((now, c));
+                        }
+                        if rng.next(3) == 0 {
+                            let dir = ByteBuffersDirectory::new();
+                            let position = failed.take().unwrap_or(model.log.len());
+                            if index.seal(&dir, 0).unwrap().is_some() {
+                                sealed = Some(dir);
+                                replay_from = position;
+                            }
+                        }
+                        Ok(())
+                    })
+                    .unwrap();
+                horizon = raised;
+                let sum = |of: fn(&SegmentStats) -> usize| -> usize {
+                    before[first..last].iter().map(of).sum()
+                };
+                assert_eq!(stats.dropped, sum(|s| s.dead));
+                assert_eq!(stats.versions, sum(|s| s.versions) - stats.dropped);
+                assert!(first > 0 || stats.ends == 0);
+                dirs.splice(first..last, [dir]);
+                dirs.extend(sealed);
+                let after = index.segments(0);
+                assert_eq!(after.len(), dirs.len());
+                assert_eq!(after[first].versions, stats.versions);
+                if horizon > 1 {
+                    let e = index.snapshot(horizon - 1).err();
+                    assert!(matches!(e, Some(Error::SnapshotTooOld { .. })), "{e:?}");
+                }
+                for ts in [horizon, horizon + rng.next(now - horizon + 1), now] {
+                    check(&index.snapshot(ts).unwrap(), &model.at(ts), &mut rng);
+                }
+            }
+            13 => {
+                // Sealed by the next one, together with nothing newer.
+                let e = index.seal_with(&ByteBuffersDirectory::new(), 0, |w| {
+                    w.set_max_buffered_docs(1)
+                });
+                assert!(matches!(e, Ok(None) | Err(Error::Writer(_))), "{e:?}");
+                if e.is_err() {
+                    failed.get_or_insert(model.log.len());
+                }
+            }
             8 => {
                 // A restart, with the log replayed from before the seal.
                 let refs: Vec<&dyn Directory> = dirs.iter().map(|d| d as &dyn Directory).collect();
                 index = VersionedIndex::open(schema(), &refs).unwrap();
+                failed = None;
                 let from = replay_from - rng.next(replay_from as u64 + 1) as usize;
                 for (ts, c) in &model.log[from..] {
                     index.apply(*ts, changes(c)).unwrap();
@@ -523,8 +589,271 @@ fn a_commit_during_a_seal_is_not_lost() {
     assert_eq!(seen(&index, 2), (0, 1));
 }
 
-/// Transfers between two words: every snapshot, taken while writers and a
-/// sealer run, sees both halves of each commit.
+fn body(w: &str) -> Document {
+    Document::default().with_text(0, &[w])
+}
+
+fn count(index: &VersionedIndex, ts: u64, w: &str) -> u64 {
+    let mut q = BooleanQuery::new();
+    q.must.push(term("body", w));
+    index.snapshot(ts).unwrap().count(&q).unwrap()
+}
+
+/// Commits and a seal while a merge writes its file: the ends they set are
+/// on the merged versions, in memory at once and after a restart.
+#[test]
+fn commits_and_a_seal_during_a_merge_are_not_lost() {
+    let index = VersionedIndex::new(schema()).unwrap();
+    let dirs: Vec<ByteBuffersDirectory> = (0..4).map(|_| ByteBuffersDirectory::new()).collect();
+    // The second segment's first document is dropped, so what follows it is
+    // elsewhere in the merged one.
+    index
+        .apply(1, vec![Change::upsert("a", body("x"))])
+        .unwrap();
+    index.seal(&dirs[0], 0).unwrap().unwrap();
+    let both = vec![
+        Change::upsert("gone", body("x")),
+        Change::upsert("b", body("x")),
+    ];
+    index.apply(2, both).unwrap();
+    index.seal(&dirs[1], 0).unwrap().unwrap();
+    index.apply(3, vec![Change::delete("gone")]).unwrap();
+    let stats = index
+        .merge_with(&[&dirs[0], &dirs[1]], &dirs[2], 3, |_| {
+            index.apply(4, vec![Change::delete("a")]).unwrap();
+            index.seal(&dirs[3], 0).unwrap().unwrap();
+            index
+                .apply(5, vec![Change::upsert("b", body("y"))])
+                .unwrap();
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!((stats.versions, stats.dropped, stats.ends), (2, 1, 0));
+    let seen = |index: &VersionedIndex, ts| (count(index, ts, "x"), count(index, ts, "y"));
+    for (ts, want) in [(3, (2, 0)), (4, (1, 0)), (5, (0, 1))] {
+        assert_eq!(seen(&index, ts), want, "at {ts}");
+    }
+    let index = VersionedIndex::open(schema(), &[&dirs[2], &dirs[3]]).unwrap();
+    assert_eq!(seen(&index, 4), (1, 0));
+    // The one commit after the seal, from the log.
+    index
+        .apply(5, vec![Change::upsert("b", body("y"))])
+        .unwrap();
+    assert_eq!(seen(&index, 5), (0, 1));
+}
+
+/// The end of a version in a segment older than the merged ones stays with
+/// them, until that segment is merged too.
+#[test]
+fn a_merge_keeps_the_ends_older_segments_need() {
+    let index = VersionedIndex::new(schema()).unwrap();
+    let dirs: Vec<ByteBuffersDirectory> = (0..6).map(|_| ByteBuffersDirectory::new()).collect();
+    for (ts, change) in [
+        (1, Change::upsert("a", body("x"))),
+        (2, Change::upsert("a", body("y"))),
+        (3, Change::delete("a")),
+    ] {
+        index.apply(ts, vec![change]).unwrap();
+        index.seal(&dirs[ts as usize - 1], 0).unwrap().unwrap();
+    }
+    // Nothing of the two is left but the end of the first segment's.
+    let stats = index.merge(&[&dirs[1], &dirs[2]], &dirs[3], 3).unwrap();
+    assert_eq!((stats.versions, stats.dropped, stats.ends), (0, 1, 1));
+    let index = VersionedIndex::open(schema(), &[&dirs[0], &dirs[3]]).unwrap();
+    assert!(index.snapshot(3).unwrap().is_empty());
+    assert!(matches!(
+        index.snapshot(2),
+        Err(Error::SnapshotTooOld { ts: 2, horizon: 3 })
+    ));
+    // Merged again, that end is still the first segment's business alone.
+    let stats = index.merge(&[&dirs[3]], &dirs[4], 0).unwrap();
+    assert_eq!((stats.versions, stats.ends), (0, 1));
+    let dead = index.segments(0).iter().map(|s| s.dead).collect::<Vec<_>>();
+    assert_eq!(dead, [1, 0]);
+    let stats = index.merge(&[&dirs[0], &dirs[4]], &dirs[5], 0).unwrap();
+    assert_eq!((stats.versions, stats.dropped, stats.ends), (0, 1, 0));
+    let index = VersionedIndex::open(schema(), &[&dirs[5]]).unwrap();
+    index
+        .apply(4, vec![Change::upsert("a", body("z"))])
+        .unwrap();
+    assert_eq!((count(&index, 4, "x"), count(&index, 4, "z")), (0, 1));
+}
+
+#[test]
+fn a_merge_that_cannot_be_done_changes_nothing() {
+    let index = VersionedIndex::new(schema()).unwrap();
+    let dirs: Vec<ByteBuffersDirectory> = (0..3).map(|_| ByteBuffersDirectory::new()).collect();
+    for (ts, dir) in (1u64..).zip(&dirs) {
+        let change = Change::upsert(format!("k{ts}"), body("x"));
+        index.apply(ts, vec![change]).unwrap();
+        index.seal(dir, 0).unwrap().unwrap();
+    }
+    let elsewhere = VersionedIndex::new(schema()).unwrap();
+    elsewhere
+        .apply(1, vec![Change::upsert("a", body("x"))])
+        .unwrap();
+    let other = ByteBuffersDirectory::new();
+    elsewhere.seal(&other, 0).unwrap().unwrap();
+    let wrong: [&[&dyn Directory]; 6] = [
+        &[],
+        &[&other],
+        &[&dirs[0], &other],
+        &[&dirs[1], &dirs[0]],
+        &[&dirs[0], &dirs[2]],
+        &[&dirs[2], &dirs[0]],
+    ];
+    let into = ByteBuffersDirectory::new();
+    for sources in wrong {
+        let e = index.merge(sources, &into, 3).err();
+        assert!(matches!(e, Some(Error::NotMergeable(_))), "{e:?}");
+    }
+    assert!(into.list_all().unwrap().is_empty());
+    for e in [
+        index.merge(&[&dirs[0]], &into, u64::MAX).err(),
+        index.seal(&into, u64::MAX).err(),
+    ] {
+        assert!(
+            matches!(e, Some(Error::InvalidTimestamp(u64::MAX))),
+            "{e:?}"
+        );
+    }
+    let e = index.merge(&[&into], &dirs[0], 3).err();
+    assert!(matches!(e, Some(Error::Corrupt(_))), "{e:?}");
+    // One that fails halfway.
+    let all: Vec<&dyn Directory> = dirs.iter().map(|d| d as &dyn Directory).collect();
+    let e = index.merge_with(&all, &into, 3, |w| w.set_max_buffered_docs(1));
+    assert!(matches!(e, Err(Error::Writer(_))), "{e:?}");
+    assert_eq!(index.segments(3).len(), 3);
+    assert_eq!(count(&index, 1, "x"), 1);
+    // Then one that does not, and leaves one segment's files.
+    let into = ByteBuffersDirectory::new();
+    let held = index.snapshot(2).unwrap();
+    index.merge(&all, &into, 3).unwrap();
+    assert_eq!(held.len(), 2);
+    assert_eq!(count(&index, 3, "x"), 3);
+    let files = into.list_all().unwrap();
+    let infos = files.iter().filter(|f| f.ends_with(".si")).count();
+    assert_eq!(infos, 1, "{files:?}");
+}
+
+/// A power cut right after a merge returned: whatever the disk had not been
+/// told to keep is gone, and the merged directory opens all the same.
+#[test]
+fn a_merged_directory_survives_a_power_cut() {
+    use lucene_store::crashing_directory::CrashingDirectory;
+    use lucene_store::directory::FsDirectory;
+    let index = VersionedIndex::new(schema()).unwrap();
+    let dirs = [ByteBuffersDirectory::new(), ByteBuffersDirectory::new()];
+    index
+        .apply(1, vec![Change::upsert("a", body("x"))])
+        .unwrap();
+    index.seal(&dirs[0], 0).unwrap().unwrap();
+    index
+        .apply(2, vec![Change::upsert("a", body("y"))])
+        .unwrap();
+    index.seal(&dirs[1], 0).unwrap().unwrap();
+    let sources: [&dyn Directory; 2] = [&dirs[0], &dirs[1]];
+    for seed in 0..20 {
+        let index = VersionedIndex::open(schema(), &sources).unwrap();
+        let root = std::env::temp_dir().join(format!("mvcc-cut-{}-{seed}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let into = CrashingDirectory::new(&root, seed);
+        index.merge(&sources, &into, 0).unwrap();
+        into.power_loss().unwrap();
+        let after = VersionedIndex::open(schema(), &[&FsDirectory::open(&root)]).unwrap();
+        let seen = |ts| (count(&after, ts, "x"), count(&after, ts, "y"));
+        assert_eq!((seen(1), seen(2)), ((1, 0), (0, 1)));
+        drop(after);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+}
+
+/// Vectors in an IVF index: after merges that drop a third of the versions
+/// the index is built again from the sources' clusters, and finds at its
+/// calibrated depth what it did before.
+#[test]
+fn merged_clusters_find_the_neighbours() {
+    use lucene_codecs::per_field_knn_vectors::KnnVectorsFormat;
+    const DIMENSION: usize = 32;
+    const ROWS: u64 = 3_000;
+    let schema = || {
+        Schema::new(vec![FieldInfo::new("vec", 0).with_vectors(
+            DIMENSION as i32,
+            VectorEncoding::Float32,
+            VectorSimilarityFunction::Euclidean,
+        )])
+        .unwrap()
+    };
+    let mut rng = Rng(5);
+    let centers: Vec<Vec<f32>> = (0..40)
+        .map(|_| (0..DIMENSION).map(|_| rng.next(100) as f32).collect())
+        .collect();
+    let mut near = move || -> Vec<f32> {
+        let center = &centers[rng.next(40) as usize];
+        center
+            .iter()
+            .map(|c| c + rng.next(1000) as f32 / 8.0)
+            .collect()
+    };
+    let ivf = |w: &mut lucene_index::index_writer::IndexWriter<'_>| {
+        w.set_knn_vectors_format_for_field("vec", KnnVectorsFormat::ivf(64, 0).unwrap());
+        Ok(())
+    };
+    let index = VersionedIndex::new(schema()).unwrap();
+    let mut rows: BTreeMap<Vec<u8>, Vec<f32>> = BTreeMap::new();
+    let dirs: Vec<ByteBuffersDirectory> = (0..3).map(|_| ByteBuffersDirectory::new()).collect();
+    for (ts, dir) in (1u64..).zip(&dirs) {
+        // A third of each one's rows are written again by the next.
+        let from = (ts - 1) * ROWS * 2 / 3;
+        let batch = (from..from + ROWS)
+            .map(|k| {
+                let (key, v) = (k.to_be_bytes().to_vec(), near());
+                rows.insert(key.clone(), v.clone());
+                Change::upsert(key, Document::default().with_vector("vec", v))
+            })
+            .collect();
+        index.apply(ts, batch).unwrap();
+        index.seal_with(dir, 0, ivf).unwrap().unwrap();
+    }
+    let targets: Vec<Vec<f32>> = (0..50).map(|_| near()).collect();
+    let recall = |index: &VersionedIndex| {
+        let snapshot = index.snapshot(3).unwrap();
+        let mut found = 0;
+        for target in &targets {
+            let mut want: Vec<(f32, &Vec<u8>)> =
+                rows.iter().map(|(k, v)| (score(target, v), k)).collect();
+            want.sort_by(|a, b| b.0.total_cmp(&a.0));
+            let want: BTreeSet<&Vec<u8>> = want[..10].iter().map(|(_, k)| *k).collect();
+            let of = KnnTarget::Float(target.clone());
+            let hits = snapshot.knn("vec", &of, 10, 100, 0, None).unwrap();
+            assert_eq!(hits.len(), 10);
+            for h in &hits {
+                let exact = score(target, &rows[&h.key]);
+                assert!((h.score - exact).abs() < 1e-5);
+            }
+            found += hits.iter().filter(|h| want.contains(&h.key)).count();
+        }
+        found as f64 / (10 * targets.len()) as f64
+    };
+    let before = recall(&index);
+    let steps: [ByteBuffersDirectory; 2] = Default::default();
+    index
+        .merge_with(&[&dirs[0], &dirs[1]], &steps[0], 3, ivf)
+        .unwrap();
+    let stats = index
+        .merge_with(&[&steps[0], &dirs[2]], &steps[1], 3, ivf)
+        .unwrap();
+    assert_eq!(stats.versions, rows.len());
+    let files = steps[1].list_all().unwrap();
+    assert!(files.iter().any(|f| f.ends_with(".ivp")), "{files:?}");
+    let after = recall(&index);
+    println!("recall {before} before the merges, {after} after");
+    assert!(before >= 0.95, "{before}");
+    assert!(after >= 0.95, "{after}");
+}
+
+/// Transfers between two words: every snapshot, taken while writers, a
+/// sealer and a merge run, sees both halves of each commit.
 #[test]
 fn concurrent_snapshots_see_whole_commits() {
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -537,6 +866,7 @@ fn concurrent_snapshots_see_whole_commits() {
             .with_keyword(1, b"t")
             .with_vector("vec", vec![ts as f32, 0.0, 0.0, 0.0])
     };
+    let merged = ByteBuffersDirectory::new();
     let applied = AtomicU64::new(0);
     std::thread::scope(|s| {
         s.spawn(|| {
@@ -557,6 +887,18 @@ fn concurrent_snapshots_see_whole_commits() {
                 index.maintain().unwrap();
                 index.seal(dir, 0).unwrap();
             }
+        });
+        s.spawn(|| {
+            // Beside the last seals and the commits.
+            while index.segments(0).len() < 3 {
+                if applied.load(Ordering::Acquire) == COMMITS {
+                    return;
+                }
+                std::thread::yield_now();
+            }
+            let sources: Vec<&dyn Directory> =
+                dirs[..3].iter().map(|d| d as &dyn Directory).collect();
+            index.merge(&sources, &merged, 0).unwrap();
         });
         for _ in 0..2 {
             s.spawn(|| loop {

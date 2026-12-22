@@ -122,6 +122,8 @@ struct Event {
 #[derive(Debug, Default)]
 struct Inner {
     begins: Vec<Ts>,
+    /// How many of them are not `u64::MAX`.
+    begun: usize,
     end_of: HashMap<u32, Ts>,
     /// The ends, in the order they were set.
     ends: Vec<(Ts, u32)>,
@@ -157,6 +159,7 @@ impl Versions {
         debug_assert_eq!(weights.len(), self.fields);
         let mut i = self.lock();
         i.begins.push(begin);
+        i.begun = i.begun.saturating_add(usize::from(begin != Ts::MAX));
         i.weights.extend_from_slice(weights);
     }
 
@@ -178,6 +181,27 @@ impl Versions {
 
     pub(crate) fn len(&self) -> usize {
         self.lock().begins.len()
+    }
+
+    /// How many ends were set so far, for [`Self::ends_since`].
+    pub(crate) fn ends_set(&self) -> usize {
+        self.lock().ends.len()
+    }
+
+    /// The ends set after the first `set`, in that order.
+    pub(crate) fn ends_since(&self, set: usize) -> Vec<(Ts, u32)> {
+        self.lock().ends.get(set..).unwrap_or_default().to_vec()
+    }
+
+    /// How many versions no timestamp from `horizon` on sees.
+    pub(crate) fn dead_at(&self, horizon: Ts) -> usize {
+        let i = self.lock();
+        i.end_of.values().filter(|end| **end <= horizon).count()
+    }
+
+    /// How many documents are versions, not ends of older segments' ones.
+    pub(crate) fn begun(&self) -> usize {
+        self.lock().begun
     }
 
     /// `doc`'s weights, for [`Mask::hide`].

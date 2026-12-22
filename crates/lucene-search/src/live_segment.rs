@@ -21,7 +21,8 @@ use lucene_codecs::blocktree::{self, BlockTreeFields};
 use lucene_codecs::field_infos::{FieldInfo, FieldInfos, IndexOptions};
 use lucene_codecs::norms::{self, NormsEntry, NormsField};
 use lucene_codecs::postings::{DocInput, PayInput, PosInput};
-use lucene_codecs::postings_writer::{self, FieldPostingsInput, TermPostings};
+use lucene_codecs::postings_writer::{self, FieldPostingsInput};
+use lucene_index::concurrent_writer::LiveTerm;
 use lucene_util::fixed_bit_set::FixedBitSet;
 
 use crate::field_norms::FieldNorms;
@@ -51,7 +52,7 @@ pub struct LiveField {
     /// ascending and below the segment's `max_doc`. May be empty: the field
     /// then has no terms dictionary (the codec writes none for a field with
     /// no terms), and only [`LiveSegment::field_stats`] reports it.
-    pub terms: Vec<TermPostings>,
+    pub terms: Vec<LiveTerm>,
     /// Each document's norm, indexed by doc id (`max_doc` entries); `None`
     /// for a field without norms. A document without the field may hold any
     /// value: it is in no posting list.
@@ -159,7 +160,7 @@ impl LiveSegment {
         }
         let field_infos =
             FieldInfos::new(encoded.iter().map(|f| f.info.clone()).collect()).map_err(illegal)?;
-        let inputs: Vec<FieldPostingsInput<'_>> = encoded
+        let inputs: Vec<FieldPostingsInput<'_, LiveTerm>> = encoded
             .iter()
             .zip(&encoded_doc_counts)
             .map(|(f, &doc_count)| FieldPostingsInput {

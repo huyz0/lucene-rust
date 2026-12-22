@@ -12,6 +12,7 @@ use lucene_mvcc::{Change, Document, Schema, VersionedIndex};
 use lucene_search::knn_search::KnnTarget;
 use lucene_search::query::{BooleanQuery, Clause, TermQuery};
 use lucene_store::byte_buffers_directory::ByteBuffersDirectory;
+use lucene_store::directory::Directory;
 
 const DOCS: u64 = 20_000;
 const TOKENS: u64 = 50;
@@ -214,5 +215,41 @@ fn nearest(c: &mut Criterion) {
     g.finish();
 }
 
-criterion_group!(benches, commits, commit_then_snapshot, searches, nearest);
+/// Four sealed segments of `DOCS / 4` rows, a quarter of each written again
+/// by the later ones, into one.
+fn merges(c: &mut Criterion) {
+    let mut rng = Rng(9);
+    let dirs: Vec<ByteBuffersDirectory> = (0..4).map(|_| ByteBuffersDirectory::new()).collect();
+    let index = VersionedIndex::new(text()).unwrap();
+    let per = DOCS / 4;
+    for (ts, dir) in (1u64..).zip(&dirs) {
+        let from = (ts - 1) * per * 3 / 4;
+        index.apply(ts, commit(&mut rng, from..from + per)).unwrap();
+        index.seal(dir, 0).unwrap().unwrap();
+    }
+    let sources: Vec<&dyn Directory> = dirs.iter().map(|d| d as &dyn Directory).collect();
+    let mut g = c.benchmark_group("merge");
+    g.throughput(Throughput::Elements(DOCS));
+    g.sample_size(10);
+    g.bench_function("four_segments", |b| {
+        b.iter_batched(
+            || VersionedIndex::open(text(), &sources).unwrap(),
+            |index| {
+                let into = ByteBuffersDirectory::new();
+                index.merge(&sources, &into, 4).unwrap()
+            },
+            BatchSize::PerIteration,
+        )
+    });
+    g.finish();
+}
+
+criterion_group!(
+    benches,
+    commits,
+    commit_then_snapshot,
+    searches,
+    nearest,
+    merges
+);
 criterion_main!(benches);
