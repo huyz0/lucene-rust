@@ -19,6 +19,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Installs the accelerated indexer for segment-replication primaries and stock CCR followers.
+ * For stock writers under Security, keep the standard indexer and adapt only its searcher supplier.
  *
  * <p>A primary's {@code CopyState} asks the shard's {@code Indexer} for its last refreshed
  * checkpoint, and {@code EngineBackedIndexer} answers only for an {@code InternalEngine} (whose
@@ -104,8 +105,8 @@ public final class AcceleratedIndexerFactory extends EngineBackedIndexerFactory 
     }
 
     /** Resolves the required fields at node start. */
-    public static void verify(boolean stockCcrFollowers) {
-        if (NATIVE == false || stockCcrFollowers) {
+    public static void verify(boolean stockCcrFollowers, boolean stockFetch) {
+        if (NATIVE == false || stockCcrFollowers || stockFetch) {
             IndexModuleFactory.FIELD.getType();
         }
         if (stockCcrFollowers) {
@@ -114,9 +115,9 @@ public final class AcceleratedIndexerFactory extends EngineBackedIndexerFactory 
     }
 
     /** Adapts the engine factory already selected by OpenSearch, before any shard opens. */
-    public static void install(IndexModule module) {
+    public static void install(IndexModule module, boolean stockFetch) {
         boolean stockFollower = AcceleratedEngineSupport.usesStockFollowerFactory(module.getSettings());
-        if (NATIVE && stockFollower == false) {
+        if (NATIVE && stockFollower == false && stockFetch == false) {
             return;
         }
         try {
@@ -129,8 +130,15 @@ public final class AcceleratedIndexerFactory extends EngineBackedIndexerFactory 
                 if (index.getIndexMetadata().getState() != IndexMetadata.State.CLOSE) {
                     IndexModuleFactory.FIELD.set(module, new AcceleratedIndexerFactory(stockFollowerFactory(index, current)));
                 }
-            } else if (current instanceof EngineBackedIndexerFactory f && f.getEngineFactory() instanceof AcceleratedEngineFactory) {
+            } else if (NATIVE == false && current instanceof EngineBackedIndexerFactory f
+                && f.getEngineFactory() instanceof AcceleratedEngineFactory) {
                 IndexModuleFactory.FIELD.set(module, new AcceleratedIndexerFactory(f.getEngineFactory()));
+            } else if (stockFetch && current instanceof EngineBackedIndexerFactory f && f.getClass() == EngineBackedIndexerFactory.class) {
+                EngineFactory original = f.getEngineFactory();
+                EngineFactory adapted = StockFetchEngine.adapt(original);
+                if (adapted != original) {
+                    IndexModuleFactory.FIELD.set(module, new EngineBackedIndexerFactory(adapted));
+                }
             }
         } catch (IllegalAccessException e) {
             throw new IllegalStateException("cannot install the accelerated engine's indexer", e);

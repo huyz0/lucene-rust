@@ -12,6 +12,8 @@ every outcome (status, and the ids, sources or states a user sees) must be what 
     hidden) and masking, with `neural` queries on the semantic field and plain reads.
   - the hot tier: rows updated many times between refreshes, read by restricted users with realtime gets,
     `mget`, and searches after a refresh.
+  - stock writer on the plugin node: compare searches and gets through the same security rules with
+    native fetch disabled and enabled, checking that native reads occurred.
 
     python3 opensearch-plugin/e2e/security_parity.py     (needs a plugin zip: gradle -p opensearch-plugin bundlePlugin)
 
@@ -111,11 +113,11 @@ def setup_security(call, password):
         "all_reader": {"index_permissions": [{"index_patterns": ["*"], "allowed_actions": ["read"]}]},
         "monitor_only": {"cluster_permissions": ["cluster:monitor/health"]},
         "team_blue": {"cluster_permissions": SEARCH_CLUSTER, "index_permissions": [
-            {"index_patterns": ["sem", "hot"], "allowed_actions": ["read"], "dls": json.dumps({"term": {"team": "blue"}})}]},
+            {"index_patterns": ["sem", "hot", "stock-fetch"], "allowed_actions": ["read"], "dls": json.dumps({"term": {"team": "blue"}})}]},
         "hide_body": {"cluster_permissions": SEARCH_CLUSTER, "index_permissions": [
-            {"index_patterns": ["sem", "hot"], "allowed_actions": ["read"], "fls": ["~body", "~body_semantic_info*", "~secret"]}]},
+            {"index_patterns": ["sem", "hot", "stock-fetch"], "allowed_actions": ["read"], "fls": ["~body", "~body_semantic_info*", "~secret"]}]},
         "mask_team": {"cluster_permissions": SEARCH_CLUSTER, "index_permissions": [
-            {"index_patterns": ["sem", "hot"], "allowed_actions": ["read"], "masked_fields": ["team", "secret"]}]},
+            {"index_patterns": ["sem", "hot", "stock-fetch"], "allowed_actions": ["read"], "masked_fields": ["team", "secret"]}]},
     }
     for name, role in roles.items():
         ok(call("PUT", api + "roles/" + name, role), "role " + name)
@@ -288,6 +290,42 @@ def hot_tier(call, out):
     reads("refreshed")
 
 
+def stock_fetch(call):
+    """Compare the same Security wrapper over Java and native stored fields on a stock writer."""
+    settings = {"number_of_shards": 1, "number_of_replicas": 0, "index.engine.accelerated": False, "refresh_interval": -1}
+    fields = {name: {"type": "keyword", "store": True} for name in ("team", "body", "secret")}
+    ok(call("PUT", "stock-fetch", {"settings": settings, "mappings": {"properties": fields}}), "stock fetch index")
+
+    def count():
+        return ok(call("GET", "_plugins/accelerated/stats"), "fetch stats")["accelerated_fetches"]
+
+    def reads(user, enabled):
+        before = count()
+        query = {"query": {"match_all": {}}, "_source": True, "stored_fields": list(fields)}
+        result = ok(call("POST", "stock-fetch/_search?request_cache=false", query, user), user)
+        assert result["_shards"]["failed"] == 0
+        assert (count() > before) == enabled, (user, enabled)
+        hits = {h["_id"]: (h["_source"], h.get("fields", {})) for h in result["hits"]["hits"]}
+        docs = ok(call("POST", "stock-fetch/_mget?realtime=false", {"ids": ["0", "1"]}, user), "stock mget")["docs"]
+        assert all("error" not in doc for doc in docs)
+        return {"hits": hits, "gets": [(doc["_id"], doc["found"], doc.get("_source")) for doc in docs]}
+
+    for i, team in enumerate(("blue", "red")):
+        doc = {"team": team, "secret": f"key{i}", "body": f"text{i}"}
+        ok(call("PUT", f"stock-fetch/_doc/{i}?refresh=true", doc), "stock fetch doc")
+    users = ("admin", "dls", "fls", "mask")
+    for enabled in (False, True):
+        ok(call("PUT", "stock-fetch/_settings", {"index.fetch.accelerated": enabled}), "toggle fetch")
+        results = {user: reads(user, enabled) for user in users}
+        if enabled:
+            assert results == reference, results
+        else:
+            reference = results
+            assert set(results["admin"]["hits"]) == {"0", "1"} and set(results["dls"]["hits"]) == {"0"}
+            assert all("secret" not in part for parts in results["fls"]["hits"].values() for part in parts)
+            assert results["mask"]["hits"]["0"][0]["secret"] != "key0"
+
+
 def fixed_salt(home):
     """The demo configuration draws a random masking salt per node: both sides must hash alike."""
     yml = home / "config/opensearch.yml"
@@ -323,6 +361,8 @@ def run_side(stock, port):
         else:
             raise RuntimeError(nodectl._tail_errors(name))
         setup_security(call, password)
+        if not stock:
+            stock_fetch(call)
         knn_models(call, out)
         semantic(call, deploy_model(call, f"http://127.0.0.1:{server.server_port}/v1/embeddings"), out)
         hot_tier(call, out)
