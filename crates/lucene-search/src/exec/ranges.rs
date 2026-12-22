@@ -959,13 +959,27 @@ pub(crate) fn dense_range_words(
     let estimate = points
         .reader
         .estimate_range_point_count(number, lower, upper)?;
-    let single_valued = info.doc_count == max_doc && i64::from(info.doc_count) == info.point_count;
-    let inverse = single_valued && estimate > i64::from(max_doc / 2);
-    if !inverse && estimate <= i64::from(max_doc >> 7) {
+    if estimate <= i64::from(max_doc >> 7) {
         return Ok(None);
     }
-    if !inverse {
-        return forward_range_words(points, number, info, len, lower, upper).map(Some);
+    materialize_range(points, number, info, max_doc, lower, upper, estimate).map(Some)
+}
+
+/// Use the estimate already gathered during Boolean planning. Repeating
+/// the BKD estimate here would walk the same boundary cells twice.
+pub(crate) fn materialize_range(
+    points: &crate::points_query::PointsInput<'_>,
+    number: i32,
+    info: &lucene_codecs::points::PointsField,
+    max_doc: i32,
+    lower: &[u8],
+    upper: &[u8],
+    estimate: i64,
+) -> Result<Vec<u64>> {
+    let len = usize::try_from(max_doc).unwrap_or(0);
+    let single_valued = info.doc_count == max_doc && i64::from(info.doc_count) == info.point_count;
+    if !single_valued || estimate <= i64::from(max_doc / 2) {
+        return forward_range_words(points, number, info, len, lower, upper);
     }
     let matcher = points.reader.range_matcher(number, lower, upper)?;
     let words = crate::bit_set_pool::take(len)
@@ -982,7 +996,7 @@ pub(crate) fn dense_range_words(
         *last &= tail_mask(len);
     }
     points.reader.intersect(number, &mut v)?;
-    Ok(Some(v.words))
+    Ok(v.words)
 }
 
 // Take the buffers out of TLS while walking. Nested searches get their own

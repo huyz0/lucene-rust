@@ -271,6 +271,45 @@ fn pair_counts_match_normal_scorers_on_java_postings() {
     let rare = Clause::Term(TermQuery::new("body", "w59"));
     let queries = [
         BooleanQuery {
+            should: vec![a.clone(), b.clone()],
+            minimum_should_match: 2,
+            ..Default::default()
+        },
+        BooleanQuery {
+            should: vec![range.clone(), a.clone(), b.clone()],
+            minimum_should_match: 2,
+            ..Default::default()
+        },
+        BooleanQuery {
+            must: vec![wrapped(&a), b.clone()],
+            filter: vec![range.clone()],
+            ..Default::default()
+        },
+        BooleanQuery {
+            filter: vec![a.clone(), b.clone(), wrapped(&a)],
+            ..Default::default()
+        },
+        BooleanQuery {
+            should: vec![wrapped(&a), range.clone()],
+            ..Default::default()
+        },
+        BooleanQuery {
+            should: vec![wrapped(&a), b.clone(), range.clone(), wrapped(&range)],
+            minimum_should_match: 1,
+            ..Default::default()
+        },
+        BooleanQuery {
+            should: vec![a.clone(), b.clone(), wrapped(&a)],
+            ..Default::default()
+        },
+        BooleanQuery {
+            filter: vec![
+                range.clone(),
+                Clause::PointsRange(PointsRangeQuery::new("n", 5000, i64::MAX)),
+            ],
+            ..Default::default()
+        },
+        BooleanQuery {
             should: vec![rare.clone(), rare.clone()],
             ..Default::default()
         },
@@ -352,12 +391,12 @@ fn pair_counts_match_normal_scorers_on_java_postings() {
                     crate::count_boolean_query_shortcut(&seg, &nested).unwrap(),
                     None
                 );
-                assert_eq!(count_pair(&seg, &nested).unwrap(), None);
+                assert_eq!(count_boolean(&seg, &nested).unwrap(), None);
                 let expected = crate::count_boolean_query_segment(&seg, &nested).unwrap();
                 let actual = if std::ptr::eq(query, &lone) {
                     crate::count_boolean_query_shortcut(&seg, query).unwrap()
                 } else {
-                    count_pair(&seg, query).unwrap()
+                    count_boolean(&seg, query).unwrap()
                 };
                 assert_eq!(actual, Some(expected));
             }
@@ -370,26 +409,44 @@ fn pair_counts_match_normal_scorers_on_java_postings() {
                 filter: vec![wrapped(&a), r],
                 ..Default::default()
             };
-            let bare = count_pair(&seg, &pair(range.clone())).unwrap();
+            let both = |c| BooleanQuery {
+                must: vec![wrapped(&range)],
+                filter: vec![c],
+                ..Default::default()
+            };
+            assert_eq!(
+                count_boolean(&seg, &both(with_doc_values(1001, 22000))).unwrap(),
+                crate::count_boolean_query_shortcut(&seg, &lone).unwrap()
+            );
+            let bare = count_boolean(&seg, &pair(range.clone())).unwrap();
             assert!(bare.is_some());
             assert_eq!(
-                count_pair(&seg, &pair(with_doc_values(1001, 22000))).unwrap(),
+                count_boolean(&seg, &pair(with_doc_values(1001, 22000))).unwrap(),
                 bare
             );
         }
         seg.live_docs = None;
         for query in [
             BooleanQuery {
-                must: vec![a.clone(), missing.clone()],
+                should: vec![a.clone(), b.clone()],
+                minimum_should_match: 3,
                 ..Default::default()
             },
             BooleanQuery {
-                should: vec![a.clone(), b.clone()],
-                minimum_should_match: 2,
+                filter: vec![range.clone(), a.clone(), missing.clone()],
+                ..Default::default()
+            },
+            BooleanQuery {
+                must: vec![range.clone(), a.clone()],
+                should: vec![b.clone()],
+                ..Default::default()
+            },
+            BooleanQuery {
+                must: vec![a.clone(), missing.clone()],
                 ..Default::default()
             },
         ] {
-            assert_eq!(count_pair(&seg, &query).unwrap(), None);
+            assert_eq!(count_boolean(&seg, &query).unwrap(), None);
         }
     }
 }
@@ -425,6 +482,8 @@ fn masked_range_counts_match_the_scorer_on_every_leaf_shape() {
         if i % 3 == 0 {
             d.add(LongPoint::new("e", &[i]).unwrap());
         }
+        d.add(LongPoint::new("multi", &[i]).unwrap());
+        d.add(LongPoint::new("multi", &[docs - 1 - i]).unwrap());
         writer.add_fields_document(&d).unwrap();
     }
     writer.commit().unwrap();
@@ -443,6 +502,84 @@ fn masked_range_counts_match_the_scorer_on_every_leaf_shape() {
         for id in (0..size).step_by(2) {
             half.set(id);
         }
+        let range = |field, lo, hi| Clause::PointsRange(PointsRangeQuery::new(field, lo, hi));
+        let pair = |a, b| BooleanQuery {
+            filter: vec![a, b],
+            ..Default::default()
+        };
+        for mask in [None, Some(&half), Some(&sparse)] {
+            seg.live_docs = mask;
+            // The same document may have a different value satisfying
+            // each clause. Repeated clauses never count a document twice.
+            let clauses = [
+                range("t", 0, 12999),
+                range("multi", 12000, 19999),
+                range("e", 3000, 18000),
+                range("multi", 0, 7000),
+                range("t", 0, 12999),
+            ];
+            for width in 2..=clauses.len() {
+                for k in 2..=width {
+                    let query = BooleanQuery {
+                        should: clauses[..width].to_vec(),
+                        minimum_should_match: k,
+                        ..Default::default()
+                    };
+                    let nested = BooleanQuery {
+                        should: vec![Clause::Boolean(Box::new(query.clone()))],
+                        minimum_should_match: 1,
+                        ..Default::default()
+                    };
+                    let expected = crate::count_boolean_query_segment(&seg, &nested).unwrap();
+                    assert_eq!(count_boolean(&seg, &query).unwrap(), Some(expected));
+                }
+                for union in [false, true] {
+                    let mut query = BooleanQuery::default();
+                    if union {
+                        query.should = clauses[..width].to_vec();
+                    } else {
+                        query.filter = clauses[..width].to_vec();
+                    }
+                    let nested = BooleanQuery {
+                        should: vec![Clause::Boolean(Box::new(query.clone()))],
+                        minimum_should_match: 1,
+                        ..Default::default()
+                    };
+                    let expected = crate::count_boolean_query_segment(&seg, &nested).unwrap();
+                    assert_eq!(count_boolean(&seg, &query).unwrap(), Some(expected));
+                }
+            }
+            for (a, b) in [
+                (range("t", 100, 17500), range("r", 2000, 90000)),
+                (range("t", 0, 5000), range("e", 1000, 10000)),
+                (range("multi", 0, 12000), range("multi", 15000, 20000)),
+                (range("t", 0, 8000), range("t", 10000, i64::MAX)),
+            ] {
+                let query = pair(a, b);
+                let nested = BooleanQuery {
+                    should: vec![Clause::Boolean(Box::new(query.clone()))],
+                    minimum_should_match: 1,
+                    ..Default::default()
+                };
+                let expected = crate::count_boolean_query_segment(&seg, &nested).unwrap();
+                assert_eq!(count_boolean(&seg, &query).unwrap(), Some(expected));
+            }
+        }
+        seg.live_docs = None;
+        let all = range("t", i64::MIN, i64::MAX);
+        for other in [
+            range("absent", 0, 100),
+            range("r", 10, 0),
+            range("t", -30, -1),
+        ] {
+            for query in [pair(all.clone(), other.clone()), pair(other, all.clone())] {
+                assert_eq!(count_boolean(&seg, &query).unwrap(), None);
+            }
+        }
+        let broad = pair(all.clone(), all);
+        seg.max_doc = Some((1 << 20) + 1);
+        assert_eq!(count_boolean(&seg, &broad).unwrap(), None);
+        seg.max_doc = Some(size as i32);
         for mask in [&sparse, &half] {
             seg.live_docs = Some(mask);
             for (field, min, max) in [
@@ -515,7 +652,7 @@ fn sparse_term_range_count_deduplicates_points_and_applies_live_docs() {
     };
     let query = pair("price", 64, 900);
     assert_eq!(
-        count_pair(&opened.as_open_segments()[0], &query).unwrap(),
+        count_boolean(&opened.as_open_segments()[0], &query).unwrap(),
         None
     );
     opened.open_points().unwrap();
@@ -523,13 +660,45 @@ fn sparse_term_range_count_deduplicates_points_and_applies_live_docs() {
     live.set_range(0, 1024);
     live.clear(900);
     let mut seg = opened.as_open_segments().remove(0);
-    assert_eq!(count_pair(&seg, &query).unwrap(), Some(2));
-    assert_eq!(count_pair(&seg, &pair("price", 65, 65)).unwrap(), Some(1));
-    assert_eq!(count_pair(&seg, &pair("absent", 0, 10)).unwrap(), None);
-    assert_eq!(count_pair(&seg, &pair("price", 10, 0)).unwrap(), None);
+    assert_eq!(count_boolean(&seg, &query).unwrap(), Some(2));
+    assert_eq!(
+        count_boolean(&seg, &pair("price", 65, 65)).unwrap(),
+        Some(1)
+    );
+    assert_eq!(count_boolean(&seg, &pair("absent", 0, 10)).unwrap(), None);
+    assert_eq!(count_boolean(&seg, &pair("price", 10, 0)).unwrap(), None);
     seg.live_docs = Some(&live);
-    assert_eq!(count_pair(&seg, &query).unwrap(), Some(1));
+    assert_eq!(count_boolean(&seg, &query).unwrap(), Some(1));
     let short = FixedBitSet::new(64);
     seg.live_docs = Some(&short);
-    assert_eq!(count_pair(&seg, &query).unwrap(), None);
+    assert_eq!(count_boolean(&seg, &query).unwrap(), None);
+}
+
+/// Exercise carry boundaries, duplicate votes, padding and a spilled plane
+/// vector independently of the scorer and any query rewriting.
+#[test]
+fn bit_sliced_votes_match_scalar_counts() {
+    const LEN: usize = 137;
+    for n in [3, 4, 7, 8, 9, 15, 16, 17, 31, 32, 65, 129] {
+        for k in 1..=n {
+            let mut counts = super::MatchCounts::default();
+            for vote in 1..=n {
+                let mut bits = FixedBitSet::new(LEN);
+                for doc in 0..LEN {
+                    if (doc * 53) % LEN >= vote {
+                        bits.set(doc);
+                    }
+                }
+                counts.add(bits, vote);
+            }
+            let result = counts.at_least(LEN, k).unwrap();
+            for doc in 0..LEN {
+                assert_eq!(
+                    result.get(doc),
+                    (doc * 53) % LEN >= k,
+                    "n={n} k={k} doc={doc}"
+                );
+            }
+        }
+    }
 }
