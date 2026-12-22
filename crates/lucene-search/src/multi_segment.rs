@@ -1444,6 +1444,85 @@ pub(crate) fn maxscore_counting_split_at(
     Ok((hits, split.map_or(total, exact_total)))
 }
 
+/// `q`'s clauses whose statistics [`reader_stats`] gathers, in its order.
+fn scoring_clauses(q: &BooleanQuery) -> impl Iterator<Item = &crate::query::Clause> {
+    q.must.iter().chain(&q.should).chain(&q.must_not)
+}
+
+/// The document frequency each scored term under `c` brings along, if any.
+/// Of a term's several uses the last counts, as in [`reader_stats`].
+fn own_doc_freqs(c: &crate::query::Clause, out: &mut HashMap<(String, Vec<u8>), Option<i64>>) {
+    use crate::query::Clause;
+    let mut none = |field: &str, term: &[u8]| {
+        out.insert((field.to_string(), term.to_vec()), None);
+    };
+    match c {
+        Clause::Term(t) => {
+            out.insert((t.field.clone(), t.term.clone()), t.doc_freq);
+        }
+        Clause::Phrase(p) => p.terms.iter().for_each(|t| none(&p.field, t)),
+        Clause::MultiPhrase(m) => {
+            let mut terms = Vec::new();
+            crate::exec::extended::collect_multi_phrase_terms(m, &mut terms);
+            terms.iter().for_each(|(f, t)| none(f, t));
+        }
+        Clause::Span(s) => {
+            let mut leaves = Vec::new();
+            crate::collect_span_leaves(s, &mut leaves);
+            leaves.iter().for_each(|(f, t)| none(f, t));
+        }
+        Clause::Boolean(b) => scoring_clauses(b).for_each(|c| own_doc_freqs(c, out)),
+        Clause::DisjunctionMax(d) => d.disjuncts.iter().for_each(|c| own_doc_freqs(c, out)),
+        Clause::Boost(b) => own_doc_freqs(&b.inner, out),
+        Clause::Extended(e) => {
+            let mut terms = Vec::new();
+            crate::exec::extended::collect_terms(e, &mut terms);
+            terms.iter().for_each(|(f, t)| none(f, t));
+            e.children().into_iter().for_each(|c| own_doc_freqs(c, out));
+        }
+        _ => {}
+    }
+}
+
+/// [`search_boolean_query_multi_segment_maxscore_counting`] scoring with the
+/// statistics `source` gives for each term and field in place of the
+/// segments' own, but for a term that brings its own document frequency.
+/// `norms` must hold the average length `source`'s collection
+/// statistics give: a BM25 norm is read against that one.
+///
+/// For segments whose dictionaries count documents the search does not see,
+/// when the caller knows how many: MaxScore's bounds hold whatever the
+/// statistics are, so nothing but the statistics pass differs.
+pub(crate) fn maxscore_counting_with_statistics(
+    segments: &[OpenSegment<'_>],
+    query: &BooleanQuery,
+    norms: &[Option<&HashMap<String, FieldNorms<'_>>>],
+    top_n: usize,
+    total_hits_threshold: u64,
+    source: &dyn crate::index_searcher::StatisticsSource,
+) -> Result<(Vec<ScoreDoc>, TotalHits)> {
+    let rewritten = rewrite_points_ranges(query, segments);
+    let query = rewritten.as_ref().unwrap_or(query);
+    let mut global = global_boolean_stats(segments, query)?;
+    global.override_statistics(source)?;
+    // A frequency the query brings is not the segments' to correct.
+    let mut terms = HashMap::new();
+    scoring_clauses(query).for_each(|c| own_doc_freqs(c, &mut terms));
+    for ((field, term), doc_freq) in terms {
+        if let Some(doc_freq) = doc_freq {
+            global.carry_doc_freq(&field, &term, doc_freq);
+        }
+    }
+    let doc_bases: Vec<i32> = segments.iter().map(|s| s.doc_base).collect();
+    search_leaves_shared_counting(&doc_bases, top_n, total_hits_threshold, |i, local| {
+        let Some(seg) = segments.get(i) else {
+            return Ok(());
+        };
+        let seg_norms = norms.get(i).copied().flatten();
+        crate::search_boolean_query_scored_segment(seg, query, seg_norms, Some(&global), local)
+    })
+}
+
 /// A boolean query made ready to score leaf by leaf: rewritten as the
 /// searcher rewrites it (point ranges) and holding the statistics of every
 /// segment it was prepared over, as a `Weight` created over the whole

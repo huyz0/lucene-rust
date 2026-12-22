@@ -7,15 +7,17 @@ use lucene_codecs::buffer_vectors::BufferQuery;
 use lucene_index::concurrent_writer::LiveRequest;
 use lucene_index::index_writer::{DocumentVector, VectorValue};
 use lucene_search::field_norms::{avg_field_length, FieldNorms};
-use lucene_search::index_searcher::{IndexSearcher, SegmentNorms};
+use lucene_search::index_searcher::{IndexSearcher, SegmentNorms, StatisticsSource};
 use lucene_search::knn_search::{knn_top_hits_with, KnnTarget};
-use lucene_search::live_segment::{live_request, LiveSegment};
+use lucene_search::live_segment::{live_request, LiveInputs};
 use lucene_search::multi_segment::OpenSegment;
 use lucene_search::query::{BooleanQuery, Clause};
+use lucene_search::similarities::{CollectionStatistics, TermStatistics};
 use lucene_search::{ScoreMode, ScoringCollector};
 use lucene_util::fixed_bit_set::FixedBitSet;
 
-use crate::buffer::Buffer;
+use crate::buffer::{Batch, Buffer};
+use crate::chunks::{self, Terms, View};
 use crate::document::{check_batch, Change, Document, Schema};
 use crate::sealed::Sealed;
 use crate::versions::{Mask, Totals};
@@ -100,17 +102,19 @@ impl Snapshot {
         check_batch(&self.schema, &changes)?;
         let mut own = self.clone();
         let buffer = Buffer::new(Arc::clone(&self.schema))?;
-        if !buffer.has_room(changes.len()) {
-            return Err(Error::Full);
-        }
+        let mut batch = Batch::default();
         for change in changes {
             for part in &mut own.parts {
                 part.hide(&change.key)?;
             }
             if let Some(doc) = change.doc {
-                buffer.push(self.ts, change.key, doc)?;
+                batch.push(change.key, doc);
             }
         }
+        if !buffer.has_room(&batch) {
+            return Err(Error::Full);
+        }
+        buffer.push(self.ts, batch)?;
         own.parts.push(Part {
             mask: buffer.versions.visible_at(self.ts),
             source: Source::Buffer(Arc::new(buffer)),
@@ -125,11 +129,16 @@ impl Snapshot {
     /// [`Error::UnsupportedQuery`] for a clause buffers cannot answer:
     /// points, spans, prefix and other multi-term queries.
     pub fn search(&self, query: &BooleanQuery, k: usize) -> Result<Vec<Hit>> {
-        self.searching(query, |searcher| Ok(searcher.search(query, k)?))?
-            .score_docs
-            .iter()
-            .map(|h| self.hit(h.doc, h.score))
-            .collect()
+        self.searching(query, |searcher, exact| {
+            Ok(match exact {
+                Some(exact) => searcher.search_with_statistics(query, k, exact)?,
+                None => searcher.search(query, k)?,
+            })
+        })?
+        .score_docs
+        .iter()
+        .map(|h| self.hit(h.doc, h.score))
+        .collect()
     }
 
     /// How many documents match `query`.
@@ -137,22 +146,27 @@ impl Snapshot {
     /// # Errors
     /// As [`Self::search`].
     pub fn count(&self, query: &BooleanQuery) -> Result<u64> {
-        self.searching(query, |searcher| Ok(searcher.count(query)?))
+        self.searching(query, |searcher, _| Ok(searcher.count(query)?))
     }
 
     /// Runs `f` over every part that has a visible document, scored on one
-    /// scale.
+    /// scale: with statistics the segments do not hold themselves when a
+    /// buffer is among them.
     fn searching<R>(
         &self,
         query: &BooleanQuery,
-        f: impl FnOnce(&IndexSearcher<'_, '_>) -> Result<R>,
+        f: impl FnOnce(&IndexSearcher<'_, '_>, Option<&Exact>) -> Result<R>,
     ) -> Result<R> {
         let request = live_request(&Clause::Boolean(Box::new(query.clone())))
             .ok_or(Error::UnsupportedQuery)?;
-        let live = self.live(&request)?;
+        let terms = chunks::terms(&request);
+        let live = self.live(&request, &terms)?;
         let live_inputs = live
             .iter()
-            .map(|l| l.as_ref().map(LiveSegment::inputs).transpose())
+            .map(|views| {
+                let inputs = views.iter().map(|v| v.chunk.segment.inputs());
+                inputs.collect::<lucene_search::Result<Vec<_>>>()
+            })
             .collect::<lucene_search::Result<Vec<_>>>()?;
         let sealed_inputs = self
             .parts
@@ -169,16 +183,38 @@ impl Snapshot {
             Some(avg_field_length(t.sum_total_term_freq, t.doc_count))
         };
 
+        let normless: Vec<(String, f32)> = fields
+            .iter()
+            .filter(|f| {
+                let info = self
+                    .schema
+                    .number(f)
+                    .and_then(|n| self.schema.fields().get(n));
+                info.is_some_and(|i| i.omit_norms)
+            })
+            .filter_map(|f| Some((f.clone(), average(f)?)))
+            .collect();
+
         let mut segments: Vec<OpenSegment<'_>> = Vec::with_capacity(self.parts.len());
         let mut norms: Vec<HashMap<String, FieldNorms<'_>>> = Vec::with_capacity(self.parts.len());
         for (i, (part, doc_base)) in self.parts.iter().zip(self.doc_bases()).enumerate() {
             let live_docs = (!part.mask.sees_all()).then_some(&*part.mask.bits);
-            if let (Some(Some(live)), Some(Some(inputs))) = (live.get(i), live_inputs.get(i)) {
-                segments.push(OpenSegment {
-                    live_docs,
-                    ..live.segment(inputs, doc_base)
-                });
-                norms.push(live.norms_with_average(&average));
+            for (view, inputs) in live
+                .iter()
+                .zip(&live_inputs)
+                .skip(i)
+                .take(1)
+                .flat_map(|(views, inputs)| views.iter().zip(inputs))
+            {
+                segments.push(view.segment(inputs, doc_base));
+                let mut own = view.chunk.segment.norms_with_average(&average);
+                // As a flushed segment scores a field without norms: each
+                // document a length of one, against the real average.
+                let max_doc = i32::try_from(view.chunk.len()).unwrap_or(i32::MAX);
+                own.extend(normless.iter().map(|(field, average)| {
+                    (field.clone(), FieldNorms::unnormed(max_doc, *average))
+                }));
+                norms.push(own);
             }
             if let (Source::Sealed(s), Some(Some(opened))) = (&part.source, sealed_inputs.get(i)) {
                 for segment in opened.as_open_segments() {
@@ -203,17 +239,27 @@ impl Snapshot {
             }
         }
         let norms: Vec<SegmentNorms<'_, '_>> = norms.iter().map(Some).collect();
-        f(&IndexSearcher::new(&segments, &norms)?)
+        let searcher = IndexSearcher::new(&segments, &norms)?;
+        if live.iter().all(Vec::is_empty) {
+            return f(&searcher, None);
+        }
+        let exact = Exact {
+            hidden: chunks::hidden(&terms, live.iter().flatten()),
+            terms,
+            totals: statistics,
+        };
+        f(&searcher, Some(&exact))
     }
 
-    /// Each buffer's visible postings for `request`, `None` for the other
-    /// parts.
-    fn live(&self, request: &LiveRequest) -> Result<Vec<Option<LiveSegment>>> {
+    /// Each buffer's postings for `request`, none for the other parts.
+    fn live(&self, request: &LiveRequest, terms: &Terms) -> Result<Vec<Vec<View>>> {
         self.parts
             .iter()
             .map(|p| match &p.source {
-                Source::Buffer(b) if p.mask.visible > 0 => b.live(request, &p.mask).map(Some),
-                _ => Ok(None),
+                Source::Buffer(b) if p.mask.visible > 0 => {
+                    b.chunks.view(b, request, terms, &p.mask)
+                }
+                _ => Ok(Vec::new()),
             })
             .collect()
     }
@@ -235,7 +281,7 @@ impl Snapshot {
             let base = *next;
             *next = next.saturating_add(p.mask.len);
             // Saturating at the end of the id space: `search` refuses a
-            // snapshot that large in `Buffer::live` and Lucene's own bound.
+            // snapshot that large in `Chunk::build` and Lucene's own bound.
             Some(i32::try_from(base).unwrap_or(i32::MAX))
         })
     }
@@ -376,17 +422,82 @@ fn matching(
     clause: &Clause,
     request: &LiveRequest,
 ) -> Result<FixedBitSet> {
-    let live = buffer.live(request, mask)?;
-    let inputs = live.inputs()?;
-    let segments = [OpenSegment {
-        live_docs: Some(&*mask.bits),
-        ..live.segment(&inputs, 0)
-    }];
+    let views = buffer
+        .chunks
+        .view(buffer, request, &chunks::terms(request), mask)?;
+    let inputs = views
+        .iter()
+        .map(|v| v.chunk.segment.inputs())
+        .collect::<lucene_search::Result<Vec<_>>>()?;
+    let segments: Vec<OpenSegment<'_>> = views
+        .iter()
+        .zip(&inputs)
+        .map(|(v, inputs)| v.segment(inputs, 0))
+        .collect();
     let mut query = BooleanQuery::new();
     query.filter.push(clause.clone());
     let mut bits = Bits(FixedBitSet::new(mask.len));
-    IndexSearcher::new(&segments, &[None])?.search_collector(&query, &mut bits)?;
+    let norms = vec![None; segments.len()];
+    IndexSearcher::new(&segments, &norms)?.search_collector(&query, &mut bits)?;
     Ok(bits.0)
+}
+
+impl View {
+    /// Its run as a segment of the search, for a buffer whose documents
+    /// start at `doc_base`.
+    fn segment<'a>(&'a self, inputs: &'a LiveInputs<'a>, doc_base: i32) -> OpenSegment<'a> {
+        let start = i32::try_from(self.chunk.start).unwrap_or(i32::MAX);
+        let base = doc_base.saturating_add(start);
+        OpenSegment {
+            live_docs: self.live.as_ref(),
+            ..self.chunk.segment.segment(inputs, base)
+        }
+    }
+}
+
+/// The statistics of exactly the documents a snapshot sees in its buffers,
+/// whose runs count every document, and of whole sealed segments.
+struct Exact {
+    terms: Terms,
+    /// By position in `terms`, the documents to leave out.
+    hidden: Vec<i64>,
+    totals: HashMap<String, Totals>,
+}
+
+impl StatisticsSource for Exact {
+    fn term_statistics(
+        &self,
+        field: &str,
+        term: &[u8],
+        local: TermStatistics,
+    ) -> lucene_search::Result<TermStatistics> {
+        let at = self
+            .terms
+            .binary_search_by(|(f, t)| (f.as_str(), t.as_slice()).cmp(&(field, term)));
+        let hidden = at.ok().and_then(|at| self.hidden.get(at)).copied();
+        Ok(TermStatistics {
+            doc_freq: local.doc_freq.saturating_sub(hidden.unwrap_or(0)),
+            // BM25 does not read `total_term_freq`.
+            ..local
+        })
+    }
+
+    fn collection_statistics(
+        &self,
+        field: &str,
+        local: Option<CollectionStatistics>,
+    ) -> lucene_search::Result<Option<CollectionStatistics>> {
+        Ok(self
+            .totals
+            .get(field)
+            .zip(local)
+            .map(|(t, local)| CollectionStatistics {
+                max_doc: local.max_doc,
+                doc_count: t.doc_count,
+                sum_total_term_freq: t.sum_total_term_freq,
+                sum_doc_freq: t.sum_doc_freq,
+            }))
+    }
 }
 
 impl Part {
@@ -427,8 +538,7 @@ impl Part {
             Source::Sealed(s) => s.key(doc),
             Source::Buffer(b) => u32::try_from(doc)
                 .ok()
-                .and_then(|d| b.entry(d))
-                .map(|e| e.key.clone())
+                .and_then(|d| b.key(d))
                 .ok_or_else(|| Error::Corrupt("a hit past the buffer".into())),
         }
     }

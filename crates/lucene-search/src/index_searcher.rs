@@ -389,6 +389,40 @@ impl<'s, 'a> IndexSearcher<'s, 'a> {
         })
     }
 
+    /// [`Self::search`] under the default BM25 with `source`'s statistics in
+    /// place of the segments' own, pruning as that search does (one after
+    /// [`Self::set_statistics`] visits every match). A term that brings its
+    /// own document frequency, above zero, keeps it; one that a function
+    /// query or a multi-term rewrite scores is not looked for. The searcher's norms
+    /// must hold the average length `source`'s collection statistics give.
+    ///
+    /// # Errors
+    /// As [`Self::search`], and whatever `source` reports.
+    pub fn search_with_statistics(
+        &self,
+        query: &BooleanQuery,
+        n: usize,
+        source: &dyn StatisticsSource,
+    ) -> Result<TopDocs> {
+        let rescored = self.rewrite_rescore(query)?;
+        let query = rewrite_structure(rescored.unwrap_or_else(|| query.clone()));
+        let (hits, total_hits) = crate::multi_segment::maxscore_counting_with_statistics(
+            self.segments,
+            &query,
+            self.norms,
+            n,
+            TOTAL_HITS_THRESHOLD,
+            source,
+        )?;
+        Ok(TopDocs {
+            total_hits,
+            score_docs: hits
+                .into_iter()
+                .map(|h| ShardScoreDoc::new(h.doc_id, h.score))
+                .collect(),
+        })
+    }
+
     /// `searchAfter(after, query, n)`: the top `n` below `after` (a global
     /// document id and its score; a hit ties it only with a larger id), counted
     /// as [`Self::search`] counts (`TopScoreDocCollectorManager(n, after,

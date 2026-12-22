@@ -4,7 +4,7 @@
 //! so far visible, to every reader. A database needs more: a search *as of a
 //! commit timestamp*, that sees every commit up to it, none after it, and no
 //! half of one, however many writers run meanwhile. This crate adds that on
-//! top of the existing crates and changes none of them, so an engine that
+//! top of the existing crates, so an engine that
 //! wants refresh semantics (`lucene-engine`, OpenSearch) is unaffected.
 //!
 //! # Model
@@ -56,14 +56,17 @@
 //!
 //! # Status
 //!
-//! No engine uses this crate yet, and its API may still change. The buffer
-//! keeps each document as given beside plain per-term lists: about 3 KB of
-//! heap for a version of 50 tokens, where the buffers of
-//! `lucene_index::concurrent_writer` take about 0.4 KB. Seal early, or
-//! budget for it.
+//! No engine uses this crate yet, and its API may still change.
+//!
+//! The buffer is [`lucene_index::concurrent_writer::VersionBuffer`], the
+//! storage near-real-time search reads: about 240 bytes of heap for a version
+//! of 50 tokens. What a search encodes of it is kept and shared by later
+//! searches for the same terms, whatever timestamp they read at, so only the
+//! first search for a term pays for the whole buffer.
 #![forbid(unsafe_code)]
 
 mod buffer;
+mod chunks;
 mod document;
 mod error;
 mod gate;

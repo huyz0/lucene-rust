@@ -1,20 +1,18 @@
-//! The versions not sealed yet: their documents, postings and vectors in
-//! memory.
+//! The versions not sealed yet: their postings, keys and vectors in memory.
 
 use std::collections::HashMap;
+use std::ops::Range;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard};
 
 use lucene_codecs::buffer_vectors::{BufferGraph, BufferVector};
-use lucene_codecs::field_infos::{FieldInfo, IndexOptions};
-use lucene_codecs::postings_writer::TermPostings;
-use lucene_index::concurrent_writer::LiveRequest;
-use lucene_index::index_writer::VectorValue;
-use lucene_search::live_segment::{LiveField, LiveSegment};
+use lucene_index::concurrent_writer::{LiveBuffer, LiveRequest, VersionBuffer};
+use lucene_index::index_writer::{DocumentVector, ExplicitDocument, ExplicitFields, VectorValue};
 use lucene_util::fixed_bit_set::FixedBitSet;
 
-use crate::document::{has_positions, Document, Schema};
-use crate::versions::{Mask, Versions, Weight};
+use crate::chunks::Chunks;
+use crate::document::{Document, Schema};
+use crate::versions::{Versions, Weight};
 use crate::{Error, Result, Ts};
 
 /// Lucene's own HNSW build parameters (`Lucene99HnswVectorsFormat`).
@@ -26,40 +24,89 @@ const GRAPH_BATCH: usize = 64;
 /// The most vectors a [`BufferGraph`] takes.
 const MAX_VECTORS: usize = 1 << 24;
 
-/// One term's buffered postings.
-#[derive(Debug, Default)]
-struct Postings {
-    /// `(doc, freq)`, documents ascending.
-    docs: Vec<(i32, i32)>,
-    /// Every document's positions, end to end: `freq` of them each.
-    positions: Vec<i32>,
-}
-
-#[derive(Debug, Default)]
-struct FieldTerms {
-    terms: HashMap<Box<[u8]>, Postings>,
-    /// One per document; `0` where the document lacks the field.
-    norms: Vec<i64>,
-}
-
-/// One buffered version.
-#[derive(Debug)]
-pub(crate) struct Entry {
-    pub(crate) key: Vec<u8>,
-    pub(crate) doc: Document,
-    /// The key's previous version in this buffer.
-    previous: Option<u32>,
-}
-
+/// The documents one commit adds, checked ([`Schema::check`]).
 #[derive(Default)]
+pub(crate) struct Batch {
+    keys: Vec<Vec<u8>>,
+    docs: Vec<ExplicitDocument>,
+    vectors: Vec<Vec<DocumentVector>>,
+}
+
+impl Batch {
+    pub(crate) fn push(&mut self, key: Vec<u8>, doc: Document) {
+        self.keys.push(key);
+        self.docs.push(ExplicitDocument {
+            stored: Vec::new(),
+            fields: ExplicitFields {
+                inverted: doc.inverted,
+                ..ExplicitFields::default()
+            },
+        });
+        self.vectors.push(doc.vectors);
+    }
+}
+
+/// Each document's key, and the documents of a key.
+#[derive(Default)]
+struct Keys {
+    bytes: Vec<u8>,
+    /// Where each document's key ends in `bytes`.
+    ends: Vec<usize>,
+    /// By a key's hash, the newest document with one of that hash.
+    newest: HashMap<u64, u32>,
+    /// Each document's predecessor with a key of the same hash; itself for
+    /// none.
+    previous: Vec<u32>,
+}
+
+impl Keys {
+    fn hash(&self, key: &[u8]) -> u64 {
+        std::hash::BuildHasher::hash_one(self.newest.hasher(), key)
+    }
+
+    fn push(&mut self, key: &[u8], doc: u32) {
+        let previous = self.newest.insert(self.hash(key), doc).unwrap_or(doc);
+        self.previous.push(previous);
+        self.bytes.extend_from_slice(key);
+        self.ends.push(self.bytes.len());
+    }
+
+    fn get(&self, doc: u32) -> Option<&[u8]> {
+        let at = usize::try_from(doc).ok()?;
+        let end = *self.ends.get(at)?;
+        let start = at
+            .checked_sub(1)
+            .map_or(Some(0), |p| self.ends.get(p).copied())?;
+        self.bytes.get(start..end)
+    }
+
+    /// `key`'s documents, newest first.
+    fn documents<'a>(&'a self, key: &'a [u8]) -> impl Iterator<Item = u32> + 'a {
+        let newest = self.newest.get(&self.hash(key)).copied();
+        std::iter::successors(newest, |&doc| {
+            let previous = *self.previous.get(usize::try_from(doc).ok()?)?;
+            (previous != doc).then_some(previous)
+        })
+        .filter(move |&doc| self.get(doc) == Some(key))
+    }
+}
+
 struct Inner {
-    /// By field number.
-    fields: Vec<FieldTerms>,
-    entries: Vec<Arc<Entry>>,
-    /// Each key's newest version here.
-    latest: HashMap<Vec<u8>, u32>,
+    storage: VersionBuffer,
+    keys: Keys,
+    /// Each vector's document and field number, documents ascending. The
+    /// graphs share the values.
+    vectors: Vec<(u32, u32, VectorValue)>,
     /// The versions outside this buffer that ended while it was active.
     ended_elsewhere: Vec<(Vec<u8>, Ts)>,
+}
+
+/// One document to seal.
+pub(crate) struct Kept {
+    pub(crate) doc: u32,
+    pub(crate) key: Vec<u8>,
+    pub(crate) fields: ExplicitFields,
+    pub(crate) vectors: Vec<DocumentVector>,
 }
 
 /// See the module documentation. Appended to by one thread at a time (the
@@ -72,6 +119,8 @@ pub(crate) struct Buffer {
     /// A sealed segment took over: the graphs are not grown any more.
     retired: AtomicBool,
     pub(crate) versions: Versions,
+    /// What earlier searches encoded.
+    pub(crate) chunks: Chunks,
 }
 
 impl Buffer {
@@ -95,16 +144,18 @@ impl Buffer {
                 .map(Some)
             })
             .collect::<std::result::Result<_, _>>()?;
-        let mut inner = Inner::default();
-        inner
-            .fields
-            .resize_with(schema.fields().len(), FieldTerms::default);
         Ok(Buffer {
             versions: Versions::new(schema.fields().len()),
+            inner: RwLock::new(Inner {
+                storage: schema.new_storage(),
+                keys: Keys::default(),
+                vectors: Vec::new(),
+                ended_elsewhere: Vec::new(),
+            }),
             schema,
-            inner: RwLock::new(inner),
             graphs,
             retired: AtomicBool::new(false),
+            chunks: Chunks::default(),
         })
     }
 
@@ -114,75 +165,73 @@ impl Buffer {
         self.inner.read().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Whether another `n` documents fit, whatever vectors they have.
-    pub(crate) fn has_room(&self, n: usize) -> bool {
+    /// Whether `batch` fits, whatever vectors it has.
+    pub(crate) fn has_room(&self, batch: &Batch) -> bool {
+        let n = batch.docs.len();
         // `IndexWriter.MAX_DOCS` leaves room below `i32::MAX`; a buffer near
         // either is far past being worth sealing.
         let graphs = self.graphs.iter().flatten().map(BufferGraph::len);
         let vectors = usize::try_from(graphs.max().unwrap_or(0)).unwrap_or(usize::MAX);
-        self.versions.len().saturating_add(n) < 1 << 30 && vectors.saturating_add(n) <= MAX_VECTORS
+        self.versions.len().saturating_add(n) < 1 << 30
+            && vectors.saturating_add(n) <= MAX_VECTORS
+            && self.read().storage.has_room(&batch.docs)
     }
 
     /// Nothing for a seal to write.
     pub(crate) fn is_empty(&self) -> bool {
         let inner = self.read();
-        inner.entries.is_empty() && inner.ended_elsewhere.is_empty()
+        inner.storage.is_empty() && inner.ended_elsewhere.is_empty()
     }
 
-    /// Adds a checked document ([`Schema::check`]) beginning at `begin`.
-    pub(crate) fn push(&self, begin: Ts, key: Vec<u8>, doc: Document) -> Result<()> {
+    /// Adds documents beginning at `begin`.
+    pub(crate) fn push(&self, begin: Ts, batch: Batch) -> Result<()> {
+        let weights: Vec<Vec<Weight>> = batch.docs.iter().map(|d| self.weigh(d)).collect();
         let mut guard = self.inner.write().map_err(|_| Error::Poisoned)?;
         let inner = &mut *guard;
-        let doc_id = u32::try_from(inner.entries.len()).map_err(|_| Error::Full)?;
-        let id = i32::try_from(doc_id).map_err(|_| Error::Full)?;
-        let mut weights = vec![Weight::default(); self.schema.fields().len()];
-        for f in &doc.inverted {
-            let number = usize::try_from(f.field_number).unwrap_or(usize::MAX);
-            let (Some(field), Some(weight)) =
-                (inner.fields.get_mut(number), weights.get_mut(number))
-            else {
-                continue; // refused by the check
-            };
-            if f.terms.is_empty() {
-                continue; // no term: as Lucene, the document lacks the field
-            }
-            weight.present = true;
-            for t in f.terms.iter() {
-                weight.total_term_freq = weight.total_term_freq.saturating_add(i64::from(t.freq));
-                weight.doc_freq = weight.doc_freq.saturating_add(1);
-                // Looked up borrowed first: most terms are known, and a term
-                // is only copied when it is new.
-                let postings = match field.terms.get_mut(t.term) {
-                    Some(p) => p,
-                    None => field.terms.entry(t.term.into()).or_default(),
+        let added = inner.storage.append(batch.docs)?;
+        for (((id, key), vectors), weights) in
+            added.zip(&batch.keys).zip(batch.vectors).zip(&weights)
+        {
+            let doc = id.cast_unsigned();
+            for v in vectors {
+                let Some(number) = self.schema.number(&v.field_name) else {
+                    continue; // refused by the check
                 };
-                postings.docs.push((id, t.freq));
-                postings.positions.extend_from_slice(t.positions);
+                if let Some(graph) = self.graph(number) {
+                    graph.push(
+                        id,
+                        match &v.value {
+                            VectorValue::Float32(f) => BufferVector::Float32(Arc::clone(f)),
+                            VectorValue::Byte(b) => BufferVector::Byte(Arc::clone(b)),
+                        },
+                    )?;
+                }
+                let number = u32::try_from(number).unwrap_or(u32::MAX);
+                inner.vectors.push((doc, number, v.value));
             }
-            let at = inner.entries.len();
-            field.norms.resize(at, 0);
-            field.norms.push(f.norm.unwrap_or(0));
+            inner.keys.push(key, doc);
+            self.versions.push(begin, weights);
         }
-        for v in &doc.vectors {
-            let graph = self
-                .schema
-                .number(&v.field_name)
-                .and_then(|n| self.graphs.get(n))
-                .and_then(Option::as_ref);
-            if let Some(graph) = graph {
-                graph.push(
-                    id,
-                    match &v.value {
-                        VectorValue::Float32(f) => BufferVector::Float32(Arc::clone(f)),
-                        VectorValue::Byte(b) => BufferVector::Byte(Arc::clone(b)),
-                    },
-                )?;
-            }
-        }
-        let previous = inner.latest.insert(key.clone(), doc_id);
-        inner.entries.push(Arc::new(Entry { key, doc, previous }));
-        self.versions.push(begin, &weights);
         Ok(())
+    }
+
+    /// What `doc` adds to each field's statistics.
+    fn weigh(&self, doc: &ExplicitDocument) -> Vec<Weight> {
+        let mut weights = vec![Weight::default(); self.schema.fields().len()];
+        for f in &doc.fields.inverted {
+            let number = usize::try_from(f.field_number).unwrap_or(usize::MAX);
+            if let Some(weight) = weights.get_mut(number) {
+                // A field of no term adds nothing: as Lucene, the document
+                // lacks it.
+                weight.doc_freq = u32::try_from(f.terms.len()).unwrap_or(u32::MAX);
+                weight.total_term_freq = f
+                    .terms
+                    .iter()
+                    .map(|t| t.freq.cast_unsigned())
+                    .fold(0, u32::saturating_add);
+            }
+        }
+        weights
     }
 
     /// Records that `key`'s version in an older part ended at `ts`, for the
@@ -197,25 +246,53 @@ impl Buffer {
         self.read().ended_elsewhere.clone()
     }
 
-    pub(crate) fn entry(&self, doc: u32) -> Option<Arc<Entry>> {
-        let inner = self.read();
-        inner.entries.get(usize::try_from(doc).ok()?).cloned()
+    pub(crate) fn key(&self, doc: u32) -> Option<Vec<u8>> {
+        self.read().keys.get(doc).map(<[u8]>::to_vec)
     }
 
     /// `key`'s versions here, newest first, until `stop` takes one.
     pub(crate) fn find(&self, key: &[u8], mut stop: impl FnMut(u32) -> bool) -> Option<u32> {
+        self.read().keys.documents(key).find(|&doc| stop(doc))
+    }
+
+    /// Those of documents `docs` that `keep` takes, as they were given.
+    pub(crate) fn documents(
+        &self,
+        docs: Range<u32>,
+        keep: impl Fn(u32) -> bool,
+    ) -> Result<Vec<Kept>> {
         let inner = self.read();
-        let mut at = inner.latest.get(key).copied();
-        while let Some(doc) = at {
-            if stop(doc) {
-                return Some(doc);
-            }
-            at = inner
-                .entries
-                .get(usize::try_from(doc).ok()?)
-                .and_then(|e| e.previous);
+        let range = docs.start.cast_signed()..docs.end.cast_signed();
+        let documents = inner.storage.documents(range)?;
+        let mut out = Vec::new();
+        for (doc, document) in docs.zip(documents).filter(|(d, _)| keep(*d)) {
+            let from = inner.vectors.partition_point(|(d, _, _)| *d < doc);
+            let vectors = inner
+                .vectors
+                .iter()
+                .skip(from)
+                .take_while(|(d, _, _)| *d == doc)
+                .filter_map(|(_, number, value)| {
+                    let field = self.schema.fields().get(usize::try_from(*number).ok()?)?;
+                    Some(DocumentVector {
+                        field_name: field.name.clone(),
+                        value: value.clone(),
+                    })
+                })
+                .collect();
+            out.push(Kept {
+                doc,
+                key: inner.keys.get(doc).unwrap_or_default().to_vec(),
+                fields: document.fields,
+                vectors,
+            });
         }
-        None
+        Ok(out)
+    }
+
+    /// The postings of documents `docs`, whichever of them are visible.
+    pub(crate) fn postings(&self, docs: Range<i32>, request: &LiveRequest) -> Result<LiveBuffer> {
+        Ok(self.read().storage.read(docs, request)?)
     }
 
     /// Inserts pending vectors into the graphs. Until then searches score
@@ -244,56 +321,6 @@ impl Buffer {
     /// The graph of vector field `number`.
     pub(crate) fn graph(&self, number: usize) -> Option<&BufferGraph> {
         self.graphs.get(number).and_then(Option::as_ref)
-    }
-
-    /// The visible documents' postings for `request`'s terms, as a segment.
-    /// Its frequencies and statistics count nothing `mask` hides.
-    pub(crate) fn live(&self, request: &LiveRequest, mask: &Mask) -> Result<LiveSegment> {
-        let mut fields = Vec::with_capacity(request.fields.len());
-        {
-            let inner = self.read();
-            for wanted in &request.fields {
-                let Some(number) = self.schema.number(&wanted.field) else {
-                    continue; // a field nobody has matches nothing
-                };
-                let (Some(info), Some(field), Some(totals)) = (
-                    self.schema.fields().get(number),
-                    inner.fields.get(number),
-                    mask.totals.get(number),
-                ) else {
-                    continue;
-                };
-                let positions = wanted.positions && has_positions(info);
-                let mut terms: Vec<&[u8]> = wanted.terms.iter().map(Vec::as_slice).collect();
-                terms.sort_unstable();
-                terms.dedup();
-                let terms: Vec<TermPostings> = terms
-                    .into_iter()
-                    .filter_map(|t| {
-                        let (term, postings) = field.terms.get_key_value(t)?;
-                        visible_postings(term, postings, mask, positions)
-                    })
-                    .collect();
-                fields.push(LiveField {
-                    info: read_info(info, positions),
-                    terms,
-                    norms: (!info.omit_norms && info.index_options != IndexOptions::None).then(
-                        || {
-                            let n = field.norms.len().min(mask.len);
-                            let mut norms = field.norms.get(..n).unwrap_or_default().to_vec();
-                            norms.resize(mask.len, 0);
-                            norms
-                        },
-                    ),
-                    num_terms: i64::try_from(field.terms.len()).unwrap_or(i64::MAX),
-                    sum_total_term_freq: totals.sum_total_term_freq,
-                    sum_doc_freq: totals.sum_doc_freq,
-                    doc_count: i32::try_from(totals.doc_count).unwrap_or(i32::MAX),
-                });
-            }
-        }
-        let max_doc = i32::try_from(mask.len).map_err(|_| Error::Full)?;
-        Ok(LiveSegment::build(&fields, max_doc, &[])?)
     }
 
     /// How many of `graph`'s vectors belong to the first `len` documents, and
@@ -334,42 +361,4 @@ impl Buffer {
         }
         (count, Some(ordinals))
     }
-}
-
-/// `info` as the encoded segment records it: without positions nobody reads,
-/// which cost several times what documents and frequencies do.
-fn read_info(info: &FieldInfo, positions: bool) -> FieldInfo {
-    let mut info = info.clone();
-    if has_positions(&info) && !positions {
-        info.index_options = IndexOptions::DocsAndFreqs;
-    }
-    // Only its terms are encoded.
-    info.vector_dimension = 0;
-    info
-}
-
-/// `postings` restricted to `mask`; `None` when nothing is left.
-fn visible_postings(
-    term: &[u8],
-    postings: &Postings,
-    mask: &Mask,
-    positions: bool,
-) -> Option<TermPostings> {
-    let mut out = TermPostings {
-        term: term.to_vec(),
-        ..TermPostings::default()
-    };
-    let mut at = 0usize;
-    for &(doc, freq) in &postings.docs {
-        let end = at.saturating_add(usize::try_from(freq).unwrap_or(0));
-        if usize::try_from(doc).is_ok_and(|d| mask.sees(d)) {
-            out.docs.push((doc, freq));
-            if positions {
-                out.positions
-                    .push(postings.positions.get(at..end)?.to_vec());
-            }
-        }
-        at = end;
-    }
-    (!out.docs.is_empty()).then_some(out)
 }

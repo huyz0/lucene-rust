@@ -6,6 +6,7 @@
 //! documents after them, with a key and an end but no term and no begin, say
 //! that the key's version in an older segment ended.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use lucene_codecs::doc_values;
@@ -114,52 +115,6 @@ pub(crate) fn write(
     configure: impl FnOnce(&mut IndexWriter<'_>) -> lucene_index::index_writer::Result<()>,
 ) -> Result<Written> {
     let reserved = Reserved::of(schema)?;
-    let mut docs = Vec::new();
-    let mut explicit = Vec::new();
-    let mut vectors = Vec::new();
-    for (doc, (begin, end)) in (0u32..).zip(buffer.versions.all()) {
-        if end.is_some_and(|e| e <= horizon) {
-            continue;
-        }
-        let Some(entry) = buffer.entry(doc) else {
-            continue;
-        };
-        let mut term = InvertedTerms::with_capacity(1, entry.key.len(), 0);
-        term.push::<&[u8]>(&entry.key, 1, &[], &[], &[]);
-        let mut inverted = entry.doc.inverted.clone();
-        inverted.push(InvertedField {
-            field_number: reserved.key,
-            terms: term,
-            norm: None,
-        });
-        let mut values = vec![key_value(reserved, &entry.key), long(reserved.begin, begin)];
-        values.extend(end.map(|e| long(reserved.end, e)));
-        explicit.push(ExplicitDocument {
-            stored: Vec::new(),
-            fields: ExplicitFields {
-                inverted,
-                doc_values: values,
-                ..ExplicitFields::default()
-            },
-        });
-        vectors.push(entry.doc.vectors.clone());
-        docs.push(doc);
-    }
-    let ended = buffer.ended_elsewhere();
-    for (key, ts) in &ended {
-        explicit.push(ExplicitDocument {
-            stored: Vec::new(),
-            fields: ExplicitFields {
-                doc_values: vec![key_value(reserved, key), long(reserved.end, *ts)],
-                ..ExplicitFields::default()
-            },
-        });
-        vectors.push(Vec::new());
-    }
-    let written = Written {
-        docs,
-        ends: ended.len(),
-    };
     let mut writer = IndexWriter::open(dir, Vec::new(), "Lucene104", LATEST)?;
     // One segment, whose document ids are the order they are added in.
     writer.set_max_buffered_docs(i32::MAX)?;
@@ -174,12 +129,70 @@ pub(crate) fn write(
         (HORIZON.into(), horizon.to_string()),
         (SCHEMA.into(), describe(schema)),
     ]);
+    let mut docs = Vec::new();
+    let len = u32::try_from(buffer.versions.len()).map_err(|_| Error::Full)?;
+    let window = len.div_ceil(WINDOWS).max(SMALLEST_WINDOW);
+    let mut start = 0;
+    while start < len {
+        let end = start.saturating_add(window).min(len);
+        // One read of its end for a version, which a commit may set now.
+        let versions: HashMap<u32, (Ts, Option<Ts>)> = (start..end)
+            .filter_map(|doc| Some((doc, buffer.versions.of(doc)?)))
+            .filter(|(_, (_, end))| end.is_none_or(|e| e > horizon))
+            .collect();
+        let (mut explicit, mut vectors) = (Vec::new(), Vec::new());
+        for kept in buffer.documents(start..end, |doc| versions.contains_key(&doc))? {
+            let Some(&(begin, end)) = versions.get(&kept.doc) else {
+                continue;
+            };
+            let mut term = InvertedTerms::with_capacity(1, kept.key.len(), 0);
+            term.push::<&[u8]>(&kept.key, 1, &[], &[], &[]);
+            let mut fields = kept.fields;
+            fields.inverted.push(InvertedField {
+                field_number: reserved.key,
+                terms: term,
+                norm: None,
+            });
+            fields.doc_values = vec![key_value(reserved, &kept.key), long(reserved.begin, begin)];
+            fields.doc_values.extend(end.map(|e| long(reserved.end, e)));
+            explicit.push(ExplicitDocument {
+                stored: Vec::new(),
+                fields,
+            });
+            vectors.push(kept.vectors);
+            docs.push(kept.doc);
+        }
+        if !explicit.is_empty() {
+            writer.add_explicit_documents_with_vectors(None, explicit, vectors)?;
+        }
+        start = end;
+    }
+    let ended = buffer.ended_elsewhere();
+    let explicit: Vec<ExplicitDocument> = ended
+        .iter()
+        .map(|(key, ts)| ExplicitDocument {
+            stored: Vec::new(),
+            fields: ExplicitFields {
+                doc_values: vec![key_value(reserved, key), long(reserved.end, *ts)],
+                ..ExplicitFields::default()
+            },
+        })
+        .collect();
     if !explicit.is_empty() {
-        writer.add_explicit_documents_with_vectors(None, explicit, vectors)?;
+        writer.add_explicit_documents(explicit)?;
     }
     writer.commit()?;
-    Ok(written)
+    Ok(Written {
+        docs,
+        ends: ended.len(),
+    })
 }
+
+/// A buffer is written in this many parts at most, each at least this many
+/// documents, so few of them are held twice: each part goes through every
+/// term of the buffer.
+const WINDOWS: u32 = 8;
+const SMALLEST_WINDOW: u32 = 16_384;
 
 fn key_value(reserved: Reserved, key: &[u8]) -> StoredField {
     StoredField {

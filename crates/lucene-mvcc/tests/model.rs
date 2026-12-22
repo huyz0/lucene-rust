@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use lucene_codecs::field_infos::{
     FieldInfo, IndexOptions, VectorEncoding, VectorSimilarityFunction,
 };
+use lucene_index::index_writer::{InvertedField, InvertedTerms};
 use lucene_mvcc::{Change, Document, Error, Hit, Schema, Snapshot, VersionedIndex};
 use lucene_search::knn_search::KnnTarget;
 use lucene_search::query::{BooleanQuery, Clause, PhraseQuery, TermQuery};
@@ -28,11 +29,12 @@ impl Rng {
     }
 }
 
-/// A row: its words, its tag, and its vector when it has one.
+/// A row: its words, its tags, and its vector when it has one.
 #[derive(Debug, Clone, PartialEq)]
 struct Row {
     body: Vec<String>,
-    tag: String,
+    /// Up to three of them.
+    tags: BTreeSet<String>,
     vector: Option<Vec<f32>>,
 }
 
@@ -43,16 +45,25 @@ impl Row {
             .collect();
         Row {
             body,
-            tag: format!("t{}", rng.next(3)),
+            tags: (0..rng.next(4))
+                .map(|_| format!("t{}", rng.next(3)))
+                .collect(),
             vector: (rng.next(4) > 0)
                 .then(|| (0..4).map(|_| rng.next(1000) as f32 / 100.0).collect()),
         }
     }
 
     fn document(&self) -> Document {
-        let doc = Document::default()
-            .with_text(0, &self.body)
-            .with_keyword(1, self.tag.as_bytes());
+        let mut doc = Document::default().with_text(0, &self.body);
+        let mut terms = InvertedTerms::new();
+        for t in &self.tags {
+            terms.push::<&[u8]>(t.as_bytes(), 1, &[], &[], &[]);
+        }
+        doc.inverted.push(InvertedField {
+            field_number: 1,
+            terms,
+            norm: None,
+        });
         match &self.vector {
             Some(v) => doc.with_vector("vec", v.clone()),
             None => doc,
@@ -102,14 +113,29 @@ fn cases(rng: &mut Rng) -> Vec<Case> {
     q.filter.push(term("tag", &tag));
     q.must_not.push(term("body", &b));
     let (ha, hb, t) = (has(&a), has(&b), tag.clone());
-    out.push((q, Box::new(move |r| ha(r) && r.tag == t && !hb(r))));
+    out.push((q, Box::new(move |r| ha(r) && r.tags.contains(&t) && !hb(r))));
     let mut q = BooleanQuery::new();
     q.must
         .push(Clause::Phrase(PhraseQuery::new("body", [a.as_str(), &b])));
     out.push((
         q,
-        Box::new(move |r| r.body.windows(2).any(|w| w[0] == a && w[1] == b)),
+        Box::new({
+            let (a, b) = (a.clone(), b.clone());
+            move |r| r.body.windows(2).any(|w| w[0] == a && w[1] == b)
+        }),
     ));
+    // A field without norms, some documents with several terms, scored.
+    let mut q = BooleanQuery::new();
+    q.should.push(term("tag", &tag));
+    q.should.push(term("body", &a));
+    let (ha, t) = (has(&a), tag.clone());
+    out.push((q, Box::new(move |r| ha(r) || r.tags.contains(&t))));
+    // A term that brings its document frequency, no more than what is hidden.
+    let mut q = BooleanQuery::new();
+    q.must.push(Clause::Term(
+        TermQuery::new("body", a.as_bytes().to_vec()).with_doc_freq(1),
+    ));
+    out.push((q, Box::new(has(&a))));
     let mut q = BooleanQuery::new();
     q.must.push(term("nowhere", "x"));
     out.push((q, Box::new(|_| false)));
@@ -150,7 +176,7 @@ fn check(snapshot: &Snapshot, state: &State, rng: &mut Rng) {
     for filter in [None, Some(term("tag", &tag))] {
         let mut want: Vec<f32> = state
             .values()
-            .filter(|r| filter.is_none() || r.tag == tag)
+            .filter(|r| filter.is_none() || r.tags.contains(&tag))
             .filter_map(|r| Some(score(&target, r.vector.as_ref()?)))
             .collect();
         want.sort_by(|a, b| b.total_cmp(a));
@@ -401,6 +427,68 @@ fn buffered_scores_are_those_of_an_index_of_the_visible_rows() {
     }
 }
 
+/// Buffers long enough to be encoded in several runs, which later searches
+/// go on using: whichever snapshot asks, held or new, at whatever timestamp,
+/// it gets the scores an index of just its rows gives.
+#[test]
+fn runs_encoded_for_one_snapshot_serve_the_others() {
+    let mut rng = Rng(21);
+    let index = VersionedIndex::new(schema()).unwrap();
+    let mut state: State = BTreeMap::new();
+    let queries: Vec<BooleanQuery> = (0..4)
+        .flat_map(|_| cases(&mut rng).into_iter().map(|(q, _)| q))
+        .collect();
+    let mut held: Vec<(Snapshot, State)> = Vec::new();
+    for ts in 1..=40u64 {
+        // Commits of very different sizes, over keys that repeat.
+        let n = [1, 40, 300, 700][rng.next(4) as usize];
+        let batch: BTreeMap<Vec<u8>, Option<Row>> = (0..n)
+            .map(|_| {
+                let key = format!("k{}", rng.next(3000)).into_bytes();
+                (key, (rng.next(8) > 0).then(|| Row::random(&mut rng)))
+            })
+            .collect();
+        for (key, row) in &batch {
+            match row {
+                Some(r) => state.insert(key.clone(), r.clone()),
+                None => state.remove(key),
+            };
+        }
+        let batch: Commit = batch.into_iter().collect();
+        index.apply(ts, changes(&batch)).unwrap();
+        if ts % 8 == 0 {
+            held.push((index.snapshot(ts).unwrap(), state.clone()));
+        }
+        // Encodes the newest documents, past what the held ones see.
+        let now = index.snapshot(ts).unwrap();
+        for q in &queries {
+            now.search(q, 10).unwrap();
+        }
+    }
+    assert!(index.buffered() > 5_000);
+    for (snapshot, state) in &held {
+        let fresh = VersionedIndex::new(schema()).unwrap();
+        let rows: Commit = state
+            .iter()
+            .map(|(k, r)| (k.clone(), Some(r.clone())))
+            .collect();
+        fresh.apply(1, changes(&rows)).unwrap();
+        fresh.seal(&ByteBuffersDirectory::new(), 0).unwrap();
+        let flushed = fresh.snapshot(1).unwrap();
+        for q in &queries {
+            let scores = |s: &Snapshot| -> BTreeMap<Vec<u8>, f32> {
+                let hits = s.search(q, 10_000).unwrap();
+                hits.into_iter().map(|h| (h.key, h.score)).collect()
+            };
+            assert_eq!(scores(snapshot), scores(&flushed), "{q:?}");
+            // Pruned as the exhaustive one ranks.
+            let all = snapshot.search(q, 10_000).unwrap();
+            assert_eq!(snapshot.search(q, 7).unwrap(), all[..all.len().min(7)]);
+            assert_eq!(snapshot.count(q).unwrap(), all.len() as u64);
+        }
+    }
+}
+
 /// A commit applied while a seal writes its file ends versions the file
 /// holds as open, in memory at once and after a restart.
 #[test]
@@ -601,7 +689,31 @@ fn refusals_change_nothing() {
             ..Document::default()
         },
     ];
-    for doc in bad {
+    // Terms no analysis gives: (term, freq, positions, an offset).
+    type Term<'a> = (&'a str, i32, &'a [i32], &'a [(i32, i32)]);
+    let malformed: [&[Term<'_>]; 6] = [
+        &[("x", 1, &[0], &[]), ("x", 1, &[1], &[])],
+        &[("x", 0, &[], &[])],
+        &[("x", 2, &[0], &[])],
+        &[("x", 2, &[3, 1], &[])],
+        &[("x", 1, &[0], &[(0, 1)])],
+        &[("x", i32::MAX, &[], &[]), ("y", 1, &[0], &[])],
+    ];
+    let malformed = malformed.into_iter().map(|terms| {
+        let mut inverted = InvertedTerms::new();
+        for (term, freq, positions, offsets) in terms {
+            inverted.push::<&[u8]>(term.as_bytes(), *freq, positions, offsets, &[]);
+        }
+        Document {
+            inverted: vec![InvertedField {
+                field_number: 0,
+                terms: inverted,
+                norm: Some(1),
+            }],
+            vectors: Vec::new(),
+        }
+    });
+    for doc in bad.into_iter().chain(malformed) {
         let e = index.apply(6, vec![Change::upsert("b", ok()), Change::upsert("c", doc)]);
         assert!(matches!(e, Err(Error::InvalidDocument(_))), "{e:?}");
     }
@@ -793,4 +905,66 @@ fn schemas_the_index_cannot_hold_are_refused() {
     for fields in bad {
         assert!(matches!(Schema::new(fields), Err(Error::InvalidSchema(_))));
     }
+}
+
+/// `FieldInvertState.length` is an `int`.
+#[test]
+fn a_field_of_more_tokens_than_an_int_counts_is_refused() {
+    let body = FieldInfo::new("body", 0).with_index_options(IndexOptions::DocsAndFreqs);
+    let index = VersionedIndex::new(Schema::new(vec![body]).unwrap()).unwrap();
+    let doc = |more: i32| {
+        let mut terms = InvertedTerms::new();
+        for (t, freq) in [("x", i32::MAX - 1), ("y", more)] {
+            terms.push::<&[u8]>(t.as_bytes(), freq, &[], &[], &[]);
+        }
+        Document {
+            inverted: vec![InvertedField {
+                field_number: 0,
+                terms,
+                norm: Some(1),
+            }],
+            vectors: Vec::new(),
+        }
+    };
+    let put = |ts, more| index.apply(ts, vec![Change::upsert("a", doc(more))]);
+    assert!(matches!(put(1, 2), Err(Error::InvalidDocument(_))));
+    put(1, 1).unwrap();
+    let mut q = BooleanQuery::new();
+    q.must.push(term("body", "y"));
+    assert_eq!(index.snapshot(1).unwrap().search(&q, 1).unwrap().len(), 1);
+}
+
+/// Byte vectors are searched in memory and after a seal alike.
+#[test]
+fn byte_vectors_are_found_buffered_and_sealed() {
+    let field = FieldInfo::new("vec", 0).with_vectors(
+        2,
+        VectorEncoding::Byte,
+        VectorSimilarityFunction::Euclidean,
+    );
+    let index = VersionedIndex::new(Schema::new(vec![field]).unwrap()).unwrap();
+    let doc = |x: u8| Document {
+        inverted: Vec::new(),
+        vectors: vec![lucene_index::index_writer::DocumentVector::byte(
+            "vec",
+            vec![x; 2],
+        )],
+    };
+    let batch = (0..9u8).map(|x| Change::upsert(vec![x], doc(x))).collect();
+    index.apply(1, batch).unwrap();
+    let nearest = || {
+        let s = index.snapshot(1).unwrap();
+        let hits = s
+            .knn("vec", &KnnTarget::Byte(vec![4; 2]), 3, 9, 0, None)
+            .unwrap();
+        assert_eq!(hits[0].key, [4]);
+        assert_eq!(hits[0].score, 1.0);
+        keys(&hits)
+    };
+    let buffered = nearest();
+    index
+        .seal(&ByteBuffersDirectory::new(), 0)
+        .unwrap()
+        .unwrap();
+    assert_eq!(nearest(), buffered);
 }
