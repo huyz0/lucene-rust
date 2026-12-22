@@ -754,6 +754,11 @@ public class AcceleratedEngine extends Engine {
         }
     }
 
+    /** UID lookups read postings and doc values only. Avoid building the stored-fields layer for each version map miss. */
+    private SearcherSupplier versionLookupSupplier() {
+        return super.acquireSearcherSupplier(java.util.function.Function.identity(), SearcherScope.INTERNAL);
+    }
+
     private OpVsEngineDocStatus compareOpToLuceneDocBasedOnSeqNo(final Operation op) throws IOException {
         assert op.seqNo() != SequenceNumbers.UNASSIGNED_SEQ_NO : "resolving ops based on seq# but no seqNo is found";
         final OpVsEngineDocStatus status;
@@ -765,7 +770,10 @@ public class AcceleratedEngine extends Engine {
         } else {
             // load from index
             assert incrementIndexVersionLookup();
-            try (Searcher searcher = acquireSearcher("load_seq_no", SearcherScope.INTERNAL)) {
+            try (
+                SearcherSupplier supplier = versionLookupSupplier();
+                Searcher searcher = supplier.acquireSearcher("load_seq_no")
+            ) {
                 final DocIdAndSeqNo docAndSeqNo = VersionsAndSeqNoResolver.loadDocIdAndSeqNo(searcher.getIndexReader(), op.uid());
                 if (docAndSeqNo == null) {
                     status = OpVsEngineDocStatus.DOC_NOT_FOUND;
@@ -795,7 +803,10 @@ public class AcceleratedEngine extends Engine {
             // data of child level
             // IndexWriters with parent writers, version will be either present in version map or in parent IndexWriter. So we do not need
             // to resolve version from child level IndexWriters (both from mark for refresh and active IndexWriter).
-            try (Searcher searcher = acquireSearcher("load_version", SearcherScope.INTERNAL)) {
+            try (
+                SearcherSupplier supplier = versionLookupSupplier();
+                Searcher searcher = supplier.acquireSearcher("load_version")
+            ) {
                 String currentCriteria = null;
                 if (op instanceof Index) {
                     Index index = (Index) op;
@@ -2142,22 +2153,7 @@ public class AcceleratedEngine extends Engine {
         SearcherSupplier supplier = CAN_MATCH_SEARCH_SOURCE.equals(source)
             ? acquireSearcherSupplier(wrapper, scope)
             : super.acquireSearcherSupplier(EngineFetchLayer.under(wrapper, engineConfig.getIndexSettings()), scope);
-        Searcher searcher = null;
-        try {
-            searcher = supplier.acquireSearcher(source);
-            Searcher acquired = searcher;
-            return new Searcher(
-                source,
-                acquired.getDirectoryReader(),
-                acquired.getSimilarity(),
-                acquired.getQueryCache(),
-                acquired.getQueryCachingPolicy(),
-                () -> org.opensearch.common.lease.Releasables.close(acquired, supplier)
-            );
-        } catch (RuntimeException e) {
-            org.opensearch.common.lease.Releasables.closeWhileHandlingException(searcher, supplier);
-            throw e;
-        }
+        return LiveSearchers.acquire(supplier, source);
     }
 
     /** External searchers also read the writer's buffered documents when the index asks for it (LiveSearchers). */
