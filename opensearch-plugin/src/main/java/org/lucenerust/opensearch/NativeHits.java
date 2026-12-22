@@ -15,7 +15,6 @@ import org.apache.lucene.search.TopDocs;
 import org.apache.lucene.search.TopFieldDocs;
 import org.apache.lucene.search.TotalHits;
 import org.apache.lucene.search.Weight;
-import org.apache.lucene.util.BytesRef;
 import org.opensearch.common.lucene.search.TopDocsAndMaxScore;
 import org.opensearch.search.aggregations.InternalAggregations;
 import org.opensearch.search.aggregations.GlobalAggCollectorManager;
@@ -92,7 +91,7 @@ final class NativeHits {
         // the total differs ({10000, gte} for its {N, eq}) and the search scores documents
         // Lucene never looks at.
         int shortcut = -1;
-        // A term query's shortcut, left to the unsorted search's own native call (searchDocFreq):
+        // A term query's shortcut, resolved by the unsorted score page:
         // each crossing into native code costs more than the term lookup it makes.
         Term shortcutTerm = null;
         // TopDocsCollectorContext: "hasFilterCollector ? -1 : SearchSupport.shortcutTotalHitCount(...)".
@@ -264,57 +263,29 @@ final class NativeHits {
         long[] counted,
         long[] segCounts
     ) {
-        int[] docs = new int[numDocs];
-        float[] scores = new float[numDocs];
-        long[] counts = new long[4];
+        NativeSearch.ScorePage page = new NativeSearch.ScorePage();
+        long[] counts = page.counts;
         if (counted != null) {
-            // Counted in the aggregations' pass: no hits to find, nothing left to search.
             counts[1] = counted[0];
             counts[2] = counted[1];
-        } else if (shortcutTerm != null) {
-            // The total from the term's document frequency, the hits (if any are asked for) from
-            // the same native call.
-            BytesRef bytes = shortcutTerm.bytes();
-            int rc = NativeSearch.searchDocFreq(
-                handle,
-                blob,
-                numDocs,
-                countLimit,
-                shortcutTerm.field().getBytes(java.nio.charset.StandardCharsets.UTF_8),
-                java.util.Arrays.copyOfRange(bytes.bytes, bytes.offset, bytes.offset + bytes.length),
-                docs,
-                scores,
-                counts
-            );
+        } else if (shortcutTerm != null || numDocs != 0 || (shortcut < 0 && countLimit != 0)) {
+            int rc = NativeSearch.scorePage(handle, blob, numDocs, countLimit, shortcutTerm, page);
             if (rc != NativeBridge.OK) {
                 NativeMemory.check(rc);
                 stats.nativeError();
                 logger.warn("accelerated-search: native search failed ({}), re-running on Lucene: {}", rc, NativeBridge.lastError());
                 return FallbackReason.ACCELERATED_ERROR.key();
             }
-            shortcut = Math.toIntExact(counts[3]);
-        } else if (numDocs == 0 && (shortcut >= 0 || countLimit == 0)) {
-            // No hits, and a total already known (the shortcut) or not asked for: nothing the
-            // native search would answer is read below.
-        } else {
-            int rc = NativeSearch.search(handle, blob, numDocs, countLimit, docs, scores, counts);
-            if (rc != NativeBridge.OK) {
-                NativeMemory.check(rc);
-                stats.nativeError();
-                logger.warn("accelerated-search: native search failed ({}), re-running on Lucene: {}", rc, NativeBridge.lastError());
-                return FallbackReason.ACCELERATED_ERROR.key();
+            if (shortcutTerm != null) {
+                shortcut = Math.toIntExact(counts[3]);
             }
         }
-        int n = (int) counts[0];
-        ScoreDoc[] hits = new ScoreDoc[n];
-        for (int i = 0; i < n; i++) {
-            hits[i] = new ScoreDoc(docs[i], scores[i]);
-        }
+        ScoreDoc[] hits = page.hits == null ? new ScoreDoc[0] : page.hits;
         // Lucene's own shape: with counting off, 0 hits "or more".
         TotalHits total = shortcut >= 0 ? new TotalHits(shortcut, TotalHits.Relation.EQUAL_TO)
             : countLimit == 0 ? new TotalHits(0, TotalHits.Relation.GREATER_THAN_OR_EQUAL_TO)
             : new TotalHits(counts[1], counts[2] != 0 ? TotalHits.Relation.GREATER_THAN_OR_EQUAL_TO : TotalHits.Relation.EQUAL_TO);
-        float maxScore = n == 0 ? Float.NaN : scores[0];
+        float maxScore = hits.length == 0 ? Float.NaN : hits[0].score;
         if (numDocs == 0 && ctx.shouldUseConcurrentSearch()) {
             Boolean terminated = countTerminatedEarly(ctx, handle, blob, shortcut, total, segCounts);
             if (terminated == null) {
@@ -425,9 +396,6 @@ final class NativeHits {
                 return false;
             }
         }
-        java.io.ByteArrayOutputStream spec = new java.io.ByteArrayOutputStream();
-        NativeAggregations.writeInt(spec, trackUpTo);
-        NativeAggregations.writeInt(spec, leaves.size());
         boolean[] iterate = new boolean[leaves.size()];
         try {
             Weight weight = ctx.parsedPostFilter() != null || ctx.minimumScore() != null
@@ -438,7 +406,6 @@ final class NativeHits {
                 // weight (neither FilteredCollector nor MinimumScoreCollector
                 // passes it on): it iterates everywhere.
                 iterate[i] = weight == null || weight.count(leaves.get(i)) == -1;
-                spec.write(iterate[i] ? 1 : 0);
             }
             if (weight != null) {
                 // Weight.count recorded the use (on a segment without deletions; on one with
@@ -453,6 +420,12 @@ final class NativeHits {
             // The aggregations' pass already counted each segment's live matches: replay the
             // collectors from those instead of searching again.
             return SegmentQueryCache.replayCountTerminated(slices, leaves, iterate, segCounts, trackUpTo);
+        }
+        java.io.ByteArrayOutputStream spec = new java.io.ByteArrayOutputStream();
+        NativeAggregations.writeInt(spec, trackUpTo);
+        NativeAggregations.writeInt(spec, leaves.size());
+        for (boolean leaf : iterate) {
+            spec.write(leaf ? 1 : 0);
         }
         NativeAggregations.writeSlices(spec, slices);
         long[] out = new long[1];
