@@ -719,6 +719,47 @@ fn phrase_prefix_expands_in_leaf_order_and_matches_all_three_positions() {
     );
 }
 
+/// Queries of every kind of scored clause around a term that brings its own
+/// document frequency, some using that term again without one, which counts
+/// when it comes last.
+fn own_frequencies() -> Vec<BooleanQuery> {
+    use crate::extended_query::{ExtendedQuery, IndriAndQuery, SynonymQuery};
+    use crate::query::{DisjunctionMaxQuery, MultiPhraseQuery, SpanQuery};
+    let own = || Clause::Term(TermQuery::new("body", "w1").with_doc_freq(2));
+    let mut nested = BooleanQuery::new();
+    nested.should.push(own());
+    nested.should.push(term("body", "w7"));
+    let either = DisjunctionMaxQuery::new([own(), term("body", "w3")], 0.5);
+    let phrase = MultiPhraseQuery::new("body", [vec!["w0", "w1"], vec!["w2"]]);
+    let span = SpanQuery::SpanNear {
+        clauses: vec![
+            SpanQuery::span_term("body", "w1"),
+            SpanQuery::span_term("body", "w0"),
+        ],
+        slop: 3,
+        in_order: false,
+    };
+    let synonyms = SynonymQuery::new("body", [("w1", 1.0), ("w4", 0.5)]).unwrap();
+    let indri = IndriAndQuery::new([own(), term("body", "w5")]);
+    [
+        Clause::Boolean(Box::new(nested)),
+        Clause::DisjunctionMax(Box::new(either)),
+        Clause::MultiPhrase(phrase),
+        Clause::Span(span),
+        Clause::Extended(Box::new(ExtendedQuery::Synonym(synonyms))),
+        Clause::Extended(Box::new(ExtendedQuery::IndriAnd(indri))),
+    ]
+    .into_iter()
+    .flat_map(|clause| {
+        [[own(), clause.clone()], [clause, own()]].map(|clauses| {
+            let mut q = BooleanQuery::new();
+            q.should.extend(clauses);
+            q
+        })
+    })
+    .collect()
+}
+
 /// Segments whose dictionaries count deleted documents, searched with the
 /// statistics of the live ones, score as a segment of those alone, and the
 /// pruned best are the head of the whole ranking.
@@ -812,7 +853,11 @@ fn given_statistics_replace_those_of_the_dictionaries() {
         .collect();
     let norms: Vec<SegmentNorms<'_, '_>> = norms.iter().map(Some).collect();
     let searcher = IndexSearcher::new(&segments, &norms).unwrap();
-    for (q, _) in queries() {
+    for q in queries()
+        .into_iter()
+        .map(|(q, _)| q)
+        .chain(own_frequencies())
+    {
         let want = live_hits(&alone, &q);
         let found = |n: usize| {
             let top = searcher.search_with_statistics(&q, n, &live).unwrap();
