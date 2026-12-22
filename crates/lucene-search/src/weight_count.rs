@@ -478,7 +478,7 @@ fn dense_boolean(
         let bits = match leg {
             Leg::Range(points, number, info, lo, hi, estimate) => {
                 let words = crate::exec::ranges::materialize_range(
-                    points, number, info, max, &lo, &hi, estimate,
+                    points, number, info, max, &lo, &hi, estimate, seg.cache,
                 )?;
                 FixedBitSet::from_words(words, len)
             }

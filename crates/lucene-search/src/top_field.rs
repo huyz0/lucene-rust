@@ -2907,7 +2907,10 @@ fn cached_ord(c: &SortColumn, doc: i32) -> Option<i32> {
             usize::try_from(doc).ok().and_then(|i| ords.get(i)).copied()
         }
         SortColumn::Join(_) => None,
-        SortColumn::Longs { .. } | SortColumn::Multi { .. } | SortColumn::Groups { .. } => None,
+        SortColumn::PointBlocks(_)
+        | SortColumn::Longs { .. }
+        | SortColumn::Multi { .. }
+        | SortColumn::Groups { .. } => None,
     }
 }
 

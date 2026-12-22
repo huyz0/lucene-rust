@@ -1101,6 +1101,18 @@ pub trait IntersectVisitor {
     /// `IntersectVisitor.visit(int)` -- called for every doc in a cell that
     /// is entirely inside the query; the packed value is not decoded at all.
     fn visit(&mut self, doc_id: i32);
+    /// Accept a fully enclosed subtree by its binary heap ID (root 1).
+    /// Returning true replaces both grow and the ID visits for this node.
+    /// This is only used in the root-down intersection walk, where a
+    /// sibling's index offset is known independently of this subtree.
+    fn visit_inside_node(&mut self, _node_id: i32) -> bool {
+        false
+    }
+    /// May fully matching leaves deliver individual IDs in storage order
+    /// through `visit` instead of materializing an ordered `visit_many` slice?
+    fn accepts_unordered_ids(&self) -> bool {
+        false
+    }
     /// `IntersectVisitor.visit(DocIdSetIterator)` in spirit: every doc id of a
     /// leaf entirely inside the query, at once. Defaults to [`Self::visit`]
     /// per id; a visitor that can take a run in bulk overrides it.
@@ -1428,6 +1440,9 @@ fn intersect_node<V: IntersectVisitor>(
     }
 
     if relation == Relation::CellInsideQuery {
+        if visitor.visit_inside_node(node_id) {
+            return Ok(());
+        }
         // `PointValues.intersect`: an entirely-inside cell short-circuits to
         // `visitDocIDs`, which never calls `compare` again and never decodes
         // a packed value anywhere in the subtree. `addAll` announces the
@@ -1930,6 +1945,11 @@ fn add_all<V: IntersectVisitor>(
         let mut kdd_input = SliceInput::new(ctx.kdd);
         seek_leaf_block(&mut kdd_input, fp)?;
         let count = read_leaf_count(&mut kdd_input, ctx.field)?;
+        if visitor.accepts_unordered_ids()
+            && visit_packed_ids(&mut kdd_input, count, |id| visitor.visit(id))?
+        {
+            return Ok(());
+        }
         // `DocIdsWriter.readInts(in, count, visitor, buf)`: a leaf of
         // consecutive ids or a bit set is offered to the visitor whole.
         let at = kdd_input.position();
@@ -2825,33 +2845,73 @@ impl BitWords<'_> {
     }
 }
 
-fn read_delta_bpv16(input: &mut SliceInput, count: usize, out: &mut Vec<i32>) -> Result<()> {
-    let min = input.read_vint()?;
-    // ARITH: `count <= maxPointsInLeafNode <= i32::MAX - 16`
-    // (`read_leaf_count`), so neither the halving nor the remainder can
-    // overflow. The byte cost is exact: one four-byte word per pair, two more
-    // bytes for an odd tail.
-    #[allow(clippy::arithmetic_side_effects)]
-    let (half, odd) = (count / 2, count % 2);
-    let needed = half.saturating_mul(4).saturating_add(odd.saturating_mul(2));
-    require_bytes(input, needed, "delta-16 doc ids")?;
-    out.resize(count, 0);
-    for i in 0..half {
-        let word = input.read_i32()?;
-        // ARITH: `i < half`, so `i + half < 2 * half <= count = out.len()`.
-        // The `wrapping_add`s are Java's `(docId >>> 16) + min` / `(docId &
-        // 0xFFFF) + min`, plain `int` arithmetic.
-        #[allow(clippy::arithmetic_side_effects)]
-        {
-            out[i] = (((word as u32) >> 16) as i32).wrapping_add(min);
-            out[i + half] = (word & 0xFFFF).wrapping_add(min);
+/// Stream only fully accepted leaves. Within a packed pair/triple the
+/// order differs from the point order, so never use this for crossing cells.
+/// Check the complete payload before emitting the first ID.
+fn visit_packed_ids(
+    input: &mut SliceInput,
+    count: usize,
+    mut emit: impl FnMut(i32),
+) -> Result<bool> {
+    match input.as_slice().first().map(|b| *b as i8) {
+        Some(DELTA_BPV_16) => {
+            input.skip(1)?;
+            let (base, bytes) = delta16_bytes(input, count)?;
+            // Each half-word is a delta, including an odd final ID.
+            for w in bytes.chunks_exact(2) {
+                emit(base.wrapping_add(i32::from(u16::from_le_bytes([w[0], w[1]]))));
+            }
         }
+        Some(BPV_21) => {
+            input.skip(1)?;
+            let (third, words, prefix) = bpv21_layout(count);
+            let packed = take_bytes(input, words.saturating_mul(4), "BPV_21 doc id words")?;
+            // The remaining <48 IDs are packed three per long, then
+            // three bytes apiece. Validate all bytes before any callback.
+            let tail = count.saturating_sub(prefix);
+            let triples = take_bytes(input, (tail / 3).saturating_mul(8), "BPV_21 triples")?;
+            let singles = take_bytes(input, (tail % 3).saturating_mul(3), "BPV_21 singles")?;
+            let (a, b) = packed.split_at(third.saturating_mul(4));
+            for (left, right) in a.chunks_exact(4).zip(b.chunks_exact(4)) {
+                let (x, y) = (le_u32(left), le_u32(right));
+                emit((x >> 11) as i32);
+                emit((y >> 11) as i32);
+                emit(bpv21_low(x, y));
+            }
+            for &bytes in triples.as_chunks::<8>().0 {
+                let word = u64::from_le_bytes(bytes);
+                emit((word & 0x1fffff) as i32);
+                emit(((word >> 21) & 0x1fffff) as i32);
+                // Java's unsigned shift retains the extra bit in corrupt inputs.
+                emit((word >> 42) as i32);
+            }
+            for &[a, b, c] in singles.as_chunks::<3>().0 {
+                emit(i32::from_le_bytes([a, b, c, 0]));
+            }
+        }
+        _ => return Ok(false),
     }
-    if odd == 1 {
-        // ARITH: an odd `count` is at least 1.
-        #[allow(clippy::arithmetic_side_effects)]
-        let last = count - 1;
-        out[last] = i32::from(input.read_u16()?).wrapping_add(min);
+    Ok(true)
+}
+
+fn delta16_bytes<'a>(input: &mut SliceInput<'a>, count: usize) -> Result<(i32, &'a [u8])> {
+    let base = input.read_vint()?;
+    let bytes = take_bytes(input, count.saturating_mul(2), "delta-16 doc ids")?;
+    Ok((base, bytes))
+}
+
+fn read_delta_bpv16(input: &mut SliceInput, count: usize, out: &mut Vec<i32>) -> Result<()> {
+    let (base, bytes) = delta16_bytes(input, count)?;
+    out.resize(count, 0);
+    let (high, low) = out.split_at_mut(count >> 1);
+    let mut chunks = bytes.chunks_exact(4);
+    for ((hi, lo), pair) in high.iter_mut().zip(low.iter_mut()).zip(&mut chunks) {
+        let word = le_u32(pair);
+        *hi = base.wrapping_add((word >> 16) as i32);
+        *lo = base.wrapping_add((word & 0xffff) as i32);
+    }
+    if let ([a, b], Some(last)) = (chunks.remainder(), low.last_mut()) {
+        *last = base.wrapping_add(i32::from(u16::from_le_bytes([*a, *b])));
     }
     Ok(())
 }
@@ -2866,16 +2926,25 @@ fn floor_to_multiple_of_16(n: usize) -> usize {
     n & !0xF
 }
 
-fn read_bpv21(input: &mut SliceInput, count: usize, out: &mut Vec<i32>) -> Result<()> {
+#[inline]
+fn bpv21_low(x: u32, y: u32) -> i32 {
+    ((x & 0x7ff) | ((y & 0x7ff) << 11)) as i32
+}
+
+fn bpv21_layout(count: usize) -> (usize, usize, usize) {
     // ARITH: `one_third <= count / 3` (rounding *down* to a multiple of 16),
     // so `num_ints <= 2 * (count / 3) < count` and `tail_start <= count`;
     // `count <= maxPointsInLeafNode <= i32::MAX - 16` by `read_leaf_count`, so
     // no product here comes near `usize`'s ceiling.
     #[allow(clippy::arithmetic_side_effects)]
-    let (one_third, num_ints, tail_start) = {
+    {
         let one_third = floor_to_multiple_of_16(count / 3);
         (one_third, one_third * 2, one_third * 3)
-    };
+    }
+}
+
+fn read_bpv21(input: &mut SliceInput, count: usize, out: &mut Vec<i32>) -> Result<()> {
+    let (one_third, num_ints, tail_start) = bpv21_layout(count);
     // The `num_ints` scratch words are read verbatim, and each of the
     // remaining `count - tail_start` ids costs at least one further byte -- a
     // true lower bound, so a well-formed block is never rejected. It is enough
@@ -2909,7 +2978,7 @@ fn read_bpv21(input: &mut SliceInput, count: usize, out: &mut Vec<i32>) -> Resul
         .zip(first.chunks_exact(4))
         .zip(second.chunks_exact(4))
     {
-        *slot = ((le_u32(a) & 0x7FF) | ((le_u32(b) & 0x7FF) << 11)) as i32;
+        *slot = bpv21_low(le_u32(a), le_u32(b));
     }
 
     let mut i = tail_start;
