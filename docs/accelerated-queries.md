@@ -9,6 +9,13 @@ OpenSearch handles the **fetch phase** and GET by ID. Both can use the native
 reader for stored fields such as `_source`, `_id`, `stored_fields` and the source
 used for highlighting. The index setting `index.fetch.accelerated` enables
 that reader by default. OpenSearch handles `docvalue_fields` separately.
+With OpenSearch Security installed, the built-in writable engine can also
+read stored fields natively with `index.engine.accelerated: false`. Security
+applies document and field restrictions, masking and auditing above the
+stored-field reader. Read-only segment replicas and custom engine factories
+keep their existing readers. Check the change in `accelerated_fetches` at
+`GET /_plugins/accelerated/stats` to verify which path served the hits.
+
 For indexing and refresh see the [shard engine](opensearch-engine.md).
 
 Pinned versions: **OpenSearch 3.9.0**, **Lucene 10.5.1**.

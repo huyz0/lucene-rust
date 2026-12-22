@@ -262,7 +262,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
     private final Settings nodeSettings;
     private final String libraryPath;
     private final boolean nodeEngineEnabled;
-    private final boolean fetchWrapper;
+    private final boolean fetchUnderSecurity;
     /** Whether stored fields are read natively at all ({@link #NODE_FETCH_WRAPPER}): through the index's wrapper, or the engine's searchers. */
     private final boolean nativeFetch;
     private final LocalKeySource.Config localKey;
@@ -320,7 +320,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
         this.nativeFetch = NODE_FETCH_WRAPPER.exists(settings) ? NODE_FETCH_WRAPPER.get(settings) : true;
         // The index's one reader wrapper is the security plugin's when it is installed: stored
         // fields are then read natively one layer lower, in the engine's searchers, under it.
-        this.fetchWrapper = nativeFetch && security == false;
+        this.fetchUnderSecurity = nativeFetch && security;
         flight = FlightRuntime.create(settings, security, pluginDir());
         AcceleratedSql.install(readers, stats);
         AcceleratedSql.configureTimeout(AcceleratedSql.TIMEOUT.get(settings));
@@ -342,7 +342,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
                 )
             );
         }
-        AcceleratedIndexerFactory.verify(stockCcrFollowers);
+        AcceleratedIndexerFactory.verify(stockCcrFollowers, fetchUnderSecurity);
         // The keystore is only open during startup.
         this.localKey = LocalKeySource.Config.fromNode(settings);
         // The FIPS build checks its crypto now: a node that cannot encrypt with validated modules
@@ -499,10 +499,10 @@ public class AcceleratedSearchPlugin extends Plugin implements
         return "true".equals(value) ? value : null;
     }
 
-    /** Installs the indexer for segment-replication primaries and opted-in stock CCR followers. */
+    /** Adapts the selected indexer for replication and stored-field reads under Security. */
     @Override
     public void onIndexModule(IndexModule indexModule) {
-        AcceleratedIndexerFactory.install(indexModule);
+        AcceleratedIndexerFactory.install(indexModule, fetchUnderSecurity);
         org.lucenerust.opensearch.store.JvmSourceRelease.install(indexModule);
         if (directSearch != null) {
             directSearch.track(indexModule);
@@ -530,7 +530,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
         if (nativeFetch) {
             FetchFlag flag = new FetchFlag(FETCH_ENABLED.get(indexModule.getSettings()));
             indexModule.addSettingsUpdateConsumer(FETCH_ENABLED, flag::set);
-            if (fetchWrapper) {
+            if (fetchUnderSecurity == false) {
                 try {
                     indexModule.setReaderWrapper(indexService -> {
                         boolean derivedSource = indexService.getIndexSettings().isDerivedSourceEnabled();
