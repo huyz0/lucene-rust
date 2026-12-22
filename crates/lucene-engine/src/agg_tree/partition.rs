@@ -47,6 +47,14 @@ fn partitions(c: &mut Cursor<'_>, max: i32) -> Result<Vec<Vec<usize>>, Status> {
 // After the ranges: operation, field, numeric encoding, multiplier or
 // interval and, for a histogram with stats, the integral stats field.
 pub(super) fn collect(reader: &SegmentReader, spec: &[u8]) -> Result<Vec<u8>, Status> {
+    // Preserve collector partitions and reduction order even when waking
+    // worker threads would cost more than folding a small match-all leaf.
+    let parallel = u64::try_from(reader.max_doc).unwrap_or(u64::MAX)
+        >= lucene_search::slices::SEQUENTIAL_BELOW;
+    collect_with(reader, spec, parallel)
+}
+
+fn collect_with(reader: &SegmentReader, spec: &[u8], parallel: bool) -> Result<Vec<u8>, Status> {
     let mut c = Cursor::new(spec);
     let ranges = partitions(&mut c, reader.max_doc)?;
     let op = c.u8()?;
@@ -65,7 +73,7 @@ pub(super) fn collect(reader: &SegmentReader, spec: &[u8]) -> Result<Vec<u8>, St
         stats,
     };
     let mut out = Vec::new();
-    let results = lucene_search::slices::run_slices(&ranges, |range| {
+    let results = lucene_search::slices::run_slices_if(parallel, &ranges, |range| {
         plan.fold(reader, range[0] as i32, range[1] as i32)
     });
     // Workers share the request scope. Propagate a sticky cancellation or
@@ -218,6 +226,13 @@ mod tests {
             }
             b
         };
+        for op in 0..=2 {
+            let plan = spec(op, "price");
+            assert_eq!(
+                collect_with(r, &plan, true).unwrap(),
+                collect_with(r, &plan, false).unwrap()
+            );
+        }
         let average = spec(0, "price");
         for len in 0..average.len() {
             assert!(collect(r, &average[..len]).is_err());
