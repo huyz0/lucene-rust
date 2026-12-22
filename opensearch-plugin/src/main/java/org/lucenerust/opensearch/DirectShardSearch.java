@@ -189,12 +189,22 @@ final class DirectShardSearch implements ActionFilter {
 
     private Plan plan(SearchRequest search) {
         long start = System.nanoTime();
+        ClusterService clusterService = cluster.get();
+        ClusterState state = clusterService.state();
+        // A concrete stock index cannot use the direct action. Avoid rebuilding the
+        // search source and resolving the same name again before ordinary dispatch.
+        if (search.indices().length == 1) {
+            IndexMetadata index = state.metadata().index(search.indices()[0]);
+            if (index != null && org.lucenerust.opensearch.engine.AcceleratedEngineSupport.openSearchEngine(index.getSettings())) {
+                return decline(DirectFallback.INDEX);
+            }
+        }
         SearchSourceBuilder source = search.source();
         if (source == null || search.scroll() != null || search.searchType() != SearchType.QUERY_THEN_FETCH
             || search.pointInTimeBuilder() != null || search.pipeline() != null && search.pipeline().equals("_none") == false
             || source.aggregations() != null || source.docValueFields() != null || source.storedFields() != null
             || DirectSearch.plain(source) == false || DirectSearch.fieldSorts(source) == false || onlyPlainParts(source) == false
-            || search.getCancelAfterTimeInterval() != null || DirectGuard.clusterTimeouts(cluster.get().getClusterSettings())) {
+            || search.getCancelAfterTimeInterval() != null || DirectGuard.clusterTimeouts(clusterService.getClusterSettings())) {
             return decline(DirectFallback.REQUEST);
         }
         String preference = search.preference();
@@ -207,8 +217,6 @@ final class DirectShardSearch implements ActionFilter {
                 return decline(DirectFallback.ROUTING);
             }
         }
-        ClusterService clusterService = cluster.get();
-        ClusterState state = clusterService.state();
         String[] concrete = resolver.get().concreteIndexNames(state, search);
         if (concrete.length != 1) {
             return decline(DirectFallback.INDEX);

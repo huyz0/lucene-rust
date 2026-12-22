@@ -83,6 +83,8 @@ keeps authorization and audit, and skips the slow log. Both count in the index's
 The same endpoint reports `direct_fallbacks` by reason. The action filter counts one decision
 when it hands a search back to OpenSearch. For example, `window` counts unsupported pages,
 `shard_declined` counts a shard opting out, and `shard_failure` counts failed shard work.
+For a single concrete stock-engine index, the filter reports `index` before checking request
+shape or preference. OpenSearch still handles the request through its normal search action.
 A REST request that succeeds through the direct action filter counts only as a direct search.
 Cancellation and breaker failures end the request without a retry.
 
