@@ -85,6 +85,18 @@ impl Mask {
         self.visible == self.len
     }
 
+    /// `len` documents, all visible, without weights.
+    fn all(len: usize) -> Self {
+        let mut bits = FixedBitSet::new(len);
+        bits.set_range(0, len);
+        Mask {
+            bits: Arc::new(bits),
+            visible: len,
+            len,
+            totals: Vec::new(),
+        }
+    }
+
     /// Makes room for `len` documents, and as many again so that growing one
     /// at a time copies each bit a bounded number of times.
     fn grow(&mut self, len: usize) {
@@ -112,6 +124,17 @@ struct Cached {
     pending: Vec<Event>,
 }
 
+impl Cached {
+    fn new(mask: Mask) -> Self {
+        Cached {
+            ts: 0,
+            mask,
+            ends: 0,
+            pending: Vec::new(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 struct Event {
     ts: Ts,
@@ -122,8 +145,6 @@ struct Event {
 #[derive(Debug, Default)]
 struct Inner {
     begins: Vec<Ts>,
-    /// How many of them are not `u64::MAX`.
-    begun: usize,
     end_of: HashMap<u32, Ts>,
     /// The ends, in the order they were set.
     ends: Vec<(Ts, u32)>,
@@ -136,6 +157,9 @@ struct Inner {
 #[derive(Debug)]
 pub(crate) struct Versions {
     fields: usize,
+    /// For a sealed segment, which keeps the begins in its files: how many
+    /// documents it has, and a timestamp none of them begins after.
+    stored: Option<(usize, Ts)>,
     inner: Mutex<Inner>,
 }
 
@@ -144,6 +168,18 @@ impl Versions {
     pub(crate) fn new(fields: usize) -> Self {
         Versions {
             fields,
+            stored: None,
+            inner: Mutex::default(),
+        }
+    }
+
+    /// The `len` documents of a sealed segment, none beginning after
+    /// `newest`. Their begins stay in its files, and [`Self::stored_at`]
+    /// asks for those a snapshot needs.
+    pub(crate) fn stored(len: usize, newest: Ts) -> Self {
+        Versions {
+            fields: 0,
+            stored: Some((len, newest)),
             inner: Mutex::default(),
         }
     }
@@ -154,12 +190,11 @@ impl Versions {
         self.inner.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Adds the next document. A `begin` of `u64::MAX` is never visible.
+    /// Adds the next document.
     pub(crate) fn push(&self, begin: Ts, weights: &[Weight]) {
         debug_assert_eq!(weights.len(), self.fields);
         let mut i = self.lock();
         i.begins.push(begin);
-        i.begun = i.begun.saturating_add(usize::from(begin != Ts::MAX));
         i.weights.extend_from_slice(weights);
     }
 
@@ -172,7 +207,29 @@ impl Versions {
         }
     }
 
-    /// `doc`'s begin and end.
+    /// For a sealed segment, a timestamp no document begins after.
+    pub(crate) fn newest(&self) -> Ts {
+        self.stored.map_or(Ts::MAX, |(_, newest)| newest)
+    }
+
+    /// Whether a document may begin at `ts` or later.
+    pub(crate) fn may_begin_from(&self, ts: Ts) -> bool {
+        self.newest() >= ts
+    }
+
+    /// When `doc` ended.
+    pub(crate) fn end_of(&self, doc: u32) -> Option<Ts> {
+        self.lock().end_of.get(&doc).copied()
+    }
+
+    /// Every document that ended and when, by document.
+    pub(crate) fn ended(&self) -> Vec<(u32, Ts)> {
+        let mut ended: Vec<_> = self.lock().ends.iter().map(|&(t, d)| (d, t)).collect();
+        ended.sort_unstable();
+        ended
+    }
+
+    /// `doc`'s begin and end; `None` for a sealed segment's.
     pub(crate) fn of(&self, doc: u32) -> Option<(Ts, Option<Ts>)> {
         let i = self.lock();
         let begin = *i.begins.get(usize::try_from(doc).ok()?)?;
@@ -180,7 +237,8 @@ impl Versions {
     }
 
     pub(crate) fn len(&self) -> usize {
-        self.lock().begins.len()
+        self.stored
+            .map_or_else(|| self.lock().begins.len(), |(len, _)| len)
     }
 
     /// How many ends were set so far, for [`Self::ends_since`].
@@ -199,11 +257,6 @@ impl Versions {
         i.end_of.values().filter(|end| **end <= horizon).count()
     }
 
-    /// How many documents are versions, not ends of older segments' ones.
-    pub(crate) fn begun(&self) -> usize {
-        self.lock().begun
-    }
-
     /// `doc`'s weights, for [`Mask::hide`].
     pub(crate) fn weights(&self, doc: usize) -> Vec<Weight> {
         weights_of(&self.lock().weights, self.fields, doc).to_vec()
@@ -211,37 +264,65 @@ impl Versions {
 
     /// The documents visible at `ts`.
     pub(crate) fn visible_at(&self, ts: Ts) -> Mask {
-        let mut guard = self.lock();
-        let inner = &mut *guard;
-        match inner.cached.take() {
-            Some(mut c) if c.ts <= ts => {
-                c.ts = ts;
-                advance(inner, self.fields, &mut c);
-                let mask = c.mask.clone();
-                inner.cached = Some(c);
-                mask
-            }
-            newer => {
-                let mut c = Cached {
-                    ts,
-                    mask: Mask {
-                        bits: Arc::new(FixedBitSet::new(0)),
-                        visible: 0,
-                        len: 0,
-                        totals: vec![Totals::default(); self.fields],
-                    },
-                    ends: 0,
-                    pending: Vec::new(),
-                };
-                advance(inner, self.fields, &mut c);
-                let mask = c.mask.clone();
-                // An older snapshot's mask is not what the next one starts
-                // from.
-                inner.cached = newer.or(Some(c));
-                mask
-            }
+        let empty = Mask {
+            bits: Arc::new(FixedBitSet::new(0)),
+            visible: 0,
+            len: 0,
+            totals: vec![Totals::default(); self.fields],
+        };
+        let mut inner = self.lock();
+        let from = from_cache(&mut inner, ts);
+        self.derive(&mut inner, ts, from.unwrap_or_else(|| Cached::new(empty)))
+    }
+
+    /// [`Self::visible_at`] of a sealed segment. `later(ts)` reads which
+    /// documents begin after `ts`, and when: only for a snapshot older than
+    /// the segment's newest version, the first time or going back.
+    pub(crate) fn stored_at(
+        &self,
+        ts: Ts,
+        later: impl Fn(Ts) -> crate::Result<Vec<(u32, Ts)>>,
+    ) -> crate::Result<Mask> {
+        // Read without the lock, which commits take.
+        let mut read: Option<Vec<(u32, Ts)>> = None;
+        loop {
+            let mut inner = self.lock();
+            let from = match (from_cache(&mut inner, ts), read.take()) {
+                (Some(cached), _) => cached,
+                (None, None) if self.may_begin_from(ts.saturating_add(1)) => {
+                    drop(inner);
+                    read = Some(later(ts)?);
+                    continue;
+                }
+                (None, late) => {
+                    let mut cached = Cached::new(Mask::all(self.len()));
+                    for (doc, ts) in late.unwrap_or_default() {
+                        let at = usize::try_from(doc).unwrap_or(usize::MAX);
+                        cached.mask.hide(at, &[]);
+                        let begins = true;
+                        cached.pending.push(Event { ts, doc, begins });
+                    }
+                    cached
+                }
+            };
+            return Ok(self.derive(&mut inner, ts, from));
         }
     }
+
+    /// Brings `from` to `ts`, and keeps it unless a newer one is kept.
+    fn derive(&self, inner: &mut Inner, ts: Ts, mut from: Cached) -> Mask {
+        from.ts = ts;
+        advance(inner, self.fields, &mut from);
+        let mask = from.mask.clone();
+        // An older snapshot's mask is not what the next one starts from.
+        inner.cached.get_or_insert(from);
+        mask
+    }
+}
+
+/// The kept mask, taken out, unless it is of a later timestamp.
+fn from_cache(inner: &mut Inner, ts: Ts) -> Option<Cached> {
+    inner.cached.take_if(|c| c.ts <= ts)
 }
 
 fn weights_of(weights: &[Weight], fields: usize, doc: usize) -> &[Weight] {
@@ -269,14 +350,14 @@ fn advance(inner: &Inner, fields: usize, c: &mut Cached) {
     };
     c.pending.retain(|e| take(*e));
     let seen = c.mask.len;
-    c.mask.grow(inner.begins.len());
+    c.mask.grow(seen.max(inner.begins.len()));
     for (doc, &begin) in inner.begins.iter().enumerate().skip(seen) {
         let e = Event {
             ts: begin,
             doc: u32::try_from(doc).unwrap_or(u32::MAX),
             begins: true,
         };
-        if begin != Ts::MAX && take(e) {
+        if take(e) {
             c.pending.push(e);
         }
     }
@@ -384,11 +465,47 @@ mod tests {
         assert_eq!(docs(&old), [0, 1]);
     }
 
+    /// A sealed segment's masks equal a buffer's with the same versions, and
+    /// its begins are read only for snapshots older than the newest.
     #[test]
-    fn a_document_that_never_begins_is_never_seen_nor_kept_pending() {
-        let v = Versions::new(0);
-        v.push(Ts::MAX, &[]);
-        assert_eq!(v.visible_at(Ts::MAX - 1).visible, 0);
-        assert!(v.lock().cached.as_ref().unwrap().pending.is_empty());
+    fn stored_begins_make_the_same_masks() {
+        let mut x = 0x9E37_79B9_7F4A_7C15u64;
+        let mut next = move |n: u64| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x % n
+        };
+        for _ in 0..50 {
+            let begins: Vec<Ts> = (0..200).map(|_| 1 + next(100)).collect();
+            let buffer = Versions::new(0);
+            begins.iter().for_each(|&b| buffer.push(b, &[]));
+            let sealed = Versions::stored(begins.len(), 100);
+            let reads = std::cell::Cell::new(0);
+            for _ in 0..60 {
+                if next(2) == 0 {
+                    let doc = next(200);
+                    let end = begins[doc as usize] + 1 + next(60);
+                    buffer.end(doc as u32, end);
+                    sealed.end(doc as u32, end);
+                }
+                let ts = 1 + next(160);
+                let newest = sealed.lock().cached.as_ref().map(|c| c.ts);
+                let before = reads.get();
+                let got = sealed
+                    .stored_at(ts, |ts| {
+                        reads.set(reads.get() + 1);
+                        let docs = (0u32..).zip(begins.iter().copied());
+                        Ok(docs.filter(|(_, b)| *b > ts).collect())
+                    })
+                    .unwrap();
+                let want = buffer.visible_at(ts);
+                assert_eq!((docs(&got), got.visible), (docs(&want), want.visible));
+                let read = ts < 100 && newest.is_none_or(|n| n > ts);
+                assert_eq!(reads.get() - before, i32::from(read), "at {ts}");
+            }
+            let failed = Versions::stored(3, 9).stored_at(8, |_| Err(crate::Error::Full));
+            assert!(failed.is_err());
+        }
     }
 }

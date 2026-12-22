@@ -14,6 +14,7 @@ use lucene_search::knn_search::KnnTarget;
 use lucene_search::query::{BooleanQuery, Clause, PhraseQuery, TermQuery};
 use lucene_store::byte_buffers_directory::ByteBuffersDirectory;
 use lucene_store::directory::Directory;
+use lucene_store::index_output::FsIndexOutput;
 
 const WORDS: u64 = 12;
 const KEYS: u64 = 60;
@@ -1309,4 +1310,367 @@ fn byte_vectors_are_found_buffered_and_sealed() {
         .unwrap()
         .unwrap();
     assert_eq!(nearest(), buffered);
+}
+
+/// Several nodes applying one log, each at its own pace, windows ending at
+/// the same positions. One seals and merges, and may be another one after a
+/// handover; the rest attach what it wrote, and a node may start again from
+/// the segments. Every node answers as the model at every step.
+fn run_nodes(seed: u64) {
+    struct Node {
+        index: VersionedIndex,
+        /// How much of the log it applied.
+        applied: usize,
+        /// How many of the leader's segments it attached.
+        attached: usize,
+    }
+    #[derive(Clone)]
+    enum Entry {
+        Commit(u64, Commit),
+        Freeze,
+    }
+    let mut rng = Rng(seed.wrapping_mul(0xD6E8_FEB8_6659_FD93) | 1);
+    let new = || Node {
+        index: VersionedIndex::new(schema()).unwrap(),
+        applied: 0,
+        attached: 0,
+    };
+    let mut nodes = [new(), new(), new()];
+    let mut leader = 0;
+    // The first entry makes every node write whole windows only.
+    let mut log: Vec<Entry> = vec![Entry::Freeze];
+    // Each written, in order, with the log it needs applied; and which of
+    // them make up the index now.
+    let mut written: Vec<(ByteBuffersDirectory, usize)> = Vec::new();
+    let mut current: Vec<usize> = Vec::new();
+    let mut horizon = 0;
+    let mut now = 10u64;
+    // Applies the log up to `to`; false when a snapshot forbids it.
+    let apply = |node: &mut Node, log: &[Entry], to: usize| {
+        for (at, entry) in log.iter().enumerate().take(to).skip(node.applied) {
+            match entry {
+                Entry::Commit(ts, c) => node.index.apply(*ts, changes(c)).unwrap(),
+                Entry::Freeze => drop(node.index.freeze(at as u64).unwrap()),
+            }
+        }
+        node.applied = node.applied.max(to);
+    };
+    let model = |log: &[Entry]| Model {
+        log: log
+            .iter()
+            .filter_map(|e| match e {
+                Entry::Commit(ts, c) => Some((*ts, c.clone())),
+                Entry::Freeze => None,
+            })
+            .collect(),
+    };
+    let mut handovers = 0;
+    for _ in 0..150 {
+        let who = rng.next(3) as usize;
+        match rng.next(12) {
+            0..=3 => {
+                // Two commits to different keys, the later first at times.
+                now += 3;
+                let first = random_changes(&mut rng, &BTreeSet::new());
+                let taken = first.iter().map(|(k, _)| k.clone()).collect();
+                let second = random_changes(&mut rng, &taken);
+                let late = now + 1 - rng.next(3);
+                log.push(Entry::Commit(now, first));
+                log.push(Entry::Commit(
+                    if late == now { now + 1 } else { late },
+                    second,
+                ));
+                now += 1;
+            }
+            4 => log.push(Entry::Freeze),
+            5 | 6 => {
+                let to = nodes[who].applied + rng.next(5) as usize;
+                apply(&mut nodes[who], &log, to.min(log.len()));
+            }
+            7 | 8 => {
+                // The leader seals its oldest window, if it has one.
+                let node = &mut nodes[leader];
+                apply(node, &log, log.len());
+                let raised = horizon.max(now.saturating_sub(rng.next(40)));
+                let dir = ByteBuffersDirectory::new();
+                if let Some(stats) = node.index.seal(&dir, raised).unwrap() {
+                    assert_eq!(stats.position, node.index.position());
+                    horizon = raised;
+                    current.push(written.len());
+                    written.push((dir, log.len()));
+                    node.attached = written.len();
+                }
+            }
+            9 if !current.is_empty() => {
+                let first = rng.next(current.len() as u64) as usize;
+                let last = first + 1 + rng.next((current.len() - first) as u64) as usize;
+                let node = &mut nodes[leader];
+                apply(node, &log, log.len());
+                let raised = horizon.max(now.saturating_sub(rng.next(40)));
+                let sources: Vec<&dyn Directory> = current[first..last]
+                    .iter()
+                    .map(|&i| &written[i].0 as &dyn Directory)
+                    .collect();
+                let dir = ByteBuffersDirectory::new();
+                node.index.merge(&sources, &dir, raised).unwrap();
+                horizon = raised;
+                current.splice(first..last, [written.len()]);
+                written.push((dir, log.len()));
+                node.attached = written.len();
+            }
+            10 => {
+                // A handover: the new leader catches up first.
+                if who != leader {
+                    handovers += 1;
+                    leader = who;
+                    let node = &mut nodes[who];
+                    apply(node, &log, log.len());
+                    for (dir, _) in &written[node.attached..] {
+                        assert!(node.index.attach(dir).unwrap());
+                        assert!(!node.index.attach(dir).unwrap());
+                    }
+                    node.attached = written.len();
+                }
+            }
+            _ => {
+                // A node starts again, from the segments and the log after
+                // them, or from anywhere before.
+                let dirs: Vec<&dyn Directory> = current
+                    .iter()
+                    .map(|&i| &written[i].0 as &dyn Directory)
+                    .collect();
+                let index = VersionedIndex::open(schema(), &dirs).unwrap();
+                let after = index.position().map_or(0, |p| p as usize + 1);
+                let applied = after - rng.next(after as u64 + 1) as usize;
+                nodes[who] = Node {
+                    index,
+                    applied,
+                    attached: written.len(),
+                };
+                apply(&mut nodes[who], &log, log.len());
+            }
+        }
+        // Another attaches what it is due, once its log is that far or a bit
+        // before: windows are complete either way.
+        let node = &mut nodes[who];
+        if let Some((dir, needs)) = written.get(node.attached) {
+            if rng.next(2) == 0 {
+                apply(node, &log, *needs);
+                assert!(node.index.attach(dir).unwrap());
+                node.attached += 1;
+            }
+        }
+        let node = &mut nodes[who];
+        if rng.next(3) == 0 {
+            // Snapshots need every commit below them.
+            apply(node, &log, log.len());
+            let model = model(&log);
+            for ts in [horizon.max(now.saturating_sub(rng.next(30))), now] {
+                check(&node.index.snapshot(ts).unwrap(), &model.at(ts), &mut rng);
+            }
+        }
+    }
+    assert!(handovers > 0);
+}
+
+#[test]
+fn nodes_that_take_over_each_others_segments_answer_as_the_model() {
+    let seeds = std::env::var("MVCC_SEEDS").map_or(40, |s| s.parse().unwrap());
+    for seed in 0..seeds {
+        run_nodes(seed);
+    }
+}
+
+/// A segment only takes the place of the versions it was made of.
+#[test]
+fn a_segment_of_other_versions_is_not_attached() {
+    let fill = |keys: &[&str]| {
+        let index = VersionedIndex::new(schema()).unwrap();
+        for (ts, key) in (1u64..).zip(keys) {
+            index
+                .apply(ts, vec![Change::upsert(*key, body("x"))])
+                .unwrap();
+        }
+        index
+    };
+    let refused = |index: &VersionedIndex, dir: &ByteBuffersDirectory| {
+        let e = index.attach(dir).err();
+        assert!(matches!(e, Some(Error::NotAttachable(_))), "{e:?}");
+        assert_eq!(index.segments(0).len(), 0);
+    };
+    let leader = fill(&["a", "b"]);
+    assert!(leader.freeze(7).unwrap());
+    // Nothing since.
+    assert!(!leader.freeze(8).unwrap());
+    let dir = ByteBuffersDirectory::new();
+    assert_eq!(leader.position(), None);
+    leader.seal(&dir, 0).unwrap().unwrap();
+    // A window that has not ended is not written.
+    leader
+        .apply(9, vec![Change::upsert("z", body("y"))])
+        .unwrap();
+    assert_eq!(leader.seal(&dir, 0).unwrap(), None);
+    assert_eq!(leader.position(), Some(7));
+    let other = fill(&["a", "c"]);
+    refused(&other, &dir); // no window
+    other.freeze(7).unwrap();
+    refused(&other, &dir); // other keys
+    let other = fill(&["a", "b"]);
+    other.freeze(6).unwrap();
+    refused(&other, &dir); // another position
+    let other = fill(&["b", "a"]);
+    other.freeze(7).unwrap();
+    refused(&other, &dir); // another order
+    let same = fill(&["a", "b"]);
+    same.freeze(7).unwrap();
+    let merged = ByteBuffersDirectory::new();
+    leader.merge(&[&dir], &merged, 0).unwrap();
+    refused(&same, &merged); // before what it merged
+    let held = same.snapshot(1).unwrap();
+    assert!(same.attach(&dir).unwrap());
+    assert!(same.attach(&merged).unwrap());
+    assert_eq!((held.len(), count(&same, 2, "x")), (1, 2));
+    assert_eq!((same.buffered(), same.position()), (0, Some(7)));
+    // A window the segments already reach, and one below.
+    assert!(!same.freeze(7).unwrap() && !same.freeze(3).unwrap());
+}
+
+/// Ending the same window twice by mistake loses nothing.
+#[test]
+fn a_position_given_again_keeps_later_commits() {
+    let index = VersionedIndex::new(schema()).unwrap();
+    index
+        .apply(1, vec![Change::upsert("a", body("x"))])
+        .unwrap();
+    assert!(index.freeze(1).unwrap());
+    index
+        .apply(2, vec![Change::upsert("b", body("x"))])
+        .unwrap();
+    assert!(!index.freeze(1).unwrap());
+    index.seal(&ByteBuffersDirectory::new(), 0).unwrap();
+    assert!(!index.freeze(1).unwrap());
+    assert_eq!((index.buffered(), count(&index, 2, "x")), (1, 2));
+}
+
+/// Runs `between` when a file named `at` is created in it.
+struct Hooked<'a> {
+    inner: ByteBuffersDirectory,
+    at: &'static str,
+    between: &'a (dyn Fn() + Send + Sync),
+}
+
+impl Directory for Hooked<'_> {
+    fn list_all(&self) -> lucene_store::Result<Vec<String>> {
+        self.inner.list_all()
+    }
+    fn open(&self, name: &str) -> lucene_store::Result<lucene_store::directory::Input> {
+        self.inner.open(name)
+    }
+    fn create_output(&self, name: &str) -> lucene_store::Result<FsIndexOutput> {
+        if name == self.at {
+            (self.between)();
+        }
+        self.inner.create_output(name)
+    }
+    fn sync(&self, names: &[String]) -> lucene_store::Result<()> {
+        self.inner.sync(names)
+    }
+    fn rename(&self, source: &str, dest: &str) -> lucene_store::Result<()> {
+        self.inner.rename(source, dest)
+    }
+    fn delete_file(&self, name: &str) -> lucene_store::Result<()> {
+        self.inner.delete_file(name)
+    }
+    fn sync_meta_data(&self) -> lucene_store::Result<()> {
+        self.inner.sync_meta_data()
+    }
+    fn obtain_lock(&self, name: &str) -> lucene_store::Result<Box<dyn lucene_store::lock::Lock>> {
+        self.inner.obtain_lock(name)
+    }
+}
+
+/// A commit and a seal between a merge's last look at the index and its
+/// files: the sealed segment names versions by the merged segment's sources,
+/// and an index opened from the two finds them by key.
+#[test]
+fn an_end_sealed_while_a_merge_writes_its_last_file_is_found() {
+    let index = VersionedIndex::new(schema()).unwrap();
+    let dirs = [ByteBuffersDirectory::new(), ByteBuffersDirectory::new()];
+    let after = ByteBuffersDirectory::new();
+    // Twice the same key, so the open version has to be told from the other.
+    for (ts, w, dir) in [(1, "x", &dirs[0]), (2, "y", &dirs[1])] {
+        let rows = vec![
+            Change::upsert("a", body(w)),
+            Change::upsert(format!("k{ts}"), body("z")),
+        ];
+        index.apply(ts, rows).unwrap();
+        index.seal(dir, 0).unwrap().unwrap();
+    }
+    let between = || {
+        index.apply(3, vec![Change::delete("a")]).unwrap();
+        let stats = index.seal(&after, 0).unwrap().unwrap();
+        assert_eq!(stats.ends, 1);
+    };
+    let into = Hooked {
+        inner: ByteBuffersDirectory::new(),
+        at: "mvcc.versions",
+        between: &between,
+    };
+    index.merge(&[&dirs[0], &dirs[1]], &into, 0).unwrap();
+    // One more after it, naming versions by the merged segment.
+    index.apply(4, vec![Change::delete("k1")]).unwrap();
+    let last = ByteBuffersDirectory::new();
+    index.seal(&last, 0).unwrap().unwrap();
+    let seen = |index: &VersionedIndex| -> Vec<(u64, u64, u64)> {
+        let of = |ts| {
+            (
+                count(index, ts, "x"),
+                count(index, ts, "y"),
+                count(index, ts, "z"),
+            )
+        };
+        (1..5).map(of).collect()
+    };
+    let want = [(1, 0, 1), (0, 1, 2), (0, 0, 2), (0, 0, 1)];
+    assert_eq!(seen(&index), want);
+    let again = VersionedIndex::open(schema(), &[&into, &after, &last]).unwrap();
+    assert_eq!(seen(&again), want);
+    // The caller stopped before it noted the merge: its sources still make
+    // up the index, with what was sealed after.
+    let again = VersionedIndex::open(schema(), &[&dirs[0], &dirs[1], &after, &last]).unwrap();
+    assert_eq!(seen(&again), want);
+}
+
+/// A window of nothing but a delete the attached segment tells of already is
+/// still a window, and what a leader dropped is refused.
+#[test]
+fn a_window_that_only_ends_a_version_is_attached() {
+    let commits = [
+        vec![
+            Change::upsert("a", body("x")),
+            Change::upsert("b", body("x")),
+        ],
+        vec![Change::delete("a")],
+    ];
+    let [leader, other] = [(); 2].map(|()| VersionedIndex::new(schema()).unwrap());
+    let dirs = [ByteBuffersDirectory::new(), ByteBuffersDirectory::new()];
+    for index in [&leader, &other] {
+        index.apply(1, commits[0].clone()).unwrap();
+        assert!(index.freeze(1).unwrap());
+    }
+    leader.apply(2, commits[1].clone()).unwrap();
+    leader.freeze(2).unwrap();
+    leader.seal(&dirs[0], 0).unwrap().unwrap();
+    leader.seal(&dirs[1], 2).unwrap().unwrap();
+    assert!(other.attach(&dirs[0]).unwrap());
+    other.apply(2, commits[1].clone()).unwrap();
+    assert!(other.freeze(2).unwrap());
+    assert_eq!(count(&other, 1, "x"), 2);
+    assert!(other.attach(&dirs[1]).unwrap());
+    let e = other.snapshot(1).err();
+    assert!(
+        matches!(e, Some(Error::SnapshotTooOld { ts: 1, horizon: 2 })),
+        "{e:?}"
+    );
+    assert_eq!((count(&other, 2, "x"), other.position()), (1, Some(2)));
 }

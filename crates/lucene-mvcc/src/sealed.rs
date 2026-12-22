@@ -1,45 +1,39 @@
 //! One immutable Lucene segment of versions, and how it is written and read
 //! back.
 //!
-//! Beside the schema's fields each document has `_mvcc_key` (a term, and
-//! binary doc values), `_mvcc_begin` and, if it had ended, `_mvcc_end`. The
-//! documents after them, with a key and an end but no term and no begin, say
-//! that the key's version in an older segment ended. A merge writes both
-//! kinds of end to a file beside the segment instead ([`ends`]).
+//! Beside the schema's fields each document, a version, has `_mvcc_key` (a
+//! term, and binary doc values) and `_mvcc_begin`. A file beside the segment
+//! holds what else an index needs to open it, ends included ([`record`]).
 
-pub(crate) mod ends;
+pub(crate) mod record;
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
-use lucene_codecs::doc_values;
+use lucene_codecs::doc_values::{self, NumericReader};
 use lucene_codecs::field_infos::{DocValuesSkipIndexType, DocValuesType, FieldInfo, IndexOptions};
 use lucene_codecs::stored_fields::{FieldValue, StoredField};
 use lucene_index::index_writer::{
-    ExplicitDocument, ExplicitFields, IndexWriter, InvertedField, InvertedTerms,
-    DISABLE_AUTO_FLUSH_MB,
+    ExplicitDocument, IndexWriter, InvertedField, InvertedTerms, DISABLE_AUTO_FLUSH_MB,
 };
 use lucene_index::merge_policy::upgrade::LATEST;
 use lucene_index::segment_infos;
 use lucene_search::directory_reader::{DirectoryReader, SegmentReader};
 use lucene_search::query::TermQuery;
 use lucene_search::Collector;
-use lucene_store::codec_util::ID_LENGTH;
 use lucene_store::directory::Directory;
 
 use crate::buffer::Buffer;
 use crate::document::Schema;
-use crate::versions::Versions;
+use crate::versions::{Mask, Versions};
 use crate::{Error, Result, Ts};
+use record::{Id, Record};
 
 const KEY: &str = "_mvcc_key";
 const BEGIN: &str = "_mvcc_begin";
-const END: &str = "_mvcc_end";
-/// The commit user data holding the horizon, and the schema's description.
-const HORIZON: &str = "mvcc_horizon";
+/// The commit user data holding the schema's description, and the checksum
+/// of the [`record`]'s file.
 const SCHEMA: &str = "mvcc_schema";
-/// The checksum of the [`ends`] file, when there is one.
-const ENDS: &str = "mvcc_ends";
+const RECORD: &str = "mvcc_versions";
 
 /// What must match for a segment to be searched with `schema`.
 fn describe(schema: &Schema) -> String {
@@ -60,28 +54,26 @@ fn describe(schema: &Schema) -> String {
         .collect()
 }
 
-/// The three reserved fields' numbers, after the schema's.
+/// The two reserved fields' numbers, after the schema's.
 #[derive(Debug, Clone, Copy)]
 struct Reserved {
     key: i32,
     begin: i32,
-    end: i32,
 }
 
 impl Reserved {
     fn of(schema: &Schema) -> Result<Self> {
         let n = i32::try_from(schema.fields().len())
             .ok()
-            .filter(|n| *n < i32::MAX - 3)
+            .filter(|n| *n < i32::MAX - 2)
             .ok_or_else(|| Error::InvalidSchema("too many fields".into()))?;
         Ok(Reserved {
             key: n,
             begin: n.saturating_add(1),
-            end: n.saturating_add(2),
         })
     }
 
-    fn infos(self) -> [FieldInfo; 3] {
+    fn infos(self) -> [FieldInfo; 2] {
         let values = |name, number, of| {
             FieldInfo::new(name, number).with_doc_values(of, DocValuesSkipIndexType::None, -1)
         };
@@ -90,16 +82,7 @@ impl Reserved {
                 .with_index_options(IndexOptions::Docs)
                 .with_omit_norms(true),
             values(BEGIN, self.begin, DocValuesType::Numeric),
-            values(END, self.end, DocValuesType::Numeric),
         ]
-    }
-}
-
-/// Timestamps are written as Lucene's signed 64-bit doc values.
-fn long(field_number: i32, ts: Ts) -> StoredField {
-    StoredField {
-        field_number,
-        value: FieldValue::Long(ts.cast_signed()),
     }
 }
 
@@ -123,25 +106,33 @@ fn writer<'d>(
     Ok(writer)
 }
 
-fn commit_data(schema: &Schema, horizon: Ts, ends: Option<u64>) -> Vec<(String, String)> {
-    let mut data = vec![
-        (HORIZON.into(), horizon.to_string()),
+/// Commits what `writer` holds, with `record` beside it: on disk before the
+/// commit that needs it.
+fn commit(
+    writer: &mut IndexWriter<'_>,
+    schema: &Schema,
+    dir: &dyn Directory,
+    record: &Record,
+) -> Result<()> {
+    let checksum = record.write(dir)?;
+    writer.set_live_commit_data(vec![
         (SCHEMA.into(), describe(schema)),
-    ];
-    data.extend(ends.map(|checksum| (ENDS.into(), checksum.to_string())));
-    data
+        (RECORD.into(), checksum.to_string()),
+    ]);
+    writer.commit()?;
+    Ok(())
 }
 
 /// Writes the documents of `sources` that `keep(source, doc)` accepts to
-/// `dir` as one segment, in their order, with the ends of `ends`.
+/// `dir` as one segment, in their order. `record` is asked for once they are
+/// there.
 pub(crate) fn merge(
     schema: &Schema,
     sources: &[&dyn Directory],
     keep: &dyn Fn(usize, u32) -> bool,
-    ends: &ends::Ends,
     dir: &dyn Directory,
-    horizon: Ts,
     configure: impl FnOnce(&mut IndexWriter<'_>) -> lucene_index::index_writer::Result<()>,
+    record: impl FnOnce() -> Result<Record>,
 ) -> Result<()> {
     let mut writer = writer(schema, dir, configure)?;
     if !sources.is_empty() {
@@ -149,48 +140,32 @@ pub(crate) fn merge(
             u32::try_from(doc).is_ok_and(|doc| keep(source, doc))
         })?;
     }
-    // On disk before the commit that needs it.
-    let checksum = ends.write(dir)?;
-    writer.set_live_commit_data(commit_data(schema, horizon, Some(checksum)));
-    writer.commit()?;
-    Ok(())
+    commit(&mut writer, schema, dir, &record()?)
 }
 
-/// What [`write()`] put in the directory.
-pub(crate) struct Written {
-    /// The buffer's documents, in the segment's order.
-    pub(crate) docs: Vec<u32>,
-    /// How many ends of older segments' versions follow them.
-    pub(crate) ends: usize,
-}
-
-/// Writes `buffer` to `dir`, without the versions that ended at or below
-/// `horizon`. With nothing left, the commit has no segment, only the horizon.
+/// Writes `buffer` to `dir`, without the documents `dropped`, ascending,
+/// names. With nothing left, the commit has no segment. `record` is asked
+/// for once the documents are written.
 pub(crate) fn write(
     schema: &Schema,
     buffer: &Buffer,
+    dropped: &[u32],
     dir: &dyn Directory,
-    horizon: Ts,
     configure: impl FnOnce(&mut IndexWriter<'_>) -> lucene_index::index_writer::Result<()>,
-) -> Result<Written> {
+    record: impl FnOnce() -> Result<Record>,
+) -> Result<()> {
     let reserved = Reserved::of(schema)?;
     let mut writer = writer(schema, dir, configure)?;
-    writer.set_live_commit_data(commit_data(schema, horizon, None));
-    let mut docs = Vec::new();
     let len = u32::try_from(buffer.versions.len()).map_err(|_| Error::Full)?;
     let window = len.div_ceil(WINDOWS).max(SMALLEST_WINDOW);
     let mut start = 0;
     while start < len {
         let end = start.saturating_add(window).min(len);
-        // One read of its end for a version, which a commit may set now.
-        let versions: HashMap<u32, (Ts, Option<Ts>)> = (start..end)
-            .filter_map(|doc| Some((doc, buffer.versions.of(doc)?)))
-            .filter(|(_, (_, end))| end.is_none_or(|e| e > horizon))
-            .collect();
         let (mut explicit, mut vectors) = (Vec::new(), Vec::new());
-        for kept in buffer.documents(start..end, |doc| versions.contains_key(&doc))? {
-            let Some(&(begin, end)) = versions.get(&kept.doc) else {
-                continue;
+        let keep = |doc| dropped.binary_search(&doc).is_err();
+        for kept in buffer.documents(start..end, keep)? {
+            let Some((begin, _)) = buffer.versions.of(kept.doc) else {
+                continue; // the buffer has every document below its length
             };
             let mut term = InvertedTerms::with_capacity(1, kept.key.len(), 0);
             term.push::<&[u8]>(&kept.key, 1, &[], &[], &[]);
@@ -200,39 +175,29 @@ pub(crate) fn write(
                 terms: term,
                 norm: None,
             });
-            fields.doc_values = vec![key_value(reserved, &kept.key), long(reserved.begin, begin)];
-            fields.doc_values.extend(end.map(|e| long(reserved.end, e)));
+            fields.doc_values = vec![
+                StoredField {
+                    field_number: reserved.key,
+                    value: FieldValue::Binary(kept.key),
+                },
+                // Lucene's doc values are signed.
+                StoredField {
+                    field_number: reserved.begin,
+                    value: FieldValue::Long(begin.cast_signed()),
+                },
+            ];
             explicit.push(ExplicitDocument {
                 stored: Vec::new(),
                 fields,
             });
             vectors.push(kept.vectors);
-            docs.push(kept.doc);
         }
         if !explicit.is_empty() {
             writer.add_explicit_documents_with_vectors(None, explicit, vectors)?;
         }
         start = end;
     }
-    let ended = buffer.ended_elsewhere();
-    let explicit: Vec<ExplicitDocument> = ended
-        .iter()
-        .map(|(key, ts)| ExplicitDocument {
-            stored: Vec::new(),
-            fields: ExplicitFields {
-                doc_values: vec![key_value(reserved, key), long(reserved.end, *ts)],
-                ..ExplicitFields::default()
-            },
-        })
-        .collect();
-    if !explicit.is_empty() {
-        writer.add_explicit_documents(explicit)?;
-    }
-    writer.commit()?;
-    Ok(Written {
-        docs,
-        ends: ended.len(),
-    })
+    commit(&mut writer, schema, dir, &record()?)
 }
 
 /// A buffer is written in this many parts at most, each at least this many
@@ -241,107 +206,71 @@ pub(crate) fn write(
 const WINDOWS: u32 = 8;
 const SMALLEST_WINDOW: u32 = 16_384;
 
-fn key_value(reserved: Reserved, key: &[u8]) -> StoredField {
-    StoredField {
-        field_number: reserved.key,
-        value: FieldValue::Binary(key.to_vec()),
-    }
-}
-
 /// A sealed directory's segment, open for searching. Without documents when
 /// the seal or merge had nothing to keep.
 pub(crate) struct Sealed {
-    /// The directory's commit's.
-    pub(crate) id: [u8; ID_LENGTH],
+    pub(crate) id: Id,
     pub(crate) reader: DirectoryReader,
     pub(crate) versions: Versions,
+    /// The caller's log position its newest source ends at.
+    pub(crate) position: Option<u64>,
     reserved: Reserved,
 }
 
 /// What a sealed directory held.
 pub(crate) struct Opened {
     pub(crate) sealed: Arc<Sealed>,
-    /// Ends of versions in older segments.
-    pub(crate) ended_elsewhere: Vec<(Vec<u8>, Ts)>,
-    pub(crate) horizon: Ts,
+    pub(crate) record: Record,
 }
 
 pub(crate) fn corrupt(e: impl std::fmt::Display) -> Error {
     Error::Corrupt(e.to_string())
 }
 
-/// Opens what [`write()`] left in `dir`.
-pub(crate) fn open(schema: &Schema, dir: &dyn Directory) -> Result<Opened> {
-    let reserved = Reserved::of(schema)?;
+/// The identity and the record of what [`write()`] or [`merge()`] left in
+/// `dir`.
+pub(crate) fn read(schema: &Schema, dir: &dyn Directory) -> Result<(Id, Record)> {
     let infos = segment_infos::read_latest(dir).map_err(corrupt)?;
     let recorded = |key: &str| {
         let mut data = infos.user_data.iter();
         data.find(|(k, _)| k == key).map(|(_, v)| v.as_str())
     };
-    let horizon = recorded(HORIZON)
+    let checksum = recorded(RECORD)
         .and_then(|v| v.parse().ok())
-        .ok_or_else(|| corrupt("no horizon in its commit"))?;
+        .ok_or_else(|| corrupt("no versions in its commit"))?;
     if recorded(SCHEMA) != Some(&describe(schema)) {
         return Err(corrupt("written with another schema"));
     }
-    let checksum = recorded(ENDS).map(|v| v.parse().map_err(corrupt));
-    let reader = DirectoryReader::open(dir)?;
-    let versions = Versions::new(0);
-    let mut ended_elsewhere = Vec::new();
-    let segment = match reader.segment_readers() {
-        [] => None,
-        [one] => Some(one),
-        _ => return Err(corrupt("not one segment")),
-    };
-    for (segment, doc, id) in segment.iter().flat_map(|s| {
-        (0..s.max_doc)
-            .zip(0u32..)
-            .map(move |(doc, id)| (s, doc, id))
-    }) {
-        let end = ts_value(segment, reserved.end, doc)?;
-        match ts_value(segment, reserved.begin, doc)? {
-            Some(begin) => {
-                versions.push(begin, &[]);
-                if let Some(end) = end {
-                    versions.end(id, end);
-                }
-            }
-            None => {
-                versions.push(Ts::MAX, &[]);
-                let end = end.ok_or_else(|| corrupt("a document without timestamps"))?;
-                ended_elsewhere.push((key_of(segment, reserved.key, doc)?, end));
-            }
-        }
-    }
-    if let Some(checksum) = checksum.transpose()? {
-        let ends = ends::Ends::read(dir, checksum)?;
-        for (doc, end) in ends.of_docs {
-            versions.end(doc, end);
-        }
-        ended_elsewhere.extend(ends.elsewhere);
-    }
-    Ok(Opened {
-        sealed: Arc::new(Sealed {
-            id: infos.id,
-            versions,
-            reserved,
-            reader,
-        }),
-        ended_elsewhere,
-        horizon,
-    })
+    Ok((infos.id, Record::read(dir, checksum)?))
 }
 
-fn ts_value(segment: &SegmentReader, field: i32, doc: i32) -> Result<Option<Ts>> {
-    let Some((meta, data)) = segment.doc_values_for_field(field) else {
-        return Ok(None);
+/// Opens what [`write()`] or [`merge()`] left in `dir`. The documents'
+/// timestamps are not read: the record has what is needed of them.
+pub(crate) fn open(schema: &Schema, dir: &dyn Directory) -> Result<Opened> {
+    let (id, record) = read(schema, dir)?;
+    let reader = DirectoryReader::open(dir)?;
+    let documents = match reader.segment_readers() {
+        [] => 0,
+        [one] => one.max_doc,
+        _ => return Err(corrupt("not one segment")),
     };
-    let Some(entry) = meta.numeric_entry(field) else {
-        return Ok(None);
-    };
-    Ok(doc_values::numeric_value(data, entry, doc)
-        .map_err(corrupt)?
-        .map(i64::cast_unsigned))
+    let len = record.versions()?;
+    if u32::try_from(documents) != Ok(len) {
+        return Err(corrupt("not as many documents as versions"));
+    }
+    let len = usize::try_from(len).map_err(|_| Error::Full)?;
+    let versions = Versions::stored(len, record.newest);
+    for &(doc, end) in &record.ends {
+        versions.end(doc, end);
+    }
+    let sealed = Arc::new(Sealed {
+        id,
+        versions,
+        position: record.position,
+        reserved: Reserved::of(schema)?,
+        reader,
+    });
+    Ok(Opened { sealed, record })
 }
 
 fn key_of(segment: &SegmentReader, field: i32, doc: i32) -> Result<Vec<u8>> {
@@ -354,6 +283,19 @@ fn key_of(segment: &SegmentReader, field: i32, doc: i32) -> Result<Vec<u8>> {
         .flatten()
         .map(<[u8]>::to_vec)
         .ok_or_else(|| corrupt("a document without a key"))
+}
+
+/// A cursor over the begins of a segment's documents.
+pub(crate) struct Begins<'a>(NumericReader<'a>);
+
+impl Begins<'_> {
+    pub(crate) fn of(&mut self, doc: u32) -> Result<Ts> {
+        let doc = i32::try_from(doc).map_err(corrupt)?;
+        let begin = self.0.value(doc).map_err(corrupt)?;
+        begin
+            .map(i64::cast_unsigned)
+            .ok_or_else(|| corrupt("a document without a timestamp"))
+    }
 }
 
 struct Docs(Vec<u32>);
@@ -373,24 +315,29 @@ impl Sealed {
             .ok_or_else(|| corrupt("no segment"))
     }
 
-    /// The ends of older segments' versions that `dir`, this one's
-    /// directory, holds, in the order they were written.
-    pub(crate) fn ended_elsewhere(&self, dir: &dyn Directory) -> Result<Vec<(Vec<u8>, Ts)>> {
-        let mut out = Vec::new();
-        for segment in self.reader.segment_readers() {
-            for doc in 0..segment.max_doc {
-                if ts_value(segment, self.reserved.begin, doc)?.is_none() {
-                    let end = ts_value(segment, self.reserved.end, doc)?;
-                    let end = end.ok_or_else(|| corrupt("a document without timestamps"))?;
-                    out.push((key_of(segment, self.reserved.key, doc)?, end));
+    /// Reads when documents begin.
+    pub(crate) fn begins(&self) -> Result<Begins<'_>> {
+        let field = self.reserved.begin;
+        let values = self.segment()?.doc_values_for_field(field);
+        values
+            .and_then(|(meta, data)| Some(NumericReader::new(data, meta.numeric_entry(field)?)))
+            .map(Begins)
+            .ok_or_else(|| corrupt("no timestamps"))
+    }
+
+    /// The documents `ts` sees.
+    pub(crate) fn visible_at(&self, ts: Ts) -> Result<Mask> {
+        self.versions.stored_at(ts, |ts| {
+            let mut begins = self.begins()?;
+            let mut later = Vec::new();
+            for doc in 0..u32::try_from(self.versions.len()).unwrap_or(u32::MAX) {
+                let begin = begins.of(doc)?;
+                if begin > ts {
+                    later.push((doc, begin));
                 }
             }
-        }
-        let infos = segment_infos::read_latest(dir).map_err(corrupt)?;
-        if let Some((_, v)) = infos.user_data.iter().find(|(k, _)| k == ENDS) {
-            out.extend(ends::Ends::read(dir, v.parse().map_err(corrupt)?)?.elsewhere);
-        }
-        Ok(out)
+            Ok(later)
+        })
     }
 
     pub(crate) fn key(&self, doc: i32) -> Result<Vec<u8>> {

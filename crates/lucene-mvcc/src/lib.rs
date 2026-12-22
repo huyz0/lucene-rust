@@ -36,6 +36,18 @@
 //!   applies the log again from that position: changes the segments already
 //!   hold are skipped.
 //!
+//! # Several nodes over one log
+//!
+//! Nodes that apply the same log can share the segments, so only one of them
+//! seals and merges. Each ends a window of the log at the same positions
+//! ([`VersionedIndex::freeze`]), while commits go on; one of them writes the
+//! oldest window ([`VersionedIndex::seal`]), and the others search that
+//! segment in place of their own buffer once they [`VersionedIndex::attach`]
+//! it, as they do a merged one. When another node takes over it goes on from
+//! the windows it holds. One that joins opens the segments and applies the
+//! log from [`VersionedIndex::position`]. Which node writes, and which
+//! segments make up the index, is the caller's to decide and to record.
+//!
 //! # What this crate guarantees
 //!
 //! - **Atomic:** a batch is checked whole before any of it is applied, and a

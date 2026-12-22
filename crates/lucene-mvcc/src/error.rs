@@ -45,6 +45,10 @@ pub enum Error {
     /// next to each other, oldest first.
     #[error("cannot merge: {0}")]
     NotMergeable(&'static str),
+    /// A segment that does not hold what is to make way for it: written from
+    /// another log, or already replaced.
+    #[error("cannot attach: {0}")]
+    NotAttachable(&'static str),
     /// A thread panicked while it changed the index: reopen it.
     #[error("the index was left half-changed by a panic")]
     Poisoned,
