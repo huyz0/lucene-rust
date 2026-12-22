@@ -264,6 +264,7 @@ impl IndexWriter<'_> {
             vectors: &self.pending_vectors,
             explicit: ExplicitDocs::Fields(&self.pending_explicit),
             postings: Some(postings),
+            beside: None,
             old_to_new: None,
             has_blocks: self.pending_has_blocks,
             stored: None,

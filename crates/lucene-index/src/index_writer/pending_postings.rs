@@ -1135,7 +1135,8 @@ impl FieldRuns {
 
     /// Term `id`'s documents, positions, offsets and payloads, appended to
     /// `out`'s columns with each document renumbered by `old_to_new` (and
-    /// the documents put back in doc order) when given.
+    /// the documents put back in doc order) when given. A term of
+    /// [`DROPPED`] documents alone is left out.
     fn lay_out(
         &self,
         id: u32,
@@ -1161,11 +1162,16 @@ impl FieldRuns {
                     let new = usize::try_from(doc)
                         .ok()
                         .and_then(|d| map.get(d))
-                        .and_then(|&n| i32::try_from(n).ok())
+                        .filter(|&&n| n == DROPPED || i32::try_from(n).is_ok())
                         .ok_or_else(|| {
                             explicit_error("a buffered document outside the sort map")
                         })?;
-                    scratch.order.push((new, i));
+                    if let Ok(new) = i32::try_from(*new) {
+                        scratch.order.push((new, i));
+                    }
+                }
+                if scratch.order.is_empty() {
+                    return Ok(());
                 }
                 scratch.order.sort_unstable();
                 // Where each document's payload bytes start.
@@ -1305,6 +1311,31 @@ impl FieldRuns {
         }
         self.keep_cursors(cursors);
         Ok(())
+    }
+
+    /// How many of the documents `old_to_new` keeps have a term.
+    fn docs_kept(&self, old_to_new: &[usize]) -> i32 {
+        let mut kept: Vec<bool> = old_to_new.iter().map(|&new| new != DROPPED).collect();
+        let mut count = 0i32;
+        let mut see = |doc: i32| {
+            let kept = usize::try_from(doc).ok().and_then(|d| kept.get_mut(d));
+            // Each counts with its first term.
+            if kept.is_some_and(std::mem::take) {
+                count = count.saturating_add(1);
+            }
+        };
+        for (run, [start, _]) in self.runs.iter().zip(&self.starts) {
+            let mut docs = self.pool.reader(*start, run.docs);
+            let mut doc = 0i32;
+            while !docs.eof() {
+                docs.next_doc(&mut doc);
+                see(doc);
+            }
+            if run.doc_count > 0 {
+                see(run.last_doc);
+            }
+        }
+        count
     }
 
     /// The ids of the terms a layout writes, in byte order: those with a
@@ -1822,6 +1853,26 @@ impl PendingPostings {
             .collect()
     }
 
+    /// [`Self::fields_to_flush`] for the documents `old_to_new` keeps.
+    pub(crate) fn fields_to_flush_of(&self, old_to_new: &[usize]) -> Result<Vec<FieldToFlush>> {
+        let mut fields = self.fields_to_flush();
+        for f in &mut fields {
+            let Some(runs) = self.fields.get(&f.number) else {
+                continue; // each is one of them
+            };
+            f.doc_count = runs.docs_kept(old_to_new);
+            if f.payloads {
+                f.payloads = false;
+                runs.stream(Some(old_to_new), None, &mut |terms| {
+                    f.payloads |= terms.iter().any(|t| !t.payload_bytes.is_empty());
+                    Ok(())
+                })?;
+            }
+        }
+        fields.retain(|f| f.doc_count > 0);
+        Ok(fields)
+    }
+
     /// Field `number`'s postings handed to `write` in term order, a batch
     /// at a time, renumbered by `old_to_new` as [`Self::flushed_below`] does.
     ///
@@ -1910,6 +1961,9 @@ impl PendingPostings {
         })
     }
 }
+
+/// In a map of buffered to segment documents, one the segment leaves out.
+pub(crate) const DROPPED: usize = usize::MAX;
 
 /// A field with buffered postings: [`PendingPostings::fields_to_flush`].
 #[derive(Debug, Clone, Copy)]

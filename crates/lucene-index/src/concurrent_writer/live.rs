@@ -1739,6 +1739,7 @@ impl ConcurrentIndexWriter<'_> {
                 vectors,
                 explicit: crate::index_writer::ExplicitDocs::PackedRange(explicit, start, end),
                 postings: Some(pending),
+                beside: None,
                 old_to_new: None,
                 has_blocks,
                 stored: None,

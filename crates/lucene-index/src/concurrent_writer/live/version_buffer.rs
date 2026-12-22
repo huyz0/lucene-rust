@@ -10,12 +10,11 @@
 use std::ops::Range;
 
 use lucene_codecs::points::PackedPointsField;
-use lucene_codecs::postings_writer::TermSource;
 
 use super::*;
 use crate::concurrent_writer::HARD_MAX_BYTES_PER_SLOT;
-use crate::index_writer::pending_postings::{Checkpoints, TermView};
-use crate::index_writer::{explicit_error, ExplicitDocument, IndexWriter, InvertedTerms};
+use crate::index_writer::pending_postings::Checkpoints;
+use crate::index_writer::{explicit_error, ExplicitDocument, IndexWriter};
 
 /// Documents appended in order, their terms readable at once: see the
 /// module documentation.
@@ -206,71 +205,22 @@ impl VersionBuffer {
         Ok(read)
     }
 
-    /// Documents `docs` as they were appended, each field's terms in no
-    /// particular order, to be written to a segment. A range that starts
-    /// where the last one ended goes on from there; another reads the
-    /// longer terms from their start.
-    ///
-    /// # Errors
-    /// For buffered data that does not decode.
-    pub fn documents(&self, docs: Range<i32>) -> Result<Vec<ExplicitDocument>> {
-        let (base, end) = (docs.start.max(0), docs.end.min(self.len()));
-        let (from, to) = (
-            usize::try_from(base).unwrap_or(0),
-            usize::try_from(end).unwrap_or(0),
-        );
-        let mut out: Vec<ExplicitDocument> = Vec::with_capacity(to.saturating_sub(from));
-        if from >= to {
-            return Ok(out);
-        }
-        self.explicit.for_each_range(from, to, |_, fields| {
-            out.push(ExplicitDocument {
-                stored: Vec::new(),
-                fields: std::mem::take(fields),
-            });
-            Ok(())
-        })?;
-        let mut numbers: Vec<i32> = out
-            .iter()
-            .flat_map(|d| d.fields.inverted.iter().map(|i| i.field_number))
-            .collect();
-        numbers.sort_unstable();
-        numbers.dedup();
-        for number in numbers {
-            // Room for an average document at once: grown a term at a time,
-            // the lists cost more than the decoding.
-            let stats = self.postings.live_field(number).map(|f| f.live_stats());
-            let average = |sum: i64| {
-                let docs = i64::from(stats.map_or(0, |s| s.doc_count));
-                let each = sum.checked_div(docs).unwrap_or(0);
-                usize::try_from(each).unwrap_or(0).saturating_add(4)
-            };
-            let terms = average(stats.map_or(0, |s| s.sum_doc_freq));
-            let occurrences = average(stats.map_or(0, |s| s.sum_total_term_freq));
-            let mut lists: Vec<InvertedTerms> = out
-                .iter()
-                .map(|d| {
-                    let has = d.fields.inverted.iter().any(|i| i.field_number == number);
-                    if has {
-                        InvertedTerms::with_capacity(terms, terms.saturating_mul(8), occurrences)
-                    } else {
-                        InvertedTerms::default()
-                    }
-                })
-                .collect();
-            self.postings
-                .stream_field_below(number, None, Some((base, end)), &mut |terms| {
-                    terms.iter().for_each(|t| scatter(t, &mut lists));
-                    Ok(())
-                })?;
-            for (doc, terms) in out.iter_mut().zip(lists) {
-                let inverted = &mut doc.fields.inverted;
-                if let Some(inv) = inverted.iter_mut().find(|i| i.field_number == number) {
-                    inv.terms = terms;
-                }
-            }
-        }
-        Ok(out)
+    /// The schema it was made with.
+    pub(crate) fn config(&self) -> &IndexingConfig {
+        &self.cfg
+    }
+
+    /// Calls `f` with each document's number and fields, without the terms.
+    pub(crate) fn for_each_document(
+        &self,
+        f: impl FnMut(usize, &mut ExplicitFields) -> Result<()>,
+    ) -> Result<()> {
+        self.explicit.for_each(f)
+    }
+
+    /// The documents' postings.
+    pub(crate) fn postings(&self) -> &PendingPostings {
+        &self.postings
     }
 
     /// The terms of `field` that any of `patterns` matches, in no order, but
@@ -342,26 +292,6 @@ impl VersionBuffer {
             .saturating_add(self.columns.chunk_ram_bytes())
             .saturating_add(self.explicit.ram_bytes())
             .saturating_add(self.checkpoints.ram_bytes())
-    }
-}
-
-/// Adds `term` to the list of each document that has it, numbered as `lists`.
-fn scatter(term: &TermView<'_>, lists: &mut [InvertedTerms]) {
-    let mut payloads: Vec<&[u8]> = Vec::new();
-    let (mut lengths, mut bytes) = (term.payload_lengths().iter(), term.payload_bytes());
-    for (i, &(doc, freq)) in term.docs().iter().enumerate() {
-        let positions = term.positions(i);
-        payloads.clear();
-        // One length per occurrence, or none in a field without payloads.
-        for &l in lengths.by_ref().take(positions.len()) {
-            let (payload, rest) = bytes.split_at_checked(l as usize).unwrap_or((bytes, &[]));
-            payloads.push(payload);
-            bytes = rest;
-        }
-        let list = usize::try_from(doc).ok().and_then(|d| lists.get_mut(d));
-        if let Some(list) = list {
-            list.push(term.term(), freq, positions, term.offsets(i), &payloads);
-        }
     }
 }
 
