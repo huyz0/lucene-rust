@@ -16,6 +16,7 @@ every outcome (status, and the ids, sources or states a user sees) must be what 
     native fetch disabled and enabled, checking that native reads occurred.
 
     python3 opensearch-plugin/e2e/security_parity.py     (needs a plugin zip: gradle -p opensearch-plugin bundlePlugin)
+    python3 opensearch-plugin/e2e/security_parity.py --stock-fetch  (only stock-writer fetch on the plugin node)
 
 `CACHE_DIR=dir` keeps each side's outcomes there and reuses the stock side's on the next run.
 """
@@ -304,10 +305,13 @@ def stock_fetch(call):
         query = {"query": {"match_all": {}}, "_source": True, "stored_fields": list(fields)}
         result = ok(call("POST", "stock-fetch/_search?request_cache=false", query, user), user)
         assert result["_shards"]["failed"] == 0
-        assert (count() > before) == enabled, (user, enabled)
+        after_search = count()
+        assert (after_search > before) == enabled, ("search", user, enabled)
         hits = {h["_id"]: (h["_source"], h.get("fields", {})) for h in result["hits"]["hits"]}
         docs = ok(call("POST", "stock-fetch/_mget?realtime=false", {"ids": ["0", "1"]}, user), "stock mget")["docs"]
         assert all("error" not in doc for doc in docs)
+        # The search warmed the reader. Check a separate delta so a Java-only multi-get cannot pass.
+        assert (count() > after_search) == enabled, ("mget", user, enabled)
         return {"hits": hits, "gets": [(doc["_id"], doc["found"], doc.get("_source")) for doc in docs]}
 
     for i, team in enumerate(("blue", "red")):
@@ -334,7 +338,7 @@ def fixed_salt(home):
     yml.write_text("\n".join(lines) + "\n")
 
 
-def run_side(stock, port):
+def run_side(stock, port, *, fetch_only=False):
     name = ("sec-stock-" if stock else "sec-plugin-") + secrets.token_hex(4)
     password = "Xy7!" + secrets.token_hex(16)
     spec = dict(keep=None, zips=[]) if stock else dict(
@@ -363,6 +367,9 @@ def run_side(stock, port):
         setup_security(call, password)
         if not stock:
             stock_fetch(call)
+            if fetch_only:
+                print("Stock-writer search and multi-get passed under Security")
+                return out
         knn_models(call, out)
         semantic(call, deploy_model(call, f"http://127.0.0.1:{server.server_port}/v1/embeddings"), out)
         hot_tier(call, out)
@@ -397,6 +404,9 @@ STRICTER = {
 
 
 def main():
+    if sys.argv[1:] == ["--stock-fetch"]:
+        run_side(False, 19361, fetch_only=True)
+        return
     stock = side(True, 19360)
     plugin = side(False, 19361)
     diffs = [k for k in stock if json.dumps(stock[k], default=str) != json.dumps(plugin.get(k), default=str)]

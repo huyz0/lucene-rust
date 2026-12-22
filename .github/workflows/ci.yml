@@ -1011,6 +1011,8 @@ jobs:
           python3 scripts/check-ml-batch.py
           python3 scripts/check-ml-mcp.py
           python3 scripts/check-ml-v2.py
+      - name: Stock-writer fetch under Security
+        run: python3 opensearch-plugin/e2e/security_parity.py --stock-fetch
       - name: ML resource permissions with Security enabled
         run: python3 opensearch-plugin/e2e/ml_access.py
       - name: Secure ML rolling replacement and rollback
