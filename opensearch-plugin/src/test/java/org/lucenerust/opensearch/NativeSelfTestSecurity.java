@@ -187,7 +187,7 @@ final class NativeSelfTestSecurity {
                     n++;
                 }
             }
-            this.live = bits;
+            this.live = modulus == 0 && base == null ? null : bits;
             this.numDocs = n;
         }
 
@@ -349,6 +349,20 @@ final class NativeSelfTestSecurity {
                 if (i == 700) {
                     w.commit();
                 }
+            }
+            try (DirectoryReader clean = DirectoryReader.open(w)) {
+                long wrapped = readers.acquire(new HidingReader(clean, Set.of(), 0)).handle();
+                long unwrapped = readers.acquire(clean).handle();
+                long filtered = readers.acquire(new HidingReader(clean, Set.of(), 3)).handle();
+                long restricted = readers.acquire(new HidingReader(clean, Set.of("tag"), 0)).handle();
+                long masked = readers.acquire(new HidingReader(clean, Set.of(), Set.of("kt"), 0)).handle();
+                check.accept(wrapped != 0 && unwrapped != 0 && filtered != 0 && restricted != 0 && masked != 0,
+                    "security: clean reader and all wrapped views open natively");
+                check.accept(wrapped != unwrapped, "security: unrestricted view stays separate");
+                check.accept(wrapped == readers.acquire(new HidingReader(clean, Set.of(), 0)).handle(), "security: reuse unrestricted view");
+                check.accept(wrapped != filtered, "security: document filter differs");
+                check.accept(wrapped != restricted, "security: hidden field differs");
+                check.accept(wrapped != masked, "security: mask differs");
             }
             for (int i = 0; i < 60; i++) {
                 w.deleteDocuments(new Term("id", Integer.toString(r.nextInt(1500))));
