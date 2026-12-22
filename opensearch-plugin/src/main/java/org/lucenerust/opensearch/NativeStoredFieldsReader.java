@@ -761,7 +761,7 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
         }
 
         /** Announces that {@code docs} (segment-local, sorted) are about to be read natively. */
-        void prefetchNative(int[] docs, int from, int count) {
+        void prefetchNative(int[] docs, int from, int count, java.util.function.BooleanSupplier cancelled) {
             if (live || docs.length == 0 || shared.enabled.getAsBoolean() == false) {
                 return;
             }
@@ -772,10 +772,16 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
             if (!shared.derivedSource && FETCHING.get()[0] == 1) {
                 NativeDocumentBatch.plan(this, docs, from, count, fetchSkipsSource(), fetchSourceFilter());
             }
-            int rc = NativeSearch.prefetchDocuments(h, ord, docs, from, count);
-            if (rc != NativeBridge.OK) {
-                // Only a hint: the reads that follow fetch what they need and report their own errors.
-                logger.debug("accelerated-search: native stored-fields prefetch failed ({}): {}", rc, NativeBridge.lastError());
+            // Keep cancellation granularity and scratch copies bounded independently of the plan.
+            while (count > 0 && !cancelled.getAsBoolean()) {
+                int chunk = Math.min(count, PREFETCH_BATCH);
+                int rc = NativeSearch.prefetchDocuments(h, ord, docs, from, chunk);
+                if (rc != NativeBridge.OK) {
+                    logger.debug("accelerated-search: native stored-fields prefetch failed ({}): {}", rc, NativeBridge.lastError());
+                    return;
+                }
+                from += chunk;
+                count -= chunk;
             }
         }
 
@@ -960,11 +966,13 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
             && docIds[from + size - 1] < leaves.getFirst().reader().maxDoc() && sorted(docIds, from, size)) {
             Leaf leaf = unwrapLeaf(leaves.getFirst().reader());
             if (leaf != null) {
-                leaf.prefetchNative(docIds, from, size);
+                leaf.prefetchNative(docIds, from, size, cancelled);
             }
             return;
         }
-        int capacity = Math.min(size, PREFETCH_BATCH);
+        // Sort the whole ordinary result window once. Sorting independent chunks can leave
+        // the fetch cursor seeking through a partial leaf plan on nearly every hit.
+        int capacity = size <= NativeDocumentBatch.MAX_PLAN ? size : PREFETCH_BATCH;
         NativeMemory.chargeHeap((long) capacity * Integer.BYTES);
         int[] docs = new int[capacity];
         while (size > 0) {
@@ -987,7 +995,7 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
                 }
                 Leaf leaf = unwrapLeaf(ctx.reader());
                 if (leaf != null) {
-                    leaf.prefetchNative(docs, at, stop - at);
+                    leaf.prefetchNative(docs, at, stop - at, cancelled);
                 }
                 at = stop;
             }
