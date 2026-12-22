@@ -41,6 +41,10 @@ pub enum Error {
     /// A sealed directory that does not hold what `seal` wrote.
     #[error("sealed segment: {0}")]
     Corrupt(String),
+    /// Directories a merge cannot take: not this index's segments, or not
+    /// next to each other, oldest first.
+    #[error("cannot merge: {0}")]
+    NotMergeable(&'static str),
     /// A thread panicked while it changed the index: reopen it.
     #[error("the index was left half-changed by a panic")]
     Poisoned,

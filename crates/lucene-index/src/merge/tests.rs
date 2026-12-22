@@ -10827,6 +10827,27 @@ fn a_merged_doc_values_field_gets_its_per_field_format_attributes() {
 /// empty source and a deleted document.
 #[test]
 fn parallel_term_ranges_merge_like_one_range() {
+    assert!(ranges_merged_like_one(4, 6000, 40, |t| 1 + t % 4) > 1);
+}
+
+/// So does one of few terms but more postings than one range decodes.
+#[test]
+fn a_few_long_terms_are_merged_a_range_at_a_time() {
+    assert!(ranges_merged_like_one(4, 8, 20_000, |_| 20_000) > 4);
+    // Fewer postings stay one range, and so does everything on one thread.
+    assert_eq!(ranges_merged_like_one(4, 8, 2_000, |_| 2_000), 1);
+    assert_eq!(ranges_merged_like_one(1, 8, 20_000, |_| 20_000), 1);
+}
+
+/// Merges three sources of `terms` terms over `max_doc` documents, `docs_of`
+/// of them for each term, as one range and as `term_ranges`' on `threads`,
+/// checks that both give the same, and returns how many ranges there were.
+fn ranges_merged_like_one(
+    threads: usize,
+    terms: usize,
+    max_doc: usize,
+    docs_of: impl Fn(usize) -> usize,
+) -> usize {
     let suffix = per_field_codec_suffix(POSTINGS_FORMAT_NAME);
     let options = IndexOptions::DocsAndFreqsAndPositionsAndOffsets;
     let mut info = postings_field("body", 0);
@@ -10834,11 +10855,11 @@ fn parallel_term_ranges_merge_like_one_range() {
     let infos = field_infos::FieldInfos { fields: vec![info] };
     let outputs: Vec<_> = (0..3u8)
         .map(|s| {
-            let terms: Vec<TermPostings> = (0..6000usize)
+            let terms: Vec<TermPostings> = (0..terms)
                 .map(|i| {
-                    let t = i * 3 / 2 + usize::from(s) * 1777;
-                    let docs: Vec<(i32, i32)> = (0..1 + t % 4)
-                        .map(|d| (((t + d * 7) % 40) as i32, 1 + (d % 2) as i32))
+                    let t = i * 3 / 2 + usize::from(s) * (terms * 3 / 10);
+                    let docs: Vec<(i32, i32)> = (0..docs_of(t))
+                        .map(|d| (((t + d * 7) % max_doc) as i32, 1 + (d % 2) as i32))
                         .collect::<std::collections::BTreeMap<_, _>>()
                         .into_iter()
                         .collect();
@@ -10862,7 +10883,7 @@ fn parallel_term_ranges_merge_like_one_range() {
             let input = FieldPostingsInput {
                 field_number: 0,
                 index_options: options,
-                doc_count: 40,
+                doc_count: max_doc as i32,
                 has_payloads: false,
                 terms: &terms,
             };
@@ -10875,7 +10896,9 @@ fn parallel_term_ranges_merge_like_one_range() {
         .collect();
     let fields: Vec<_> = outputs
         .iter()
-        .map(|(id, o)| blocktree::open(&o.tim, &o.tip, &o.tmd, &infos, id, &suffix, 40).unwrap())
+        .map(|(id, o)| {
+            blocktree::open(&o.tim, &o.tip, &o.tmd, &infos, id, &suffix, max_doc as i32).unwrap()
+        })
         .collect();
     let doc_ins: Vec<_> = outputs
         .iter()
@@ -10909,8 +10932,14 @@ fn parallel_term_ranges_merge_like_one_range() {
     ];
     let doc_id_maps: Vec<Vec<i32>> = (0..4)
         .map(|s| {
-            (0..40)
-                .map(|d| if s == 3 && d == 5 { -1 } else { s * 40 + d })
+            (0..max_doc as i32)
+                .map(|d| {
+                    if s == 3 && d == 5 {
+                        -1
+                    } else {
+                        s * max_doc as i32 + d
+                    }
+                })
                 .collect()
         })
         .collect();
@@ -10918,18 +10947,17 @@ fn parallel_term_ranges_merge_like_one_range() {
         has_positions: true,
         has_offsets: true,
         has_payloads: false,
-        merged_doc_count: 160,
+        merged_doc_count: 4 * max_doc,
     };
     let (serial, serial_seen) =
         merge_term_range(&per_source_field, &doc_id_maps, shape, None, None, 1).unwrap();
     let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(4)
+        .num_threads(threads)
         .build()
         .unwrap();
     let ranges = pool.install(|| term_ranges(&per_source_field)).unwrap();
-    assert!(ranges.len() > 1, "{} ranges", ranges.len());
     let mut runs = Vec::new();
-    let mut parallel_seen = FixedBitSet::new(160);
+    let mut parallel_seen = FixedBitSet::new(4 * max_doc);
     for i in 0..ranges.len() {
         let lower = (i > 0).then(|| ranges[i].as_slice());
         let upper = ranges.get(i + 1).map(Vec::as_slice);
@@ -10960,4 +10988,5 @@ fn parallel_term_ranges_merge_like_one_range() {
     let (none, _) =
         merge_term_range(&per_source_field, &doc_id_maps, shape, Some(b"u"), None, 2).unwrap();
     assert_eq!(none.views().count(), 0);
+    ranges.len()
 }

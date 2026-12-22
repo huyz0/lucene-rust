@@ -17,7 +17,10 @@
 //! returns; there is no refresh.
 //!
 //! [`VersionedIndex::seal`] writes the buffered versions as one immutable
-//! Lucene segment in a directory of the caller's choice.
+//! Lucene segment in a directory of the caller's choice, and
+//! [`VersionedIndex::merge`] several such segments as one, without the
+//! versions no snapshot can see any more. [`VersionedIndex::segments`] says
+//! how many each holds; when to merge which is the caller's choice.
 //!
 //! # What the caller guarantees
 //!
@@ -38,7 +41,7 @@
 //! - **Atomic:** a batch is checked whole before any of it is applied, and a
 //!   snapshot sees all of a commit or none.
 //! - **Repeatable:** the documents a [`Snapshot`] sees do not change while
-//!   it lives, whatever commits or seals run meanwhile, nor do a text
+//!   it lives, whatever commits, seals or merges run meanwhile, nor do a text
 //!   search's scores and order. A commit at or below a timestamp already read is refused
 //!   ([`Error::LateCommit`]) rather than changing an answer already given.
 //! - **Fresh:** a snapshot opened after `apply(ts)` returned, at `ts` or
@@ -77,7 +80,7 @@ mod versions;
 
 pub use document::{Change, Document, Schema};
 pub use error::{Error, Result};
-pub use index::{SealStats, VersionedIndex};
+pub use index::{MergeStats, SealStats, SegmentStats, VersionedIndex};
 pub use snapshot::{Hit, Snapshot};
 
 /// A commit timestamp. `0` and `u64::MAX` are not valid ones.

@@ -3836,8 +3836,9 @@ struct FieldShape {
     merged_doc_count: usize,
 }
 
-/// Fewer terms than this across a field's sources merge on one thread: the
-/// split walk and the per-range cursors would cost more than they save.
+/// Fewer terms than this across a field's sources merge on one thread, unless
+/// they have more than [`POSTINGS_PER_MERGE_RANGE`] postings: the split walk
+/// and the per-range cursors would cost more than they save.
 const PARALLEL_MERGE_MIN_TERMS: i64 = 8192;
 
 /// Roughly how many terms (summed over the sources) one merge range of a
@@ -3875,9 +3876,6 @@ fn term_ranges(per_source_field: &[Option<&SourcePostings<'_>>]) -> Result<Vec<V
         .iter()
         .flatten()
         .max_by_key(|pf| (postings(pf), pf.field_terms.num_terms));
-    let (Some(largest), true) = (largest, threads > 1 && total >= PARALLEL_MERGE_MIN_TERMS) else {
-        return Ok(vec![Vec::new()]);
-    };
     // Four ranges per thread: ranges differ in how many sources and
     // postings they hold, so finer ranges balance better. A large field gets
     // more, so that the window `merge_field_runs` decodes at a time (one
@@ -3887,6 +3885,13 @@ fn term_ranges(per_source_field: &[Option<&SourcePostings<'_>>]) -> Result<Vec<V
         .flatten()
         .map(|pf| postings(pf))
         .fold(0, i64::saturating_add);
+    // Few terms with many postings are split as well: one range would decode
+    // them all at once, on one thread.
+    let split = threads > 1
+        && (total >= PARALLEL_MERGE_MIN_TERMS || total_postings > POSTINGS_PER_MERGE_RANGE);
+    let (Some(largest), true) = (largest, split) else {
+        return Ok(vec![Vec::new()]);
+    };
     let ranges = (threads.saturating_mul(4) as i64)
         .max(total / TERMS_PER_MERGE_RANGE)
         .max(total_postings / POSTINGS_PER_MERGE_RANGE);
