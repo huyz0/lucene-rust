@@ -66,7 +66,7 @@ def answer(result):
     return result["_shards"], result["hits"], result.get("aggregations")
 
 
-def check(plugin, stock, shards):
+def check(plugin, stock, shards, accelerated=True):
     name = "/direct-contract-" + uuid.uuid4().hex
     settings = {"number_of_shards": shards, "number_of_replicas": 0}
     mapping = {"properties": {"n": {"type": "long"}}}
@@ -77,8 +77,9 @@ def check(plugin, stock, shards):
         for node in (plugin, stock):
             options = dict(settings)
             if node == plugin:
-                options["index.engine.accelerated"] = True
-                options["index.search.realtime.enabled"] = False
+                options["index.engine.accelerated"] = accelerated
+                if accelerated:
+                    options["index.search.realtime.enabled"] = False
             benchhttp.req(node, "PUT", name, {"settings": options, "mappings": mapping})
             created.append(node)
             bulk = benchhttp.req(node, "POST", name + "/_bulk?refresh=true", "\n".join(lines) + "\n", ndjson=True)
@@ -90,7 +91,11 @@ def check(plugin, stock, shards):
             return stats["direct_searches"]
 
         alias = name + "-filtered"
-        for suffix, body, expected in [*cases(), ("", {"query": {"match_all": {}}}, "alias")]:
+        requests = [*cases(), ("", {"query": {"match_all": {}}}, "alias")] if accelerated else [
+            ("", {"query": {"match_all": {}}}, "index"),
+            ("", {"size": 0, "aggs": {"count": {"value_count": {"field": "n"}}}}, "index"),
+        ]
+        for suffix, body, expected in requests:
             if expected == "alias":
                 for node in (plugin, stock):
                     benchhttp.req(node, "PUT", name + "/_alias" + alias, {"filter": {"term": {"n": 1}}})
@@ -100,7 +105,7 @@ def check(plugin, stock, shards):
                 direct, action = run_pair(benchhttp.for_thread(plugin).json, counter, path, body, expected is True)
                 before, middle, after = fallbacks
                 check_reason(before, middle, expected)
-                check_reason(middle, after, "request" if expected == "request" else "preference")
+                check_reason(middle, after, expected if expected in ("request", "index") else "preference")
                 if expected == "alias" and [h["_id"] for h in direct["hits"]["hits"]] != ["1"]:
                     raise AssertionError("filtered alias returned unexpected documents")
                 baseline = benchhttp.req(stock, "POST", path, body)
@@ -116,7 +121,8 @@ def check(plugin, stock, shards):
 
 if __name__ == "__main__":
     failures = [error for shards in (1, 2) for error in check(sys.argv[1], sys.argv[2], shards)]
+    failures.extend(check(sys.argv[1], sys.argv[2], 2, accelerated=False))
     for error in failures:
         print(error)
-    print(f"direct search: {len(failures)} failures in {2 * (len(list(cases())) + 1)} comparisons")
+    print(f"direct search: {len(failures)} failures in {2 * (len(list(cases())) + 1) + 2} comparisons")
     sys.exit(bool(failures))

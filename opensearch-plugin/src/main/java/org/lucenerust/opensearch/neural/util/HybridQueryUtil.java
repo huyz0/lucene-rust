@@ -18,7 +18,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 
 /**
  * Utility class for anything related to hybrid query
@@ -118,8 +117,11 @@ public class HybridQueryUtil {
     public static boolean isHybridQueryExtendedWithDlsRules(final Query query, final SearchContext searchContext) {
         if (query instanceof BooleanQuery booleanQuery) {
             List<BooleanClause> booleanClauses = booleanQuery.clauses();
-            int hybridQueryIndex = IntStream.range(0, booleanClauses.size()).filter(i -> booleanClauses.get(i).query() instanceof HybridQuery).findFirst().orElse(-1);
-            if (hybridQueryIndex == -1 || booleanClauses.get(hybridQueryIndex).occur() != BooleanClause.Occur.MUST) {
+            int hybridQueryIndex = 0;
+            while (hybridQueryIndex < booleanClauses.size() && !(booleanClauses.get(hybridQueryIndex).query() instanceof HybridQuery)) {
+                hybridQueryIndex++;
+            }
+            if (hybridQueryIndex == booleanClauses.size() || booleanClauses.get(hybridQueryIndex).occur() != BooleanClause.Occur.MUST) {
                 return false;
             }
             List<BooleanClause> dlsClauses = booleanClauses.subList(0, hybridQueryIndex);

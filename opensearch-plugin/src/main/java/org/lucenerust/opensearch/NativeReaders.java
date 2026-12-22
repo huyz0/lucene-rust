@@ -428,12 +428,7 @@ public final class NativeReaders {
         String[][] hidden = new String[outer.size()][];
         long[][] live = new long[outer.size()][];
         java.util.Map<String, Object> masks = new java.util.TreeMap<>();
-        java.security.MessageDigest digest;
-        try {
-            digest = java.security.MessageDigest.getInstance("SHA-256");
-        } catch (java.security.NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+        boolean unrestricted = true;
         for (int i = 0; i < hidden.length; i++) {
             LeafReader top = outer.get(i).reader();
             LeafReader bottom = inner.get(i).reader();
@@ -472,17 +467,33 @@ public final class NativeReaders {
                 return FallbackReason.READER_NOT_STANDARD.key();
             }
             Bits bits = top.getLiveDocs();
+            if (bits != null) {
+                live[i] = words(bits, top.maxDoc());
+            }
+            unrestricted &= bits == null && hidden[i].length == 0;
+        }
+        // Keys are local to this base reader. Keep a separate wrapped handle, but avoid
+        // hashing a fixed sequence of empty leaves. Restricted keys are always hex.
+        if (unrestricted && masks.isEmpty()) {
+            return new View(hidden, live, masks, "unrestricted");
+        }
+        java.security.MessageDigest digest;
+        try {
+            digest = java.security.MessageDigest.getInstance("SHA-256");
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+        for (int i = 0; i < hidden.length; i++) {
             digest.update(Integer.toString(hidden[i].length).getBytes(StandardCharsets.UTF_8));
             for (String name : hidden[i]) {
                 digest.update((byte) 0);
                 digest.update(name.getBytes(StandardCharsets.UTF_8));
             }
             digest.update((byte) 1);
-            if (bits == null) {
+            if (live[i] == null) {
                 digest.update((byte) 0);
             } else {
                 digest.update((byte) 1);
-                live[i] = words(bits, top.maxDoc());
                 java.nio.ByteBuffer bytes = java.nio.ByteBuffer.allocate(live[i].length * Long.BYTES);
                 bytes.asLongBuffer().put(live[i]);
                 digest.update(bytes.array());
@@ -562,6 +573,33 @@ public final class NativeReaders {
     /** What one security leaf masks: the fields it hides outright, and the masking function of each it shows through a mask. */
     private record Masking(Set<String> hidden, java.util.Map<String, Object> shown) {}
 
+    private static final Masking NO_MASKS = new Masking(Set.of(), java.util.Map.of());
+
+    // Cache only the accessors. Every leaf supplies its own rule, even on a cache hit.
+    private static final ClassValue<java.lang.reflect.Field> MASK_RULE = new ClassValue<>() {
+        @Override
+        protected java.lang.reflect.Field computeValue(Class<?> type) {
+            try {
+                var field = type.getDeclaredField("fmRule");
+                field.setAccessible(true);
+                return field;
+            } catch (NoSuchFieldException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+    };
+
+    private static final ClassValue<java.lang.reflect.Method> ALLOW_ALL = new ClassValue<>() {
+        @Override
+        protected java.lang.reflect.Method computeValue(Class<?> type) {
+            try {
+                return method(type, "isAllowAll");
+            } catch (NoSuchMethodException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+    };
+
     /**
      * What the security plugin's leaf {@code layer} masks over {@code bottom}, or null when the
      * native side cannot stand in for the mask. A masked field answers null for its postings,
@@ -573,11 +611,9 @@ public final class NativeReaders {
      */
     private static Masking maskedFields(LeafReader layer, LeafReader bottom) {
         try {
-            java.lang.reflect.Field field = layer.getClass().getDeclaredField("fmRule");
-            field.setAccessible(true);
-            Object rule = field.get(layer);
-            if (Boolean.TRUE.equals(call(rule, "isAllowAll"))) {
-                return new Masking(Set.of(), java.util.Map.of());
+            Object rule = MASK_RULE.get(layer.getClass()).get(layer);
+            if (Boolean.TRUE.equals(ALLOW_ALL.get(rule.getClass()).invoke(rule))) {
+                return NO_MASKS;
             }
             java.lang.reflect.Field metaField = layer.getClass().getDeclaredField("metaFields");
             metaField.setAccessible(true);
@@ -613,11 +649,15 @@ public final class NativeReaders {
     private static Object call(Object target, String name, String... args) throws ReflectiveOperationException {
         Class<?>[] types = new Class<?>[args.length];
         java.util.Arrays.fill(types, String.class);
-        for (Class<?> c = target.getClass(); c != null; c = c.getSuperclass()) {
+        return method(target.getClass(), name, types).invoke(target, (Object[]) args);
+    }
+
+    private static java.lang.reflect.Method method(Class<?> type, String name, Class<?>... types) throws NoSuchMethodException {
+        for (Class<?> c = type; c != null; c = c.getSuperclass()) {
             try {
                 java.lang.reflect.Method m = c.getDeclaredMethod(name, types);
                 m.setAccessible(true);
-                return m.invoke(target, (Object[]) args);
+                return m;
             } catch (NoSuchMethodException e) {
                 // The superclass declares it.
             }

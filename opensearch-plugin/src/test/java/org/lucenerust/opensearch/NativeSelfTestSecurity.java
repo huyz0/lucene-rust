@@ -30,11 +30,15 @@ import org.apache.lucene.index.Terms;
 import org.apache.lucene.document.LongPoint;
 import org.apache.lucene.search.BooleanClause.Occur;
 import org.apache.lucene.search.BooleanQuery;
+import org.apache.lucene.search.ConstantScoreQuery;
 import org.apache.lucene.search.Query;
 import org.apache.lucene.search.TermQuery;
 import org.apache.lucene.store.FSDirectory;
 import org.apache.lucene.util.Bits;
 import org.apache.lucene.util.FixedBitSet;
+import org.lucenerust.opensearch.neural.query.HybridQuery;
+import org.lucenerust.opensearch.neural.query.HybridQueryContext;
+import org.lucenerust.opensearch.neural.util.HybridQueryUtil;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -187,7 +191,7 @@ final class NativeSelfTestSecurity {
                     n++;
                 }
             }
-            this.live = bits;
+            this.live = modulus == 0 && base == null ? null : bits;
             this.numDocs = n;
         }
 
@@ -339,7 +343,21 @@ final class NativeSelfTestSecurity {
         }
     }
 
+    private static void hybridRules(BiConsumer<Boolean, String> check) {
+        Query term = new TermQuery(new Term("tag", "alpha"));
+        Query rule = new ConstantScoreQuery(term);
+        Query hybrid = new HybridQuery(List.of(term), HybridQueryContext.builder().build());
+        BooleanQuery.Builder builder = new BooleanQuery.Builder().add(rule, Occur.SHOULD);
+        check.accept(!HybridQueryUtil.isHybridQueryExtendedWithDlsRules(builder.build(), null), "security: no hybrid clause");
+        builder.add(hybrid, Occur.MUST);
+        check.accept(HybridQueryUtil.isHybridQueryExtendedWithDlsRules(builder.build(), null), "security: hybrid after DLS rule");
+        BooleanQuery firstShould = new BooleanQuery.Builder().add(rule, Occur.SHOULD)
+            .add(hybrid, Occur.SHOULD).add(hybrid, Occur.MUST).build();
+        check.accept(!HybridQueryUtil.isHybridQueryExtendedWithDlsRules(firstShould, null), "security: first hybrid must be required");
+    }
+
     static void run(Random r, BiConsumer<Boolean, String> check, NativeSelfTestExtended.Compare compare) throws Exception {
+        hybridRules(check);
         Path dir = Files.createTempDirectory("accelerated-search-selftest-security");
         NativeReaders readers = new NativeReaders(c -> c.getClassLoader() != NativeSelfTestSecurity.class.getClassLoader()
             || c.getName().startsWith("org.apache.lucene"), Set.of(HidingLeaf.class.getName()));
@@ -349,6 +367,20 @@ final class NativeSelfTestSecurity {
                 if (i == 700) {
                     w.commit();
                 }
+            }
+            try (DirectoryReader clean = DirectoryReader.open(w)) {
+                long wrapped = readers.acquire(new HidingReader(clean, Set.of(), 0)).handle();
+                long unwrapped = readers.acquire(clean).handle();
+                long filtered = readers.acquire(new HidingReader(clean, Set.of(), 3)).handle();
+                long restricted = readers.acquire(new HidingReader(clean, Set.of("tag"), 0)).handle();
+                long masked = readers.acquire(new HidingReader(clean, Set.of(), Set.of("kt"), 0)).handle();
+                check.accept(wrapped != 0 && unwrapped != 0 && filtered != 0 && restricted != 0 && masked != 0,
+                    "security: clean reader and all wrapped views open natively");
+                check.accept(wrapped != unwrapped, "security: unrestricted view stays separate");
+                check.accept(wrapped == readers.acquire(new HidingReader(clean, Set.of(), 0)).handle(), "security: reuse unrestricted view");
+                check.accept(wrapped != filtered, "security: document filter differs");
+                check.accept(wrapped != restricted, "security: hidden field differs");
+                check.accept(wrapped != masked, "security: mask differs");
             }
             for (int i = 0; i < 60; i++) {
                 w.deleteDocuments(new Term("id", Integer.toString(r.nextInt(1500))));
