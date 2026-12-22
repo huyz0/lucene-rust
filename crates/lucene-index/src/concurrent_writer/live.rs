@@ -2398,8 +2398,10 @@ fn decode_chunks() -> bool {
 
 mod doc_values;
 mod lookup;
+mod version_buffer;
 pub(crate) use doc_values::DocValuesRun;
 pub use doc_values::KeywordRun;
 pub use lookup::LiveId;
+pub use version_buffer::VersionBuffer;
 #[cfg(test)]
 mod tests;

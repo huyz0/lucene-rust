@@ -1,9 +1,15 @@
 //! The schema, and the documents and changes a caller hands over.
 
 use std::collections::{BTreeMap, HashSet};
+use std::sync::Arc;
 
 use lucene_codecs::field_infos::{DocValuesType, FieldInfo, IndexOptions, VectorEncoding};
-use lucene_index::index_writer::{DocumentVector, InvertedField, InvertedTerms, VectorValue};
+use lucene_index::concurrent_writer::VersionBuffer;
+use lucene_index::index_writer::{
+    DocumentVector, IndexWriter, InvertedField, InvertedTerms, VectorValue,
+};
+use lucene_index::merge_policy::upgrade::LATEST;
+use lucene_store::ByteBuffersDirectory;
 use lucene_util::small_float;
 
 use crate::{Error, Result};
@@ -15,6 +21,8 @@ pub(crate) const RESERVED: &str = "_mvcc_";
 #[derive(Debug, Clone)]
 pub struct Schema {
     fields: Vec<FieldInfo>,
+    /// An empty buffer for these fields, which every buffer is made from.
+    storage: Arc<VersionBuffer>,
 }
 
 impl Schema {
@@ -49,7 +57,16 @@ impl Schema {
                 return refuse("neither terms nor a vector");
             }
         }
-        Ok(Schema { fields })
+        let storage = storage(&fields).map_err(|e| Error::InvalidSchema(e.to_string()))?;
+        Ok(Schema {
+            fields,
+            storage: Arc::new(storage),
+        })
+    }
+
+    /// An empty buffer for documents of this schema.
+    pub(crate) fn new_storage(&self) -> VersionBuffer {
+        self.storage.new_empty()
     }
 
     /// The fields, by number.
@@ -66,6 +83,7 @@ impl Schema {
         let refuse =
             |field: &str, why: &str| Err(Error::InvalidDocument(format!("field {field}: {why}")));
         let mut seen = HashSet::new();
+        let mut hashes: Vec<u64> = Vec::new();
         for f in &doc.inverted {
             let Some(info) = usize::try_from(f.field_number)
                 .ok()
@@ -81,16 +99,28 @@ impl Schema {
                 return refuse(&info.name, "a norm where the field has none, or none given");
             }
             let positions = has_positions(info);
-            let mut terms = HashSet::with_capacity(f.terms.len());
-            for t in f.terms.iter() {
-                if !terms.insert(t.term) {
+            // Two equal terms have equal hashes, which are at hand.
+            hashes.clear();
+            hashes.extend_from_slice(f.terms.hashes());
+            hashes.sort_unstable();
+            if hashes.windows(2).any(|w| w[0] == w[1]) {
+                let mut terms = HashSet::with_capacity(f.terms.len());
+                if !f.terms.iter().all(|t| terms.insert(t.term)) {
                     return refuse(&info.name, "a term given twice");
                 }
+            }
+            let mut length = 0i32;
+            for t in f.terms.iter() {
                 if t.term.len() > MAX_TERM_BYTES {
                     return refuse(&info.name, "a term too long");
                 }
                 if t.freq < 1 || (info.index_options == IndexOptions::Docs && t.freq != 1) {
                     return refuse(&info.name, "a frequency out of range");
+                }
+                // `FieldInvertState.length` is an `int`.
+                match length.checked_add(t.freq) {
+                    Some(l) => length = l,
+                    None => return refuse(&info.name, "too many tokens"),
                 }
                 let expected = if positions {
                     usize::try_from(t.freq)
@@ -136,6 +166,17 @@ impl Schema {
         }
         Ok(())
     }
+}
+
+/// The storage takes its schema from a writer, which writes nothing.
+fn storage(fields: &[FieldInfo]) -> lucene_index::index_writer::Result<VersionBuffer> {
+    let nowhere = ByteBuffersDirectory::new();
+    let mut writer = IndexWriter::open(&nowhere, Vec::new(), "Lucene104", LATEST)?;
+    writer.enable_explicit_documents()?;
+    for f in fields {
+        writer.register_field(f.clone())?;
+    }
+    VersionBuffer::new(&writer)
 }
 
 /// `IndexWriter.MAX_TERM_LENGTH`.

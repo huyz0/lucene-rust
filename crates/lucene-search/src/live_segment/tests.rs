@@ -718,3 +718,115 @@ fn phrase_prefix_expands_in_leaf_order_and_matches_all_three_positions() {
         0
     );
 }
+
+/// Segments whose dictionaries count deleted documents, searched with the
+/// statistics of the live ones, score as a segment of those alone, and the
+/// pruned best are the head of the whole ranking.
+#[test]
+fn given_statistics_replace_those_of_the_dictionaries() {
+    use crate::index_searcher::StatisticsSource;
+    use crate::similarities::{CollectionStatistics, TermStatistics};
+
+    /// `(docCount, sumTotalTermFreq, sumDocFreq)` by field, `docFreq` by term.
+    struct Live(
+        BTreeMap<String, (i64, i64, i64)>,
+        BTreeMap<(String, Vec<u8>), i64>,
+    );
+    impl StatisticsSource for Live {
+        fn term_statistics(
+            &self,
+            field: &str,
+            term: &[u8],
+            local: TermStatistics,
+        ) -> crate::Result<TermStatistics> {
+            let n = self.1.get(&(field.to_string(), term.to_vec()));
+            Ok(TermStatistics {
+                doc_freq: n.copied().unwrap_or(0),
+                ..local
+            })
+        }
+        fn collection_statistics(
+            &self,
+            field: &str,
+            local: Option<CollectionStatistics>,
+        ) -> crate::Result<Option<CollectionStatistics>> {
+            let (doc_count, sum_total_term_freq, sum_doc_freq) = self.0[field];
+            Ok(local.map(|l| CollectionStatistics {
+                doc_count,
+                sum_total_term_freq,
+                sum_doc_freq,
+                ..l
+            }))
+        }
+    }
+
+    let docs = corpus(3_000);
+    let deleted = |d: usize| d % 3 == 1;
+    let kept: Vec<Doc> = (0..docs.len())
+        .filter(|&d| !deleted(d))
+        .map(|d| docs[d].clone())
+        .collect();
+    let whole = live_fields(&kept, None);
+    let mut live = Live(BTreeMap::new(), BTreeMap::new());
+    for f in &whole {
+        let sums = (
+            i64::from(f.doc_count),
+            f.sum_total_term_freq,
+            f.sum_doc_freq,
+        );
+        live.0.insert(f.info.name.clone(), sums);
+        for t in &f.terms {
+            let key = (f.info.name.clone(), t.term.clone());
+            live.1.insert(key, t.docs.len() as i64);
+        }
+    }
+    let alone = LiveSegment::build(&whole, kept.len() as i32, &[]).unwrap();
+    // The same documents and the deleted ones, in two segments.
+    let split = 1_800;
+    let parts: Vec<LiveSegment> = [&docs[..split], &docs[split..]]
+        .iter()
+        .zip([0, split])
+        .map(|(part, from)| {
+            let gone: Vec<i32> = (0..part.len())
+                .filter(|&d| deleted(d + from))
+                .map(|d| d as i32)
+                .collect();
+            LiveSegment::build(&live_fields(part, None), part.len() as i32, &gone).unwrap()
+        })
+        .collect();
+    assert!(parts.iter().all(|p| p.encoded_bytes() > 0));
+    let inputs: Vec<_> = parts.iter().map(|p| p.inputs().unwrap()).collect();
+    let segments: Vec<_> = parts
+        .iter()
+        .zip(&inputs)
+        .zip([0, split as i32])
+        .map(|((p, i), base)| p.segment(i, base))
+        .collect();
+    let average = |f: &str| {
+        let (count, total, _) = live.0[f];
+        Some(crate::field_norms::avg_field_length(total, count))
+    };
+    let norms: Vec<_> = parts
+        .iter()
+        .map(|p| p.norms_with_average(&average))
+        .collect();
+    let norms: Vec<SegmentNorms<'_, '_>> = norms.iter().map(Some).collect();
+    let searcher = IndexSearcher::new(&segments, &norms).unwrap();
+    for (q, _) in queries() {
+        let want = live_hits(&alone, &q);
+        let found = |n: usize| {
+            let top = searcher.search_with_statistics(&q, n, &live).unwrap();
+            let hits: Vec<(i32, f32)> = top
+                .score_docs
+                .iter()
+                .map(|h| {
+                    let before = (0..h.doc as usize).filter(|&d| deleted(d)).count();
+                    (h.doc - before as i32, h.score)
+                })
+                .collect();
+            hits
+        };
+        assert_eq!(found(want.1.len().max(1)), want.1, "{q:?}");
+        assert_eq!(found(5), want.1[..want.1.len().min(5)], "{q:?}");
+    }
+}

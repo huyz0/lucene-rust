@@ -123,7 +123,7 @@ pub(crate) use live::DocValuesRun;
 pub use live::{
     FieldTotals, KeywordRun, LeanSegment, LiveBuffer, LiveBufferField, LiveDocValue,
     LiveDocumentVectors, LiveFieldRequest, LiveId, LivePattern, LiveRequest, LiveSnapshot,
-    LiveView, PointBounds, ViewBuffer,
+    LiveView, PointBounds, VersionBuffer, ViewBuffer,
 };
 use tracking::{RetireGraphs, TrackingDirectory};
 

@@ -231,6 +231,15 @@ impl GlobalStats {
         Ok(())
     }
 
+    /// Scores `term` from `doc_freq`, wherever it occurs: the frequency a
+    /// term query brings along.
+    pub(crate) fn carry_doc_freq(&mut self, field: &str, term: &[u8], doc_freq: i64) {
+        let entry = self.terms.get_mut(field).and_then(|t| t.get_mut(term));
+        if let Some(entry) = entry {
+            entry.stats.doc_freq = doc_freq;
+        }
+    }
+
     /// One term's reader-wide statistics, or `None` when the caller did not
     /// gather them (in which case the segment's own are already right).
     pub fn term(&self, field: &str, term: &[u8]) -> Option<&CollectionStats> {

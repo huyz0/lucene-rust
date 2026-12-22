@@ -280,6 +280,15 @@ impl LiveSegment {
         self.max_doc
     }
 
+    /// The bytes of its postings and norms; its terms dictionary, a few per
+    /// term, is not counted.
+    pub fn encoded_bytes(&self) -> usize {
+        [&self.doc, &self.pos, &self.pay, &self.nvd]
+            .iter()
+            .map(|b| b.capacity())
+            .fold(0, usize::saturating_add)
+    }
+
     /// The terms dictionary.
     pub fn fields(&self) -> &BlockTreeFields {
         &self.terms

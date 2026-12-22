@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use lucene_index::index_writer::IndexWriter;
 use lucene_store::directory::Directory;
 
-use crate::buffer::Buffer;
+use crate::buffer::{Batch, Buffer};
 use crate::document::{check_batch, Change, Schema};
 use crate::gate::Gate;
 use crate::sealed::{self, Sealed};
@@ -38,11 +38,8 @@ enum Place {
     Sealed(usize),
 }
 
-/// What a change to one key does.
-struct Step {
-    change: Change,
-    ends: Option<(Place, u32)>,
-}
+/// The version a change ends, by its key.
+type Ends = (Vec<u8>, Place, u32);
 
 /// What [`VersionedIndex::seal`] wrote.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -160,29 +157,30 @@ impl VersionedIndex {
         let _writer = self.writer.lock().map_err(|_| Error::Poisoned)?;
         let mut commit = self.gate.commit(ts)?;
         let parts = self.parts();
-        if !parts.active.has_room(changes.len()) {
-            return Err(Error::Full);
-        }
-        let mut steps = Vec::with_capacity(changes.len());
+        let mut ends = Vec::new();
+        let mut batch = Batch::default();
         for change in changes {
             let newest = newest(&parts, &change.key)?;
-            let ends = match newest {
+            match newest {
                 // Applied before, or superseded by a commit applied before.
                 Some(n) if n.begin >= ts => continue,
                 Some(Newest { end: Some(end), .. }) if end > ts => {
                     return Err(Error::OutOfOrder { ts, end });
                 }
-                Some(Newest { end: Some(_), .. }) | None => None,
-                Some(n) => Some((n.part, n.doc)),
-            };
-            if ends.is_some() || change.doc.is_some() {
-                steps.push(Step { change, ends });
+                Some(Newest { end: Some(_), .. }) | None => {}
+                Some(n) => ends.push((change.key.clone(), n.part, n.doc)),
             }
+            if let Some(doc) = change.doc {
+                batch.push(change.key, doc);
+            }
+        }
+        if !parts.active.has_room(&batch) {
+            return Err(Error::Full);
         }
         commit.mutate();
         // Checked above; a failure all the same leaves half a commit, which
         // the unfinished `commit` poisons the index for.
-        write(&parts, ts, steps).map_err(|_| Error::Poisoned)?;
+        write(&parts, ts, ends, batch).map_err(|_| Error::Poisoned)?;
         commit.finish();
         Ok(())
     }
@@ -353,25 +351,20 @@ fn newest(parts: &Parts, key: &[u8]) -> Result<Option<Newest>> {
     Ok(None)
 }
 
-/// Applies the steps of one commit.
-fn write(parts: &Parts, ts: Ts, steps: Vec<Step>) -> Result<()> {
-    for Step { change, ends } in steps {
-        if let Some((place, doc)) = ends {
-            let versions = match place {
-                Place::Active => Some(&parts.active.versions),
-                Place::Frozen => parts.frozen.as_ref().map(|b| &b.versions),
-                Place::Sealed(i) => parts.sealed.get(i).map(|s| &s.versions),
-            };
-            if let Some(versions) = versions {
-                versions.end(doc, ts);
-            }
-            if !matches!(place, Place::Active) {
-                parts.active.push_ended_elsewhere(change.key.clone(), ts)?;
-            }
+/// Applies one commit: what it ends, and its documents.
+fn write(parts: &Parts, ts: Ts, ends: Vec<Ends>, batch: Batch) -> Result<()> {
+    for (key, place, doc) in ends {
+        let versions = match place {
+            Place::Active => Some(&parts.active.versions),
+            Place::Frozen => parts.frozen.as_ref().map(|b| &b.versions),
+            Place::Sealed(i) => parts.sealed.get(i).map(|s| &s.versions),
+        };
+        if let Some(versions) = versions {
+            versions.end(doc, ts);
         }
-        if let Some(doc) = change.doc {
-            parts.active.push(ts, change.key, doc)?;
+        if !matches!(place, Place::Active) {
+            parts.active.push_ended_elsewhere(key, ts)?;
         }
     }
-    Ok(())
+    parts.active.push(ts, batch)
 }

@@ -8,12 +8,12 @@ use lucene_util::fixed_bit_set::FixedBitSet;
 
 use crate::Ts;
 
-/// What one document adds to one field's collection statistics.
+/// What one document adds to one field's collection statistics: nothing when
+/// it lacks the field.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Weight {
-    pub(crate) present: bool,
-    pub(crate) total_term_freq: i64,
-    pub(crate) doc_freq: i64,
+    pub(crate) total_term_freq: u32,
+    pub(crate) doc_freq: u32,
 }
 
 /// A field's collection statistics over the visible documents.
@@ -35,9 +35,9 @@ impl Totals {
 
     fn weigh(&mut self, w: Weight, sign: i64) {
         self.add(Totals {
-            sum_total_term_freq: w.total_term_freq.saturating_mul(sign),
-            sum_doc_freq: w.doc_freq.saturating_mul(sign),
-            doc_count: i64::from(w.present).saturating_mul(sign),
+            sum_total_term_freq: i64::from(w.total_term_freq).saturating_mul(sign),
+            sum_doc_freq: i64::from(w.doc_freq).saturating_mul(sign),
+            doc_count: i64::from(w.doc_freq > 0).saturating_mul(sign),
         });
     }
 }
@@ -176,15 +176,6 @@ impl Versions {
         Some((begin, i.end_of.get(&doc).copied()))
     }
 
-    /// Every document's begin and end.
-    pub(crate) fn all(&self) -> Vec<(Ts, Option<Ts>)> {
-        let i = self.lock();
-        (0u32..)
-            .zip(&i.begins)
-            .map(|(d, &b)| (b, i.end_of.get(&d).copied()))
-            .collect()
-    }
-
     pub(crate) fn len(&self) -> usize {
         self.lock().begins.len()
     }
@@ -291,9 +282,8 @@ fn advance(inner: &Inner, fields: usize, c: &mut Cached) {
 mod tests {
     use super::*;
 
-    fn weight(n: i64) -> Weight {
+    fn weight(n: u32) -> Weight {
         Weight {
-            present: true,
             total_term_freq: n,
             doc_freq: 1,
         }
@@ -321,7 +311,7 @@ mod tests {
             // Begins out of order within a small window, as commits to
             // different keys may arrive.
             let begin = now + next(8) + 1;
-            v.push(begin, &[weight(begin as i64)]);
+            v.push(begin, &[weight(begin as u32)]);
             model.push((begin, None));
             if next(2) == 0 {
                 let d = next(model.len() as u64) as usize;
@@ -351,8 +341,9 @@ mod tests {
                 );
             }
         }
-        assert_eq!(v.all(), model);
-        assert_eq!(v.of(7), Some(model[7]));
+        for (d, want) in model.iter().enumerate() {
+            assert_eq!(v.of(d as u32), Some(*want));
+        }
         assert_eq!(v.of(9_999), None);
     }
 
