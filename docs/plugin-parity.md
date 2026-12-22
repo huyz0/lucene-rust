@@ -336,7 +336,11 @@ manager polls up to 100 running or cancelling tasks once a minute, rotating
 through the active task list. Stock handles polling while any stock nodes
 remain. After eleven failed background requests the task becomes
 `UNREACHABLE`. The test seeds three jobs at ten failures and checks the
-next scheduled poll and rollback. It covers an HTTP refusal, a missing
+next scheduled poll and rollback. Before killing the accelerated node, it
+waits for the task shard's persisted local checkpoint to cover all three
+updates. After rollback, each task must retain its sequence number,
+`UNREACHABLE` state and retry count of eleven.
+The test covers an HTTP refusal, a missing
 provider action and a missing model. Manual requests leave the retry
 count unchanged.
 
