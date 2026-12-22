@@ -18,7 +18,39 @@ const FEW: usize = 256;
 pub(super) struct Building {
     /// Changes to keys that had no version here, a key's first one first: it
     /// ends the version among those rows.
-    pub(super) unplaced: Vec<(Vec<u8>, Ts)>,
+    unplaced: Vec<(Vec<u8>, Ts)>,
+    /// The bytes of their keys.
+    key_bytes: usize,
+}
+
+impl Building {
+    /// With the changes the segments it was opened from kept.
+    pub(super) fn with(mut unplaced: Vec<(Vec<u8>, Ts)>) -> Self {
+        // Those still to come are later, or are here already.
+        unplaced.sort_by_key(|(_, end)| *end);
+        let key_bytes = unplaced.iter().map(|(key, _)| key.capacity());
+        let key_bytes = key_bytes.fold(0, usize::saturating_add);
+        Building {
+            unplaced,
+            key_bytes,
+        }
+    }
+
+    /// The commit at `ts` changed `keys`, which have no version here.
+    pub(super) fn add(&mut self, keys: &[Vec<u8>], ts: Ts) {
+        self.unplaced.extend(keys.iter().map(|key| {
+            let key = key.clone();
+            self.key_bytes = self.key_bytes.saturating_add(key.capacity());
+            (key, ts)
+        }));
+    }
+
+    fn bytes(&self) -> usize {
+        let slots = self.unplaced.capacity();
+        slots
+            .saturating_mul(size_of::<(Vec<u8>, Ts)>())
+            .saturating_add(self.key_bytes)
+    }
 }
 
 impl VersionedIndex {
@@ -30,6 +62,13 @@ impl VersionedIndex {
     /// Whether it waits for [`Self::complete`].
     pub fn is_building(&self) -> bool {
         self.building().is_some()
+    }
+
+    /// The heap that the changes kept for [`Self::complete`] take, beside
+    /// [`Self::buffered_bytes`]: they stay when a seal writes them, so a
+    /// caller gives up a build that takes too much. 0 once it is complete.
+    pub fn building_bytes(&self) -> usize {
+        self.building().as_ref().map_or(0, Building::bytes)
     }
 
     /// Attaches what an index opened with [`super::OpenOptions::building`]
@@ -47,7 +86,8 @@ impl VersionedIndex {
     /// at any time.
     ///
     /// Until then the index keeps in memory each key changed since that had no
-    /// version here, new ones included, also once they are sealed.
+    /// version here, new ones included, also once they are sealed
+    /// ([`Self::building_bytes`]).
     ///
     /// Returns whether they were new: attaching those the index has changes
     /// nothing.

@@ -2252,6 +2252,55 @@ fn commits_during_completion_are_not_lost() {
     }
 }
 
+/// What a build keeps is counted: more with each key and its length, through a
+/// seal and a restart, until the build is complete.
+#[test]
+fn a_build_tells_what_it_keeps() {
+    let options = || OpenOptions {
+        built_from: 1,
+        building: true,
+        range: None,
+    };
+    let index = VersionedIndex::open_with(schema(), &[], options()).unwrap();
+    assert_eq!(index.building_bytes(), 0);
+    let key = |i: u64| format!("{i:0>1000}");
+    let mut last = 0;
+    for i in 0..100 {
+        // A deleted row of the build is kept as a new one is.
+        let change = match i % 2 {
+            0 => Change::delete(key(i)),
+            _ => Change::upsert(key(i), body("a")),
+        };
+        index.apply(2 + i, vec![change]).unwrap();
+        let now = index.building_bytes();
+        assert!(now >= last + 1000, "{last} then {now}");
+        last = now;
+    }
+    // The key, a timestamp and the vectors that hold them.
+    assert!((103_200..110_000).contains(&last), "{last}");
+    // One it has a version of is not kept.
+    index.apply(200, vec![Change::delete(key(1))]).unwrap();
+    assert_eq!(index.building_bytes(), last);
+
+    let sealed = ByteBuffersDirectory::new();
+    index.seal(&sealed, 0).unwrap().unwrap();
+    assert_eq!(index.building_bytes(), last);
+    let again = VersionedIndex::open_with(schema(), &[&sealed], options()).unwrap();
+    assert!((103_200..110_000).contains(&again.building_bytes()));
+
+    let rows = ByteBuffersDirectory::new();
+    let writer = VersionedIndex::new(schema()).unwrap();
+    writer
+        .apply(1, vec![Change::upsert(key(0), body("a"))])
+        .unwrap();
+    writer.seal(&rows, 0).unwrap().unwrap();
+    assert_eq!(writer.building_bytes(), 0);
+    for built in [index, again] {
+        assert!(built.complete(&[&rows]).unwrap());
+        assert_eq!(built.building_bytes(), 0);
+    }
+}
+
 /// A segment only takes the place of the versions it was made of.
 #[test]
 fn a_segment_of_other_versions_is_not_attached() {
