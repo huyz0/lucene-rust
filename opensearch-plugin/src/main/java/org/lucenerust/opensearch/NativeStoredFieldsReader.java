@@ -800,8 +800,9 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
             // A derived _source is rebuilt from the fields around it, and the same blob serves the
             // reads that follow, so it is never left out.
             boolean skipSource = !derived && skipsSource(visitor);
-            int rc = NativeSearch.document(h, ord, docID, skipSource ? NativeCall.SKIP_SOURCE : 0, bytes -> {
-                // The replay copies the document onto the heap, and the response copies it again.
+            SourceLease lease = !derived && visitor instanceof DirectResponse.HitFields hit ? hit.lease : null;
+            NativeBridge.Borrowed replayDoc = bytes -> {
+                // Budget for the ordinary response copy even when the channel can retain the source.
                 NativeMemory.chargeHeap(2 * bytes.byteSize());
                 SourceLoader source = (fi, v) -> derivedSource(h, docID, fi, v, lucene);
                 ValueLoader values = values(h, docID, lucene);
@@ -816,7 +817,14 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
                     last = null;
                 }
                 replay(fieldInfos, bytes, visitor, source, values);
-            });
+            };
+            int rc;
+            if (lease != null && !skipSource && DirectDocs.limit > 0 && lease.cached(in.getReaderCacheHelper(), docID, replayDoc)) {
+                rc = NativeBridge.OK;
+            } else {
+                int flags = skipSource ? NativeCall.SKIP_SOURCE : 0;
+                rc = NativeCall.lendOwned(NativeCall.H.DOCUMENT, h, ord, docID, flags, lease, replayDoc);
+            }
             // The fetch phase's memory bound or a cancel: the request fails as the breaker or the
             // task says, rather than reading the document again on the heap.
             NativeMemory.check(rc);
@@ -1068,7 +1076,9 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
         }
         int n = (int) blob.byteSize();
         ReplayScratch scratch = REPLAY_SCRATCH.get();
-        if (n <= SCRATCH_BYTES && scratch.busy == false) {
+        // Large sources go straight from the borrowed native view to their final heap array.
+        boolean sourceVisitor = visitor instanceof SourceNeed ? CoreAccess.DIRECT && n >= 8192 : CoreAccess.STORED && keepsBytes(visitor);
+        if (n <= SCRATCH_BYTES && scratch.busy == false && (n < 1024 || !sourceVisitor)) {
             // A small document is copied into the thread's buffer and read from the heap: reading it in place
             // took a direct buffer per document and, for each binary value, a view of it and a few more objects.
             scratch.busy = true;
@@ -1155,8 +1165,19 @@ final class NativeStoredFieldsReader extends FilterDirectoryReader {
                     b.position(b.position() + len);
                 }
                 case BINARY -> {
-                    if (yes && fields != null) {
-                        fields.binaryField(fi, new BytesRef(b.array(), b.arrayOffset() + b.position(), len));
+                    if (yes && len >= 8192 && visitor instanceof DirectResponse.HitFields hit && hit.lease != null
+                        && "_source".equals(fi.name) && hit.lease.owns(b)) {
+                        hit.nativeSource = b.slice(b.position(), len);
+                        hit.sourceLength = len;
+                    } else if (yes && fields != null) {
+                        CoreAccess.binary(fields, fi, new BytesRef(b.array(), b.arrayOffset() + b.position(), len));
+                    } else if (yes && CoreAccess.STORED && len >= 1024 && "_source".equals(fi.name) && keepsBytes(visitor)) {
+                        if (len > b.remaining()) {
+                            throw new IOException("truncated stored source");
+                        }
+                        byte[] owned = new byte[len];
+                        b.get(b.position(), owned);
+                        CoreAccess.binary((FieldsVisitor) visitor, fi, new BytesRef(owned));
                     } else if (yes) {
                         visitor.binaryField(fi, binary(b, b.position(), len));
                     }
