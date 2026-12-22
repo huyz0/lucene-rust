@@ -319,7 +319,7 @@ public final class NativeReaders {
      * and documents, and the fields whose keyword or binary values it rewrites ({@code masks}: the
      * plugin's masking function of each, by field name).
      */
-    private record View(String[][] hidden, long[][] live, java.util.Map<String, Object> masks, String key) {}
+    private record View(String[][] hidden, FieldInfos[] allowed, long[][] live, java.util.Map<String, Object> masks, String key) {}
 
     private Acquired acquireView(IndexReader reader, IndexReader base, long baseHandle) {
         IndexReader.CacheHelper helper = base.getReaderCacheHelper();
@@ -399,7 +399,21 @@ public final class NativeReaders {
         List<LeafReaderContext> leaves = base.leaves();
         int[] maxDocs = new int[leaves.size()];
         for (int i = 0; i < maxDocs.length; i++) {
-            maxDocs[i] = leaves.get(i).reader().maxDoc();
+            LeafReader leaf = leaves.get(i).reader();
+            maxDocs[i] = leaf.maxDoc();
+            if (view.allowed() != null && view.allowed()[i] != null) {
+                // Only a cache miss needs the native API's explicit list of excluded fields.
+                FieldInfos shown = view.allowed()[i];
+                FieldInfos all = leaf.getFieldInfos();
+                String[] excluded = new String[all.size() - shown.size()];
+                int next = 0;
+                for (FieldInfo field : all) {
+                    if (shown.fieldInfo(field.name) == null) {
+                        excluded[next++] = field.name;
+                    }
+                }
+                view.hidden()[i] = excluded;
+            }
         }
         long[] out = new long[1];
         NativeSearch.Masking masking = view.masks().isEmpty()
@@ -426,6 +440,7 @@ public final class NativeReaders {
             return FallbackReason.READER_NOT_STANDARD.key();
         }
         String[][] hidden = new String[outer.size()][];
+        FieldInfos[] allowed = null;
         long[][] live = new long[outer.size()][];
         java.util.Map<String, Object> masks = new java.util.TreeMap<>();
         boolean unrestricted = true;
@@ -462,21 +477,44 @@ public final class NativeReaders {
                     return FallbackReason.READER_NOT_STANDARD.key();
                 }
             }
-            hidden[i] = hiddenFields(top.getFieldInfos(), bottom.getFieldInfos(), maskedHere, shownMasked);
-            if (hidden[i] == null) {
-                return FallbackReason.READER_NOT_STANDARD.key();
+            FieldInfos shown = top.getFieldInfos();
+            FieldInfos all = bottom.getFieldInfos();
+            if (maskedHere.isEmpty() && shownMasked.isEmpty() && shown.size() < all.size() - shown.size()) {
+                // For narrow roles, validate the smaller side of the partition on every lookup.
+                // Masked leaves still need the full walk, even when they share field metadata.
+                for (FieldInfo field : shown) {
+                    FieldInfo original = all.fieldInfo(field.name);
+                    if (original == null || sameShape(original, field) == false) {
+                        return FallbackReason.READER_NOT_STANDARD.key();
+                    }
+                }
+                if (allowed == null) {
+                    allowed = new FieldInfos[outer.size()];
+                }
+                allowed[i] = shown;
+                unrestricted = false;
+            } else {
+                hidden[i] = hiddenFields(shown, all, maskedHere, shownMasked);
+                if (hidden[i] == null) {
+                    return FallbackReason.READER_NOT_STANDARD.key();
+                }
+                unrestricted &= hidden[i].length == 0;
             }
             Bits bits = top.getLiveDocs();
             if (bits != null) {
                 live[i] = words(bits, top.maxDoc());
             }
-            unrestricted &= bits == null && hidden[i].length == 0;
+            unrestricted &= bits == null;
         }
         // Keys are local to this base reader. Keep a separate wrapped handle, but avoid
         // hashing a fixed sequence of empty leaves. Restricted keys are always hex.
         if (unrestricted && masks.isEmpty()) {
-            return new View(hidden, live, masks, "unrestricted");
+            return new View(hidden, allowed, live, masks, "unrestricted");
         }
+        return new View(hidden, allowed, live, masks, viewKey(hidden, allowed, live, masks));
+    }
+
+    private static String viewKey(String[][] hidden, FieldInfos[] allowed, long[][] live, java.util.Map<String, Object> masks) {
         java.security.MessageDigest digest;
         try {
             digest = java.security.MessageDigest.getInstance("SHA-256");
@@ -484,10 +522,20 @@ public final class NativeReaders {
             throw new IllegalStateException(e);
         }
         for (int i = 0; i < hidden.length; i++) {
-            digest.update(Integer.toString(hidden[i].length).getBytes(StandardCharsets.UTF_8));
-            for (String name : hidden[i]) {
-                digest.update((byte) 0);
-                digest.update(name.getBytes(StandardCharsets.UTF_8));
+            if (allowed != null && allowed[i] != null) {
+                // Field numbers are unique within this base leaf and sameShape checked them.
+                // A binary tag distinguishes the allow list from a decimal hidden count.
+                digest.update((byte) 2);
+                updateInt(digest, allowed[i].size());
+                for (FieldInfo field : allowed[i]) {
+                    updateInt(digest, field.number);
+                }
+            } else {
+                digest.update(Integer.toString(hidden[i].length).getBytes(StandardCharsets.UTF_8));
+                for (String name : hidden[i]) {
+                    digest.update((byte) 0);
+                    digest.update(name.getBytes(StandardCharsets.UTF_8));
+                }
             }
             digest.update((byte) 1);
             if (live[i] == null) {
@@ -504,7 +552,14 @@ public final class NativeReaders {
             digest.update((byte) 4);
             fingerprint(digest, e.getKey(), e.getValue());
         }
-        return new View(hidden, live, masks, java.util.HexFormat.of().formatHex(digest.digest()));
+        return java.util.HexFormat.of().formatHex(digest.digest());
+    }
+
+    private static void updateInt(java.security.MessageDigest digest, int value) {
+        digest.update((byte) (value >>> 24));
+        digest.update((byte) (value >>> 16));
+        digest.update((byte) (value >>> 8));
+        digest.update((byte) value);
     }
 
     private static final String[] NO_HIDDEN_FIELDS = new String[0];
