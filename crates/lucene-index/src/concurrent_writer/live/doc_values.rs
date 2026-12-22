@@ -609,6 +609,29 @@ impl DocValuesRun {
         }
     }
 
+    /// Whether a skip index would tell the run's documents apart: numbers
+    /// whose blocks span, on average, no more than a quarter of what all of
+    /// them do, as those of rows that arrive in about their order, or all one
+    /// number, which a search skips together. Over blocks alike it looks
+    /// into each, and at the index as well.
+    pub(crate) fn is_clustered(&self) -> bool {
+        // `Lucene90DocValuesFormat.DEFAULT_SKIP_INDEX_INTERVAL_SIZE`.
+        const BLOCK: usize = 4096;
+        let (Column::Numeric { values, .. } | Column::SortedNumeric { values, .. }) = &self.column
+        else {
+            return false;
+        };
+        let span = |of: &[i64]| {
+            let (lo, hi) = of
+                .iter()
+                .fold((i64::MAX, i64::MIN), |(lo, hi), &v| (lo.min(v), hi.max(v)));
+            hi.abs_diff(lo) as f64
+        };
+        let blocks = values.chunks(BLOCK);
+        let count = blocks.len() as f64;
+        count > 1.0 && blocks.map(span).sum::<f64>() * 4.0 <= span(values) * count
+    }
+
     /// Whether no document has a value.
     pub(crate) fn is_empty(&self) -> bool {
         match &self.column {

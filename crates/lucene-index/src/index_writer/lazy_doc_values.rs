@@ -10,8 +10,9 @@ pub struct LazyDocValues {
     cfg: std::sync::Arc<IndexingConfig>,
     columns: Vec<(i32, crate::concurrent_writer::DocValuesRun)>,
     max_doc: i32,
-    /// Whether a field's skip index is encoded as its schema has it.
-    skip_indexes: bool,
+    /// The fields to give a skip index; `None` for those whose schema has
+    /// one.
+    skip_indexes: Option<Vec<i32>>,
 }
 
 /// One field's doc values as a `.dvm`/`.dvd` pair of their own.
@@ -58,14 +59,14 @@ impl LazyDocValues {
             cfg,
             columns,
             max_doc,
-            skip_indexes: true,
+            skip_indexes: None,
         }
     }
 
-    /// As if no field had a skip index: for a reader whose `FieldInfo`s say
-    /// so.
-    pub(crate) fn without_skip_indexes(mut self) -> Self {
-        self.skip_indexes = false;
+    /// With a skip index for `fields` alone, whatever the schema says: for a
+    /// reader whose `FieldInfo`s say so.
+    pub(crate) fn with_skip_indexes(mut self, fields: Vec<i32>) -> Self {
+        self.skip_indexes = Some(fields);
         self
     }
 
@@ -100,9 +101,13 @@ impl LazyDocValues {
             name: info.name.clone(),
             field_number,
             doc_values_type: info.doc_values_type,
-            skip_index: self.skip_indexes
-                && info.doc_values_skip_index_type
-                    != lucene_codecs::field_infos::DocValuesSkipIndexType::None,
+            skip_index: match &self.skip_indexes {
+                Some(fields) => fields.contains(&field_number),
+                None => {
+                    info.doc_values_skip_index_type
+                        != lucene_codecs::field_infos::DocValuesSkipIndexType::None
+                }
+            },
         };
         let Some((_, run)) = self.columns.iter().find(|(n, _)| *n == field_number) else {
             return Ok(None);

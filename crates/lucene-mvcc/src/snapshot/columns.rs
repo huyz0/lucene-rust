@@ -17,6 +17,8 @@ pub struct ColumnSegment {
     reader: SegmentReader,
     live: Option<Arc<FixedBitSet>>,
     doc_base: i32,
+    /// The snapshot's part it is of.
+    pub(super) part: usize,
 }
 
 impl ColumnSegment {
@@ -74,7 +76,7 @@ impl Snapshot {
         numbers.dedup();
         let request = filter.map(|c| Request::new(&self.schema, c)).transpose()?;
         let mut out = Vec::new();
-        for (part, base) in self.parts.iter().zip(self.doc_bases()) {
+        for (at, (part, base)) in self.parts.iter().zip(self.doc_bases()).enumerate() {
             if part.mask.visible == 0 {
                 continue;
             }
@@ -97,6 +99,7 @@ impl Snapshot {
                     reader: reader.clone(),
                     live,
                     doc_base: base.saturating_add(start),
+                    part: at,
                 });
             };
             match &part.source {
