@@ -9,7 +9,8 @@ use crate::index_writer::{LazyDocValues, LeanParts};
 impl VersionBuffer {
     /// The doc values of documents `docs` in each of the fields `fields`,
     /// the documents numbered from `docs.start`: a segment of nothing else,
-    /// without the fields none of them has, or skip indexes.
+    /// without the fields none of them has. A field of numbers gets
+    /// a skip index where one helps, whatever its schema says.
     ///
     /// The values are copied, not encoded yet: that needs no buffer.
     ///
@@ -53,12 +54,17 @@ impl VersionBuffer {
             run.finish();
         }
         runs.retain(|(_, run)| !run.is_empty());
-        // Nothing but doc values, and no skip index, which a sort or a count
-        // would take to be there: a reader misses nothing its fields name.
+        // Nothing but doc values: a reader misses nothing its fields name.
+        let clustered = runs.iter().filter(|(_, run)| run.is_clustered());
+        let clustered: Vec<i32> = clustered.map(|(n, _)| *n).collect();
         let infos = runs.iter().filter_map(|(n, _)| {
             let f = self.cfg.field_by_number(*n)?;
             let info = FieldInfo::new(f.name.clone(), *n);
-            Some(info.with_doc_values(f.doc_values_type, DocValuesSkipIndexType::None, -1))
+            let skip_index = match clustered.contains(n) {
+                true => DocValuesSkipIndexType::Range,
+                false => DocValuesSkipIndexType::None,
+            };
+            Some(info.with_doc_values(f.doc_values_type, skip_index, -1))
         });
         let parts = LeanParts {
             field_infos: infos.collect(),
@@ -68,7 +74,7 @@ impl VersionBuffer {
             segment_id: lucene_util::string_helper::random_id(),
         };
         let values =
-            LazyDocValues::new(Arc::clone(&self.cfg), runs, max_doc).without_skip_indexes();
+            LazyDocValues::new(Arc::clone(&self.cfg), runs, max_doc).with_skip_indexes(clustered);
         Ok((parts, values))
     }
 }

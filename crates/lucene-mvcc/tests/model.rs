@@ -3,6 +3,7 @@
 //! worked out by hand over the model.
 #![allow(clippy::arithmetic_side_effects)]
 
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
 use lucene_codecs::field_infos::{
@@ -12,7 +13,7 @@ use lucene_codecs::field_infos::{
 use lucene_codecs::stored_fields::{FieldValue, StoredField};
 use lucene_index::index_writer::{InvertedField, InvertedTerms};
 use lucene_mvcc::{
-    Change, Document, Error, Hit, KeyRange, OpenOptions, Schema, SegmentStats, Snapshot,
+    Change, Document, Error, Hit, KeyRange, OpenOptions, Schema, SegmentStats, Snapshot, SortKey,
     VersionedIndex,
 };
 use lucene_search::directory_reader::SegmentReader;
@@ -244,6 +245,89 @@ fn check_columns(snapshot: &Snapshot, state: &State, rng: &mut Rng) {
     }
 }
 
+/// A few sorts, by up to three keys, against one of the rows themselves.
+fn check_sorted(snapshot: &Snapshot, state: &State, rng: &mut Rng) {
+    // Ties go to the document indexed first.
+    let mut order = BTreeMap::new();
+    for segment in snapshot.columns(&["rank"], None).unwrap() {
+        let shown = |d: &i32| segment.live().is_none_or(|l| l.get(*d as usize));
+        for doc in (0..segment.reader().max_doc).filter(shown) {
+            let doc = segment.doc_base() + doc;
+            order.insert(snapshot.key(doc).unwrap(), doc);
+        }
+    }
+    let every: Predicate = Box::new(|_| true);
+    let mut asked = vec![(None, every)];
+    for (q, matches) in some(cases(rng), 2, rng) {
+        asked.push((Some(q), matches));
+    }
+    for (query, matches) in asked {
+        let keys: Vec<SortKey> = (0..rng.next(4))
+            .map(|_| match rng.next(6) {
+                0 => SortKey::Score,
+                _ => SortKey::Field {
+                    name: COLUMNS[rng.next(5) as usize].0.into(),
+                    descending: rng.next(2) > 0,
+                    nulls_first: rng.next(2) > 0,
+                },
+            })
+            .collect();
+        let by_score = query.is_some() && keys.contains(&SortKey::Score);
+        let scores: BTreeMap<Vec<u8>, f32> = match &query {
+            Some(q) if by_score => {
+                let hits = snapshot.search(q, 1000).unwrap().into_iter();
+                hits.map(|h| (h.key, h.score)).collect()
+            }
+            _ => BTreeMap::new(),
+        };
+        let score = |key: &Vec<u8>| scores.get(key).copied().unwrap_or(0.0);
+        let mut want: Vec<&Vec<u8>> = state
+            .iter()
+            .filter(|(_, r)| matches(r))
+            .map(|(k, _)| k)
+            .collect();
+        want.sort_by(|a, b| {
+            let mut by = Ordering::Equal;
+            for key in &keys {
+                by = by.then_with(|| match key {
+                    SortKey::Score => score(b).total_cmp(&score(a)),
+                    SortKey::Field {
+                        name,
+                        descending,
+                        nulls_first,
+                    } => {
+                        let at = COLUMNS.iter().position(|c| c.0 == name).unwrap();
+                        let value = |k: &Vec<u8>| {
+                            let values = state[k].columns()[at].clone();
+                            match descending {
+                                true => values.into_iter().next_back(),
+                                false => values.into_iter().next(),
+                            }
+                        };
+                        match (value(a), value(b)) {
+                            (Some(a), Some(b)) if *descending => b.cmp(&a),
+                            (Some(a), Some(b)) => a.cmp(&b),
+                            (a, b) if *nulls_first => a.is_some().cmp(&b.is_some()),
+                            (a, b) => b.is_some().cmp(&a.is_some()),
+                        }
+                    }
+                });
+            }
+            by.then_with(|| order[*a].cmp(&order[*b]))
+        });
+        for k in [1 + rng.next(9) as usize, 1000] {
+            let hits = snapshot.search_sorted(query.as_ref(), &keys, k).unwrap();
+            let got: Vec<&Vec<u8>> = hits.iter().map(|h| &h.key).collect();
+            assert_eq!(
+                got,
+                want[..k.min(want.len())],
+                "{k} by {keys:?} of {query:?}"
+            );
+            assert!(hits.iter().all(|h| h.score == score(&h.key)));
+        }
+    }
+}
+
 fn schema() -> Schema {
     let skipped = DocValuesSkipIndexType::Range;
     let column = |i: usize| {
@@ -461,6 +545,7 @@ fn check(snapshot: &Snapshot, state: &State, rng: &mut Rng) {
         assert_eq!(few, hits[..hits.len().min(3)]);
     }
     check_columns(snapshot, state, rng);
+    check_sorted(snapshot, state, rng);
     let target: Vec<f32> = (0..4).map(|_| rng.next(1000) as f32 / 100.0).collect();
     let filters = some(cases(rng), 2, rng);
     let filters = filters.into_iter().map(|(q, matches)| {
@@ -2542,5 +2627,220 @@ fn a_run_past_an_old_snapshot_shows_nothing_new() {
     for hidden in [7, 103, 2_000] {
         let e = mine.key(hidden);
         assert!(matches!(e, Err(Error::NoDocument(d)) if d == hidden));
+    }
+}
+
+/// Runs long enough for a skip index: a column in about the order its rows
+/// came, one in no order, and both with rows that lack a value, sorted both
+/// ways over the buffer, over it and a segment, and over segments alone.
+#[test]
+fn long_runs_sort_as_their_rows() {
+    const ROWS: usize = 40_000;
+    let mut rng = Rng(5);
+    let row = |i: usize, rng: &mut Rng| Row {
+        body: vec![format!("w{}", rng.next(4)); 1 + i % 3],
+        tags: BTreeSet::new(),
+        numbers: match rng.next(8) {
+            0 if i > ROWS / 2 => Vec::new(),
+            // In one block only, which leaves the others apart.
+            1 if i < 2_000 => vec![i64::MIN],
+            2 if i < 2_000 => vec![i64::MAX],
+            3 => vec![(i / 3) as i64, (i / 3 + rng.next(90) as usize) as i64],
+            _ => vec![(i / 3) as i64],
+        },
+        place: None,
+        vector: None,
+    };
+    let index = VersionedIndex::new(schema()).unwrap();
+    let key = |i: usize| format!("{i:05}").into_bytes();
+    let mut state = State::new();
+    let commit = |ts: u64, ids: Vec<usize>, state: &mut State, rng: &mut Rng| {
+        let mut changes = Vec::new();
+        for i in ids {
+            let row = row(i, rng);
+            changes.push(Change::upsert(key(i), row.document()));
+            state.insert(key(i), row);
+        }
+        index.apply(ts, changes).unwrap();
+    };
+    commit(1, (0..ROWS / 2).collect(), &mut state, &mut rng);
+    let mut dirs = vec![(1, None)];
+    let sealed = ByteBuffersDirectory::new();
+    dirs.push((2, Some(&sealed)));
+    let again = ByteBuffersDirectory::new();
+    dirs.push((3, Some(&again)));
+    for (step, seal) in dirs {
+        if let Some(dir) = seal {
+            check_long(&index.snapshot(step).unwrap(), &state, false);
+            index.seal(dir, step).unwrap();
+        }
+        check_long(&index.snapshot(step).unwrap(), &state, step == 1);
+        let more = match step {
+            1 => (ROWS / 2..ROWS).chain((0..50).map(|i| i * 7)).collect(),
+            _ => (0..4_500).map(|i| (i * 11) % ROWS).collect(),
+        };
+        let more: BTreeSet<usize> = more;
+        commit(step + 1, more.into_iter().collect(), &mut state, &mut rng);
+    }
+    check_long(&index.snapshot(4).unwrap(), &state, false);
+}
+
+fn check_long(snapshot: &Snapshot, state: &State, runs: bool) {
+    let mut order = Vec::new();
+    let mut any = false;
+    for segment in snapshot.columns(&["rank"], None).unwrap() {
+        let info = segment.reader().field_infos().field_by_name("rank");
+        let indexed =
+            info.is_some_and(|f| f.doc_values_skip_index_type != DocValuesSkipIndexType::None);
+        any |= indexed;
+        if indexed {
+            // A search for the documents with a value counts them by it.
+            let reader = segment.reader();
+            let mut values = reader.numeric_doc_values("rank").unwrap().unwrap();
+            let have = (0..reader.max_doc).filter(|d| values.advance_exact(*d).unwrap());
+            let have = have.count() as i32;
+            let leaf = reader.field_exists_leaf("rank", None).unwrap();
+            assert_eq!(leaf.skipper_doc_count, Some(have));
+        }
+        let shown = |d: &i32| segment.live().is_none_or(|l| l.get(*d as usize));
+        let docs = (0..segment.reader().max_doc).filter(shown);
+        order.extend(docs.map(|d| snapshot.key(segment.doc_base() + d).unwrap()));
+    }
+    assert!(any || !runs, "no run has a skip index");
+    let word = one(term("body", "w1"));
+    for (query, descending, nulls_first) in [None, Some(&word)]
+        .into_iter()
+        .flat_map(|q| (0..4).map(move |i| (q, i & 1 > 0, i & 2 > 0)))
+    {
+        for (field, column) in [("rank", 1), ("num", 0)] {
+            let mut want: Vec<&Vec<u8>> = order
+                .iter()
+                .filter(|k| query.is_none() || state[*k].body[0] == "w1")
+                .collect();
+            want.sort_by_cached_key(|k| {
+                let mut values = state[*k].columns()[column].clone().into_iter();
+                let value = match descending {
+                    true => values.next_back(),
+                    false => values.next(),
+                };
+                let value = value.map(|v| match v {
+                    Value::Number(n) if descending => -i128::from(n),
+                    Value::Number(n) => i128::from(n),
+                    Value::Bytes(_) => unreachable!(),
+                });
+                (value.is_some() == nulls_first, value)
+            });
+            let by = [SortKey::Field {
+                name: field.into(),
+                descending,
+                nulls_first,
+            }];
+            for k in [1, 10, 3_000] {
+                let hits = snapshot.search_sorted(query, &by, k).unwrap();
+                let got: Vec<&Vec<u8>> = hits.iter().map(|h| &h.key).collect();
+                assert_eq!(got, want[..k.min(want.len())], "{k} by {by:?}");
+            }
+        }
+    }
+}
+
+/// What a sort answers without rows, keys or a query, and by a field that
+/// has no column.
+#[test]
+fn a_sort_by_little_or_nothing() {
+    let index = VersionedIndex::new(schema()).unwrap();
+    let by = |name: &str| [SortKey::ascending(name)];
+    let empty = index.snapshot(0).unwrap();
+    assert!(empty
+        .search_sorted(None, &by("rank"), 5)
+        .unwrap()
+        .is_empty());
+    let rows = [
+        ("a", Some(3)),
+        ("b", None),
+        ("c", Some(1)),
+        ("d", Some(i64::MAX)),
+    ];
+    let rows = rows.map(|(key, n)| {
+        let doc = Document::default().with_text(0, &[key]);
+        Change::upsert(key, n.map_or(doc.clone(), |n| doc.with_number(5, n)))
+    });
+    index.apply(1, rows.to_vec()).unwrap();
+    let sealed = ByteBuffersDirectory::new();
+    for seal in [false, true] {
+        if seal {
+            index.seal(&sealed, 1).unwrap();
+        }
+        let s = index.snapshot(1).unwrap();
+        let keys = |query: Option<&BooleanQuery>, by: &[SortKey], k| {
+            let hits = s.search_sorted(query, by, k).unwrap();
+            assert!(hits.iter().all(|h| h.score == 0.0));
+            let keys: Vec<u8> = hits.into_iter().flat_map(|h| h.key).collect();
+            String::from_utf8(keys).unwrap()
+        };
+        assert_eq!(keys(None, &by("rank"), 0), "");
+        assert_eq!(keys(None, &by("rank"), usize::MAX), "cadb");
+        assert_eq!(keys(None, &[SortKey::descending("rank")], 9), "bdac");
+        // Without a query there is no score, and without a key the order in
+        // which the rows came.
+        assert_eq!(keys(None, &[], 3), "abc");
+        assert_eq!(keys(None, &[SortKey::Score], 9), "abcd");
+        assert_eq!(keys(Some(&one(term("body", "c"))), &[], 9), "c");
+        assert_eq!(keys(Some(&one(term("body", "z"))), &by("rank"), 9), "");
+        for field in ["body", "nowhere", "_mvcc_begin"] {
+            let refused = s.search_sorted(None, &by(field), 1);
+            assert!(matches!(refused, Err(Error::NoColumn(f)) if f == field));
+        }
+        // Scores are those of a search.
+        let q = one(term("body", "a"));
+        let sorted = s.search_sorted(Some(&q), &[SortKey::Score], 9).unwrap();
+        let found = s.search(&q, 9).unwrap();
+        assert_eq!(format!("{sorted:?}"), format!("{found:?}"));
+    }
+}
+
+/// A field whose terms, or points, are not its doc values: a sealed
+/// segment's search must not skip through them.
+#[test]
+fn a_sort_reads_nothing_into_terms_and_points_that_differ() {
+    let none = DocValuesSkipIndexType::None;
+    let words = FieldInfo::new("title", 0)
+        .with_index_options(IndexOptions::Docs)
+        .with_omit_norms(true)
+        .with_doc_values(DocValuesType::Sorted, none, -1);
+    let short = FieldInfo::new("short", 1)
+        .with_points(1, 1, 4)
+        .with_doc_values(DocValuesType::Numeric, none, -1);
+    let index = VersionedIndex::new(Schema::new(vec![words, short]).unwrap()).unwrap();
+    const ROWS: i64 = 9_000;
+    // The later, the smaller.
+    let rows = (0..ROWS).map(|i| {
+        let mut doc = Document::default().with_number(1, ROWS - i);
+        doc = doc.with_bytes(0, format!("the {:05}", ROWS - i).as_bytes());
+        let mut terms = InvertedTerms::new();
+        terms.push::<&[u8]>(format!("{:05}", i % 50).as_bytes(), 1, &[], &[], &[]);
+        doc.inverted.push(InvertedField {
+            field_number: 0,
+            terms,
+            norm: None,
+        });
+        doc.points.push(StoredField {
+            field_number: 1,
+            value: FieldValue::Binary((i as i32).to_be_bytes().to_vec()),
+        });
+        Change::upsert(format!("{i:05}"), doc)
+    });
+    index.apply(1, rows.collect()).unwrap();
+    index.seal(&ByteBuffersDirectory::new(), 1).unwrap();
+    let s = index.snapshot(1).unwrap();
+    for field in ["title", "short"] {
+        for (key, want) in [
+            (SortKey::ascending(field), ["08999", "08998"]),
+            (SortKey::descending(field), ["00000", "00001"]),
+        ] {
+            let hits = s.search_sorted(None, &[key], 2).unwrap();
+            let got: Vec<_> = hits.iter().map(|h| h.key.as_slice()).collect();
+            assert_eq!(got, want.map(str::as_bytes), "{field}");
+        }
     }
 }

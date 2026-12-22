@@ -577,7 +577,7 @@ struct DocValuesGeneration {
     field_number: i32,
     meta: Arc<DocValuesMeta>,
     data: Arc<Input>,
-    /// A lazily encoded field's skip index; `None` for an update's.
+    /// The skip index of a field encoded in memory; `None` for an update's.
     skip: Option<doc_values::DocValuesSkipIndex>,
 }
 

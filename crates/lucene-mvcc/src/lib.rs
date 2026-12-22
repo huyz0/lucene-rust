@@ -27,9 +27,9 @@
 //! for its own keys ([`OpenOptions::range`]). A serializable reader asks
 //! [`Snapshot::changed_until`] whether anything it matched changed since.
 //!
-//! To sort or aggregate, [`Snapshot::columns`] gives the doc values of the
-//! documents a snapshot sees as segments, buffered ones too, to be read as any
-//! segment's.
+//! [`Snapshot::search_sorted`] gives the first documents by columns and score.
+//! To aggregate, [`Snapshot::columns`] gives the doc values of the documents a
+//! snapshot sees as segments, buffered ones too, to be read as any segment's.
 //!
 //! # What the caller guarantees
 //!
@@ -103,7 +103,7 @@ pub use document::{Change, Document, Schema};
 pub use error::{Error, Result};
 pub use index::{MergeStats, OpenOptions, SealStats, SegmentStats, VersionedIndex};
 pub use sealed::keys::KeyRange;
-pub use snapshot::{ColumnSegment, Hit, Snapshot};
+pub use snapshot::{ColumnSegment, Hit, Snapshot, SortKey};
 
 /// A commit timestamp. `0` and `u64::MAX` are not valid ones.
 pub type Ts = u64;

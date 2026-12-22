@@ -6,9 +6,10 @@ use std::hint::black_box;
 
 use criterion::{criterion_group, criterion_main, BatchSize, Criterion, Throughput};
 use lucene_codecs::field_infos::{
-    FieldInfo, IndexOptions, VectorEncoding, VectorSimilarityFunction,
+    DocValuesSkipIndexType, DocValuesType, FieldInfo, IndexOptions, VectorEncoding,
+    VectorSimilarityFunction,
 };
-use lucene_mvcc::{Change, Document, Schema, VersionedIndex};
+use lucene_mvcc::{Change, Document, Schema, SortKey, VersionedIndex};
 use lucene_search::knn_search::KnnTarget;
 use lucene_search::query::{BooleanQuery, Clause, TermQuery};
 use lucene_store::byte_buffers_directory::ByteBuffersDirectory;
@@ -140,6 +141,55 @@ fn searches(c: &mut Criterion) {
             println!("{part}/{name}: {} matches", snapshot.count(&q).unwrap());
             g.bench_function(format!("{part}/{name}"), |b| {
                 b.iter(|| snapshot.search(black_box(&q), 10).unwrap());
+            });
+        }
+    }
+    g.finish();
+}
+
+/// By columns: `at` rises with the rows and one lacks it, `price` is random.
+fn sorts(c: &mut Criterion) {
+    let mut g = c.benchmark_group("sort_top10");
+    let mut rng = Rng(9);
+    let number = |name: &str, n| {
+        let info = FieldInfo::new(name, n).with_points(1, 1, 8);
+        info.with_doc_values(DocValuesType::Numeric, DocValuesSkipIndexType::None, -1)
+    };
+    let body = FieldInfo::new("body", 0).with_index_options(IndexOptions::DocsAndFreqsAndPositions);
+    let schema = Schema::new(vec![body, number("at", 1), number("price", 2)]).unwrap();
+    let index = VersionedIndex::new(schema).unwrap();
+    let rows = (0..DOCS * 3).map(|k| {
+        let price = rng.next(1_000_000) as i64;
+        let word = if k % 3_000 == 0 { "rare" } else { "common" };
+        let doc = Document::default().with_text(0, &[word]);
+        let mut doc = doc.with_long(2, price).with_number(2, price);
+        if k != 77 {
+            doc = doc.with_long(1, k as i64).with_number(1, k as i64);
+        }
+        Change::upsert(k.to_be_bytes(), doc)
+    });
+    index.apply(1, rows.collect()).unwrap();
+    for part in ["buffered", "sealed"] {
+        if part == "sealed" {
+            index.seal(&ByteBuffersDirectory::new(), 1).unwrap();
+        }
+        let snapshot = index.snapshot(1).unwrap();
+        for (name, query, key) in [
+            ("random", None, SortKey::ascending("price")),
+            ("newest", None, SortKey::descending("at")),
+            (
+                "newest_rare",
+                Some(or(&["rare"])),
+                SortKey::descending("at"),
+            ),
+            ("score", Some(or(&["common"])), SortKey::Score),
+        ] {
+            let by = [key];
+            g.bench_function(format!("{part}/{name}"), |b| {
+                b.iter(|| {
+                    let query = black_box(query.as_ref());
+                    snapshot.search_sorted(query, &by, 10).unwrap()
+                });
             });
         }
     }
@@ -285,6 +335,7 @@ criterion_group!(
     opens,
     commit_then_snapshot,
     searches,
+    sorts,
     nearest,
     merges
 );

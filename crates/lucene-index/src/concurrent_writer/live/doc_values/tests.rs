@@ -153,3 +153,37 @@ fn a_value_of_the_wrong_kind_refuses_the_columns() {
         "a NUMERIC field keeps a document's first value"
     );
 }
+
+/// A run is worth a skip index when its blocks of 4,096 values tell its
+/// documents apart.
+#[test]
+fn a_run_in_about_its_order_is_clustered() {
+    let of = |kind, len: i32, number: &dyn Fn(i64) -> i64| {
+        let mut run = DocValuesRun::empty(kind, len).unwrap();
+        for doc in 0..len {
+            assert!(run.add(doc, &Value::Long(number(doc.into()))));
+        }
+        run.finish();
+        run.is_clustered()
+    };
+    for kind in [DocValuesType::Numeric, DocValuesType::SortedNumeric] {
+        assert!(of(kind, 20_000, &|n| n));
+        assert!(of(kind, 20_000, &|n| -n / 3));
+        assert!(of(kind, 20_000, &|_| 7));
+        // Each block spans almost everything.
+        assert!(!of(kind, 20_000, &|n| n * 7_919 % 20_011));
+        // The ends of what there is, without an overflow.
+        assert!(!of(kind, 20_000, &|n| if n % 2 == 0 {
+            i64::MIN
+        } else {
+            i64::MAX
+        }));
+        // Half of everything each, and one block alone.
+        assert!(!of(kind, 8_192, &|n| n));
+        assert!(!of(kind, 4_096, &|_| 7));
+        assert!(!of(kind, 0, &|n| n));
+    }
+    let mut words = DocValuesRun::empty(DocValuesType::Sorted, 1).unwrap();
+    assert!(words.add(0, &Value::Binary(b"w")));
+    assert!(!words.is_clustered());
+}

@@ -2,6 +2,7 @@
 
 mod changes;
 mod columns;
+mod sorted;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -17,6 +18,7 @@ use lucene_search::multi_segment::OpenSegment;
 use lucene_search::points_query::PointsInput;
 use lucene_search::query::{BooleanQuery, Clause};
 use lucene_search::similarities::{CollectionStatistics, TermStatistics};
+use lucene_search::top_docs::TopDocs;
 use lucene_search::{ScoreMode, ScoringCollector};
 use lucene_util::fixed_bit_set::FixedBitSet;
 
@@ -28,6 +30,7 @@ use crate::sealed::Sealed;
 use crate::versions::{Mask, Totals};
 use crate::{Error, Result, Ts};
 pub use columns::ColumnSegment;
+pub use sorted::SortKey;
 
 /// A match: the caller's key, and its score.
 #[derive(Debug, Clone, PartialEq)]
@@ -151,16 +154,21 @@ impl Snapshot {
     /// than the field's points, and a regexp that does not parse, is longer
     /// than 1,000 bytes or is too large for an automaton.
     pub fn search(&self, query: &BooleanQuery, k: usize) -> Result<Vec<Hit>> {
+        self.best(query, k)?
+            .score_docs
+            .iter()
+            .map(|h| self.hit(h.doc, h.score))
+            .collect()
+    }
+
+    /// The best `n` documents by number.
+    fn best(&self, query: &BooleanQuery, n: usize) -> Result<TopDocs> {
         self.searching(query, |searcher, exact| {
             Ok(match exact {
-                Some(exact) => searcher.search_with_statistics(query, k, exact)?,
-                None => searcher.search(query, k)?,
+                Some(exact) => searcher.search_with_statistics(query, n, exact)?,
+                None => searcher.search(query, n)?,
             })
-        })?
-        .score_docs
-        .iter()
-        .map(|h| self.hit(h.doc, h.score))
-        .collect()
+        })
     }
 
     /// How many documents match `query`.

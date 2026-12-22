@@ -169,6 +169,27 @@ impl SegmentReader {
             .as_ref()
     }
 
+    /// Field `field_number` as encoded in memory, when that has a skip index.
+    fn encoded_with_skip_index(&self, field_number: i32) -> Option<&DocValuesGeneration> {
+        let gen = match &self.lazy_doc_values {
+            // Only for a field with one: this encodes the field.
+            Some(lazy) => {
+                let mut fields = self.field_infos.fields.iter();
+                fields.find(|f| {
+                    f.number == field_number
+                        && f.doc_values_skip_index_type
+                            != lucene_codecs::field_infos::DocValuesSkipIndexType::None
+                })?;
+                self.lazy_field(lazy, field_number)
+            }
+            None => {
+                let mut encoded = self.dv_generations.iter();
+                encoded.find(|g| g.field_number == field_number)
+            }
+        };
+        gen.filter(|g| g.skip.is_some())
+    }
+
     /// Field `field_number`'s doc values from `source`, `None` when it has
     /// none. The writer gives a source only when every field's column
     /// encodes as a written segment's would and no codec checks them, so the
@@ -226,9 +247,9 @@ impl SegmentReader {
         if self.is_masked(field_number) {
             return None;
         }
-        // A lazily encoded field's `.dvm` is its own, not the segment's.
-        let meta = match &self.lazy_doc_values {
-            Some(lazy) => self.lazy_field(lazy, field_number).map(|gen| &*gen.meta),
+        // A field encoded in memory has a `.dvm` of its own.
+        let meta = match self.encoded_with_skip_index(field_number) {
+            Some(gen) => Some(&*gen.meta),
             None => self.doc_values_meta(),
         };
         let skipper = meta?.skipper_meta(field_number)?;
@@ -254,15 +275,8 @@ impl SegmentReader {
         {
             return Ok(None);
         }
-        if let Some(lazy) = &self.lazy_doc_values {
-            // Only for a field with one: this encodes the field.
-            let has = self.field_infos.fields.iter().any(|f| {
-                f.number == field_number
-                    && f.doc_values_skip_index_type
-                        != lucene_codecs::field_infos::DocValuesSkipIndexType::None
-            });
-            let field = has.then(|| self.lazy_field(lazy, field_number)).flatten();
-            return Ok(field.and_then(|gen| gen.skip.as_ref()));
+        if let Some(gen) = self.encoded_with_skip_index(field_number) {
+            return Ok(gen.skip.as_ref());
         }
         if let Some(map) = self.skip_indexes.get() {
             return Ok(map.get(&field_number));
