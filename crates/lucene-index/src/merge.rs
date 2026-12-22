@@ -3859,11 +3859,8 @@ const POSTINGS_PER_MERGE_RANGE: i64 = 1 << 20;
 /// cover every term of every source, so merging them independently and
 /// concatenating the results in order is the single merge.
 fn term_ranges(per_source_field: &[Option<&SourcePostings<'_>>]) -> Result<Vec<Vec<u8>>> {
-    let total: i64 = per_source_field
-        .iter()
-        .flatten()
-        .map(|pf| pf.field_terms.num_terms.max(0))
-        .sum();
+    let sources = || per_source_field.iter().flatten();
+    let total: i64 = sources().map(|pf| pf.field_terms.num_terms.max(0)).sum();
     let threads = rayon::current_num_threads();
     // Documents plus positions: what a range's run holds.
     let postings = |pf: &SourcePostings<'_>| {
@@ -3872,17 +3869,12 @@ fn term_ranges(per_source_field: &[Option<&SourcePostings<'_>>]) -> Result<Vec<V
             .max(0)
             .saturating_add(pf.field_terms.sum_total_term_freq.max(0))
     };
-    let largest = per_source_field
-        .iter()
-        .flatten()
-        .max_by_key(|pf| (postings(pf), pf.field_terms.num_terms));
+    let largest = sources().max_by_key(|pf| (postings(pf), pf.field_terms.num_terms));
     // Four ranges per thread: ranges differ in how many sources and
     // postings they hold, so finer ranges balance better. A large field gets
     // more, so that the window `merge_field_runs` decodes at a time (one
     // range per thread) stays a small part of it, by terms and by postings.
-    let total_postings: i64 = per_source_field
-        .iter()
-        .flatten()
+    let total_postings: i64 = sources()
         .map(|pf| postings(pf))
         .fold(0, i64::saturating_add);
     // Few terms with many postings are split as well: one range would decode

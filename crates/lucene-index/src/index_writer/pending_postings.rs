@@ -35,6 +35,7 @@ use crate::inverter::{hash_bytes, TermHash};
 
 mod live;
 pub(crate) use live::LiveFieldStats;
+pub use live::LiveTerm;
 mod occurrences;
 pub(crate) use occurrences::Checkpoints;
 
@@ -2011,12 +2012,17 @@ pub(crate) struct TermView<'a> {
 impl TermView<'_> {
     /// Document `i`'s span `[start, end)` in the positions.
     fn span(&self, i: usize) -> std::ops::Range<usize> {
-        let start = i
-            .checked_sub(1)
-            .and_then(|p| self.ends.get(p))
-            .map_or(0, |&e| e as usize);
-        start..self.ends.get(i).map_or(start, |&e| e as usize)
+        span(self.ends, i)
     }
+}
+
+/// Document `i`'s occurrences, of a term whose documents' end at `ends`.
+fn span(ends: &[u32], i: usize) -> std::ops::Range<usize> {
+    let start = i
+        .checked_sub(1)
+        .and_then(|p| ends.get(p))
+        .map_or(0, |&e| e as usize);
+    start..ends.get(i).map_or(start, |&e| e as usize)
 }
 
 impl TermSource for TermView<'_> {

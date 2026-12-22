@@ -63,9 +63,11 @@ fn a_buffered_term_reads_as_the_flush_lays_it_out() {
             .unwrap();
         let full = runs.live_term(t.as_bytes(), true, 0).unwrap().unwrap();
         assert_eq!(full.docs, want.docs(), "{t}");
-        for (i, positions) in full.positions.iter().enumerate() {
-            assert_eq!(positions, want.positions(i), "{t} doc {i}");
-            assert_eq!(full.offsets[i], want.offsets(i), "{t} doc {i}");
+        assert_eq!(full.position_lists(), want.position_lists(), "{t}");
+        assert_eq!(full.offset_lists(), want.offset_lists(), "{t}");
+        for i in 0..full.position_lists() {
+            assert_eq!(full.positions(i), want.positions(i), "{t} doc {i}");
+            assert_eq!(full.offsets(i), want.offsets(i), "{t} doc {i}");
         }
         assert_eq!(full.payload_lengths, want.payload_lengths(), "{t}");
         assert_eq!(full.payload_bytes, want.payload_bytes(), "{t}");

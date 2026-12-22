@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use lucene_codecs::field_infos::{FieldInfo, IndexOptions};
-use lucene_codecs::postings_writer::TermPostings;
+use lucene_index::concurrent_writer::LiveTerm;
 use lucene_index::index_writer::{
     ExplicitDocument, ExplicitFields, IndexWriter, InvertedField, InvertedTerm,
 };
@@ -114,7 +114,7 @@ fn live_fields(docs: &[Doc], wanted: Option<&[&str]>) -> Vec<LiveField> {
         .enumerate()
         .map(|(fi, info)| {
             let positions = fi == 0;
-            let mut terms: BTreeMap<String, TermPostings> = BTreeMap::new();
+            let mut terms: BTreeMap<String, LiveTerm> = BTreeMap::new();
             let mut norms = vec![1i64; docs.len()];
             let (mut sum_ttf, mut sum_df, mut doc_count) = (0i64, 0i64, 0i32);
             for (d, doc) in docs.iter().enumerate() {
@@ -129,13 +129,14 @@ fn live_fields(docs: &[Doc], wanted: Option<&[&str]>) -> Vec<LiveField> {
                     let freq = if positions { ps.len() as i32 } else { 1 };
                     sum_ttf += i64::from(freq);
                     sum_df += 1;
-                    let tp = terms.entry(t.clone()).or_insert_with(|| TermPostings {
+                    let tp = terms.entry(t.clone()).or_insert_with(|| LiveTerm {
                         term: t.as_bytes().to_vec(),
-                        ..TermPostings::default()
+                        ..LiveTerm::default()
                     });
                     tp.docs.push((d as i32, freq));
                     if positions {
-                        tp.positions.push(ps);
+                        tp.positions.extend(ps);
+                        tp.ends.push(tp.positions.len() as u32);
                     }
                 }
             }
@@ -282,6 +283,7 @@ fn build_cost() {
                         f.info.index_options = IndexOptions::DocsAndFreqs;
                         for t in &mut f.terms {
                             t.positions.clear();
+                            t.ends.clear();
                         }
                     }
                 }
@@ -418,6 +420,7 @@ fn a_field_without_positions_or_norms_searches_like_the_flushed_segment() {
     fields[0].info.index_options = IndexOptions::DocsAndFreqs;
     for t in &mut fields[0].terms {
         t.positions.clear();
+        t.ends.clear();
     }
     fields[1].norms = None;
     let live = LiveSegment::build(&fields, 400, &[]).unwrap();

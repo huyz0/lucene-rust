@@ -2,9 +2,9 @@
 //! documents (and, when asked, its occurrences) decoded from its streams,
 //! and the field statistics BM25 needs.
 
-use lucene_codecs::postings_writer::TermPostings;
+use lucene_codecs::postings_writer::TermSource;
 
-use super::{Columns, Cursor, FieldRuns, PendingPostings, Result};
+use super::{span, Columns, Cursor, FieldRuns, PendingPostings, Result};
 
 /// Terms with fewer documents are read from their start each search.
 const LIVE_CURSOR_DOCS: u32 = if cfg!(test) { 2 } else { 1024 };
@@ -24,6 +24,91 @@ pub(crate) struct LiveFieldStats {
 thread_local! {
     static DECODER: std::cell::RefCell<lucene_codecs::postings::DocBlockDecoder> =
         std::cell::RefCell::default();
+}
+
+/// One buffered term's postings, copied out for a search: what a
+/// [`lucene_codecs::postings_writer::TermPostings`] holds, with the
+/// occurrences of all its documents end to end, so a term of many documents
+/// is a few allocations and not one or two for each.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct LiveTerm {
+    pub term: Vec<u8>,
+    /// `(doc, freq)` per document, ascending.
+    pub docs: Vec<(i32, i32)>,
+    /// Where each document's occurrences end in [`Self::positions`]: one per
+    /// document, or none without positions.
+    pub ends: Vec<u32>,
+    pub positions: Vec<i32>,
+    /// Beside [`Self::positions`], or empty for a field without offsets.
+    pub offsets: Vec<(i32, i32)>,
+    /// The payload bytes of all occurrences, end to end.
+    pub payload_bytes: Vec<u8>,
+    /// Beside [`Self::positions`], or empty for a field without payloads.
+    pub payload_lengths: Vec<u32>,
+}
+
+impl LiveTerm {
+    pub(super) fn new(term: &[u8], cols: Columns) -> Self {
+        LiveTerm {
+            term: term.to_vec(),
+            docs: cols.docs,
+            ends: cols.ends,
+            positions: cols.positions,
+            offsets: cols.offsets,
+            payload_bytes: cols.payload_bytes,
+            payload_lengths: cols.payload_lengths,
+        }
+    }
+
+    /// Drops the documents from `max_doc` on, with their occurrences.
+    pub(crate) fn truncate(&mut self, max_doc: i32) {
+        let keep = self.docs.partition_point(|&(d, _)| d < max_doc);
+        if keep == self.docs.len() {
+            return;
+        }
+        self.docs.truncate(keep);
+        self.ends.truncate(keep);
+        let occurrences = self.ends.last().map_or(0, |&e| e as usize);
+        self.positions.truncate(occurrences);
+        self.offsets.truncate(occurrences);
+        self.payload_lengths.truncate(occurrences);
+        let bytes = self.payload_lengths.iter().map(|&l| l as usize);
+        self.payload_bytes
+            .truncate(bytes.fold(0, usize::saturating_add));
+    }
+}
+
+impl TermSource for LiveTerm {
+    fn term(&self) -> &[u8] {
+        &self.term
+    }
+    fn docs(&self) -> &[(i32, i32)] {
+        &self.docs
+    }
+    fn position_lists(&self) -> usize {
+        self.ends.len()
+    }
+    fn positions(&self, doc: usize) -> &[i32] {
+        self.positions
+            .get(span(&self.ends, doc))
+            .unwrap_or_default()
+    }
+    fn offset_lists(&self) -> usize {
+        if self.offsets.is_empty() {
+            0
+        } else {
+            self.ends.len()
+        }
+    }
+    fn offsets(&self, doc: usize) -> &[(i32, i32)] {
+        self.offsets.get(span(&self.ends, doc)).unwrap_or_default()
+    }
+    fn payload_bytes(&self) -> &[u8] {
+        &self.payload_bytes
+    }
+    fn payload_lengths(&self) -> &[u32] {
+        &self.payload_lengths
+    }
 }
 
 impl FieldRuns {
@@ -156,34 +241,17 @@ impl FieldRuns {
         term: &[u8],
         positions: bool,
         from: i32,
-    ) -> Result<Option<TermPostings>> {
+    ) -> Result<Option<LiveTerm>> {
         let Some(id) = self.terms.find(term) else {
             return Ok(None);
         };
-        let mut out = TermPostings {
-            term: term.to_vec(),
-            ..TermPostings::default()
-        };
-        if !(positions && self.positions) {
-            self.live_docs_of(term, from, &mut out.docs);
-            return Ok(Some(out));
-        }
         let mut cols = Columns::default();
-        self.decode(id, &mut cols)?;
-        let mut from = 0usize;
-        out.positions.reserve(cols.ends.len());
-        for &end in &cols.ends {
-            let end = end as usize;
-            out.positions.push(cols.positions[from..end].to_vec());
-            if self.offsets {
-                out.offsets.push(cols.offsets[from..end].to_vec());
-            }
-            from = end;
+        if positions && self.positions {
+            self.decode(id, &mut cols)?;
+        } else {
+            self.live_docs_of(term, from, &mut cols.docs);
         }
-        out.docs = cols.docs;
-        out.payload_bytes = cols.payload_bytes;
-        out.payload_lengths = cols.payload_lengths;
-        Ok(Some(out))
+        Ok(Some(LiveTerm::new(term, cols)))
     }
 }
 
