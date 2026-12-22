@@ -352,6 +352,23 @@ def derive_engine(src: str) -> str:
     p.sub("        return primaryOperationPolicy.planDelete(deletionStrategyPlanner, delete);",
           "        return deletionStrategyPlanner.planOperationAsPrimary(delete);")
 
+    # Internal UID lookups do not read stored fields. Keep the supplier scoped to the lookup.
+    anchor = "    private OpVsEngineDocStatus compareOpToLuceneDocBasedOnSeqNo"
+    p.sub(anchor, """    /** UID lookups read postings and doc values only. Avoid building the stored-fields layer for each version map miss. */
+    private SearcherSupplier versionLookupSupplier() {
+        return super.acquireSearcherSupplier(java.util.function.Function.identity(), SearcherScope.INTERNAL);
+    }
+
+""" + anchor)
+    for source in ("load_seq_no", "load_version"):
+        p.sub(
+            f'            try (Searcher searcher = acquireSearcher("{source}", SearcherScope.INTERNAL)) {{',
+            f"""            try (
+                SearcherSupplier supplier = versionLookupSupplier();
+                Searcher searcher = supplier.acquireSearcher("{source}")
+            ) {{""",
+        )
+
     # Live search: a searcher supplier that also reads the writer's buffers, a searcher on the
     # reader alone for the requests that are not searches, and the engine's fetch layer under both.
     p.sub(
@@ -369,22 +386,7 @@ def derive_engine(src: str) -> str:
         "        SearcherSupplier supplier = CAN_MATCH_SEARCH_SOURCE.equals(source)\n"
         "            ? acquireSearcherSupplier(wrapper, scope)\n"
         "            : super.acquireSearcherSupplier(EngineFetchLayer.under(wrapper, engineConfig.getIndexSettings()), scope);\n"
-        "        Searcher searcher = null;\n"
-        "        try {\n"
-        "            searcher = supplier.acquireSearcher(source);\n"
-        "            Searcher acquired = searcher;\n"
-        "            return new Searcher(\n"
-        "                source,\n"
-        "                acquired.getDirectoryReader(),\n"
-        "                acquired.getSimilarity(),\n"
-        "                acquired.getQueryCache(),\n"
-        "                acquired.getQueryCachingPolicy(),\n"
-        "                () -> org.opensearch.common.lease.Releasables.close(acquired, supplier)\n"
-        "            );\n"
-        "        } catch (RuntimeException e) {\n"
-        "            org.opensearch.common.lease.Releasables.closeWhileHandlingException(searcher, supplier);\n"
-        "            throw e;\n"
-        "        }\n"
+        "        return LiveSearchers.acquire(supplier, source);\n"
         "    }\n\n"
         "    /** External searchers also read the writer's buffered documents when the index asks for it (LiveSearchers). */\n"
         "    @Override\n"
