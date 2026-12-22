@@ -147,14 +147,7 @@ impl VersionedIndex {
     ) -> Result<Self> {
         let schema = Arc::new(schema);
         let opened = open_all(&schema, dirs, options.range.as_ref())?;
-        let building = options.building.then_some(Building {
-            unplaced: {
-                // Those still to come are later, or are here already.
-                let mut unplaced = opened.unplaced;
-                unplaced.sort_by_key(|(_, end)| *end);
-                unplaced
-            },
-        });
+        let building = options.building.then(|| Building::with(opened.unplaced));
         let mut parts = Parts {
             sealed: opened.sealed,
             frozen: Vec::new(),
@@ -245,8 +238,7 @@ impl VersionedIndex {
         // Checked above; a failure all the same leaves half a commit, which
         // the unfinished `commit` poisons the index for.
         if let Some(building) = self.building().as_mut() {
-            let changes = unplaced.iter().map(|key| (key.clone(), ts));
-            building.unplaced.extend(changes);
+            building.add(&unplaced, ts);
         }
         write(&parts, ts, ends, unplaced, batch).map_err(|_| Error::Poisoned)?;
         if !skipped {
