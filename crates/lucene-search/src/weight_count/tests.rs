@@ -702,3 +702,83 @@ fn bit_sliced_votes_match_scalar_counts() {
         }
     }
 }
+
+#[test]
+fn range_exclusions_and_sparse_probes_match_scalar_membership() {
+    use crate::directory_reader::DirectoryReader;
+    use crate::query::{BooleanQuery, Clause, PointsRangeQuery};
+    use lucene_index::document::{Document, LongPoint, SortedNumericDocValuesField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    let n = 65537;
+    let y = |i: i64| (i * 7919) % n;
+    {
+        let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+        for i in 0..n {
+            let mut doc = Document::new();
+            doc.add(LongPoint::new("x", &[i]).unwrap());
+            doc.add(LongPoint::new("n", &[y(i)]).unwrap());
+            doc.add(SortedNumericDocValuesField::new("n", y(i)));
+            writer.add_fields_document(&doc).unwrap();
+        }
+        writer.commit().unwrap();
+    }
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let mut opened = reader.open_segments().unwrap();
+    opened.open_points().unwrap();
+    let segments = opened.as_open_segments();
+    assert_eq!(segments.len(), 1);
+    let mut live = FixedBitSet::new(n as usize);
+    live.set_range(0, n as usize);
+    for i in (0..n as usize).step_by(7) {
+        live.clear(i);
+    }
+    let x = |lo, hi| Clause::PointsRange(PointsRangeQuery::new("x", lo, hi));
+    let other = wrapped(&with_doc_values(15000, 46000));
+    let mut seg = segments.into_iter().next().unwrap();
+    for mask in [None, Some(&live)] {
+        seg.live_docs = mask;
+        for (lo, hi) in [(171, 266), (300, 303), (12000, 60000)] {
+            for mode in 0..4 {
+                let mut query = BooleanQuery::default();
+                match mode {
+                    0 => query.filter = vec![x(lo, hi), other.clone()],
+                    1 => query.filter = vec![other.clone(), x(lo, hi)],
+                    2 => {
+                        query.must = vec![x(lo, hi)];
+                        query.must_not = vec![other.clone()];
+                    }
+                    _ if lo == 12000 => {
+                        query.filter = vec![x(lo, hi)];
+                        query.must_not = vec![other.clone(), x(35000, 41000)];
+                    }
+                    _ => continue,
+                }
+                let expected = (lo..=hi)
+                    .filter(|&i| {
+                        let hit = (15000..=46000).contains(&y(i));
+                        mask.is_none_or(|bits| bits.get(i as usize))
+                            && (hit == (mode < 2))
+                            && (mode != 3 || !(35000..=41000).contains(&i))
+                    })
+                    .count();
+                assert_eq!(
+                    count_boolean(&seg, &query).unwrap(),
+                    Some(expected as u64),
+                    "mode {mode}, {lo}"
+                );
+            }
+        }
+        let neg = BooleanQuery {
+            must_not: vec![other.clone()],
+            ..Default::default()
+        };
+        assert_eq!(count_boolean(&seg, &neg).unwrap(), None);
+        let no_dv = BooleanQuery {
+            filter: vec![x(20, 99), x(15, 20000)],
+            ..Default::default()
+        };
+        assert_eq!(count_boolean(&seg, &no_dv).unwrap(), None);
+    }
+}
