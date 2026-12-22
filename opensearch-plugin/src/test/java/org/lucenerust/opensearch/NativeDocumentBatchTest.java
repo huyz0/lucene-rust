@@ -45,6 +45,58 @@ public class NativeDocumentBatchTest {
     }
 
     @Test
+    public void largeFetchPlansEveryLeafInDocumentOrder() throws Exception {
+        NativeLibrary.load(Path.of("."));
+        int count = NativeDocumentBatch.MAX_PLAN;
+        try (var dir = FSDirectory.open(tmp.newFolder().toPath())) {
+            try (var writer = new IndexWriter(dir, new IndexWriterConfig(new StandardAnalyzer()).setMergePolicy(NoMergePolicy.INSTANCE))) {
+                for (int id = 0; id < count; id++) {
+                    writer.addDocument(List.of(new StoredField("n", id)));
+                    if (id + 1 == count / 2) {
+                        writer.commit();
+                    }
+                }
+            }
+            try (var raw = DirectoryReader.open(dir)) {
+                var readers = new NativeReaders();
+                long handle = readers.acquire(raw).handle();
+                var reader = NativeStoredFieldsReader.wrap(raw, readers, new SearchStats(), () -> true);
+                int[] ids = IntStream.range(0, count).map(i -> count - i - 1).toArray();
+                NativeStoredFieldsReader.fetchStarted(false, false);
+                try {
+                    NativeStoredFieldsReader.prefetch(reader, ids, 0, count, () -> false);
+                    for (var ctx : reader.leaves()) {
+                        for (int doc = 0; doc < ctx.reader().maxDoc(); doc++) {
+                            var visitor = new DocumentStoredFieldVisitor();
+                            assertTrue(NativeDocumentBatch.read(ctx.reader(), handle, ctx.ord, doc, false, frame -> {
+                                byte[] blob = new byte[frame.remaining()];
+                                frame.get(blob);
+                                NativeStoredFieldsReader.replay(ctx.reader().getFieldInfos(), blob, visitor);
+                            }));
+                            assertEquals(ctx.docBase + doc, visitor.getDocument().getField("n").numericValue().intValue());
+                        }
+                    }
+                    assertEquals(count - 1, ids[0]);
+                } finally {
+                    NativeStoredFieldsReader.fetchEnded();
+                }
+                assertTrue(NativeDocumentBatch.cursor(reader.leaves().getFirst().reader()) == null);
+                NativeStoredFieldsReader.fetchStarted(false, false);
+                try {
+                    // Cancel between native hint chunks in the first leaf. Never plan the next leaf.
+                    var polls = new java.util.concurrent.atomic.AtomicInteger();
+                    NativeStoredFieldsReader.prefetch(reader, ids, 0, count, () -> polls.incrementAndGet() >= 4);
+                    assertTrue(polls.get() >= 4);
+                    assertTrue(NativeDocumentBatch.cursor(reader.leaves().getFirst().reader()) != null);
+                    assertTrue(NativeDocumentBatch.cursor(reader.leaves().getLast().reader()) == null);
+                } finally {
+                    NativeStoredFieldsReader.fetchEnded();
+                }
+            }
+        }
+    }
+
+    @Test
     public void singleHitDoesNotStartABatch() throws Exception {
         checkPlan(1, id -> 256);
     }

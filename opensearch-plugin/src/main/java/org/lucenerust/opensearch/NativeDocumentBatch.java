@@ -32,9 +32,14 @@ final class NativeDocumentBatch {
             NativeCall.bind(SYMBOL, FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_INT, ADDRESS, JAVA_LONG, JAVA_INT, ADDRESS, JAVA_LONG, ADDRESS, JAVA_LONG));
     }
 
-    // A fetch visits at most PREFETCH_BATCH ids. Reuse primitive storage only.
+    // Preserve the old bound on linear leaf lookups and retained metadata.
+    // Each planned leaf previously took at least two of the 1,024 ID slots.
+    private static final int MAX_LEAVES = NativeStoredFieldsReader.PREFETCH_BATCH / 2;
+    // Keep the ordinary plan between requests. A larger sorted window is fetch-local.
+    static final int MAX_PLAN = 10_000;
+    private final int[] small = new int[NativeStoredFieldsReader.PREFETCH_BATCH];
+    private int[] ids = small;
     // Most requests have very few leaves. Forget every wrapper at fetch end.
-    private final int[] ids = new int[NativeStoredFieldsReader.PREFETCH_BATCH];
     private Object[] leaves = new Object[8];
     private int[] starts = new int[9];
     private int size;
@@ -73,8 +78,12 @@ final class NativeDocumentBatch {
             batch = new NativeDocumentBatch();
             CURRENT.set(batch);
         }
-        if (count > batch.ids.length - batch.planned || batch.find(leaf) >= 0) {
+        if (batch.size >= MAX_LEAVES || count > MAX_PLAN - batch.planned || batch.find(leaf) >= 0) {
             return;
+        }
+        if (count > batch.ids.length - batch.planned) {
+            NativeMemory.chargeHeap((long) MAX_PLAN * Integer.BYTES);
+            batch.ids = Arrays.copyOf(batch.ids, MAX_PLAN);
         }
         if (batch.size == batch.leaves.length) {
             batch.leaves = Arrays.copyOf(batch.leaves, batch.size * 2);
@@ -109,6 +118,7 @@ final class NativeDocumentBatch {
         if (batch != null) {
             Arrays.fill(batch.leaves, 0, batch.size, null);
             batch.size = batch.planned = 0;
+            batch.ids = batch.small;
             batch.active = -1;
             batch.charged = false;
             batch.refused = false;
@@ -255,7 +265,7 @@ final class NativeDocumentBatch {
 
     private boolean fill(long handle, int segment, boolean keep) {
         if (!charged) {
-            NativeMemory.chargeHeap(FETCH_BATCH_BYTES + (long) ids.length * Integer.BYTES);
+            NativeMemory.chargeHeap(FETCH_BATCH_BYTES + (long) small.length * Integer.BYTES);
             charged = true;
         }
         int count = Math.min(FETCH_BATCH_DOCS, starts[active + 1] - next);
