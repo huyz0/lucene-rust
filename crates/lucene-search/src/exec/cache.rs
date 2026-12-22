@@ -304,6 +304,8 @@ fn evict_node(node: &Node) {
 /// doc values per document on every search -- and none of this changes a
 /// value: it is the same read, done once.
 pub(crate) enum SortColumn {
+    /// Raw document membership of depth-four BKD subtrees, before live docs.
+    PointBlocks(Vec<u64>),
     /// Ordinals, `-1` for a document without one.
     Ords(Vec<i32>),
     /// Target documents and their leaf ordinals for a join relation.
@@ -343,8 +345,29 @@ pub(crate) enum SortColumn {
 }
 
 impl SortColumn {
+    /// A decoded keyword column's ordinal for `doc`, `-1` for none.
+    //
+    // SENTINEL: `-1` = "no value", as `OrdColumn::ord`'s; its callers
+    // (`OrdColumn::ord`, `LeafStr::quick_compare_bottom`) map it to the missing
+    // ordinal.
+    #[inline]
+    pub(crate) fn cached_ord(&self, doc: i32) -> Option<i32> {
+        match self {
+            // FBS: `ords` is a `Vec<i32>`, not a bit set; `get` bounds the index.
+            SortColumn::Ords(ords) | SortColumn::Terms { ords, .. } => {
+                usize::try_from(doc).ok().and_then(|i| ords.get(i)).copied()
+            }
+            SortColumn::Join(_) => None,
+            SortColumn::PointBlocks(_)
+            | SortColumn::Longs { .. }
+            | SortColumn::Multi { .. }
+            | SortColumn::Groups { .. } => None,
+        }
+    }
+
     fn ram_bytes(&self) -> usize {
         match self {
+            SortColumn::PointBlocks(words) => words.capacity().saturating_mul(8),
             SortColumn::Join(v) => v.len() * 8,
             SortColumn::Ords(o) => o.len() * 4,
             SortColumn::Terms {
@@ -800,6 +823,19 @@ impl SegmentQueryCache {
         max_doc: i32,
         build: &mut dyn FnMut() -> Result<SortColumn>,
     ) -> Result<Option<Arc<SortColumn>>> {
+        self.sized_sort_column(key, max_doc, 0, build)
+    }
+
+    /// Skip expensive optional builders when their known footprint already
+    /// exceeds a cap. A cached hit still wins. The final reservation below
+    /// handles concurrent admissions while the lock is released.
+    pub(crate) fn sized_sort_column(
+        &self,
+        key: &str,
+        max_doc: i32,
+        expected: usize,
+        build: &mut dyn FnMut() -> Result<SortColumn>,
+    ) -> Result<Option<Arc<SortColumn>>> {
         if max_doc < MIN_SEGMENT_SIZE {
             return Ok(None);
         }
@@ -818,6 +854,12 @@ impl SegmentQueryCache {
             let uses = c.uses.entry(key.to_string()).or_insert(0);
             *uses = uses.saturating_add(1);
             if *uses != COLUMN_MIN_USES {
+                return Ok(None);
+            }
+            if expected > 0
+                && (c.bytes.saturating_add(expected) > MAX_COLUMN_BYTES
+                    || sort_column_bytes().saturating_add(expected) > total_column_budget())
+            {
                 return Ok(None);
             }
         }
@@ -1282,4 +1324,21 @@ fn join_admission_bounds_one_off_terms() {
         )))
         .unwrap()
         .is_some());
+}
+
+#[test]
+fn oversized_mask_skips_the_builder_even_on_second_use() {
+    let cache = SegmentQueryCache::default();
+    for _ in 0..3 {
+        assert!(cache
+            .sized_sort_column(
+                "bkd-blocks:2:131072",
+                131072,
+                MAX_COLUMN_BYTES + 1,
+                &mut || panic!("over-budget bitmap must fall back to traversal")
+            )
+            .unwrap()
+            .is_none());
+    }
+    assert!(lock(&cache.columns).built.is_empty());
 }

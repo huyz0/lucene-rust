@@ -1851,3 +1851,86 @@ fn write_rejects_bytes_per_dim_past_max_num_bytes() {
         other => panic!("expected InvalidConfig, got {other:?}"),
     }
 }
+
+#[test]
+fn packed_membership_preserves_all_votes_and_rejects_truncated_leaves() {
+    for count in [1, 2, 3, 4, 47, 48, 49, 50, 95, 96, 100, 511, 512, 1024] {
+        for encoding in [DELTA_BPV_16, BPV_21] {
+            let mut bytes = vec![encoding as u8];
+            let mut expected = Vec::new();
+            if encoding == DELTA_BPV_16 {
+                let base = 100_000i32;
+                write_vint(&mut bytes, base);
+                let deltas: Vec<_> = (0..count).map(|i| ((i % 113) * 3791) as u16).collect();
+                expected.extend(deltas.iter().map(|&d| base + i32::from(d)));
+                let half = count / 2;
+                for i in 0..half {
+                    bytes.extend_from_slice(&deltas[i + half].to_le_bytes());
+                    bytes.extend_from_slice(&deltas[i].to_le_bytes());
+                }
+                if count % 2 != 0 {
+                    bytes.extend_from_slice(&deltas[count - 1].to_le_bytes());
+                }
+            } else {
+                expected.extend((0..count).map(|i| (((i % 157) * 93011) & 0x1fffff) as i32));
+                write_bpv21_test(&mut bytes, &expected);
+            }
+            assert_eq!(
+                read_doc_ids(&mut SliceInput::new(&bytes), count).unwrap(),
+                expected
+            );
+            let mut actual = Vec::new();
+            let mut full = SliceInput::new(&bytes);
+            assert!(visit_packed_ids(&mut full, count, |id| actual.push(id)).unwrap());
+            assert_eq!(full.remaining(), 0);
+            actual.sort_unstable();
+            expected.sort_unstable();
+            assert_eq!(actual, expected);
+            let mut short = SliceInput::new(&bytes[..bytes.len() - 1]);
+            assert!(visit_packed_ids(&mut short, count, |_| panic!("partial leaf")).is_err());
+        }
+    }
+    let mut other = SliceInput::new(&[BPV_32 as u8]);
+    assert!(!visit_packed_ids(&mut other, 1, |_| panic!("unexpected id")).unwrap());
+    assert_eq!(other.position(), 0);
+}
+
+#[test]
+fn crossing_leaves_keep_id_value_pairs_for_unordered_visitors() {
+    struct Check(usize);
+    impl IntersectVisitor for Check {
+        fn accepts_unordered_ids(&self) -> bool {
+            true
+        }
+        fn compare(&mut self, _: &[u8], _: &[u8]) -> Relation {
+            Relation::CellCrossesQuery
+        }
+        fn visit(&mut self, _: i32) {
+            panic!("crossing leaf lost its values");
+        }
+        fn visit_with_value(&mut self, doc: i32, value: &[u8]) {
+            assert_eq!(value, (doc as u32 ^ 0x1234).to_be_bytes());
+            self.0 += 1;
+        }
+    }
+    for stride in [37, 1021] {
+        let field = WritePointsField {
+            field_number: 0,
+            num_dims: 1,
+            num_index_dims: 1,
+            bytes_per_dim: 4,
+            points: (0..511)
+                .map(|i| {
+                    let doc = i * stride;
+                    (doc, (doc as u32 ^ 0x1234).to_be_bytes().to_vec())
+                })
+                .collect(),
+        };
+        let segment = [7; codec_util::ID_LENGTH];
+        let (meta, index, data) = write(&[field], 512, &segment, "").unwrap();
+        let reader = open(&meta, &index, &data, &segment, "").unwrap();
+        let mut check = Check(0);
+        reader.intersect(0, &mut check).unwrap();
+        assert_eq!(check.0, 511);
+    }
+}
