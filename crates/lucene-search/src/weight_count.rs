@@ -393,23 +393,36 @@ fn dense_boolean(
     use lucene_codecs::blocktree::{FieldTerms, SeekedTerm};
     use lucene_codecs::postings::PostingsFlags;
 
-    if max > 1 << 20 || !query.must_not.is_empty() {
+    if max > 1 << 20 {
         return Ok(None);
     }
     let optional = query.must.is_empty() && query.filter.is_empty();
+    // Required clauses form the positive set. Subtract prohibited
+    // clauses only after that set exists. Pure negatives and disjunctions
+    // with exclusions keep their usual scorer semantics.
+    if optional && !query.must_not.is_empty() {
+        return Ok(None);
+    }
+    let required = query.must.len() + query.filter.len();
     let k = query.minimum_should_match;
     if k > query.should.len() || (!optional && (!query.should.is_empty() || k != 0)) {
         return Ok(None);
     }
     let union = optional && k <= 1;
     let threshold = k > 1 && k < query.should.len();
-    let clauses = query.must.iter().chain(&query.filter).chain(&query.should);
+    let clauses = query
+        .must
+        .iter()
+        .chain(&query.filter)
+        .chain(&query.should)
+        .chain(&query.must_not);
     let mut check = clauses.clone();
     let (Some(a), Some(b)) = (check.next(), check.next()) else {
         return Ok(None);
     };
     // Keep the existing sparse cursor and windowed two-term shortcuts.
-    if check.next().is_none() && k <= 1 {
+    let pair = check.next().is_none();
+    if pair && k <= 1 {
         match (unscored_operand(a), unscored_operand(b)) {
             (Clause::PointsRange(_), Clause::PointsRange(_)) => {}
             (Clause::PointsRange(_), Clause::Term(_))
@@ -450,6 +463,19 @@ fn dense_boolean(
                 let hi = pack_i64(q.max);
                 let estimate = points.reader.estimate_range_point_count(number, &lo, &hi)?;
                 if estimate <= i64::from(max >> 7) {
+                    // A negative cannot supply candidates. Either required
+                    // operand can lead an AND, regardless of clause order.
+                    if pair && !optional && plan.len() < required {
+                        let other = if plan.is_empty() { b } else { a };
+                        return crate::exec::ranges::probe_range(
+                            seg,
+                            number,
+                            &lo,
+                            &hi,
+                            other,
+                            !query.must_not.is_empty(),
+                        );
+                    }
                     return Ok(None);
                 }
                 Leg::Range(points, number, info, lo, hi, estimate)
@@ -504,6 +530,8 @@ fn dense_boolean(
         } else if let Some(set) = &mut acc {
             if union {
                 set.or(&bits);
+            } else if !optional && ordinal > required {
+                set.and_not(&bits);
             } else {
                 set.and(&bits);
             }

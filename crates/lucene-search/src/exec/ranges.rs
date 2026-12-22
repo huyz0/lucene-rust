@@ -942,6 +942,120 @@ pub(crate) fn range_docs(
     ))
 }
 
+/// A small range supplies candidate IDs. The other clause must explicitly
+/// promise equivalent index and numeric doc-values membership. A plain point
+/// query need not agree with doc values, even on a field with the same name.
+pub(crate) fn probe_range(
+    seg: &crate::multi_segment::OpenSegment<'_>,
+    number: i32,
+    lower: &[u8],
+    upper: &[u8],
+    mut other: &Clause,
+    exclude: bool,
+) -> Result<Option<u64>> {
+    let (Some(points), Some(reader), Some(max)) = (seg.points, seg.reader, seg.max_doc) else {
+        return Ok(None);
+    };
+    let Some(info) = points.reader.field(number) else {
+        return Ok(None);
+    };
+    // BKD order need not be doc order. One point per indexed document
+    // eliminates the need for a sort or a segment-sized deduplication mask.
+    if info.point_count != i64::from(info.doc_count) {
+        return Ok(None);
+    }
+    let query = loop {
+        match other {
+            Clause::Boost(b) => other = &b.inner,
+            Clause::ConstantScore(c) => other = &c.inner,
+            Clause::Extended(e) => {
+                let ExtendedQuery::IndexOrDocValues(q) = &**e else {
+                    return Ok(None);
+                };
+                let Clause::Extended(dv) = &*q.dv_query else {
+                    return Ok(None);
+                };
+                let ExtendedQuery::NumericDocValuesRange(range) = &**dv else {
+                    return Ok(None);
+                };
+                break range;
+            }
+            _ => return Ok(None),
+        }
+    };
+    let (data, entry) = match Values::open(reader, &query.field) {
+        Some(Values::Numeric(data, e)) => (data, e),
+        Some(Values::Sorted(data, e)) if e.addresses.is_none() => (data, &e.numeric),
+        _ => return Ok(None),
+    };
+    if !entry.is_dense() || entry.num_values != i64::from(max) {
+        return Ok(None);
+    }
+    let mut values = NumericReader::new(data, entry);
+    struct Candidates {
+        matcher: lucene_codecs::points::RangeMatcher,
+        docs: smallvec::SmallVec<[i32; 128]>,
+    }
+    impl IntersectVisitor for Candidates {
+        fn compare(&mut self, lo: &[u8], hi: &[u8]) -> Relation {
+            self.matcher.compare(lo, hi)
+        }
+        fn visit(&mut self, doc: i32) {
+            self.docs.push(doc);
+        }
+        fn visit_many(&mut self, docs: &[i32]) {
+            self.docs.extend_from_slice(docs);
+        }
+        fn visit_with_value(&mut self, doc: i32, value: &[u8]) {
+            if self.matcher.matches(value) {
+                self.visit(doc);
+            }
+        }
+        fn visit_run(&mut self, docs: &[i32], value: &[u8]) {
+            if self.matcher.matches(value) {
+                self.visit_many(docs);
+            }
+        }
+        fn visit_doc_byte_suffixes(
+            &mut self,
+            docs: &[i32],
+            prefix: &[u8],
+            suffixes: &[u8],
+        ) -> bool {
+            let Some((lo, hi)) = self.matcher.byte_suffix_bounds(prefix) else {
+                return false;
+            };
+            if lo <= hi {
+                lucene_util::simd::byte_range::visit(docs, suffixes, lo, hi, false, |doc| {
+                    self.visit(doc)
+                });
+            }
+            true
+        }
+    }
+    let mut candidates = Candidates {
+        matcher: points.reader.range_matcher(number, lower, upper)?,
+        docs: smallvec::SmallVec::new(),
+    };
+    with_point_scratch(info, |scratch| {
+        points.reader.intersect_in(number, &mut candidates, scratch)
+    })?;
+    let mut total = 0u64;
+    for chunk in candidates.docs.chunks(1024) {
+        lucene_util::memory::checkpoint()?;
+        for &doc in chunk {
+            if doc < 0 || doc >= max || seg.live_docs.is_some_and(|live| !live.get_doc(doc)) {
+                continue;
+            }
+            let hit = values
+                .value(doc)?
+                .is_some_and(|v| query.lower <= v && v <= query.upper);
+            total += u64::from(hit != exclude);
+        }
+    }
+    Ok(Some(total))
+}
+
 /// Only materialize a dense range. A sparse count can fall back without
 /// walking the matching leaves twice. Intersections need no cardinality yet.
 pub(crate) fn dense_range_words(
