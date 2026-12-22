@@ -61,11 +61,16 @@ final class DirectResponse {
 
     /** The response's JSON as UTF-8 bytes, or null when a hit holds something a direct search leaves to OpenSearch. */
     static BytesReference write(String index, IndexReader reader, long start, DirectWindow window, Hits hits, Shape shape) throws IOException {
+        return write(index, reader, start, window, hits, shape, null);
+    }
+
+    static BytesReference write(String index, IndexReader reader, long start, DirectWindow window, Hits hits, Shape shape, SourceLease lease) throws IOException {
         int from = window.from();
         int size = window.size();
         long[] counts = hits.counts();
         int found = (int) counts[0];
-        JsonOut out = new JsonOut(512 + Math.max(found - from, 0) * 512);
+        // Retained sources need only per-hit framing here. JsonOut still grows for long IDs and fields.
+        JsonOut out = new JsonOut(512 + Math.max(found - from, 0) * (lease == null ? 512 : 256));
         out.append("{\"took\":").append((System.nanoTime() - start) / 1_000_000)
             .append(",\"timed_out\":false,\"_shards\":{\"total\":1,\"successful\":1,\"skipped\":0,\"failed\":0},\"hits\":{");
         org.apache.lucene.search.TotalHits total = window.total(counts[1], counts[2] == 1);
@@ -85,6 +90,10 @@ final class DirectResponse {
         // StoredFields is thread-confined. Reuse its per-leaf readers only within this response.
         StoredFields stored = from < found && (shape.ids() || shape.source()) ? reader.storedFields() : null;
         HitFields visitor = stored == null ? null : new HitFields(shape.source());
+        if (visitor != null && shape.source() && shape.filter() == null) {
+            visitor.lease = lease;
+            out.lease = lease;
+        }
         byte[] nativeFilter = shape.nativeFilter();
         for (int i = from; i < found; i++) {
             if (i > from && out.last() != '[') {
@@ -114,8 +123,10 @@ final class DirectResponse {
         private final boolean wantSource;
         byte[] id = new byte[64];
         int idLength = -1;
-        byte[] source = new byte[1024];
+        byte[] source = BytesRef.EMPTY_BYTES;
         int sourceLength = -1;
+        SourceLease lease;
+        java.nio.ByteBuffer nativeSource;
         String routing;
         java.util.ArrayList<String> ignored = new java.util.ArrayList<>(0);
 
@@ -131,6 +142,7 @@ final class DirectResponse {
         void reset() {
             idLength = -1;
             sourceLength = -1;
+            nativeSource = null;
             routing = null;
             ignored.clear();
         }
@@ -211,7 +223,13 @@ final class DirectResponse {
         if (shape.source()) {
             out.append(",\"_source\":");
             if (shape.filter() == null) {
-                out.append(visitor.source, 0, visitor.sourceLength);
+                if (visitor.nativeSource != null) {
+                    visitor.lease.source(out.length(), visitor.nativeSource);
+                } else if (visitor.lease == null && out.retainSource(visitor.source, visitor.sourceLength)) {
+                    visitor.source = BytesRef.EMPTY_BYTES;
+                } else {
+                    out.append(visitor.source, 0, visitor.sourceLength);
+                }
             } else {
                 out.append(source(new BytesRef(visitor.source, 0, visitor.sourceLength), shape.filter(), nativeFilter));
             }

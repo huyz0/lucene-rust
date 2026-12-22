@@ -164,6 +164,24 @@ def checkDist = tasks.register('checkOpensearchDist') {
         }
     }
 }
+// Build one plugin on a stock SDK. Only the method-reference bridge is
+// shipped. The optional OpenSearch signatures are never runtime dependencies.
+def compileOptional = tasks.register('compileOptional', JavaCompile) {
+    javaCompiler = javaToolchains.compilerFor(java.toolchain)
+    dependsOn checkDist
+    source fileTree('src/optional/java') { include '**/*.java' }
+    classpath = sourceSets.main.compileClasspath
+    destinationDirectory = layout.buildDirectory.dir('optional-api')
+}
+def optionalBridge = tasks.register('optionalBridge', Sync) {
+    from(compileOptional) { include 'org/lucenerust/**' }
+    into layout.buildDirectory.dir('optional-bridge')
+}
+sourceSets.main.output.dir(optionalBridge)
+tasks.named('compileJava') {
+    // Real SDK classes precede compile-only signatures (including FieldsVisitor).
+    classpath += files(compileOptional)
+}
 tasks.named('compileJava') { dependsOn checkDist }
 
 // -Pjs: the native library with V8, for `"lang": "js"` scripts (the node

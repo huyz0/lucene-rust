@@ -113,6 +113,28 @@ fn queries() -> Vec<(&'static str, BooleanQuery)> {
     let range = || Clause::PointsRange(PointsRangeQuery::new("t", 900, 2600));
     vec![
         (
+            "three ranges",
+            BooleanQuery {
+                filter: vec![
+                    range(),
+                    Clause::PointsRange(PointsRangeQuery::new("t", 1000, 2400)),
+                    Clause::PointsRange(PointsRangeQuery::new("t", 1200, 2700)),
+                ],
+                ..Default::default()
+            },
+        ),
+        (
+            "range union",
+            BooleanQuery {
+                should: vec![
+                    range(),
+                    Clause::PointsRange(PointsRangeQuery::new("t", 2300, 2800)),
+                    Clause::PointsRange(PointsRangeQuery::new("t", 200, 500)),
+                ],
+                ..Default::default()
+            },
+        ),
+        (
             "all",
             BooleanQuery {
                 must: vec![all()],
@@ -304,7 +326,10 @@ fn the_bounded_search_keeps_the_ordinary_hits() {
 fn newest_hits_take_one_slice_over_time_ordered_segments() {
     let tmp = TempDir::new("newest-n-one");
     let reader = index(&tmp);
-    let (_, q) = queries().swap_remove(0);
+    let (_, q) = queries()
+        .into_iter()
+        .find(|(name, _)| *name == "all")
+        .unwrap();
     let sort = key("t", SortType::Long, true, i64::MIN, Selector::Min);
     SLICES.with(|c| c.set(0));
     let top = run(&reader, &q, &sort, 10, 1000, None, false);
@@ -490,5 +515,43 @@ fn sorted_exclusion_pages_exhaust_tied_and_missing_keys_across_leaves() {
         }
         let end = run(&reader, &q, &sort, 97, 1000, after.as_ref(), false);
         assert!(end.hits.is_empty());
+    }
+}
+
+#[test]
+fn the_first_sort_slice_only_intersects_single_valued_bounds() {
+    let q = BooleanQuery {
+        filter: vec![Clause::PointsRange(PointsRangeQuery::new("t", 400, 900))],
+        ..Default::default()
+    };
+    for (reverse, lo, hi) in [(false, 400, 600), (true, 600, 900)] {
+        let sort = key("t", SortType::Long, reverse, i64::MAX, Selector::Min);
+        let clipped = super::restricted(&q, &sort, 600, None, true, true);
+        assert_eq!(
+            clipped.filter,
+            vec![Clause::PointsRange(PointsRangeQuery::new("t", lo, hi))]
+        );
+        use crate::query::{BoostQuery, ConstantScoreQuery};
+        let wrapped = BooleanQuery {
+            must: vec![
+                BoostQuery::new(ConstantScoreQuery::new(q.filter[0].clone(), 1.0), 2.0).into(),
+            ],
+            ..Default::default()
+        };
+        let (prev, lower, upper) = if reverse {
+            (800, 600, 799)
+        } else {
+            (500, 501, 600)
+        };
+        let later = super::restricted(&wrapped, &sort, 600, Some(prev), true, true);
+        assert_eq!(
+            later.must,
+            vec![Clause::PointsRange(PointsRangeQuery::new(
+                "t", lower, upper
+            ))]
+        );
+        let separate = super::restricted(&q, &sort, 600, None, true, false);
+        assert_eq!(separate.filter.len(), 2);
+        assert_eq!(separate.filter[0], Clause::Boolean(Box::new(q.clone())));
     }
 }

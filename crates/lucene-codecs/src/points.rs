@@ -47,8 +47,10 @@ use crate::bkd_writer;
 
 mod metadata;
 mod packed;
+mod packed_ids;
 pub use metadata::parse_meta;
 use packed::FixedWidthRange;
+use packed_ids::{read_bpv21, read_delta_bpv16, visit_packed_ids};
 
 /// Default `BKDConfig`/`Lucene90PointsWriter` leaf size.
 pub const DEFAULT_MAX_POINTS_IN_LEAF_NODE: i32 = 512;
@@ -1101,6 +1103,18 @@ pub trait IntersectVisitor {
     /// `IntersectVisitor.visit(int)` -- called for every doc in a cell that
     /// is entirely inside the query; the packed value is not decoded at all.
     fn visit(&mut self, doc_id: i32);
+    /// Accept a fully enclosed subtree by its binary heap ID (root 1).
+    /// Returning true replaces both grow and the ID visits for this node.
+    /// This is only used in the root-down intersection walk, where a
+    /// sibling's index offset is known independently of this subtree.
+    fn visit_inside_node(&mut self, _node_id: i32) -> bool {
+        false
+    }
+    /// May fully matching leaves deliver individual IDs in storage order
+    /// through `visit` instead of materializing an ordered `visit_many` slice?
+    fn accepts_unordered_ids(&self) -> bool {
+        false
+    }
     /// `IntersectVisitor.visit(DocIdSetIterator)` in spirit: every doc id of a
     /// leaf entirely inside the query, at once. Defaults to [`Self::visit`]
     /// per id; a visitor that can take a run in bulk overrides it.
@@ -1428,6 +1442,9 @@ fn intersect_node<V: IntersectVisitor>(
     }
 
     if relation == Relation::CellInsideQuery {
+        if visitor.visit_inside_node(node_id) {
+            return Ok(());
+        }
         // `PointValues.intersect`: an entirely-inside cell short-circuits to
         // `visitDocIDs`, which never calls `compare` again and never decodes
         // a packed value anywhere in the subtree. `addAll` announces the
@@ -1930,6 +1947,11 @@ fn add_all<V: IntersectVisitor>(
         let mut kdd_input = SliceInput::new(ctx.kdd);
         seek_leaf_block(&mut kdd_input, fp)?;
         let count = read_leaf_count(&mut kdd_input, ctx.field)?;
+        if visitor.accepts_unordered_ids()
+            && visit_packed_ids(&mut kdd_input, count, |id| visitor.visit(id))?
+        {
+            return Ok(());
+        }
         // `DocIdsWriter.readInts(in, count, visitor, buf)`: a leaf of
         // consecutive ids or a bit set is offered to the visitor whole.
         let at = kdd_input.position();
@@ -2825,37 +2847,6 @@ impl BitWords<'_> {
     }
 }
 
-fn read_delta_bpv16(input: &mut SliceInput, count: usize, out: &mut Vec<i32>) -> Result<()> {
-    let min = input.read_vint()?;
-    // ARITH: `count <= maxPointsInLeafNode <= i32::MAX - 16`
-    // (`read_leaf_count`), so neither the halving nor the remainder can
-    // overflow. The byte cost is exact: one four-byte word per pair, two more
-    // bytes for an odd tail.
-    #[allow(clippy::arithmetic_side_effects)]
-    let (half, odd) = (count / 2, count % 2);
-    let needed = half.saturating_mul(4).saturating_add(odd.saturating_mul(2));
-    require_bytes(input, needed, "delta-16 doc ids")?;
-    out.resize(count, 0);
-    for i in 0..half {
-        let word = input.read_i32()?;
-        // ARITH: `i < half`, so `i + half < 2 * half <= count = out.len()`.
-        // The `wrapping_add`s are Java's `(docId >>> 16) + min` / `(docId &
-        // 0xFFFF) + min`, plain `int` arithmetic.
-        #[allow(clippy::arithmetic_side_effects)]
-        {
-            out[i] = (((word as u32) >> 16) as i32).wrapping_add(min);
-            out[i + half] = (word & 0xFFFF).wrapping_add(min);
-        }
-    }
-    if odd == 1 {
-        // ARITH: an odd `count` is at least 1.
-        #[allow(clippy::arithmetic_side_effects)]
-        let last = count - 1;
-        out[last] = i32::from(input.read_u16()?).wrapping_add(min);
-    }
-    Ok(())
-}
-
 /// A little-endian `u32` from a four-byte chunk.
 #[inline(always)]
 fn le_u32(w: &[u8]) -> u32 {
@@ -2864,80 +2855,6 @@ fn le_u32(w: &[u8]) -> u32 {
 
 fn floor_to_multiple_of_16(n: usize) -> usize {
     n & !0xF
-}
-
-fn read_bpv21(input: &mut SliceInput, count: usize, out: &mut Vec<i32>) -> Result<()> {
-    // ARITH: `one_third <= count / 3` (rounding *down* to a multiple of 16),
-    // so `num_ints <= 2 * (count / 3) < count` and `tail_start <= count`;
-    // `count <= maxPointsInLeafNode <= i32::MAX - 16` by `read_leaf_count`, so
-    // no product here comes near `usize`'s ceiling.
-    #[allow(clippy::arithmetic_side_effects)]
-    let (one_third, num_ints, tail_start) = {
-        let one_third = floor_to_multiple_of_16(count / 3);
-        (one_third, one_third * 2, one_third * 3)
-    };
-    // The `num_ints` scratch words are read verbatim, and each of the
-    // remaining `count - tail_start` ids costs at least one further byte -- a
-    // true lower bound, so a well-formed block is never rejected. It is enough
-    // to bound `count` itself by the bytes left, since `num_ints * 4` alone is
-    // already ~2.6 bytes per id.
-    //
-    // ARITH: `tail_start = 3 * one_third <= 3 * (count / 3) <= count`, so the
-    // subtraction cannot underflow; the two saturating operations cannot.
-    #[allow(clippy::arithmetic_side_effects)]
-    let needed = num_ints
-        .saturating_mul(4)
-        .saturating_add(count - tail_start);
-    require_bytes(input, needed, "BPV_21 doc ids")?;
-    // The packed words go straight into `out[..num_ints]` (one bulk copy,
-    // no scratch array), the ids they carry in their low bits are assembled
-    // into `out[num_ints..tail_start]` from them, and only then are the words
-    // shifted down in place to the ids in their high bits.
-    let words = take_bytes(input, num_ints.saturating_mul(4), "BPV_21 doc id words")?;
-    // Straight from the words, each pass a plain map the compiler unrolls
-    // and vectorises: their high 21 bits are the first `num_ints` ids, and
-    // the low 11 bits of word `i` and of word `i + one_third` make id
-    // `num_ints + i`.
-    out.resize(count, 0);
-    let (high, low) = out.split_at_mut(num_ints);
-    for (slot, w) in high.iter_mut().zip(words.chunks_exact(4)) {
-        *slot = (le_u32(w) >> 11) as i32;
-    }
-    let (first, second) = words.split_at(one_third.saturating_mul(4));
-    for ((slot, a), b) in low
-        .iter_mut()
-        .zip(first.chunks_exact(4))
-        .zip(second.chunks_exact(4))
-    {
-        *slot = ((le_u32(a) & 0x7FF) | ((le_u32(b) & 0x7FF) << 11)) as i32;
-    }
-
-    let mut i = tail_start;
-    // ARITH: the loop only runs while `i + 2 < count`, so `i + 2` indexes
-    // `out` in range and `i += 3` lands at most on `count + 2`, far below
-    // `usize::MAX` for a `count` bounded by `i32::MAX`.
-    #[allow(clippy::arithmetic_side_effects)]
-    while i + 2 < count {
-        let l = input.read_i64()?;
-        out[i] = (l & 0x1FFFFF) as i32;
-        out[i + 1] = ((l >> 21) & 0x1FFFFF) as i32;
-        // Java is `(int) (l >>> 42)`, an *unsigned* shift: the top field is
-        // 22 bits wide and zero-extended. A signed `>>` here would turn a
-        // corrupt block's negative word into a negative doc id instead of the
-        // in-range one Java produces.
-        out[i + 2] = ((l as u64) >> 42) as i32;
-        i += 3;
-    }
-    // ARITH: `i < count <= i32::MAX` bounds the increment.
-    #[allow(clippy::arithmetic_side_effects)]
-    while i < count {
-        let lo = i32::from(input.read_u16()?);
-        let hi = i32::from(input.read_byte()?);
-        // `hi` is a byte, so `hi << 16` is at most 0x00FF_0000.
-        out[i] = lo | (hi << 16);
-        i += 1;
-    }
-    Ok(())
 }
 
 /// Port of `DocIdsWriter.readScalarInts24`: the `BPV_24` layout BKD versions

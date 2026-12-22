@@ -281,6 +281,8 @@ public class AcceleratedSearchPlugin extends Plugin implements
     private volatile SemanticModelResolver modelResolver;
 
     public AcceleratedSearchPlugin(Settings settings, Path configPath) {
+        CoreAccess.initialize();
+        DirectDocs.limit = (long) DirectDocs.MB.get(settings) << 20;
         this.nodeSettings = settings;
         this.libraryPath = NativeLibrary.load(pluginDir());
         org.apache.lucene.util.Version host = org.apache.lucene.util.Version.LATEST;
@@ -753,6 +755,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
         settings.addAll(List.of(
             AcceleratedQueryPhaseSearcher.ENABLED,
             DirectSearch.ENABLED,
+            DirectDocs.MB,
             AcceleratedSql.ENABLED,
             AcceleratedArrow.ENABLED,
             AcceleratedArrow.TABLES,

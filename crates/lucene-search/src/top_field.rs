@@ -2894,23 +2894,6 @@ fn cached_long(c: &SortColumn, doc: i32) -> Option<i64> {
     }
 }
 
-/// A decoded keyword column's ordinal for `doc`, `-1` for none.
-//
-// SENTINEL: `-1` = "no value", as `OrdColumn::ord`'s; its callers
-// (`OrdColumn::ord`, `LeafStr::quick_compare_bottom`) map it to the missing
-// ordinal.
-#[inline]
-fn cached_ord(c: &SortColumn, doc: i32) -> Option<i32> {
-    match c {
-        // FBS: `ords` is a `Vec<i32>`, not a bit set; `get` bounds the index.
-        SortColumn::Ords(ords) | SortColumn::Terms { ords, .. } => {
-            usize::try_from(doc).ok().and_then(|i| ords.get(i)).copied()
-        }
-        SortColumn::Join(_) => None,
-        SortColumn::Longs { .. } | SortColumn::Multi { .. } | SortColumn::Groups { .. } => None,
-    }
-}
-
 /// `column`, or the segment's decoded copy of it when the column is one a
 /// per-document read decodes (see [`SortColumn`]).
 fn cache_ords<'a>(
@@ -2994,7 +2977,9 @@ impl OrdColumn<'_> {
         let v = match self {
             OrdColumn::Absent => None,
             OrdColumn::Cached(c) => {
-                return cached_ord(c, doc).ok_or_else(|| SortError::Ordinal(i64::from(doc)).into());
+                return c
+                    .cached_ord(doc)
+                    .ok_or_else(|| SortError::Ordinal(i64::from(doc)).into());
             }
             OrdColumn::Single(r) => r.value(doc).map_err(crate::Error::from)?,
             OrdColumn::Multi(r, buf, selector) => {
@@ -3126,7 +3111,7 @@ impl<'a> LeafStr<'a> {
     fn quick_compare_bottom(&mut self, doc: i32) -> Option<i32> {
         let dense = match &self.column {
             OrdColumn::Single(r) => r.dense_value(doc),
-            OrdColumn::Cached(c) => cached_ord(c, doc).map(i64::from),
+            OrdColumn::Cached(c) => c.cached_ord(doc).map(i64::from),
             _ => None,
         };
         let o = match dense {

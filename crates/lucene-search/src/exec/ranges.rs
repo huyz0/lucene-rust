@@ -942,6 +942,120 @@ pub(crate) fn range_docs(
     ))
 }
 
+/// A small range supplies candidate IDs. The other clause must explicitly
+/// promise equivalent index and numeric doc-values membership. A plain point
+/// query need not agree with doc values, even on a field with the same name.
+pub(crate) fn probe_range(
+    seg: &crate::multi_segment::OpenSegment<'_>,
+    number: i32,
+    lower: &[u8],
+    upper: &[u8],
+    mut other: &Clause,
+    exclude: bool,
+) -> Result<Option<u64>> {
+    let (Some(points), Some(reader), Some(max)) = (seg.points, seg.reader, seg.max_doc) else {
+        return Ok(None);
+    };
+    let Some(info) = points.reader.field(number) else {
+        return Ok(None);
+    };
+    // BKD order need not be doc order. One point per indexed document
+    // eliminates the need for a sort or a segment-sized deduplication mask.
+    if info.point_count != i64::from(info.doc_count) {
+        return Ok(None);
+    }
+    let query = loop {
+        match other {
+            Clause::Boost(b) => other = &b.inner,
+            Clause::ConstantScore(c) => other = &c.inner,
+            Clause::Extended(e) => {
+                let ExtendedQuery::IndexOrDocValues(q) = &**e else {
+                    return Ok(None);
+                };
+                let Clause::Extended(dv) = &*q.dv_query else {
+                    return Ok(None);
+                };
+                let ExtendedQuery::NumericDocValuesRange(range) = &**dv else {
+                    return Ok(None);
+                };
+                break range;
+            }
+            _ => return Ok(None),
+        }
+    };
+    let (data, entry) = match Values::open(reader, &query.field) {
+        Some(Values::Numeric(data, e)) => (data, e),
+        Some(Values::Sorted(data, e)) if e.addresses.is_none() => (data, &e.numeric),
+        _ => return Ok(None),
+    };
+    if !entry.is_dense() || entry.num_values != i64::from(max) {
+        return Ok(None);
+    }
+    let mut values = NumericReader::new(data, entry);
+    struct Candidates {
+        matcher: lucene_codecs::points::RangeMatcher,
+        docs: smallvec::SmallVec<[i32; 128]>,
+    }
+    impl IntersectVisitor for Candidates {
+        fn compare(&mut self, lo: &[u8], hi: &[u8]) -> Relation {
+            self.matcher.compare(lo, hi)
+        }
+        fn visit(&mut self, doc: i32) {
+            self.docs.push(doc);
+        }
+        fn visit_many(&mut self, docs: &[i32]) {
+            self.docs.extend_from_slice(docs);
+        }
+        fn visit_with_value(&mut self, doc: i32, value: &[u8]) {
+            if self.matcher.matches(value) {
+                self.visit(doc);
+            }
+        }
+        fn visit_run(&mut self, docs: &[i32], value: &[u8]) {
+            if self.matcher.matches(value) {
+                self.visit_many(docs);
+            }
+        }
+        fn visit_doc_byte_suffixes(
+            &mut self,
+            docs: &[i32],
+            prefix: &[u8],
+            suffixes: &[u8],
+        ) -> bool {
+            let Some((lo, hi)) = self.matcher.byte_suffix_bounds(prefix) else {
+                return false;
+            };
+            if lo <= hi {
+                lucene_util::simd::byte_range::visit(docs, suffixes, lo, hi, false, |doc| {
+                    self.visit(doc)
+                });
+            }
+            true
+        }
+    }
+    let mut candidates = Candidates {
+        matcher: points.reader.range_matcher(number, lower, upper)?,
+        docs: smallvec::SmallVec::new(),
+    };
+    with_point_scratch(info, |scratch| {
+        points.reader.intersect_in(number, &mut candidates, scratch)
+    })?;
+    let mut total = 0u64;
+    for chunk in candidates.docs.chunks(1024) {
+        lucene_util::memory::checkpoint()?;
+        for &doc in chunk {
+            if doc < 0 || doc >= max || seg.live_docs.is_some_and(|live| !live.get_doc(doc)) {
+                continue;
+            }
+            let hit = values
+                .value(doc)?
+                .is_some_and(|v| query.lower <= v && v <= query.upper);
+            total += u64::from(hit != exclude);
+        }
+    }
+    Ok(Some(total))
+}
+
 /// Only materialize a dense range. A sparse count can fall back without
 /// walking the matching leaves twice. Intersections need no cardinality yet.
 pub(crate) fn dense_range_words(
@@ -959,13 +1073,102 @@ pub(crate) fn dense_range_words(
     let estimate = points
         .reader
         .estimate_range_point_count(number, lower, upper)?;
-    let single_valued = info.doc_count == max_doc && i64::from(info.doc_count) == info.point_count;
-    let inverse = single_valued && estimate > i64::from(max_doc / 2);
-    if !inverse && estimate <= i64::from(max_doc >> 7) {
+    if estimate <= i64::from(max_doc >> 7) {
         return Ok(None);
     }
+    materialize_range(points, number, info, max_doc, lower, upper, estimate, None).map(Some)
+}
+
+// A fixed depth keeps the cache independent of query bounds and cardinality.
+// Sixteen masks cost two bytes per document. Only dense, repeated fields
+// reach this path, under the segment and process decoded-column budgets.
+const BLOCKS: usize = 16;
+
+fn build_blocks(
+    points: &crate::points_query::PointsInput<'_>,
+    number: i32,
+    len: usize,
+) -> Result<super::cache::SortColumn> {
+    let mut nodes = vec![points.reader.point_tree(number)?];
+    while nodes.len() < BLOCKS {
+        let mut children = Vec::with_capacity(BLOCKS);
+        for node in &nodes {
+            let Some((left, right)) = points.reader.point_tree_children(node)? else {
+                // An incomplete level cannot serve any of the block lookups.
+                return Ok(super::cache::SortColumn::PointBlocks(Vec::new()));
+            };
+            children.extend([left, right]);
+        }
+        nodes = children;
+    }
+    struct Fill<'a>(&'a mut [u64]);
+    impl IntersectVisitor for Fill<'_> {
+        fn compare(&mut self, _: &[u8], _: &[u8]) -> Relation {
+            Relation::CellInsideQuery
+        }
+        fn accepts_unordered_ids(&self) -> bool {
+            true
+        }
+        #[inline]
+        fn visit(&mut self, id: i32) {
+            let i = id as u32 as usize;
+            if let Some(word) = self.0.get_mut(i >> 6) {
+                *word |= 1u64 << (i & 63);
+            }
+        }
+        fn visit_with_value(&mut self, id: i32, _: &[u8]) {
+            self.visit(id);
+        }
+    }
+    let n = lucene_util::fixed_bit_set::bits2words(len);
+    let mut blocks = vec![0u64; n * BLOCKS];
+    for (node, block) in nodes.iter().zip(blocks.chunks_exact_mut(n)) {
+        lucene_util::memory::checkpoint()?;
+        points.reader.visit_doc_ids(node, &mut Fill(block))?;
+    }
+    Ok(super::cache::SortColumn::PointBlocks(blocks))
+}
+
+/// Use the estimate already gathered during Boolean planning. Repeating
+/// the BKD estimate here would walk the same boundary cells twice.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn materialize_range(
+    points: &crate::points_query::PointsInput<'_>,
+    number: i32,
+    info: &lucene_codecs::points::PointsField,
+    max_doc: i32,
+    lower: &[u8],
+    upper: &[u8],
+    estimate: i64,
+    cache: Option<&crate::SegmentQueryCache>,
+) -> Result<Vec<u64>> {
+    let len = usize::try_from(max_doc).unwrap_or(0);
+    let single_valued = info.doc_count == max_doc && i64::from(info.doc_count) == info.point_count;
+    let inverse = single_valued && estimate > i64::from(max_doc / 2);
+    let work = if inverse {
+        i64::from(max_doc).saturating_sub(estimate)
+    } else {
+        estimate
+    };
+    let blocks = match cache {
+        Some(c)
+            if single_valued
+                && (131072..=1048576).contains(&len)
+                && info.num_leaves >= BLOCKS as i32
+                && work >= i64::from(max_doc >> 4) =>
+        {
+            let bytes = lucene_util::fixed_bit_set::bits2words(len) * BLOCKS * 8;
+            c.sized_sort_column(
+                &format!("bkd-blocks:{number}:{len}"),
+                max_doc,
+                bytes,
+                &mut || build_blocks(points, number, len),
+            )?
+        }
+        _ => None,
+    };
     if !inverse {
-        return forward_range_words(points, number, info, len, lower, upper).map(Some);
+        return forward_with_blocks(points, number, info, len, lower, upper, blocks);
     }
     let matcher = points.reader.range_matcher(number, lower, upper)?;
     let words = crate::bit_set_pool::take(len)
@@ -973,6 +1176,7 @@ pub(crate) fn dense_range_words(
         .unwrap_or_else(|| vec![0u64; lucene_util::fixed_bit_set::bits2words(len)]);
 
     let mut v = BitsRangeVisitor::<true> {
+        blocks,
         matcher,
         words,
         len,
@@ -981,8 +1185,10 @@ pub(crate) fn dense_range_words(
     if let Some(last) = v.words.last_mut() {
         *last &= tail_mask(len);
     }
-    points.reader.intersect(number, &mut v)?;
-    Ok(Some(v.words))
+    with_point_scratch(info, |scratch| {
+        points.reader.intersect_in(number, &mut v, scratch)
+    })?;
+    Ok(v.finish())
 }
 
 // Take the buffers out of TLS while walking. Nested searches get their own
@@ -1014,12 +1220,25 @@ pub(crate) fn forward_range_words(
     lower: &[u8],
     upper: &[u8],
 ) -> Result<Vec<u64>> {
+    forward_with_blocks(points, number, info, len, lower, upper, None)
+}
+
+fn forward_with_blocks(
+    points: &crate::points_query::PointsInput<'_>,
+    number: i32,
+    info: &lucene_codecs::points::PointsField,
+    len: usize,
+    lower: &[u8],
+    upper: &[u8],
+    blocks: Option<std::sync::Arc<super::cache::SortColumn>>,
+) -> Result<Vec<u64>> {
     let matcher = points.reader.range_matcher(number, lower, upper)?;
     let words = crate::bit_set_pool::take(len)
         .map(FixedBitSet::into_words)
         .unwrap_or_else(|| vec![0u64; lucene_util::fixed_bit_set::bits2words(len)]);
 
     let mut v = BitsRangeVisitor::<false> {
+        blocks,
         matcher,
         words,
         len,
@@ -1027,7 +1246,7 @@ pub(crate) fn forward_range_words(
     with_point_scratch(info, |scratch| {
         points.reader.intersect_in(number, &mut v, scratch)
     })?;
-    Ok(v.words)
+    Ok(v.finish())
 }
 
 /// The largest segment the wide-range path sets a temporary bit per document for (1 MiB).
@@ -1296,12 +1515,24 @@ fn bits_with_cardinality(words: Vec<u64>, len: usize) -> RangeDocs {
 /// cells outside the box and clears every document with a point outside
 /// it. Doc ids at or past `len` are ignored.
 struct BitsRangeVisitor<const INVERSE: bool> {
+    blocks: Option<std::sync::Arc<super::cache::SortColumn>>,
     matcher: lucene_codecs::points::RangeMatcher,
     words: Vec<u64>,
     len: usize,
 }
 
 impl<const INVERSE: bool> BitsRangeVisitor<INVERSE> {
+    // Whole-leaf writes bounds-check the word once. Mask padding once
+    // at the end in case a corrupt ID landed in the last partial word.
+    fn finish(mut self) -> Vec<u64> {
+        if !INVERSE {
+            if let Some(last) = self.words.last_mut() {
+                *last &= tail_mask(self.len);
+            }
+        }
+        self.words
+    }
+
     /// Applies `mask` to word `w`: sets its bits, or clears them.
     #[inline(always)]
     fn apply(&mut self, w: usize, mask: u64) {
@@ -1337,27 +1568,40 @@ impl<const INVERSE: bool> IntersectVisitor for BitsRangeVisitor<INVERSE> {
         }
     }
 
-    fn visit(&mut self, doc_id: i32) {
-        self.doc(doc_id);
-    }
-
-    fn visit_many(&mut self, doc_ids: &[i32]) {
-        // One read-modify-write per id, nothing carried from one to the
-        // next: the count is taken once the walk is done.
-        let words = &mut self.words[..];
-        let len = self.len;
-        for &d in doc_ids {
-            let i = d as u32 as usize;
-            if i < len {
-                if let Some(word) = words.get_mut(i >> 6) {
-                    if INVERSE {
-                        *word &= !(1u64 << (i & 63));
-                    } else {
-                        *word |= 1u64 << (i & 63);
-                    }
+    fn visit_inside_node(&mut self, node_id: i32) -> bool {
+        let Some(super::cache::SortColumn::PointBlocks(blocks)) = self.blocks.as_deref() else {
+            return false;
+        };
+        let node = node_id as usize;
+        if blocks.is_empty() || !(1..2 * BLOCKS).contains(&node) {
+            return false;
+        }
+        // At depth d, each node covers BLOCKS / 2^d consecutive blocks.
+        let first = node.next_power_of_two();
+        let level = if node == first { first } else { first >> 1 };
+        let width = BLOCKS / level;
+        let start = (node - level) * width;
+        let n = self.words.len();
+        for block in blocks[start * n..(start + width) * n].chunks_exact(n) {
+            for (word, mask) in self.words.iter_mut().zip(block) {
+                if INVERSE {
+                    *word &= !mask;
+                } else {
+                    *word |= mask;
                 }
             }
         }
+        true
+    }
+
+    fn accepts_unordered_ids(&self) -> bool {
+        true
+    }
+
+    #[inline]
+    fn visit(&mut self, doc_id: i32) {
+        let i = doc_id as u32 as usize;
+        self.apply(i >> 6, 1u64 << (i & 63));
     }
 
     fn visit_range(&mut self, start: i32, count: usize) -> bool {
@@ -2230,6 +2474,7 @@ mod range_runs {
     // bit sets. Both representations must clip at the segment's last bit.
     fn verify_word_boundaries<const INVERSE: bool>(matcher: lucene_codecs::points::RangeMatcher) {
         let mut visitor = BitsRangeVisitor::<INVERSE> {
+            blocks: None,
             matcher,
             words: if INVERSE {
                 vec![u64::MAX, u64::MAX, 7]
@@ -2243,12 +2488,62 @@ mod range_runs {
         assert!(visitor.visit_range(131, 1));
         assert!(visitor.visit_bitset(&[0b101, 1], 5, 3));
         assert!(visitor.visit_bitset(&[0b1100, 1], 128, 3));
-        let bits = FixedBitSet::from_words(visitor.words, 131);
+        assert!(visitor.accepts_unordered_ids());
+        visitor.visit_many(&[-1, 1, 130, 131, 190, 192, i32::MAX]);
+        let bits = FixedBitSet::from_words(visitor.finish(), 131);
         for doc in 0..131 {
             let selected = matches!(doc, 1 | 2 | 5 | 7 | 60..=128 | 130);
             assert_eq!(bits.get(doc), selected != INVERSE, "doc {doc}");
         }
         assert_eq!(bits.words()[2] & !7, 0);
+    }
+
+    #[test]
+    fn point_blocks_agree_with_direct_walks_on_an_unbalanced_tree() -> Result<()> {
+        use crate::points_query::{pack_i64, PointsInput};
+        use lucene_codecs::{field_infos::FieldInfos, points};
+        let len = 131_101i32;
+        let field = points::WritePointsField {
+            field_number: 0,
+            num_dims: 1,
+            num_index_dims: 1,
+            bytes_per_dim: 8,
+            points: (0..len)
+                .map(|id| (id, pack_i64((i64::from(id) * 7919 % 131101) / 7).to_vec()))
+                .collect(),
+        };
+        let id = [8; 16];
+        let (m, i, d) = points::write(&[field], 512, &id, "").unwrap();
+        let fields = FieldInfos::new(Vec::new()).unwrap();
+        let input = PointsInput {
+            reader: points::open(&m, &i, &d, &id, "").unwrap(),
+            field_infos: &fields,
+        };
+        let meta = input.reader.field(0).unwrap();
+        let cache = crate::SegmentQueryCache::default();
+        for (lo, hi) in [
+            (0, 9000),
+            (0, 9000),
+            (500, 17000),
+            (4000, 11000),
+            (6000, 20000),
+            (0, 1200),
+            (121, 17200),
+        ] {
+            let (lo, hi) = (pack_i64(lo), pack_i64(hi));
+            let estimate = input.reader.estimate_range_point_count(0, &lo, &hi)?;
+            let walk = |cache| materialize_range(&input, 0, meta, len, &lo, &hi, estimate, cache);
+            assert_eq!(walk(Some(&cache))?, walk(None)?);
+        }
+        let col = cache
+            .sort_column(&format!("bkd-blocks:0:{len}"), len, &mut || {
+                panic!("not cached")
+            })?
+            .unwrap();
+        assert!(
+            matches!(&*col,crate::exec::cache::SortColumn::PointBlocks(words) if words.len()==BLOCKS*lucene_util::fixed_bit_set::bits2words(len as usize))
+        );
+        Ok(())
     }
 
     #[test]

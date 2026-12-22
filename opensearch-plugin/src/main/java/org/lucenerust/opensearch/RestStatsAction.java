@@ -60,6 +60,17 @@ public final class RestStatsAction extends BaseRestHandler {
         b.field("opensearch_collector_queries", stats.collectorCount());
         b.field("live_queries", stats.liveCount());
         b.field("direct_searches", stats.directCount());
+        b.field("core_owned_source", CoreAccess.STORED);
+        b.field("core_direct_response", CoreAccess.DIRECT);
+        b.field("native_source_live", SourceLease.LIVE.get());
+        b.field("native_source_peak", SourceLease.PEAK.get());
+        b.field("native_source_bytes", SourceLease.SENT.get());
+        b.field("native_source_wraps", SourceLease.WRAPS.get());
+        b.field("native_source_fallbacks", SourceLease.FALLBACK.get());
+        b.field("decoded_bytes", DirectDocs.bytes);
+        b.field("decoded_hits", DirectDocs.hits);
+        b.field("decoded_misses", DirectDocs.misses);
+        b.field("decoded_evictions", DirectDocs.evictions);
         b.field("direct_fallbacks", stats.directFallbackCounts());
         var flight = flightStats.get();
         if (!flight.isEmpty()) b.field("flight", flight);

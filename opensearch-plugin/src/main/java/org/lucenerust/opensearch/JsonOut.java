@@ -4,10 +4,12 @@
 package org.lucenerust.opensearch;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
 
 import org.opensearch.core.common.bytes.BytesArray;
 import org.opensearch.core.common.bytes.BytesReference;
+import org.opensearch.core.common.bytes.CompositeBytesReference;
 
 /**
  * A growing UTF-8 buffer the direct search response is written into. Text is encoded once as it is
@@ -17,17 +19,25 @@ import org.opensearch.core.common.bytes.BytesReference;
 final class JsonOut {
     private byte[] buf;
     private int len;
+    SourceLease lease;
+    private int start;
+    private int retained;
+    private ArrayList<BytesReference> parts;
 
     JsonOut(int capacity) {
         buf = new byte[Math.max(capacity, 64)];
     }
 
     int length() {
-        return len;
+        return Math.addExact(len, retained);
     }
 
     /** The last byte written, as a char: the response is ASCII wherever this is asked. */
     char last() {
+        if (start == len && parts != null) {
+            BytesReference part = parts.getLast();
+            return (char) part.get(part.length() - 1);
+        }
         return (char) buf[len - 1];
     }
 
@@ -82,7 +92,32 @@ final class JsonOut {
         return this;
     }
 
+    /** A true result transfers the array to the response. The visitor must replace it before reuse. */
+    boolean retainSource(byte[] source, int size) {
+        if (size < 1024 || (parts != null && parts.size() >= 512)) {
+            return false;
+        }
+        if (parts == null) {
+            parts = new ArrayList<>();
+        }
+        retained = Math.addExact(retained, size);
+        parts.add(new BytesArray(buf, start, len - start));
+        parts.add(new BytesArray(source, 0, size));
+        start = len;
+        return true;
+    }
+
     BytesReference toBytes() {
+        if (lease != null) {
+            BytesReference body = lease.finish(buf, len);
+            if (body != null) return body;
+        }
+        if (parts != null) {
+            Math.addExact(retained, len);
+            BytesReference[] result = parts.toArray(new BytesReference[parts.size() + 1]);
+            result[parts.size()] = new BytesArray(buf, start, len - start);
+            return CompositeBytesReference.of(result);
+        }
         return new BytesArray(buf, 0, len);
     }
 }
