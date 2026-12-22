@@ -22,6 +22,11 @@
 //! versions no snapshot can see any more. [`VersionedIndex::segments`] says
 //! how many each holds; when to merge which is the caller's choice.
 //!
+//! Rows that were there before the index are added while commits go on: see
+//! [`OpenOptions::building`]. After a split, each half opens the segments
+//! for its own keys ([`OpenOptions::range`]). A serializable reader asks
+//! [`Snapshot::changed_until`] whether anything it matched changed since.
+//!
 //! # What the caller guarantees
 //!
 //! - Only committed changes are applied, so a rollback never touches the
@@ -92,7 +97,8 @@ mod versions;
 
 pub use document::{Change, Document, Schema};
 pub use error::{Error, Result};
-pub use index::{MergeStats, SealStats, SegmentStats, VersionedIndex};
+pub use index::{MergeStats, OpenOptions, SealStats, SegmentStats, VersionedIndex};
+pub use sealed::keys::KeyRange;
 pub use snapshot::{Hit, Snapshot};
 
 /// A commit timestamp. `0` and `u64::MAX` are not valid ones.

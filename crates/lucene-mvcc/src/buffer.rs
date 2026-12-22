@@ -295,6 +295,13 @@ impl Buffer {
         self.read().keys.get(doc).map(<[u8]>::to_vec)
     }
 
+    /// Gives `f` the key of `doc`.
+    pub(crate) fn with_key(&self, doc: u32, f: impl FnOnce(&[u8])) {
+        if let Some(key) = self.read().keys.get(doc) {
+            f(key);
+        }
+    }
+
     /// `key`'s versions here, newest first, until `stop` takes one.
     pub(crate) fn find(&self, key: &[u8], mut stop: impl FnMut(u32) -> bool) -> Option<u32> {
         self.read().keys.documents(key).find(|&doc| stop(doc))

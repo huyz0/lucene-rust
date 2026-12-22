@@ -85,13 +85,16 @@ impl Mask {
         self.visible == self.len
     }
 
-    /// `len` documents, all visible, without weights.
-    fn all(len: usize) -> Self {
+    /// `len` documents, all visible but `hidden`, without weights.
+    fn all(len: usize, hidden: Option<&FixedBitSet>) -> Self {
         let mut bits = FixedBitSet::new(len);
         bits.set_range(0, len);
+        if let Some(hidden) = hidden {
+            bits.and_not(hidden);
+        }
         Mask {
+            visible: bits.cardinality(),
             bits: Arc::new(bits),
-            visible: len,
             len,
             totals: Vec::new(),
         }
@@ -145,12 +148,27 @@ struct Event {
 #[derive(Debug, Default)]
 struct Inner {
     begins: Vec<Ts>,
+    /// The latest of each [`BLOCK`] of `begins`.
+    latest_begins: Vec<Ts>,
     end_of: HashMap<u32, Ts>,
     /// The ends, in the order they were set.
     ends: Vec<(Ts, u32)>,
+    /// The latest of each [`BLOCK`] of `ends`.
+    latest_ends: Vec<Ts>,
     /// `fields` per document.
     weights: Vec<Weight>,
     cached: Option<Cached>,
+}
+
+/// How many begins or ends [`Versions::changed`] looks at or skips at once.
+const BLOCK: usize = 1024;
+
+/// Counts `ts`, the last of `len`, in its block's latest.
+fn raise(latest: &mut Vec<Ts>, len: usize, ts: Ts) {
+    latest.resize(len.div_ceil(BLOCK), 0);
+    if let Some(last) = latest.last_mut() {
+        *last = ts.max(*last);
+    }
 }
 
 /// See the module documentation.
@@ -160,6 +178,8 @@ pub(crate) struct Versions {
     /// For a sealed segment, which keeps the begins in its files: how many
     /// documents it has, and a timestamp none of them begins after.
     stored: Option<(usize, Ts)>,
+    /// Documents no timestamp sees: their keys are another index's.
+    hidden: Option<FixedBitSet>,
     inner: Mutex<Inner>,
 }
 
@@ -169,17 +189,19 @@ impl Versions {
         Versions {
             fields,
             stored: None,
+            hidden: None,
             inner: Mutex::default(),
         }
     }
 
     /// The `len` documents of a sealed segment, none beginning after
     /// `newest`. Their begins stay in its files, and [`Self::stored_at`]
-    /// asks for those a snapshot needs.
-    pub(crate) fn stored(len: usize, newest: Ts) -> Self {
+    /// asks for those a snapshot needs. `hidden` ones no timestamp sees.
+    pub(crate) fn stored(len: usize, newest: Ts, hidden: Option<FixedBitSet>) -> Self {
         Versions {
             fields: 0,
             stored: Some((len, newest)),
+            hidden,
             inner: Mutex::default(),
         }
     }
@@ -195,6 +217,8 @@ impl Versions {
         debug_assert_eq!(weights.len(), self.fields);
         let mut i = self.lock();
         i.begins.push(begin);
+        let len = i.begins.len();
+        raise(&mut i.latest_begins, len, begin);
         i.weights.extend_from_slice(weights);
     }
 
@@ -204,6 +228,8 @@ impl Versions {
         if let std::collections::hash_map::Entry::Vacant(e) = i.end_of.entry(doc) {
             e.insert(ts);
             i.ends.push((ts, doc));
+            let len = i.ends.len();
+            raise(&mut i.latest_ends, len, ts);
         }
     }
 
@@ -251,10 +277,73 @@ impl Versions {
         self.lock().ends.get(set..).unwrap_or_default().to_vec()
     }
 
+    /// Whether no timestamp sees `doc`, whatever its begin and end.
+    pub(crate) fn hides(&self, doc: u32) -> bool {
+        let doc = usize::try_from(doc).unwrap_or(usize::MAX);
+        let hidden = self.hidden.as_ref();
+        hidden.is_some_and(|h| doc < h.len() && h.get(doc))
+    }
+
     /// How many versions no timestamp from `horizon` on sees.
     pub(crate) fn dead_at(&self, horizon: Ts) -> usize {
         let i = self.lock();
-        i.end_of.values().filter(|end| **end <= horizon).count()
+        let ended = i.end_of.iter();
+        let ended = ended.filter(|(doc, end)| **end <= horizon && !self.hides(**doc));
+        let hidden = self.hidden.as_ref().map_or(0, FixedBitSet::cardinality);
+        ended.count().saturating_add(hidden)
+    }
+
+    /// Those versions, ascending.
+    pub(crate) fn dead(&self, horizon: Ts) -> Vec<u32> {
+        let mut dead: Vec<u32> = {
+            let i = self.lock();
+            let ended = i.ends.iter().filter(|(end, _)| *end <= horizon);
+            ended.map(|&(_, doc)| doc).collect()
+        };
+        if self.hidden.is_some() {
+            let len = u32::try_from(self.len()).unwrap_or(u32::MAX);
+            dead.extend((0..len).filter(|doc| self.hides(*doc)));
+        }
+        dead.sort_unstable();
+        dead.dedup();
+        dead
+    }
+
+    /// The first `len` documents that began or ended after `from` and by
+    /// `until`, and when, the later of the two; for a sealed segment, whose
+    /// begins are not here, that ended.
+    pub(crate) fn changed(&self, from: Ts, until: Ts, len: usize) -> HashMap<u32, Ts> {
+        let within = |ts: Ts| from < ts && ts <= until;
+        let mut changed = HashMap::new();
+        // A block at a time, as commits take the lock too, and only those
+        // with something after `from`: the last few, for a new snapshot.
+        for block in 0..len.div_ceil(BLOCK) {
+            let i = self.lock();
+            if i.latest_begins.get(block).is_none_or(|ts| *ts <= from) {
+                continue;
+            }
+            let start = block.saturating_mul(BLOCK);
+            let begins = i.begins.iter().enumerate().take(len);
+            for (doc, &begin) in begins.skip(start).take(BLOCK) {
+                if within(begin) {
+                    changed.insert(u32::try_from(doc).unwrap_or(u32::MAX), begin);
+                }
+            }
+        }
+        for block in 0..self.ends_set().div_ceil(BLOCK) {
+            let i = self.lock();
+            if i.latest_ends.get(block).is_none_or(|ts| *ts <= from) {
+                continue;
+            }
+            let start = block.saturating_mul(BLOCK);
+            for &(end, doc) in i.ends.iter().skip(start).take(BLOCK) {
+                let here = usize::try_from(doc).is_ok_and(|doc| doc < len);
+                if within(end) && here && !self.hides(doc) {
+                    changed.insert(doc, end);
+                }
+            }
+        }
+        changed
     }
 
     /// `doc`'s weights, for [`Mask::hide`].
@@ -295,7 +384,7 @@ impl Versions {
                     continue;
                 }
                 (None, late) => {
-                    let mut cached = Cached::new(Mask::all(self.len()));
+                    let mut cached = Cached::new(Mask::all(self.len(), self.hidden.as_ref()));
                     for (doc, ts) in late.unwrap_or_default() {
                         let at = usize::try_from(doc).unwrap_or(usize::MAX);
                         cached.mask.hide(at, &[]);
@@ -449,6 +538,20 @@ mod tests {
         for (d, want) in model.iter().enumerate() {
             assert_eq!(v.of(d as u32), Some(*want));
         }
+        for _ in 0..200 {
+            let from = next(12_100);
+            let until = from + next(300);
+            let len = next(3_001) as usize;
+            let within = |ts: &Ts| from < *ts && *ts <= until;
+            let want: HashMap<u32, Ts> = (0u32..)
+                .zip(&model[..len])
+                .filter_map(|(d, (begin, end))| {
+                    let latest = end.filter(within).or(Some(*begin).filter(within))?;
+                    Some((d, latest))
+                })
+                .collect();
+            assert_eq!(v.changed(from, until, len), want);
+        }
         assert_eq!(v.of(9_999), None);
     }
 
@@ -480,7 +583,7 @@ mod tests {
             let begins: Vec<Ts> = (0..200).map(|_| 1 + next(100)).collect();
             let buffer = Versions::new(0);
             begins.iter().for_each(|&b| buffer.push(b, &[]));
-            let sealed = Versions::stored(begins.len(), 100);
+            let sealed = Versions::stored(begins.len(), 100, None);
             let reads = std::cell::Cell::new(0);
             for _ in 0..60 {
                 if next(2) == 0 {
@@ -504,7 +607,7 @@ mod tests {
                 let read = ts < 100 && newest.is_none_or(|n| n > ts);
                 assert_eq!(reads.get() - before, i32::from(read), "at {ts}");
             }
-            let failed = Versions::stored(3, 9).stored_at(8, |_| Err(crate::Error::Full));
+            let failed = Versions::stored(3, 9, None).stored_at(8, |_| Err(crate::Error::Full));
             assert!(failed.is_err());
         }
     }

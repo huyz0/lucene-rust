@@ -7,8 +7,9 @@ use lucene_index::index_writer::IndexWriter;
 use lucene_index::segment_infos;
 use lucene_store::directory::Directory;
 
-use super::{check_horizon, dropped, ends_of, located, Moved, VersionedIndex};
+use super::{check_horizon, ends_of, Moved, VersionedIndex};
 use crate::buffer::Ended;
+use crate::sealed::keys::Keys;
 use crate::sealed::record::{Origin, Record, Source};
 use crate::sealed::{self, Sealed};
 use crate::{Error, Result, Ts};
@@ -103,14 +104,19 @@ impl VersionedIndex {
             let source = Source {
                 origin: Origin::Segment(sealed.id),
                 docs: u32::try_from(sealed.versions.len()).map_err(|_| Error::Full)?,
-                dropped: dropped(&sealed.versions, horizon),
+                dropped: sealed.versions.dead(horizon),
             };
             moved.push(Moved::new(&sealed.versions, source));
         }
         // The ends the sources hold of versions in still older segments.
         let mut elsewhere = Vec::new();
-        for dir in sources.iter().filter(|_| !older.is_empty()) {
-            for e in sealed::read(&self.schema, *dir)?.1.elsewhere {
+        for dir in sources {
+            let record = sealed::read(&self.schema, *dir)?.1;
+            for (key, end) in record.unplaced {
+                let at = None;
+                elsewhere.push(Ended { key, end, at });
+            }
+            for e in record.elsewhere {
                 if !merged.iter().any(|s| s.id == e.at.0) {
                     elsewhere.push(Ended {
                         key: e.key,
@@ -142,6 +148,7 @@ impl VersionedIndex {
             // read after.
             let now = self.parts();
             let newer = now.sealed.get(last..).unwrap_or_default();
+            let (elsewhere, unplaced) = self.located(older, elsewhere)?;
             let record = Record {
                 horizon,
                 newest: merged
@@ -152,7 +159,10 @@ impl VersionedIndex {
                 position: merged.iter().filter_map(|s| s.position).max(),
                 known: newer.iter().map(|s| s.id).collect(),
                 ends: ends_of(&mut moved),
-                elsewhere: located(older, elsewhere)?,
+                elsewhere,
+                unplaced,
+                range: self.range.clone(),
+                keys: keys(merged, &moved)?,
                 sources: moved.iter().map(|m| m.source.clone()).collect(),
             };
             stats.versions = usize::try_from(record.versions()?).map_err(|_| Error::Full)?;
@@ -162,11 +172,27 @@ impl VersionedIndex {
             Ok(record)
         };
         sealed::merge(&self.schema, &read, &keep, dir, configure, record)?;
-        let opened = sealed::open(&self.schema, dir)?.sealed;
+        let opened = sealed::open(&self.schema, dir, self.range.as_ref())?.sealed;
         check_order(&opened, merged, &moved)?;
         self.replace_segments(first, &mut moved, opened, horizon)?;
         Ok(stats)
     }
+}
+
+/// The keys of the documents taken over.
+fn keys(merged: &[Arc<Sealed>], moved: &[Moved<'_>]) -> Result<Keys> {
+    let kept = moved.iter().map(|m| m.source.kept());
+    let kept = kept.fold(0u32, u32::saturating_add);
+    let mut keys = Keys::new(usize::try_from(kept).unwrap_or(usize::MAX));
+    let from = merged.iter().zip(moved);
+    for (sealed, moved) in from.filter(|(_, m)| m.source.kept() > 0) {
+        for (doc, key) in (0..moved.source.docs).zip(sealed.keys()?) {
+            if moved.source.place(doc).is_some() {
+                keys.add(&key?);
+            }
+        }
+    }
+    Ok(keys)
 }
 
 /// Where in `sealed` the segments of `sources` start.
