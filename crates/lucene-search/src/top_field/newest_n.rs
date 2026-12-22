@@ -357,6 +357,7 @@ fn restricted(
     t: i64,
     prev: Option<i64>,
     points: bool,
+    single: bool,
 ) -> BooleanQuery {
     let (lo, hi) = if key.reverse {
         (t, prev.map_or(i64::MAX, |p| p.saturating_sub(1)))
@@ -364,6 +365,24 @@ fn restricted(
         (prev.map_or(i64::MIN, |p| p.saturating_add(1)), t)
     };
     let range = if points && key.ty == SortType::Long {
+        // Intersect the competitive slice with an existing required bound.
+        // With several points in one document the two clauses can match
+        // different values, so only fold them for a proven single-valued key.
+        if single {
+            let mut narrowed = query.clone();
+            for clause in narrowed.must.iter_mut().chain(&mut narrowed.filter) {
+                if let Clause::PointsRange(r) = crate::weight_count::unscored_operand(clause) {
+                    if r.field == key.field && lo <= r.max && r.min <= hi {
+                        *clause = Clause::PointsRange(PointsRangeQuery::new(
+                            key.field.clone(),
+                            lo.max(r.min),
+                            hi.min(r.max),
+                        ));
+                        return narrowed;
+                    }
+                }
+            }
+        }
         Clause::PointsRange(PointsRangeQuery::new(key.field.clone(), lo, hi))
     } else {
         Clause::Extended(Box::new(ExtendedQuery::NumericDocValuesRange(
@@ -425,6 +444,14 @@ pub(super) fn search(run: &Run<'_, '_>) -> Result<Option<TopFieldDocs>> {
         }
     }
     let missing = good(key, key.missing);
+    let single = points_cover
+        && key.ty == SortType::Long
+        && sources.iter().all(|source| match source {
+            Source::Points { reader, field, .. } => reader
+                .field(*field)
+                .is_some_and(|f| f.point_count == i64::from(f.doc_count)),
+            _ => false,
+        });
     let mut walk = Walk::new(key, &sources, start, window);
     let mut hits: Vec<FieldDoc> = Vec::new();
     // The previous slice's bound, as the key's value.
@@ -453,7 +480,7 @@ pub(super) fn search(run: &Run<'_, '_>) -> Result<Option<TopFieldDocs>> {
             hits.extend(rest(&r)?);
             return Ok(Some(finish(run, hits, n)?));
         };
-        let q = restricted(run.query, key, tv, prev, points_cover);
+        let q = restricted(run.query, key, tv, prev, points_cover, single);
         let rewritten = crate::multi_segment::rewrite_points_ranges(&q, run.segments);
         let q = rewritten.unwrap_or(q);
         let r = Run {
@@ -644,6 +671,26 @@ fn count(
             if total >= limit {
                 break;
             }
+            continue;
+        }
+        // The competitive slice already found the top hits. When every
+        // possible match in this leaf must be counted, use the ordinary
+        // exact count path (including its query cache and dense bitsets).
+        // Keep the early-stop iterator for low track_total_hits limits.
+        if seg
+            .max_doc
+            .is_some_and(|max| limit.saturating_sub(total) > max as u64)
+            && query
+                .must
+                .iter()
+                .chain(&query.filter)
+                .chain(&query.should)
+                .nth(1)
+                .is_some()
+            && query.must_not.is_empty()
+        {
+            total =
+                total.saturating_add(crate::count_boolean_query_segment_with(seg, query, None)?);
             continue;
         }
         let ctx = exec::LeafContext {

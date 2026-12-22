@@ -2482,7 +2482,7 @@ pub fn count_boolean_query_segment_with(
             None => {}
         }
     }
-    if let Some(n) = weight_count::count_pair(seg, query)? {
+    if let Some(n) = weight_count::count_boolean(seg, query)? {
         return Ok(n);
     }
     let mut count = Count(0);

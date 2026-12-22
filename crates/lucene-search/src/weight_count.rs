@@ -314,8 +314,218 @@ pub fn field_exists_rewrites_to_match_all_docs(
     })
 }
 
-/// Count a pair with sparse cursors or dense bit windows.
-pub(crate) fn count_pair(
+// A count ignores boosts. IndexOrDocValues guarantees equivalent matches.
+pub(crate) fn unscored_operand(mut c: &crate::query::Clause) -> &crate::query::Clause {
+    use crate::query::Clause;
+    loop {
+        c = match c {
+            Clause::ConstantScore(q) => &q.inner,
+            Clause::Boost(q) => &q.inner,
+            Clause::Extended(e) => match &**e {
+                crate::extended_query::ExtendedQuery::IndexOrDocValues(q) => &q.index_query,
+                _ => return c,
+            },
+            _ => return c,
+        };
+    }
+}
+
+/// Each plane holds one binary digit of every document's match count.
+/// Reuse the operand for carries. A new digit is needed only at powers
+/// of two, so N operands need floor(log2(N)) + 1 planes and one scratch.
+#[derive(Default)]
+struct MatchCounts {
+    planes: smallvec::SmallVec<[Vec<u64>; 4]>,
+}
+
+impl MatchCounts {
+    fn add(&mut self, bits: FixedBitSet, ordinal: usize) {
+        let len = bits.len();
+        let mut carry = bits.into_words();
+        for plane in &mut self.planes {
+            for (digit, incoming) in plane.iter_mut().zip(&mut carry) {
+                let next = *digit & *incoming;
+                *digit ^= *incoming;
+                *incoming = next;
+            }
+        }
+        if ordinal.is_power_of_two() {
+            self.planes.push(carry);
+        } else {
+            crate::bit_set_pool::give(FixedBitSet::from_words(carry, len));
+        }
+    }
+
+    /// Compare from low to high. Below the lowest set bit of K all
+    /// counts qualify. That bit must be set, then each higher digit
+    /// either requires both (K bit 1) or accepts either (K bit 0).
+    fn at_least(self, len: usize, mut k: usize) -> Option<FixedBitSet> {
+        let mut result: Option<FixedBitSet> = None;
+        for words in self.planes {
+            let plane = FixedBitSet::from_words(words, len);
+            if let Some(ref mut bits) = result {
+                if k & 1 == 1 {
+                    bits.and(&plane);
+                } else {
+                    bits.or(&plane);
+                }
+            } else if k & 1 == 1 {
+                result = Some(plane);
+                k >>= 1;
+                continue;
+            }
+            crate::bit_set_pool::give(plane);
+            k >>= 1;
+        }
+        result
+    }
+}
+
+/// Plan before materializing so a sparse last clause can still lead the
+/// normal scorer. AND and OR keep their two-set path.
+fn dense_boolean(
+    seg: &crate::multi_segment::OpenSegment<'_>,
+    max: i32,
+    query: &crate::query::BooleanQuery,
+) -> Result<Option<u64>> {
+    use crate::points_query::pack_i64;
+    use crate::query::Clause;
+    use lucene_codecs::blocktree::{FieldTerms, SeekedTerm};
+    use lucene_codecs::postings::PostingsFlags;
+
+    if max > 1 << 20 || !query.must_not.is_empty() {
+        return Ok(None);
+    }
+    let optional = query.must.is_empty() && query.filter.is_empty();
+    let k = query.minimum_should_match;
+    if k > query.should.len() || (!optional && (!query.should.is_empty() || k != 0)) {
+        return Ok(None);
+    }
+    let union = optional && k <= 1;
+    let threshold = k > 1 && k < query.should.len();
+    let clauses = query.must.iter().chain(&query.filter).chain(&query.should);
+    let mut check = clauses.clone();
+    let (Some(a), Some(b)) = (check.next(), check.next()) else {
+        return Ok(None);
+    };
+    // Keep the existing sparse cursor and windowed two-term shortcuts.
+    if check.next().is_none() && k <= 1 {
+        match (unscored_operand(a), unscored_operand(b)) {
+            (Clause::PointsRange(_), Clause::PointsRange(_)) => {}
+            (Clause::PointsRange(_), Clause::Term(_))
+            | (Clause::Term(_), Clause::PointsRange(_))
+                if union => {}
+            _ => return Ok(None),
+        }
+    }
+    enum Leg<'a> {
+        Range(
+            &'a crate::points_query::PointsInput<'a>,
+            i32,
+            &'a lucene_codecs::points::PointsField,
+            [u8; 8],
+            [u8; 8],
+            i64,
+        ),
+        Term(&'a FieldTerms, SeekedTerm, &'a DocInput<'a>),
+    }
+    let mut plan = smallvec::SmallVec::<[Leg<'_>; 3]>::new();
+    for clause in clauses {
+        lucene_util::memory::checkpoint()?;
+        let leg = match unscored_operand(clause) {
+            Clause::PointsRange(q) => {
+                let Some(points) = seg.points else {
+                    return Ok(None);
+                };
+                let Some(number) = points.field_number(&q.field) else {
+                    return Ok(None);
+                };
+                let Some(info) = points.reader.field(number) else {
+                    return Ok(None);
+                };
+                if info.num_dims != 1 || info.bytes_per_dim != 8 || q.min > q.max {
+                    return Ok(None);
+                }
+                let lo = pack_i64(q.min);
+                let hi = pack_i64(q.max);
+                let estimate = points.reader.estimate_range_point_count(number, &lo, &hi)?;
+                if estimate <= i64::from(max >> 7) {
+                    return Ok(None);
+                }
+                Leg::Range(points, number, info, lo, hi, estimate)
+            }
+            Clause::Term(t) => {
+                let (Some(field), Some(input)) = (seg.fields.field(&t.field), seg.doc_in) else {
+                    return Ok(None);
+                };
+                let Some(state) = field.seek_term_state(&t.term)? else {
+                    return Ok(None);
+                };
+                if state.stats.doc_freq <= max >> 7 {
+                    return Ok(None);
+                }
+                Leg::Term(field, state, input)
+            }
+            _ => return Ok(None),
+        };
+        plan.push(leg);
+    }
+    let len = max as usize;
+    let mut acc: Option<FixedBitSet> = None;
+    let mut counts = MatchCounts::default();
+    for (ordinal, leg) in (1..).zip(plan) {
+        lucene_util::memory::checkpoint()?;
+        let bits = match leg {
+            Leg::Range(points, number, info, lo, hi, estimate) => {
+                let words = crate::exec::ranges::materialize_range(
+                    points, number, info, max, &lo, &hi, estimate,
+                )?;
+                FixedBitSet::from_words(words, len)
+            }
+            Leg::Term(field, state, input) => {
+                let pe = |e| crate::Error::from(lucene_codecs::blocktree::Error::Postings(e));
+                let mut docs = field.lazy_postings_for(&state, input, PostingsFlags::DocsOnly)?;
+                let mut words = crate::bit_set_pool::take(len)
+                    .unwrap_or_else(|| FixedBitSet::new(len))
+                    .into_words();
+                docs.next_doc().map_err(pe)?;
+                let mut base = 0i32;
+                for window in words.chunks_mut(64) {
+                    lucene_util::memory::checkpoint()?;
+                    let end = base.saturating_add(4096).min(max);
+                    docs.into_window(base, end, window).map_err(pe)?;
+                    base = end;
+                }
+                FixedBitSet::from_words(words, len)
+            }
+        };
+        if threshold {
+            counts.add(bits, ordinal);
+        } else if let Some(set) = &mut acc {
+            if union {
+                set.or(&bits);
+            } else {
+                set.and(&bits);
+            }
+            crate::bit_set_pool::give(bits);
+        } else {
+            acc = Some(bits);
+        }
+    }
+    if threshold {
+        acc = counts.at_least(len, k);
+    }
+    let Some(set) = acc else { return Ok(None) };
+    let count = seg.live_docs.map_or_else(
+        || set.cardinality(),
+        |live| FixedBitSet::intersection_count(&set, live),
+    );
+    crate::bit_set_pool::give(set);
+    Ok(Some(count as u64))
+}
+
+/// Exact Boolean counts, with sparse cursors and bit windows for term pairs.
+pub(crate) fn count_boolean(
     seg: &crate::multi_segment::OpenSegment<'_>,
     query: &crate::query::BooleanQuery,
 ) -> Result<Option<u64>> {
@@ -324,7 +534,7 @@ pub(crate) fn count_pair(
     use crate::query::Clause;
     use lucene_codecs::postings::PostingsFlags;
 
-    let (Some(max), Some(input)) = (seg.max_doc, seg.doc_in) else {
+    let Some(max) = seg.max_doc else {
         return Ok(None);
     };
     if seg
@@ -335,6 +545,9 @@ pub(crate) fn count_pair(
     }
     if max < 1024 || seg.reader.is_some_and(|r| r.simpletext.is_some()) {
         return Ok(None);
+    }
+    if let Some(count) = dense_boolean(seg, max, query)? {
+        return Ok(Some(count));
     }
     enum Op {
         And,
@@ -355,22 +568,10 @@ pub(crate) fn count_pair(
         ([a], [], [], [b], 0) | ([], [a], [], [b], 0) => (a, b, Op::Exclude),
         _ => return Ok(None),
     };
-    // A count ignores scores, and OpenSearch sends a long range with doc
-    // values as `IndexOrDocValuesQuery`: look through to the index query.
-    fn bare(mut c: &Clause) -> &Clause {
-        loop {
-            c = match c {
-                Clause::ConstantScore(q) => &q.inner,
-                Clause::Boost(q) => &q.inner,
-                Clause::Extended(e) => match &**e {
-                    crate::extended_query::ExtendedQuery::IndexOrDocValues(q) => &q.index_query,
-                    _ => return c,
-                },
-                _ => return c,
-            };
-        }
-    }
-    let (left, right) = (bare(left), bare(right));
+    let (left, right) = (unscored_operand(left), unscored_operand(right));
+    let Some(input) = seg.doc_in else {
+        return Ok(None);
+    };
     let (term, other) = match (left, right) {
         (Clause::Term(t), b) => (t, b),
         (a, Clause::Term(t)) if matches!(op, Op::And) => (t, a),
