@@ -415,6 +415,24 @@ def provider_jobs(n, url, stage):
     print("Bedrock job metadata and terminal refresh checked", stage, flush=True)
 
 
+def retry_states(n, docs):
+    states = {}
+    for doc in docs:
+        hit = n.ok("GET", doc)
+        task = hit["_source"]
+        states[doc] = (task["state"], task["remote_job"].get("num_of_retries"), hit["_seq_no"])
+    return states
+
+
+def retry_checkpoint(n):
+    # The stock task index has one primary on this single-node fixture.
+    stats = n.ok("GET", "/.plugins-ml-task/_stats/docs?level=shards&filter_path=indices.*.shards.*.seq_no")
+    shards = stats["indices"][".plugins-ml-task"]["shards"]
+    if len(shards) != 1 or len(shards["0"]) != 1:
+        raise AssertionError(shards)
+    return shards["0"][0]["seq_no"]["local_checkpoint"]
+
+
 def retry_check(n, task, url):
     """Exercise scheduled HTTP, provider derivation and model lookup failures."""
     model = register(n, url, "custom-no-status", [
@@ -432,15 +450,20 @@ def retry_check(n, task, url):
             raise AssertionError(created)
         docs.append("/.plugins-ml-task/_doc/"+created["_id"])
     deadline = time.monotonic() + 95
+    checkpoint = None
     while time.monotonic() < deadline:
-        records = [n.ok("GET", doc)["_source"] for doc in docs]
-        if all(record["state"] == "UNREACHABLE" for record in records):
-            if any(record["remote_job"]["num_of_retries"] != 11 for record in records):
-                raise AssertionError(records)
-            print("Background retry budget exhausted for all three failures", flush=True)
-            return docs
+        states = retry_states(n, docs)
+        if all(state == "UNREACHABLE" for state, _, _ in states.values()):
+            if any(count != 11 for _, count, _ in states.values()):
+                raise AssertionError(states)
+            # A realtime GET can see a write before translog sync. Wait for
+            # persistence before nodectl.rm sends SIGKILL, without forcing a flush.
+            checkpoint = retry_checkpoint(n)
+            if checkpoint >= max(seq for _, _, seq in states.values()):
+                print("Background retries persisted", states, "checkpoint", checkpoint, flush=True)
+                return states
         time.sleep(1)
-    raise AssertionError(records)
+    raise AssertionError(("retry timeout", states, checkpoint))
 
 
 def main():
@@ -470,9 +493,11 @@ def main():
                         if stage < 2:
                             provider_jobs(n, url, stage)
                         if stage == 1:
-                            retry_docs = retry_check(n, jobs[-1], url)
-                        if stage == 2 and any(n.ok("GET", doc)["_source"]["state"] != "UNREACHABLE" for doc in retry_docs):
-                            raise AssertionError("stock rollback lost the retry state")
+                            retry_before = retry_check(n, jobs[-1], url)
+                        if stage == 2:
+                            after = retry_states(n, retry_before)
+                            if after != retry_before:
+                                raise AssertionError(("stock rollback lost the retry state", retry_before, after))
                         print(variant, "passed stage", stage, flush=True)
                     finally:
                         ml.nodectl.rm(name, keep_data=True)
