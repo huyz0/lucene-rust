@@ -468,11 +468,53 @@ final class NativeSelfTestSecurity {
             check.accept(NativeSearch.docFreq(b.handle(), "tag".getBytes(StandardCharsets.UTF_8), "alpha".getBytes(StandardCharsets.UTF_8), hiddenSeen) == NativeBridge.OK && hiddenSeen[0] == 0, "security: the role hiding tag does not");
             check.accept(readers.acquire(plain).handle() != baseHandle.handle() && b.handle() != baseHandle.handle(), "security: a wrapped reader never takes the base's handle");
             check.accept(readers.acquire(base).handle() == baseHandle.handle() && readers.acquire(hiding).handle() == b.handle(), "security: acquiring in another order returns each its own");
+            // Equal-sized allow lists must remain distinct across roles and document filters.
+            Set<String> fields = new HashSet<>();
+            for (var leaf : base.leaves()) {
+                for (FieldInfo field : leaf.reader().getFieldInfos()) {
+                    fields.add(field.name);
+                }
+            }
+            Set<String> exceptTag = new HashSet<>(fields);
+            exceptTag.remove("tag");
+            Set<String> exceptBody = new HashSet<>(fields);
+            exceptBody.remove("body");
+            long tagOnly = readers.acquire(new HidingReader(base, exceptTag, 0)).handle();
+            long bodyOnly = readers.acquire(new HidingReader(base, exceptBody, 0)).handle();
+            long noFields = readers.acquire(new HidingReader(base, fields, 0)).handle();
+            long limited = readers.acquire(new HidingReader(base, exceptTag, 3)).handle();
+            check.accept(tagOnly != 0 && bodyOnly != 0 && noFields != 0 && limited != 0, "security: narrow views open");
+            check.accept(java.util.stream.LongStream.of(tagOnly, bodyOnly, noFields, limited, baseHandle.handle()).distinct().count() == 5,
+                "security: narrow views isolate field and document permissions");
+            check.accept(readers.acquire(new HidingReader(base, exceptTag, 0)).handle() == tagOnly,
+                "security: equivalent narrow view reuses its handle after other roles");
+            byte[] tag = "tag".getBytes(StandardCharsets.UTF_8);
+            byte[] alpha = "alpha".getBytes(StandardCharsets.UTF_8);
+            for (long handle : new long[] { tagOnly, bodyOnly, noFields }) {
+                long[] frequency = new long[1];
+                check.accept(NativeSearch.docFreq(handle, tag, alpha, frequency) == NativeBridge.OK
+                    && frequency[0] == (handle == tagOnly ? seen[0] : 0), "security: narrow view exposes only allowed terms");
+            }
             // A leaf the readers do not recognise stays on Lucene.
             NativeReaders strict = new NativeReaders(c2 -> c2.getName().startsWith("org.apache.lucene"), Set.of());
             NativeReaders.Acquired refused = strict.acquire(hiding);
             check.accept(refused.handle() == 0 && "reader_not_standard".equals(refused.fallbackReason()), "security: unknown wrapper refused, was " + refused.fallbackReason());
             base.close();
+
+            // The last segment exposes its only field. The other segments use narrow allow lists.
+            w.addDocument(List.of(new org.apache.lucene.document.StringField("tag", "alpha", org.apache.lucene.document.Field.Store.NO)));
+            try (DirectoryReader mixed = DirectoryReader.open(w)) {
+                check.accept(mixed.leaves().size() > 1 && mixed.leaves().getLast().reader().getFieldInfos().size() == 1,
+                    "security: mixed segment shapes");
+                List<Query> probes = List.of(new TermQuery(new Term("tag", "alpha")), new TermQuery(new Term("body", "alpha")));
+                DirectoryReader first = new HidingReader(mixed, exceptTag, 0);
+                long handle = readers.acquire(first).handle();
+                compare.run("security: mixed visibility", first, readers, probes);
+                DirectoryReader reacquired = new HidingReader(mixed, exceptTag, 0);
+                check.accept(handle != 0 && readers.acquire(reacquired).handle() == handle, "security: reuse mixed visibility");
+                compare.run("security: cached mixed visibility", reacquired, readers, probes);
+                compared += 2 * probes.size();
+            }
         }
     }
 

@@ -171,6 +171,12 @@ check against `wildcard` under both engines).
 | `logs_preset@settings`, `logs_preset@mappings` (component templates) | the logs preset, opt-in per index template: see [`docs/logs-preset.md`](../docs/logs-preset.md). `indices.logs_preset.enabled` (node, default `true`) registers them |
 | `GET /_plugins/accelerated/stats` | native queries, native errors, fallbacks by reason, open native readers, native stored-fields reads (`accelerated_fetches`, `accelerated_sequential_fetches`) and `StoredFields.document` time per path (`fetch_nanos`) |
 
+For an unmasked leaf that exposes fewer fields than it hides, the plugin checks
+the visible fields against that leaf's original metadata on every search. It uses
+their field numbers to identify the view within this reader and builds the list
+of hidden names only when opening a new view. Document filters and masking rules
+remain part of the view identity. Masked leaves still check the full field list.
+
 ### Encryption at rest
 
 `index.store.type: encrypted` encrypts every shard file but commit
