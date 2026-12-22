@@ -1,7 +1,9 @@
 //! The index: applying commits, opening snapshots, sealing.
 
 mod attach;
+mod building;
 mod merge;
+mod open;
 
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
@@ -11,13 +13,17 @@ use lucene_store::directory::Directory;
 use crate::buffer::{Batch, Buffer, Ended};
 use crate::document::{check_batch, Change, Schema};
 use crate::gate::Gate;
+use crate::sealed::keys::{KeyRange, Keys};
 use crate::sealed::record::{Elsewhere, Id, Origin, Record, Source as Taken};
 use crate::sealed::{self, Sealed};
 use crate::snapshot::{Part, Snapshot, Source};
 use crate::versions::Versions;
 use crate::{Error, Result, Ts};
 
+use building::Building;
 pub use merge::{MergeStats, SegmentStats};
+pub use open::OpenOptions;
+use open::{open_all, version_open_at};
 
 /// The parts of the index, oldest first. Replaced whole, so whoever holds
 /// one keeps a consistent set.
@@ -101,6 +107,10 @@ pub struct VersionedIndex {
     /// Held for a whole merge: one at a time, beside a seal.
     merging: Mutex<()>,
     gate: Gate,
+    range: Option<KeyRange>,
+    built_from: Ts,
+    /// Taken last, under `writer` for a change.
+    building: Mutex<Option<Building>>,
 }
 
 impl VersionedIndex {
@@ -123,29 +133,37 @@ impl VersionedIndex {
     /// [`Error::Corrupt`] for a directory `seal` did not write, or wrote
     /// with another schema.
     pub fn open(schema: Schema, dirs: &[&dyn Directory]) -> Result<Self> {
+        Self::open_with(schema, dirs, OpenOptions::default())
+    }
+
+    /// [`Self::open`], with `options`.
+    ///
+    /// # Errors
+    /// As [`Self::open`].
+    pub fn open_with(
+        schema: Schema,
+        dirs: &[&dyn Directory],
+        options: OpenOptions,
+    ) -> Result<Self> {
         let schema = Arc::new(schema);
+        let opened = open_all(&schema, dirs, options.range.as_ref())?;
+        let building = options.building.then_some(Building {
+            unplaced: {
+                // Those still to come are later, or are here already.
+                let mut unplaced = opened.unplaced;
+                unplaced.sort_by_key(|(_, end)| *end);
+                unplaced
+            },
+        });
         let mut parts = Parts {
-            sealed: Vec::with_capacity(dirs.len()),
+            sealed: opened.sealed,
             frozen: Vec::new(),
             active: Arc::new(Buffer::new(Arc::clone(&schema))?),
             replaying: true,
             windows: false,
-            horizon: 0,
+            // Of the rows it was built from only those versions are there.
+            horizon: opened.horizon.max(options.built_from),
         };
-        let mut records: Vec<Record> = Vec::with_capacity(dirs.len());
-        for dir in dirs {
-            let opened = sealed::open(&schema, *dir)?;
-            for ended in &opened.record.elsewhere {
-                end_elsewhere(&parts.sealed, &records, &opened.sealed.id, ended)?;
-            }
-            parts.horizon = parts.horizon.max(opened.record.horizon);
-            parts.sealed.push(opened.sealed);
-            records.push(Record {
-                elsewhere: Vec::new(),
-                ends: Vec::new(),
-                ..opened.record
-            });
-        }
         parts.windows = parts.position().is_some();
         Ok(VersionedIndex {
             schema,
@@ -154,6 +172,9 @@ impl VersionedIndex {
             sealing: Mutex::new(()),
             merging: Mutex::new(()),
             gate: Gate::default(),
+            range: options.range,
+            built_from: options.built_from,
+            building: Mutex::new(building),
         })
     }
 
@@ -188,12 +209,18 @@ impl VersionedIndex {
         }
         check_batch(&self.schema, &changes)?;
         let _writer = self.writer.lock().map_err(|_| Error::Poisoned)?;
+        if ts <= self.built_from {
+            return Ok(());
+        }
+        let building = self.is_building();
         let mut commit = self.gate.commit(ts)?;
         let parts = self.parts();
         let mut ends = Vec::new();
         let mut batch = Batch::default();
         let mut skipped = true;
-        for change in changes {
+        let mut unplaced = Vec::new();
+        let ours = |c: &Change| self.range.as_ref().is_none_or(|r| r.contains(&c.key));
+        for change in changes.into_iter().filter(ours) {
             let newest = newest(&parts, &change.key, ts)?;
             match newest {
                 // Applied before, or superseded by a commit applied before.
@@ -201,7 +228,9 @@ impl VersionedIndex {
                 Some(Newest { end: Some(end), .. }) if end > ts => {
                     return Err(Error::OutOfOrder { ts, end });
                 }
-                Some(Newest { end: Some(_), .. }) | None => {}
+                Some(Newest { end: Some(_), .. }) => {}
+                None if building => unplaced.push(change.key.clone()),
+                None => {}
                 Some(n) => ends.push((change.key.clone(), n)),
             }
             skipped = false;
@@ -215,7 +244,11 @@ impl VersionedIndex {
         commit.mutate();
         // Checked above; a failure all the same leaves half a commit, which
         // the unfinished `commit` poisons the index for.
-        write(&parts, ts, ends, batch).map_err(|_| Error::Poisoned)?;
+        if let Some(building) = self.building().as_mut() {
+            let changes = unplaced.iter().map(|key| (key.clone(), ts));
+            building.unplaced.extend(changes);
+        }
+        write(&parts, ts, ends, unplaced, batch).map_err(|_| Error::Poisoned)?;
         if !skipped {
             parts.active.touch();
         }
@@ -230,12 +263,16 @@ impl VersionedIndex {
     /// [`Self::apply`], as for any read of its data.
     ///
     /// # Errors
-    /// [`Error::SnapshotTooOld`] below a seal's horizon, or what reading a
+    /// [`Error::SnapshotTooOld`] below a seal's horizon, [`Error::Building`]
+    /// before [`Self::complete`], or what reading a
     /// segment's timestamps fails with, for a snapshot older than its newest
     /// version.
     pub fn snapshot(&self, ts: Ts) -> Result<Snapshot> {
         if ts == Ts::MAX {
             return Err(Error::InvalidTimestamp(ts));
+        }
+        if self.is_building() {
+            return Err(Error::Building);
         }
         self.gate.snapshot(ts)?;
         let parts = self.parts();
@@ -256,7 +293,12 @@ impl VersionedIndex {
             mask: b.versions.visible_at(ts),
             source: Source::Buffer(Arc::clone(b)),
         }));
-        Ok(Snapshot::new(ts, Arc::clone(&self.schema), seen))
+        Ok(Snapshot::new(
+            ts,
+            Arc::clone(&self.schema),
+            self.range.clone(),
+            seen,
+        ))
     }
 
     /// Adds buffered vectors to their graphs. Commits do not, so they stay
@@ -396,7 +438,7 @@ impl VersionedIndex {
             Taken {
                 origin: Origin::Buffer(window.buffer.digest()),
                 docs,
-                dropped: dropped(versions, horizon),
+                dropped: versions.dead(horizon),
             },
         )];
         let mut stats = SealStats {
@@ -409,13 +451,23 @@ impl VersionedIndex {
         let without = source.dropped.clone();
         let record = || {
             let newest = (0..docs).filter_map(|doc| versions.of(doc));
+            let (elsewhere, unplaced) =
+                self.located(&self.parts().sealed, window.buffer.ended_elsewhere())?;
+            let source = moved[0].source.clone();
+            let mut keys = Keys::new(usize::try_from(source.kept()).unwrap_or(usize::MAX));
+            for doc in (0..docs).filter(|doc| source.place(*doc).is_some()) {
+                window.buffer.with_key(doc, |key| keys.add(key));
+            }
             let record = Record {
                 horizon,
                 newest: newest.map(|(begin, _)| begin).max().unwrap_or(0),
                 position: window.position,
-                elsewhere: located(&self.parts().sealed, window.buffer.ended_elsewhere())?,
+                elsewhere,
+                unplaced,
+                range: self.range.clone(),
+                keys,
                 ends: ends_of(&mut moved),
-                sources: vec![moved[0].source.clone()],
+                sources: vec![source],
                 known: Vec::new(),
             };
             stats.versions = usize::try_from(record.versions()?).map_err(|_| Error::Full)?;
@@ -431,7 +483,7 @@ impl VersionedIndex {
             configure,
             record,
         )?;
-        let opened = sealed::open(&self.schema, dir)?.sealed;
+        let opened = sealed::open(&self.schema, dir, self.range.as_ref())?.sealed;
         self.replace_window(&window.buffer, &mut moved, opened, horizon)?;
         Ok(Some(stats))
     }
@@ -483,6 +535,34 @@ impl VersionedIndex {
     }
 }
 
+impl VersionedIndex {
+    /// Where in `older` the versions are that `ended` says ended. The rest
+    /// have none to end: it was merged away since, or is among the rows an
+    /// index being built waits for, which is why those are returned too then.
+    #[allow(clippy::type_complexity)] // the two lists of a `Record`
+    fn located(
+        &self,
+        older: &[Arc<Sealed>],
+        ended: Vec<Ended>,
+    ) -> Result<(Vec<Elsewhere>, Vec<(Vec<u8>, Ts)>)> {
+        let building = self.is_building();
+        let mut out = Vec::with_capacity(ended.len());
+        let mut unplaced = Vec::new();
+        for Ended { key, end, at } in ended {
+            let at = match at {
+                Some(at) if older.iter().any(|s| s.id == at.0) => Some(at),
+                _ => find_ended(older, &key, end)?,
+            };
+            match at {
+                Some(at) => out.push(Elsewhere { key, end, at }),
+                None if building => unplaced.push((key, end)),
+                None => {}
+            }
+        }
+        Ok((out, unplaced))
+    }
+}
+
 /// `parts` with an empty active buffer, the one it had frozen.
 fn freeze(mut parts: Parts, position: Option<u64>, schema: &Arc<Schema>) -> Result<Parts> {
     let active = Arc::new(Buffer::new(Arc::clone(schema))?);
@@ -511,15 +591,6 @@ impl<'a> Moved<'a> {
             carried: 0,
         }
     }
-}
-
-/// The documents of `versions` that ended at or below `horizon`, ascending.
-fn dropped(versions: &Versions, horizon: Ts) -> Vec<u32> {
-    let ended = versions.ended().into_iter();
-    ended
-        .filter(|(_, end)| *end <= horizon)
-        .map(|(doc, _)| doc)
-        .collect()
 }
 
 /// The ends set so far on the documents taken over, by their places in the
@@ -556,20 +627,6 @@ fn carry(moved: &mut [Moved<'_>], to: &Versions) {
     }
 }
 
-/// Where in `older` the versions are that `ended` says ended. Those merged
-/// away since are left out: nothing is left to end.
-fn located(older: &[Arc<Sealed>], ended: Vec<Ended>) -> Result<Vec<Elsewhere>> {
-    let mut out = Vec::with_capacity(ended.len());
-    for Ended { key, end, at } in ended {
-        let at = match at {
-            Some(at) if older.iter().any(|s| s.id == at.0) => Some(at),
-            _ => find_ended(older, &key, end)?,
-        };
-        out.extend(at.map(|at| Elsewhere { key, end, at }));
-    }
-    Ok(out)
-}
-
 /// The version of `key` that ended at `end`.
 fn find_ended(older: &[Arc<Sealed>], key: &[u8], end: Ts) -> Result<Option<(Id, u32)>> {
     for sealed in older.iter().rev() {
@@ -580,44 +637,6 @@ fn find_ended(older: &[Arc<Sealed>], key: &[u8], end: Ts) -> Result<Option<(Id, 
         }
     }
     Ok(None)
-}
-
-/// Sets an end the segment `by` holds on the version it is of, in one of the
-/// `older` segments, whose records are `records`.
-fn end_elsewhere(
-    older: &[Arc<Sealed>],
-    records: &[Record],
-    by: &Id,
-    ended: &Elsewhere,
-) -> Result<()> {
-    let (id, doc) = ended.at;
-    if let Some(sealed) = older.iter().find(|s| s.id == id) {
-        sealed.versions.end(doc, ended.end);
-        return Ok(());
-    }
-    // It was merged since; or `by` was written after a merge, and these are
-    // that one's sources. A merge that saw `by` wrote its ends down. In the
-    // others the version is the one of the key that was open then.
-    let from = Origin::Segment(id);
-    for (sealed, record) in older.iter().zip(records).rev() {
-        if record.known.contains(by) {
-            if record.sources.iter().any(|s| s.origin == from) {
-                break;
-            }
-            continue;
-        }
-        let mut open = None;
-        for doc in sealed.find(&ended.key)? {
-            if sealed.versions.end_of(doc).is_none() && sealed.begins()?.of(doc)? < ended.end {
-                open = Some(doc);
-            }
-        }
-        if let Some(doc) = open {
-            sealed.versions.end(doc, ended.end);
-            break;
-        }
-    }
-    Ok(())
 }
 
 /// Under `u64::MAX` no snapshot could be opened ever again.
@@ -659,8 +678,19 @@ fn newest<'a>(parts: &'a Parts, key: &[u8], ts: Ts) -> Result<Option<Newest<'a>>
     Ok(None)
 }
 
-/// Applies one commit: what it ends, and its documents.
-fn write(parts: &Parts, ts: Ts, ends: Vec<(Vec<u8>, Newest<'_>)>, batch: Batch) -> Result<()> {
+/// Applies one commit: what it ends, those of keys not known here yet
+/// included, and its documents.
+fn write(
+    parts: &Parts,
+    ts: Ts,
+    ends: Vec<(Vec<u8>, Newest<'_>)>,
+    unplaced: Vec<Vec<u8>>,
+    batch: Batch,
+) -> Result<()> {
+    for key in unplaced {
+        let (end, at) = (ts, None);
+        parts.active.push_ended_elsewhere(Ended { key, end, at })?;
+    }
     for (key, newest) in ends {
         newest.versions.end(newest.doc, ts);
         if !newest.active {

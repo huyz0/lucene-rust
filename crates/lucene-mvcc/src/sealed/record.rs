@@ -12,11 +12,12 @@ use lucene_store::data_output::DataOutput;
 use lucene_store::directory::Directory;
 
 use super::corrupt;
+use super::keys::{KeyRange, Keys};
 use crate::{Error, Result, Ts};
 
 const FILE: &str = "mvcc.versions";
 const CODEC: &str = "LuceneMvccVersions";
-const VERSION: i32 = 0;
+const VERSION: i32 = 1;
 
 /// A sealed directory's identity: its commit's.
 pub(crate) type Id = [u8; ID_LENGTH];
@@ -80,10 +81,23 @@ pub(crate) struct Record {
     /// The segment's own documents that ended, ascending.
     pub(crate) ends: Vec<(u32, Ts)>,
     pub(crate) elsewhere: Vec<Elsewhere>,
+    /// Changes to keys an index still being built did not know: the first to a
+    /// key ends the version the rows it is built from have.
+    pub(crate) unplaced: Vec<(Vec<u8>, Ts)>,
+    /// The keys of the index that wrote it: a merge left the others out.
+    pub(crate) range: Option<KeyRange>,
+    /// Of the segment's documents.
+    pub(crate) keys: Keys,
 }
 
 fn write_length(out: &mut Vec<u8>, n: usize) -> Result<()> {
     out.write_vlong(i64::try_from(n).map_err(|_| Error::Full)?);
+    Ok(())
+}
+
+fn write_bytes(out: &mut Vec<u8>, bytes: &[u8]) -> Result<()> {
+    write_length(out, bytes.len())?;
+    out.write_bytes(bytes);
     Ok(())
 }
 
@@ -158,9 +172,33 @@ impl Record {
         for e in &self.elsewhere {
             write_length(&mut out, segments.partition_point(|id| *id < e.at.0))?;
             out.write_vlong(i64::from(e.at.1));
-            write_length(&mut out, e.key.len())?;
-            out.write_bytes(&e.key);
+            write_bytes(&mut out, &e.key)?;
             out.write_bytes(&e.end.to_le_bytes());
+        }
+        write_length(&mut out, self.unplaced.len())?;
+        for (key, end) in &self.unplaced {
+            write_bytes(&mut out, key)?;
+            out.write_bytes(&end.to_le_bytes());
+        }
+        // `0` without a range, `1` for one without an end.
+        out.write_byte(match &self.range {
+            None => 0,
+            Some(KeyRange { to: None, .. }) => 1,
+            Some(_) => 2,
+        });
+        if let Some(r) = &self.range {
+            write_bytes(&mut out, &r.from)?;
+            if let Some(to) = &r.to {
+                write_bytes(&mut out, to)?;
+            }
+        }
+        out.write_byte(u8::from(self.keys.bounds.is_some()));
+        for bound in self.keys.bounds.iter().flat_map(|(a, b)| [a, b]) {
+            write_bytes(&mut out, bound)?;
+        }
+        write_length(&mut out, self.keys.blocks.len())?;
+        for word in self.keys.blocks.as_flattened() {
+            out.write_bytes(&word.to_le_bytes());
         }
         codec_util::write_footer(&mut out);
         Ok(out)
@@ -236,13 +274,33 @@ impl Record {
                 return Ok(None);
             };
             let doc = number(input)?;
-            let mut key = vec![0; input.read_length("key")?];
-            input.read_bytes(&mut key)?;
             record.elsewhere.push(Elsewhere {
-                key,
+                key: bytes(input)?,
                 end: long(input)?,
                 at: (segment, doc),
             });
+        }
+        for _ in 0..input.read_vlong()? {
+            record.unplaced.push((bytes(input)?, long(input)?));
+        }
+        let ranged = input.read_byte()?;
+        if ranged > 0 {
+            record.range = Some(KeyRange {
+                from: bytes(input)?,
+                to: (ranged == 2).then(|| bytes(input)).transpose()?,
+            });
+        }
+        if input.read_byte()? == 1 {
+            record.keys.bounds = Some((bytes(input)?, bytes(input)?));
+        }
+        for _ in 0..input.read_vlong()? {
+            let mut block = [0; 8];
+            for word in &mut block {
+                let mut bytes = [0; 4];
+                input.read_bytes(&mut bytes)?;
+                *word = u32::from_le_bytes(bytes);
+            }
+            record.keys.blocks.push(block);
         }
         Ok(Some(record))
     }
@@ -252,6 +310,12 @@ fn long(input: &mut SliceInput<'_>) -> lucene_store::Result<u64> {
     let mut bytes = [0; 8];
     input.read_bytes(&mut bytes)?;
     Ok(u64::from_le_bytes(bytes))
+}
+
+fn bytes(input: &mut SliceInput<'_>) -> lucene_store::Result<Vec<u8>> {
+    let mut bytes = vec![0; input.read_length("key")?];
+    input.read_bytes(&mut bytes)?;
+    Ok(bytes)
 }
 
 fn id(input: &mut SliceInput<'_>) -> lucene_store::Result<Id> {
@@ -296,6 +360,17 @@ mod tests {
                 elsewhere("", 6, 8, 0),
                 elsewhere("a", 9, 9, u32::MAX),
             ],
+            range: Some(KeyRange {
+                from: b"a".to_vec(),
+                to: Some(b"zz\0".to_vec()),
+            }),
+            unplaced: vec![(b"b".to_vec(), 5), (Vec::new(), u64::MAX - 1)],
+            keys: {
+                let mut keys = Keys::new(60);
+                keys.add(b"a");
+                keys.add(b"zz");
+                keys
+            },
         }
     }
 
@@ -348,11 +423,15 @@ mod tests {
         assert!(matches!(e, Some(Error::Corrupt(_))), "{e:?}");
         let mut few = record();
         few.elsewhere.truncate(1);
+        few.unplaced.clear();
+        few.range = None;
+        few.keys = Keys::default();
         few.ends.clear();
         let mut out = few.encode().unwrap();
         // The one entry's segment, of a list of one: footer 16, end 8, key 1
-        // and its length 1, document 1.
-        let at = out.len() - 16 - 8 - 1 - 1 - 1 - 1;
+        // and its length 1, document 1. After it no change to an unknown key,
+        // no range and no keys.
+        let at = out.len() - 16 - 4 - 8 - 1 - 1 - 1 - 1;
         assert_eq!(out[at], 0);
         out[at] = 1;
         out.truncate(out.len() - 16);

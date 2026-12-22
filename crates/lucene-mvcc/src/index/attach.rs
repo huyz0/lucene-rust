@@ -7,6 +7,7 @@ use lucene_store::directory::Directory;
 
 use super::{Moved, VersionedIndex};
 use crate::sealed;
+use crate::sealed::keys::KeyRange;
 use crate::sealed::record::{Id, Origin, Record, Source};
 use crate::{Error, Result};
 
@@ -29,7 +30,8 @@ impl VersionedIndex {
     ///
     /// # Errors
     /// [`Error::NotAttachable`] when this index does not hold what the
-    /// segment was made of, one merged away since included, [`Error::Corrupt`] for a directory `seal` did not
+    /// segment was made of, one merged away since included, or has keys a
+    /// merge in an index of fewer left out, [`Error::Corrupt`] for a directory `seal` did not
     /// write. The index is as it was then.
     pub fn attach(&self, dir: &dyn Directory) -> Result<bool> {
         let (id, record) = sealed::read(&self.schema, dir)?;
@@ -63,7 +65,7 @@ impl VersionedIndex {
             return Err(Error::NotAttachable("its window held other versions"));
         }
         let mut moved = [Moved::new(&window.buffer.versions, source.clone())];
-        let opened = sealed::open(&self.schema, dir)?.sealed;
+        let opened = sealed::open(&self.schema, dir, self.range.as_ref())?.sealed;
         self.replace_window(&window.buffer, &mut moved, opened, record.horizon)?;
         Ok(true)
     }
@@ -83,11 +85,15 @@ impl VersionedIndex {
             .windows(record.sources.len())
             .position(|run| run.iter().zip(&record.sources).all(|(s, of)| holds(s, of)))
             .ok_or(Error::NotAttachable("what it merged is not here"))?;
+        let narrower = |r: &KeyRange| !r.covers(self.range.as_ref());
+        if record.range.as_ref().is_some_and(narrower) {
+            return Err(Error::NotAttachable("merged for fewer keys"));
+        }
         let merged = parts.sealed.iter().skip(first).zip(&record.sources);
         let mut moved: Vec<Moved<'_>> = merged
             .map(|(sealed, source)| Moved::new(&sealed.versions, source.clone()))
             .collect();
-        let opened = sealed::open(&self.schema, dir)?.sealed;
+        let opened = sealed::open(&self.schema, dir, self.range.as_ref())?.sealed;
         self.replace_segments(first, &mut moved, opened, record.horizon)?;
         Ok(true)
     }

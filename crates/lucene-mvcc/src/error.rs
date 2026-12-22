@@ -50,6 +50,10 @@ pub enum Error {
     /// another log, or already replaced.
     #[error("cannot attach: {0}")]
     NotAttachable(&'static str),
+    /// A snapshot of an index whose first segments are still to come
+    /// ([`crate::VersionedIndex::complete`]).
+    #[error("the index is still being built")]
+    Building,
     /// A thread panicked while it changed the index: reopen it.
     #[error("the index was left half-changed by a panic")]
     Poisoned,

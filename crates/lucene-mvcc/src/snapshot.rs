@@ -1,5 +1,7 @@
 //! Searching the index as of one timestamp.
 
+mod changes;
+
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -20,6 +22,7 @@ use lucene_util::fixed_bit_set::FixedBitSet;
 use crate::buffer::{Batch, Buffer};
 use crate::chunks::{self, Request, Terms, View};
 use crate::document::{check_batch, Change, Document, Schema};
+use crate::sealed::keys::KeyRange;
 use crate::sealed::Sealed;
 use crate::versions::{Mask, Totals};
 use crate::{Error, Result, Ts};
@@ -50,6 +53,8 @@ pub(crate) struct Part {
 pub struct Snapshot {
     ts: Ts,
     schema: Arc<Schema>,
+    /// The keys of the index, when not all.
+    range: Option<KeyRange>,
     parts: Vec<Part>,
 }
 
@@ -69,8 +74,18 @@ impl ScoringCollector for Bits {
 }
 
 impl Snapshot {
-    pub(crate) fn new(ts: Ts, schema: Arc<Schema>, parts: Vec<Part>) -> Self {
-        Snapshot { ts, schema, parts }
+    pub(crate) fn new(
+        ts: Ts,
+        schema: Arc<Schema>,
+        range: Option<KeyRange>,
+        parts: Vec<Part>,
+    ) -> Self {
+        Snapshot {
+            ts,
+            schema,
+            range,
+            parts,
+        }
     }
 
     /// The timestamp it reads at.
@@ -95,7 +110,8 @@ impl Snapshot {
     /// They are private to the result: nothing reaches the index, and a
     /// rollback only drops it. `changes` holds each key once, its latest
     /// change; a later statement of the transaction starts again from the
-    /// original snapshot or adds only what is new.
+    /// original snapshot or adds only what is new. Changes to keys outside
+    /// the index's range are left out, as a commit's are.
     ///
     /// # Errors
     /// As [`crate::VersionedIndex::apply`] for a bad batch.
@@ -104,7 +120,8 @@ impl Snapshot {
         let mut own = self.clone();
         let buffer = Buffer::new(Arc::clone(&self.schema))?;
         let mut batch = Batch::default();
-        for change in changes {
+        let ours = |c: &Change| self.range.as_ref().is_none_or(|r| r.contains(&c.key));
+        for change in changes.into_iter().filter(ours) {
             for part in &mut own.parts {
                 part.hide(&change.key)?;
             }

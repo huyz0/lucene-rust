@@ -5,11 +5,12 @@
 //! term, and binary doc values) and `_mvcc_begin`. A file beside the segment
 //! holds what else an index needs to open it, ends included ([`record`]).
 
+pub(crate) mod keys;
 pub(crate) mod record;
 
 use std::sync::Arc;
 
-use lucene_codecs::doc_values::{self, NumericReader};
+use lucene_codecs::doc_values::{self, BinaryEntry, NumericReader};
 use lucene_codecs::field_infos::{DocValuesSkipIndexType, DocValuesType, FieldInfo, IndexOptions};
 use lucene_codecs::stored_fields::{FieldValue, StoredField};
 use lucene_index::index_writer::{
@@ -21,11 +22,13 @@ use lucene_search::directory_reader::{DirectoryReader, SegmentReader};
 use lucene_search::query::TermQuery;
 use lucene_search::Collector;
 use lucene_store::directory::Directory;
+use lucene_util::fixed_bit_set::FixedBitSet;
 
 use crate::buffer::Buffer;
 use crate::document::Schema;
 use crate::versions::{Mask, Versions};
 use crate::{Error, Result, Ts};
+use keys::{KeyRange, Keys};
 use record::{Id, Record};
 
 const KEY: &str = "_mvcc_key";
@@ -218,6 +221,8 @@ pub(crate) struct Sealed {
     pub(crate) versions: Versions,
     /// The caller's log position its newest source ends at.
     pub(crate) position: Option<u64>,
+    /// Of the keys of its documents.
+    filter: Keys,
     reserved: Reserved,
 }
 
@@ -249,9 +254,15 @@ pub(crate) fn read(schema: &Schema, dir: &dyn Directory) -> Result<(Id, Record)>
 }
 
 /// Opens what [`write()`] or [`merge()`] left in `dir`. The documents'
-/// timestamps are not read: the record has what is needed of them.
-pub(crate) fn open(schema: &Schema, dir: &dyn Directory) -> Result<Opened> {
-    let (id, record) = read(schema, dir)?;
+/// timestamps are not read: the record has what is needed of them. Nor are
+/// their keys, unless some may be outside `range`: those are not seen.
+pub(crate) fn open(
+    schema: &Schema,
+    dir: &dyn Directory,
+    range: Option<&KeyRange>,
+) -> Result<Opened> {
+    let (id, mut record) = read(schema, dir)?;
+    let reserved = Reserved::of(schema)?;
     let reader = DirectoryReader::open(dir)?;
     let documents = match reader.segment_readers() {
         [] => 0,
@@ -263,7 +274,20 @@ pub(crate) fn open(schema: &Schema, dir: &dyn Directory) -> Result<Opened> {
         return Err(corrupt("not as many documents as versions"));
     }
     let len = usize::try_from(len).map_err(|_| Error::Full)?;
-    let versions = Versions::stored(len, record.newest);
+    let hidden = match (reader.segment_readers(), range) {
+        ([segment], Some(range)) if !record.keys.all_in(range) => {
+            let mut hidden = FixedBitSet::new(len);
+            for (doc, key) in (0..len).zip(SegmentKeys::of(segment, reserved.key)?) {
+                if !range.contains(&key?) {
+                    // FBS: `doc < len`, the bits it was made with.
+                    hidden.set(doc);
+                }
+            }
+            Some(hidden)
+        }
+        _ => None,
+    };
+    let versions = Versions::stored(len, record.newest, hidden);
     for &(doc, end) in &record.ends {
         versions.end(doc, end);
     }
@@ -271,22 +295,47 @@ pub(crate) fn open(schema: &Schema, dir: &dyn Directory) -> Result<Opened> {
         id,
         versions,
         position: record.position,
-        reserved: Reserved::of(schema)?,
+        filter: std::mem::take(&mut record.keys),
+        reserved,
         reader,
     });
     Ok(Opened { sealed, record })
 }
 
-fn key_of(segment: &SegmentReader, field: i32, doc: i32) -> Result<Vec<u8>> {
-    segment
-        .doc_values_for_field(field)
-        .and_then(|(meta, data)| Some((meta.binary_entry(field)?, data)))
-        .map(|(entry, data)| doc_values::binary_value(data, entry, doc))
-        .transpose()
-        .map_err(corrupt)?
-        .flatten()
-        .map(<[u8]>::to_vec)
-        .ok_or_else(|| corrupt("a document without a key"))
+/// The keys of a segment's documents, from the first on.
+pub(crate) struct SegmentKeys<'a> {
+    data: &'a [u8],
+    entry: &'a BinaryEntry,
+    next: i32,
+}
+
+impl<'a> SegmentKeys<'a> {
+    fn of(segment: &'a SegmentReader, field: i32) -> Result<Self> {
+        let values = segment.doc_values_for_field(field);
+        let (data, entry) = values
+            .and_then(|(meta, data)| Some((data, meta.binary_entry(field)?)))
+            .ok_or_else(|| corrupt("no keys"))?;
+        let next = 0;
+        Ok(SegmentKeys { data, entry, next })
+    }
+
+    fn get(&self, doc: i32) -> Result<Vec<u8>> {
+        doc_values::binary_value(self.data, self.entry, doc)
+            .map_err(corrupt)?
+            .map(<[u8]>::to_vec)
+            .ok_or_else(|| corrupt("a document without a key"))
+    }
+}
+
+/// Without an end: the caller knows how many documents there are.
+impl Iterator for SegmentKeys<'_> {
+    type Item = Result<Vec<u8>>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let key = self.get(self.next);
+        self.next = self.next.saturating_add(1);
+        Some(key)
+    }
 }
 
 /// A cursor over the begins of a segment's documents.
@@ -331,26 +380,40 @@ impl Sealed {
 
     /// The documents `ts` sees.
     pub(crate) fn visible_at(&self, ts: Ts) -> Result<Mask> {
-        self.versions.stored_at(ts, |ts| {
-            let mut begins = self.begins()?;
-            let mut later = Vec::new();
-            for doc in 0..u32::try_from(self.versions.len()).unwrap_or(u32::MAX) {
-                let begin = begins.of(doc)?;
-                if begin > ts {
-                    later.push((doc, begin));
-                }
+        self.versions.stored_at(ts, |ts| self.later(ts))
+    }
+
+    /// Which documents begin after `ts`, and when.
+    pub(crate) fn later(&self, ts: Ts) -> Result<Vec<(u32, Ts)>> {
+        let mut later = Vec::new();
+        if self.versions.newest() <= ts {
+            return Ok(later);
+        }
+        let mut begins = self.begins()?;
+        for doc in 0..u32::try_from(self.versions.len()).unwrap_or(u32::MAX) {
+            let begin = begins.of(doc)?;
+            if begin > ts && !self.versions.hides(doc) {
+                later.push((doc, begin));
             }
-            Ok(later)
-        })
+        }
+        Ok(later)
     }
 
     pub(crate) fn key(&self, doc: i32) -> Result<Vec<u8>> {
-        key_of(self.segment()?, self.reserved.key, doc)
+        self.keys()?.get(doc)
+    }
+
+    /// Its documents' keys.
+    pub(crate) fn keys(&self) -> Result<SegmentKeys<'_>> {
+        SegmentKeys::of(self.segment()?, self.reserved.key)
     }
 
     /// The documents that are versions of `key`, in commit order.
     pub(crate) fn find(&self, key: &[u8]) -> Result<Vec<u32>> {
         let mut docs = Docs(Vec::new());
+        if !self.filter.may_hold(key) {
+            return Ok(docs.0);
+        }
         let query = TermQuery::new(KEY, key.to_vec());
         let opened = self.reader.open_segments()?;
         for s in opened.as_open_segments() {

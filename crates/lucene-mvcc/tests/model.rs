@@ -10,7 +10,10 @@ use lucene_codecs::field_infos::{
 };
 use lucene_codecs::stored_fields::{FieldValue, StoredField};
 use lucene_index::index_writer::{InvertedField, InvertedTerms};
-use lucene_mvcc::{Change, Document, Error, Hit, Schema, SegmentStats, Snapshot, VersionedIndex};
+use lucene_mvcc::{
+    Change, Document, Error, Hit, KeyRange, OpenOptions, Schema, SegmentStats, Snapshot,
+    VersionedIndex,
+};
 use lucene_search::extended_query::{
     DocAndScoreQuery, NumericDocValuesRangeQuery, PointInSetQuery, PointRangeQuery,
 };
@@ -342,24 +345,86 @@ fn check(snapshot: &Snapshot, state: &State, rng: &mut Rng) {
 type Commit = Vec<(Vec<u8>, Option<Row>)>;
 
 /// One history: what each timestamp must show.
+#[derive(Default)]
 struct Model {
     /// `(timestamp, changes)` in apply order: the caller's log.
     log: Vec<(u64, Commit)>,
+    /// The keys the index has.
+    range: Option<KeyRange>,
 }
 
 impl Model {
     fn at(&self, ts: u64) -> State {
-        let mut commits: Vec<_> = self.log.iter().filter(|(t, _)| *t <= ts).collect();
-        commits.sort_by_key(|(t, _)| *t);
         let mut state = State::new();
-        for (key, row) in commits.into_iter().flat_map(|(_, c)| c) {
+        self.replay(ts, |_, key, row| {
             match row {
                 Some(row) => state.insert(key.clone(), row.clone()),
                 None => state.remove(key),
             };
-        }
+        });
         state
     }
+
+    /// Every change up to `ts`, in the order of their timestamps.
+    fn replay(&self, ts: u64, mut f: impl FnMut(u64, &Vec<u8>, &Option<Row>)) {
+        let mut commits: Vec<_> = self.log.iter().filter(|(t, _)| *t <= ts).collect();
+        commits.sort_by_key(|(t, _)| *t);
+        for (ts, commit) in commits {
+            for (key, row) in commit {
+                if self.range.as_ref().is_none_or(|r| r.contains(key)) {
+                    f(*ts, key, row);
+                }
+            }
+        }
+    }
+
+    /// The newest commit after `ts` and by `until` that wrote or ended a row
+    /// `matches` takes.
+    fn changed(&self, ts: u64, until: u64, matches: &Predicate) -> Option<u64> {
+        let mut state = State::new();
+        let mut newest = None;
+        self.replay(until, |at, key, row| {
+            let before = match row {
+                Some(row) => state.insert(key.clone(), row.clone()),
+                None => state.remove(key),
+            };
+            let touched = before.iter().chain(row).any(matches);
+            if at > ts && touched {
+                newest = Some(at);
+            }
+        });
+        newest
+    }
+
+    /// `snapshot`, just opened, knows of the changes after it.
+    fn check_changed(&self, snapshot: &Snapshot, until: u64, rng: &mut Rng) {
+        let every: Predicate = Box::new(|_| true);
+        let want = self.changed(snapshot.ts(), until, &every);
+        assert_eq!(snapshot.changed_until(until, None).unwrap(), want);
+        for (query, matches) in some(cases(rng), 3, rng) {
+            let want = self.changed(snapshot.ts(), until, &matches);
+            let clause = Clause::Boolean(Box::new(query));
+            let got = snapshot.changed_until(until, Some(&clause)).unwrap();
+            assert_eq!(got, want, "{clause:?} until {until}");
+        }
+    }
+}
+
+/// `range`, or a part of it.
+fn narrower(range: Option<KeyRange>, rng: &mut Rng) -> KeyRange {
+    let mut range = range.unwrap_or(KeyRange {
+        from: Vec::new(),
+        to: None,
+    });
+    let key = format!("k{}", rng.next(KEYS)).into_bytes();
+    if range.contains(&key) {
+        if rng.next(2) == 0 {
+            range.from = key;
+        } else {
+            range.to = Some(key);
+        }
+    }
+    range
 }
 
 fn changes(of: &[(Vec<u8>, Option<Row>)]) -> Vec<Change> {
@@ -387,7 +452,7 @@ fn random_changes(rng: &mut Rng, but: &BTreeSet<Vec<u8>>) -> Commit {
 fn run(seed: u64) {
     let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
     let mut index = VersionedIndex::new(schema()).unwrap();
-    let mut model = Model { log: Vec::new() };
+    let mut model = Model::default();
     let mut dirs: Vec<ByteBuffersDirectory> = Vec::new();
     let mut replay_from = 0;
     // The log's length before the first of the seals failed since the last.
@@ -490,7 +555,15 @@ fn run(seed: u64) {
             8 => {
                 // A restart, with the log replayed from before the seal.
                 let refs: Vec<&dyn Directory> = dirs.iter().map(|d| d as &dyn Directory).collect();
-                index = VersionedIndex::open(schema(), &refs).unwrap();
+                // Maybe as one of two it is split into.
+                if rng.next(6) == 0 {
+                    model.range = Some(narrower(model.range.take(), &mut rng));
+                }
+                let options = OpenOptions {
+                    range: model.range.clone(),
+                    ..OpenOptions::default()
+                };
+                index = VersionedIndex::open_with(schema(), &refs, options).unwrap();
                 failed = None;
                 let from = replay_from - rng.next(replay_from as u64 + 1) as usize;
                 for (ts, c) in &model.log[from..] {
@@ -509,6 +582,7 @@ fn run(seed: u64) {
                 assert_eq!(snapshot.ts(), ts);
                 let state = model.at(ts);
                 check(&snapshot, &state, &mut rng);
+                model.check_changed(&snapshot, ts + rng.next(now - ts + 3), &mut rng);
                 now = now.max(ts);
                 open.push((snapshot, state));
             }
@@ -522,6 +596,9 @@ fn run(seed: u64) {
                 check(&snapshot, &state, &mut rng);
                 for (step, seen) in [(own, mine), (again, twice)] {
                     for (key, row) in step {
+                        if model.range.as_ref().is_some_and(|r| !r.contains(&key)) {
+                            continue;
+                        }
                         match row {
                             Some(row) => state.insert(key, row),
                             None => state.remove(&key),
@@ -592,7 +669,7 @@ fn a_snapshot_repeats_its_scores() {
 fn buffered_scores_are_those_of_an_index_of_the_visible_rows() {
     let mut rng = Rng(5);
     let index = VersionedIndex::new(schema()).unwrap();
-    let mut model = Model { log: Vec::new() };
+    let mut model = Model::default();
     for ts in 1..200 {
         let c = random_changes(&mut rng, &BTreeSet::new());
         index.apply(ts, changes(&c)).unwrap();
@@ -1501,13 +1578,18 @@ fn byte_vectors_are_found_buffered_and_sealed() {
 /// the same positions. One seals and merges, and may be another one after a
 /// handover; the rest attach what it wrote, and a node may start again from
 /// the segments. Every node answers as the model at every step.
-fn run_nodes(seed: u64) {
+///
+/// The index begins empty, or from rows that were there: then the nodes
+/// apply the log while other indexes write segments of those rows, and each
+/// attaches them when it likes.
+fn run_nodes(seed: u64, built: bool) {
     struct Node {
         index: VersionedIndex,
         /// How much of the log it applied.
         applied: usize,
         /// How many of the leader's segments it attached.
         attached: usize,
+        building: bool,
     }
     #[derive(Clone)]
     enum Entry {
@@ -1515,21 +1597,69 @@ fn run_nodes(seed: u64) {
         Freeze,
     }
     let mut rng = Rng(seed.wrapping_mul(0xD6E8_FEB8_6659_FD93) | 1);
-    let new = || Node {
-        index: VersionedIndex::new(schema()).unwrap(),
-        applied: 0,
-        attached: 0,
-    };
-    let mut nodes = [new(), new(), new()];
-    let mut leader = 0;
+    let mut now = 10u64;
     // The first entry makes every node write whole windows only.
     let mut log: Vec<Entry> = vec![Entry::Freeze];
-    // Each written, in order, with the log it needs applied; and which of
-    // them make up the index now.
-    let mut written: Vec<(ByteBuffersDirectory, usize)> = Vec::new();
+    // Each written, in order, with the log it needs applied, and whether the
+    // rows the index is built from; and which of them make up the index now.
+    let mut written: Vec<(ByteBuffersDirectory, usize, bool)> = Vec::new();
     let mut current: Vec<usize> = Vec::new();
+    let mut options = OpenOptions::default();
+    if built {
+        for _ in 0..rng.next(20) {
+            now += 1;
+            let c = random_changes(&mut rng, &BTreeSet::new());
+            log.push(Entry::Commit(now, c));
+        }
+        if rng.next(2) == 0 {
+            options.range = Some(narrower(None, &mut rng));
+        }
+        options.built_from = now;
+        options.building = true;
+        let mut rows: BTreeMap<Vec<u8>, (u64, Option<Row>)> = BTreeMap::new();
+        for entry in &log {
+            if let Entry::Commit(ts, c) = entry {
+                rows.extend(c.iter().map(|(k, row)| (k.clone(), (*ts, row.clone()))));
+            }
+        }
+        // Two writers, the second one's in several segments.
+        let writers = [(); 2].map(|()| VersionedIndex::new(schema()).unwrap());
+        let mut seal = |index: &VersionedIndex| {
+            let dir = ByteBuffersDirectory::new();
+            if index.seal(&dir, 0).unwrap().is_some() {
+                written.push((dir, 0, true));
+            }
+        };
+        for (key, (ts, row)) in rows.into_iter().filter(|(_, (_, row))| row.is_some()) {
+            let to = &writers[rng.next(2) as usize];
+            to.apply(ts, changes(&[(key, row)])).unwrap();
+            if rng.next(20) == 0 {
+                seal(&writers[1]);
+            }
+        }
+        writers.iter().for_each(&mut seal);
+    }
+    let first_window = written.len();
+    let new = || Node {
+        index: VersionedIndex::open_with(schema(), &[], options.clone()).unwrap(),
+        applied: 0,
+        attached: first_window,
+        building: built,
+    };
+    let complete = |node: &mut Node, written: &[(ByteBuffersDirectory, usize, bool)]| {
+        let dirs: Vec<&dyn Directory> = written[..first_window]
+            .iter()
+            .map(|(dir, ..)| dir as &dyn Directory)
+            .collect();
+        assert_eq!(node.index.is_building(), node.building);
+        assert_eq!(node.index.complete(&dirs).unwrap(), node.building);
+        node.building = false;
+    };
+    // Whether the rows are part of `current`.
+    let mut complete_by_all = !built;
+    let mut nodes = [new(), new(), new()];
+    let mut leader = 0;
     let mut horizon = 0;
-    let mut now = 10u64;
     // Applies the log up to `to`; false when a snapshot forbids it.
     let apply = |node: &mut Node, log: &[Entry], to: usize| {
         for (at, entry) in log.iter().enumerate().take(to).skip(node.applied) {
@@ -1548,6 +1678,7 @@ fn run_nodes(seed: u64) {
                 Entry::Freeze => None,
             })
             .collect(),
+        range: options.range.clone(),
     };
     let mut handovers = 0;
     for _ in 0..150 {
@@ -1582,7 +1713,7 @@ fn run_nodes(seed: u64) {
                     assert_eq!(stats.position, node.index.position());
                     horizon = raised;
                     current.push(written.len());
-                    written.push((dir, log.len()));
+                    written.push((dir, log.len(), complete_by_all));
                     node.attached = written.len();
                 }
             }
@@ -1600,7 +1731,7 @@ fn run_nodes(seed: u64) {
                 node.index.merge(&sources, &dir, raised).unwrap();
                 horizon = raised;
                 current.splice(first..last, [written.len()]);
-                written.push((dir, log.len()));
+                written.push((dir, log.len(), complete_by_all));
                 node.attached = written.len();
             }
             10 => {
@@ -1610,7 +1741,10 @@ fn run_nodes(seed: u64) {
                     leader = who;
                     let node = &mut nodes[who];
                     apply(node, &log, log.len());
-                    for (dir, _) in &written[node.attached..] {
+                    if complete_by_all && node.building {
+                        complete(node, &written);
+                    }
+                    for (dir, ..) in &written[node.attached..] {
                         assert!(node.index.attach(dir).unwrap());
                         assert!(!node.index.attach(dir).unwrap());
                     }
@@ -1624,13 +1758,22 @@ fn run_nodes(seed: u64) {
                     .iter()
                     .map(|&i| &written[i].0 as &dyn Directory)
                     .collect();
-                let index = VersionedIndex::open(schema(), &dirs).unwrap();
+                let again = OpenOptions {
+                    building: !complete_by_all,
+                    ..options.clone()
+                };
+                let index = VersionedIndex::open_with(schema(), &dirs, again).unwrap();
+                if options.built_from > 0 && complete_by_all {
+                    let e = index.snapshot(options.built_from - 1).err();
+                    assert!(matches!(e, Some(Error::SnapshotTooOld { .. })), "{e:?}");
+                }
                 let after = index.position().map_or(0, |p| p as usize + 1);
                 let applied = after - rng.next(after as u64 + 1) as usize;
                 nodes[who] = Node {
                     index,
                     applied,
                     attached: written.len(),
+                    building: !complete_by_all,
                 };
                 apply(&mut nodes[who], &log, log.len());
             }
@@ -1638,20 +1781,37 @@ fn run_nodes(seed: u64) {
         // Another attaches what it is due, once its log is that far or a bit
         // before: windows are complete either way.
         let node = &mut nodes[who];
-        if let Some((dir, needs)) = written.get(node.attached) {
+        // Once merged into others they are not all there to be given again.
+        if built && rng.next(12) == 0 && (node.building || !complete_by_all) {
+            // The leader's makes them part of the index.
+            complete(node, &written);
+            if who == leader && !complete_by_all {
+                complete_by_all = true;
+                current.splice(0..0, 0..first_window);
+            }
+        }
+        if let Some((dir, needs, all)) = written.get(node.attached) {
             if rng.next(2) == 0 {
+                if *all && node.building {
+                    complete(node, &written);
+                }
                 apply(node, &log, *needs);
                 assert!(node.index.attach(dir).unwrap());
                 node.attached += 1;
             }
         }
         let node = &mut nodes[who];
-        if rng.next(3) == 0 {
+        if node.building {
+            assert!(matches!(node.index.snapshot(now), Err(Error::Building)));
+        } else if rng.next(3) == 0 {
             // Snapshots need every commit below them.
             apply(node, &log, log.len());
             let model = model(&log);
-            for ts in [horizon.max(now.saturating_sub(rng.next(30))), now] {
-                check(&node.index.snapshot(ts).unwrap(), &model.at(ts), &mut rng);
+            let oldest = horizon.max(options.built_from);
+            for ts in [oldest.max(now.saturating_sub(rng.next(30))), now] {
+                let snapshot = node.index.snapshot(ts).unwrap();
+                check(&snapshot, &model.at(ts), &mut rng);
+                model.check_changed(&snapshot, now, &mut rng);
             }
         }
     }
@@ -1662,7 +1822,163 @@ fn run_nodes(seed: u64) {
 fn nodes_that_take_over_each_others_segments_answer_as_the_model() {
     let seeds = std::env::var("MVCC_SEEDS").map_or(40, |s| s.parse().unwrap());
     for seed in 0..seeds {
-        run_nodes(seed);
+        run_nodes(seed, false);
+    }
+}
+
+#[test]
+fn an_index_built_from_rows_while_commits_go_on_answers_as_the_model() {
+    let seeds = std::env::var("MVCC_SEEDS").map_or(40, |s| s.parse().unwrap());
+    for seed in 0..seeds {
+        println!("seed {seed}");
+        run_nodes(seed, true);
+    }
+}
+
+/// What does not belong in an index is not attached.
+#[test]
+fn rows_and_merges_of_another_index_are_refused() {
+    let put = |k: &str| Change::upsert(k, body("a"));
+    let not_attachable = |r: lucene_mvcc::Result<bool>| {
+        assert!(matches!(r, Err(Error::NotAttachable(_))), "{r:?}");
+    };
+    let rows = ByteBuffersDirectory::new();
+    let writer = VersionedIndex::new(schema()).unwrap();
+    writer.apply(5, vec![put("k1"), put("k2")]).unwrap();
+    writer.seal(&rows, 0).unwrap().unwrap();
+    let built = |built_from, building| {
+        let options = OpenOptions {
+            built_from,
+            building,
+            range: None,
+        };
+        VersionedIndex::open_with(schema(), &[], options).unwrap()
+    };
+    // Rows from after they were to be read.
+    let index = built(4, true);
+    not_attachable(index.complete(&[&rows]));
+    assert!(index.is_building());
+    assert!(matches!(index.snapshot(9), Err(Error::Building)));
+    // Rows for an index that waits for none.
+    not_attachable(built(5, false).complete(&[&rows]));
+    let index = built(5, true);
+    // The rows have what was committed by then.
+    index.apply(5, vec![put("k3")]).unwrap();
+    index
+        .apply(6, vec![put("k2"), Change::delete("k1")])
+        .unwrap();
+    assert!(index.complete(&[&rows]).unwrap());
+    assert!(!index.complete(&[&rows]).unwrap());
+    let found = |ts| {
+        keys(
+            &index
+                .snapshot(ts)
+                .unwrap()
+                .search(&one(term("body", "a")), 9)
+                .unwrap(),
+        )
+    };
+    let names =
+        |of: &[&str]| -> BTreeSet<Vec<u8>> { of.iter().map(|k| k.as_bytes().to_vec()).collect() };
+    assert_eq!(found(5), names(&["k1", "k2"]));
+    assert_eq!(found(6), names(&["k2"]));
+
+    // A merge left out keys this one has.
+    let parent = [&rows as &dyn Directory];
+    let range = Some(KeyRange {
+        from: b"k2".to_vec(),
+        to: None,
+    });
+    let of = |range| {
+        let options = OpenOptions {
+            range,
+            ..OpenOptions::default()
+        };
+        VersionedIndex::open_with(schema(), &parent, options).unwrap()
+    };
+    let (half, all, other) = (of(range.clone()), of(None), of(range));
+    let merged = ByteBuffersDirectory::new();
+    let stats = half.merge(&parent, &merged, 0).unwrap();
+    assert_eq!((stats.versions, stats.dropped), (1, 1));
+    not_attachable(all.attach(&merged));
+    assert!(other.attach(&merged).unwrap());
+    // Another half's row is not seen here, committed or not.
+    let changes = || vec![put("k1"), put("k4")];
+    let own = other.snapshot(8).unwrap().with_own_writes(changes());
+    assert_eq!(own.unwrap().len(), 2);
+    other.apply(9, changes()).unwrap();
+    assert_eq!(other.snapshot(9).unwrap().len(), 2);
+}
+
+/// What happened to the other half's rows is no change to this one's.
+#[test]
+fn changes_outside_the_range_are_not_reported() {
+    let dirs = [ByteBuffersDirectory::new(), ByteBuffersDirectory::new()];
+    let index = VersionedIndex::new(schema()).unwrap();
+    let rows = ["k1", "k2"].map(|k| Change::upsert(k, body("a")));
+    index.apply(5, rows.into()).unwrap();
+    index.seal(&dirs[0], 0).unwrap().unwrap();
+    index.apply(6, vec![Change::delete("k2")]).unwrap();
+    index.apply(7, vec![Change::delete("k1")]).unwrap();
+    index
+        .apply(8, vec![Change::upsert("k1", body("a"))])
+        .unwrap();
+    index.seal(&dirs[1], 0).unwrap().unwrap();
+    let options = OpenOptions {
+        range: Some(KeyRange {
+            from: b"k2".to_vec(),
+            to: None,
+        }),
+        ..OpenOptions::default()
+    };
+    let parent = [&dirs[0] as &dyn Directory, &dirs[1]];
+    let half = VersionedIndex::open_with(schema(), &parent, options).unwrap();
+    let snapshot = half.snapshot(5).unwrap();
+    let clause = term("body", "a");
+    for (until, change) in [(5, None), (6, Some(6)), (9, Some(6))] {
+        for filter in [None, Some(&clause)] {
+            assert_eq!(snapshot.changed_until(until, filter).unwrap(), change);
+        }
+    }
+    let later = half.snapshot(6).unwrap();
+    assert_eq!(later.changed_until(9, None).unwrap(), None);
+    assert_eq!(
+        index.snapshot(6).unwrap().changed_until(9, None).unwrap(),
+        Some(8)
+    );
+}
+
+/// Commits that come while the rows are attached end their versions too.
+#[test]
+fn commits_during_completion_are_not_lost() {
+    const ROWS: u64 = 400;
+    let key = |i: u64| format!("k{i}");
+    let rows = ByteBuffersDirectory::new();
+    let writer = VersionedIndex::new(schema()).unwrap();
+    let all = (0..ROWS).map(|i| Change::upsert(key(i), body("a")));
+    writer.apply(1, all.collect()).unwrap();
+    writer.seal(&rows, 0).unwrap().unwrap();
+    for round in 0..30 {
+        let options = OpenOptions {
+            built_from: 1,
+            building: true,
+            range: None,
+        };
+        let index = VersionedIndex::open_with(schema(), &[], options).unwrap();
+        let started = std::sync::Barrier::new(2);
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                for i in 0..ROWS {
+                    if i == round * 5 {
+                        started.wait();
+                    }
+                    index.apply(2 + i, vec![Change::delete(key(i))]).unwrap();
+                }
+            });
+            started.wait();
+            assert!(index.complete(&[&rows]).unwrap());
+        });
+        assert_eq!(index.snapshot(2 + ROWS).unwrap().len(), 0, "round {round}");
     }
 }
 
