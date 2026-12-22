@@ -2639,6 +2639,8 @@ fn a_view_answers_doc_values_ranges_on_a_skip_indexed_field() {
     assert_eq!(total(&range(i64::MIN, i64::MAX)), 70);
     assert_eq!(total(&range(80, 90)), 0);
     assert_eq!(total(&set), 3);
+    let exists = tree(lucene_engine::query_blob::NODE_EXISTS, &[], None);
+    assert_eq!(total(&exists), 70);
     assert_eq!(ffi_live_view_close(view), 0);
 }
 

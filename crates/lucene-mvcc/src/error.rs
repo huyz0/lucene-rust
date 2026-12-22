@@ -36,6 +36,12 @@ pub enum Error {
     /// [`crate::Snapshot::search`]).
     #[error("query is not supported over buffered documents")]
     UnsupportedQuery,
+    /// A field without doc values, asked for its column.
+    #[error("field {0} has no doc values")]
+    NoColumn(String),
+    /// A document number a snapshot sees no document at.
+    #[error("no visible document is numbered {0}")]
+    NoDocument(i32),
     /// The buffer or a segment is out of document ids: seal first.
     #[error("the buffer is full")]
     Full,

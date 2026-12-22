@@ -1,11 +1,12 @@
 #![cfg(test)]
 #![allow(clippy::arithmetic_side_effects)]
 
-use lucene_codecs::field_infos::{FieldInfo, IndexOptions};
+use lucene_codecs::field_infos::{DocValuesSkipIndexType, DocValuesType, FieldInfo, IndexOptions};
 use lucene_index::index_writer::{InvertedField, InvertedTerms};
 use lucene_search::points_query::pack_i64;
 use lucene_search::query::{BooleanQuery, Clause, PointsRangeQuery, PrefixQuery, TermQuery};
 
+use super::shared::Held;
 use super::*;
 use crate::buffer::Batch;
 use crate::document::{Document, Schema};
@@ -53,14 +54,7 @@ fn a_run_shows_what_the_mask_shows() {
             len: seen,
             totals: Vec::new(),
         };
-        let chunk = Chunk {
-            start,
-            end,
-            segment: LiveSegment::build(&[], 0, &[]).unwrap(),
-            points: None,
-            docs: Vec::new(),
-        };
-        let live = chunk.live(&mask);
+        let live = slice(&mask.bits, start, end - start);
         assert_eq!(live.len(), end - start);
         for d in start..end {
             assert_eq!(live.get(d - start), mask.sees(d), "{d} of {start}..{end}");
@@ -109,7 +103,7 @@ fn batch(n: usize) -> Batch {
             ..Document::default()
         };
         if i % 3 > 0 {
-            doc = doc.with_long(1, i as i64);
+            doc = doc.with_long(1, i as i64).with_number(1, i as i64);
         }
         batch.push(i.to_be_bytes().to_vec(), doc);
     }
@@ -118,7 +112,11 @@ fn batch(n: usize) -> Batch {
 
 fn schema() -> Schema {
     let body = FieldInfo::new("body", 0).with_index_options(IndexOptions::DocsAndFreqs);
-    let number = |name, n| FieldInfo::new(name, n).with_points(1, 1, 8);
+    let number = |name, n| {
+        FieldInfo::new(name, n)
+            .with_points(1, 1, 8)
+            .with_doc_values(DocValuesType::Numeric, DocValuesSkipIndexType::None, -1)
+    };
     Schema::new(vec![body, number("n", 1), number("m", 2)]).unwrap()
 }
 
@@ -274,8 +272,7 @@ fn points_are_kept_whatever_the_words() {
     let views = view(&b, &with_range("b3", "n"), &old);
     let run = views[0].chunk.points.as_ref().unwrap();
     assert!(views.len() == 1 && Arc::ptr_eq(run, &then[0].1));
-    let kept = b.chunks.points.lock().unwrap();
-    let runs = |n: i32| kept.iter().find(|e| e.fields == [n]).unwrap().runs.len();
+    let runs = |n: i32| b.chunks.points.runs(&[n]);
     assert_eq!((runs(1), runs(2)), (2, 3));
 }
 
@@ -312,4 +309,70 @@ fn patterns_look_at_new_terms_alone() {
     assert_eq!(found(2_000), 1_111);
     b.push(1, batch(12_000)).unwrap();
     assert_eq!(found(12_000), 3_111);
+}
+
+#[test]
+fn columns_are_kept_by_field() {
+    let b = buffer(3_500);
+    let at = |fields: &[i32], len| b.chunks.columns(&b, fields, len).unwrap();
+    let first = at(&[1], 3_500);
+    let starts = |runs: &[Arc<Columns>]| runs.iter().map(|r| r.start).collect::<Vec<_>>();
+    assert_eq!(starts(&first), [0, 2048, 3072]);
+    assert_eq!(first.iter().map(|r| r.len()).sum::<usize>(), 3_500);
+    let same = |a: &[Arc<Columns>], b: &[Arc<Columns>]| {
+        let pairs = a.iter().zip(b);
+        pairs.filter(|(a, b)| Arc::ptr_eq(a, b)).count()
+    };
+    assert_eq!(same(&first, &at(&[1], 3_500)), 3);
+    // No document has the other field: a segment without it.
+    for run in at(&[2], 3_500) {
+        assert!(run.reader.field_infos().fields.is_empty());
+        assert_eq!(run.bytes(), 0);
+    }
+    for run in &first {
+        let info = &run.reader.field_infos().fields;
+        assert_eq!((info.len(), info[0].point_dimension_count), (1, 0));
+        assert!(run.bytes() > 0);
+        assert!(run.reader.doc_values_for_field(1).is_some());
+    }
+    assert_eq!(same(&first, &at(&[1, 2], 3_500)), 0);
+    // More documents: the last run is made again. An older snapshot uses it.
+    b.push(1, batch(1_000)).unwrap();
+    let then = at(&[1], 4_500);
+    assert_eq!(starts(&then), [0, 4096]);
+    let old = at(&[1], 3_500);
+    assert!(old.len() == 1 && Arc::ptr_eq(&old[0], &then[0]));
+    assert_eq!(b.chunks.columns.runs(&[1]), 2);
+}
+
+/// A run that takes so many bytes.
+struct Fake(usize);
+
+impl Held for Fake {
+    fn bytes(&self) -> usize {
+        self.0
+    }
+}
+
+#[test]
+fn fields_asked_for_last_stay() {
+    let shared = Shared::<Fake>::default();
+    let get = |field: i32, bytes| {
+        let run = shared.get(&[field], (0, 10), 0, || Ok(Fake(bytes)));
+        run.unwrap().0
+    };
+    let some = LEAST_BYTES / 3;
+    assert_eq!(
+        (get(1, some), get(2, some), get(3, some)),
+        (some, some, some)
+    );
+    // Kept, and the latest again.
+    assert_eq!(get(1, 7), some);
+    get(4, some);
+    let runs = |f: i32| shared.runs(&[f]);
+    assert_eq!((runs(1), runs(2), runs(3), runs(4)), (1, 0, 1, 1));
+    let failed = shared.get(&[5], (0, 10), 0, || Err(Error::Full));
+    assert!(matches!(failed, Err(Error::Full)));
+    assert_eq!((runs(5), runs(1), shared.reach(&[5])), (0, 1, 0));
+    assert_eq!(shared.reach(&[1]), 10);
 }

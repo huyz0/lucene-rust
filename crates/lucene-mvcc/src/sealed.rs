@@ -48,8 +48,13 @@ fn describe(schema: &Schema) -> String {
                 0 => String::new(),
                 n => format!(" {n} {}", f.point_num_bytes),
             };
+            // As with points, fields without them are described as before.
+            let values = match f.doc_values_type {
+                DocValuesType::None => String::new(),
+                of => format!(" {of:?} {:?}", f.doc_values_skip_index_type),
+            };
             format!(
-                "{:?} {:?} {} {} {:?} {:?}{points};",
+                "{:?} {:?} {} {} {:?} {:?}{points}{values};",
                 f.name,
                 f.index_options,
                 f.omit_norms,
@@ -342,7 +347,7 @@ impl Collector for Docs {
 
 impl Sealed {
     /// The one segment ([`open`] checked it).
-    fn segment(&self) -> Result<&SegmentReader> {
+    pub(crate) fn segment(&self) -> Result<&SegmentReader> {
         self.reader
             .segment_readers()
             .first()

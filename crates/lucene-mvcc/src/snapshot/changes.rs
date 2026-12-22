@@ -3,14 +3,11 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use lucene_search::index_searcher::IndexSearcher;
-use lucene_search::multi_segment::OpenSegment;
-use lucene_search::query::{BooleanQuery, Clause};
+use lucene_search::query::Clause;
 use lucene_util::fixed_bit_set::FixedBitSet;
 
-use super::{matching, Bits, Part, Snapshot, Source};
+use super::{matching, Part, Snapshot, Source};
 use crate::chunks::Request;
-use crate::sealed::Sealed;
 use crate::versions::Mask;
 use crate::{Result, Ts};
 
@@ -39,10 +36,7 @@ impl Snapshot {
             changed.retain(|_, ts| Some(*ts) > newest);
             if let (Some(clause), Some(request), false) = (filter, &request, changed.is_empty()) {
                 let of = mask(&changed, part.mask.len);
-                let matched = match &part.source {
-                    Source::Buffer(b) => matching(&self.schema, b, &of, clause, request)?,
-                    Source::Sealed(s) => matching_sealed(s, &of, clause, request)?,
-                };
+                let matched = matching(&self.schema, part, &of, clause, request)?;
                 changed.retain(|doc, _| {
                     let doc = usize::try_from(*doc).unwrap_or(usize::MAX);
                     doc < matched.len() && matched.get(doc)
@@ -88,31 +82,4 @@ fn mask(changed: &HashMap<u32, Ts>, len: usize) -> Mask {
         len,
         totals: Vec::new(),
     }
-}
-
-/// The documents of `sealed` that `mask` shows and `clause` matches.
-fn matching_sealed(
-    sealed: &Sealed,
-    mask: &Mask,
-    clause: &Clause,
-    request: &Request,
-) -> Result<FixedBitSet> {
-    let mut opened = sealed.reader.open_segments()?;
-    if request.points.is_some() {
-        opened.open_points()?;
-    }
-    let segments: Vec<OpenSegment<'_>> = opened
-        .as_open_segments()
-        .into_iter()
-        .map(|segment| OpenSegment {
-            live_docs: Some(&*mask.bits),
-            ..segment
-        })
-        .collect();
-    let mut query = BooleanQuery::new();
-    query.filter.push(clause.clone());
-    let mut bits = Bits(FixedBitSet::new(mask.len));
-    let norms = vec![None; segments.len()];
-    IndexSearcher::new(&segments, &norms)?.search_collector(&query, &mut bits)?;
-    Ok(bits.0)
 }

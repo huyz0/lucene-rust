@@ -1,6 +1,7 @@
 //! Searching the index as of one timestamp.
 
 mod changes;
+mod columns;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -26,6 +27,7 @@ use crate::sealed::keys::KeyRange;
 use crate::sealed::Sealed;
 use crate::versions::{Mask, Totals};
 use crate::{Error, Result, Ts};
+pub use columns::ColumnSegment;
 
 /// A match: the caller's key, and its score.
 #[derive(Debug, Clone, PartialEq)]
@@ -316,7 +318,8 @@ impl Snapshot {
         })
     }
 
-    fn hit(&self, doc: i32, score: f32) -> Result<Hit> {
+    /// The part document `doc` is in, and its number there.
+    fn part_of(&self, doc: i32) -> Option<(&Part, i32)> {
         let mut found = None;
         for (part, base) in self.parts.iter().zip(self.doc_bases()) {
             // Empty parts share their base with the next one: the last part
@@ -325,6 +328,11 @@ impl Snapshot {
                 found = Some((part, doc.saturating_sub(base)));
             }
         }
+        found
+    }
+
+    fn hit(&self, doc: i32, score: f32) -> Result<Hit> {
+        let found = self.part_of(doc);
         let (part, local) = found.ok_or_else(|| Error::Corrupt("a hit in no part".into()))?;
         Ok(Hit {
             key: part.key(local)?,
@@ -356,8 +364,6 @@ impl Snapshot {
     ) -> Result<Vec<Hit>> {
         // Checked as a document's vector is.
         self.schema.check(&Document {
-            inverted: Vec::new(),
-            points: Vec::new(),
             vectors: vec![DocumentVector {
                 field_name: field.to_string(),
                 value: match target {
@@ -365,6 +371,7 @@ impl Snapshot {
                     KnnTarget::Byte(v) => VectorValue::Byte(Arc::new(v.clone())),
                 },
             }],
+            ..Document::default()
         })?;
         let number = self.schema.number(field).unwrap_or(usize::MAX);
         if k == 0 {
@@ -415,7 +422,7 @@ impl Snapshot {
                     }
                     let filtered = match (filter, &request) {
                         (Some(clause), Some(request)) => {
-                            Some(matching(&self.schema, b, &part.mask, clause, request)?)
+                            Some(matching(&self.schema, part, &part.mask, clause, request)?)
                         }
                         _ => None,
                     };
@@ -447,31 +454,50 @@ impl Snapshot {
     }
 }
 
-/// The documents of `buffer` that `mask` shows and `clause` matches.
+/// The documents of `part` that `mask` shows and `clause` matches.
 fn matching(
     schema: &Schema,
-    buffer: &Buffer,
+    part: &Part,
     mask: &Mask,
     clause: &Clause,
     request: &Request,
 ) -> Result<FixedBitSet> {
-    let views = buffer
-        .chunks
-        .view(buffer, request, &chunks::terms(request), mask)?;
-    let inputs = views
-        .iter()
-        .map(|v| v.inputs(schema.infos()))
-        .collect::<lucene_search::Result<Vec<_>>>()?;
-    let segments: Vec<OpenSegment<'_>> = views
-        .iter()
-        .zip(&inputs)
-        .map(|(v, inputs)| v.segment(inputs, 0))
-        .collect();
+    match &part.source {
+        Source::Buffer(b) => {
+            let terms = chunks::terms(request);
+            let views = b.chunks.view(b, request, &terms, mask)?;
+            let inputs = views
+                .iter()
+                .map(|v| v.inputs(schema.infos()))
+                .collect::<lucene_search::Result<Vec<_>>>()?;
+            let segments = views
+                .iter()
+                .zip(&inputs)
+                .map(|(v, inputs)| v.segment(inputs, 0));
+            matched(&segments.collect::<Vec<_>>(), mask.len, clause)
+        }
+        Source::Sealed(s) => {
+            let mut opened = s.reader.open_segments()?;
+            if request.points.is_some() {
+                opened.open_points()?;
+            }
+            let segments = opened.as_open_segments().into_iter();
+            let segments = segments.map(|segment| OpenSegment {
+                live_docs: Some(&*mask.bits),
+                ..segment
+            });
+            matched(&segments.collect::<Vec<_>>(), mask.len, clause)
+        }
+    }
+}
+
+/// The documents of `segments`, `len` in all, that `clause` matches.
+fn matched(segments: &[OpenSegment<'_>], len: usize, clause: &Clause) -> Result<FixedBitSet> {
     let mut query = BooleanQuery::new();
     query.filter.push(clause.clone());
-    let mut bits = Bits(FixedBitSet::new(mask.len));
+    let mut bits = Bits(FixedBitSet::new(len));
     let norms = vec![None; segments.len()];
-    IndexSearcher::new(&segments, &norms)?.search_collector(&query, &mut bits)?;
+    IndexSearcher::new(segments, &norms)?.search_collector(&query, &mut bits)?;
     Ok(bits.0)
 }
 

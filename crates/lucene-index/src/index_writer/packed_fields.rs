@@ -108,13 +108,56 @@ impl PackedFields {
         limit: usize,
         mut f: impl FnMut(usize, &mut ExplicitFields) -> Result<()>,
     ) -> Result<()> {
+        let mut doc = ExplicitFields::default();
+        self.walk(start, limit, |i, held| {
+            match held {
+                Held::Packed(shape, r) => shape.decode_into(r, &mut doc)?,
+                Held::Kept(k) => doc.clone_from(k),
+            }
+            f(i, &mut doc)
+        })
+    }
+
+    /// Calls `f` with each doc value of documents `start..limit`: its
+    /// document, numbered from `start`, its field and itself. Nothing else of
+    /// them is decoded, and no value is copied.
+    pub(crate) fn for_each_doc_value(
+        &self,
+        start: usize,
+        limit: usize,
+        mut f: impl FnMut(usize, i32, Value<'_>) -> Result<()>,
+    ) -> Result<()> {
+        self.walk(start, limit, |i, held| match held {
+            Held::Packed(shape, r) => shape.doc_values(r, |field, value| f(i, field, value)),
+            Held::Kept(k) => k.doc_values.iter().try_for_each(|v| {
+                let value = match &v.value {
+                    FieldValue::Long(x) => Value::Long(*x),
+                    FieldValue::Int(x) => Value::Int(*x),
+                    FieldValue::Float(x) => Value::Float(*x),
+                    FieldValue::Double(x) => Value::Double(*x),
+                    FieldValue::Binary(b) => Value::Binary(b),
+                    FieldValue::String(s) => Value::String(s),
+                    FieldValue::Shared(s) => Value::String(s),
+                };
+                f(i, v.field_number, value)
+            }),
+        })
+    }
+
+    /// Calls `f` with where each of documents `start..limit` is held, which
+    /// reads it to its end; numbered from `start`.
+    fn walk(
+        &self,
+        start: usize,
+        limit: usize,
+        mut f: impl FnMut(usize, Held<'_, '_>) -> Result<()>,
+    ) -> Result<()> {
         let limit = limit.min(self.len);
         let first = self
             .block_starts
             .partition_point(|&(d, _)| d <= start)
             .saturating_sub(1);
         let (mut i, kept_before) = self.block_starts.get(first).copied().unwrap_or((0, 0));
-        let mut doc = ExplicitFields::default();
         let mut shape = Shape::default();
         let mut kept = self.kept.get(kept_before..).unwrap_or_default().iter();
         for block in self.blocks.get(first..).unwrap_or_default() {
@@ -127,30 +170,22 @@ impl PackedFields {
                 if i == limit {
                     return Ok(());
                 }
-                let wanted = i >= start;
-                match r.byte()? {
-                    PACKED => {
-                        shape.read(&mut r)?;
-                        if wanted {
-                            shape.decode_into(&mut r, &mut doc)?;
-                        } else {
-                            shape.skip(&mut r)?;
-                        }
-                    }
-                    SAME_SHAPE if wanted => shape.decode_into(&mut r, &mut doc)?,
-                    SAME_SHAPE => shape.skip(&mut r)?,
-                    KEPT => {
-                        let k = kept.next().ok_or_else(|| {
-                            explicit_error("packed fields: a kept document is missing")
-                        })?;
-                        if wanted {
-                            doc.clone_from(k);
-                        }
-                    }
-                    _ => return Err(corrupt()),
+                let kind = r.byte()?;
+                if kind == PACKED {
+                    shape.read(&mut r)?;
                 }
-                if wanted {
-                    f(i.wrapping_sub(start), &mut doc)?;
+                let k = match kind {
+                    PACKED | SAME_SHAPE => None,
+                    KEPT => Some(kept.next().ok_or_else(|| {
+                        explicit_error("packed fields: a kept document is missing")
+                    })?),
+                    _ => return Err(corrupt()),
+                };
+                match (k, i.checked_sub(start)) {
+                    (Some(k), Some(at)) => f(at, Held::Kept(k))?,
+                    (None, Some(at)) => f(at, Held::Packed(&shape, &mut r))?,
+                    (None, None) => shape.skip(&mut r)?,
+                    (Some(_), None) => {}
                 }
                 i = i.saturating_add(1);
             }
@@ -565,6 +600,27 @@ impl Shape {
         Ok(())
     }
 
+    /// Reads one document's values, giving `f` each doc value and its field.
+    fn doc_values(
+        &self,
+        r: &mut Reader<'_>,
+        mut f: impl FnMut(i32, Value<'_>) -> Result<()>,
+    ) -> Result<()> {
+        if !self.set {
+            return Err(corrupt());
+        }
+        for _ in self.inverted.iter().filter(|&&(_, has_norm)| has_norm) {
+            r.vlong()?;
+        }
+        for &(field, kind) in &self.doc_values {
+            f(field, read_value(r, kind)?)?;
+        }
+        for &(_, kind) in &self.points {
+            read_value(r, kind)?;
+        }
+        Ok(())
+    }
+
     /// Decodes one document's values over `out`, reusing its vectors.
     fn decode_into(&self, r: &mut Reader<'_>, out: &mut ExplicitFields) -> Result<()> {
         if !self.set {
@@ -611,8 +667,15 @@ impl Shape {
     }
 }
 
+/// Where a document is held.
+enum Held<'a, 'b> {
+    /// Its values are next in the reader, shaped so.
+    Packed(&'a Shape, &'a mut Reader<'b>),
+    Kept(&'a ExplicitFields),
+}
+
 /// A packed value, its bytes borrowed from the block.
-enum Value<'a> {
+pub(crate) enum Value<'a> {
     Long(i64),
     Int(i32),
     Float(f32),

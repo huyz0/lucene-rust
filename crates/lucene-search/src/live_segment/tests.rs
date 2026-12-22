@@ -878,3 +878,110 @@ fn given_statistics_replace_those_of_the_dictionaries() {
         assert_eq!(found(5), want.1[..want.1.len().min(5)], "{q:?}");
     }
 }
+
+/// Counts and sorts read a field's skip index: a buffer's run, whose fields
+/// are encoded when first read, has it as a written segment does.
+#[test]
+fn a_run_with_skip_indexes_counts_and_sorts_like_a_segment() {
+    use crate::extended_query::{ExtendedQuery, NumericDocValuesRangeQuery};
+    use crate::query::{FieldExistsQuery, MatchAllDocsQuery};
+    use crate::top_field::{search_sorted, SortField, SortType};
+    use lucene_codecs::field_infos::{DocValuesSkipIndexType, DocValuesType};
+    use lucene_codecs::stored_fields::{FieldValue, StoredField};
+    use lucene_index::concurrent_writer::{ConcurrentIndexWriter, LeanSegment};
+
+    const N: i32 = 5000;
+    let open = |dir| -> IndexWriter<'_> {
+        let mut w = IndexWriter::open(dir, Vec::new(), "Lucene104", LATEST).unwrap();
+        w.enable_explicit_documents().unwrap();
+        let skipped = DocValuesSkipIndexType::Range;
+        let city = FieldInfo::new("city", 0);
+        w.register_field(city.with_doc_values(DocValuesType::Sorted, skipped, -1))
+            .unwrap();
+        let num = FieldInfo::new("num", 1);
+        w.register_field(num.with_doc_values(DocValuesType::Numeric, skipped, -1))
+            .unwrap();
+        w
+    };
+    // The least of both come last.
+    let document = |i: i32| ExplicitDocument {
+        stored: Vec::new(),
+        fields: ExplicitFields {
+            doc_values: [
+                (0, FieldValue::Binary(format!("c{:05}", N - i).into_bytes())),
+                (1, FieldValue::Long(i64::from(N - i))),
+            ]
+            .into_iter()
+            .filter(|_| i % 5 > 0)
+            .map(|(field_number, value)| StoredField {
+                field_number,
+                value,
+            })
+            .collect(),
+            ..ExplicitFields::default()
+        },
+    };
+    let empty = ByteBuffersDirectory::new();
+    open(&empty).commit().unwrap();
+    let written = ByteBuffersDirectory::new();
+    let mut w = open(&written);
+    w.add_explicit_documents((0..N).map(document).collect())
+        .unwrap();
+    w.commit().unwrap();
+    let unused = ByteBuffersDirectory::new();
+    let w = ConcurrentIndexWriter::new(open(&unused), 1).unwrap();
+    w.enable_live_search().unwrap();
+    for i in 0..N {
+        // One at a time: together they would be a block.
+        w.add_explicit_documents(vec![document(i)]).unwrap();
+    }
+    let id = w.open_live_view(None).unwrap().buffers[0].id;
+    let none = std::collections::HashMap::new();
+    let lean = w.live_lean_segment(id, 0..N, none, &[], true, &unused, "_b");
+    let LeanSegment::Parts(parts, lazy) = lean.unwrap() else {
+        panic!("a run kept as columns is built in memory");
+    };
+    let run =
+        crate::directory_reader::SegmentReader::from_lean_parts("_b".into(), *parts, lazy).unwrap();
+    let run = DirectoryReader::open(&empty)
+        .unwrap()
+        .with_readers_appended(vec![run])
+        .unwrap();
+    let answers = |reader: &DirectoryReader| {
+        let opened = reader.open_segments().unwrap();
+        let segments = opened.as_open_segments();
+        let norms = vec![None; segments.len()];
+        let searcher = IndexSearcher::new(&segments, &norms).unwrap();
+        let count = |clause: Clause| {
+            let mut q = BooleanQuery::new();
+            q.filter.push(clause);
+            searcher.count(&q).unwrap()
+        };
+        let exists = |field| count(Clause::Exists(FieldExistsQuery::new(field)));
+        let range = NumericDocValuesRangeQuery::new("num", 1, 1000);
+        let range = ExtendedQuery::NumericDocValuesRange(range);
+        let counts = [
+            exists("city"),
+            exists("num"),
+            count(Clause::Extended(Box::new(range))),
+        ];
+        let mut all = BooleanQuery::new();
+        all.must.push(MatchAllDocsQuery::new(N).into());
+        let readers = reader.segment_readers();
+        let first = |mut by: SortField| {
+            by.missing = i64::MAX;
+            let top = search_sorted(&segments, readers, &all, &norms, &[by], 5, 10, None).unwrap();
+            top.hits.iter().map(|d| d.doc).collect::<Vec<i32>>()
+        };
+        let city = first(SortField::string("city", false));
+        (
+            counts,
+            city,
+            first(SortField::numeric("num", SortType::Long, false)),
+        )
+    };
+    let want = answers(&DirectoryReader::open(&written).unwrap());
+    let last = vec![4999, 4998, 4997, 4996, 4994];
+    assert_eq!(want, ([4000, 4000, 800], last.clone(), last));
+    assert_eq!(answers(&run), want);
+}

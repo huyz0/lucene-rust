@@ -11,6 +11,7 @@ use lucene_codecs::doc_values::{
 use lucene_codecs::field_infos::DocValuesType;
 use lucene_codecs::stored_fields::{FieldValue, StoredField};
 
+use crate::index_writer::packed_fields::Value;
 use crate::index_writer::PrebuiltDocValues;
 
 /// One field's values, by document, in the order the documents arrived.
@@ -221,6 +222,12 @@ impl Column {
     /// together, after every earlier document's. `false` when the field
     /// does not take it: a value of another kind.
     fn add(&mut self, doc: i32, value: &FieldValue) -> bool {
+        self.add_value(doc, number(value), bytes(value))
+    }
+
+    /// [`Self::add`] of a value that is a number or bytes, or neither.
+    #[inline]
+    fn add_value(&mut self, doc: i32, number: Option<i64>, bytes: Option<&[u8]>) -> bool {
         match self {
             // A single-valued field keeps a document's first value, as the
             // documents are read.
@@ -232,7 +239,7 @@ impl Column {
             Column::Terms {
                 set: false, docs, ..
             } if docs.last() == Some(&doc) => true,
-            Column::Numeric { docs, values } => match number(value) {
+            Column::Numeric { docs, values } => match number {
                 Some(v) => {
                     docs.push(doc);
                     values.push(v);
@@ -242,7 +249,7 @@ impl Column {
             },
             Column::SortedNumeric {
                 docs, ends, values, ..
-            } => match number(value) {
+            } => match number {
                 Some(v) => {
                     values.push(v);
                     bump(docs, ends, doc, values.len())
@@ -253,7 +260,7 @@ impl Column {
                 docs,
                 ends,
                 bytes: all,
-            } => match bytes(value) {
+            } => match bytes {
                 Some(b) => {
                     all.extend_from_slice(b);
                     bump(docs, ends, doc, all.len())
@@ -266,7 +273,7 @@ impl Column {
                 docs,
                 ends,
                 ids,
-            } => match bytes(value) {
+            } => match bytes {
                 Some(b) => match terms.id(b) {
                     Some(id) => {
                         ids.push(id);
@@ -560,6 +567,58 @@ impl<'a> KeywordRun<'a> {
 }
 
 impl DocValuesRun {
+    /// A run of `len` documents, numbered from 0, with no value yet; `None`
+    /// for a field without doc values.
+    pub(crate) fn empty(kind: DocValuesType, len: i32) -> Option<Self> {
+        Some(DocValuesRun {
+            start: 0,
+            end: len,
+            from: 0,
+            column: Column::new(kind)?,
+        })
+    }
+
+    /// Adds one of document `doc`'s values, after every earlier document's.
+    /// `false` when the field does not take it.
+    pub(crate) fn add(&mut self, doc: i32, value: &Value<'_>) -> bool {
+        match *value {
+            Value::Long(x) => self.column.add_value(doc, Some(x), None),
+            Value::Int(x) => self.column.add_value(doc, Some(x.into()), None),
+            Value::Binary(b) => self.column.add_value(doc, None, Some(b)),
+            Value::String(s) => self.column.add_value(doc, None, Some(s.as_bytes())),
+            Value::Float(_) | Value::Double(_) => false,
+        }
+    }
+
+    /// Once every value is in: a document's `SORTED_NUMERIC` ones came in
+    /// any order. What finds a term's id again is let go.
+    pub(crate) fn finish(&mut self) {
+        match &mut self.column {
+            Column::SortedNumeric { ends, values, .. } => {
+                let mut from = 0;
+                for &end in ends.iter() {
+                    let end = end as usize;
+                    if let Some(of) = values.get_mut(from..end) {
+                        of.sort_unstable();
+                    }
+                    from = end;
+                }
+            }
+            Column::Terms { terms, .. } => terms.ids = HashMap::new(),
+            Column::Numeric { .. } | Column::Binary { .. } => {}
+        }
+    }
+
+    /// Whether no document has a value.
+    pub(crate) fn is_empty(&self) -> bool {
+        match &self.column {
+            Column::Numeric { docs, .. }
+            | Column::SortedNumeric { docs, .. }
+            | Column::Binary { docs, .. }
+            | Column::Terms { docs, .. } => docs.is_empty(),
+        }
+    }
+
     /// A keyword field's values as they arrived; `None` for other types.
     pub(crate) fn keyword(&self) -> Option<KeywordRun<'_>> {
         match &self.column {
