@@ -345,6 +345,26 @@ pub(crate) enum SortColumn {
 }
 
 impl SortColumn {
+    /// A decoded keyword column's ordinal for `doc`, `-1` for none.
+    //
+    // SENTINEL: `-1` = "no value", as `OrdColumn::ord`'s; its callers
+    // (`OrdColumn::ord`, `LeafStr::quick_compare_bottom`) map it to the missing
+    // ordinal.
+    #[inline]
+    pub(crate) fn cached_ord(&self, doc: i32) -> Option<i32> {
+        match self {
+            // FBS: `ords` is a `Vec<i32>`, not a bit set; `get` bounds the index.
+            SortColumn::Ords(ords) | SortColumn::Terms { ords, .. } => {
+                usize::try_from(doc).ok().and_then(|i| ords.get(i)).copied()
+            }
+            SortColumn::Join(_) => None,
+            SortColumn::PointBlocks(_)
+            | SortColumn::Longs { .. }
+            | SortColumn::Multi { .. }
+            | SortColumn::Groups { .. } => None,
+        }
+    }
+
     fn ram_bytes(&self) -> usize {
         match self {
             SortColumn::PointBlocks(words) => words.capacity().saturating_mul(8),
