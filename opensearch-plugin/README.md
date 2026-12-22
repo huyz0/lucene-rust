@@ -244,3 +244,13 @@ The Rust side is plain C ABI, unit-tested without a JVM:
 downcalls reach directly, and `crates/lucene-ffi/src/ffm_bridge.rs` for what
 they lack (results handed back as Rust-allocated buffers, `docFreq`, the
 last-error slot).
+
+### Optional source transport
+
+A single plugin build works with stock OpenSearch 3.9.0 and the [experimental source transport](https://github.com/huyz0/OpenSearch/commit/199576f84ef77fbe41b764e4a253c921fde5beaa). Startup links the optional owned binary visitor once. Direct source responses additionally require both DirectResponseBytes and PendingHttpResponse, including failure cleanup before channel handoff. Stock and partially upgraded servers keep the heap response path. The compile-only OpenSearch signatures under src/optional are excluded from the plugin JAR.
+
+The node setting `search.accelerated.direct.source_cache_mb` controls reuse of decoded document results for unfiltered direct responses. It defaults to 0 (disabled), accepts 0–1024 MiB, and requires a restart to change. The cache can retain **plaintext** outside the Java heap until eviction or reader close. Leave it disabled for sensitive data or low reuse. It is only useful with the optional transport. It does not cache filtered, derived or live source responses.
+
+The configured limit bounds retained document bytes. In-flight responses hold separate references that survive eviction. A separate 128 MiB reservation limit covers outstanding response payloads and framing. Under pressure the response falls back to heap storage. These counters exclude metadata and allocator overhead.
+
+Inspect `core_owned_source`, `core_direct_response`, `native_source_live`, `native_source_fallbacks`, `decoded_hits`, `decoded_misses` and `decoded_bytes` at `/_plugins/accelerated/stats`.

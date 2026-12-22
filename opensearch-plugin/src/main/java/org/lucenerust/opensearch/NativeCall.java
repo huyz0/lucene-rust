@@ -27,6 +27,10 @@ final class NativeCall {
 
     static final class H {
         static final MethodHandle SET_LAST_ERROR = bind("ffi_jvm_set_last_error", FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_LONG));
+        static final MethodHandle DOCUMENT = bind(
+            "ffi_jvm_reader_document_alloc",
+            FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_INT, ADDRESS, ADDRESS)
+        );
         static final MethodHandle FREE_BYTES = bind("ffi_jvm_free_bytes", FunctionDescriptor.ofVoid(ADDRESS, JAVA_LONG));
     }
 
@@ -249,6 +253,10 @@ final class NativeCall {
 
     /** {@link #lendOwned} for a call that also takes fetch {@code flags} after the document. */
     static int lendOwned(MethodHandle call, long handle, int segment, int doc, int flags, NativeBridge.Borrowed use) throws IOException {
+        return lendOwned(call, handle, segment, doc, flags, null, use);
+    }
+
+    static int lendOwned(MethodHandle call, long handle, int segment, int doc, int flags, SourceLease lease, NativeBridge.Borrowed use) throws IOException {
         if (use == null) {
             return nullArgument("use");
         }
@@ -263,7 +271,8 @@ final class NativeCall {
         } catch (Throwable t) {
             throw rethrow(t);
         }
-        lend(bytes, use);
+        if (lease == null) lend(bytes, use);
+        else lease.read(bytes, use);
         return OK;
     }
 

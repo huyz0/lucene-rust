@@ -340,16 +340,18 @@ final class DirectSearch {
                     }
                     hits = hits.withFields(fields);
                 }
-                org.opensearch.core.common.bytes.BytesReference json = DirectResponse.write(index, searcher.getIndexReader(), start, window, hits, shape);
-                if (json == null) {
-                    return false;
+                try (SourceLease lease = CoreAccess.lease()) {
+                    org.opensearch.core.common.bytes.BytesReference json = DirectResponse.write(index, searcher.getIndexReader(), start, window, hits, shape, lease);
+                    if (json == null) {
+                        return false;
+                    }
+                    if (hits.docs() != null && hits.counts()[0] > window.from()) {
+                        ShardSearchCounts.fetch(shard, System.nanoTime() - fetchStart);
+                    }
+                    if (events != null) events.forEach(EventStatsManager::increment);
+                    reply(channel, index, source, json, start, hits.counts()[1], lease);
+                    return true;
                 }
-                if (hits.docs() != null && hits.counts()[0] > window.from()) {
-                    ShardSearchCounts.fetch(shard, System.nanoTime() - fetchStart);
-                }
-                if (events != null) events.forEach(EventStatsManager::increment);
-                reply(channel, index, source, json, start, hits.counts()[1]);
-                return true;
             }
         });
     }
@@ -500,13 +502,27 @@ final class DirectSearch {
         return new DirectResponse.Shape(fetch, totalAsInt, none == false);
     }
 
-    private void reply(RestChannel channel, String index, SearchSourceBuilder source, org.opensearch.core.common.bytes.BytesReference json, long start, long totalHits) {
+    private void reply(RestChannel channel, String index, SearchSourceBuilder source, org.opensearch.core.common.bytes.BytesReference json, long start, long totalHits, SourceLease lease) {
         long took = System.nanoTime() - start;
         stats.nativeQuery();
         stats.directSearch();
         stats.nativeTime(took);
         slowLog(index, took, source, totalHits);
-        channel.sendResponse(new BytesRestResponse(RestStatus.OK, "application/json", json));
+        BytesRestResponse response = new BytesRestResponse(RestStatus.OK, "application/json", json);
+        var body = lease != null && json instanceof org.opensearch.common.lease.Releasable r ? r : null;
+        if (body != null) lease.transfer();
+        boolean sent = false;
+        try {
+            channel.sendResponse(response);
+            sent = true;
+        } catch (RuntimeException | LinkageError failure) {
+            // sendResponse releases the HTTP request on entry. Retrying the action
+            // here could read a released request or send a second response.
+            logger.warn("accelerated-search: failed to send the direct response", failure);
+            channel.request().getHttpChannel().close();
+        } finally {
+            if (!sent && body != null) body.close();
+        }
     }
 
     /** The query slow log, as the index's thresholds have it: the first level (warn down to trace) whose threshold the search took. */

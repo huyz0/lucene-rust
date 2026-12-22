@@ -189,10 +189,6 @@ public final class NativeSearch {
                 JAVA_LONG
             )
         );
-        static final MethodHandle DOCUMENT = bind(
-            "ffi_jvm_reader_document_alloc",
-            FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_INT, JAVA_INT, ADDRESS, ADDRESS)
-        );
         static final MethodHandle DOC_VALUES = bind(
             "ffi_jvm_reader_doc_values_alloc",
             FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_INT, JAVA_INT, ADDRESS, JAVA_LONG, ADDRESS, ADDRESS)
@@ -981,7 +977,7 @@ public final class NativeSearch {
      * lent to {@code use} in native memory and freed when it returns.
      */
     public static int document(long handle, int segment, int doc, int flags, Borrowed use) throws IOException {
-        return lendOwned(H.DOCUMENT, handle, segment, doc, flags, use);
+        return lendOwned(NativeCall.H.DOCUMENT, handle, segment, doc, flags, use);
     }
 
     /**
