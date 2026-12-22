@@ -340,7 +340,9 @@ def fixed_salt(home):
 
 def run_side(stock, port, *, fetch_only=False):
     name = ("sec-stock-" if stock else "sec-plugin-") + secrets.token_hex(4)
-    password = "Xy7!" + secrets.token_hex(16)
+    # Without 1 and 5: read as "l" and "s", they make "f15" the user "fls",
+    # and security refuses a password like the user's name.
+    password = "Xy7!" + secrets.token_hex(16).replace("1", "6").replace("5", "7")
     spec = dict(keep=None, zips=[]) if stock else dict(
         keep=["opensearch-security", "opensearch-custom-codecs"], zips=[nodectl.latest_zip()], store_key=True)
     home = Path(nodectl.dist(name, **spec))

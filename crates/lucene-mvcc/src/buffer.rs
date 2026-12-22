@@ -9,7 +9,9 @@ use lucene_codecs::buffer_vectors::{BufferGraph, BufferVector};
 use lucene_codecs::points::PackedPointsField;
 use lucene_index::concurrent_writer::{LiveBuffer, LivePattern, LiveRequest, VersionBuffer};
 use lucene_index::index_writer::{BufferedDocument, DocumentVector};
-use lucene_index::index_writer::{ExplicitDocument, ExplicitFields, VectorValue};
+use lucene_index::index_writer::{
+    ExplicitDocument, ExplicitFields, LazyDocValues, LeanParts, VectorValue,
+};
 use lucene_util::fixed_bit_set::FixedBitSet;
 use lucene_util::string_helper::murmurhash3_x64_128;
 
@@ -44,6 +46,7 @@ impl Batch {
             fields: ExplicitFields {
                 inverted: doc.inverted,
                 points: doc.points,
+                doc_values: doc.doc_values,
                 ..ExplicitFields::default()
             },
         });
@@ -195,6 +198,18 @@ impl Buffer {
         self.versions.len().saturating_add(n) < 1 << 30
             && vectors.saturating_add(n) <= MAX_VECTORS
             && self.read().storage.has_room(&batch.docs)
+    }
+
+    /// The heap its documents and their keys take.
+    pub(crate) fn bytes(&self) -> usize {
+        let inner = self.read();
+        let ends = inner
+            .keys
+            .ends
+            .capacity()
+            .saturating_mul(size_of::<usize>());
+        let keys = inner.keys.bytes.capacity().saturating_add(ends);
+        inner.storage.ram_bytes().saturating_add(keys)
     }
 
     /// Nothing for a seal to write.
@@ -357,6 +372,15 @@ impl Buffer {
         fields: &[i32],
     ) -> Result<Vec<PackedPointsField>> {
         Ok(self.read().storage.points(docs, fields)?)
+    }
+
+    /// The doc values `fields` of documents `docs`, numbered from the first.
+    pub(crate) fn columns(
+        &self,
+        docs: Range<i32>,
+        fields: &[i32],
+    ) -> Result<(LeanParts, LazyDocValues)> {
+        Ok(self.read().storage.columns(docs, fields)?)
     }
 
     /// Inserts pending vectors into the graphs. Until then searches score

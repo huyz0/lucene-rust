@@ -508,6 +508,7 @@ fn open_doc_values(
                     field_number: field.number,
                     meta: Arc::clone(&meta),
                     data: Arc::clone(&data),
+                    skip: None,
                 });
             }
         }
@@ -520,6 +521,7 @@ fn open_doc_values(
                 field_number: field.number,
                 meta: Arc::new(meta),
                 data: Arc::new(data),
+                skip: None,
             });
             continue;
         }
@@ -554,6 +556,7 @@ fn open_doc_values(
             field_number: field.number,
             meta: Arc::new(meta),
             data: Arc::new(data_bytes),
+            skip: None,
         });
     }
     Ok(OpenedDocValues {

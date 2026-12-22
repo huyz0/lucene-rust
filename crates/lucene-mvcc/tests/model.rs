@@ -6,7 +6,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use lucene_codecs::field_infos::{
-    FieldInfo, IndexOptions, VectorEncoding, VectorSimilarityFunction,
+    DocValuesSkipIndexType, DocValuesType, FieldInfo, IndexOptions, VectorEncoding,
+    VectorSimilarityFunction,
 };
 use lucene_codecs::stored_fields::{FieldValue, StoredField};
 use lucene_index::index_writer::{InvertedField, InvertedTerms};
@@ -14,6 +15,7 @@ use lucene_mvcc::{
     Change, Document, Error, Hit, KeyRange, OpenOptions, Schema, SegmentStats, Snapshot,
     VersionedIndex,
 };
+use lucene_search::directory_reader::SegmentReader;
 use lucene_search::extended_query::{
     DocAndScoreQuery, NumericDocValuesRangeQuery, PointInSetQuery, PointRangeQuery,
 };
@@ -23,6 +25,7 @@ use lucene_search::query::{
     BooleanQuery, BoostQuery, Clause, ConstantScoreQuery, DisjunctionMaxQuery, FuzzyQuery,
     PhraseQuery, PointsRangeQuery, PrefixQuery, RegexpQuery, TermQuery, WildcardQuery,
 };
+use lucene_search::reader::{DocValuesIterator, LeafReader};
 use lucene_store::byte_buffers_directory::ByteBuffersDirectory;
 use lucene_store::directory::Directory;
 use lucene_store::index_output::FsIndexOutput;
@@ -83,7 +86,19 @@ impl Row {
             norm: None,
         });
         for n in &self.numbers {
-            doc = doc.with_long(3, *n);
+            doc = doc.with_long(3, *n).with_number(3, *n);
+        }
+        for (field, values) in COLUMNS.iter().zip(self.columns()).skip(1) {
+            for v in values {
+                doc = match v {
+                    Value::Number(n) => doc.with_number(field.1, n),
+                    Value::Bytes(b) => doc.with_bytes(field.1, &b),
+                };
+            }
+        }
+        // A set holds each value once, however often it is given.
+        for t in self.tags.iter().take(1) {
+            doc = doc.with_bytes(8, t.as_bytes());
         }
         doc.points.extend(self.place.map(|p| StoredField {
             field_number: 4,
@@ -96,7 +111,145 @@ impl Row {
     }
 }
 
+/// The fields with doc values, their number and type.
+const COLUMNS: [(&str, i32, DocValuesType); 5] = [
+    ("num", 3, DocValuesType::SortedNumeric),
+    ("rank", 5, DocValuesType::Numeric),
+    ("raw", 6, DocValuesType::Binary),
+    ("city", 7, DocValuesType::Sorted),
+    ("label", 8, DocValuesType::SortedSet),
+];
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum Value {
+    Number(i64),
+    Bytes(Vec<u8>),
+}
+
+impl Row {
+    /// By position in [`COLUMNS`], its values, ascending.
+    fn columns(&self) -> [Vec<Value>; 5] {
+        let bytes = |s: &String| Value::Bytes(s.clone().into_bytes());
+        let mut numbers: Vec<_> = self.numbers.iter().map(|n| Value::Number(*n)).collect();
+        numbers.sort();
+        [
+            numbers.clone(),
+            numbers.into_iter().take(1).collect(),
+            (!self.tags.is_empty())
+                .then(|| bytes(&self.body.join(" ")))
+                .into_iter()
+                .collect(),
+            self.body
+                .first()
+                .iter()
+                .take(self.body.len() % 3)
+                .map(|w| bytes(w))
+                .collect(),
+            self.tags.iter().map(bytes).collect(),
+        ]
+    }
+}
+
+/// `field`'s values in each of `docs`, ascending, of `reader`.
+fn values(reader: &SegmentReader, field: &str, of: DocValuesType, docs: &[i32]) -> Vec<Vec<Value>> {
+    /// `read` for the documents `values` has, nothing for the others.
+    fn each<T: DocValuesIterator + ?Sized>(
+        values: Option<Box<T>>,
+        docs: &[i32],
+        read: impl Fn(&mut T) -> Vec<Value>,
+    ) -> Vec<Vec<Value>> {
+        let Some(mut values) = values else {
+            return vec![Vec::new(); docs.len()];
+        };
+        let docs = docs.iter();
+        docs.map(|doc| match values.advance_exact(*doc).unwrap() {
+            true => read(&mut values),
+            false => Vec::new(),
+        })
+        .collect()
+    }
+    match of {
+        DocValuesType::Numeric => each(reader.numeric_doc_values(field).unwrap(), docs, |v| {
+            vec![Value::Number(v.long_value())]
+        }),
+        DocValuesType::SortedNumeric => each(
+            reader.sorted_numeric_doc_values(field).unwrap(),
+            docs,
+            |v| {
+                let values = (0..v.doc_value_count()).map(|_| v.next_value().unwrap());
+                values.map(Value::Number).collect()
+            },
+        ),
+        DocValuesType::Binary => each(reader.binary_doc_values(field).unwrap(), docs, |v| {
+            vec![Value::Bytes(v.binary_value().to_vec())]
+        }),
+        DocValuesType::Sorted => each(reader.sorted_doc_values(field).unwrap(), docs, |v| {
+            vec![Value::Bytes(v.lookup_ord(v.ord_value()).unwrap())]
+        }),
+        DocValuesType::SortedSet => each(reader.sorted_set_doc_values(field).unwrap(), docs, |v| {
+            let ords: Vec<i64> = (0..v.doc_value_count())
+                .map(|_| v.next_ord().unwrap())
+                .collect();
+            let terms = ords.into_iter().map(|o| v.lookup_ord(o).unwrap());
+            terms.map(Value::Bytes).collect()
+        }),
+        DocValuesType::None => unreachable!(),
+    }
+}
+
+/// What `snapshot`'s columns say of the rows `filter` takes, by key.
+fn check_columns(snapshot: &Snapshot, state: &State, rng: &mut Rng) {
+    let every: Predicate = Box::new(|_| true);
+    let mut asked = vec![(None, every)];
+    for (q, matches) in some(cases(rng), 1, rng) {
+        asked.push((Some(Clause::Boolean(Box::new(q))), matches));
+    }
+    for (filter, matches) in asked {
+        let fields: Vec<_> = COLUMNS
+            .iter()
+            .enumerate()
+            .filter(|_| rng.next(2) > 0)
+            .collect();
+        let names: Vec<&str> = fields.iter().map(|(_, f)| f.0).rev().collect();
+        let mut seen = BTreeSet::new();
+        let mut next = 0;
+        for segment in snapshot.columns(&names, filter.as_ref()).unwrap() {
+            let reader = segment.reader();
+            for info in &reader.field_infos().fields {
+                // A field with a skip index in name only would be read as empty.
+                let said = info.doc_values_skip_index_type != DocValuesSkipIndexType::None;
+                let skipper = reader.doc_values_skip_index(info.number).unwrap();
+                assert_eq!(said, skipper.is_some(), "{info:?}");
+            }
+            let live = segment.live();
+            let shown = |doc: i32| live.is_none_or(|l| l.get(doc as usize));
+            let docs: Vec<i32> = (0..reader.max_doc).filter(|d| shown(*d)).collect();
+            let (first, last) = (docs[0], docs[docs.len() - 1]);
+            assert!(segment.doc_base() + first >= next, "out of order");
+            next = segment.doc_base() + last + 1;
+            assert_eq!(live.is_none(), docs.len() == reader.max_doc as usize);
+            let keys = docs.iter().map(|d| snapshot.key(segment.doc_base() + d));
+            let keys: Vec<Vec<u8>> = keys.map(|k| k.unwrap()).collect();
+            for (i, (name, _, of)) in &fields {
+                let want = keys.iter().map(|k| state[k].columns()[*i].clone());
+                let got = values(reader, name, *of, &docs);
+                assert_eq!(got, want.collect::<Vec<_>>(), "{name} of {keys:?}");
+            }
+            for key in keys {
+                assert!(seen.insert(key), "a key twice");
+            }
+        }
+        let want = state.iter().filter(|(_, r)| matches(r));
+        assert_eq!(seen, want.map(|(k, _)| k.clone()).collect(), "{filter:?}");
+    }
+}
+
 fn schema() -> Schema {
+    let skipped = DocValuesSkipIndexType::Range;
+    let column = |i: usize| {
+        let (name, number, of) = COLUMNS[i];
+        FieldInfo::new(name, number).with_doc_values(of, DocValuesSkipIndexType::None, -1)
+    };
     Schema::new(vec![
         FieldInfo::new("body", 0).with_index_options(IndexOptions::DocsAndFreqsAndPositions),
         FieldInfo::new("tag", 1)
@@ -107,8 +260,12 @@ fn schema() -> Schema {
             VectorEncoding::Float32,
             VectorSimilarityFunction::Euclidean,
         ),
-        FieldInfo::new("num", 3).with_points(1, 1, 8),
+        column(0).with_points(1, 1, 8),
         FieldInfo::new("place", 4).with_points(2, 2, 4),
+        column(1).with_doc_values(DocValuesType::Numeric, skipped, -1),
+        column(2),
+        column(3).with_doc_values(DocValuesType::Sorted, skipped, -1),
+        column(4),
     ])
     .unwrap()
 }
@@ -303,6 +460,7 @@ fn check(snapshot: &Snapshot, state: &State, rng: &mut Rng) {
         let few = snapshot.search(&query, 3).unwrap();
         assert_eq!(few, hits[..hits.len().min(3)]);
     }
+    check_columns(snapshot, state, rng);
     let target: Vec<f32> = (0..4).map(|_| rng.next(1000) as f32 / 100.0).collect();
     let filters = some(cases(rng), 2, rng);
     let filters = filters.into_iter().map(|(q, matches)| {
@@ -1075,6 +1233,7 @@ fn concurrent_snapshots_see_whole_commits() {
         Document::default()
             .with_text(0, &[w])
             .with_keyword(1, b"t")
+            .with_number(5, ts as i64)
             .with_vector("vec", vec![ts as f32, 0.0, 0.0, 0.0])
     };
     let merged = ByteBuffersDirectory::new();
@@ -1126,6 +1285,14 @@ fn concurrent_snapshots_see_whole_commits() {
                         q.must.push(term("body", word));
                         assert_eq!(snapshot.count(&q).unwrap(), n, "{word} at {ts}");
                     }
+                    let ranks = snapshot.columns(&["rank"], None).unwrap();
+                    let ranks = ranks.iter().flat_map(|s| {
+                        let shown = |d: &i32| s.live().is_none_or(|l| l.get(*d as usize));
+                        let docs: Vec<i32> = (0..s.reader().max_doc).filter(shown).collect();
+                        values(s.reader(), "rank", DocValuesType::Numeric, &docs)
+                    });
+                    let ranks: Vec<_> = ranks.collect();
+                    assert_eq!(ranks, vec![vec![Value::Number(ts as i64)]; 2]);
                     let target = KnnTarget::Float(vec![ts as f32, 0.0, 0.0, 0.0]);
                     let hits = snapshot.knn("vec", &target, 5, 5, 0, None).unwrap();
                     assert_eq!(hits.len(), 2);
@@ -1234,6 +1401,19 @@ fn refusals_change_nothing() {
         Document::default()
             .with_vector("vec", vec![0.0; 4])
             .with_vector("vec", vec![0.0; 4]),
+        // No doc values, no such field, a value of another type, two where
+        // there is one, and a term too long.
+        Document::default().with_number(0, 1),
+        Document::default().with_number(99, 1),
+        Document::default().with_number(-1, 1),
+        Document::default().with_bytes(3, b"x"),
+        Document::default().with_number(6, 1),
+        Document::default().with_number(5, 1).with_number(5, 1),
+        Document::default().with_bytes(6, b"x").with_bytes(6, b"y"),
+        Document::default().with_bytes(7, b"x").with_bytes(7, b"y"),
+        Document::default().with_bytes(6, &[b'x'; 32_767]),
+        Document::default().with_bytes(7, &[b'x'; 32_767]),
+        Document::default().with_bytes(8, &[b'x'; 32_767]),
         // Not a points field, no such field, and a point too short.
         Document::default().with_long(0, 1),
         Document::default().with_long(-1, 1),
@@ -1408,7 +1588,7 @@ fn a_failed_seal_keeps_the_versions_and_the_next_one_writes_them() {
     // Reopened, the end of `a`'s first version is found in the second one.
     let index = VersionedIndex::open(schema(), &[&dirs[0], &dirs[1]]).unwrap();
     assert_eq!(index.snapshot(2).unwrap().len(), 2);
-    assert_eq!(index.schema().fields().len(), 5);
+    assert_eq!(index.schema().fields().len(), 9);
 }
 
 #[test]
@@ -1470,7 +1650,12 @@ fn directories_seal_did_not_write_are_refused() {
     // Or its points of another width.
     let mut narrower = schema().fields().to_vec();
     narrower[3].point_num_bytes = 4;
-    let changed = [renamed, narrower].map(|f| Schema::new(f).unwrap());
+    // Or its values of another type, or skipped over.
+    let mut single = schema().fields().to_vec();
+    single[8].doc_values_type = DocValuesType::Sorted;
+    let mut skipped = schema().fields().to_vec();
+    skipped[8].doc_values_skip_index_type = DocValuesSkipIndexType::Range;
+    let changed = [renamed, narrower, single, skipped].map(|f| Schema::new(f).unwrap());
     for schema in changed.into_iter().chain([other]) {
         let e = VersionedIndex::open(schema, &[&dir]).err();
         assert!(matches!(e, Some(Error::Corrupt(_))), "{e:?}");
@@ -1482,7 +1667,6 @@ fn directories_seal_did_not_write_are_refused() {
 
 #[test]
 fn schemas_the_index_cannot_hold_are_refused() {
-    use lucene_codecs::field_infos::{DocValuesSkipIndexType, DocValuesType};
     let text = |name: &str, n| FieldInfo::new(name, n).with_index_options(IndexOptions::Docs);
     let bad = [
         vec![text("a", 1)],
@@ -1500,8 +1684,9 @@ fn schemas_the_index_cannot_hold_are_refused() {
         vec![text("a", 0).with_store_term_vectors(true)],
         vec![text("a", 0).with_store_payloads(true)],
         vec![text("a", 0).with_doc_values(
-            DocValuesType::Numeric,
-            DocValuesSkipIndexType::None,
+            // Lucene keeps no ranges of bytes.
+            DocValuesType::Binary,
+            DocValuesSkipIndexType::Range,
             -1,
         )],
         vec![FieldInfo::new("a", 0)
@@ -2248,4 +2433,114 @@ fn ranges_and_patterns_on_any_field_answer_alike_everywhere() {
     same(&index.snapshot(2).unwrap(), "buffered");
     index.seal(&ByteBuffersDirectory::new(), 0).unwrap();
     same(&index.snapshot(2).unwrap(), "sealed");
+}
+
+/// Segments with and without a value, and longer ones, read alike.
+#[test]
+fn columns_are_the_same_buffered_and_sealed() {
+    let mut rng = Rng(77);
+    let rows: Vec<Row> = (0..3_000).map(|_| Row::random(&mut rng)).collect();
+    let index = VersionedIndex::new(schema()).unwrap();
+    let key = |i: usize| format!("{i:05}").into_bytes();
+    let changes = rows.iter().enumerate();
+    let changes = changes.map(|(i, r)| Change::upsert(key(i), r.document()));
+    index.apply(1, changes.collect()).unwrap();
+    let no_column = |s: &Snapshot, field: &str| {
+        let refused = s.columns(&["rank", field], None);
+        assert!(matches!(refused, Err(Error::NoColumn(f)) if f == field));
+    };
+    let read = |s: &Snapshot| {
+        let names = COLUMNS.map(|c| c.0);
+        let mut out = Vec::new();
+        for segment in s.columns(&names, None).unwrap() {
+            let reader = segment.reader();
+            let docs: Vec<i32> = (0..reader.max_doc).collect();
+            let columns = COLUMNS.map(|(name, _, of)| values(reader, name, of, &docs));
+            for (i, doc) in docs.into_iter().enumerate() {
+                let row = columns.each_ref().map(|c| c[i].clone());
+                out.push((s.key(segment.doc_base() + doc).unwrap(), row));
+            }
+        }
+        no_column(s, "body");
+        no_column(s, "nowhere");
+        no_column(s, "_mvcc_begin");
+        // None asked for: what is there, all the same.
+        let none = s.columns(&[], None).unwrap();
+        assert_eq!(none.iter().map(|s| s.reader().max_doc).sum::<i32>(), 3_000);
+        assert!(format!("{none:?}").starts_with("[ColumnSegment"));
+        for nowhere in [-1, 3_000] {
+            assert!(matches!(s.key(nowhere), Err(Error::NoDocument(_))));
+        }
+        out
+    };
+    let buffered = read(&index.snapshot(1).unwrap());
+    let want = rows.iter().enumerate();
+    let want: Vec<_> = want.map(|(i, r)| (key(i), r.columns())).collect();
+    assert!(buffered == want);
+    // Rows of a later run ended: each run shows its own.
+    let ended = (2_500..2_600).map(|i| Change::delete(key(i)));
+    index.apply(2, ended.collect()).unwrap();
+    let left = |s: &Snapshot| {
+        let mut keys = Vec::new();
+        for segment in s.columns(&["rank"], None).unwrap() {
+            let shown = |d: &i32| segment.live().is_none_or(|l| l.get(*d as usize));
+            let docs = (0..segment.reader().max_doc).filter(shown);
+            keys.extend(docs.map(|d| s.key(segment.doc_base() + d).unwrap()));
+        }
+        keys
+    };
+    let want_left: Vec<_> = (0..2_500).chain(2_600..3_000).map(key).collect();
+    assert!(left(&index.snapshot(2).unwrap()) == want_left);
+    index.seal(&ByteBuffersDirectory::new(), 0).unwrap();
+    assert_eq!(index.buffered(), 0);
+    assert!(read(&index.snapshot(1).unwrap()) == want);
+    assert!(left(&index.snapshot(2).unwrap()) == want_left);
+    // A filter that no search takes.
+    let gone = index.snapshot(1).unwrap();
+    let fuzzy = Clause::Fuzzy(FuzzyQuery::new("body", "w1"));
+    let refused = gone.columns(&["rank"], Some(&fuzzy));
+    assert!(matches!(refused, Err(Error::UnsupportedQuery)));
+}
+
+/// An old snapshot reads the runs made for a later one, which go on past what
+/// it sees: into the numbers of its own transaction's rows.
+#[test]
+fn a_run_past_an_old_snapshot_shows_nothing_new() {
+    let index = VersionedIndex::new(schema()).unwrap();
+    let doc = |n: i64| Document::default().with_number(5, n);
+    let rows = |from: i64, to: i64| -> Vec<Change> {
+        let rows = (from..to).map(|n| Change::upsert(format!("{n:05}"), doc(n)));
+        rows.collect()
+    };
+    index.apply(1, rows(0, 100)).unwrap();
+    let before = index.buffered_bytes();
+    let old = index.snapshot(1).unwrap();
+    index.apply(2, rows(100, 2_100)).unwrap();
+    assert!(before > 100 * 5 && index.buffered_bytes() > before);
+    let new = index.snapshot(2).unwrap();
+    assert_eq!(new.columns(&["rank"], None).unwrap().len(), 2);
+    let mut own = rows(5_000, 5_003);
+    own.push(Change::delete("00007"));
+    let mine = old.with_own_writes(own).unwrap();
+    let segments = mine.columns(&["rank"], None).unwrap();
+    assert_eq!(segments.len(), 2);
+    assert_eq!(segments[0].reader().max_doc, 2048);
+    let mut seen = Vec::new();
+    for s in &segments {
+        let shown = |d: &i32| s.live().is_none_or(|l| l.get(*d as usize));
+        let docs: Vec<i32> = (0..s.reader().max_doc).filter(shown).collect();
+        let ranks = values(s.reader(), "rank", DocValuesType::Numeric, &docs);
+        for (doc, rank) in docs.iter().zip(ranks) {
+            let key = mine.key(s.doc_base() + doc).unwrap();
+            let n: i64 = String::from_utf8(key).unwrap().parse().unwrap();
+            assert_eq!(rank, [Value::Number(n)]);
+            seen.push(n);
+        }
+    }
+    let want = (0..100).filter(|n| *n != 7).chain(5_000..5_003);
+    assert_eq!(seen, want.collect::<Vec<_>>());
+    for hidden in [7, 103, 2_000] {
+        let e = mine.key(hidden);
+        assert!(matches!(e, Err(Error::NoDocument(d)) if d == hidden));
+    }
 }

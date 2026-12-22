@@ -8,10 +8,10 @@
 //! After a commit only the documents past the last run, and the small runs
 //! before them, are read and encoded.
 //!
-//! Points do not depend on the terms searched for, so their runs are kept
-//! apart, by field, for whatever text query comes with the next range. For
-//! that, runs of requests with points end at the same documents whichever
-//! request made them ([`aligned`]).
+//! Points and columns do not depend on the terms searched for, so their runs
+//! are kept apart, by field ([`shared`]), for whatever text query comes with
+//! the next range. For that, runs of requests with points end at the same
+//! documents whichever request made them ([`aligned`]).
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -23,10 +23,14 @@ use crate::buffer::Buffer;
 use crate::versions::Mask;
 use crate::{Error, Result};
 
+mod columns;
 mod points;
 mod request;
+mod shared;
+use columns::Columns;
 use points::Points;
 pub(crate) use request::Request;
+use shared::Shared;
 
 /// Runs of fewer documents are encoded again with what follows them.
 const SMALLEST: usize = 1024;
@@ -35,7 +39,8 @@ const SMALLEST: usize = 1024;
 const LARGEST: usize = 1 << 16;
 /// How many requests' runs a buffer keeps.
 const REQUESTS: usize = 8;
-/// What the kept runs may take, for each of the buffer's documents (of a few
+/// What the kept runs of each kind may take (those of requests, points and
+/// columns), for each of the buffer's documents (of a few
 /// hundred bytes) and at least.
 const BYTES_PER_DOC: usize = 64;
 const LEAST_BYTES: usize = 1 << 20;
@@ -173,26 +178,24 @@ impl Chunk {
             .map(|(_, d)| d.bytes())
             .fold(self.segment.encoded_bytes(), usize::saturating_add)
     }
+}
 
-    /// Its documents `mask` shows.
-    fn live(&self, mask: &Mask) -> FixedBitSet {
-        // The mask may have fewer documents than the run: none of those is
-        // visible. It has no bit set past its own.
-        let words = mask.bits.words();
-        let (at, shift) = (self.start >> 6, self.start & 63);
-        let word = |i: usize| words.get(i).copied().unwrap_or(0);
-        let len = self.len();
-        let mut out: Vec<u64> = (at..at.saturating_add(len.div_ceil(64)))
-            .map(|i| match shift {
-                0 => word(i),
-                s => (word(i) >> s) | (word(i.saturating_add(1)) << (64usize.saturating_sub(s))),
-            })
-            .collect();
-        if let (Some(last), rest @ 1..) = (out.last_mut(), len & 63) {
-            *last &= u64::MAX >> (64usize.saturating_sub(rest));
-        }
-        FixedBitSet::from_words(out, len)
+/// Bits `start..start + len` of `bits`, of which it may have fewer: the rest
+/// are not set. None is set past its own length.
+pub(crate) fn slice(bits: &FixedBitSet, start: usize, len: usize) -> FixedBitSet {
+    let words = bits.words();
+    let (at, shift) = (start >> 6, start & 63);
+    let word = |i: usize| words.get(i).copied().unwrap_or(0);
+    let mut out: Vec<u64> = (at..at.saturating_add(len.div_ceil(64)))
+        .map(|i| match shift {
+            0 => word(i),
+            s => (word(i) >> s) | (word(i.saturating_add(1)) << (64usize.saturating_sub(s))),
+        })
+        .collect();
+    if let (Some(last), rest @ 1..) = (out.last_mut(), len & 63) {
+        *last &= u64::MAX >> (64usize.saturating_sub(rest));
     }
+    FixedBitSet::from_words(out, len)
 }
 
 /// One run as a snapshot reads it.
@@ -223,17 +226,12 @@ struct Entry {
     kept: Kept,
 }
 
-/// The points of some fields, by the documents of the run.
-struct PointsEntry {
-    fields: Vec<i32>,
-    runs: Vec<((usize, usize), Arc<Points>)>,
-}
-
 /// The runs kept for the last few requests, the latest last.
 #[derive(Default)]
 pub(crate) struct Chunks {
     requests: Mutex<Vec<Entry>>,
-    points: Mutex<Vec<PointsEntry>>,
+    points: Shared<Points>,
+    columns: Shared<Columns>,
 }
 
 /// `request` with the terms its patterns match in `buffer` instead of them;
@@ -355,53 +353,16 @@ impl Chunks {
         entries.drain(..drop);
     }
 
-    /// Where the runs kept of `fields`' points end.
-    fn reach(&self, fields: &[i32]) -> usize {
-        let entries = self.points.lock().unwrap_or_else(PoisonError::into_inner);
-        let entry = entries.iter().find(|e| e.fields == fields);
-        let ends = entry.iter().flat_map(|e| &e.runs).map(|((_, end), _)| *end);
-        ends.max().unwrap_or(0)
-    }
-
     /// The points of `fields` in documents `run` of `buffer`, whose cache
     /// this is.
     fn points(&self, buffer: &Buffer, fields: &[i32], run: (usize, usize)) -> Result<Arc<Points>> {
-        let lock = || self.points.lock().unwrap_or_else(PoisonError::into_inner);
-        let kept = |entries: &[PointsEntry]| {
-            let entry = entries.iter().find(|e| e.fields == fields)?;
-            let found = entry.runs.iter().find(|(r, _)| *r == run)?;
-            Some(Arc::clone(&found.1))
-        };
-        if let Some(points) = kept(&lock()) {
-            return Ok(points);
-        }
-        let (start, end) = run;
-        let docs = i32::try_from(start).map_err(|_| Error::Full)?
-            ..i32::try_from(end).map_err(|_| Error::Full)?;
-        let packed = buffer.packed_points(docs, fields)?;
-        let points = Arc::new(Points::build(packed, end.saturating_sub(start))?);
-        let mut entries = lock();
-        let at = entries.iter().position(|e| e.fields == fields);
-        let mut entry = at.map_or_else(
-            || PointsEntry {
-                fields: fields.to_vec(),
-                runs: Vec::new(),
-            },
-            |at| entries.remove(at),
-        );
-        // The smaller ones it takes in; another search may have made it too.
-        entry.runs.retain(|((s, e), _)| *e <= start || end <= *s);
-        entry.runs.push((run, Arc::clone(&points)));
-        entries.push(entry);
-        let bytes = |e: &PointsEntry| {
-            let each = e.runs.iter().map(|(_, p)| p.bytes());
-            each.fold(0, usize::saturating_add)
-        };
-        let most = most_bytes(buffer.versions.len());
-        let keep = latest(entries.iter().map(bytes), most);
-        let drop = entries.len().saturating_sub(keep);
-        entries.drain(..drop);
-        Ok(points)
+        self.points.get(fields, run, buffer.versions.len(), || {
+            let (start, end) = run;
+            let docs = i32::try_from(start).map_err(|_| Error::Full)?
+                ..i32::try_from(end).map_err(|_| Error::Full)?;
+            let packed = buffer.packed_points(docs, fields)?;
+            Points::build(packed, end.saturating_sub(start))
+        })
     }
 
     /// The runs holding what `mask` shows of `buffer`, whose cache this is.
@@ -421,7 +382,7 @@ impl Chunks {
             let runs = if let Some(fields) = &request.points {
                 // As far as a later snapshot had them: the mask hides the
                 // rest, and the points made for it stay.
-                let mut runs = aligned(self.reach(fields).max(mask.len));
+                let mut runs = aligned(self.points.reach(fields).max(mask.len));
                 let stay = kept.iter().zip(&runs).take_while(|(k, r)| k == r).count();
                 chunks.truncate(stay);
                 runs.drain(..stay);
@@ -450,7 +411,7 @@ impl Chunks {
             .into_iter()
             .take_while(|c| c.start < mask.len)
             .filter_map(|chunk| {
-                let live = chunk.live(mask);
+                let live = slice(&mask.bits, chunk.start, chunk.len());
                 match live.cardinality() {
                     0 => None,
                     n if n == chunk.len() => Some(View { chunk, live: None }),

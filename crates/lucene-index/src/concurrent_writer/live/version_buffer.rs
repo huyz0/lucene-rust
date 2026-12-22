@@ -16,6 +16,8 @@ use crate::concurrent_writer::HARD_MAX_BYTES_PER_SLOT;
 use crate::index_writer::pending_postings::Checkpoints;
 use crate::index_writer::{explicit_error, ExplicitDocument, IndexWriter};
 
+mod columns;
+
 /// Documents appended in order, their terms readable at once: see the
 /// module documentation.
 pub struct VersionBuffer {

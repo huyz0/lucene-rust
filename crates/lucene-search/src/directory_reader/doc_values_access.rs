@@ -105,9 +105,8 @@ impl SegmentReader {
             return None;
         }
         if let Some(lazy) = &self.lazy_doc_values {
-            let (_, built) = lazy.built.iter().find(|(n, _)| *n == field_number)?;
-            let gen = built.get_or_init(|| self.encode_lazy(&lazy.source, field_number));
-            return gen.as_ref().map(|g| (&*g.meta, &g.data));
+            let gen = self.lazy_field(lazy, field_number)?;
+            return Some((&*gen.meta, &gen.data));
         }
         if let Some(gen) = self
             .dv_generations
@@ -132,6 +131,42 @@ impl SegmentReader {
         let built = source.fields().map(|n| (n, OnceLock::new())).collect();
         self.lazy_doc_values = Some(Arc::new(LazyDocValues { source, built }));
         self
+    }
+
+    /// This segment with every field's doc values encoded now, their source
+    /// let go: for a reader kept for later searches of just those fields.
+    ///
+    /// # Errors
+    /// For values that do not encode, which only a bug makes.
+    pub fn with_doc_values_encoded(mut self) -> crate::Result<Self> {
+        let Some(lazy) = self.lazy_doc_values.take() else {
+            return Ok(self);
+        };
+        for field in lazy.source.fields() {
+            let encoded = self.encode_lazy(&lazy.source, field).ok_or_else(|| {
+                crate::Error::IllegalArgument(format!("field {field}'s doc values do not encode"))
+            })?;
+            self.dv_generations.push(encoded);
+        }
+        Ok(self)
+    }
+
+    /// Bytes of the doc values [`Self::with_doc_values_encoded`] encoded.
+    pub fn encoded_doc_values_bytes(&self) -> usize {
+        let each = self.dv_generations.iter().map(|g| g.data.len());
+        each.fold(0, usize::saturating_add)
+    }
+
+    /// Field `field_number` of `lazy`, encoded on its first use.
+    fn lazy_field<'a>(
+        &self,
+        lazy: &'a LazyDocValues,
+        field_number: i32,
+    ) -> Option<&'a DocValuesGeneration> {
+        let (_, built) = lazy.built.iter().find(|(n, _)| *n == field_number)?;
+        built
+            .get_or_init(|| self.encode_lazy(&lazy.source, field_number))
+            .as_ref()
     }
 
     /// Field `field_number`'s doc values from `source`, `None` when it has
@@ -168,11 +203,36 @@ impl SegmentReader {
                 dvp,
             ))));
         }
+        let skip = meta.skipper_meta(field_number).map(|skipper| {
+            let suffix = &encoded.segment_suffix;
+            doc_values::parse_skip_index(&encoded.dvs, &self.segment_id, suffix, skipper)
+        });
+        debug_assert!(
+            !matches!(skip, Some(Err(_))),
+            "a buffered skip index: {skip:?}"
+        );
+        let skip = skip.transpose().ok()?;
         Some(DocValuesGeneration {
             field_number,
             meta: Arc::new(meta),
             data: Arc::new(Input::Owned(encoded.dvd)),
+            skip,
         })
+    }
+
+    /// `DocValuesSkipper.docCount()` of the field's skip index, read from the
+    /// `.dvm` alone.
+    pub(crate) fn skipper_doc_count(&self, field_number: i32) -> Option<i32> {
+        if self.is_masked(field_number) {
+            return None;
+        }
+        // A lazily encoded field's `.dvm` is its own, not the segment's.
+        let meta = match &self.lazy_doc_values {
+            Some(lazy) => self.lazy_field(lazy, field_number).map(|gen| &*gen.meta),
+            None => self.doc_values_meta(),
+        };
+        let skipper = meta?.skipper_meta(field_number)?;
+        Some(skipper.doc_count)
     }
 
     /// `LeafReader.getDocValuesSkipper(field)`'s index: the field's
@@ -193,6 +253,16 @@ impl SegmentReader {
             .any(|f| f.number == field_number && f.doc_values_gen != -1)
         {
             return Ok(None);
+        }
+        if let Some(lazy) = &self.lazy_doc_values {
+            // Only for a field with one: this encodes the field.
+            let has = self.field_infos.fields.iter().any(|f| {
+                f.number == field_number
+                    && f.doc_values_skip_index_type
+                        != lucene_codecs::field_infos::DocValuesSkipIndexType::None
+            });
+            let field = has.then(|| self.lazy_field(lazy, field_number)).flatten();
+            return Ok(field.and_then(|gen| gen.skip.as_ref()));
         }
         if let Some(map) = self.skip_indexes.get() {
             return Ok(map.get(&field_number));

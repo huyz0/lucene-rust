@@ -27,6 +27,10 @@
 //! for its own keys ([`OpenOptions::range`]). A serializable reader asks
 //! [`Snapshot::changed_until`] whether anything it matched changed since.
 //!
+//! To sort or aggregate, [`Snapshot::columns`] gives the doc values of the
+//! documents a snapshot sees as segments, buffered ones too, to be read as any
+//! segment's.
+//!
 //! # What the caller guarantees
 //!
 //! - Only committed changes are applied, so a rollback never touches the
@@ -99,7 +103,7 @@ pub use document::{Change, Document, Schema};
 pub use error::{Error, Result};
 pub use index::{MergeStats, OpenOptions, SealStats, SegmentStats, VersionedIndex};
 pub use sealed::keys::KeyRange;
-pub use snapshot::{Hit, Snapshot};
+pub use snapshot::{ColumnSegment, Hit, Snapshot};
 
 /// A commit timestamp. `0` and `u64::MAX` are not valid ones.
 pub type Ts = u64;

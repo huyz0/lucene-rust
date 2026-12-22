@@ -2,8 +2,9 @@
 // Test arithmetic on small constants; see docs/arithmetic-gate.md.
 #![allow(clippy::arithmetic_side_effects)]
 
+use lucene_codecs::doc_values;
 use lucene_codecs::field_infos::{
-    DocValuesSkipIndexType, VectorEncoding, VectorSimilarityFunction,
+    DocValuesSkipIndexType, FieldInfos, VectorEncoding, VectorSimilarityFunction,
 };
 use lucene_codecs::per_field_postings::Lucene104PostingsFormat;
 use lucene_codecs::term_vectors::{TermVectorField, TermVectorTerm};
@@ -373,6 +374,51 @@ fn points_are_those_appended() {
             }
         }
         assert_eq!((&field.docs, &field.values), (&numbers, &values));
+    }
+}
+
+#[test]
+fn columns_are_those_appended() {
+    let dir = ByteBuffersDirectory::new();
+    let mut buffer = VersionBuffer::new(&writer(&dir)).unwrap();
+    let mut r = Random(11);
+    let docs: Vec<ExplicitDocument> = (0..300).map(|i| document(&mut r, i)).collect();
+    buffer.append(docs.clone()).unwrap();
+    for (from, to) in [(0, 300), (5, 9), (130, 131), (4, 4)] {
+        let (parts, values) = buffer.columns(from..to, &[COUNT]).unwrap();
+        let own = |d: i32| docs[d as usize].fields.doc_values.first();
+        let given = (from..to).filter(|d| own(*d).is_some()).count();
+        assert_eq!(parts.max_doc, to - from);
+        assert!(parts.norms.is_none() && parts.points.is_none());
+        let names: Vec<_> = parts.field_infos.iter().map(|f| f.number).collect();
+        assert_eq!(names, vec![COUNT; given.min(1)]);
+        assert_eq!(values.fields().collect::<Vec<_>>(), names);
+        let Some(encoded) = values.encode(COUNT, &parts.segment_id).unwrap() else {
+            assert_eq!(given, 0);
+            continue;
+        };
+        let infos = FieldInfos::new(parts.field_infos).unwrap();
+        let (id, suffix) = (&parts.segment_id, &encoded.segment_suffix);
+        let (_, mut meta) = doc_values::parse_meta(&encoded.dvm, id, suffix, &infos).unwrap();
+        if let Some(dvp) = encoded.dvp {
+            let input = lucene_store::directory::Input::Owned(dvp);
+            meta.attach_disi(doc_values::DisiBytes::from_input(Arc::new(input)));
+        }
+        let entry = meta.numeric_entry(COUNT).unwrap();
+        for doc in from..to {
+            let read = doc_values::numeric_value(&encoded.dvd, entry, doc - from).unwrap();
+            let want = own(doc).map(|v| v.value.clone());
+            assert_eq!(read.map(FieldValue::Long), want, "{doc}");
+        }
+    }
+    // Past the end, before the start, backwards; no doc values, no field,
+    // and one twice.
+    #[allow(clippy::reversed_empty_ranges)]
+    for docs in [0..301, -1..3, 9..5] {
+        assert!(buffer.columns(docs, &[COUNT]).is_err());
+    }
+    for fields in [&[PLACE][..], &[77], &[COUNT, COUNT]] {
+        assert!(buffer.columns(0..300, fields).is_err());
     }
 }
 

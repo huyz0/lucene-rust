@@ -321,6 +321,14 @@ impl VersionedIndex {
         versions.fold(0, usize::saturating_add)
     }
 
+    /// The heap those versions take, with their keys, but for the vectors'
+    /// graphs and what searches keep: for deciding when to seal.
+    pub fn buffered_bytes(&self) -> usize {
+        let parts = self.parts();
+        let bytes = parts.buffers().map(|b| b.bytes());
+        bytes.fold(0, usize::saturating_add)
+    }
+
     /// The highest position [`Self::freeze`] was given for what the segments
     /// hold: a restarted index is complete once the log after it is applied.
     /// `None` when no segment has one.

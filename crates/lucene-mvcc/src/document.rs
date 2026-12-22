@@ -22,8 +22,8 @@ use crate::{Error, Result};
 /// The prefix of the fields this crate adds to a sealed segment.
 pub(crate) const RESERVED: &str = "_mvcc_";
 
-/// The fields of an index: indexed terms, points, vectors, or several of
-/// them.
+/// The fields of an index: indexed terms, points, vectors, doc values, or
+/// several of them.
 #[derive(Debug, Clone)]
 pub struct Schema {
     fields: FieldInfos,
@@ -36,9 +36,9 @@ impl Schema {
     ///
     /// # Errors
     /// [`Error::InvalidSchema`] for a wrong number, a repeated or reserved
-    /// name, and what a buffer does not hold: doc values, term
-    /// vectors, offsets, payloads, and points with dimensions not
-    /// indexed, which no range could be asked of.
+    /// name, and what a buffer does not hold: term vectors,
+    /// offsets, payloads, and points with dimensions not indexed, which no
+    /// range could be asked of.
     pub fn new(fields: Vec<FieldInfo>) -> Result<Self> {
         let mut names = HashSet::new();
         for (i, f) in fields.iter().enumerate() {
@@ -52,13 +52,13 @@ impl Schema {
             if !names.insert(f.name.as_str()) {
                 return refuse("a repeated name");
             }
-            if f.doc_values_type != DocValuesType::None
-                || f.store_term_vectors
+            if f.store_term_vectors
                 || f.store_payloads
                 || f.index_options == IndexOptions::DocsAndFreqsAndPositionsAndOffsets
             {
                 return refuse(
-                    "only terms, frequencies, positions, points and vectors are supported",
+                    "only terms, frequencies, positions, points, vectors and doc values are \
+                     supported",
                 );
             }
             let points = (
@@ -75,8 +75,9 @@ impl Schema {
             if f.index_options == IndexOptions::None
                 && f.vector_dimension <= 0
                 && f.point_dimension_count == 0
+                && f.doc_values_type == DocValuesType::None
             {
-                return refuse("no terms, points or vector");
+                return refuse("no terms, points, vector or doc values");
             }
         }
         let storage = storage(&fields).map_err(|e| Error::InvalidSchema(e.to_string()))?;
@@ -185,6 +186,7 @@ impl Schema {
                 return refuse(&info.name, "a point of another shape");
             }
         }
+        self.check_doc_values(&doc.doc_values)?;
         let mut seen = HashSet::new();
         for v in &doc.vectors {
             let name = &v.field_name;
@@ -209,6 +211,38 @@ impl Schema {
             };
             if encoding != info.vector_encoding || i32::try_from(len) != Ok(info.vector_dimension) {
                 return refuse(name, "a vector of another encoding or dimension");
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Schema {
+    fn check_doc_values(&self, values: &[StoredField]) -> Result<()> {
+        let refuse =
+            |field: &str, why: &str| Err(Error::InvalidDocument(format!("field {field}: {why}")));
+        for (i, v) in values.iter().enumerate() {
+            let info = usize::try_from(v.field_number).ok();
+            let Some(info) = info.and_then(|n| self.fields().get(n)) else {
+                return refuse(&v.field_number.to_string(), "not a field");
+            };
+            let (single, taken) = match (info.doc_values_type, &v.value) {
+                (DocValuesType::Numeric, FieldValue::Long(_)) => (true, true),
+                (DocValuesType::SortedNumeric, FieldValue::Long(_)) => (false, true),
+                (DocValuesType::Binary | DocValuesType::Sorted, FieldValue::Binary(b)) => {
+                    (true, b.len() <= MAX_TERM_BYTES)
+                }
+                (DocValuesType::SortedSet, FieldValue::Binary(b)) => {
+                    (false, b.len() <= MAX_TERM_BYTES)
+                }
+                _ => (false, false),
+            };
+            if !taken {
+                return refuse(&info.name, "a doc value of another type, or too long");
+            }
+            let mut before = values.iter().take(i);
+            if single && before.any(|b| b.field_number == v.field_number) {
+                return refuse(&info.name, "several doc values where it has one");
             }
         }
         Ok(())
@@ -244,6 +278,11 @@ pub struct Document {
     /// for a document with several values.
     pub points: Vec<StoredField>,
     pub vectors: Vec<DocumentVector>,
+    /// What [`crate::Snapshot::columns`] reads: `FieldValue::Long` for
+    /// `NUMERIC` and `SORTED_NUMERIC`, `FieldValue::Binary` for the others;
+    /// several of one `SORTED_NUMERIC` or `SORTED_SET` field. At most 32,766
+    /// bytes each.
+    pub doc_values: Vec<StoredField>,
 }
 
 impl Document {
@@ -297,6 +336,27 @@ impl Document {
         self.points.push(StoredField {
             field_number,
             value: FieldValue::Binary(pack_i64(value).to_vec()),
+        });
+        self
+    }
+
+    /// Adds a number to a field of `NUMERIC` or `SORTED_NUMERIC` doc values.
+    #[must_use]
+    pub fn with_number(mut self, field_number: i32, value: i64) -> Self {
+        self.doc_values.push(StoredField {
+            field_number,
+            value: FieldValue::Long(value),
+        });
+        self
+    }
+
+    /// Adds bytes to a field of `BINARY`, `SORTED` or `SORTED_SET` doc
+    /// values.
+    #[must_use]
+    pub fn with_bytes(mut self, field_number: i32, value: &[u8]) -> Self {
+        self.doc_values.push(StoredField {
+            field_number,
+            value: FieldValue::Binary(value.to_vec()),
         });
         self
     }

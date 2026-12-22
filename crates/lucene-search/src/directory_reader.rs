@@ -577,6 +577,8 @@ struct DocValuesGeneration {
     field_number: i32,
     meta: Arc<DocValuesMeta>,
     data: Arc<Input>,
+    /// A lazily encoded field's skip index; `None` for an update's.
+    skip: Option<doc_values::DocValuesSkipIndex>,
 }
 
 /// `PerFieldDocValuesFormat.getSuffix(formatName, suffix)`, read back out of a
@@ -2208,11 +2210,7 @@ impl SegmentReader {
                 self.doc_values_skipper(field)?
                     .map(|skipper| skipper.global_doc_count())
             } else {
-                info.filter(|fi| !self.is_masked(fi.number)).and_then(|fi| {
-                    self.doc_values_meta()
-                        .and_then(|meta| meta.skipper_meta(fi.number))
-                        .map(|skipper| skipper.doc_count)
-                })
+                info.and_then(|fi| self.skipper_doc_count(fi.number))
             };
         let vector_size = match (source, vector_size) {
             (Some(crate::doc_value_query::FieldExistsSource::Vectors), None)

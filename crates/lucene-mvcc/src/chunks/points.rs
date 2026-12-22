@@ -3,6 +3,7 @@
 
 use lucene_codecs::points::{self, PackedPointsField, PointsField, PointsReader};
 
+use super::shared::Held;
 use crate::{Error, Result};
 
 /// The runs' files are read where they were written: nothing checks it.
@@ -37,8 +38,10 @@ impl Points {
     pub(crate) fn reader(&self) -> PointsReader<'_> {
         PointsReader::with_meta(&self.index, &self.data, &self.fields)
     }
+}
 
-    pub(crate) fn bytes(&self) -> usize {
+impl Held for Points {
+    fn bytes(&self) -> usize {
         self.index.capacity().saturating_add(self.data.capacity())
     }
 }
