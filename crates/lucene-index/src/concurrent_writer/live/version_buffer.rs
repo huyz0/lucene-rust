@@ -9,6 +9,7 @@
 
 use std::ops::Range;
 
+use lucene_codecs::points::PackedPointsField;
 use lucene_codecs::postings_writer::TermSource;
 
 use super::*;
@@ -269,6 +270,67 @@ impl VersionBuffer {
                 }
             }
         }
+        Ok(out)
+    }
+
+    /// The terms of `field` that any of `patterns` matches, in no order, but
+    /// for the first `seen` the field got; and how many it has now. Terms
+    /// are only ever added, so a caller that keeps both asks for the rest.
+    ///
+    /// For [`Self::read`] of a term's documents from the first asked for on,
+    /// which with positions a [`LiveFieldRequest::patterns`] does not give.
+    pub fn matching(
+        &self,
+        field: &str,
+        patterns: &[LivePattern],
+        seen: u32,
+    ) -> (Vec<Vec<u8>>, u32) {
+        let info = self.cfg.field_by_name(field);
+        let Some(runs) = info.and_then(|i| self.postings.live_field(i.number)) else {
+            return (Vec::new(), seen);
+        };
+        let matches = |t: &[u8]| patterns.iter().any(|p| p.matches(t));
+        let (terms, now) = runs.live_matching_from(seen, matches);
+        (terms.into_iter().map(<[u8]>::to_vec).collect(), now)
+    }
+
+    /// The points of documents `docs` in each of the points fields `fields`,
+    /// the documents numbered from `docs.start`: what
+    /// [`lucene_codecs::points::write_packed`] takes, but for the fields none
+    /// of them has, which are empty.
+    ///
+    /// # Errors
+    /// For buffered data that does not decode.
+    pub fn points(&self, docs: Range<i32>, fields: &[i32]) -> Result<Vec<PackedPointsField>> {
+        let mut out: Vec<PackedPointsField> = fields
+            .iter()
+            .filter_map(|&n| self.cfg.field_by_number(n))
+            .filter(|f| f.point_dimension_count > 0)
+            .map(|f| PackedPointsField {
+                field_number: f.number,
+                num_dims: f.point_dimension_count,
+                num_index_dims: f.point_index_dimension_count,
+                bytes_per_dim: f.point_num_bytes,
+                ..PackedPointsField::default()
+            })
+            .collect();
+        let from = usize::try_from(docs.start.max(0)).unwrap_or(0);
+        let to = usize::try_from(docs.end.min(self.len())).unwrap_or(0);
+        if from >= to {
+            return Ok(out);
+        }
+        self.explicit.for_each_range(from, to, |doc, fields| {
+            let doc = i32::try_from(doc).unwrap_or(i32::MAX);
+            for p in &fields.points {
+                let field = out.iter_mut().find(|f| f.field_number == p.field_number);
+                // `append` refused a point that is not packed bytes.
+                if let (Some(field), FieldValue::Binary(value)) = (field, &p.value) {
+                    field.docs.push(doc);
+                    field.values.extend_from_slice(value);
+                }
+            }
+            Ok(())
+        })?;
         Ok(out)
     }
 

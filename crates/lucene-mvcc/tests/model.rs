@@ -8,10 +8,18 @@ use std::collections::{BTreeMap, BTreeSet};
 use lucene_codecs::field_infos::{
     FieldInfo, IndexOptions, VectorEncoding, VectorSimilarityFunction,
 };
+use lucene_codecs::stored_fields::{FieldValue, StoredField};
 use lucene_index::index_writer::{InvertedField, InvertedTerms};
 use lucene_mvcc::{Change, Document, Error, Hit, Schema, SegmentStats, Snapshot, VersionedIndex};
+use lucene_search::extended_query::{
+    DocAndScoreQuery, NumericDocValuesRangeQuery, PointInSetQuery, PointRangeQuery,
+};
 use lucene_search::knn_search::KnnTarget;
-use lucene_search::query::{BooleanQuery, Clause, PhraseQuery, TermQuery};
+use lucene_search::points_query::pack_i64;
+use lucene_search::query::{
+    BooleanQuery, BoostQuery, Clause, ConstantScoreQuery, DisjunctionMaxQuery, FuzzyQuery,
+    PhraseQuery, PointsRangeQuery, PrefixQuery, RegexpQuery, TermQuery, WildcardQuery,
+};
 use lucene_store::byte_buffers_directory::ByteBuffersDirectory;
 use lucene_store::directory::Directory;
 use lucene_store::index_output::FsIndexOutput;
@@ -30,12 +38,16 @@ impl Rng {
     }
 }
 
-/// A row: its words, its tags, and its vector when it has one.
+/// A row: its words, its tags, its numbers, its place and its vector when it
+/// has them.
 #[derive(Debug, Clone, PartialEq)]
 struct Row {
     body: Vec<String>,
     /// Up to three of them.
     tags: BTreeSet<String>,
+    /// Up to two of them.
+    numbers: Vec<i64>,
+    place: Option<[u32; 2]>,
     vector: Option<Vec<f32>>,
 }
 
@@ -49,6 +61,8 @@ impl Row {
             tags: (0..rng.next(4))
                 .map(|_| format!("t{}", rng.next(3)))
                 .collect(),
+            numbers: (0..rng.next(3)).map(|_| number(rng)).collect(),
+            place: (rng.next(3) > 0).then(|| [rng.next(10) as u32, rng.next(10) as u32]),
             vector: (rng.next(4) > 0)
                 .then(|| (0..4).map(|_| rng.next(1000) as f32 / 100.0).collect()),
         }
@@ -65,6 +79,13 @@ impl Row {
             terms,
             norm: None,
         });
+        for n in &self.numbers {
+            doc = doc.with_long(3, *n);
+        }
+        doc.points.extend(self.place.map(|p| StoredField {
+            field_number: 4,
+            value: FieldValue::Binary(packed(p)),
+        }));
         match &self.vector {
             Some(v) => doc.with_vector("vec", v.clone()),
             None => doc,
@@ -83,8 +104,23 @@ fn schema() -> Schema {
             VectorEncoding::Float32,
             VectorSimilarityFunction::Euclidean,
         ),
+        FieldInfo::new("num", 3).with_points(1, 1, 8),
+        FieldInfo::new("place", 4).with_points(2, 2, 4),
     ])
     .unwrap()
+}
+
+/// Few of them, negative ones and the extremes too.
+fn number(rng: &mut Rng) -> i64 {
+    match rng.next(20) {
+        0 => i64::MIN,
+        1 => i64::MAX,
+        n => n as i64 - 10,
+    }
+}
+
+fn packed(place: [u32; 2]) -> Vec<u8> {
+    place.iter().flat_map(|c| c.to_be_bytes()).collect()
 }
 
 fn term(field: &str, t: &str) -> Clause {
@@ -93,8 +129,10 @@ fn term(field: &str, t: &str) -> Clause {
 
 type State = BTreeMap<Vec<u8>, Row>;
 
+type Predicate = Box<dyn Fn(&Row) -> bool>;
+
 /// Queries with the predicate each stands for.
-type Case = (BooleanQuery, Box<dyn Fn(&Row) -> bool>);
+type Case = (BooleanQuery, Predicate);
 
 fn cases(rng: &mut Rng) -> Vec<Case> {
     let (a, b) = (format!("w{}", rng.next(8)), format!("w{}", rng.next(8)));
@@ -137,9 +175,91 @@ fn cases(rng: &mut Rng) -> Vec<Case> {
         TermQuery::new("body", a.as_bytes().to_vec()).with_doc_freq(1),
     ));
     out.push((q, Box::new(has(&a))));
+    out.extend(range_cases(rng));
+    out.extend(pattern_cases(rng));
     let mut q = BooleanQuery::new();
     q.must.push(term("nowhere", "x"));
+    q.should.push(PointsRangeQuery::new("nowhere", 0, 9).into());
     out.push((q, Box::new(|_| false)));
+    out
+}
+
+fn one(clause: Clause) -> BooleanQuery {
+    let mut q = BooleanQuery::new();
+    q.must.push(clause);
+    q
+}
+
+/// By number and place, alone and with a word.
+fn range_cases(rng: &mut Rng) -> Vec<Case> {
+    let mut out: Vec<Case> = Vec::new();
+    let (a, b) = (number(rng), number(rng));
+    let (lo, hi) = (a.min(b), a.max(b));
+    let range = || Clause::PointsRange(PointsRangeQuery::new("num", lo, hi));
+    let within = move |r: &Row| r.numbers.iter().any(|n| (lo..=hi).contains(n));
+    out.push((one(range()), Box::new(within)));
+    let word = format!("w{}", rng.next(8));
+    let mut q = one(term("body", &word));
+    q.filter.push(range());
+    let w = word.clone();
+    out.push((q, Box::new(move |r| r.body.contains(&w) && within(r))));
+    let mut q = one(term("body", &word));
+    q.must_not
+        .push(Clause::ConstantScore(Box::new(ConstantScoreQuery::new(
+            range(),
+            1.0,
+        ))));
+    out.push((q, Box::new(move |r| r.body.contains(&word) && !within(r))));
+    let set = [a, b, 3];
+    let points = set.iter().map(|n| pack_i64(*n).to_vec());
+    let q = PointInSetQuery::new("num", 1, 8, points).unwrap();
+    let mut both = BooleanQuery::new();
+    both.should.push(q.into());
+    let corner = [rng.next(10) as u32, rng.next(10) as u32];
+    let far = corner.map(|c| c + 3);
+    let q = PointRangeQuery::new("place", 2, packed(corner), packed(far)).unwrap();
+    both.should
+        .push(Clause::Boost(Box::new(BoostQuery::new(q, 2.0))));
+    out.push((
+        both,
+        Box::new(move |r| {
+            let inside = |p: [u32; 2]| (0..2).all(|i| (corner[i]..=far[i]).contains(&p[i]));
+            r.numbers.iter().any(|n| set.contains(n)) || r.place.is_some_and(inside)
+        }),
+    ));
+    out
+}
+
+/// By the shape of a word, alone and with a phrase or a word.
+fn pattern_cases(rng: &mut Rng) -> Vec<Case> {
+    let mut out: Vec<Case> = Vec::new();
+    let any = |of: fn(&str) -> bool| move |r: &Row| r.body.iter().any(|w| of(w));
+    let q = one(Clause::Prefix(PrefixQuery::new("body", "w1")));
+    out.push((q, Box::new(any(|w| w.starts_with("w1")))));
+    let word = format!("w{}", rng.next(8));
+    let mut q = one(term("body", &word));
+    q.must_not
+        .push(Clause::Wildcard(WildcardQuery::new("body", "w?0")));
+    let ends = any(|w| w.len() == 3 && w.ends_with('0'));
+    let w = word.clone();
+    out.push((q, Box::new(move |r| r.body.contains(&w) && !ends(r))));
+    let mut q = BooleanQuery::new();
+    q.should
+        .push(Clause::Regexp(RegexpQuery::new("tag", "t[12]")));
+    let phrase = [word.as_str(), &word];
+    q.should
+        .push(Clause::Phrase(PhraseQuery::new("body", phrase)));
+    q.should
+        .push(Clause::Prefix(PrefixQuery::new("body", "w5")));
+    out.push((
+        q,
+        Box::new(move |r| {
+            r.tags.contains("t1")
+                || r.tags.contains("t2")
+                || r.body.windows(2).any(|p| p[0] == word && p[1] == word)
+                || r.body.iter().any(|w| w.starts_with("w5"))
+        }),
+    ));
     out
 }
 
@@ -154,11 +274,19 @@ fn score(a: &[f32], b: &[f32]) -> f32 {
     1.0 / (1.0 + a.iter().zip(b).map(|(x, y)| (x - y) * (x - y)).sum::<f32>())
 }
 
+/// `n` of `cases`: each history asks for all of them many times.
+fn some(mut cases: Vec<Case>, n: usize, rng: &mut Rng) -> Vec<Case> {
+    while cases.len() > n {
+        drop(cases.swap_remove(rng.next(cases.len() as u64) as usize));
+    }
+    cases
+}
+
 /// Everything `snapshot` answers equals what `state` says.
 fn check(snapshot: &Snapshot, state: &State, rng: &mut Rng) {
     assert_eq!(snapshot.len(), state.len());
     assert_eq!(snapshot.is_empty(), state.is_empty());
-    for (query, matches) in cases(rng) {
+    for (query, matches) in some(cases(rng), 7, rng) {
         let want: BTreeSet<Vec<u8>> = state
             .iter()
             .filter(|(_, r)| matches(r))
@@ -173,11 +301,16 @@ fn check(snapshot: &Snapshot, state: &State, rng: &mut Rng) {
         assert_eq!(few, hits[..hits.len().min(3)]);
     }
     let target: Vec<f32> = (0..4).map(|_| rng.next(1000) as f32 / 100.0).collect();
-    let tag = format!("t{}", rng.next(3));
-    for filter in [None, Some(term("tag", &tag))] {
+    let filters = some(cases(rng), 2, rng);
+    let filters = filters.into_iter().map(|(q, matches)| {
+        let clause = Clause::Boolean(Box::new(q));
+        (Some(clause), matches)
+    });
+    let every: Predicate = Box::new(|_| true);
+    for (filter, matches) in filters.chain([(None, every)]) {
         let mut want: Vec<f32> = state
             .values()
-            .filter(|r| filter.is_none() || r.tags.contains(&tag))
+            .filter(|r| matches(r))
             .filter_map(|r| Some(score(&target, r.vector.as_ref()?)))
             .collect();
         want.sort_by(|a, b| b.total_cmp(a));
@@ -1024,6 +1157,23 @@ fn refusals_change_nothing() {
         Document::default()
             .with_vector("vec", vec![0.0; 4])
             .with_vector("vec", vec![0.0; 4]),
+        // Not a points field, no such field, and a point too short.
+        Document::default().with_long(0, 1),
+        Document::default().with_long(-1, 1),
+        Document {
+            points: vec![StoredField {
+                field_number: 3,
+                value: FieldValue::Binary(vec![0; 4]),
+            }],
+            ..Document::default()
+        },
+        Document {
+            points: vec![StoredField {
+                field_number: 3,
+                value: FieldValue::Long(1),
+            }],
+            ..Document::default()
+        },
         Document {
             vectors: vec![lucene_index::index_writer::DocumentVector::byte(
                 "vec",
@@ -1053,7 +1203,7 @@ fn refusals_change_nothing() {
                 terms: inverted,
                 norm: Some(1),
             }],
-            vectors: Vec::new(),
+            ..Document::default()
         }
     });
     for doc in bad.into_iter().chain(malformed) {
@@ -1107,13 +1257,37 @@ fn queries_the_buffer_cannot_answer_are_refused() {
         )
         .unwrap();
     let s = index.snapshot(1).unwrap();
-    let prefix = Clause::Prefix(lucene_search::query::PrefixQuery::new("body", "x"));
-    let mut q = BooleanQuery::new();
-    q.must.push(prefix.clone());
-    assert!(matches!(s.search(&q, 1), Err(Error::UnsupportedQuery)));
+    // A fuzzy term, doc values (alone and nested), hits found elsewhere, and
+    // ranges of another shape than the field's points.
+    let fuzzy = Clause::Fuzzy(FuzzyQuery::new("body", "x"));
+    let narrow = PointRangeQuery::new("num", 1, vec![0; 4], vec![1; 4]).unwrap();
+    let flat = PointRangeQuery::new("num", 2, vec![0; 8], vec![1; 8]).unwrap();
+    let refused = [
+        fuzzy.clone(),
+        Clause::ConstantScore(Box::new(ConstantScoreQuery::new(fuzzy, 1.0))),
+        NumericDocValuesRangeQuery::new("num", 0, 1).into(),
+        DocAndScoreQuery::new(vec![(0, 1.0)], &[0]).into(),
+        PointsRangeQuery::new("place", 0, 1).into(),
+        narrow.into(),
+        flat.into(),
+        PointInSetQuery::new("place", 1, 8, [vec![0; 8]])
+            .unwrap()
+            .into(),
+        // Regexps that do not parse, or nest too deep to be parsed.
+        Clause::Regexp(RegexpQuery::new("body", "a(")),
+        Clause::Regexp(RegexpQuery::new("body", "(".repeat(100_000))),
+        // The keys, which only a sealed segment has as terms.
+        term("_mvcc_key", "a"),
+        Clause::Prefix(PrefixQuery::new("_mvcc_key", "a")),
+    ];
     let target = KnnTarget::Float(vec![0.0; 4]);
-    let e = s.knn("vec", &target, 1, 1, 0, Some(&prefix));
-    assert!(matches!(e, Err(Error::UnsupportedQuery)));
+    for clause in refused {
+        let q = one(clause.clone());
+        let e = s.search(&q, 1);
+        assert!(matches!(e, Err(Error::UnsupportedQuery)), "{clause:?}");
+        let e = s.knn("vec", &target, 1, 1, 0, Some(&clause));
+        assert!(matches!(e, Err(Error::UnsupportedQuery)), "{clause:?}");
+    }
     let e = s.knn("body", &target, 1, 1, 0, None);
     assert!(matches!(e, Err(Error::InvalidDocument(_))));
     for bad in [KnnTarget::Float(vec![0.0; 3]), KnnTarget::Byte(vec![0; 4])] {
@@ -1157,7 +1331,7 @@ fn a_failed_seal_keeps_the_versions_and_the_next_one_writes_them() {
     // Reopened, the end of `a`'s first version is found in the second one.
     let index = VersionedIndex::open(schema(), &[&dirs[0], &dirs[1]]).unwrap();
     assert_eq!(index.snapshot(2).unwrap().len(), 2);
-    assert_eq!(index.schema().fields().len(), 3);
+    assert_eq!(index.schema().fields().len(), 5);
 }
 
 #[test]
@@ -1216,7 +1390,11 @@ fn directories_seal_did_not_write_are_refused() {
     // One field renamed, all else equal.
     let mut renamed = schema().fields().to_vec();
     renamed[0].name = "title".into();
-    for schema in [other, Schema::new(renamed).unwrap()] {
+    // Or its points of another width.
+    let mut narrower = schema().fields().to_vec();
+    narrower[3].point_num_bytes = 4;
+    let changed = [renamed, narrower].map(|f| Schema::new(f).unwrap());
+    for schema in changed.into_iter().chain([other]) {
         let e = VersionedIndex::open(schema, &[&dir]).err();
         assert!(matches!(e, Some(Error::Corrupt(_))), "{e:?}");
     }
@@ -1234,7 +1412,14 @@ fn schemas_the_index_cannot_hold_are_refused() {
         vec![text("a", 0), text("a", 1)],
         vec![text("_mvcc_key", 0)],
         vec![FieldInfo::new("a", 0)],
-        vec![text("a", 0).with_points(1, 1, 8)],
+        // More dimensions than a point has, or not all indexed; none; and too
+        // long.
+        vec![text("a", 0).with_points(17, 1, 8)],
+        vec![text("a", 0).with_points(1, 2, 8)],
+        vec![text("a", 0).with_points(9, 9, 8)],
+        vec![text("a", 0).with_points(2, 1, 8)],
+        vec![text("a", 0).with_points(0, 0, 8)],
+        vec![text("a", 0).with_points(1, 1, 17)],
         vec![text("a", 0).with_store_term_vectors(true)],
         vec![text("a", 0).with_store_payloads(true)],
         vec![text("a", 0).with_doc_values(
@@ -1266,7 +1451,7 @@ fn a_field_of_more_tokens_than_an_int_counts_is_refused() {
                 terms,
                 norm: Some(1),
             }],
-            vectors: Vec::new(),
+            ..Document::default()
         }
     };
     let put = |ts, more| index.apply(ts, vec![Change::upsert("a", doc(more))]);
@@ -1287,11 +1472,11 @@ fn byte_vectors_are_found_buffered_and_sealed() {
     );
     let index = VersionedIndex::new(Schema::new(vec![field]).unwrap()).unwrap();
     let doc = |x: u8| Document {
-        inverted: Vec::new(),
         vectors: vec![lucene_index::index_writer::DocumentVector::byte(
             "vec",
             vec![x; 2],
         )],
+        ..Document::default()
     };
     let batch = (0..9u8).map(|x| Change::upsert(vec![x], doc(x))).collect();
     index.apply(1, batch).unwrap();
@@ -1673,4 +1858,78 @@ fn a_window_that_only_ends_a_version_is_attached() {
         "{e:?}"
     );
     assert_eq!((count(&other, 2, "x"), other.position()), (1, Some(2)));
+}
+
+/// One field with terms and points, and queries that match nothing, over
+/// buffered, sealed and a transaction's own versions.
+#[test]
+fn ranges_and_patterns_on_any_field_answer_alike_everywhere() {
+    let both = FieldInfo::new("both", 0)
+        .with_index_options(IndexOptions::DocsAndFreqsAndPositions)
+        .with_points(1, 1, 8);
+    let vector = FieldInfo::new("vec", 1).with_vectors(
+        4,
+        VectorEncoding::Float32,
+        VectorSimilarityFunction::Euclidean,
+    );
+    let number = FieldInfo::new("num", 2).with_points(1, 1, 8);
+    let schema = Schema::new(vec![both, vector, number]).unwrap();
+    let doc = |words: &[&str], n: i64| {
+        Document::default()
+            .with_text(0, words)
+            .with_long(0, n)
+            .with_long(2, -n)
+            .with_vector("vec", vec![n as f32; 4])
+    };
+    let rows = vec![
+        Change::upsert("a", doc(&["red", "fox"], 1)),
+        Change::upsert("b", doc(&["red", "reed"], 2)),
+        Change::upsert("c", doc(&["blue"], 3)),
+    ];
+    let range = |field: &str, lo, hi| Clause::from(PointsRangeQuery::new(field, lo, hi));
+    let prefix = |field: &str, p: &str| Clause::Prefix(PrefixQuery::new(field, p));
+    let none = PointInSetQuery::new("num", 1, 8, Vec::<Vec<u8>>::new()).unwrap();
+    let dismax = DisjunctionMaxQuery::new(vec![range("both", 3, 9), prefix("both", "fo")], 0.0);
+    let boosted = Clause::Boost(Box::new(BoostQuery::new(prefix("both", "bl"), 3.0)));
+    let mut mixed = BooleanQuery::new();
+    mixed.should = vec![
+        Clause::Phrase(PhraseQuery::new("both", ["red", "fox"])),
+        prefix("both", "ree"),
+        range("nowhere", 0, 9),
+    ];
+    let cases: Vec<(Clause, &str)> = vec![
+        (range("both", 2, 3), "bc"),
+        (range("num", -1, 5), "a"),
+        (range("nowhere", 0, 9), ""),
+        (range("vec", 0, 9), ""),
+        (range("both", 3, 2), ""),
+        (none.into(), ""),
+        (prefix("both", "re"), "ab"),
+        (prefix("num", ""), ""),
+        (prefix("nowhere", "re"), ""),
+        (Clause::DisjunctionMax(Box::new(dismax)), "ac"),
+        (
+            Clause::ConstantScore(Box::new(ConstantScoreQuery::new(boosted, 1.0))),
+            "c",
+        ),
+        (Clause::Boolean(Box::new(mixed)), "ab"),
+    ];
+    let same = |s: &Snapshot, place: &str| {
+        for (clause, want) in &cases {
+            let want: BTreeSet<Vec<u8>> = want.bytes().map(|b| vec![b]).collect();
+            let q = one(clause.clone());
+            assert_eq!(keys(&s.search(&q, 9).unwrap()), want, "{place}: {clause:?}");
+            assert_eq!(s.count(&q).unwrap(), want.len() as u64);
+            let target = KnnTarget::Float(vec![0.0; 4]);
+            let near = s.knn("vec", &target, 9, 9, 0, Some(clause)).unwrap();
+            assert_eq!(keys(&near), want, "{place}, nearest: {clause:?}");
+        }
+    };
+    let index = VersionedIndex::new(schema).unwrap();
+    let own = index.snapshot(1).unwrap().with_own_writes(rows.clone());
+    same(&own.unwrap(), "own writes");
+    index.apply(2, rows).unwrap();
+    same(&index.snapshot(2).unwrap(), "buffered");
+    index.seal(&ByteBuffersDirectory::new(), 0).unwrap();
+    same(&index.snapshot(2).unwrap(), "sealed");
 }

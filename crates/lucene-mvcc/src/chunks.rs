@@ -7,6 +7,11 @@
 //! hides the rest, and the term statistics are corrected by what it hides.
 //! After a commit only the documents past the last run, and the small runs
 //! before them, are read and encoded.
+//!
+//! Points do not depend on the terms searched for, so their runs are kept
+//! apart, by field, for whatever text query comes with the next range. For
+//! that, runs of requests with points end at the same documents whichever
+//! request made them ([`aligned`]).
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -17,6 +22,11 @@ use lucene_util::fixed_bit_set::FixedBitSet;
 use crate::buffer::Buffer;
 use crate::versions::Mask;
 use crate::{Error, Result};
+
+mod points;
+mod request;
+use points::Points;
+pub(crate) use request::Request;
 
 /// Runs of fewer documents are encoded again with what follows them.
 const SMALLEST: usize = 1024;
@@ -29,6 +39,11 @@ const REQUESTS: usize = 8;
 /// hundred bytes) and at least.
 const BYTES_PER_DOC: usize = 64;
 const LEAST_BYTES: usize = 1 << 20;
+
+/// What the runs kept of a buffer of `docs` documents may take.
+fn most_bytes(docs: usize) -> usize {
+    docs.saturating_mul(BYTES_PER_DOC).max(LEAST_BYTES)
+}
 
 /// The documents of a run with some term, numbered from its start.
 #[derive(Debug)]
@@ -81,8 +96,9 @@ impl Docs {
 pub(crate) type Terms = Vec<(String, Vec<u8>)>;
 
 /// Each of `request`'s terms once, ordered by field and term.
-pub(crate) fn terms(request: &LiveRequest) -> Terms {
+pub(crate) fn terms(request: &Request) -> Terms {
     let mut out: Terms = request
+        .live
         .fields
         .iter()
         .flat_map(|f| f.terms.iter().map(|t| (f.field.clone(), t.clone())))
@@ -97,20 +113,28 @@ pub(crate) struct Chunk {
     pub(crate) start: usize,
     end: usize,
     pub(crate) segment: LiveSegment,
+    /// For a request with points.
+    pub(crate) points: Option<Arc<Points>>,
     /// By position in the request's [`terms`]; only terms it has.
     docs: Vec<(usize, Docs)>,
 }
 
 impl Chunk {
+    /// `live` is `request`'s, its patterns replaced by terms ([`expand`]).
     fn build(
         buffer: &Buffer,
-        request: &LiveRequest,
+        request: &Request,
+        live: &LiveRequest,
         terms: &Terms,
         (start, end): (usize, usize),
     ) -> Result<Self> {
         let first = i32::try_from(start).map_err(|_| Error::Full)?;
         let last = i32::try_from(end).map_err(|_| Error::Full)?;
-        let read = buffer.postings(first..last, request)?;
+        let points = match &request.points {
+            None => None,
+            Some(fields) => Some(buffer.chunks.points(buffer, fields, (start, end))?),
+        };
+        let read = buffer.postings(first..last, live)?;
         let mut docs = Vec::new();
         for field in &read.fields {
             for t in &field.terms {
@@ -132,6 +156,7 @@ impl Chunk {
             end,
             // The search is given exact statistics: these are not read.
             segment: tail_segment(read, first, &|_| FieldTotals::default())?,
+            points,
             docs,
         })
     }
@@ -140,6 +165,8 @@ impl Chunk {
         self.end.saturating_sub(self.start)
     }
 
+    /// Without its points: other requests share them, and what is kept of
+    /// them is bounded apart.
     fn bytes(&self) -> usize {
         self.docs
             .iter()
@@ -175,23 +202,59 @@ pub(crate) struct View {
     pub(crate) live: Option<FixedBitSet>,
 }
 
-struct Entry {
-    request: LiveRequest,
+/// The terms a field's patterns match, of the first `seen` it got.
+#[derive(Clone, Default)]
+struct Matched {
+    seen: u32,
+    terms: Vec<Vec<u8>>,
+}
+
+/// What a search reuses of an earlier one with the same request.
+#[derive(Clone, Default)]
+struct Kept {
     chunks: Vec<Arc<Chunk>>,
+    /// For each of the request's fields with patterns, in order. A buffer
+    /// only ever gets more terms, so a search looks at the new ones alone.
+    matched: Vec<Matched>,
+}
+
+struct Entry {
+    request: Request,
+    kept: Kept,
+}
+
+/// The points of some fields, by the documents of the run.
+struct PointsEntry {
+    fields: Vec<i32>,
+    runs: Vec<((usize, usize), Arc<Points>)>,
 }
 
 /// The runs kept for the last few requests, the latest last.
 #[derive(Default)]
-pub(crate) struct Chunks(Mutex<Vec<Entry>>);
+pub(crate) struct Chunks {
+    requests: Mutex<Vec<Entry>>,
+    points: Mutex<Vec<PointsEntry>>,
+}
 
-/// Whether two requests read the same.
-fn same(a: &LiveRequest, b: &LiveRequest) -> bool {
-    // `live_request` never asks for patterns.
-    a.fields.len() == b.fields.len()
-        && a.fields
-            .iter()
-            .zip(&b.fields)
-            .all(|(a, b)| a.field == b.field && a.positions == b.positions && a.terms == b.terms)
+/// `request` with the terms its patterns match in `buffer` instead of them;
+/// `matched` has those found before, and gets the rest.
+fn expand(buffer: &Buffer, request: &LiveRequest, matched: &mut Vec<Matched>) -> LiveRequest {
+    let mut request = request.clone();
+    let fields = request.fields.iter_mut().filter(|f| !f.patterns.is_empty());
+    for (i, field) in fields.enumerate() {
+        if matched.len() <= i {
+            matched.push(Matched::default());
+        }
+        let Some(m) = matched.get_mut(i) else {
+            continue; // just added
+        };
+        let patterns = std::mem::take(&mut field.patterns);
+        let (new, seen) = buffer.matching(&field.field, &patterns, m.seen);
+        m.terms.extend(new);
+        m.seen = seen;
+        field.terms.extend_from_slice(&m.terms);
+    }
+    request
 }
 
 /// Where the runs up to `len` start again, given the `(start, end)` of those kept,
@@ -212,32 +275,66 @@ fn next_run(kept: &[(usize, usize)], len: usize) -> (usize, usize) {
     (start, stay)
 }
 
+/// The runs up to `len` for a request with points: whole ones of
+/// [`LARGEST`], then ever smaller powers of two down to [`SMALLEST`], and the
+/// rest. Longer buffers have the same runs, but for the last few, which go
+/// into larger ones as it grows.
+fn aligned(len: usize) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    let (mut start, mut size) = (0usize, LARGEST);
+    while start < len {
+        let rest = len.saturating_sub(start);
+        while size > rest && size > SMALLEST {
+            size >>= 1;
+        }
+        let end = start.saturating_add(size).min(len);
+        out.push((start, end));
+        start = end;
+    }
+    out
+}
+
+/// How many of the latest of `entries` stay, given the bytes of each: up to
+/// [`REQUESTS`] and `most` bytes, but always the last one.
+fn latest(entries: impl DoubleEndedIterator<Item = usize>, most: usize) -> usize {
+    let mut held = 0usize;
+    entries
+        .rev()
+        .take(REQUESTS)
+        .take_while(|&bytes| {
+            let before = held;
+            held = held.saturating_add(bytes);
+            before == 0 || held <= most
+        })
+        .count()
+}
+
 impl Chunks {
     /// Only whole entries are put in, so a panic elsewhere leaves it usable.
     fn lock(&self) -> MutexGuard<'_, Vec<Entry>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.requests.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn get(&self, request: &LiveRequest) -> Vec<Arc<Chunk>> {
+    fn get(&self, request: &Request) -> Kept {
         let mut entries = self.lock();
-        match entries.iter().position(|e| same(&e.request, request)) {
+        match entries.iter().position(|e| e.request.same(request)) {
             Some(at) => {
                 let entry = entries.remove(at);
-                let chunks = entry.chunks.clone();
+                let kept = entry.kept.clone();
                 entries.push(entry);
-                chunks
+                kept
             }
-            None => Vec::new(),
+            None => Kept::default(),
         }
     }
 
-    fn put(&self, request: &LiveRequest, chunks: Vec<Arc<Chunk>>, docs: usize) {
+    fn put(&self, request: &Request, kept: Kept, docs: usize) {
         let reach = |c: &[Arc<Chunk>]| c.last().map_or(0, |c| c.end);
         let mut entries = self.lock();
-        if let Some(at) = entries.iter().position(|e| same(&e.request, request)) {
+        if let Some(at) = entries.iter().position(|e| e.request.same(request)) {
             if entries
                 .get(at)
-                .is_some_and(|e| reach(&e.chunks) >= reach(&chunks))
+                .is_some_and(|e| reach(&e.kept.chunks) >= reach(&kept.chunks))
             {
                 return; // another search went further
             }
@@ -245,51 +342,109 @@ impl Chunks {
         }
         entries.push(Entry {
             request: request.clone(),
-            chunks,
+            kept,
         });
-        let most = docs.saturating_mul(BYTES_PER_DOC).max(LEAST_BYTES);
-        let mut held = 0usize;
-        // Counted from the latest, which stays whatever its size.
-        let keep = entries
-            .iter()
-            .rev()
-            .take(REQUESTS)
-            .take_while(|e| {
-                let before = held;
-                held = e
-                    .chunks
-                    .iter()
-                    .map(|c| c.bytes())
-                    .fold(held, usize::saturating_add);
-                before == 0 || held <= most
-            })
-            .count();
+        let bytes = |e: &Entry| {
+            let terms = e.kept.matched.iter().flat_map(|m| &m.terms);
+            let terms = terms.map(|t| t.capacity().saturating_add(size_of::<Vec<u8>>()));
+            let chunks = e.kept.chunks.iter().map(|c| c.bytes());
+            chunks.chain(terms).fold(0, usize::saturating_add)
+        };
+        let keep = latest(entries.iter().map(bytes), most_bytes(docs));
         let drop = entries.len().saturating_sub(keep);
         entries.drain(..drop);
+    }
+
+    /// Where the runs kept of `fields`' points end.
+    fn reach(&self, fields: &[i32]) -> usize {
+        let entries = self.points.lock().unwrap_or_else(PoisonError::into_inner);
+        let entry = entries.iter().find(|e| e.fields == fields);
+        let ends = entry.iter().flat_map(|e| &e.runs).map(|((_, end), _)| *end);
+        ends.max().unwrap_or(0)
+    }
+
+    /// The points of `fields` in documents `run` of `buffer`, whose cache
+    /// this is.
+    fn points(&self, buffer: &Buffer, fields: &[i32], run: (usize, usize)) -> Result<Arc<Points>> {
+        let lock = || self.points.lock().unwrap_or_else(PoisonError::into_inner);
+        let kept = |entries: &[PointsEntry]| {
+            let entry = entries.iter().find(|e| e.fields == fields)?;
+            let found = entry.runs.iter().find(|(r, _)| *r == run)?;
+            Some(Arc::clone(&found.1))
+        };
+        if let Some(points) = kept(&lock()) {
+            return Ok(points);
+        }
+        let (start, end) = run;
+        let docs = i32::try_from(start).map_err(|_| Error::Full)?
+            ..i32::try_from(end).map_err(|_| Error::Full)?;
+        let packed = buffer.packed_points(docs, fields)?;
+        let points = Arc::new(Points::build(packed, end.saturating_sub(start))?);
+        let mut entries = lock();
+        let at = entries.iter().position(|e| e.fields == fields);
+        let mut entry = at.map_or_else(
+            || PointsEntry {
+                fields: fields.to_vec(),
+                runs: Vec::new(),
+            },
+            |at| entries.remove(at),
+        );
+        // The smaller ones it takes in; another search may have made it too.
+        entry.runs.retain(|((s, e), _)| *e <= start || end <= *s);
+        entry.runs.push((run, Arc::clone(&points)));
+        entries.push(entry);
+        let bytes = |e: &PointsEntry| {
+            let each = e.runs.iter().map(|(_, p)| p.bytes());
+            each.fold(0, usize::saturating_add)
+        };
+        let most = most_bytes(buffer.versions.len());
+        let keep = latest(entries.iter().map(bytes), most);
+        let drop = entries.len().saturating_sub(keep);
+        entries.drain(..drop);
+        Ok(points)
     }
 
     /// The runs holding what `mask` shows of `buffer`, whose cache this is.
     pub(crate) fn view(
         &self,
         buffer: &Buffer,
-        request: &LiveRequest,
+        request: &Request,
         terms: &Terms,
         mask: &Mask,
     ) -> Result<Vec<View>> {
-        let mut chunks = self.get(request);
+        let Kept {
+            mut chunks,
+            mut matched,
+        } = self.get(request);
         if chunks.last().map_or(0, |c| c.end) < mask.len {
             let kept: Vec<(usize, usize)> = chunks.iter().map(|c| (c.start, c.end)).collect();
-            let (start, stay) = next_run(&kept, mask.len);
-            chunks.truncate(stay);
-            let mut start = start;
-            while start < mask.len {
-                let end = start.saturating_add(LARGEST).min(mask.len);
-                let run = Chunk::build(buffer, request, terms, (start, end))?;
-                chunks.push(Arc::new(run));
-                start = end;
+            let runs = if let Some(fields) = &request.points {
+                // As far as a later snapshot had them: the mask hides the
+                // rest, and the points made for it stay.
+                let mut runs = aligned(self.reach(fields).max(mask.len));
+                let stay = kept.iter().zip(&runs).take_while(|(k, r)| k == r).count();
+                chunks.truncate(stay);
+                runs.drain(..stay);
+                runs
+            } else {
+                let (start, stay) = next_run(&kept, mask.len);
+                chunks.truncate(stay);
+                let starts = (start..mask.len).step_by(LARGEST);
+                starts
+                    .map(|s| (s, s.saturating_add(LARGEST).min(mask.len)))
+                    .collect()
+            };
+            let live = expand(buffer, &request.live, &mut matched);
+            for run in runs {
+                let chunk = Chunk::build(buffer, request, &live, terms, run)?;
+                chunks.push(Arc::new(chunk));
             }
             // Room by the whole buffer, however old this snapshot is.
-            self.put(request, chunks.clone(), buffer.versions.len());
+            let kept = Kept {
+                chunks: chunks.clone(),
+                matched,
+            };
+            self.put(request, kept, buffer.versions.len());
         }
         Ok(chunks
             .into_iter()

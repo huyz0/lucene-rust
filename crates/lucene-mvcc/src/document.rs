@@ -3,12 +3,17 @@
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
-use lucene_codecs::field_infos::{DocValuesType, FieldInfo, IndexOptions, VectorEncoding};
+use lucene_codecs::field_infos::{
+    DocValuesType, FieldInfo, FieldInfos, IndexOptions, VectorEncoding,
+};
+use lucene_codecs::points::{MAX_INDEX_DIMS, MAX_NUM_BYTES};
+use lucene_codecs::stored_fields::{FieldValue, StoredField};
 use lucene_index::concurrent_writer::VersionBuffer;
 use lucene_index::index_writer::{
     DocumentVector, IndexWriter, InvertedField, InvertedTerms, VectorValue,
 };
 use lucene_index::merge_policy::upgrade::LATEST;
+use lucene_search::points_query::pack_i64;
 use lucene_store::ByteBuffersDirectory;
 use lucene_util::small_float;
 
@@ -17,10 +22,11 @@ use crate::{Error, Result};
 /// The prefix of the fields this crate adds to a sealed segment.
 pub(crate) const RESERVED: &str = "_mvcc_";
 
-/// The fields of an index: indexed terms, vectors, or both.
+/// The fields of an index: indexed terms, points, vectors, or several of
+/// them.
 #[derive(Debug, Clone)]
 pub struct Schema {
-    fields: Vec<FieldInfo>,
+    fields: FieldInfos,
     /// An empty buffer for these fields, which every buffer is made from.
     storage: Arc<VersionBuffer>,
 }
@@ -30,8 +36,9 @@ impl Schema {
     ///
     /// # Errors
     /// [`Error::InvalidSchema`] for a wrong number, a repeated or reserved
-    /// name, and what a buffer does not hold: points, doc values, term
-    /// vectors, offsets and payloads.
+    /// name, and what a buffer does not hold: doc values, term
+    /// vectors, offsets, payloads, and points with dimensions not
+    /// indexed, which no range could be asked of.
     pub fn new(fields: Vec<FieldInfo>) -> Result<Self> {
         let mut names = HashSet::new();
         for (i, f) in fields.iter().enumerate() {
@@ -45,19 +52,35 @@ impl Schema {
             if !names.insert(f.name.as_str()) {
                 return refuse("a repeated name");
             }
-            if f.point_dimension_count != 0
-                || f.doc_values_type != DocValuesType::None
+            if f.doc_values_type != DocValuesType::None
                 || f.store_term_vectors
                 || f.store_payloads
                 || f.index_options == IndexOptions::DocsAndFreqsAndPositionsAndOffsets
             {
-                return refuse("only terms, frequencies, positions and vectors are supported");
+                return refuse(
+                    "only terms, frequencies, positions, points and vectors are supported",
+                );
             }
-            if f.index_options == IndexOptions::None && f.vector_dimension <= 0 {
-                return refuse("neither terms nor a vector");
+            let points = (
+                f.point_dimension_count,
+                f.point_index_dimension_count,
+                f.point_num_bytes,
+            );
+            let shaped = (1..=MAX_INDEX_DIMS).contains(&points.0)
+                && points.1 == points.0
+                && (1..=MAX_NUM_BYTES).contains(&points.2);
+            if points != (0, 0, 0) && !shaped {
+                return refuse("points of no shape Lucene has, or not all dimensions indexed");
+            }
+            if f.index_options == IndexOptions::None
+                && f.vector_dimension <= 0
+                && f.point_dimension_count == 0
+            {
+                return refuse("no terms, points or vector");
             }
         }
         let storage = storage(&fields).map_err(|e| Error::InvalidSchema(e.to_string()))?;
+        let fields = FieldInfos::new(fields).map_err(|e| Error::InvalidSchema(e.to_string()))?;
         Ok(Schema {
             fields,
             storage: Arc::new(storage),
@@ -71,11 +94,19 @@ impl Schema {
 
     /// The fields, by number.
     pub fn fields(&self) -> &[FieldInfo] {
+        &self.fields.fields
+    }
+
+    pub(crate) fn infos(&self) -> &FieldInfos {
         &self.fields
     }
 
+    pub(crate) fn field(&self, name: &str) -> Option<&FieldInfo> {
+        self.fields().iter().find(|f| f.name == name)
+    }
+
     pub(crate) fn number(&self, name: &str) -> Option<usize> {
-        self.fields.iter().position(|f| f.name == name)
+        self.fields().iter().position(|f| f.name == name)
     }
 
     /// Refuses a document the buffer or a later seal would fail on.
@@ -87,7 +118,7 @@ impl Schema {
         for f in &doc.inverted {
             let Some(info) = usize::try_from(f.field_number)
                 .ok()
-                .and_then(|n| self.fields.get(n))
+                .and_then(|n| self.fields().get(n))
                 .filter(|i| i.index_options != IndexOptions::None)
             else {
                 return refuse(&f.field_number.to_string(), "not an indexed field");
@@ -138,12 +169,28 @@ impl Schema {
                 }
             }
         }
+        for p in &doc.points {
+            let Some(info) = usize::try_from(p.field_number)
+                .ok()
+                .and_then(|n| self.fields().get(n))
+                .filter(|i| i.point_dimension_count > 0)
+            else {
+                return refuse(&p.field_number.to_string(), "not a points field");
+            };
+            let bytes = info
+                .point_dimension_count
+                .saturating_mul(info.point_num_bytes);
+            let fits = |v: &FieldValue| matches!(v, FieldValue::Binary(b) if i32::try_from(b.len()) == Ok(bytes));
+            if !fits(&p.value) {
+                return refuse(&info.name, "a point of another shape");
+            }
+        }
         let mut seen = HashSet::new();
         for v in &doc.vectors {
             let name = &v.field_name;
             let Some(info) = self
                 .number(name)
-                .and_then(|n| self.fields.get(n))
+                .and_then(|n| self.fields().get(n))
                 .filter(|i| i.vector_dimension > 0)
             else {
                 return refuse(name, "not a vector field");
@@ -193,6 +240,9 @@ pub(crate) fn has_positions(info: &FieldInfo) -> bool {
 #[derive(Debug, Clone, Default)]
 pub struct Document {
     pub inverted: Vec<InvertedField>,
+    /// `FieldValue::Binary` of a point's packed bytes; several of one field
+    /// for a document with several values.
+    pub points: Vec<StoredField>,
     pub vectors: Vec<DocumentVector>,
 }
 
@@ -236,6 +286,17 @@ impl Document {
             field_number,
             terms,
             norm: None,
+        });
+        self
+    }
+
+    /// Adds a number to a field of one-dimensional points of 8 bytes
+    /// (`LongPoint`): what `PointsRangeQuery` finds.
+    #[must_use]
+    pub fn with_long(mut self, field_number: i32, value: i64) -> Self {
+        self.points.push(StoredField {
+            field_number,
+            value: FieldValue::Binary(pack_i64(value).to_vec()),
         });
         self
     }

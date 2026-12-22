@@ -32,7 +32,8 @@ pub enum Error {
     /// A schema this crate cannot index.
     #[error("invalid schema: {0}")]
     InvalidSchema(String),
-    /// A query the buffer cannot answer (points, spans, multi-term clauses).
+    /// A query the buffer cannot answer (see
+    /// [`crate::Snapshot::search`]).
     #[error("query is not supported over buffered documents")]
     UnsupportedQuery,
     /// The buffer or a segment is out of document ids: seal first.

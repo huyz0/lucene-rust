@@ -362,3 +362,65 @@ fn it_needs_explicit_documents_and_no_index_sort() {
     .unwrap();
     assert!(VersionBuffer::new(&w).is_err());
 }
+
+#[test]
+fn points_are_those_appended() {
+    let dir = ByteBuffersDirectory::new();
+    let mut buffer = VersionBuffer::new(&writer(&dir)).unwrap();
+    let mut r = Random(9);
+    let mut docs: Vec<ExplicitDocument> = (0..300).map(|i| document(&mut r, i)).collect();
+    let second = value(PLACE, FieldValue::Binary(vec![1, 2, 3, 4]));
+    docs[7].fields.points.push(second);
+    let short = value(PLACE, FieldValue::Binary(vec![1]));
+    let mut bad = document(&mut r, 300);
+    bad.fields.points = vec![short];
+    assert!(buffer.append(vec![bad]).is_err());
+    buffer.append(docs.clone()).unwrap();
+    for (from, to) in [(0, 300), (5, 9), (130, 131), (299, 900), (4, 4), (-3, 2)] {
+        // `COUNT` and 77 are no points fields.
+        let read = buffer.points(from..to, &[COUNT, PLACE, 77]).unwrap();
+        let [field] = read.as_slice() else {
+            panic!("{read:?}");
+        };
+        let shape = (field.num_dims, field.num_index_dims, field.bytes_per_dim);
+        assert_eq!((field.field_number, shape), (PLACE, (1, 1, 4)));
+        let start = from.max(0);
+        let (mut numbers, mut values) = (Vec::new(), Vec::new());
+        for doc in start..to.min(300) {
+            for p in &docs[doc as usize].fields.points {
+                let FieldValue::Binary(v) = &p.value else {
+                    panic!("{p:?}");
+                };
+                numbers.push(doc - start);
+                values.extend_from_slice(v);
+            }
+        }
+        assert_eq!((&field.docs, &field.values), (&numbers, &values));
+    }
+}
+
+#[test]
+fn matching_terms_go_on_from_those_seen() {
+    let dir = ByteBuffersDirectory::new();
+    let mut buffer = VersionBuffer::new(&writer(&dir)).unwrap();
+    let wildcard =
+        |p: &[u8]| LivePattern::Wildcard(lucene_codecs::wildcard::WildcardPattern::prefix(p));
+    let patterns = [wildcard(b"w1"), wildcard(b"w2")];
+    assert_eq!(buffer.matching("body", &patterns, 0), (Vec::new(), 0));
+    assert_eq!(buffer.matching("nowhere", &patterns, 0), (Vec::new(), 0));
+    let mut r = Random(11);
+    let (mut seen, mut found) = (0, Vec::new());
+    for i in 0..60 {
+        buffer.append(vec![document(&mut r, i)]).unwrap();
+        let (new, now) = buffer.matching("body", &patterns, seen);
+        assert!(now >= seen);
+        seen = now;
+        found.extend(new);
+        assert_eq!(buffer.matching("body", &patterns, 0), (found.clone(), now));
+    }
+    assert_eq!(buffer.matching("body", &patterns, seen).0.len(), 0);
+    assert!(found.len() > 5 && found.len() < seen as usize);
+    assert!(found
+        .iter()
+        .all(|t| t.starts_with(b"w1") || t.starts_with(b"w2")));
+}

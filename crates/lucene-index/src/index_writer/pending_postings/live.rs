@@ -124,11 +124,19 @@ impl FieldRuns {
 
     /// The buffered terms `matches` takes, in no order.
     pub(crate) fn live_matching(&self, matches: impl Fn(&[u8]) -> bool) -> Vec<&[u8]> {
+        self.live_matching_from(0, matches).0
+    }
+
+    /// Those that `matches` takes of the terms added after the first `from`,
+    /// in the order they were added, and how many terms there are.
+    pub(crate) fn live_matching_from(
+        &self,
+        from: u32,
+        matches: impl Fn(&[u8]) -> bool,
+    ) -> (Vec<&[u8]>, u32) {
         let n = u32::try_from(self.terms.count()).unwrap_or(u32::MAX);
-        (0..n)
-            .map(|id| self.terms.term(id))
-            .filter(|t| matches(t))
-            .collect()
+        let new = (from..n).map(|id| self.terms.term(id));
+        (new.filter(|t| matches(t)).collect(), n)
     }
 
     /// Whether some occurrence of the field carried a payload.

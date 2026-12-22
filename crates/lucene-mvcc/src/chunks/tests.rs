@@ -3,8 +3,8 @@
 
 use lucene_codecs::field_infos::{FieldInfo, IndexOptions};
 use lucene_index::index_writer::{InvertedField, InvertedTerms};
-use lucene_search::live_segment::live_request;
-use lucene_search::query::{Clause, TermQuery};
+use lucene_search::points_query::pack_i64;
+use lucene_search::query::{BooleanQuery, Clause, PointsRangeQuery, PrefixQuery, TermQuery};
 
 use super::*;
 use crate::buffer::Batch;
@@ -57,6 +57,7 @@ fn a_run_shows_what_the_mask_shows() {
             start,
             end,
             segment: LiveSegment::build(&[], 0, &[]).unwrap(),
+            points: None,
             docs: Vec::new(),
         };
         let live = chunk.live(&mask);
@@ -85,12 +86,12 @@ fn hidden_documents_are_counted_alike_as_a_list_and_as_bits() {
     }
 }
 
-fn request(word: &str) -> LiveRequest {
+fn request(word: &str) -> Request {
     let term = TermQuery::new("body", word.as_bytes().to_vec());
-    live_request(&Clause::Term(term)).unwrap()
+    Request::new(&schema(), &Clause::Term(term)).unwrap()
 }
 
-/// `n` documents "a b{i}".
+/// `n` documents "a b{i}", two in three of them with the number `i`.
 fn batch(n: usize) -> Batch {
     let mut batch = Batch::default();
     for i in 0..n {
@@ -103,24 +104,32 @@ fn batch(n: usize) -> Batch {
             terms,
             norm: Some(2),
         };
-        let doc = Document {
+        let mut doc = Document {
             inverted: vec![field],
-            vectors: Vec::new(),
+            ..Document::default()
         };
+        if i % 3 > 0 {
+            doc = doc.with_long(1, i as i64);
+        }
         batch.push(i.to_be_bytes().to_vec(), doc);
     }
     batch
 }
 
+fn schema() -> Schema {
+    let body = FieldInfo::new("body", 0).with_index_options(IndexOptions::DocsAndFreqs);
+    let number = |name, n| FieldInfo::new(name, n).with_points(1, 1, 8);
+    Schema::new(vec![body, number("n", 1), number("m", 2)]).unwrap()
+}
+
 /// A buffer of [`batch`]'s documents.
 fn buffer(n: usize) -> Buffer {
-    let body = FieldInfo::new("body", 0).with_index_options(IndexOptions::DocsAndFreqs);
-    let buffer = Buffer::new(Arc::new(Schema::new(vec![body]).unwrap())).unwrap();
+    let buffer = Buffer::new(Arc::new(schema())).unwrap();
     buffer.push(1, batch(n)).unwrap();
     buffer
 }
 
-fn view(b: &Buffer, r: &LiveRequest, mask: &Mask) -> Vec<View> {
+fn view(b: &Buffer, r: &Request, mask: &Mask) -> Vec<View> {
     b.chunks.view(b, r, &terms(r), mask).unwrap()
 }
 
@@ -137,12 +146,12 @@ fn the_last_few_requests_are_kept_and_shared() {
     }
     let kept = |word: &str| {
         let r = request(word);
-        b.chunks.lock().iter().any(|e| same(&e.request, &r))
+        b.chunks.lock().iter().any(|e| e.request.same(&r))
     };
     assert_eq!(b.chunks.lock().len(), REQUESTS);
     assert!(kept("a") && !kept("b0") && kept("b1"));
     // A search that got less far does not take the place of one further on.
-    b.chunks.put(&request("a"), Vec::new(), 3_000);
+    b.chunks.put(&request("a"), Kept::default(), 3_000);
     let again = view(&b, &request("a"), &mask);
     assert!(Arc::ptr_eq(&first[0].chunk, &again[0].chunk));
 }
@@ -154,7 +163,11 @@ fn runs_past_the_bytes_allowed_are_dropped_but_the_latest() {
     let run = Arc::clone(&view(&b, &request("a"), &mask)[0].chunk);
     let copies = LEAST_BYTES / run.bytes();
     let put = |word: &str, n: usize| {
-        b.chunks.put(&request(word), vec![Arc::clone(&run); n], 0);
+        let kept = Kept {
+            chunks: vec![Arc::clone(&run); n],
+            matched: Vec::new(),
+        };
+        b.chunks.put(&request(word), kept, 0);
         b.chunks.lock().len()
     };
     assert_eq!(put("b1", copies / 2), 2);
@@ -186,4 +199,117 @@ fn a_long_buffer_is_read_a_part_at_a_time() {
         ]
     );
     assert!(Arc::ptr_eq(&run, &same_run));
+}
+
+#[test]
+fn aligned_runs_are_few_and_shared_by_longer_buffers() {
+    let mut encoded = 0;
+    let mut before: Vec<(usize, usize)> = Vec::new();
+    for len in (0..200_000).step_by(777) {
+        let runs = aligned(len);
+        assert_eq!(runs.first().map_or(0, |r| r.0), 0);
+        assert_eq!(runs.last().map_or(0, |r| r.1), len);
+        assert!(runs.windows(2).all(|w| w[0].1 == w[1].0));
+        assert!(runs.iter().all(|r| r.0 < r.1 && r.1 - r.0 <= LARGEST));
+        assert!(runs.len() <= len / LARGEST + 7, "{runs:?}");
+        let new = runs.iter().filter(|r| !before.contains(r));
+        encoded += new
+            .map(|r| r.1 - r.0)
+            .filter(|n| *n >= SMALLEST)
+            .sum::<usize>();
+        before = runs;
+    }
+    assert!(encoded <= 7 * 200_000, "{encoded}");
+}
+
+/// A word, and a range of field `field`.
+fn with_range(word: &str, field: &str) -> Request {
+    let mut q = BooleanQuery::new();
+    let term = TermQuery::new("body", word.as_bytes().to_vec());
+    q.must.push(Clause::Term(term));
+    q.filter.push(PointsRangeQuery::new(field, 5, 9).into());
+    Request::new(&schema(), &Clause::Boolean(Box::new(q))).unwrap()
+}
+
+#[test]
+fn points_are_kept_whatever_the_words() {
+    let b = buffer(3_500);
+    let at = |b: &Buffer, r: &Request| -> Vec<((usize, usize), Arc<Points>)> {
+        let views = view(b, r, &b.versions.visible_at(1));
+        let points = views.iter().map(|v| {
+            let run = (v.chunk.start, v.chunk.end);
+            (run, Arc::clone(v.chunk.points.as_ref().unwrap()))
+        });
+        points.collect()
+    };
+    let first = at(&b, &with_range("a", "n"));
+    let spans: Vec<_> = first.iter().map(|(r, _)| *r).collect();
+    assert_eq!(spans, [(0, 2048), (2048, 3072), (3072, 3500)]);
+    let same = |a: &[((usize, usize), Arc<Points>)], b: &[((usize, usize), Arc<Points>)]| {
+        let pairs = a.iter().zip(b);
+        pairs.filter(|(a, b)| Arc::ptr_eq(&a.1, &b.1)).count()
+    };
+    assert_eq!(same(&first, &at(&b, &with_range("b1", "n"))), 3);
+    assert_eq!(same(&first, &at(&b, &with_range("a", "m"))), 0);
+    for ((start, end), points) in &first {
+        let reader = points.reader();
+        let all = pack_i64(i64::MIN)..=pack_i64(i64::MAX);
+        let mut docs = reader.range_query(1, all.start(), all.end()).unwrap();
+        docs.sort_unstable();
+        let want = (*start..*end).filter(|i| i % 3 > 0);
+        let want: Vec<i32> = want.map(|i| (i - start) as i32).collect();
+        assert_eq!(docs, want);
+        assert!(points.bytes() > 0);
+        assert!(reader.field(2).is_none());
+    }
+    // More documents: the last run is made again, and one it takes in is gone.
+    b.push(1, batch(1_000)).unwrap();
+    let then = at(&b, &with_range("b2", "n"));
+    let spans: Vec<_> = then.iter().map(|(r, _)| *r).collect();
+    assert_eq!(spans, [(0, 4096), (4096, 4500)]);
+    assert_eq!(same(&first, &then), 0);
+    // An older snapshot with other words uses the runs of the later one.
+    let mut old = b.versions.visible_at(1);
+    old.len = 3_500;
+    let views = view(&b, &with_range("b3", "n"), &old);
+    let run = views[0].chunk.points.as_ref().unwrap();
+    assert!(views.len() == 1 && Arc::ptr_eq(run, &then[0].1));
+    let kept = b.chunks.points.lock().unwrap();
+    let runs = |n: i32| kept.iter().find(|e| e.fields == [n]).unwrap().runs.len();
+    assert_eq!((runs(1), runs(2)), (2, 3));
+}
+
+#[test]
+fn requests_that_read_the_same_share_runs() {
+    let request = |c: Clause| Request::new(&schema(), &c).unwrap();
+    let prefix = |p: &str| request(Clause::Prefix(PrefixQuery::new("body", p)));
+    assert!(prefix("b").same(&prefix("b")));
+    assert!(!prefix("b").same(&prefix("b1")));
+    let range = |field: &str, to| request(PointsRangeQuery::new(field, 0, to).into());
+    assert!(range("n", 3).same(&range("n", 4)));
+    assert!(!range("n", 3).same(&range("m", 3)));
+    assert!(!range("n", 3).same(&prefix("b")));
+}
+
+#[test]
+fn patterns_look_at_new_terms_alone() {
+    let b = buffer(2_000);
+    let body = |c: Clause| Request::new(&schema(), &c).unwrap();
+    let prefix = body(Clause::Prefix(PrefixQuery::new("body", "b1")));
+    let found = |n: u32| {
+        let views = view(&b, &prefix, &b.versions.visible_at(1));
+        assert!(views.iter().all(|v| v.live.is_none()));
+        let kept = b.chunks.get(&prefix).matched;
+        // "a" is each buffer's first term, and stands for one.
+        assert_eq!(kept.iter().map(|m| m.seen).collect::<Vec<_>>(), [n + 1]);
+        kept[0].terms.len()
+    };
+    // 1, 10 to 19, 100 to 199 and 1,000 to 1,999.
+    assert_eq!(found(2_000), 1_111);
+    assert_eq!(found(2_000), 1_111);
+    // The same terms again, then new ones.
+    b.push(1, batch(500)).unwrap();
+    assert_eq!(found(2_000), 1_111);
+    b.push(1, batch(12_000)).unwrap();
+    assert_eq!(found(12_000), 3_111);
 }
