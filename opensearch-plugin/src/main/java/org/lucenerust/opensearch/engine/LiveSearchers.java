@@ -33,6 +33,26 @@ import java.util.function.Function;
  * searches reading it beside, as it does to the pages of a point in time.
  */
 final class LiveSearchers {
+    /** A standalone searcher owns the supplier it came from. */
+    static Engine.Searcher acquire(Engine.SearcherSupplier supplier, String source) {
+        Engine.Searcher searcher = null;
+        try {
+            searcher = supplier.acquireSearcher(source);
+            Engine.Searcher acquired = searcher;
+            return new Engine.Searcher(
+                source,
+                acquired.getDirectoryReader(),
+                acquired.getSimilarity(),
+                acquired.getQueryCache(),
+                acquired.getQueryCachingPolicy(),
+                () -> org.opensearch.common.lease.Releasables.close(acquired, supplier)
+            );
+        } catch (RuntimeException e) {
+            org.opensearch.common.lease.Releasables.closeWhileHandlingException(searcher, supplier);
+            throw e;
+        }
+    }
+
     private static final Logger LOGGER = LogManager.getLogger(LiveSearchers.class);
     private final AcceleratedIndexWriter writer;
     /** The reader with the view, once the first searcher opened it; null when there is none. */
