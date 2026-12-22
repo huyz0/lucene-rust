@@ -167,6 +167,7 @@ def checkDist = tasks.register('checkOpensearchDist') {
 // Build one plugin on a stock SDK. Only the method-reference bridge is
 // shipped. The optional OpenSearch signatures are never runtime dependencies.
 def compileOptional = tasks.register('compileOptional', JavaCompile) {
+    javaCompiler = javaToolchains.compilerFor(java.toolchain)
     dependsOn checkDist
     source fileTree('src/optional/java') { include '**/*.java' }
     classpath = sourceSets.main.compileClasspath
