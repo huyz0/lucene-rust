@@ -4,7 +4,7 @@ use std::borrow::Cow;
 use std::cmp::{Ordering, Reverse};
 use std::collections::BinaryHeap;
 use std::sync::atomic::{AtomicU32, Ordering as AtomicOrdering};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use lucene_store::codec_util::{self, FOOTER_LENGTH, ID_LENGTH};
 use lucene_store::{DataInput, SliceInput};
@@ -58,6 +58,20 @@ pub trait RangeSource: Send + Sync {
     fn prefetch_ranges(&self, ranges: &[(usize, usize)]) {
         let _ = ranges;
     }
+
+    /// [`Self::prefetch_ranges`], and whether all of `ranges` were there, so
+    /// that who reads them next need not ask again. By default nobody knows.
+    fn ranges_there(&self, ranges: &[(usize, usize)]) -> bool {
+        self.prefetch_ranges(ranges);
+        false
+    }
+
+    /// Whether some of the `len` bytes from `offset` would have to be read
+    /// from storage by page. By default not.
+    fn is_cold(&self, offset: usize, len: usize) -> bool {
+        let _ = (offset, len);
+        false
+    }
 }
 
 impl<T> RangeSource for T
@@ -92,7 +106,10 @@ where
     /// fetch every missing page of `ranges` in one batch. Only a hint: a
     /// page it could not read faults in on its own read.
     fn prefetch_ranges(&self, ranges: &[(usize, usize)]) {
-        if ranges.is_empty() || !lucene_store::is_prefetchable(self) {
+        if ranges.is_empty()
+            || lucene_store::announce_in(self, ranges).is_some()
+            || !lucene_store::is_prefetchable(self)
+        {
             return;
         }
         let slices: Vec<&[u8]> = ranges
@@ -100,6 +117,20 @@ where
             .filter_map(|&(offset, len)| self.get(offset..offset.checked_add(len)?))
             .collect();
         let _ = lucene_store::prefetch(&slices);
+    }
+
+    fn ranges_there(&self, ranges: &[(usize, usize)]) -> bool {
+        lucene_store::announce_in(self, ranges).unwrap_or_else(|| {
+            self.prefetch_ranges(ranges);
+            false
+        })
+    }
+
+    fn is_cold(&self, offset: usize, len: usize) -> bool {
+        let range = offset
+            .checked_add(len)
+            .and_then(|stop| self.get(offset..stop));
+        range.is_some_and(|r| lucene_store::is_prefetchable(self) && !lucene_store::is_resident(r))
     }
 }
 
@@ -400,8 +431,10 @@ pub struct IvfField {
     /// the field's postings offset.
     block_starts: Vec<usize>,
     /// Each slot's document, from the doc table, kept in memory: posting
-    /// entries name slots, and a filter or a hit needs the document.
-    slot_docs: Vec<i32>,
+    /// entries name slots, and a filter or a hit needs the document. Not yet
+    /// read where the open would have had to wait for it:
+    /// [`IvfReader::field_or_err`] does before anything needs it.
+    slot_docs: OnceLock<Vec<i32>>,
     /// Whether the field was clustered per partition
     /// ([`crate::IvfWriter::add_partitioned_field`]).
     partitioned: bool,
@@ -460,7 +493,7 @@ impl IvfField {
             starts,
             primary_starts: Vec::new(),
             block_starts,
-            slot_docs,
+            slot_docs: OnceLock::from(slot_docs),
             partitioned: false,
             doc_ranges: Vec::new(),
             postings_offset,
@@ -1009,7 +1042,7 @@ fn read_field(
         starts,
         primary_starts,
         block_starts,
-        slot_docs: Vec::new(),
+        slot_docs: OnceLock::new(),
         partitioned,
         doc_ranges: Vec::new(),
         postings_offset,
@@ -1047,12 +1080,13 @@ fn block_layout(quantizer: &dyn Quantizer, starts: &[usize]) -> Result<(Vec<usiz
 // ARITH: starts are prefix sums bounded by the slot count.
 #[allow(clippy::arithmetic_side_effects)]
 fn doc_ranges(f: &IvfField) -> Vec<(i32, i32)> {
-    if !f.partitioned || f.entries() != f.count || f.slot_docs.is_empty() {
+    let slot_docs = f.slot_docs.get().map_or(&[][..], Vec::as_slice);
+    if !f.partitioned || f.entries() != f.count || slot_docs.is_empty() {
         return Vec::new();
     }
     (0..f.clusters())
         .map(|c| {
-            let docs = &f.slot_docs[f.starts[c]..f.starts[c + 1]];
+            let docs = &slot_docs[f.starts[c]..f.starts[c + 1]];
             let lo = docs.iter().copied().min().unwrap_or(0);
             let hi = docs.iter().copied().max().unwrap_or(-1);
             (lo, hi)
@@ -1392,6 +1426,7 @@ impl IvfField {
         size: usize,
         accept: Option<&dyn Fn(i32) -> bool>,
         bounds: bool,
+        there: bool,
         shared: Option<&SharedThreshold>,
         order: Order,
         stats: &mut SearchStats,
@@ -1415,13 +1450,15 @@ impl IvfField {
         // Not the clusters the shared floor already prunes: they are skipped
         // below, and reading them would only push out pages still in use.
         let floor = shared.and_then(SharedThreshold::floor);
-        let blocks: Vec<(usize, usize)> = probes
-            .iter()
-            .filter(|&&c| self.cluster_size(c) > 0)
-            .filter(|&&c| floor.is_none_or(|f| self.cluster_bound(query, query_norm, c) >= f))
-            .map(|&c| self.block_range(c))
-            .collect();
-        postings.prefetch_ranges(&blocks);
+        if !there {
+            let blocks: Vec<(usize, usize)> = probes
+                .iter()
+                .filter(|&&c| self.cluster_size(c) > 0)
+                .filter(|&&c| floor.is_none_or(|f| self.cluster_bound(query, query_norm, c) >= f))
+                .map(|&c| self.block_range(c))
+                .collect();
+            postings.prefetch_ranges(&blocks);
+        }
         for &c in probes {
             // A shared model's list this segment has no vector in.
             if self.cluster_size(c) == 0 {
@@ -1503,9 +1540,18 @@ impl IvfField {
 }
 
 impl IvfField {
+    /// The bytes of the doc table, which was checked to fit the file.
+    fn doc_table_len(&self) -> usize {
+        self.count.saturating_mul(8)
+    }
+
     /// The document of cluster `c`'s entry in `slot`.
     fn slot_doc(&self, c: usize, slot: u32) -> Result<i32> {
-        match self.slot_docs.get(slot as usize) {
+        match self
+            .slot_docs
+            .get()
+            .and_then(|docs| docs.get(slot as usize))
+        {
             Some(&doc) => Ok(doc),
             None => corrupt(format!("cluster {c}: slot {slot} out of range")),
         }
@@ -1601,7 +1647,11 @@ impl IvfReader {
             if fields.iter().any(|f| f.number == field.number) {
                 return corrupt(format!("field {} recorded twice", field.number));
             }
-            field.slot_docs = slot_docs(vectors.as_ref(), &field)?;
+            // Its first search asks for it together with what else that reads.
+            if field.partitioned || !vectors.is_cold(field.doc_table_offset, field.doc_table_len())
+            {
+                field.slot_docs = OnceLock::from(slot_docs(vectors.as_ref(), &field)?);
+            }
             field.doc_ranges = doc_ranges(&field);
             fields.push(field);
         }
@@ -1645,9 +1695,20 @@ impl IvfReader {
         self.fields.iter().find(|f| f.number == number)
     }
 
-    fn field_or_err(&self, number: i32) -> Result<&IvfField> {
+    /// The field, before anything but its metadata is needed.
+    fn described(&self, number: i32) -> Result<&IvfField> {
         self.field(number)
             .ok_or_else(|| Error::IllegalArgument(format!("no IVF field {number}")))
+    }
+
+    /// The field, with its slots' documents read.
+    fn field_or_err(&self, number: i32) -> Result<&IvfField> {
+        let f = self.described(number)?;
+        if f.slot_docs.get().is_none() {
+            // Another search may have read them meanwhile: the same.
+            let _ = f.slot_docs.set(slot_docs(self.vectors.as_ref(), f)?);
+        }
+        Ok(f)
     }
 
     /// Cluster `c`'s entries, as the documents of their vectors (in slot
@@ -1672,7 +1733,8 @@ impl IvfReader {
             .map(|b| {
                 let slot = le_i32(b, 0) as u32 as usize;
                 f.slot_docs
-                    .get(slot)
+                    .get()
+                    .and_then(|docs| docs.get(slot))
                     .copied()
                     .ok_or_else(|| Error::Corrupted(format!("slot {slot} out of range")))
             })
@@ -1945,6 +2007,7 @@ impl IvfReader {
         grouping: Option<&Grouping<'_>>,
     ) -> Result<SearchOutput> {
         let probing = self.route(field, query, params, among)?;
+        self.ask_for_docs(self.described(field)?);
         let spread = grouping.map_or(1, |g| g.spread);
         self.finish(
             self.scan(probing, spread, accept, shared)?,
@@ -1969,6 +2032,7 @@ impl IvfReader {
         probes: &[usize],
         size: usize,
         accept: Option<&dyn Fn(i32) -> bool>,
+        there: bool,
         shared: Option<&SharedThreshold>,
         stats: &mut SearchStats,
     ) -> Result<Vec<Candidate>> {
@@ -1976,13 +2040,15 @@ impl IvfReader {
         let query_norm = simd::dot_f32(query, query).sqrt();
         let width = f.vector_len();
         let floor = shared.and_then(SharedThreshold::floor);
-        let ranges: Vec<(usize, usize)> = probes
-            .iter()
-            .filter(|&&c| f.cluster_size(c) > 0)
-            .filter(|&&c| floor.is_none_or(|fl| f.cluster_bound(query, query_norm, c) >= fl))
-            .map(|&c| f.flat_range(c))
-            .collect();
-        self.vectors.prefetch_ranges(&ranges);
+        if !there {
+            let ranges: Vec<(usize, usize)> = probes
+                .iter()
+                .filter(|&&c| f.cluster_size(c) > 0)
+                .filter(|&&c| floor.is_none_or(|fl| f.cluster_bound(query, query_norm, c) >= fl))
+                .map(|&c| f.flat_range(c))
+                .collect();
+            self.vectors.prefetch_ranges(&ranges);
+        }
         let mut scratch = vec![0f32; f.dimension];
         for &c in probes {
             let n = f.cluster_size(c);
@@ -2053,13 +2119,14 @@ impl IvfReader {
     /// score (estimate plus margin), the rest are dropped, and a candidate
     /// whose own optimistic score is below it is skipped.
     // ARITH: candidate indices are below `candidates.len()`.
-    #[allow(clippy::arithmetic_side_effects)]
+    #[allow(clippy::arithmetic_side_effects, clippy::too_many_arguments)]
     fn rerank(
         &self,
         f: &IvfField,
         query: &[f32],
         candidates: &[Candidate],
         k: usize,
+        there: bool,
         shared: Option<&SharedThreshold>,
         stats: &mut SearchStats,
     ) -> Result<Vec<ScoredDoc>> {
@@ -2078,13 +2145,15 @@ impl IvfReader {
         // Not the candidates the shared floor already rules out: the loop
         // below skips or stops before them.
         let floor = shared.and_then(SharedThreshold::floor);
-        let ranges: Vec<(usize, usize)> = candidates
-            .iter()
-            .enumerate()
-            .filter(|&(i, c)| floor.is_none_or(|fl| reach[i] >= fl && c.score + c.bound >= fl))
-            .map(|(_, c)| (f.vector_offset(c.slot as usize), f.vector_len()))
-            .collect();
-        self.vectors.prefetch_ranges(&ranges);
+        if !there {
+            let ranges: Vec<(usize, usize)> = candidates
+                .iter()
+                .enumerate()
+                .filter(|&(i, c)| floor.is_none_or(|fl| reach[i] >= fl && c.score + c.bound >= fl))
+                .map(|(_, c)| (f.vector_offset(c.slot as usize), f.vector_len()))
+                .collect();
+            self.vectors.prefetch_ranges(&ranges);
+        }
         for c in candidates.iter().take(AHEAD) {
             ahead(Some(c));
         }

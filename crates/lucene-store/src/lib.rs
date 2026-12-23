@@ -45,7 +45,9 @@ pub use directory::{
     Input, MmapDirectory,
 };
 pub use error::{Error, Result};
-pub use external_pager::{list_ahead, register_external_pager, ExternalPager};
+pub use external_pager::{
+    announce_in, is_external, list_ahead, register_external_pager, ExternalPager,
+};
 pub use file_switch_directory::FileSwitchDirectory;
 pub use fs_lock_factory::{FsLockFactory, NativeFsLockFactory, SimpleFsLockFactory};
 pub use index_output::{FsIndexOutput, IndexOutput, OutputSink};

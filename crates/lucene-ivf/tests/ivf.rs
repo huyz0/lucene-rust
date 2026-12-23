@@ -10,6 +10,7 @@ use lucene_ivf::{
     MergeClustering, MergeSource, RangeSource, ScoredDoc, SearchParams, Similarity, VectorEncoding,
 };
 use lucene_util::quantization::ScalarEncoding;
+use lucene_vector_quant::flat::FlatFactory;
 use lucene_vector_quant::osq::OsqFactory;
 use lucene_vector_quant::rabitq::ExRabitqFactory;
 use lucene_vector_quant::rotation::RotatedFactory;
@@ -448,6 +449,132 @@ fn custom_range_sources_and_unaligned_vectors() {
         r2.search(1, q, &SearchParams::new(5, 3, 20), None).unwrap(),
         a
     );
+}
+
+/// A file in storage, whose reads are noted.
+struct Stored(Vec<u8>, std::sync::Mutex<Vec<(usize, usize)>>);
+impl RangeSource for Stored {
+    fn len(&self) -> usize {
+        self.0.len()
+    }
+    fn read(&self, offset: usize, len: usize) -> lucene_ivf::Result<Cow<'_, [u8]>> {
+        self.1.lock().unwrap().push((offset, len));
+        Ok(Cow::Borrowed(&self.0[offset..offset + len]))
+    }
+    fn is_cold(&self, _: usize, _: usize) -> bool {
+        true
+    }
+}
+
+#[test]
+fn a_cold_doc_table_waits_for_the_first_search() {
+    let dim = 4;
+    let data = dataset(200, dim, 4, Similarity::Euclidean, 4);
+    let docs: Vec<i32> = (0..200).map(|d| d * 3).collect();
+    let files = build(
+        1,
+        Similarity::Euclidean,
+        dim,
+        &docs,
+        &data,
+        &OsqFactory::bbq(),
+        30,
+    );
+    let open_cold = |vectors: Vec<u8>| {
+        let vectors = Arc::new(Stored(vectors, Default::default()));
+        let reader = IvfReader::open(
+            &files.meta,
+            Arc::new(files.postings.clone()),
+            vectors.clone(),
+            &ID,
+            "",
+            &QuantizerRegistry::with_builtins(),
+        );
+        (reader.unwrap(), vectors)
+    };
+    let table = 200 * 8;
+    let tables = |of: &Stored| of.1.lock().unwrap().iter().filter(|r| r.1 == table).count();
+    let params = SearchParams::new(5, 3, 20);
+    let q = &data[..dim];
+    let (cold, vectors) = open_cold(files.vectors.clone());
+    assert_eq!(tables(&vectors), 0);
+    for _ in 0..2 {
+        assert_eq!(
+            cold.search(1, q, &params, None).unwrap(),
+            open(&files).search(1, q, &params, None).unwrap()
+        );
+        assert_eq!(tables(&vectors), 1);
+    }
+    let (cold, _) = open_cold(files.vectors.clone());
+    assert_eq!(
+        cold.cluster(1, 0).unwrap(),
+        open(&files).cluster(1, 0).unwrap()
+    );
+    // One that is damaged fails the search in place of the open.
+    let at = vectors.0.len() - 16 - table;
+    let mut bad = files.vectors.clone();
+    bad[at..at + table].fill(0xff);
+    let (cold, _) = open_cold(bad);
+    let found = cold.search(1, q, &params, None);
+    assert!(matches!(found, Err(lucene_ivf::Error::Corrupted(_))));
+}
+
+/// A file that says whether what it is asked for is there, and counts the
+/// askers that do not listen.
+struct Asked(Vec<u8>, bool, std::sync::atomic::AtomicUsize);
+impl RangeSource for Asked {
+    fn len(&self) -> usize {
+        self.0.len()
+    }
+    fn read(&self, offset: usize, len: usize) -> lucene_ivf::Result<Cow<'_, [u8]>> {
+        Ok(Cow::Borrowed(&self.0[offset..offset + len]))
+    }
+    fn prefetch_ranges(&self, ranges: &[(usize, usize)]) {
+        assert!(!ranges.is_empty());
+        self.2.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+    fn ranges_there(&self, _: &[(usize, usize)]) -> bool {
+        self.1
+    }
+}
+
+#[test]
+fn what_is_there_is_asked_for_once() {
+    let dim = 4;
+    let data = dataset(200, dim, 4, Similarity::Euclidean, 4);
+    let docs: Vec<i32> = (0..200).collect();
+    let q = &data[..dim];
+    let params = SearchParams::new(5, 3, 20);
+    let quantizers: [&dyn QuantizerFactory; 2] = [&OsqFactory::bbq(), &FlatFactory];
+    for (codes, quantizer) in [(1, quantizers[0]), (0, quantizers[1])] {
+        let files = build(1, Similarity::Euclidean, dim, &docs, &data, quantizer, 30);
+        for there in [true, false] {
+            let source = |bytes: &Vec<u8>| Arc::new(Asked(bytes.clone(), there, 0.into()));
+            let (postings, vectors) = (source(&files.postings), source(&files.vectors));
+            let reader = IvfReader::open(
+                &files.meta,
+                postings.clone(),
+                vectors.clone(),
+                &ID,
+                "",
+                &QuantizerRegistry::with_builtins(),
+            );
+            let reader = reader.unwrap();
+            let again = || {
+                let of = |s: &Asked| s.2.swap(0, std::sync::atomic::Ordering::Relaxed);
+                (of(&postings), of(&vectors))
+            };
+            again();
+            let right = reader.search(1, q, &params, None).unwrap();
+            // Nobody asked before it did.
+            assert_eq!(again(), (codes, 1));
+            let probing = reader.begin(1, q, &params).unwrap();
+            let found = reader.shortlist(probing, None).unwrap();
+            assert_eq!(reader.rerank_shortlist(found).unwrap().hits, right);
+            let twice = if there { (0, 0) } else { (codes, 1) };
+            assert_eq!(again(), twice, "there: {there}");
+        }
+    }
 }
 
 #[test]
