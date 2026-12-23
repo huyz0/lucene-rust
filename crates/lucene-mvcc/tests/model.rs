@@ -2940,9 +2940,11 @@ fn a_buffers_bytes_cover_what_it_holds() {
     index.apply(1, (0..1_000).map(row).collect()).unwrap();
     index.seal(&ByteBuffersDirectory::new(), 0).unwrap();
     let before = index.buffered_bytes();
+    assert_eq!(index.buffered_ends_bytes(), 0);
     let deletes = (0..1_000).map(|n| Change::delete(key(n))).collect();
     index.apply(2, deletes).unwrap();
     let ends = index.buffered_bytes() - before;
+    assert_eq!(index.buffered_ends_bytes(), ends);
     assert!((100_000..500_000).contains(&ends), "{ends}");
 }
 
