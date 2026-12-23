@@ -70,6 +70,22 @@ class LifecycleChecks(unittest.TestCase):
                 self.assertEqual(node.ok.call_args_list[1], setting(0))
                 self.assertEqual(node.ok.call_args_list[-1], setting(prior))
 
+    def test_live_updates_pause_sync_and_restore_settings_on_failure(self):
+        ours, stock = Mock(), Mock()
+        ours.ok.return_value = {"transient": {SYNC: "5"}}
+        stock.ok.return_value = {"transient": {}}
+
+        def compare(*args):
+            self.assertEqual(ours.ok.call_args, setting(0))
+            self.assertEqual(stock.ok.call_args, setting(0))
+            raise AssertionError("disabled prediction succeeded")
+
+        with patch.object(ml["modelops_check"], "modelops", side_effect=compare):
+            with self.assertRaisesRegex(AssertionError, "disabled prediction succeeded"):
+                ml["modelops"](ml["Check"](), ours, stock, {})
+        self.assertEqual(ours.ok.call_args, setting("5"))
+        self.assertEqual(stock.ok.call_args, setting(None))
+
     def test_partial_setup_restores_both_nodes(self):
         ours, stock = Mock(), Mock()
         ours.ok.side_effect = [{"transient": {SYNC: "5"}}, {}, {}]
