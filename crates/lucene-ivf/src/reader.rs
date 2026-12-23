@@ -1080,7 +1080,7 @@ fn block_layout(quantizer: &dyn Quantizer, starts: &[usize]) -> Result<(Vec<usiz
 // ARITH: starts are prefix sums bounded by the slot count.
 #[allow(clippy::arithmetic_side_effects)]
 fn doc_ranges(f: &IvfField) -> Vec<(i32, i32)> {
-    let slot_docs = f.slot_docs.get().map_or(&[][..], Vec::as_slice);
+    let slot_docs = f.docs();
     if !f.partitioned || f.entries() != f.count || slot_docs.is_empty() {
         return Vec::new();
     }
@@ -1431,6 +1431,7 @@ impl IvfField {
         order: Order,
         stats: &mut SearchStats,
     ) -> Result<Vec<Candidate>> {
+        let slot_docs = self.docs();
         let mut scorer = self.res.quantizer.query_scorer(query);
         let uses_centroid = self.res.quantizer.uses_centroid();
         if !uses_centroid {
@@ -1483,7 +1484,7 @@ impl IvfField {
                     docs.clear();
                     for i in 0..size {
                         let slot = le_i32(slots, i * 4) as u32;
-                        let doc = self.slot_doc(c, slot)?;
+                        let doc = slot_doc(slot_docs, c, slot)?;
                         docs.push((slot, doc, a(doc)));
                     }
                     docs.iter().filter(|d| d.2).count()
@@ -1513,7 +1514,7 @@ impl IvfField {
                     (slot, doc)
                 } else {
                     let slot = le_i32(slots, i * 4) as u32;
-                    (slot, self.slot_doc(c, slot)?)
+                    (slot, slot_doc(slot_docs, c, slot)?)
                 };
                 let margin = if bounded {
                     scorer.error_bound(codes, i, score)
@@ -1539,22 +1540,24 @@ impl IvfField {
     }
 }
 
+/// The document of cluster `c`'s entry in `slot`, of a field's [`IvfField::docs`].
+fn slot_doc(docs: &[i32], c: usize, slot: u32) -> Result<i32> {
+    match docs.get(slot as usize) {
+        Some(&doc) => Ok(doc),
+        None => corrupt(format!("cluster {c}: slot {slot} out of range")),
+    }
+}
+
 impl IvfField {
     /// The bytes of the doc table, which was checked to fit the file.
     fn doc_table_len(&self) -> usize {
         self.count.saturating_mul(8)
     }
 
-    /// The document of cluster `c`'s entry in `slot`.
-    fn slot_doc(&self, c: usize, slot: u32) -> Result<i32> {
-        match self
-            .slot_docs
-            .get()
-            .and_then(|docs| docs.get(slot as usize))
-        {
-            Some(&doc) => Ok(doc),
-            None => corrupt(format!("cluster {c}: slot {slot} out of range")),
-        }
+    /// Each slot's document; none before [`IvfReader::field_or_err`] read them.
+    /// A scan takes this once, not for each entry.
+    fn docs(&self) -> &[i32] {
+        self.slot_docs.get().map_or(&[], Vec::as_slice)
     }
 }
 
@@ -1728,13 +1731,13 @@ impl IvfReader {
         // ARITH: a block is `size * 4` slot bytes, then the codes.
         #[allow(clippy::arithmetic_side_effects)]
         let (slots, codes) = block.split_at(f.cluster_size(c) * 4);
+        let slot_docs = f.docs();
         let docs = slots
             .chunks_exact(4)
             .map(|b| {
                 let slot = le_i32(b, 0) as u32 as usize;
-                f.slot_docs
-                    .get()
-                    .and_then(|docs| docs.get(slot))
+                slot_docs
+                    .get(slot)
                     .copied()
                     .ok_or_else(|| Error::Corrupted(format!("slot {slot} out of range")))
             })
@@ -2036,6 +2039,7 @@ impl IvfReader {
         shared: Option<&SharedThreshold>,
         stats: &mut SearchStats,
     ) -> Result<Vec<Candidate>> {
+        let slot_docs = f.docs();
         let mut top = Gather::List(Shortlist::new(size.min(f.entries())));
         let query_norm = simd::dot_f32(query, query).sqrt();
         let width = f.vector_len();
@@ -2066,7 +2070,7 @@ impl IvfReader {
                 Some(a) => {
                     let mut v = Vec::with_capacity(n);
                     for slot in first..first + n {
-                        let doc = f.slot_doc(c, slot as u32)?;
+                        let doc = slot_doc(slot_docs, c, slot as u32)?;
                         v.push((doc, a(doc)));
                     }
                     Some(v)
@@ -2088,7 +2092,7 @@ impl IvfReader {
                 let doc = match &verdicts {
                     Some(v) if !v[i].1 => continue,
                     Some(v) => v[i].0,
-                    None => f.slot_doc(c, slot as u32)?,
+                    None => slot_doc(slot_docs, c, slot as u32)?,
                 };
                 let score = match vector_util::le_f32s(raw) {
                     Some(v) if f.encoding == VectorEncoding::F32 => f.similarity.score(query, v),
