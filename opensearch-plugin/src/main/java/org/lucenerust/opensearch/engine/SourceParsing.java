@@ -56,7 +56,16 @@ final class SourceParsing {
         long ifPrimaryTerm
     ) {
         NativeIngest ingest = ingest(config, writer);
-        if (ingest == null || docMapper.getMapping() != null) {
+        if (ingest == null) {
+            if (NativeIngest.SOURCE_PARSING.get(config.getIndexSettings().getSettings())) {
+                NativeIngest.Skip.WRITER_UNAVAILABLE.record();
+            } else {
+                NativeIngest.Skip.DISABLED.record();
+            }
+            return null;
+        }
+        if (docMapper.getMapping() != null) {
+            NativeIngest.Skip.MAPPING_UPDATE.record();
             return null;
         }
         long startTime = System.nanoTime();
