@@ -4,6 +4,7 @@
 # opensearch-plugin/e2e/verify_opensearch.py against it -- the query matrix
 # native vs Lucene, force-merge reader release, and SIGKILL recovery.
 #
+# --yaml-only runs just the fresh-node comparisons after packaging.
 # With --yaml it then runs OpenSearch's own REST YAML suites (YAML_SUITES)
 # against that node *and* against a stock node built from the same image
 # without the plugin (`stock-min`), and requires the two failure sets to be identical and
@@ -24,7 +25,7 @@
 # `"lang": "js"` scripts (script.js.enabled), which the e2e
 # checks against the same scripts in Painless.
 #
-#   scripts/verify-opensearch.sh [--docs N] [--bench-out FILE] [--yaml] [--engine] [--js] [--keep]
+#   scripts/verify-opensearch.sh [--docs N] [--bench-out FILE] [--yaml | --yaml-only] [--engine] [--js] [--keep]
 #
 # Needs a JDK 25 (Gradle's toolchain; scripts/opensearch-dist.sh registers the tarball's own),
 # Gradle and cargo; nodes are tarball distributions started by
@@ -39,6 +40,7 @@ NAME="${OS_CONTAINER:-lucene-rust-verify}"
 PORT="${OS_PORT:-9200}"
 KEEP=0
 YAML=0
+E2E=1
 ENGINE=0
 JS=0
 YAML_SUITES="${YAML_SUITES:-search,search.aggregation,search.highlight,search.inner_hits,mlt,msearch,scroll,count,explain,suggest,get,index,delete,bulk,update,mget,exists}"
@@ -47,6 +49,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --keep) KEEP=1; shift ;;
         --yaml) YAML=1; shift ;;
+        --yaml-only) YAML=1; E2E=0; shift ;;
         --engine) ENGINE=1; shift ;;
         --js) JS=1; shift ;;
         *) ARGS+=("$1"); shift ;;
@@ -57,7 +60,12 @@ scripts/opensearch-dist.sh
 if [[ $JS == 1 ]]; then
     export ORG_GRADLE_PROJECT_js=1 E2E_JS=1
 fi
-gradle --no-daemon -q -p opensearch-plugin clean bundlePlugin check
+# The lifecycle job runs the full Gradle check once per engine mode.
+if [[ $E2E == 1 ]]; then
+    gradle --no-daemon -q -p opensearch-plugin clean bundlePlugin check
+else
+    gradle --no-daemon -q -p opensearch-plugin clean bundlePlugin
+fi
 # The disk-watermark block is off in nodectl (a CI runner's or container's disk can sit past
 # the flood stage, and a node refusing to create indices tests nothing).
 NODE_ENV=(indices.engine.accelerated.default=false)
@@ -72,29 +80,10 @@ start_node() { # name port variant [setting ...]; the e2e hunspell dictionary is
     local a=() s
     for s in "$@"; do a+=(--setting "$s"); done
     nodectl run "$n" "$v" "$p" --setting cluster.name=accelerated-search-e2e "${a[@]}" >/dev/null
-}
-# The regular plugin node deliberately omits optional metadata mappers.
-if [[ $ENGINE == 1 && ${VERIFY_MAPPER_SIZE:-${GITHUB_ACTIONS:-false}} == true ]]; then
-    python3 opensearch-plugin/e2e/verify_mapper_size.py "$NAME-size" "$PORT"
-fi
-start_node "$NAME" "$PORT" plugin ${NODE_ENV[@]+"${NODE_ENV[@]}"}
-if [[ $KEEP == 0 ]]; then
-    trap 'nodectl rm "$NAME" >/dev/null 2>&1; nodectl rm "$NAME-stock" >/dev/null 2>&1 || true' EXIT
-fi
-
-status=0
-if [[ $ENGINE == 1 ]]; then
-    for _ in $(seq 1 90); do curl -sf "localhost:$PORT" >/dev/null && break; sleep 2; done
-    python3 opensearch-plugin/e2e/verify_engine.py "http://localhost:${PORT}" "$NAME" "${ARGS[@]}" || status=$?
-    if [[ $status != 0 ]]; then
-        # The node's own account of a failed check (a shard that failed to start, say); the
-        # container is gone once the script exits.
-        echo "verify-opensearch: the node's last warnings and errors:" >&2
-        nodectl logs "$NAME" 2>&1 | grep -E -A12 '^\[[^]]*\]\[(WARN|ERROR)' | tail -n 200 >&2 || true
+    if [[ $KEEP == 0 && $n == "$NAME" ]]; then
+        trap 'nodectl rm "$NAME" >/dev/null 2>&1; nodectl rm "$NAME-stock" >/dev/null 2>&1 || true' EXIT
     fi
-else
-    python3 opensearch-plugin/e2e/verify_opensearch.py "http://localhost:${PORT}" "$NAME" "${ARGS[@]}" || status=$?
-fi
+}
 
 # The YAML runner: OpenSearch's test framework refuses to run as root, so a
 # root shell runs it as `nobody` from a staged classpath.
@@ -114,21 +103,43 @@ run_yaml() { # port out-dir
         org.junit.runner.JUnitCore org.lucenerust.opensearch.LuceneRustYamlIT >"$2/out.txt" 2>&1) || rc=$?
     echo "$rc" >"$2/status"
 }
-# Checked now: the YAML stage below replaces this container, and its log with it.
 check_jvm() {
     if nodectl logs "$1" 2>&1 | grep -E "A fatal error has been detected|SIGSEGV \(0xb\)" >/dev/null; then
         echo "verify-opensearch: the JVM of $1 crashed" >&2
         status=1
     fi
 }
-check_jvm "$NAME"
-# No reflective read of OpenSearch's or Lucene's private state may have found nothing during the
-# matrix: such a query falls back to stock speed without failing (docs/mechanical-gates.md).
-python3 opensearch-plugin/e2e/check_reflect_fallbacks.py "http://localhost:${PORT}" || status=1
+
+status=0
+if [[ $E2E == 1 ]]; then
+    # The regular plugin node deliberately omits optional metadata mappers.
+    if [[ $ENGINE == 1 && ${VERIFY_MAPPER_SIZE:-${GITHUB_ACTIONS:-false}} == true ]]; then
+        python3 opensearch-plugin/e2e/verify_mapper_size.py "$NAME-size" "$PORT"
+    fi
+    start_node "$NAME" "$PORT" plugin ${NODE_ENV[@]+"${NODE_ENV[@]}"}
+    if [[ $ENGINE == 1 ]]; then
+        for _ in $(seq 1 90); do curl -sf "localhost:$PORT" >/dev/null && break; sleep 2; done
+        python3 opensearch-plugin/e2e/verify_engine.py "http://localhost:${PORT}" "$NAME" "${ARGS[@]}" || status=$?
+        if [[ $status != 0 ]]; then
+            # The node's own account of a failed check (a shard that failed to start, say); the
+            # container is gone once the script exits.
+            echo "verify-opensearch: the node's last warnings and errors:" >&2
+            nodectl logs "$NAME" 2>&1 | grep -E -A12 '^\[[^]]*\]\[(WARN|ERROR)' | tail -n 200 >&2 || true
+        fi
+    else
+        python3 opensearch-plugin/e2e/verify_opensearch.py "http://localhost:${PORT}" "$NAME" "${ARGS[@]}" || status=$?
+    fi
+
+    # Check before the YAML stage replaces this node and its logs.
+    check_jvm "$NAME"
+    # No reflective read of OpenSearch's or Lucene's private state may have found nothing during the
+    # matrix: such a query falls back to stock speed without failing (docs/mechanical-gates.md).
+    python3 opensearch-plugin/e2e/check_reflect_fallbacks.py "http://localhost:${PORT}" || status=1
+fi
 if [[ $YAML == 1 && $status == 0 ]]; then
     gradle --no-daemon -q -p opensearch-plugin yamlRestTestClasspath
     work=$(mktemp -d) && chmod 755 "$work"
-    # A fresh node: the e2e above killed and restarted this one.
+    # Always start fresh, including when the lifecycle tests ran here.
     start_node "$NAME" "$PORT" plugin ${NODE_ENV[@]+"${NODE_ENV[@]}"}
     start_node "$NAME-stock" "$((PORT + 2))" stock-min
     for p in "$PORT" "$((PORT + 2))"; do

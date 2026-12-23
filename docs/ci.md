@@ -36,7 +36,7 @@ turns them all on.
 |---|---|---|
 | (baseline) | every broader run | `checks` |
 | `rust` | `crates/`, `fixtures/`, `scripts/`, `benchmarks/rust-runner/`, the root manifest and lockfile, toolchain, `.cargo/`, `.config/nextest.toml`, `ci.yml` | `gate (x64)`, `gate (arm64)`, `lucene-search in release`, `write-path`, `fuzz` |
-| `plugin` | the `rust` paths except the benchmarks, plus `opensearch-plugin/`, `docker/` (the optional capped test container) | `opensearch plugin`, `opensearch engine`, `opensearch 2.x upgrade` |
+| `plugin` | the `rust` paths except the benchmarks, plus `opensearch-plugin/`, `docker/` (the optional capped test container) | `opensearch plugin`, `opensearch engine`, `opensearch YAML and highlights`, `opensearch 2.x upgrade` |
 | `fixtures` | `fixtures/`, `scripts/`, `crates/lucene-analysis/`, `crates/lucene-test-framework/`, `ci.yml` | `fixtures are Java-produced` |
 | `snowball` | `crates/lucene-util/`, `crates/lucene-analysis/`, `scripts/`, the root files | `snowball vocabularies` |
 
@@ -94,12 +94,21 @@ merge, not before it, and the fix is a follow-up to main.
 The OpenSearch plugin, engine, 2.x upgrade and k-NN jobs each ran Gradle's
 `cargoBuild`, compiling the same x64 release `liblucene_ffi.so` (3.4 to 5.3
 minutes apiece on 2026-11-14). The `ffi-lib` job builds it once and uploads it;
-all six x64 consumers download it into `target/release/` and set
+all eight x64 consumers download it into `target/release/` and set
 `ORG_GRADLE_PROJECT_nativeLib` to it, which makes `cargoBuild` skip itself
 (`opensearch-plugin/build.gradle`). The FIPS variant is a different build
 (`-Pfips`) and the manual arm64 plugin job builds its own, so both are
 unchanged. The library is the same bytes either way; the cost is one extra
-job in the chain (all six wait for it).
+job in the chain (all eight wait for it).
+
+## OpenSearch node isolation
+
+On x64, each engine mode runs its lifecycle tests and Gradle `check` in one job.
+A separate VM runs `scripts/verify-opensearch.sh --yaml-only` with the same
+engine setting and native library. It packages the plugin and starts a fresh
+plugin node and stock node for the REST comparisons, YAML suites, direct search
+and highlight matrix. The two modes run independently and both must pass.
+Local `--yaml` and manual arm64 runs still perform both stages in sequence.
 
 ## Jobs, and what changed
 
