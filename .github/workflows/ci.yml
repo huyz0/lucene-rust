@@ -724,6 +724,30 @@ jobs:
       # included, which is what Lucene flushes by default).
       - name: Interoperability matrix
         run: ./scripts/verify-interop.sh
+
+  # The seeded suites build release examples. Run them on a separate VM
+  # while write-path builds the debug examples and tests.
+  write-path-release:
+    name: Write-path fuzzing and test framework
+    needs: changes
+    if: needs.changes.outputs.rust == 'true' && needs.changes.outputs.heavy == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release
+          save-if: false
+      # Only a subset of the fixture jars is needed here.
+      - uses: actions/cache/restore@v4
+        with:
+          path: fixtures/.jars
+          key: lucene-jars-10.6.1
       # Seeded crash fuzzing -- simulated power loss and kill -9,
       # real Lucene's CheckIndex on a share of the seeds.
       - name: Crash fuzzing
@@ -1224,6 +1248,7 @@ jobs:
       - fixtures
       - snowball
       - write-path
+      - write-path-release
       - opensearch
       - opensearch-engine
       - opensearch-yaml
@@ -1246,7 +1271,8 @@ jobs:
           # condition is changed independently of the path selector.
           echo "$RESULTS" | jq -e '
             if .changes.outputs.rust == "true" and .changes.outputs.heavy == "true"
-            then .["write-path"].result == "success" else true end' >/dev/null
+            then (.["write-path"].result == "success" and .["write-path-release"].result == "success")
+            else true end' >/dev/null
           # Both lifecycle jobs, the YAML matrix and both compatibility jobs must run when selected.
           echo "$RESULTS" | jq -e '
             if .changes.outputs.plugin == "true" and .changes.outputs.heavy == "true"
