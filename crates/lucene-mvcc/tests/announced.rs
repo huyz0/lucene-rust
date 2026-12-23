@@ -19,11 +19,12 @@ use lucene_store::{register_external_pager, ExternalPager};
 const SEGMENTS: u64 = 4;
 const ROWS: u64 = 3000;
 
-/// Says of its files that no byte is there, but for a kind that it keeps, and notes what is asked for.
+/// Says of its files that no byte is there, but for a kind that it keeps, whole or all but some
+/// part, and notes what is asked for.
 #[derive(Clone, Default)]
 struct Notes(
     Arc<Mutex<(Vec<File>, Vec<Asked>)>>,
-    Arc<Mutex<&'static str>>,
+    Arc<Mutex<Option<(&'static str, bool)>>>,
 );
 
 struct File {
@@ -50,8 +51,10 @@ impl ExternalPager for Notes {
         let at = bytes.as_ptr() as usize;
         let notes = self.0.lock().unwrap();
         let file = notes.0.iter().find(|f| f.memory.contains(&at))?;
-        let kept = *self.1.lock().unwrap();
-        Some(!kept.is_empty() && file.name.ends_with(kept))
+        let of_file = |(kind, whole): (&str, bool)| {
+            file.name.ends_with(kind) && (whole || bytes.len() < file.memory.len())
+        };
+        Some(self.1.lock().unwrap().is_some_and(of_file))
     }
 
     fn announce(&self, ranges: &[&[u8]]) {
@@ -186,16 +189,18 @@ fn all_segments_are_asked_before_any_is_waited_for() {
     begun.dedup();
     assert_eq!(begun, every);
 
-    // A pager that has the terms always: that says nothing of their postings.
-    *notes.1.lock().unwrap() = ".tim";
-    assert_eq!(snapshot.search(&query, 5).unwrap(), hits);
-    let asked = notes.asked();
-    for kind in [".doc", ".pos"] {
-        assert_eq!(
-            order(&asked, kind)[..dirs.len()],
-            every,
-            "{kind}: {asked:?}"
-        );
+    // A pager that has the terms, or those of the query: that says nothing of their postings.
+    for whole in [true, false] {
+        *notes.1.lock().unwrap() = Some((".tim", whole));
+        assert_eq!(snapshot.search(&query, 5).unwrap(), hits);
+        let asked = notes.asked();
+        for kind in [".doc", ".pos"] {
+            assert_eq!(
+                order(&asked, kind)[..dirs.len()],
+                every,
+                "{kind}: {asked:?}"
+            );
+        }
     }
 
     let searched = |what: &str| {
