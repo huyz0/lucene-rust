@@ -1388,6 +1388,39 @@ def encrypted(container):
         must("DELETE", f"/{idx}")
 
 
+def mapper_size():
+    """Only a disabled mapper-size is a no-op. Changing the mapping must invalidate the plan."""
+    plugins = must("GET", "/_nodes/plugins")["nodes"].values()
+    installed = all(any(p["name"] == "mapper-size" for p in node["plugins"]) for node in plugins)
+    index = "/eng_size"
+    settings = {"index.engine.accelerated": True, "number_of_shards": 1, "number_of_replicas": 0}
+    mapping = {"properties": {"title": {"type": "text"}}}
+    must("PUT", index, {"settings": settings, "mappings": mapping})
+
+    def stats():
+        return must("GET", "/_plugins/accelerated/stats")["source_parsing"]
+
+    try:
+        for i, enabled in enumerate([None, False, True, False] if installed else [None]):
+            if enabled is not None:
+                must("PUT", index + "/_mapping", {"_size": {"enabled": enabled}})
+            before = stats()
+            doc = {"title": "size check"}
+            path = f"{index}/_doc/{i}"
+            must("PUT", path + "?refresh=true", doc)
+            after = stats()
+            if enabled:
+                check(after["skipped"]["size_enabled"] > before["skipped"]["size_enabled"], "enabled size uses mapper")
+            else:
+                check(after["accelerated"] > before["accelerated"], "plain document uses native parsing")
+            check(must("GET", path)["_source"] == doc, "source preserved across size changes")
+            if installed:
+                size = must("GET", path + "?stored_fields=_size").get("_size")
+                check(size == (len(json.dumps(doc).encode()) if enabled else None), f"stored size for {enabled}: {size}")
+    finally:
+        must("DELETE", index)
+
+
 def main():
     global BASE
     p = argparse.ArgumentParser()
@@ -1396,6 +1429,7 @@ def main():
     p.add_argument("--ops", type=int, default=6000)
     a = p.parse_args()
     BASE = a.base
+    mapper_size()
     for idx in (JAVA, RUST):
         req("DELETE", f"/{idx}")
     create(JAVA, False)
