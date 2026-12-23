@@ -1025,21 +1025,21 @@ pub const SPLIT_EXACT_COUNT_MIN_MATCHES: u64 = 8_192;
 /// For a wide OR of comparable posting lists, block maxima tend to
 /// overlap and ranking still visits most blocks. Avoid decoding them twice.
 /// Keep the split for skewed queries where one list dominates the work.
-fn balanced_or(query: &BooleanQuery, global: &crate::GlobalStats) -> bool {
+fn or_cost(query: &BooleanQuery, global: &crate::GlobalStats) -> Option<(u64, u64)> {
     if query.should.len() < 8 || !query.must.is_empty() || !query.filter.is_empty()
         || !query.must_not.is_empty() || query.minimum_should_match > 1 {
-        return false;
+        return None;
     }
     let mut sum = 0u64;
     let mut largest = 0;
     for clause in &query.should {
-        let Clause::Term(t) = clause else { return false; };
-        if t.doc_freq.is_some() { return false; }
+        let Clause::Term(t) = clause else { return None; };
+        if t.doc_freq.is_some() { return None; }
         let df = global.term(&t.field, &t.term).map_or(0, |stats| stats.doc_freq as u64);
         sum = sum.saturating_add(df);
         largest = largest.max(df);
     }
-    largest <= sum / 4
+    Some((sum, largest))
 }
 
 /// The exact number of live matches of `query`, counted without scoring, when
@@ -1060,11 +1060,15 @@ fn split_exact_count(
     min_matches: u64,
     global: Option<&crate::GlobalStats>,
 ) -> Result<Option<u64>> {
-    if top_n == 0
-        || total_hits_threshold < EXACT_COUNT_THRESHOLD
-        || crate::slices::estimated_matches(segments, query) < min_matches
+    if top_n == 0 || total_hits_threshold < EXACT_COUNT_THRESHOLD || min_matches == u64::MAX {
+        return Ok(None);
+    }
+    // Reader statistics already hold the sum the estimator would seek again.
+    let cost = global.and_then(|g| or_cost(query, g));
+    let estimate = cost.map_or_else(|| crate::slices::estimated_matches(segments, query), |(sum, _)| sum);
+    if estimate < min_matches
         || (total_hits_threshold == u64::MAX && segments.iter().all(|s| s.similarity.is_none())
-            && global.is_some_and(|g| balanced_or(query, g)))
+            && cost.is_some_and(|(sum, largest)| largest <= sum / 4))
         || crate::count_preparation(segments, query)?.is_some()
     {
         return Ok(None);
