@@ -313,8 +313,8 @@ impl VersionedIndex {
         versions.fold(0, usize::saturating_add)
     }
 
-    /// The heap those versions take, with their keys, but for the vectors'
-    /// graphs and what searches keep: for deciding when to seal.
+    /// About the heap those versions take, with their keys, vectors and
+    /// graphs, but for what searches keep: for deciding when to seal.
     pub fn buffered_bytes(&self) -> usize {
         let parts = self.parts();
         let bytes = parts.buffers().map(|b| b.bytes());
