@@ -35,7 +35,7 @@ turns them all on.
 | flag | turned on by | jobs |
 |---|---|---|
 | (baseline) | every broader run | `checks` |
-| `rust` | `crates/`, `fixtures/`, `scripts/`, `benchmarks/rust-runner/`, the root manifest and lockfile, toolchain, `.cargo/`, `.config/nextest.toml`, `ci.yml` | `gate (x64)`, `gate (arm64)`, `lucene-search in release`, `write-path`, `fuzz` |
+| `rust` | `crates/`, `fixtures/`, `scripts/`, `benchmarks/rust-runner/`, the root manifest and lockfile, toolchain, `.cargo/`, `.config/nextest.toml`, `ci.yml` | `gate (x64)`, `gate (arm64)`, `lucene-search in release`, `write-path`, `write-path-release`, `fuzz` |
 | `plugin` | the `rust` paths except the benchmarks, plus `opensearch-plugin/`, `docker/` (the optional capped test container) | `opensearch plugin`, `opensearch engine`, `opensearch YAML and highlights`, `opensearch 2.x upgrade` |
 | `fixtures` | `fixtures/`, `scripts/`, `crates/lucene-analysis/`, `crates/lucene-test-framework/`, `ci.yml` | `fixtures are Java-produced` |
 | `snowball` | `crates/lucene-util/`, `crates/lucene-analysis/`, `scripts/`, the root files | `snowball vocabularies` |
@@ -110,6 +110,15 @@ plugin node and stock node for the REST comparisons, YAML suites, direct search
 and highlight matrix. The two modes run independently and both must pass.
 Local `--yaml` and manual arm64 runs still perform both stages in sequence.
 
+## Write-path verification
+
+When a change selects the Java write-path checks, `ci-ok` requires both jobs.
+`write-path` runs the debug examples, Java verifiers and interop matrix.
+`write-path-release` runs crash and operation-stream fuzzing and the four
+test-framework suites on a separate VM. It restores the release dependency
+cache and the pinned fixture jars. Each crash campaign keeps its complete
+seed range in one process so the crash-window assertions still run.
+
 ## Jobs, and what changed
 
 | job | before | now |
@@ -118,7 +127,7 @@ Local `--yaml` and manual arm64 runs still perform both stages in sequence.
 | gate (arm64) | the same as x64, coverage included: 55 min | clippy, the tests through nextest *without* instrumentation, the doctests. The coverage figure is x64's; arm64 still runs every test |
 | lucene-search in release | a step at the end of each gate (~10 min, ~9 of them building) | its own job per arch, beside the gates |
 | checks | (inside the gates, twice) | every tree-reading gate, once, on every change; `check-port-invariants.py` went from ~85 s to ~20 s (one rule redid its per-file preprocessing once per declared sentinel) |
-| write-path | 40 min; the seeded runs were serial loops | the seeded runs run as parallel slices (`scripts/lib-seed-shards.sh`), crash-fuzz's four runs at once |
+| write-path | 40 min with serial seed loops | Debug and release jobs run in parallel. The release job runs six crash campaigns concurrently and splits framework seeds with `scripts/lib-seed-shards.sh`. |
 | fixtures | 17 min, 15 of them generating every fixture twice, one run after the other | the two generations run at once |
 | fuzz | 18 min: `cargo install cargo-fuzz` from source, a cold ASan build of every target, then the six 60 s runs in turn | a prebuilt cargo-fuzz, a cached build on a dated nightly, the six runs three at a time |
 
