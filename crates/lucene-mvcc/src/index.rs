@@ -91,7 +91,8 @@ pub struct SealStats {
     pub versions: usize,
     /// Versions left out: no snapshot at the horizon or later sees them.
     pub dropped: usize,
-    /// Ends of older segments' versions in the new segment.
+    /// Ends of older segments' versions in the new segment, and of rows from before
+    /// an index that is being built.
     pub ends: usize,
 }
 
@@ -473,7 +474,7 @@ impl VersionedIndex {
             };
             stats.versions = usize::try_from(record.versions()?).map_err(|_| Error::Full)?;
             stats.dropped = versions.len().saturating_sub(stats.versions);
-            stats.ends = record.elsewhere.len();
+            stats.ends = record.elsewhere.len() + record.unplaced.len();
             Ok(record)
         };
         sealed::write(
