@@ -12,7 +12,7 @@ use lucene_codecs::field_infos::FieldInfos;
 use lucene_index::index_writer::{DocumentVector, VectorValue};
 use lucene_search::field_norms::{avg_field_length, FieldNorms};
 use lucene_search::index_searcher::{IndexSearcher, SegmentNorms, StatisticsSource};
-use lucene_search::knn_search::{knn_top_hits_with, KnnTarget};
+use lucene_search::knn_search::{knn_top_hits_by_segment, KnnTarget};
 use lucene_search::live_segment::LiveInputs;
 use lucene_search::multi_segment::OpenSegment;
 use lucene_search::points_query::PointsInput;
@@ -386,41 +386,14 @@ impl Snapshot {
             return Ok(Vec::new());
         }
         let request = filter.map(|c| Request::new(&self.schema, c)).transpose()?;
-        let mut hits: Vec<(f32, i32)> = Vec::new();
+        let points = request.as_ref().is_some_and(|r| r.points.is_some());
+        let mut hits = self.nearest_sealed(field, target, k, candidates, probes, filter, points)?;
         for (part, base) in self.parts.iter().zip(self.doc_bases()) {
             if part.mask.visible == 0 {
                 continue;
             }
             match &part.source {
-                Source::Sealed(s) => {
-                    let mut opened = s.reader.open_segments()?;
-                    if request.as_ref().is_some_and(|r| r.points.is_some()) {
-                        opened.open_points()?;
-                    }
-                    let live_docs = (!part.mask.sees_all()).then_some(&*part.mask.bits);
-                    let segments: Vec<OpenSegment<'_>> = opened
-                        .as_open_segments()
-                        .into_iter()
-                        .map(|segment| OpenSegment {
-                            live_docs,
-                            ..segment
-                        })
-                        .collect();
-                    let found = knn_top_hits_with(
-                        &segments,
-                        field,
-                        target,
-                        k,
-                        candidates.max(k),
-                        filter,
-                        probes,
-                    )?;
-                    hits.extend(
-                        found
-                            .iter()
-                            .map(|h| (h.score, h.doc_id.saturating_add(base))),
-                    );
-                }
+                Source::Sealed(_) => {}
                 Source::Buffer(b) => {
                     let Some(graph) = b.graph(number) else {
                         continue;
@@ -459,6 +432,46 @@ impl Snapshot {
         hits.into_iter()
             .map(|(score, doc)| self.hit(doc, score))
             .collect()
+    }
+
+    /// The score and the number of the best `k` of each sealed segment, as
+    /// [`Self::knn`] looks for them. `points` tells whether `filter` reads
+    /// them.
+    #[allow(clippy::too_many_arguments)]
+    fn nearest_sealed(
+        &self,
+        field: &str,
+        target: &KnnTarget,
+        k: usize,
+        candidates: usize,
+        probes: usize,
+        filter: Option<&Clause>,
+        points: bool,
+    ) -> Result<Vec<(f32, i32)>> {
+        let mut inputs = Vec::with_capacity(self.parts.len());
+        for (part, base) in self.parts.iter().zip(self.doc_bases()) {
+            if let (Source::Sealed(s), 1..) = (&part.source, part.mask.visible) {
+                let mut opened = s.reader.open_segments()?;
+                if points {
+                    opened.open_points()?;
+                }
+                let live = (!part.mask.sees_all()).then_some(&*part.mask.bits);
+                inputs.push((opened, live, base));
+            }
+        }
+        let mut segments = Vec::with_capacity(inputs.len());
+        for (opened, live_docs, doc_base) in &inputs {
+            let opened = opened.as_open_segments().into_iter();
+            segments.extend(opened.map(|segment| OpenSegment {
+                live_docs: *live_docs,
+                doc_base: *doc_base,
+                ..segment
+            }));
+        }
+        let candidates = candidates.max(k);
+        let found =
+            knn_top_hits_by_segment(&segments, field, target, k, candidates, filter, probes)?;
+        Ok(found.iter().map(|h| (h.score, h.doc_id)).collect())
     }
 }
 

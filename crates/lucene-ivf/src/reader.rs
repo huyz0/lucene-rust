@@ -21,6 +21,9 @@ use crate::{
     VERSION_ROUTING_TREE, VERSION_SHARED_MODEL, VERSION_VECTOR_ENCODING,
 };
 
+mod stages;
+pub use stages::{Probing, Shortlisted};
+
 /// A file read by byte range: a memory-mapped or in-memory file, or a blob
 /// fetched through a local cache. An index reads the postings and vectors
 /// files only through this, one range per probed cluster and one per
@@ -1941,84 +1944,13 @@ impl IvfReader {
         shared: Option<&SharedThreshold>,
         grouping: Option<&Grouping<'_>>,
     ) -> Result<SearchOutput> {
-        let f = self.field_or_err(field)?;
-        let query = self.prepare_query(f, query)?;
-        let mut stats = SearchStats::default();
-        if params.k == 0 || f.count == 0 {
-            return Ok(SearchOutput {
-                hits: Vec::new(),
-                stats,
-            });
-        }
-        let nprobe = match params.nprobe {
-            Probes::Fixed(n) => n.max(1),
-            Probes::Auto => f.auto_nprobe(),
-        };
-        let (rerank, early_stop) = match params.rerank {
-            _ if f.is_flat() => (0, false),
-            Rerank::Fixed(n) => (n, false),
-            Rerank::Bounded { cap } => (cap, true),
-            Rerank::Auto => (f.auto_rerank(params.k), true),
-        };
-        let probes = match among {
-            Some(clusters) => f
-                .res
-                .router
-                .route_among(&f.res.centroids, &query, clusters, nprobe),
-            None => f.probe_order(&query, nprobe),
-        };
-        let spread = grouping.map_or(1, |g| g.spread.max(1));
-        if f.is_flat() {
-            let candidates = self.scan_flat(
-                f,
-                &query,
-                &probes,
-                params.k.saturating_mul(spread),
-                accept,
-                shared,
-                &mut stats,
-            )?;
-            let hits = match grouping {
-                Some(g) => {
-                    let mut top = GroupTop::new(params.k, g.per_group, g.group);
-                    for c in candidates {
-                        top.offer(c);
-                    }
-                    to_hits(top.into_sorted())
-                }
-                None => to_hits(candidates.into_iter().take(params.k).collect()),
-            };
-            return Ok(SearchOutput { hits, stats });
-        }
-        let candidates = f.scan(
-            self.postings.as_ref(),
-            &query,
-            &probes,
-            params.k.max(rerank).saturating_mul(spread),
-            accept,
-            early_stop && rerank > 0,
+        let probing = self.route(field, query, params, among)?;
+        let spread = grouping.map_or(1, |g| g.spread);
+        self.finish(
+            self.scan(probing, spread, accept, shared)?,
             shared,
-            // A fixed rerank reads every candidate whatever the order.
-            if rerank > 0 && !early_stop {
-                Order::Slot
-            } else {
-                Order::Score
-            },
-            &mut stats,
-        )?;
-        let hits = match (grouping, rerank) {
-            (Some(g), 0) => {
-                let mut top = GroupTop::new(params.k, g.per_group, g.group);
-                for c in candidates {
-                    top.offer(c);
-                }
-                to_hits(top.into_sorted())
-            }
-            (Some(g), _) => self.rerank_grouped(f, &query, &candidates, params.k, g, &mut stats)?,
-            (None, 0) => to_hits(candidates.into_iter().take(params.k).collect()),
-            (None, _) => self.rerank(f, &query, &candidates, params.k, shared, &mut stats)?,
-        };
-        Ok(SearchOutput { hits, stats })
+            grouping,
+        )
     }
 
     /// The best `size` entries of the probed clusters of a codeless field,
@@ -2048,7 +1980,7 @@ impl IvfReader {
             .iter()
             .filter(|&&c| f.cluster_size(c) > 0)
             .filter(|&&c| floor.is_none_or(|fl| f.cluster_bound(query, query_norm, c) >= fl))
-            .map(|&c| (f.vector_offset(f.starts[c]), f.cluster_size(c) * width))
+            .map(|&c| f.flat_range(c))
             .collect();
         self.vectors.prefetch_ranges(&ranges);
         let mut scratch = vec![0f32; f.dimension];

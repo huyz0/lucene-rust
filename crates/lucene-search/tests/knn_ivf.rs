@@ -19,7 +19,9 @@ use lucene_index::index_writer::{
 use lucene_index::segment_info::{IndexSortField, LuceneVersion};
 use lucene_search::directory_reader::DirectoryReader;
 use lucene_search::document::search_all;
-use lucene_search::knn_search::{knn_top_hits, KnnLeafKind, KnnLeafQuery, KnnTarget};
+use lucene_search::knn_search::{
+    knn_top_hits, knn_top_hits_by_segment, knn_top_hits_with, KnnLeafKind, KnnLeafQuery, KnnTarget,
+};
 use lucene_search::query::{BooleanQuery, Clause, TermQuery};
 use lucene_store::FsDirectory;
 use lucene_util::test_support::TempDir;
@@ -774,5 +776,56 @@ fn radial_search_over_native_indexes_is_bounded_by_its_hits() {
             !search_all(&segments, &within).unwrap().is_empty(),
             "{name}"
         );
+    }
+}
+
+#[test]
+fn segments_searched_in_steps_find_what_each_finds_alone() {
+    let halves = KnnVectorsFormat::ivf(128, 1).unwrap();
+    for format in [ivf(), halves, KnnVectorsFormat::default()] {
+        let tmp = TempDir::new("knn-ivf-by-segment");
+        let dir = FsDirectory::open(&tmp);
+        build(&dir, format);
+        // Most of what is near the target below.
+        let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", VERSION).unwrap();
+        w.delete_documents_by_term(&[Term {
+            field: "centre".into(),
+            bytes: b"3".to_vec(),
+        }])
+        .unwrap();
+        w.commit().unwrap();
+        w.close().unwrap();
+        let reader = DirectoryReader::open(&dir).unwrap();
+        let opened = reader.open_segments().unwrap();
+        let segments = opened.as_open_segments();
+        assert_eq!(segments.len(), SEGMENTS);
+        let parity = Clause::Term(TermQuery::new("parity", b"odd".to_vec()));
+        for (id, k, candidates, probes) in
+            [(3, 10, 40, 0), (7, 5, 5, 3), (3, 400, 1, 1), (9, 0, 3, 0)]
+        {
+            let target = KnnTarget::Float(vector(id));
+            for filter in [None, Some(&parity)] {
+                let order = |hits: &mut Vec<lucene_search::collector::ScoreDoc>| {
+                    hits.sort_by_key(|hit| hit.doc_id);
+                };
+                let mut alone = Vec::new();
+                for one in segments.chunks(1) {
+                    alone.extend(
+                        knn_top_hits_with(one, "v", &target, k, candidates, filter, probes)
+                            .unwrap(),
+                    );
+                }
+                let mut together =
+                    knn_top_hits_by_segment(&segments, "v", &target, k, candidates, filter, probes)
+                        .unwrap();
+                order(&mut alone);
+                order(&mut together);
+                assert_eq!(together.len(), alone.len());
+                assert!(k == 0 || !alone.is_empty());
+                assert_eq!(together, alone);
+            }
+        }
+        let short = KnnTarget::Float(vec![0.0; DIM - 1]);
+        assert!(knn_top_hits_by_segment(&segments, "v", &short, 1, 1, None, 0).is_err());
     }
 }
