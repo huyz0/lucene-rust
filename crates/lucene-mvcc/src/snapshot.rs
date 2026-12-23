@@ -26,7 +26,7 @@ use crate::buffer::{Batch, Buffer};
 use crate::chunks::{self, Request, Terms, View};
 use crate::document::{check_batch, Change, Document, Schema};
 use crate::sealed::keys::KeyRange;
-use crate::sealed::Sealed;
+use crate::sealed::{self, Sealed};
 use crate::versions::{Mask, Totals};
 use crate::{Error, Result, Ts};
 pub use columns::ColumnSegment;
@@ -619,7 +619,10 @@ impl Part {
 
     fn key(&self, doc: i32) -> Result<Vec<u8>> {
         match &self.source {
-            Source::Sealed(s) => s.key(doc),
+            Source::Sealed(s) => {
+                let doc = u32::try_from(doc).map_err(sealed::corrupt)?;
+                s.key(doc).map(<[u8]>::to_vec)
+            }
             Source::Buffer(b) => u32::try_from(doc)
                 .ok()
                 .and_then(|d| b.key(d))

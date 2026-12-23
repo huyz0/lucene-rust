@@ -119,7 +119,7 @@ pub(super) fn version_open_at<'a>(
 ) -> Result<Option<(&'a Arc<Sealed>, u32)>> {
     for sealed in segments.rev() {
         for doc in sealed.find(key)?.into_iter().rev() {
-            if sealed.versions.end_of(doc).is_none() && sealed.begins()?.of(doc)? < end {
+            if sealed.versions.end_of(doc).is_none() && sealed.begin(doc)? < end {
                 return Ok(Some((sealed, doc)));
             }
         }

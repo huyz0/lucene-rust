@@ -279,6 +279,11 @@ impl Versions {
         Some((begin, i.end_of.get(&doc).copied()))
     }
 
+    /// When each document begins; of none for a sealed segment.
+    pub(crate) fn begins(&self) -> Vec<Ts> {
+        self.lock().begins.clone()
+    }
+
     pub(crate) fn len(&self) -> usize {
         self.stored
             .map_or_else(|| self.lock().begins.len(), |(len, _)| len)

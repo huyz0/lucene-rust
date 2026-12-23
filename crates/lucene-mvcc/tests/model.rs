@@ -11,7 +11,8 @@ use lucene_codecs::field_infos::{
     VectorSimilarityFunction,
 };
 use lucene_codecs::stored_fields::{FieldValue, StoredField};
-use lucene_index::index_writer::{InvertedField, InvertedTerms};
+use lucene_index::index_writer::{IndexWriter, InvertedField, InvertedTerms};
+use lucene_index::segment_info::IndexSortField;
 use lucene_mvcc::{
     Change, Document, Error, Hit, KeyRange, OpenOptions, Schema, SegmentStats, Snapshot, SortKey,
     VersionedIndex,
@@ -28,6 +29,7 @@ use lucene_search::query::{
 };
 use lucene_search::reader::{DocValuesIterator, LeafReader};
 use lucene_store::byte_buffers_directory::ByteBuffersDirectory;
+use lucene_store::data_output::DataOutput;
 use lucene_store::directory::Directory;
 use lucene_store::index_output::FsIndexOutput;
 
@@ -692,6 +694,17 @@ fn random_changes(rng: &mut Rng, but: &BTreeSet<Vec<u8>>) -> Commit {
         .collect()
 }
 
+/// Another directory with the same files.
+fn copied(from: &ByteBuffersDirectory) -> ByteBuffersDirectory {
+    let to = ByteBuffersDirectory::new();
+    for name in from.list_all().unwrap() {
+        let mut out = to.create_output(&name).unwrap();
+        out.write_bytes(&from.open(&name).unwrap());
+        out.close().unwrap();
+    }
+    to
+}
+
 fn run(seed: u64) {
     let mut rng = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1);
     let mut index = VersionedIndex::new(schema()).unwrap();
@@ -704,7 +717,7 @@ fn run(seed: u64) {
     let mut open: Vec<(Snapshot, State)> = Vec::new();
     let mut now = 10u64;
     for _ in 0..120 {
-        match rng.next(14) {
+        match rng.next(15) {
             0..=5 => {
                 // One commit, or two to different keys, the later first.
                 now += 2;
@@ -720,6 +733,13 @@ fn run(seed: u64) {
                 now += 1;
             }
             6 => index.maintain().unwrap(),
+            14 if !dirs.is_empty() => {
+                // A segment moves, with the ends it got since it was written.
+                let at = rng.next(dirs.len() as u64) as usize;
+                let to = copied(&dirs[at]);
+                assert!(index.reopen(&to).unwrap());
+                dirs[at] = to;
+            }
             7 => {
                 let dir = ByteBuffersDirectory::new();
                 let position = failed.unwrap_or(model.log.len());
@@ -1310,7 +1330,7 @@ fn merged_clusters_find_the_neighbours() {
 /// sealer and a merge run, sees both halves of each commit.
 #[test]
 fn concurrent_snapshots_see_whole_commits() {
-    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
     const COMMITS: u64 = 600;
     let index = VersionedIndex::new(schema()).unwrap();
     let dirs: Vec<ByteBuffersDirectory> = (0..6).map(|_| ByteBuffersDirectory::new()).collect();
@@ -1323,6 +1343,7 @@ fn concurrent_snapshots_see_whole_commits() {
     };
     let merged = ByteBuffersDirectory::new();
     let applied = AtomicU64::new(0);
+    let sealed = AtomicUsize::new(0);
     std::thread::scope(|s| {
         s.spawn(|| {
             for ts in 1..=COMMITS {
@@ -1341,6 +1362,18 @@ fn concurrent_snapshots_see_whole_commits() {
                 std::thread::sleep(std::time::Duration::from_millis(5));
                 index.maintain().unwrap();
                 index.seal(dir, 0).unwrap();
+                sealed.fetch_add(1, Ordering::Release);
+            }
+        });
+        s.spawn(|| {
+            // Segments move all the while.
+            while applied.load(Ordering::Acquire) < COMMITS {
+                for dir in &dirs[..sealed.load(Ordering::Acquire)] {
+                    if !dir.list_all().unwrap().is_empty() {
+                        index.reopen(&copied(dir)).unwrap();
+                    }
+                }
+                std::thread::yield_now();
             }
         });
         s.spawn(|| {
@@ -1618,7 +1651,7 @@ fn queries_the_buffer_cannot_answer_are_refused() {
         // Regexps that do not parse, or nest too deep to be parsed.
         Clause::Regexp(RegexpQuery::new("body", "a(")),
         Clause::Regexp(RegexpQuery::new("body", "(".repeat(100_000))),
-        // The keys, which only a sealed segment has as terms.
+        // A reserved name, which no field has.
         term("_mvcc_key", "a"),
         Clause::Prefix(PrefixQuery::new("_mvcc_key", "a")),
     ];
@@ -1780,6 +1813,27 @@ fn schemas_the_index_cannot_hold_are_refused() {
     for fields in bad {
         assert!(matches!(Schema::new(fields), Err(Error::InvalidSchema(_))));
     }
+}
+
+/// Its files name documents by their place, which a sort changes.
+#[test]
+fn a_segment_in_another_order_is_refused() {
+    let index = VersionedIndex::new(schema()).unwrap();
+    for ts in 1..4u32 {
+        let doc = Document::default().with_number(COLUMNS[1].1, -i64::from(ts));
+        let change = Change::upsert(ts.to_be_bytes(), doc);
+        index.apply(ts.into(), vec![change]).unwrap();
+    }
+    let sort = |w: &mut IndexWriter<'_>| {
+        w.set_index_sort(Some(&[IndexSortField::long(COLUMNS[1].0, false, None)]))
+    };
+    let dirs = [ByteBuffersDirectory::new(), ByteBuffersDirectory::new()];
+    let e = index.seal_with(&dirs[0], 0, sort).err();
+    assert!(matches!(e, Some(Error::InvalidSchema(_))), "{e:?}");
+    index.seal(&dirs[1], 0).unwrap().unwrap();
+    let e = index.merge_with(&[&dirs[1]], &dirs[0], 0, sort).err();
+    assert!(matches!(e, Some(Error::InvalidSchema(_))), "{e:?}");
+    assert_eq!(index.snapshot(3).unwrap().len(), 3);
 }
 
 /// `FieldInvertState.length` is an `int`.
@@ -2987,4 +3041,62 @@ fn a_merge_is_swapped_in_while_its_caller_holds() {
     let last = ByteBuffersDirectory::new();
     let again = index.merge(&[&into], &last, 0).unwrap();
     assert_eq!(again.horizon, 1);
+}
+
+#[test]
+fn a_segment_read_from_elsewhere_keeps_its_ends() {
+    let index = VersionedIndex::new(schema()).unwrap();
+    let dirs = [(); 2].map(|()| ByteBuffersDirectory::new());
+    let rows = ["a", "b"].map(|key| Change::upsert(key, body("x")));
+    index.apply(1, rows.to_vec()).unwrap();
+    index.seal(&dirs[0], 0).unwrap().unwrap();
+    index.apply(2, vec![Change::delete("a")]).unwrap();
+    let before = index.snapshot(2).unwrap();
+    let to = copied(&dirs[0]);
+    assert!(index.reopen(&to).unwrap());
+    for ts in [1, 2] {
+        assert_eq!(count(&index, ts, "x"), 3 - ts);
+    }
+    index.apply(3, vec![Change::delete("b")]).unwrap();
+    assert_eq!(count(&index, 3, "x"), 0);
+    // A snapshot from before reads on, and a merge takes either directory.
+    assert_eq!(before.count(&one(term("body", "x"))).unwrap(), 1);
+    index.merge(&[&dirs[0]], &dirs[1], 2).unwrap();
+    assert_eq!(count(&index, 2, "x"), 1);
+    assert!(!index.reopen(&to).unwrap());
+    let e = index.reopen(&ByteBuffersDirectory::new()).err();
+    assert!(matches!(e, Some(Error::Corrupt(_))), "{e:?}");
+    assert_eq!(count(&index, 3, "x"), 0);
+}
+
+/// The copy differs in a key, which no reader of the old one would see.
+#[test]
+fn a_reopened_segment_is_read_from_its_new_place() {
+    let index = VersionedIndex::new(schema()).unwrap();
+    let dir = ByteBuffersDirectory::new();
+    index
+        .apply(1, vec![Change::upsert("key", body("x"))])
+        .unwrap();
+    index.seal(&dir, 0).unwrap().unwrap();
+    let to = ByteBuffersDirectory::new();
+    for name in dir.list_all().unwrap() {
+        let mut bytes = dir.open(&name).unwrap().to_vec();
+        if name == "mvcc.keys" {
+            // The last byte before the footer.
+            let at = bytes.len() - 17;
+            assert_eq!(bytes[at], b'y');
+            bytes[at] = b'n';
+        }
+        let mut out = to.create_output(&name).unwrap();
+        out.write_bytes(&bytes);
+        out.close().unwrap();
+    }
+    let key = |index: &VersionedIndex| {
+        let snapshot = index.snapshot(1).unwrap();
+        let hits = snapshot.search(&one(term("body", "x")), 1).unwrap();
+        hits[0].key.clone()
+    };
+    assert_eq!(key(&index), b"key");
+    assert!(index.reopen(&to).unwrap());
+    assert_eq!(key(&index), b"ken");
 }
