@@ -1022,6 +1022,38 @@ pub const EXACT_COUNT_THRESHOLD: u64 = i32::MAX as u64;
 /// match costs about what the extra counting pass does.
 pub const SPLIT_EXACT_COUNT_MIN_MATCHES: u64 = 8_192;
 
+/// For a wide OR of comparable posting lists, block maxima tend to
+/// overlap and ranking still visits most blocks. Avoid decoding them twice.
+/// Estimate work as (sum of frequencies, largest frequency). The heuristic
+/// keeps the split if one list accounts for more than a quarter of the work.
+/// Use actual posting counts only, never a blended scoring frequency.
+fn or_cost(query: &BooleanQuery, global: &crate::GlobalStats) -> Option<(u64, u64)> {
+    if query.should.len() < 8
+        || !query.must.is_empty()
+        || !query.filter.is_empty()
+        || !query.must_not.is_empty()
+        || query.minimum_should_match > 1
+    {
+        return None;
+    }
+    let mut sum = 0u64;
+    let mut largest = 0;
+    for clause in &query.should {
+        let Clause::Term(t) = clause else {
+            return None;
+        };
+        if t.doc_freq.is_some() {
+            return None;
+        }
+        let df = global
+            .term(&t.field, &t.term)
+            .map_or(0, |stats| u64::try_from(stats.doc_freq).unwrap_or(0));
+        sum = sum.saturating_add(df);
+        largest = largest.max(df);
+    }
+    Some((sum, largest))
+}
+
 /// The exact number of live matches of `query`, counted without scoring, when
 /// the search for an exact total should count apart from ranking; `None` when
 /// it should stay one exhaustive scored pass.
@@ -1038,10 +1070,21 @@ fn split_exact_count(
     top_n: usize,
     total_hits_threshold: u64,
     min_matches: u64,
+    global: Option<&crate::GlobalStats>,
 ) -> Result<Option<u64>> {
-    if top_n == 0
-        || total_hits_threshold < EXACT_COUNT_THRESHOLD
-        || crate::slices::estimated_matches(segments, query) < min_matches
+    if top_n == 0 || total_hits_threshold < EXACT_COUNT_THRESHOLD || min_matches == u64::MAX {
+        return Ok(None);
+    }
+    // Reader statistics already hold the sum the estimator would seek again.
+    let cost = global.and_then(|g| or_cost(query, g));
+    let estimate = cost.map_or_else(
+        || crate::slices::estimated_matches(segments, query),
+        |(sum, _)| sum,
+    );
+    if estimate < min_matches
+        || (total_hits_threshold == u64::MAX
+            && segments.iter().all(|s| s.similarity.is_none())
+            && cost.is_some_and(|(sum, largest)| largest <= sum / 4))
         || crate::count_preparation(segments, query)?.is_some()
     {
         return Ok(None);
@@ -1136,6 +1179,7 @@ fn term_counting_split_at(
         top_n,
         total_hits_threshold,
         split_min_matches,
+        None,
     )?;
     let ranked_threshold = if split.is_some() {
         0
@@ -1429,6 +1473,7 @@ pub(crate) fn maxscore_counting_split_at(
         top_n,
         total_hits_threshold,
         split_min_matches,
+        Some(&global),
     )?;
     let ranked_threshold = if split.is_some() {
         0

@@ -2642,7 +2642,7 @@ pub fn search_live(
         .into_iter()
         .map(|m| (!m.is_empty()).then_some(m))
         .collect();
-    let threshold = u64::try_from(count_limit).unwrap_or(0);
+    let threshold = crate::reader_search::hits_threshold(count_limit);
     // A lone term is scored as the plain reader scores it, with the term
     // scorer: Lucene rewrites a one-clause boolean to that clause, so the
     // hits are the same, without a boolean scorer per leaf.

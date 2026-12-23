@@ -1563,10 +1563,7 @@ pub fn search_sorted(
         owned.iter().map(|m| (!m.is_empty()).then_some(m)).collect();
     // `i64::MAX` is Java's `Integer.MAX_VALUE` threshold: count exactly, and
     // so never prune (`TopFieldCollector`'s exhaustive score modes).
-    let threshold = match count_limit {
-        i64::MAX => u64::MAX,
-        n => u64::try_from(n).unwrap_or(0),
-    };
+    let threshold = hits_threshold(count_limit);
     // `terminate_after` (never concurrent): the top of the first n matches,
     // each counted, as OpenSearch's EarlyTerminatingCollector lets them through.
     if let Some((n, count_segments)) = terminate_after {
@@ -1690,7 +1687,7 @@ pub fn search(
     // search itself counts, exactly up to the threshold, and may prune past
     // it. `u64::MAX` (an exact count) disables pruning, as Java's
     // `Integer.MAX_VALUE` does; no count at all lets it prune at once.
-    let threshold = u64::try_from(count_limit).unwrap_or(0);
+    let threshold = hits_threshold(count_limit);
     let searched: Option<(Vec<ScoreDoc>, TotalHits)> = if top_n == 0 {
         None
     } else {
@@ -2673,7 +2670,7 @@ pub fn search_min_score(
         .map_err(|error| map_search_error(error.into()))?;
     let norms: Vec<Option<&std::collections::HashMap<String, FieldNorms<'_>>>> =
         owned.iter().map(|m| (!m.is_empty()).then_some(m)).collect();
-    let threshold = u64::try_from(count_limit).unwrap_or(0);
+    let threshold = hits_threshold(count_limit);
     if top_n == 0 {
         if count_limit <= 0 {
             return Ok((Vec::new(), -1, false));
@@ -2870,6 +2867,14 @@ pub mod test_support {
         /// Whether a terms aggregation counts buffered documents' keyword
         /// runs from their encoded doc values instead of in place.
         pub static ENCODED_RUNS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+}
+
+/// Translate the Java exact-count sentinel to the collector's exhaustive mode.
+pub(crate) fn hits_threshold(limit: i64) -> u64 {
+    match limit {
+        i64::MAX => u64::MAX,
+        n => u64::try_from(n).unwrap_or(0),
     }
 }
 

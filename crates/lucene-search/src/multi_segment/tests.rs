@@ -1950,3 +1950,57 @@ fn sparse_numeric_pages_scan_in_doc_order_without_opening_point_leaves() {
         ]
     );
 }
+
+#[test]
+fn wide_term_or_plans_by_frequency_and_preserves_scores() {
+    let (fields, doc, id, suffix, _) = open_real_segment();
+    let doc_in = lucene_codecs::postings::DocInput::open(&doc, &id, &suffix).unwrap();
+    let segments = [OpenSegment {
+        fields: &fields,
+        doc_in: Some(&doc_in),
+        pos_in: None,
+        pay_in: None,
+        live_docs: None,
+        doc_base: 0,
+        max_doc: None,
+        cache: None,
+        reader: None,
+        index_sort_prefix: false,
+        termless: None,
+        similarity: None,
+        points: None,
+    }];
+    let common = TQ::new("big", "everywhere");
+    let missing = TQ::new("body", "never-present");
+    for present in [0usize, 1, 3, 4, 8] {
+        let query = BooleanQuery::new().with_should((0..8).map(|i| {
+            if i < present {
+                common.clone()
+            } else {
+                missing.clone()
+            }
+        }));
+        let global = global_boolean_stats(&segments, &query).unwrap();
+        let split = |threshold| {
+            split_exact_count(&segments, &query, 10, threshold, 1, Some(&global)).unwrap()
+        };
+        assert_eq!(split(u64::MAX).is_some(), (1..4).contains(&present));
+        assert_eq!(split(EXACT_COUNT_THRESHOLD).is_some(), present > 0);
+        assert!(split(10).is_none());
+        let expected = search_boolean_query_multi_segment(&segments, &query, &[None], 10).unwrap();
+        let (hits, total) =
+            maxscore_counting_split_at(&segments, &query, &[None], 10, u64::MAX, 1).unwrap();
+        assert_eq!(hits, expected);
+        assert_eq!(
+            total.value,
+            crate::count_boolean_query_segment(&segments[0], &query).unwrap()
+        );
+        assert_eq!(total.relation, crate::collector::TotalHitsRelation::EqualTo);
+        assert!(or_cost(&query.clone().with_minimum_should_match(2), &global).is_none());
+        let mut carried = query.clone();
+        carried.should[0] = Clause::Term(common.clone().with_doc_freq(1));
+        assert!(or_cost(&carried, &global).is_none());
+        carried.should[0] = Clause::Boolean(Box::new(query));
+        assert!(or_cost(&carried, &global).is_none());
+    }
+}

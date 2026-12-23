@@ -1577,6 +1577,37 @@ pub(crate) fn bulk_boolean_own<'a>(
         }
     }
 
+    // Plain exhaustive disjunctions need neither deferred clauses nor
+    // scorer-tree composition. Keep their legs in the final vector.
+    'terms: {
+        if mode == Mode::Complete
+            && clauses >= 8
+            && q.should.len() == clauses
+            && q.minimum_should_match <= 1
+            && !super::build::asserting_active()
+            && q.should.iter().all(|c| matches!(c, Clause::Term(_)))
+        {
+            let mut legs = Vec::with_capacity(clauses);
+            for c in &q.should {
+                match term_leg(ctx, c, boost, mode)? {
+                    TermForm::Leg(leg) => legs.push(*leg),
+                    TermForm::Absent => {}
+                    TermForm::Other => break 'terms,
+                }
+            }
+            return Ok(match legs.len() {
+                0 => None,
+                1 => legs
+                    .pop()
+                    .map(|leg| Bulk::Term(Box::new(leg), DocScores::default())),
+                _ => {
+                    let state = MaxScore::new(&mut legs).with_max_doc(ctx.max_doc);
+                    Some(Bulk::Disjunction(legs, None, state))
+                }
+            });
+        }
+    }
+
     let Some((mut must, mut filter, mut should, must_not)) =
         build_clauses(ctx, q, boost, mode, true)?
     else {

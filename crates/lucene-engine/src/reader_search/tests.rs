@@ -236,3 +236,11 @@ fn hybrid_rejects_minimum_scores_and_collapse_without_sort() {
         assert!(crate::status::last_error().contains(message));
     }
 }
+
+#[test]
+fn only_unlimited_hits_use_the_exhaustive_sentinel() {
+    assert_eq!(hits_threshold(-1), 0);
+    assert_eq!(hits_threshold(10_000), 10_000);
+    assert_eq!(hits_threshold(i64::MAX - 1), i64::MAX as u64 - 1);
+    assert_eq!(hits_threshold(i64::MAX), u64::MAX);
+}

@@ -165,7 +165,7 @@ pub(crate) fn build<'a>(
 
 /// Whether [`build`] wraps the scorers it builds (an `AssertingGuard` is
 /// held).
-fn asserting_active() -> bool {
+pub(super) fn asserting_active() -> bool {
     // A profiled run builds every clause as a scorer of its own, like the asserting searcher.
     #[cfg(any(test, feature = "asserting"))]
     return super::asserting::active() || super::profile::active();
