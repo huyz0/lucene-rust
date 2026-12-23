@@ -73,6 +73,10 @@ start_node() { # name port variant [setting ...]; the e2e hunspell dictionary is
     for s in "$@"; do a+=(--setting "$s"); done
     nodectl run "$n" "$v" "$p" --setting cluster.name=accelerated-search-e2e "${a[@]}" >/dev/null
 }
+# The regular plugin node deliberately omits optional metadata mappers.
+if [[ $ENGINE == 1 && ${VERIFY_MAPPER_SIZE:-${GITHUB_ACTIONS:-false}} == true ]]; then
+    python3 opensearch-plugin/e2e/verify_mapper_size.py "$NAME-size" "$PORT"
+fi
 start_node "$NAME" "$PORT" plugin ${NODE_ENV[@]+"${NODE_ENV[@]}"}
 if [[ $KEEP == 0 ]]; then
     trap 'nodectl rm "$NAME" >/dev/null 2>&1; nodectl rm "$NAME-stock" >/dev/null 2>&1 || true' EXIT

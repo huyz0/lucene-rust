@@ -1388,10 +1388,12 @@ def encrypted(container):
         must("DELETE", f"/{idx}")
 
 
-def mapper_size():
+def mapper_size(require_installed=False):
     """Only a disabled mapper-size is a no-op. Changing the mapping must invalidate the plan."""
     plugins = must("GET", "/_nodes/plugins")["nodes"].values()
-    installed = all(any(p["name"] == "mapper-size" for p in node["plugins"]) for node in plugins)
+    installed = bool(plugins) and all(any(p["name"] == "mapper-size" for p in node["plugins"]) for node in plugins)
+    if require_installed and not installed:
+        raise AssertionError("mapper-size is missing on the test node")
     index = "/eng_size"
     settings = {"index.engine.accelerated": True, "number_of_shards": 1, "number_of_replicas": 0}
     mapping = {"properties": {"title": {"type": "text"}}}
@@ -1410,6 +1412,7 @@ def mapper_size():
             must("PUT", path + "?refresh=true", doc)
             after = stats()
             if enabled:
+                check(after["accelerated"] == before["accelerated"], "enabled size bypasses native parsing")
                 check(after["skipped"]["size_enabled"] > before["skipped"]["size_enabled"], "enabled size uses mapper")
             else:
                 check(after["accelerated"] > before["accelerated"], "plain document uses native parsing")
