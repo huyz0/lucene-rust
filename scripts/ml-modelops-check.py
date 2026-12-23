@@ -83,6 +83,27 @@ def live_models(node):
     return sum(len(entry.get("models", {})) for entry in profile.get("nodes", {}).values())
 
 
+def put_deployed(node, path, body):
+    """Allow the deployment synchronizer to settle between successive updates."""
+    deadline = time.monotonic() + 30
+    conflicts = 0
+    while True:
+        status, result = node.call("PUT", path, body)
+        if status != 409:
+            return status, result
+        error = result.get("error") if isinstance(result, dict) else None
+        deploying = (isinstance(error, dict) and error.get("type") == "status_exception"
+                     and str(error.get("reason")).startswith("Model is deploying."))
+        if not deploying:
+            # Preserve the existing three-attempt bound for ordinary conflicts.
+            conflicts += 1
+            if conflicts >= 3:
+                return status, result
+        if time.monotonic() >= deadline:
+            return status, result
+        time.sleep(0.2 if deploying else 0.1)
+
+
 def modelops(c, ours, stock, zips, register, run):
     for n in (ours, stock):
         n.ok("PUT", "/_cluster/settings", {"persistent": {"plugins.ml_commons.allow_registering_model_via_local_file": True}})
@@ -186,15 +207,9 @@ def modelops(c, ours, stock, zips, register, run):
         return s, reason(r) if s != 200 else "ok"
 
     def update_deployed(body):
-        # The deployment synchronizer can write the same model concurrently.
-        # Only a version conflict permits a retry. Never ignore an update error.
         for side, n in (("ours", ours), ("stock", stock)):
             path = "/_plugins/_ml/models/" + ids[side]
-            for attempt in range(3):
-                status, result = n.call("PUT", path, body)
-                if status != 409:
-                    break
-                time.sleep(0.1)
+            status, result = put_deployed(n, path, body)
             if status != 200:
                 raise AssertionError((side, body, status, result))
             if "is_enabled" in body and doc(n, side).get("is_enabled") != body["is_enabled"]:

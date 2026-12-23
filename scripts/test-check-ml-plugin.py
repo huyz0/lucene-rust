@@ -80,5 +80,33 @@ class LifecycleChecks(unittest.TestCase):
         self.assertEqual(stock.ok.call_args, setting(None))
 
 
+modelops = runpy.run_path(str(Path(__file__).with_name("ml-modelops-check.py")))
+
+
+class DeploymentUpdateTests(unittest.TestCase):
+    deploying = (409, {"error": {"type": "status_exception", "reason": "Model is deploying. Please wait."}})
+
+    def put(self, responses):
+        node = Mock()
+        node.call.side_effect = responses
+        body = {"rate_limiter": {"limit": "2", "unit": "MINUTES"}}
+        with patch.object(modelops["time"], "sleep"):
+            result = modelops["put_deployed"](node, "/model", body)
+        self.assertEqual(node.call.call_args_list, [call("PUT", "/model", body)] * len(responses))
+        return result
+
+    def test_deployment_outlasts_three_attempts(self):
+        self.assertEqual(self.put([self.deploying] * 4 + [(200, {})]), (200, {}))
+
+    def test_permanent_deployment_failure_is_returned(self):
+        with patch.object(modelops["time"], "monotonic", side_effect=[0, 0.2, 30]):
+            self.assertEqual(self.put([self.deploying] * 2), self.deploying)
+
+    def test_other_errors_are_not_retried_for_thirty_seconds(self):
+        conflict = (409, {"error": "conflict"})
+        self.assertEqual(self.put([conflict] * 3), conflict)
+        self.assertEqual(self.put([(400, "invalid")]), (400, "invalid"))
+
+
 if __name__ == "__main__":
     unittest.main()
