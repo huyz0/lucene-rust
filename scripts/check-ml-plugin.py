@@ -40,7 +40,7 @@ finds or downloads its own the same way, unless --our-libtorch names one
 Needs the plugin zip in opensearch-plugin/build/distributions
 (`gradle -p opensearch-plugin bundlePlugin`).
 """
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 import argparse, base64, glob, hashlib, http.server, importlib.util, io, json, os, shutil, subprocess, sys, threading, time, zipfile
 import struct, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -756,9 +756,10 @@ def placement(c, ours, stock, z):
             n.ok("PUT", "/_cluster/settings", {"transient": {key: prior}})
 
 
-def models(c, ours, stock, zips):
+@contextmanager
+def paused_sync(ours, stock):
     # A stale MLSyncUpCron routing snapshot can overwrite a successful
-    # undeploy with DEPLOY_FAILED. Isolate these direct lifecycle writes,
+    # undeploy or remove the worker during a live model update. Isolate writes,
     # as in ml-remote-check. The interrupted section exercises reconciliation.
     key = "plugins.ml_commons.sync_up_job_interval_in_seconds"
     with ExitStack() as restore:
@@ -766,7 +767,17 @@ def models(c, ours, stock, zips):
             prior = node.ok("GET", "/_cluster/settings?flat_settings=true")["transient"].get(key)
             restore.callback(node.ok, "PUT", "/_cluster/settings", {"transient": {key: prior}})
             node.ok("PUT", "/_cluster/settings", {"transient": {key: 0}})
+        yield
+
+
+def models(c, ours, stock, zips):
+    with paused_sync(ours, stock):
         compare_models(c, ours, stock, zips)
+
+
+def modelops(c, ours, stock, zips):
+    with paused_sync(ours, stock):
+        modelops_check.modelops(c, ours, stock, zips, register, RUN)
 
 
 def compare_models(c, ours, stock, zips):
@@ -930,7 +941,7 @@ def main():
         sections = {
             # Profile and stats include all live models and cumulative counters.
             # Compare them on clean nodes before the other sections leave state.
-            "modelops": lambda: modelops_check.modelops(c, ours, stock, zips, register, RUN),
+            "modelops": lambda: modelops(c, ours, stock, zips),
             "groups": lambda: groups(c, ours, stock),
             "sparse": lambda: sparse(c, ours, stock, zips["sparse"]),
             "encoding": lambda: encoding(c, ours, stock, zips[golden.SPARSE]),

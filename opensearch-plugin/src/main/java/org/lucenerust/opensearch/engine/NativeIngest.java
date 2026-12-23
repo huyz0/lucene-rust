@@ -83,9 +83,26 @@ public final class NativeIngest {
 
     private static final int KEYWORD = 0, TEXT = 1, INTEGER = 2, LONG = 3, FLOAT = 4, DOUBLE = 5, DATE = 6, OBJECT = 7, GEO_POINT = 8, BOOLEAN = 9, NESTED = 10;
 
+    /** Documents left to the mapper before calling the native parser, counted once per attempt. */
+    enum Skip {
+        DISABLED, WRITER_UNAVAILABLE, MAPPING_UPDATE, SIZE_ENABLED, SIZE_UNKNOWN, UNSUPPORTED_MAPPING, PLAN_ERROR,
+        ROUTING, MEDIA_TYPE, EXTRA_FIELDS;
+
+        private final java.util.concurrent.atomic.LongAdder count = new java.util.concurrent.atomic.LongAdder();
+
+        void record() {
+            count.increment();
+        }
+    }
+
     /** Documents the accelerated reader took from the document mapper, and the ones it left to it. */
     public static void stats(org.opensearch.core.xcontent.XContentBuilder b) throws IOException {
-        b.startObject("source_parsing").field("accelerated", HANDLED.get()).field("fallback", REFUSED.get()).endObject();
+        b.startObject("source_parsing").field("accelerated", HANDLED.get()).field("fallback", REFUSED.get());
+        b.startObject("skipped");
+        for (Skip reason : Skip.values()) {
+            b.field(reason.name().toLowerCase(java.util.Locale.ROOT), reason.count.sum());
+        }
+        b.endObject().endObject();
     }
 
     private static final int FRAGMENT_HEADER = 32;
@@ -297,9 +314,9 @@ public final class NativeIngest {
     }
 
     /** A compiled mapping: its plan, and per plan index the path a nested object's documents carry in {@code _nested_path}. */
-    private record Compiled(DocumentMapper mapper, int plan, boolean text, String[] nestedPaths, boolean seqNoDocValuesOnly) {}
+    private record Compiled(DocumentMapper mapper, int plan, boolean text, String[] nestedPaths, boolean seqNoDocValuesOnly, Skip skip) {}
 
-    private static final Compiled NONE = new Compiled(null, -1, false, null, false);
+    private static final Compiled NONE = new Compiled(null, -1, false, null, false, Skip.UNSUPPORTED_MAPPING);
 
     private final FieldRegistry registry;
     private final DocumentEncoder encoder;
@@ -319,10 +336,20 @@ public final class NativeIngest {
             c = compile(mapper);
             compiled = c;
         }
-        if (c.plan < 0
-            || source.routing() != null
-            || source.getMediaType() != XContentType.JSON
-            || source.extraFieldValues().isEmpty() == false) {
+        if (c.skip != null) {
+            c.skip.record();
+            return null;
+        }
+        if (source.routing() != null) {
+            Skip.ROUTING.record();
+            return null;
+        }
+        if (source.getMediaType() != XContentType.JSON) {
+            Skip.MEDIA_TYPE.record();
+            return null;
+        }
+        if (source.extraFieldValues().isEmpty() == false) {
+            Skip.EXTRA_FIELDS.record();
             return null;
         }
         BytesRef src = source.source().toBytesRef();
@@ -391,14 +418,38 @@ public final class NativeIngest {
 
     private Compiled compile(DocumentMapper mapper) {
         try {
+            Mapper size = mapper.mappers().getMapper("_size");
+            if (size != null) {
+                Skip reason = sizeRestriction(size);
+                if (reason != null) {
+                    return new Compiled(mapper, -1, false, null, false, reason);
+                }
+            }
             boolean[] text = new boolean[1];
             String[][] nested = new String[1][];
-            int plan = plan(mapper, text, nested);
+            int plan = plan(mapper, text, nested, size);
             String[] paths = nested[0];
-            return plan < 0 ? new Compiled(mapper, -1, false, null, false) : new Compiled(mapper, plan, text[0], paths, encoder.seqNoDocValuesOnly());
+            return plan < 0 ? new Compiled(mapper, -1, false, null, false, Skip.UNSUPPORTED_MAPPING)
+                : new Compiled(mapper, plan, text[0], paths, encoder.seqNoDocValuesOnly(), null);
         } catch (Exception | LinkageError e) {
-            return new Compiled(mapper, -1, false, null, false);
+            return new Compiled(mapper, -1, false, null, false, Skip.PLAN_ERROR);
         }
+    }
+
+    /** The optional mapper-size plugin registers a metadata mapper even when it writes no field.
+     * Probe its public accessor once per mapping. Any other implementation or API stays on Java. */
+    private static Skip sizeRestriction(Mapper size) {
+        if (size instanceof MetadataFieldMapper && size.getClass().getName().equals("org.opensearch.index.mapper.size.SizeFieldMapper")) {
+            try {
+                Object enabled = size.getClass().getMethod("enabled").invoke(size);
+                if (enabled instanceof Boolean active) {
+                    return active ? Skip.SIZE_ENABLED : null;
+                }
+            } catch (ReflectiveOperationException | SecurityException | LinkageError ignored) {
+                return Skip.SIZE_UNKNOWN;
+            }
+        }
+        return Skip.SIZE_UNKNOWN;
     }
 
     private static final Set<String> METADATA = Set.of(
@@ -412,7 +463,7 @@ public final class NativeIngest {
     /** One entry of a plan: a field with the entry it is a multi-field of and the entries it copies to, or an object. */
     private record Entry(String name, FieldMapper mapper, int parent, List<String> copyTo, boolean nested) {}
 
-    private int plan(DocumentMapper mapper, boolean[] text, String[][] nestedPaths) throws IOException {
+    private int plan(DocumentMapper mapper, boolean[] text, String[][] nestedPaths, Mapper disabledSize) throws IOException {
         if (settings.isDerivedSourceEnabled() || settings.isPluggableDataFormatEnabled()) {
             return -1;
         }
@@ -427,12 +478,16 @@ public final class NativeIngest {
             Map<String, Object> typed = (Map<String, Object>) inner;
             root = typed;
         }
+        if (disabledSize != null && root.containsKey("_size")) {
+            root = new HashMap<>(root);
+            root.remove("_size");
+        }
         if (ROOT_KEYS.containsAll(root.keySet()) == false) {
             return -1;
         }
         List<Entry> entries = new ArrayList<>();
         Map<String, Integer> index = new HashMap<>();
-        List<FieldMapper> mains = mainFields(mapper);
+        List<FieldMapper> mains = mainFields(mapper, disabledSize);
         if (mains == null) {
             return -1;
         }
@@ -497,9 +552,12 @@ public final class NativeIngest {
     }
 
     /** The mapping's fields that are not multi-fields, or null when it has a field or metadata mapper this reader does not take. */
-    private static List<FieldMapper> mainFields(DocumentMapper mapper) throws IOException {
+    private static List<FieldMapper> mainFields(DocumentMapper mapper, Mapper disabledSize) throws IOException {
         List<FieldMapper> mains = new ArrayList<>();
         for (Mapper m : mapper.mappers()) {
+            if (m == disabledSize) {
+                continue;
+            }
             if (m instanceof MetadataFieldMapper) {
                 if (m instanceof org.opensearch.index.mapper.DataStreamFieldMapper ds) {
                     if (dataStreamEnabled(ds)) {

@@ -162,8 +162,13 @@ number, primary term and version it assigned, which are the only values missing 
 A thread that no longer holds the documents reads the source again. An operation whose documents gained
 a field after they were read (a stale operation's soft-deletes marker), or an index that writes `_seq_no`
 without its point after the mapping was read, is encoded in Java as before.
-`GET _plugins/_accelerated/stats` counts documents handled and refused
-(`source_parsing`). Stored fields, doc values, postings, points and the `_source`
+`GET _plugins/accelerated/stats` reports node-local parsing attempts in `source_parsing`.
+The `accelerated` and `fallback` counters cover documents accepted and refused by the native
+parser. The `skipped` object counts earlier decisions by reason. A disabled `mapper-size`
+plugin field is compatible with native parsing. The Java mapper handles an enabled field
+(`size_enabled`) or one whose state cannot be verified (`size_unknown`). Other reasons
+cover disabled parsing, an unavailable writer, mapping updates, unsupported mappings,
+plan errors, routing, media type and extra fields. Retries and replicas can each count an attempt. Stored fields, doc values, postings, points and the `_source`
 bytes are the same as the mapper's: the system property `accelerated.ingest.verify` runs both
 paths on every document and counts any difference, and
 `opensearch-plugin/e2e/fuzz_ingest.py` compares a plugin node with stock on random
