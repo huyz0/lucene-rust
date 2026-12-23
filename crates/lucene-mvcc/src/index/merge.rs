@@ -30,7 +30,8 @@ pub struct MergeStats {
     pub versions: usize,
     /// Versions left out: no snapshot at the horizon or later sees them.
     pub dropped: usize,
-    /// Ends of versions in segments older than the merged ones.
+    /// Ends of versions in segments older than the merged ones, and of rows from
+    /// before an index that is being built.
     pub ends: usize,
     /// The horizon it was merged under: the one asked for, or a higher one that
     /// this index had.
@@ -197,7 +198,7 @@ impl VersionedIndex {
             stats.versions = usize::try_from(record.versions()?).map_err(|_| Error::Full)?;
             let dropped = record.sources.iter().map(|s| s.dropped.len());
             stats.dropped = dropped.fold(0, usize::saturating_add);
-            stats.ends = record.elsewhere.len();
+            stats.ends = record.elsewhere.len() + record.unplaced.len();
             Ok(record)
         };
         sealed::merge(&self.schema, &read, &keep, dir, configure, record)?;

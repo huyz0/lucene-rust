@@ -2283,7 +2283,9 @@ fn a_build_tells_what_it_keeps() {
     assert_eq!(index.building_bytes(), last);
 
     let sealed = ByteBuffersDirectory::new();
-    index.seal(&sealed, 0).unwrap().unwrap();
+    let stats = index.seal(&sealed, 0).unwrap().unwrap();
+    // The one of the version here went with it.
+    assert_eq!((stats.versions, stats.ends), (50, 100));
     assert_eq!(index.building_bytes(), last);
     let again = VersionedIndex::open_with(schema(), &[&sealed], options()).unwrap();
     assert!((103_200..110_000).contains(&again.building_bytes()));
