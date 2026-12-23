@@ -78,7 +78,15 @@ pub(crate) fn prefetch_among<'s, 'd: 's>(
     // own pager holds the postings: it may keep the terms in memory always.
     let mut cold = vec![true; segments.clone().count().saturating_mul(terms.len())];
     let mut ranges: Vec<&[u8]> = Vec::new();
+    // Whether the terms files of each segment that it reads are in memory.
+    let mut terms_there = Vec::with_capacity(segments.clone().count());
     for (s, segment) in segments.clone().enumerate() {
+        let mut fields = terms.iter().filter_map(|t| segment.fields.field(t.field));
+        let there = !fields.any(|field| is_prefetchable(field.terms_file()));
+        terms_there.push(there);
+        if there {
+            continue;
+        }
         let theirs = segment.doc_in.is_some_and(|d| is_external(d.bytes()));
         for (i, t) in terms.iter().enumerate() {
             if let Some(field) = segment.fields.field(t.field) {
@@ -116,10 +124,10 @@ pub(crate) fn prefetch_among<'s, 'd: 's>(
             };
             // A lookup is kept for the query's own only where the terms are in
             // memory: what a failed read left in their place must not be.
-            let found = if is_prefetchable(field.terms_file()) {
-                field.seek_term_state(t.term)?
-            } else {
+            let found = if terms_there.get(s) == Some(&true) {
                 field.seek_ahead(t.term)?
+            } else {
+                field.seek_term_state(t.term)?
             };
             let Some(state) = found else {
                 continue;
