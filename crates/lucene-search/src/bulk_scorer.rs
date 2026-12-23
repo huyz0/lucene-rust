@@ -2218,8 +2218,7 @@ pub(crate) struct MaxScore {
     next_min_competitive: f32,
     max_score_sums: Vec<f64>,
     window_matches: WindowBits,
-    /// Indexed by window position masked to the window, so never
-    /// bounds-checked.
+    /// Accumulate directly and reset only matched slots during replay.
     window_scores: PooledScores,
     num_outer_windows: i64,
     num_candidates: i64,
@@ -2570,6 +2569,7 @@ impl MaxScore {
         // Dropping documents before they are scored pays when the filter is
         // sparse in this window; for a dense one the per-document test costs
         // more than the scores it saves, so the window is checked after.
+        self.window_scores.begin(&mut self.window_matches);
         let sparse = bits
             .words(len)
             .iter()
@@ -2605,12 +2605,8 @@ impl MaxScore {
                     // in `inner_min..inner_max`, at most `INNER_WINDOW_SIZE` apart, and
                     // both bit sets are that long.
                     let slot = i & (INNER_WINDOW_SIZE as usize - 1);
-                    if self.window_matches.test_and_set(i) {
-                        self.window_scores[slot] += score as f64;
-                    } else {
-                        // Lucene adds into a zeroed slot, so `-0.0` scores as `0.0`.
-                        self.window_scores[slot] = score as f64 + 0.0;
-                    }
+                    self.window_matches.set(slot);
+                    self.window_scores.slots()[slot] += f64::from(score);
                 }
             }
             legs[top].set_cur(legs[top].doc_id());
@@ -2618,17 +2614,7 @@ impl MaxScore {
             self.sift_top();
         }
         self.filter_matches = Some(bits);
-        // `flushWindowToDocAndScoreAccBuffer`.
-        self.acc.docs.clear();
-        self.acc.scores.clear();
-        let window_scores = &mut self.window_scores;
-        let acc = &mut self.acc;
-        self.window_matches.drain(len, |i| {
-            let i = i & (INNER_WINDOW_SIZE as usize - 1);
-            acc.docs.push(inner_min + i as i32);
-            acc.scores.push(window_scores[i]);
-        });
-        self.score_non_essential(legs, collector)
+        self.flush_window(legs, collector, inner_min, len)
     }
 
     /// The essential clause with the smallest doc, and that doc; `NO_MORE_DOCS`
@@ -2874,13 +2860,7 @@ impl MaxScore {
         max: i32,
     ) -> Result<()> {
         let inner_max = max.min(inner_min.saturating_add(INNER_WINDOW_SIZE));
-        // For two frequent terms their overlap is unpredictable. Clear
-        // just the active part of the score buffer once, then add without
-        // branching on whether the other term already hit this document.
-        let dense = matches!(legs,[a,b] if a.leg_cost()>=50000 && b.leg_cost()>=50000);
-        if dense {
-            self.window_scores[..inner_max.saturating_sub(inner_min) as usize].fill(0.);
-        }
+        self.window_scores.begin(&mut self.window_matches);
         // `collectEssentialScoresIntoWindow`: drain every essential clause's
         // documents below `inner_max` into the window bitset.
         loop {
@@ -2893,44 +2873,51 @@ impl MaxScore {
                 if self.single.docs.is_empty() {
                     break;
                 }
-                if dense {
-                    for (&doc, &score) in self.single.docs.iter().zip(&self.single.scores) {
-                        let slot = (doc - inner_min) as usize & (INNER_WINDOW_SIZE as usize - 1);
-                        self.window_matches.set(slot);
-                        self.window_scores[slot] += f64::from(score);
-                    }
-                    continue;
-                }
                 for (&doc, &score) in self.single.docs.iter().zip(&self.single.scores) {
-                    let i = (doc - inner_min) as usize;
-                    // `next_docs_and_scores(inner_max, ..)` only returns docs in
-                    // `inner_min..inner_max`, a span of at most `INNER_WINDOW_SIZE`
-                    // (`inner_max = min(max, inner_min + INNER_WINDOW_SIZE)`).
-                    let slot = i & (INNER_WINDOW_SIZE as usize - 1);
-                    if self.window_matches.test_and_set(i) {
-                        self.window_scores[slot] += score as f64;
-                    } else {
-                        // Lucene adds into a zeroed slot, so `-0.0` scores as `0.0`.
-                        self.window_scores[slot] = score as f64 + 0.0;
-                    }
+                    let slot = (doc - inner_min) as usize & (INNER_WINDOW_SIZE as usize - 1);
+                    self.window_matches.set(slot);
+                    self.window_scores.slots()[slot] += f64::from(score);
                 }
             }
             legs[top].set_cur(legs[top].doc_id());
             self.docs[top] = legs[top].cur();
             self.sift_top();
         }
-        // `flushWindowToDocAndScoreAccBuffer`.
-        self.acc.docs.clear();
-        self.acc.scores.clear();
-        let window_scores = &mut self.window_scores;
-        let acc = &mut self.acc;
         // ARITH: `inner_min <= inner_max <= inner_min + INNER_WINDOW_SIZE`.
-        let len = (inner_max - inner_min) as usize;
-        self.window_matches.drain(len, |i| {
-            let i = i & (INNER_WINDOW_SIZE as usize - 1);
-            acc.docs.push(inner_min + i as i32);
-            acc.scores.push(window_scores[i]);
-        });
+        self.flush_window(legs, collector, inner_min, (inner_max - inner_min) as usize)
+    }
+
+    /// With all clauses essential, the score is final. Send it straight to
+    /// the collector instead of staging f64 scores and narrowing them later.
+    fn flush_window<L: MaxScoreLeg, C: ScoringCollector + ?Sized>(
+        &mut self,
+        legs: &mut [L],
+        collector: &mut C,
+        base: i32,
+        len: usize,
+    ) -> Result<()> {
+        if self.first_essential == 0 {
+            let count = self.window_scores.collect(
+                &mut self.window_matches,
+                len,
+                base,
+                collector,
+                &mut self.single,
+            );
+            self.num_candidates += count as i64;
+            self.min_competitive = min_competitive_score(collector);
+            return Ok(());
+        }
+        // Non-essential clauses still add to these scores in double precision.
+        let acc = &mut self.acc;
+        acc.docs.clear();
+        acc.scores.clear();
+        self.window_scores
+            .drain(&mut self.window_matches, len, |i, score| {
+                // ARITH: each slot came from a doc in [base, inner_max).
+                acc.docs.push(base + i as i32);
+                acc.scores.push(score);
+            });
         self.score_non_essential(legs, collector)
     }
 
