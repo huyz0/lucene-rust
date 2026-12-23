@@ -30,6 +30,9 @@ use crate::vector_query::{
 };
 use crate::{Error, Result};
 
+mod by_segment;
+pub use by_segment::knn_top_hits_by_segment;
+
 /// The greediness the k-NN plugin gives Lucene's radial search (`0.95`; the Lucene
 /// default is `0.9`): how far below the threshold the graph walk keeps going.
 pub const RADIAL_GREEDINESS: f32 = 0.95;

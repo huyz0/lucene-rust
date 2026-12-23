@@ -15,6 +15,7 @@ pub mod data_input;
 pub mod data_output;
 pub mod directory;
 pub mod error;
+mod external_pager;
 mod fetch_budget;
 pub mod file_switch_directory;
 pub mod fs_lock_factory;
@@ -44,6 +45,7 @@ pub use directory::{
     Input, MmapDirectory,
 };
 pub use error::{Error, Result};
+pub use external_pager::{list_ahead, register_external_pager, ExternalPager};
 pub use file_switch_directory::FileSwitchDirectory;
 pub use fs_lock_factory::{FsLockFactory, NativeFsLockFactory, SimpleFsLockFactory};
 pub use index_output::{FsIndexOutput, IndexOutput, OutputSink};
@@ -68,17 +70,26 @@ pub use store_registry::{
 /// which a fault could only abort on. Slices of any other memory are left
 /// alone, at the cost of one map lookup.
 pub fn prefetch(ranges: &[&[u8]]) -> Result<()> {
+    external_pager::announce(ranges);
     #[cfg(target_os = "linux")]
     return paged_input::prefetch(ranges);
     #[cfg(not(target_os = "linux"))]
     {
-        let _ = ranges;
         Ok(())
     }
 }
 
 #[cfg(target_os = "linux")]
-pub use paged_input::{prefetch_pinned, PrefetchHold};
+pub use paged_input::PrefetchHold;
+
+/// [`prefetch`], and keeps what it read in memory until the hold is dropped.
+/// An [`ExternalPager`] keeps what it
+/// likes.
+#[cfg(target_os = "linux")]
+pub fn prefetch_pinned(ranges: &[&[u8]]) -> Result<PrefetchHold> {
+    external_pager::announce(ranges);
+    paged_input::prefetch_pinned(ranges)
+}
 
 /// A no-op residency guard on platforms without demand-filled mappings.
 #[cfg(not(target_os = "linux"))]
@@ -87,7 +98,8 @@ pub struct PrefetchHold;
 
 /// Returns a no-op hold on platforms without demand-filled mappings.
 #[cfg(not(target_os = "linux"))]
-pub fn prefetch_pinned(_: &[&[u8]]) -> Result<PrefetchHold> {
+pub fn prefetch_pinned(ranges: &[&[u8]]) -> Result<PrefetchHold> {
+    external_pager::announce(ranges);
     Ok(PrefetchHold)
 }
 
@@ -99,6 +111,10 @@ pub fn prefetch_pinned(_: &[&[u8]]) -> Result<PrefetchHold> {
 /// it.
 pub fn read_ahead(bytes: &[u8]) {
     if bytes.is_empty() {
+        return;
+    }
+    if external_pager::resident(bytes).is_some() {
+        external_pager::announce(&[bytes]);
         return;
     }
     #[cfg(target_os = "linux")]
@@ -113,6 +129,9 @@ pub fn read_ahead(bytes: &[u8]) {
 /// unless `bytes` lies in a demand-filled file whose pages holding them are
 /// not resident ([`crate::paged_input`]).
 pub fn is_resident(bytes: &[u8]) -> bool {
+    if let Some(resident) = external_pager::resident(bytes) {
+        return resident;
+    }
     #[cfg(target_os = "linux")]
     return paged_input::is_resident(bytes);
     #[cfg(not(target_os = "linux"))]
@@ -127,6 +146,9 @@ pub fn is_resident(bytes: &[u8]) -> bool {
 /// doing extra work to find what to prefetch: a file whose every page is
 /// resident reads like memory, and the work would be wasted.
 pub fn is_prefetchable(bytes: &[u8]) -> bool {
+    if let Some(resident) = external_pager::resident(bytes) {
+        return !resident;
+    }
     #[cfg(target_os = "linux")]
     return paged_input::may_fetch(bytes);
     #[cfg(not(target_os = "linux"))]

@@ -5,7 +5,7 @@
 //! waits for two round trips however many terms and segments it has. Over
 //! files in memory or mapped nothing is done beyond a few map lookups.
 
-use lucene_store::{is_prefetchable, is_resident, prefetch};
+use lucene_store::{is_prefetchable, is_resident, list_ahead, prefetch};
 
 use crate::multi_segment::OpenSegment;
 use crate::query::{BooleanQuery, Clause};
@@ -43,10 +43,14 @@ fn collect<'q>(query: &'q BooleanQuery, out: &mut Vec<QueryTerm<'q>>) {
     }
 }
 
+/// About what a document or a position takes in a posting list, at most.
+const BYTES_PER_ENTRY: usize = 2;
+
 /// Prefetches what `query`'s term and phrase clauses (nested booleans
 /// included) read first in each of `segments`, where those files are read by
 /// range: the terms-dictionary blocks, then the start of each posting list
-/// (and position list for a phrase).
+/// (and position list for a phrase), as far as [`lucene_store::list_ahead`]
+/// says.
 ///
 /// # Errors
 /// A page that could not be fetched, or a corrupt terms index.
@@ -89,6 +93,8 @@ pub fn prefetch_query(segments: &[OpenSegment<'_>], query: &BooleanQuery) -> Res
         if doc_in.is_none() && pos_in.is_none() {
             continue;
         }
+        let doc_ahead = doc_in.map_or(1, |d| list_ahead(d.bytes()).max(1));
+        let pos_ahead = pos_in.map_or(1, |p| list_ahead(p.bytes()).max(1));
         for (i, t) in terms.iter().enumerate() {
             if !cold[s.saturating_mul(terms.len()).saturating_add(i)] {
                 continue;
@@ -96,17 +102,27 @@ pub fn prefetch_query(segments: &[OpenSegment<'_>], query: &BooleanQuery) -> Res
             let Some(field) = segment.fields.field(t.field) else {
                 continue;
             };
-            let Some(meta) = field.term_metadata(t.term)? else {
+            let Some(state) = field.seek_term_state(t.term)? else {
                 continue;
             };
-            let first = |bytes: &'_ [u8], fp: u64| -> Option<std::ops::Range<usize>> {
+            let (stats, meta) = (state.stats, state.meta);
+            // From where the list starts, by its `entries` how far.
+            let first = |bytes: &'_ [u8], fp: u64, entries: i64, ahead: usize| {
                 let at = usize::try_from(fp).ok()?;
-                (at < bytes.len()).then(|| at..at.saturating_add(1))
+                let entries = usize::try_from(entries).unwrap_or(0);
+                let len = entries.saturating_mul(BYTES_PER_ENTRY).clamp(1, ahead);
+                let end = at.saturating_add(len).min(bytes.len());
+                (at < end).then_some(at..end)
             };
             if meta.singleton_doc_id == -1 {
                 if let Some(doc_in) = doc_in {
                     let bytes = doc_in.bytes();
-                    if let Some(r) = first(bytes, meta.doc_start_fp) {
+                    if let Some(r) = first(
+                        bytes,
+                        meta.doc_start_fp,
+                        i64::from(stats.doc_freq),
+                        doc_ahead,
+                    ) {
                         ranges.push(&bytes[r]);
                     }
                 }
@@ -114,7 +130,9 @@ pub fn prefetch_query(segments: &[OpenSegment<'_>], query: &BooleanQuery) -> Res
             if t.positions {
                 if let Some(pos_in) = pos_in {
                     let bytes = pos_in.bytes();
-                    if let Some(r) = first(bytes, meta.pos_start_fp) {
+                    if let Some(r) =
+                        first(bytes, meta.pos_start_fp, stats.total_term_freq, pos_ahead)
+                    {
                         ranges.push(&bytes[r]);
                     }
                 }

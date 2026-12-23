@@ -263,7 +263,7 @@ pub type Result<T> = std::result::Result<T, Error>;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SeekedTerm {
     pub stats: TermStats,
-    meta: TermMetadata,
+    pub meta: TermMetadata,
 }
 
 impl SeekedTerm {
