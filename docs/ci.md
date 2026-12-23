@@ -61,7 +61,7 @@ runner minutes, 60 of them arm64. So the runs are tiered:
 | run | what runs |
 |---|---|
 | pull request | everything the change touches, **x64 only**, tests plain (no coverage) |
-| push to `main` | `checks`, `gate (x64)` **with the coverage gate**, `lucene-search in release (x64)`, `fips` |
+| push to `main` | `checks`, `gate (x64)` **with the coverage gate**, `lucene-search in release (x64)`, `fips`, and FFI cache warming for plugin changes |
 | `workflow_dispatch` (manual) | every job, x64 and arm64, regardless of what changed |
 
 What only a manual run covers: the arm64 jobs (gate, release tests,
@@ -100,6 +100,14 @@ all eight x64 consumers download it into `target/release/` and set
 (`-Pfips`) and the manual arm64 plugin job builds its own, so both are
 unchanged. The library is the same bytes either way; the cost is one extra
 job in the chain (all eight wait for it).
+
+The x64 FFI build uses its own `ffi-release` dependency cache because the
+search and aggregation release tests build a smaller set of dependencies.
+On a plugin-related push to `main`, `ffi-lib` checks for an exact key without
+downloading it. A miss builds the release library with mimalloc to populate
+the cache. Pushes publish no library. Selected PR and manual runs always
+build the library from their checkout and upload it for that run alone.
+Only `main` saves dependencies. Workspace crates stay out of the cache.
 
 ## OpenSearch node isolation
 
@@ -148,7 +156,7 @@ exact hit is never re-saved, so the entry froze at whatever the first job to
 finish after a manifest change had built (182 MB, mostly the registry) and
 every job then rebuilt nearly everything; four job kinds also shared one key
 while building different profiles. `Swatinem/rust-cache` replaces it, one key
-per kind of build (`gate`, `release`, `write-path`, `fuzz-<nightly>`), saved
+per kind of build (`gate`, `release`, `ffi-release`, `write-path`, `fuzz-<nightly>`), saved
 only from `main` so pull requests read one shared entry instead of each filling
 the repository's 10 GB cache quota with their own. It caches dependencies, not
 the workspace's own crates: a fresh checkout's mtimes make cargo rebuild those
