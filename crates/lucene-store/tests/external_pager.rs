@@ -4,7 +4,7 @@
 use std::sync::{Arc, Mutex};
 
 use lucene_store::{
-    is_prefetchable, is_resident, list_ahead, prefetch, prefetch_pinned, read_ahead,
+    announce_in, is_prefetchable, is_resident, list_ahead, prefetch, prefetch_pinned, read_ahead,
     register_external_pager, ExternalPager,
 };
 
@@ -28,9 +28,11 @@ impl ExternalPager for Recording {
         Some(self.offset(bytes)?.saturating_add(bytes.len()) <= self.there)
     }
 
-    fn announce(&self, bytes: &[u8]) {
-        if let Some(offset) = self.offset(bytes) {
-            self.announced.lock().unwrap().push((offset, bytes.len()));
+    fn announce(&self, ranges: &[&[u8]]) {
+        for bytes in ranges {
+            if let Some(offset) = self.offset(bytes) {
+                self.announced.lock().unwrap().push((offset, bytes.len()));
+            }
         }
     }
 
@@ -71,4 +73,12 @@ fn a_registered_pager_is_asked() {
     drop(prefetch_pinned(&[&memory[9..10]]).unwrap());
     let told = std::mem::take(&mut *announced.lock().unwrap());
     assert_eq!(told, [(3, 2), (50, 40), (60, 10), (9, 1)]);
+
+    // Ranges of one file; past its end there is nothing to ask for.
+    let file = &memory[10..60];
+    let ranges = [(0, 5), (45, 5), (46, 5), (usize::MAX, 2)];
+    assert_eq!(announce_in(file, &ranges), Some(false));
+    assert_eq!(announce_in(&elsewhere, &ranges), None);
+    assert_eq!(announce_in(&file[..0], &[(0, 0)]), None);
+    assert_eq!(*announced.lock().unwrap(), [(10, 5), (55, 5)]);
 }

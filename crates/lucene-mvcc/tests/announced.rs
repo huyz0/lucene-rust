@@ -19,9 +19,13 @@ use lucene_store::{register_external_pager, ExternalPager};
 const SEGMENTS: u64 = 4;
 const ROWS: u64 = 3000;
 
-/// Says of all of its files that no byte is there, and notes what is asked for.
+/// Says of its files that no byte is there, but for a kind that it keeps, whole or all but some
+/// part, and notes what is asked for.
 #[derive(Clone, Default)]
-struct Notes(Arc<Mutex<(Vec<File>, Vec<Asked>)>>);
+struct Notes(
+    Arc<Mutex<(Vec<File>, Vec<Asked>)>>,
+    Arc<Mutex<Option<(&'static str, bool)>>>,
+);
 
 struct File {
     segment: usize,
@@ -46,22 +50,24 @@ impl ExternalPager for Notes {
     fn resident(&self, bytes: &[u8]) -> Option<bool> {
         let at = bytes.as_ptr() as usize;
         let notes = self.0.lock().unwrap();
-        notes
-            .0
-            .iter()
-            .any(|f| f.memory.contains(&at))
-            .then_some(false)
+        let file = notes.0.iter().find(|f| f.memory.contains(&at))?;
+        let of_file = |(kind, whole): (&str, bool)| {
+            file.name.ends_with(kind) && (whole || bytes.len() < file.memory.len())
+        };
+        Some(self.1.lock().unwrap().is_some_and(of_file))
     }
 
-    fn announce(&self, bytes: &[u8]) {
-        let at = bytes.as_ptr() as usize;
+    fn announce(&self, ranges: &[&[u8]]) {
         let (files, asked) = &mut *self.0.lock().unwrap();
-        if let Some(file) = files.iter().find(|f| f.memory.contains(&at)) {
-            asked.push(Asked {
-                segment: file.segment,
-                name: file.name.clone(),
-                len: bytes.len(),
-            });
+        for bytes in ranges {
+            let at = bytes.as_ptr() as usize;
+            if let Some(file) = files.iter().find(|f| f.memory.contains(&at)) {
+                asked.push(Asked {
+                    segment: file.segment,
+                    name: file.name.clone(),
+                    len: bytes.len(),
+                });
+            }
         }
     }
 
@@ -89,17 +95,21 @@ fn span(asked: &[Asked], kind: &str) -> (usize, usize) {
         .unwrap_or_else(|| panic!("no {kind} in {asked:?}"))
 }
 
-#[test]
-fn all_segments_are_asked_before_any_is_waited_for() {
-    let schema = Schema::new(vec![
+fn schema() -> Schema {
+    Schema::new(vec![
         FieldInfo::new("body", 0).with_index_options(IndexOptions::DocsAndFreqsAndPositions),
         FieldInfo::new("vec", 1).with_vectors(
             8,
             VectorEncoding::Float32,
             VectorSimilarityFunction::Euclidean,
         ),
-    ]);
-    let index = VersionedIndex::new(schema.unwrap()).unwrap();
+    ])
+    .unwrap()
+}
+
+#[test]
+fn all_segments_are_asked_before_any_is_waited_for() {
+    let index = VersionedIndex::new(schema()).unwrap();
     let dirs: Vec<_> = (0..SEGMENTS).map(|_| ByteBuffersDirectory::new()).collect();
     for (segment, dir) in (0u64..).zip(&dirs) {
         let row = |row: u64| {
@@ -178,4 +188,58 @@ fn all_segments_are_asked_before_any_is_waited_for() {
     begun.sort_unstable();
     begun.dedup();
     assert_eq!(begun, every);
+
+    // A pager that has the terms, or those of the query: that says nothing of their postings.
+    for whole in [true, false] {
+        *notes.1.lock().unwrap() = Some((".tim", whole));
+        assert_eq!(snapshot.search(&query, 5).unwrap(), hits);
+        let asked = notes.asked();
+        for kind in [".doc", ".pos"] {
+            assert_eq!(
+                order(&asked, kind)[..dirs.len()],
+                every,
+                "{kind}: {asked:?}"
+            );
+        }
+    }
+
+    let searched = |what: &str| {
+        let asked = notes.asked();
+        assert_eq!(
+            order(&asked, ".doc")[..dirs.len()],
+            every,
+            "{what}: {asked:?}"
+        );
+    };
+    snapshot.count(&query).unwrap();
+    searched("a count");
+    let clause = Clause::Term(TermQuery::new("body", b"w7".to_vec()));
+    snapshot
+        .knn("vec", &target, 5, 20, 0, Some(&clause))
+        .unwrap();
+    searched("a filter of vectors");
+    // Rows in the buffer bring statistics of their own.
+    let tokens = ["all".to_string(), "w7".into(), "rows".into()];
+    let doc = Document::default().with_text(0, &tokens);
+    let row = Change::upsert(u64::MAX.to_be_bytes(), doc);
+    index.apply(SEGMENTS + 1, vec![row]).unwrap();
+    let newer = index.snapshot(SEGMENTS + 1).unwrap();
+    assert_eq!(newer.search(&query, 5).unwrap().len(), 5);
+    searched("with a buffer");
+
+    // The first search of vectors after an open: which row each is of is asked for with the lists.
+    let again: Vec<&dyn Directory> = dirs.iter().map(|d| d as &dyn Directory).collect();
+    let again = VersionedIndex::open(schema(), &again).unwrap();
+    let again = again.snapshot(SEGMENTS).unwrap();
+    notes.asked();
+    assert_eq!(again.knn("vec", &target, 5, 20, 0, None).unwrap(), near);
+    let asked = notes.asked();
+    let table = |a: &&Asked| a.name.ends_with(".ivv") && a.len == ROWS as usize * 8;
+    let tables: Vec<usize> = asked.iter().filter(table).map(|a| a.segment).collect();
+    assert_eq!(tables, every);
+    let last = asked.iter().rposition(|a| table(&a)).unwrap();
+    let vector = asked
+        .iter()
+        .position(|a| a.name.ends_with(".ivv") && a.len == 32);
+    assert!(last < vector.unwrap(), "{asked:?}");
 }

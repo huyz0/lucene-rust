@@ -404,6 +404,8 @@ impl<'s, 'a> IndexSearcher<'s, 'a> {
         n: usize,
         source: &dyn StatisticsSource,
     ) -> Result<TopDocs> {
+        // Only a hint: a page it could not fetch is retried by the read.
+        let _ = crate::prefetch::prefetch_query(self.segments, query);
         let rescored = self.rewrite_rescore(query)?;
         let query = rewrite_structure(rescored.unwrap_or_else(|| query.clone()));
         let (hits, total_hits) = crate::multi_segment::maxscore_counting_with_statistics(
@@ -854,6 +856,8 @@ impl<'s, 'a> IndexSearcher<'s, 'a> {
                 }
             }
             if !rest.is_empty() {
+                let searched = rest.iter().filter_map(|&i| self.segments.get(i));
+                let _ = crate::prefetch::prefetch_among(searched, query);
                 self.search_leaves(query, &rest, &mut c)?;
             }
             return Ok(c.0);

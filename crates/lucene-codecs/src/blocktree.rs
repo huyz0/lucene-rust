@@ -1555,6 +1555,7 @@ struct EnumState {
     /// [`Self::prepared_fp`].
     prepare_only: bool,
     prepared_fp: Option<usize>,
+    ahead: ahead::Ahead,
 }
 
 impl EnumState {
@@ -1587,7 +1588,8 @@ impl Drop for TermsEnum<'_> {
 
 /// How many [`EnumState`]s a field pools: enough that a search pool's
 /// threads (slots are handed out in thread-creation order) each find their
-/// own, few enough that an idle field holds well under a kilobyte.
+/// own, few enough that an idle field holds well under a kilobyte (ten,
+/// at most, after [`FieldTerms::seek_ahead`]).
 const SCRATCH_SHARDS: usize = 8;
 
 /// A field's pooled lookup states, one per thread slot (modulo
@@ -1625,6 +1627,7 @@ impl Default for EnumState {
             eof: false,
             prepare_only: false,
             prepared_fp: None,
+            ahead: ahead::Ahead::default(),
         }
     }
 }
@@ -2950,12 +2953,8 @@ impl FieldTerms {
         if self.term_hidden(term) {
             return Ok(None);
         }
-        self.with_scratch(|ste| {
-            if !ste.seek_exact(term)? {
-                return Ok(None);
-            }
-            Ok(Some(ste.stats_and_meta()?))
-        })
+        let found = self.with_scratch(|ste| ste.state_of(term))?;
+        Ok(found.map(|SeekedTerm { stats, meta }| (stats, meta)))
     }
 
     /// `TermsEnum.seekExact(term)` then `termState()`: the term's statistics
@@ -5763,6 +5762,7 @@ pub fn open_shared(
     Ok(BlockTreeFields { fields })
 }
 
+mod ahead;
 mod wildcard_walk;
 
 #[cfg(test)]

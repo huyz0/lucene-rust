@@ -3726,3 +3726,49 @@ fn floor_records_reject_a_wrapping_pointer_or_an_exhausted_list() {
         if reason.contains("floor block list exhausted"))
     );
 }
+
+/// What was found ahead is what a seek finds, for more terms than are
+/// remembered, for absent ones, and in any order; and a lookup after it
+/// moves no enum.
+#[test]
+fn terms_sought_ahead_are_found_again() {
+    let (fields, plain) = (multilevel_many(), multilevel_many());
+    let (many, plain) = (fields.field("many").unwrap(), plain.field("many").unwrap());
+    let (mut terms, mut all, mut i) = (Vec::new(), many.iter(), 0);
+    while let Some((term, _)) = all.next() {
+        if i % 397 == 0 {
+            terms.push(term.to_vec());
+        }
+        i += 1;
+    }
+    drop(all);
+    terms.extend([b"m".to_vec(), b"".to_vec(), vec![b'm'; 65]]);
+    assert!(terms.len() > 20);
+    for term in &terms {
+        let right = plain.seek_term_state(term).unwrap();
+        assert_eq!(many.seek_ahead(term).unwrap(), right);
+        assert_eq!(many.seek_ahead(term).unwrap(), right);
+    }
+    let remembered = || {
+        let pooled = many.scratch.slot().lock().unwrap();
+        pooled.ahead.terms().map(<[u8]>::to_vec).collect::<Vec<_>>()
+    };
+    let mut last = remembered();
+    assert_eq!(last.len(), 8);
+    last.sort();
+    let mut right = terms[terms.len() - 9..terms.len() - 1].to_vec();
+    right.sort();
+    assert_eq!(last, right, "the last eight, but not the long one");
+
+    let before = many.seek_exact(&terms[3]);
+    assert!(before.is_some());
+    let at = || many.scratch.slot().lock().unwrap().term.get().to_vec();
+    assert_eq!(at(), terms[3]);
+    many.seek_term_state(&last[4]).unwrap();
+    assert_eq!(at(), terms[3], "answered from memory");
+    for term in terms.iter().rev() {
+        let right = plain.seek_term_state(term).unwrap();
+        assert_eq!(many.seek_term_state(term).unwrap(), right);
+        assert_eq!(many.seek_exact(term), plain.seek_exact(term));
+    }
+}

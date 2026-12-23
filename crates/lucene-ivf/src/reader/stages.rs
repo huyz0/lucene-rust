@@ -15,6 +15,8 @@ pub struct Probing {
     pub(super) rerank: usize,
     /// Whether reranking stops once no candidate left can matter.
     pub(super) early_stop: bool,
+    /// Whether what the scan reads was in memory a moment ago.
+    there: bool,
 }
 
 /// What a search will rerank: [`IvfReader::shortlist`].
@@ -23,6 +25,8 @@ pub struct Shortlisted {
     pub(super) probing: Probing,
     pub(super) candidates: Vec<Candidate>,
     pub(super) stats: SearchStats,
+    /// Whether what the rerank reads was in memory a moment ago.
+    there: bool,
 }
 
 impl IvfReader {
@@ -32,18 +36,27 @@ impl IvfReader {
     /// # Errors
     /// An unknown field, or a query of the wrong dimension.
     pub fn begin(&self, field: i32, query: &[f32], params: &SearchParams) -> Result<Probing> {
-        let probing = self.route(field, query, params, None)?;
-        let f = self.field_or_err(field)?;
+        let mut probing = self.route(field, query, params, None)?;
+        let f = self.described(field)?;
+        self.ask_for_docs(f);
         let probes = probing.probes.iter();
         let held = probes.copied().filter(|&c| f.cluster_size(c) > 0);
-        if f.is_flat() {
+        probing.there = if f.is_flat() {
             let lists: Vec<_> = held.map(|c| f.flat_range(c)).collect();
-            self.vectors.prefetch_ranges(&lists);
+            self.vectors.ranges_there(&lists)
         } else {
             let lists: Vec<_> = held.map(|c| f.block_range(c)).collect();
-            self.postings.prefetch_ranges(&lists);
-        }
+            self.postings.ranges_there(&lists)
+        };
         Ok(probing)
+    }
+
+    /// Asks for the doc table, where the open left it to be read.
+    pub(super) fn ask_for_docs(&self, f: &IvfField) {
+        if f.slot_docs.get().is_none() {
+            let table = (f.doc_table_offset, f.doc_table_len());
+            self.vectors.prefetch_ranges(&[table]);
+        }
     }
 
     /// Scans the clusters for the documents `accept` lets through, and asks
@@ -59,11 +72,11 @@ impl IvfReader {
         probing: Probing,
         accept: Option<&dyn Fn(i32) -> bool>,
     ) -> Result<Shortlisted> {
-        let found = self.scan(probing, 1, accept, None)?;
+        let mut found = self.scan(probing, 1, accept, None)?;
         let f = self.field_or_err(found.probing.field)?;
         if !f.is_flat() && found.probing.rerank > 0 {
-            self.vectors
-                .prefetch_ranges(&f.vector_ranges(&found.candidates));
+            let ranges = f.vector_ranges(&found.candidates);
+            found.there = self.vectors.ranges_there(&ranges);
         }
         Ok(found)
     }
@@ -87,7 +100,7 @@ impl IvfReader {
         params: &SearchParams,
         among: Option<&[usize]>,
     ) -> Result<Probing> {
-        let f = self.field_or_err(field)?;
+        let f = self.described(field)?;
         let query = self.prepare_query(f, query)?;
         let (rerank, early_stop) = match params.rerank {
             _ if f.is_flat() => (0, false),
@@ -114,6 +127,7 @@ impl IvfReader {
             probes,
             rerank,
             early_stop,
+            there: false,
         })
     }
 
@@ -133,13 +147,14 @@ impl IvfReader {
             k,
             rerank,
             early_stop,
+            there,
             ..
         } = &probing;
         let size = k.max(rerank).saturating_mul(spread.max(1));
         let candidates = if *k == 0 || f.count == 0 {
             Vec::new()
         } else if f.is_flat() {
-            self.scan_flat(f, query, probes, size, accept, shared, &mut stats)?
+            self.scan_flat(f, query, probes, size, accept, *there, shared, &mut stats)?
         } else {
             f.scan(
                 self.postings.as_ref(),
@@ -148,6 +163,7 @@ impl IvfReader {
                 size,
                 accept,
                 *early_stop && *rerank > 0,
+                *there,
                 shared,
                 // A fixed rerank reads every candidate whatever the order.
                 if *rerank > 0 && !early_stop {
@@ -162,6 +178,7 @@ impl IvfReader {
             probing,
             candidates,
             stats,
+            there: false,
         })
     }
 
@@ -182,6 +199,7 @@ impl IvfReader {
                 },
             candidates,
             mut stats,
+            there,
         } = found;
         let f = self.field_or_err(field)?;
         let hits = match (grouping, rerank) {
@@ -195,7 +213,7 @@ impl IvfReader {
             }
             (Some(g), _) => self.rerank_grouped(f, &query, &candidates, k, g, &mut stats)?,
             (None, 0) => to_hits(candidates.into_iter().take(k).collect()),
-            (None, _) => self.rerank(f, &query, &candidates, k, shared, &mut stats)?,
+            (None, _) => self.rerank(f, &query, &candidates, k, there, shared, &mut stats)?,
         };
         Ok(SearchOutput { hits, stats })
     }

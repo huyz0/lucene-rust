@@ -8,7 +8,8 @@ use lucene_ivf::{IvfField, IvfReader, Probes, Rerank, SearchParams, VectorEncodi
 use super::{knn_top_hits_with, open_leaf, KnnTarget};
 use crate::collector::ScoreDoc;
 use crate::multi_segment::OpenSegment;
-use crate::query::Clause;
+use crate::prefetch::prefetch_query;
+use crate::query::{BooleanQuery, Clause};
 use crate::Result;
 
 /// What [`knn_top_hits_with`] finds in each of `segments` alone, all
@@ -34,6 +35,12 @@ pub fn knn_top_hits_by_segment(
         let one = std::slice::from_ref(segment);
         knn_top_hits_with(one, field, target, k, candidates, filter, ivf_nprobes)
     };
+    if let Some(filter) = filter {
+        let mut query = BooleanQuery::new();
+        query.filter.push(filter.clone());
+        // Only a hint: a page it could not fetch is retried by the read.
+        let _ = prefetch_query(segments, &query);
+    }
     let mut hits = Vec::new();
     let mut begun = Vec::with_capacity(segments.len()); // alloc-ok: one per segment
     for segment in segments {

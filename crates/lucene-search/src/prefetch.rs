@@ -5,7 +5,7 @@
 //! waits for two round trips however many terms and segments it has. Over
 //! files in memory or mapped nothing is done beyond a few map lookups.
 
-use lucene_store::{is_prefetchable, is_resident, list_ahead, prefetch};
+use lucene_store::{is_external, is_prefetchable, is_resident, list_ahead, prefetch};
 
 use crate::multi_segment::OpenSegment;
 use crate::query::{BooleanQuery, Clause};
@@ -55,6 +55,14 @@ const BYTES_PER_ENTRY: usize = 2;
 /// # Errors
 /// A page that could not be fetched, or a corrupt terms index.
 pub fn prefetch_query(segments: &[OpenSegment<'_>], query: &BooleanQuery) -> Result<()> {
+    prefetch_among(segments.iter(), query)
+}
+
+/// [`prefetch_query`] for some of a reader's segments.
+pub(crate) fn prefetch_among<'s, 'd: 's>(
+    segments: impl Iterator<Item = &'s OpenSegment<'d>> + Clone,
+    query: &BooleanQuery,
+) -> Result<()> {
     let mut terms = Vec::new();
     collect(query, &mut terms);
     if terms.is_empty() {
@@ -66,15 +74,25 @@ pub fn prefetch_query(segments: &[OpenSegment<'_>], query: &BooleanQuery) -> Res
     // memory was read recently, and so most likely were its postings;
     // looking its postings up here would cost a second seek per term for
     // nothing. Where the terms file is not read by page there is no such
-    // signal, and every term is looked up.
-    let mut cold = vec![true; segments.len().saturating_mul(terms.len())];
+    // signal, and every term is looked up; nor is there one where a program's
+    // own pager holds the postings: it may keep the terms in memory always.
+    let mut cold = vec![true; segments.clone().count().saturating_mul(terms.len())];
     let mut ranges: Vec<&[u8]> = Vec::new();
-    for (s, segment) in segments.iter().enumerate() {
+    // Whether the terms files of each segment that it reads are in memory.
+    let mut terms_there = Vec::with_capacity(segments.clone().count());
+    for (s, segment) in segments.clone().enumerate() {
+        let mut fields = terms.iter().filter_map(|t| segment.fields.field(t.field));
+        let there = !fields.any(|field| is_prefetchable(field.terms_file()));
+        terms_there.push(there);
+        if there {
+            continue;
+        }
+        let theirs = segment.doc_in.is_some_and(|d| is_external(d.bytes()));
         for (i, t) in terms.iter().enumerate() {
             if let Some(field) = segment.fields.field(t.field) {
                 if is_prefetchable(field.terms_file()) {
                     match field.term_block(t.term)? {
-                        Some(block) if is_resident(block) => {
+                        Some(block) if !theirs && is_resident(block) => {
                             cold[s.saturating_mul(terms.len()).saturating_add(i)] = false;
                         }
                         Some(block) => ranges.push(block),
@@ -87,9 +105,11 @@ pub fn prefetch_query(segments: &[OpenSegment<'_>], query: &BooleanQuery) -> Res
     prefetch(&ranges)?;
 
     ranges.clear();
-    for (s, segment) in segments.iter().enumerate() {
+    let positions = terms.iter().any(|t| t.positions);
+    for (s, segment) in segments.clone().enumerate() {
         let doc_in = segment.doc_in.filter(|d| is_prefetchable(d.bytes()));
-        let pos_in = segment.pos_in.filter(|p| is_prefetchable(p.bytes()));
+        let pos_in = segment.pos_in.filter(|_| positions);
+        let pos_in = pos_in.filter(|p| is_prefetchable(p.bytes()));
         if doc_in.is_none() && pos_in.is_none() {
             continue;
         }
@@ -102,7 +122,14 @@ pub fn prefetch_query(segments: &[OpenSegment<'_>], query: &BooleanQuery) -> Res
             let Some(field) = segment.fields.field(t.field) else {
                 continue;
             };
-            let Some(state) = field.seek_term_state(t.term)? else {
+            // A lookup is kept for the query's own only where the terms are in
+            // memory: what a failed read left in their place must not be.
+            let found = if terms_there.get(s) == Some(&true) {
+                field.seek_ahead(t.term)?
+            } else {
+                field.seek_term_state(t.term)?
+            };
+            let Some(state) = found else {
                 continue;
             };
             let (stats, meta) = (state.stats, state.meta);
