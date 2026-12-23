@@ -67,7 +67,39 @@ struct Keys {
     previous: Vec<u32>,
 }
 
+/// The heap of `n` values side by side.
+pub(crate) fn held<T>(n: usize) -> usize {
+    n.saturating_mul(size_of::<T>())
+}
+
+/// The heap of a map with room for `n` entries: `std`'s keeps a byte more for
+/// each, and fills at most seven slots of eight.
+pub(crate) fn held_by_map<K, V>(n: usize) -> usize {
+    let entry = size_of::<(K, V)>().saturating_add(1);
+    n.saturating_add(n / 7).saturating_mul(entry)
+}
+
+/// The heap of a vector: its values, and what shares and holds them.
+fn heap(vector: &VectorValue) -> usize {
+    const SHARED: usize = 5 * size_of::<usize>();
+    let values = match vector {
+        VectorValue::Float32(v) => held::<f32>(v.capacity()),
+        VectorValue::Byte(v) => v.capacity(),
+    };
+    values.saturating_add(SHARED)
+}
+
 impl Keys {
+    fn bytes(&self) -> usize {
+        [
+            held::<usize>(self.ends.capacity()),
+            held::<u32>(self.previous.capacity()),
+            held_by_map::<u64, u32>(self.newest.capacity()),
+        ]
+        .into_iter()
+        .fold(self.bytes.capacity(), usize::saturating_add)
+    }
+
     fn hash(&self, key: &[u8]) -> u64 {
         std::hash::BuildHasher::hash_one(self.newest.hasher(), key)
     }
@@ -105,6 +137,8 @@ struct Inner {
     /// Each vector's document and field number, documents ascending. The
     /// graphs share the values.
     vectors: Vec<(u32, u32, VectorValue)>,
+    /// The heap of those values.
+    vector_bytes: usize,
     /// The versions outside this buffer that ended while it was active.
     ended_elsewhere: Vec<Ended>,
     /// Of every document's key and begin, in order.
@@ -171,6 +205,7 @@ impl Buffer {
                 storage: schema.new_storage(),
                 keys: Keys::default(),
                 vectors: Vec::new(),
+                vector_bytes: 0,
                 ended_elsewhere: Vec::new(),
                 digest: 0,
             }),
@@ -200,16 +235,21 @@ impl Buffer {
             && self.read().storage.has_room(&batch.docs)
     }
 
-    /// The heap its documents and their keys take.
+    /// The heap its documents take, with their keys, versions, vectors and
+    /// graphs.
     pub(crate) fn bytes(&self) -> usize {
+        let graphs = self.graphs.iter().flatten().map(BufferGraph::ram_bytes);
+        let graphs = graphs.fold(self.versions.bytes(), usize::saturating_add);
         let inner = self.read();
-        let ends = inner
-            .keys
-            .ends
-            .capacity()
-            .saturating_mul(size_of::<usize>());
-        let keys = inner.keys.bytes.capacity().saturating_add(ends);
-        inner.storage.ram_bytes().saturating_add(keys)
+        let vectors = held::<(u32, u32, VectorValue)>(inner.vectors.capacity());
+        [
+            inner.storage.ram_bytes(),
+            inner.keys.bytes(),
+            vectors,
+            inner.vector_bytes,
+        ]
+        .into_iter()
+        .fold(graphs, usize::saturating_add)
     }
 
     /// Nothing for a seal to write.
@@ -252,6 +292,7 @@ impl Buffer {
                         },
                     )?;
                 }
+                inner.vector_bytes = inner.vector_bytes.saturating_add(heap(&v.value));
                 let number = u32::try_from(number).unwrap_or(u32::MAX);
                 inner.vectors.push((doc, number, v.value));
             }

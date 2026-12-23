@@ -2893,3 +2893,41 @@ fn a_sort_reads_nothing_into_terms_and_points_that_differ() {
         }
     }
 }
+
+/// What a buffer reports covers its vectors, their graph, its keys and its
+/// versions, each counted once.
+#[test]
+fn a_buffers_bytes_cover_what_it_holds() {
+    let schema = || {
+        let (encoding, near) = (VectorEncoding::Float32, VectorSimilarityFunction::Euclidean);
+        Schema::new(vec![
+            FieldInfo::new("v", 0).with_vectors(256, encoding, near)
+        ])
+        .unwrap()
+    };
+    let bytes = |vectors: bool, key: usize| {
+        let index = VersionedIndex::new(schema()).unwrap();
+        let empty = index.buffered_bytes();
+        let row = |n: usize| {
+            let doc = Document::default();
+            let doc = if vectors {
+                doc.with_vector("v", vec![n as f32; 256])
+            } else {
+                doc
+            };
+            Change::upsert(format!("{n:0key$}"), doc)
+        };
+        index.apply(1, (0..1_000).map(row).collect()).unwrap();
+        index.buffered_bytes() - empty
+    };
+    let rows = bytes(false, 8);
+    // Begin, key, its end, its predecessor and its place by hash.
+    let each = 8 + 8 + 8 + 4 + 12;
+    assert!((1_000 * each..4_000 * each).contains(&rows), "{rows}");
+    let keys = bytes(false, 508) - rows;
+    assert!((500_000..=1_100_000).contains(&keys), "{keys}");
+    let vectors = bytes(true, 8) - rows;
+    // 256 components, and 33 neighbours of the graph.
+    let each = 1_024 + 33 * 8;
+    assert!((1_000 * each..1_300 * each).contains(&vectors), "{vectors}");
+}

@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use lucene_util::fixed_bit_set::FixedBitSet;
 
+use crate::buffer::{held, held_by_map};
 use crate::Ts;
 
 /// What one document adds to one field's collection statistics: nothing when
@@ -231,6 +232,22 @@ impl Versions {
             let len = i.ends.len();
             raise(&mut i.latest_ends, len, ts);
         }
+    }
+
+    /// The heap of the begins, ends and weights: not that of the mask kept
+    /// from the last search.
+    pub(crate) fn bytes(&self) -> usize {
+        let i = self.lock();
+        [
+            held::<Ts>(i.begins.capacity()),
+            held::<Ts>(i.latest_begins.capacity()),
+            held_by_map::<u32, Ts>(i.end_of.capacity()),
+            held::<(Ts, u32)>(i.ends.capacity()),
+            held::<Ts>(i.latest_ends.capacity()),
+            held::<Weight>(i.weights.capacity()),
+        ]
+        .into_iter()
+        .fold(0, usize::saturating_add)
     }
 
     /// For a sealed segment, a timestamp no document begins after.
