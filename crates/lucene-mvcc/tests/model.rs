@@ -2930,4 +2930,57 @@ fn a_buffers_bytes_cover_what_it_holds() {
     // 256 components, and 33 neighbours of the graph.
     let each = 1_024 + 33 * 8;
     assert!((1_000 * each..1_300 * each).contains(&vectors), "{vectors}");
+
+    // Deletes of sealed rows wait for a seal too.
+    let index = VersionedIndex::new(schema()).unwrap();
+    let key = |n: usize| format!("{n:0100}");
+    let row = |n| Change::upsert(key(n), Document::default());
+    index.apply(1, (0..1_000).map(row).collect()).unwrap();
+    index.seal(&ByteBuffersDirectory::new(), 0).unwrap();
+    let before = index.buffered_bytes();
+    let deletes = (0..1_000).map(|n| Change::delete(key(n))).collect();
+    index.apply(2, deletes).unwrap();
+    let ends = index.buffered_bytes() - before;
+    assert!((100_000..500_000).contains(&ends), "{ends}");
+}
+
+/// What a merge's caller holds is taken once all is written and before the
+/// swap, and not at all when the merge fails.
+#[test]
+fn a_merge_is_swapped_in_while_its_caller_holds() {
+    let index = VersionedIndex::new(schema()).unwrap();
+    let dirs = [(); 2].map(|()| ByteBuffersDirectory::new());
+    for (ts, dir) in (1..).zip(&dirs) {
+        let row = Change::upsert(format!("{ts}"), Document::default());
+        index.apply(ts, vec![row]).unwrap();
+        index.seal(dir, 0).unwrap();
+    }
+    let lock = std::sync::Mutex::new(0);
+    let hold = || {
+        assert_eq!(index.segments(0).len(), 2);
+        let mut calls = lock.lock().unwrap();
+        *calls += 1;
+        calls
+    };
+    let sources: [&dyn Directory; 2] = [&dirs[0], &dirs[1]];
+    let fail = |_: &mut lucene_index::index_writer::IndexWriter<'_>| {
+        Err(lucene_index::index_writer::Error::MergeAborted)
+    };
+    let into = ByteBuffersDirectory::new();
+    assert!(index.merge_holding(&sources, &into, 0, fail, hold).is_err());
+    assert_eq!(*lock.lock().unwrap(), 0);
+
+    index.snapshot(2).unwrap();
+    let into = ByteBuffersDirectory::new();
+    let (stats, calls) = index
+        .merge_holding(&sources, &into, 1, |_| Ok(()), hold)
+        .unwrap();
+    assert!(lock.try_lock().is_err());
+    assert_eq!((*calls, stats.versions, stats.horizon), (1, 2, 1));
+    assert_eq!(index.segments(0).len(), 1);
+    drop(calls);
+    // The horizon does not go back.
+    let last = ByteBuffersDirectory::new();
+    let again = index.merge(&[&into], &last, 0).unwrap();
+    assert_eq!(again.horizon, 1);
 }

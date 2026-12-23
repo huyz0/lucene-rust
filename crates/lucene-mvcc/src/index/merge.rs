@@ -32,6 +32,9 @@ pub struct MergeStats {
     pub dropped: usize,
     /// Ends of versions in segments older than the merged ones.
     pub ends: usize,
+    /// The horizon it was merged under: the one asked for, or a higher one that
+    /// this index had.
+    pub horizon: Ts,
 }
 
 impl VersionedIndex {
@@ -90,6 +93,31 @@ impl VersionedIndex {
         horizon: Ts,
         configure: impl FnOnce(&mut IndexWriter<'_>) -> lucene_index::index_writer::Result<()>,
     ) -> Result<MergeStats> {
+        let merged = self.merge_holding(sources, dir, horizon, configure, || ());
+        merged.map(|(stats, ())| stats)
+    }
+
+    /// [`Self::merge_with`], for a caller that keeps a list of the segments
+    /// beside the index. `hold` is called when all is written, right before the
+    /// merged segment takes the place of the others, and what it returns is
+    /// held until the caller drops it: the guard of the list's lock, so that
+    /// nobody finds the index and the list to differ. A seal whose record looks
+    /// for the segments after that finds the new one.
+    ///
+    /// `hold` may wait for calls of this index under way, but not for another
+    /// merge, nor an attachment of one or [`Self::complete`]: they wait for
+    /// this.
+    ///
+    /// # Errors
+    /// As [`Self::merge_with`].
+    pub fn merge_holding<G>(
+        &self,
+        sources: &[&dyn Directory],
+        dir: &dyn Directory,
+        horizon: Ts,
+        configure: impl FnOnce(&mut IndexWriter<'_>) -> lucene_index::index_writer::Result<()>,
+        hold: impl FnOnce() -> G,
+    ) -> Result<(MergeStats, G)> {
         check_horizon(horizon)?;
         let _merging = self.merging.lock().unwrap_or_else(PoisonError::into_inner);
         let parts = self.parts();
@@ -142,6 +170,7 @@ impl VersionedIndex {
             versions: 0,
             dropped: 0,
             ends: 0,
+            horizon,
         };
         let record = || {
             // The segments first: whatever ends they hold are among those
@@ -174,8 +203,8 @@ impl VersionedIndex {
         sealed::merge(&self.schema, &read, &keep, dir, configure, record)?;
         let opened = sealed::open(&self.schema, dir, self.range.as_ref())?.sealed;
         check_order(&opened, merged, &moved)?;
-        self.replace_segments(first, &mut moved, opened, horizon)?;
-        Ok(stats)
+        let held = self.replace_segments(first, &mut moved, opened, horizon, hold)?;
+        Ok((stats, held))
     }
 }
 

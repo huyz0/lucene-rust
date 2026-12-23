@@ -314,7 +314,8 @@ impl VersionedIndex {
     }
 
     /// About the heap those versions take, with their keys, vectors and
-    /// graphs, but for what searches keep: for deciding when to seal.
+    /// graphs, and the ends they gave to sealed versions, but not what
+    /// searches keep: for deciding when to seal.
     pub fn buffered_bytes(&self) -> usize {
         let parts = self.parts();
         let bytes = parts.buffers().map(|b| b.bytes());
@@ -511,17 +512,20 @@ impl VersionedIndex {
         Ok(())
     }
 
-    /// Searches `opened` instead of the `count` segments from `first` on.
-    fn replace_segments(
+    /// Searches `opened` instead of the `count` segments from `first` on,
+    /// and holds what `hold` gives from then on.
+    fn replace_segments<G>(
         &self,
         first: usize,
         moved: &mut [Moved<'_>],
         opened: Arc<Sealed>,
         horizon: Ts,
-    ) -> Result<()> {
+        hold: impl FnOnce() -> G,
+    ) -> Result<G> {
         // The ends set while the segment was being written. A buffer has
         // them too, or a segment sealed since: its files need not.
         carry(moved, &opened.versions);
+        let held = hold();
         let _writer = self.writer.lock().map_err(|_| Error::Poisoned)?;
         carry(moved, &opened.versions);
         let mut parts = (*self.parts()).clone();
@@ -531,7 +535,7 @@ impl VersionedIndex {
         parts.sealed.splice(first..last, [opened]);
         parts.horizon = parts.horizon.max(horizon);
         self.install(parts);
-        Ok(())
+        Ok(held)
     }
 }
 

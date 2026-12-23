@@ -141,6 +141,8 @@ struct Inner {
     vector_bytes: usize,
     /// The versions outside this buffer that ended while it was active.
     ended_elsewhere: Vec<Ended>,
+    /// The heap of their keys.
+    ended_bytes: usize,
     /// Of every document's key and begin, in order.
     digest: u64,
 }
@@ -207,6 +209,7 @@ impl Buffer {
                 vectors: Vec::new(),
                 vector_bytes: 0,
                 ended_elsewhere: Vec::new(),
+                ended_bytes: 0,
                 digest: 0,
             }),
             schema,
@@ -236,7 +239,7 @@ impl Buffer {
     }
 
     /// The heap its documents take, with their keys, versions, vectors and
-    /// graphs.
+    /// graphs, and what it notes of the versions they ended elsewhere.
     pub(crate) fn bytes(&self) -> usize {
         let graphs = self.graphs.iter().flatten().map(BufferGraph::ram_bytes);
         let graphs = graphs.fold(self.versions.bytes(), usize::saturating_add);
@@ -247,6 +250,8 @@ impl Buffer {
             inner.keys.bytes(),
             vectors,
             inner.vector_bytes,
+            held::<Ended>(inner.ended_elsewhere.capacity()),
+            inner.ended_bytes,
         ]
         .into_iter()
         .fold(graphs, usize::saturating_add)
@@ -326,6 +331,7 @@ impl Buffer {
     /// write down: that part's files do not change.
     pub(crate) fn push_ended_elsewhere(&self, ended: Ended) -> Result<()> {
         let mut inner = self.inner.write().map_err(|_| Error::Poisoned)?;
+        inner.ended_bytes = inner.ended_bytes.saturating_add(ended.key.capacity());
         inner.ended_elsewhere.push(ended);
         Ok(())
     }
