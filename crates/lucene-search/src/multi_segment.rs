@@ -1024,18 +1024,30 @@ pub const SPLIT_EXACT_COUNT_MIN_MATCHES: u64 = 8_192;
 
 /// For a wide OR of comparable posting lists, block maxima tend to
 /// overlap and ranking still visits most blocks. Avoid decoding them twice.
-/// Keep the split for skewed queries where one list dominates the work.
+/// Estimate work as (sum of frequencies, largest frequency). The heuristic
+/// keeps the split if one list accounts for more than a quarter of the work.
+/// Use actual posting counts only, never a blended scoring frequency.
 fn or_cost(query: &BooleanQuery, global: &crate::GlobalStats) -> Option<(u64, u64)> {
-    if query.should.len() < 8 || !query.must.is_empty() || !query.filter.is_empty()
-        || !query.must_not.is_empty() || query.minimum_should_match > 1 {
+    if query.should.len() < 8
+        || !query.must.is_empty()
+        || !query.filter.is_empty()
+        || !query.must_not.is_empty()
+        || query.minimum_should_match > 1
+    {
         return None;
     }
     let mut sum = 0u64;
     let mut largest = 0;
     for clause in &query.should {
-        let Clause::Term(t) = clause else { return None; };
-        if t.doc_freq.is_some() { return None; }
-        let df = global.term(&t.field, &t.term).map_or(0, |stats| stats.doc_freq as u64);
+        let Clause::Term(t) = clause else {
+            return None;
+        };
+        if t.doc_freq.is_some() {
+            return None;
+        }
+        let df = global
+            .term(&t.field, &t.term)
+            .map_or(0, |stats| u64::try_from(stats.doc_freq).unwrap_or(0));
         sum = sum.saturating_add(df);
         largest = largest.max(df);
     }
@@ -1065,9 +1077,13 @@ fn split_exact_count(
     }
     // Reader statistics already hold the sum the estimator would seek again.
     let cost = global.and_then(|g| or_cost(query, g));
-    let estimate = cost.map_or_else(|| crate::slices::estimated_matches(segments, query), |(sum, _)| sum);
+    let estimate = cost.map_or_else(
+        || crate::slices::estimated_matches(segments, query),
+        |(sum, _)| sum,
+    );
     if estimate < min_matches
-        || (total_hits_threshold == u64::MAX && segments.iter().all(|s| s.similarity.is_none())
+        || (total_hits_threshold == u64::MAX
+            && segments.iter().all(|s| s.similarity.is_none())
             && cost.is_some_and(|(sum, largest)| largest <= sum / 4))
         || crate::count_preparation(segments, query)?.is_some()
     {
