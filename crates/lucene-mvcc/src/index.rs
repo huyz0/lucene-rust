@@ -323,6 +323,15 @@ impl VersionedIndex {
         bytes.fold(0, usize::saturating_add)
     }
 
+    /// The part of [`Self::buffered_bytes`] that is ends of sealed versions. A
+    /// seal copies those up to three times on its way to the files, unlike the
+    /// versions, which it reads where they are.
+    pub fn buffered_ends_bytes(&self) -> usize {
+        let parts = self.parts();
+        let bytes = parts.buffers().map(|b| b.ends_bytes());
+        bytes.fold(0, usize::saturating_add)
+    }
+
     /// The highest position [`Self::freeze`] was given for what the segments
     /// hold: a restarted index is complete once the log after it is applied.
     /// `None` when no segment has one.

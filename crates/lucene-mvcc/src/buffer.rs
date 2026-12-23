@@ -147,6 +147,12 @@ struct Inner {
     digest: u64,
 }
 
+impl Inner {
+    fn ends_bytes(&self) -> usize {
+        held::<Ended>(self.ended_elsewhere.capacity()).saturating_add(self.ended_bytes)
+    }
+}
+
 /// A version outside a buffer that ended while it was active.
 #[derive(Debug, Clone)]
 pub(crate) struct Ended {
@@ -250,11 +256,15 @@ impl Buffer {
             inner.keys.bytes(),
             vectors,
             inner.vector_bytes,
-            held::<Ended>(inner.ended_elsewhere.capacity()),
-            inner.ended_bytes,
+            inner.ends_bytes(),
         ]
         .into_iter()
         .fold(graphs, usize::saturating_add)
+    }
+
+    /// The part of [`Self::bytes`] that is ends of versions elsewhere.
+    pub(crate) fn ends_bytes(&self) -> usize {
+        self.read().ends_bytes()
     }
 
     /// Nothing for a seal to write.
