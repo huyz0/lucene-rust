@@ -94,7 +94,7 @@ impl VersionedIndex {
             .map(|(sealed, source)| Moved::new(&sealed.versions, source.clone()))
             .collect();
         let opened = sealed::open(&self.schema, dir, self.range.as_ref())?.sealed;
-        self.replace_segments(first, &mut moved, opened, record.horizon)?;
+        self.replace_segments(first, &mut moved, opened, record.horizon, || ())?;
         Ok(true)
     }
 }
