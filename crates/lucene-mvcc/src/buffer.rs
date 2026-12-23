@@ -360,25 +360,16 @@ impl Buffer {
         self.read().keys.get(doc).map(<[u8]>::to_vec)
     }
 
-    /// Gives `f` the key of `doc`.
-    pub(crate) fn with_key(&self, doc: u32, f: impl FnOnce(&[u8])) {
-        if let Some(key) = self.read().keys.get(doc) {
-            f(key);
-        }
-    }
-
     /// `key`'s versions here, newest first, until `stop` takes one.
     pub(crate) fn find(&self, key: &[u8], mut stop: impl FnMut(u32) -> bool) -> Option<u32> {
         self.read().keys.documents(key).find(|&doc| stop(doc))
     }
 
-    /// Gives `write` the documents that `keep` takes, in order, each with the
-    /// fields `more` adds to it for its number and key, and the storage they
-    /// are in. A commit to this buffer would wait: it is not the active one.
+    /// Gives `write` the documents that `keep` takes, in order, and the storage
+    /// they are in. A commit to this buffer would wait: it is not the active one.
     pub(crate) fn write<T>(
         &self,
         keep: impl Fn(u32) -> bool,
-        more: impl Fn(u32, &[u8]) -> ExplicitFields,
         write: impl FnOnce(&VersionBuffer, &mut dyn Iterator<Item = BufferedDocument>) -> T,
     ) -> T {
         let inner = self.read();
@@ -399,11 +390,26 @@ impl Buffer {
                 }
                 keep(doc).then(|| BufferedDocument {
                     number,
-                    more: more(doc, inner.keys.get(doc).unwrap_or_default()),
+                    more: ExplicitFields::default(),
                     vectors: own,
                 })
             });
         write(&inner.storage, &mut documents)
+    }
+
+    /// Calls `f` with the key of each document that `keep` accepts, and when
+    /// it begins, which `begins` has of all.
+    pub(crate) fn rows(
+        &self,
+        begins: &[Ts],
+        keep: impl Fn(u32) -> bool,
+        f: &mut dyn FnMut(&[u8], Ts) -> Result<()>,
+    ) -> Result<()> {
+        let inner = self.read();
+        for (doc, &begin) in (0u32..).zip(begins).filter(|(doc, _)| keep(*doc)) {
+            f(inner.keys.get(doc).unwrap_or_default(), begin)?;
+        }
+        Ok(())
     }
 
     /// The postings of documents `docs`, whichever of them are visible.

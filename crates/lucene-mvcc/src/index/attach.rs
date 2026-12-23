@@ -1,14 +1,14 @@
 //! Taking over a segment another node wrote, in place of the versions it was
 //! written from.
 
-use std::sync::PoisonError;
+use std::sync::{Arc, PoisonError};
 
 use lucene_store::directory::Directory;
 
-use super::{Moved, VersionedIndex};
-use crate::sealed;
+use super::{Moved, Parts, VersionedIndex};
 use crate::sealed::keys::KeyRange;
 use crate::sealed::record::{Id, Origin, Record, Source};
+use crate::sealed::{self, Sealed};
 use crate::{Error, Result};
 
 impl VersionedIndex {
@@ -40,6 +40,43 @@ impl VersionedIndex {
             Some(Origin::Segment(_)) => self.attach_merged(dir, id, &record),
             None => Err(sealed::corrupt("a segment made of nothing")),
         }
+    }
+
+    /// Reads a segment from `dir` from now on, which holds what the directory
+    /// has that it is read from: for a caller that wrote a segment to memory and has
+    /// it elsewhere since. Commits, snapshots and seals go on meanwhile; snapshots
+    /// from before read the old directory as long as they live. No end that a
+    /// commit gives a version meanwhile is lost: both have the same.
+    ///
+    /// It waits for a merge under way: not to be called with a lock that the
+    /// `hold` of [`Self::merge_holding`] takes.
+    ///
+    /// Returns whether the index has the segment; a merge may have replaced it.
+    ///
+    /// # Errors
+    /// [`Error::Corrupt`] for a directory `seal` did not write. The index is
+    /// as it was then.
+    pub fn reopen(&self, dir: &dyn Directory) -> Result<bool> {
+        let _merging = self.merging.lock().unwrap_or_else(PoisonError::into_inner);
+        let (id, _) = sealed::read(&self.schema, dir)?;
+        if self.parts().segment(&id).is_none() {
+            return Ok(false);
+        }
+        let opened = sealed::open(&self.schema, dir, self.range.as_ref())?.sealed;
+        let _writer = self.writer.lock().map_err(|_| Error::Poisoned)?;
+        let parts = self.parts();
+        let sealed = parts.sealed.iter().map(|old| {
+            if old.id == id {
+                Arc::new(opened.with_versions_of(old))
+            } else {
+                Arc::clone(old)
+            }
+        });
+        self.install(Parts {
+            sealed: sealed.collect(),
+            ..(*parts).clone()
+        });
+        Ok(true)
     }
 
     fn attach_sealed(&self, dir: &dyn Directory, id: Id, record: &Record) -> Result<bool> {
@@ -76,7 +113,7 @@ impl VersionedIndex {
         if parts.segment(&id).is_some() {
             return Ok(false);
         }
-        let holds = |sealed: &sealed::Sealed, source: &Source| {
+        let holds = |sealed: &Sealed, source: &Source| {
             source.origin == Origin::Segment(sealed.id)
                 && u32::try_from(sealed.versions.len()) == Ok(source.docs)
         };

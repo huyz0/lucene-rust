@@ -465,10 +465,6 @@ impl VersionedIndex {
             let (elsewhere, unplaced) =
                 self.located(&self.parts().sealed, window.buffer.ended_elsewhere())?;
             let source = moved[0].source.clone();
-            let mut keys = Keys::new(usize::try_from(source.kept()).unwrap_or(usize::MAX));
-            for doc in (0..docs).filter(|doc| source.place(*doc).is_some()) {
-                window.buffer.with_key(doc, |key| keys.add(key));
-            }
             let record = Record {
                 horizon,
                 newest: newest.map(|(begin, _)| begin).max().unwrap_or(0),
@@ -476,14 +472,14 @@ impl VersionedIndex {
                 elsewhere,
                 unplaced,
                 range: self.range.clone(),
-                keys,
+                keys: Keys::default(),
                 ends: ends_of(&mut moved),
                 sources: vec![source],
                 known: Vec::new(),
             };
             stats.versions = usize::try_from(record.versions()?).map_err(|_| Error::Full)?;
             stats.dropped = versions.len().saturating_sub(stats.versions);
-            stats.ends = record.elsewhere.len() + record.unplaced.len();
+            stats.ends = record.elsewhere.len().saturating_add(record.unplaced.len());
             Ok(record)
         };
         sealed::write(
@@ -684,7 +680,7 @@ fn newest<'a>(parts: &'a Parts, key: &[u8], ts: Ts) -> Result<Option<Newest<'a>>
                 doc,
                 segment: Some(sealed.id),
                 active: false,
-                applied: sealed.versions.may_begin_from(ts) && sealed.begins()?.of(doc)? >= ts,
+                applied: sealed.versions.may_begin_from(ts) && sealed.begin(doc)? >= ts,
                 end: sealed.versions.end_of(doc),
             }));
         }

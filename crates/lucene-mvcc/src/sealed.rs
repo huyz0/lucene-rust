@@ -1,26 +1,21 @@
 //! One immutable Lucene segment of versions, and how it is written and read
 //! back.
 //!
-//! Beside the schema's fields each document, a version, has `_mvcc_key` (a
-//! term, and binary doc values) and `_mvcc_begin`. A file beside the segment
-//! holds what else an index needs to open it, ends included ([`record`]).
+//! It has the schema's fields only. The key of each document, a version, and
+//! when it begins are in a file beside it ([`rows`]), and what else an index
+//! needs to open it, ends included, in another ([`record`]).
 
 pub(crate) mod keys;
 pub(crate) mod record;
+pub(crate) mod rows;
 
 use std::sync::Arc;
 
-use lucene_codecs::doc_values::{self, BinaryEntry, NumericReader};
-use lucene_codecs::field_infos::{DocValuesSkipIndexType, DocValuesType, FieldInfo, IndexOptions};
-use lucene_codecs::stored_fields::{FieldValue, StoredField};
-use lucene_index::index_writer::{
-    ExplicitFields, IndexWriter, InvertedField, InvertedTerms, DISABLE_AUTO_FLUSH_MB,
-};
+use lucene_codecs::field_infos::DocValuesType;
+use lucene_index::index_writer::{IndexWriter, DISABLE_AUTO_FLUSH_MB};
 use lucene_index::merge_policy::upgrade::LATEST;
 use lucene_index::segment_infos;
 use lucene_search::directory_reader::{DirectoryReader, SegmentReader};
-use lucene_search::query::TermQuery;
-use lucene_search::Collector;
 use lucene_store::directory::Directory;
 use lucene_util::fixed_bit_set::FixedBitSet;
 
@@ -30,13 +25,13 @@ use crate::versions::{Mask, Versions};
 use crate::{Error, Result, Ts};
 use keys::{KeyRange, Keys};
 use record::{Id, Record};
+use rows::{Each, Rows};
 
-const KEY: &str = "_mvcc_key";
-const BEGIN: &str = "_mvcc_begin";
-/// The commit user data holding the schema's description, and the checksum
-/// of the [`record`]'s file.
+/// The commit user data holding the schema's description, and the checksums
+/// of the [`record`]'s file and of the [`rows`]'.
 const SCHEMA: &str = "mvcc_schema";
 const RECORD: &str = "mvcc_versions";
+const ROWS: &str = "mvcc_keys";
 
 /// What must match for a segment to be searched with `schema`.
 fn describe(schema: &Schema) -> String {
@@ -66,38 +61,6 @@ fn describe(schema: &Schema) -> String {
         .collect()
 }
 
-/// The two reserved fields' numbers, after the schema's.
-#[derive(Debug, Clone, Copy)]
-struct Reserved {
-    key: i32,
-    begin: i32,
-}
-
-impl Reserved {
-    fn of(schema: &Schema) -> Result<Self> {
-        let n = i32::try_from(schema.fields().len())
-            .ok()
-            .filter(|n| *n < i32::MAX - 2)
-            .ok_or_else(|| Error::InvalidSchema("too many fields".into()))?;
-        Ok(Reserved {
-            key: n,
-            begin: n.saturating_add(1),
-        })
-    }
-
-    fn infos(self) -> [FieldInfo; 2] {
-        let values = |name, number, of| {
-            FieldInfo::new(name, number).with_doc_values(of, DocValuesSkipIndexType::None, -1)
-        };
-        [
-            values(KEY, self.key, DocValuesType::Binary)
-                .with_index_options(IndexOptions::Docs)
-                .with_omit_norms(true),
-            values(BEGIN, self.begin, DocValuesType::Numeric),
-        ]
-    }
-}
-
 /// A writer whose documents make one segment, their ids the order they are
 /// added in.
 fn writer<'d>(
@@ -110,38 +73,49 @@ fn writer<'d>(
     writer.set_ram_buffer_size_mb(DISABLE_AUTO_FLUSH_MB)?;
     writer.set_merge_policy(None);
     writer.enable_explicit_documents()?;
-    let reserved = Reserved::of(schema)?.infos();
-    for info in schema.fields().iter().cloned().chain(reserved) {
-        writer.register_field(info)?;
+    for info in schema.fields() {
+        writer.register_field(info.clone())?;
     }
     configure(&mut writer)?;
+    // The files beside the segment name documents by their place.
+    if writer.index_sort().is_some() {
+        return Err(Error::InvalidSchema("an index sort".into()));
+    }
+    writer.set_pluggable_merge_policy(None);
+    writer.set_full_flush_merge_policy(None);
     Ok(writer)
 }
 
-/// Commits what `writer` holds, with `record` beside it: on disk before the
-/// commit that needs it.
+/// Commits what `writer` holds, the documents of `each`, with their keys and
+/// `record` beside it: on disk before the commit that needs them.
 fn commit(
     writer: &mut IndexWriter<'_>,
     schema: &Schema,
     dir: &dyn Directory,
-    record: &Record,
+    each: Each<'_>,
+    mut record: Record,
 ) -> Result<()> {
+    let docs = usize::try_from(record.versions()?).map_err(|_| Error::Full)?;
+    let rows;
+    (rows, record.keys) = rows::write(dir, docs, each)?;
     let checksum = record.write(dir)?;
     writer.set_live_commit_data(vec![
         (SCHEMA.into(), describe(schema)),
         (RECORD.into(), checksum.to_string()),
+        (ROWS.into(), rows.to_string()),
     ]);
     writer.commit()?;
     Ok(())
 }
 
 /// Writes the documents of `sources` that `keep(source, doc)` accepts to
-/// `dir` as one segment, in their order. `record` is asked for once they are
-/// there.
+/// `dir` as one segment, in their order, in which `each` has them too.
+/// `record` is asked for once they are there, and gets its keys here.
 pub(crate) fn merge(
     schema: &Schema,
     sources: &[&dyn Directory],
     keep: &dyn Fn(usize, u32) -> bool,
+    each: Each<'_>,
     dir: &dyn Directory,
     configure: impl FnOnce(&mut IndexWriter<'_>) -> lucene_index::index_writer::Result<()>,
     record: impl FnOnce() -> Result<Record>,
@@ -152,12 +126,12 @@ pub(crate) fn merge(
             u32::try_from(doc).is_ok_and(|doc| keep(source, doc))
         })?;
     }
-    commit(&mut writer, schema, dir, &record()?)
+    commit(&mut writer, schema, dir, each, record()?)
 }
 
 /// Writes `buffer` to `dir`, without the documents `dropped`, ascending,
 /// names. With nothing left, the commit has no segment. `record` is asked
-/// for once the documents are written.
+/// for once the documents are written, and gets its keys here.
 pub(crate) fn write(
     schema: &Schema,
     buffer: &Buffer,
@@ -166,50 +140,29 @@ pub(crate) fn write(
     configure: impl FnOnce(&mut IndexWriter<'_>) -> lucene_index::index_writer::Result<()>,
     record: impl FnOnce() -> Result<Record>,
 ) -> Result<()> {
-    let reserved = Reserved::of(schema)?;
     let mut writer = writer(schema, dir, configure)?;
-    let more = |doc, key: &[u8]| {
-        let mut term = InvertedTerms::with_capacity(1, key.len(), 0);
-        term.push::<&[u8]>(key, 1, &[], &[], &[]);
-        let begin = buffer.versions.of(doc).map_or(0, |(begin, _)| begin);
-        ExplicitFields {
-            inverted: vec![InvertedField {
-                field_number: reserved.key,
-                terms: term,
-                norm: None,
-            }],
-            doc_values: vec![
-                StoredField {
-                    field_number: reserved.key,
-                    value: FieldValue::Binary(key.to_vec()),
-                },
-                // Lucene's doc values are signed.
-                StoredField {
-                    field_number: reserved.begin,
-                    value: FieldValue::Long(begin.cast_signed()),
-                },
-            ],
-            ..ExplicitFields::default()
-        }
-    };
     let keep = |doc| dropped.binary_search(&doc).is_err();
-    buffer.write(keep, more, |storage, documents| {
+    buffer.write(keep, |storage, documents| {
         writer.write_buffered(storage, documents)
     })?;
-    commit(&mut writer, schema, dir, &record()?)
+    let begins = buffer.versions.begins();
+    let each = |row: &mut dyn FnMut(&[u8], Ts) -> Result<()>| buffer.rows(&begins, keep, row);
+    let each: Each<'_> = &each;
+    commit(&mut writer, schema, dir, each, record()?)
 }
 
 /// A sealed directory's segment, open for searching. Without documents when
 /// the seal or merge had nothing to keep.
 pub(crate) struct Sealed {
     pub(crate) id: Id,
-    pub(crate) reader: DirectoryReader,
-    pub(crate) versions: Versions,
+    pub(crate) reader: Arc<DirectoryReader>,
+    /// Shared by all that read this segment, from whatever directory.
+    pub(crate) versions: Arc<Versions>,
     /// The caller's log position its newest source ends at.
     pub(crate) position: Option<u64>,
     /// Of the keys of its documents.
-    filter: Keys,
-    reserved: Reserved,
+    filter: Arc<Keys>,
+    rows: Arc<Rows>,
 }
 
 /// What a sealed directory held.
@@ -225,18 +178,26 @@ pub(crate) fn corrupt(e: impl std::fmt::Display) -> Error {
 /// The identity and the record of what [`write()`] or [`merge()`] left in
 /// `dir`.
 pub(crate) fn read(schema: &Schema, dir: &dyn Directory) -> Result<(Id, Record)> {
+    let (id, record, _) = read_all(schema, dir)?;
+    Ok((id, record))
+}
+
+/// With the checksum of the file with the keys.
+fn read_all(schema: &Schema, dir: &dyn Directory) -> Result<(Id, Record, u64)> {
     let infos = segment_infos::read_latest(dir).map_err(corrupt)?;
     let recorded = |key: &str| {
         let mut data = infos.user_data.iter();
         data.find(|(k, _)| k == key).map(|(_, v)| v.as_str())
     };
-    let checksum = recorded(RECORD)
-        .and_then(|v| v.parse().ok())
-        .ok_or_else(|| corrupt("no versions in its commit"))?;
+    let checksum = |of: &str| {
+        let number = recorded(of).and_then(|v| v.parse().ok());
+        number.ok_or_else(|| corrupt("no versions in its commit"))
+    };
+    let (record, rows) = (checksum(RECORD)?, checksum(ROWS)?);
     if recorded(SCHEMA) != Some(&describe(schema)) {
         return Err(corrupt("written with another schema"));
     }
-    Ok((infos.id, Record::read(dir, checksum)?))
+    Ok((infos.id, Record::read(dir, record)?, rows))
 }
 
 /// Opens what [`write()`] or [`merge()`] left in `dir`. The documents'
@@ -247,8 +208,7 @@ pub(crate) fn open(
     dir: &dyn Directory,
     range: Option<&KeyRange>,
 ) -> Result<Opened> {
-    let (id, mut record) = read(schema, dir)?;
-    let reserved = Reserved::of(schema)?;
+    let (id, mut record, rows) = read_all(schema, dir)?;
     let reader = DirectoryReader::open(dir)?;
     let documents = match reader.segment_readers() {
         [] => 0,
@@ -260,18 +220,22 @@ pub(crate) fn open(
         return Err(corrupt("not as many documents as versions"));
     }
     let len = usize::try_from(len).map_err(|_| Error::Full)?;
-    let hidden = match (reader.segment_readers(), range) {
-        ([segment], Some(range)) if !record.keys.all_in(range) => {
+    let rows = Rows::open(dir, rows)?;
+    if rows.len() != len {
+        return Err(corrupt("not as many keys as versions"));
+    }
+    let hidden = match range.filter(|range| !record.keys.all_in(range)) {
+        Some(range) => {
             let mut hidden = FixedBitSet::new(len);
-            for (doc, key) in (0..len).zip(SegmentKeys::of(segment, reserved.key)?) {
-                if !range.contains(&key?) {
-                    // FBS: `doc < len`, the bits it was made with.
-                    hidden.set(doc);
+            for (at, doc) in (0..len).zip(0u32..) {
+                if !range.contains(rows.key(doc)?) {
+                    // FBS: `at < len`, the bits it was made with.
+                    hidden.set(at);
                 }
             }
             Some(hidden)
         }
-        _ => None,
+        None => None,
     };
     let versions = Versions::stored(len, record.newest, hidden);
     for &(doc, end) in &record.ends {
@@ -279,73 +243,28 @@ pub(crate) fn open(
     }
     let sealed = Arc::new(Sealed {
         id,
-        versions,
+        versions: Arc::new(versions),
         position: record.position,
-        filter: std::mem::take(&mut record.keys),
-        reserved,
-        reader,
+        filter: Arc::new(std::mem::take(&mut record.keys)),
+        rows: Arc::new(rows),
+        reader: Arc::new(reader),
     });
     Ok(Opened { sealed, record })
 }
 
-/// The keys of a segment's documents, from the first on.
-pub(crate) struct SegmentKeys<'a> {
-    data: &'a [u8],
-    entry: &'a BinaryEntry,
-    next: i32,
-}
-
-impl<'a> SegmentKeys<'a> {
-    fn of(segment: &'a SegmentReader, field: i32) -> Result<Self> {
-        let values = segment.doc_values_for_field(field);
-        let (data, entry) = values
-            .and_then(|(meta, data)| Some((data, meta.binary_entry(field)?)))
-            .ok_or_else(|| corrupt("no keys"))?;
-        let next = 0;
-        Ok(SegmentKeys { data, entry, next })
-    }
-
-    fn get(&self, doc: i32) -> Result<Vec<u8>> {
-        doc_values::binary_value(self.data, self.entry, doc)
-            .map_err(corrupt)?
-            .map(<[u8]>::to_vec)
-            .ok_or_else(|| corrupt("a document without a key"))
-    }
-}
-
-/// Without an end: the caller knows how many documents there are.
-impl Iterator for SegmentKeys<'_> {
-    type Item = Result<Vec<u8>>;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        let key = self.get(self.next);
-        self.next = self.next.saturating_add(1);
-        Some(key)
-    }
-}
-
-/// A cursor over the begins of a segment's documents.
-pub(crate) struct Begins<'a>(NumericReader<'a>);
-
-impl Begins<'_> {
-    pub(crate) fn of(&mut self, doc: u32) -> Result<Ts> {
-        let doc = i32::try_from(doc).map_err(corrupt)?;
-        let begin = self.0.value(doc).map_err(corrupt)?;
-        begin
-            .map(i64::cast_unsigned)
-            .ok_or_else(|| corrupt("a document without a timestamp"))
-    }
-}
-
-struct Docs(Vec<u32>);
-
-impl Collector for Docs {
-    fn collect(&mut self, doc_id: i32) {
-        self.0.extend(u32::try_from(doc_id));
-    }
-}
-
 impl Sealed {
+    /// This reading of a segment, with the ends that `other`, of the same
+    /// one, has and gets.
+    pub(crate) fn with_versions_of(&self, other: &Sealed) -> Self {
+        Sealed {
+            versions: Arc::clone(&other.versions),
+            reader: Arc::clone(&self.reader),
+            filter: Arc::clone(&self.filter),
+            rows: Arc::clone(&self.rows),
+            ..*self
+        }
+    }
+
     /// The one segment ([`open`] checked it).
     pub(crate) fn segment(&self) -> Result<&SegmentReader> {
         self.reader
@@ -354,14 +273,9 @@ impl Sealed {
             .ok_or_else(|| corrupt("no segment"))
     }
 
-    /// Reads when documents begin.
-    pub(crate) fn begins(&self) -> Result<Begins<'_>> {
-        let field = self.reserved.begin;
-        let values = self.segment()?.doc_values_for_field(field);
-        values
-            .and_then(|(meta, data)| Some(NumericReader::new(data, meta.numeric_entry(field)?)))
-            .map(Begins)
-            .ok_or_else(|| corrupt("no timestamps"))
+    /// When `doc` begins.
+    pub(crate) fn begin(&self, doc: u32) -> Result<Ts> {
+        self.rows.begin(doc)
     }
 
     /// The documents `ts` sees.
@@ -375,9 +289,8 @@ impl Sealed {
         if self.versions.newest() <= ts {
             return Ok(later);
         }
-        let mut begins = self.begins()?;
         for doc in 0..u32::try_from(self.versions.len()).unwrap_or(u32::MAX) {
-            let begin = begins.of(doc)?;
+            let begin = self.begin(doc)?;
             if begin > ts && !self.versions.hides(doc) {
                 later.push((doc, begin));
             }
@@ -385,26 +298,15 @@ impl Sealed {
         Ok(later)
     }
 
-    pub(crate) fn key(&self, doc: i32) -> Result<Vec<u8>> {
-        self.keys()?.get(doc)
-    }
-
-    /// Its documents' keys.
-    pub(crate) fn keys(&self) -> Result<SegmentKeys<'_>> {
-        SegmentKeys::of(self.segment()?, self.reserved.key)
+    pub(crate) fn key(&self, doc: u32) -> Result<&[u8]> {
+        self.rows.key(doc)
     }
 
     /// The documents that are versions of `key`, in commit order.
     pub(crate) fn find(&self, key: &[u8]) -> Result<Vec<u32>> {
-        let mut docs = Docs(Vec::new());
         if !self.filter.may_hold(key) {
-            return Ok(docs.0);
+            return Ok(Vec::new());
         }
-        let query = TermQuery::new(KEY, key.to_vec());
-        let opened = self.reader.open_segments()?;
-        for s in opened.as_open_segments() {
-            lucene_search::search_term_query(s.fields, s.doc_in, None, &query, &mut docs)?;
-        }
-        Ok(docs.0)
+        self.rows.find(key)
     }
 }

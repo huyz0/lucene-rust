@@ -106,8 +106,8 @@ impl VersionedIndex {
     /// for the segments after that finds the new one.
     ///
     /// `hold` may wait for calls of this index under way, but not for another
-    /// merge, nor an attachment of one or [`Self::complete`]: they wait for
-    /// this.
+    /// merge, nor an attachment of one, [`Self::reopen`] or [`Self::complete`]:
+    /// they wait for this.
     ///
     /// # Errors
     /// As [`Self::merge_with`].
@@ -167,6 +167,19 @@ impl VersionedIndex {
             let source = with.get(source);
             source.is_some_and(|s| s.place(doc).is_some())
         };
+        let from: Vec<(&Sealed, Source)> = merged
+            .iter()
+            .zip(&moved)
+            .map(|(s, m)| (&**s, m.source.clone()))
+            .collect();
+        let each = |row: &mut dyn FnMut(&[u8], Ts) -> Result<()>| {
+            for (sealed, source) in &from {
+                for doc in (0..source.docs).filter(|doc| source.place(*doc).is_some()) {
+                    row(sealed.key(doc)?, sealed.begin(doc)?)?;
+                }
+            }
+            Ok(())
+        };
         let mut stats = MergeStats {
             versions: 0,
             dropped: 0,
@@ -192,37 +205,20 @@ impl VersionedIndex {
                 elsewhere,
                 unplaced,
                 range: self.range.clone(),
-                keys: keys(merged, &moved)?,
+                keys: Keys::default(),
                 sources: moved.iter().map(|m| m.source.clone()).collect(),
             };
             stats.versions = usize::try_from(record.versions()?).map_err(|_| Error::Full)?;
             let dropped = record.sources.iter().map(|s| s.dropped.len());
             stats.dropped = dropped.fold(0, usize::saturating_add);
-            stats.ends = record.elsewhere.len() + record.unplaced.len();
+            stats.ends = record.elsewhere.len().saturating_add(record.unplaced.len());
             Ok(record)
         };
-        sealed::merge(&self.schema, &read, &keep, dir, configure, record)?;
+        sealed::merge(&self.schema, &read, &keep, &each, dir, configure, record)?;
         let opened = sealed::open(&self.schema, dir, self.range.as_ref())?.sealed;
-        check_order(&opened, merged, &moved)?;
         let held = self.replace_segments(first, &mut moved, opened, horizon, hold)?;
         Ok((stats, held))
     }
-}
-
-/// The keys of the documents taken over.
-fn keys(merged: &[Arc<Sealed>], moved: &[Moved<'_>]) -> Result<Keys> {
-    let kept = moved.iter().map(|m| m.source.kept());
-    let kept = kept.fold(0u32, u32::saturating_add);
-    let mut keys = Keys::new(usize::try_from(kept).unwrap_or(usize::MAX));
-    let from = merged.iter().zip(moved);
-    for (sealed, moved) in from.filter(|(_, m)| m.source.kept() > 0) {
-        for (doc, key) in (0..moved.source.docs).zip(sealed.keys()?) {
-            if moved.source.place(doc).is_some() {
-                keys.add(&key?);
-            }
-        }
-    }
-    Ok(keys)
 }
 
 /// Where in `sealed` the segments of `sources` start.
@@ -242,29 +238,4 @@ fn position(sealed: &[Arc<Sealed>], sources: &[&dyn Directory]) -> Result<usize>
         return Err(Error::NotMergeable("directories not next to each other"));
     }
     Ok(at)
-}
-
-/// The merged segment holds the chosen documents in their order: what the
-/// ends in and after it are placed by.
-fn check_order(opened: &Sealed, merged: &[Arc<Sealed>], moved: &[Moved<'_>]) -> Result<()> {
-    let mut new = 0u32;
-    if moved.iter().all(|m| m.source.kept() == 0) {
-        return Ok(());
-    }
-    let mut merged_begins = opened.begins()?;
-    let kept = merged
-        .iter()
-        .zip(moved)
-        .filter(|(_, m)| m.source.kept() > 0);
-    for (sealed, moved) in kept {
-        let mut begins = sealed.begins()?;
-        let docs = (0..moved.source.docs).filter(|doc| moved.source.place(*doc).is_some());
-        for old in docs {
-            if merged_begins.of(new)? != begins.of(old)? {
-                return Err(sealed::corrupt("merged out of order"));
-            }
-            new = new.saturating_add(1);
-        }
-    }
-    Ok(())
 }
