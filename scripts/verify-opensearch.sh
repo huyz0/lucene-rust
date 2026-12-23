@@ -79,10 +79,10 @@ start_node() { # name port variant [setting ...]; the e2e hunspell dictionary is
     local n=$1 p=$2 v=$3; shift 3
     local a=() s
     for s in "$@"; do a+=(--setting "$s"); done
-    nodectl run "$n" "$v" "$p" --setting cluster.name=accelerated-search-e2e "${a[@]}" >/dev/null
     if [[ $KEEP == 0 && $n == "$NAME" ]]; then
         trap 'nodectl rm "$NAME" >/dev/null 2>&1; nodectl rm "$NAME-stock" >/dev/null 2>&1 || true' EXIT
     fi
+    nodectl run "$n" "$v" "$p" --setting cluster.name=accelerated-search-e2e "${a[@]}" >/dev/null
 }
 
 # The YAML runner: OpenSearch's test framework refuses to run as root, so a
