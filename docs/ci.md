@@ -9,8 +9,10 @@ workspace coverage and release tests.
 The cost estimates below come from the runs of 2026-10-28/29 (PR #51's run: 66 minutes end to end, ~216 runner
 minutes, 10 jobs).
 
-The heavy OpenSearch k-NN job and `scripts/lr test full` also run the
-[ML Commons and mixed-node checks](plugin-parity.md). Each selected ML
+Heavy plugin runs split the [ML Commons and mixed-node checks](plugin-parity.md)
+between two VMs. ML Commons compatibility runs in parallel with k-NN, which
+keeps the Security and mixed-node scenarios. Both jobs must pass when selected.
+`scripts/lr test full` runs the same checks locally. Each selected ML
 and Neural Search section must compare at least one result. The mixed
 test uses one worker per model to exercise both transport directions.
 The separate ML recovery job interrupts workers and coordinators on
@@ -92,12 +94,12 @@ merge, not before it, and the fix is a follow-up to main.
 The OpenSearch plugin, engine, 2.x upgrade and k-NN jobs each ran Gradle's
 `cargoBuild`, compiling the same x64 release `liblucene_ffi.so` (3.4 to 5.3
 minutes apiece on 2026-11-14). The `ffi-lib` job builds it once and uploads it;
-the four download it into `target/release/` and set
+all six x64 consumers download it into `target/release/` and set
 `ORG_GRADLE_PROJECT_nativeLib` to it, which makes `cargoBuild` skip itself
 (`opensearch-plugin/build.gradle`). The FIPS variant is a different build
 (`-Pfips`) and the manual arm64 plugin job builds its own, so both are
 unchanged. The library is the same bytes either way; the cost is one extra
-job in the chain (the four wait for it).
+job in the chain (all six wait for it).
 
 ## Jobs, and what changed
 
