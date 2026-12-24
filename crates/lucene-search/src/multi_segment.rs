@@ -1493,14 +1493,18 @@ pub(crate) fn maxscore_counting_split_at(
     let query = rewritten.as_ref().unwrap_or(query);
     let global = global_boolean_stats(segments, query)?;
     let doc_bases: Vec<i32> = segments.iter().map(|s| s.doc_base).collect();
-    let split = split_exact_count(
-        segments,
-        query,
-        top_n,
-        total_hits_threshold,
-        split_min_matches,
-        Some(&global),
-    )?;
+    let split = if uncached_lone_matcher(segments, query) {
+        None
+    } else {
+        split_exact_count(
+            segments,
+            query,
+            top_n,
+            total_hits_threshold,
+            split_min_matches,
+            Some(&global),
+        )?
+    };
     let split = split.map(exact_total);
     let ranked_threshold = if split.is_some() {
         0
@@ -1792,6 +1796,33 @@ pub fn search_boolean_query_multi_segment_with_deadline(
 /// The term a boolean of one scoring term clause rewrites to
 /// (`BooleanQuery.rewrite`: a lone `MUST` clause with no `minimumShouldMatch`,
 /// or a lone `SHOULD` clause with it at most 1).
+/// A lone phrase or synonym whose count no segment's query cache can answer:
+/// counting it apart walks every candidate the ranked pass walks again
+/// (positions for a phrase, the members' union for a synonym), so the total
+/// is counted in the one ranked pass, as Lucene's `COMPLETE` collector does.
+fn uncached_lone_matcher(segments: &[OpenSegment<'_>], query: &BooleanQuery) -> bool {
+    let clauses = query.must.len() + query.filter.len() + query.should.len() + query.must_not.len();
+    if clauses != 1 {
+        return false;
+    }
+    let lone = match (&query.must[..], &query.should[..]) {
+        ([c], _) => c,
+        (_, [c]) => c,
+        _ => return false,
+    };
+    let matcher = match lone {
+        Clause::Phrase(_) | Clause::MultiPhrase(_) => true,
+        Clause::Extended(e) => matches!(**e, crate::extended_query::ExtendedQuery::Synonym(_)),
+        _ => false,
+    };
+    matcher
+        && segments.iter().all(|s| {
+            s.cache.is_none_or(|c| c.query_results_disabled())
+                || s.max_doc
+                    .is_some_and(|m| m < crate::exec::cache::MIN_SEGMENT_SIZE)
+        })
+}
+
 fn lone_term(query: &BooleanQuery) -> Option<&TermQuery> {
     let clauses = query.must.len() + query.filter.len() + query.should.len() + query.must_not.len();
     if clauses != 1 {

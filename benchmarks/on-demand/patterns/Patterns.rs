@@ -6,6 +6,7 @@ use lucene_search::directory_reader::DirectoryReader;
 use lucene_search::index_searcher::IndexSearcher;
 use lucene_search::multi_segment::search_boolean_query_multi_segment_maxscore_counting_split as search;
 use lucene_search::query::{Clause, FuzzyQuery, MatchAllDocsQuery, PhraseQuery, PointsRangeQuery, PrefixQuery};
+use lucene_search::extended_query::{ExtendedQuery, SynonymQuery};
 use lucene_search::top_field::{search_sorted, SortField, SortType};
 use lucene_search::{BooleanQuery, TermQuery};
 use lucene_store::FsDirectory;
@@ -42,6 +43,7 @@ fn clause(spec: &str) -> Clause {
         "phrase" => Clause::Phrase(PhraseQuery::new(p[2], p[3].split(',').map(|w| dec(w)).collect::<Vec<_>>())),
         "fuzzy" => Clause::Fuzzy(FuzzyQuery { field: p[2].into(), term: dec(p[3]), max_edits: 1, prefix_length: 0, transpositions: true, max_expansions: 50 }),
         "prefix" => Clause::Prefix(PrefixQuery::new(p[2], dec(p[3]))),
+        "syn" => Clause::Extended(Box::new(ExtendedQuery::Synonym(SynonymQuery::new(p[2], p[3].split(',').map(|t| (dec(t), 1.0f32))).unwrap()))),
         "range" => Clause::PointsRange(PointsRangeQuery::new(p[2], p[3].parse().unwrap(), p[4].parse().unwrap())),
         _ => panic!("{spec}"),
     }
