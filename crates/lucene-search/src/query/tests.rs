@@ -1459,3 +1459,18 @@ fn with_must_accepts_constant_score_and_boost_query_clauses() {
     ]);
     assert_eq!(q.must.len(), 2);
 }
+
+#[test]
+fn term_in_set_new_sorts_and_dedupes_once() {
+    let q = TermInSetQuery::new("f", ["c", "a", "b", "a"]);
+    assert_eq!(q.terms, vec![b"a".to_vec(), b"b".to_vec(), b"c".to_vec()]);
+    assert!(q.is_sorted_set());
+    let literal = TermInSetQuery {
+        field: "f".into(),
+        terms: vec![b"b".to_vec(), b"a".to_vec()],
+    };
+    assert!(
+        !literal.is_sorted_set(),
+        "a struct literal is sorted by the expansion"
+    );
+}
