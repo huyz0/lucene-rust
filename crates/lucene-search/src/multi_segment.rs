@@ -1501,21 +1501,7 @@ pub(crate) fn maxscore_counting_split_at(
         split_min_matches,
         Some(&global),
     )?;
-    // Under a `totalHits` threshold the ranking pays for collecting every
-    // match up to it before its bound can skip anything. Counting up to the
-    // threshold apart (documents only) and ranking with no count to keep
-    // finds the same hits; the total is then exact below the threshold and
-    // a lower bound past it, as Lucene's.
-    let split = match split {
-        Some(n) => Some(exact_total(n)),
-        None => bounded_count(
-            segments,
-            query,
-            top_n,
-            total_hits_threshold,
-            split_min_matches,
-        )?,
-    };
+    let split = split.map(exact_total);
     let ranked_threshold = if split.is_some() {
         0
     } else {
@@ -1578,46 +1564,6 @@ fn has_reader_expansion(q: &BooleanQuery) -> bool {
         .chain(&q.filter)
         .chain(&q.must_not)
         .any(clause)
-}
-
-/// [`split_exact_count`] under a finite `totalHits` threshold: the live
-/// matches counted segment by segment until past it.
-fn bounded_count(
-    segments: &[OpenSegment<'_>],
-    query: &BooleanQuery,
-    top_n: usize,
-    total_hits_threshold: u64,
-    min_matches: u64,
-) -> Result<Option<TotalHits>> {
-    // Only where the ranking keeps every match up to the threshold before
-    // it can prune: optional scoring clauses next to required ones
-    // (`ReqOptSumScorer`). A constant query already stops at the threshold.
-    if query.should.is_empty() || (query.must.is_empty() && query.filter.is_empty()) {
-        return Ok(None);
-    }
-    if top_n == 0 || total_hits_threshold >= EXACT_COUNT_THRESHOLD || min_matches == u64::MAX {
-        return Ok(None);
-    }
-    let estimate = crate::slices::estimated_matches(segments, query);
-    if estimate < min_matches.max(total_hits_threshold) {
-        return Ok(None);
-    }
-    if (segments.len() > 1 && has_reader_expansion(query))
-        || crate::count_preparation(segments, query)?.is_some()
-    {
-        return Ok(None);
-    }
-    let mut count = 0u64;
-    for seg in segments {
-        count = count.saturating_add(crate::count_boolean_query_segment(seg, query)?);
-        if count > total_hits_threshold {
-            return Ok(Some(TotalHits {
-                value: count,
-                relation: crate::collector::TotalHitsRelation::GreaterThanOrEqualTo,
-            }));
-        }
-    }
-    Ok(Some(exact_total(count)))
 }
 
 /// `q`'s clauses whose statistics [`reader_stats`] gathers, in its order.
