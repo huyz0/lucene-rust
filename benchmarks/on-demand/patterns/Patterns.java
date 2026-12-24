@@ -66,6 +66,9 @@ public final class Patterns {
         switch (p[1]) {
             case "all": return new MatchAllDocsQuery();
             case "term": return new TermQuery(new Term(p[2], dec(p[3])));
+            case "phrase": { PhraseQuery.Builder b = new PhraseQuery.Builder(); for (String w : p[3].split(",")) b.add(new Term(p[2], dec(w))); return b.build(); }
+            case "fuzzy": return new FuzzyQuery(new Term(p[2], dec(p[3])), 1);
+            case "prefix": return new PrefixQuery(new Term(p[2], dec(p[3])));
             case "range": return LongPoint.newRangeQuery(p[2], Long.parseLong(p[3]), Long.parseLong(p[4]));
             default: throw new IllegalArgumentException(spec);
         }
