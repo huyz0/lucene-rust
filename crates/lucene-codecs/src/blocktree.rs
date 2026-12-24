@@ -3910,27 +3910,6 @@ trait TermMatcher {
     }
 }
 
-/// A wildcard pattern's matcher behind its literal-prefix scan. A bare
-/// prefix (`foo*`) matches every term the scan reaches (`PrefixQuery`'s
-/// automaton accepts anything past the prefix), so it tests nothing.
-struct PrefixMatcher<'a> {
-    pattern: &'a WildcardPattern,
-    any_suffix: bool,
-}
-impl<'a> PrefixMatcher<'a> {
-    fn new(pattern: &'a WildcardPattern) -> Self {
-        Self {
-            pattern,
-            any_suffix: pattern.is_bare_prefix(),
-        }
-    }
-}
-impl TermMatcher for PrefixMatcher<'_> {
-    fn matches(&mut self, term: &[u8]) -> bool {
-        self.any_suffix || self.pattern.matches(term)
-    }
-}
-
 struct FuzzyMatcher<'a, 'b> {
     pattern: &'a FuzzyMatch<'b>,
     /// The budget **currently in force**, which starts at the pattern's own
