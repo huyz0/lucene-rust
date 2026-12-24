@@ -1850,6 +1850,8 @@ pub(crate) fn point_in_set<'a>(
         // sorted query points merged with the cells' ascending values.
         let mut visitor = MergePointVisitor {
             points: &q.points,
+            keys: fixed_width_keys(&q.points, q.bytes_per_dim),
+            width: q.bytes_per_dim,
             next: 0,
             docs: Vec::new(),
         };
@@ -1871,14 +1873,50 @@ pub(crate) fn point_in_set<'a>(
 /// order.
 struct MergePointVisitor<'q> {
     points: &'q [Vec<u8>],
+    /// The points as unsigned big-endian integers when they are 4 or 8 bytes
+    /// wide (`ArrayUtil.getUnsignedComparator`'s specialisation, which
+    /// orders exactly as the byte-wise compare): one integer compare per
+    /// value instead of a `memcmp` call.
+    keys: Option<Vec<u64>>,
+    /// `bytesPerDim`, the width [`Self::keys`] read a packed value at.
+    width: usize,
     /// `nextQueryPoint`: `points.len()` once exhausted.
     next: usize,
     docs: Vec<i32>,
 }
 
+/// `packed`'s first `width` (4 or 8) bytes as an unsigned big-endian
+/// integer; `None` for any other width or a shorter slice.
+#[inline]
+fn fixed_width_key(packed: &[u8], width: usize) -> Option<u64> {
+    match width {
+        8 => Some(u64::from_be_bytes(packed.get(..8)?.try_into().ok()?)),
+        4 => Some(u64::from(u32::from_be_bytes(
+            packed.get(..4)?.try_into().ok()?,
+        ))),
+        _ => None,
+    }
+}
+
+/// Every point of a set as [`fixed_width_key`], or `None` unless all of them
+/// convert.
+fn fixed_width_keys(points: &[Vec<u8>], width: usize) -> Option<Vec<u64>> {
+    points.iter().map(|p| fixed_width_key(p, width)).collect()
+}
+
 impl MergePointVisitor<'_> {
     /// `matches(packedValue)`.
     fn matches(&mut self, packed: &[u8]) -> bool {
+        if let (Some(keys), Some(v)) = (&self.keys, fixed_width_key(packed, self.width)) {
+            while let Some(&k) = keys.get(self.next) {
+                match k.cmp(&v) {
+                    std::cmp::Ordering::Equal => return true,
+                    std::cmp::Ordering::Less => self.next = self.next.saturating_add(1),
+                    std::cmp::Ordering::Greater => break,
+                }
+            }
+            return false;
+        }
         while let Some(p) = self.points.get(self.next) {
             match p.as_slice().cmp(packed) {
                 std::cmp::Ordering::Equal => return true,
@@ -1888,10 +1926,37 @@ impl MergePointVisitor<'_> {
         }
         false
     }
+
+    /// `compare` over the integer keys: the same walk as the byte-wise one.
+    fn compare_keys(keys: &[u64], next: &mut usize, min: u64, max: u64) -> Relation {
+        while let Some(&k) = keys.get(*next) {
+            if k < min {
+                // The query point is before the cell: try the next one.
+                *next = next.saturating_add(1);
+                continue;
+            }
+            if k > max {
+                return Relation::CellOutsideQuery;
+            }
+            if k == min && k == max {
+                // A cell of one value, the query point's.
+                return Relation::CellInsideQuery;
+            }
+            return Relation::CellCrossesQuery;
+        }
+        Relation::CellOutsideQuery
+    }
 }
 
 impl IntersectVisitor for MergePointVisitor<'_> {
     fn compare(&mut self, min_packed: &[u8], max_packed: &[u8]) -> Relation {
+        if let (Some(keys), Some(min), Some(max)) = (
+            &self.keys,
+            fixed_width_key(min_packed, self.width),
+            fixed_width_key(max_packed, self.width),
+        ) {
+            return Self::compare_keys(keys, &mut self.next, min, max);
+        }
         while let Some(p) = self.points.get(self.next) {
             let p = p.as_slice();
             let cmp_min = p.cmp(min_packed);
@@ -2342,9 +2407,12 @@ mod tests {
         let points = vec![vec![2u8], vec![4], vec![9]];
         let mut v = MergePointVisitor {
             points: &points,
+            keys: fixed_width_keys(&points, 1),
+            width: 1,
             next: 0,
             docs: Vec::new(),
         };
+        assert!(v.keys.is_none(), "one-byte points compare as bytes");
         // Below every point, a single-valued cell of one point, a cell that
         // spans one: outside, inside, crossing.
         assert_eq!(v.compare(&[0], &[1]), Relation::CellOutsideQuery);
@@ -2360,6 +2428,54 @@ mod tests {
         assert_eq!(v.compare(&[10], &[11]), Relation::CellOutsideQuery);
         v.visit_with_value(11, &[12]);
         assert_eq!(v.docs, vec![5, 6, 7, 9]);
+    }
+
+    /// The integer keys of 4- and 8-byte points walk the set exactly as the
+    /// byte compare does, values with the high bit set included.
+    #[test]
+    fn fixed_width_keys_walk_the_set_as_the_bytes_do() {
+        for width in [4usize, 8] {
+            let enc = |v: u64| -> Vec<u8> { v.to_be_bytes()[8 - width..].to_vec() };
+            let points: Vec<Vec<u8>> = [2u64, 4, 9, 0x80, 0xff00]
+                .iter()
+                .map(|&v| v << (8 * width - 16))
+                .map(enc)
+                .collect();
+            let cells: Vec<(Vec<u8>, Vec<u8>)> = [
+                (0u64, 1u64),
+                (2, 2),
+                (3, 5),
+                (4, 9),
+                (10, 0x7f),
+                (0x80, 0xff00),
+                (0xff01, 0xffff),
+            ]
+            .iter()
+            .map(|&(a, b)| (enc(a << (8 * width - 16)), enc(b << (8 * width - 16))))
+            .collect();
+            let values: Vec<Vec<u8>> = [1u64, 2, 3, 4, 9, 0x80, 0xff00, 0xffff]
+                .iter()
+                .map(|&v| enc(v << (8 * width - 16)))
+                .collect();
+            let run = |keys: Option<Vec<u64>>| {
+                let mut v = MergePointVisitor {
+                    points: &points,
+                    keys,
+                    width,
+                    next: 0,
+                    docs: Vec::new(),
+                };
+                let rel: Vec<Relation> = cells.iter().map(|(a, b)| v.compare(a, b)).collect();
+                v.next = 0;
+                for (doc, value) in values.iter().enumerate() {
+                    v.visit_with_value(doc as i32, value);
+                }
+                (rel, v.docs)
+            };
+            let keys = fixed_width_keys(&points, width);
+            assert!(keys.is_some(), "{width}");
+            assert_eq!(run(keys), run(None), "{width}");
+        }
     }
 }
 

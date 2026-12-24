@@ -519,8 +519,10 @@ pub(crate) fn expanded_terms(
                 return Ok(None);
             };
             let mut sorted: Vec<&Vec<u8>> = q.terms.iter().collect();
-            sorted.sort_unstable();
-            sorted.dedup();
+            if !q.is_sorted_set() {
+                sorted.sort_unstable();
+                sorted.dedup();
+            }
             let mut df = 0i64;
             let mut terms = Vec::with_capacity(sorted.len());
             for t in sorted {

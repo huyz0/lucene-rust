@@ -579,20 +579,12 @@ impl MatchNoDocsQuery {
 /// default `CONSTANT_SCORE_BLENDED_REWRITE` rewrite is exactly this: a
 /// constant-scoring rewrite, not `SCORING_BOOLEAN_REWRITE`).
 ///
-/// **Why `terms: Vec<Vec<u8>>` instead of a `PrefixCodedTerms`-style packed
-/// encoding**: real `TermInSetQuery` sorts, dedupes, and prefix-compresses
-/// its terms into a `PrefixCodedTerms` for compact storage and to enable its
-/// `SetEnum`'s ping-pong intersection against the terms dict. This port's
-/// existing multi-term clauses (`Wildcard`/`Prefix`/`Fuzzy`/`Regexp`) all
-/// resolve by intersecting the terms dict once per query and unioning
-/// postings, so there's no equivalent packed-storage need here; a plain
-/// `Vec<Vec<u8>>` matches [`TermQuery::term`]'s own raw-bytes convention and
-/// needs no packing/sorting step. Duplicate terms in `terms` are harmless --
-/// [`crate::resolve_clause_docs`]'s `Clause::TermInSet` arm already
-/// deduplicates the resulting doc-ID list (same as `WildcardQuery`'s
-/// multi-term union), matching real `TermInSetQuery.packTerms`'s own
-/// dedup step, just applied to doc IDs downstream rather than to `terms`
-/// upfront.
+/// **`terms` is a plain sorted `Vec<Vec<u8>>`, not a `PrefixCodedTerms`**:
+/// [`Self::new`] sorts and dedupes it once, as `TermInSetQuery`'s
+/// constructor does before packing, so each segment walks the set in term
+/// order without sorting it again. The prefix compression is only a storage
+/// saving and is not reproduced. A struct literal may leave `terms`
+/// unsorted or duplicated; the expansion then sorts its own copy.
 ///
 /// **Empty `terms`**: matches nothing (an empty union is empty), the same
 /// "no doc ever collected" outcome [`MatchNoDocsQuery`] documents, requiring
@@ -610,10 +602,21 @@ impl TermInSetQuery {
         field: impl Into<String>,
         terms: impl IntoIterator<Item = impl Into<Vec<u8>>>,
     ) -> Self {
+        // `PrefixCodedTerms`: sorted and deduplicated once, here, so each
+        // segment walks the set in term order without sorting it again.
+        let mut terms: Vec<Vec<u8>> = terms.into_iter().map(Into::into).collect();
+        terms.sort_unstable();
+        terms.dedup();
         Self {
             field: field.into(),
-            terms: terms.into_iter().map(Into::into).collect(),
+            terms,
         }
+    }
+
+    /// Whether [`Self::terms`] is strictly ascending, as [`Self::new`]
+    /// leaves it (a struct literal may not).
+    pub(crate) fn is_sorted_set(&self) -> bool {
+        self.terms.windows(2).all(|w| w[0] < w[1])
     }
 }
 
