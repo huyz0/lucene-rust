@@ -1,0 +1,15 @@
+[workspace]
+[package]
+name = "patterns"
+version = "0.0.0"
+edition = "2021"
+[[bin]]
+name = "patterns"
+path = "Patterns.rs"
+[dependencies]
+lucene-search = { path = "../../../crates/lucene-search" }
+lucene-store = { path = "../../../crates/lucene-store" }
+lucene-aggs = { path = "../../../crates/lucene-aggs" }
+mimalloc = { version = "0.1", default-features = false, features = ["local_dynamic_tls", "no_thp"] }
+[profile.release]
+debug = 1

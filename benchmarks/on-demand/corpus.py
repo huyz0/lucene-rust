@@ -16,6 +16,12 @@ SOURCES = {
     "big5": OSB + "big5/documents-100.json.zst",
     "http_logs": OSB + "http_logs/documents-181998.json.zst",
     "nyc_taxis": OSB + "nyc_taxis/documents.json.zst",
+    "pmc": OSB + "pmc/documents.json.bz2",
+    "so": OSB + "so/posts.json.bz2",
+    "nested": OSB + "nested/documents.json.bz2",
+    "geonames": OSB + "geonames/documents-2.json.bz2",
+    "eventdata": OSB + "eventdata/eventdata.json.bz2",
+    "noaa": OSB + "noaa/documents.json.bz2",
     "wiki": "https://dumps.wikimedia.org/enwiki/latest/enwiki-latest-pages-articles-multistream1.xml-p1p41242.bz2",
     "synthetic": "seed:959",
 }
@@ -26,6 +32,23 @@ def project(name, doc):
         return doc["message"]
     if name == "http_logs":
         return doc["request"]
+    if name == "pmc":
+        # Long articles: keep the first 1,500 words so 100k rows stay a few GB.
+        return " ".join(doc.get("body", "").split()[:1500])
+    if name == "so":
+        return doc.get("title", "") + " " + doc.get("body", "")
+    if name == "nested":
+        return doc.get("title", "") + " " + " ".join(doc.get("tag", []))
+    if name == "geonames":
+        return doc.get("name", "") + " " + doc.get("alternatenames", "").replace(",", " ")
+    if name == "eventdata":
+        return doc.get("message", "")
+    if name == "noaa":
+        st = doc.get("station", {})
+        terms = ["st" + st.get("id", ""), "state" + st.get("state_code", "").lower(),
+                 "cc" + st.get("country_code", "").lower(), "m" + doc.get("date", "")[:7].replace("-", "")]
+        terms += [k.lower() for k in ("TMIN", "TMAX", "PRCP", "SNWD", "SNOW", "TAVG", "WESD", "TOBS") if k in doc]
+        return " ".join(terms)
     # Discrete categories and ~1 km grid cells, never raw numeric ranges.
     terms = [key + str(doc[key]) for key in ("vendor_id", "payment_type", "passenger_count", "rate_code_id")
              if key in doc]
@@ -55,8 +78,12 @@ def documents(name):
                             yield " ".join(words[offset:offset + 120])
                     page.clear()
             return
-        import zstandard
-        with io.BufferedReader(zstandard.ZstdDecompressor().stream_reader(raw)) as stream:
+        if SOURCES[name].endswith(".bz2"):
+            opened = bz2.BZ2File(raw)
+        else:
+            import zstandard
+            opened = zstandard.ZstdDecompressor().stream_reader(raw)
+        with io.BufferedReader(opened) as stream:
             for line in stream:
                 yield project(name, json.loads(line))
 
