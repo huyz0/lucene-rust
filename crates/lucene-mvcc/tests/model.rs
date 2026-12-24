@@ -681,6 +681,22 @@ fn changes(of: &[(Vec<u8>, Option<Row>)]) -> Vec<Change> {
         .collect()
 }
 
+/// Applies `commit` in one call or in several, and before the last of them asks what was before it.
+fn apply(index: &VersionedIndex, ts: u64, commit: &Commit, model: &Model, rng: &mut Rng) {
+    let at_once = 1 + rng.next(5) as usize;
+    let mut pieces = commit.chunks(at_once).peekable();
+    if pieces.peek().is_none() {
+        index.apply(ts, Vec::new()).unwrap();
+    }
+    while let Some(piece) = pieces.next() {
+        index.apply(ts, changes(piece)).unwrap();
+        if pieces.peek().is_some() && rng.next(4) == 0 {
+            // The commit at `ts - 1` may come later.
+            check(&index.snapshot(ts - 2).unwrap(), &model.at(ts - 2), rng);
+        }
+    }
+}
+
 fn random_changes(rng: &mut Rng, but: &BTreeSet<Vec<u8>>) -> Commit {
     let keys: BTreeSet<Vec<u8>> = (0..1 + rng.next(5))
         .map(|_| format!("k{}", rng.next(KEYS)).into_bytes())
@@ -725,10 +741,10 @@ fn run(seed: u64) {
                 if rng.next(3) == 0 {
                     let taken = first.iter().map(|(k, _)| k.clone()).collect();
                     let second = random_changes(&mut rng, &taken);
-                    index.apply(now + 1, changes(&second)).unwrap();
+                    apply(&index, now + 1, &second, &model, &mut rng);
                     model.log.push((now + 1, second));
                 }
-                index.apply(now, changes(&first)).unwrap();
+                apply(&index, now, &first, &model, &mut rng);
                 model.log.push((now, first));
                 now += 1;
             }
@@ -891,6 +907,39 @@ fn random_histories_answer_as_the_model() {
         println!("seed {seed}");
         run(seed);
     }
+}
+
+/// A commit in several calls: nobody can have looked at it in between, or the rest is refused; and all
+/// of it, or some, can be applied again.
+#[test]
+fn a_commit_can_come_in_several_calls() {
+    let mut rng = Rng(3);
+    let mut row = |k: u64| (format!("k{k}").into_bytes(), Some(Row::random(&mut rng)));
+    let index = VersionedIndex::new(schema()).unwrap();
+    let old: Commit = (0..20).map(&mut row).collect();
+    let mut new: Commit = (5..30).map(&mut row).collect();
+    // Some are deletes, of rows that are there and of ones that are not.
+    for i in [0, 3, 9, 17, 24] {
+        new[i].1 = None;
+    }
+    index.apply(1, changes(&old)).unwrap();
+    let mut model = Model::default();
+    model.log.push((1, old));
+    for piece in new.chunks(7) {
+        index.apply(2, changes(piece)).unwrap();
+        check(&index.snapshot(1).unwrap(), &model.at(1), &mut Rng(9));
+    }
+    for piece in new[3..].chunks(5) {
+        index.apply(2, changes(piece)).unwrap();
+    }
+    model.log.push((2, new));
+    let whole = index.snapshot(2).unwrap();
+    check(&whole, &model.at(2), &mut Rng(9));
+    let late = vec![row(1)];
+    assert!(matches!(
+        index.apply(2, changes(&late)),
+        Err(Error::LateCommit { .. })
+    ));
 }
 
 /// Whatever commits, seals and graph insertions happen, an open snapshot
