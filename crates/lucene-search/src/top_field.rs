@@ -94,14 +94,13 @@ use crate::query::{BooleanQuery, Clause};
 use crate::Result;
 use std::sync::Arc;
 
-mod bitset_walk;
 mod collapse;
+mod competitive;
 mod escalating;
 mod leaf_bound;
-mod score_at;
-use score_at::{score_at, ScoreAt};
 mod newest_n;
 mod opensearch;
+use competitive::{score_at, ScoreAt};
 mod skip_iter;
 pub(crate) use collapse::GroupColumn;
 pub use collapse::{
@@ -5365,7 +5364,7 @@ fn score_competitive(
         _ => scorer.next_doc()?,
     };
     if !two_phase && !self_scores && scores.is_none() && doc != NO_MORE_DOCS {
-        let Some(d) = bitset_walk::walk(scorer, tf, leaf, live_docs, doc, lead_cost)? else {
+        let Some(d) = competitive::walk(scorer, tf, leaf, live_docs, doc, lead_cost)? else {
             return Ok(());
         };
         doc = d;

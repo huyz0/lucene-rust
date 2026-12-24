@@ -46,7 +46,6 @@
 
 pub mod bayesian_estimator;
 mod bit_set_pool;
-mod bitset_union;
 mod bulk_scorer;
 pub mod collector;
 pub mod collectors;
@@ -665,7 +664,7 @@ fn stream_constant_score_clause<C: ScoringCollector>(
         // rather than keep a sorted cutoff set of `2 * need` documents.
         if terms.len() > 16 && need > CUTOFF_UNION_MAX_NEED {
             if let Some(max_doc) = max_doc {
-                return bitset_union::bitset_constant_score_union(
+                return exec::multi_term::bitset_constant_score_union(
                     field_terms,
                     &terms,
                     doc_in,
