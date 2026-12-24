@@ -1,4 +1,8 @@
 #![cfg(test)]
+thread_local! {
+    /// Batches the batched sorted walk took on this thread.
+    pub(super) static BATCHES: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
 #[test]
 fn child_values_are_converted_before_they_are_picked() {
     let mut v = vec![-250i64, 0, 350];
@@ -1432,6 +1436,12 @@ fn the_empty_queue_pops_nothing() {
 /// column (`-5` only in the first segment), `big` past the `INT` range, `dbl`
 /// a rising double, and `early` only in the first segment.
 fn bounded_index(tmp: &lucene_util::test_support::TempDir) -> DirectoryReader {
+    bounded_index_with(tmp, false)
+}
+
+/// [`bounded_index`], with every third document of each segment deleted
+/// when `deletes`.
+fn bounded_index_with(tmp: &lucene_util::test_support::TempDir, deletes: bool) -> DirectoryReader {
     use lucene_index::document::{self as d, Document, IndexableField, Store};
     use lucene_index::index_writer::IndexWriter;
     use lucene_index::segment_info::LuceneVersion;
@@ -1487,7 +1497,19 @@ fn bounded_index(tmp: &lucene_util::test_support::TempDir) -> DirectoryReader {
             if g % 7 != 0 {
                 doc.add_boxed(Box::new(d::NumericDocValuesField::new("ns", g)));
             }
+            if deletes {
+                let del = if g % 3 == 0 { "y" } else { "n" };
+                doc.add_boxed(Box::new(d::StringField::new(
+                    "del",
+                    del.to_string(),
+                    Store::No,
+                )));
+            }
             w.add_fields_document(&doc).unwrap();
+        }
+        if deletes {
+            w.delete_documents_by_term(&[lucene_index::buffered_updates::Term::new("del", "y")])
+                .unwrap();
         }
         w.commit().unwrap();
     }
@@ -1684,12 +1706,26 @@ fn unsigned_child_selection_respects_wrapping_and_child_limits() {
 /// key's ordinals read for the block first) gives the hits and the total
 /// the document-at-a-time walk gives: exact totals and thresholds, keys
 /// with missing values first and last, ascending and descending, a second
-/// key, and pages after a hit.
+/// key, a score key, deleted documents, and pages after a hit.
 #[test]
 fn the_batched_walk_matches_the_document_at_a_time_walk() {
+    for deletes in [false, true] {
+        let tmp = lucene_util::test_support::TempDir::new("batched-walk");
+        let reader = bounded_index_with(&tmp, deletes);
+        if deletes {
+            assert!(reader.num_docs() < reader.max_doc());
+        }
+        BATCHES.with(|c| c.set(0));
+        batched_walk_cases(&reader);
+        assert!(
+            BATCHES.with(std::cell::Cell::get) > 0,
+            "the batched walk ran"
+        );
+    }
+}
+
+fn batched_walk_cases(reader: &DirectoryReader) {
     use crate::exec::tests::BATCHES_OFF;
-    let tmp = lucene_util::test_support::TempDir::new("batched-walk");
-    let reader = bounded_index(&tmp);
     let mut tags = BooleanQuery::new();
     for t in ["t03", "t07", "t11"] {
         tags.should
@@ -1705,15 +1741,16 @@ fn the_batched_walk_matches_the_document_at_a_time_walk() {
             for last in [false, true] {
                 sorts.push(vec![keyword(field, reverse, last)]);
                 sorts.push(vec![keyword(field, reverse, last), long("n", !reverse)]);
+                sorts.push(vec![keyword(field, reverse, last), SortField::score()]);
             }
         }
     }
     sorts.push(vec![long("neg", false)]);
     let both = |q: &BooleanQuery, s: &[SortField], n: usize, t: u64, a: Option<&FieldDoc>| {
         BATCHES_OFF.with(|c| c.set(true));
-        let off = run_t(&reader, q, s, n, t, a).unwrap();
+        let off = run_t(reader, q, s, n, t, a).unwrap();
         BATCHES_OFF.with(|c| c.set(false));
-        let on = run_t(&reader, q, s, n, t, a).unwrap();
+        let on = run_t(reader, q, s, n, t, a).unwrap();
         assert_eq!(on.hits, off.hits, "{s:?} top {n} threshold {t}");
         assert_eq!(on.total, off.total, "{s:?} top {n} threshold {t}");
         on

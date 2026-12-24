@@ -4307,8 +4307,14 @@ impl<'a> Leaf<'a> {
     /// Whether the leading key is a keyword column read inline, which
     /// [`Self::first_key_ords`] reads a batch at a time.
     fn first_key_inline(&self) -> bool {
-        matches!(self.keys.first(), Some(LeafKey::Str(k))
-            if matches!(k.column, OrdColumn::Single(_) | OrdColumn::Cached(_)))
+        match self.keys.first() {
+            Some(LeafKey::Str(k)) => match &k.column {
+                OrdColumn::Single(r) => r.has_dense_fast(),
+                OrdColumn::Cached(_) => true,
+                _ => false,
+            },
+            _ => false,
+        }
     }
 
     /// [`Self::quick_reject`], with the leading keyword key's inline read of
@@ -4454,8 +4460,8 @@ impl<'a> Leaf<'a> {
         d
     }
 
-    /// [`Self::reject_run`] over `docs[from..]`, a batch of matching live
-    /// documents whose leading keyword ordinals [`Self::first_key_ords`]
+    /// [`Self::reject_run`] over `docs[from..]`, a batch of matching
+    /// documents (deleted ones skipped) whose leading keyword ordinals [`Self::first_key_ords`]
     /// read into `ords`: counts and drops documents while the leading key
     /// alone rules them out, and returns the index of the first one it
     /// cannot, or `docs.len()`.
@@ -4465,6 +4471,7 @@ impl<'a> Leaf<'a> {
         docs: &[i32],
         ords: &[Option<i64>],
         from: usize,
+        live_docs: Option<&FixedBitSet>,
     ) -> usize {
         if !tf.queue_full || tf.can_set_min_score || self.early {
             return from;
@@ -4480,6 +4487,10 @@ impl<'a> Leaf<'a> {
         };
         let mut i = from;
         while let (Some(&d), Some(&o)) = (docs.get(i), ords.get(i)) {
+            if live_docs.is_some_and(|l| !l.get_doc(d)) {
+                i += 1;
+                continue;
+            }
             if tf.total_hits >= limit {
                 break;
             }
@@ -5515,12 +5526,14 @@ fn score_competitive(
                 }
             }
         }
-        // Matches a batch at a time once runs have stopped coming: the
+        // Matches a batch at a time once runs have stopped coming. Lucene's
+        // `scoreCompetitiveIterator` collects one document per `nextDoc`;
+        // this collects the same documents in the same order, but the
         // scorer fills a block of documents in one call instead of a chain
-        // of virtual moves per document, and the leading key's column reads
-        // for a block go out back to back. Nothing here skips: the batch is
-        // taken only while every document is visited and no score bound or
-        // early termination can move the scorer.
+        // of virtual moves per document, and the leading keyword key's
+        // column reads for the block go out back to back. Taken only while
+        // every document is visited and no score bound or early
+        // termination can move the scorer.
         if !two_phase
             && !self_scores
             && !by_membership
@@ -5531,13 +5544,17 @@ fn score_competitive(
             && leaf.first_key_inline()
             && leaf.visits_all()
         {
-            scorer.next_docs_unscored(NO_MORE_DOCS, live_docs, &mut batch)?;
+            // Deleted matches stay in the batch: the competitive iterator
+            // is moved over them too, as the walk below moves it.
+            scorer.next_docs_unscored(NO_MORE_DOCS, None, &mut batch)?;
             if !batch.docs.is_empty() {
+                #[cfg(test)]
+                tests::BATCHES.with(|c| c.set(c.get() + 1));
                 let pre_read = leaf.first_key_ords(&batch.docs, &mut ords);
                 let mut i = 0;
                 while i < batch.docs.len() {
                     if pre_read && leaf.visits_all() {
-                        i = leaf.reject_batch(tf, &batch.docs, &ords, i);
+                        i = leaf.reject_batch(tf, &batch.docs, &ords, i, live_docs);
                     }
                     let (Some(&d), at_i) = (batch.docs.get(i), i) else {
                         break;
@@ -5559,6 +5576,9 @@ fn score_competitive(
                             continue;
                         }
                     }
+                    if live_docs.is_some_and(|l| !l.get_doc(d)) {
+                        continue;
+                    }
                     let mut sc = score_at(&mut scores, d);
                     let first = if pre_read {
                         ords.get(at_i).copied()
@@ -5567,6 +5587,9 @@ fn score_competitive(
                     };
                     if !leaf.quick_reject_with(tf, d, &mut sc, first) {
                         leaf.collect(tf, d, sc)?;
+                        // Only an early-terminating leaf stops or counts the
+                        // rest at once, and it never batches.
+                        debug_assert!(!leaf.terminated && !leaf.collected_all_competitive);
                     }
                 }
                 doc = scorer.doc_id();
