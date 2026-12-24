@@ -1,0 +1,62 @@
+name: On-demand Lucene comparison
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: 'Trusted baseline commit or origin/branch'
+        required: true
+        default: origin/main
+      candidate:
+        description: 'Trusted candidate commit or origin/branch (use HEAD for selected ref)'
+        required: true
+        default: HEAD
+      mode:
+        type: choice
+        options: [quick, standard, comprehensive]
+        default: standard
+      datasets:
+        default: big5,wiki,http_logs,nyc_taxis,synthetic
+        required: true
+      profile:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install zstandard==0.25.0
+      - name: Compare Java Lucene and two Rust revisions
+        env:
+          BASE_REV: ${{ inputs.base }}
+          CANDIDATE_REV: ${{ inputs.candidate }}
+          DATASETS: ${{ inputs.datasets }}
+          MODE: ${{ inputs.mode }}
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          options=()
+          if [[ "$PROFILE" == true ]]; then options+=(--profile); fi
+          scripts/bench-validate.sh --base "$BASE_REV" --candidate "$CANDIDATE_REV" \
+            --datasets "$DATASETS" --mode "$MODE" --output results "${options[@]}"
+          cat results/report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lucene-comparison
+          path: results
+          if-no-files-found: warn
