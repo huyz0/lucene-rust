@@ -69,6 +69,7 @@ public final class Patterns {
             case "phrase": { PhraseQuery.Builder b = new PhraseQuery.Builder(); for (String w : p[3].split(",")) b.add(new Term(p[2], dec(w))); return b.build(); }
             case "fuzzy": return new FuzzyQuery(new Term(p[2], dec(p[3])), 1);
             case "prefix": return new PrefixQuery(new Term(p[2], dec(p[3])));
+            case "syn": { var b = new SynonymQuery.Builder(p[2]); for (String t : p[3].split(",")) b.addTerm(new Term(p[2], dec(t))); return b.build(); }
             case "range": return LongPoint.newRangeQuery(p[2], Long.parseLong(p[3]), Long.parseLong(p[4]));
             default: throw new IllegalArgumentException(spec);
         }

@@ -1418,7 +1418,14 @@ struct FreqSumScorer<'a> {
     /// the members' level-0 block ends then: the same window over the same
     /// blocks has the same bound.
     bound_cache: Option<(i32, Vec<i32>, Option<f32>)>,
+    /// A BM25 score over one field's dense norm bytes: the norm byte and
+    /// `Bm25Scorer.score`'s two parts read directly, the same expression.
+    bm25_dense: Option<Bm25Dense<'a>>,
 }
+
+/// [`FreqSumScorer::bm25_dense`]: the norm bytes, `Bm25Scorer`'s weight and
+/// its per-norm cache.
+type Bm25Dense<'a> = (&'a [u8], f32, Box<[f32; 256]>);
 
 impl<'a> FreqSumScorer<'a> {
     fn new(
@@ -1439,7 +1446,14 @@ impl<'a> FreqSumScorer<'a> {
         } else {
             crate::bulk_scorer::sim_global_max(scorer.as_ref(), f32::MAX)
         };
+        let bm25_dense = match (&norms, scorer.bm25_parts()) {
+            (Norms::One(Some(n)), Some((w, cache))) => {
+                n.dense_bytes().map(|b| (b, w, Box::new(*cache)))
+            }
+            _ => None,
+        };
         Self {
+            bm25_dense,
             approx: DisiApprox::new(members, i64::MAX),
             weights,
             scorer,
@@ -1646,6 +1660,11 @@ impl Scorer for FreqSumScorer<'_> {
     fn score(&mut self) -> Result<f32> {
         let doc = self.doc_id();
         let freq = self.freq();
+        if let Some((bytes, w, cache)) = &self.bm25_dense {
+            if let Some(&b) = bytes.get(doc as usize) {
+                return Ok(w - w / (1.0 + freq * cache[usize::from(b)]));
+            }
+        }
         let norm = self.norms.norm(doc, false)?;
         Ok(self.scorer.score(freq, norm))
     }
