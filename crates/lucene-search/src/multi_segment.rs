@@ -1109,7 +1109,10 @@ fn split_exact_count(
             return Ok(None);
         }
     }
-    if crate::count_preparation(segments, query)?.is_some() {
+    // One segment expands as the reader does.
+    if (segments.len() > 1 && has_reader_expansion(query))
+        || crate::count_preparation(segments, query)?.is_some()
+    {
         return Ok(None);
     }
     let mut count = 0u64;
@@ -1498,6 +1501,21 @@ pub(crate) fn maxscore_counting_split_at(
         split_min_matches,
         Some(&global),
     )?;
+    // Under a `totalHits` threshold the ranking pays for collecting every
+    // match up to it before its bound can skip anything. Counting up to the
+    // threshold apart (documents only) and ranking with no count to keep
+    // finds the same hits; the total is then exact below the threshold and
+    // a lower bound past it, as Lucene's.
+    let split = match split {
+        Some(n) => Some(exact_total(n)),
+        None => bounded_count(
+            segments,
+            query,
+            top_n,
+            total_hits_threshold,
+            split_min_matches,
+        )?,
+    };
     let ranked_threshold = if split.is_some() {
         0
     } else {
@@ -1509,7 +1527,71 @@ pub(crate) fn maxscore_counting_split_at(
             let seg_norms = norms.get(i).copied().flatten();
             crate::search_boolean_query_scored_segment(seg, query, seg_norms, Some(&global), local)
         })?;
-    Ok((hits, split.map_or(total, exact_total)))
+    Ok((hits, split.unwrap_or(total)))
+}
+
+/// Whether any clause of `q` expands per reader (a fuzzy query: its
+/// `TopTermsBlendedFreqScoringRewrite` picks the terms reader-wide). A
+/// segment-by-segment count would expand each segment on its own and pick
+/// other terms.
+fn has_reader_expansion(q: &BooleanQuery) -> bool {
+    use crate::query::Clause;
+    fn clause(c: &Clause) -> bool {
+        match c {
+            Clause::Fuzzy(_) => true,
+            Clause::Boolean(b) => has_reader_expansion(b),
+            Clause::Boost(b) => clause(&b.inner),
+            Clause::ConstantScore(c) => clause(&c.inner),
+            Clause::DisjunctionMax(d) => d.disjuncts.iter().any(clause),
+            _ => false,
+        }
+    }
+    q.must
+        .iter()
+        .chain(&q.should)
+        .chain(&q.filter)
+        .chain(&q.must_not)
+        .any(clause)
+}
+
+/// [`split_exact_count`] under a finite `totalHits` threshold: the live
+/// matches counted segment by segment until past it.
+fn bounded_count(
+    segments: &[OpenSegment<'_>],
+    query: &BooleanQuery,
+    top_n: usize,
+    total_hits_threshold: u64,
+    min_matches: u64,
+) -> Result<Option<TotalHits>> {
+    // Only where the ranking keeps every match up to the threshold before
+    // it can prune: optional scoring clauses next to required ones
+    // (`ReqOptSumScorer`). A constant query already stops at the threshold.
+    if query.should.is_empty() || (query.must.is_empty() && query.filter.is_empty()) {
+        return Ok(None);
+    }
+    if top_n == 0 || total_hits_threshold >= EXACT_COUNT_THRESHOLD || min_matches == u64::MAX {
+        return Ok(None);
+    }
+    let estimate = crate::slices::estimated_matches(segments, query);
+    if estimate < min_matches.max(total_hits_threshold) {
+        return Ok(None);
+    }
+    if (segments.len() > 1 && has_reader_expansion(query))
+        || crate::count_preparation(segments, query)?.is_some()
+    {
+        return Ok(None);
+    }
+    let mut count = 0u64;
+    for seg in segments {
+        count = count.saturating_add(crate::count_boolean_query_segment(seg, query)?);
+        if count > total_hits_threshold {
+            return Ok(Some(TotalHits {
+                value: count,
+                relation: crate::collector::TotalHitsRelation::GreaterThanOrEqualTo,
+            }));
+        }
+    }
+    Ok(Some(exact_total(count)))
 }
 
 /// `q`'s clauses whose statistics [`reader_stats`] gathers, in its order.
