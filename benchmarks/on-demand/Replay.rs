@@ -1,0 +1,113 @@
+//! Line protocol shared with Replay.java. One index stays open across all rounds.
+use lucene_search::{
+    collector::TotalHitsRelation,
+    directory_reader::DirectoryReader,
+    multi_segment::search_boolean_query_multi_segment_maxscore_counting_split as search,
+    query::{Clause, FuzzyQuery, PhraseQuery, PointsRangeQuery, PrefixQuery, WildcardQuery},
+    BooleanQuery, TermQuery,
+};
+use lucene_store::FsDirectory;
+use std::{
+    io::{self, BufRead, Write},
+    time::Instant,
+};
+
+pub fn run<T>(before: impl Fn() -> T, after: impl Fn(T, usize)) {
+    let index = std::env::args().nth(1).expect("index");
+    let reader = DirectoryReader::open(&FsDirectory::open(index)).unwrap();
+    let mut opened = reader.open_segments().unwrap();
+    opened.open_points().unwrap();
+    let segments = opened.as_open_segments();
+    let fields = reader.field_norms_by_field(&["body".to_string()]).unwrap();
+    let norms: Vec<_> = fields.iter().map(Some).collect();
+    for line in io::stdin().lock().lines() {
+        let line = line.unwrap();
+        let mut parts = line.split_whitespace();
+        let count: usize = parts.next().unwrap().parse().unwrap();
+        let top: usize = parts.next().unwrap().parse().unwrap();
+        let limit: u64 = parts.next().unwrap().parse().unwrap();
+        let kind = parts.clone().next().unwrap();
+        let query = if kind == "@and" {
+            BooleanQuery {
+                must: parts
+                    .skip(1)
+                    .map(|t| Clause::Term(TermQuery::new("body", t.as_bytes().to_vec())))
+                    .collect(),
+                ..Default::default()
+            }
+        } else if kind.starts_with('@') {
+            parts.next();
+            let mut q = BooleanQuery::new();
+            let term = parts.clone().next().unwrap().as_bytes().to_vec();
+            let clause = match kind {
+                "@phrase" => Clause::Phrase(PhraseQuery {
+                    field: "body".into(),
+                    terms: parts.map(|t| t.as_bytes().to_vec()).collect(),
+                    ..Default::default()
+                }),
+                "@permit" => {
+                    let filter = parts.next().unwrap();
+                    q.filter.push(Clause::Term(TermQuery::new(
+                        "body",
+                        filter.as_bytes().to_vec(),
+                    )));
+                    Clause::Boolean(Box::new(BooleanQuery::new().with_should(
+                        parts.map(|t| TermQuery::new("body", t.as_bytes().to_vec())),
+                    )))
+                }
+                "@range" => {
+                    q.filter
+                        .push(Clause::PointsRange(PointsRangeQuery::new("day", 90, 119)));
+                    Clause::Boolean(Box::new(BooleanQuery::new().with_should(
+                        parts.map(|t| TermQuery::new("body", t.as_bytes().to_vec())),
+                    )))
+                }
+                "@prefix" => Clause::Prefix(PrefixQuery::new("body", term)),
+                "@wildcard" => Clause::Wildcard(WildcardQuery::new("body", term)),
+                "@fuzzy" => Clause::Fuzzy(FuzzyQuery {
+                    field: "body".into(),
+                    term,
+                    max_edits: 1,
+                    prefix_length: 0,
+                    transpositions: true,
+                    max_expansions: 50,
+                }),
+                _ => panic!("unknown query kind"),
+            };
+            q.must.push(clause);
+            q
+        } else {
+            BooleanQuery::new()
+                .with_should(parts.map(|t| TermQuery::new("body", t.as_bytes().to_vec())))
+        };
+        let mut times = Vec::with_capacity(count);
+        let mut result = None;
+        let mark = before();
+        for _ in 0..count {
+            let start = Instant::now();
+            let answer = search(&segments, &query, &norms, top, limit).unwrap();
+            times.push(start.elapsed().as_nanos());
+            result = Some(std::hint::black_box(answer));
+        }
+        after(mark, count);
+        let (hits, total) = result.unwrap();
+        print!(
+            "{} {}",
+            total.value,
+            if total.relation == TotalHitsRelation::EqualTo {
+                "eq"
+            } else {
+                "gte"
+            }
+        );
+        for h in hits {
+            print!(" {}:{}", h.doc_id, h.score);
+        }
+        print!("\t");
+        for t in times {
+            print!(" {t}");
+        }
+        println!();
+        io::stdout().flush().unwrap();
+    }
+}
