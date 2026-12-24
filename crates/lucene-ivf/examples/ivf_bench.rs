@@ -9,7 +9,8 @@
 //!                    osq/sq name prefixed r for its randomly rotated form
 //!                    (rbbq, rosq2, ...) (default bbq,osq4,sq7)
 //!   --nprobe L       comma list of probe counts, or auto for the field's
-//!                    calibrated share of its clusters (default 4,8,16,32,64,128)
+//!                    calibrated share of its clusters, or growing for more
+//!                    from there while they bring nearer hits (default 4,8,16,32,64,128)
 //!   --rerank L       comma list of candidates reranked: a count, auto (the
 //!                    calibrated depth with error-bound early stop), or bN
 //!                    (early stop capped at N) (default 0,50,100)
@@ -73,6 +74,11 @@ fn probes(s: &str) -> Vec<Probes> {
     s.split(',')
         .map(|x| match x {
             "auto" => Probes::Auto,
+            "growing" => Probes::Growing {
+                least: 0,
+                most: usize::MAX,
+                hits: K,
+            },
             n => Probes::Fixed(n.parse().expect("number or auto")),
         })
         .collect()
@@ -304,6 +310,7 @@ fn main() {
                     let nprobe = match nprobe {
                         Probes::Fixed(n) => n.to_string(),
                         Probes::Auto => format!("auto({})", field.auto_nprobe()),
+                        Probes::Growing { .. } => "growing".to_string(),
                     };
                     let rerank = match rerank {
                         Rerank::Fixed(n) => n.to_string(),
