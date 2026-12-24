@@ -1,0 +1,203 @@
+name: Fuzz dependency comparison
+on:
+  push:
+    branches: [ci/fuzz-dependency-cache]
+    paths: [.github/workflows/fuzz-trial.yml]
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  # A CI build is never rebuilt incrementally: the incremental state costs
+  # build time and disk, and nothing reuses it.
+  CARGO_INCREMENTAL: '0'
+  # Line tables keep a test failure's backtrace readable at a fraction of full
+  # debug info's size and link time. The coverage step turns debug info off
+  # altogether (see there).
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  NEXTEST_PROFILE: ci
+  # The plugin jobs build liblucene_ffi with the release profile, not the
+  # whole-program-LTO `dist` profile a shipped zip uses: same code and float
+  # semantics, several times faster to build.
+  ORG_GRADLE_PROJECT_cargoProfile: release
+
+jobs:
+  cold:
+    name: cold
+    runs-on: ubuntu-24.04
+    # A cold nightly build can take 26 minutes before the nine targets start.
+    timeout-minutes: 45
+    env:
+      # A dated nightly, so the fuzz build's cache stays valid between runs
+      # (a moving `nightly` invalidates every artifact daily) and a nightly
+      # regression cannot turn this job red on its own. Bump deliberately.
+      FUZZ_TOOLCHAIN: nightly-2026-10-15
+      # The prebuilt cargo-fuzz is a static musl binary and defaults
+      # `--target` to its own triple, which ASan cannot build for; name the
+      # runner's.
+      FUZZ_TARGET: x86_64-unknown-linux-gnu
+    steps:
+      - uses: actions/checkout@v5
+      - name: Nightly toolchain
+        run: rustup toolchain install "$FUZZ_TOOLCHAIN" --profile minimal
+      # A prebuilt cargo-fuzz instead of `cargo install` from source.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-fuzz
+      # This separate workspace has no checked-in lockfile. Resolve it
+      # before lookup so a new transitive version gets its own cache.
+      - name: Resolve fuzz dependencies
+        id: fuzz-deps
+        working-directory: crates/lucene-ffi/fuzz
+        run: |
+          cargo "+$FUZZ_TOOLCHAIN" generate-lockfile
+          echo "tool=$(sha256sum "$(command -v cargo-fuzz)" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: fuzz-cache
+        with:
+          path: crates/lucene-ffi/fuzz/target
+          key: fuzz-asan-v1-${{ env.FUZZ_TOOLCHAIN }}-${{ env.FUZZ_TARGET }}-${{ steps.fuzz-deps.outputs.tool }}-${{ hashFiles('crates/lucene-ffi/fuzz/Cargo.lock', 'crates/lucene-ffi/fuzz/Cargo.toml', '.cargo/config.toml') }}
+          lookup-only: true
+      # Every target built in one cargo invocation (shared dependencies built
+      # once), then run three at a time: libFuzzer is single-threaded, and
+      # three ~600 MB fuzzers fit the runner's cores and memory with room.
+      - name: Build the fuzz targets
+        working-directory: crates/lucene-ffi/fuzz
+        run: cargo "+$FUZZ_TOOLCHAIN" fuzz build --target "$FUZZ_TARGET"
+      - name: Check executable inventory and instrumentation
+        working-directory: crates/lucene-ffi/fuzz
+        shell: bash
+        run: |
+          sha256sum Cargo.lock
+          for t in $(python3 -c 'import tomllib; print(*(b["name"] for b in tomllib.load(open("Cargo.toml","rb"))["bin"]))'); do
+            f="target/$FUZZ_TARGET/release/$t"
+            test -x "$f"
+            nm "$f" > "$RUNNER_TEMP/symbols"
+            grep -q ' __asan_init$' "$RUNNER_TEMP/symbols"
+            grep -q ' LLVMFuzzerTestOneInput$' "$RUNNER_TEMP/symbols"
+            echo "Verified $t"
+          done
+      - name: Fuzz
+        working-directory: crates/lucene-ffi/fuzz
+        run: |
+          set -u
+          targets=(jvm_search jvm_search_sorted jvm_open_reader jvm_live_docs read_planet_object check_corrupt_index sigv4_sign esdk_decrypt connector_text)
+          rc=0
+          for (( i = 0; i < ${#targets[@]}; i += 3 )); do
+            pids=()
+            for t in "${targets[@]:i:3}"; do
+              mkdir -p "corpus/$t"
+              cargo "+$FUZZ_TOOLCHAIN" fuzz run --target "$FUZZ_TARGET" "$t" "corpus/$t" "seeds/$t" -- \
+                -max_total_time=60 -rss_limit_mb=4096 > "fuzz-$t.log" 2>&1 &
+              pids+=($!)
+            done
+            for p in "${pids[@]}"; do wait "$p" || rc=1; done
+          done
+          for t in "${targets[@]}"; do
+            echo "::group::$t"; tail -25 "fuzz-$t.log"; echo "::endgroup::"
+          done
+          exit "$rc"
+      # The fuzz workspace also builds local crates outside its root.
+      # Strip every path package, including the nine executables, before saving.
+      - name: Remove local fuzz build products
+        working-directory: crates/lucene-ffi/fuzz
+        shell: bash
+        run: |
+          packages=$(cargo "+$FUZZ_TOOLCHAIN" metadata --locked --format-version 1 |
+            jq -er '.packages[] | select(.source == null) | .name')
+          args=()
+          while read -r package; do args+=(-p "$package"); done <<< "$packages"
+          cargo "+$FUZZ_TOOLCHAIN" clean --release --target "$FUZZ_TARGET" "${args[@]}"
+      - name: Check remaining files
+        working-directory: crates/lucene-ffi/fuzz
+        run: |
+          du -sh target
+          find target -iname '*lucene*' | head -40
+          test -z "$(find target -iname '*lucene*' -print -quit)"
+      - uses: actions/cache/save@v4
+        with:
+          path: crates/lucene-ffi/fuzz/target
+          key: ${{ steps.fuzz-cache.outputs.cache-primary-key }}
+  warm:
+    name: warm
+    needs: cold
+    runs-on: ubuntu-24.04
+    # A cold nightly build can take 26 minutes before the nine targets start.
+    timeout-minutes: 45
+    env:
+      # A dated nightly, so the fuzz build's cache stays valid between runs
+      # (a moving `nightly` invalidates every artifact daily) and a nightly
+      # regression cannot turn this job red on its own. Bump deliberately.
+      FUZZ_TOOLCHAIN: nightly-2026-10-15
+      # The prebuilt cargo-fuzz is a static musl binary and defaults
+      # `--target` to its own triple, which ASan cannot build for; name the
+      # runner's.
+      FUZZ_TARGET: x86_64-unknown-linux-gnu
+    steps:
+      - uses: actions/checkout@v5
+      - name: Nightly toolchain
+        run: rustup toolchain install "$FUZZ_TOOLCHAIN" --profile minimal
+      # A prebuilt cargo-fuzz instead of `cargo install` from source.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-fuzz
+      # This separate workspace has no checked-in lockfile. Resolve it
+      # before lookup so a new transitive version gets its own cache.
+      - name: Resolve fuzz dependencies
+        id: fuzz-deps
+        working-directory: crates/lucene-ffi/fuzz
+        run: |
+          cargo "+$FUZZ_TOOLCHAIN" generate-lockfile
+          echo "tool=$(sha256sum "$(command -v cargo-fuzz)" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: fuzz-cache
+        with:
+          path: crates/lucene-ffi/fuzz/target
+          key: fuzz-asan-v1-${{ env.FUZZ_TOOLCHAIN }}-${{ env.FUZZ_TARGET }}-${{ steps.fuzz-deps.outputs.tool }}-${{ hashFiles('crates/lucene-ffi/fuzz/Cargo.lock', 'crates/lucene-ffi/fuzz/Cargo.toml', '.cargo/config.toml') }}
+          lookup-only: false
+      - name: Verify exact hit without local products
+        working-directory: crates/lucene-ffi/fuzz
+        run: |
+          test "${{ steps.fuzz-cache.outputs.cache-hit }}" = true
+          test -z "$(find target -iname '*lucene*' -print -quit)"
+          test ! -d corpus
+      # Every target built in one cargo invocation (shared dependencies built
+      # once), then run three at a time: libFuzzer is single-threaded, and
+      # three ~600 MB fuzzers fit the runner's cores and memory with room.
+      - name: Build the fuzz targets
+        working-directory: crates/lucene-ffi/fuzz
+        run: cargo "+$FUZZ_TOOLCHAIN" fuzz build --target "$FUZZ_TARGET"
+      - name: Check executable inventory and instrumentation
+        working-directory: crates/lucene-ffi/fuzz
+        shell: bash
+        run: |
+          sha256sum Cargo.lock
+          for t in $(python3 -c 'import tomllib; print(*(b["name"] for b in tomllib.load(open("Cargo.toml","rb"))["bin"]))'); do
+            f="target/$FUZZ_TARGET/release/$t"
+            test -x "$f"
+            nm "$f" > "$RUNNER_TEMP/symbols"
+            grep -q ' __asan_init$' "$RUNNER_TEMP/symbols"
+            grep -q ' LLVMFuzzerTestOneInput$' "$RUNNER_TEMP/symbols"
+            echo "Verified $t"
+          done
+      - name: Fuzz
+        working-directory: crates/lucene-ffi/fuzz
+        run: |
+          set -u
+          targets=(jvm_search jvm_search_sorted jvm_open_reader jvm_live_docs read_planet_object check_corrupt_index sigv4_sign esdk_decrypt connector_text)
+          rc=0
+          for (( i = 0; i < ${#targets[@]}; i += 3 )); do
+            pids=()
+            for t in "${targets[@]:i:3}"; do
+              mkdir -p "corpus/$t"
+              cargo "+$FUZZ_TOOLCHAIN" fuzz run --target "$FUZZ_TARGET" "$t" "corpus/$t" "seeds/$t" -- \
+                -max_total_time=60 -rss_limit_mb=4096 > "fuzz-$t.log" 2>&1 &
+              pids+=($!)
+            done
+            for p in "${pids[@]}"; do wait "$p" || rc=1; done
+          done
+          for t in "${targets[@]}"; do
+            echo "::group::$t"; tail -25 "fuzz-$t.log"; echo "::endgroup::"
+          done
+          exit "$rc"
