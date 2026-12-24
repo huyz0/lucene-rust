@@ -1003,6 +1003,28 @@ impl ForUtil {
         Ok(())
     }
 
+    /// Decode a full block of posting frequencies. A zero PFor token has
+    /// no exceptions and a single VInt for the whole block. Fill the final
+    /// buffer directly for a one-byte value. Longer, truncated and patched
+    /// blocks retain the general decoder's validation and cursor position.
+    #[inline]
+    pub(crate) fn decode_freqs(
+        &mut self,
+        r: &mut lucene_store::data_input::SliceInput<'_>,
+        scratch: &mut [u32; BLOCK_SIZE],
+        freqs: &mut [i32; BLOCK_SIZE],
+    ) -> Result<()> {
+        if let [0, value @ 0..=127, ..] = r.as_slice() {
+            freqs.fill(i32::from(*value));
+            return r.skip(2);
+        }
+        self.pfor_decode(r, scratch)?;
+        for (f, &w) in freqs.iter_mut().zip(scratch.iter()) {
+            *f = w as i32;
+        }
+        Ok(())
+    }
+
     /// `PForUtil.decode`: decode 256 patched-FOR-encoded integers (a 1-byte
     /// token, an optional [`ForUtil::decode`] body, then `numExceptions`
     /// `(index, high-byte)` patches applied as `ints[index] |= patch <<

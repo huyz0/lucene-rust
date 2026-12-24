@@ -543,3 +543,34 @@ fn exercise_reused_buffers(rounds: u32, iterations: u32) {
         println!("bits={bits:2} decode={d:?} encode={e:?}");
     }
 }
+
+#[test]
+fn frequency_blocks_match_pfor_values_and_boundaries() {
+    let mut decoder = ForUtil::new();
+    let mut scratch = [0; BLOCK_SIZE];
+    let mut freqs = [-1; BLOCK_SIZE];
+    for bytes in [
+        &[0, 1, 42][..],
+        &[0, 127, 42],
+        &[0, 128, 1, 42],
+        &[32, 1, 7, 2, 42],
+        &[0],
+        &[0, 128],
+        &[32, 1, 7],
+    ] {
+        let mut reference = SliceInput::new(bytes);
+        let mut expected = [0; BLOCK_SIZE];
+        let ok = decoder.pfor_decode(&mut reference, &mut expected).is_ok();
+        let mut input = SliceInput::new(bytes);
+        assert_eq!(
+            decoder
+                .decode_freqs(&mut input, &mut scratch, &mut freqs)
+                .is_ok(),
+            ok
+        );
+        assert_eq!(input.position(), reference.position());
+        if ok {
+            assert_eq!(freqs, expected.map(|v| v as i32));
+        }
+    }
+}

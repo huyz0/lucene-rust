@@ -4146,11 +4146,9 @@ fn decode_full_block_body(
     }
 
     if index_has_freq && needs_freq {
-        let freq_words = &mut scratch.words;
-        scratch.for_util.pfor_decode(r, freq_words)?;
-        for (f, &w) in freqs.iter_mut().zip(freq_words.iter()) {
-            *f = w as i32;
-        }
+        scratch
+            .for_util
+            .decode_freqs(r, &mut scratch.words, freqs)?;
     } else {
         if index_has_freq {
             // `Lucene104PostingsReader.refillFullBlock`'s `needsFreq ==
