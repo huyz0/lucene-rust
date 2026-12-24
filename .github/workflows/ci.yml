@@ -46,7 +46,7 @@ env:
   NEXTEST_PROFILE: ci
   # The plugin jobs build liblucene_ffi with the release profile, not the
   # whole-program-LTO `dist` profile a shipped zip uses: same code and float
-  # semantics, several times faster to build, and it shares the release cache.
+  # semantics, several times faster to build.
   ORG_GRADLE_PROJECT_cargoProfile: release
 
 jobs:
@@ -784,19 +784,26 @@ jobs:
   ffi-lib:
     name: liblucene_ffi (x64, for the OpenSearch jobs)
     needs: changes
-    if: needs.changes.outputs.plugin == 'true' && needs.changes.outputs.heavy == 'true'
+    if: needs.changes.outputs.plugin == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
+      # Pushes to main only populate missing dependency caches. Heavy runs
+      # always build from this checkout, even on an exact cache hit.
       - uses: Swatinem/rust-cache@v2
+        id: ffi-cache
         with:
-          shared-key: release
-          save-if: false
+          shared-key: ffi-release
+          cache-workspace-crates: false
+          lookup-only: ${{ github.event_name == 'push' }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       # What opensearch-plugin/build.gradle's cargoBuild runs.
       - name: Build liblucene_ffi
+        if: needs.changes.outputs.heavy == 'true' || steps.ffi-cache.outputs.cache-hit != 'true'
         run: cargo build --profile release -p lucene-ffi --features mimalloc
       - uses: actions/upload-artifact@v4
+        if: needs.changes.outputs.heavy == 'true'
         with:
           name: ffi-lib-x64
           path: target/release/liblucene_ffi.so
