@@ -1953,9 +1953,9 @@ fn sparse_numeric_pages_scan_in_doc_order_without_opening_point_leaves() {
 
 #[test]
 fn wide_term_or_plans_by_frequency_and_preserves_scores() {
-    let (fields, doc, id, suffix, _) = open_real_segment();
+    let (fields, doc, id, suffix, max_doc) = open_real_segment();
     let doc_in = lucene_codecs::postings::DocInput::open(&doc, &id, &suffix).unwrap();
-    let segments = [OpenSegment {
+    let mut segments = [OpenSegment {
         fields: &fields,
         doc_in: Some(&doc_in),
         pos_in: None,
@@ -1972,6 +1972,7 @@ fn wide_term_or_plans_by_frequency_and_preserves_scores() {
     }];
     let common = TQ::new("big", "everywhere");
     let missing = TQ::new("body", "never-present");
+    let live = lucene_util::fixed_bit_set::FixedBitSet::new(max_doc as usize);
     for present in [0usize, 1, 3, 4, 8] {
         let query = BooleanQuery::new().with_should((0..8).map(|i| {
             if i < present {
@@ -1996,6 +1997,39 @@ fn wide_term_or_plans_by_frequency_and_preserves_scores() {
             crate::count_boolean_query_segment(&segments[0], &query).unwrap()
         );
         assert_eq!(total.relation, crate::collector::TotalHitsRelation::EqualTo);
+        segments[0].max_doc = Some(max_doc);
+        if present >= 4 {
+            // "everywhere" covers only documents with the field. Model
+            // full reader coverage separately for the planning decision.
+            assert_eq!(
+                split_exact_count(&segments, &query, 10, u64::MAX, 1, Some(&global)).unwrap(),
+                None
+            );
+            let mut full = global.clone();
+            full.insert_term(
+                "big",
+                b"everywhere".to_vec(),
+                crate::CollectionStats {
+                    doc_freq: i64::from(max_doc),
+                    doc_count: i64::from(max_doc),
+                    max_doc: i64::from(max_doc),
+                    ..Default::default()
+                },
+            );
+            let planned = |leaves: &[OpenSegment<'_>], k| {
+                split_exact_count(leaves, &query, k, u64::MAX, 1, Some(&full)).unwrap()
+            };
+            assert_eq!(planned(&segments, 10), Some(max_doc as u64));
+            assert_eq!(
+                planned(&segments, max_doc as usize / 32),
+                Some(max_doc as u64)
+            );
+            assert_eq!(planned(&segments, max_doc as usize / 32 + 1), None);
+            segments[0].live_docs = Some(&live);
+            assert_eq!(planned(&segments, 10), None);
+            segments[0].live_docs = None;
+        }
+        segments[0].max_doc = None;
         assert!(or_cost(&query.clone().with_minimum_should_match(2), &global).is_none());
         let mut carried = query.clone();
         carried.should[0] = Clause::Term(common.clone().with_doc_freq(1));

@@ -1028,7 +1028,7 @@ pub const SPLIT_EXACT_COUNT_MIN_MATCHES: u64 = 8_192;
 /// keeps the split if one list accounts for more than a quarter of the work.
 /// Use actual posting counts only, never a blended scoring frequency.
 fn or_cost(query: &BooleanQuery, global: &crate::GlobalStats) -> Option<(u64, u64)> {
-    if query.should.len() < 8
+    if query.should.is_empty()
         || !query.must.is_empty()
         || !query.filter.is_empty()
         || !query.must_not.is_empty()
@@ -1081,12 +1081,35 @@ fn split_exact_count(
         || crate::slices::estimated_matches(segments, query),
         |(sum, _)| sum,
     );
-    if estimate < min_matches
-        || (total_hits_threshold == u64::MAX
-            && segments.iter().all(|s| s.similarity.is_none())
-            && cost.is_some_and(|(sum, largest)| largest <= sum / 4))
-        || crate::count_preparation(segments, query)?.is_some()
-    {
+    if estimate < min_matches {
+        return Ok(None);
+    }
+    if let Some((sum, largest)) = cost {
+        // A posting list covering every physical document proves the OR's
+        // total without decoding any lists. Require a known size for every
+        // leaf: collection statistics can omit leaves of unknown size.
+        // With deletes, docFreq alone cannot give the live total.
+        let all_docs = segments.iter().try_fold(0u64, |n, s| {
+            if s.live_docs.is_some() {
+                return None;
+            }
+            n.checked_add(u64::try_from(s.max_doc?).ok()?)
+        });
+        let exhaustive = query.should.len() >= 8
+            && total_hits_threshold == u64::MAX
+            && largest <= sum / 4
+            && segments.iter().all(|s| s.similarity.is_none());
+        // Large heaps delay the competitive cutoff. On wide balanced ORs
+        // only switch away from exhaustive scoring for small windows.
+        // Big5 and HTTP Logs sweeps still saved work at 3%, but lost at 10%.
+        if all_docs == Some(largest) && (!exhaustive || top_n as u64 <= largest / 32) {
+            return Ok(Some(largest));
+        }
+        if exhaustive {
+            return Ok(None);
+        }
+    }
+    if crate::count_preparation(segments, query)?.is_some() {
         return Ok(None);
     }
     let mut count = 0u64;
