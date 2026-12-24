@@ -12,7 +12,7 @@ use lucene_codecs::field_infos::FieldInfos;
 use lucene_index::index_writer::{DocumentVector, VectorValue};
 use lucene_search::field_norms::{avg_field_length, FieldNorms};
 use lucene_search::index_searcher::{IndexSearcher, SegmentNorms, StatisticsSource};
-use lucene_search::knn_search::{knn_top_hits_by_segment, KnnTarget};
+use lucene_search::knn_search::{knn_top_hits_by_segment_with, KnnTarget, Probes};
 use lucene_search::live_segment::LiveInputs;
 use lucene_search::multi_segment::OpenSegment;
 use lucene_search::points_query::PointsInput;
@@ -370,6 +370,27 @@ impl Snapshot {
         probes: usize,
         filter: Option<&Clause>,
     ) -> Result<Vec<Hit>> {
+        let probes = match probes {
+            0 => Probes::Auto,
+            n => Probes::Fixed(n),
+        };
+        self.knn_with(field, target, k, candidates, probes, filter)
+    }
+
+    /// [`Self::knn`] with more ways to say how many clusters to read:
+    /// [`Probes::Growing`] reads until more bring next to nothing nearer.
+    ///
+    /// # Errors
+    /// As [`Self::knn`].
+    pub fn knn_with(
+        &self,
+        field: &str,
+        target: &KnnTarget,
+        k: usize,
+        candidates: usize,
+        probes: Probes,
+        filter: Option<&Clause>,
+    ) -> Result<Vec<Hit>> {
         // Checked as a document's vector is.
         self.schema.check(&Document {
             vectors: vec![DocumentVector {
@@ -444,7 +465,7 @@ impl Snapshot {
         target: &KnnTarget,
         k: usize,
         candidates: usize,
-        probes: usize,
+        probes: Probes,
         filter: Option<&Clause>,
         points: bool,
     ) -> Result<Vec<(f32, i32)>> {
@@ -470,7 +491,7 @@ impl Snapshot {
         }
         let candidates = candidates.max(k);
         let found =
-            knn_top_hits_by_segment(&segments, field, target, k, candidates, filter, probes)?;
+            knn_top_hits_by_segment_with(&segments, field, target, k, candidates, filter, probes)?;
         Ok(found.iter().map(|h| (h.score, h.doc_id)).collect())
     }
 }

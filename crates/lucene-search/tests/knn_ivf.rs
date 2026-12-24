@@ -20,7 +20,8 @@ use lucene_index::segment_info::{IndexSortField, LuceneVersion};
 use lucene_search::directory_reader::DirectoryReader;
 use lucene_search::document::search_all;
 use lucene_search::knn_search::{
-    knn_top_hits, knn_top_hits_by_segment, knn_top_hits_with, KnnLeafKind, KnnLeafQuery, KnnTarget,
+    knn_top_hits, knn_top_hits_by_segment, knn_top_hits_by_segment_with, knn_top_hits_with,
+    KnnLeafKind, KnnLeafQuery, KnnTarget, Probes,
 };
 use lucene_search::query::{BooleanQuery, Clause, TermQuery};
 use lucene_store::FsDirectory;
@@ -828,4 +829,46 @@ fn segments_searched_in_steps_find_what_each_finds_alone() {
         let short = KnnTarget::Float(vec![0.0; DIM - 1]);
         assert!(knn_top_hits_by_segment(&segments, "v", &short, 1, 1, None, 0).is_err());
     }
+}
+
+#[test]
+fn a_growing_search_finds_many_hits_that_a_calibrated_one_misses() {
+    let tmp = TempDir::new("knn-ivf-growing");
+    let dir = FsDirectory::open(&tmp);
+    build(&dir, ivf());
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let (k, most) = (900, usize::MAX);
+    let search = |id: usize, filter: Option<&Clause>, probes| {
+        let target = KnnTarget::Float(vector(id));
+        knn_top_hits_by_segment_with(&segments, "v", &target, k, k, filter, probes).unwrap()
+    };
+    let growing = Probes::Growing {
+        least: 0,
+        most,
+        hits: k,
+    };
+    let mut found = [0; 2];
+    for id in 0..10 {
+        let exact = exact_top(&vector(id), k, |_| true);
+        let few = search(id, None, Probes::Auto);
+        let grown = search(id, None, growing);
+        for (hits, found) in [few, grown.clone()].iter().zip(&mut found) {
+            let mut hits = hits.clone();
+            hits.sort_by(|a, b| b.score.total_cmp(&a.score));
+            hits.truncate(k);
+            // The scores are exact, so what is as near as the last is right.
+            let last = score(&vector(id), &vector(exact[k - 1]));
+            *found += hits.iter().filter(|h| h.score >= last - 1e-6).count();
+        }
+        let parity = Clause::Term(TermQuery::new("parity", b"odd".to_vec()));
+        assert_eq!(
+            search(id, Some(&parity), growing),
+            search(id, Some(&parity), Probes::Fixed(most)),
+        );
+        assert!(search(id, None, Probes::Fixed(most)).len() >= grown.len());
+    }
+    let [few, grown] = found.map(|n| n as f64 / (10 * k) as f64);
+    assert!(grown > 0.95 && few < grown - 0.1, "{few} {grown}");
 }

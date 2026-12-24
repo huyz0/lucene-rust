@@ -192,6 +192,11 @@ impl VersionedIndex {
     /// Applying a commit again changes nothing, nor does one older than what
     /// a key already has, so a log can be replayed over what was sealed.
     ///
+    /// A large commit can come in several calls at the same `ts`, each with
+    /// other keys. Snapshots below `ts` answer as before meanwhile. The
+    /// caller opens none at `ts` or later, and seals nothing, before the last
+    /// call: such a snapshot would lack the rest, which is then refused.
+    ///
     /// # Errors
     /// [`Error::LateCommit`] when a snapshot was opened at `ts` or later,
     /// [`Error::InvalidDocument`] and [`Error::DuplicateKey`] for the batch,

@@ -152,7 +152,27 @@ pub enum Probes {
     /// The field's calibrated share of its clusters
     /// ([`IvfField::auto_nprobe`]).
     Auto,
+    /// At least `least` clusters and that share, then more, a round of a
+    /// quarter of them at a time, until a round brings next to none of the
+    /// `hits` best estimates or there were `most`. For a caller that wants
+    /// many hits, or cannot say how far around the query they lie. Each
+    /// round is one more round of reads where the files are read by page. A
+    /// field without codes does not grow.
+    Growing {
+        /// The clusters scanned whatever they hold.
+        least: usize,
+        /// The most clusters scanned.
+        most: usize,
+        /// The hits that the caller wants, of the `k` it asks for.
+        hits: usize,
+    },
 }
+
+/// The fewest clusters in a round of [`Probes::Growing`].
+const ROUND: usize = 8;
+/// [`Probes::Growing`] ends with a round that brought fewer than one of this
+/// many of the hits.
+const NEW: usize = 32;
 
 /// How many candidates, by estimated score, a search reranks with the
 /// full-precision vectors.
@@ -1306,6 +1326,16 @@ impl Gather {
         }
     }
 
+    /// The score of the `n`th best held, from 1.
+    fn nth(&mut self, n: usize) -> Option<f32> {
+        let mut scores: Vec<f32> = match self {
+            Gather::List(l) => l.buffer.iter().map(|c| c.score).collect(),
+            Gather::Heap(h) => h.heap.iter().map(|c| c.0.score).collect(),
+        };
+        let at = n.checked_sub(1).filter(|&at| at < scores.len())?;
+        Some(*scores.select_nth_unstable_by(at, |a, b| b.total_cmp(a)).1)
+    }
+
     fn into_order(self, order: Order) -> Vec<Candidate> {
         let mut v = match (self, order) {
             (Gather::List(l), Order::Score) => return l.into_sorted(),
@@ -1423,6 +1453,8 @@ impl IvfField {
         postings: &dyn RangeSource,
         query: &[f32],
         probes: &[usize],
+        // As `Probing::first`.
+        (first, hits): (usize, usize),
         size: usize,
         accept: Option<&dyn Fn(i32) -> bool>,
         bounds: bool,
@@ -1451,7 +1483,7 @@ impl IvfField {
         // Not the clusters the shared floor already prunes: they are skipped
         // below, and reading them would only push out pages still in use.
         let floor = shared.and_then(SharedThreshold::floor);
-        if !there {
+        let ask = |probes: &[usize]| {
             let blocks: Vec<(usize, usize)> = probes
                 .iter()
                 .filter(|&&c| self.cluster_size(c) > 0)
@@ -1459,8 +1491,24 @@ impl IvfField {
                 .map(|&c| self.block_range(c))
                 .collect();
             postings.prefetch_ranges(&blocks);
+        };
+        if !there {
+            ask(probes.get(..first).unwrap_or(probes));
         }
-        for &c in probes {
+        // Where the round ends, the worst of the hits before it, and those
+        // that it brought.
+        let (mut end, mut worst, mut new) = (first, f32::INFINITY, 0usize);
+        for (at, &c) in probes.iter().enumerate() {
+            if at == end {
+                let before = worst;
+                worst = top.nth(hits).unwrap_or(f32::NEG_INFINITY);
+                if before.is_finite() && new.saturating_mul(NEW) < hits {
+                    break;
+                }
+                new = 0;
+                end = at.saturating_add(ROUND.max(at / 4)).min(probes.len());
+                ask(probes.get(at..end).unwrap_or_default());
+            }
             // A shared model's list this segment has no vector in.
             if self.cluster_size(c) == 0 {
                 continue;
@@ -1522,6 +1570,7 @@ impl IvfField {
                     None
                 };
                 bounded = margin.is_some();
+                new = new.saturating_add(usize::from(score > worst));
                 let bound = match margin {
                     Some(b) if !b.is_nan() => b.max(0.0),
                     _ => f32::INFINITY,
