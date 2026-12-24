@@ -236,6 +236,20 @@ impl WildcardPattern {
         nfa.determinize(start, s)
     }
 
+    /// Whether the pattern is a literal run then only `*`s (`foo*`): every
+    /// term starting with [`Self::literal_prefix`] matches.
+    pub fn is_bare_prefix(&self) -> bool {
+        let lit = self
+            .tokens
+            .iter()
+            .take_while(|t| matches!(t, Token::Literal(_)))
+            .count();
+        lit < self.tokens.len()
+            && self.tokens[lit..]
+                .iter()
+                .all(|t| matches!(t, Token::AnyMany))
+    }
+
     /// The pattern's longest literal leading byte run, e.g. `b"foo*ba?"` ->
     /// `b"foo"`, `b"*abc"` -> `b""`, `b"abc"` -> `b"abc"`. Every term this
     /// pattern can match must start with this run, since a `Literal` token

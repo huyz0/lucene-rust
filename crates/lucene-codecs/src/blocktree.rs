@@ -3910,13 +3910,6 @@ trait TermMatcher {
     }
 }
 
-struct PrefixMatcher<'a>(&'a WildcardPattern);
-impl TermMatcher for PrefixMatcher<'_> {
-    fn matches(&mut self, term: &[u8]) -> bool {
-        self.0.matches(term)
-    }
-}
-
 struct FuzzyMatcher<'a, 'b> {
     pattern: &'a FuzzyMatch<'b>,
     /// The budget **currently in force**, which starts at the pattern's own
