@@ -1679,3 +1679,58 @@ fn unsigned_child_selection_respects_wrapping_and_child_limits() {
         assert_eq!(column.value(6).unwrap(), -77);
     }
 }
+
+/// The batched walk (a block of matches at a time, the leading keyword
+/// key's ordinals read for the block first) gives the hits and the total
+/// the document-at-a-time walk gives: exact totals and thresholds, keys
+/// with missing values first and last, ascending and descending, a second
+/// key, and pages after a hit.
+#[test]
+fn the_batched_walk_matches_the_document_at_a_time_walk() {
+    use crate::exec::tests::BATCHES_OFF;
+    let tmp = lucene_util::test_support::TempDir::new("batched-walk");
+    let reader = bounded_index(&tmp);
+    let mut tags = BooleanQuery::new();
+    for t in ["t03", "t07", "t11"] {
+        tags.should
+            .push(Clause::Term(crate::query::TermQuery::new("tag", t)));
+    }
+    let mut one = BooleanQuery::new();
+    one.must
+        .push(Clause::Term(crate::query::TermQuery::new("tag", "t05")));
+    let long = |f: &str, rev: bool| SortField::numeric(f, SortType::Long, rev);
+    let mut sorts = Vec::new();
+    for field in ["tag", "tl", "ts"] {
+        for reverse in [false, true] {
+            for last in [false, true] {
+                sorts.push(vec![keyword(field, reverse, last)]);
+                sorts.push(vec![keyword(field, reverse, last), long("n", !reverse)]);
+            }
+        }
+    }
+    sorts.push(vec![long("neg", false)]);
+    let both = |q: &BooleanQuery, s: &[SortField], n: usize, t: u64, a: Option<&FieldDoc>| {
+        BATCHES_OFF.with(|c| c.set(true));
+        let off = run_t(&reader, q, s, n, t, a).unwrap();
+        BATCHES_OFF.with(|c| c.set(false));
+        let on = run_t(&reader, q, s, n, t, a).unwrap();
+        assert_eq!(on.hits, off.hits, "{s:?} top {n} threshold {t}");
+        assert_eq!(on.total, off.total, "{s:?} top {n} threshold {t}");
+        on
+    };
+    let mut paged = 0;
+    for q in [&one, &tags] {
+        for sort in &sorts {
+            for top_n in [1, 10, 300] {
+                for threshold in [u64::MAX, 500, 0] {
+                    let first = both(q, sort, top_n, threshold, None);
+                    if let Some(last) = first.hits.last() {
+                        both(q, sort, top_n, threshold, Some(last));
+                        paged += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(paged, 2 * sorts.len() * 9);
+}

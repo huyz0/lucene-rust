@@ -3109,11 +3109,27 @@ impl<'a> LeafStr<'a> {
     // SENTINEL: none -- `-1` is a comparison result, in the domain.
     #[inline]
     fn quick_compare_bottom(&mut self, doc: i32) -> Option<i32> {
-        let dense = match &self.column {
+        let dense = self.dense_ord(doc);
+        self.quick_compare_bottom_with(doc, dense)
+    }
+
+    /// The ordinal of `doc` when the column reads it inline (a dense or
+    /// cached column); `None` means "ask [`Self::ord`]".
+    #[inline]
+    fn dense_ord(&self, doc: i32) -> Option<i64> {
+        match &self.column {
             OrdColumn::Single(r) => r.dense_value(doc),
             OrdColumn::Cached(c) => c.cached_ord(doc).map(i64::from),
             _ => None,
-        };
+        }
+    }
+
+    /// [`Self::quick_compare_bottom`] with `doc`'s inline read already
+    /// done, as [`Self::dense_ord`] answered it.
+    //
+    // SENTINEL: none -- `-1` is a comparison result, in the domain.
+    #[inline]
+    fn quick_compare_bottom_with(&mut self, doc: i32, dense: Option<i64>) -> Option<i32> {
         let o = match dense {
             Some(-1) => self.missing_ord,
             Some(v) => i32::try_from(v).ok()?,
@@ -4270,6 +4286,41 @@ impl<'a> Leaf<'a> {
     /// [`Self::collect`] must look at it.
     #[inline]
     fn quick_reject(&mut self, tf: &mut TopField, doc: i32, scorer: &mut Sc<'_>) -> bool {
+        self.quick_reject_with(tf, doc, scorer, None)
+    }
+
+    /// The leading keyword key's inline ordinal reads for `docs`, into
+    /// `out` (one per document), issued back to back so their memory loads
+    /// overlap; `false` (and `out` left empty) when the leading key is not
+    /// a keyword column read inline.
+    fn first_key_ords(&self, docs: &[i32], out: &mut Vec<Option<i64>>) -> bool {
+        out.clear();
+        match self.keys.first() {
+            Some(LeafKey::Str(k)) if self.first_key_inline() => {
+                out.extend(docs.iter().map(|&d| k.dense_ord(d)));
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether the leading key is a keyword column read inline, which
+    /// [`Self::first_key_ords`] reads a batch at a time.
+    fn first_key_inline(&self) -> bool {
+        matches!(self.keys.first(), Some(LeafKey::Str(k))
+            if matches!(k.column, OrdColumn::Single(_) | OrdColumn::Cached(_)))
+    }
+
+    /// [`Self::quick_reject`], with the leading keyword key's inline read of
+    /// `doc` given when [`Self::first_key_ords`] already made it.
+    #[inline]
+    fn quick_reject_with(
+        &mut self,
+        tf: &mut TopField,
+        doc: i32,
+        scorer: &mut Sc<'_>,
+        first_ord: Option<Option<i64>>,
+    ) -> bool {
         if !tf.queue_full
             || tf.can_set_min_score
             || self.early
@@ -4280,7 +4331,10 @@ impl<'a> Leaf<'a> {
             return false;
         }
         let r = match self.keys.first_mut() {
-            Some(LeafKey::Str(k)) => k.quick_compare_bottom(doc),
+            Some(LeafKey::Str(k)) => match first_ord {
+                Some(dense) => k.quick_compare_bottom_with(doc, dense),
+                None => k.quick_compare_bottom(doc),
+            },
             Some(LeafKey::Numeric(n)) => n.quick_value(doc).map(|v| cmp(tf.comps[0].bottom, v)),
             // A custom key that answers `compareBottom` itself without the
             // score (an error is left for `collect` to raise).
@@ -4398,6 +4452,46 @@ impl<'a> Leaf<'a> {
             _ => {}
         }
         d
+    }
+
+    /// [`Self::reject_run`] over `docs[from..]`, a batch of matching live
+    /// documents whose leading keyword ordinals [`Self::first_key_ords`]
+    /// read into `ords`: counts and drops documents while the leading key
+    /// alone rules them out, and returns the index of the first one it
+    /// cannot, or `docs.len()`.
+    fn reject_batch(
+        &mut self,
+        tf: &mut TopField,
+        docs: &[i32],
+        ords: &[Option<i64>],
+        from: usize,
+    ) -> usize {
+        if !tf.queue_full || tf.can_set_min_score || self.early {
+            return from;
+        }
+        let limit = if tf.exhaustive || tf.relation == TotalHitsRelation::GreaterThanOrEqualTo {
+            u64::MAX
+        } else {
+            tf.threshold
+        };
+        let (mul, single) = (tf.comps[0].mul, tf.comps.len() == 1);
+        let Some(LeafKey::Str(k)) = self.keys.first_mut() else {
+            return from;
+        };
+        let mut i = from;
+        while let (Some(&d), Some(&o)) = (docs.get(i), ords.get(i)) {
+            if tf.total_hits >= limit {
+                break;
+            }
+            match k.quick_compare_bottom_with(d, o) {
+                Some(r) if mul * r < 0 || (r == 0 && single) => {
+                    tf.total_hits += 1;
+                    i += 1;
+                }
+                _ => break,
+            }
+        }
+        i
     }
 
     /// Before the queue is full, a `search_after` page drops each document
@@ -5357,6 +5451,8 @@ fn score_competitive(
     // The shortest run that keeps the question coming.
     const RUN_MIN: i32 = 16;
     let mut run_misses = 0u32;
+    let mut batch = crate::bulk_scorer::DocScores::default();
+    let mut ords: Vec<Option<i64>> = Vec::new();
     let mut doc = match leaf.competitive() {
         Some(it) if it.doc_id() > 0 => scorer.advance(it.doc_id())?,
         _ => scorer.next_doc()?,
@@ -5417,6 +5513,82 @@ fn score_competitive(
                     doc = scorer.advance(next)?;
                     continue;
                 }
+            }
+        }
+        // Matches a batch at a time once runs have stopped coming: the
+        // scorer fills a block of documents in one call instead of a chain
+        // of virtual moves per document, and the leading key's column reads
+        // for a block go out back to back. Nothing here skips: the batch is
+        // taken only while every document is visited and no score bound or
+        // early termination can move the scorer.
+        if !two_phase
+            && !self_scores
+            && !by_membership
+            && run_misses >= RUN_PATIENCE
+            && !leaf.early
+            && !tf.can_set_min_score
+            && exec::batches_on()
+            && leaf.first_key_inline()
+            && leaf.visits_all()
+        {
+            scorer.next_docs_unscored(NO_MORE_DOCS, live_docs, &mut batch)?;
+            if !batch.docs.is_empty() {
+                let pre_read = leaf.first_key_ords(&batch.docs, &mut ords);
+                let mut i = 0;
+                while i < batch.docs.len() {
+                    if pre_read && leaf.visits_all() {
+                        i = leaf.reject_batch(tf, &batch.docs, &ords, i);
+                    }
+                    let (Some(&d), at_i) = (batch.docs.get(i), i) else {
+                        break;
+                    };
+                    i += 1;
+                    // A bottom that started a competitive iterator rules out
+                    // the batch's documents it does not hold, as the walk
+                    // below would.
+                    if let Some(it) = leaf
+                        .competitive()
+                        .filter(|it| !matches!(it, Iter::All { .. }))
+                    {
+                        let at = if it.doc_id() < d {
+                            it.advance(d)?
+                        } else {
+                            it.doc_id()
+                        };
+                        if at != d {
+                            continue;
+                        }
+                    }
+                    let mut sc = score_at(&mut scores, d);
+                    let first = if pre_read {
+                        ords.get(at_i).copied()
+                    } else {
+                        None
+                    };
+                    if !leaf.quick_reject_with(tf, d, &mut sc, first) {
+                        leaf.collect(tf, d, sc)?;
+                    }
+                }
+                doc = scorer.doc_id();
+                // The iterator may have gone past the scorer while it ruled
+                // out the batch's last documents: the scorer follows it, as
+                // the walk below keeps the two.
+                let ahead = leaf
+                    .competitive()
+                    .filter(|it| !matches!(it, Iter::All { .. }))
+                    .map(|it| it.doc_id());
+                if let Some(next) = ahead.filter(|&n| n > doc) {
+                    doc = if next == NO_MORE_DOCS {
+                        NO_MORE_DOCS
+                    } else {
+                        scorer.advance(next)?
+                    };
+                }
+                continue;
+            }
+            if scorer.doc_id() != doc {
+                doc = scorer.doc_id();
+                continue;
             }
         }
         // A run of matches (match-all): walked here, one document at a
