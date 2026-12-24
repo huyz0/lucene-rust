@@ -74,6 +74,8 @@ pub(crate) enum Bulk<'a> {
     ScorerConjunction(Vec<BoxScorer<'a>>, ConjunctionBulk),
     /// `MaxScoreBulkScorer`, with `filteredOptionalBulkScorer`'s filter.
     Disjunction(Vec<TermLeg<'a>>, Option<BoxScorer<'a>>, MaxScore),
+    /// A selective term filter drives a small disjunction of dense terms.
+    FilterLead(Vec<TermLeg<'a>>, Box<TermLeg<'a>>),
     /// [`Bulk::Disjunction`] whose filter is one term: the same
     /// `MaxScoreBulkScorer`, with the filter's `TermScorer` called directly
     /// rather than through `dyn Scorer`, so its leapfrog `advance` inlines.
@@ -189,6 +191,7 @@ impl<'a> Bulk<'a> {
             }
             Bulk::Filtered(bulk, filter) => bulk.cost().min(filter.cost()),
             Bulk::ScorerConjunction(scorers, _) => min(scorers.iter().map(|s| s.cost())),
+            Bulk::FilterLead(_, filter) => filter.cost,
             Bulk::Disjunction(legs, _, _)
             | Bulk::TermFilteredDisjunction(legs, _, _)
             | Bulk::DisMax(legs, _)
@@ -218,6 +221,7 @@ impl<'a> Bulk<'a> {
     pub(crate) fn kind(&self) -> &'static str {
         match self {
             Bulk::Scorer(..) => "scorer",
+            Bulk::FilterLead(..) => "filter_lead",
             Bulk::Term(..) => "term",
             Bulk::Conjunction(..) => "conjunction",
             Bulk::FilteredTerm(..) => "filtered_term",
@@ -299,6 +303,9 @@ impl<'a> Bulk<'a> {
             Bulk::Disjunction(legs, filter, state) => {
                 let filter = filter.as_deref_mut().map(|f| f as &mut dyn super::Scorer);
                 state.score(legs, filter, live_docs, collector, min, max)
+            }
+            Bulk::FilterLead(legs, filter) => {
+                score_filter_lead(legs, filter, live_docs, collector, min, max)
             }
             Bulk::TermFilteredDisjunction(legs, filter, state) => {
                 state.score(legs, Some(&mut **filter), live_docs, collector, min, max)
@@ -1551,6 +1558,175 @@ pub(crate) fn bulk_boolean<'a>(
     bulk_boolean_own(ctx, q, boost, mode)
 }
 
+/// `BooleanQuery.rewrite` can inline the SHOULDs of the only MUST. Restrict
+/// this planning choice to a bare disjunction with one non-scoring term.
+/// A SHOULD on the outside or another required clause changes the minimum.
+fn filtered_terms(q: &BooleanQuery) -> Option<(&BooleanQuery, &Clause)> {
+    let ([Clause::Boolean(inner)], [filter @ Clause::Term(_)]) = (&q.must[..], &q.filter[..])
+    else {
+        return None;
+    };
+    (q.should.is_empty()
+        && q.must_not.is_empty()
+        && q.minimum_should_match == 0
+        && inner.must.is_empty()
+        && inner.filter.is_empty()
+        && inner.must_not.is_empty()
+        && inner.minimum_should_match <= 1
+        && inner.should.len() > 1
+        && inner.should.iter().all(|c| matches!(c, Clause::Term(_))))
+    .then_some((inner, filter))
+}
+
+/// Probe only live filter hits. A miss may leave the leg on a future hit,
+/// including one in the next range. Match independently of the score so
+/// zero boosts still contribute to the hit count.
+fn score_filter_lead<C: ScoringCollector + ?Sized>(
+    legs: &mut [TermLeg<'_>],
+    filter: &mut TermLeg<'_>,
+    live_docs: Option<&FixedBitSet>,
+    collector: &mut C,
+    min: i32,
+    max: i32,
+) -> Result<i32> {
+    let mut doc = filter.doc_id();
+    if doc < min {
+        doc = filter.advance(min)?;
+    }
+    while doc < max {
+        if live_docs.is_none_or(|l| l.get_doc(doc)) {
+            let mut found = false;
+            let mut sum = 0.0f64;
+            for leg in legs.iter_mut() {
+                let current = leg.doc_id();
+                let hit = if current >= doc {
+                    current == doc
+                } else if let Some(b) = leg.advance_exact_cheap(doc) {
+                    b
+                } else {
+                    leg.advance(doc)? == doc
+                };
+                if hit {
+                    found = true;
+                    sum += f64::from(leg.probe_score()?);
+                }
+            }
+            if found {
+                collector.collect(doc, sum as f32);
+            }
+        }
+        doc = filter.next_doc()?;
+    }
+    Ok(doc)
+}
+
+#[derive(PartialEq, Eq, Debug)]
+enum FilterPlan {
+    Lead,
+    Wand,
+    Window,
+    Leapfrog,
+}
+
+/// Segment posting counts include deletions, so use them only to choose an
+/// iterator. Even a filter covering every document still runs.
+fn filter_plan(max_doc: i32, filter: i64, min_term: i64, sum: i64, width: usize) -> FilterPlan {
+    let n = i64::from(max_doc);
+    // A selective lead skips most of the dense lists. At the opposite
+    // extreme WAND can prune highly overlapping lists once the heap fills.
+    if filter <= n / 32 && min_term >= n / 8 {
+        // Direct probes cost one check per term on each visible document.
+        return if width <= 8 {
+            FilterPlan::Lead
+        } else {
+            FilterPlan::Wand
+        };
+    }
+    if filter >= n - n / 4 && min_term >= n - n / 4 {
+        return FilterPlan::Wand;
+    }
+    // Extend Lucene's bit-set choice to moderately dense streams. Building
+    // the mask is wasted work when a sparse scorer can jump over most of it.
+    if min_term >= filter
+        || (width > 4 && sum >= filter)
+        || (min_term >= n / 8 && filter <= min_term.saturating_mul(5))
+    {
+        FilterPlan::Window
+    } else {
+        FilterPlan::Leapfrog
+    }
+}
+
+/// Reuse segment-local children. Cached filters without term postings
+/// keep the original scorer tree when direct probes are unavailable.
+fn nested_filtered_bulk<'a>(
+    ctx: &LeafContext<'a>,
+    inner: &BooleanQuery,
+    filter: &Clause,
+    boost: f32,
+    max_doc: i32,
+) -> Result<Option<Bulk<'a>>> {
+    let mode = Mode::TopScores;
+    let Some(filter) = child(ctx, filter, boost, Mode::NoScores, false)? else {
+        return Ok(None);
+    };
+    let mut terms = Vec::with_capacity(inner.should.len());
+    for clause in &inner.should {
+        if let Some(c) = child(ctx, clause, boost, mode, false)? {
+            terms.push(c);
+        }
+    }
+    if terms.is_empty() {
+        return Ok(None);
+    }
+    let min = terms.iter().map(Child::cost).min().unwrap_or(0);
+    let sum = terms
+        .iter()
+        .map(Child::cost)
+        .fold(0i64, i64::saturating_add);
+    let plan = filter_plan(max_doc, filter.cost(), min, sum, terms.len());
+    if terms.len() == 1
+        || plan == FilterPlan::Wand
+        || (plan == FilterPlan::Lead && !filter.is_leg())
+        || !terms.iter().all(Child::is_leg)
+    {
+        let Some(scoring) = super::build::compose_child(
+            vec![],
+            vec![],
+            terms,
+            vec![],
+            inner.minimum_should_match,
+            mode,
+            true,
+        )?
+        else {
+            return Ok(None);
+        };
+        return bulk_tree_of(vec![scoring], vec![filter], vec![], vec![], 0, mode);
+    }
+    let mut legs: Vec<_> = terms.into_iter().map(Child::into_leg).collect();
+    if matches!(plan, FilterPlan::Lead | FilterPlan::Window) {
+        for leg in &mut legs {
+            leg.prepare_unit_scores();
+        }
+    }
+    if plan == FilterPlan::Lead {
+        return Ok(Some(Bulk::FilterLead(legs, Box::new(filter.into_leg()))));
+    }
+    let mut state = MaxScore::new(&mut legs).with_max_doc(ctx.max_doc);
+    if plan == FilterPlan::Window {
+        state = state.with_filter_bits();
+    }
+    Ok(Some(match filter {
+        Child::Leg(leg) => Bulk::TermFilteredDisjunction(
+            legs,
+            Box::new(TermScorer::at_level(*leg, false, true)),
+            state,
+        ),
+        c => Bulk::Disjunction(legs, Some(c.into_scorer(Mode::NoScores)), state),
+    }))
+}
+
 /// `BooleanWeight.bulkScorer`: `BooleanQuery.rewrite`'s single-clause
 /// unwrapping, then `BooleanScorerSupplier.booleanScorer()`, then
 /// `DefaultBulkScorer` over the scorer tree when that declines.
@@ -1573,6 +1749,21 @@ pub(crate) fn bulk_boolean_own<'a>(
         if let [only] = &q.should[..] {
             if q.minimum_should_match <= 1 {
                 return bulk_clause(ctx, only, boost, mode);
+            }
+        }
+    }
+
+    if mode == Mode::TopScores
+        && ctx.similarity.is_none()
+        && !super::profile::active()
+        && !super::build::asserting_active()
+    {
+        if let Some(max_doc) = ctx
+            .max_doc
+            .filter(|&n| n >= crate::bulk_scorer::INNER_WINDOW_SIZE)
+        {
+            if let Some((inner, filter)) = filtered_terms(q) {
+                return nested_filtered_bulk(ctx, inner, filter, boost, max_doc);
             }
         }
     }
@@ -2517,6 +2708,135 @@ pub(crate) mod test_only_req_scorer_opt {
 mod window_tests {
     use super::*;
     use crate::exec::leaf::DocList;
+
+    #[test]
+    fn nested_filter_plan_uses_leaf_costs() {
+        use FilterPlan::{Leapfrog, Wand, Window};
+        assert_eq!(filter_plan(32000, 1000, 4000, 20000, 3), FilterPlan::Lead);
+        assert_eq!(filter_plan(32000, 1000, 4000, 36000, 9), Wand);
+        assert_eq!(filter_plan(32000, 1001, 4000, 20000, 3), Window);
+        assert_eq!(filter_plan(32000, 24000, 24000, 75000, 3), Wand);
+        assert_eq!(filter_plan(32000, 28000, 6000, 30000, 3), Window);
+        assert_eq!(filter_plan(32000, 28000, 100, 30000, 3), Leapfrog);
+        assert_eq!(filter_plan(32000, 28000, 100, 30000, 5), Window);
+    }
+
+    #[test]
+    fn nested_filter_preserves_boolean_constraints() {
+        use crate::query::TermQuery;
+        let term = Clause::Term(TermQuery::new("body", "x"));
+        let inner = BooleanQuery {
+            should: vec![term.clone(), term.clone()],
+            ..Default::default()
+        };
+        let query = |b| BooleanQuery {
+            must: vec![Clause::Boolean(Box::new(b))],
+            filter: vec![term.clone()],
+            ..Default::default()
+        };
+        assert!(filtered_terms(&query(inner.clone())).is_some());
+        {
+            let mut b = inner.clone();
+            b.minimum_should_match = 2;
+            assert!(filtered_terms(&query(b)).is_none());
+        }
+        for group in 0..3 {
+            let mut b = inner.clone();
+            match group {
+                0 => b.filter.push(term.clone()),
+                1 => b.must_not.push(term.clone()),
+                _ => b.must.push(term.clone()),
+            }
+            assert!(filtered_terms(&query(b)).is_none());
+        }
+        let mut outer = query(inner);
+        outer.minimum_should_match = 1;
+        assert!(filtered_terms(&outer).is_none());
+        outer.minimum_should_match = 0;
+        outer.must_not.push(term.clone());
+        assert!(filtered_terms(&outer).is_none());
+        outer.must_not.clear();
+        outer.should.push(term);
+        assert!(filtered_terms(&outer).is_none());
+    }
+
+    #[test]
+    fn nested_filter_resumes_with_deletions_and_competitive_scores() -> Result<()> {
+        use crate::directory_reader::DirectoryReader;
+        use crate::query::TermQuery;
+        use lucene_index::document::{Document, Store, TextField};
+        use lucene_index::index_writer::IndexWriter;
+        use lucene_index::merge_policy::upgrade::LATEST;
+
+        let dir = lucene_store::ByteBuffersDirectory::new();
+        let mut live = FixedBitSet::new(9000);
+        {
+            let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+            for i in 0..9000 {
+                let mut body = String::from("all ");
+                if i % 3 != 0 {
+                    body.push_str("red repeated repeated ");
+                }
+                if i % 4 == 0 {
+                    body.push_str("blue ");
+                }
+                if i % 101 == 0 {
+                    body.push_str("rare ");
+                }
+                if i % 2 == 0 {
+                    body.push_str("permit ");
+                }
+                if i % 7 != 0 {
+                    live.set(i);
+                }
+                let mut d = Document::new();
+                d.add(TextField::new("body", body, Store::No));
+                writer.add_fields_document(&d).unwrap();
+            }
+            writer.commit().unwrap();
+        }
+        let reader = DirectoryReader::open(&dir).unwrap();
+        let opened = reader.open_segments().unwrap();
+        let segs = opened.as_open_segments();
+        let norms = reader.field_norms_by_field(&["body".to_owned()]).unwrap();
+        let ctx = crate::function::leaf_context(&segs[0], Some(&norms[0]), None, None);
+        let term = |t: &str| Clause::Term(TermQuery::new("body", t));
+        for (filter, other, kind) in [
+            ("rare", "blue", "filter_lead"),
+            ("rare", "repeated", "filter_lead"),
+            ("permit", "repeated", "filtered_disjunction"),
+            ("permit", "blue", "filtered_disjunction"),
+            ("permit", "rare", "filtered_disjunction"),
+            ("permit", "missing", "scorer"),
+        ] {
+            let inner = BooleanQuery {
+                should: vec![term("red"), term(other)],
+                minimum_should_match: 1,
+                ..Default::default()
+            };
+            let q = BooleanQuery {
+                must: vec![Clause::Boolean(Box::new(inner))],
+                filter: vec![term(filter)],
+                ..Default::default()
+            };
+            let mut reference = bulk_boolean_tree(&ctx, &q, 1.5, Mode::Complete)?.unwrap();
+            let mut expected = crate::TopDocsCollector::with_total_hits_threshold(19, u64::MAX);
+            reference.score(Mode::Complete, Some(&live), &mut expected, 0, 9000)?;
+            for threshold in [0, 100, 10000] {
+                let mut actual = crate::TopDocsCollector::with_total_hits_threshold(19, threshold);
+                let mut bulk = bulk_boolean_own(&ctx, &q, 1.5, Mode::TopScores)?.unwrap();
+                assert_eq!(bulk.kind(), kind);
+                for (min, max) in [(0, 103), (103, 4163), (4163, 9000)] {
+                    bulk.score(Mode::TopScores, Some(&live), &mut actual, min, max)?;
+                }
+                assert_eq!(actual.top_docs(), expected.top_docs());
+                if threshold == 10000 {
+                    assert_eq!(actual.total_hits(), expected.total_hits());
+                }
+            }
+        }
+        Ok(())
+    }
 
     #[derive(Default)]
     struct Hits(Vec<(i32, f32)>);

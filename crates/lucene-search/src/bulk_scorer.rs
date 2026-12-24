@@ -52,11 +52,12 @@ mod postings;
 pub(crate) use postings::{PhrasePostings, TermPostings};
 mod req_opt;
 pub(crate) use req_opt::ReqOptBulk;
+mod unit_scores;
 mod window;
 use window::{PooledScores, WindowBits};
 
 /// `MaxScoreBulkScorer.INNER_WINDOW_SIZE`.
-const INNER_WINDOW_SIZE: i32 = 1 << 12;
+pub(crate) const INNER_WINDOW_SIZE: i32 = 1 << 12;
 
 /// The 64 bits of `live` from document `from` on (bit `i` is document
 /// `from + i`); bits past its end are clear.
@@ -340,6 +341,9 @@ impl MaxScoreLeg for TermLeg<'_> {
         base: i32,
         out: &mut DocScores,
     ) -> Result<()> {
+        if self.unit_scores.is_some() {
+            return self.masked_unit_batch(up_to, mask, base, out);
+        }
         self.next_docs_and_scores_where(up_to, None, |d| Ok(mask_bit(mask, base, d)), out)
     }
 }
@@ -388,6 +392,8 @@ impl BulkLeg for TermLeg<'_> {
 /// `ImpactsDISI` / `MaxScoreCache` state that lets it skip blocks.
 pub(crate) struct TermLeg<'a> {
     cursor: TermPostings<'a>,
+    unit_freq: bool,
+    unit_scores: Option<Box<unit_scores::UnitScores<'a>>>,
     /// `boost * idf`; `0` for a non-scoring (`FILTER`) clause.
     weight: f32,
     /// `false` for a `FILTER` clause or a `ConstantScoreQuery` around a term:
@@ -527,6 +533,7 @@ impl<'a> TermLeg<'a> {
         let max_score_global = similarity::do_score(weight, f32::MAX, norm_one);
         let docs_only_impacts = cursor.binary_docs_only_impacts();
         let mut leg = Self::new(cursor, weight, true, norms, cost, global_max);
+        leg.unit_freq = max_freq == 1.0;
         leg.max_score_global = max_score_global;
         if docs_only_impacts {
             // `Lucene104PostingsReader`'s impacts for a field without
@@ -596,6 +603,8 @@ impl<'a> TermLeg<'a> {
     ) -> Self {
         Self {
             cursor,
+            unit_freq: false,
+            unit_scores: None,
             weight,
             scoring,
             constant: 0.0,
@@ -1150,6 +1159,11 @@ impl<'a> TermLeg<'a> {
             }
             out.scores.resize(out.docs.len(), self.constant);
             return Ok(());
+        }
+        if let Some(unit) = &self.unit_scores {
+            if unit.gather(out) {
+                return Ok(());
+            }
         }
         match self.norms.as_mut() {
             Some(n) => n.norm_inverse_batch(&out.docs, &mut self.norm_inv)?,
@@ -2284,13 +2298,18 @@ impl MaxScore {
         self
     }
 
+    pub(crate) fn with_filter_bits(mut self) -> Self {
+        self.filter_matches = Some(WindowBits::new());
+        self
+    }
+
     /// The constructor's filter heuristic: a filter on a segment of at least one inner window, is read a window at a time
     /// into a bit set when the sparsest clause is no sparser than it, or
     /// when more than four clauses together are no sparser -- the candidate
     /// stream is then dense enough that bulk gating beats an `advance` per
     /// candidate. Otherwise the filter leapfrogs with the essential clauses.
     pub(crate) fn with_filter<L: MaxScoreLeg>(
-        mut self,
+        self,
         legs: &[L],
         filter_cost: i64,
         max_doc: Option<i32>,
@@ -2303,7 +2322,7 @@ impl MaxScore {
                 .map(MaxScoreLeg::leg_cost)
                 .fold(0i64, i64::saturating_add);
             if min_cost >= filter_cost || (legs.len() > 4 && cost >= filter_cost) {
-                self.filter_matches = Some(WindowBits::new());
+                return self.with_filter_bits();
             }
         }
         self
@@ -2535,13 +2554,19 @@ impl MaxScore {
         let Some(mut bits) = self.filter_matches.take() else {
             return Ok(());
         };
+        // The filter writes whole words relative to the aligned base.
+        // Keep the actual lower bound for advances, including resumed ranges.
+        let start = inner_min;
+        let inner_min = start & !63;
+        let inner_max = inner_max.min(inner_min.saturating_add(INNER_WINDOW_SIZE));
         // ARITH: `inner_min <= inner_max <= inner_min + INNER_WINDOW_SIZE`.
         let len = (inner_max - inner_min) as usize;
-        bits.words_mut(len).fill(0);
+        let words = bits.words_mut(len);
+        words.fill(0);
         let mut doc = filter.doc_id();
-        if doc < inner_max {
-            if doc < inner_min {
-                doc = filter.advance(inner_min)?;
+        if doc < inner_max && !filter.fill_filter_bits(start, inner_max, words)? {
+            if doc < start {
+                doc = filter.advance(start)?;
             }
             // `DocIdSetIterator.intoBitSet`'s default loop, or
             // `TwoPhaseIterator.intoBitSet`'s: only the approximation's
@@ -2566,24 +2591,24 @@ impl MaxScore {
                 }
             }
         }
-        // Dropping documents before they are scored pays when the filter is
-        // sparse in this window; for a dense one the per-document test costs
-        // more than the scores it saves, so the window is checked after.
+        // Compact postings before BM25 on mixed windows. This also avoids
+        // a hard-to-predict visibility branch during score accumulation.
+        // Near full visibility keep the contiguous scoring batches.
         self.window_scores.begin(&mut self.window_matches);
-        let sparse = bits
+        let mask_first = bits
             .words(len)
             .iter()
             .map(|w| w.count_ones() as usize)
             .sum::<usize>()
-            .saturating_mul(8)
-            < len;
+            .saturating_mul(4)
+            <= len.saturating_mul(3);
         loop {
             let (top, top_doc) = self.top();
             if top_doc >= inner_max {
                 break;
             }
             loop {
-                if sparse {
+                if mask_first {
                     legs[top].next_docs_and_scores_masked(
                         inner_max,
                         bits.words(len),
@@ -2598,7 +2623,7 @@ impl MaxScore {
                 }
                 for (&doc, &score) in self.single.docs.iter().zip(&self.single.scores) {
                     let i = (doc - inner_min) as usize;
-                    if !sparse && !mask_bit(bits.words(len), inner_min, doc) {
+                    if !mask_first && !mask_bit(bits.words(len), inner_min, doc) {
                         continue;
                     }
                     // FBS: `next_docs_and_scores_masked(inner_max, ..)` only returns docs
