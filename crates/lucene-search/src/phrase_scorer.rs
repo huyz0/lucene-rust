@@ -221,6 +221,12 @@ fn skip_block(
     weight: f32,
     norms: Option<&FieldNormsCursor<'_, '_>>,
 ) -> Result<i32> {
+    // A new threshold may make blocks skippable that were not: bounding
+    // earns its keep again from scratch.
+    if let Some(sk) = skip.as_mut().filter(|_| min.to_bits() != *skip_min) {
+        sk.checked = 0;
+        sk.skipped = 0;
+    }
     if min > 0.0 && skip.as_ref().is_none_or(|sk| sk.pays()) {
         let sk = skip.get_or_insert_with(|| ImpactSkip::new(legs.len(), weight, norms));
         // `ImpactsDISI.setMinCompetitiveScore`: a new threshold bounds the

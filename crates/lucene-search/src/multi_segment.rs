@@ -1521,13 +1521,39 @@ pub(crate) fn maxscore_counting_split_at(
     } else {
         total_hits_threshold
     };
+    // A constant score whose total is already counted: once the queue's
+    // worst hit scores the most any document can, the later segments (higher
+    // documents, which lose ties) can add nothing, so they are not searched.
+    let constant = split
+        .is_some()
+        .then(|| constant_score_bound(query))
+        .flatten();
     let (hits, total) =
         search_leaves_shared_counting(&doc_bases, top_n, ranked_threshold, |i, local| {
+            if constant.is_some_and(|max| local.pruning_threshold().is_some_and(|t| t >= max)) {
+                return Ok(());
+            }
             let seg = &segments[i];
             let seg_norms = norms.get(i).copied().flatten();
             crate::search_boolean_query_scored_segment(seg, query, seg_norms, Some(&global), local)
         })?;
     Ok((hits, split.unwrap_or(total)))
+}
+
+/// The one score every match of `q` gets when only constant-score clauses
+/// score -- a point range (`ConstantScoreWeight`), a prefix or a wildcard
+/// (`CONSTANT_SCORE_BLENDED_REWRITE`), each its boost of 1 -- else `None`.
+fn constant_score_bound(q: &BooleanQuery) -> Option<f32> {
+    use crate::query::Clause;
+    let constant = q.should.is_empty()
+        && !q.must.is_empty()
+        && q.must.iter().all(|c| {
+            matches!(
+                c,
+                Clause::PointsRange(_) | Clause::Prefix(_) | Clause::Wildcard(_)
+            )
+        });
+    constant.then_some(q.must.len() as f32)
 }
 
 /// Whether any clause of `q` expands per reader (a fuzzy query: its

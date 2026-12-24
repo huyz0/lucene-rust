@@ -37,9 +37,11 @@ pub(super) fn open<'a>(
             return WildcardIntersect::Walk(DfaIntersect::new(field, compiled), pattern);
         }
     }
+    // A bare prefix: the scan's prefix bound is the whole test.
+    let dfa = if pattern.is_bare_prefix() { None } else { dfa };
     WildcardIntersect::Scan(Intersect::new(
         field,
-        DfaFiltered::new(PrefixMatcher(pattern), dfa),
+        DfaFiltered::new(PrefixMatcher::new(pattern), dfa),
         pattern.literal_prefix(),
     ))
 }

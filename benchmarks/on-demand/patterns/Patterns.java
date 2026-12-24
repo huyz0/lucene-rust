@@ -168,9 +168,10 @@ public final class Patterns {
                 long[] ns = new long[count];
                 String out = null;
                 if (m[0].equals("score")) {
-                    var mgr = new TopScoreDocCollectorManager(top, threshold);
+                    // A fresh manager per search, as each request builds one: a
+                    // manager's MaxScoreAccumulator keeps the last search's bar.
                     TopDocs td = null;
-                    for (int i = 0; i < count; i++) { long t0 = System.nanoTime(); td = searcher.search(q, mgr); ns[i] = System.nanoTime() - t0; }
+                    for (int i = 0; i < count; i++) { long t0 = System.nanoTime(); td = searcher.search(q, new TopScoreDocCollectorManager(top, threshold)); ns[i] = System.nanoTime() - t0; }
                     var sb = new StringBuilder(td.totalHits.value() + (td.totalHits.relation() == TotalHits.Relation.EQUAL_TO ? " eq" : " gte"));
                     for (var sd : td.scoreDocs) sb.append(' ').append(sd.doc).append(':').append(sd.score);
                     out = sb.toString();
@@ -179,9 +180,8 @@ public final class Patterns {
                     var sort = new Sort(new SortField(m[1], type, m[2].equals("desc")));
                     FieldDoc after = null;
                     if (m.length > 3) { var first = searcher.search(q, new TopFieldCollectorManager(sort, top, null, threshold)); after = (FieldDoc) first.scoreDocs[first.scoreDocs.length - 1]; }
-                    var mgr = new TopFieldCollectorManager(sort, top, after, threshold);
                     TopFieldDocs td = null;
-                    for (int i = 0; i < count; i++) { long t0 = System.nanoTime(); td = searcher.search(q, mgr); ns[i] = System.nanoTime() - t0; }
+                    for (int i = 0; i < count; i++) { long t0 = System.nanoTime(); td = searcher.search(q, new TopFieldCollectorManager(sort, top, after, threshold)); ns[i] = System.nanoTime() - t0; }
                     var sb = new StringBuilder(td.totalHits.value() + (td.totalHits.relation() == TotalHits.Relation.EQUAL_TO ? " eq" : " gte"));
                     for (var sd : td.scoreDocs) sb.append(' ').append(sd.doc);
                     out = sb.toString();

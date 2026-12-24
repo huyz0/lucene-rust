@@ -987,6 +987,14 @@ fn cutoff_constant_score_union<C: ScoringCollector>(
     // One cursor, reset per term (`TermsEnum.postings(reuse, ...)`).
     let mut reuse = None;
     for (term, seeked) in terms {
+        // Pulsed into the term dictionary: the expansion walk already holds
+        // the document, so no second seek.
+        if let Some(doc) = seeked.singleton_doc() {
+            if doc < cutoff {
+                add(&mut set, &mut cutoff, doc);
+            }
+            continue;
+        }
         if seeked.stats.doc_freq <= 1 {
             // Pulsed into the term dictionary: no `.doc` bytes to open lazily.
             if let Some(postings) = field_terms.postings_with_flags(
