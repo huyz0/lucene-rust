@@ -110,7 +110,7 @@ pub(crate) struct PhraseScorer<'a> {
 
 /// `Integer.MAX_VALUE, 1L`: the impacts Lucene reports where it knows
 /// nothing (the tail block), which bound a block at the global maximum.
-const DUMMY_IMPACT: Impact = Impact {
+pub(crate) const DUMMY_IMPACT: Impact = Impact {
     freq: i32::MAX,
     norm: 1,
 };
@@ -121,7 +121,7 @@ const DUMMY_IMPACT: Impact = Impact {
 /// stopping as soon as any one list runs out. Lists that are empty or
 /// dummy were left out by the caller; with none left the result is the
 /// dummy impact.
-fn merge_impacts<L: AsRef<[Impact]>>(lists: &[L], out: &mut Vec<Impact>) {
+pub(crate) fn merge_impacts<L: AsRef<[Impact]>>(lists: &[L], out: &mut Vec<Impact>) {
     out.clear();
     match lists {
         [] => {

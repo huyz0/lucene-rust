@@ -19,7 +19,7 @@
 //! Positions are decoded only for documents that reach step 2, and each
 //! term's `.pos` stream is only ever stepped forward.
 
-use lucene_codecs::postings::{PositionsCursor, NO_MORE_DOCS};
+use lucene_codecs::postings::{Impact, PositionsCursor, NO_MORE_DOCS};
 use lucene_util::fixed_bit_set::FixedBitSet;
 
 use crate::bulk_scorer::min_competitive_score;
@@ -91,8 +91,36 @@ pub(crate) fn score_phrase<C: ScoringCollector>(
     // The collector's threshold the cached `min_x` was found for.
     let mut min_x_for = f32::NAN.to_bits();
     let mut min_x = None;
+    // `ExactPhraseMatcher`'s `ImpactsDISI`: under a threshold, an exact
+    // phrase skips the lead's blocks whose merged impacts cannot compete.
+    // Built at the first threshold: most phrases never see one.
+    let mut skip: Option<ImpactSkip> = None;
+    // The skip's `upTo` and the threshold it was found for, kept here so a
+    // document inside a checked block costs one compare.
+    let mut skip_up_to = -1;
+    let mut skip_min = 0.0f32.to_bits();
     let mut doc = legs[0].cursor.next_doc().map_err(pe)?;
     'outer: while doc != NO_MORE_DOCS {
+        if slop == 0 && doc > skip_up_to {
+            let min = min_competitive_score(collector);
+            match skip_block(
+                &mut skip,
+                &mut skip_up_to,
+                &mut skip_min,
+                &mut legs,
+                doc,
+                min,
+                weight,
+                norms.as_ref(),
+            )? {
+                NO_MORE_DOCS => break,
+                target if target > doc => {
+                    doc = legs[0].cursor.advance(target).map_err(pe)?;
+                    continue 'outer;
+                }
+                _ => {}
+            }
+        }
         for i in 1..n {
             let mut other = legs[i].cursor.doc_id();
             if other < doc {
@@ -111,6 +139,10 @@ pub(crate) fn score_phrase<C: ScoringCollector>(
             let min_competitive = min_competitive_score(collector);
             if min_competitive.to_bits() != min_x_for {
                 min_x_for = min_competitive.to_bits();
+                // A new threshold bounds the current block again.
+                if min_competitive.to_bits() != skip_min {
+                    skip_up_to = -1;
+                }
                 min_x = min_competitive_x(weight, min_competitive);
             }
             // `PhraseScorer.matches`: if even `matcher.maxFreq()` cannot
@@ -172,6 +204,204 @@ pub(crate) fn score_phrase<C: ScoringCollector>(
         doc = legs[0].cursor.next_doc().map_err(pe)?;
     }
     Ok(())
+}
+
+/// One `ImpactsDISI.advanceTarget` step of [`score_phrase`], out of line so
+/// the per-document loop stays as tight as without it: the first document
+/// at or after `doc` whose block can still compete with `min`.
+#[inline(never)]
+#[allow(clippy::too_many_arguments)]
+fn skip_block(
+    skip: &mut Option<ImpactSkip>,
+    skip_up_to: &mut i32,
+    skip_min: &mut u32,
+    legs: &mut [PhraseLeg<'_>],
+    doc: i32,
+    min: f32,
+    weight: f32,
+    norms: Option<&FieldNormsCursor<'_, '_>>,
+) -> Result<i32> {
+    if min > 0.0 && skip.as_ref().is_none_or(|sk| sk.pays()) {
+        let sk = skip.get_or_insert_with(|| ImpactSkip::new(legs.len(), weight, norms));
+        // `ImpactsDISI.setMinCompetitiveScore`: a new threshold bounds the
+        // current block again.
+        if min.to_bits() != *skip_min {
+            sk.up_to = -1;
+        }
+        *skip_min = min.to_bits();
+        let target = sk.advance_target(legs, doc, min)?;
+        *skip_up_to = sk.up_to;
+        Ok(target)
+    } else {
+        // Before the first threshold, or once bounding stopped paying.
+        *skip_min = min.to_bits();
+        *skip_up_to = if min > 0.0 { NO_MORE_DOCS } else { -1 };
+        Ok(doc)
+    }
+}
+
+/// `ImpactsDISI` over `ExactPhraseMatcher.mergeImpacts`: block boundaries
+/// are the lead's (the rarest term's), a block's impacts every term's merged
+/// by frequency. The same walk as `exec::phrase::PhraseScorer`'s.
+struct ImpactSkip {
+    /// `ImpactsDISI.upTo`.
+    up_to: i32,
+    /// `MaxScoreCache`, per level: the level's `docIdUpTo` and its bound.
+    cache: [(i32, f32); 2],
+    term_impacts: Vec<Vec<Impact>>,
+    merged: Vec<Impact>,
+    weight: f32,
+    norm_table: Option<Box<[f32; 256]>>,
+    /// Blocks bounded so far, and how many of them were skipped.
+    checked: u32,
+    skipped: u32,
+}
+
+impl ImpactSkip {
+    fn new(n: usize, weight: f32, norms: Option<&FieldNormsCursor<'_, '_>>) -> Self {
+        Self {
+            up_to: -1,
+            cache: [(-1, 0.0); 2],
+            term_impacts: vec![Vec::new(); n],
+            merged: Vec::new(),
+            weight,
+            norm_table: norms.map(|n| Box::new(*n.norm_inverse_table())),
+            checked: 0,
+            skipped: 0,
+        }
+    }
+
+    /// Whether bounding blocks still skips enough to pay for itself: past
+    /// the first 16 blocks, at least one in 16 must have been skipped. Where
+    /// the phrase's blocks all compete (every block holds a document as good
+    /// as the threshold), the per-document `maxFreq` check alone is cheaper.
+    fn pays(&self) -> bool {
+        self.checked < 16 || self.skipped.saturating_mul(16) >= self.checked
+    }
+
+    fn num_levels(lead: &PositionsCursor<'_>) -> usize {
+        if !lead.docs().has_freqs() || lead.docs().level1_last_doc_id() == NO_MORE_DOCS {
+            1
+        } else {
+            2
+        }
+    }
+
+    fn doc_id_up_to(c: &PositionsCursor<'_>, level: usize) -> i32 {
+        if !c.docs().has_freqs() {
+            return NO_MORE_DOCS;
+        }
+        match level {
+            0 => c.docs().level0_last_doc_id(),
+            1 => c.docs().level1_last_doc_id(),
+            _ => NO_MORE_DOCS,
+        }
+    }
+
+    fn level_impacts(c: &mut PositionsCursor<'_>, level: usize, out: &mut Vec<Impact>) {
+        out.clear();
+        let c = c.docs_mut();
+        if !c.has_freqs() {
+            out.push(Impact { freq: 1, norm: 1 });
+        } else if level == 0 && c.level0_last_doc_id() != NO_MORE_DOCS {
+            out.extend_from_slice(c.level0_impacts());
+        } else if level == 1 {
+            out.extend_from_slice(c.level1_impacts());
+        } else {
+            out.push(Impact {
+                freq: i32::MAX,
+                norm: 1,
+            });
+        }
+    }
+
+    /// `MaxScoreCache.getMaxScoreForLevel`.
+    fn level_max(&mut self, legs: &mut [PhraseLeg<'_>], level: usize) -> f32 {
+        let level_up_to = Self::doc_id_up_to(&legs[0].cursor, level);
+        if self.cache[level].0 >= level_up_to {
+            return self.cache[level].1;
+        }
+        let mut used = 0;
+        for leg in legs.iter_mut() {
+            let c = &mut leg.cursor;
+            let levels = Self::num_levels(c);
+            let Some(term_level) = (0..levels).find(|&l| Self::doc_id_up_to(c, l) >= level_up_to)
+            else {
+                continue;
+            };
+            let out = &mut self.term_impacts[used];
+            Self::level_impacts(c, term_level, out);
+            if out.is_empty() || out[0] == crate::exec::phrase::DUMMY_IMPACT {
+                continue;
+            }
+            used += 1;
+        }
+        crate::exec::phrase::merge_impacts(&self.term_impacts[..used], &mut self.merged);
+        let max = crate::bulk_scorer::bound(self.norm_table.as_deref(), self.weight, &self.merged);
+        self.cache[level] = (level_up_to, max);
+        max
+    }
+
+    fn advance_shallow(&mut self, legs: &mut [PhraseLeg<'_>], target: i32) -> Result<i32> {
+        for leg in legs.iter_mut() {
+            leg.cursor
+                .docs_mut()
+                .advance_shallow(target)
+                .map_err(blocktree::Error::Postings)?;
+        }
+        Ok(Self::doc_id_up_to(&legs[0].cursor, 0))
+    }
+
+    /// `ImpactsDISI.advanceTarget`: the first doc at or after `target` in a
+    /// block that can still reach `min`.
+    #[inline(never)]
+    fn advance_target(
+        &mut self,
+        legs: &mut [PhraseLeg<'_>],
+        mut target: i32,
+        min: f32,
+    ) -> Result<i32> {
+        if target <= self.up_to {
+            return Ok(target);
+        }
+        self.up_to = self.advance_shallow(legs, target)?;
+        let mut max = self.level_max(legs, 0);
+        self.checked = self.checked.saturating_add(1);
+        loop {
+            if max >= min {
+                return Ok(target);
+            }
+            self.skipped = self.skipped.saturating_add(1);
+            if self.up_to == NO_MORE_DOCS {
+                return Ok(NO_MORE_DOCS);
+            }
+            // `MaxScoreCache.getSkipUpTo`.
+            let levels = Self::num_levels(&legs[0].cursor);
+            let mut level = levels - 1;
+            let mut here = false;
+            for l in 0..levels {
+                if self.level_max(legs, l) >= min {
+                    if l == 0 {
+                        here = true;
+                    } else {
+                        level = l - 1;
+                    }
+                    break;
+                }
+            }
+            target = if here {
+                self.up_to.saturating_add(1)
+            } else {
+                let skip = Self::doc_id_up_to(&legs[0].cursor, level);
+                if skip == NO_MORE_DOCS {
+                    return Ok(NO_MORE_DOCS);
+                }
+                skip.saturating_add(1)
+            };
+            self.up_to = self.advance_shallow(legs, target)?;
+            max = self.level_max(legs, 0);
+        }
+    }
 }
 
 /// The smallest `x >= 0` with `weight - weight / (1 + x) >= min` --
