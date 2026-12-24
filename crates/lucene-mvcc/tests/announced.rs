@@ -10,7 +10,7 @@ use lucene_codecs::field_infos::{
 };
 use lucene_codecs::per_field_knn_vectors::KnnVectorsFormat;
 use lucene_mvcc::{Change, Document, Schema, VersionedIndex};
-use lucene_search::knn_search::KnnTarget;
+use lucene_search::knn_search::{KnnTarget, Probes};
 use lucene_search::query::{BooleanQuery, Clause, PhraseQuery, TermQuery};
 use lucene_store::byte_buffers_directory::ByteBuffersDirectory;
 use lucene_store::directory::Directory;
@@ -141,6 +141,15 @@ fn all_segments_are_asked_before_any_is_waited_for() {
     let target = KnnTarget::Float(vec![40.0; 8]);
     let hits = snapshot.search(&query, 5).unwrap();
     let near = snapshot.knn("vec", &target, 5, 20, 0, None).unwrap();
+    // One that may read every cluster finds the nearest of them all.
+    let grown = Probes::Growing {
+        least: usize::MAX,
+        most: usize::MAX,
+        hits: 5,
+    };
+    let grown = snapshot.knn_with("vec", &target, 5, 20, grown, None);
+    let every = snapshot.knn("vec", &target, 5, 20, usize::MAX, None);
+    assert_eq!(grown.unwrap(), every.unwrap());
 
     let notes = Notes::default();
     for (segment, dir) in dirs.iter().enumerate() {
