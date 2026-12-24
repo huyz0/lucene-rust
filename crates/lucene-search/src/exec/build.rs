@@ -957,6 +957,16 @@ pub(crate) fn child<'a>(
     child_led(ctx, clause, boost, mode, top_level, None)
 }
 
+/// A term, alone or under boosts or a `ConstantScoreQuery`.
+fn is_plain_term(clause: &Clause) -> bool {
+    match clause {
+        Clause::Term(_) => true,
+        Clause::Boost(b) => is_plain_term(&b.inner),
+        Clause::ConstantScore(c) => matches!(c.inner.as_ref(), Clause::Term(_)),
+        _ => false,
+    }
+}
+
 /// The `IndexOrDocValuesQuery` a clause is, if it is one.
 fn index_or_doc_values_of(
     clause: &Clause,
@@ -1076,8 +1086,38 @@ pub(crate) fn build_clauses<'a, 'q>(
             run_parents = found.parents;
         }
     }
+    // `BooleanWeight.scorerSupplier` asks every clause for its supplier
+    // before any scorer is built, and gives up as soon as a required clause
+    // has none: a required term missing from the segment must not cost the
+    // build of a range (or any other eager clause) next to it. Terms are
+    // cheap lazy cursors, so build the required ones first.
+    let mut early: [Vec<Option<Option<Child<'a>>>>; 4] = Default::default();
+    let eager_required = groups[..2]
+        .iter()
+        .any(|(cs, ..)| cs.iter().any(|c| !is_plain_term(c)));
+    for (g, (clauses, m, top, required)) in groups.iter().enumerate() {
+        early[g] = (0..clauses.len()).map(|_| None).collect();
+        if !*required || !eager_required {
+            continue;
+        }
+        for (i, c) in clauses.iter().enumerate() {
+            if !is_plain_term(c) || prefix_run.1.contains(&(g, i)) {
+                continue;
+            }
+            let built_early = child(ctx, c, boost, *m, *top)?;
+            if built_early.is_none() {
+                return Ok(None);
+            }
+            early[g][i] = Some(built_early);
+        }
+    }
     for (g, (clauses, m, top, required)) in groups.iter().enumerate() {
         for (i, c) in clauses.iter().enumerate() {
+            if let Some(pre) = early[g][i].take() {
+                costs[g].push(pre.as_ref().map(Child::cost));
+                built[g].push(pre);
+                continue;
+            }
             if let (2, true, Clause::Fuzzy(f)) = (g, flatten, c) {
                 let children = super::extended::fuzzy_children(ctx, f, boost, *m)?;
                 costs[g].push(None);

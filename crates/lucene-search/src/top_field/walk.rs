@@ -4,6 +4,8 @@
 
 use super::*;
 
+mod bits;
+
 /// `DefaultBulkScorer.score` for a collector that may have a competitive
 /// iterator (`scoreCompetitiveIterator`, `scoreTwoPhaseOrCompetitiveIterator`):
 /// the scorer is advanced past documents the iterator has ruled out.
@@ -37,6 +39,12 @@ pub(super) fn score_competitive(
         Some(it) if it.doc_id() > 0 => scorer.advance(it.doc_id())?,
         _ => scorer.next_doc()?,
     };
+    if !two_phase && !self_scores && scores.is_none() && doc != NO_MORE_DOCS {
+        let Some(d) = bits::walk(scorer, tf, leaf, live_docs, doc, lead_cost)? else {
+            return Ok(());
+        };
+        doc = d;
+    }
     while doc != NO_MORE_DOCS {
         if by_membership {
             // Only an iterator sparser than the scorer leads: a skip-index

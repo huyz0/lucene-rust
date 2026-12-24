@@ -1109,7 +1109,10 @@ fn split_exact_count(
             return Ok(None);
         }
     }
-    if crate::count_preparation(segments, query)?.is_some() {
+    // One segment expands as the reader does.
+    if (segments.len() > 1 && has_reader_expansion(query))
+        || crate::count_preparation(segments, query)?.is_some()
+    {
         return Ok(None);
     }
     let mut count = 0u64;
@@ -1498,6 +1501,7 @@ pub(crate) fn maxscore_counting_split_at(
         split_min_matches,
         Some(&global),
     )?;
+    let split = split.map(exact_total);
     let ranked_threshold = if split.is_some() {
         0
     } else {
@@ -1509,7 +1513,31 @@ pub(crate) fn maxscore_counting_split_at(
             let seg_norms = norms.get(i).copied().flatten();
             crate::search_boolean_query_scored_segment(seg, query, seg_norms, Some(&global), local)
         })?;
-    Ok((hits, split.map_or(total, exact_total)))
+    Ok((hits, split.unwrap_or(total)))
+}
+
+/// Whether any clause of `q` expands per reader (a fuzzy query: its
+/// `TopTermsBlendedFreqScoringRewrite` picks the terms reader-wide). A
+/// segment-by-segment count would expand each segment on its own and pick
+/// other terms.
+fn has_reader_expansion(q: &BooleanQuery) -> bool {
+    use crate::query::Clause;
+    fn clause(c: &Clause) -> bool {
+        match c {
+            Clause::Fuzzy(_) => true,
+            Clause::Boolean(b) => has_reader_expansion(b),
+            Clause::Boost(b) => clause(&b.inner),
+            Clause::ConstantScore(c) => clause(&c.inner),
+            Clause::DisjunctionMax(d) => d.disjuncts.iter().any(clause),
+            _ => false,
+        }
+    }
+    q.must
+        .iter()
+        .chain(&q.should)
+        .chain(&q.filter)
+        .chain(&q.must_not)
+        .any(clause)
 }
 
 /// `q`'s clauses whose statistics [`reader_stats`] gathers, in its order.

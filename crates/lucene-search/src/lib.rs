@@ -631,6 +631,7 @@ fn stream_constant_score_clause<C: ScoringCollector>(
     fields: &BlockTreeFields,
     doc_in: Option<&DocInput<'_>>,
     live_docs: Option<&FixedBitSet>,
+    max_doc: Option<i32>,
     clause: &Clause,
     collector: &mut C,
 ) -> Result<bool> {
@@ -659,6 +660,22 @@ fn stream_constant_score_clause<C: ScoringCollector>(
         // rewrite is a constant-scored disjunction of them, and a plain
         // k-way merge that stops at `need` beats the cutoff machinery built
         // for hundreds of expansions.
+        // A large fill (the `totalHits` threshold, 10,000 by default) is
+        // most of a segment's union anyway: build it as Lucene's
+        // constant-score rewrite does (one bit-set pass over every posting)
+        // rather than keep a sorted cutoff set of `2 * need` documents.
+        if terms.len() > 16 && need > CUTOFF_UNION_MAX_NEED {
+            if let Some(max_doc) = max_doc {
+                return exec::multi_term::bitset_constant_score_union(
+                    field_terms,
+                    &terms,
+                    doc_in,
+                    live_docs,
+                    max_doc,
+                    collector,
+                );
+            }
+        }
         if terms.len() <= 16 {
             return small_constant_score_union(
                 field_terms,
@@ -861,6 +878,10 @@ fn small_constant_score_union<C: ScoringCollector>(
         }
     }
 }
+
+/// The largest fill [`cutoff_constant_score_union`] takes; past it the
+/// union is materialized.
+const CUTOFF_UNION_MAX_NEED: u64 = 1024;
 
 fn cutoff_constant_score_union<C: ScoringCollector>(
     field_terms: &blocktree::FieldTerms,
@@ -2780,7 +2801,9 @@ fn search_boolean_query_scored_impl<C: ScoringCollector>(
                     // Lazily merge the expanded terms' postings and stop at
                     // the collector's capacity -- see
                     // `stream_constant_score_clause`.
-                    if stream_constant_score_clause(fields, doc_in, live_docs, other, collector)? {
+                    if stream_constant_score_clause(
+                        fields, doc_in, live_docs, max_doc, other, collector,
+                    )? {
                         return Ok(());
                     }
                     let matched = resolve_clause_docs(

@@ -817,13 +817,12 @@ fn default_score<S: super::Scorer + ?Sized, C: ScoringCollector + ?Sized>(
     if !two_phase
         && prune
         && needs_scores
-        && live_docs.is_none()
         && doc < max
-        && scorer.doc_id_run_end().min(max).saturating_sub(doc) >= DENSE_RUN_MIN
+        && scorer.doc_id_run_end().min(max).saturating_sub(doc) >= TOP_RUN_MIN
         && super::batches_on()
     {
         if let Some(score) = scorer.constant_score() {
-            return constant_runs_top(scorer, published, collector, score, doc, max);
+            return constant_runs_top(scorer, published, live_docs, collector, score, doc, max);
         }
     }
     if needs_scores && doc < max && scorer.prefers_batches() && super::batches_on() {
@@ -949,17 +948,19 @@ fn constant_runs_score<S: super::Scorer + ?Sized, C: ScoringCollector + ?Sized>(
 }
 
 /// [`default_score`]'s loop over a constant-score scorer's runs of
-/// consecutive matches (no deleted documents) for a collector that prunes:
-/// each document is collected, with the threshold published after it, as
-/// the loop would, until the collector's queue is full; from there each
-/// later document of the run would only bump the count, so the next
+/// consecutive matches for a collector that prunes: each live document is
+/// collected, with the threshold published after it, as the loop would,
+/// until the collector's queue is full; from there each later live
+/// document of the run would only bump the count, so the next
 /// [`ScoringCollector::constant_score_hits_needed`] of them are counted at
-/// once, and the threshold is published where the loop would have
+/// once (by popcount over the live documents, as `DenseConjunctionBulkScorer`
+/// applies them), and the threshold is published where the loop would have
 /// published it. `doc` is the scorer's current document, below `max`.
 /// Returns the next document to score.
 fn constant_runs_top<S: super::Scorer + ?Sized, C: ScoringCollector + ?Sized>(
     scorer: &mut S,
     published: &mut f32,
+    live_docs: Option<&FixedBitSet>,
     collector: &mut C,
     score: f32,
     mut doc: i32,
@@ -968,6 +969,12 @@ fn constant_runs_top<S: super::Scorer + ?Sized, C: ScoringCollector + ?Sized>(
     while doc < max {
         let end = scorer.doc_id_run_end().min(max);
         while doc < end {
+            if let Some(live) = live_docs {
+                if !live.get_doc(doc) {
+                    doc = doc.saturating_add(1);
+                    continue;
+                }
+            }
             collector.collect(doc, score);
             publish(scorer, published, collector)?;
             if *published > score {
@@ -982,14 +989,9 @@ fn constant_runs_top<S: super::Scorer + ?Sized, C: ScoringCollector + ?Sized>(
             let next = doc + 1;
             let need = collector.constant_score_hits_needed().unwrap_or(0);
             if need > 0 && next < end && collector.count_losing_hits(0, score) {
-                let left = u64::try_from(end - next).unwrap_or(0);
-                let n = need.min(left);
+                let (n, to) = live_prefix(live_docs, next, end, need);
                 if collector.count_losing_hits(n, score) {
-                    // ARITH: `n <= end - next`, so the sum is at most `end`.
-                    #[allow(clippy::arithmetic_side_effects)]
-                    {
-                        doc = next + n as i32;
-                    }
+                    doc = to;
                     if n == need {
                         // The last one counted is where the loop publishes.
                         publish(scorer, published, collector)?;
@@ -1008,6 +1010,52 @@ fn constant_runs_top<S: super::Scorer + ?Sized, C: ScoringCollector + ?Sized>(
     }
     Ok(doc)
 }
+
+/// The first `need` live documents of `from..end` (all of them if fewer):
+/// how many there are, and the document just past the last one counted.
+#[allow(clippy::arithmetic_side_effects, clippy::cast_possible_truncation)]
+fn live_prefix(live_docs: Option<&FixedBitSet>, from: i32, end: i32, need: u64) -> (u64, i32) {
+    let Some(live) = live_docs else {
+        let n = need.min(u64::try_from(end.saturating_sub(from)).unwrap_or(0));
+        // ARITH: `n <= end - from`, so the sum is at most `end`.
+        #[allow(clippy::arithmetic_side_effects)]
+        return (n, from + n as i32);
+    };
+    let (from, end) = (from as usize, end as usize);
+    let words = live.words();
+    let mut counted = 0u64;
+    let mut at = from;
+    while at < end {
+        // One word, masked to `at..end`.
+        let wi = at >> 6;
+        let lo = at & 63;
+        let hi = (end - (wi << 6)).min(64);
+        let mut w = words.get(wi).copied().unwrap_or(0) >> lo;
+        if hi - lo < 64 {
+            w &= (1u64 << (hi - lo)) - 1;
+        }
+        let c = u64::from(w.count_ones());
+        if counted + c >= need {
+            // The (need - counted)-th set bit of `w` ends the prefix.
+            let mut k = need - counted;
+            let mut bit = 0usize;
+            while k > 0 {
+                bit = w.trailing_zeros() as usize;
+                w &= w - 1;
+                k -= 1;
+            }
+            return (need, (at + bit + 1) as i32);
+        }
+        counted += c;
+        at = (wi << 6) + hi;
+    }
+    (counted, end as i32)
+}
+
+/// The shortest run [`constant_runs_top`] takes: below it a run is not worth
+/// leaving the document-at-a-time loop for. A small segment's whole
+/// `match_all` run is shorter than [`DENSE_RUN_MIN`].
+const TOP_RUN_MIN: i32 = 64;
 
 /// `DenseConjunctionBulkScorer.WINDOW_SIZE / 2`: the shortest run of
 /// matches handed over as a range.
