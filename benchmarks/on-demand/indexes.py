@@ -14,10 +14,11 @@ def java(cache):
     for jar in cp.split(os.pathsep):
         digest.update(Path(jar).read_bytes())
     key = digest.hexdigest()
-    classes = cache / "classes" / key
+    # Keep cached bytecode usable across every supported JDK.
+    classes = cache / "classes" / "release-21" / key
     if not (classes / "Replay.class").exists():
         classes.mkdir(parents=True, exist_ok=True)
-        sp.run(["javac", "-cp", cp, "-d", classes, HERE / "Replay.java"], check=True)
+        sp.run(["javac", "--release", "21", "-cp", cp, "-d", classes, HERE / "Replay.java"], check=True)
     return (["java", "-Xms256m", "-Xmx2g", "--add-modules", "jdk.incubator.vector",
              "--enable-native-access=ALL-UNNAMED", "-cp", str(classes) + os.pathsep + cp, "Replay"], key)
 
