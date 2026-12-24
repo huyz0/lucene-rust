@@ -5543,6 +5543,8 @@ fn walk_bits(
     let mut w = words.get(wi).copied().unwrap_or(0) & (u64::MAX << (doc & 63));
     loop {
         if let Some(l) = live {
+            // FBS: `l` is the live docs' word slice; `slice::get` bounds the
+            // index, and a word past it reads as no live document.
             w &= l.get(wi).copied().unwrap_or(0);
         }
         while w != 0 {
@@ -5571,6 +5573,7 @@ fn walk_bits(
                         }
                         w = words[wi] & (u64::MAX << (c & 63));
                         if let Some(l) = live {
+                            // FBS: as above, a bounds-checked slice read.
                             w &= l.get(wi).copied().unwrap_or(0);
                         }
                     } else {
