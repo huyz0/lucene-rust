@@ -115,6 +115,7 @@ jobs:
             # fixtures, and the scripts the gate and the seeded runs call.
             rust:
               - *everything
+              - '.github/actions/rust-static/**'
               - 'crates/**'
               - 'fixtures/**'
               - 'benchmarks/rust-runner/**'
@@ -293,7 +294,37 @@ jobs:
           done
 
   # ---------------------------------------------------------------------------
-  # The Rust gate on x64: fmt, clippy, rustdoc, then every test under coverage.
+  # PRs can start the test build without waiting for Clippy and rustdoc.
+  # Only the combined main job writes the gate cache.
+  static-x64:
+    name: Rust static analysis (x64)
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache/restore@v4
+        with:
+          path: fixtures/.jars
+          key: data-jars-${{ hashFiles('scripts/fetch-data.py') }}
+      - name: Show toolchain
+        run: |
+          rustup show active-toolchain
+          rustc --version
+          cargo clippy --version
+          cargo fmt --version
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: gate
+          workspaces: |
+            . -> target
+            benchmarks/rust-runner -> target
+          save-if: false
+      - uses: ./.github/actions/rust-static
+
+  # ---------------------------------------------------------------------------
+  # Run plain tests on PRs. Main and manual runs keep the combined coverage gate.
   # ---------------------------------------------------------------------------
   gate-x64:
     name: gate (x64)
@@ -350,35 +381,10 @@ jobs:
         with:
           tool: cargo-llvm-cov@0.8.7,cargo-nextest
 
-      - name: Format
-        run: |
-          cargo fmt --all --check
-          cargo fmt --manifest-path benchmarks/rust-runner/Cargo.toml --check
-
-      - name: Lint
-        run: cargo clippy --workspace --all-targets -- -D warnings
-
-      # lucene-test-framework turns lucene-store's `test-util` seams on in
-      # every `--workspace` build; the shipped `-p lucene-ffi` build has them
-      # off. Lint that configuration too (scripts/gate.sh does).
-      - name: Lint lucene-store without test-util (the shipped seams)
-        run: cargo clippy -p lucene-store --lib -- -D warnings
-
-      # `benchmarks/rust-runner` is outside the workspace, so `clippy
-      # --workspace` above never compiles it. It has been left broken for
-      # several batches twice, while a stale release binary kept producing
-      # plausible numbers from pre-change code. In scripts/gate.sh too; here
-      # because CI is the copy that actually runs everywhere.
-      - name: Type-check the out-of-workspace benchmarks
-        run: cargo check --manifest-path benchmarks/rust-runner/Cargo.toml --all-targets
-
-      # rustdoc's link lints are warn-by-default and reported by none of the
-      # steps above, so a broken doc link ships through a fully green gate.
-      # See docs/mechanical-gates.md#rustdoc.
-      - name: Rustdoc link lints
-        env:
-          RUSTDOCFLAGS: -D warnings -A rustdoc::private_intra_doc_links
-        run: cargo doc --workspace --no-deps --document-private-items
+      # PRs run these same checks in parallel on their own VM.
+      - name: Rust static analysis
+        if: github.event_name != 'pull_request'
+        uses: ./.github/actions/rust-static
 
       # llvm-cov runs the tests, so there is no separate test step on x64.
       # Through nextest (COVERAGE_RUNNER, see scripts/coverage.sh): every test
@@ -1247,6 +1253,7 @@ jobs:
       - changes
       - focused
       - checks
+      - static-x64
       - gate-x64
       - gate-arm64
       - release-tests
@@ -1274,6 +1281,13 @@ jobs:
           RESULTS: ${{ toJSON(needs) }}
         run: |
           echo "$RESULTS" | jq -r 'to_entries[] | "\(.key)\t\(.value.result)"'
+          # A selected Rust PR needs both independent jobs. Main and manual
+          # runs execute the same static checks inside the coverage job.
+          echo "$RESULTS" | jq -e '
+            if .changes.outputs.rust == "true"
+            then (.["gate-x64"].result == "success" and
+              (env.GITHUB_EVENT_NAME != "pull_request" or .["static-x64"].result == "success"))
+            else true end' >/dev/null
           # A selected Java oracle must actually run, even if a job
           # condition is changed independently of the path selector.
           echo "$RESULTS" | jq -e '

@@ -35,8 +35,8 @@ turns them all on.
 | flag | turned on by | jobs |
 |---|---|---|
 | (baseline) | every broader run | `checks` |
-| `rust` | `crates/`, `fixtures/`, `scripts/`, `benchmarks/rust-runner/`, the root manifest and lockfile, toolchain, `.cargo/`, `.config/nextest.toml`, `ci.yml` | `gate (x64)`, `gate (arm64)`, `lucene-search in release`, `write-path`, `write-path-release`, `fuzz` |
-| `plugin` | the `rust` paths except the benchmarks, plus `opensearch-plugin/`, `docker/` (the optional capped test container) | `opensearch plugin`, `opensearch engine`, `opensearch YAML and highlights`, `opensearch 2.x upgrade` |
+| `rust` | `.github/actions/rust-static/`, `crates/`, `fixtures/`, `scripts/`, `benchmarks/rust-runner/`, the root manifest and lockfile, toolchain, `.cargo/`, `.config/nextest.toml`, `ci.yml` | `Rust static analysis (x64)` (PRs), `gate (x64)`, `gate (arm64)`, `lucene-search in release`, `write-path`, `write-path-release`, `fuzz` |
+| `plugin` | the `rust` paths except the benchmarks and static analysis action, plus `opensearch-plugin/`, `docker/` (the optional capped test container) | `opensearch plugin`, `opensearch engine`, `opensearch YAML and highlights`, `opensearch 2.x upgrade` |
 | `fixtures` | `fixtures/`, `scripts/`, `crates/lucene-analysis/`, `crates/lucene-test-framework/`, `ci.yml` | `fixtures are Java-produced` |
 | `snowball` | `crates/lucene-util/`, `crates/lucene-analysis/`, `scripts/`, the root files | `snowball vocabularies` |
 
@@ -78,6 +78,15 @@ manual runs by nothing. A push to `main` is not cancelled by the next merge:
 with merges every 6 to 15 minutes and a 40 minute gate, nearly every `main` run
 was cancelled and the coverage bar never reported. GitHub keeps one running and
 one pending run per group, so at most one older merge is skipped between them.
+
+## Rust checks on x64
+
+On broad Rust PRs, `Rust static analysis (x64)` runs formatting, both Clippy
+configurations, the benchmark check and rustdoc on a separate VM while
+`gate (x64)` runs workspace tests, doctests and language data-pack tests.
+Both must pass. The static job only restores dependencies and fixture jars.
+Main and manual runs invoke the same [static checks](../.github/actions/rust-static/action.yml)
+in `gate (x64)` before coverage. Focused PRs keep their existing selection.
 
 ## Coverage runs on main, not on pull requests
 
@@ -131,7 +140,7 @@ seed range in one process so the crash-window assertions still run.
 
 | job | before | now |
 |---|---|---|
-| gate (x64) | fmt, clippy, every Python gate, rustdoc, tests under llvm-cov through `cargo test`, then a release build and test of lucene-search: 47 min | fmt, clippy, rustdoc, tests under llvm-cov through `cargo nextest`; the Python gates moved to `checks`, the release tests to their own job |
+| gate (x64) | fmt, clippy, every Python gate, rustdoc, tests under llvm-cov through `cargo test`, then a release build and test of lucene-search: 47 min | PRs run static checks alongside plain nextest. Main and manual runs keep static checks with coverage. Python and release tests have their own jobs. |
 | gate (arm64) | the same as x64, coverage included: 55 min | clippy, the tests through nextest *without* instrumentation, the doctests. The coverage figure is x64's; arm64 still runs every test |
 | lucene-search in release | a step at the end of each gate (~10 min, ~9 of them building) | its own job per arch, beside the gates |
 | checks | (inside the gates, twice) | every tree-reading gate, once, on every change; `check-port-invariants.py` went from ~85 s to ~20 s (one rule redid its per-file preprocessing once per declared sentinel) |

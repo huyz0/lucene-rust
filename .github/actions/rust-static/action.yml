@@ -1,0 +1,39 @@
+name: Rust static analysis
+description: Check formatting, both Clippy configurations, benchmarks and rustdoc links.
+runs:
+  using: composite
+  steps:
+    - name: Format
+      shell: bash
+      run: |
+        cargo fmt --all --check
+        cargo fmt --manifest-path benchmarks/rust-runner/Cargo.toml --check
+
+    - name: Lint
+      shell: bash
+      run: cargo clippy --workspace --all-targets -- -D warnings
+
+    # lucene-test-framework turns lucene-store's `test-util` seams on in
+    # every `--workspace` build; the shipped `-p lucene-ffi` build has them
+    # off. Lint that configuration too (scripts/gate.sh does).
+    - name: Lint lucene-store without test-util (the shipped seams)
+      shell: bash
+      run: cargo clippy -p lucene-store --lib -- -D warnings
+
+    # `benchmarks/rust-runner` is outside the workspace, so `clippy
+    # --workspace` above never compiles it. It has been left broken for
+    # several batches twice, while a stale release binary kept producing
+    # plausible numbers from pre-change code. In scripts/gate.sh too; here
+    # because CI is the copy that actually runs everywhere.
+    - name: Type-check the out-of-workspace benchmarks
+      shell: bash
+      run: cargo check --manifest-path benchmarks/rust-runner/Cargo.toml --all-targets
+
+    # rustdoc's link lints are warn-by-default and reported by none of the
+    # steps above, so a broken doc link ships through a fully green gate.
+    # See docs/mechanical-gates.md#rustdoc.
+    - name: Rustdoc link lints
+      env:
+        RUSTDOCFLAGS: -D warnings -A rustdoc::private_intra_doc_links
+      shell: bash
+      run: cargo doc --workspace --no-deps --document-private-items
