@@ -74,3 +74,34 @@ For each Boolean width, common queries take the highest-frequency contiguous ban
 - **profiles.json** with `--profile` compares each candidate's largest flagged slowdown to base, or its most expensive baseline case if none was flagged. A separate replay samples user CPU in the Rust executable with glibc profil. Symbol attribution is approximate and excludes shared libraries and kernel time. A second binary counts allocation and reallocation requests and requested bytes over ten searches after three warmups. Requested bytes are not retained heap. Neither diagnostic runs inside the timed benchmark.
 
 Run offline checks with `python3 benchmarks/on-demand/test_validate.py`. For an end-to-end smoke check use `--mode quick --datasets synthetic --queries boolean,term,phrase --segments 4 --deletes 10`.
+
+## Synthetic tenant and large postings
+
+Run this mode locally on Linux with the same prerequisites. The manual workflow and ordinary CI do not invoke the tenant mode. No corpus download or OpenSearch installation is needed. Pick an allowed CPU. The first invocation builds two independent Git snapshots and caches two Java Lucene indexes. The Java and Rust drivers always come from the working tree. Use trusted revisions only.
+
+```sh
+scripts/bench-validate.sh tenant --base origin/main --candidate INDEX \
+  --cpu 2 --output ../tenant-run --profile
+```
+
+Use a branch or commit in place of `INDEX` for a committed candidate. Use `--docs 10000 --postings 10000 --rounds 2 --repeats 2` for a smoke run. Change `--seed` for an independent draw. Run the offline tests with `python3 benchmarks/on-demand/test_tenant.py` and `python3 benchmarks/on-demand/test_validate.py`.
+
+### Data model
+
+- The page index has 250,000 documents by default. The generator assigns exactly 20%, 45%, 25%, 7% and 3% to five word-count bands of [100,500), [500,1500), [1500,3000), [3000,10000) and [10000,30000). The last two model extracted attachment text. These are assumptions. No file parser or customer documents are involved.
+- A page has a template, a team and a project. The remaining words come from stop words, shared and tenant-wide vocabularies, department and project pools and document-specific ticket IDs. Ranks follow a discretized log-uniform draw to approximate Zipf frequencies. The synthetic tokens model vocabulary reuse, without reproducing natural sentence structure. Java EnglishAnalyzer removes stop words and stems the text. Both drivers receive analyzed query terms.
+- The second index contains five million short documents by default. Its only content is the same controlled postings used in the page index. Documents carry frequencies, positions and norms. Both indexes are force-merged into a single segment without deletions.
+- Controls add about 23 tokens to each document on average in the same body field, affecting norms. Density probes use nested prefixes of a shuffled document permutation, from one to 10,000 basis points. Both sides of each pair cover 40% of documents. Intersections cover exactly 0%, 16%, 30% and 40%, yielding unions of 80%, 64%, 50% and 40%. The 16% overlap matches the expected intersection under independence.
+- Eight-way ORs compare independently drawn 5% or 90% lists, eight identical 90% lists and one universal term plus seven dense lists. Visibility cases apply a separate shuffled 1%, 10%, 50% or 90% term filter to a three-term OR. These measure filter selectivity only. They do not exercise authorization or tenant routing.
+
+### Reading the comparison
+
+To measure selective scoring on larger leaves, repeat the tenant run with `--postings 1000000`, `5000000` and `10000000` and separate output directories. The `filter-medium`, `filter-dense` and `filter-wide` queries require 1% visibility and three or eight scoring terms. The `filter-thin` query uses a 0.1% filter. The page-only `repeated-1` and `repeated-50` queries exercise variable term frequencies.
+
+The default run tests 44 page queries and 28 large-postings queries, each at top 10 with exact and 10,000 hit thresholds. It checks the last result in every batch against an exact Java reference, including ordered IDs, absolute score tolerance 1e-5 and total-hit relation. Known counts also have independent arithmetic checks. Each case has eight measured rounds of thirteen searches per engine after warmup. Each search is timed inside the driver. Indexing, query object construction, IPC and profiling are excluded.
+
+The report compares both Rust builds with stock Java and shows the candidate against main with and without the universal-term case. The percentage changes use paired round medians. Check individual p95 values in queries.csv and repeat suspicious tails. These fixed synthetic cases have equal weight. They cannot predict production request frequency, shard fan-out or latency at 100 million documents.
+
+With `--profile`, eleven matched workloads run again outside the timing loop. Rust profiles use the existing CPU sampler and allocation counter. Java Flight Recorder starts after warmup via jcmd. The report in profiles.json counts the top frames from Java main-thread execution samples and the raw recordings are saved for local inspection. Sampling rates and attribution differ across runtimes. Compare hot functions within each engine. The profiles do not count individual block skips, norm reads or decoded postings. Raw JFR files can contain local paths and environment information. Share only reviewed summaries.
+
+Two interpretation details matter for the synthetic cases. The three-term `required` AND is an empty-intersection control because the template containing `design` cannot also contain `review`. The controlled two-term ANDs include positive intersections. Density probes and overlap pairs share a shuffled permutation and contribute to the same field length. Changing the overlap can therefore also change the distribution of BM25 norms among matching documents, especially on the thin index. Compare these as joint effects of overlap and scoring inputs.
