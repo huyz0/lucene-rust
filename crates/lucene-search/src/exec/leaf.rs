@@ -6,6 +6,7 @@
 use super::{BoxScorer, Scorer, NO_MORE_DOCS};
 use crate::bulk_scorer::TermLeg;
 use crate::Result;
+use lucene_util::fixed_bit_set::FixedBitSet;
 
 /// `TermScorer`: a [`TermLeg`] iterated through `ImpactsDISI` once the tree,
 /// running in `TOP_SCORES`, hands it a minimum competitive score (so its
@@ -252,6 +253,69 @@ impl Scorer for ConstantScorer<'_> {
             return None;
         }
         self.inner.constant_bits().map(|(set, _)| (set, self.score))
+    }
+
+    #[allow(
+        clippy::arithmetic_side_effects,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::cast_possible_wrap
+    )]
+    /// `Scorer.nextDocsAndScores`' 64 live matches, read off a cached bit set
+    /// a word at a time rather than one `advance` per document.
+    fn next_docs_and_scores(
+        &mut self,
+        up_to: i32,
+        live_docs: Option<&FixedBitSet>,
+        out: &mut crate::bulk_scorer::DocScores,
+    ) -> Result<()> {
+        let Some((set, score)) = self.constant_bits() else {
+            return super::docs_and_scores_one_by_one(self, up_to, live_docs, out);
+        };
+        let super::cache::CachedSet::Bits { bits, .. } = &*set else {
+            return super::docs_and_scores_one_by_one(self, up_to, live_docs, out);
+        };
+        out.docs.clear();
+        out.scores.clear();
+        let words = bits.words();
+        let live = live_docs.map(FixedBitSet::words);
+        let mut doc = self.doc;
+        let end = up_to.min(bits.len() as i32);
+        let mut next = doc;
+        while doc < end && out.docs.len() < super::NEXT_DOCS_BATCH {
+            let wi = (doc >> 6) as usize;
+            let mut w = words[wi] & (u64::MAX << (doc & 63));
+            if let Some(l) = live {
+                w &= l.get(wi).copied().unwrap_or(0);
+            }
+            let word_end = ((wi as i32) + 1) << 6;
+            next = word_end;
+            while w != 0 {
+                let d = ((wi as i32) << 6) + w.trailing_zeros() as i32;
+                if d >= end {
+                    next = d;
+                    break;
+                }
+                if out.docs.len() == super::NEXT_DOCS_BATCH {
+                    next = d;
+                    break;
+                }
+                out.docs.push(d);
+                out.scores.push(score);
+                w &= w - 1;
+                next = d + 1;
+            }
+            if w == 0 && next < word_end {
+                next = word_end;
+            }
+            doc = next;
+        }
+        drop(set);
+        // On the first match at or after where the batch stopped.
+        if next > self.doc {
+            self.doc = self.inner.advance(next)?;
+        }
+        Ok(())
     }
 
     fn doc_id_run_end(&self) -> i32 {
