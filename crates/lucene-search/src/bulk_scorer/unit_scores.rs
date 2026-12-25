@@ -43,15 +43,6 @@ impl TermLeg<'_> {
         }
     }
 
-    pub(crate) fn probe_score(&mut self) -> Result<f32> {
-        if let Some(unit) = &self.unit_scores {
-            if let Some(&b) = unit.bytes.get(self.cursor.doc_id() as usize) {
-                return Ok(unit.scores[b as usize]);
-            }
-        }
-        self.score()
-    }
-
     pub(super) fn masked_unit_batch(
         &mut self,
         up_to: i32,
