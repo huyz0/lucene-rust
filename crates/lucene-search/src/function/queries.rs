@@ -374,6 +374,28 @@ impl DoubleValues for WithDefault<'_> {
             Ok(self.missing)
         }
     }
+    fn batch_capable(&self) -> bool {
+        self.inner.batch_capable()
+    }
+    /// The inner values, `missing` where they have none: every document
+    /// has a value.
+    fn fill_batch(
+        &mut self,
+        docs: &[i32],
+        scores: &[f32],
+        out: &mut [f64],
+        has: &mut [bool],
+    ) -> Result<()> {
+        let n = docs.len();
+        self.inner.fill_batch(docs, scores, out, has)?;
+        for (o, h) in out[..n].iter_mut().zip(&mut has[..n]) {
+            if !*h {
+                *o = self.missing;
+                *h = true;
+            }
+        }
+        Ok(())
+    }
 }
 
 /// `FunctionScoreQuery.MultiplicativeBoostValuesSource`: the score times
@@ -508,6 +530,26 @@ impl DoubleValues for QueryBoostValues<'_> {
     }
     fn double_value(&mut self) -> Result<f64> {
         Ok(f64::from(self.boost))
+    }
+    /// The query's values are its own weight's: they never read the
+    /// scorer's score.
+    fn batch_capable(&self) -> bool {
+        true
+    }
+    /// Only whether the query matches: its score is never read.
+    fn fill_batch(
+        &mut self,
+        docs: &[i32],
+        _scores: &[f32],
+        out: &mut [f64],
+        has: &mut [bool],
+    ) -> Result<()> {
+        let boost = f64::from(self.boost);
+        for ((&doc, o), h) in docs.iter().zip(out.iter_mut()).zip(has.iter_mut()) {
+            *h = self.inner.advance_exact(doc)?;
+            *o = boost;
+        }
+        Ok(())
     }
 }
 
