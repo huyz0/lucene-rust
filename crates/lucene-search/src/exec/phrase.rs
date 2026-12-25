@@ -91,8 +91,8 @@ pub(crate) struct PhraseScorer<'a> {
     match_cost: f32,
     /// A similarity other than the default BM25, and its global bound.
     sim: Option<(Arc<dyn SimScorer>, f32)>,
-    /// Per slot, for the first-occurrence check: the current position minus
-    /// the slot, and the occurrences not yet read.
+    /// Per slot, for `ExactPhraseMatcher`: the current position minus the
+    /// term's offset, and the occurrences not yet read.
     lazy: Vec<(i32, i32)>,
     /// `PhraseQuery.getPositions()` when they are not the implicit `0..n`
     /// (`Builder.add(term, position)`), rebased so the first is `0`.
@@ -106,6 +106,19 @@ pub(crate) struct PhraseScorer<'a> {
     /// Scratch for [`merge_impacts`]: each term's level, copied.
     term_impacts: Vec<Vec<Impact>>,
     merged: Vec<Impact>,
+}
+
+impl crate::phrase_scorer::ExactLeg for PhraseTerm<'_> {
+    fn freq(&self) -> i32 {
+        self.cursor.freq()
+    }
+    #[inline]
+    fn next_position(&mut self) -> Result<i32> {
+        self.cursor.next_position()
+    }
+    fn slot(&self) -> usize {
+        self.slot
+    }
 }
 
 /// `Integer.MAX_VALUE, 1L`: the impacts Lucene reports where it knows
@@ -394,40 +407,17 @@ impl<'a> PhraseScorer<'a> {
         Ok(self.sim.as_ref().map_or(0.0, |(s, _)| s.score(freq, norm)))
     }
 
-    /// `ExactPhraseMatcher.nextMatch` from the start of the document: whether
-    /// the phrase occurs at all, reading each term's positions only as far as
-    /// the search needs. The rest are left for the cursor to skip.
-    fn exact_occurs(&mut self) -> Result<bool> {
-        // Split borrows rather than a `Vec` of `self.offset(slot)` per
-        // candidate document: this runs once per document a phrase filter
-        // checks.
-        // Slot `slot`'s offset in the phrase.
+    /// `ExactPhraseMatcher` from the start of the document: the phrase's
+    /// frequency, or whether it occurs at all when scores are not read,
+    /// reading each term's positions only as far as the matching needs.
+    fn exact_freq(&mut self) -> Result<i32> {
         let offsets = self.offsets.as_deref();
-        let offset = |slot: usize| offsets.map_or(slot as i32, |o| o[slot]);
-        let lazy = &mut self.lazy;
-        for t in self.terms.iter_mut() {
-            let first = t.cursor.next_position()?;
-            lazy[t.slot] = (first - offset(t.slot), t.cursor.freq() - 1);
-        }
-        loop {
-            // Every term must sit at the same phrase start.
-            let target = lazy.iter().map(|&(rel, _)| rel).max().unwrap_or(0);
-            let mut aligned = true;
-            for t in self.terms.iter_mut() {
-                let (rel, left) = &mut lazy[t.slot];
-                while *rel < target {
-                    if *left == 0 {
-                        return Ok(false);
-                    }
-                    *left -= 1;
-                    *rel = t.cursor.next_position()? - offset(t.slot);
-                }
-                aligned &= *rel == target;
-            }
-            if aligned {
-                return Ok(true);
-            }
-        }
+        crate::phrase_scorer::exact_phrase_freq(
+            &mut self.terms,
+            &mut self.lazy,
+            |slot| offsets.map_or(slot as i32, |o| o[slot]),
+            !self.needs_scores,
+        )
     }
 
     fn do_next(&mut self, mut doc: i32) -> Result<i32> {
@@ -547,8 +537,9 @@ impl Scorer for PhraseScorer<'_> {
                 return Ok(false);
             }
         }
-        if !self.needs_scores && self.slop == 0 {
-            return self.exact_occurs();
+        if self.slop == 0 {
+            self.freq = self.exact_freq()? as f32;
+            return Ok(self.freq > 0.0);
         }
         for t in self.terms.iter_mut() {
             let buf = &mut self.positions[t.slot];
@@ -578,9 +569,7 @@ impl Scorer for PhraseScorer<'_> {
             spilled = self.positions.iter().map(Vec::as_slice).collect();
             &spilled
         };
-        self.freq = if self.slop == 0 {
-            crate::phrase_freq_exact(slices) as f32
-        } else if !self.needs_scores {
+        self.freq = if !self.needs_scores {
             // `matches()` alone: the first match, not the frequency.
             let found = sloppy_phrase::sloppy_phrase_matches_in(
                 &mut self.scratch,

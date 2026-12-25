@@ -11,10 +11,11 @@
 //!    terms' frequencies (`PhraseMatcher.maxFreq`) -- is checked first. A
 //!    document that cannot compete is rejected **without reading a single
 //!    position**.
-//! 2. Otherwise each term's positions for this document are read into a small
-//!    reused buffer and the phrase frequency is counted exactly as the eager
-//!    path counted it ([`crate::phrase_freq_exact`] /
-//!    [`crate::sloppy_phrase::sloppy_phrase_freq`]), so scores are unchanged.
+//! 2. Otherwise an exact phrase is matched as `ExactPhraseMatcher` does
+//!    ([`exact_phrase_freq`]): each term's positions are read one at a time,
+//!    only as far as the matching needs, and the rest are left for the
+//!    cursor to step over. A sloppy phrase reads each term's positions into a
+//!    small reused buffer for [`crate::sloppy_phrase::sloppy_phrase_freq`].
 //!
 //! Positions are decoded only for documents that reach step 2, and each
 //! term's `.pos` stream is only ever stepped forward.
@@ -83,6 +84,8 @@ pub(crate) fn score_phrase<C: ScoringCollector>(
         .collect();
 
     let mut positions: Vec<Vec<i32>> = vec![Vec::new(); n];
+    // `ExactPhraseMatcher`'s per-term state, by slot.
+    let mut at_slot = vec![(0i32, 0i32); n];
     // The sloppy matcher's buffers, reused across documents.
     let mut scratch = sloppy_phrase::SloppyScratch::default();
     let unnormed = similarity::UNNORMED_NORM_INVERSE;
@@ -170,68 +173,34 @@ pub(crate) fn score_phrase<C: ScoringCollector>(
                 min_x.is_some_and(|t| max_freq * norm >= t)
             };
             if competitive {
-                // A pair whose terms each occur once in the document (most
-                // documents of a short field): one position each, read in
-                // place, matched as the buffered path below would match them.
-                let freq = match &mut legs[..] {
-                    [a, b] if a.cursor.freq() == 1 && b.cursor.freq() == 1 => {
+                let freq = if slop == 0 {
+                    exact_phrase_freq(&mut legs, &mut at_slot, |slot| slot as i32, false)? as f32
+                } else if let [a, b] = &mut legs[..] {
+                    if a.cursor.freq() == 1 && b.cursor.freq() == 1 {
+                        // A pair whose terms each occur once in the document
+                        // (most documents of a short field): one position
+                        // each, read in place. The legs stand in rarity
+                        // order: `slot` says which is the phrase's first term.
                         let pa = a.cursor.next_position().map_err(pe)?;
                         let pb = b.cursor.next_position().map_err(pe)?;
-                        // The legs stand in rarity order: `slot` says which
-                        // one is the phrase's first term.
                         let (first, second) = if a.slot == 0 { (pa, pb) } else { (pb, pa) };
-                        Some(if slop == 0 {
-                            f32::from(u8::from(second == first.wrapping_add(1)))
-                        } else {
-                            sloppy_phrase::sloppy_phrase_freq_in(
-                                &mut scratch,
-                                &[&[first], &[second]],
-                                repeats,
-                                slop,
-                            )
-                        })
-                    }
-                    _ => None,
-                };
-                let freq = if let Some(freq) = freq {
-                    freq
-                } else {
-                    for leg in legs.iter_mut() {
-                        let buf = &mut positions[leg.slot];
-                        buf.clear();
-                        // The document's `freq` positions, checked once per block.
-                        leg.cursor.positions_into(buf).map_err(pe)?;
-                    }
-                    // The buffers are in phrase order even when the rarer term
-                    // leads the conjunction. Avoid building a slice table for a pair.
-                    let freq = if let (0, [first, second]) = (slop, &positions[..]) {
-                        crate::phrase_search::phrase_freq_exact_two_count(first, second) as f32
+                        sloppy_phrase::sloppy_phrase_freq_in(
+                            &mut scratch,
+                            &[&[first], &[second]],
+                            repeats,
+                            slop,
+                        )
                     } else {
-                        // Borrowed per candidate: a stack array for any ordinary phrase, a
-                        // heap `Vec` only past eight terms.
-                        let mut inline: [&[i32]; 8] = [&[]; 8];
-                        let spilled: Vec<&[i32]>;
-                        let slices: &[&[i32]] = if n <= inline.len() {
-                            for (slot, p) in inline.iter_mut().zip(&positions) {
-                                *slot = p.as_slice();
-                            }
-                            &inline[..n]
-                        } else {
-                            spilled = positions.iter().map(|p| p.as_slice()).collect();
-                            &spilled
-                        };
-                        if slop == 0 {
-                            crate::phrase_freq_exact(slices) as f32
-                        } else {
-                            sloppy_phrase::sloppy_phrase_freq_in(
-                                &mut scratch,
-                                slices,
-                                repeats,
-                                slop,
-                            )
-                        }
-                    };
-                    freq
+                        buffered_sloppy_freq(
+                            &mut legs,
+                            &mut positions,
+                            &mut scratch,
+                            repeats,
+                            slop,
+                        )?
+                    }
+                } else {
+                    buffered_sloppy_freq(&mut legs, &mut positions, &mut scratch, repeats, slop)?
                 };
                 if freq > 0.0 {
                     let norm_inverse = match (norm_inverse, norms.as_mut()) {
@@ -247,6 +216,160 @@ pub(crate) fn score_phrase<C: ScoringCollector>(
         doc = legs[0].cursor.next_doc().map_err(pe)?;
     }
     Ok(())
+}
+
+/// Every term's positions in the document, then `SloppyPhraseMatcher`'s
+/// frequency over them.
+fn buffered_sloppy_freq(
+    legs: &mut [PhraseLeg<'_>],
+    positions: &mut [Vec<i32>],
+    scratch: &mut sloppy_phrase::SloppyScratch,
+    repeats: &sloppy_phrase::PhraseRepeats,
+    slop: u32,
+) -> Result<f32> {
+    let pe = |e| -> crate::Error { blocktree::Error::Postings(e).into() };
+    for leg in legs.iter_mut() {
+        let buf = &mut positions[leg.slot];
+        buf.clear();
+        leg.cursor.positions_into(buf).map_err(pe)?;
+    }
+    // A stack array for any ordinary phrase, a heap `Vec` only past eight terms.
+    let mut inline: [&[i32]; 8] = [&[]; 8];
+    let spilled: Vec<&[i32]>;
+    let slices: &[&[i32]] = if positions.len() <= inline.len() {
+        for (slot, p) in inline.iter_mut().zip(positions.iter()) {
+            *slot = p.as_slice();
+        }
+        &inline[..positions.len()]
+    } else {
+        spilled = positions.iter().map(|p| p.as_slice()).collect();
+        &spilled
+    };
+    Ok(sloppy_phrase::sloppy_phrase_freq_in(
+        scratch, slices, repeats, slop,
+    ))
+}
+
+/// What `ExactPhraseMatcher` reads of one phrase term in the current document.
+pub(crate) trait ExactLeg {
+    fn freq(&self) -> i32;
+    fn next_position(&mut self) -> Result<i32>;
+    /// The term's index in the phrase.
+    fn slot(&self) -> usize;
+}
+
+impl ExactLeg for PhraseLeg<'_> {
+    fn freq(&self) -> i32 {
+        self.cursor.freq()
+    }
+    #[inline]
+    fn next_position(&mut self) -> Result<i32> {
+        self.cursor
+            .next_position()
+            .map_err(|e| blocktree::Error::Postings(e).into())
+    }
+    fn slot(&self) -> usize {
+        self.slot
+    }
+}
+
+/// `ExactPhraseMatcher.reset`, then `nextMatch` until it fails: the phrase's
+/// frequency in the document, or `1` at its first occurrence when
+/// `stop_at_first`. Positions are read only as far as the matching needs:
+/// once any term runs out, the rest of every term's positions stay unread
+/// for the cursor to step over. `legs[0]` leads after each match; `at`
+/// (one entry per slot) holds each term's position minus its offset and the
+/// positions it has left.
+pub(crate) fn exact_phrase_freq<L: ExactLeg>(
+    legs: &mut [L],
+    at: &mut [(i32, i32)],
+    offset: impl Fn(usize) -> i32,
+    stop_at_first: bool,
+) -> Result<i32> {
+    if let [a, b] = legs {
+        let (oa, ob) = (offset(a.slot()), offset(b.slot()));
+        return exact_pair_freq(a, b, oa, ob, stop_at_first);
+    }
+    for leg in legs.iter_mut() {
+        let slot = leg.slot();
+        let first = leg.next_position()?;
+        at[slot] = (
+            first.wrapping_sub(offset(slot)),
+            leg.freq().saturating_sub(1),
+        );
+    }
+    let mut freq = 0i32;
+    loop {
+        // Every term must sit at the same phrase start.
+        let target = legs.iter().map(|l| at[l.slot()].0).max().unwrap_or(0);
+        let mut aligned = true;
+        for leg in legs.iter_mut() {
+            let slot = leg.slot();
+            let (rel, left) = &mut at[slot];
+            while *rel < target {
+                if *left <= 0 {
+                    return Ok(freq);
+                }
+                *left = left.saturating_sub(1);
+                *rel = leg.next_position()?.wrapping_sub(offset(slot));
+            }
+            aligned &= *rel == target;
+        }
+        if aligned {
+            freq = freq.saturating_add(1);
+            if stop_at_first {
+                return Ok(freq);
+            }
+            let Some(lead) = legs.first_mut() else {
+                return Ok(freq);
+            };
+            let slot = lead.slot();
+            let (rel, left) = &mut at[slot];
+            if *left <= 0 {
+                return Ok(freq);
+            }
+            *left = left.saturating_sub(1);
+            *rel = lead.next_position()?.wrapping_sub(offset(slot));
+        }
+    }
+}
+
+/// [`exact_phrase_freq`] for two terms: a two-pointer walk over their
+/// positions, each read only when the other has moved past it.
+#[inline]
+fn exact_pair_freq<L: ExactLeg>(
+    a: &mut L,
+    b: &mut L,
+    oa: i32,
+    ob: i32,
+    stop_at_first: bool,
+) -> Result<i32> {
+    let (mut left_a, mut left_b) = (a.freq(), b.freq());
+    let mut ra = a.next_position()?.wrapping_sub(oa);
+    let mut rb = b.next_position()?.wrapping_sub(ob);
+    let mut freq = 0i32;
+    loop {
+        if ra < rb {
+            left_a = left_a.saturating_sub(1);
+            if left_a <= 0 {
+                return Ok(freq);
+            }
+            ra = a.next_position()?.wrapping_sub(oa);
+        } else if rb < ra {
+            left_b = left_b.saturating_sub(1);
+            if left_b <= 0 {
+                return Ok(freq);
+            }
+            rb = b.next_position()?.wrapping_sub(ob);
+        } else {
+            freq = freq.saturating_add(1);
+            left_a = left_a.saturating_sub(1);
+            if stop_at_first || left_a <= 0 {
+                return Ok(freq);
+            }
+            ra = a.next_position()?.wrapping_sub(oa);
+        }
+    }
 }
 
 /// One `ImpactsDISI.advanceTarget` step of [`score_phrase`], out of line so
