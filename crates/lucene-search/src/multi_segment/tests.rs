@@ -2038,3 +2038,105 @@ fn wide_term_or_plans_by_frequency_and_preserves_scores() {
         assert!(or_cost(&carried, &global).is_none());
     }
 }
+
+/// A phrase over several segments runs as concurrent slices, as stock's
+/// concurrent segment search does, with the sequential search's hits and,
+/// for an exact count, its total.
+#[test]
+fn a_phrase_over_several_segments_runs_as_slices_with_the_same_answer() {
+    use crate::query::{PhraseQuery, SpanQuery};
+    use lucene_index::document::{Document, Store, TextField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    {
+        let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+        for seg in 0..4 {
+            for i in 0..700 {
+                let n = seg * 700 + i;
+                let body = match n % 5 {
+                    0 => "quick brown fox jumps",
+                    1 => "the quick fox",
+                    2 => "fox quick brown",
+                    3 => "quick brown dog and a quick brown fox",
+                    _ => "lazy dog",
+                };
+                let mut d = Document::new();
+                d.add(TextField::new("body", body.repeat(1 + n % 3), Store::No));
+                w.add_fields_document(&d).unwrap();
+            }
+            w.commit().unwrap();
+        }
+    }
+    let reader = crate::directory_reader::DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    assert_eq!(segments.len(), 4);
+    let fields = reader.field_norms_by_field(&["body".to_owned()]).unwrap();
+    let norms: Vec<_> = fields.iter().map(Some).collect();
+    let phrase = Clause::Phrase(PhraseQuery::new("body", vec!["quick", "brown"]));
+    let span = Clause::Span(SpanQuery::SpanNear {
+        clauses: vec![
+            SpanQuery::SpanTerm {
+                field: "body".into(),
+                term: b"quick".to_vec(),
+            },
+            SpanQuery::SpanTerm {
+                field: "body".into(),
+                term: b"fox".to_vec(),
+            },
+        ],
+        slop: 3,
+        in_order: true,
+    });
+    for clause in [phrase, span] {
+        let q = BooleanQuery {
+            must: vec![clause.clone()],
+            ..Default::default()
+        };
+        if rayon::current_num_threads() >= 2 {
+            assert!(positional_slices(&segments, &q).len() > 1, "{clause:?}");
+        }
+        let plain = BooleanQuery {
+            should: vec![Clause::Term(TermQuery::new("body", "lazy"))],
+            ..Default::default()
+        };
+        assert_eq!(positional_slices(&segments, &plain).len(), 1);
+        // Too few candidates to pay for the threads.
+        let rare = BooleanQuery {
+            must: vec![Clause::Phrase(PhraseQuery::new(
+                "body",
+                vec!["lazy", "absent"],
+            ))],
+            ..Default::default()
+        };
+        assert_eq!(positional_slices(&segments, &rare).len(), 1);
+        let global = global_boolean_stats(&segments, &q).unwrap();
+        let doc_bases: Vec<i32> = segments.iter().map(|s| s.doc_base).collect();
+        for (top, threshold) in [(10, u64::MAX), (10, 100), (3000, u64::MAX)] {
+            let (want, want_total) =
+                search_leaves_shared_counting(&doc_bases, top, threshold, |i, local| {
+                    crate::search_boolean_query_scored_segment(
+                        &segments[i],
+                        &q,
+                        norms[i],
+                        Some(&global),
+                        local,
+                    )
+                })
+                .unwrap();
+            let (got, total) = search_boolean_query_multi_segment_maxscore_counting(
+                &segments, &q, &norms, top, threshold,
+            )
+            .unwrap();
+            assert!(!want.is_empty());
+            assert_eq!(got, want, "{clause:?} {top} {threshold}");
+            if threshold == u64::MAX {
+                assert_eq!(total, want_total, "{clause:?}");
+            } else {
+                assert!(total.value >= threshold.min(want_total.value), "{total:?}");
+            }
+        }
+    }
+}
