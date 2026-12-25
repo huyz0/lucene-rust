@@ -381,6 +381,97 @@ impl MatchCounts {
     }
 }
 
+/// The most a count may hold in segment-sized bit sets at once. Lucene builds
+/// one `FixedBitSet(maxDoc)` per dense range operand; this bounds the whole
+/// plan instead, so a segment of tens of millions of documents still counts
+/// by bit sets and only one far larger falls back to the scorer.
+const COUNT_BITMAP_BYTES: usize = 16 << 20;
+
+/// Whether `bitmaps` bit sets over `max` documents fit [`COUNT_BITMAP_BYTES`].
+fn bitmaps_fit(max: i32, bitmaps: usize) -> bool {
+    usize::try_from(max)
+        .map(|m| m.div_ceil(8).saturating_mul(bitmaps))
+        .is_ok_and(|bytes| bytes <= COUNT_BITMAP_BYTES)
+}
+
+/// A lone prefix, wildcard, regexp or term-set clause whose postings
+/// outnumber the segment's bit-set words: every expanded term's documents
+/// ORed into one bit set (`DocIdSetBuilder`) and counted by popcount, instead
+/// of a document-at-a-time union of up to 16 iterators.
+fn multi_term_union(
+    seg: &crate::multi_segment::OpenSegment<'_>,
+    max: i32,
+    query: &crate::query::BooleanQuery,
+) -> Result<Option<u64>> {
+    use crate::collector::ScoringCollector;
+    let clause = match (
+        query.must.as_slice(),
+        query.filter.as_slice(),
+        query.should.as_slice(),
+        query.must_not.as_slice(),
+    ) {
+        ([c], [], [], []) | ([], [c], [], []) => c,
+        ([], [], [c], []) if query.minimum_should_match <= 1 => c,
+        _ => return Ok(None),
+    };
+    let clause = unscored_operand(clause);
+    if !is_multi_term(clause) || !bitmaps_fit(max, 1) {
+        return Ok(None);
+    }
+    let Some(doc_in) = seg.doc_in else {
+        return Ok(None);
+    };
+    let Some((field, terms, total_doc_freq)) = crate::expanded_terms(seg.fields, clause)? else {
+        return Ok(None);
+    };
+    if terms.len() < 2 || total_doc_freq < i64::from(max / 64) {
+        return Ok(None);
+    }
+    let Some(field_terms) = seg.fields.field(&field) else {
+        return Ok(None);
+    };
+    struct Count(u64);
+    impl ScoringCollector for Count {
+        fn collect(&mut self, _doc: i32, _score: f32) {
+            self.0 = self.0.saturating_add(1);
+        }
+        fn score_mode(&self) -> crate::collector::ScoreMode {
+            crate::collector::ScoreMode::CompleteNoScores
+        }
+        fn add_hits(&mut self, n: u64) -> bool {
+            self.0 = self.0.saturating_add(n);
+            true
+        }
+    }
+    let mut count = Count(0);
+    crate::exec::multi_term::bitset_constant_score_union(
+        field_terms,
+        &terms,
+        doc_in,
+        seg.live_docs,
+        max,
+        &mut count,
+    )?;
+    Ok(Some(count.0))
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Segments [`count_boolean`] answered for a segment count on this
+    /// thread, for tests.
+    pub(crate) static PLANNED_COUNTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn is_multi_term(clause: &crate::query::Clause) -> bool {
+    matches!(
+        clause,
+        crate::query::Clause::Prefix(_)
+            | crate::query::Clause::Wildcard(_)
+            | crate::query::Clause::Regexp(_)
+            | crate::query::Clause::TermInSet(_)
+    )
+}
+
 /// Plan before materializing so a sparse last clause can still lead the
 /// normal scorer. AND and OR keep their two-set path.
 fn dense_boolean(
@@ -393,9 +484,6 @@ fn dense_boolean(
     use lucene_codecs::blocktree::{FieldTerms, SeekedTerm};
     use lucene_codecs::postings::PostingsFlags;
 
-    if max > 1 << 20 {
-        return Ok(None);
-    }
     let optional = query.must.is_empty() && query.filter.is_empty();
     // Required clauses form the positive set. Subtract prohibited
     // clauses only after that set exists. Pure negatives and disjunctions
@@ -410,6 +498,17 @@ fn dense_boolean(
     }
     let union = optional && k <= 1;
     let threshold = k > 1 && k < query.should.len();
+    // The accumulator and the operand being folded in, plus the counter
+    // planes and their scratch set for an intermediate minimum.
+    let clause_count = required + query.should.len() + query.must_not.len();
+    let bitmaps = if threshold {
+        (usize::BITS - clause_count.leading_zeros()) as usize + 2
+    } else {
+        2
+    };
+    if !bitmaps_fit(max, bitmaps) {
+        return Ok(None);
+    }
     let clauses = query
         .must
         .iter()
@@ -428,6 +527,9 @@ fn dense_boolean(
             (Clause::PointsRange(_), Clause::Term(_))
             | (Clause::Term(_), Clause::PointsRange(_))
                 if union => {}
+            // A multi-term operand is otherwise a doc-at-a-time union of
+            // its terms under the conjunction or disjunction.
+            (a, b) if is_multi_term(a) || is_multi_term(b) => {}
             _ => return Ok(None),
         }
     }
@@ -441,6 +543,7 @@ fn dense_boolean(
             i64,
         ),
         Term(&'a FieldTerms, SeekedTerm, &'a DocInput<'a>),
+        MultiTerm(&'a FieldTerms, Vec<(Vec<u8>, SeekedTerm)>, &'a DocInput<'a>),
     }
     let mut plan = smallvec::SmallVec::<[Leg<'_>; 3]>::new();
     for clause in clauses {
@@ -492,6 +595,23 @@ fn dense_boolean(
                 }
                 Leg::Term(field, state, input)
             }
+            c if is_multi_term(c) => {
+                let Some(input) = seg.doc_in else {
+                    return Ok(None);
+                };
+                let Some((name, terms, total_doc_freq)) = crate::expanded_terms(seg.fields, c)?
+                else {
+                    return Ok(None);
+                };
+                let Some(field) = seg.fields.field(&name) else {
+                    return Ok(None);
+                };
+                // Bounded like a term leg: a sparse union leads the scorer.
+                if total_doc_freq <= i64::from(max >> 7) {
+                    return Ok(None);
+                }
+                Leg::MultiTerm(field, terms, input)
+            }
             _ => return Ok(None),
         };
         plan.push(leg);
@@ -524,6 +644,10 @@ fn dense_boolean(
                 }
                 FixedBitSet::from_words(words, len)
             }
+            Leg::MultiTerm(field, terms, input) => FixedBitSet::from_words(
+                crate::exec::multi_term::union_words(field, &terms, input, max)?,
+                len,
+            ),
         };
         if threshold {
             counts.add(bits, ordinal);
@@ -573,6 +697,9 @@ pub(crate) fn count_boolean(
     }
     if max < 1024 || seg.reader.is_some_and(|r| r.simpletext.is_some()) {
         return Ok(None);
+    }
+    if let Some(count) = multi_term_union(seg, max, query)? {
+        return Ok(Some(count));
     }
     if let Some(count) = dense_boolean(seg, max, query)? {
         return Ok(Some(count));
@@ -701,9 +828,9 @@ pub(crate) fn count_boolean(
             second_cursor.next_doc().map_err(pe)?;
             Right::Term(&mut second_cursor)
         }
-        // Bound the temporary range set to 32 KiB. Larger segments use
-        // the regular scorer, which can choose a sparse iterator.
-        Clause::PointsRange(q) if matches!(op, Op::And) && max <= 262144 => {
+        // One temporary range set. A sparse range on a large segment leads
+        // the regular scorer instead (checked below).
+        Clause::PointsRange(q) if matches!(op, Op::And) && bitmaps_fit(max, 1) => {
             let Some(points) = seg.points else {
                 return Ok(None);
             };
@@ -718,6 +845,16 @@ pub(crate) fn count_boolean(
             }
             let lo = pack_i64(q.min);
             let hi = pack_i64(q.max);
+            // Up to 32 KiB of bits costs little whatever the range matches.
+            // Past that, a range matching a few documents leads the scorer,
+            // which advances the term to each of them, instead of a bit per
+            // document and a pass over the term's postings.
+            if max > 262_144
+                && points.reader.estimate_range_point_count(number, &lo, &hi)?
+                    <= i64::from(max >> 7)
+            {
+                return Ok(None);
+            }
             if state.stats.doc_freq < max / 32 {
                 // Probe only the term's documents. Duplicate point values
                 // collapse to one bit before the intersection.

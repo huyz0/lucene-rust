@@ -576,9 +576,10 @@ fn masked_range_counts_match_the_scorer_on_every_leaf_shape() {
                 assert_eq!(count_boolean(&seg, &query).unwrap(), None);
             }
         }
+        // A segment past a million documents still counts by bit sets.
         let broad = pair(all.clone(), all);
         seg.max_doc = Some((1 << 20) + 1);
-        assert_eq!(count_boolean(&seg, &broad).unwrap(), None);
+        assert_eq!(count_boolean(&seg, &broad).unwrap(), Some(docs as u64));
         seg.max_doc = Some(size as i32);
         for mask in [&sparse, &half] {
             seg.live_docs = Some(mask);
@@ -781,4 +782,289 @@ fn range_exclusions_and_sparse_probes_match_scalar_membership() {
         };
         assert_eq!(count_boolean(&seg, &no_dv).unwrap(), None);
     }
+}
+
+/// 40,000 documents: `x` = i, `y` a permutation of i, `k` "a" on even
+/// documents, `w` one of 20 keywords `t00`..`t19`. Every operand below is
+/// dense enough to be counted by bit sets on a segment of a million and more.
+fn large_count_fixture() -> lucene_store::ByteBuffersDirectory {
+    use lucene_index::document::{Document, LongPoint, Store, StringField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+    for i in 0..LARGE_DOCS {
+        let mut doc = Document::new();
+        doc.add(LongPoint::new("x", &[i]).unwrap());
+        doc.add(LongPoint::new("y", &[large_y(i)]).unwrap());
+        doc.add(StringField::new(
+            "k",
+            if i % 2 == 0 { "a" } else { "b" },
+            Store::No,
+        ));
+        doc.add(StringField::new("w", format!("t{:02}", i % 20), Store::No));
+        writer.add_fields_document(&doc).unwrap();
+    }
+    writer.force_merge(1).unwrap();
+    writer.commit().unwrap();
+    dir
+}
+
+const LARGE_DOCS: i64 = 40_000;
+
+fn large_y(i: i64) -> i64 {
+    (i * 7919) % LARGE_DOCS
+}
+
+#[test]
+fn bit_set_counts_are_bounded_by_bytes_not_by_segment_size() {
+    // The old fixed cap (2^20 documents) refused a two-set AND on any
+    // larger segment; a 16 MiB budget takes two sets up to 64M documents.
+    assert!(bitmaps_fit((1 << 20) + 1, 2));
+    assert!(bitmaps_fit(64 << 20, 2));
+    assert!(!bitmaps_fit((64 << 20) + 8, 2));
+    // Eleven counter planes and two working sets for a 1,024-clause minimum.
+    assert!(bitmaps_fit(8 << 20, 13));
+    assert!(!bitmaps_fit(i32::MAX, 1));
+}
+
+#[test]
+fn dense_counts_keep_their_bit_set_plans_past_a_million_documents() {
+    use crate::directory_reader::DirectoryReader;
+    use crate::query::{BooleanQuery, Clause, PointsRangeQuery, TermQuery};
+    let dir = large_count_fixture();
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let mut opened = reader.open_segments().unwrap();
+    opened.open_points().unwrap();
+    let mut seg = opened.as_open_segments().into_iter().next().unwrap();
+    seg.cache = None;
+    let x = |lo, hi| Clause::PointsRange(PointsRangeQuery::new("x", lo, hi));
+    let y = |lo, hi| Clause::PointsRange(PointsRangeQuery::new("y", lo, hi));
+    let k = || Clause::Term(TermQuery::new("k", "a"));
+    let count = |f: &dyn Fn(i64) -> bool| (0..LARGE_DOCS).filter(|&i| f(i)).count() as u64;
+    let cases: Vec<(BooleanQuery, u64)> = vec![
+        (
+            BooleanQuery {
+                filter: vec![x(1_000, 35_000), y(5_000, 30_000), k()],
+                ..Default::default()
+            },
+            count(&|i| {
+                (1_000..=35_000).contains(&i)
+                    && (5_000..=30_000).contains(&large_y(i))
+                    && i % 2 == 0
+            }),
+        ),
+        (
+            BooleanQuery {
+                must: vec![x(0, 30_000), y(10_000, 39_999)],
+                ..Default::default()
+            },
+            count(&|i| i <= 30_000 && large_y(i) >= 10_000),
+        ),
+        (
+            BooleanQuery {
+                should: vec![k(), x(0, 20_000), y(0, 20_000)],
+                minimum_should_match: 2,
+                ..Default::default()
+            },
+            count(&|i| {
+                u8::from(i % 2 == 0) + u8::from(i <= 20_000) + u8::from(large_y(i) <= 20_000) >= 2
+            }),
+        ),
+        (
+            BooleanQuery {
+                should: vec![x(0, 20_000), y(0, 20_000), k()],
+                ..Default::default()
+            },
+            count(&|i| i <= 20_000 || large_y(i) <= 20_000 || i % 2 == 0),
+        ),
+        // A dense term and a dense range: the pair's window loop.
+        (
+            BooleanQuery {
+                must: vec![k()],
+                filter: vec![y(0, 25_000)],
+                ..Default::default()
+            },
+            count(&|i| i % 2 == 0 && large_y(i) <= 25_000),
+        ),
+    ];
+    // Bit sets sized to the claimed segment: documents past the real ones
+    // match nothing, so the counts are unchanged, but every plan has to
+    // accept a segment of a million and more documents.
+    for max in [LARGE_DOCS as i32, (1 << 20) + 1, 2_000_000] {
+        seg.max_doc = Some(max);
+        for (query, expected) in &cases {
+            assert_eq!(
+                count_boolean(&seg, query).unwrap(),
+                Some(*expected),
+                "{max} documents: {query:?}"
+            );
+        }
+    }
+    // A range matching a few documents of a large segment leads the scorer
+    // instead of a bit per document and a pass over the term.
+    seg.max_doc = Some(3_000_000);
+    let sparse = BooleanQuery {
+        must: vec![k()],
+        filter: vec![x(100, 120)],
+        ..Default::default()
+    };
+    assert_eq!(count_boolean(&seg, &sparse).unwrap(), None);
+}
+
+#[test]
+fn a_lone_dense_multi_term_clause_counts_by_one_bit_set() {
+    use crate::directory_reader::DirectoryReader;
+    use crate::query::{
+        BooleanQuery, Clause, PrefixQuery, RegexpQuery, TermInSetQuery, WildcardQuery,
+    };
+    let dir = large_count_fixture();
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let mut opened = reader.open_segments().unwrap();
+    opened.open_points().unwrap();
+    let mut seg = opened.as_open_segments().into_iter().next().unwrap();
+    seg.cache = None;
+    let per_term = (LARGE_DOCS / 20) as u64;
+    let mut live = FixedBitSet::new(LARGE_DOCS as usize);
+    live.set_range(0, LARGE_DOCS as usize);
+    for i in (0..LARGE_DOCS as usize).step_by(3) {
+        live.clear(i);
+    }
+    for (clause, terms) in [
+        (Clause::Prefix(PrefixQuery::new("w", "t")), 20),
+        (Clause::Wildcard(WildcardQuery::new("w", "t1?")), 10),
+        (Clause::Regexp(RegexpQuery::new("w", "t0[0-4]")), 5),
+        (
+            Clause::TermInSet(TermInSetQuery::new(
+                "w",
+                ["t03", "t07", "t11"].map(|t| t.as_bytes().to_vec()),
+            )),
+            3,
+        ),
+    ] {
+        let matching = |i: i64| match terms {
+            20 => true,
+            10 => i % 20 >= 10,
+            5 => i % 20 < 5,
+            _ => [3, 7, 11].contains(&(i % 20)),
+        };
+        for occur in 0..3 {
+            let mut query = BooleanQuery::default();
+            match occur {
+                0 => query.must.push(clause.clone()),
+                1 => query.filter.push(clause.clone()),
+                _ => query.should.push(clause.clone()),
+            }
+            seg.live_docs = None;
+            assert_eq!(
+                multi_term_union(&seg, LARGE_DOCS as i32, &query).unwrap(),
+                Some(per_term * terms),
+                "{clause:?}"
+            );
+            seg.live_docs = Some(&live);
+            let visible = (0..LARGE_DOCS)
+                .filter(|&i| i % 3 != 0 && matching(i))
+                .count();
+            assert_eq!(
+                multi_term_union(&seg, LARGE_DOCS as i32, &query).unwrap(),
+                Some(visible as u64),
+                "{clause:?} with deletions"
+            );
+        }
+    }
+    seg.live_docs = None;
+    // Not a lone clause: left to the scorer.
+    let pair = BooleanQuery {
+        must: vec![Clause::Prefix(PrefixQuery::new("w", "t"))],
+        must_not: vec![Clause::Prefix(PrefixQuery::new("w", "t0"))],
+        ..Default::default()
+    };
+    assert_eq!(
+        multi_term_union(&seg, LARGE_DOCS as i32, &pair).unwrap(),
+        None
+    );
+}
+
+#[test]
+fn a_multi_term_operand_joins_the_bit_set_plan() {
+    use crate::directory_reader::DirectoryReader;
+    use crate::query::{BooleanQuery, Clause, PrefixQuery, RegexpQuery, TermQuery, WildcardQuery};
+    let dir = large_count_fixture();
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let mut opened = reader.open_segments().unwrap();
+    opened.open_points().unwrap();
+    let mut seg = opened.as_open_segments().into_iter().next().unwrap();
+    seg.cache = None;
+    let mut live = FixedBitSet::new(LARGE_DOCS as usize);
+    live.set_range(0, LARGE_DOCS as usize);
+    for i in (0..LARGE_DOCS as usize).step_by(3) {
+        live.clear(i);
+    }
+    let k = |v: &str| Clause::Term(TermQuery::new("k", v.as_bytes().to_vec()));
+    let x = || Clause::PointsRange(crate::query::PointsRangeQuery::new("x", 0, 9_999));
+    let t1 = || Clause::Wildcard(WildcardQuery::new("w", "t1?"));
+    let t0 = || Clause::Regexp(RegexpQuery::new("w", "t0[0-4]"));
+    let even = |i: i64| i % 2 == 0;
+    let in_t1 = |i: i64| i % 20 >= 10;
+    let in_t0 = |i: i64| i % 20 < 5;
+    type Case = (BooleanQuery, Box<dyn Fn(i64) -> bool>);
+    let cases: Vec<Case> = vec![
+        (
+            BooleanQuery {
+                must: vec![k("a"), t1()],
+                ..Default::default()
+            },
+            Box::new(move |i| even(i) && in_t1(i)),
+        ),
+        (
+            BooleanQuery {
+                must: vec![t0()],
+                filter: vec![k("b")],
+                ..Default::default()
+            },
+            Box::new(move |i| !even(i) && in_t0(i)),
+        ),
+        (
+            BooleanQuery {
+                should: vec![k("a"), t0()],
+                ..Default::default()
+            },
+            Box::new(move |i| even(i) || in_t0(i)),
+        ),
+        (
+            BooleanQuery {
+                filter: vec![x(), t1()],
+                ..Default::default()
+            },
+            Box::new(move |i| i < 10_000 && in_t1(i)),
+        ),
+        (
+            BooleanQuery {
+                must: vec![t1()],
+                must_not: vec![k("a")],
+                ..Default::default()
+            },
+            Box::new(move |i| in_t1(i) && !even(i)),
+        ),
+    ];
+    for (query, matching) in &cases {
+        for deletes in [false, true] {
+            seg.live_docs = deletes.then_some(&live);
+            let expected = (0..LARGE_DOCS)
+                .filter(|&i| (!deletes || i % 3 != 0) && matching(i))
+                .count() as u64;
+            assert_eq!(
+                count_boolean(&seg, query).unwrap(),
+                Some(expected),
+                "{query:?} deletes={deletes}"
+            );
+        }
+    }
+    seg.live_docs = None;
+    // A sparse union leads the scorer instead.
+    let sparse = BooleanQuery {
+        must: vec![k("a"), Clause::Prefix(PrefixQuery::new("w", "zz"))],
+        ..Default::default()
+    };
+    assert_eq!(count_boolean(&seg, &sparse).unwrap(), None);
 }

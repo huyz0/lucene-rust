@@ -4227,8 +4227,20 @@ fn index_or_doc_values_fills_the_cache_from_its_index_side() {
         )));
         q.filter.push(iodv());
         IODV_PLANS.with(|p| p.borrow_mut().clear());
-        let n = searcher.count(&q).unwrap();
-        (n, IODV_PLANS.with(|p| p.borrow().clone()))
+        // Through the search, which builds the clause; a count may answer
+        // without building it.
+        struct Count(u64);
+        impl crate::collector::ScoringCollector for Count {
+            fn collect(&mut self, _doc: i32, _score: f32) {
+                self.0 += 1;
+            }
+            fn score_mode(&self) -> crate::collector::ScoreMode {
+                crate::collector::ScoreMode::CompleteNoScores
+            }
+        }
+        let mut count = Count(0);
+        searcher.search_collector(&q, &mut count).unwrap();
+        (count.0, IODV_PLANS.with(|p| p.borrow().clone()))
     };
     // A lead of 10: 80,000 / 10 > 10, so the clause is never cached, and
     // each run builds the side the lead cost picks.

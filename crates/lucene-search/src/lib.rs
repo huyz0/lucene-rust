@@ -695,6 +695,24 @@ fn stream_constant_score_clause<C: ScoringCollector>(
             collector,
         );
     }
+    // An exhaustive collector (a count, an aggregation, an exact total) takes
+    // every match, and the merge below finds each one by scanning every
+    // cursor: matches times terms. Once the postings outnumber the segment's
+    // bit-set words, OR them into one bit set as
+    // `MultiTermQueryConstantScoreBlendedWrapper`'s `DocIdSetBuilder` does,
+    // one pass over the postings whatever the term count.
+    if let Some(max_doc) = max_doc.filter(|_| collector.score_mode().is_exhaustive()) {
+        if terms.len() > 1 && total_doc_freq >= i64::from(max_doc / 64) {
+            return exec::multi_term::bitset_constant_score_union(
+                field_terms,
+                &terms,
+                doc_in,
+                live_docs,
+                max_doc,
+                collector,
+            );
+        }
+    }
     // Choose by expected work rather than by term count.
     //
     // Setting up costs one lazy cursor per term, and opening a cursor decodes
@@ -2514,6 +2532,8 @@ pub fn count_boolean_query_segment_with(
         }
     }
     if let Some(n) = weight_count::count_boolean(seg, query)? {
+        #[cfg(test)]
+        weight_count::PLANNED_COUNTS.with(|c| c.set(c.get() + 1));
         return Ok(n);
     }
     let mut count = Count(0);

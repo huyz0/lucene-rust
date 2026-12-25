@@ -638,6 +638,46 @@ impl Scorer for TermUnion<'_> {
     }
 }
 
+/// Every doc of every term, as `max_doc` bits (deleted docs included).
+#[allow(clippy::arithmetic_side_effects, clippy::cast_possible_truncation)]
+pub(crate) fn union_words(
+    field_terms: &lucene_codecs::blocktree::FieldTerms,
+    terms: &[(Vec<u8>, SeekedTerm)],
+    doc_in: &lucene_codecs::postings::DocInput<'_>,
+    max_doc: i32,
+) -> Result<Vec<u64>> {
+    let pe = |e| -> crate::Error { lucene_codecs::blocktree::Error::Postings(e).into() };
+    let nwords = (max_doc as usize).div_ceil(64);
+    let mut words = vec![0u64; nwords];
+    let end = (nwords * 64).min(i32::MAX as usize) as i32;
+    let mut reuse = None;
+    for (term, seeked) in terms {
+        if let Some(doc) = seeked.singleton_doc() {
+            if let Some(w) = words.get_mut(doc as usize >> 6) {
+                *w |= 1u64 << (doc & 63);
+            }
+            continue;
+        }
+        if seeked.stats.doc_freq <= 1 {
+            if let Some(postings) =
+                field_terms.postings_with_flags(term, Some(doc_in), PostingsFlags::DocsOnly)?
+            {
+                for &doc in &postings.docs {
+                    if let Some(w) = words.get_mut(doc as usize >> 6) {
+                        *w |= 1u64 << (doc & 63);
+                    }
+                }
+            }
+            continue;
+        }
+        let cursor =
+            field_terms.reuse_postings_for(seeked, doc_in, PostingsFlags::DocsOnly, &mut reuse)?;
+        cursor.next_doc().map_err(pe)?;
+        cursor.into_window(0, end, &mut words).map_err(pe)?;
+    }
+    Ok(words)
+}
+
 /// `MultiTermQueryConstantScoreBlendedWrapper` past 16 terms, for a
 /// collector that stops after a fixed number of constant-scored hits (the
 /// `totalHits` threshold): the 16 terms with the highest `docFreq` stay lazy
@@ -656,6 +696,19 @@ pub(crate) fn bitset_constant_score_union<C: crate::collector::ScoringCollector>
     max_doc: i32,
     collector: &mut C,
 ) -> Result<bool> {
+    // An exhaustive count (`TotalHitCountCollector`) reads every posting
+    // anyway: one set of every term, by popcount, as `DocIdStream.count()`.
+    if collector.constant_score_hits_needed().is_none() && collector.add_hits(0) {
+        let mut words = union_words(field_terms, terms, doc_in, max_doc)?;
+        if let Some(live) = live_docs {
+            for (w, l) in words.iter_mut().zip(live.words()) {
+                *w &= *l;
+            }
+        }
+        let n: u64 = words.iter().map(|w| u64::from(w.count_ones())).sum();
+        collector.add_hits(n);
+        return Ok(true);
+    }
     let pe = |e| -> crate::Error { lucene_codecs::blocktree::Error::Postings(e).into() };
     let nwords = (max_doc as usize).div_ceil(64);
     let mut words = vec![0u64; nwords];
