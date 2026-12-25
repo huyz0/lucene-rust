@@ -608,6 +608,12 @@ fn small_rewrite_is_cached(
         && q.terms.len() <= exec::multi_term::BOOLEAN_REWRITE_TERM_COUNT_THRESHOLD
 }
 
+#[cfg(test)]
+thread_local! {
+    // How many expanded terms the last `stream_constant_score_clause` read.
+    pub(crate) static STREAMED_TERMS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// Streams a constant-scoring clause's matched documents in ascending order and
 /// stops as soon as the collector cannot be beaten.
 ///
@@ -643,12 +649,25 @@ fn stream_constant_score_clause<C: ScoringCollector>(
     if collector.constant_score_hits_needed() == Some(0) {
         return Ok(true);
     }
-    let Some((field, terms, total_doc_freq)) = expanded_terms(fields, clause)? else {
+    let Some((field, mut terms, mut total_doc_freq)) = expanded_terms(fields, clause)? else {
         return Ok(false);
     };
     let Some(field_terms) = fields.field(&field) else {
         return Ok(false);
     };
+    // `MultiTermQueryConstantScoreBlendedWrapper`: a term whose `docFreq` is
+    // the field's `docCount` matches every document any other term can, so it
+    // runs alone.
+    if let Some(i) = terms
+        .iter()
+        .position(|(_, s)| s.stats.doc_freq == field_terms.doc_count)
+    {
+        let dense = terms.swap_remove(i);
+        total_doc_freq = i64::from(dense.1.stats.doc_freq);
+        terms = vec![dense];
+    }
+    #[cfg(test)]
+    STREAMED_TERMS.with(|c| c.set(terms.len()));
     let Some(doc_in) = doc_in else {
         return Ok(false);
     };
