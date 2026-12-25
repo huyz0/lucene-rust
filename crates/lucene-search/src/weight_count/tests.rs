@@ -984,3 +984,87 @@ fn a_lone_dense_multi_term_clause_counts_by_one_bit_set() {
         None
     );
 }
+
+#[test]
+fn a_multi_term_operand_joins_the_bit_set_plan() {
+    use crate::directory_reader::DirectoryReader;
+    use crate::query::{BooleanQuery, Clause, PrefixQuery, RegexpQuery, TermQuery, WildcardQuery};
+    let dir = large_count_fixture();
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let mut opened = reader.open_segments().unwrap();
+    opened.open_points().unwrap();
+    let mut seg = opened.as_open_segments().into_iter().next().unwrap();
+    seg.cache = None;
+    let mut live = FixedBitSet::new(LARGE_DOCS as usize);
+    live.set_range(0, LARGE_DOCS as usize);
+    for i in (0..LARGE_DOCS as usize).step_by(3) {
+        live.clear(i);
+    }
+    let k = |v: &str| Clause::Term(TermQuery::new("k", v.as_bytes().to_vec()));
+    let x = || Clause::PointsRange(crate::query::PointsRangeQuery::new("x", 0, 9_999));
+    let t1 = || Clause::Wildcard(WildcardQuery::new("w", "t1?"));
+    let t0 = || Clause::Regexp(RegexpQuery::new("w", "t0[0-4]"));
+    let even = |i: i64| i % 2 == 0;
+    let in_t1 = |i: i64| i % 20 >= 10;
+    let in_t0 = |i: i64| i % 20 < 5;
+    type Case = (BooleanQuery, Box<dyn Fn(i64) -> bool>);
+    let cases: Vec<Case> = vec![
+        (
+            BooleanQuery {
+                must: vec![k("a"), t1()],
+                ..Default::default()
+            },
+            Box::new(move |i| even(i) && in_t1(i)),
+        ),
+        (
+            BooleanQuery {
+                must: vec![t0()],
+                filter: vec![k("b")],
+                ..Default::default()
+            },
+            Box::new(move |i| !even(i) && in_t0(i)),
+        ),
+        (
+            BooleanQuery {
+                should: vec![k("a"), t0()],
+                ..Default::default()
+            },
+            Box::new(move |i| even(i) || in_t0(i)),
+        ),
+        (
+            BooleanQuery {
+                filter: vec![x(), t1()],
+                ..Default::default()
+            },
+            Box::new(move |i| i < 10_000 && in_t1(i)),
+        ),
+        (
+            BooleanQuery {
+                must: vec![t1()],
+                must_not: vec![k("a")],
+                ..Default::default()
+            },
+            Box::new(move |i| in_t1(i) && !even(i)),
+        ),
+    ];
+    for (query, matching) in &cases {
+        for deletes in [false, true] {
+            seg.live_docs = deletes.then_some(&live);
+            let expected = (0..LARGE_DOCS)
+                .filter(|&i| (!deletes || i % 3 != 0) && matching(i))
+                .count() as u64;
+            assert_eq!(
+                count_boolean(&seg, query).unwrap(),
+                Some(expected),
+                "{query:?} deletes={deletes}"
+            );
+        }
+    }
+    seg.live_docs = None;
+    // A sparse union leads the scorer instead.
+    let sparse = BooleanQuery {
+        must: vec![k("a"), Clause::Prefix(PrefixQuery::new("w", "zz"))],
+        ..Default::default()
+    };
+    assert_eq!(count_boolean(&seg, &sparse).unwrap(), None);
+}

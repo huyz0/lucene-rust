@@ -415,14 +415,7 @@ fn multi_term_union(
         _ => return Ok(None),
     };
     let clause = unscored_operand(clause);
-    if !matches!(
-        clause,
-        crate::query::Clause::Prefix(_)
-            | crate::query::Clause::Wildcard(_)
-            | crate::query::Clause::Regexp(_)
-            | crate::query::Clause::TermInSet(_)
-    ) || !bitmaps_fit(max, 1)
-    {
+    if !is_multi_term(clause) || !bitmaps_fit(max, 1) {
         return Ok(None);
     }
     let Some(doc_in) = seg.doc_in else {
@@ -460,6 +453,23 @@ fn multi_term_union(
         &mut count,
     )?;
     Ok(Some(count.0))
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Segments [`count_boolean`] answered for a segment count on this
+    /// thread, for tests.
+    pub(crate) static PLANNED_COUNTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn is_multi_term(clause: &crate::query::Clause) -> bool {
+    matches!(
+        clause,
+        crate::query::Clause::Prefix(_)
+            | crate::query::Clause::Wildcard(_)
+            | crate::query::Clause::Regexp(_)
+            | crate::query::Clause::TermInSet(_)
+    )
 }
 
 /// Plan before materializing so a sparse last clause can still lead the
@@ -517,6 +527,9 @@ fn dense_boolean(
             (Clause::PointsRange(_), Clause::Term(_))
             | (Clause::Term(_), Clause::PointsRange(_))
                 if union => {}
+            // A multi-term operand is otherwise a doc-at-a-time union of
+            // its terms under the conjunction or disjunction.
+            (a, b) if is_multi_term(a) || is_multi_term(b) => {}
             _ => return Ok(None),
         }
     }
@@ -530,6 +543,7 @@ fn dense_boolean(
             i64,
         ),
         Term(&'a FieldTerms, SeekedTerm, &'a DocInput<'a>),
+        MultiTerm(&'a FieldTerms, Vec<(Vec<u8>, SeekedTerm)>, &'a DocInput<'a>),
     }
     let mut plan = smallvec::SmallVec::<[Leg<'_>; 3]>::new();
     for clause in clauses {
@@ -581,6 +595,23 @@ fn dense_boolean(
                 }
                 Leg::Term(field, state, input)
             }
+            c if is_multi_term(c) => {
+                let Some(input) = seg.doc_in else {
+                    return Ok(None);
+                };
+                let Some((name, terms, total_doc_freq)) = crate::expanded_terms(seg.fields, c)?
+                else {
+                    return Ok(None);
+                };
+                let Some(field) = seg.fields.field(&name) else {
+                    return Ok(None);
+                };
+                // Bounded like a term leg: a sparse union leads the scorer.
+                if total_doc_freq <= i64::from(max >> 7) {
+                    return Ok(None);
+                }
+                Leg::MultiTerm(field, terms, input)
+            }
             _ => return Ok(None),
         };
         plan.push(leg);
@@ -613,6 +644,10 @@ fn dense_boolean(
                 }
                 FixedBitSet::from_words(words, len)
             }
+            Leg::MultiTerm(field, terms, input) => FixedBitSet::from_words(
+                crate::exec::multi_term::union_words(field, &terms, input, max)?,
+                len,
+            ),
         };
         if threshold {
             counts.add(bits, ordinal);

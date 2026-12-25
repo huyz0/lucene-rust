@@ -5395,3 +5395,56 @@ fn an_exhaustive_multi_term_count_takes_one_bit_set_not_a_cursor_merge() {
         assert_eq!(searcher.count(&q).unwrap(), expected, "{clause:?}");
     }
 }
+
+#[test]
+fn index_searcher_count_takes_the_segment_count_plans() {
+    use crate::index_searcher::IndexSearcher;
+    use crate::weight_count::PLANNED_COUNTS;
+    use lucene_index::document::{Document, Store, StringField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+    // Two segments of 4,000 documents, so each is counted on its own.
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+    for i in 0..8_000 {
+        let mut doc = Document::new();
+        doc.add(StringField::new(
+            "k",
+            if i % 2 == 0 { "a" } else { "b" },
+            Store::No,
+        ));
+        doc.add(StringField::new("w", format!("t{:02}", i % 20), Store::No));
+        writer.add_fields_document(&doc).unwrap();
+        if i == 3_999 {
+            writer.commit().unwrap();
+        }
+    }
+    writer.commit().unwrap();
+    let reader = crate::directory_reader::DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    assert_eq!(segments.len(), 2);
+    let norms = vec![None; segments.len()];
+    let searcher = IndexSearcher::new(&segments, &norms).unwrap();
+    let term = |v: &str| Clause::Term(TermQuery::new("k", v.as_bytes().to_vec()));
+    let wild = || Clause::Wildcard(WildcardQuery::new("w", "t1?"));
+    for (q, expected) in [
+        // Even documents with a term of `t10`..`t19`.
+        (BooleanQuery::new().with_must([term("a"), wild()]), 2_000),
+        (
+            BooleanQuery::new()
+                .with_should([term("a"), wild()])
+                .with_minimum_should_match(1),
+            6_000,
+        ),
+        (BooleanQuery::new().with_must([wild()]), 4_000),
+    ] {
+        PLANNED_COUNTS.with(|c| c.set(0));
+        assert_eq!(searcher.count(&q).unwrap(), expected, "{q:?}");
+        assert_eq!(
+            PLANNED_COUNTS.with(std::cell::Cell::get),
+            2,
+            "{q:?} was not counted by a bit-set plan"
+        );
+    }
+}

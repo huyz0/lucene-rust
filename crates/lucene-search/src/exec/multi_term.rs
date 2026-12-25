@@ -638,19 +638,14 @@ impl Scorer for TermUnion<'_> {
     }
 }
 
-/// `MultiTermQueryConstantScoreBlendedWrapper` past 16 terms: every expanded
-/// term's postings ORed into one segment-sized bit set (`DocIdSetBuilder`),
-/// then iterated in doc-id order at `1.0` until the collector can take no
-/// more, the remaining hits it still has to count counted by popcount.
+/// Every doc of every term, as `max_doc` bits (deleted docs included).
 #[allow(clippy::arithmetic_side_effects, clippy::cast_possible_truncation)]
-pub(crate) fn bitset_constant_score_union<C: crate::collector::ScoringCollector>(
+pub(crate) fn union_words(
     field_terms: &lucene_codecs::blocktree::FieldTerms,
     terms: &[(Vec<u8>, SeekedTerm)],
     doc_in: &lucene_codecs::postings::DocInput<'_>,
-    live_docs: Option<&FixedBitSet>,
     max_doc: i32,
-    collector: &mut C,
-) -> Result<bool> {
+) -> Result<Vec<u64>> {
     let pe = |e| -> crate::Error { lucene_codecs::blocktree::Error::Postings(e).into() };
     let nwords = (max_doc as usize).div_ceil(64);
     let mut words = vec![0u64; nwords];
@@ -680,6 +675,24 @@ pub(crate) fn bitset_constant_score_union<C: crate::collector::ScoringCollector>
         cursor.next_doc().map_err(pe)?;
         cursor.into_window(0, end, &mut words).map_err(pe)?;
     }
+    Ok(words)
+}
+
+/// `MultiTermQueryConstantScoreBlendedWrapper` past 16 terms: every expanded
+/// term's postings ORed into one segment-sized bit set (`DocIdSetBuilder`),
+/// then iterated in doc-id order at `1.0` until the collector can take no
+/// more, the remaining hits it still has to count counted by popcount.
+#[allow(clippy::arithmetic_side_effects, clippy::cast_possible_truncation)]
+pub(crate) fn bitset_constant_score_union<C: crate::collector::ScoringCollector>(
+    field_terms: &lucene_codecs::blocktree::FieldTerms,
+    terms: &[(Vec<u8>, SeekedTerm)],
+    doc_in: &lucene_codecs::postings::DocInput<'_>,
+    live_docs: Option<&FixedBitSet>,
+    max_doc: i32,
+    collector: &mut C,
+) -> Result<bool> {
+    let mut words = union_words(field_terms, terms, doc_in, max_doc)?;
+    let nwords = words.len();
     if let Some(live) = live_docs {
         for (w, l) in words.iter_mut().zip(live.words()) {
             *w &= *l;

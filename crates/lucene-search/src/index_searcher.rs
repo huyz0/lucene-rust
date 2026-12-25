@@ -855,11 +855,28 @@ impl<'s, 'a> IndexSearcher<'s, 'a> {
                     None => rest.push(i),
                 }
             }
-            if !rest.is_empty() {
-                let searched = rest.iter().filter_map(|&i| self.segments.get(i));
-                let _ = crate::prefetch::prefetch_among(searched, query);
-                self.search_leaves(query, &rest, &mut c)?;
+            if rest.is_empty() {
+                return Ok(c.0);
             }
+            let searched = rest.iter().filter_map(|&i| self.segments.get(i));
+            let _ = crate::prefetch::prefetch_among(searched, query);
+            // A count scores nothing, so with the default similarity each
+            // leaf takes the segment count path: its query cache first,
+            // then the bit-set count plans, then the search.
+            if self.similarity.is_none_or(|s| s.is_default_bm25()) {
+                let (prepared, global) = self.prepare(query)?;
+                let prepared = prepared.as_ref().unwrap_or(query);
+                for i in rest {
+                    let n = crate::count_boolean_query_segment_with(
+                        &self.segments[i],
+                        prepared,
+                        Some(&global),
+                    )?;
+                    c.0 = c.0.saturating_add(n);
+                }
+                return Ok(c.0);
+            }
+            self.search_leaves(query, &rest, &mut c)?;
             return Ok(c.0);
         }
         self.search_collector(query, &mut c)?;

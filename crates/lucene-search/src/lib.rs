@@ -2532,6 +2532,8 @@ pub fn count_boolean_query_segment_with(
         }
     }
     if let Some(n) = weight_count::count_boolean(seg, query)? {
+        #[cfg(test)]
+        weight_count::PLANNED_COUNTS.with(|c| c.set(c.get() + 1));
         return Ok(n);
     }
     let mut count = Count(0);
