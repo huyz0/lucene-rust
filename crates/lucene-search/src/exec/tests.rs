@@ -2529,10 +2529,13 @@ mod fixture {
                         // whichever bulk scorer is picked, but for
                         // `filteredOptionalBulkScorer`'s `MaxScoreBulkScorer`,
                         // which sums its optional clauses and leaves its filter
-                        // out.
+                        // out (a lone `MUST` disjunction beside a filter
+                        // is inlined into one, as `BooleanQuery.rewrite`
+                        // does).
                         if matches!(
                             b,
                             crate::exec::Bulk::Disjunction(_, Some(_), _)
+                                | crate::exec::Bulk::TermFilteredDisjunction(..)
                                 | crate::exec::Bulk::ScorerDisjunction(_, Some(_), _)
                         ) {
                             continue;

@@ -1103,36 +1103,6 @@ impl MetricCol {
     }
 }
 
-/// At most how many buckets `nodes`' results will hold, from below: what
-/// `consumeBucketsAndMaybeBreak` will count when they are built. Every
-/// histogram bucket collected is built, a terms aggregation builds up to
-/// its shard size (each owner's, so at least the smaller of that and all its
-/// keys), a range or filters aggregation its fixed buckets per owner.
-fn buckets_made(nodes: &[AggNode], states: &[State]) -> usize {
-    let mut made = 0usize;
-    for (node, state) in nodes.iter().zip(states) {
-        let (own, subs) = match (node, state) {
-            (
-                AggNode::Histogram { .. } | AggNode::DateHistogram { .. },
-                State::Keyed { keys, subs, .. },
-            ) => (keys.len(), subs.as_slice()),
-            (
-                AggNode::Terms { shard_size, .. } | AggNode::NumericTerms { shard_size, .. },
-                State::Keyed { keys, subs, .. },
-            ) => (keys.len().min(*shard_size), subs.as_slice()),
-            (AggNode::Range { .. } | AggNode::Filters { .. }, State::Fixed { docs, subs, .. }) => {
-                (docs.len(), subs.as_slice())
-            }
-            (_, State::Keyed { subs, .. } | State::Fixed { subs, .. }) => (0, subs.as_slice()),
-            _ => (0, &[][..]),
-        };
-        made = made
-            .saturating_add(own)
-            .saturating_add(buckets_made(node.subs(), subs));
-    }
-    made
-}
-
 /// The collected state of one aggregation (`BucketsAggregator` and kin).
 enum State {
     Metric(MetricCol),
@@ -4555,7 +4525,7 @@ pub fn aggregate_tree_cached(
         .fold(0, u64::saturating_add);
     let one =
         |slice: &[usize]| -> Result<std::result::Result<Vec<AggResult>, segment_cache::Inexact>> {
-            let mut states = new_states(nodes, globals.bucket_limit);
+            let mut states = new_states(nodes);
             let slice_docs: u64 = slice
                 .iter()
                 .filter_map(|&i| segments.get(i))
@@ -4609,10 +4579,8 @@ pub fn aggregate_tree_cached(
                 if !missed.is_empty() {
                     // The blocks not in the cache, collected in one reading of
                     // the segment's matches.
-                    let mut fresh: Vec<Vec<State>> = missed
-                        .iter()
-                        .map(|_| new_states(nodes, globals.bucket_limit))
-                        .collect();
+                    let mut fresh: Vec<Vec<State>> =
+                        missed.iter().map(|_| new_states(nodes)).collect();
                     let mut ranges: Vec<(i32, i32, &mut [State])> = missed
                         .iter()
                         .zip(fresh.iter_mut())
