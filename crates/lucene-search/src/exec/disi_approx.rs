@@ -227,6 +227,24 @@ impl<S: DisiSub> DisiApprox<S> {
         Ok(self.doc)
     }
 
+    /// With two lead members and no others (a two-field `combined_fields`
+    /// term, a two-term synonym), the members on the current document as
+    /// [`Self::top_list`] orders them, without building the list: the
+    /// second is `usize::MAX` when only one member is on it. `None` for
+    /// any other shape.
+    #[inline]
+    pub(crate) fn pair_top_list(&self) -> Option<[usize; 2]> {
+        if !(self.two && self.lead.len() == 2 && self.others.is_empty()) {
+            return None;
+        }
+        let (top, second) = (self.lead[0], self.lead[1]);
+        Some(if self.docs[second] == self.docs[top] {
+            [second, top]
+        } else {
+            [top, usize::MAX]
+        })
+    }
+
     /// `topList()`: the members on the current document, head first, in the
     /// order Java links them.
     pub(crate) fn top_list(&self, out: &mut Vec<usize>) {

@@ -2109,6 +2109,84 @@ mod fixture {
         );
     }
 
+    /// A lone `combined_fields` query is `BatchScoreBulkScorer` over
+    /// `CombinedFieldScorer`: a document is collected, and so counted, only
+    /// when its score reaches the minimum competitive score at that point.
+    /// The window scorer matches that rule, written out over the scorer
+    /// tree's `FreqSumScorer` one document at a time.
+    #[test]
+    fn lone_combined_field_collects_only_competitive_documents() {
+        use crate::collector::{ScoringCollector, TopDocsCollector};
+        use crate::exec::{Bulk, NO_MORE_DOCS};
+        use crate::extended_query::{CombinedFieldQuery, ExtendedQuery};
+        let reader = DirectoryReader::open(&lucene_store::FsDirectory::open(dir())).unwrap();
+        let opened = reader.open_segments().unwrap();
+        let segments = opened.as_open_segments();
+        let norms = reader.field_norms_by_field(&["body".to_string()]).unwrap();
+        let mut pruned = 0;
+        for (term, fields) in [
+            ("w0", vec![("body", 1.0f32)]),
+            ("w1", vec![("body", 1.0), ("body", 2.0)]),
+            ("w5", vec![("body", 1.5)]),
+        ] {
+            let q = CombinedFieldQuery::new(
+                term.as_bytes().to_vec(),
+                fields.iter().map(|&(f, w)| (f.to_string(), w)),
+            )
+            .unwrap();
+            let clause = Clause::Extended(Box::new(ExtendedQuery::CombinedField(q.clone())));
+            for (i, seg) in segments.iter().enumerate() {
+                let ctx = LeafContext {
+                    norms: Some(&norms[i]),
+                    ..LeafContext::for_spans(seg)
+                };
+                for threshold in [0, 100, u64::MAX] {
+                    let mut top = TopDocsCollector::with_total_hits_threshold(10, threshold);
+                    let window =
+                        crate::exec::extended::combined_field_bulk(&ctx, &q, 1.0, Mode::TopScores)
+                            .unwrap()
+                            .unwrap()
+                            .unwrap();
+                    let mut bulk = Bulk::Combined(window);
+                    assert_eq!(bulk.kind(), "combined");
+                    bulk.score(Mode::TopScores, seg.live_docs, &mut top, 0, NO_MORE_DOCS)
+                        .unwrap();
+                    let mut want = TopDocsCollector::with_total_hits_threshold(10, threshold);
+                    let mut scorer =
+                        crate::exec::build::build(&ctx, &clause, 1.0, Mode::TopScores, true)
+                            .unwrap()
+                            .unwrap();
+                    let mut doc = scorer.next_doc().unwrap();
+                    while doc != NO_MORE_DOCS {
+                        if seg.live_docs.is_none_or(|l| l.get_doc(doc)) {
+                            let score = scorer.score().unwrap();
+                            if score >= crate::bulk_scorer::min_competitive_score(&want) {
+                                want.collect(doc, score);
+                            }
+                        }
+                        doc = scorer.next_doc().unwrap();
+                    }
+                    let hits = |c: &TopDocsCollector| {
+                        c.top_docs()
+                            .iter()
+                            .map(|d| (d.doc_id, d.score.to_bits()))
+                            .collect::<Vec<_>>()
+                    };
+                    assert_eq!(hits(&top), hits(&want), "{term}, segment {i}, {threshold}");
+                    assert_eq!(
+                        top.total_hits(),
+                        want.total_hits(),
+                        "{term}, segment {i}, {threshold}"
+                    );
+                    if threshold == 100 && want.total_hits().value < scorer.cost() as u64 {
+                        pruned += 1;
+                    }
+                }
+            }
+        }
+        assert!(pruned > 0, "no run skipped a non-competitive document");
+    }
+
     #[test]
     fn sparse_leads_and_exclusions_do_not_admit_term_masks() {
         let reader = DirectoryReader::open(&lucene_store::FsDirectory::open(dir())).unwrap();
