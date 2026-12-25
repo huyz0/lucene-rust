@@ -1103,41 +1103,6 @@ impl MetricCol {
     }
 }
 
-/// A lower bound on the buckets `nodes`' results will hold: what
-/// `consumeBucketsAndMaybeBreak` will at least count when they are built, so
-/// a request stock answers is never refused. `kept` says every owning bucket
-/// of `states` will be built (top level, or under histograms, ranges and
-/// filters only); under a `terms` some owners are dropped at build, and
-/// their sub-aggregations are not counted. Every histogram bucket of a kept
-/// owner is built; a `terms` builds up to its shard size per owner, so at
-/// least the smaller of that and all its keys; a range or filters
-/// aggregation builds its fixed buckets per owner.
-fn buckets_made(nodes: &[AggNode], states: &[State], kept: bool) -> usize {
-    let mut made = 0usize;
-    for (node, state) in nodes.iter().zip(states) {
-        let (own, subs, subs_kept) = match (node, state) {
-            (
-                AggNode::Histogram { .. } | AggNode::DateHistogram { .. },
-                State::Keyed { keys, subs, .. },
-            ) => (keys.len(), subs.as_slice(), kept),
-            (
-                AggNode::Terms { shard_size, .. } | AggNode::NumericTerms { shard_size, .. },
-                State::Keyed { keys, subs, .. },
-            ) => (keys.len().min(*shard_size), subs.as_slice(), false),
-            (AggNode::Range { .. } | AggNode::Filters { .. }, State::Fixed { docs, subs, .. }) => {
-                (docs.len(), subs.as_slice(), kept)
-            }
-            (_, State::Fixed { subs, .. }) => (0, subs.as_slice(), kept),
-            (_, State::Keyed { subs, .. }) => (0, subs.as_slice(), false),
-            _ => (0, &[][..], false),
-        };
-        made = made
-            .saturating_add(if kept { own } else { 0 })
-            .saturating_add(buckets_made(node.subs(), subs, subs_kept));
-    }
-    made
-}
-
 /// The collected state of one aggregation (`BucketsAggregator` and kin).
 enum State {
     Metric(MetricCol),
