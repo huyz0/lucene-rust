@@ -14,8 +14,8 @@ use lucene_codecs::stored_fields::{FieldValue, StoredField};
 use lucene_index::index_writer::{IndexWriter, InvertedField, InvertedTerms};
 use lucene_index::segment_info::IndexSortField;
 use lucene_mvcc::{
-    Change, Document, Error, Hit, KeyRange, OpenOptions, Schema, SegmentStats, Snapshot, SortKey,
-    VersionedIndex,
+    Change, Counts, Document, Error, Hit, KeyRange, OpenOptions, Schema, SegmentStats, Snapshot,
+    SortKey, VersionedIndex,
 };
 use lucene_search::directory_reader::SegmentReader;
 use lucene_search::extended_query::{
@@ -28,6 +28,7 @@ use lucene_search::query::{
     PhraseQuery, PointsRangeQuery, PrefixQuery, RegexpQuery, TermQuery, WildcardQuery,
 };
 use lucene_search::reader::{DocValuesIterator, LeafReader};
+use lucene_search::similarities::Bm25Similarity;
 use lucene_store::byte_buffers_directory::ByteBuffersDirectory;
 use lucene_store::data_output::DataOutput;
 use lucene_store::directory::Directory;
@@ -528,6 +529,57 @@ fn some(mut cases: Vec<Case>, n: usize, rng: &mut Rng) -> Vec<Case> {
     cases
 }
 
+/// BM25 of a row's words by `counts`, those of `words`.
+fn ranked(row: &Row, words: &[String], counts: &Counts, (k1, b): (f64, f64)) -> f64 {
+    let average = counts.tokens as f64 / counts.docs as f64;
+    let short = k1 * (1.0 - b + b * row.body.len() as f64 / average);
+    let word = |(w, with): (&String, &i64)| {
+        let freq = row.body.iter().filter(|x| *x == w).count() as f64;
+        let without = (counts.docs - with) as f64;
+        (1.0 + (without + 0.5) / (*with as f64 + 0.5)).ln() * freq / (freq + short)
+    };
+    words.iter().zip(&counts.with_term).map(word).sum()
+}
+
+/// What the rows of `state` count.
+fn counted(state: &State, words: &[String]) -> Counts {
+    let with = |w: &String| state.values().filter(|r| r.body.contains(w)).count() as i64;
+    Counts {
+        docs: state.len() as i64,
+        tokens: state.values().map(|r| r.body.len() as i64).sum(),
+        with_term: words.iter().map(with).collect(),
+    }
+}
+
+/// Each row scores as the counts say, whatever the similarity.
+fn check_ranking(snapshot: &Snapshot, state: &State, rng: &mut Rng) {
+    // One of them may be in no row, one is in none.
+    let words = [rng.next(4), 4 + rng.next(8), 99].map(|w| format!("w{w}"));
+    let terms: Vec<&[u8]> = words.iter().map(|w| w.as_bytes()).collect();
+    let counts = snapshot.counts("body", &terms).unwrap();
+    // Rows that are gone may count still.
+    let least = counted(state, &words);
+    assert!(counts.docs >= least.docs && counts.tokens >= least.tokens);
+    for (all, seen) in counts.with_term.iter().zip(&least.with_term) {
+        assert!(all >= seen && *all <= counts.docs);
+    }
+    let mut query = BooleanQuery::new();
+    query.should = words.iter().map(|w| term("body", w)).collect();
+    for (k1, b) in [(1.2, 0.75), (0.4, 0.0), (3.0, 1.0)] {
+        let similarity = Bm25Similarity::new(k1, b, true).unwrap();
+        let hits = snapshot.search_with(&query, 1000, &similarity).unwrap();
+        let has = |r: &&Row| words.iter().any(|w| r.body.contains(w));
+        assert_eq!(keys(&hits).len(), state.values().filter(has).count());
+        assert!(hits.windows(2).all(|w| w[0].score >= w[1].score));
+        for h in &hits {
+            let want = ranked(&state[&h.key], &words, &counts, (k1.into(), b.into()));
+            assert!((f64::from(h.score) - want).abs() < 1e-5, "{h:?}: {want}");
+        }
+        let few = snapshot.search_with(&query, 3, &similarity).unwrap();
+        assert_eq!(few, hits[..hits.len().min(3)]);
+    }
+}
+
 /// Everything `snapshot` answers equals what `state` says.
 fn check(snapshot: &Snapshot, state: &State, rng: &mut Rng) {
     assert_eq!(snapshot.len(), state.len());
@@ -557,6 +609,7 @@ fn check(snapshot: &Snapshot, state: &State, rng: &mut Rng) {
         let few = snapshot.search(&query, 3).unwrap();
         assert_eq!(few, hits[..hits.len().min(3)]);
     }
+    check_ranking(snapshot, state, rng);
     check_columns(snapshot, state, rng);
     check_sorted(snapshot, state, rng);
     let target: Vec<f32> = (0..4).map(|_| rng.next(1000) as f32 / 100.0).collect();
@@ -1009,6 +1062,13 @@ fn buffered_scores_are_those_of_an_index_of_the_visible_rows() {
     let before = model.at(199);
     model.log.push((200, own));
     for (live, state) in [(committed, before), (mine, model.at(200))] {
+        let words = ["w0", "w1", "w9", "w99"].map(String::from);
+        let terms = words.each_ref().map(|w| w.as_bytes());
+        let counts = live.counts("body", &terms).unwrap();
+        assert_eq!(counts, counted(&state, &words));
+        let docs = live.counts("body", &[]).unwrap().docs;
+        assert_eq!(docs, state.len() as i64);
+        assert_eq!(live.counts("none", &terms[..1]).unwrap().docs, 0);
         let fresh = VersionedIndex::new(schema()).unwrap();
         let rows: Vec<_> = state.into_iter().map(|(k, r)| (k, Some(r))).collect();
         fresh.apply(1, changes(&rows)).unwrap();
