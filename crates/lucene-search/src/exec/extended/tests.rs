@@ -276,7 +276,9 @@ fn term_statistics_queries_without_the_field_have_no_scorer() {
         assert!(multi_phrase(&ctx, &q, 1.0, mode).unwrap().is_none());
     }
     let syn = SynonymQuery::new("f", [("a", 1.0), ("b", 0.5)]).unwrap();
-    assert!(synonym(&ctx, &syn, 1.0, Mode::Complete).unwrap().is_none());
+    assert!(synonym(&ctx, &syn, 1.0, Mode::Complete, true)
+        .unwrap()
+        .is_none());
     let combined = CombinedFieldQuery::new("a", [("f", 1.0), ("g", 2.0)]).unwrap();
     assert!(combined_field(&ctx, &combined, 1.0, Mode::Complete)
         .unwrap()

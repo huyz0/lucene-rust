@@ -195,7 +195,7 @@ pub(crate) fn build<'a>(
     top_level: bool,
 ) -> Result<Option<BoxScorer<'a>>> {
     match q {
-        ExtendedQuery::Synonym(s) => synonym(ctx, s, boost, mode),
+        ExtendedQuery::Synonym(s) => synonym(ctx, s, boost, mode, top_level),
         ExtendedQuery::CombinedField(c) => combined_field(ctx, c, boost, mode),
         ExtendedQuery::NGramPhrase(n) => {
             build::build(ctx, &Clause::Phrase(n.rewrite()), boost, mode, top_level)
@@ -1135,6 +1135,7 @@ fn synonym<'a>(
     q: &SynonymQuery,
     boost: f32,
     mode: Mode,
+    top_level: bool,
 ) -> Result<Option<BoxScorer<'a>>> {
     // `SynonymQuery.rewrite`: nothing is an empty boolean, and one unboosted
     // term is that term.
@@ -1199,7 +1200,8 @@ fn synonym<'a>(
             Norms::One(norms_cursor(ctx, &q.field).map(Box::new)),
             false,
         )
-        .with_impacts(mode == Mode::TopScores),
+        .with_impacts(mode == Mode::TopScores)
+        .with_windows(top_level),
     )))
 }
 
@@ -1533,10 +1535,17 @@ impl<'a> FreqSumScorer<'a> {
     }
 
     /// Prune on the members' impacts, as `SynonymWeight` does in
-    /// `TOP_SCORES`. Either way score in windows where [`window::eligible`].
+    /// `TOP_SCORES`.
     fn with_impacts(mut self, on: bool) -> Self {
         self.impacts = on;
-        if !self.combined && window::eligible(&self.weights) {
+        self
+    }
+
+    /// Score in windows where [`window::eligible`], when the scorer is the
+    /// query's own (`top_level`): a clause of a larger query is stepped by
+    /// its parent, which a window would read ahead of.
+    fn with_windows(mut self, top_level: bool) -> Self {
+        if top_level && !self.combined && window::eligible(&self.weights) {
             self.window = Some(Box::new(window::Window::new()));
         }
         self

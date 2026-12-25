@@ -2205,11 +2205,17 @@ fn a_sparse_synonym_counts_in_its_one_ranked_pass_with_the_same_answer() {
         let (syn, q) = synonym(terms);
         assert!(sparse_synonym(&segments, &syn), "{terms:?}");
         assert!(uncached_lone_matcher(&segments, &q), "{terms:?}");
-        // Every hit, collected one at a time under a threshold that never
-        // prunes (the queue never fills).
-        let (all, _) =
-            search_boolean_query_multi_segment_maxscore_counting(&segments, &q, &norms, 20_000, 1)
-                .unwrap();
+        // Every hit, collected one at a time: no batches, so no windows.
+        crate::exec::tests::BATCHES_OFF.with(|off| off.set(true));
+        let all = search_boolean_query_multi_segment_maxscore_counting(
+            &segments,
+            &q,
+            &norms,
+            20_000,
+            u64::MAX,
+        );
+        crate::exec::tests::BATCHES_OFF.with(|off| off.set(false));
+        let (all, _) = all.unwrap();
         let (every, total) = search_boolean_query_multi_segment_maxscore_counting(
             &segments,
             &q,
