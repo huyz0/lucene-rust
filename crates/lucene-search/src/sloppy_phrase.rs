@@ -968,6 +968,7 @@ fn two_slot(a: &[i32], b: &[i32], slop: u32, first_only: bool) -> f32 {
         let list = if slot == 0 { a } else { b };
         list.get(i).map(|&raw| i64::from(raw) - slot as i64)
     };
+    let lists = [a, b];
     let mut idx = [1usize, 1usize];
     let (Some(p0), Some(p1)) = (at(0, 0), at(1, 0)) else {
         return 0.0;
@@ -985,27 +986,38 @@ fn two_slot(a: &[i32], b: &[i32], slop: u32, first_only: bool) -> f32 {
         let mut next = pos[1 - pp];
         let mut found = false;
         let mut exhausted = true;
-        while let Some(p) = at(pp, idx[pp]) {
-            idx[pp] += 1;
-            pos[pp] = p;
-            if p > end {
-                end = p;
-            }
-            if p > next {
-                if match_length <= slop {
-                    found = true;
-                    exhausted = false;
-                    break;
+        // The slot being advanced changes only when it passes the other's
+        // position, so each run reads one list with its own index.
+        'advance: loop {
+            let list = lists[pp];
+            let offset = pp as i64;
+            let mut i = idx[pp];
+            while let Some(&raw) = list.get(i) {
+                i += 1;
+                let p = i64::from(raw) - offset;
+                pos[pp] = p;
+                if p > end {
+                    end = p;
                 }
-                pp = lesser(&pos);
-                next = pos[1 - pp];
-                match_length = end.saturating_sub(pos[pp]);
-            } else {
+                if p > next {
+                    idx[pp] = i;
+                    if match_length <= slop {
+                        found = true;
+                        exhausted = false;
+                        break 'advance;
+                    }
+                    pp = lesser(&pos);
+                    next = pos[1 - pp];
+                    match_length = end.saturating_sub(pos[pp]);
+                    continue 'advance;
+                }
                 let ml2 = end.saturating_sub(p);
                 if ml2 < match_length {
                     match_length = ml2;
                 }
             }
+            idx[pp] = i;
+            break;
         }
         if exhausted {
             found = match_length <= slop;
