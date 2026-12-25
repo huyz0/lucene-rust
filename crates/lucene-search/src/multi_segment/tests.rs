@@ -2161,9 +2161,11 @@ fn a_sparse_synonym_counts_in_its_one_ranked_pass_with_the_same_answer() {
         for (seg, docs) in [(0, 12_000), (1, 3_000)] {
             for i in 0..docs {
                 let mut words = vec!["x"; 1 + i % 4];
-                for (every, word) in [(31, "alpha"), (17, "beta"), (45, "gamma")] {
+                for (every, word) in [(9, "alpha"), (11, "beta"), (45, "gamma")] {
                     if i % every == 0 {
-                        words.extend(std::iter::repeat_n(word, 1 + i % 3));
+                        // The heavy occurrences sit in the first documents only, so
+                        // later blocks cannot compete with the top hits.
+                        words.extend(std::iter::repeat_n(word, if i < 600 { 5 } else { 1 }));
                     }
                 }
                 let mut d = Document::new();
@@ -2232,6 +2234,19 @@ fn a_sparse_synonym_counts_in_its_one_ranked_pass_with_the_same_answer() {
         .unwrap();
         assert_eq!(bits(&top), bits(&all[..10]), "{terms:?}");
         assert_eq!(top_total, total, "{terms:?}");
+        // Under a threshold the windows skip the blocks whose impacts cannot
+        // compete: the same top hits from fewer collected documents (with
+        // two members; a third, sparse one keeps a heavy document in every
+        // merged block, as the queue's own impacts find too).
+        let (pruned, counted) =
+            search_boolean_query_multi_segment_maxscore_counting(&segments, &q, &norms, 10, 1)
+                .unwrap();
+        assert_eq!(bits(&pruned), bits(&all[..10]), "{terms:?}");
+        let skips = if terms.len() == 2 { total.value / 4 } else { 0 };
+        assert!(
+            counted.value <= total.value - skips,
+            "{terms:?} {counted:?} of {total:?}"
+        );
     }
     let (dense, q) = synonym(&[("x", 1.0), ("alpha", 1.0)]);
     assert!(!sparse_synonym(&segments, &dense));

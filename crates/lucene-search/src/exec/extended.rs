@@ -1533,10 +1533,10 @@ impl<'a> FreqSumScorer<'a> {
     }
 
     /// Prune on the members' impacts, as `SynonymWeight` does in
-    /// `TOP_SCORES`; otherwise score in windows where [`window::eligible`].
+    /// `TOP_SCORES`. Either way score in windows where [`window::eligible`].
     fn with_impacts(mut self, on: bool) -> Self {
         self.impacts = on;
-        if !on && !self.combined && window::eligible(&self.weights) {
+        if !self.combined && window::eligible(&self.weights) {
             self.window = Some(Box::new(window::Window::new()));
         }
         self

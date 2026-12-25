@@ -1,8 +1,8 @@
-//! [`FreqSumScorer`]'s batches for a synonym scored without a threshold
-//! (an exact total): a window of documents at a time, each member's postings
-//! read straight through into the window's frequencies, in the way
-//! `BooleanScorer` buckets a disjunction, instead of a priority queue step
-//! per document.
+//! [`FreqSumScorer`]'s batches for a synonym: a window of documents at a
+//! time (under a threshold, inside one block whose impacts can compete),
+//! each member's postings read straight through into the window's
+//! frequencies, in the way `BooleanScorer` buckets a disjunction, instead of
+//! a priority queue step per document.
 //!
 //! Every document of the window gets the frequency the queue would give it:
 //! `boost * freq` per member on it, summed. The sum is read member by member
@@ -56,12 +56,21 @@ pub(super) fn next_docs_and_scores(
     out.scores.clear();
     s.batch_freqs.clear();
     loop {
-        let base = s.approx.doc_id();
+        let mut base = s.approx.doc_id();
+        // Under a threshold, `ImpactsDISI`: the window starts at the first
+        // block whose merged impacts can still compete, and ends with it.
+        let target = s.competitive_target(base)?;
+        if target > base {
+            base = s.approx.advance(target)?;
+        }
         if base >= up_to || base == NO_MORE_DOCS {
             return Ok(());
         }
         // ARITH: `base < up_to <= i32::MAX`, saturating past it.
-        let end = up_to.min(base.saturating_add(WINDOW as i32));
+        let mut end = up_to.min(base.saturating_add(WINDOW as i32));
+        if s.impacts && s.min_competitive > 0.0 && s.up_to >= base {
+            end = end.min(s.up_to.saturating_add(1));
+        }
         for (m, &w) in s.approx.subs.iter_mut().zip(&s.weights) {
             let mut doc = m.cursor.doc_id();
             if doc < base {
