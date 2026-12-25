@@ -9,12 +9,17 @@ index scan, over the doc values, so the tool only decodes what it asked for.
 The table is declared once (an index does not say which of its fields are keys,
 keywords or text) and is read as of the commit it was opened at.
 
-| Column kind | Arrow type | How it is read |
-|---|---|---|
-| `long` | `Int64` | doc values, decoded straight into the Arrow buffer |
-| `keyword` | `Dictionary(Int32, Utf8)`, or `Utf8` | sorted doc values: one dictionary for the scan and a key per row |
-| `key` | `Utf8` | stored field (one stored-fields read per row; slow for a full scan) |
-| `text`, `vector` | not readable | searched by `match_text` and `knn` in SQL |
+Each column is declared with a *kind*, which says how the field was indexed and so how it can be read:
+
+| Column kind | Declare it for | Arrow type | How it is read |
+|---|---|---|---|
+| `long` | a numeric, `date` or `boolean` field with doc values (the per-document column store Lucene keeps for sorting and aggregations) | `Int64` | doc values, decoded straight into the Arrow buffer |
+| `keyword` | a `keyword` field with doc values and a modest number of distinct values (host names, status labels) | `Dictionary(Int32, Utf8)`, or `Utf8` with `dictionary=False` | sorted doc values: one dictionary of the distinct strings for the scan and an integer key per row |
+| `key` | a unique id that is stored but has no doc values, such as `_id` or a request id | `Utf8` | stored field (one stored-fields read per row; slow for a full scan, fine for a filtered one) |
+| `text`, `vector` | analysed text and vectors | not readable as columns | searched by `match_text` and `knn` in SQL |
+
+For an index with `ts` (date), `status` (integer), `host` (keyword) and `id` (stored id), the
+declaration is `{"id": "key", "ts": "long", "status": "long", "host": "keyword"}`.
 
 ## What a column can hold
 

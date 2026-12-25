@@ -254,9 +254,19 @@ This is per node. Its counters are totals since the node started:
 | `fallbacks.<reason>` | searches OpenSearch answered, by reason ([the list](feature-matrix.md#falls-back-and-why)) | stable; a reason you did not expect is a query shape to look at |
 | `accelerated_errors` | accelerated calls that failed and were re-run on the fallback path | **0**. Each one is logged; see [Failure signatures](#failure-signatures) |
 | `open_accelerated_readers` | accelerated readers held (one per open searcher reader) | tracks refreshes; steady growth under steady traffic is a leak |
-| `accelerated_fetches`, `accelerated_sequential_fetches`, `fetch_nanos` (`accelerated`, `fallback`) | accelerated stored-field reads and the time on each path | |
-| `query_phase_nanos` (`accelerated`, `fallback`), `analyzed_values` (`accelerated`, `fallback`) | query-phase time and analyzed text values, per path | |
-| `engines.accelerated`, `engines.standard`, `engines.nrt_replica`, `engines.accelerated_indexer` | engines built on this node, by kind | `accelerated` matches the accelerated-engine shard copies placed here |
+| `accelerated_fetches` | documents whose stored fields (`_source`, `_id`, `stored_fields`) the native reader served in fetch and GET | grows with hits returned |
+| `accelerated_sequential_fetches` | the part of `accelerated_fetches` read as a run of adjacent hits, decoded once per compressed block | |
+| `fetch_nanos.accelerated`, `fetch_nanos.fallback` | total time spent reading stored fields on each path, in nanoseconds | `fallback` near 0 |
+| `query_phase_nanos.accelerated`, `query_phase_nanos.fallback` | total query-phase time (finding and scoring matches, aggregating) on each path, in nanoseconds | |
+| `analyzed_values.accelerated`, `analyzed_values.fallback` | text field values the accelerated writer analysed (split into terms) natively, and those analysed by OpenSearch's analyser in Java because that analyser has no native counterpart | `fallback` near 0 |
+| `engines.accelerated` | shard copies on this node served by the accelerated engine | matches the accelerated-engine shard copies placed here |
+| `engines.accelerated_follower` | cross-cluster replication follower shards served by the accelerated engine | one per such follower |
+| `engines.standard` | shard copies of accelerated-engine indices served by OpenSearch's engine instead (fallback or `node_enabled: false`) | 0 unless you rolled back |
+| `engines.nrt_replica` | segment-replication replicas, which copy segments from their primary and run OpenSearch's read-only engine | one per such replica |
+| `engines.accelerated_indexer` | accelerated engines wrapped so they can act as segment-replication primaries or CCR followers | |
+
+Example: a reading of `{"accelerated_queries": 9800, "fallbacks": {"query_ScriptScoreQuery": 200}, "accelerated_errors": 0}`
+means 98% of searches ran natively and every fallback was a `script_score` query.
 
 ### How much runs native
 

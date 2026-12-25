@@ -85,10 +85,10 @@ create or retire. Parameters:
 
 | Parameter | Default | Meaning |
 |---|---|---|
-| `target_cluster_size` | `384` (16 to 65,536) | Vectors per cluster. Larger clusters mean fewer, longer reads. |
-| `quantizer` | `bbq` | The code used to rank candidates: `bbq` (1 bit), `osq2`, `osq4`, `osq7`, `erq2` to `erq8` (Extended RaBitQ, 2 to 8 bits), `rabitq` (1 bit), `pq4`, `pq4_quality`, `pq4_compact`, or `auto`, which compares four PQ4 group widths with `bbq`, `osq2` and `erq2` to `erq4` per segment. |
+| `target_cluster_size` | `384` (16 to 65,536) | Vectors per cluster (a *cluster*, or list, is a group of nearby vectors stored together, with its centre point used to decide which lists a query opens). Larger clusters mean fewer, longer reads. |
+| `quantizer` | `bbq` | The compressed code scanned to rank candidates before reranking: `bbq` (1 bit per coordinate), `osq2`, `osq4`, `osq7` (2, 4, 7 bits), `rabitq` (rotated, 1 bit), `erq2` to `erq8` (rotated, 2 to 8 bits), `pq4_quality`, `pq4`, `pq4_compact` (one 4-bit label per 4, 6 or 8 coordinates), or `auto`, which compares candidates on a sample of each segment. What each code is and its size: [search codes](../vectors/support.md#search-codes). |
 | `encoder` | none | Stock's `{"name": "pq", "parameters": {"m": M, "code_size": B}}` in place of `quantizer`: Faiss-style product codes, `m` dividing the dimension, 1 to 8 bits per label. Also on `hnsw` and `disk_hnsw`. See [Faiss-style PQ](../vectors/pq4.md#faiss-style-pq-on-the-extended-engine). |
-| `rerank_encoding` | `half_float` | How the copy used for reranking is stored: `float`, `half_float`, `bfloat16` or `int8`. `half_float` measured no recall loss against `float` and about a quarter less disk. |
+| `rerank_encoding` | `half_float` | How the copy used for reranking (scoring the shortlist precisely) is stored: `float` (32-bit), `half_float` (16-bit), `bfloat16` (16-bit with float's range) or `int8` (8-bit difference from the list centre). `half_float` measured no recall loss against `float` and about a quarter less disk. [Details](../vectors/support.md#reranking-copy-rerank_encoding). |
 
 Search with `method_parameters.nprobes` (clusters visited). Leave it out to use the calibrated
 default, or set `index.knn.target_recall` to let the shard choose it ([below](#target-a-recall)).
@@ -225,7 +225,13 @@ candidates to reach it. Every target was met on held-out queries.
 
 `group_by` (a keyword or number field with doc values) and `group_size` on a `knn` query return the
 best `group_size` documents of each of the best `k` groups, which is what a document-chunk index
-wants. Compared with a collapsed search or an oversampled search grouped by the client, it finds all
+wants: with one document per chunk of a PDF and `group_by: "file_id"`, `k: 5, group_size: 2` returns
+the two best chunks of each of the five best files.
+
+```json
+{ "query": { "knn": { "emb": { "vector": [0.1, 0.2], "k": 5, "group_by": "file_id", "group_size": 2 } } } }
+```
+ Compared with a collapsed search or an oversampled search grouped by the client, it finds all
 `k` groups at higher recall; see the [grouped k-NN report](../reference/benchmarks/knn-grouped.md).
 
 ## Multi-vector (late interaction)
@@ -237,7 +243,7 @@ each document by the sum, over query tokens, of the best match among the documen
 "colbert": { "type": "multi_vector", "dimension": 96, "encoding": "float16", "pooled": true }
 ```
 
-`encoding` is `float16` (default), `float` or `int8`. With `pooled: true` each document's mean token
+`encoding` is how each token vector is stored: `float16` (default, 2 bytes per coordinate, values within ±65,504), `float` (4 bytes, exact) or `int8` (1 byte per coordinate plus one scale per token, each coordinate rounded to a multiple of that scale). With `pooled: true` each document's mean token
 is also indexed in a hidden HNSW field, so `max_sim`'s `candidates` can select the nearest documents
 first instead of scoring every document. `query_vectors`, `filter` and `boost` work as in a `knn`
 query.

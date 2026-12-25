@@ -28,7 +28,7 @@ The extended writer builds a Lucene-style graph and stores a short [quantized co
 
 ## Tune the walk
 
-Choose `rabitq`, `erq2` through `erq8`, or a [PQ4 profile](pq4.md). In place of `quantizer` you can also give stock's `encoder` `pq` with `m` and a `code_size` from 1 to 8 ([Faiss-style PQ](pq4.md#faiss-style-pq-on-the-extended-engine)). Stock Faiss HNSW takes only 8-bit labels. The default is `erq2`. Use a fixed code here. Automatic selection depends on IVF cluster calibration and is rejected for graphs.
+Choose `rabitq`, `erq2` through `erq8`, or a [PQ4 profile](pq4.md) ([what each code is](support.md#search-codes)). In place of `quantizer` you can also give stock's `encoder` `pq` with `m` and a `code_size` from 1 to 8 ([Faiss-style PQ](pq4.md#faiss-style-pq-on-the-extended-engine)). Stock Faiss HNSW takes only 8-bit labels. The default is `erq2`. Use a fixed code here. Automatic selection depends on IVF cluster calibration and is rejected for graphs.
 
 If the top hits are accurately scored but incomplete, raise `ef_search` before rebuilding. If query latency rises sharply with little recall improvement, compare a wider code on a separate index. Reranking cannot rescue a neighbour the walk never discovered.
 

@@ -13,11 +13,24 @@ Settings: [Hot rows](../settings.md#hot-rows).
 | `index.hot_tier.min_update_rate` | `1.0` updates per second per row (0.5 to 100) | A row is held only after it is updated faster than this. |
 | `indices.hot_tier.max_memory` (node) | `2%` of heap, native memory, `0` lifts it | All shards' tiers together; shards that hold anything share it equally. |
 
+For example, a page-view counter updated 50 times a second:
+
+```http
+POST /pages/_update/home
+{"script": {"source": "ctx._source.views += 1"}}
+```
+
+With a 1-second refresh, stock indexes 50 versions of `home` per second and merges 49 of them away.
+With the hot tier, once `home` is updated faster than `min_update_rate`, each update replaces the held
+copy and one version per refresh is indexed. Searches and `GET /pages/_doc/home` return the same values
+as on stock.
+
 ## What you get and what to expect
 
 - Indexing CPU and merge work fall in proportion to how often hot rows repeat within a refresh.
 - Rows updated once, bulk updates and slow trickles never enter it. A shard that nothing updates holds
-  nothing: the heat sketch is allocated only as updates arrive and is freed when the counts decay (about
+  nothing: the heat sketch (a small fixed-size table that estimates how often each id is updated, without
+keeping a counter per id) is allocated only as updates arrive and is freed when the counts decay (about
   7 KB for the first update of a row on a shard).
 - The writer applies an operation immediately if it does not fit the budget. A smaller
   budget leaves fewer opportunities to combine updates.
