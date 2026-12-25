@@ -1759,6 +1759,22 @@ mod batches {
         let float_f = || -> Arc<dyn ValueSource> { Arc::new(FloatFieldSource::new("f")) };
         let mut out = Vec::new();
         for w in ["a", "b", "c"] {
+            // `boostByQuery` (OpenSearch's `boosting`): a term demoted where
+            // another term, or a two-phase function match, matches.
+            for (other, boost) in [("b", 0.2f32), ("c", 0.5)] {
+                out.push(one(FunctionScoreQuery::boost_by_query(
+                    term(w),
+                    term(other),
+                    boost,
+                )
+                .into()));
+            }
+            out.push(one(FunctionScoreQuery::boost_by_query(
+                term(w),
+                FunctionMatchQuery::new(dvs::from_int_field("i"), Arc::new(|v| v > 500.0)),
+                0.3,
+            )
+            .into()));
             out.push(one(FunctionScoreQuery::new(
                 term(w),
                 dvs::from_float_field("f"),
