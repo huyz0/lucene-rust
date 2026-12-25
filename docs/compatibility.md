@@ -79,6 +79,14 @@ for the accelerated engine refuses those documents one by one.
 
 ### 3.3 Settings the plugin adds (defaults)
 
+What each setting does, its values and an example are on [Plugin settings](../site/src/settings.md);
+this table says only how each one relates to stock. The **Status** words mean:
+
+- **opt-in**: off by default; with the default, behaviour and files are stock's.
+- **on by default**: changes how the plugin works internally but returns the same results as stock.
+- **extended**: a stock behaviour this plugin widens, as described in the row.
+- **stock's IO**, **a cap**, **rollback switch**: the default leaves stock behaviour in place.
+
 | Setting | Default | Status |
 |---|---|---|
 | `indices.engine.accelerated.default` / `index.engine.accelerated` | `true` / node default | **extended**: every index without its own setting runs on the accelerated engine and stores no setting, so stock still opens it. Indices created on 2.x are included; segments from Lucene 9 are read as they are |

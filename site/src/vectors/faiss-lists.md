@@ -6,7 +6,7 @@ Like stock Faiss, this engine decodes each segment's lists into memory when the 
 
 Use this method when you want a baseline for list selection or already have Faiss mappings. If reading the full vectors is expensive, try [Faiss PQ with residual codes](faiss-pq.md) or compare [extended IVF](ivf.md#from-a-list-to-the-final-two-pages) at the same recall.
 
-`nlist` defaults to 4 and accepts 1 through 20,000. A query visits one list by default. With four lists, compare one, two and four probes. When increasing `nlist` on a larger field, retune the probe count. In the linked GloVe experiment with 512 lists, recall@10 rose from 0.50 at one probe to 0.99 at 64.
+`nlist` is the number of lists each segment's vectors are split into; it defaults to 4 and accepts 1 through 20,000. `nprobes`, set in the query's `method_parameters`, is how many of those lists a query visits, one by default. With 1,000,000 vectors and `nlist` 1,000, each list holds about 1,000 vectors, so `nprobes` 16 compares the query with about 16,000 of them. With four lists, compare one, two and four probes. When increasing `nlist` on a larger field, retune the probe count. In the linked GloVe experiment with 512 lists, recall@10 rose from 0.50 at one probe to 0.99 at 64.
 
 A direct mapping builds each segment locally and scans fewer than 16 vectors exactly. To keep list centres fixed across segments and indexes, [train a shared model](faiss-models.md). The extended engine's cluster size, code selection and adaptive recall settings do not apply here.
 

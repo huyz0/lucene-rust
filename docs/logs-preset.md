@@ -8,6 +8,18 @@ nothing until an index template names them in `composed_of`:
 | `logs_preset@settings` | the accelerated engine (`index.engine.accelerated`), index sort `@timestamp` descending, paged zstd stored fields (`index.codec.stored_fields.page_aligned`), zstd term blocks (`index.codec.terms_compression: zstd`), adaptive doc values (`index.codec.adaptive_doc_values`) |
 | `logs_preset@mappings` | `@timestamp` as `date` with a doc-values skip index (`skip_list`) beside its points; `host.name`, `service.name`, `log.level` as `keyword` with doc values only (`index: false`); `http.response.status_code`, `event.duration` and every dynamically mapped number as doc values with a skip index only; other dynamic strings as `keyword` (`ignore_above: 1024`); `message` as `text` without norms (positions kept, so phrases stay fast); `trace.id` and `span.id` as `hex_id` (lowercase hex ids indexed and doc-valued as their bytes) |
 
+Terms used in the table:
+
+- A **doc-values skip index** (`skip_list`) stores the minimum and maximum of each block of documents
+  beside a field's doc values, so a range filter skips blocks whose values cannot match without reading
+  them. It replaces the points index (a separate tree built for range queries) where the field is only
+  filtered within a time range.
+- **Doc values only** (`index: false`) keeps the column used for filters, sorts and aggregations but
+  no inverted index. A `term` filter on `log.level` still works, by scanning the column, which is
+  cheap when a time range has already narrowed the documents.
+- **Without norms** drops the per-document length factor used in relevance scoring. Logs are rarely
+  ranked by relevance, and it saves a byte per document per field.
+
 Opt in per index template:
 
 ```
@@ -28,11 +40,14 @@ a field the preset maps differently (a `host.name` you filter on without a
 time range, say, or a `trace.id` you search with `prefix` or `wildcard`, which
 `hex_id` refuses) is overridden there.
 
-`index.derived_source.enabled` is left to the index template because it is a
-trade: it drops the stored `_source` copy (the largest saving below) and adds
+`index.derived_source.enabled` (stock OpenSearch's derived source: `_source` is
+not stored but rebuilt from the other fields when a hit is fetched) is left to the
+index template because it is a trade: it drops the stored `_source` copy (the largest saving below) and adds
 1-3 ms to a search returning 100 hits, since each hit's `_source` is rebuilt
 from doc values and stored fields. With it, map `message` as `pattern_text`
-too, as above: the message is then kept as a template plus its variables,
+too, as above: the message is then kept as a template plus its variables
+(`user 4211 logged in from 10.0.0.7` becomes the template `user <*> logged in from <*>`,
+stored once, plus `4211` and `10.0.0.7` for this event),
 42 MiB less on the corpus below, for about 1 ms more per phrase and 3 ms more
 per newest-100 tail. Without derived source `pattern_text` costs space (the
 variables are stored beside `_source`: 35 MiB more), so the mappings template

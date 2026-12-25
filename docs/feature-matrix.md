@@ -47,6 +47,16 @@ request shapes, native against OpenSearch's path on the same shard.
 
 ## Search
 
+How to read the **Native** column:
+
+- ✅ runs on the accelerated path, with answers checked against OpenSearch's on the same shard.
+- ↩ is answered by OpenSearch's own code (a fallback). The request still succeeds with stock's answer;
+  the stats count it under the reason in the notes, for example `aggregations`.
+- ? depends on what OpenSearch rewrites the query into; measure it with the stats below.
+
+Example: a `match` query with a `terms` aggregation runs natively; the same request with a
+`script_fields` entry runs its query natively and its script fields in OpenSearch's fetch phase.
+
 ### Queries
 
 Each ✅ row is exercised by `scripts/verify-opensearch.sh`, native against
