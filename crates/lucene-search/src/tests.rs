@@ -5388,7 +5388,10 @@ fn an_exhaustive_multi_term_count_takes_one_bit_set_not_a_cursor_merge() {
         let mut probe = Probe::default();
         searcher.search_collector(&q, &mut probe).unwrap();
         assert_eq!(probe.one_by_one + probe.counted, expected, "{clause:?}");
-        assert_eq!(probe.one_by_one, 0, "{clause:?} was collected document by document");
+        assert_eq!(
+            probe.one_by_one, 0,
+            "{clause:?} was collected document by document"
+        );
         assert_eq!(searcher.count(&q).unwrap(), expected, "{clause:?}");
     }
 }

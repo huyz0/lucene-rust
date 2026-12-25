@@ -797,7 +797,11 @@ fn large_count_fixture() -> lucene_store::ByteBuffersDirectory {
         let mut doc = Document::new();
         doc.add(LongPoint::new("x", &[i]).unwrap());
         doc.add(LongPoint::new("y", &[large_y(i)]).unwrap());
-        doc.add(StringField::new("k", if i % 2 == 0 { "a" } else { "b" }, Store::No));
+        doc.add(StringField::new(
+            "k",
+            if i % 2 == 0 { "a" } else { "b" },
+            Store::No,
+        ));
         doc.add(StringField::new("w", format!("t{:02}", i % 20), Store::No));
         writer.add_fields_document(&doc).unwrap();
     }
@@ -958,7 +962,9 @@ fn a_lone_dense_multi_term_clause_counts_by_one_bit_set() {
                 "{clause:?}"
             );
             seg.live_docs = Some(&live);
-            let visible = (0..LARGE_DOCS).filter(|&i| i % 3 != 0 && matching(i)).count();
+            let visible = (0..LARGE_DOCS)
+                .filter(|&i| i % 3 != 0 && matching(i))
+                .count();
             assert_eq!(
                 multi_term_union(&seg, LARGE_DOCS as i32, &query).unwrap(),
                 Some(visible as u64),
@@ -973,5 +979,8 @@ fn a_lone_dense_multi_term_clause_counts_by_one_bit_set() {
         must_not: vec![Clause::Prefix(PrefixQuery::new("w", "t0"))],
         ..Default::default()
     };
-    assert_eq!(multi_term_union(&seg, LARGE_DOCS as i32, &pair).unwrap(), None);
+    assert_eq!(
+        multi_term_union(&seg, LARGE_DOCS as i32, &pair).unwrap(),
+        None
+    );
 }
