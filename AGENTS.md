@@ -70,8 +70,10 @@ hardcode) and stay tracked.
    ported, partially ported, or deliberately deferred: a row in the area
    file under `docs/parity/` (index: `docs/parity.md`), current facts only.
    See **parity-tracking**.
-8. **Docs say only what readers do not already know** (`site/`, `docs/`): say standard Lucene/OpenSearch
-   behaviour works as stock in one line, then list only what is unique. See `site/src/learn/writing.md`.
+8. **Docs say only what readers do not already know, and explain everything they name** (`site/`, `docs/`):
+   say standard Lucene/OpenSearch behaviour works as stock in one line, then list only what is unique; every
+   type, value, parameter, setting and concept a page names gets a plain explanation and an example. See
+   `site/src/learn/writing.md`.
 8. **Over 95% line coverage, per file, from day one.** Differential fixture tests
    prove format fidelity; unit tests (inspired by Lucene's own JUnit tests,
    not transliterated from them) prove the decoder's own boundary/error

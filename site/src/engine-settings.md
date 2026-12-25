@@ -28,6 +28,13 @@ Read once, when the library first needs them, then cached. A change needs a proc
 | `MIMALLOC_PURGE_DELAY` | managed | The allocator's purge delay. By default the library keeps it at 0 while writes arrive and returns it to the allocator's default a few seconds after the last one; setting this variable pins it. | [Memory and storage](settings.md#memory-and-storage) |
 | `PAGE_CACHE_FAULT_HANDLING` | faulting thread | `threads` serves page cache faults on handler threads; anything else serves them on the faulting thread. | [Storage and encryption](reference/pluggable-storage.md) |
 
+Set them in the environment of the process that loads the library, for example to keep a node on AVX2 kernels
+while you compare CPUs:
+
+```sh
+ACCELERATED_SIMD=avx2 ACCELERATED_INDEX_NICE=10 bin/opensearch
+```
+
 Two more exist for diagnosis and are not meant for production: `ACCELERATED_LIVE_TIMING` (any value)
 prints the count, total and worst time of each realtime search phase to standard error every five
 seconds, and `ACCELERATED_NO_SEAL` (any value) turns off sealing of full postings blocks in the
@@ -48,13 +55,19 @@ Options of one scan; the Arrow source has no node-wide settings. The full reques
 
 | Option | Default | What it does |
 |---|---|---|
-| `columns` | all readable | Columns to read; pruned inside the scan. |
-| `filters` | none | Comparisons (`=`, `!=`, `<`, `<=`, `>`, `>=`, `in`, `is_null`) run on doc values. |
-| `limit` | none | Rows to return, applied in the scan. |
-| `batch_rows` | `65536` | Rows per record batch. |
-| `dictionary` | `true` | Return keyword columns as dictionaries; `false` returns plain strings. |
+| `columns` | all readable | Names of the declared columns to read, for example `["ts", "host"]`. Columns not named are never decoded. |
+| `filters` | none | A list of `(column, operator, value)` conditions that must all hold, evaluated on doc values inside the scan. Operators: `=`, `!=`, `<`, `<=`, `>`, `>=`, `in` (value is a list) and `is_null` (no value). Example: `[("status", ">=", 500), ("host", "in", ["web-1", "web-2"])]`. |
+| `limit` | none | The most rows to return, applied in the scan, so it stops reading once reached. |
+| `batch_rows` | `65536` | Rows per Arrow record batch (the unit the tool receives). Smaller batches use less memory per batch; larger ones have less per-batch overhead. |
+| `dictionary` | `true` | Return `keyword` columns dictionary-encoded (each distinct string once, plus an integer per row pointing to it); `false` returns a plain string per row, which some tools handle faster. |
 | `threads` | one per core, at most 8 | Threads that decode one stream; batches still arrive in document order. |
-| `partition`, `partitions` | one stream | Read a share of the segments, for a consumer that reads several streams at once. |
+| `partition`, `partitions` | one stream | Split the segments into `partitions` shares and read share number `partition` (from 0). Run one reader per share in parallel, for example 4 Spark tasks with `partitions=4` and `partition` 0 to 3. |
+
+Example in Python, reading only failed requests from two hosts:
+
+```python
+reader = t.scan(columns=["ts", "host"], filters=[("status", ">=", 500)], limit=1000, batch_rows=8192)
+```
 
 The Spark source takes `path`, `columns`, `table`, `partitions` and `batch_rows`
 ([Arrow, Python and Spark](guides/arrow.md#spark)).
@@ -65,10 +78,11 @@ In the library the SQL engine runs with `SqlConfig`'s defaults:
 
 | Field | Default | Plugin setting that sets it |
 |---|---|---|
-| `max_rows` | `10000` | `plugins.accelerated.sql.max_rows` |
-| `memory_limit` | `512mb` | `plugins.accelerated.sql.memory_limit` |
-| `worker_threads` and `target_partitions` | one per core | none |
-| `plan_cache` | `true` | none |
+| `max_rows` | `10000` | `plugins.accelerated.sql.max_rows`: the most rows a statement may return; one more fails it, so add a `LIMIT` |
+| `memory_limit` | `512mb` | `plugins.accelerated.sql.memory_limit`: what sorts, joins and aggregations of one statement may hold together; a statement that needs more fails |
+| `worker_threads` | one per core | none: threads a statement's scans run on; `0` runs them on the calling thread |
+| `target_partitions` | one per core | none: how many pieces the planner splits a scan into, so they can run in parallel |
+| `plan_cache` | `true` | none: keep the plan of each statement shape (the statement with its literals replaced by parameters), so `WHERE id = 7` and `WHERE id = 9` are planned once |
 
 Python's `Table.sql` uses these defaults. The plugin's timeout, direct path and enabled switch have no
 library counterpart. See [SQL](guides/sql.md).
@@ -87,4 +101,10 @@ What a build of the library (`liblucene_ffi`) contains is chosen with Cargo feat
 | `js` | off | `lang: "js"` scripts. |
 | `mimalloc` | off | The allocator tuned for the node; the plugin build and `scripts/lr build` turn it on. |
 
-[Build from source](building.md) has the commands.
+Features are passed to Cargo. A FIPS build with the Arrow source and SQL, and no other defaults:
+
+```sh
+cargo build --release -p lucene-ffi --no-default-features --features fips,arrow-sql
+```
+
+[Build from source](building.md) has the other commands.

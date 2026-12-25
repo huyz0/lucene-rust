@@ -17,7 +17,7 @@ Start with the [change you want to make](develop.md), then choose the tests that
 7. **Gates stay green.** Format, clippy (including the arithmetic gate), port invariants, parity
    ledger, port inventory, licences, rustdoc, coverage (95% line coverage), file-size and binary-size
    ratchets. See [Mechanical gates](contributing/gates/mechanical-gates.md).
-8. **Docs say only what readers do not already know.** Assume Lucene and OpenSearch knowledge: for standard behaviour say it works as stock, then list only what is unique (perf numbers, limits, gotchas, extra features, changed defaults).
+8. **Docs say only what readers do not already know, and explain everything they name.** Assume Lucene and OpenSearch knowledge: for standard behaviour say it works as stock, then list only what is unique (perf numbers, limits, gotchas, extra features, changed defaults). Never list a type, value, parameter or setting without saying what it is and what it does, and give an example.
 
 ## Day to day
 
