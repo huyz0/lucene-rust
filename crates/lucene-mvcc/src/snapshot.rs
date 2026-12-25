@@ -78,6 +78,48 @@ impl ScoringCollector for Bits {
     }
 }
 
+/// Matching documents by number, up to one more than `most`.
+struct Few {
+    docs: Vec<u32>,
+    most: usize,
+}
+
+impl Few {
+    fn has_more(&self) -> bool {
+        self.docs.len() > self.most
+    }
+}
+
+impl ScoringCollector for Few {
+    fn collect(&mut self, doc_id: i32, _score: f32) {
+        if !self.has_more() {
+            self.docs.extend(u32::try_from(doc_id));
+        }
+    }
+
+    fn collect_many(&mut self, docs: &[i32], _scores: &[f32], doc_base: i32) -> usize {
+        for &doc in docs {
+            self.collect(doc_base.saturating_add(doc), 0.0);
+        }
+        docs.len()
+    }
+
+    /// No document scores as much: once there are too many, the rest need
+    /// not be found.
+    fn min_competitive_score(&self) -> Option<f32> {
+        self.has_more().then_some(f32::MAX)
+    }
+
+    fn constant_score_hits_needed(&self) -> Option<u64> {
+        let left = self.most.saturating_add(1).saturating_sub(self.docs.len());
+        u64::try_from(left).ok()
+    }
+
+    fn score_mode(&self) -> ScoreMode {
+        ScoreMode::TopDocs
+    }
+}
+
 impl Snapshot {
     pub(crate) fn new(
         ts: Ts,
@@ -177,6 +219,38 @@ impl Snapshot {
     /// As [`Self::search`].
     pub fn count(&self, query: &BooleanQuery) -> Result<u64> {
         self.searching(query, |searcher, _| Ok(searcher.count(query)?))
+    }
+
+    /// Gives `each` the key of every document that `query` matches, in no
+    /// order, without scoring any: cheaper than [`Self::search`] where all of
+    /// them are wanted. False once there are more than `most`, when it was
+    /// given only some. Commits may wait while `each` runs, so it is to be
+    /// short, and to ask nothing of the index.
+    ///
+    /// # Errors
+    /// As [`Self::search`].
+    pub fn keys(
+        &self,
+        query: &BooleanQuery,
+        most: usize,
+        mut each: impl FnMut(&[u8]),
+    ) -> Result<bool> {
+        let clause = Clause::Boolean(Box::new(query.clone()));
+        let request = Request::new(&self.schema, &clause)?;
+        let mut left = most;
+        for part in self.parts.iter().filter(|p| p.mask.visible > 0) {
+            let few = Few {
+                docs: Vec::new(),
+                most: left,
+            };
+            let few = collect(&self.schema, part, &part.mask, &clause, &request, few)?;
+            if few.has_more() {
+                return Ok(false);
+            }
+            left = left.saturating_sub(few.docs.len());
+            part.keys(&few.docs, &mut each)?;
+        }
+        Ok(true)
     }
 
     /// Runs `f` over every part that has a visible document, scored on one
@@ -504,6 +578,19 @@ fn matching(
     clause: &Clause,
     request: &Request,
 ) -> Result<FixedBitSet> {
+    let bits = Bits(FixedBitSet::new(mask.len));
+    Ok(collect(schema, part, mask, clause, request, bits)?.0)
+}
+
+/// `found` with those documents.
+fn collect<C: ScoringCollector>(
+    schema: &Schema,
+    part: &Part,
+    mask: &Mask,
+    clause: &Clause,
+    request: &Request,
+    found: C,
+) -> Result<C> {
     match &part.source {
         Source::Buffer(b) => {
             let terms = chunks::terms(request);
@@ -516,7 +603,7 @@ fn matching(
                 .iter()
                 .zip(&inputs)
                 .map(|(v, inputs)| v.segment(inputs, 0));
-            matched(&segments.collect::<Vec<_>>(), mask.len, clause)
+            matched(&segments.collect::<Vec<_>>(), clause, found)
         }
         Source::Sealed(s) => {
             let mut opened = s.reader.open_segments()?;
@@ -528,19 +615,22 @@ fn matching(
                 live_docs: Some(&*mask.bits),
                 ..segment
             });
-            matched(&segments.collect::<Vec<_>>(), mask.len, clause)
+            matched(&segments.collect::<Vec<_>>(), clause, found)
         }
     }
 }
 
-/// The documents of `segments`, `len` in all, that `clause` matches.
-fn matched(segments: &[OpenSegment<'_>], len: usize, clause: &Clause) -> Result<FixedBitSet> {
+/// `found` with the documents of `segments` that `clause` matches.
+fn matched<C: ScoringCollector>(
+    segments: &[OpenSegment<'_>],
+    clause: &Clause,
+    mut found: C,
+) -> Result<C> {
     let mut query = BooleanQuery::new();
     query.filter.push(clause.clone());
-    let mut bits = Bits(FixedBitSet::new(len));
     let norms = vec![None; segments.len()];
-    IndexSearcher::new(segments, &norms)?.search_collector(&query, &mut bits)?;
-    Ok(bits.0)
+    IndexSearcher::new(segments, &norms)?.search_collector(&query, &mut found)?;
+    Ok(found)
 }
 
 /// The opened files of a run, which its [`OpenSegment`] borrows.
@@ -661,6 +751,19 @@ impl Part {
                 .ok()
                 .and_then(|d| b.key(d))
                 .ok_or_else(|| Error::Corrupt("a hit past the buffer".into())),
+        }
+    }
+
+    fn keys(&self, docs: &[u32], each: &mut dyn FnMut(&[u8])) -> Result<()> {
+        match &self.source {
+            Source::Sealed(s) => docs.iter().try_for_each(|&doc| {
+                each(s.key(doc)?);
+                Ok(())
+            }),
+            Source::Buffer(b) => match b.keys(docs, each) {
+                true => Ok(()),
+                false => Err(Error::Corrupt("a hit past the buffer".into())),
+            },
         }
     }
 

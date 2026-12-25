@@ -542,6 +542,17 @@ fn check(snapshot: &Snapshot, state: &State, rng: &mut Rng) {
         assert_eq!(keys(&hits), want, "{query:?}");
         assert!(hits.windows(2).all(|w| w[0].score >= w[1].score));
         assert_eq!(snapshot.count(&query).unwrap(), want.len() as u64);
+        // All of them unscored, or word that there are more.
+        for most in [1000, want.len(), want.len().saturating_sub(1), 0] {
+            let mut found = Vec::new();
+            let all = snapshot.keys(&query, most, |key| found.push(key.to_vec()));
+            assert_eq!(all.unwrap(), want.len() <= most, "{query:?}");
+            assert!(found.len() <= most);
+            if want.len() <= most {
+                assert_eq!(found.len(), want.len(), "{query:?}");
+                assert_eq!(found.into_iter().collect::<BTreeSet<_>>(), want);
+            }
+        }
         // The best few are the head of the whole ranking.
         let few = snapshot.search(&query, 3).unwrap();
         assert_eq!(few, hits[..hits.len().min(3)]);

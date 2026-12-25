@@ -360,6 +360,14 @@ impl Buffer {
         self.read().keys.get(doc).map(<[u8]>::to_vec)
     }
 
+    /// Gives `each` the keys of `docs`; false if one is not here. A commit to
+    /// this buffer waits meanwhile.
+    pub(crate) fn keys(&self, docs: &[u32], each: &mut dyn FnMut(&[u8])) -> bool {
+        let inner = self.read();
+        docs.iter()
+            .all(|&doc| inner.keys.get(doc).map(&mut *each).is_some())
+    }
+
     /// `key`'s versions here, newest first, until `stop` takes one.
     pub(crate) fn find(&self, key: &[u8], mut stop: impl FnMut(u32) -> bool) -> Option<u32> {
         self.read().keys.documents(key).find(|&doc| stop(doc))
