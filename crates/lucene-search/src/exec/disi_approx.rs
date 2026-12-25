@@ -185,6 +185,28 @@ impl<S: DisiSub> DisiApprox<S> {
         self.doc
     }
 
+    /// The queue rebuilt from where its members stand, after a caller moved
+    /// them directly (every member past the old current document).
+    pub(crate) fn resync(&mut self) {
+        for (d, sub) in self.docs.iter_mut().zip(&self.subs) {
+            *d = sub.doc_id();
+        }
+        if self.two {
+            if self.lead.len() == 2 && self.docs[self.lead[1]] < self.docs[self.lead[0]] {
+                self.lead.swap(0, 1);
+            }
+        } else {
+            self.heapify();
+        }
+        self.min_other_doc = self
+            .others
+            .iter()
+            .map(|&w| self.docs[w])
+            .min()
+            .unwrap_or(i32::MAX);
+        self.doc = self.docs[self.top()].min(self.min_other_doc);
+    }
+
     pub(crate) fn cost(&self) -> i64 {
         self.cost
     }

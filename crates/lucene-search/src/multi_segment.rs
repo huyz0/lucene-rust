@@ -1972,7 +1972,13 @@ fn uncached_lone_matcher(segments: &[OpenSegment<'_>], query: &BooleanQuery) -> 
     };
     let matcher = match lone {
         Clause::Phrase(_) | Clause::MultiPhrase(_) => true,
-        Clause::Extended(e) => matches!(**e, crate::extended_query::ExtendedQuery::Synonym(_)),
+        Clause::Extended(e) => match &**e {
+            crate::extended_query::ExtendedQuery::Synonym(q) if sparse_synonym(segments, q) => {
+                return true;
+            }
+            crate::extended_query::ExtendedQuery::Synonym(_) => true,
+            _ => false,
+        },
         _ => false,
     };
     matcher
@@ -1981,6 +1987,35 @@ fn uncached_lone_matcher(segments: &[OpenSegment<'_>], query: &BooleanQuery) -> 
                 || s.max_doc
                     .is_some_and(|m| m < crate::exec::cache::MIN_SEGMENT_SIZE)
         })
+}
+
+/// Whether a synonym's members together match under a quarter of the
+/// documents: its exact count then costs the ranked pass little more than a
+/// cached count would, while a separate count pass walks the members' union
+/// once more (or fills the cache with it). Denser synonyms keep the split,
+/// whose ranked pass skips the blocks its impacts rule out.
+fn sparse_synonym(segments: &[OpenSegment<'_>], q: &crate::extended_query::SynonymQuery) -> bool {
+    let mut matches = 0u64;
+    let mut docs = 0u64;
+    for s in segments {
+        let Some(max_doc) = s.max_doc.and_then(|m| u64::try_from(m).ok()) else {
+            return false;
+        };
+        docs = docs.saturating_add(max_doc);
+        let Some(field) = s.fields.field(&q.field) else {
+            continue;
+        };
+        for (term, _) in &q.terms {
+            match field.try_seek_exact(term) {
+                Ok(Some(st)) => {
+                    matches = matches.saturating_add(u64::try_from(st.doc_freq).unwrap_or(0));
+                }
+                Ok(None) => {}
+                Err(_) => return false,
+            }
+        }
+    }
+    matches.saturating_mul(4) < docs
 }
 
 fn lone_term(query: &BooleanQuery) -> Option<&TermQuery> {

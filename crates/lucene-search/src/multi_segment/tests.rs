@@ -2140,3 +2140,100 @@ fn a_phrase_over_several_segments_runs_as_slices_with_the_same_answer() {
         }
     }
 }
+
+/// An exact total for a synonym matching few documents is counted in the
+/// one ranked pass (no count pass walks the members' union first), and
+/// that pass scores in windows: the same hits, scores to the bit and totals
+/// as a ranking that collects every hit document at a time, across window
+/// edges, deleted documents, boosts and three members. A synonym matching
+/// most documents keeps the separate count.
+#[test]
+fn a_sparse_synonym_counts_in_its_one_ranked_pass_with_the_same_answer() {
+    use crate::extended_query::{ExtendedQuery, SynonymQuery};
+    use lucene_index::buffered_updates::Term;
+    use lucene_index::document::{Document, Store, StringField, TextField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    {
+        let mut w = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+        for (seg, docs) in [(0, 12_000), (1, 3_000)] {
+            for i in 0..docs {
+                let mut words = vec!["x"; 1 + i % 4];
+                for (every, word) in [(31, "alpha"), (17, "beta"), (45, "gamma")] {
+                    if i % every == 0 {
+                        words.extend(std::iter::repeat_n(word, 1 + i % 3));
+                    }
+                }
+                let mut d = Document::new();
+                d.add(StringField::new("id", format!("{seg}-{i}"), Store::No));
+                d.add(TextField::new("body", words.join(" "), Store::No));
+                w.add_fields_document(&d).unwrap();
+            }
+            w.commit().unwrap();
+        }
+        let gone: Vec<Term> = (0..12_000)
+            .filter(|i| i % 13 == 0)
+            .map(|i| Term::new("id", format!("0-{i}")))
+            .collect();
+        w.delete_documents_by_term(&gone).unwrap();
+        w.commit().unwrap();
+    }
+    let reader = crate::directory_reader::DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let fields = reader.field_norms_by_field(&["body".to_owned()]).unwrap();
+    let norms: Vec<_> = fields.iter().map(Some).collect();
+    let synonym = |terms: &[(&str, f32)]| {
+        let q = SynonymQuery::new("body", terms.iter().copied()).unwrap();
+        (
+            q.clone(),
+            BooleanQuery {
+                must: vec![Clause::Extended(Box::new(ExtendedQuery::Synonym(q)))],
+                ..Default::default()
+            },
+        )
+    };
+    for terms in [
+        &[("alpha", 1.0), ("beta", 0.5)][..],
+        &[("alpha", 1.0), ("beta", 1.0), ("gamma", 1.0)],
+        &[("alpha", 0.3), ("beta", 0.7), ("gamma", 0.9)],
+    ] {
+        let (syn, q) = synonym(terms);
+        assert!(sparse_synonym(&segments, &syn), "{terms:?}");
+        assert!(uncached_lone_matcher(&segments, &q), "{terms:?}");
+        // Every hit, collected one at a time under a threshold that never
+        // prunes (the queue never fills).
+        let (all, _) =
+            search_boolean_query_multi_segment_maxscore_counting(&segments, &q, &norms, 20_000, 1)
+                .unwrap();
+        let (every, total) = search_boolean_query_multi_segment_maxscore_counting(
+            &segments,
+            &q,
+            &norms,
+            20_000,
+            u64::MAX,
+        )
+        .unwrap();
+        assert!(all.len() > 1_000, "{}", all.len());
+        assert_eq!(total.value, all.len() as u64, "{terms:?}");
+        let bits = |h: &[ScoreDoc]| -> Vec<(i32, u32)> {
+            h.iter().map(|d| (d.doc_id, d.score.to_bits())).collect()
+        };
+        assert_eq!(bits(&every), bits(&all), "{terms:?}");
+        let (top, top_total) = search_boolean_query_multi_segment_maxscore_counting(
+            &segments,
+            &q,
+            &norms,
+            10,
+            u64::MAX,
+        )
+        .unwrap();
+        assert_eq!(bits(&top), bits(&all[..10]), "{terms:?}");
+        assert_eq!(top_total, total, "{terms:?}");
+    }
+    let (dense, q) = synonym(&[("x", 1.0), ("alpha", 1.0)]);
+    assert!(!sparse_synonym(&segments, &dense));
+    assert!(!uncached_lone_matcher(&segments, &q) || segments.iter().all(|s| s.cache.is_none()));
+}

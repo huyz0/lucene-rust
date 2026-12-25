@@ -1479,6 +1479,8 @@ struct FreqSumScorer<'a> {
     /// [`Scorer::next_docs_and_scores`]' frequencies and norms, reused.
     batch_freqs: Vec<f32>,
     batch_norms: Vec<i64>,
+    /// [`window`]'s buffers, for a synonym scored without a threshold.
+    window: Option<Box<window::Window>>,
 }
 
 /// [`FreqSumScorer::bm25_dense`]: the norm bytes, `Bm25Scorer`'s weight and
@@ -1526,14 +1528,39 @@ impl<'a> FreqSumScorer<'a> {
             up_to: -1,
             impact_lists: Vec::new(),
             bound_cache: None,
+            window: None,
         }
     }
 
     /// Prune on the members' impacts, as `SynonymWeight` does in
-    /// `TOP_SCORES`.
+    /// `TOP_SCORES`; otherwise score in windows where [`window::eligible`].
     fn with_impacts(mut self, on: bool) -> Self {
         self.impacts = on;
+        if !on && !self.combined && window::eligible(&self.weights) {
+            self.window = Some(Box::new(window::Window::new()));
+        }
         self
+    }
+
+    /// The scores of `out.docs`, whose frequencies are in `batch_freqs`.
+    fn score_batch(&mut self, out: &mut crate::bulk_scorer::DocScores) -> Result<()> {
+        // A BM25 scorer's two parts, read once per batch: `Bm25Scorer.score`
+        // inline, the same expression.
+        let scorer = Arc::clone(&self.scorer);
+        let bm25 = scorer.bm25_parts();
+        // The norms in one pass once the batch is known, as `longValues`.
+        self.norms
+            .norm_batch(&out.docs, self.combined, &mut self.batch_norms)?;
+        out.scores.extend(
+            self.batch_freqs
+                .iter()
+                .zip(&self.batch_norms)
+                .map(|(&freq, &norm)| match bm25 {
+                    Some((w, cache)) => w - w / (1.0 + freq * cache[norm as u8 as usize]),
+                    None => scorer.score(freq, norm),
+                }),
+        );
+        Ok(())
     }
 
     /// `Impacts.getDocIdUpTo(0)` of `SynonymQuery.mergeImpacts`' lead: the
@@ -1769,12 +1796,13 @@ impl Scorer for FreqSumScorer<'_> {
         live_docs: Option<&lucene_util::fixed_bit_set::FixedBitSet>,
         out: &mut crate::bulk_scorer::DocScores,
     ) -> Result<()> {
+        if let Some(mut window) = self.window.take() {
+            let r = window::next_docs_and_scores(self, &mut window, up_to, live_docs, out);
+            self.window = Some(window);
+            return r;
+        }
         out.docs.clear();
         out.scores.clear();
-        // A BM25 scorer's two parts, read once per batch: `Bm25Scorer.score`
-        // inline, the same expression.
-        let scorer = Arc::clone(&self.scorer);
-        let bm25 = scorer.bm25_parts();
         let mut doc = self.doc_id();
         self.batch_freqs.clear();
         while doc < up_to && out.docs.len() < super::NEXT_DOCS_BATCH {
@@ -1785,19 +1813,10 @@ impl Scorer for FreqSumScorer<'_> {
             }
             doc = self.next_doc()?;
         }
-        // The norms in one pass once the batch is known, as `longValues`.
-        self.norms
-            .norm_batch(&out.docs, self.combined, &mut self.batch_norms)?;
-        out.scores.extend(
-            self.batch_freqs
-                .iter()
-                .zip(&self.batch_norms)
-                .map(|(&freq, &norm)| match bm25 {
-                    Some((w, cache)) => w - w / (1.0 + freq * cache[norm as u8 as usize]),
-                    None => scorer.score(freq, norm),
-                }),
-        );
-        Ok(())
+        self.score_batch(out)
+    }
+    fn prefers_batches(&self) -> bool {
+        self.window.is_some()
     }
 }
 
@@ -2711,6 +2730,7 @@ fn multi_term<'a>(
 }
 
 mod fusion;
+mod window;
 use fusion::{bayesian, indri_and, log_odds};
 #[cfg(test)]
 use fusion::{logit, rewrite_log_odds, sigmoid, softplus, Rewritten};
