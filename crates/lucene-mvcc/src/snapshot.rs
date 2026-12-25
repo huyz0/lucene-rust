@@ -20,6 +20,7 @@ use lucene_search::points_query::PointsInput;
 use lucene_search::query::{BooleanQuery, Clause};
 use lucene_search::similarities::{CollectionStatistics, Similarity, TermStatistics};
 use lucene_search::top_docs::TopDocs;
+use lucene_search::vector_query::filter_bitsets;
 use lucene_search::{ScoreMode, ScoringCollector};
 use lucene_util::fixed_bit_set::FixedBitSet;
 
@@ -63,21 +64,6 @@ pub struct Snapshot {
     /// The keys of the index, when not all.
     range: Option<KeyRange>,
     parts: Vec<Part>,
-}
-
-/// Matching documents as a bit set.
-struct Bits(FixedBitSet);
-
-impl ScoringCollector for Bits {
-    fn collect(&mut self, doc_id: i32, _score: f32) {
-        if let Some(d) = usize::try_from(doc_id).ok().filter(|d| *d < self.0.len()) {
-            self.0.set(d);
-        }
-    }
-
-    fn score_mode(&self) -> ScoreMode {
-        ScoreMode::CompleteNoScores
-    }
 }
 
 /// Matching documents by number, up to one more than `most`.
@@ -583,8 +569,19 @@ fn matching(
     clause: &Clause,
     request: &Request,
 ) -> Result<FixedBitSet> {
-    let bits = Bits(FixedBitSet::new(mask.len));
-    Ok(collect(schema, part, mask, clause, request, bits)?.0)
+    let mut found = FixedBitSet::new(mask.len);
+    opened(schema, part, mask, request, |segments| {
+        for (seg, mut bits) in segments.iter().zip(filter_bitsets(segments, clause)?) {
+            if let Some(live) = seg.live_docs {
+                bits.and(live);
+            }
+            let at = usize::try_from(seg.doc_base).unwrap_or(usize::MAX);
+            let len = bits.len().min(mask.len.saturating_sub(at));
+            FixedBitSet::or_range(&bits, 0, &mut found, at, len);
+        }
+        Ok(())
+    })?;
+    Ok(found)
 }
 
 /// `found` with those documents.
@@ -596,6 +593,20 @@ fn collect<C: ScoringCollector>(
     request: &Request,
     found: C,
 ) -> Result<C> {
+    opened(schema, part, mask, request, |segments| {
+        matched(segments, clause, found)
+    })
+}
+
+/// Runs `f` over the segments of `part`, as far as `mask` shows it, opened
+/// for `request`.
+fn opened<R>(
+    schema: &Schema,
+    part: &Part,
+    mask: &Mask,
+    request: &Request,
+    f: impl FnOnce(&[OpenSegment<'_>]) -> Result<R>,
+) -> Result<R> {
     match &part.source {
         Source::Buffer(b) => {
             let terms = chunks::terms(request);
@@ -608,7 +619,7 @@ fn collect<C: ScoringCollector>(
                 .iter()
                 .zip(&inputs)
                 .map(|(v, inputs)| v.segment(inputs, 0));
-            matched(&segments.collect::<Vec<_>>(), clause, found)
+            f(&segments.collect::<Vec<_>>())
         }
         Source::Sealed(s) => {
             let mut opened = s.reader.open_segments()?;
@@ -620,7 +631,7 @@ fn collect<C: ScoringCollector>(
                 live_docs: Some(&*mask.bits),
                 ..segment
             });
-            matched(&segments.collect::<Vec<_>>(), clause, found)
+            f(&segments.collect::<Vec<_>>())
         }
     }
 }
