@@ -1644,6 +1644,33 @@ pub(crate) fn bulk_boolean<'a>(
 /// `BooleanQuery.rewrite` can inline the SHOULDs of the only MUST. Restrict
 /// this planning choice to a bare disjunction with one non-scoring term.
 /// A SHOULD on the outside or another required clause changes the minimum.
+/// `BooleanQuery.rewrite`'s "Inline SHOULD clauses from the only MUST
+/// clause" ([`BooleanQuery::rewrite`] rule 13), for a query that reaches the
+/// bulk scorer unrewritten: `+(a b) #filter` becomes `a b #filter` with at
+/// least one of `a`, `b` required. The scores are the same sums; the shape is
+/// the one `filteredOptionalBulkScorer` runs as `MaxScoreBulkScorer` with the
+/// filter, which skips documents that cannot compete once the collector's
+/// threshold is set, where the nested form scores every filtered match.
+fn inline_lone_must_disjunction(q: &BooleanQuery) -> Option<BooleanQuery> {
+    let [Clause::Boolean(inner)] = &q.must[..] else {
+        return None;
+    };
+    (q.should.is_empty()
+        && q.minimum_should_match == 0
+        && !q.filter.is_empty()
+        && inner.must.is_empty()
+        && inner.filter.is_empty()
+        && inner.must_not.is_empty()
+        && inner.should.len() > 1)
+        .then(|| BooleanQuery {
+            must: Vec::new(),
+            filter: q.filter.clone(),
+            should: inner.should.clone(),
+            must_not: q.must_not.clone(),
+            minimum_should_match: inner.minimum_should_match.max(1),
+        })
+}
+
 fn filtered_terms(q: &BooleanQuery) -> Option<(&BooleanQuery, &Clause)> {
     let ([Clause::Boolean(inner)], [filter @ Clause::Term(_)]) = (&q.must[..], &q.filter[..])
     else {
@@ -1848,6 +1875,11 @@ pub(crate) fn bulk_boolean_own<'a>(
             if let Some((inner, filter)) = filtered_terms(q) {
                 return nested_filtered_bulk(ctx, inner, filter, boost, max_doc);
             }
+        }
+    }
+    if mode == Mode::TopScores {
+        if let Some(inlined) = inline_lone_must_disjunction(q) {
+            return bulk_boolean_own(ctx, &inlined, boost, mode);
         }
     }
 
@@ -2979,6 +3011,104 @@ mod window_tests {
                 }
                 assert_eq!(actual.top_docs(), expected.top_docs());
                 if threshold == 10000 {
+                    assert_eq!(actual.total_hits(), expected.total_hits());
+                }
+            }
+        }
+        Ok(())
+    }
+
+    // `+(a b) #range`, the commonest OpenSearch search (`must: match`,
+    // `filter: range`), runs as the filtered `MaxScore` of `a b #range`
+    // (`BooleanQuery.rewrite`'s inlining): once the threshold is reached it
+    // skips documents that cannot compete, where the nested form scored every
+    // filtered match (0.17-0.48x of Lucene at the 10k hit threshold).
+    #[test]
+    fn a_lone_must_disjunction_beside_a_range_filter_prunes_like_lucene() -> Result<()> {
+        use crate::directory_reader::DirectoryReader;
+        use crate::query::{PointsRangeQuery, TermQuery};
+        use lucene_index::document::{Document, LongPoint, Store, TextField};
+        use lucene_index::index_writer::IndexWriter;
+        use lucene_index::merge_policy::upgrade::LATEST;
+
+        let dir = lucene_store::ByteBuffersDirectory::new();
+        let mut live = FixedBitSet::new(9000);
+        {
+            let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+            for i in 0..9000 {
+                let mut body = String::from("all ");
+                if i % 3 != 0 {
+                    body.push_str("red ");
+                }
+                if i % 4 == 0 {
+                    body.push_str("blue blue ");
+                }
+                if i % 11 == 0 {
+                    body.push_str("green green green ");
+                }
+                if i % 7 != 0 {
+                    live.set(i);
+                }
+                let mut d = Document::new();
+                d.add(TextField::new("body", body, Store::No));
+                d.add(LongPoint::new("day", &[(i % 365) as i64]).unwrap());
+                writer.add_fields_document(&d).unwrap();
+            }
+            writer.commit().unwrap();
+        }
+        let reader = DirectoryReader::open(&dir).unwrap();
+        let mut opened = reader.open_segments().unwrap();
+        opened.open_points().unwrap();
+        let segs = opened.as_open_segments();
+        let norms = reader.field_norms_by_field(&["body".to_owned()]).unwrap();
+        let ctx = crate::function::leaf_context(&segs[0], Some(&norms[0]), None, None);
+        let term = |t: &str| Clause::Term(TermQuery::new("body", t));
+        for (terms, must_not) in [
+            (vec!["red", "blue"], None),
+            (vec!["red", "blue", "green"], None),
+            (vec!["red", "green"], Some("blue")),
+        ] {
+            let inner = BooleanQuery {
+                should: terms.iter().map(|t| term(t)).collect(),
+                ..Default::default()
+            };
+            let q = BooleanQuery {
+                must: vec![Clause::Boolean(Box::new(inner))],
+                filter: vec![Clause::PointsRange(PointsRangeQuery::new("day", 30, 300))],
+                must_not: must_not.map(term).into_iter().collect(),
+                ..Default::default()
+            };
+            let mut reference = bulk_boolean_tree(&ctx, &q, 1.5, Mode::Complete)?.unwrap();
+            let mut expected = crate::TopDocsCollector::with_total_hits_threshold(10, u64::MAX);
+            reference.score(Mode::Complete, Some(&live), &mut expected, 0, 9000)?;
+            let all = expected.total_hits().value;
+            assert!(all > 3000, "{all} filtered matches");
+            for threshold in [0, 100, 10000] {
+                let mut actual = crate::TopDocsCollector::with_total_hits_threshold(10, threshold);
+                let mut bulk = bulk_boolean_own(&ctx, &q, 1.5, Mode::TopScores)?.unwrap();
+                let kind = bulk.kind();
+                let want = if must_not.is_some() {
+                    "req_excl"
+                } else {
+                    "filtered_disjunction"
+                };
+                assert_eq!(kind, want, "{terms:?}");
+                for (min, max) in [(0, 103), (103, 4163), (4163, 9000)] {
+                    bulk.score(Mode::TopScores, Some(&live), &mut actual, min, max)?;
+                }
+                assert_eq!(
+                    actual.top_docs(),
+                    expected.top_docs(),
+                    "{terms:?} {threshold}"
+                );
+                let counted = actual.total_hits().value;
+                if threshold < all {
+                    // Documents that cannot compete were never collected.
+                    assert!(
+                        counted < all - all / 4,
+                        "{terms:?} {threshold}: {counted} of {all}"
+                    );
+                } else {
                     assert_eq!(actual.total_hits(), expected.total_hits());
                 }
             }
