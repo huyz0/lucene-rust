@@ -67,16 +67,60 @@ impl ScoringCollector for AllHits {
 /// threshold drives the `maxFreq` pre-check -- the same top hits.
 #[test]
 fn score_phrase_agrees_with_a_brute_force_count() {
-    let vocab = 4usize; // few terms, so phrases match often
+    agrees_with_a_brute_force_count(
+        20,
+        4, // few terms, so phrases match often
+        4,
+        &[
+            (vec![0, 1], 0),
+            (vec![2, 2], 0),
+            (vec![3, 1, 0], 1),
+            (vec![0, 1, 2, 3, 0, 1, 2, 3, 0], 0), // nine terms: past the stack array
+            (vec![1, 3], 2),
+        ],
+    );
+}
+
+/// Short documents, where a pair's terms mostly occur once each (the
+/// in-place path of `score_phrase`), with skewed term frequencies so the
+/// rarer term leads from either slot of the phrase: the same documents and
+/// scores as the brute force, exact and sloppy, repeated terms included.
+#[test]
+fn a_pair_of_terms_occurring_once_scores_like_the_brute_force_count() {
+    agrees_with_a_brute_force_count(
+        3,
+        8,
+        6, // tokens 5, 6 and 7 all read as term 5, the most frequent
+        &[
+            (vec![0, 5], 0),
+            (vec![5, 0], 0),
+            (vec![1, 2], 0),
+            (vec![2, 1], 1),
+            (vec![5, 3], 2),
+            (vec![4, 4], 1),
+            (vec![5, 5], 0),
+        ],
+    );
+}
+
+/// `score_phrase` over postings written from `docs` random documents of
+/// `doc_len` tokens (`draw` values folded into `vocab` terms) against
+/// scoring each document by hand, for every `(phrase, slop)`.
+fn agrees_with_a_brute_force_count(
+    doc_len: usize,
+    draw: u64,
+    vocab: usize,
+    phrases: &[(Vec<usize>, u32)],
+) {
     let mut x = 0x5EED_1234_ABCD_9876u64;
     let docs: Vec<Vec<usize>> = (0..600)
         .map(|_| {
-            (0..20)
+            (0..doc_len)
                 .map(|_| {
                     x ^= x << 13;
                     x ^= x >> 7;
                     x ^= x << 17;
-                    (x % vocab as u64) as usize
+                    ((x % draw) as usize).min(vocab - 1)
                 })
                 .collect()
         })
@@ -148,14 +192,7 @@ fn score_phrase_agrees_with_a_brute_force_count() {
     let pos_in = PosInput::open(&out.pos, &SEG_ID, "").unwrap();
     let weight = 1.5f32;
 
-    let phrases: Vec<(Vec<usize>, u32)> = vec![
-        (vec![0, 1], 0),
-        (vec![2, 2], 0),
-        (vec![3, 1, 0], 1),
-        (vec![0, 1, 2, 3, 0, 1, 2, 3, 0], 0), // nine terms: past the stack array
-        (vec![1, 3], 2),
-    ];
-    for (phrase, slop) in phrases {
+    for (phrase, slop) in phrases.iter().cloned() {
         let phrase_terms: Vec<Vec<u8>> = phrase.iter().map(|&t| names[t].clone()).collect();
         let repeats = sloppy_phrase::PhraseRepeats::for_phrase(&phrase_terms);
         let open = || {

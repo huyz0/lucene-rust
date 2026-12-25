@@ -132,10 +132,6 @@ pub(crate) fn score_phrase<C: ScoringCollector>(
             }
         }
         if live_docs.is_none_or(|l| l.get_doc(doc)) {
-            let norm_inverse = match norms.as_mut() {
-                Some(nc) => nc.norm_inverse(doc)?,
-                None => unnormed,
-            };
             let min_competitive = min_competitive_score(collector);
             if min_competitive.to_bits() != min_x_for {
                 min_x_for = min_competitive.to_bits();
@@ -150,7 +146,16 @@ pub(crate) fn score_phrase<C: ScoringCollector>(
             // most as often as its rarest term; a sloppy one's frequency is at
             // most the `float` sum of its terms' (`SloppyPhraseMatcher.maxFreq`:
             // each position heads at most one match of weight at most 1).
+            // The norm is read once a document needs it: to bound it here, or
+            // to score a match (`PhraseScorer.score`), never for a candidate
+            // whose positions do not line up.
+            let mut norm_inverse = None;
             let competitive = min_competitive <= 0.0 || {
+                let norm = match norms.as_mut() {
+                    Some(nc) => nc.norm_inverse(doc)?,
+                    None => unnormed,
+                };
+                norm_inverse = Some(norm);
                 let max_freq = if slop == 0 {
                     match &legs[..] {
                         [a, b] => a.cursor.freq().min(b.cursor.freq()) as f32,
@@ -162,40 +167,78 @@ pub(crate) fn score_phrase<C: ScoringCollector>(
                 };
                 // `do_score(weight, max_freq, norm_inverse) >= min_competitive`,
                 // without its divide: see `min_competitive_x`.
-                min_x.is_some_and(|t| max_freq * norm_inverse >= t)
+                min_x.is_some_and(|t| max_freq * norm >= t)
             };
             if competitive {
-                for leg in legs.iter_mut() {
-                    let buf = &mut positions[leg.slot];
-                    buf.clear();
-                    // The document's `freq` positions, checked once per block.
-                    leg.cursor.positions_into(buf).map_err(pe)?;
-                }
-                // The buffers are in phrase order even when the rarer term
-                // leads the conjunction. Avoid building a slice table for a pair.
-                let freq = if let (0, [first, second]) = (slop, &positions[..]) {
-                    crate::phrase_search::phrase_freq_exact_two_count(first, second) as f32
-                } else {
-                    // Borrowed per candidate: a stack array for any ordinary phrase, a
-                    // heap `Vec` only past eight terms.
-                    let mut inline: [&[i32]; 8] = [&[]; 8];
-                    let spilled: Vec<&[i32]>;
-                    let slices: &[&[i32]] = if n <= inline.len() {
-                        for (slot, p) in inline.iter_mut().zip(&positions) {
-                            *slot = p.as_slice();
-                        }
-                        &inline[..n]
-                    } else {
-                        spilled = positions.iter().map(|p| p.as_slice()).collect();
-                        &spilled
-                    };
-                    if slop == 0 {
-                        crate::phrase_freq_exact(slices) as f32
-                    } else {
-                        sloppy_phrase::sloppy_phrase_freq_in(&mut scratch, slices, repeats, slop)
+                // A pair whose terms each occur once in the document (most
+                // documents of a short field): one position each, read in
+                // place, matched as the buffered path below would match them.
+                let freq = match &mut legs[..] {
+                    [a, b] if a.cursor.freq() == 1 && b.cursor.freq() == 1 => {
+                        let pa = a.cursor.next_position().map_err(pe)?;
+                        let pb = b.cursor.next_position().map_err(pe)?;
+                        // The legs stand in rarity order: `slot` says which
+                        // one is the phrase's first term.
+                        let (first, second) = if a.slot == 0 { (pa, pb) } else { (pb, pa) };
+                        Some(if slop == 0 {
+                            f32::from(u8::from(second == first.wrapping_add(1)))
+                        } else {
+                            sloppy_phrase::sloppy_phrase_freq_in(
+                                &mut scratch,
+                                &[&[first], &[second]],
+                                repeats,
+                                slop,
+                            )
+                        })
                     }
+                    _ => None,
+                };
+                let freq = if let Some(freq) = freq {
+                    freq
+                } else {
+                    for leg in legs.iter_mut() {
+                        let buf = &mut positions[leg.slot];
+                        buf.clear();
+                        // The document's `freq` positions, checked once per block.
+                        leg.cursor.positions_into(buf).map_err(pe)?;
+                    }
+                    // The buffers are in phrase order even when the rarer term
+                    // leads the conjunction. Avoid building a slice table for a pair.
+                    let freq = if let (0, [first, second]) = (slop, &positions[..]) {
+                        crate::phrase_search::phrase_freq_exact_two_count(first, second) as f32
+                    } else {
+                        // Borrowed per candidate: a stack array for any ordinary phrase, a
+                        // heap `Vec` only past eight terms.
+                        let mut inline: [&[i32]; 8] = [&[]; 8];
+                        let spilled: Vec<&[i32]>;
+                        let slices: &[&[i32]] = if n <= inline.len() {
+                            for (slot, p) in inline.iter_mut().zip(&positions) {
+                                *slot = p.as_slice();
+                            }
+                            &inline[..n]
+                        } else {
+                            spilled = positions.iter().map(|p| p.as_slice()).collect();
+                            &spilled
+                        };
+                        if slop == 0 {
+                            crate::phrase_freq_exact(slices) as f32
+                        } else {
+                            sloppy_phrase::sloppy_phrase_freq_in(
+                                &mut scratch,
+                                slices,
+                                repeats,
+                                slop,
+                            )
+                        }
+                    };
+                    freq
                 };
                 if freq > 0.0 {
+                    let norm_inverse = match (norm_inverse, norms.as_mut()) {
+                        (Some(norm), _) => norm,
+                        (None, Some(nc)) => nc.norm_inverse(doc)?,
+                        (None, None) => unnormed,
+                    };
                     let score = similarity::do_score(weight, freq, norm_inverse);
                     collector.collect(doc, score);
                 }
@@ -239,9 +282,11 @@ fn skip_block(
         *skip_up_to = sk.up_to;
         Ok(target)
     } else {
-        // Before the first threshold, or once bounding stopped paying.
+        // Before the first threshold, or once bounding stopped paying: no
+        // block is checked until the threshold changes, which the candidate
+        // loop notices (it resets `skip_up_to`) the next time it reads it.
         *skip_min = min.to_bits();
-        *skip_up_to = if min > 0.0 { NO_MORE_DOCS } else { -1 };
+        *skip_up_to = NO_MORE_DOCS;
         Ok(doc)
     }
 }
