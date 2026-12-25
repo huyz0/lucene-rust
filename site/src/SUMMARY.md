@@ -102,6 +102,7 @@
 
 - [Plugin settings](settings.md)
 - [Engine settings](engine-settings.md)
+- [Glossary](glossary.md)
 - [Feature matrix](reference/feature-matrix.md)
   - [Which searches run natively](reference/accelerated-queries.md)
   - [Running beside stock OpenSearch](guides/stock-compatibility.md)

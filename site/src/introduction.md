@@ -16,6 +16,7 @@ If you’re deciding where to run the engine, [compare the OpenSearch plugin, Ar
 - [Compare engines](vectors/engines.md) and [try a vector search](vectors/start.md).
 - [Follow a request](architecture.md#one-search-call).
 - [Operate it](reference/operations.md) or [check measured performance](performance.md).
+- Look up a term in the [glossary](glossary.md).
 
 ## Why use it
 

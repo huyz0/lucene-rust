@@ -4,6 +4,8 @@ Settings by feature, each with its scope (node, index creation, dynamic index se
 
 Set them in `opensearch.yml`, with the cluster settings API, or on an index. Settings for the engine library outside OpenSearch (environment variables, Arrow and SQL options, build features) are on [Engine settings](engine-settings.md).
 
+Terms such as segment, refresh, page cache and recall are defined in the [glossary](glossary.md).
+
 How to read the tables:
 
 - **Scope.** *index, final* is fixed when the index is created. *index, dynamic* can be changed on a
