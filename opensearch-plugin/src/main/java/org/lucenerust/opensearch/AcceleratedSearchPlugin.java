@@ -1112,6 +1112,7 @@ public class AcceleratedSearchPlugin extends Plugin implements
         return List.of(binder -> {
             binder.bind(DirectRequestCache.Holder.class).asEagerSingleton();
             binder.bind(DirectGuard.Holder.class).asEagerSingleton();
+            binder.bind(DirectQueryPhase.Holder.class).asEagerSingleton();
             if (directShardSearch != null) {
                 binder.bind(DirectShardSearch.Holder.class).asEagerSingleton();
             }

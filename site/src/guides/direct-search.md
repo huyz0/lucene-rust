@@ -25,9 +25,17 @@ error:
   pipeline.
 - The body holds only `query`, `size`, `from`, `track_total_hits`, `_source`, `min_score`, `search_after`,
   `docvalue_fields`, `stored_fields` and a `sort` of fields, `_score`, scripts or geo distance (not
-  nested), with `from + size` at most 100. Or a `size: 0` request whose aggregations are top-level
-  `min`, `max`, `sum`, `avg`, `value_count`, `stats` or `extended_stats` on numeric or date fields and
-  `terms` on keyword fields, with concurrent segment search set to `mode: none`.
+  nested), with `from + size` at most 100, and `aggs` of any type.
+  - A `size: 0` request whose aggregations are top-level `min`, `max`, `sum`, `avg`, `value_count`, `stats`
+    or `extended_stats` on numeric or date fields and `terms` on keyword fields is answered by one native
+    pass. Under concurrent segment search (`mode: auto`, the default) this needs one segment and a query of
+    `match_all`, or `track_total_hits: false`.
+  - Every other request with aggregations runs the shard's own query and fetch phases in process, then
+    OpenSearch's reduce and response. It skips only the search action's coordination. Concurrent segment
+    search, the shard request cache, `terminated_early` and the slow log are as on the search action. On 1M
+    documents this measured 1.01-1.46x faster than the search action on 22 aggregation shapes (0.3-1 ms
+    less per request). A request that fails there (for example `too_many_buckets_exception`) runs again on the
+    search action, which reports the error.
 - No `post_filter`, highlighting, script fields, `track_scores`, `terminate_after`, `timeout`, rescore or
   collapse, and the query string holds only the parameters that cannot change one shard's answer
   (`size`, `from`, `track_total_hits`, `_source*`, `preference`, `routing`, `typed_keys`, `request_cache` and similar).

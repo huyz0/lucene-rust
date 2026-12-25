@@ -51,8 +51,8 @@ import org.opensearch.search.sort.SortBuilder;
  * fields, per-index accelerated search off, a request past the index's {@code max_result_window} or {@code max_docvalue_fields_search}, a query-string value the search action refuses, a query the native encoder refuses (or a shape slower than Lucene's),
  * and every body feature other than {@code query}, {@code size}, {@code from}, {@code track_total_hits}, {@code
  * _source}, {@code min_score}, {@code search_after} and field, score, script or geo-distance {@code sort} keys with {@code from + size} up
- * to 100 (aggregations, highlight, stored or doc-value fields, nested sorts ...), an index with a read block or a default search
- * pipeline.
+ * to 100 (highlight, nested sorts ...), an index with a read block or a default search pipeline. A search with
+ * aggregations the one native pass does not plan runs the shard's own query phase in process ({@link DirectQueryPhase}).
  *
  * <p>It is on by default ({@link #ENABLED}) and never on with the security plugin installed, which claims the node's one
  * REST wrapper; {@link DirectShardSearch} answers those searches, and multi-shard ones, inside the search action. What it does not go
@@ -246,7 +246,7 @@ final class DirectSearch {
     private boolean run(Job job, org.opensearch.tasks.CancellableTask task, RestChannel channel) {
         try (org.opensearch.common.util.concurrent.ThreadContext.StoredContext running = DirectGuard.running(task);
              NativeMemory.Scope scope = DirectGuard.scope(task)) {
-            return job.body().run();
+            return job.body().run(task);
         } catch (Exception | LinkageError e) {
             RuntimeException stopped = DirectGuard.stopped(e);
             if (stopped == null) {
@@ -266,7 +266,7 @@ final class DirectSearch {
     private record Job(org.opensearch.action.search.SearchRequest describe, Body body) {}
 
     private interface Body {
-        boolean run() throws Exception;
+        boolean run(org.opensearch.tasks.CancellableTask task) throws Exception;
     }
 
     private Job prepare(RestRequest request, RestChannel channel) throws Exception {
@@ -305,6 +305,11 @@ final class DirectSearch {
             return null;
         }
         DirectResponse.Shape shape = applyParams(request, source);
+        if (shape != null && source.aggregations() != null && (DirectAggs.shape(source) == false
+            || DirectFields.supported(source, service.mapperService()) == false
+            || DirectWindow.plan(source, service.getIndexSettings().getMaxResultWindow()) == null)) {
+            return queryPhase(request, channel, index, shard, source, start, events);
+        }
         if (shape == null || DirectFields.supported(source, service.mapperService()) == false) {
             return null;
         }
@@ -316,7 +321,7 @@ final class DirectSearch {
             || source.docValueFields() != null && source.docValueFields().size() > service.getIndexSettings().getMaxDocvalueFields()) {
             return null;
         }
-        return new Job(new org.opensearch.action.search.SearchRequest(index).source(source), () -> {
+        return new Job(new org.opensearch.action.search.SearchRequest(index).source(source), task -> {
             try (Engine.Searcher searcher = shard.acquireSearcher("direct_search")) {
                 long queryStart = System.nanoTime();
                 DirectResponse.Hits hits = DirectRequestCache.eligible(service, source, request, window.room())
@@ -328,7 +333,7 @@ final class DirectSearch {
                     )
                     : search(service, 0, false, searcher.getIndexReader(), source, null, window.room(), window.countLimit(), request);
                 if (hits == null) {
-                    return false;
+                    return source.aggregations() != null && answerQueryPhase(request, index, shard, source, start, events, channel, task);
                 }
                 ShardSearchCounts.query(shard, System.nanoTime() - queryStart);
                 long fetchStart = System.nanoTime();
@@ -354,6 +359,51 @@ final class DirectSearch {
                 }
             }
         });
+    }
+
+    /**
+     * The job for a search with aggregations the native pass does not plan: the shard's own query phase, in process
+     * ({@link DirectQueryPhase}); null when the node has not handed its search service over.
+     */
+    private Job queryPhase(RestRequest request, RestChannel channel, String index, IndexShard shard, SearchSourceBuilder source, long start,
+                           java.util.List<EventStatName> events) {
+        if (DirectQueryPhase.ready() == false) {
+            return null;
+        }
+        org.opensearch.action.search.SearchRequest search = searchRequest(request, index, source);
+        return new Job(search, task -> answerQueryPhase(request, index, shard, source, start, events, channel, task));
+    }
+
+    private boolean answerQueryPhase(RestRequest request, String index, IndexShard shard, SearchSourceBuilder source, long start,
+                                     java.util.List<EventStatName> events, RestChannel channel,
+                                     org.opensearch.tasks.CancellableTask task) throws Exception {
+        if (DirectQueryPhase.ready() == false) {
+            return false;
+        }
+        org.opensearch.action.search.SearchRequest search = searchRequest(request, index, source);
+        org.opensearch.core.xcontent.XContentBuilder body = DirectQueryPhase.run(search, shard, task, channel, start);
+        if (body == null) {
+            return false;
+        }
+        if (events != null) events.forEach(EventStatsManager::increment);
+        stats.directSearch();
+        channel.sendResponse(new BytesRestResponse(RestStatus.OK, body));
+        return true;
+    }
+
+    /** The search request the search action would build from the REST request: the body, the URL's _source and request cache. */
+    private static org.opensearch.action.search.SearchRequest searchRequest(RestRequest request, String index, SearchSourceBuilder source) {
+        FetchSourceContext fetch = FetchSourceContext.parseFromRestRequest(request);
+        if (fetch != null) {
+            source.fetchSource(fetch);
+        }
+        org.opensearch.action.search.SearchRequest search = new org.opensearch.action.search.SearchRequest(index).source(source);
+        search.requestCache(request.paramAsBoolean("request_cache", search.requestCache()));
+        String partial = request.param("allow_partial_search_results");
+        if (partial != null) {
+            search.allowPartialSearchResults(Boolean.parseBoolean(partial));
+        }
+        return search;
     }
 
     /** Runs the query (and sort) natively over the reader; null when the native engine does not answer it. */
@@ -427,6 +477,19 @@ final class DirectSearch {
         if (source.minScore() != null || source.sorts() != null) {
             return null;
         }
+        // A concurrent (sliced) search reports terminated_early on a size-0 count. With one slice it is
+        // known without replaying the count: a total answered from index statistics (match_all) or
+        // a disabled total stops the count collector at once.
+        boolean sliced = DirectAggs.slicing(cluster.get().getSettings(), cluster.get().state().metadata().settings(),
+            service.getIndexSettings().getSettings());
+        if (sliced) {
+            if (reader.leaves().size() > 1) {
+                return null;
+            }
+            if (slicedCountKnown(source) == false) {
+                return null;
+            }
+        }
         NativeAggregations.Plan plan = DirectAggs.plan(source, service.mapperService(), reader);
         if (plan == null) {
             return null;
@@ -436,7 +499,7 @@ final class DirectSearch {
         if (result == null) {
             return null;
         }
-        long[] counts = new long[] { 0, result.total(), result.lowerBound() ? 1 : 0, 0, 0 };
+        long[] counts = new long[] { 0, result.total(), result.lowerBound() ? 1 : 0, 0, sliced && reader.leaves().isEmpty() == false ? 1 : 0 };
         return new DirectResponse.Hits(new int[1], new float[1], counts, null, null, result.json());
     }
 
@@ -563,12 +626,6 @@ final class DirectSearch {
                 if (PLAIN_NAMES.contains(names.currentName()) == false) {
                     return null;
                 }
-                // Decline sliced aggregations before building the same aggregation tree twice.
-                if (("aggs".equals(names.currentName()) || "aggregations".equals(names.currentName()))
-                    && DirectAggs.slicing(cluster.get().getSettings(), cluster.get().state().metadata().settings(),
-                        service.getIndexSettings().getSettings())) {
-                    return null;
-                }
                 stored |= names.currentName().equals("stored_fields");
                 sourced |= names.currentName().equals("_source");
                 if (stored && sourced) {
@@ -583,6 +640,14 @@ final class DirectSearch {
             source = SearchSourceBuilder.fromXContent(parser);
         }
         return plain(source) && fieldSorts(source) ? source : null;
+    }
+
+    /** Whether a sliced size-0 search's terminated_early follows from the request alone: a match_all total or none. */
+    static boolean slicedCountKnown(SearchSourceBuilder source) {
+        Integer track = source.trackTotalHitsUpTo();
+        boolean disabled = track != null && track == org.opensearch.search.internal.SearchContext.TRACK_TOTAL_HITS_DISABLED;
+        org.opensearch.index.query.QueryBuilder q = source.query();
+        return disabled || q == null || q instanceof org.opensearch.index.query.MatchAllQueryBuilder m && m.queryName() == null;
     }
 
     /** Whether every sort key is one the native sort reads: a field, score, script or geo-distance key, not a nested one. */
@@ -645,8 +710,7 @@ final class DirectSearch {
 
     /** A body of only a query, paging and a total-hits setting: nothing else changes what the search does or returns. */
     static boolean plain(SearchSourceBuilder source) {
-        return DirectAggs.shape(source)
-            && source.postFilter() == null
+        return source.postFilter() == null
             && source.highlighter() == null
             && source.suggest() == null
             && source.collapse() == null
