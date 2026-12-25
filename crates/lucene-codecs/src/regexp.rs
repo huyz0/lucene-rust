@@ -104,8 +104,9 @@
 //!   by default with `TooComplexToDeterminizeException`.
 //!
 //! The backtracking matcher below ([`RegexpPattern::matches`]) remains the
-//! specification the automata are tested against, and the matcher of last
-//! resort for a pattern too large even as an NFA.
+//! specification the automata are tested against. A pattern too large even
+//! as an NFA is refused by the term-dictionary walk, as Lucene refuses one it
+//! cannot determinize.
 
 use std::cell::Cell;
 use std::fmt;
