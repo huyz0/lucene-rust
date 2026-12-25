@@ -28,6 +28,32 @@ use crate::Result;
 /// `AbstractMultiTermQueryConstantScoreWrapper.BOOLEAN_REWRITE_TERM_COUNT_THRESHOLD`.
 pub(crate) const BOOLEAN_REWRITE_TERM_COUNT_THRESHOLD: usize = 16;
 
+#[cfg(test)]
+thread_local! {
+    /// How many expanded terms the last [`dense_term_alone`] kept.
+    pub(crate) static STREAMED_TERMS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// `MultiTermQueryConstantScoreBlendedWrapper`'s rule: a term whose `docFreq`
+/// is the field's `docCount` matches every document any other term can, so
+/// it runs alone; `total_doc_freq` becomes its `docFreq`.
+pub(crate) fn dense_term_alone(
+    terms: &mut Vec<(Vec<u8>, SeekedTerm)>,
+    total_doc_freq: &mut i64,
+    doc_count: i32,
+) {
+    if let Some(i) = terms
+        .iter()
+        .position(|(_, s)| s.stats.doc_freq == doc_count)
+    {
+        let dense = terms.swap_remove(i);
+        *total_doc_freq = i64::from(dense.1.stats.doc_freq);
+        *terms = vec![dense];
+    }
+    #[cfg(test)]
+    STREAMED_TERMS.with(|c| c.set(terms.len()));
+}
+
 /// The scorer for a multi-term `clause`: `Ok(None)` when it is not one this
 /// takes (the caller resolves it up front), `Ok(Some(None))` when it matches
 /// nothing in this segment.

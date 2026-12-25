@@ -5482,12 +5482,12 @@ fn a_multi_term_clause_with_a_term_on_every_document_streams_that_term_alone() {
         Clause::Wildcard(WildcardQuery::new("w", "a*")),
     ] {
         let q = BooleanQuery::new().with_must([clause.clone()]);
-        STREAMED_TERMS.with(|c| c.set(0));
+        crate::exec::multi_term::STREAMED_TERMS.with(|c| c.set(0));
         let top = searcher.search(&q, 10).unwrap();
         let docs: Vec<i32> = top.score_docs.iter().map(|h| h.doc).collect();
         assert_eq!(docs, (0..10).collect::<Vec<_>>(), "{clause:?}");
         assert_eq!(
-            STREAMED_TERMS.with(std::cell::Cell::get),
+            crate::exec::multi_term::STREAMED_TERMS.with(std::cell::Cell::get),
             1,
             "{clause:?} read every expanded term"
         );
