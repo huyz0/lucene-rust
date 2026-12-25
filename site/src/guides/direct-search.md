@@ -13,6 +13,16 @@ a keyword query returning ten sources took 0.57 ms on stock and 0.46 ms with dir
 Settings: [Direct search](../settings.md#direct-search). `search.accelerated.direct.enabled` is a node
 setting read at start; `false` turns it off.
 
+For example, on a single-shard accelerated index this request is answered directly:
+
+```http
+GET /orders/_search
+{"query": {"term": {"status": "paid"}}, "size": 10, "sort": [{"created": "desc"}], "_source": ["id", "total"]}
+```
+
+Adding `"highlight": {"fields": {"note": {}}}` sends it to OpenSearch's search action instead, where the
+query still runs natively but highlighting and the response go through OpenSearch's phases.
+
 ## When a request is answered directly
 
 All of these hold, otherwise the request goes to OpenSearch unchanged and nothing is reported as an
@@ -28,7 +38,7 @@ error:
   nested), with `from + size` at most 100, and `aggs` of any type.
   - A `size: 0` request whose aggregations are top-level `min`, `max`, `sum`, `avg`, `value_count`, `stats`
     or `extended_stats` on numeric or date fields and `terms` on keyword fields is answered by one native
-    pass. Under concurrent segment search (`mode: auto`, the default) this needs one segment and a query of
+    pass. Under concurrent segment search (OpenSearch searching a shard's segments on several threads at once; `mode: auto`, the default) this needs one segment and a query of
     `match_all`, or `track_total_hits: false`.
   - Every other request with aggregations runs the shard's own query and fetch phases in process, then
     OpenSearch's reduce and response. It skips only the search action's coordination. Concurrent segment
