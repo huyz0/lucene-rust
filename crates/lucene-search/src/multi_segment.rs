@@ -98,7 +98,7 @@
 
 use crate::collector::{
     FieldValueDoc, LeafCollector, ScoreDoc, ScoringCollector, SortDirection, TopDocsCollector,
-    TopFieldCollector, TotalHits,
+    TopFieldCollector, TotalHits, TotalHitsRelation,
 };
 use crate::field_norms::FieldNorms;
 use crate::query::{BooleanQuery, Clause, TermQuery};
@@ -1518,16 +1518,129 @@ pub(crate) fn maxscore_counting_split_at(
         .is_some()
         .then(|| constant_score_bound(query))
         .flatten();
-    let (hits, total) =
-        search_leaves_shared_counting(&doc_bases, top_n, ranked_threshold, |i, local| {
-            if constant.is_some_and(|max| local.pruning_threshold().is_some_and(|t| t >= max)) {
-                return Ok(());
-            }
-            let seg = &segments[i];
-            let seg_norms = norms.get(i).copied().flatten();
-            crate::search_boolean_query_scored_segment(seg, query, seg_norms, Some(&global), local)
-        })?;
+    let search_leaf = |i: usize, local: &mut LeafCollector<'_, TopDocsCollector>| {
+        if constant.is_some_and(|max| local.pruning_threshold().is_some_and(|t| t >= max)) {
+            return Ok(());
+        }
+        let seg = &segments[i];
+        let seg_norms = norms.get(i).copied().flatten();
+        crate::search_boolean_query_scored_segment(seg, query, seg_norms, Some(&global), local)
+    };
+    let slices = positional_slices(segments, query);
+    let (hits, total) = if slices.len() > 1 {
+        search_slices_counting(&doc_bases, &slices, top_n, ranked_threshold, search_leaf)?
+    } else {
+        search_leaves_shared_counting(&doc_bases, top_n, ranked_threshold, search_leaf)?
+    };
     Ok((hits, split.unwrap_or(total)))
+}
+
+/// Segments of at least this many documents in all, under a positional
+/// query, are searched as concurrent slices.
+const POSITIONAL_SLICE_MIN_DOCS: i64 = if cfg!(test) { 2_000 } else { 200_000 };
+
+/// The concurrent-search slices for a scored search of `query`: more than one
+/// only when the query matches on positions (a phrase or span query, whose
+/// every candidate document reads its positions, so pruning saves little)
+/// over several segments with enough documents between them. Stock
+/// OpenSearch searches segments as concurrent slices (`auto` mode); a span
+/// query over 10 segments of 90k documents each ran on one thread here and
+/// lost to it (0.94x). Each slice holds whole segments, balanced by document
+/// count, at most one per pool thread.
+fn positional_slices(segments: &[OpenSegment<'_>], query: &BooleanQuery) -> Vec<Vec<usize>> {
+    use crate::query::Clause;
+    fn positional(c: &Clause) -> bool {
+        match c {
+            Clause::Phrase(_) | Clause::MultiPhrase(_) | Clause::Span(_) => true,
+            Clause::Boolean(b) => scores_positions(b),
+            Clause::Boost(b) => positional(&b.inner),
+            Clause::DisjunctionMax(d) => d.disjuncts.iter().any(positional),
+            _ => false,
+        }
+    }
+    fn scores_positions(b: &BooleanQuery) -> bool {
+        b.must.iter().chain(&b.should).any(positional)
+    }
+    let threads = rayon::current_num_threads();
+    let docs: i64 = segments
+        .iter()
+        .map(|s| i64::from(s.max_doc.unwrap_or(0)))
+        .sum();
+    if segments.len() < 2
+        || threads < 2
+        || docs < POSITIONAL_SLICE_MIN_DOCS
+        || !scores_positions(query)
+        || crate::exec::profile::active()
+    {
+        return vec![(0..segments.len()).collect()];
+    }
+    // Largest segment first, each to the slice holding the fewest documents.
+    let mut order: Vec<usize> = (0..segments.len()).collect();
+    order.sort_by_key(|&i| std::cmp::Reverse(segments[i].max_doc.unwrap_or(0)));
+    let mut slices: Vec<(i64, Vec<usize>)> = vec![(0, Vec::new()); threads.min(segments.len())];
+    for i in order {
+        if let Some(lightest) = slices.iter_mut().min_by_key(|(n, _)| *n) {
+            lightest.0 = lightest
+                .0
+                .saturating_add(i64::from(segments[i].max_doc.unwrap_or(0)));
+            lightest.1.push(i);
+        }
+    }
+    slices
+        .into_iter()
+        .map(|(_, s)| s)
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+/// [`search_leaves_shared_counting`] over concurrent `slices`, as Lucene's
+/// `TopScoreDocCollectorManager` runs a concurrent search: one collector per
+/// slice, its leaves in ascending `doc_base` order, every slice pruning
+/// against the best threshold any slice has published (a shared
+/// [`crate::collector::MaxScoreAccumulator`]), then the slices' top hits
+/// merged (score, then the lower doc id). The total is the slices' counts
+/// summed, a lower bound when any slice's is.
+pub(crate) fn search_slices_counting<F>(
+    doc_bases: &[i32],
+    slices: &[Vec<usize>],
+    top_n: usize,
+    total_hits_threshold: u64,
+    per_segment_search: F,
+) -> Result<(Vec<ScoreDoc>, TotalHits)>
+where
+    F: Fn(usize, &mut LeafCollector<'_, TopDocsCollector>) -> Result<()> + Sync,
+{
+    let acc = std::sync::Arc::new(crate::collector::MaxScoreAccumulator::new());
+    let parts = crate::slices::run_slices(slices, |slice| -> Result<_> {
+        let mut order = slice.to_vec();
+        order.sort_by_key(|&i| doc_bases[i]);
+        // The collector sees global doc ids (each leaf shifts its own), so
+        // the accumulator's doc base is 0: no leaf is assumed to start past
+        // a published hit, which only ever prunes less.
+        let mut shared = TopDocsCollector::with_total_hits_threshold(top_n, total_hits_threshold)
+            .with_shared_max_score(std::sync::Arc::clone(&acc), 0);
+        for i in order {
+            let mut leaf = LeafCollector::new(&mut shared, doc_bases[i]);
+            per_segment_search(i, &mut leaf)?;
+        }
+        Ok((shared.top_docs().to_vec(), shared.total_hits()))
+    });
+    let mut hits = Vec::new();
+    let mut total = TotalHits {
+        value: 0,
+        relation: TotalHitsRelation::EqualTo,
+    };
+    for part in parts {
+        let (h, t) = part?;
+        hits.extend(h);
+        total.value = total.value.saturating_add(t.value);
+        if t.relation == TotalHitsRelation::GreaterThanOrEqualTo {
+            total.relation = TotalHitsRelation::GreaterThanOrEqualTo;
+        }
+    }
+    hits.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.doc_id.cmp(&b.doc_id)));
+    hits.truncate(top_n);
+    Ok((hits, total))
 }
 
 /// The one score every match of `q` gets when only constant-score clauses
