@@ -1535,42 +1535,26 @@ pub(crate) fn maxscore_counting_split_at(
     Ok((hits, split.unwrap_or(total)))
 }
 
-/// Segments of at least this many documents in all, under a positional
-/// query, are searched as concurrent slices.
-const POSITIONAL_SLICE_MIN_DOCS: i64 = if cfg!(test) { 2_000 } else { 200_000 };
+/// A positional query whose candidates (its rarest term's documents, over
+/// every segment) number at least this many is searched as concurrent
+/// slices; below it, handing slices to pool threads costs more than it
+/// saves (a phrase of two 16k-document terms over 8 segments was 20% slower).
+const POSITIONAL_SLICE_MIN_CANDIDATES: u64 = if cfg!(test) { 100 } else { 100_000 };
 
 /// The concurrent-search slices for a scored search of `query`: more than one
 /// only when the query matches on positions (a phrase or span query, whose
 /// every candidate document reads its positions, so pruning saves little)
-/// over several segments with enough documents between them. Stock
-/// OpenSearch searches segments as concurrent slices (`auto` mode); a span
-/// query over 10 segments of 90k documents each ran on one thread here and
-/// lost to it (0.94x). Each slice holds whole segments, balanced by document
-/// count, at most one per pool thread.
+/// over several segments, with enough candidates to pay for the threads.
+/// Stock OpenSearch searches segments as concurrent slices (`auto` mode); a
+/// span query over 10 segments of 90k documents each ran on one thread here
+/// and lost to it (0.94x). Each slice holds whole segments, balanced by
+/// document count, at most one per pool thread.
 fn positional_slices(segments: &[OpenSegment<'_>], query: &BooleanQuery) -> Vec<Vec<usize>> {
-    use crate::query::Clause;
-    fn positional(c: &Clause) -> bool {
-        match c {
-            Clause::Phrase(_) | Clause::MultiPhrase(_) | Clause::Span(_) => true,
-            Clause::Boolean(b) => scores_positions(b),
-            Clause::Boost(b) => positional(&b.inner),
-            Clause::DisjunctionMax(d) => d.disjuncts.iter().any(positional),
-            _ => false,
-        }
-    }
-    fn scores_positions(b: &BooleanQuery) -> bool {
-        b.must.iter().chain(&b.should).any(positional)
-    }
     let threads = rayon::current_num_threads();
-    let docs: i64 = segments
-        .iter()
-        .map(|s| i64::from(s.max_doc.unwrap_or(0)))
-        .sum();
     if segments.len() < 2
         || threads < 2
-        || docs < POSITIONAL_SLICE_MIN_DOCS
-        || !scores_positions(query)
         || crate::exec::profile::active()
+        || positional_candidates(segments, query) < POSITIONAL_SLICE_MIN_CANDIDATES
     {
         return vec![(0..segments.len()).collect()];
     }
@@ -1591,6 +1575,69 @@ fn positional_slices(segments: &[OpenSegment<'_>], query: &BooleanQuery) -> Vec<
         .map(|(_, s)| s)
         .filter(|s| !s.is_empty())
         .collect()
+}
+
+/// How many documents the positional clauses of `query` that score (its
+/// `must` and `should`) must read positions for, from the term dictionaries:
+/// a phrase's or span near's rarest term, a span or's terms summed; the
+/// largest over the clauses, 0 when none matches on positions.
+fn positional_candidates(segments: &[OpenSegment<'_>], query: &BooleanQuery) -> u64 {
+    use crate::query::SpanQuery;
+    let df = |field: &str, term: &[u8]| -> u64 {
+        segments
+            .iter()
+            .map(
+                |s| match s.fields.field(field).map(|f| f.try_seek_exact(term)) {
+                    Some(Ok(Some(st))) => u64::try_from(st.doc_freq).unwrap_or(0),
+                    Some(Err(_)) => u64::try_from(s.max_doc.unwrap_or(0)).unwrap_or(0),
+                    _ => 0,
+                },
+            )
+            .fold(0, u64::saturating_add)
+    };
+    fn span(q: &SpanQuery, df: &dyn Fn(&str, &[u8]) -> u64) -> u64 {
+        match q {
+            SpanQuery::SpanTerm { field, term } => df(field, term),
+            SpanQuery::SpanNear { clauses, .. } => {
+                clauses.iter().map(|c| span(c, df)).min().unwrap_or(0)
+            }
+            SpanQuery::SpanOr { clauses } => clauses
+                .iter()
+                .map(|c| span(c, df))
+                .fold(0, u64::saturating_add),
+        }
+    }
+    fn clause(c: &Clause, df: &dyn Fn(&str, &[u8]) -> u64) -> u64 {
+        match c {
+            Clause::Phrase(p) => p.terms.iter().map(|t| df(&p.field, t)).min().unwrap_or(0),
+            Clause::MultiPhrase(p) => p
+                .term_arrays
+                .iter()
+                .map(|ts| {
+                    ts.iter()
+                        .map(|t| df(&p.field, t))
+                        .fold(0, u64::saturating_add)
+                })
+                .min()
+                .unwrap_or(0),
+            Clause::Span(q) => span(q, df),
+            Clause::Boolean(b) => scoring(b, df),
+            Clause::Boost(b) => clause(&b.inner, df),
+            Clause::DisjunctionMax(d) => {
+                d.disjuncts.iter().map(|c| clause(c, df)).max().unwrap_or(0)
+            }
+            _ => 0,
+        }
+    }
+    fn scoring(b: &BooleanQuery, df: &dyn Fn(&str, &[u8]) -> u64) -> u64 {
+        b.must
+            .iter()
+            .chain(&b.should)
+            .map(|c| clause(c, df))
+            .max()
+            .unwrap_or(0)
+    }
+    scoring(query, &df)
 }
 
 /// [`search_leaves_shared_counting`] over concurrent `slices`, as Lucene's

@@ -2103,6 +2103,15 @@ fn a_phrase_over_several_segments_runs_as_slices_with_the_same_answer() {
             ..Default::default()
         };
         assert_eq!(positional_slices(&segments, &plain).len(), 1);
+        // Too few candidates to pay for the threads.
+        let rare = BooleanQuery {
+            must: vec![Clause::Phrase(PhraseQuery::new(
+                "body",
+                vec!["lazy", "absent"],
+            ))],
+            ..Default::default()
+        };
+        assert_eq!(positional_slices(&segments, &rare).len(), 1);
         let global = global_boolean_stats(&segments, &q).unwrap();
         let doc_bases: Vec<i32> = segments.iter().map(|s| s.doc_base).collect();
         for (top, threshold) in [(10, u64::MAX), (10, 100), (3000, u64::MAX)] {
