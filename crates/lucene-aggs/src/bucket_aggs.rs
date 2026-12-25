@@ -1103,32 +1103,37 @@ impl MetricCol {
     }
 }
 
-/// At most how many buckets `nodes`' results will hold, from below: what
-/// `consumeBucketsAndMaybeBreak` will count when they are built. Every
-/// histogram bucket collected is built, a terms aggregation builds up to
-/// its shard size (each owner's, so at least the smaller of that and all its
-/// keys), a range or filters aggregation its fixed buckets per owner.
-fn buckets_made(nodes: &[AggNode], states: &[State]) -> usize {
+/// A lower bound on the buckets `nodes`' results will hold: what
+/// `consumeBucketsAndMaybeBreak` will at least count when they are built, so
+/// a request stock answers is never refused. `kept` says every owning bucket
+/// of `states` will be built (top level, or under histograms, ranges and
+/// filters only); under a `terms` some owners are dropped at build, and
+/// their sub-aggregations are not counted. Every histogram bucket of a kept
+/// owner is built; a `terms` builds up to its shard size per owner, so at
+/// least the smaller of that and all its keys; a range or filters
+/// aggregation builds its fixed buckets per owner.
+fn buckets_made(nodes: &[AggNode], states: &[State], kept: bool) -> usize {
     let mut made = 0usize;
     for (node, state) in nodes.iter().zip(states) {
-        let (own, subs) = match (node, state) {
+        let (own, subs, subs_kept) = match (node, state) {
             (
                 AggNode::Histogram { .. } | AggNode::DateHistogram { .. },
                 State::Keyed { keys, subs, .. },
-            ) => (keys.len(), subs.as_slice()),
+            ) => (keys.len(), subs.as_slice(), kept),
             (
                 AggNode::Terms { shard_size, .. } | AggNode::NumericTerms { shard_size, .. },
                 State::Keyed { keys, subs, .. },
-            ) => (keys.len().min(*shard_size), subs.as_slice()),
+            ) => (keys.len().min(*shard_size), subs.as_slice(), false),
             (AggNode::Range { .. } | AggNode::Filters { .. }, State::Fixed { docs, subs, .. }) => {
-                (docs.len(), subs.as_slice())
+                (docs.len(), subs.as_slice(), kept)
             }
-            (_, State::Keyed { subs, .. } | State::Fixed { subs, .. }) => (0, subs.as_slice()),
-            _ => (0, &[][..]),
+            (_, State::Fixed { subs, .. }) => (0, subs.as_slice(), kept),
+            (_, State::Keyed { subs, .. }) => (0, subs.as_slice(), false),
+            _ => (0, &[][..], false),
         };
         made = made
-            .saturating_add(own)
-            .saturating_add(buckets_made(node.subs(), subs));
+            .saturating_add(if kept { own } else { 0 })
+            .saturating_add(buckets_made(node.subs(), subs, subs_kept));
     }
     made
 }
@@ -4555,7 +4560,7 @@ pub fn aggregate_tree_cached(
         .fold(0, u64::saturating_add);
     let one =
         |slice: &[usize]| -> Result<std::result::Result<Vec<AggResult>, segment_cache::Inexact>> {
-            let mut states = new_states(nodes, globals.bucket_limit);
+            let mut states = new_states(nodes);
             let slice_docs: u64 = slice
                 .iter()
                 .filter_map(|&i| segments.get(i))
@@ -4609,10 +4614,8 @@ pub fn aggregate_tree_cached(
                 if !missed.is_empty() {
                     // The blocks not in the cache, collected in one reading of
                     // the segment's matches.
-                    let mut fresh: Vec<Vec<State>> = missed
-                        .iter()
-                        .map(|_| new_states(nodes, globals.bucket_limit))
-                        .collect();
+                    let mut fresh: Vec<Vec<State>> =
+                        missed.iter().map(|_| new_states(nodes)).collect();
                     let mut ranges: Vec<(i32, i32, &mut [State])> = missed
                         .iter()
                         .zip(fresh.iter_mut())
