@@ -1829,6 +1829,60 @@ impl IndexingConfig {
         Ok(())
     }
 
+    /// `IndexingChain.PerField.invert`'s position guards for `doc`'s postings
+    /// fields: a position past [`crate::indexing_chain::MAX_POSITION`], or one
+    /// that overflowed `int`, refuses the document with Java's message, before
+    /// anything is buffered. Inversion runs at flush here, so the positions
+    /// are counted now, and only when the field's bytes, values and gaps
+    /// could reach the limit at all: every token, and every hole a token
+    /// leaves, takes at least one byte of its value.
+    pub(crate) fn check_positions(&self, doc: &Document) -> Result<()> {
+        use crate::indexing_chain::MAX_POSITION;
+        let gap = i64::from(self.position_increment_gap);
+        for config in &self.postings_fields {
+            let values = || {
+                doc.fields
+                    .iter()
+                    .filter(|f| f.field_number == config.field_number)
+                    .filter_map(|f| f.value.as_text())
+            };
+            let bound = values().fold(0i64, |sum, text| {
+                let len = i64::try_from(text.len()).unwrap_or(i64::MAX);
+                sum.saturating_add(len.saturating_add(1).saturating_add(gap.max(0)))
+            });
+            if bound <= i64::from(MAX_POSITION) {
+                continue;
+            }
+            let analyzer = self.analyzer();
+            let mut position = -1i64;
+            let mut refused = None;
+            for text in values() {
+                let (final_inc, _) = analyzer.for_each_token(text, |_, _, _, inc| {
+                    position = position.saturating_add(i64::from(inc));
+                    if refused.is_none() && position > i64::from(MAX_POSITION) {
+                        refused = Some(position);
+                    }
+                });
+                if let Some(at) = refused {
+                    let name = &config.name;
+                    let message = if at > i64::from(i32::MAX) {
+                        format!("position overflowed Integer.MAX_VALUE for field '{name}'")
+                    } else {
+                        format!(
+                            "position {at} is too large for field '{name}': max allowed \
+                             position is {MAX_POSITION}"
+                        )
+                    };
+                    return Err(Error::Document(crate::document::illegal(message)));
+                }
+                position = position
+                    .saturating_add(i64::from(final_inc))
+                    .saturating_add(gap);
+            }
+        }
+        Ok(())
+    }
+
     /// What the concurrent writer refuses of this configuration: a parent
     /// field for native documents, whose building threads have no parent
     /// marker to give them. Explicit documents carry theirs
@@ -6504,6 +6558,7 @@ impl<'d> IndexWriter<'d> {
     /// `addDocument` throws `IOException` in Java for the same reason.
     pub fn add_document(&mut self, doc: Document) -> Result<SeqNo> {
         self.write_pending_try_changes()?;
+        self.cfg.check_positions(&doc)?;
         // Not `add_documents(vec![doc])`: the single-document add is the hot
         // path of the whole write side, and wrapping every document in a
         // one-element `Vec` puts a heap allocation and a move in front of it
@@ -6668,6 +6723,7 @@ impl<'d> IndexWriter<'d> {
         self.write_pending_try_changes()?;
         self.cfg
             .validate_document_vectors(self.pending_docs.len(), &vectors)?;
+        self.cfg.check_positions(&doc)?;
         let seq_no = self.delete_queue.next_sequence_number();
         // ARITH: see [`VectorValue::ram_bytes`].
         #[allow(clippy::arithmetic_side_effects)]
@@ -6869,6 +6925,9 @@ impl IndexWriter<'_> {
         // block in a sorted index without a parent field before it reserves
         // or buffers anything; a buffered one could never be flushed.
         self.cfg.check_block(docs.len())?;
+        for doc in &docs {
+            self.cfg.check_positions(doc)?;
+        }
         self.reserve_docs(docs.len())?;
         let doc_id_upto = self.pending_doc_id_upto();
         let seq_no = match delete {
@@ -7252,6 +7311,7 @@ impl IndexWriter<'_> {
     ) -> Result<SeqNo> {
         self.write_pending_try_changes()?;
         summed_custom_freq_terms(&terms)?;
+        self.cfg.check_positions(&doc)?;
         let seq_no = self.delete_queue.next_sequence_number();
         // ARITH: see [`VectorValue::ram_bytes`].
         #[allow(clippy::arithmetic_side_effects)]
