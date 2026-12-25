@@ -685,6 +685,13 @@ pub(crate) fn bitset_constant_score_union<C: crate::collector::ScoringCollector>
             *w &= *l;
         }
     }
+    // An exhaustive count (`TotalHitCountCollector`) takes the whole set by
+    // popcount, as `DocIdStream.count()` does.
+    if collector.constant_score_hits_needed().is_none() && collector.add_hits(0) {
+        let n: u64 = words.iter().map(|w| u64::from(w.count_ones())).sum();
+        collector.add_hits(n);
+        return Ok(true);
+    }
     let mut wi = 0;
     while wi < nwords {
         let need = collector.constant_score_hits_needed();
