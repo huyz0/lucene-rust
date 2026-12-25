@@ -2,6 +2,7 @@
 
 mod changes;
 mod columns;
+mod rank;
 mod sorted;
 
 use std::collections::{HashMap, HashSet};
@@ -17,7 +18,7 @@ use lucene_search::live_segment::LiveInputs;
 use lucene_search::multi_segment::OpenSegment;
 use lucene_search::points_query::PointsInput;
 use lucene_search::query::{BooleanQuery, Clause};
-use lucene_search::similarities::{CollectionStatistics, TermStatistics};
+use lucene_search::similarities::{CollectionStatistics, Similarity, TermStatistics};
 use lucene_search::top_docs::TopDocs;
 use lucene_search::{ScoreMode, ScoringCollector};
 use lucene_util::fixed_bit_set::FixedBitSet;
@@ -30,6 +31,7 @@ use crate::sealed::{self, Sealed};
 use crate::versions::{Mask, Totals};
 use crate::{Error, Result, Ts};
 pub use columns::ColumnSegment;
+pub use rank::Counts;
 pub use sorted::SortKey;
 
 /// A match: the caller's key, and its score.
@@ -205,7 +207,7 @@ impl Snapshot {
 
     /// The best `n` documents by number.
     fn best(&self, query: &BooleanQuery, n: usize) -> Result<TopDocs> {
-        self.searching(query, |searcher, exact| {
+        self.searching(query, None, |searcher, exact| {
             Ok(match exact {
                 Some(exact) => searcher.search_with_statistics(query, n, exact)?,
                 None => searcher.search(query, n)?,
@@ -218,7 +220,7 @@ impl Snapshot {
     /// # Errors
     /// As [`Self::search`].
     pub fn count(&self, query: &BooleanQuery) -> Result<u64> {
-        self.searching(query, |searcher, _| Ok(searcher.count(query)?))
+        self.searching(query, None, |searcher, _| Ok(searcher.count(query)?))
     }
 
     /// Gives `each` the key of every document that `query` matches, in no
@@ -255,10 +257,12 @@ impl Snapshot {
 
     /// Runs `f` over every part that has a visible document, scored on one
     /// scale: with statistics the segments do not hold themselves when a
-    /// buffer is among them.
+    /// buffer is among them. A `similarity` scores by them in place of the
+    /// default one, looking at every match.
     fn searching<R>(
         &self,
         query: &BooleanQuery,
+        similarity: Option<&dyn Similarity>,
         f: impl FnOnce(&IndexSearcher<'_, '_>, Option<&Exact>) -> Result<R>,
     ) -> Result<R> {
         let request = Request::new(&self.schema, &Clause::Boolean(Box::new(query.clone())))?;
@@ -353,16 +357,17 @@ impl Snapshot {
             }
         }
         let norms: Vec<SegmentNorms<'_, '_>> = norms.iter().map(Some).collect();
-        let searcher = IndexSearcher::new(&segments, &norms)?;
-        if live.iter().all(Vec::is_empty) {
-            return f(&searcher, None);
-        }
-        let exact = Exact {
+        let exact = live.iter().any(|v| !v.is_empty()).then(|| Exact {
             hidden: chunks::hidden(&terms, live.iter().flatten()),
             terms,
             totals: statistics,
-        };
-        f(&searcher, Some(&exact))
+        });
+        let mut searcher = IndexSearcher::new(&segments, &norms)?;
+        if let Some(similarity) = similarity {
+            searcher.set_similarity(similarity);
+            searcher.set_statistics(exact.as_ref().map(|e| e as &dyn StatisticsSource));
+        }
+        f(&searcher, exact.as_ref())
     }
 
     /// Each buffer's postings for `request`, none for the other parts.
