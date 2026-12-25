@@ -2833,22 +2833,6 @@ pub(crate) fn segment_match_bits(
             }
         }
     }
-    struct Bits(FixedBitSet);
-    impl crate::collector::ScoringCollector for Bits {
-        fn collect(&mut self, doc_id: i32, _score: f32) {
-            if let Ok(d) = usize::try_from(doc_id) {
-                // FBS: a scorer returns this segment's documents, below
-                // `maxDoc`, the set's length; the check keeps a corrupt one
-                // from panicking.
-                if d < self.0.len() {
-                    self.0.set(d);
-                }
-            }
-        }
-        fn score_mode(&self) -> crate::collector::ScoreMode {
-            crate::collector::ScoreMode::CompleteNoScores
-        }
-    }
     let ctx = LeafContext {
         fields: seg.fields,
         doc_in: seg.doc_in,
@@ -2863,13 +2847,36 @@ pub(crate) fn segment_match_bits(
         reader: seg.reader,
         similarity: seg.similarity,
     };
-    let mut bits = Bits(FixedBitSet::new(
-        usize::try_from(seg.max_doc.unwrap_or(0)).unwrap_or(0),
-    ));
-    if let Some(mut bulk) = super::bulk_clause(&ctx, clause, 1.0, Mode::NoScores)? {
-        super::score_segment(&mut bulk, Mode::NoScores, None, &mut bits, ctx.max_doc)?;
+    let len = usize::try_from(seg.max_doc.unwrap_or(0)).unwrap_or(0);
+    let mut words = vec![0; len.div_ceil(64)];
+    if let Some(bulk) = super::bulk_clause(&ctx, lone_filter(clause), 1.0, Mode::NoScores)? {
+        crate::segment_match::mark_matches(bulk, None, ctx.max_doc, &mut words)?;
     }
-    Ok(bits.0)
+    // A scorer returns this segment's documents, below `maxDoc`; a corrupt
+    // one's bits past it are not kept.
+    if let (Some(last), rest @ 1..) = (words.last_mut(), len & 63) {
+        *last &= u64::MAX >> (64usize.saturating_sub(rest));
+    }
+    Ok(FixedBitSet::from_words(words, len))
+}
+
+/// The clause that a boolean of nothing but one filter matches as, through
+/// any such nesting; any other clause as it is. Only for matching without
+/// scores: its scorer can then hand over a whole bit set.
+pub(crate) fn lone_filter(mut clause: &Clause) -> &Clause {
+    while let Clause::Boolean(b) = clause {
+        let ([only], true) = (
+            &b.filter[..],
+            b.must.is_empty()
+                && b.should.is_empty()
+                && b.must_not.is_empty()
+                && b.minimum_should_match == 0,
+        ) else {
+            break;
+        };
+        clause = only;
+    }
+    clause
 }
 
 #[cfg(test)]
