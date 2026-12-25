@@ -281,8 +281,8 @@ fn legs(positions: &[&[i32]]) -> Vec<FakeLeg> {
         .collect()
 }
 
-/// The lazy matcher counts what the buffered count does, whichever term
-/// leads, for any offsets, and stops at the first match when asked.
+/// The lazy matcher counts what the buffered count does for 2 to 8 terms,
+/// whichever term leads, for any offsets, and stops at the first match when asked.
 #[test]
 fn exact_phrase_freq_counts_like_the_buffered_count() {
     let mut seed = 0x9E37_79B9_7F4A_7C15u64;
@@ -293,7 +293,7 @@ fn exact_phrase_freq_counts_like_the_buffered_count() {
         seed % n
     };
     for _ in 0..3_000 {
-        let n = 2 + next(3) as usize;
+        let n = 2 + next(7) as usize;
         let len = 1 + next(40) as i32;
         let lists: Vec<Vec<i32>> = (0..n)
             .map(|_| {

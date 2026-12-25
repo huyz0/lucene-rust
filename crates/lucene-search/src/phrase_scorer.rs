@@ -347,6 +347,10 @@ fn exact_pair_freq<L: ExactLeg>(
     let (mut left_a, mut left_b) = (a.freq(), b.freq());
     let mut ra = a.next_position()?.wrapping_sub(oa);
     let mut rb = b.next_position()?.wrapping_sub(ob);
+    // Most documents of a short field hold each term once.
+    if left_a == 1 && left_b == 1 {
+        return Ok(i32::from(ra == rb));
+    }
     let mut freq = 0i32;
     loop {
         if ra < rb {
