@@ -2009,6 +2009,106 @@ mod fixture {
         }
     }
 
+    /// `+a ?b -c`, `+a #bits ?b` and `+a #bits ?b -c` under `TOP_SCORES`
+    /// run the scorer tree's own `ReqOptSumScorer` monomorphically: the same
+    /// window resumes, cost, hits, scores and total as the boxed tree.
+    #[test]
+    fn term_exclusion_and_bit_filter_req_opt_match_the_scorer_tree() {
+        let reader = DirectoryReader::open(&lucene_store::FsDirectory::open(dir())).unwrap();
+        let mut opened = reader.open_segments().unwrap();
+        opened.open_points().unwrap();
+        let segments = opened.as_open_segments();
+        let norms = reader.field_norms_by_field(&["body".to_string()]).unwrap();
+        let mut kinds = BTreeSet::new();
+        for text in [
+            "(b 0 (+ (t w0)) (? (t w2)) (- (t w3)))",
+            "(b 0 (+ (t w9)) (? (t w1)) (- (t w40)))",
+            "(b 0 (+ (t w0)) (# (r 1000 8000)) (? (t w2)))",
+            "(b 0 (+ (t w9)) (# (r 200 11700)) (? (t w0)))",
+            "(b 0 (+ (t w0)) (# (r 1000 8000)) (? (t w2)) (- (t w3)))",
+            "(b 0 (+ (t w1)) (# (r 0 11000)) (? (t w5)) (- (t w2)))",
+        ] {
+            let q = parse(text);
+            for (i, seg) in segments.iter().enumerate() {
+                let ctx = LeafContext {
+                    fields: seg.fields,
+                    doc_in: seg.doc_in,
+                    pos_in: seg.pos_in,
+                    pay_in: seg.pay_in,
+                    live_docs: seg.live_docs,
+                    points: seg.points,
+                    norms: Some(&norms[i]),
+                    global: None,
+                    max_doc: seg.max_doc,
+                    cache: seg.cache,
+                    reader: seg.reader,
+                    similarity: None,
+                };
+                for threshold in [0, 100, u64::MAX] {
+                    if crate::exec::bulk::bulk_boolean_own(&ctx, &q, 1.0, Mode::TopScores)
+                        .unwrap()
+                        .is_none()
+                    {
+                        // A sparse filter is no bit set: the scorer tree runs.
+                        continue;
+                    }
+                    let run = |tree: bool| {
+                        let mut bulk = if tree {
+                            let clause = Clause::Boolean(Box::new(q.clone()));
+                            crate::exec::Bulk::scorer(
+                                crate::exec::build::build(
+                                    &ctx,
+                                    &clause,
+                                    1.0,
+                                    Mode::TopScores,
+                                    true,
+                                )
+                                .unwrap()
+                                .unwrap(),
+                            )
+                        } else {
+                            crate::exec::bulk::bulk_boolean_own(&ctx, &q, 1.0, Mode::TopScores)
+                                .unwrap()
+                                .unwrap_or_else(|| panic!("{text}: no bulk scorer"))
+                        };
+                        let mut top =
+                            crate::TopDocsCollector::with_total_hits_threshold(10, threshold);
+                        let mut min = 0;
+                        let mut next = Vec::new();
+                        for max in [63, 127, 1023, 4097, 8193, crate::exec::NO_MORE_DOCS] {
+                            next.push(
+                                bulk.score(Mode::TopScores, seg.live_docs, &mut top, min, max)
+                                    .unwrap(),
+                            );
+                            min = max;
+                        }
+                        let hits = top
+                            .top_docs()
+                            .iter()
+                            .map(|d| (d.doc_id, d.score.to_bits()))
+                            .collect::<Vec<_>>();
+                        (bulk.kind(), (next, bulk.cost(), hits, top.total_hits()))
+                    };
+                    let (kind, actual) = run(false);
+                    kinds.insert(kind);
+                    assert_eq!(
+                        actual,
+                        run(true).1,
+                        "{text}, segment {i}, threshold {threshold}"
+                    );
+                }
+            }
+        }
+        assert_eq!(
+            kinds,
+            BTreeSet::from([
+                "req_term_excl_opt_term",
+                "req_term_bits_opt_term",
+                "req_term_bits_excl_opt_term"
+            ])
+        );
+    }
+
     #[test]
     fn sparse_leads_and_exclusions_do_not_admit_term_masks() {
         let reader = DirectoryReader::open(&lucene_store::FsDirectory::open(dir())).unwrap();

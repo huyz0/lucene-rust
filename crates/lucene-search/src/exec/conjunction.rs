@@ -607,6 +607,90 @@ impl Scorer for LegConjunctionScorer<'_> {
     }
 }
 
+/// `ConjunctionScorer` over one scoring `TermScorer` and one non-scoring
+/// cached bit set (a filter the query cache or a points query answered),
+/// every call monomorphic: the term leads and the set is checked by
+/// membership, as `BitSetConjunctionDISI` checks it.
+pub(crate) struct TermBitsConjunction<'a> {
+    term: super::leaf::TermScorer<'a>,
+    set: std::sync::Arc<super::cache::CachedSet>,
+    cost: i64,
+}
+
+impl<'a> TermBitsConjunction<'a> {
+    /// `set` must be [`super::cache::CachedSet::Bits`]; `set_cost` is the
+    /// filter scorer's own cost.
+    pub(crate) fn new(
+        term: super::leaf::TermScorer<'a>,
+        set: std::sync::Arc<super::cache::CachedSet>,
+        set_cost: i64,
+    ) -> Self {
+        debug_assert!(matches!(&*set, super::cache::CachedSet::Bits { .. }));
+        let cost = term.cost().min(set_cost);
+        Self { term, set, cost }
+    }
+
+    #[inline]
+    fn bits(&self) -> &FixedBitSet {
+        match &*self.set {
+            super::cache::CachedSet::Bits { bits, .. } => bits,
+            super::cache::CachedSet::Docs(_) => unreachable!("a bit set filter"),
+        }
+    }
+
+    #[inline]
+    fn do_next(&mut self, mut doc: i32) -> Result<i32> {
+        while doc != NO_MORE_DOCS {
+            let bits = self.bits();
+            if (doc as usize) < bits.len() && bits.get(doc as usize) {
+                return Ok(doc);
+            }
+            doc = self.term.next_doc()?;
+        }
+        Ok(doc)
+    }
+}
+
+impl Scorer for TermBitsConjunction<'_> {
+    fn doc_id(&self) -> i32 {
+        self.term.doc_id()
+    }
+
+    fn next_doc(&mut self) -> Result<i32> {
+        let doc = self.term.next_doc()?;
+        self.do_next(doc)
+    }
+
+    fn advance(&mut self, target: i32) -> Result<i32> {
+        let doc = self.term.advance(target)?;
+        self.do_next(doc)
+    }
+
+    fn cost(&self) -> i64 {
+        self.cost
+    }
+
+    fn score(&mut self) -> Result<f32> {
+        Ok(f64::from(self.term.score()?) as f32)
+    }
+
+    fn advance_shallow(&mut self, target: i32) -> Result<i32> {
+        self.term.advance_shallow(target)
+    }
+
+    fn max_score(&mut self, up_to: i32) -> Result<f32> {
+        if self.term.doc_id() <= up_to {
+            Ok(f64::from(self.term.max_score(up_to)?) as f32)
+        } else {
+            Ok(0.0)
+        }
+    }
+
+    fn set_min_competitive_score(&mut self, min: f32) -> Result<()> {
+        self.term.set_min_competitive_score(min)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

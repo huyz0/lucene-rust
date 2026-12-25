@@ -24,6 +24,7 @@ use super::build::{
 };
 use super::conjunction::ConjunctionScorer;
 use super::conjunction::LegConjunctionScorer;
+use super::conjunction::TermBitsConjunction;
 use super::disjunction::{Combine, DisjunctionScorer};
 use super::leaf::{TermScorer, ZeroScorer};
 use super::req::{ReqExclScorer, ReqOptSumScorer};
@@ -122,6 +123,14 @@ pub(crate) enum Bulk<'a> {
     /// The same over `ReqOptSumScorer(ReqExclScorer(ConjunctionScorer,
     /// TermScorer), TermScorer)` (`+a +b ?c -d`).
     ReqExclOptTerm(Box<ReqExclOptTerm<'a>>, f32),
+    /// The same over `ReqOptSumScorer(ReqExclScorer(TermScorer, TermScorer),
+    /// TermScorer)` (`+a ?b -c`).
+    ReqTermExclOptTerm(Box<ReqTermExclOptTerm<'a>>, f32),
+    /// The same over `ReqOptSumScorer(ConjunctionScorer(TermScorer, bits),
+    /// TermScorer)` (`+a #bits ?b`), the filter a cached bit set.
+    ReqTermBitsOptTerm(Box<ReqTermBitsOptTerm<'a>>, f32),
+    /// The same with one prohibited term (`+a #bits ?b -c`).
+    ReqTermBitsExclOptTerm(Box<ReqTermBitsExclOptTerm<'a>>, f32),
     /// The same approximation with cached prohibited term membership.
     ReqBitsExclOptTerm(Box<ReqExclOptTerm<'a, super::cache::CachedScorer>>, f32),
     /// `ReqExclBulkScorer`.
@@ -158,6 +167,17 @@ pub(crate) type ReqOptTermSum<'a> = ReqOptSumScorer<TermScorer<'a>, TermSum<'a>>
 
 /// [`Bulk::FilterOptTermSum`]' scorer.
 pub(crate) type FilterOptTermSum<'a> = ReqOptSumScorer<ZeroScorer<TermScorer<'a>>, TermSum<'a>>;
+
+/// [`Bulk::ReqTermExclOptTerm`]' scorer.
+pub(crate) type ReqTermExclOptTerm<'a> =
+    ReqOptSumScorer<ReqExclScorer<TermScorer<'a>, TermScorer<'a>>, TermScorer<'a>>;
+
+/// [`Bulk::ReqTermBitsOptTerm`]' scorer.
+pub(crate) type ReqTermBitsOptTerm<'a> = ReqOptSumScorer<TermBitsConjunction<'a>, TermScorer<'a>>;
+
+/// [`Bulk::ReqTermBitsExclOptTerm`]' scorer.
+pub(crate) type ReqTermBitsExclOptTerm<'a> =
+    ReqOptSumScorer<ReqExclScorer<TermBitsConjunction<'a>, TermScorer<'a>>, TermScorer<'a>>;
 
 /// [`Bulk::ReqExclOptTerm`]' scorer.
 pub(crate) type ReqExclOptTerm<'a, E = TermScorer<'a>> =
@@ -209,6 +229,9 @@ impl<'a> Bulk<'a> {
             Bulk::FilterOptTermSum(s, _) => super::Scorer::cost(&**s),
             Bulk::ReqBitsExclOptTerm(s, _) => super::Scorer::cost(&**s),
             Bulk::ReqExclOptTerm(s, _) => super::Scorer::cost(&**s),
+            Bulk::ReqTermExclOptTerm(s, _) => super::Scorer::cost(&**s),
+            Bulk::ReqTermBitsOptTerm(s, _) => super::Scorer::cost(&**s),
+            Bulk::ReqTermBitsExclOptTerm(s, _) => super::Scorer::cost(&**s),
             Bulk::ReqExcl(req, ..) => req.cost(),
             Bulk::Combined(window) => window.cost(),
             Bulk::BlockJoin(join) => join.cost(),
@@ -244,6 +267,9 @@ impl<'a> Bulk<'a> {
             Bulk::FilterOptTermSum(..) => "filter_opt_term_sum",
             Bulk::ReqBitsExclOptTerm(..) => "req_bits_excl_opt_term",
             Bulk::ReqExclOptTerm(..) => "req_excl_opt_term",
+            Bulk::ReqTermExclOptTerm(..) => "req_term_excl_opt_term",
+            Bulk::ReqTermBitsOptTerm(..) => "req_term_bits_opt_term",
+            Bulk::ReqTermBitsExclOptTerm(..) => "req_term_bits_excl_opt_term",
             Bulk::ReqExcl(..) => "req_excl",
             Bulk::DisMax(..) => "dismax",
             Bulk::Union(..) => "union",
@@ -325,6 +351,15 @@ impl<'a> Bulk<'a> {
                 default_score(&mut **s, published, mode, live_docs, collector, min, max)
             }
             Bulk::ReqExclOptTerm(s, published) => {
+                default_score(&mut **s, published, mode, live_docs, collector, min, max)
+            }
+            Bulk::ReqTermExclOptTerm(s, published) => {
+                default_score(&mut **s, published, mode, live_docs, collector, min, max)
+            }
+            Bulk::ReqTermBitsOptTerm(s, published) => {
+                default_score(&mut **s, published, mode, live_docs, collector, min, max)
+            }
+            Bulk::ReqTermBitsExclOptTerm(s, published) => {
                 default_score(&mut **s, published, mode, live_docs, collector, min, max)
             }
             Bulk::FilterOptTermSum(s, published) => {
@@ -2160,6 +2195,71 @@ pub(crate) fn bulk_boolean_own<'a>(
             true,
         )?;
         Some(Bulk::ReqOptTerms(Box::new(s), 0.0))
+    } else if must.len() == 1
+        && filter.is_empty()
+        && should.len() == 1
+        && must_not.len() == 1
+        && msm == 0
+        && mode == Mode::TopScores
+        && must[0].0.is_leg()
+        && should[0].0.is_leg()
+        && must_not[0].is_leg()
+    {
+        // `+a ?b -c` for top scores: the tree `ReqOptSumScorer(
+        // ReqExclScorer(a, c), b)`, every call monomorphic.
+        let (opt, _) = should.pop().expect("one optional clause");
+        let (req, _) = must.pop().expect("one required clause");
+        let excl = must_not.pop().expect("one prohibited clause").into_leg();
+        let req = ReqExclScorer::new(
+            Box::new(TermScorer::new(req.into_leg(), true)),
+            Box::new(TermScorer::new(excl, false)),
+        );
+        let s = ReqTermExclOptTerm::new(
+            Box::new(req),
+            Box::new(TermScorer::new(opt.into_leg(), true)),
+            true,
+        )?;
+        return Ok(Some(Bulk::ReqTermExclOptTerm(Box::new(s), 0.0)));
+    } else if let Some((set, set_cost)) = (must.len() == 1
+        && filter.len() == 1
+        && should.len() == 1
+        && must_not.len() <= 1
+        && msm == 0
+        && mode == Mode::TopScores
+        && must[0].0.is_leg()
+        && should[0].0.is_leg()
+        && must_not.iter().all(|c| c.is_leg()))
+    .then(|| match &filter[0].0 {
+        // A filter's own score is never read: only its matches.
+        Child::Scorer(f) if f.doc_id() == -1 => f.constant_bits().map(|(set, _)| (set, f.cost())),
+        _ => None,
+    })
+    .flatten()
+    {
+        // `+a #bits ?b` and `+a #bits ?b -c` for top scores: the tree
+        // `ReqOptSumScorer(ReqExclScorer?(ConjunctionScorer(a, bits), c), b)`,
+        // every call monomorphic and the filter a bit test.
+        let (opt, _) = should.pop().expect("one optional clause");
+        let (req, _) = must.pop().expect("one required clause");
+        filter.clear();
+        let conj = TermBitsConjunction::new(TermScorer::new(req.into_leg(), true), set, set_cost);
+        let opt = Box::new(TermScorer::new(opt.into_leg(), true));
+        return Ok(Some(match must_not.pop() {
+            None => Bulk::ReqTermBitsOptTerm(
+                Box::new(ReqTermBitsOptTerm::new(Box::new(conj), opt, true)?),
+                0.0,
+            ),
+            Some(excl) => {
+                let req = ReqExclScorer::new(
+                    Box::new(conj),
+                    Box::new(TermScorer::new(excl.into_leg(), false)),
+                );
+                Bulk::ReqTermBitsExclOptTerm(
+                    Box::new(ReqTermBitsExclOptTerm::new(Box::new(req), opt, true)?),
+                    0.0,
+                )
+            }
+        }));
     } else if !must.is_empty()
         && must.len() + filter.len() > 1
         && should.len() == 1
