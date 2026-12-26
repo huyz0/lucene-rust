@@ -2258,3 +2258,31 @@ fn a_sparse_synonym_counts_in_its_one_ranked_pass_with_the_same_answer() {
     assert!(!sparse_synonym(&segments, &dense));
     assert!(!uncached_lone_matcher(&segments, &q) || segments.iter().all(|s| s.cache.is_none()));
 }
+
+/// Of filters that all match everything one stays, where no `MUST` does: with
+/// none the query would match nothing, or need one of its `SHOULD` clauses.
+#[test]
+fn filters_that_match_everything_leave_one() {
+    use crate::query::MatchAllDocsQuery;
+    let all = || Clause::MatchAllDocs(MatchAllDocsQuery::new(i32::MAX));
+    let term = || Clause::Term(TermQuery::new("body", "cat"));
+    let rewritten = |q: BooleanQuery| rewrite_points_ranges(&q, &[]).unwrap_or(q);
+    let filters = |f: Vec<Clause>| BooleanQuery::new().with_filter(f);
+    let one = filters(vec![all()]);
+    assert_eq!(rewritten(one.clone()), one);
+    let small = Clause::MatchAllDocs(MatchAllDocsQuery::new(100));
+    assert_eq!(rewritten(filters(vec![all(), small, all()])), one);
+    let not = |q: BooleanQuery| q.with_must_not([term()]);
+    assert_eq!(
+        rewritten(not(filters(vec![all(), all()]))),
+        not(one.clone())
+    );
+    assert_eq!(
+        rewritten(filters(vec![all(), all()]).with_should([term()])),
+        one.with_should([term()])
+    );
+    let only = filters(vec![term()]);
+    assert_eq!(rewritten(filters(vec![all(), term(), all()])), only);
+    let must = BooleanQuery::new().with_must([term()]);
+    assert_eq!(rewritten(must.clone().with_filter([all(), all()])), must);
+}

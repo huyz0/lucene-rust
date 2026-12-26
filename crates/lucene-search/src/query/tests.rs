@@ -904,6 +904,30 @@ fn rewrite_drops_a_match_all_docs_filter_only_when_something_else_constrains() {
     );
 }
 
+/// Match-alls are one query in Java, so filters of nothing else leave one,
+/// also where they were built for readers of different sizes (a range that
+/// covers a reader becomes one of `i32::MAX`) or come out of nested clauses.
+#[test]
+fn rewrite_keeps_one_of_several_match_all_docs_filters() {
+    let all = |max_doc| Clause::MatchAllDocs(MatchAllDocsQuery::new(max_doc));
+    let nested =
+        |max_doc| Clause::Boolean(Box::new(BooleanQuery::new().with_filter([all(max_doc)])));
+    let constant =
+        |max_doc| Clause::ConstantScore(Box::new(ConstantScoreQuery::new(all(max_doc), 1.0)));
+    let dog = || Clause::Term(TermQuery::new("body", "dog"));
+    let rewritten = |filters: [Clause; 2]| {
+        let q = BooleanQuery::new().with_filter(filters);
+        (q.clone().rewrite(), q.with_must_not([dog()]).rewrite())
+    };
+    let want = rewritten([all(100), all(100)]);
+    let one = BooleanQuery::new().with_filter([all(100)]);
+    assert_eq!(want.0, one.clone().rewrite());
+    assert_eq!(want.1, Clause::from(one.with_must_not([dog()])));
+    assert_eq!(rewritten([all(100), all(i32::MAX)]), want);
+    assert_eq!(rewritten([nested(100), nested(i32::MAX)]), want);
+    assert_eq!(rewritten([constant(100), constant(i32::MAX)]), want);
+}
+
 #[test]
 fn rewrite_promotes_a_clause_that_is_both_filter_and_should_to_must() {
     // Required *and* scored is what MUST means. The FILTER copy goes and
