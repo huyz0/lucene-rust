@@ -1184,12 +1184,12 @@ jobs:
 
   # ---------------------------------------------------------------------------
   # The FFI surface under libFuzzer + AddressSanitizer. A short run
-  # per push, seeded from the checked-in corpus; long campaigns are local.
+  # per selected PR or manual run, seeded from the checked-in corpus; long campaigns are local.
   # ---------------------------------------------------------------------------
   fuzz:
     name: ffi fuzzing (60s per target)
     needs: changes
-    if: needs.changes.outputs.rust == 'true' && needs.changes.outputs.heavy == 'true'
+    if: needs.changes.outputs.rust == 'true'
     runs-on: ubuntu-24.04
     # A cold nightly build can take 26 minutes before the nine targets start.
     timeout-minutes: 45
@@ -1210,18 +1210,29 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-fuzz
-      - uses: Swatinem/rust-cache@v2
+      # This separate workspace has no checked-in lockfile. Resolve it
+      # before lookup so a new transitive version gets its own cache.
+      - name: Resolve fuzz dependencies
+        id: fuzz-deps
+        working-directory: crates/lucene-ffi/fuzz
+        run: |
+          cargo "+$FUZZ_TOOLCHAIN" generate-lockfile
+          echo "tool=$(sha256sum "$(command -v cargo-fuzz)" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: fuzz-cache
         with:
-          shared-key: fuzz-${{ env.FUZZ_TOOLCHAIN }}
-          workspaces: crates/lucene-ffi/fuzz -> target
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          path: crates/lucene-ffi/fuzz/target
+          key: fuzz-asan-v1-${{ env.FUZZ_TOOLCHAIN }}-${{ env.FUZZ_TARGET }}-${{ steps.fuzz-deps.outputs.tool }}-${{ hashFiles('crates/lucene-ffi/fuzz/Cargo.lock', 'crates/lucene-ffi/fuzz/Cargo.toml', '.cargo/config.toml') }}
+          lookup-only: ${{ github.event_name == 'push' }}
       # Every target built in one cargo invocation (shared dependencies built
       # once), then run three at a time: libFuzzer is single-threaded, and
       # three ~600 MB fuzzers fit the runner's cores and memory with room.
       - name: Build the fuzz targets
+        if: needs.changes.outputs.heavy == 'true' || steps.fuzz-cache.outputs.cache-hit != 'true'
         working-directory: crates/lucene-ffi/fuzz
         run: cargo "+$FUZZ_TOOLCHAIN" fuzz build --target "$FUZZ_TARGET"
       - name: Fuzz
+        if: needs.changes.outputs.heavy == 'true'
         working-directory: crates/lucene-ffi/fuzz
         run: |
           set -u
@@ -1241,6 +1252,23 @@ jobs:
             echo "::group::$t"; tail -25 "fuzz-$t.log"; echo "::endgroup::"
           done
           exit "$rc"
+      # The fuzz workspace also builds local crates outside its root.
+      # Strip every path package, including the nine executables, before saving.
+      - name: Remove local fuzz build products
+        if: github.ref == 'refs/heads/main' && steps.fuzz-cache.outputs.cache-hit != 'true'
+        working-directory: crates/lucene-ffi/fuzz
+        shell: bash
+        run: |
+          packages=$(cargo "+$FUZZ_TOOLCHAIN" metadata --locked --format-version 1 |
+            jq -er '.packages[] | select(.source == null) | .name')
+          args=()
+          while read -r package; do args+=(-p "$package"); done <<< "$packages"
+          cargo "+$FUZZ_TOOLCHAIN" clean --release --target "$FUZZ_TARGET" "${args[@]}"
+      - uses: actions/cache/save@v4
+        if: github.ref == 'refs/heads/main' && steps.fuzz-cache.outputs.cache-hit != 'true'
+        with:
+          path: crates/lucene-ffi/fuzz/target
+          key: ${{ steps.fuzz-cache.outputs.cache-primary-key }}
 
   # ---------------------------------------------------------------------------
   # The one check to require. Passes when every job passed or was skipped as
@@ -1288,11 +1316,12 @@ jobs:
             then (.["gate-x64"].result == "success" and
               (env.GITHUB_EVENT_NAME != "pull_request" or .["static-x64"].result == "success"))
             else true end' >/dev/null
-          # A selected Java oracle must actually run, even if a job
+          # The selected Java oracles and fuzz suite must run, even if a job
           # condition is changed independently of the path selector.
           echo "$RESULTS" | jq -e '
             if .changes.outputs.rust == "true" and .changes.outputs.heavy == "true"
-            then (.["write-path"].result == "success" and .["write-path-release"].result == "success")
+            then (.["write-path"].result == "success" and .["write-path-release"].result == "success"
+              and .fuzz.result == "success")
             else true end' >/dev/null
           # Both lifecycle jobs, the YAML matrix and both compatibility jobs must run when selected.
           echo "$RESULTS" | jq -e '

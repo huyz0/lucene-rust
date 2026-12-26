@@ -61,11 +61,11 @@ runner minutes, 60 of them arm64. So the runs are tiered:
 | run | what runs |
 |---|---|
 | pull request | everything the change touches, **x64 only**, tests plain (no coverage) |
-| push to `main` | `checks`, `gate (x64)` **with the coverage gate**, `lucene-search in release (x64)`, `fips`, and FFI cache warming for plugin changes |
+| push to `main` | `checks`, `gate (x64)` **with the coverage gate**, `lucene-search in release (x64)`, `fips`, FFI cache warming for plugin changes and fuzz dependency warming for Rust changes |
 | `workflow_dispatch` (manual) | every job, x64 and arm64, regardless of what changed |
 
 What only a manual run covers: the arm64 jobs (gate, release tests,
-plugin), and, after a merge, the write-path, fuzz, fixtures, snowball and
+plugin), and, after a merge, the write-path tests, fuzz runs, fixtures, snowball and
 OpenSearch jobs, which a pull request has already run on its own head. Nothing
 schedules it: run `ci` by hand from the Actions tab to check `main`, or a
 pull request, on arm64 before a change that touches SIMD, atomics
@@ -146,7 +146,7 @@ seed range in one process so the crash-window assertions still run.
 | checks | (inside the gates, twice) | every tree-reading gate, once, on every change; `check-port-invariants.py` went from ~85 s to ~20 s (one rule redid its per-file preprocessing once per declared sentinel) |
 | write-path | 40 min with serial seed loops | Debug and release jobs run in parallel. The release job runs six crash campaigns concurrently and splits framework seeds with `scripts/lib-seed-shards.sh`. |
 | fixtures | 17 min, 15 of them generating every fixture twice, one run after the other | the two generations run at once |
-| fuzz | 18 min: `cargo install cargo-fuzz` from source, a cold ASan build of every target, then the six 60 s runs in turn | a prebuilt cargo-fuzz, a cached build on a dated nightly, the six runs three at a time |
+| fuzz | 18 min: `cargo install cargo-fuzz` from source, a cold ASan build of every target, then the six 60 s runs in turn | a prebuilt cargo-fuzz, a dated nightly with a dedicated ASan dependency cache, all nine 60 s runs three at a time |
 
 ## Timeouts
 
@@ -165,11 +165,22 @@ exact hit is never re-saved, so the entry froze at whatever the first job to
 finish after a manifest change had built (182 MB, mostly the registry) and
 every job then rebuilt nearly everything; four job kinds also shared one key
 while building different profiles. `Swatinem/rust-cache` replaces it, one key
-per kind of build (`gate`, `release`, `ffi-release`, `write-path`, `fuzz-<nightly>`), saved
+per kind of build (`gate`, `release`, `ffi-release`, `write-path`), saved
 only from `main` so pull requests read one shared entry instead of each filling
 the repository's 10 GB cache quota with their own. It caches dependencies, not
 the workspace's own crates: a fresh checkout's mtimes make cargo rebuild those
 regardless.
+
+The separate fuzz workspace resolves its ignored lockfile before cache lookup.
+Its `actions/cache` key includes the dated nightly, target triple, cargo-fuzz
+binary, resolved lockfile, fuzz manifest and Cargo configuration. On a Rust
+push to `main`, an exact hit skips the download and build. A miss builds
+the targets and strips all local path packages before saving only the fuzz
+workspace's `target` directory. Only `main` writes the cache.
+
+Selected PRs and manual runs always build all nine targets and run them
+with AddressSanitizer for 60 seconds each, three at a time. Seeds come from
+the checkout. Corpora, logs and crash artifacts stay outside the cache.
 
 ## The test runner: nextest
 
