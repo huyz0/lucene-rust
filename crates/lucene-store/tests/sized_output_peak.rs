@@ -92,10 +92,13 @@ fn fill(out: &mut lucene_store::FsIndexOutput) {
 
 #[test]
 fn a_sized_file_costs_its_length_once() {
-    let dir = ByteBuffersDirectory::new();
+    let dir = std::sync::Arc::new(ByteBuffersDirectory::new());
     let piece_bytes = 1 << 20;
     let peak = peak_of(|| {
-        let mut out = dir.create_output_sized("_0.fdt", LEN as u64).unwrap();
+        // Through the `Arc`'s own `Directory` impl, as a caller holding the
+        // directory behind a pointer reaches it.
+        let shared: &dyn Directory = &dir;
+        let mut out = shared.create_output_sized("_0.fdt", LEN as u64).unwrap();
         fill(&mut out);
         out.close().unwrap();
     });
