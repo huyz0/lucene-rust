@@ -2433,13 +2433,205 @@ fn a_ranking_that_saw_every_match_needs_no_separate_count() {
     let counted = crate::count_boolean_query_segment(&segments[0], &or).unwrap();
     assert!(counted > 3, "the fixture matches more than the small queue");
     for (top_n, counts) in [(counted as usize, 0), (3, 1)] {
-        SPLIT_COUNTS.with(|c| c.set(0));
         let exhaustive =
             search_boolean_query_multi_segment(&segments, &or, &[None], top_n).unwrap();
-        let (hits, total) =
-            maxscore_counting_split_at(&segments, &or, &[None], top_n, u64::MAX, 1).unwrap();
+        let (hits, total) = SPLIT_COUNTS.check(counts..=counts, || {
+            maxscore_counting_split_at(&segments, &or, &[None], top_n, u64::MAX, 1).unwrap()
+        });
         assert_eq!(hits, exhaustive, "top_{top_n}");
         assert_eq!(total, exact_total(counted), "top_{top_n}");
-        assert_eq!(SPLIT_COUNTS.with(|c| c.get()), counts, "top_{top_n}");
     }
+}
+
+#[test]
+fn sparse_mixed_term_or_counts_in_the_scoring_pass() {
+    use lucene_index::document::{Document, Store, TextField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    {
+        let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+        for i in 0..1024 {
+            let mut doc = Document::new();
+            let head = if i % 4 == 0 { "other" } else { "common" };
+            doc.add(TextField::new("body", format!("{head} t{i}"), Store::No));
+            writer.add_fields_document(&doc).unwrap();
+            if i % 256 == 255 {
+                writer.commit().unwrap();
+            }
+        }
+    }
+    let reader = crate::directory_reader::DirectoryReader::open(&dir).unwrap();
+    reader.disable_query_caching();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    assert_eq!(segments.len(), 4);
+    let fields = reader.field_norms_by_field(&["body".to_owned()]).unwrap();
+    let norms: Vec<_> = fields.iter().map(Some).collect();
+    // Lower only the minimum match estimate so the small fixture reaches the planner.
+    for width in [2, 64, 256, 512, 1000] {
+        let q = BooleanQuery::new()
+            .with_should([TQ::new("body", "common")])
+            .with_should((1..width).map(|i| TQ::new("body", format!("t{i}").into_bytes())));
+        let expected = search_boolean_query_multi_segment(&segments, &q, &norms, 10).unwrap();
+        let passes = usize::from(width == 2);
+        let (hits, total) = SPLIT_COUNTS.check(passes..=passes, || {
+            maxscore_counting_split_at(&segments, &q, &norms, 10, u64::MAX, 1).unwrap()
+        });
+        assert_eq!(hits, expected);
+        assert_eq!(total, exact_total(768 + (width - 1) / 4));
+    }
+}
+
+#[test]
+fn mixed_or_cost_uses_present_lists_and_respects_the_block_boundary() {
+    // Supply reader statistics directly to exercise production thresholds
+    // without materializing a large index. Pad the query with absent terms.
+    let q = BooleanQuery::new()
+        .with_should((0..1024).map(|i| TQ::new("body", format!("t{i}").into_bytes())));
+    for present in [32, 64, 256, 1000] {
+        let mut global = crate::GlobalStats::new();
+        let mut set = |i, doc_freq| {
+            global.insert_term(
+                "body",
+                format!("t{i}").into_bytes(),
+                crate::CollectionStats {
+                    doc_freq,
+                    ..Default::default()
+                },
+            );
+        };
+        for i in 1..present {
+            set(i, 1);
+        }
+        let block = i64::from(lucene_codecs::postings::BLOCK_SIZE);
+        let head = (block - 1) * present + 1;
+        set(0, head);
+        let plan = |stats: &crate::GlobalStats, threshold| {
+            plan_exact_count(
+                &[],
+                &q,
+                10,
+                threshold,
+                SPLIT_EXACT_COUNT_MIN_MATCHES,
+                Some(stats),
+            )
+            .unwrap()
+        };
+        assert_eq!(plan(&global, u64::MAX), None);
+        assert_eq!(
+            plan(&global, EXACT_COUNT_THRESHOLD),
+            Some(SplitCount::Count)
+        );
+        assert_eq!(plan(&global, 10), None);
+        global.insert_term(
+            "body",
+            b"t0".to_vec(),
+            crate::CollectionStats {
+                doc_freq: head + 1,
+                ..Default::default()
+            },
+        );
+        assert_eq!(plan(&global, u64::MAX), Some(SplitCount::Count));
+    }
+}
+
+#[test]
+fn mixed_term_or_only_pays_for_a_second_pass_with_a_small_heap() {
+    use lucene_index::document::{Document, Store, TextField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    {
+        let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+        for i in 0..32000 {
+            let head = if i % 4 == 0 { "other" } else { "common" };
+            let mut doc = Document::new();
+            doc.add(TextField::new(
+                "body",
+                format!("{head} t{}", i % 2048),
+                Store::No,
+            ));
+            writer.add_fields_document(&doc).unwrap();
+        }
+        writer.commit().unwrap();
+    }
+    let reader = crate::directory_reader::DirectoryReader::open(&dir).unwrap();
+    reader.disable_query_caching();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let fields = reader.field_norms_by_field(&["body".to_owned()]).unwrap();
+    let norms: Vec<_> = fields.iter().map(Some).collect();
+    for (width, top, passes) in [
+        (31, 1, 1),
+        (65, 10, 1),
+        (31, 1000, 0),
+        (65, 100, 0),
+        (65, 1000, 0),
+    ] {
+        let q = BooleanQuery::new()
+            .with_should([TQ::new("body", "common")])
+            .with_should((1..width).map(|i| TQ::new("body", format!("t{i}").into_bytes())));
+        let expected = search_boolean_query_multi_segment(&segments, &q, &norms, top).unwrap();
+        let (hits, total) = SPLIT_COUNTS.check(passes..=passes, || {
+            search_boolean_query_multi_segment_maxscore_counting_split(
+                &segments,
+                &q,
+                &norms,
+                top,
+                u64::MAX,
+            )
+            .unwrap()
+        });
+        assert_eq!(hits, expected);
+        // Each selected multiple of four adds 16 hits outside the common term.
+        assert_eq!(total, exact_total(24000 + 16 * ((width - 1) / 4)));
+    }
+}
+
+#[test]
+fn mixed_or_split_boundaries_scale_with_the_number_of_present_terms() {
+    // The same average list length should give the same decision at each width.
+    for present in [32, 65, 256, 1024] {
+        let split = |sum, top| {
+            OrCost {
+                sum,
+                largest: sum - present + 1,
+                present,
+            }
+            .split_worthwhile(top, None)
+        };
+        let block = lucene_codecs::postings::BLOCK_SIZE as u64;
+        let postings = block * present;
+        assert!(!split(postings, 1));
+        assert!(split(postings + 1, 1));
+        assert!(split(present * 500, 124));
+        assert!(!split(present * 500, 125));
+        assert!(split(present * 500 + 1, 125));
+        assert!(!split(2 * postings, 128));
+        assert!(split(2 * postings + 1, 128));
+        assert!(split(3 * postings, 767));
+        assert!(!split(3 * postings, 768));
+        assert!(!split(4 * postings, usize::MAX));
+        assert!(!split(4 * postings + 1, 1500));
+        assert!(split(8 * postings, 1500));
+    }
+}
+
+#[test]
+fn a_sparse_head_offers_less_work_to_skip_for_the_same_heap() {
+    let cost = OrCost {
+        sum: 30000,
+        largest: 28000,
+        present: 65,
+    };
+    assert!(cost.split_worthwhile(10, Some(1_000_000)));
+    assert!(!cost.split_worthwhile(100, Some(1_000_000)));
+    assert!(cost.split_worthwhile(100, Some(100_000)));
+    assert!(cost.split_worthwhile(100, None));
+    assert!(!cost.split_worthwhile(1000, Some(100_000)));
+    assert!(!cost.split_worthwhile(100, Some(16 * cost.largest)));
+    assert!(cost.split_worthwhile(100, Some(16 * cost.largest - 1)));
 }

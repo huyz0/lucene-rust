@@ -7,7 +7,11 @@ Measure a committed or staged Rust search change against another revision and Ja
 The normal Rust suite checks instrumented work without starting a JVM or
 depending on a clock. Run `cargo test -p lucene-search --lib boolean_rewrite_work`
 for the distinct-term budget, or `cargo test -p lucene-search --lib work_budget`
-for the counter tests. To add a budget, declare a counter in the module that
+for the counter tests. Run `cargo test -p lucene-search --lib mixed_term_or`
+to check separate counting passes across heap sizes and segment layouts.
+The companion `mixed_or_cost` test checks the boundary with absent terms.
+
+To add a budget, declare a counter in the module that
 does the work and increment it at the operation being measured.
 
 ```rust

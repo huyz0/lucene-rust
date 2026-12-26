@@ -57,7 +57,9 @@ hardcode) and stay tracked.
    against Lucene on the same bytes, then optimise until it is not slower —
    and only then start the next area. A port left slower than Java is a bug;
    a redesign made before the faithful port and its benchmark exist is too.
-   See **port-workflow**, then **rust-performance** for stage 3.
+   Before every optimisation, including changes to existing fast paths, trace
+   the same case through the pinned Java source and measure its strategy as
+   the baseline. See **port-workflow**, then **rust-performance** for stage 3.
 4. **`unsafe` only in `lucene-util`, `lucene-store`, and `lucene-ffi`.** Every
    other crate is `#![forbid(unsafe_code)]`. See **ffi-safety**.
 5. **A Rust panic must never cross the FFI boundary into the JVM.** Every

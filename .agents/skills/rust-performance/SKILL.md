@@ -14,6 +14,12 @@ ratio is at least 1.0. A port left slower than Java is a bug, not a milestone.
 
 ## Rules
 
+- **Trace Java first, including for regressions.** Follow the
+  [baseline checklist](../../../docs/porting-workflow.md#before-every-optimisation)
+  before tuning an existing Rust path or adding a shortcut. Record the
+  pinned Java methods, the chosen branch, and measurements against the
+  equivalent Rust path and current Rust.
+
 - **No GC-shaped object graphs.** Skip Java's allocation-avoidance machinery
   (ByteBlockPool, parallel arrays, AttributeSource reuse) — Rust gets
   deterministic memory for free. Use arenas (`bumpalo`) per-DWPT/per-query
@@ -39,6 +45,9 @@ ratio is at least 1.0. A port left slower than Java is a bug, not a milestone.
   `ThreadLocal` pools (scoped ownership), finalizers (`Drop`).
 
 ## Enforced by
+
+- The reviewer checks the Java trace and benchmark evidence manually.
+  CI cannot determine which Java branch ran from a result alone.
 
 - For a deterministic regression, add a [work budget](../../../benchmarks/on-demand/README.md#unit-test-work-budgets)
   to `cargo test -p lucene-search --lib`. Verify it catches the original

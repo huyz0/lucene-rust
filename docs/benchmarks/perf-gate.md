@@ -217,3 +217,72 @@ the gate script changes.
   slower-than-Lucene and recall rules. To record one, run the workflow with
   `update_baseline` and commit the artifact's `benchmarks/baseline/ci/*.tsv`.
   Do the same after a runner change.
+
+## Exact term disjunctions
+
+For a mixed OR, the largest posting list can dominate the document count
+while hundreds of small lists dominate the cost of setting up scorers.
+Splitting an exact search into MaxScore ranking and a separate count then
+reopens those lists. Lucene's exhaustive Boolean scorer gets both results
+in one pass.
+
+In Lucene 10.6.1, `TopScoreDocCollector.scoreMode` selects `COMPLETE`
+for exact totals. For a plain OR, `BooleanScorerSupplier.optionalBulkScorer`
+then chooses `BooleanScorer`. The Rust comparison used the existing exhaustive
+scoring path with split counting disabled for wide term ORs. The split
+introduced to skip scoring long lists can lose its advantage when the heap
+takes longer to fill. In a Geonames sweep, always scoring in one pass also
+used more instructions on small heaps, so the planner estimates when splitting pays.
+
+For an unlimited hit threshold, default similarity and at least eight
+present plain terms, start with one pass. The planner uses reader-wide
+document frequencies already gathered for scoring. Let M be the mean
+postings per present list rounded up. Absent terms do not affect M.
+The balanced-list rule and known-total shortcut still apply.
+
+| Average postings M | When to split an unbalanced OR requiring a count |
+|---|---|
+| Up to one block (256) | Keep one pass |
+| Over one block through two blocks | Split if 4 × top K < M for dense or unknown coverage, or 8 × top K < M for sparse coverage |
+| Over two blocks | Split if top K < M |
+
+Here sparse means that the most frequent term covers at most 1/16 of all
+documents, using known segment sizes without deletes. That leaves fewer
+postings to skip per window. When a size is unknown or a leaf has deletes,
+the planner uses the dense estimate. These are empirical estimates.
+The short-list cutoff allows for the cost
+of opening many small lists twice. Exercise both sides with
+`cargo test -p lucene-search --lib mixed_or_split_boundaries`. The
+`mixed_term_or` tests count actual second passes and compare the hits with
+exhaustive scoring.
+
+To reproduce the mixed lists, use the [manual replay](../../benchmarks/on-demand/README.md)
+with `--mode boolean-scale --datasets geonames --widths 2,7,8,9,16,64,256,512,1000
+--seed 959 --top 10 --thresholds exact --instructions required
+--rounds 9 --repeats 9 --warmup 65`. Set
+`--docs 100000` or `--docs 1000000`. For the deleted index add
+`--segments 4 --deletes 10` at 100,000 documents. Keep the whole width list
+because the sampler advances its random state at each width.
+
+Geonames mixed 1,000-term OR, exact top 10, seed 959. Median retired user
+instructions per search on the replay thread, in millions (nine rounds).
+All three runs matched Java's ordered hits, scores and exact total.
+
+| Documents | Segments | Rust `681dbc9c4` | Single pass | Java 10.6.1 |
+|---|---:|---:|---:|---:|
+| 100k | 1 | 40.26 | 21.02 | 31.08 |
+| 1M | 1 | 71.49 | 23.82 | 35.99 |
+| 100k, 10% deletes | 4 | 75.51 | 41.95 | 64.60 |
+
+For the larger heaps, use the same Geonames setup with
+`--widths 31,65,127,193,383,769,1024 --top 1,100,1000 --seed 171 --queries boolean,head --warmup 60`.
+The same nine-round comparison for mixed lists gave these results in
+millions of instructions per exact search.
+
+| Documents | Terms | Top K | Rust `681dbc9c4` | Single pass | Java 10.6.1 |
+|---|---:|---:|---:|---:|---:|
+| 100k | 31 | 1,000 | 7.78 | 4.73 | 6.77 |
+| 100k | 65 | 1,000 | 9.27 | 5.04 | 7.49 |
+| 1M | 31 | 1,000 | 9.02 | 3.48 | 8.21 |
+| 1M | 65 | 100 | 9.21 | 3.05 | 8.05 |
+| 1M | 65 | 1,000 | 17.69 | 4.38 | 9.50 |
