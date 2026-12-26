@@ -248,3 +248,107 @@ fn agrees_with_a_brute_force_count(
         assert_eq!(got, ranked, "top-5, phrase {phrase:?} slop {slop}");
     }
 }
+
+/// A term's positions in one document, counting how many are read.
+struct FakeLeg {
+    positions: Vec<i32>,
+    read: usize,
+    slot: usize,
+}
+
+impl ExactLeg for FakeLeg {
+    fn freq(&self) -> i32 {
+        self.positions.len() as i32
+    }
+    fn next_position(&mut self) -> Result<i32> {
+        self.read += 1;
+        Ok(self.positions[self.read - 1])
+    }
+    fn slot(&self) -> usize {
+        self.slot
+    }
+}
+
+fn legs(positions: &[&[i32]]) -> Vec<FakeLeg> {
+    positions
+        .iter()
+        .enumerate()
+        .map(|(slot, p)| FakeLeg {
+            positions: p.to_vec(),
+            read: 0,
+            slot,
+        })
+        .collect()
+}
+
+/// The lazy matcher counts what the buffered count does for 2 to 8 terms,
+/// whichever term leads, for any offsets, and stops at the first match when asked.
+#[test]
+fn exact_phrase_freq_counts_like_the_buffered_count() {
+    let mut seed = 0x9E37_79B9_7F4A_7C15u64;
+    let mut next = move |n: u64| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed % n
+    };
+    for _ in 0..3_000 {
+        let n = 2 + next(7) as usize;
+        let len = 1 + next(40) as i32;
+        let lists: Vec<Vec<i32>> = (0..n)
+            .map(|_| {
+                let mut p: Vec<i32> = (0..len).filter(|_| next(3) == 0).collect();
+                if p.is_empty() {
+                    p.push(next(len as u64) as i32);
+                }
+                p
+            })
+            .collect();
+        let slices: Vec<&[i32]> = lists.iter().map(Vec::as_slice).collect();
+        let want = crate::phrase_freq_exact(&slices);
+        let mut l = legs(&slices);
+        // Any term may lead: rotate so the lead is not always slot 0.
+        l.rotate_left(next(n as u64) as usize);
+        let mut at = vec![(0, 0); n];
+        assert_eq!(
+            exact_phrase_freq(&mut l, &mut at, |s| s as i32, false).unwrap(),
+            want,
+            "{lists:?}"
+        );
+        let mut l = legs(&slices);
+        let first = exact_phrase_freq(&mut l, &mut at, |s| s as i32, true).unwrap();
+        assert_eq!(first, i32::from(want > 0), "{lists:?}");
+        // Offsets: term `s` at `2 * s` matches the same positions spread out.
+        let spread: Vec<Vec<i32>> = lists
+            .iter()
+            .enumerate()
+            .map(|(s, p)| p.iter().map(|&x| x + s as i32).collect())
+            .collect();
+        let spread: Vec<&[i32]> = spread.iter().map(Vec::as_slice).collect();
+        let mut l = legs(&spread);
+        assert_eq!(
+            exact_phrase_freq(&mut l, &mut at, |s| 2 * s as i32, false).unwrap(),
+            want
+        );
+    }
+}
+
+/// `ExactPhraseMatcher` stops once a term runs out of positions: a term
+/// occurring once beside one occurring a thousand times reads a handful of
+/// positions, where buffering both read all of them.
+#[test]
+fn exact_phrase_freq_stops_reading_once_a_term_runs_out() {
+    let many: Vec<i32> = (0..1000).collect();
+    for (rare, freq) in [(&[5][..], 1), (&[0][..], 0), (&[-3][..], 0)] {
+        let mut l = legs(&[&many, rare]);
+        // The rare term leads, as the conjunction orders it.
+        l.swap(0, 1);
+        let mut at = vec![(0, 0); 2];
+        assert_eq!(
+            exact_phrase_freq(&mut l, &mut at, |s| s as i32, false).unwrap(),
+            freq
+        );
+        let read: usize = l.iter().map(|l| l.read).sum();
+        assert!(read <= 8, "{rare:?} read {read} positions");
+    }
+}
