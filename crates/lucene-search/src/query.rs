@@ -1088,6 +1088,19 @@ fn unwrap_boost_chain(clause: &Clause) -> (Clause, f64) {
     (current.clone(), boost)
 }
 
+/// "Remove FILTER clauses that ... match all documents", beside another `must`
+/// or `filter`. Java's filters are a set, in which all of these are one, so of
+/// filters that are nothing else one stays, whatever `max_doc` each was built
+/// with: with none left the query would require nothing.
+pub(crate) fn drop_match_all_filters(filter: &mut Vec<Clause>, must: &[Clause]) {
+    let is_all = |c: &Clause| matches!(c, Clause::MatchAllDocs(_));
+    if must.is_empty() && filter.iter().all(is_all) {
+        filter.truncate(1);
+    } else {
+        filter.retain(|c| !is_all(c));
+    }
+}
+
 impl BooleanQuery {
     /// The query `BooleanQuery.rewrite` collapses this one to when it has a
     /// single clause: a lone `must` or `filter` with no minimum, or a lone
@@ -1500,9 +1513,7 @@ impl BooleanQuery {
         // kept, not the `FILTER` one, because the `MUST` copy is the scoring
         // one.)
         if !filter.is_empty() {
-            if filter.len() > 1 || !must.is_empty() {
-                filter.retain(|c| !matches!(c, Clause::MatchAllDocs(_)));
-            }
+            drop_match_all_filters(&mut filter, &must);
             filter.retain(|c| !must.contains(c));
         }
 
