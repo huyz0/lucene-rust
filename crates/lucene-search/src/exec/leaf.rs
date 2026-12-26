@@ -196,6 +196,17 @@ impl Scorer for ConstantScorer<'_> {
         Ok(self.doc)
     }
 
+    /// A hit only: a miss says nothing of where the next match is, which
+    /// an advance finds (a filter's set can end far ahead of `target`).
+    #[inline]
+    fn advance_exact_cheap(&mut self, target: i32) -> Option<bool> {
+        if self.emptied || self.inner.advance_exact_cheap(target) != Some(true) {
+            return None;
+        }
+        self.doc = target;
+        Some(true)
+    }
+
     fn cost(&self) -> i64 {
         self.inner.cost()
     }
@@ -349,6 +360,11 @@ impl<S: Scorer + ?Sized> Scorer for ZeroScorer<S> {
     fn advance(&mut self, target: i32) -> Result<i32> {
         self.0.advance(target)
     }
+    /// A hit only, as [`ConstantScorer`]'s.
+    #[inline]
+    fn advance_exact_cheap(&mut self, target: i32) -> Option<bool> {
+        (self.0.advance_exact_cheap(target) == Some(true)).then_some(true)
+    }
     fn fill_filter_bits(&mut self, min: i32, end: i32, words: &mut [u64]) -> Result<bool> {
         self.0.fill_filter_bits(min, end, words)
     }
@@ -380,6 +396,11 @@ impl<S: Scorer + ?Sized> Scorer for ZeroScorer<S> {
 
     fn contains(&self, doc: i32) -> Option<bool> {
         self.0.contains(doc)
+    }
+
+    /// The inner set, scored zero instead of its constant.
+    fn constant_bits(&self) -> Option<(std::sync::Arc<super::cache::CachedSet>, f32)> {
+        self.0.constant_bits().map(|(set, _)| (set, 0.0))
     }
 }
 

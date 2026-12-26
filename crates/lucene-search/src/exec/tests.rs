@@ -4724,3 +4724,85 @@ fn a_scored_prefix_disjunction_reuses_matches_without_changing_cost_or_totals() 
     assert_eq!(run(1000), expected);
     assert_eq!(run(u64::MAX).0, expected.0);
 }
+
+/// A conjunction scoring every match (no threshold yet) tests a bit-set
+/// filter's bits itself: the same matches and scores as leapfrogging it, and
+/// the filter's scorer is never moved.
+#[test]
+fn a_doc_first_conjunction_tests_a_bit_set_filter_inline() {
+    use crate::bulk_scorer::ConjunctionBulk;
+    use crate::collector::ScoreMode;
+    use std::cell::Cell;
+    use std::rc::Rc;
+    use std::sync::Arc;
+
+    /// The filter, counting its moves.
+    struct Filter(super::cache::CachedScorer, Rc<Cell<u64>>);
+    impl Scorer for Filter {
+        fn doc_id(&self) -> i32 {
+            self.0.doc_id()
+        }
+        fn next_doc(&mut self) -> Result<i32> {
+            self.1.set(self.1.get() + 1);
+            self.0.next_doc()
+        }
+        fn advance(&mut self, target: i32) -> Result<i32> {
+            self.1.set(self.1.get() + 1);
+            self.0.advance(target)
+        }
+        fn cost(&self) -> i64 {
+            self.0.cost()
+        }
+        fn score(&mut self) -> Result<f32> {
+            self.0.score()
+        }
+        fn max_score(&mut self, up_to: i32) -> Result<f32> {
+            self.0.max_score(up_to)
+        }
+        fn constant_bits(&self) -> Option<(Arc<super::cache::CachedSet>, f32)> {
+            self.0.constant_bits()
+        }
+    }
+    #[derive(Default)]
+    struct All(Vec<(i32, f32)>);
+    impl ScoringCollector for All {
+        fn collect(&mut self, doc: i32, score: f32) {
+            self.0.push((doc, score));
+        }
+        fn score_mode(&self) -> ScoreMode {
+            ScoreMode::Complete
+        }
+    }
+    let max_doc = 10_000;
+    // The filter holds 2000..6000 and every 7th document.
+    let in_filter = |d: i32| (2000..6000).contains(&d) || d % 7 == 0;
+    let mut bits = lucene_util::fixed_bit_set::FixedBitSet::new(max_doc as usize);
+    let mut cardinality = 0;
+    for d in (0..max_doc).filter(|&d| in_filter(d)) {
+        // FBS: `d < max_doc`, the set's length.
+        bits.set(d as usize);
+        cardinality += 1;
+    }
+    let set = Arc::new(super::cache::CachedSet::Bits { bits, cardinality });
+    let lead: Vec<i32> = (0..max_doc).step_by(3).collect();
+    let moves = Rc::new(Cell::new(0u64));
+    let mut legs: Vec<BoxScorer<'static>> = vec![
+        Box::new(DocList::new(lead.clone(), vec![1.0; lead.len()])),
+        Box::new(Filter(
+            super::cache::CachedScorer::constant(set, 2.0, false),
+            Rc::clone(&moves),
+        )),
+    ];
+    let mut collector = All::default();
+    let next = ConjunctionBulk::new(legs.len(), max_doc)
+        .score(&mut legs, None, &mut collector, 0, max_doc)
+        .unwrap();
+    assert!(next >= max_doc);
+    let expected: Vec<(i32, f32)> = lead
+        .iter()
+        .filter(|&&d| in_filter(d))
+        .map(|&d| (d, 3.0))
+        .collect();
+    assert_eq!(collector.0, expected);
+    assert_eq!(moves.get(), 0, "the filter's bits answered every candidate");
+}

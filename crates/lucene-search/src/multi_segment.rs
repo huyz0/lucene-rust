@@ -1054,6 +1054,42 @@ fn or_cost(query: &BooleanQuery, global: &crate::GlobalStats) -> Option<(u64, u6
     Some((sum, largest))
 }
 
+/// `query` is one scored dismax of terms and nothing else.
+fn lone_term_dismax(query: &BooleanQuery) -> bool {
+    let lone = match (query.must.as_slice(), query.should.as_slice()) {
+        ([c], []) | ([], [c]) => c,
+        _ => return false,
+    };
+    let mut inner = lone;
+    while let Clause::Boost(b) = inner {
+        inner = &b.inner;
+    }
+    query.filter.is_empty()
+        && query.must_not.is_empty()
+        && matches!(inner, Clause::DisjunctionMax(d)
+            if d.disjuncts.iter().all(|c| matches!(c, Clause::Term(_))))
+}
+
+/// `query` is one point set query, required or filtering (under any boost or
+/// constant score), and nothing else.
+fn lone_point_set(query: &BooleanQuery) -> bool {
+    let mut lone = match (query.must.as_slice(), query.filter.as_slice()) {
+        ([c], []) | ([], [c]) => c,
+        _ => return false,
+    };
+    loop {
+        lone = match lone {
+            Clause::Boost(b) => &b.inner,
+            Clause::ConstantScore(c) => &c.inner,
+            _ => break,
+        };
+    }
+    query.should.is_empty()
+        && query.must_not.is_empty()
+        && matches!(lone, Clause::Extended(e)
+            if matches!(**e, crate::extended_query::ExtendedQuery::PointInSet(_)))
+}
+
 /// The exact number of live matches of `query`, counted without scoring, when
 /// the search for an exact total should count apart from ranking; `None` when
 /// it should stay one exhaustive scored pass.
@@ -1072,6 +1108,56 @@ fn split_exact_count(
     min_matches: u64,
     global: Option<&crate::GlobalStats>,
 ) -> Result<Option<u64>> {
+    match plan_exact_count(
+        segments,
+        query,
+        top_n,
+        total_hits_threshold,
+        min_matches,
+        global,
+    )? {
+        None => Ok(None),
+        Some(SplitCount::Known(n)) => Ok(Some(n)),
+        Some(SplitCount::Count) => count_split(segments, query).map(Some),
+    }
+}
+
+/// How a split search gets its exact total.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SplitCount {
+    /// Proved from the term statistics.
+    Known(u64),
+    /// Counted by [`count_split`], unless the ranking pass saw every match
+    /// (its own total still exact: it never pruned).
+    Count,
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many times [`count_split`] ran on this thread.
+    static SPLIT_COUNTS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// The unscored count of a split search, segment by segment.
+fn count_split(segments: &[OpenSegment<'_>], query: &BooleanQuery) -> Result<u64> {
+    #[cfg(test)]
+    SPLIT_COUNTS.with(|c| c.set(c.get() + 1));
+    let mut count = 0u64;
+    for seg in segments {
+        count = count.saturating_add(crate::count_boolean_query_segment(seg, query)?);
+    }
+    Ok(count)
+}
+
+/// [`split_exact_count`]'s decision, without running the count.
+fn plan_exact_count(
+    segments: &[OpenSegment<'_>],
+    query: &BooleanQuery,
+    top_n: usize,
+    total_hits_threshold: u64,
+    min_matches: u64,
+    global: Option<&crate::GlobalStats>,
+) -> Result<Option<SplitCount>> {
     if top_n == 0 || total_hits_threshold < EXACT_COUNT_THRESHOLD || min_matches == u64::MAX {
         return Ok(None);
     }
@@ -1082,6 +1168,18 @@ fn split_exact_count(
         |(sum, _)| sum,
     );
     if estimate < min_matches {
+        return Ok(None);
+    }
+    // The ranked pass over a dismax of terms scores every document of each
+    // window, as Lucene's DisjunctionMaxBulkScorer does: no skipping pays
+    // for the count. A lone point set walks the whole tree to build its
+    // matches before either pass can read one, so a count repeats the walk.
+    // Terms that rarely meet (all required, or enough optional ones) leave
+    // both passes walking the same lists to score few documents.
+    if lone_term_dismax(query)
+        || lone_point_set(query)
+        || crate::slices::independent_term_matches(segments, query).is_some_and(|n| n < min_matches)
+    {
         return Ok(None);
     }
     if let Some((sum, largest)) = cost {
@@ -1103,7 +1201,7 @@ fn split_exact_count(
         // only switch away from exhaustive scoring for small windows.
         // Big5 and HTTP Logs sweeps still saved work at 3%, but lost at 10%.
         if all_docs == Some(largest) && (!exhaustive || top_n as u64 <= largest / 32) {
-            return Ok(Some(largest));
+            return Ok(Some(SplitCount::Known(largest)));
         }
         if exhaustive {
             return Ok(None);
@@ -1115,11 +1213,7 @@ fn split_exact_count(
     {
         return Ok(None);
     }
-    let mut count = 0u64;
-    for seg in segments {
-        count = count.saturating_add(crate::count_boolean_query_segment(seg, query)?);
-    }
-    Ok(Some(count))
+    Ok(Some(SplitCount::Count))
 }
 
 /// [`search_term_query_multi_segment`] that also counts total hits, under
@@ -1496,7 +1590,7 @@ pub(crate) fn maxscore_counting_split_at(
     let split = if uncached_lone_matcher(segments, query) {
         None
     } else {
-        split_exact_count(
+        plan_exact_count(
             segments,
             query,
             top_n,
@@ -1505,21 +1599,22 @@ pub(crate) fn maxscore_counting_split_at(
             Some(&global),
         )?
     };
-    let split = split.map(exact_total);
     let ranked_threshold = if split.is_some() {
         0
     } else {
         total_hits_threshold
     };
-    // A constant score whose total is already counted: once the queue's
-    // worst hit scores the most any document can, the later segments (higher
+    // A constant score whose total is counted apart: once the queue's worst
+    // hit scores the most any document can, the later segments (higher
     // documents, which lose ties) can add nothing, so they are not searched.
     let constant = split
         .is_some()
         .then(|| constant_score_bound(query))
         .flatten();
+    let skipped = std::sync::atomic::AtomicBool::new(false);
     let search_leaf = |i: usize, local: &mut LeafCollector<'_, TopDocsCollector>| {
         if constant.is_some_and(|max| local.pruning_threshold().is_some_and(|t| t >= max)) {
+            skipped.store(true, std::sync::atomic::Ordering::Relaxed);
             return Ok(());
         }
         let seg = &segments[i];
@@ -1532,7 +1627,22 @@ pub(crate) fn maxscore_counting_split_at(
     } else {
         search_leaves_shared_counting(&doc_bases, top_n, ranked_threshold, search_leaf)?
     };
-    Ok((hits, split.unwrap_or(total)))
+    let total = match split {
+        None => total,
+        Some(SplitCount::Known(n)) => exact_total(n),
+        // The ranking ran under a threshold of 0 yet never pruned (it kept
+        // every match it met, as few as the queue holds) and visited every
+        // segment: its count is the total. Terms that seldom meet end here
+        // without walking the intersection twice.
+        Some(SplitCount::Count)
+            if total.relation == crate::collector::TotalHitsRelation::EqualTo
+                && !skipped.load(std::sync::atomic::Ordering::Relaxed) =>
+        {
+            total
+        }
+        Some(SplitCount::Count) => exact_total(count_split(segments, query)?),
+    };
+    Ok((hits, total))
 }
 
 /// A positional query whose candidates (its rarest term's documents, over

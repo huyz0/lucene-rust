@@ -83,6 +83,91 @@ pub fn estimated_matches(
     boolean(segments, query)
 }
 
+/// How many documents a boolean query of terms is expected to match over
+/// `segments`, taking its terms as independent: per segment, its documents
+/// times each required term's fraction of them, the chance that at least
+/// `minimum_should_match` (two or more) optional terms match, and one minus
+/// each prohibited term's fraction. A lone required boolean is read through.
+/// `None` for any other shape, a plain disjunction included. Unlike
+/// [`estimated_matches`] this is no bound: correlated terms match more. It
+/// sizes work only, never a result.
+pub fn independent_term_matches(
+    segments: &[crate::multi_segment::OpenSegment<'_>],
+    query: &crate::query::BooleanQuery,
+) -> Option<u64> {
+    use crate::query::{Clause, TermQuery};
+    fn terms(cs: &[Clause]) -> Option<Vec<&TermQuery>> {
+        cs.iter()
+            .map(|c| match c {
+                Clause::Term(t) => Some(t),
+                _ => None,
+            })
+            .collect()
+    }
+    let query = match (query.must.as_slice(), query.filter.as_slice()) {
+        ([Clause::Boolean(inner)], []) if query.should.is_empty() && query.must_not.is_empty() => {
+            inner
+        }
+        _ => query,
+    };
+    let required = query.must.len() + query.filter.len();
+    let at_least = if query.should.is_empty() {
+        0
+    } else if query.minimum_should_match >= 2 {
+        query.minimum_should_match
+    } else {
+        return None;
+    };
+    if required + at_least == 0 || required + at_least + query.must_not.len() < 2 {
+        return None;
+    }
+    let must = terms(&query.must)?;
+    let filter = terms(&query.filter)?;
+    let should = terms(&query.should)?;
+    let not = terms(&query.must_not)?;
+    let mut total = 0.0f64;
+    for s in segments {
+        let docs = f64::from(s.max_doc?.max(1));
+        let fraction = |t: &TermQuery| -> Option<f64> {
+            let df = match s.fields.field(&t.field).map(|f| f.try_seek_exact(&t.term)) {
+                None | Some(Ok(None)) => 0,
+                Some(Ok(Some(st))) => st.doc_freq,
+                Some(Err(_)) => return None,
+            };
+            Some((f64::from(df) / docs).min(1.0))
+        };
+        let mut expected = docs;
+        for t in must.iter().chain(&filter) {
+            expected *= fraction(t)?;
+        }
+        for t in &not {
+            expected *= 1.0 - fraction(t)?;
+        }
+        if at_least > 0 {
+            // `exactly[k]`: the chance that exactly `k` of the optional terms
+            // seen so far match, `k` capped at `at_least` (meaning "or more").
+            let mut exactly = vec![0.0f64; at_least + 1];
+            exactly[0] = 1.0;
+            for t in &should {
+                let p = fraction(t)?;
+                for k in (0..=at_least).rev() {
+                    let stay = if k == at_least {
+                        exactly[k]
+                    } else {
+                        exactly[k] * (1.0 - p)
+                    };
+                    let from_below = if k > 0 { exactly[k - 1] * p } else { 0.0 };
+                    exactly[k] = stay + from_below;
+                }
+            }
+            expected *= exactly[at_least];
+        }
+        total += expected;
+    }
+    // Float to integer casts saturate.
+    Some(total.ceil() as u64)
+}
+
 /// `f` over every slice, the results in slice order.
 pub fn run_slices<T: Send>(slices: &[Vec<usize>], f: impl Fn(&[usize]) -> T + Sync) -> Vec<T> {
     let Some((first, rest)) = slices.split_first() else {

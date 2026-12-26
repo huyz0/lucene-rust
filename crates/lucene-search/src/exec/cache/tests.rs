@@ -748,3 +748,56 @@ fn metadata_pushing_an_entry_over_the_limit_preserves_the_hot_set() {
     assert_eq!(node.evictions.load(Relaxed), 0);
     assert_eq!(node.bytes.load(Relaxed), before.1);
 }
+
+/// An exact total over a constant cached bit set: once the queue is full
+/// every later hit ties on score and loses on doc id, so the rest of the
+/// window is counted by popcount instead of collected hit by hit. Same top
+/// hits and total as collecting every match.
+#[test]
+fn an_exact_count_over_constant_bits_counts_past_a_full_queue_by_popcount() {
+    use crate::collector::{ScoreMode, ScoringCollector, TopDocsCollector};
+    use crate::exec::{bulk::Bulk, Mode};
+    /// Forwards to the queue, counting the hits collected one at a time.
+    struct Counted(TopDocsCollector, u64);
+    impl ScoringCollector for Counted {
+        fn collect(&mut self, doc: i32, score: f32) {
+            self.1 += 1;
+            self.0.collect(doc, score);
+        }
+        fn score_mode(&self) -> ScoreMode {
+            self.0.score_mode()
+        }
+        fn count_losing_hits(&mut self, n: u64, score: f32) -> bool {
+            self.0.count_losing_hits(n, score)
+        }
+    }
+    const LEN: usize = 10_000;
+    let mut bits = FixedBitSet::new(LEN);
+    let mut cardinality = 0;
+    for d in (0..LEN).step_by(3) {
+        bits.set(d);
+        cardinality += 1;
+    }
+    let mut live = FixedBitSet::new(LEN);
+    for d in (0..LEN).filter(|d| d % 7 != 0) {
+        live.set(d);
+    }
+    for live_docs in [None, Some(&live)] {
+        let matches: Vec<i32> = (0..LEN)
+            .filter(|&d| d % 3 == 0 && live_docs.is_none_or(|l| l.get(d)))
+            .map(|d| d as i32)
+            .collect();
+        let set = Arc::new(CachedSet::Bits {
+            bits: bits.clone(),
+            cardinality,
+        });
+        let mut bulk = Bulk::scorer(Box::new(CachedScorer::constant(set, 2.0, false)));
+        let mut c = Counted(TopDocsCollector::with_total_hits_threshold(10, u64::MAX), 0);
+        bulk.score(Mode::Complete, live_docs, &mut c, 0, LEN as i32)
+            .unwrap();
+        assert_eq!(c.1, 16, "the hits up to the first try past a full queue");
+        assert_eq!(c.0.total_hits().value, matches.len() as u64);
+        let top: Vec<i32> = c.0.top_docs().iter().map(|h| h.doc_id).collect();
+        assert_eq!(top, matches[..10]);
+    }
+}

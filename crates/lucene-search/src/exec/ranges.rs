@@ -1999,6 +1999,58 @@ impl IntersectVisitor for MergePointVisitor<'_> {
         }
     }
 
+    fn visit_run(&mut self, doc_ids: &[i32], packed_value: &[u8]) {
+        if self.matches(packed_value) {
+            self.docs.extend_from_slice(doc_ids);
+        }
+    }
+
+    /// A run of values `prefix` followed by one byte each: the query points
+    /// inside the run's 256 values become a byte mask, tested per document,
+    /// instead of a merge step and key decode per point.
+    fn visit_doc_byte_suffixes(&mut self, docs: &[i32], prefix: &[u8], suffixes: &[u8]) -> bool {
+        let Some(keys) = &self.keys else {
+            return false;
+        };
+        if prefix.len().checked_add(1) != Some(self.width) || docs.len() != suffixes.len() {
+            return false;
+        }
+        let Some(base) = prefix
+            .iter()
+            .try_fold(0u64, |acc, &b| {
+                acc.checked_mul(256).map(|v| v | u64::from(b))
+            })
+            .and_then(|p| p.checked_mul(256))
+        else {
+            return false;
+        };
+        let top = base | 255;
+        // Keys below the run precede every later value too.
+        while keys.get(self.next).is_some_and(|&k| k < base) {
+            self.next = self.next.saturating_add(1);
+        }
+        let mut mask = [0u64; 4];
+        let mut any = false;
+        for &k in keys.get(self.next..).unwrap_or_default() {
+            if k > top {
+                break;
+            }
+            // `base <= k <= base | 255`: the low byte.
+            let low = (k & 255) as usize;
+            mask[low >> 6] |= 1 << (low & 63);
+            any = true;
+        }
+        if any {
+            for (&doc, &b) in docs.iter().zip(suffixes) {
+                let b = usize::from(b);
+                if mask[b >> 6] >> (b & 63) & 1 != 0 {
+                    self.docs.push(doc);
+                }
+            }
+        }
+        true
+    }
+
     fn grow(&mut self, count: usize) {
         self.docs.reserve(count);
     }
@@ -2408,6 +2460,59 @@ fn term_matcher(source: &MultiTermSource) -> Result<TermPredicate> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A leaf run of one-byte suffixes tests each document against a mask
+    /// of the set's values inside the run: the documents a point-by-point
+    /// merge keeps, and the set position moved past the keys below the run.
+    #[test]
+    fn the_merge_visitor_masks_a_run_of_byte_suffixes() {
+        let key = |v: u64| v.to_be_bytes().to_vec();
+        let points: Vec<Vec<u8>> = [0x0100, 0x0203, 0x0207, 0x02ff, 0x0300]
+            .into_iter()
+            .map(key)
+            .collect();
+        let visitor = |points| MergePointVisitor {
+            points,
+            keys: fixed_width_keys(points, 8),
+            width: 8,
+            next: 0,
+            docs: Vec::new(),
+        };
+        let prefix = &key(0x0200)[..7];
+        let suffixes = [0x00u8, 0x03, 0x03, 0x05, 0x07, 0xfe, 0xff];
+        let docs: Vec<i32> = (10..17).collect();
+        let mut masked = visitor(&points);
+        assert!(masked.visit_doc_byte_suffixes(&docs, prefix, &suffixes));
+        assert_eq!(masked.next, 1, "past 0x0100, on the run's first key");
+        let mut merged = visitor(&points);
+        for (&doc, &b) in docs.iter().zip(&suffixes) {
+            let mut value = prefix.to_vec();
+            value.push(b);
+            merged.visit_with_value(doc, &value);
+        }
+        assert_eq!(masked.docs, [11, 12, 14, 16]);
+        assert_eq!(masked.docs, merged.docs);
+        // Values past the run still merge from where the mask left off.
+        masked.visit_with_value(20, &key(0x0300));
+        assert_eq!(masked.docs.last(), Some(&20));
+        // A prefix that is not one byte short of the width, or byte-wise
+        // points, take the point-by-point path.
+        assert!(!visitor(&points).visit_doc_byte_suffixes(&docs, &prefix[1..], &suffixes));
+        let bytes = vec![vec![1u8, 2]];
+        let mut wide = MergePointVisitor {
+            points: &bytes,
+            keys: None,
+            width: 2,
+            next: 0,
+            docs: Vec::new(),
+        };
+        assert!(!wide.visit_doc_byte_suffixes(&[1], &[1], &[2]));
+        // A run of one value is tested once.
+        let mut run = visitor(&points);
+        run.visit_run(&[1, 2, 3], &key(0x0207));
+        run.visit_run(&[4], &key(0x0208));
+        assert_eq!(run.docs, [1, 2, 3]);
+    }
 
     #[test]
     fn the_merge_visitor_walks_the_set_with_the_tree() {

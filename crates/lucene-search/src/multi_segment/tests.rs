@@ -2259,6 +2259,122 @@ fn a_sparse_synonym_counts_in_its_one_ranked_pass_with_the_same_answer() {
     assert!(!uncached_lone_matcher(&segments, &q) || segments.iter().all(|s| s.cache.is_none()));
 }
 
+/// An exact total splits into a pruned ranking plus a count only when the
+/// count saves scoring work. Terms expected (as independent) to meet in fewer
+/// documents than the split needs, a "two of three" of such terms, a lone
+/// dismax of terms (scored a whole window at a time, never skipped) and a
+/// lone point set (its tree walk repeats for the count) all rank and count in
+/// the one scored pass, with the same hits and total.
+#[test]
+fn rare_meetings_dismax_and_point_sets_rank_and_count_in_one_pass() {
+    use crate::query::{Clause, DisjunctionMaxQuery};
+    let (fields, doc, id, suffix, max_doc) = open_real_segment();
+    let doc_in = lucene_codecs::postings::DocInput::open(&doc, &id, &suffix).unwrap();
+    let segments = [OpenSegment {
+        fields: &fields,
+        doc_in: Some(&doc_in),
+        pos_in: None,
+        pay_in: None,
+        live_docs: None,
+        doc_base: 0,
+        max_doc: Some(max_doc),
+        cache: None,
+        reader: None,
+        index_sort_prefix: false,
+        termless: None,
+        similarity: None,
+        points: None,
+    }];
+    let p = |t: &str| {
+        let df = fields
+            .field("body")
+            .unwrap()
+            .try_seek_exact(t.as_bytes())
+            .unwrap()
+            .map_or(0, |s| s.doc_freq);
+        f64::from(df) / f64::from(max_doc)
+    };
+    let docs = f64::from(max_doc);
+    let (cat, dog, bird) = (p("cat"), p("dog"), p("bird"));
+    assert!(cat > 0.0 && dog > 0.0 && bird > 0.0 && cat.max(dog).max(bird) < 1.0);
+    let term = |t: &str| TQ::new("body", t);
+
+    let and = BooleanQuery::new().with_must([term("cat"), term("dog")]);
+    let not = BooleanQuery::new()
+        .with_must([term("cat")])
+        .with_must_not([term("dog")]);
+    let two_of_three = BooleanQuery::new()
+        .with_should([term("cat"), term("dog"), term("bird")])
+        .with_minimum_should_match(2);
+    let nested = BooleanQuery::new().with_must([Clause::Boolean(Box::new(two_of_three.clone()))]);
+    let at_least_two = cat * dog + cat * bird + dog * bird - 2.0 * cat * dog * bird;
+    for (query, expected) in [
+        (&and, docs * cat * dog),
+        (&not, docs * cat * (1.0 - dog)),
+        (&two_of_three, docs * at_least_two),
+        (&nested, docs * at_least_two),
+    ] {
+        let estimate = crate::slices::independent_term_matches(&segments, query).unwrap();
+        assert!(
+            (estimate as f64 - expected.ceil()).abs() <= 1.0,
+            "{estimate} vs {expected}"
+        );
+        let split = |min| split_exact_count(&segments, query, 10, u64::MAX, min, None).unwrap();
+        assert!(split(estimate.max(1)).is_some(), "common enough to split");
+        assert!(split(estimate + 1).is_none(), "rarer than the split needs");
+        let exhaustive = search_boolean_query_multi_segment(&segments, query, &[None], 10).unwrap();
+        let (hits, total) =
+            maxscore_counting_split_at(&segments, query, &[None], 10, u64::MAX, estimate + 1)
+                .unwrap();
+        assert_eq!(hits, exhaustive);
+        assert_eq!(
+            total.value,
+            crate::count_boolean_query_segment(&segments[0], query).unwrap()
+        );
+    }
+    // A plain disjunction, or one optional term needed, keeps its own rules.
+    assert!(crate::slices::independent_term_matches(
+        &segments,
+        &BooleanQuery::new().with_should([term("cat"), term("dog")])
+    )
+    .is_none());
+
+    let dismax = Clause::DisjunctionMax(Box::new(DisjunctionMaxQuery::new(
+        [Clause::Term(term("cat")), Clause::Term(term("dog"))],
+        0.1,
+    )));
+    let lone = BooleanQuery::new().with_must([dismax.clone()]);
+    assert!(lone_term_dismax(&lone));
+    assert!(split_exact_count(&segments, &lone, 10, u64::MAX, 1, None)
+        .unwrap()
+        .is_none());
+    assert!(!lone_term_dismax(
+        &BooleanQuery::new()
+            .with_must([dismax])
+            .with_filter([term("bird")])
+    ));
+
+    let set = Clause::Extended(Box::new(crate::extended_query::ExtendedQuery::PointInSet(
+        crate::extended_query::PointInSetQuery::new("n", 1, 4, [vec![0, 0, 0, 1]]).unwrap(),
+    )));
+    let wrapped = Clause::Boost(Box::new(crate::query::BoostQuery::new(
+        Clause::ConstantScore(Box::new(crate::query::ConstantScoreQuery::new(
+            set.clone(),
+            1.0,
+        ))),
+        0.0,
+    )));
+    assert!(lone_point_set(
+        &BooleanQuery::new().with_filter([set.clone()])
+    ));
+    assert!(lone_point_set(&BooleanQuery::new().with_must([wrapped])));
+    assert!(!lone_point_set(
+        &BooleanQuery::new()
+            .with_filter([set])
+            .with_must([term("cat")])
+    ));
+}
+
 /// Of filters that all match everything one stays, where no `MUST` does: with
 /// none the query would match nothing, or need one of its `SHOULD` clauses.
 #[test]
@@ -2285,4 +2401,45 @@ fn filters_that_match_everything_leave_one() {
     assert_eq!(rewritten(filters(vec![all(), term(), all()])), only);
     let must = BooleanQuery::new().with_must([term()]);
     assert_eq!(rewritten(must.clone().with_filter([all(), all()])), must);
+}
+
+/// A split search ranks first: when the ranking kept every match it met (no
+/// more than its queue holds, so it never pruned), its own total is exact and
+/// the separate count never runs. Past the queue it does run.
+#[test]
+fn a_ranking_that_saw_every_match_needs_no_separate_count() {
+    let (fields, doc, id, suffix, max_doc) = open_real_segment();
+    let doc_in = lucene_codecs::postings::DocInput::open(&doc, &id, &suffix).unwrap();
+    let segments = [OpenSegment {
+        fields: &fields,
+        doc_in: Some(&doc_in),
+        pos_in: None,
+        pay_in: None,
+        live_docs: None,
+        doc_base: 0,
+        max_doc: Some(max_doc),
+        cache: None,
+        reader: None,
+        index_sort_prefix: false,
+        termless: None,
+        similarity: None,
+        points: None,
+    }];
+    let or = BooleanQuery::new().with_should([
+        TQ::new("big", "everywhere"),
+        TQ::new("body", "cat"),
+        TQ::new("body", "dog"),
+    ]);
+    let counted = crate::count_boolean_query_segment(&segments[0], &or).unwrap();
+    assert!(counted > 3, "the fixture matches more than the small queue");
+    for (top_n, counts) in [(counted as usize, 0), (3, 1)] {
+        SPLIT_COUNTS.with(|c| c.set(0));
+        let exhaustive =
+            search_boolean_query_multi_segment(&segments, &or, &[None], top_n).unwrap();
+        let (hits, total) =
+            maxscore_counting_split_at(&segments, &or, &[None], top_n, u64::MAX, 1).unwrap();
+        assert_eq!(hits, exhaustive, "top_{top_n}");
+        assert_eq!(total, exact_total(counted), "top_{top_n}");
+        assert_eq!(SPLIT_COUNTS.with(|c| c.get()), counts, "top_{top_n}");
+    }
 }
