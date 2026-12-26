@@ -716,6 +716,20 @@ pub trait Directory: Send + Sync {
         self.create_output(name)
     }
 
+    /// A file of known length to fill in place, in any order: not a Java
+    /// method. A directory that holds files in memory returns one zeroed
+    /// allocation of `len`, listed and unreadable until
+    /// [`SizedFile::publish`](crate::SizedFile::publish); as with
+    /// [`Directory::create_output_sized`], `len` is allocated at once and
+    /// must be trusted. `None` (the default) when the directory has no such
+    /// file: write through [`Directory::create_output`] instead. A
+    /// pass-through wrapper forwards it; a wrapper that changes the bytes it
+    /// stores must not.
+    fn create_sized_file(&self, name: &str, len: u64) -> Result<Option<crate::SizedFile>> {
+        let _ = (name, len);
+        Ok(None)
+    }
+
     /// Port of `Directory.createTempOutput(prefix, suffix, context)`: a new
     /// output under a fresh name built by [`temp_file_name`], never
     /// clobbering an existing file.
@@ -929,6 +943,13 @@ macro_rules! forward_directory {
             }
             fn create_output_sized(&self, name: &str, len: u64) -> Result<FsIndexOutput> {
                 (**self).create_output_sized(name, len)
+            }
+            fn create_sized_file(
+                &self,
+                name: &str,
+                len: u64,
+            ) -> Result<Option<crate::SizedFile>> {
+                (**self).create_sized_file(name, len)
             }
             fn create_temp_output_with_estimate(
                 &self,
