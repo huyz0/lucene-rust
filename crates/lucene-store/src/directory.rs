@@ -701,6 +701,17 @@ pub trait Directory: Send + Sync {
         self.create_output(name)
     }
 
+    /// [`Directory::create_output`] for a file whose length is known before
+    /// it is written: not a Java method. A directory that holds files in
+    /// memory allocates the file once at `len` instead of growing a buffer
+    /// and copying it on close, and fails the close, publishing nothing,
+    /// when a different number of bytes was written. The default ignores
+    /// `len`; a wrapper forwards it.
+    fn create_output_sized(&self, name: &str, len: u64) -> Result<FsIndexOutput> {
+        let _ = len;
+        self.create_output(name)
+    }
+
     /// Port of `Directory.createTempOutput(prefix, suffix, context)`: a new
     /// output under a fresh name built by [`temp_file_name`], never
     /// clobbering an existing file.

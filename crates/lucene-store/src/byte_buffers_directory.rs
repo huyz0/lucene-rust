@@ -120,21 +120,69 @@ impl ByteBuffersDirectory {
         FsIndexOutput::in_memory(
             name,
             Box::new(move |bytes: Vec<u8>| {
-                let len = bytes.len() as u64;
-                // Under the directory lock, so "still listed" and the size
-                // report are one atomic step with respect to deletes.
-                let files = lock_ignoring_poison(&files);
-                *entry.content() = Some(Arc::from(bytes));
-                let listed = files
-                    .get(&file_name)
-                    .is_some_and(|e| Arc::ptr_eq(e, &entry));
-                if listed {
-                    if let Some(hook) = &on_publish {
-                        hook(len);
-                    }
-                }
+                // The copy into the shared bytes happens before the lock.
+                publish(
+                    &files,
+                    on_publish.as_ref(),
+                    &file_name,
+                    &entry,
+                    Arc::from(bytes),
+                );
             }),
         )
+    }
+
+    /// `FileEntry.createOutput` for a file of a known length: the bytes are
+    /// written into one allocation of `len`, which is what gets published.
+    fn sized_output_for(&self, name: &str, entry: Arc<FileEntry>, len: usize) -> FsIndexOutput {
+        let files = Arc::clone(&self.files);
+        let on_publish = self.on_publish.clone();
+        let file_name = name.to_string();
+        FsIndexOutput::from_sink(
+            name,
+            Box::new(sized::SizedSink::new(
+                name,
+                len,
+                Box::new(move |bytes: Arc<[u8]>| {
+                    publish(&files, on_publish.as_ref(), &file_name, &entry, bytes);
+                }),
+            )),
+        )
+    }
+
+    /// Registers a new entry under `name`, refusing an existing one.
+    fn register(&self, name: &str) -> Result<Arc<FileEntry>> {
+        let entry = Arc::new(FileEntry::default());
+        let mut files = self.files();
+        if files.contains_key(name) {
+            return Err(Error::file_already_exists(format!(
+                "File already exists: {name}"
+            )));
+        }
+        files.insert(name.to_string(), Arc::clone(&entry));
+        Ok(entry)
+    }
+}
+
+/// Stores `bytes` as `entry`'s content and reports its length to
+/// `on_publish` when `name` still lists `entry`: under the directory lock, so
+/// "still listed" and the size report are one atomic step with respect to
+/// deletes.
+fn publish(
+    files: &Files,
+    on_publish: Option<&OnPublish>,
+    name: &str,
+    entry: &Arc<FileEntry>,
+    bytes: Arc<[u8]>,
+) {
+    let len = bytes.len() as u64;
+    let files = lock_ignoring_poison(files);
+    *entry.content() = Some(bytes);
+    let listed = files.get(name).is_some_and(|e| Arc::ptr_eq(e, entry));
+    if listed {
+        if let Some(hook) = on_publish {
+            hook(len);
+        }
     }
 }
 
@@ -167,17 +215,19 @@ impl Directory for ByteBuffersDirectory {
     }
 
     fn create_output(&self, name: &str) -> Result<FsIndexOutput> {
-        let entry = Arc::new(FileEntry::default());
-        {
-            let mut files = self.files();
-            if files.contains_key(name) {
-                return Err(Error::file_already_exists(format!(
-                    "File already exists: {name}"
-                )));
-            }
-            files.insert(name.to_string(), Arc::clone(&entry));
-        }
+        let entry = self.register(name)?;
         Ok(self.output_for(name, entry))
+    }
+
+    fn create_output_sized(&self, name: &str, len: u64) -> Result<FsIndexOutput> {
+        let len = usize::try_from(len).map_err(|_| {
+            Error::Io(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!("{name}: {len} bytes do not fit in memory"),
+            ))
+        })?;
+        let entry = self.register(name)?;
+        Ok(self.sized_output_for(name, entry, len))
     }
 
     fn create_temp_output(&self, prefix: &str, suffix: &str) -> Result<FsIndexOutput> {
@@ -241,6 +291,8 @@ impl Directory for ByteBuffersDirectory {
         Ok(BTreeSet::new())
     }
 }
+
+mod sized;
 
 #[cfg(test)]
 mod tests;
