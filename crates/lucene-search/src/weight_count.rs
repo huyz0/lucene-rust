@@ -421,7 +421,8 @@ fn multi_term_union(
     let Some(doc_in) = seg.doc_in else {
         return Ok(None);
     };
-    let Some((field, terms, total_doc_freq)) = crate::expanded_terms(seg.fields, clause)? else {
+    let Some((field, terms, total_doc_freq)) = crate::expanded_terms(seg.fields, clause, true)?
+    else {
         return Ok(None);
     };
     // A term on every document runs alone (`collect_expansion`): it matches
@@ -604,7 +605,8 @@ fn dense_boolean(
                 let Some(input) = seg.doc_in else {
                     return Ok(None);
                 };
-                let Some((name, terms, total_doc_freq)) = crate::expanded_terms(seg.fields, c)?
+                let Some((name, terms, total_doc_freq)) =
+                    crate::expanded_terms(seg.fields, c, true)?
                 else {
                     return Ok(None);
                 };

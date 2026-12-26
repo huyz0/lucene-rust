@@ -98,7 +98,7 @@ pub(crate) fn multi_term<'a>(
             None => None,
         },
         _ => {
-            let Some((field, terms, _)) = crate::expanded_terms(ctx.fields, clause)? else {
+            let Some((field, terms, _)) = crate::expanded_terms(ctx.fields, clause, true)? else {
                 // The field is not in this segment.
                 return Ok(Some(None));
             };
