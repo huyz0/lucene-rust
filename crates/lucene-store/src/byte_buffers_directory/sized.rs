@@ -132,9 +132,12 @@ impl OutputSink for SizedSink {
             return Err(self.mismatch(self.at.saturating_add(b.len())));
         };
         let at = self.at;
-        if let Some(dst) = self.file.bytes_mut().get_mut(at..end) {
-            dst.copy_from_slice(b);
-        }
+        let Some(dst) = self.file.bytes_mut().get_mut(at..end) else {
+            // The bytes are never shared before publish; were they, the
+            // write would be lost, so it fails rather than publish zeros.
+            return Err(std::io::Error::other("a sized file's bytes are shared"));
+        };
+        dst.copy_from_slice(b);
         self.at = end;
         Ok(())
     }
