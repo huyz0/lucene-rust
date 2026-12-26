@@ -2151,9 +2151,10 @@ pub fn count_boolean_query_min_score(
 /// removal of match-all `FILTER` clauses: a points range outside every
 /// segment's values matches nothing, and one covering them where every
 /// document has a value matches everything -- which a `FILTER` beside another
-/// required clause then drops, so `+t #range(all)` runs as `t` alone. The JVM
-/// rewrites before encoding; this is the same for a query built here. `None`
-/// when nothing changes (or the segments' points are not open).
+/// required clause then drops, so `+t #range(all)` runs as `t` alone; of filters
+/// that all match everything one stays. The JVM rewrites before encoding; this
+/// is the same for a query built here. `None` when nothing changes (or the
+/// segments' points are not open).
 pub fn rewrite_points_ranges(
     query: &BooleanQuery,
     segments: &[OpenSegment<'_>],
@@ -2234,11 +2235,9 @@ pub fn rewrite_points_ranges(
         out.filter = list(&b.filter, segments, &mut changed);
         out.should = list(&b.should, segments, &mut changed);
         out.must_not = list(&b.must_not, segments, &mut changed);
-        if out.filter.len() > 1 || !out.must.is_empty() {
-            let before = out.filter.len();
-            out.filter.retain(|c| !matches!(c, Clause::MatchAllDocs(_)));
-            changed |= out.filter.len() != before;
-        }
+        let before = out.filter.len();
+        crate::query::drop_match_all_filters(&mut out.filter, &out.must);
+        changed |= out.filter.len() != before;
         changed.then_some(out)
     }
     // Whether anything here can change: a points range, or a match-all a

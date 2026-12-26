@@ -2161,9 +2161,11 @@ fn a_sparse_synonym_counts_in_its_one_ranked_pass_with_the_same_answer() {
         for (seg, docs) in [(0, 12_000), (1, 3_000)] {
             for i in 0..docs {
                 let mut words = vec!["x"; 1 + i % 4];
-                for (every, word) in [(31, "alpha"), (17, "beta"), (45, "gamma")] {
+                for (every, word) in [(9, "alpha"), (11, "beta"), (45, "gamma")] {
                     if i % every == 0 {
-                        words.extend(std::iter::repeat_n(word, 1 + i % 3));
+                        // The heavy occurrences sit in the first documents only, so
+                        // later blocks cannot compete with the top hits.
+                        words.extend(std::iter::repeat_n(word, if i < 600 { 5 } else { 1 }));
                     }
                 }
                 let mut d = Document::new();
@@ -2203,11 +2205,17 @@ fn a_sparse_synonym_counts_in_its_one_ranked_pass_with_the_same_answer() {
         let (syn, q) = synonym(terms);
         assert!(sparse_synonym(&segments, &syn), "{terms:?}");
         assert!(uncached_lone_matcher(&segments, &q), "{terms:?}");
-        // Every hit, collected one at a time under a threshold that never
-        // prunes (the queue never fills).
-        let (all, _) =
-            search_boolean_query_multi_segment_maxscore_counting(&segments, &q, &norms, 20_000, 1)
-                .unwrap();
+        // Every hit, collected one at a time: no batches, so no windows.
+        crate::exec::tests::BATCHES_OFF.with(|off| off.set(true));
+        let all = search_boolean_query_multi_segment_maxscore_counting(
+            &segments,
+            &q,
+            &norms,
+            20_000,
+            u64::MAX,
+        );
+        crate::exec::tests::BATCHES_OFF.with(|off| off.set(false));
+        let (all, _) = all.unwrap();
         let (every, total) = search_boolean_query_multi_segment_maxscore_counting(
             &segments,
             &q,
@@ -2232,6 +2240,19 @@ fn a_sparse_synonym_counts_in_its_one_ranked_pass_with_the_same_answer() {
         .unwrap();
         assert_eq!(bits(&top), bits(&all[..10]), "{terms:?}");
         assert_eq!(top_total, total, "{terms:?}");
+        // Under a threshold the windows skip the blocks whose impacts cannot
+        // compete: the same top hits from fewer collected documents (with
+        // two members; a third, sparse one keeps a heavy document in every
+        // merged block, as the queue's own impacts find too).
+        let (pruned, counted) =
+            search_boolean_query_multi_segment_maxscore_counting(&segments, &q, &norms, 10, 1)
+                .unwrap();
+        assert_eq!(bits(&pruned), bits(&all[..10]), "{terms:?}");
+        let skips = if terms.len() == 2 { total.value / 4 } else { 0 };
+        assert!(
+            counted.value <= total.value - skips,
+            "{terms:?} {counted:?} of {total:?}"
+        );
     }
     let (dense, q) = synonym(&[("x", 1.0), ("alpha", 1.0)]);
     assert!(!sparse_synonym(&segments, &dense));
@@ -2352,4 +2373,32 @@ fn rare_meetings_dismax_and_point_sets_rank_and_count_in_one_pass() {
             .with_filter([set])
             .with_must([term("cat")])
     ));
+}
+
+/// Of filters that all match everything one stays, where no `MUST` does: with
+/// none the query would match nothing, or need one of its `SHOULD` clauses.
+#[test]
+fn filters_that_match_everything_leave_one() {
+    use crate::query::MatchAllDocsQuery;
+    let all = || Clause::MatchAllDocs(MatchAllDocsQuery::new(i32::MAX));
+    let term = || Clause::Term(TermQuery::new("body", "cat"));
+    let rewritten = |q: BooleanQuery| rewrite_points_ranges(&q, &[]).unwrap_or(q);
+    let filters = |f: Vec<Clause>| BooleanQuery::new().with_filter(f);
+    let one = filters(vec![all()]);
+    assert_eq!(rewritten(one.clone()), one);
+    let small = Clause::MatchAllDocs(MatchAllDocsQuery::new(100));
+    assert_eq!(rewritten(filters(vec![all(), small, all()])), one);
+    let not = |q: BooleanQuery| q.with_must_not([term()]);
+    assert_eq!(
+        rewritten(not(filters(vec![all(), all()]))),
+        not(one.clone())
+    );
+    assert_eq!(
+        rewritten(filters(vec![all(), all()]).with_should([term()])),
+        one.with_should([term()])
+    );
+    let only = filters(vec![term()]);
+    assert_eq!(rewritten(filters(vec![all(), term(), all()])), only);
+    let must = BooleanQuery::new().with_must([term()]);
+    assert_eq!(rewritten(must.clone().with_filter([all(), all()])), must);
 }

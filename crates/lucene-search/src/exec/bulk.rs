@@ -2703,6 +2703,64 @@ mod window_tests {
     use super::*;
     use crate::exec::leaf::DocList;
 
+    // Terms of one field share their norm: a conjunction scoring every match
+    // reads it once per match and scores exactly as each term reading its
+    // own. The field has no norm for some documents, so its norms are sparse.
+    #[test]
+    fn a_conjunction_of_one_field_reads_each_norm_once() -> Result<()> {
+        use crate::directory_reader::DirectoryReader;
+        use crate::query::TermQuery;
+        use lucene_index::document::{Document, Store, TextField};
+        use lucene_index::index_writer::IndexWriter;
+        use lucene_index::merge_policy::upgrade::LATEST;
+
+        let dir = lucene_store::ByteBuffersDirectory::new();
+        {
+            let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+            for i in 0..6000 {
+                let mut d = Document::new();
+                if i % 5 != 0 {
+                    let mut body = String::from("red blue ");
+                    for _ in 0..i % 7 {
+                        body.push_str("pad ");
+                    }
+                    if i % 3 == 0 {
+                        body.push_str("red ");
+                    }
+                    d.add(TextField::new("body", body, Store::No));
+                } else {
+                    d.add(TextField::new("other", "red blue", Store::No));
+                }
+                writer.add_fields_document(&d).unwrap();
+            }
+            writer.commit().unwrap();
+        }
+        let reader = DirectoryReader::open(&dir).unwrap();
+        let opened = reader.open_segments().unwrap();
+        let segs = opened.as_open_segments();
+        let norms = reader.field_norms_by_field(&["body".to_owned()]).unwrap();
+        let ctx = crate::function::leaf_context(&segs[0], Some(&norms[0]), None, None);
+        let term = |t: &str| Clause::Term(TermQuery::new("body", t));
+        let q = BooleanQuery {
+            must: vec![term("red"), term("blue")],
+            ..Default::default()
+        };
+        let mut reference = bulk_boolean_tree(&ctx, &q, 1.5, Mode::Complete)?.unwrap();
+        let mut expected = crate::TopDocsCollector::with_total_hits_threshold(25, u64::MAX);
+        reference.score(Mode::Complete, None, &mut expected, 0, 6000)?;
+        crate::bulk_scorer::shared_norm_reads::take();
+        let mut bulk = bulk_boolean_own(&ctx, &q, 1.5, Mode::TopScores)?.unwrap();
+        assert_eq!(bulk.kind(), "conjunction");
+        let mut actual = crate::TopDocsCollector::with_total_hits_threshold(25, u64::MAX);
+        bulk.score(Mode::TopScores, None, &mut actual, 0, 6000)?;
+        assert_eq!(actual.top_docs(), expected.top_docs());
+        assert_eq!(actual.total_hits(), expected.total_hits());
+        // Every match (4,800 documents have the field) was scored from one
+        // norm lookup, not one per term.
+        assert_eq!(crate::bulk_scorer::shared_norm_reads::take(), 4800);
+        Ok(())
+    }
+
     #[test]
     fn rewritten_term_filter_resumes_with_deletions_and_competitive_scores() -> Result<()> {
         use crate::directory_reader::DirectoryReader;

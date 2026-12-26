@@ -276,7 +276,9 @@ fn term_statistics_queries_without_the_field_have_no_scorer() {
         assert!(multi_phrase(&ctx, &q, 1.0, mode).unwrap().is_none());
     }
     let syn = SynonymQuery::new("f", [("a", 1.0), ("b", 0.5)]).unwrap();
-    assert!(synonym(&ctx, &syn, 1.0, Mode::Complete).unwrap().is_none());
+    assert!(synonym(&ctx, &syn, 1.0, Mode::Complete, true)
+        .unwrap()
+        .is_none());
     let combined = CombinedFieldQuery::new("a", [("f", 1.0), ("g", 2.0)]).unwrap();
     assert!(combined_field(&ctx, &combined, 1.0, Mode::Complete)
         .unwrap()
@@ -561,7 +563,9 @@ fn a_synonym_window_reads_blocks_and_scores_as_the_queue_does() {
             )
             .unwrap();
             // The queue: `TOP_SCORES` with no threshold steps document by document.
-            let mut walk = synonym(&ctx, &q, 1.0, Mode::TopScores).unwrap().unwrap();
+            let mut walk = synonym(&ctx, &q, 1.0, Mode::TopScores, false)
+                .unwrap()
+                .unwrap();
             let mut want = Vec::new();
             let mut doc = walk.next_doc().unwrap();
             while doc != NO_MORE_DOCS {
@@ -570,7 +574,9 @@ fn a_synonym_window_reads_blocks_and_scores_as_the_queue_does() {
                 }
                 doc = walk.next_doc().unwrap();
             }
-            let mut windows = synonym(&ctx, &q, 1.0, Mode::Complete).unwrap().unwrap();
+            let mut windows = synonym(&ctx, &q, 1.0, Mode::Complete, true)
+                .unwrap()
+                .unwrap();
             assert!(windows.prefers_batches(), "{field} {terms:?}");
             windows.next_doc().unwrap();
             let mut got = Vec::new();
