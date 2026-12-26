@@ -344,3 +344,37 @@ mod range_ops_props {
         }
     }
 }
+
+/// `update_bits` writes exactly the bits a per-id loop does, on both its
+/// paths: every id in range (the unchecked one), and a slice holding a
+/// negative or out-of-range id, which is skipped while the rest are written.
+#[test]
+fn update_bits_matches_a_per_id_loop_on_both_paths() {
+    let per_id = |words: &mut [u64], ids: &[i32], clear: bool| {
+        for &d in ids {
+            if d >= 0 && (d as usize) < words.len() * 64 {
+                let (w, b) = (d as usize >> 6, 1u64 << (d & 63));
+                if clear {
+                    words[w] &= !b;
+                } else {
+                    words[w] |= b;
+                }
+            }
+        }
+    };
+    let in_range: Vec<i32> = (0..700).map(|i| (i * 7919) % 640).collect();
+    let mut stray = in_range.clone();
+    stray.extend([-1, 640, i32::MAX, i32::MIN, 639]);
+    for ids in [&in_range[..], &stray[..], &[][..]] {
+        let (mut got, mut want) = (vec![0u64; 10], vec![0u64; 10]);
+        update_bits::<false>(&mut got, ids);
+        per_id(&mut want, ids, false);
+        assert_eq!(got, want);
+        let (mut got, mut want) = (vec![u64::MAX; 10], vec![u64::MAX; 10]);
+        update_bits::<true>(&mut got, ids);
+        per_id(&mut want, ids, true);
+        assert_eq!(got, want);
+    }
+    // No words: nothing is in range.
+    update_bits::<false>(&mut [], &in_range);
+}
