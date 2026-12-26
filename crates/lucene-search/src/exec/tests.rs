@@ -1099,7 +1099,7 @@ fn streamed_terms_match_the_union_of_their_postings() {
     let mut streamed_some = false;
     for prefix in ["w", "w1", "w2", "w12"] {
         let clause = Clause::Prefix(PrefixQuery::new("body", prefix));
-        let terms = crate::expanded_terms(ctx.fields, &clause)
+        let terms = crate::expanded_terms(ctx.fields, &clause, true)
             .unwrap()
             .unwrap()
             .1;
@@ -1163,7 +1163,7 @@ fn streamed_terms_match_the_union_of_their_postings() {
     );
 
     let clause = Clause::Prefix(PrefixQuery::new("body", "w"));
-    let terms = crate::expanded_terms(ctx.fields, &clause)
+    let terms = crate::expanded_terms(ctx.fields, &clause, true)
         .unwrap()
         .unwrap()
         .1;
@@ -1257,7 +1257,7 @@ fn a_reused_postings_cursor_reads_each_term_like_a_fresh_one() {
     let doc_in = seg.doc_in.unwrap();
     let field = seg.fields.field("body").unwrap();
     let clause = Clause::Prefix(PrefixQuery::new("body", "w"));
-    let terms = crate::expanded_terms(seg.fields, &clause)
+    let terms = crate::expanded_terms(seg.fields, &clause, true)
         .unwrap()
         .unwrap()
         .1;
@@ -1497,7 +1497,7 @@ fn multi_term_edges_and_the_term_union() {
     let later = s.advance(first + 100).unwrap();
     assert!(later >= first + 100);
     assert_eq!(s.score().unwrap(), 1.0, "constant-scored");
-    let terms = crate::expanded_terms(ctx.fields, &prefix)
+    let terms = crate::expanded_terms(ctx.fields, &prefix, true)
         .unwrap()
         .unwrap()
         .1;

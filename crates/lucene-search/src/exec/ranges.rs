@@ -1116,6 +1116,9 @@ fn build_blocks(
                 *word |= 1u64 << (i & 63);
             }
         }
+        fn visit_many(&mut self, ids: &[i32]) {
+            lucene_util::fixed_bit_set::update_bits::<false>(self.0, ids);
+        }
         fn visit_with_value(&mut self, id: i32, _: &[u8]) {
             self.visit(id);
         }
@@ -1602,6 +1605,10 @@ impl<const INVERSE: bool> IntersectVisitor for BitsRangeVisitor<INVERSE> {
     fn visit(&mut self, doc_id: i32) {
         let i = doc_id as u32 as usize;
         self.apply(i >> 6, 1u64 << (i & 63));
+    }
+
+    fn visit_many(&mut self, doc_ids: &[i32]) {
+        lucene_util::fixed_bit_set::update_bits::<INVERSE>(&mut self.words, doc_ids);
     }
 
     fn visit_range(&mut self, start: i32, count: usize) -> bool {

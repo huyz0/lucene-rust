@@ -403,6 +403,7 @@ fn expand(
             }
         }
         PhraseWildcardTerm::Fuzzy(q) => {
+            q.check()?;
             let pattern = FuzzyMatch::new(&q.term, q.max_edits, q.prefix_length, q.transpositions);
             for next in ft.fuzzy_intersect(&pattern).take(budget) {
                 let (t, s) = next?;

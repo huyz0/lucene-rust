@@ -71,6 +71,12 @@ pub struct FieldNorms<'a> {
     /// [`FieldNormsCursor`] that walks the region forward once per *scan*
     /// instead of once per lookup.
     sparse_region: Option<&'a [u8]>,
+    /// A constant-valued dense field (`bytesPerNorm == 0`): its one norm byte
+    /// and the number of documents it covers. Every document of a field whose
+    /// values all have the same length (or of a field without norms) reads
+    /// this, so it is resolved once here rather than re-derived from the
+    /// entry on every lookup.
+    pub(crate) constant_norm: Option<(i64, i32)>,
     /// SimpleText's numeric norms, cloned into each scorer's cursor. Values
     /// stay in the text file and are decoded by its fallible positioning path.
     text: Option<SimpleTextNumericDocValues<'a>>,
@@ -115,6 +121,14 @@ fn sparse_region<'a>(data: &'a [u8], entry: &NormsEntry) -> Option<&'a [u8]> {
     let start = usize::try_from(entry.docs_with_field_offset).ok()?;
     let len = usize::try_from(entry.docs_with_field_length).ok()?;
     data.get(start..start.checked_add(len)?)
+}
+
+/// The norm value and covered document count of a constant-valued dense field
+/// (`Lucene90NormsConsumer`'s `bytesPerNorm == 0` encoding, value in
+/// `normsOffset`), or `None` for any other shape.
+fn constant_norm(entry: &NormsEntry) -> Option<(i64, i32)> {
+    (entry.bytes_per_norm == 0 && entry.is_dense())
+        .then_some((entry.norms_offset, entry.num_docs_with_field))
 }
 
 /// `BM25Similarity.avgFieldLength(FieldStats)`: `sumTotalTermFreq / docCount`,
@@ -298,6 +312,7 @@ impl<'a> FieldNorms<'a> {
             norm_inverse: table,
             norm_length: &NORM_LENGTH,
             sparse_region: sparse_region(data, &entry),
+            constant_norm: constant_norm(&entry),
             text: None,
         }
     }
@@ -319,6 +334,7 @@ impl<'a> FieldNorms<'a> {
             dense_norm_bytes: None,
             norm_length: &NORM_LENGTH,
             sparse_region: None,
+            constant_norm: None,
             text: Some(values),
         }
     }
@@ -366,6 +382,7 @@ impl<'a> FieldNorms<'a> {
             norm_inverse: std::sync::Arc::new([0.0; 256]),
             norm_length: &NORM_LENGTH,
             sparse_region: sparse_region(data, &entry),
+            constant_norm: constant_norm(&entry),
             text: None,
         };
         let mut sum = 0.0f64;
@@ -528,13 +545,12 @@ impl<'a> FieldNormsCursor<'_, 'a> {
         }
         // A constant-valued dense field -- every field without norms
         // ([`FieldNorms::unnormed`]) -- needs no lookup either.
-        let entry = &self.norms.entry;
-        if entry.bytes_per_norm == 0
-            && entry.is_dense()
-            && (0..entry.num_docs_with_field).contains(&doc)
-        {
-            return Ok(Some(entry.norms_offset as u8));
+        if let Some((value, docs)) = self.norms.constant_norm {
+            if (0..docs).contains(&doc) {
+                return Ok(Some(value as u8));
+            }
         }
+        let entry = &self.norms.entry;
         if let Some(disi) = self.disi.as_mut() {
             // `advance_exact` asserts on a negative doc; `norm_value` owns that
             // error, and returning it here keeps the two paths' error identical.
@@ -609,12 +625,10 @@ impl<'a> FieldNormsCursor<'_, 'a> {
                 return Ok(Some(i64::from(b as i8)));
             }
         }
-        let entry = &self.norms.entry;
-        if entry.bytes_per_norm == 0
-            && entry.is_dense()
-            && (0..entry.num_docs_with_field).contains(&doc)
-        {
-            return Ok(Some(entry.norms_offset));
+        if let Some((value, docs)) = self.norms.constant_norm {
+            if (0..docs).contains(&doc) {
+                return Ok(Some(value));
+            }
         }
         if let Some(disi) = self.disi.as_mut() {
             if doc < 0 {
@@ -651,6 +665,14 @@ impl<'a> FieldNormsCursor<'_, 'a> {
                 return Ok(());
             }
         }
+        if let (Some((value, n)), Some(&first), Some(&last)) =
+            (self.norms.constant_norm, docs.first(), docs.last())
+        {
+            if first >= 0 && last < n {
+                out.resize(docs.len(), value);
+                return Ok(());
+            }
+        }
         out.reserve(docs.len());
         for &d in docs {
             out.push(self.norm_long(d)?.unwrap_or(1));
@@ -681,11 +703,16 @@ impl<'a> FieldNormsCursor<'_, 'a> {
     /// [`FieldNorms`]'s `norm_inverse` table.
     #[inline]
     pub fn norm_inverse(&mut self, doc: i32) -> norms::Result<f32> {
-        // The dense one-byte field, inline: a scorer calls this once per
-        // scored document, and `norm_byte`'s other cases stay out of line.
-        if let (None, Some(bytes)) = (&self.text, self.norms.dense_norm_bytes) {
+        // The dense one-byte field and the constant one, inline: a scorer
+        // calls this once per scored document, and `norm_byte`'s other cases
+        // stay out of line. A SimpleText field has neither shape.
+        if let Some(bytes) = self.norms.dense_norm_bytes {
             if let Some(&b) = bytes.get(doc as usize) {
                 return Ok(self.norms.norm_inverse[b as usize]);
+            }
+        } else if let Some((value, docs)) = self.norms.constant_norm {
+            if (0..docs).contains(&doc) {
+                return Ok(self.norms.norm_inverse[usize::from(value as u8)]);
             }
         }
         self.norm_inverse_slow(doc)
