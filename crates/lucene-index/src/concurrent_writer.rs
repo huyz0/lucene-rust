@@ -1377,6 +1377,9 @@ impl<'d> ConcurrentIndexWriter<'d> {
                 "a native document under a parent field (set_parent_field)",
             ));
         }
+        for entry in &docs {
+            cfg.check_positions(&entry.doc)?;
+        }
         let count = docs.len();
         self.add_with(delete, None, count, |dwpt| {
             let before = dwpt.num_docs();

@@ -63,17 +63,16 @@ fn utf8_codepoint_len(term: &[u8]) -> usize {
 /// and maps `?` to `Automata.makeAnyChar()` — one arbitrary codepoint, not
 /// one encoded byte — so a `?` next to a multi-byte character (e.g. `"a?"`
 /// against `"a€"`, `€` = 3 UTF-8 bytes) must consume the whole character to
-/// match what real Lucene returns for the equivalent `WildcardQuery`. Terms
-/// that aren't valid UTF-8 at the `?`'s position (this port's terms are
-/// arbitrary `Vec<u8>`; the wire format makes no UTF-8 guarantee) fall back
-/// to consuming exactly 1 byte, since there's no codepoint to align to
-/// there.
+/// match what real Lucene returns for the equivalent `WildcardQuery`.
 ///
-/// No escape syntax is supported (see the module doc): every `*`/`?` in the
-/// input is always a wildcard, never a literal.
+/// A glob ([`Self::new`]) matches only terms that are valid UTF-8, as
+/// Lucene's `WildcardQuery` automaton is built over code points and so has no
+/// path through other bytes; a [`Self::prefix`] pattern matches any bytes
+/// after the prefix, as `PrefixQuery`'s binary automaton does.
 #[derive(Debug, Clone)]
 pub struct WildcardPattern {
     tokens: Vec<Token>,
+    utf8: bool,
 }
 
 impl WildcardPattern {
@@ -118,7 +117,7 @@ impl WildcardPattern {
             });
             i += 1;
         }
-        Self { tokens }
+        Self { tokens, utf8: true }
     }
 
     /// A pure prefix pattern (`PrefixQuery`-equivalent): every term starting
@@ -129,7 +128,10 @@ impl WildcardPattern {
     pub fn prefix(prefix: &[u8]) -> Self {
         let mut tokens: Vec<Token> = prefix.iter().map(|&b| Token::Literal(b)).collect();
         tokens.push(Token::AnyMany);
-        Self { tokens }
+        Self {
+            tokens,
+            utf8: false,
+        }
     }
 
     /// Grams ([`crate::term_ngram`]) every matching term contains: the literal
@@ -171,7 +173,13 @@ impl WildcardPattern {
     /// must be consumed — `matches` is not a "contains" or "starts with"
     /// test unless the pattern itself ends in `*`).
     pub fn matches(&self, term: &[u8]) -> bool {
-        matches_from(&self.tokens, term)
+        self.accepts_bytes(term) && matches_from(&self.tokens, term)
+    }
+
+    /// Whether `term`'s bytes can match at all: any bytes for a prefix
+    /// pattern, valid UTF-8 only for a glob (see the type's doc).
+    pub fn accepts_bytes(&self, term: &[u8]) -> bool {
+        !self.utf8 || std::str::from_utf8(term).is_ok()
     }
 
     /// A byte DFA accepting a **superset** of this pattern's matches, for
