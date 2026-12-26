@@ -695,3 +695,38 @@ fn owned_norm_cursor_rewinds_after_missing_sparse_documents() {
         assert_eq!(cursor.norm_long(doc).unwrap(), want);
     }
 }
+
+/// A constant-valued field (`bytes_per_norm == 0`, every document of a field
+/// whose values all have the same length) resolves its one norm when the
+/// field is opened, and every lookup -- one document, a batch, the BM25
+/// inverse or the raw long -- answers from it without re-reading the entry,
+/// the same value the general `norm_value` path gives. Out of range stays
+/// the general path's error.
+#[test]
+fn a_constant_field_resolves_its_norm_once() {
+    use lucene_codecs::norms;
+    let data = vec![0u8; 16];
+    let entry = dense_entry(0, 4, 7);
+    let n = FieldNorms::from_field_stats(&data, entry, 40, 4);
+    assert_eq!(n.constant_norm, Some((7, 4)));
+    let mut cursor = n.cursor();
+    let mut batch = Vec::new();
+    cursor.norm_long_batch(&[0, 1, 3], &mut batch).unwrap();
+    assert_eq!(batch, vec![7, 7, 7]);
+    for doc in 0..4 {
+        let general = norms::norm_value(&data, &entry, doc).unwrap();
+        assert_eq!(cursor.norm_long(doc).unwrap(), general);
+        assert_eq!(cursor.norm_byte(doc).unwrap(), general.map(|v| v as u8));
+        assert_eq!(cursor.norm_inverse(doc).unwrap(), n.norm_inverse[7]);
+    }
+    assert!(cursor.norm_inverse(4).is_err());
+    assert!(cursor.norm_long(-1).is_err());
+    // A batch reaching past the field takes the per-document path, which
+    // raises the same error.
+    assert!(cursor.norm_long_batch(&[2, 4], &mut batch).is_err());
+    // Only the constant shape resolves one.
+    assert_eq!(
+        FieldNorms::from_field_stats(&data, dense_entry(1, 4, 0), 40, 4).constant_norm,
+        None
+    );
+}

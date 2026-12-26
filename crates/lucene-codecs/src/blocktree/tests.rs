@@ -3772,3 +3772,22 @@ fn terms_sought_ahead_are_found_again() {
         assert_eq!(many.seek_exact(term), plain.seek_exact(term));
     }
 }
+
+/// A pattern too large to build even as an NFA is refused, as Lucene's
+/// `RegexpQuery` refuses one it cannot determinize
+/// (`TooComplexToDeterminizeException`), not answered as "no match".
+#[test]
+fn regexp_intersect_refuses_a_pattern_too_large_to_build() {
+    let b = Builder::new();
+    let (tim, tip, tmd) = b.build(IndexOptions::Docs, &[("za", 1, 1), ("zb", 1, 1)]);
+    let fis = FieldInfos {
+        fields: vec![field_info(0, "text", IndexOptions::Docs)],
+    };
+    let fields = open(&tim, &tip, &tmd, &fis, &b.id, &b.suffix, 5).unwrap();
+    let field = fields.field("text").unwrap();
+    let pattern = RegexpPattern::new(b"z[a-z]{30000}").unwrap();
+    assert!(pattern.to_nfa().is_none());
+    let got: Vec<_> = field.regexp_intersect(&pattern).collect();
+    assert_eq!(got.len(), 1);
+    assert!(matches!(got[0], Err(Error::TooComplexToDeterminize(_))));
+}

@@ -176,6 +176,7 @@ mod delete_resolve;
 mod document_buffer;
 use delete_resolve::*;
 pub(crate) use document_buffer::DocumentBuffer;
+mod add_checks;
 #[cfg(test)]
 mod block_tests;
 mod dv_columns;
@@ -1815,18 +1816,6 @@ impl IndexingConfig {
     pub(crate) fn push_field(&mut self, info: FieldInfo) {
         self.field_lookup.insert(self.fields.len(), &info);
         self.fields.push(info);
-    }
-
-    /// `DocumentsWriterPerThread.updateDocuments`' refusal: a block of `docs`
-    /// documents cannot be added to a writer with an index sort and no
-    /// parent field. Every entry point that adds a block checks this before
-    /// it reserves or buffers anything (`check-port-invariants.py`'s
-    /// block-guard rule).
-    pub(crate) fn check_block(&self, docs: usize) -> Result<()> {
-        if docs > 1 && self.index_sort.is_some() && self.parent_field.is_none() {
-            return Err(Error::BlocksWithIndexSortNeedParentField);
-        }
-        Ok(())
     }
 
     /// What the concurrent writer refuses of this configuration: a parent
@@ -6504,6 +6493,7 @@ impl<'d> IndexWriter<'d> {
     /// `addDocument` throws `IOException` in Java for the same reason.
     pub fn add_document(&mut self, doc: Document) -> Result<SeqNo> {
         self.write_pending_try_changes()?;
+        self.cfg.check_positions(&doc)?;
         // Not `add_documents(vec![doc])`: the single-document add is the hot
         // path of the whole write side, and wrapping every document in a
         // one-element `Vec` puts a heap allocation and a move in front of it
@@ -6668,6 +6658,7 @@ impl<'d> IndexWriter<'d> {
         self.write_pending_try_changes()?;
         self.cfg
             .validate_document_vectors(self.pending_docs.len(), &vectors)?;
+        self.cfg.check_positions(&doc)?;
         let seq_no = self.delete_queue.next_sequence_number();
         // ARITH: see [`VectorValue::ram_bytes`].
         #[allow(clippy::arithmetic_side_effects)]
@@ -6869,6 +6860,9 @@ impl IndexWriter<'_> {
         // block in a sorted index without a parent field before it reserves
         // or buffers anything; a buffered one could never be flushed.
         self.cfg.check_block(docs.len())?;
+        for doc in &docs {
+            self.cfg.check_positions(doc)?;
+        }
         self.reserve_docs(docs.len())?;
         let doc_id_upto = self.pending_doc_id_upto();
         let seq_no = match delete {
@@ -7252,6 +7246,7 @@ impl IndexWriter<'_> {
     ) -> Result<SeqNo> {
         self.write_pending_try_changes()?;
         summed_custom_freq_terms(&terms)?;
+        self.cfg.check_positions(&doc)?;
         let seq_no = self.delete_queue.next_sequence_number();
         // ARITH: see [`VectorValue::ram_bytes`].
         #[allow(clippy::arithmetic_side_effects)]

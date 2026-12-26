@@ -1394,10 +1394,19 @@ impl Norms<'_> {
     /// norm for reads `1`), `false` its `advanceExact` rule (`0`).
     /// [`Self::norm`] for every one of `docs` (ascending) into `out`.
     fn norm_batch(&mut self, docs: &[i32], batch: bool, out: &mut Vec<i64>) -> Result<()> {
-        if let Norms::Multi(_, Some(memo)) = self {
-            if memo.norm_batch(docs, batch, out) {
+        match self {
+            Norms::Multi(_, Some(memo)) => {
+                if memo.norm_batch(docs, batch, out) {
+                    return Ok(());
+                }
+            }
+            // One field: its cursor reads a dense or constant field for the
+            // whole batch at once, a missing norm as `1` as `norm` does.
+            Norms::One(Some(n)) => {
+                n.norm_long_batch(docs, out)?;
                 return Ok(());
             }
+            _ => {}
         }
         out.clear();
         for &doc in docs {

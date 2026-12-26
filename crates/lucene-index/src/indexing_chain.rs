@@ -436,7 +436,9 @@ pub const MAX_POSITION: i32 = i32::MAX - 128;
 ///
 /// [`invert_documents_with_payloads`] is infallible by signature (it returns
 /// an [`InMemoryInvertedIndex`], not a `Result`), so the guard clamps at
-/// [`MAX_POSITION`] rather than raising Java's exception. Clamping is the
+/// [`MAX_POSITION`] rather than raising Java's exception; `IndexWriter`
+/// raises it when the document is added, so only a direct caller of this
+/// function can reach the clamp. Clamping is the
 /// conservative direction here and not a silent wrong answer: positions only
 /// ever collapse *together* at the ceiling, so a phrase or span query can
 /// return a false positive on a document past 2^31 positions, where a wrapped

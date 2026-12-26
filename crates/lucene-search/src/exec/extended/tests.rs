@@ -485,3 +485,112 @@ fn dense_memo_is_the_general_multi_norm_for_every_byte_pair() {
         }
     }
 }
+
+/// A synonym scored without a threshold reads each window member by member:
+/// a sparse member a document at a time, a dense one a decoded block at a
+/// time once past [`window::STEPPED`] documents, and the norms of a window's
+/// documents in one batch -- a dense byte field and a constant one (every
+/// value the same length) alike. The documents and score bits are the
+/// document-at-a-time queue's (the threshold path), deletions skipped.
+#[test]
+fn a_synonym_window_reads_blocks_and_scores_as_the_queue_does() {
+    use crate::directory_reader::DirectoryReader;
+    use lucene_index::document::{Document, Store, TextField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+    use lucene_util::fixed_bit_set::FixedBitSet;
+
+    const DOCS: usize = 20_000;
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    let mut live = FixedBitSet::new(DOCS);
+    {
+        let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+        for i in 0..DOCS {
+            // `body`: lengths vary. `fixed`: always three tokens.
+            let mut body = String::from("x");
+            if i % 2 == 0 {
+                body.push_str(&" dense".repeat(1 + i % 3));
+            }
+            if i % 97 == 0 {
+                body.push_str(" sparse");
+            }
+            body.push_str(&" pad".repeat(i % 5));
+            let fixed = match (i % 2 == 0, i % 97 == 0) {
+                (true, true) => "dense sparse x",
+                (true, false) => "dense x y",
+                (false, true) => "sparse x y",
+                (false, false) => "x y z",
+            };
+            if i % 7 != 0 {
+                live.set(i);
+            }
+            let mut d = Document::new();
+            d.add(TextField::new("body", body, Store::No));
+            d.add(TextField::new("fixed", fixed.to_owned(), Store::No));
+            writer.add_fields_document(&d).unwrap();
+        }
+        writer.commit().unwrap();
+    }
+    let reader = DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segs = opened.as_open_segments();
+    assert_eq!(segs.len(), 1);
+    let norms = reader
+        .field_norms_by_field(&["body".to_owned(), "fixed".to_owned()])
+        .unwrap();
+    let fixed = &norms[0]["fixed"];
+    assert!(
+        fixed.constant_norm.is_some(),
+        "every `fixed` value is three tokens"
+    );
+    let ctx = crate::function::leaf_context(&segs[0], Some(&norms[0]), None, None);
+    for field in ["body", "fixed"] {
+        for terms in [
+            vec!["dense", "sparse"],
+            vec!["sparse", "dense"],
+            vec!["dense"],
+        ] {
+            let q = SynonymQuery::new(
+                field,
+                terms.iter().map(|t| {
+                    (
+                        t.as_bytes().to_vec(),
+                        if terms.len() == 1 { 0.5 } else { 1.0 },
+                    )
+                }),
+            )
+            .unwrap();
+            // The queue: `TOP_SCORES` with no threshold steps document by document.
+            let mut walk = synonym(&ctx, &q, 1.0, Mode::TopScores).unwrap().unwrap();
+            let mut want = Vec::new();
+            let mut doc = walk.next_doc().unwrap();
+            while doc != NO_MORE_DOCS {
+                if live.get_doc(doc) {
+                    want.push((doc, walk.score().unwrap().to_bits()));
+                }
+                doc = walk.next_doc().unwrap();
+            }
+            let mut windows = synonym(&ctx, &q, 1.0, Mode::Complete).unwrap().unwrap();
+            assert!(windows.prefers_batches(), "{field} {terms:?}");
+            windows.next_doc().unwrap();
+            let mut got = Vec::new();
+            let mut out = crate::bulk_scorer::DocScores::default();
+            loop {
+                windows
+                    .next_docs_and_scores(NO_MORE_DOCS, Some(&live), &mut out)
+                    .unwrap();
+                if out.docs.is_empty() {
+                    break;
+                }
+                got.extend(
+                    out.docs
+                        .iter()
+                        .zip(&out.scores)
+                        .map(|(&d, s)| (d, s.to_bits())),
+                );
+            }
+            assert!(want.len() > 8000, "{field} {terms:?}: {}", want.len());
+            assert_eq!(got, want, "{field} {terms:?}");
+        }
+    }
+}

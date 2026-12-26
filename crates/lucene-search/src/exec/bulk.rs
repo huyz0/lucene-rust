@@ -868,6 +868,19 @@ fn default_score<S: super::Scorer + ?Sized, C: ScoringCollector + ?Sized>(
             );
         }
     }
+    // Matches only: the scorer's own batches, where it reads them cheaper.
+    if !needs_scores && !prune && !two_phase && doc < max && scorer.prefers_unscored_batches() {
+        let mut batch = DocScores::default();
+        loop {
+            scorer.next_docs_unscored(max, live_docs, &mut batch)?;
+            if batch.docs.is_empty() {
+                return Ok(scorer.doc_id());
+            }
+            for &d in &batch.docs {
+                collector.collect(d, 0.0);
+            }
+        }
+    }
     while doc < max {
         if live_docs.is_none_or(|l| l.get_doc(doc)) && (!two_phase || scorer.matches()?) {
             let score = if needs_scores { scorer.score()? } else { 0.0 };
