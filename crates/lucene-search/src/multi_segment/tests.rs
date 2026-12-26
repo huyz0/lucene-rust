@@ -2698,3 +2698,222 @@ fn mixed_or_with_one_dominant_list_respects_tail_and_heap_boundaries() {
         assert!(longer_tail.split_worthwhile(132, sparse));
     }
 }
+
+#[test]
+fn uncached_expansions_and_range_filters_do_not_repeat_the_count() {
+    use crate::query::{FuzzyQuery, PointsRangeQuery, PrefixQuery, WildcardQuery};
+    use lucene_index::document::{Document, LongPoint, Store, TextField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    {
+        let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+        for i in 0..16384 {
+            let mut doc = Document::new();
+            let text = if i % 2 == 0 { "lake lake" } else { "lane" };
+            let mut body = format!("all {text} bucket{}", i % 512);
+            if i < 40 {
+                // Over 16 expansions, shared documents, both pulsed and
+                // multi-document postings. Still fewer than maxDoc / 128.
+                body.push_str(&format!(" rare{i:02} rare99"));
+            }
+            doc.add(TextField::new("body", body, Store::No));
+            doc.add(LongPoint::new("day", &[i % 16]).unwrap());
+            writer.add_fields_document(&doc).unwrap();
+        }
+        writer.commit().unwrap();
+    }
+    let reader = crate::directory_reader::DirectoryReader::open(&dir).unwrap();
+    reader.disable_query_caching();
+    let mut opened = reader.open_segments().unwrap();
+    opened.open_points().unwrap();
+    let segments = opened.as_open_segments();
+    let fields = reader.field_norms_by_field(&["body".to_owned()]).unwrap();
+    let norms: Vec<_> = fields.iter().map(Some).collect();
+    let lone = |c| BooleanQuery {
+        must: vec![c],
+        ..Default::default()
+    };
+    let range = BooleanQuery {
+        minimum_should_match: 1,
+        filter: vec![Clause::PointsRange(PointsRangeQuery::new("day", 1, 3))],
+        ..BooleanQuery::new().with_should([
+            TermQuery::new("body", "lake"),
+            TermQuery::new("body", "lane"),
+        ])
+    };
+    // One short posting list per clause. No clause needs more than one
+    // batch per window, including when the filter rejects all its docs.
+    let wide = BooleanQuery {
+        filter: range.filter.clone(),
+        minimum_should_match: 1,
+        ..BooleanQuery::new()
+            .with_should((0..512).map(|i| TermQuery::new("body", format!("bucket{i}"))))
+    };
+    let windows = 16384 / crate::bulk_scorer::INNER_WINDOW_SIZE as usize;
+    for top in [1, 1000] {
+        let expected = search_boolean_query_multi_segment(&segments, &wide, &norms, top).unwrap();
+        let (hits, total) = crate::MASKED_BATCHES.check(512..=512 * windows, || {
+            search_boolean_query_multi_segment_maxscore_counting_split(
+                &segments,
+                &wide,
+                &norms,
+                top,
+                u64::MAX,
+            )
+            .unwrap()
+        });
+        assert_eq!(hits, expected);
+        assert_eq!(total, exact_total(3072));
+    }
+
+    for (query, count) in [
+        (range, 3072),
+        (
+            lone(Clause::Fuzzy(
+                FuzzyQuery::new("body", "lake").with_max_edits(1),
+            )),
+            16384,
+        ),
+        (lone(Clause::Prefix(PrefixQuery::new("body", "la"))), 16384),
+        (
+            lone(Clause::Wildcard(WildcardQuery::new("body", "la?e"))),
+            16384,
+        ),
+    ] {
+        for top in [1, 1000] {
+            let expected =
+                search_boolean_query_multi_segment(&segments, &query, &norms, top).unwrap();
+            let walks = &crate::exec::ranges::RANGE_WALKS;
+            walks.set(0);
+            let (hits, total) = SPLIT_COUNTS.check(0..=0, || {
+                search_boolean_query_multi_segment_maxscore_counting_split(
+                    &segments,
+                    &query,
+                    &norms,
+                    top,
+                    u64::MAX,
+                )
+                .unwrap()
+            });
+            assert_eq!(walks.get(), usize::from(!query.filter.is_empty()));
+            assert_eq!(hits, expected);
+            assert_eq!(total, exact_total(count));
+        }
+    }
+
+    let mut live = lucene_util::fixed_bit_set::FixedBitSet::new(16384);
+    live.set_range(0, 16384);
+    for doc in (0..16384).step_by(4) {
+        live.clear(doc);
+    }
+    let mut masked = opened.as_open_segments();
+    masked[0].live_docs = Some(&live);
+    // "lake" is on every even doc, exactly 8192 physical postings.
+    // Removing every fourth doc leaves 4096 live matches. Plan from the
+    // physical frequency, but never return it as the live count.
+    for (term, threshold, plans, count) in [
+        ("bucket1", u64::MAX, 0, 32),
+        ("lake", EXACT_COUNT_THRESHOLD - 1, 0, 4096),
+        ("lake", EXACT_COUNT_THRESHOLD, 1, 4096),
+        ("all", u64::MAX, 1, 12288),
+    ] {
+        let q = BooleanQuery::new().with_should([TermQuery::new("body", term)]);
+        let (hits, total) = COUNT_PLANS.check(plans..=plans, || {
+            search_boolean_query_multi_segment_maxscore_counting_split(
+                &masked, &q, &norms, 10, threshold,
+            )
+            .unwrap()
+        });
+        assert_eq!(total, exact_total(count));
+        assert_eq!(
+            hits,
+            search_boolean_query_multi_segment(&masked, &q, &norms, 10).unwrap()
+        );
+    }
+
+    for (clause, count) in [
+        (Clause::Prefix(PrefixQuery::new("body", "rare")), 30),
+        (Clause::Wildcard(WildcardQuery::new("body", "rare??")), 30),
+        (Clause::Prefix(PrefixQuery::new("body", "all")), 12288),
+        (Clause::Wildcard(WildcardQuery::new("body", "la?e")), 12288),
+    ] {
+        let query = lone(clause);
+        for top in [1, 1000] {
+            let (hits, total) = crate::TERM_EXPANSIONS.check(1..=1, || {
+                search_boolean_query_multi_segment_maxscore_counting_split(
+                    &masked,
+                    &query,
+                    &norms,
+                    top,
+                    u64::MAX,
+                )
+                .unwrap()
+            });
+            assert_eq!(total, exact_total(count));
+            let expected: Vec<_> = (0..16384)
+                .filter(|d| d % 4 != 0)
+                .take(top.min(count as usize))
+                .collect();
+            assert_eq!(hits.iter().map(|h| h.doc_id).collect::<Vec<_>>(), expected);
+        }
+    }
+}
+
+#[test]
+fn phrase_and_fuzzy_scorers_reuse_reader_term_states() {
+    use crate::query::{FuzzyQuery, PhraseQuery};
+    use lucene_index::document::{Document, Store, TextField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    {
+        let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+        for text in ["lake shore", "lane shore"] {
+            for _ in 0..8 {
+                let mut doc = Document::new();
+                doc.add(TextField::new("body", text, Store::No));
+                writer.add_fields_document(&doc).unwrap();
+            }
+            writer.commit().unwrap();
+        }
+    }
+    let reader = crate::directory_reader::DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    assert_eq!(segments.len(), 2);
+    // The phrase stops at the missing first term on leaf two. Fuzzy
+    // resolves both terms on both leaves, including two recorded misses.
+    for (clause, count, reuses) in [
+        (
+            Clause::Phrase(PhraseQuery::new("body", vec!["lake", "shore"])),
+            8,
+            3,
+        ),
+        (
+            Clause::Fuzzy(FuzzyQuery::new("body", "lake").with_max_edits(1)),
+            16,
+            4,
+        ),
+    ] {
+        let q = BooleanQuery {
+            must: vec![clause],
+            ..Default::default()
+        };
+        let (_, total) = crate::SCORER_STATE_REUSES.check(reuses..=reuses, || {
+            crate::SCORER_TERM_SEEKS.check(0..=0, || {
+                search_boolean_query_multi_segment_maxscore_counting_split(
+                    &segments,
+                    &q,
+                    &[None, None],
+                    10,
+                    u64::MAX,
+                )
+                .unwrap()
+            })
+        });
+        assert_eq!(total, exact_total(count));
+    }
+}

@@ -1184,6 +1184,8 @@ fn split_exact_count(
     min_matches: u64,
     global: Option<&crate::GlobalStats>,
 ) -> Result<Option<u64>> {
+    #[cfg(test)]
+    COUNT_PLANS.add(1);
     match plan_exact_count(
         segments,
         query,
@@ -1210,6 +1212,8 @@ enum SplitCount {
 
 #[cfg(test)]
 crate::work_budget::counter!(SPLIT_COUNTS);
+#[cfg(test)]
+crate::work_budget::counter!(COUNT_PLANS);
 
 /// The unscored count of a split search, segment by segment.
 fn count_split(segments: &[OpenSegment<'_>], query: &BooleanQuery) -> Result<u64> {
@@ -1258,6 +1262,17 @@ fn plan_exact_count(
     if let Some(cost) = cost {
         // Plain terms need no reader expansion or function preparation.
         return Ok(cost.plan(segments, query.should.len(), top_n, total_hits_threshold));
+    }
+    // A range mask already visits the point tree and filters the term
+    // batches before scoring. A second walk offers little to skip.
+    if query.minimum_should_match == 1
+        && query.must.is_empty()
+        && query.must_not.is_empty()
+        && matches!(query.filter.as_slice(), [Clause::PointsRange(_)])
+        && query.should.len() > 1
+        && query.should.iter().all(|c| matches!(c, Clause::Term(_)))
+    {
+        return Ok(None);
     }
     // One segment expands as the reader does.
     if (segments.len() > 1 && has_reader_expansion(query))
@@ -1342,17 +1357,26 @@ fn term_counting_split_at(
     }
     let (global, states) = found.map(|(g, s)| (Some(g), s)).unwrap_or_default();
     let doc_bases: Vec<i32> = segments.iter().map(|s| s.doc_base).collect();
-    let split = split_exact_count(
-        segments,
-        &BooleanQuery {
-            must: vec![Clause::Term(query.clone())],
-            ..Default::default()
-        },
-        top_n,
-        total_hits_threshold,
-        split_min_matches,
-        None,
-    )?;
+    // The physical docFreq already bounds the live matches. Only
+    // construct a counting query if a split is still possible.
+    let split = if total_hits_threshold >= EXACT_COUNT_THRESHOLD
+        && top_n != 0
+        && global.is_some_and(|g| g.doc_freq as u64 >= split_min_matches)
+    {
+        split_exact_count(
+            segments,
+            &BooleanQuery {
+                must: vec![Clause::Term(query.clone())],
+                ..Default::default()
+            },
+            top_n,
+            total_hits_threshold,
+            split_min_matches,
+            None,
+        )?
+    } else {
+        None
+    };
     let ranked_threshold = if split.is_some() {
         0
     } else {
@@ -2115,13 +2139,9 @@ pub fn search_boolean_query_multi_segment_with_deadline(
     Ok((hits, timed_out || skipped))
 }
 
-/// The term a boolean of one scoring term clause rewrites to
-/// (`BooleanQuery.rewrite`: a lone `MUST` clause with no `minimumShouldMatch`,
-/// or a lone `SHOULD` clause with it at most 1).
-/// A lone phrase or synonym whose count no segment's query cache can answer:
-/// counting it apart walks every candidate the ranked pass walks again
-/// (positions for a phrase, the members' union for a synonym), so the total
-/// is counted in the one ranked pass, as Lucene's `COMPLETE` collector does.
+/// A lone matcher whose count no segment's query cache can answer.
+/// Counting separately would repeat the positional walk, synonym union
+/// or dictionary expansion. Count in Lucene's single COMPLETE pass.
 fn uncached_lone_matcher(segments: &[OpenSegment<'_>], query: &BooleanQuery) -> bool {
     let clauses = query.must.len() + query.filter.len() + query.should.len() + query.must_not.len();
     if clauses != 1 {
@@ -2134,6 +2154,12 @@ fn uncached_lone_matcher(segments: &[OpenSegment<'_>], query: &BooleanQuery) -> 
     };
     let matcher = match lone {
         Clause::Phrase(_) | Clause::MultiPhrase(_) => true,
+        Clause::Fuzzy(_) | Clause::Prefix(_) | Clause::Wildcard(_) => {
+            // Only the lone MUST form uses the streaming scorers.
+            !query.must.is_empty()
+                && query.minimum_should_match == 0
+                && segments.iter().all(|s| s.similarity.is_none())
+        }
         Clause::Extended(e) => match &**e {
             crate::extended_query::ExtendedQuery::Synonym(q) if sparse_synonym(segments, q) => {
                 return true;
@@ -2180,6 +2206,7 @@ fn sparse_synonym(segments: &[OpenSegment<'_>], q: &crate::extended_query::Synon
     matches.saturating_mul(4) < docs
 }
 
+/// The term a boolean of one scoring term clause rewrites to.
 fn lone_term(query: &BooleanQuery) -> Option<&TermQuery> {
     let clauses = query.must.len() + query.filter.len() + query.should.len() + query.must_not.len();
     if clauses != 1 {

@@ -624,7 +624,9 @@ pub(super) fn try_fuzzy_bulk<C: ScoringCollector>(
     let idf = similarity::idf(blended_doc_freq, doc_count);
     let mut legs: Vec<bulk_scorer::TermLeg<'_>> = Vec::with_capacity(selected.len());
     for (term, raw_boost) in &selected {
-        let Some(seeked) = field_terms.seek_term_state(term)? else {
+        let Some(seeked) =
+            crate::scorer_term_state(fields, field_terms, global, &query.field, term)?
+        else {
             continue;
         };
         let stats = seeked.stats;

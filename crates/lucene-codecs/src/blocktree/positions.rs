@@ -1,0 +1,58 @@
+use super::*;
+
+impl FieldTerms {
+    /// `TermsEnum.postings(reuse, PostingsEnum.POSITIONS)`: a lazy cursor over
+    /// `term`'s documents that decodes a document's positions only when
+    /// [`postings::PositionsCursor::next_position`] asks for them, stepping
+    /// over everyone else's. `Ok(None)` when the term is absent.
+    ///
+    /// Needs a field indexed with positions; a pulsed singleton term
+    /// (`docFreq == 1`, no `.doc` bytes) is refused the same way
+    /// [`Self::lazy_postings`] refuses it.
+    pub fn lazy_positions<'d>(
+        &self,
+        term: &[u8],
+        doc_in: &DocInput<'d>,
+        pos_in: &postings::PosInput<'d>,
+    ) -> Result<Option<postings::PositionsCursor<'d>>> {
+        let Some(state) = self.seek_term_state(term)? else {
+            return Ok(None);
+        };
+        self.lazy_positions_for(&state, doc_in, pos_in).map(Some)
+    }
+
+    /// Open positions from this field's previously resolved term state.
+    /// The same field and segment must supply the state and both inputs.
+    pub fn lazy_positions_for<'d>(
+        &self,
+        state: &SeekedTerm,
+        doc_in: &DocInput<'d>,
+        pos_in: &postings::PosInput<'d>,
+    ) -> Result<postings::PositionsCursor<'d>> {
+        let SeekedTerm { stats, meta } = *state;
+        if !matches!(
+            self.index_options,
+            IndexOptions::DocsAndFreqsAndPositions
+                | IndexOptions::DocsAndFreqsAndPositionsAndOffsets
+        ) {
+            return Err(Error::Postings(postings::Error::Unsupported(
+                "lazy_positions needs a field indexed with positions",
+            )));
+        }
+        let docs = doc_in.lazy_cursor_with_flags(
+            meta,
+            stats.doc_freq,
+            self.index_options,
+            self.has_payloads,
+            postings::PostingsFlags::Freqs,
+        )?;
+        Ok(postings::PositionsCursor::new(
+            docs,
+            pos_in,
+            meta,
+            stats.total_term_freq,
+            self.index_options == IndexOptions::DocsAndFreqsAndPositionsAndOffsets,
+            self.has_payloads,
+        )?)
+    }
+}

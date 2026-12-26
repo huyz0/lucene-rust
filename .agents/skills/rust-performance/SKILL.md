@@ -18,7 +18,21 @@ ratio is at least 1.0. A port left slower than Java is a bug, not a milestone.
   [baseline checklist](../../../docs/porting-workflow.md#before-every-optimisation)
   before tuning an existing Rust path or adding a shortcut. Record the
   pinned Java methods, the chosen branch, and measurements against the
-  equivalent Rust path and current Rust.
+  equivalent Rust path and current Rust. For filtered terms and expansions,
+  [vary density and top K](../../../docs/benchmarks/perf-gate.md#filtered-terms-and-expansions)
+  on both sides of the switch to competitive scoring.
+
+- **Run performance comparisons sequentially.** Finish builds, indexing,
+  tests and gates before measuring. Run one suite at a time on an idle
+  host, even when separate cores are available. Pin Java, Rust baseline
+  and candidate to the same CPU for single-threaded comparisons. Warm
+  each measured query and threshold, then alternate engine order with
+  only one active request at a time. Keep intentional concurrency inside
+  a workload identical across engines. Record revisions, CPU, warmup,
+  rounds and dispersion. Prefer retired instructions and report elapsed
+  time separately. Repeat noisy comparisons and suspected regressions in
+  isolation. If noise persists, flag the result and ask for a quiet rerun
+  before drawing conclusions.
 
 - **No GC-shaped object graphs.** Skip Java's allocation-avoidance machinery
   (ByteBlockPool, parallel arrays, AttributeSource reuse) — Rust gets

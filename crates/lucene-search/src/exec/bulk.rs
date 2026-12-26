@@ -1796,7 +1796,28 @@ pub(crate) fn bulk_boolean_own<'a>(
             None
         }
     } else if must.is_empty() && should.len() > 1 && msm >= 1 {
-        if mode == Mode::TopScores && msm == 1 && all_legs(&should) {
+        // A materialized range can supply the mask one word at a time.
+        // For sparse scoring terms, keep jumping to candidates instead of
+        // copying a window for a handful of hits.
+        let range_bits = match filter.as_slice() {
+            [(Child::Scorer(s), Clause::PointsRange(_))] if s.constant_bits().is_some() => {
+                let cost = should
+                    .iter()
+                    .map(|(c, _)| c.cost())
+                    .fold(0_i64, i64::saturating_add);
+                ctx.max_doc.is_some_and(|max| {
+                    cost >= i64::from(max / 64)
+                        && cost >= 2 * i64::from(lucene_codecs::postings::BLOCK_SIZE)
+                })
+            }
+            _ => false,
+        };
+        if (mode == Mode::TopScores
+            || (mode == Mode::Complete
+                && matches!(filter.as_slice(), [(_, Clause::PointsRange(_))])))
+            && msm == 1
+            && all_legs(&should)
+        {
             let mut legs: Vec<TermLeg<'a>> = std::mem::take(&mut should)
                 .into_iter()
                 .map(|(c, _)| c.into_leg())
@@ -1812,7 +1833,10 @@ pub(crate) fn bulk_boolean_own<'a>(
                 Some(Bulk::TermFilteredDisjunction(legs, Box::new(term), state))
             } else {
                 let filter_scorer = filter_of(std::mem::take(&mut filter));
-                let state = state.with_filter(&legs, filter_scorer.cost(), ctx.max_doc);
+                let mut state = state.with_filter(&legs, filter_scorer.cost(), ctx.max_doc);
+                if range_bits && !state.filters_by_bits() {
+                    state = state.with_range_mask();
+                }
                 prepare_masked_unit_scores(&state, &mut legs);
                 Some(Bulk::Disjunction(legs, Some(filter_scorer), state))
             }

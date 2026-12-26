@@ -3791,3 +3791,43 @@ fn regexp_intersect_refuses_a_pattern_too_large_to_build() {
     assert_eq!(got.len(), 1);
     assert!(matches!(got[0], Err(Error::TooComplexToDeterminize(_))));
 }
+
+#[test]
+fn rejected_suffixes_share_one_transition_bound_per_block() {
+    // A DFA for the single byte 'z'. Every suffix is below its upper bound,
+    // so the walk must examine them all without recomputing that bound.
+    struct OnlyZ(usize);
+    impl TermAutomaton for OnlyZ {
+        fn start(&self) -> u32 {
+            0
+        }
+        fn is_accept(&self, state: u32) -> bool {
+            state == 1
+        }
+        fn step(&mut self, state: u32, byte: u8) -> Option<u32> {
+            Some(if state == 0 && byte == b'z' { 1 } else { DEAD })
+        }
+        fn first_live_from(&mut self, state: u32, from: u32) -> Option<Option<u8>> {
+            Some((state == 0 && from <= u32::from(b'z')).then_some(b'z'))
+        }
+        fn last_live_byte(&mut self, state: u32) -> Option<Option<u8>> {
+            self.0 += 1;
+            Some((state == 0).then_some(b'z'))
+        }
+        fn utf8_total(&self, _: u32) -> bool {
+            false
+        }
+    }
+
+    let b = Builder::new();
+    let words: Vec<_> = (0..32).map(|i| format!("a{i:02}")).collect();
+    let terms: Vec<_> = words.iter().map(|s| (s.as_str(), 1, 1)).collect();
+    let (tim, tip, tmd) = b.build(IndexOptions::DocsAndFreqs, &terms);
+    let fis = FieldInfos {
+        fields: vec![field_info(0, "text", IndexOptions::DocsAndFreqs)],
+    };
+    let fields = open(&tim, &tip, &tmd, &fis, &b.id, &b.suffix, 5).unwrap();
+    let mut walk = DfaIntersect::new(fields.field("text").unwrap(), OnlyZ(0));
+    assert!(walk.next().is_none());
+    assert_eq!(walk.compiled.0, 1);
+}

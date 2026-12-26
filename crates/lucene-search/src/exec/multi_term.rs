@@ -704,6 +704,40 @@ pub(crate) fn union_words(
     Ok(words)
 }
 
+/// The sparse counterpart to [`bitset_constant_score_union`]. The
+/// sum of posting counts fits in less space than a segment-sized bit set.
+pub(crate) fn sparse_constant_score_union<C: crate::collector::ScoringCollector>(
+    field: &lucene_codecs::blocktree::FieldTerms,
+    terms: &[(Vec<u8>, SeekedTerm)],
+    input: &lucene_codecs::postings::DocInput<'_>,
+    live_docs: Option<&FixedBitSet>,
+    collector: &mut C,
+) -> Result<bool> {
+    let mut docs = Vec::new();
+    let mut reuse = None;
+    for (_, state) in terms {
+        if let Some(doc) = state.singleton_doc() {
+            docs.push(doc);
+            continue;
+        }
+        let cursor = field.reuse_postings_for(state, input, PostingsFlags::DocsOnly, &mut reuse)?;
+        loop {
+            let doc = cursor.next_doc()?;
+            if doc == NO_MORE_DOCS {
+                break;
+            }
+            docs.push(doc);
+        }
+    }
+    lucene_util::doc_id_sort::sort_dedup_doc_ids(&mut docs);
+    for doc in docs {
+        if live_docs.is_none_or(|bits| bits.get_doc(doc)) {
+            collector.collect(doc, 1.0);
+        }
+    }
+    Ok(true)
+}
+
 /// `MultiTermQueryConstantScoreBlendedWrapper` past 16 terms, for a
 /// collector that stops after a fixed number of constant-scored hits (the
 /// `totalHits` threshold): the 16 terms with the highest `docFreq` stay lazy
@@ -724,15 +758,27 @@ pub(crate) fn bitset_constant_score_union<C: crate::collector::ScoringCollector>
 ) -> Result<bool> {
     // An exhaustive count (`TotalHitCountCollector`) reads every posting
     // anyway: one set of every term, by popcount, as `DocIdStream.count()`.
-    if collector.constant_score_hits_needed().is_none() && collector.add_hits(0) {
+    if collector.score_mode().is_exhaustive() {
         let mut words = union_words(field_terms, terms, doc_in, max_doc)?;
         if let Some(live) = live_docs {
             for (w, l) in words.iter_mut().zip(live.words()) {
                 *w &= *l;
             }
         }
-        let n: u64 = words.iter().map(|w| u64::from(w.count_ones())).sum();
-        collector.add_hits(n);
+        let mut remaining: u64 = words.iter().map(|w| u64::from(w.count_ones())).sum();
+        if collector.add_hits(remaining) {
+            return Ok(true);
+        }
+        for (i, mut word) in words.into_iter().enumerate() {
+            while word != 0 {
+                if collector.count_losing_hits(remaining, 1.0) {
+                    return Ok(true);
+                }
+                collector.collect((i * 64) as i32 + word.trailing_zeros() as i32, 1.0);
+                word &= word - 1;
+                remaining -= 1;
+            }
+        }
         return Ok(true);
     }
     let pe = |e| -> crate::Error { lucene_codecs::blocktree::Error::Postings(e).into() };

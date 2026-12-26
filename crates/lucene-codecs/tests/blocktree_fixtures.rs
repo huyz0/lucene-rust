@@ -487,6 +487,25 @@ fn big_field_multi_block_postings_match_real_lucene_postings_enum() {
         .unwrap_or_else(|| panic!("expected term \"everywhere\" to be found"));
     assert_eq!(postings.docs, expected_docs);
     assert_eq!(postings.freqs, expected_freqs);
+
+    // A partial first word and a jump into the vint tail. Frequencies
+    // refer to the original Java posting ranks before masking.
+    let mut cursor = big.lazy_postings(b"everywhere", &doc_in).unwrap().unwrap();
+    assert_eq!(cursor.advance(73).unwrap(), 73);
+    let mut docs = Vec::new();
+    let mut freqs = Vec::new();
+    let mask = [0x3333_3333_3333_3333; 4];
+    assert!(cursor
+        .try_masked_block(64, 261, &mask, &mut docs, &mut freqs)
+        .unwrap());
+    let (expected_docs, expected_freqs): (Vec<_>, Vec<_>) = expected_docs
+        .into_iter()
+        .zip(expected_freqs)
+        .filter(|(d, _)| (73..261).contains(d) && d % 4 < 2)
+        .unzip();
+    assert_eq!(docs, expected_docs);
+    assert_eq!(freqs, expected_freqs);
+    assert_eq!(cursor.doc_id(), 261);
 }
 
 /// `pos` (`IndexOptions.DOCS_AND_FREQS_AND_POSITIONS_AND_OFFSETS`,

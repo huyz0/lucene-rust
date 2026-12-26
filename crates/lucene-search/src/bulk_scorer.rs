@@ -364,6 +364,23 @@ impl MaxScoreLeg for TermLeg<'_> {
         base: i32,
         out: &mut DocScores,
     ) -> Result<()> {
+        #[cfg(test)]
+        crate::MASKED_BATCHES.add(1);
+        loop {
+            self.ensure_competitive()?;
+            let TermPostings::Binary(cursor) = &mut self.cursor else {
+                break;
+            };
+            if !cursor
+                .try_masked_block(base, up_to, mask, &mut out.docs, &mut self.freqs)
+                .map_err(lucene_codecs::blocktree::Error::Postings)?
+            {
+                break;
+            }
+            if !out.docs.is_empty() {
+                return self.score_batch(out);
+            }
+        }
         if self.unit_scores.is_some() {
             return self.masked_unit_batch(up_to, mask, base, out);
         }
@@ -2124,6 +2141,9 @@ pub(crate) struct MaxScore {
     /// `filterMatches`: the filter's documents in the current inner window,
     /// when [`Self::with_filter`] chose the bit-set path over leapfrogging.
     filter_matches: Option<WindowBits>,
+    /// A cached range can supply bits cheaply until pruning makes
+    /// jumping between competitive postings cheaper.
+    mask_until_competitive: bool,
     /// The segment's `maxDoc` (`NO_MORE_DOCS` when unknown): no candidate
     /// lies at or past it.
     max_doc: i32,
@@ -2168,6 +2188,7 @@ impl MaxScore {
             acc: DocScoreAcc::default(),
             min_competitive: 0.0,
             filter_matches: None,
+            mask_until_competitive: false,
             max_doc: NO_MORE_DOCS,
         }
     }
@@ -2182,6 +2203,11 @@ impl MaxScore {
     pub(crate) fn with_filter_bits(mut self) -> Self {
         self.filter_matches = Some(WindowBits::new());
         self
+    }
+
+    pub(crate) fn with_range_mask(mut self) -> Self {
+        self.mask_until_competitive = true;
+        self.with_filter_bits()
     }
 
     /// Whether the filter is read a window at a time into a bit set.
@@ -2378,7 +2404,9 @@ impl MaxScore {
             return Ok(());
         }
         let inner_max = max.min(top_doc.saturating_add(INNER_WINDOW_SIZE));
-        if self.filter_matches.is_some() {
+        if self.filter_matches.is_some()
+            && !(self.mask_until_competitive && self.min_competitive > 0.0)
+        {
             return self.fill_via_bit_set(legs, filter, live_docs, collector, top_doc, inner_max);
         }
         self.acc.docs.clear();
@@ -2493,7 +2521,9 @@ impl MaxScore {
             if top_doc >= inner_max {
                 break;
             }
-            loop {
+            // A nonempty batch can exhaust this leg's window. Avoid
+            // asking every such leg for a final empty batch.
+            while legs[top].doc_id() < inner_max {
                 if mask_first {
                     legs[top].next_docs_and_scores_masked(
                         inner_max,
