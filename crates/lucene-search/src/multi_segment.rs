@@ -1022,12 +1022,76 @@ pub const EXACT_COUNT_THRESHOLD: u64 = i32::MAX as u64;
 /// match costs about what the extra counting pass does.
 pub const SPLIT_EXACT_COUNT_MIN_MATCHES: u64 = 8_192;
 
-/// For a wide OR of comparable posting lists, block maxima tend to
-/// overlap and ranking still visits most blocks. Avoid decoding them twice.
-/// Estimate work as (sum of frequencies, largest frequency). The heuristic
-/// keeps the split if one list accounts for more than a quarter of the work.
-/// Use actual posting counts only, never a blended scoring frequency.
-fn or_cost(query: &BooleanQuery, global: &crate::GlobalStats) -> Option<(u64, u64)> {
+/// Reader-wide work for a plain term disjunction. Absent terms add no
+/// scorer setup cost. Blended scoring frequencies cannot estimate postings.
+#[derive(Clone, Copy)]
+struct OrCost {
+    sum: u64,
+    largest: u64,
+    present: u64,
+}
+
+impl OrCost {
+    /// Java's BooleanScorerSupplier.optionalBulkScorer uses one scored
+    /// pass for COMPLETE. Splitting pays when MaxScore can skip enough
+    /// postings to offset setting up the lists again for the count.
+    /// A larger heap delays pruning. The cutoffs are empirical, see
+    /// docs/benchmarks/perf-gate.md, "Exact term disjunctions".
+    fn split_worthwhile(self, top_n: usize, all_docs: Option<u64>) -> bool {
+        if self.present < 8 {
+            return true;
+        }
+        let block = lucene_codecs::postings::BLOCK_SIZE as u64;
+        let mean = self.sum.div_ceil(self.present);
+        let heap = top_n as u64;
+        if mean <= block {
+            false
+        } else if mean <= 2 * block {
+            // A sparse head leaves fewer postings to skip per window.
+            // Without a reliable size, retain the dense-list estimate.
+            let sparse_head = all_docs.is_some_and(|docs| self.largest <= docs / 16);
+            heap.saturating_mul(if sparse_head { 8 } else { 4 }) < mean
+        } else {
+            heap < mean
+        }
+    }
+
+    fn plan(
+        self,
+        segments: &[OpenSegment<'_>],
+        width: usize,
+        top_n: usize,
+        total_hits_threshold: u64,
+    ) -> Option<SplitCount> {
+        let Self { sum, largest, .. } = self;
+        // A posting list covering every physical document proves the OR's
+        // total without decoding any lists. Require a known size for every
+        // leaf: collection statistics can omit leaves of unknown size.
+        // With deletes, docFreq alone cannot give the live total.
+        let all_docs = segments.iter().try_fold(0u64, |n, s| {
+            if s.live_docs.is_some() {
+                return None;
+            }
+            n.checked_add(u64::try_from(s.max_doc?).ok()?)
+        });
+        let complete = width >= 8
+            && total_hits_threshold == u64::MAX
+            && segments.iter().all(|s| s.similarity.is_none());
+        let balanced = complete && largest <= sum / 4;
+        // Large heaps delay the competitive cutoff. On wide balanced ORs
+        // only switch away from exhaustive scoring for small windows.
+        // Big5 and HTTP Logs sweeps still saved work at 3%, but lost at 10%.
+        if all_docs == Some(largest) && (!balanced || top_n as u64 <= largest / 32) {
+            return Some(SplitCount::Known(largest));
+        }
+        if complete && (balanced || !self.split_worthwhile(top_n, all_docs)) {
+            return None;
+        }
+        Some(SplitCount::Count)
+    }
+}
+
+fn or_cost(query: &BooleanQuery, global: &crate::GlobalStats) -> Option<OrCost> {
     if query.should.is_empty()
         || !query.must.is_empty()
         || !query.filter.is_empty()
@@ -1038,6 +1102,7 @@ fn or_cost(query: &BooleanQuery, global: &crate::GlobalStats) -> Option<(u64, u6
     }
     let mut sum = 0u64;
     let mut largest = 0;
+    let mut present = 0u64;
     for clause in &query.should {
         let Clause::Term(t) = clause else {
             return None;
@@ -1050,8 +1115,13 @@ fn or_cost(query: &BooleanQuery, global: &crate::GlobalStats) -> Option<(u64, u6
             .map_or(0, |stats| u64::try_from(stats.doc_freq).unwrap_or(0));
         sum = sum.saturating_add(df);
         largest = largest.max(df);
+        present = present.saturating_add(u64::from(df != 0));
     }
-    Some((sum, largest))
+    Some(OrCost {
+        sum,
+        largest,
+        present,
+    })
 }
 
 /// `query` is one scored dismax of terms and nothing else.
@@ -1133,15 +1203,12 @@ enum SplitCount {
 }
 
 #[cfg(test)]
-thread_local! {
-    /// How many times [`count_split`] ran on this thread.
-    static SPLIT_COUNTS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
-}
+crate::work_budget::counter!(SPLIT_COUNTS);
 
 /// The unscored count of a split search, segment by segment.
 fn count_split(segments: &[OpenSegment<'_>], query: &BooleanQuery) -> Result<u64> {
     #[cfg(test)]
-    SPLIT_COUNTS.with(|c| c.set(c.get() + 1));
+    SPLIT_COUNTS.add(1);
     let mut count = 0u64;
     for seg in segments {
         count = count.saturating_add(crate::count_boolean_query_segment(seg, query)?);
@@ -1165,7 +1232,7 @@ fn plan_exact_count(
     let cost = global.and_then(|g| or_cost(query, g));
     let estimate = cost.map_or_else(
         || crate::slices::estimated_matches(segments, query),
-        |(sum, _)| sum,
+        |cost| cost.sum,
     );
     if estimate < min_matches {
         return Ok(None);
@@ -1182,30 +1249,9 @@ fn plan_exact_count(
     {
         return Ok(None);
     }
-    if let Some((sum, largest)) = cost {
-        // A posting list covering every physical document proves the OR's
-        // total without decoding any lists. Require a known size for every
-        // leaf: collection statistics can omit leaves of unknown size.
-        // With deletes, docFreq alone cannot give the live total.
-        let all_docs = segments.iter().try_fold(0u64, |n, s| {
-            if s.live_docs.is_some() {
-                return None;
-            }
-            n.checked_add(u64::try_from(s.max_doc?).ok()?)
-        });
-        let exhaustive = query.should.len() >= 8
-            && total_hits_threshold == u64::MAX
-            && largest <= sum / 4
-            && segments.iter().all(|s| s.similarity.is_none());
-        // Large heaps delay the competitive cutoff. On wide balanced ORs
-        // only switch away from exhaustive scoring for small windows.
-        // Big5 and HTTP Logs sweeps still saved work at 3%, but lost at 10%.
-        if all_docs == Some(largest) && (!exhaustive || top_n as u64 <= largest / 32) {
-            return Ok(Some(SplitCount::Known(largest)));
-        }
-        if exhaustive {
-            return Ok(None);
-        }
+    if let Some(cost) = cost {
+        // Plain terms need no reader expansion or function preparation.
+        return Ok(cost.plan(segments, query.should.len(), top_n, total_hits_threshold));
     }
     // One segment expands as the reader does.
     if (segments.len() > 1 && has_reader_expansion(query))
