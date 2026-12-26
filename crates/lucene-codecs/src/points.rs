@@ -50,7 +50,7 @@ mod packed;
 mod packed_ids;
 pub use metadata::parse_meta;
 use packed::FixedWidthRange;
-use packed_ids::{read_bpv21, read_delta_bpv16, visit_packed_ids};
+use packed_ids::{read_bpv21, read_delta_bpv16, visit_packed_leaf};
 
 /// Default `BKDConfig`/`Lucene90PointsWriter` leaf size.
 pub const DEFAULT_MAX_POINTS_IN_LEAF_NODE: i32 = 512;
@@ -1948,7 +1948,7 @@ fn add_all<V: IntersectVisitor>(
         seek_leaf_block(&mut kdd_input, fp)?;
         let count = read_leaf_count(&mut kdd_input, ctx.field)?;
         if visitor.accepts_unordered_ids()
-            && visit_packed_ids(&mut kdd_input, count, |id| visitor.visit(id))?
+            && visit_packed_leaf(&mut kdd_input, count, &mut ctx.leaf.doc_ids, visitor)?
         {
             return Ok(());
         }
