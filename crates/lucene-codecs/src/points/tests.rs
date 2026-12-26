@@ -3,6 +3,7 @@
 // not one. See docs/arithmetic-gate.md.
 #![allow(clippy::arithmetic_side_effects)]
 
+use super::packed_ids::read_packed_ids;
 use super::*;
 
 #[test]
@@ -1879,20 +1880,81 @@ fn packed_membership_preserves_all_votes_and_rejects_truncated_leaves() {
                 read_doc_ids(&mut SliceInput::new(&bytes), count).unwrap(),
                 expected
             );
-            let mut actual = Vec::new();
+            // Stale contents are replaced, not appended to.
+            let mut actual = vec![-1; 3];
             let mut full = SliceInput::new(&bytes);
-            assert!(visit_packed_ids(&mut full, count, |id| actual.push(id)).unwrap());
+            assert!(read_packed_ids(&mut full, count, &mut actual).unwrap());
             assert_eq!(full.remaining(), 0);
             actual.sort_unstable();
             expected.sort_unstable();
             assert_eq!(actual, expected);
             let mut short = SliceInput::new(&bytes[..bytes.len() - 1]);
-            assert!(visit_packed_ids(&mut short, count, |_| panic!("partial leaf")).is_err());
+            let mut none = Vec::new();
+            assert!(read_packed_ids(&mut short, count, &mut none).is_err());
+            assert!(none.is_empty(), "a partial leaf decodes nothing");
         }
     }
     let mut other = SliceInput::new(&[BPV_32 as u8]);
-    assert!(!visit_packed_ids(&mut other, 1, |_| panic!("unexpected id")).unwrap());
+    assert!(!read_packed_ids(&mut other, 1, &mut Vec::new()).unwrap());
     assert_eq!(other.position(), 0);
+}
+
+/// A leaf entirely inside the query reaches a visitor that takes ids in any
+/// order as one `visit_many` slice per leaf -- never an id at a time -- with
+/// every document once.
+#[test]
+fn inside_leaves_reach_unordered_visitors_a_leaf_at_a_time() {
+    struct Count {
+        leaves: usize,
+        ids: Vec<i32>,
+    }
+    impl IntersectVisitor for Count {
+        fn accepts_unordered_ids(&self) -> bool {
+            true
+        }
+        fn compare(&mut self, _: &[u8], _: &[u8]) -> Relation {
+            Relation::CellInsideQuery
+        }
+        fn visit(&mut self, _: i32) {
+            panic!("an inside leaf was visited an id at a time");
+        }
+        fn visit_many(&mut self, ids: &[i32]) {
+            self.leaves += 1;
+            self.ids.extend_from_slice(ids);
+        }
+        fn visit_with_value(&mut self, _: i32, _: &[u8]) {
+            panic!("an inside leaf needs no values");
+        }
+    }
+    // Strides that write delta-16 leaves and 21-bit packed ones.
+    for stride in [37, 1021] {
+        let points: Vec<_> = (0..2000)
+            .map(|i| {
+                let doc = (i * stride) % 2_000_003;
+                (doc, ((i * 7919) as u32 % 50_000).to_be_bytes().to_vec())
+            })
+            .collect();
+        let mut want: Vec<i32> = points.iter().map(|p| p.0).collect();
+        let field = WritePointsField {
+            field_number: 0,
+            num_dims: 1,
+            num_index_dims: 1,
+            bytes_per_dim: 4,
+            points,
+        };
+        let segment = [7; codec_util::ID_LENGTH];
+        let (meta, index, data) = write(&[field], 512, &segment, "").unwrap();
+        let reader = open(&meta, &index, &data, &segment, "").unwrap();
+        let mut count = Count {
+            leaves: 0,
+            ids: Vec::new(),
+        };
+        reader.intersect(0, &mut count).unwrap();
+        assert!(count.leaves >= 4, "{stride}: {} leaves", count.leaves);
+        count.ids.sort_unstable();
+        want.sort_unstable();
+        assert_eq!(count.ids, want, "{stride}");
+    }
 }
 
 #[test]

@@ -260,6 +260,13 @@ pub(crate) trait Scorer {
     fn prefers_batches(&self) -> bool {
         false
     }
+    /// Whether [`Self::next_docs_unscored`] is this scorer's cheaper way to
+    /// list its matches, for a caller that needs no scores and no threshold:
+    /// a window it fills a block at a time, read back a word at a time,
+    /// where stepping pays a search per document.
+    fn prefers_unscored_batches(&self) -> bool {
+        false
+    }
     /// Whether every score [`Self::next_docs_and_scores`] produces is a
     /// constant, read from nothing (so it cannot fail): a caller that
     /// does not read the scores may take its batches anyway.

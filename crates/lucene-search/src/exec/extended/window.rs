@@ -24,6 +24,9 @@ pub(super) const WINDOW: usize = 4096;
 pub(super) struct Window {
     words: Box<[u64; WINDOW / 64]>,
     freqs: Box<[f32; WINDOW]>,
+    /// One member's postings, a decoded block at a time.
+    docs: Vec<i32>,
+    member_freqs: Vec<i32>,
 }
 
 impl Window {
@@ -31,7 +34,36 @@ impl Window {
         Self {
             words: Box::new([0; WINDOW / 64]),
             freqs: Box::new([0.0; WINDOW]),
+            docs: Vec::new(),
+            member_freqs: Vec::new(),
         }
+    }
+}
+
+/// Documents of a member read a step at a time in each window before the
+/// rest is read a decoded block at a time.
+const STEPPED: usize = 16;
+
+/// Adds frequency `f` for `doc` (`base <= doc < base + WINDOW`) to the
+/// window; `first` when no other member has marked the window yet.
+#[inline(always)]
+fn add(
+    words: &mut [u64; WINDOW / 64],
+    freqs: &mut [f32; WINDOW],
+    first: bool,
+    base: i32,
+    doc: i32,
+    f: f32,
+) {
+    // ARITH: `base <= doc < base + WINDOW`.
+    #[allow(clippy::arithmetic_side_effects)]
+    let i = (doc - base) as usize;
+    let (word, bit) = (i >> 6, 1u64 << (i & 63));
+    if first || words[word] & bit == 0 {
+        words[word] |= bit;
+        freqs[i] = f;
+    } else {
+        freqs[i] += f;
     }
 }
 
@@ -71,25 +103,40 @@ pub(super) fn next_docs_and_scores(
         if s.impacts && s.min_competitive > 0.0 && s.up_to >= base {
             end = end.min(s.up_to.saturating_add(1));
         }
-        for (m, &w) in s.approx.subs.iter_mut().zip(&s.weights) {
+        let Window {
+            words,
+            freqs,
+            docs,
+            member_freqs,
+        } = &mut *window;
+        for (k, (m, &w)) in s.approx.subs.iter_mut().zip(&s.weights).enumerate() {
             let mut doc = m.cursor.doc_id();
             if doc < base {
                 doc = m.cursor.advance(base).map_err(super::pe)?;
             }
-            while doc < end {
-                // ARITH: `base <= doc < end <= base + WINDOW`.
-                #[allow(clippy::arithmetic_side_effects)]
-                let i = (doc - base) as usize;
-                // `DisiWrapperFreq.freq()`: `boost * pe.freq()`.
-                let f = w * m.freq() as f32;
-                let (word, bit) = (i >> 6, 1u64 << (i & 63));
-                if window.words[word] & bit == 0 {
-                    window.words[word] |= bit;
-                    window.freqs[i] = f;
-                } else {
-                    window.freqs[i] += f;
-                }
+            // `DisiWrapperFreq.freq()`: `boost * pe.freq()`. The first member
+            // finds the window empty.
+            let first = k == 0;
+            // A few documents a step at a time: a sparse member's window
+            // holds only these, and a block copy would cost more than them.
+            let mut stepped = 0;
+            while doc < end && stepped < STEPPED {
+                add(words, freqs, first, base, doc, w * m.freq() as f32);
                 doc = m.cursor.next_doc().map_err(super::pe)?;
+                stepped += 1;
+            }
+            // A dense one: the rest a decoded block at a time, its
+            // frequencies alongside.
+            while m.cursor.doc_id() < end {
+                m.cursor
+                    .next_postings_at_most(end, usize::MAX, docs, member_freqs)
+                    .map_err(super::pe)?;
+                if docs.is_empty() {
+                    break;
+                }
+                for (&doc, &freq) in docs.iter().zip(member_freqs.iter()) {
+                    add(words, freqs, first, base, doc, w * freq as f32);
+                }
             }
         }
         for (k, word) in window.words.iter_mut().enumerate() {
