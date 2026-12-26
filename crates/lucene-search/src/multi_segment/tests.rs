@@ -2551,7 +2551,7 @@ fn mixed_term_or_only_pays_for_a_second_pass_with_a_small_heap() {
             let mut doc = Document::new();
             doc.add(TextField::new(
                 "body",
-                format!("{head} t{}", i % 2048),
+                format!("all {head} t{}", i % 2048),
                 Store::No,
             ));
             writer.add_fields_document(&doc).unwrap();
@@ -2567,6 +2567,11 @@ fn mixed_term_or_only_pays_for_a_second_pass_with_a_small_heap() {
     for (width, top, passes) in [
         (31, 1, 1),
         (65, 10, 1),
+        // The common term dominates the average. A small heap can still
+        // prune, but with a larger heap the extra count repeats the walk.
+        (29, 500, 0),
+        (37, 10, 1),
+        (37, 250, 0),
         (31, 1000, 0),
         (65, 100, 0),
         (65, 1000, 0),
@@ -2589,6 +2594,34 @@ fn mixed_term_or_only_pays_for_a_second_pass_with_a_small_heap() {
         // Each selected multiple of four adds 16 hits outside the common term.
         assert_eq!(total, exact_total(24000 + 16 * ((width - 1) / 4)));
     }
+    // A term covering every physical document does not establish the live
+    // total after deletions. Check both plans against the masked result.
+    let mut live = lucene_util::fixed_bit_set::FixedBitSet::new(32000);
+    live.set_range(0, 32000);
+    for doc in (0..32000).step_by(10) {
+        live.clear(doc);
+    }
+    let mut masked = opened.as_open_segments();
+    assert_eq!(masked.len(), 1);
+    masked[0].live_docs = Some(&live);
+    let q = BooleanQuery::new()
+        .with_should([TQ::new("body", "all")])
+        .with_should((1..53).map(|i| TQ::new("body", format!("t{i}").into_bytes())));
+    for (top, passes) in [(10, 1), (500, 0)] {
+        let expected = search_boolean_query_multi_segment(&masked, &q, &norms, top).unwrap();
+        let (hits, total) = SPLIT_COUNTS.check(passes..=passes, || {
+            search_boolean_query_multi_segment_maxscore_counting_split(
+                &masked,
+                &q,
+                &norms,
+                top,
+                u64::MAX,
+            )
+            .unwrap()
+        });
+        assert_eq!(hits, expected);
+        assert_eq!(total, exact_total(28800));
+    }
 }
 
 #[test]
@@ -2598,7 +2631,8 @@ fn mixed_or_split_boundaries_scale_with_the_number_of_present_terms() {
         let split = |sum, top| {
             OrCost {
                 sum,
-                largest: sum - present + 1,
+                // Keep the other lists substantial to isolate the block rule.
+                largest: sum / 2,
                 present,
             }
             .split_worthwhile(top, None)
@@ -2634,4 +2668,33 @@ fn a_sparse_head_offers_less_work_to_skip_for_the_same_heap() {
     assert!(!cost.split_worthwhile(1000, Some(100_000)));
     assert!(!cost.split_worthwhile(100, Some(16 * cost.largest)));
     assert!(cost.split_worthwhile(100, Some(16 * cost.largest - 1)));
+}
+
+#[test]
+fn mixed_or_with_one_dominant_list_respects_tail_and_heap_boundaries() {
+    // Two groups of lists have the same mean. Only the share attributable
+    // to the dominant term changes. Exercise small and large readers.
+    for present in [8, 32, 128, 1024] {
+        let largest = 1024 * present;
+        let sum = largest + largest / 32;
+        let cost = OrCost {
+            sum,
+            largest,
+            present,
+        };
+        let longer_tail = OrCost {
+            largest: largest - 1,
+            ..cost
+        };
+        // Mean 1056. Missing sizes or deletes use the dense-head estimate.
+        for docs in [None, Some(largest * 2)] {
+            assert!(cost.split_worthwhile(263, docs));
+            assert!(!cost.split_worthwhile(264, docs));
+            assert!(longer_tail.split_worthwhile(264, docs));
+        }
+        let sparse = Some(largest * 32);
+        assert!(cost.split_worthwhile(131, sparse));
+        assert!(!cost.split_worthwhile(132, sparse));
+        assert!(longer_tail.split_worthwhile(132, sparse));
+    }
 }

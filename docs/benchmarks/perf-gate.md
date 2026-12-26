@@ -243,8 +243,15 @@ The balanced-list rule and known-total shortcut still apply.
 | Average postings M | When to split an unbalanced OR requiring a count |
 |---|---|
 | Up to one block (256) | Keep one pass |
-| Over one block through two blocks | Split if 4 × top K < M for dense or unknown coverage, or 8 × top K < M for sparse coverage |
-| Over two blocks | Split if top K < M |
+| Over one block, and either M ≤ 512 or one list dominates | Split if 4 × top K < M for dense or unknown coverage, or 8 × top K < M for sparse coverage |
+| Over two blocks without a dominant list | Split if top K < M |
+
+A list dominates when the other lists together have at most 1/32 of its
+postings. A high mean in this case can hide the cost of reopening many
+short lists. Reuse the short-list heap rule. A small heap can still make
+skipping profitable. The decision uses physical posting counts only for
+planning. The collector still checks live documents and computes the exact
+total. The known-total shortcut requires a reader without deletes.
 
 Here sparse means that the most frequent term covers at most 1/16 of all
 documents, using known segment sizes without deletes. That leaves fewer
@@ -286,3 +293,19 @@ millions of instructions per exact search.
 | 1M | 31 | 1,000 | 9.02 | 3.48 | 8.21 |
 | 1M | 65 | 100 | 9.21 | 3.05 | 8.05 |
 | 1M | 65 | 1,000 | 17.69 | 4.38 | 9.50 |
+
+### Dominant term replay
+
+Use the same manual replay with `--widths 8,17,29,37,53,64,81,112,200
+--top 5,25,75,125,250,500,1500 --thresholds exact --queries boolean,head
+--seed 67443 --rounds 7 --repeats 5 --warmup 40 --instructions required`.
+The previous 14 mixed-list gaps used Geonames at 1M documents, Geonames
+at 100k with four segments and 10% deletes, and Eventdata at 100k with
+one segment and 10% deletes.
+
+For these queries Lucene uses a single scored pass even with deletes.
+Compare with `3a473bd00`, which required top K to reach the mean for
+lists averaging more than two blocks. Test the boundary with
+`cargo test -p lucene-search --lib mixed_or_with_one_dominant_list`.
+The `mixed_term_or` work budget also checks a term covering every physical
+document under a live-document mask.
