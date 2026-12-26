@@ -698,3 +698,58 @@ fn a_pass_cut_short_by_a_cancel_or_a_deadline_caches_nothing() {
         assert_eq!(later, plain, "{cut}: a later request is whole");
     }
 }
+
+/// A pass past its key limit puts no part of what it held in the cache: a
+/// later request without the limit is whole.
+#[test]
+fn a_pass_past_its_key_limit_caches_nothing_it_cut_short() {
+    let tmp = TempDir::new("agg-segment-cache-keys");
+    let dir = FsDirectory::open(tmp.path());
+    let mut w = writer(&dir);
+    add(&mut w, 0, 300, 100);
+    let r = open(&dir);
+    let mut opened = r.open_segments().unwrap();
+    opened.open_points().unwrap();
+    let segments = opened.as_open_segments();
+    let readers = r.segment_readers();
+    let mut ords = HashMap::new();
+    ords.insert(
+        "host".to_string(),
+        Arc::new(lucene_search::global_ords::GlobalOrds::build(readers, "host").unwrap()),
+    );
+    let ids = identities(&segments, readers);
+    let mut all = BooleanQuery::new();
+    all.must
+        .push(Clause::MatchAllDocs(MatchAllDocsQuery::new(i32::MAX)));
+    let slices = vec![(0..segments.len()).collect::<Vec<_>>()];
+    let nodes = vec![date_histogram(
+        500,
+        vec![terms("host", 10, TermsOrder::CountDesc, Vec::new())],
+    )];
+    let cache = AggSegmentCache::new(64 << 20);
+    let request = CacheRequest {
+        cache: &cache,
+        segments: &ids,
+    };
+    let run = |globals: &Globals<'_>, request| {
+        aggregate_tree_cached(
+            &segments, readers, &all, &nodes, globals, &slices, None, request,
+        )
+    };
+    let free = Globals::new(&ords);
+    let plain = run(&free, None).unwrap();
+    let bound = Globals::new(&ords).with_key_limit(3);
+    let over = |request| {
+        matches!(
+            run(&bound, request),
+            Err(lucene_search::Error::TooManyBuckets(4, 3))
+        )
+    };
+    assert!(over(Some(&request)));
+    assert_eq!(cache.stats().entries, 0, "nothing cached");
+    for round in 0..2 {
+        assert_eq!(run(&free, Some(&request)).unwrap(), plain, "round {round}");
+    }
+    assert!(cache.stats().hits > 0);
+    assert!(over(Some(&request)), "parts read from the cache count too");
+}

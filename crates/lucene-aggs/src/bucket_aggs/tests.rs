@@ -159,7 +159,7 @@ fn numeric_terms_go_dense_when_the_columns_bound_their_values() {
     };
     let dense = |n: AggNode, matches| {
         let nodes = [n];
-        let mut states = new_states(&nodes);
+        let mut states = new_states(&nodes, usize::MAX);
         densify_top_numeric_terms(&nodes, &mut states, readers.iter(), matches);
         match &states[0] {
             State::Keyed { ords, .. } => ords.dense.len(),
@@ -220,7 +220,7 @@ fn numeric_terms_go_dense_when_the_columns_bound_their_values() {
         drop(w);
         let reader = DirectoryReader::open(&dir).unwrap();
         let nodes = [node("w", ValueKind::Long)];
-        let mut states = new_states(&nodes);
+        let mut states = new_states(&nodes, usize::MAX);
         densify_top_numeric_terms(
             &nodes,
             &mut states,
@@ -1112,6 +1112,18 @@ fn run_limited(
     slices: &[Vec<usize>],
     bucket_limit: usize,
 ) -> Result<Vec<Vec<AggResult>>> {
+    run_with(reader, query, nodes, slices, |g| {
+        g.with_bucket_limit(bucket_limit)
+    })
+}
+
+fn run_with(
+    reader: &DirectoryReader,
+    query: &BooleanQuery,
+    nodes: &[AggNode],
+    slices: &[Vec<usize>],
+    limits: impl for<'g> Fn(Globals<'g>) -> Globals<'g>,
+) -> Result<Vec<Vec<AggResult>>> {
     let mut opened = reader.open_segments().unwrap();
     opened.open_points().unwrap();
     let segments = opened.as_open_segments();
@@ -1128,7 +1140,7 @@ fn run_limited(
         reader.segment_readers(),
         query,
         nodes,
-        &Globals::new(&ords).with_bucket_limit(bucket_limit),
+        &limits(Globals::new(&ords)),
         slices,
         None,
     )
@@ -1446,6 +1458,114 @@ fn a_pass_over_the_bucket_limit_stops_before_building_results() {
             "{over:?}"
         );
     }
+}
+
+// The key limit bounds what a pass holds: the (owner, value) pairs of a
+// nested aggregation at any depth, kept or not, up to the pair that passes
+// it. The bucket limit does not see them, and top-level keys are not bound.
+#[test]
+fn a_key_limit_stops_a_pass_at_the_nested_pair_past_it() {
+    let reader = fixture("metric_aggs_index");
+    let terms = |field: &str, shard_size, subs| AggNode::NumericTerms {
+        script: None,
+        missing: None,
+        field: field.to_string(),
+        kind: ValueKind::Long,
+        shard_size,
+        order: TermsOrder::CountDesc,
+        subs,
+    };
+    // Every pair of `ml` under `i`, counted where all are kept.
+    let every = [terms("i", 100_000, vec![terms("ml", 100_000, Vec::new())])];
+    let full = run(&reader, &all(), &every, &whole(&reader)).unwrap();
+    let AggResult::NumericTerms { buckets, subs } = &full[0][0] else {
+        panic!("{:?}", full[0][0]);
+    };
+    let top = buckets[0].1.len();
+    let AggResult::NumericTerms { buckets, .. } = &subs[0] else {
+        panic!("{:?}", subs[0]);
+    };
+    let pairs: usize = buckets.iter().map(|(_, kept)| kept.len()).sum();
+    assert!(pairs > top && top > 1, "{pairs} pairs of {top}");
+
+    for depth in [1, 2] {
+        // One key kept at each level.
+        let mut node = terms("i", 1, vec![terms("ml", 1, Vec::new())]);
+        for _ in 1..depth {
+            node = AggNode::Range {
+                script: None,
+                missing: None,
+                field: "i".to_string(),
+                kind: ValueKind::Long,
+                ranges: vec![(f64::NEG_INFINITY, f64::INFINITY)],
+                subs: vec![node],
+            };
+        }
+        let nodes = std::slice::from_ref(&node);
+        let limited = |keys: usize| {
+            run_with(&reader, &all(), nodes, &whole(&reader), |g| {
+                g.with_bucket_limit(1_000).with_key_limit(keys)
+            })
+        };
+        let unbound = run(&reader, &all(), nodes, &whole(&reader)).unwrap();
+        assert_eq!(limited(pairs).unwrap(), unbound, "depth {depth}");
+        let over = limited(pairs - 1);
+        assert!(
+            matches!(over, Err(lucene_search::Error::TooManyBuckets(n, l)) if n == pairs && l == n - 1),
+            "depth {depth}: {over:?}"
+        );
+        // No bucket limit: the key limit is checked all the same.
+        let alone = run_with(&reader, &all(), nodes, &whole(&reader), |g| {
+            g.with_key_limit(1)
+        });
+        assert!(
+            matches!(alone, Err(lucene_search::Error::TooManyBuckets(2, 1))),
+            "depth {depth}: {alone:?}"
+        );
+    }
+
+    // Fixed buckets grow with their owners: three an owner of `i`.
+    let ranges = |subs| AggNode::Range {
+        script: None,
+        missing: None,
+        field: "i".to_string(),
+        kind: ValueKind::Long,
+        ranges: vec![(f64::NEG_INFINITY, f64::INFINITY); 3],
+        subs,
+    };
+    let fixed = [terms("i", 1, vec![ranges(Vec::new())])];
+    let limited = |keys: usize| {
+        run_with(&reader, &all(), &fixed, &whole(&reader), |g| {
+            g.with_bucket_limit(1_000).with_key_limit(keys)
+        })
+    };
+    assert_eq!(
+        limited(top * 3).unwrap(),
+        run(&reader, &all(), &fixed, &whole(&reader)).unwrap()
+    );
+    let over = limited(top * 3 - 1);
+    assert!(
+        matches!(over, Err(lucene_search::Error::TooManyBuckets(n, _)) if n == top * 3),
+        "{over:?}"
+    );
+    let alone = [ranges(Vec::new())];
+    let bound = run_with(&reader, &all(), &alone, &whole(&reader), |g| {
+        g.with_key_limit(1)
+    });
+    assert_eq!(
+        bound.unwrap(),
+        run(&reader, &all(), &alone, &whole(&reader)).unwrap()
+    );
+
+    // A top-level aggregation's keys are the field's values.
+    let flat = [terms("i", 1, Vec::new())];
+    let bound = run_with(&reader, &all(), &flat, &whole(&reader), |g| {
+        g.with_key_limit(1)
+    });
+    assert_eq!(
+        bound.unwrap(),
+        run(&reader, &all(), &flat, &whole(&reader)).unwrap()
+    );
 }
 
 // Stock counts buckets as it builds them: a nested `terms` keeps
