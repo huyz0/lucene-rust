@@ -132,21 +132,17 @@ impl ByteBuffersDirectory {
         )
     }
 
-    /// `FileEntry.createOutput` for a file of a known length: the bytes are
-    /// written into one allocation of `len`, which is what gets published.
-    fn sized_output_for(&self, name: &str, entry: Arc<FileEntry>, len: usize) -> FsIndexOutput {
+    /// A [`SizedFile`] of `len` bytes over `entry`, which `name` lists.
+    fn sized_file_for(&self, name: &str, entry: Arc<FileEntry>, len: usize) -> SizedFile {
         let files = Arc::clone(&self.files);
         let on_publish = self.on_publish.clone();
         let file_name = name.to_string();
-        FsIndexOutput::from_sink(
+        SizedFile::new(
             name,
-            Box::new(sized::SizedSink::new(
-                name,
-                len,
-                Box::new(move |bytes: Arc<[u8]>| {
-                    publish(&files, on_publish.as_ref(), &file_name, &entry, bytes);
-                }),
-            )),
+            len,
+            Box::new(move |bytes: Arc<[u8]>| {
+                publish(&files, on_publish.as_ref(), &file_name, &entry, bytes);
+            }),
         )
     }
 
@@ -220,18 +216,19 @@ impl Directory for ByteBuffersDirectory {
     }
 
     fn create_output_sized(&self, name: &str, len: u64) -> Result<FsIndexOutput> {
-        // Far past any memory, and short of where an allocation of the
-        // length would panic: refused.
-        const MOST: u64 = 0x4000_0000_0000_0000;
-        let sized = usize::try_from(len).ok().filter(|_| len <= MOST);
-        let Some(sized) = sized else {
-            return Err(Error::Io(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                format!("{name}: {len} bytes do not fit in memory"),
-            )));
-        };
+        let len = sized::sized(name, len)?;
         let entry = self.register(name)?;
-        Ok(self.sized_output_for(name, entry, sized))
+        let file = self.sized_file_for(name, entry, len);
+        Ok(FsIndexOutput::from_sink(
+            name,
+            Box::new(sized::SizedSink::new(file)),
+        ))
+    }
+
+    fn create_sized_file(&self, name: &str, len: u64) -> Result<Option<SizedFile>> {
+        let len = sized::sized(name, len)?;
+        let entry = self.register(name)?;
+        Ok(Some(self.sized_file_for(name, entry, len)))
     }
 
     fn create_temp_output(&self, prefix: &str, suffix: &str) -> Result<FsIndexOutput> {
@@ -297,6 +294,8 @@ impl Directory for ByteBuffersDirectory {
 }
 
 mod sized;
+
+pub use sized::SizedFile;
 
 #[cfg(test)]
 mod tests;

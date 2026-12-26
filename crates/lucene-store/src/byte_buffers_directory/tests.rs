@@ -252,3 +252,46 @@ fn a_sized_file_too_large_for_memory_is_refused() {
     );
     assert!(!dir.file_exists("huge"));
 }
+
+#[test]
+fn a_sized_file_filled_in_pieces_from_threads_reads_back_once_published() {
+    let dir = ByteBuffersDirectory::new();
+    let shared: &dyn Directory = &dir;
+    let mut file = shared.create_sized_file("_0.fdt", 10).unwrap().unwrap();
+    assert_eq!(file.name(), "_0.fdt");
+    assert_eq!(file.name_and_bytes_mut().0, "_0.fdt");
+    assert_eq!(format!("{file:?}"), "SizedFile(_0.fdt, 10 bytes)");
+    // Listed and unreadable until published.
+    assert!(dir.file_exists("_0.fdt"));
+    assert!(dir.open("_0.fdt").is_err());
+    std::thread::scope(|s| {
+        for (i, piece) in file.bytes_mut().chunks_mut(4).enumerate() {
+            s.spawn(move || piece.fill(i as u8 + 1));
+        }
+    });
+    assert_eq!(file.publish(), 10);
+    assert_eq!(
+        &*dir.open("_0.fdt").unwrap(),
+        [1, 1, 1, 1, 2, 2, 2, 2, 3, 3]
+    );
+}
+
+#[test]
+fn a_sized_file_refuses_what_a_sized_output_refuses() {
+    let dir = ByteBuffersDirectory::new();
+    write(&dir, "a", b"x");
+    assert!(dir.create_sized_file("a", 1).is_err());
+    assert!(dir.create_sized_file("huge", u64::MAX).is_err());
+    assert!(!dir.file_exists("huge"));
+    // Dropped unpublished: listed, unreadable, deletable.
+    drop(dir.create_sized_file("dropped", 3).unwrap());
+    assert!(dir.open("dropped").is_err());
+    dir.delete_file("dropped").unwrap();
+}
+
+#[test]
+fn a_directory_without_sized_files_has_none() {
+    let tmp = lucene_util::test_support::TempDir::new("sized-file");
+    let dir = crate::FsDirectory::open(&*tmp);
+    assert!(dir.create_sized_file("a", 3).unwrap().is_none());
+}
