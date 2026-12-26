@@ -868,6 +868,9 @@ pub struct Globals<'g> {
     /// less what it made already): a pass whose buckets pass it stops with
     /// [`lucene_search::Error::TooManyBuckets`] instead of building them all.
     bucket_limit: usize,
+    /// The most buckets each nested aggregation may hold during a pass, those
+    /// the build drops included ([`Globals::with_key_limit`]).
+    key_limit: usize,
     /// The reader-wide preparation of each filter query's function queries
     /// (a `script` filter, say), by the filter's address: a segment's
     /// filter bits are built with it ([`filter_bits`]).
@@ -890,15 +893,9 @@ impl<'g> Globals<'g> {
             ords,
             missing: HashMap::new(),
             bucket_limit: usize::MAX,
+            key_limit: usize::MAX,
             filter_stats: HashMap::new(),
         }
-    }
-
-    /// These globals with a bucket limit ([`Globals::bucket_limit`]).
-    #[must_use]
-    pub fn with_bucket_limit(mut self, limit: usize) -> Self {
-        self.bucket_limit = limit;
-        self
     }
 
     fn missing(&self, field: &str, term: &[u8]) -> Result<MissingTerm> {
@@ -4155,6 +4152,7 @@ pub fn aggregate_tree_cached(
         ords: globals.ords,
         missing: resolve_missing(nodes, globals, readers)?,
         bucket_limit: globals.bucket_limit,
+        key_limit: globals.key_limit,
         filter_stats: resolve_filter_stats(nodes, segments)?,
     };
     let globals = &resolved;
@@ -4282,8 +4280,8 @@ pub fn aggregate_tree_cached(
                 // Buckets grow with the documents collected: the request's
                 // memory bound (or a cancel) stops it here.
                 lucene_util::memory::checkpoint()?;
-                if globals.bucket_limit != usize::MAX {
-                    check_limit(nodes, states, globals.bucket_limit)?;
+                if globals.bucket_limit != usize::MAX || globals.key_limit != usize::MAX {
+                    check_limits(nodes, states, globals)?;
                 }
                 for ((n, s), l) in nodes.iter().zip(states).zip(leaves) {
                     if l.done || l.zoned {
@@ -4525,7 +4523,7 @@ pub fn aggregate_tree_cached(
         .fold(0, u64::saturating_add);
     let one =
         |slice: &[usize]| -> Result<std::result::Result<Vec<AggResult>, segment_cache::Inexact>> {
-            let mut states = new_states(nodes);
+            let mut states = new_states(nodes, globals.key_limit);
             let slice_docs: u64 = slice
                 .iter()
                 .filter_map(|&i| segments.get(i))
@@ -4579,8 +4577,10 @@ pub fn aggregate_tree_cached(
                 if !missed.is_empty() {
                     // The blocks not in the cache, collected in one reading of
                     // the segment's matches.
-                    let mut fresh: Vec<Vec<State>> =
-                        missed.iter().map(|_| new_states(nodes)).collect();
+                    let mut fresh: Vec<Vec<State>> = missed
+                        .iter()
+                        .map(|_| new_states(nodes, globals.key_limit))
+                        .collect();
                     let mut ranges: Vec<(i32, i32, &mut [State])> = missed
                         .iter()
                         .zip(fresh.iter_mut())
@@ -4600,7 +4600,7 @@ pub fn aggregate_tree_cached(
                     for (&b, f) in missed.iter().zip(fresh) {
                         // A block whose key table refused a key holds a
                         // truncated answer: it fails here, never cached.
-                        check_limit(nodes, &f, globals.bucket_limit)?;
+                        check_limits(nodes, &f, globals)?;
                         let part = segment_cache::SegmentPart::of(nodes, f, i, globals)?;
                         // A part its deadline cut short is this request's
                         // alone.
@@ -4620,7 +4620,7 @@ pub fn aggregate_tree_cached(
             // Buckets counted from the points, read from the cache, or made
             // after the last window's check, are counted here, before any
             // result is built.
-            check_limit(nodes, &states, globals.bucket_limit)?;
+            check_limits(nodes, &states, globals)?;
             let mut terms = TermLookup::new(readers);
             let mut results = nodes
                 .iter()
