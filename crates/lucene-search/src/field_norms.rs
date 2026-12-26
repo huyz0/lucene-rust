@@ -499,6 +499,19 @@ impl<'a> FieldNorms<'a> {
 }
 
 impl<'a> FieldNormsCursor<'_, 'a> {
+    /// Whether `other` reads the same norms with the same BM25 table, so one
+    /// lookup answers both for any document.
+    pub(crate) fn same_norms(&self, other: &FieldNormsCursor<'_, '_>) -> bool {
+        let (a, b) = (&*self.norms, &*other.norms);
+        self.text.is_none()
+            && other.text.is_none()
+            && std::ptr::eq(a.data, b.data)
+            && a.entry.field_number == b.entry.field_number
+            && a.entry.norms_offset == b.entry.norms_offset
+            && (std::sync::Arc::ptr_eq(&a.norm_inverse, &b.norm_inverse)
+                || a.norm_inverse[..] == b.norm_inverse[..])
+    }
+
     /// This doc's raw norm byte, or `None` when the field legitimately has no
     /// norm for it.
     ///
