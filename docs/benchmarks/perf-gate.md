@@ -9,6 +9,12 @@ For a local or Actions replay against Java and a Rust baseline, use the
 documents from `scripts/bench-corpus.sh`) when dispatched through
 `scripts/bench-gate.py`, which wraps `scripts/bench-compare.sh`.
 
+Run suites sequentially on a quiet machine. Finish builds, indexing,
+tests and gates before taking measurements. For single-threaded comparisons
+use the same pinned CPU, warm each query and threshold, and alternate the
+engine order. Prefer retired instructions for work comparisons. Repeat
+noisy rows and suspected regressions separately before drawing conclusions.
+
 ## What fails the build
 
 | Check | Rule |
@@ -309,3 +315,39 @@ lists averaging more than two blocks. Test the boundary with
 `cargo test -p lucene-search --lib mixed_or_with_one_dominant_list`.
 The `mixed_term_or` work budget also checks a term covering every physical
 document under a live-document mask.
+
+## Filtered terms and expansions
+
+Trace Java's `BooleanScorerSupplier.filteredOptionalBulkScorer` and
+`TopScoreDocCollector` before changing the range plan. Exact totals use
+one COMPLETE pass. TOP_SCORES can skip noncompetitive blocks. For terms
+under a point filter, compare the work of scanning a mask word per 64
+documents with the sum of posting lengths. Test sparse lists separately
+and cross the point where a competitive score first becomes available.
+
+A wide filtered disjunction can have many short lists. Stop requesting
+batches from a list when its cursor reaches the window end. The
+`uncached_expansions` test budgets at most one request per short list
+per window and checks that a lone sparse or thresholded term skips
+construction of a separate counting query.
+
+For phrases and fuzzy rewrites, check `PhraseQuery`, `FuzzyTermsEnum` and
+`TermStates` for term-state reuse across leaves. For prefix and wildcard
+queries, compare the small disjunction and blended paths in
+`AbstractMultiTermQueryConstantScoreWrapper`. An exact constant-score
+collector can count remaining ties in bulk once its heap is full.
+
+Run the deterministic budgets with `cargo test -p lucene-search --lib
+uncached_expansions`, `cargo test -p lucene-search --lib
+phrase_and_fuzzy_scorers` and `cargo test -p lucene-codecs --lib
+masked_block`. Reproduce the comparison with the candidate staged:
+
+```sh
+python3 benchmarks/on-demand/validate.py --mode boolean-scale \
+  --base d6a4659ac --candidate fix=INDEX --instructions required \
+  --queries phrase,range,prefix,wildcard,fuzzy --datasets geonames,eventdata \
+  --docs 100000 --top 1,10,1000 --thresholds exact,10000,0 --output /tmp/filtered
+```
+
+Repeat on Geonames at 1M documents, with four segments and 10% deletes at
+100k, and on synthetic data at 10k. Include Boolean and single-term controls.

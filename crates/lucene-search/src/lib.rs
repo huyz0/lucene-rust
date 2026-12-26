@@ -516,6 +516,8 @@ pub(crate) fn expanded_terms(
     clause: &Clause,
     stop: bool,
 ) -> Result<Option<Expansion>> {
+    #[cfg(test)]
+    TERM_EXPANSIONS.add(1);
     let out = match clause {
         // `TermInSetQuery`: each distinct term that is in this segment, in
         // term order, as its `TermsEnum` over the sorted set visits them.
@@ -660,10 +662,36 @@ fn stream_constant_score_clause<C: ScoringCollector>(
     let Some(doc_in) = doc_in else {
         return Ok(false);
     };
+    // DocIdSetBuilder keeps sparse hits as a sorted list. If even the
+    // sum of posting counts cannot fill the collector, no cutoff can
+    // help. Consume the expansion here instead of seeking the terms again.
+    let need = collector.constant_score_hits_needed();
+    if max_doc.is_some_and(|max| total_doc_freq < i64::from(max / 128))
+        && (collector.score_mode().is_exhaustive()
+            || need.is_some_and(|n| n <= CUTOFF_UNION_MAX_NEED && total_doc_freq as u64 <= n))
+    {
+        if terms.len() <= exec::multi_term::BOOLEAN_REWRITE_TERM_COUNT_THRESHOLD {
+            return small_constant_score_union(
+                field_terms,
+                &terms,
+                doc_in,
+                live_docs,
+                need.unwrap_or(u64::MAX),
+                collector,
+            );
+        }
+        return exec::multi_term::sparse_constant_score_union(
+            field_terms,
+            &terms,
+            doc_in,
+            live_docs,
+            collector,
+        );
+    }
     // A collector whose fill size is known needs only the first `need`
     // matching documents in doc-id order -- see `cutoff_constant_score_union`,
     // which reads each term only below a shrinking doc-id cutoff.
-    if let Some(need) = collector.constant_score_hits_needed() {
+    if let Some(need) = need {
         // A handful of terms (a `terms` query, a narrow prefix): Lucene's
         // rewrite is a constant-scored disjunction of them, and a plain
         // k-way merge that stops at `need` beats the cutoff machinery built
@@ -710,16 +738,33 @@ fn stream_constant_score_clause<C: ScoringCollector>(
     // `MultiTermQueryConstantScoreBlendedWrapper`'s `DocIdSetBuilder` does,
     // one pass over the postings whatever the term count.
     if let Some(max_doc) = max_doc.filter(|_| collector.score_mode().is_exhaustive()) {
-        if terms.len() > 1 && total_doc_freq >= i64::from(max_doc / 64) {
-            return exec::multi_term::bitset_constant_score_union(
-                field_terms,
-                &terms,
-                doc_in,
-                live_docs,
-                max_doc,
-                collector,
-            );
+        if terms.len() == 1 && total_doc_freq == i64::from(max_doc) {
+            // Every physical document matches. Once the queue is full,
+            // only the number of remaining live documents matters.
+            for doc in 0..max_doc {
+                if collector.count_losing_hits(0, 1.0) {
+                    let n = live_docs.map_or_else(
+                        || max_doc.saturating_sub(doc) as u64,
+                        |bits| bits.cardinality_range(doc as usize, max_doc as usize) as u64,
+                    );
+                    if collector.count_losing_hits(n, 1.0) {
+                        return Ok(true);
+                    }
+                }
+                if live_docs.is_none_or(|bits| bits.get_doc(doc)) {
+                    collector.collect(doc, 1.0);
+                }
+            }
+            return Ok(true);
         }
+        return exec::multi_term::bitset_constant_score_union(
+            field_terms,
+            &terms,
+            doc_in,
+            live_docs,
+            max_doc,
+            collector,
+        );
     }
     // Choose by expected work rather than by term count.
     //
@@ -789,6 +834,13 @@ fn stream_constant_score_clause<C: ScoringCollector>(
     }
 }
 
+mod small_union;
+use small_union::small_constant_score_union;
+
+/// The largest fill [`cutoff_constant_score_union`] takes; past it the
+/// union is materialized.
+const CUTOFF_UNION_MAX_NEED: u64 = 1024;
+
 /// A constant-scoring clause's union when the collector's fill size is known:
 /// the first `need` matching documents in doc-id order are the whole answer,
 /// so no term needs reading past the point where `need` documents below it
@@ -813,102 +865,6 @@ fn stream_constant_score_clause<C: ScoringCollector>(
 /// thousands of multi-kilobyte cursors for a wide prefix, and profiled mostly
 /// as page faults), and reads a pulsed single-document term straight out of
 /// its term metadata.
-/// The first `need` documents of the union of a few terms, in doc-id order,
-/// each collected at `1.0`: `BooleanQuery(SHOULD terms)` under
-/// `ConstantScoreQuery`, stopped as `ConstantScoreScorer` stops once the
-/// collector can take nothing more. A window-at-a-time bitset union
-/// (`BooleanScorer`'s shape), each term's bit-set blocks ORed in a word at a
-/// time ([`lucene_codecs::postings::LazyDocsCursor::into_window`]), with
-/// windows sized to the documents still needed so it reads little past the
-/// `need`-th match.
-fn small_constant_score_union<C: ScoringCollector>(
-    field_terms: &blocktree::FieldTerms,
-    terms: &[(Vec<u8>, blocktree::SeekedTerm)],
-    doc_in: &DocInput<'_>,
-    live_docs: Option<&FixedBitSet>,
-    need: u64,
-    collector: &mut C,
-) -> Result<bool> {
-    use lucene_codecs::postings::NO_MORE_DOCS;
-    let pe = |e| -> Error { blocktree::Error::Postings(e).into() };
-    let mut cursors = Vec::with_capacity(terms.len());
-    let mut docs = Vec::with_capacity(terms.len());
-    for (_, seeked) in terms {
-        let mut c = field_terms.lazy_postings_for(
-            seeked,
-            doc_in,
-            lucene_codecs::postings::PostingsFlags::DocsOnly,
-        )?;
-        docs.push(c.next_doc().map_err(pe)?);
-        cursors.push(c);
-    }
-    // A window of documents at a time, as `BooleanScorer` does: every term
-    // marks its documents in the window's bits, then the bits are collected
-    // in order -- deduplicated and sorted without a per-document scan of the
-    // terms' heads.
-    //
-    // The window is sized to what is still needed rather than fixed at
-    // `BooleanScorer`'s 4,096: a union of frequent terms finds its `need`
-    // documents in the first few hundred doc ids, and every posting read past
-    // them is wasted (a fixed window read `regexp body:t1[0-9]` two to three
-    // times further than Lucene's document-at-a-time disjunction stops). The
-    // first window is `need` documents long -- the union can hold at most one
-    // match per doc id -- and each later one is stretched by the density the
-    // windows so far showed.
-    const WINDOW: i64 = 4096;
-    let mut words = [0u64; (WINDOW / 64) as usize];
-    let mut left = need;
-    let (mut spanned, mut found) = (0i64, 0i64);
-    loop {
-        let base = docs.iter().copied().min().unwrap_or(NO_MORE_DOCS);
-        if base == NO_MORE_DOCS || left == 0 {
-            return Ok(true);
-        }
-        let want = i64::try_from(left).unwrap_or(WINDOW);
-        // ARITH: `found <= spanned`, both bounded by the segment's doc count;
-        // `want <= WINDOW` after the clamp, so the product stays small.
-        #[allow(clippy::arithmetic_side_effects)]
-        let win = {
-            let want = want.min(WINDOW);
-            let est = match (found, spanned) {
-                (0, 0) => want,
-                (0, _) => WINDOW,
-                _ => want * spanned / found + want / 8,
-            };
-            ((est.clamp(64, WINDOW) + 63) & !63) as i32
-        };
-        let end = base.saturating_add(win);
-        for (d, c) in docs.iter_mut().zip(cursors.iter_mut()) {
-            if *d < end {
-                *d = c.into_window(base, end, &mut words).map_err(pe)?;
-            }
-        }
-        // ARITH: `end - base <= WINDOW`.
-        #[allow(clippy::arithmetic_side_effects)]
-        {
-            spanned += i64::from(end - base);
-            found += words.iter().map(|w| i64::from(w.count_ones())).sum::<i64>();
-        }
-        for (w, word) in words.iter_mut().enumerate() {
-            let mut bits = std::mem::take(word);
-            while bits != 0 {
-                // ARITH: w < WINDOW / 64 and the bit < 64, so the offset is
-                // below WINDOW and base + offset below `end`.
-                let doc = base + (w * 64) as i32 + bits.trailing_zeros() as i32;
-                bits &= bits - 1;
-                if left > 0 && live_docs.is_none_or(|l| l.get_doc(doc)) {
-                    collector.collect(doc, 1.0);
-                    left -= 1;
-                }
-            }
-        }
-    }
-}
-
-/// The largest fill [`cutoff_constant_score_union`] takes; past it the
-/// union is materialized.
-const CUTOFF_UNION_MAX_NEED: u64 = 1024;
-
 fn cutoff_constant_score_union<C: ScoringCollector>(
     field_terms: &blocktree::FieldTerms,
     terms: &[(Vec<u8>, blocktree::SeekedTerm)],
@@ -3001,3 +2957,30 @@ pub use phrase_search::*;
 mod tests;
 #[cfg(test)]
 mod work_budget;
+#[cfg(test)]
+work_budget::counter!(SCORER_TERM_SEEKS);
+#[cfg(test)]
+work_budget::counter!(SCORER_STATE_REUSES);
+#[cfg(test)]
+work_budget::counter!(TERM_EXPANSIONS);
+#[cfg(test)]
+work_budget::counter!(MASKED_BATCHES);
+
+/// Like TermStates.get, a recorded absence also saves a dictionary seek.
+/// Standalone scorers may have no reader statistics or only aggregate ones.
+fn scorer_term_state(
+    fields: &BlockTreeFields,
+    field_terms: &blocktree::FieldTerms,
+    global: Option<&GlobalStats>,
+    field: &str,
+    term: &[u8],
+) -> Result<Option<blocktree::SeekedTerm>> {
+    if let Some(state) = global.and_then(|g| g.term_state(field, term, fields)) {
+        #[cfg(test)]
+        SCORER_STATE_REUSES.add(1);
+        return Ok(state);
+    }
+    #[cfg(test)]
+    SCORER_TERM_SEEKS.add(1);
+    Ok(field_terms.seek_term_state(term)?)
+}

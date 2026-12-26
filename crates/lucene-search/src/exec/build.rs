@@ -450,6 +450,11 @@ fn points_range<'a>(
     if docs.is_empty() {
         return Ok(None);
     }
+    // A filter needs only membership. Retain CachedScorer's word-wise
+    // fill_filter_bits instead of iterating through a constant wrapper.
+    if mode == Mode::NoScores {
+        return Ok(Some(docs.into_scorer(max_doc)));
+    }
     Ok(Some(Box::new(ConstantScorer::new(
         docs.into_scorer(max_doc),
         boost,

@@ -3394,49 +3394,6 @@ impl FieldTerms {
         )?))
     }
 
-    /// `TermsEnum.postings(reuse, PostingsEnum.POSITIONS)`: a lazy cursor over
-    /// `term`'s documents that decodes a document's positions only when
-    /// [`postings::PositionsCursor::next_position`] asks for them, stepping
-    /// over everyone else's. `Ok(None)` when the term is absent.
-    ///
-    /// Needs a field indexed with positions; a pulsed singleton term
-    /// (`docFreq == 1`, no `.doc` bytes) is refused the same way
-    /// [`Self::lazy_postings`] refuses it.
-    pub fn lazy_positions<'d>(
-        &self,
-        term: &[u8],
-        doc_in: &DocInput<'d>,
-        pos_in: &postings::PosInput<'d>,
-    ) -> Result<Option<postings::PositionsCursor<'d>>> {
-        let Some((stats, meta)) = self.term_state(term)? else {
-            return Ok(None);
-        };
-        if !matches!(
-            self.index_options,
-            IndexOptions::DocsAndFreqsAndPositions
-                | IndexOptions::DocsAndFreqsAndPositionsAndOffsets
-        ) {
-            return Err(Error::Postings(postings::Error::Unsupported(
-                "lazy_positions needs a field indexed with positions",
-            )));
-        }
-        let docs = doc_in.lazy_cursor_with_flags(
-            meta,
-            stats.doc_freq,
-            self.index_options,
-            self.has_payloads,
-            postings::PostingsFlags::Freqs,
-        )?;
-        Ok(Some(postings::PositionsCursor::new(
-            docs,
-            pos_in,
-            meta,
-            stats.total_term_freq,
-            self.index_options == IndexOptions::DocsAndFreqsAndPositionsAndOffsets,
-            self.has_payloads,
-        )?))
-    }
-
     /// `postings(term, doc_in)` followed by `PostingsEnum.nextPosition()`/
     /// `startOffset()`/`endOffset()`/`getPayload()` for every occurrence in
     /// every doc — needs a field with `IndexOptions::DocsAndFreqsAndPositions`
@@ -4542,7 +4499,7 @@ impl<'a, A: TermAutomaton> DfaIntersect<'a, A> {
                 return Ok(None);
             }
         }
-        loop {
+        'blocks: loop {
             let ord = self.st.current.max(0) as usize;
             let f = &mut self.st.stack[ord];
             if f.next_ent == f.ent_count as i32 || self.rest_dead[ord] {
@@ -4562,44 +4519,49 @@ impl<'a, A: TermAutomaton> DfaIntersect<'a, A> {
                 self.st.current -= 1;
                 continue;
             }
-            let is_sub = f.next_entry()?;
-            let mut s = self.states[ord];
-            if !is_sub && self.compiled.utf8_total(s) {
-                if std::str::from_utf8(f.suffix()).is_err() {
+            // IntersectTermsEnum keeps the outgoing transitions of the
+            // prefix state while it scans one block. Reuse its upper bound
+            // across rejected suffixes, including whole dead subtrees.
+            let prefix_state = self.states[ord];
+            let total = self.compiled.utf8_total(prefix_state);
+            let mut last = None;
+            let (is_sub, s) = loop {
+                if f.next_ent == f.ent_count as i32 {
+                    continue 'blocks;
+                }
+                let is_sub = f.next_entry()?;
+                let mut s = prefix_state;
+                let suffix = f.suffix();
+                if !is_sub && total {
+                    if std::str::from_utf8(suffix).is_ok() {
+                        break (false, s);
+                    }
                     continue;
                 }
-                f.fill_term(&mut self.st.term);
-                self.st.on_term = true;
-                let (stats, meta) = self.ste().stats_and_meta()?;
-                return Ok(Some((
-                    self.st.term.get().to_vec(),
-                    SeekedTerm { stats, meta },
-                )));
-            }
-            // Entries are sorted, so one whose first suffix byte is past the
-            // last byte this block's prefix state can take ends the block --
-            // `IntersectTermsEnum`'s jump to `entCount` -- and with it every
-            // floor block after this one.
-            if let Some(&first) = f.suffix().first() {
-                if self
-                    .compiled
-                    .last_live_byte(s)
-                    .ok_or_else(too_complex)?
-                    .is_none_or(|max| first > max)
-                {
-                    self.rest_dead[ord] = true;
-                    continue;
+                if let Some(&first) = suffix.first() {
+                    let max = match last {
+                        Some(max) => max,
+                        None => {
+                            let max = self.compiled.last_live_byte(s).ok_or_else(too_complex)?;
+                            last = Some(max);
+                            max
+                        }
+                    };
+                    if max.is_none_or(|max| first > max) {
+                        self.rest_dead[ord] = true;
+                        continue 'blocks;
+                    }
                 }
-            }
-            for &b in f.suffix() {
-                s = self.compiled.step(s, b).ok_or_else(too_complex)?;
-                if s == DEAD {
-                    break;
+                for &b in suffix {
+                    s = self.compiled.step(s, b).ok_or_else(too_complex)?;
+                    if s == DEAD {
+                        break;
+                    }
                 }
-            }
-            if s == DEAD {
-                continue;
-            }
+                if s != DEAD && (is_sub || self.compiled.is_accept(s)) {
+                    break (is_sub, s);
+                }
+            };
             if is_sub {
                 let (sub_fp, length) = (f.last_sub_fp, f.prefix_length + f.suffix_length);
                 f.fill_term(&mut self.st.term);
@@ -4629,9 +4591,6 @@ impl<'a, A: TermAutomaton> DfaIntersect<'a, A> {
                 if !self.seek_live_floor(child, 0)? {
                     self.st.current -= 1;
                 }
-                continue;
-            }
-            if !self.compiled.is_accept(s) {
                 continue;
             }
             f.fill_term(&mut self.st.term);
@@ -5752,6 +5711,8 @@ pub fn open_shared(
 
 mod ahead;
 mod wildcard_walk;
+
+mod positions;
 
 #[cfg(test)]
 mod tests;

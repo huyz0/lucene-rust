@@ -3952,3 +3952,70 @@ fn arith_gate_perf() {
         read_postings, lazy_walk, wanted_walk, whole_term_positions
     );
 }
+
+#[test]
+fn masked_block_skips_expansion_and_keeps_unfiltered_frequency_ranks() {
+    let id = [17u8; ID_LENGTH];
+    let (mut doc, footer) = header_and_footer(DOC_CODEC, &id);
+    let meta = TermMetadata {
+        doc_start_fp: doc.len() as u64,
+        singleton_doc_id: -1,
+        ..TermMetadata::EMPTY
+    };
+    // Two bit sets with every second document, starting at 0 and 511.
+    for _ in 0..2 {
+        doc.write_vlong(5);
+        doc.write_i16(511);
+        doc.write_i16(68);
+        doc.write_vint(0);
+        doc.write_byte((-8i8) as u8);
+        for _ in 0..8 {
+            doc.write_bytes(&0x5555_5555_5555_5555u64.to_le_bytes());
+        }
+        doc.write_byte(0);
+        doc.write_vint(3);
+    }
+    doc.extend_from_slice(&footer);
+    let input = DocInput::open(&doc, &id, "").unwrap();
+    let mut cursor = input
+        .lazy_cursor(meta, 2 * BLOCK_SIZE, IndexOptions::DocsAndFreqs, false)
+        .unwrap();
+    let mut docs = Vec::new();
+    let mut freqs = Vec::new();
+    for origin in [0, 511] {
+        let start = origin + 70;
+        let base = start & !63;
+        let end = origin + 511;
+        assert_eq!(cursor.advance(start).unwrap(), start);
+        // Distinct frequencies make a rank in the masked word observable.
+        for (i, f) in cursor.block_freqs.iter_mut().enumerate() {
+            *f = i as i32 + 1;
+        }
+        let mask = [0x9249_2492_4924_9249u64; 8];
+        assert!(!cursor
+            .try_masked_block(base, end - 1, &mask, &mut docs, &mut freqs)
+            .unwrap());
+        assert_eq!(cursor.doc_id(), start);
+        cursor.block_docs.fill(-1);
+        assert!(cursor
+            .try_masked_block(base, end, &mask, &mut docs, &mut freqs)
+            .unwrap());
+        assert!(cursor.block_docs.iter().all(|&d| d == -1));
+        let expected: Vec<_> = (start..end)
+            .step_by(2)
+            .filter(|d| {
+                let i = (d - base) as usize;
+                mask[i >> 6] & (1 << (i & 63)) != 0
+            })
+            .collect();
+        assert_eq!(docs, expected);
+        assert_eq!(
+            freqs,
+            expected
+                .iter()
+                .map(|d| (d - origin) / 2 + 1)
+                .collect::<Vec<_>>()
+        );
+    }
+    assert_eq!(cursor.doc_id(), NO_MORE_DOCS);
+}

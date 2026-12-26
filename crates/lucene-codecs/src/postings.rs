@@ -5092,87 +5092,6 @@ impl<'a> LazyDocsCursor<'a> {
         self.advance(self.doc_id.saturating_add(1))
     }
 
-    /// `PostingsEnum.nextPostings(upTo, buffer)` (`BlockPostingsEnum`'s
-    /// override): the current document and every later one in the **same
-    /// decoded block** that is below `up_to`, with their frequencies, copied
-    /// into `docs`/`freqs` (both cleared first). The cursor is left on the
-    /// first document *not* returned -- the next one in the block, or the
-    /// first one `>= up_to`, decoding the next block if it has to -- exactly
-    /// as Java's trailing `advance(upTo)` leaves it.
-    ///
-    /// Empty output means the cursor is at or past `up_to` (or exhausted).
-    ///
-    /// This is what lets a scorer work a block at a time: one bulk copy of the
-    /// already-decoded block instead of a `next_doc()` + `freq()` round trip
-    /// per document, each returning a `Result`.
-    ///
-    /// Must be called with the cursor positioned on a document (after
-    /// `next_doc`/`advance`), as Java asserts `needsRefilling == false`. A
-    /// shallow move that has not been materialized is resolved by decoding the
-    /// pending block and starting at its first document, since every document
-    /// left in the previous block is behind the shallow target.
-    pub fn next_postings(
-        &mut self,
-        up_to: i32,
-        docs: &mut Vec<i32>,
-        freqs: &mut Vec<i32>,
-    ) -> Result<()> {
-        self.next_postings_at_most(up_to, usize::MAX, docs, freqs)
-    }
-
-    /// [`Self::next_postings`], returning at most `max` documents (`max >=
-    /// 1`): a caller that must stop after a given number of matches -- a
-    /// conjunction filling `Scorer.nextDocsAndScores`' batch of 64 -- takes
-    /// no document from the block it cannot use.
-    pub fn next_postings_at_most(
-        &mut self,
-        up_to: i32,
-        max: usize,
-        docs: &mut Vec<i32>,
-        freqs: &mut Vec<i32>,
-    ) -> Result<()> {
-        docs.clear();
-        freqs.clear();
-        if self.pending.is_some() {
-            self.refill()?;
-            self.materialize_bits();
-            self.doc_id = self.block_docs[0];
-        }
-        // The rest of this block is copied out as an array.
-        self.materialize_bits();
-        if self.doc_id < 0 || self.doc_id >= up_to {
-            return Ok(());
-        }
-        let start = self.block_pos;
-        let len = self.block_len;
-        debug_assert!(start < len && self.block_docs[start] == self.doc_id);
-        let block = &self.block_docs[start..len];
-        // `computeBufferEndBoundary`: the whole rest of the block when its
-        // last document is under `up_to`, else the first one that is not.
-        let block_last = block.last().copied().unwrap_or(NO_MORE_DOCS);
-        let n = if block_last < up_to {
-            block.len()
-        } else {
-            find_next_geq(block, up_to)
-        }
-        .min(max.max(1));
-        docs.extend_from_slice(&block[..n]);
-        freqs.extend_from_slice(&self.block_freqs[start..len][..n]);
-        // ARITH: `n <= len - start`, so `start + n <= len <= BLOCK_SIZE`.
-        #[allow(clippy::arithmetic_side_effects)]
-        let next = start + n;
-        if next < len {
-            self.block_pos = next;
-            self.doc_id = self.block_docs[next];
-            return Ok(());
-        }
-        // The block is used up: move on exactly as `advance` past its last
-        // document would, which decodes the next block (if any).
-        self.block_pos = len;
-        self.advance(block_last.saturating_add(1))?;
-        Ok(())
-    }
-
     /// `PostingsEnum.advance(target)`: moves forward to the first doc ID
     /// `>= target`, returning it (or [`NO_MORE_DOCS`] if none remains).
     /// Advancing to a target at or before the current doc ID is a documented
@@ -6835,5 +6754,7 @@ impl<'a> PositionsCursor<'a> {
         Ok(())
     }
 }
+mod batch;
+
 #[cfg(test)]
 mod tests;
