@@ -20,7 +20,8 @@ def java(cache):
         classes.mkdir(parents=True, exist_ok=True)
         sp.run(["javac", "--release", "21", "-cp", cp, "-d", classes, HERE / "Replay.java"], check=True)
     # Keep VM diagnostics (including shared PerfData warnings) off the line protocol.
-    return (["java", "-Xlog:all=warning:stderr", "-Xms256m", "-Xmx2g", "--add-modules", "jdk.incubator.vector",
+    return (["java", "-Xlog:all=off:stdout", "-Xlog:all=warning:stderr",
+             "-Xms256m", "-Xmx2g", "--add-modules", "jdk.incubator.vector",
              "--enable-native-access=ALL-UNNAMED", "-cp", str(classes) + os.pathsep + cp, "Replay"], key)
 
 
