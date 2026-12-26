@@ -23,9 +23,7 @@ impl SizedSink {
     pub(super) fn new(name: &str, len: usize, publish: PublishShared) -> Self {
         Self {
             name: name.to_string(),
-            // One allocation of `len`: `repeat_n` has an exact length, so
-            // collecting into an `Arc<[u8]>` neither grows nor copies.
-            bytes: std::iter::repeat_n(0u8, len).collect(),
+            bytes: zeroed(len),
             at: 0,
             publish: Some(publish),
         }
@@ -40,6 +38,19 @@ impl SizedSink {
                 self.bytes.len()
             ),
         )
+    }
+}
+
+/// One allocation of `len` zero bytes, asked of the allocator as zeroed
+/// memory: a large one is fresh pages the kernel already zeroed, so no pass
+/// writes zeros over the bytes about to be written.
+fn zeroed(len: usize) -> Arc<[u8]> {
+    let zeroed = Arc::<[u8]>::new_zeroed_slice(len);
+    // SAFETY: `new_zeroed_slice` returns memory whose every byte is zero,
+    // and zero is a valid `u8`.
+    #[allow(unsafe_code)]
+    unsafe {
+        zeroed.assume_init()
     }
 }
 
