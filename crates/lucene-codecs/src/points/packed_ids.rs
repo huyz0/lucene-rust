@@ -1,52 +1,79 @@
 //! Packed BKD leaf IDs. Crossing leaves need point order, but bitmap
 //! visitors can consume fully included cells directly in storage order.
 use super::{
-    floor_to_multiple_of_16, le_u32, require_bytes, take_bytes, Result, BPV_21, DELTA_BPV_16,
+    floor_to_multiple_of_16, le_u32, require_bytes, take_bytes, IntersectVisitor, Result, BPV_21,
+    DELTA_BPV_16,
 };
 use lucene_store::data_input::{DataInput, SliceInput};
 
-/// Stream only fully accepted leaves. Within a packed pair/triple the
-/// order differs from the point order, so never use this for crossing cells.
-/// Check the complete payload before emitting the first ID.
-pub(super) fn visit_packed_ids(
+/// A fully accepted leaf's ids, decoded into `buf` and handed to `visitor`
+/// whole: a visitor writing bits takes the slice in one tight loop rather
+/// than a call per id interleaved with the decode. `false` when the leaf's
+/// layout is not a packed one ([`read_packed_ids`]).
+pub(super) fn visit_packed_leaf<V: IntersectVisitor>(
     input: &mut SliceInput,
     count: usize,
-    mut emit: impl FnMut(i32),
+    buf: &mut Vec<i32>,
+    visitor: &mut V,
 ) -> Result<bool> {
+    let packed = read_packed_ids(input, count, buf)?;
+    if packed {
+        visitor.visit_many(buf);
+    }
+    Ok(packed)
+}
+
+/// A fully accepted leaf's ids into `out` (cleared first), in no particular
+/// order: within a packed pair or triple the order differs from the point
+/// order, so never use this for crossing cells. The whole payload is checked
+/// before the first id is written, and each layout is decoded by
+/// straight-line loops a vector unit can run. `false` (nothing read) for a
+/// layout other than delta-16 and 21-bit packed.
+pub(super) fn read_packed_ids(
+    input: &mut SliceInput,
+    count: usize,
+    out: &mut Vec<i32>,
+) -> Result<bool> {
+    out.clear();
     match input.as_slice().first().map(|b| *b as i8) {
         Some(DELTA_BPV_16) => {
             input.skip(1)?;
             let (base, bytes) = delta16_bytes(input, count)?;
-            // Each half-word is a delta, including an odd final ID.
-            for w in bytes.chunks_exact(2) {
-                emit(base.wrapping_add(i32::from(u16::from_le_bytes([w[0], w[1]]))));
-            }
+            out.extend(
+                bytes
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|&w| base.wrapping_add(i32::from(u16::from_le_bytes(w)))),
+            );
         }
         Some(BPV_21) => {
             input.skip(1)?;
             let (third, words, prefix) = bpv21_layout(count);
             let packed = take_bytes(input, words.saturating_mul(4), "BPV_21 doc id words")?;
-            // The remaining <48 IDs are packed three per long, then
-            // three bytes apiece. Validate all bytes before any callback.
             let tail = count.saturating_sub(prefix);
             let triples = take_bytes(input, (tail / 3).saturating_mul(8), "BPV_21 triples")?;
             let singles = take_bytes(input, (tail % 3).saturating_mul(3), "BPV_21 singles")?;
             let (a, b) = packed.split_at(third.saturating_mul(4));
-            for (left, right) in a.chunks_exact(4).zip(b.chunks_exact(4)) {
-                let (x, y) = (le_u32(left), le_u32(right));
-                emit((x >> 11) as i32);
-                emit((y >> 11) as i32);
-                emit(bpv21_low(x, y));
-            }
+            let (a, b) = (a.as_chunks::<4>().0, b.as_chunks::<4>().0);
+            out.reserve(count);
+            out.extend(a.iter().map(|&x| (u32::from_le_bytes(x) >> 11) as i32));
+            out.extend(b.iter().map(|&y| (u32::from_le_bytes(y) >> 11) as i32));
+            out.extend(
+                a.iter()
+                    .zip(b)
+                    .map(|(&x, &y)| bpv21_low(u32::from_le_bytes(x), u32::from_le_bytes(y))),
+            );
             for &bytes in triples.as_chunks::<8>().0 {
                 let word = u64::from_le_bytes(bytes);
-                emit((word & 0x1fffff) as i32);
-                emit(((word >> 21) & 0x1fffff) as i32);
-                // Java's unsigned shift retains the extra bit in corrupt inputs.
-                emit((word >> 42) as i32);
+                out.extend([
+                    (word & 0x1fffff) as i32,
+                    ((word >> 21) & 0x1fffff) as i32,
+                    (word >> 42) as i32,
+                ]);
             }
             for &[a, b, c] in singles.as_chunks::<3>().0 {
-                emit(i32::from_le_bytes([a, b, c, 0]));
+                out.push(i32::from_le_bytes([a, b, c, 0]));
             }
         }
         _ => return Ok(false),

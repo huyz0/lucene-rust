@@ -66,6 +66,9 @@ fn query(specs: &[&str]) -> BooleanQuery {
 fn main() {
     let index = std::env::args().nth(1).expect("index");
     let reader = DirectoryReader::open(&FsDirectory::open(index)).unwrap();
+    // The Java driver searches with `setQueryCache(null)`; without the same
+    // here, a repeated count is answered from our segment query cache.
+    reader.disable_query_caching();
     let mut opened = reader.open_segments().unwrap();
     opened.open_points().unwrap();
     let segments = opened.as_open_segments();

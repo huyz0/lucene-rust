@@ -569,7 +569,7 @@ impl MatchesLeaf for OpenSegment<'_> {
     }
 
     fn expanded_terms(&self, clause: &Clause) -> Result<Option<(String, Vec<Vec<u8>>)>> {
-        Ok(crate::expanded_terms(self.fields, clause)?
+        Ok(crate::expanded_terms(self.fields, clause, false)?
             .map(|(field, terms, _)| (field, terms.into_iter().map(|(t, _)| t).collect())))
     }
 

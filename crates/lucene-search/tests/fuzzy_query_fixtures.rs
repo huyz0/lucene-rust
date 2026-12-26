@@ -202,54 +202,55 @@ fn fuzzy_composes_inside_boolean_query_must() {
     assert_eq!(c.docs, vec![1]);
 }
 
-/// `max_expansions`: with a generous `max_edits` (4, at least
-/// `max(len(term), len(candidate))` for every term in this fixture's `body`
-/// field, so every one of `bird`/`cat`/`dog` matches "cat" regardless of edit
-/// distance), the *unbounded* -- i.e. default `max_expansions = 50`, well
-/// above this fixture's 3 total matches -- union is every one of those three
-/// terms' postings: `bird` = {1, 4}, `cat` = {0, 2}, `dog` = {0, 1} ->
-/// {0, 1, 2, 4}. This is the "fewer matches than the limit" regression-safety
-/// case: capping at 50 must not change a result that never approaches 50
-/// matches.
+/// `max_edits` above 2 is refused, as Java's `FuzzyQuery` constructor
+/// refuses it (`LevenshteinAutomata.MAXIMUM_SUPPORTED_DISTANCE`), with
+/// Java's message; 2 itself runs.
 #[test]
-fn fuzzy_max_expansions_default_is_unaffected_when_matches_are_few() {
+fn fuzzy_max_edits_above_two_is_refused() {
     let (fields, doc, id, suffix) = open_segment();
     let doc_in = DocInput::open(&doc, &id, &suffix).expect("open .doc");
-
-    let query = BooleanQuery::new().with_must([Clause::from(
-        FuzzyQuery::new("body", b"cat".to_vec()).with_max_edits(4),
-    )]);
-    let mut c = VecCollector::default();
-    search_boolean_query(
-        &fields,
-        Some(&doc_in),
-        None,
-        None,
-        None,
-        None,
-        &query,
-        &mut c,
-    )
-    .unwrap();
-    assert_eq!(c.docs, vec![0, 1, 2, 4]);
+    let run = |max_edits| {
+        let query = BooleanQuery::new().with_must([Clause::from(
+            FuzzyQuery::new("body", b"cat".to_vec()).with_max_edits(max_edits),
+        )]);
+        let mut c = VecCollector::default();
+        search_boolean_query(
+            &fields,
+            Some(&doc_in),
+            None,
+            None,
+            None,
+            None,
+            &query,
+            &mut c,
+        )
+        .map(|()| c.docs)
+    };
+    match run(3) {
+        Err(lucene_search::Error::IllegalArgument(m)) => {
+            assert_eq!(m, "maxEdits must be between 0 and 2");
+        }
+        other => panic!("max_edits 3 must be refused, got {other:?}"),
+    }
+    assert_eq!(run(2).unwrap(), vec![0, 2]);
 }
 
-/// Same three-way match as above, but capped to `max_expansions = 1`.
+/// Capped to `max_expansions = 1`, the kept term is the highest-boost one.
 ///
 /// Selection is real Lucene's `TopTermsRewrite` priority queue -- highest
-/// `FuzzyTermsEnum` boost first -- not term-dictionary order. Against `cat`
-/// the three matches score `cat` = 1.0 (exact), `dog` = 1 - 3/min(3,3) = 0.0
-/// and `bird` = 1 - 4/min(4,3) = -0.33, so the single surviving term is
-/// `cat`, whose postings are {0, 2}. Keeping the first N in sorted term order
-/// would give `bird`'s {1, 4}, the selection Lucene makes *last*, not first.
+/// `FuzzyTermsEnum` boost first -- not term-dictionary order. Against `dot`
+/// at `max_edits = 2` the matches score `dog` = 1 - 1/3 = 0.67 and
+/// `cat` = 1 - 2/3 = 0.33 (`bird` is 4 edits away), so the single surviving
+/// term is `dog`, whose postings are {0, 1}. Keeping the first in sorted term
+/// order would give `cat`'s {0, 2}, the selection Lucene makes *last*.
 #[test]
 fn fuzzy_max_expansions_keeps_the_highest_boost_term_not_the_first_in_order() {
     let (fields, doc, id, suffix) = open_segment();
     let doc_in = DocInput::open(&doc, &id, &suffix).expect("open .doc");
 
     let query = BooleanQuery::new().with_must([Clause::from(
-        FuzzyQuery::new("body", b"cat".to_vec())
-            .with_max_edits(4)
+        FuzzyQuery::new("body", b"dot".to_vec())
+            .with_max_edits(2)
             .with_max_expansions(1),
     )]);
     let mut c = VecCollector::default();
@@ -264,7 +265,7 @@ fn fuzzy_max_expansions_keeps_the_highest_boost_term_not_the_first_in_order() {
         &mut c,
     )
     .unwrap();
-    assert_eq!(c.docs, vec![0, 2]);
+    assert_eq!(c.docs, vec![0, 1]);
 }
 
 /// [`FuzzyQuery::new`]'s default `max_expansions` is real Lucene's

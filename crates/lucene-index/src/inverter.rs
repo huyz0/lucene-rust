@@ -885,7 +885,8 @@ fn merge_runs(index_options: IndexOptions, mut runs: Vec<FieldInverter>) -> Inve
 }
 
 /// `IndexingChain`'s position arithmetic: clamp at `IndexWriter.MAX_POSITION`
-/// rather than overflow. The same rule `indexing_chain` applies.
+/// rather than overflow. The same rule `indexing_chain` applies; the writer
+/// refuses a document that would reach the limit before buffering it.
 #[inline]
 fn advance_position(position: i32, increment: i32) -> i32 {
     match position.checked_add(increment) {

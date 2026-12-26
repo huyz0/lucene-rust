@@ -199,12 +199,9 @@ impl PrefixQuery {
 /// ordering (term-dictionary order would be close to the *opposite*
 /// selection: term order is uncorrelated with edit distance).
 ///
-/// **`max_edits` is not validated here.** Real `FuzzyQuery`'s constructor
-/// throws when `maxEdits > LevenshteinAutomata.MAXIMUM_SUPPORTED_DISTANCE`
-/// (2), because Lucene ships parametric automaton descriptions only for
-/// distances 1 and 2. This port's matcher is a DP with no such ceiling, so a
-/// larger value works and simply has no Lucene equivalent -- see
-/// [`lucene_codecs::fuzzy::MAXIMUM_SUPPORTED_DISTANCE`].
+/// **`max_edits` above 2 is refused when the query runs** ([`Self::check`]),
+/// as Java's constructor refuses it: Lucene ships parametric automaton
+/// descriptions only for distances 1 and 2.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct FuzzyQuery {
     pub field: String,
@@ -232,6 +229,22 @@ impl FuzzyQuery {
             transpositions: true,
             max_expansions: Self::DEFAULT_MAX_EXPANSIONS,
         }
+    }
+
+    /// `FuzzyQuery`'s constructor check: `maxEdits` above
+    /// [`lucene_codecs::fuzzy::MAXIMUM_SUPPORTED_DISTANCE`] is refused with
+    /// Java's message.
+    ///
+    /// # Errors
+    /// [`crate::Error::IllegalArgument`] for `max_edits > 2`.
+    pub fn check(&self) -> crate::Result<()> {
+        if self.max_edits > lucene_codecs::fuzzy::MAXIMUM_SUPPORTED_DISTANCE {
+            return Err(crate::Error::IllegalArgument(format!(
+                "maxEdits must be between 0 and {}",
+                lucene_codecs::fuzzy::MAXIMUM_SUPPORTED_DISTANCE
+            )));
+        }
+        Ok(())
     }
 
     /// Builder method setting `max_expansions` (see this struct's doc comment

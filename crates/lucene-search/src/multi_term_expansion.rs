@@ -169,6 +169,7 @@ pub(super) fn fuzzy_expanded_terms_instrumented(
     query: &FuzzyQuery,
     prune: bool,
 ) -> Result<(FuzzyExpansion, u8)> {
+    query.check()?;
     let pattern = FuzzyMatch::new(
         &query.term,
         query.max_edits,
@@ -461,6 +462,7 @@ pub(crate) fn fuzzy_expansion_across_leaves(
     query: &FuzzyQuery,
     doc_count: i64,
 ) -> Result<FuzzyCollectionStats> {
+    query.check()?;
     let pattern = FuzzyMatch::new(
         &query.term,
         query.max_edits,

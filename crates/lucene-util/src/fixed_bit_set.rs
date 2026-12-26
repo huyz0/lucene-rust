@@ -65,6 +65,45 @@ pub fn next_set_bit_in_words(words: &[u64], from: usize) -> Option<usize> {
     }
 }
 
+/// Sets (or, with `CLEAR`, clears) the bit of every id in `ids` in `words`;
+/// an id outside `words` (negative, or at or past `words.len() * 64`) is
+/// ignored. Ids may come in any order and repeat.
+///
+/// What a BKD leaf's doc ids into a dense range set is: one bit write per
+/// id, which made a per-id bounds check and a reload of the words pointer
+/// most of the work. The ids' largest value is found first in a
+/// vectorizable pass; when it is inside `words` -- every id of a leaf a
+/// segment wrote -- the writes need no check.
+#[inline]
+pub fn update_bits<const CLEAR: bool>(words: &mut [u64], ids: &[i32]) {
+    let bound = words.len().saturating_mul(64);
+    // Unsigned, so a negative id reads as a huge one and fails the test.
+    let max = ids.iter().fold(0u32, |m, &d| m.max(d as u32));
+    if !ids.is_empty() && (max as usize) < bound {
+        for &d in ids {
+            let i = d as u32 as usize;
+            // SAFETY: `i <= max < words.len() * 64`, so `i >> 6 < words.len()`.
+            let word = unsafe { words.get_unchecked_mut(i >> 6) };
+            if CLEAR {
+                *word &= !(1u64 << (i & 63));
+            } else {
+                *word |= 1u64 << (i & 63);
+            }
+        }
+        return;
+    }
+    for &d in ids {
+        let i = d as u32 as usize;
+        if let Some(word) = words.get_mut(i >> 6) {
+            if CLEAR {
+                *word &= !(1u64 << (i & 63));
+            } else {
+                *word |= 1u64 << (i & 63);
+            }
+        }
+    }
+}
+
 /// The index of the first clear bit at or after `from` in `words`, or
 /// `words.len() * 64` when every bit from `from` on is set -- the
 /// complement's `nextSetBit`, over a bare word slice.

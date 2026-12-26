@@ -5448,3 +5448,49 @@ fn index_searcher_count_takes_the_segment_count_plans() {
         );
     }
 }
+
+/// `MultiTermQueryConstantScoreBlendedWrapper`: a term whose `docFreq` is
+/// the field's `docCount` matches every document the other expansions can,
+/// so it runs alone. Without the rule a short prefix opened a cursor per
+/// expanded term (`prefix body:4` on big5: 666 us against Java's 148 us).
+#[test]
+fn a_multi_term_clause_with_a_term_on_every_document_streams_that_term_alone() {
+    use crate::index_searcher::IndexSearcher;
+    use lucene_index::document::{Document, Store, StringField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+    for i in 0..5_000 {
+        let mut doc = Document::new();
+        doc.add(StringField::new("w", "a", Store::No));
+        doc.add(StringField::new("w", format!("a{:03}", i % 500), Store::No));
+        writer.add_fields_document(&doc).unwrap();
+    }
+    writer.force_merge(1).unwrap();
+    writer.commit().unwrap();
+    let reader = crate::directory_reader::DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let mut segments = opened.as_open_segments();
+    for seg in &mut segments {
+        seg.cache = None;
+    }
+    let norms = vec![None; segments.len()];
+    let searcher = IndexSearcher::new(&segments, &norms).unwrap();
+    for clause in [
+        Clause::Prefix(PrefixQuery::new("w", "a")),
+        Clause::Wildcard(WildcardQuery::new("w", "a*")),
+    ] {
+        let q = BooleanQuery::new().with_must([clause.clone()]);
+        crate::exec::multi_term::STREAMED_TERMS.with(|c| c.set(0));
+        let top = searcher.search(&q, 10).unwrap();
+        let docs: Vec<i32> = top.score_docs.iter().map(|h| h.doc).collect();
+        assert_eq!(docs, (0..10).collect::<Vec<_>>(), "{clause:?}");
+        assert_eq!(
+            crate::exec::multi_term::STREAMED_TERMS.with(std::cell::Cell::get),
+            1,
+            "{clause:?} read every expanded term"
+        );
+        assert_eq!(searcher.count(&q).unwrap(), 5_000, "{clause:?}");
+    }
+}

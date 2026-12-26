@@ -246,6 +246,11 @@ pub enum Error {
     Postings(#[from] postings::Error),
     #[error("unsupported: {0}")]
     Unsupported(&'static str),
+    /// `TooComplexToDeterminizeException`: a regular expression whose
+    /// automaton is too large to build, which Lucene refuses rather than
+    /// running.
+    #[error("Determinizing automaton would result in more than {0} states.")]
+    TooComplexToDeterminize(usize),
     /// Another terms dictionary a per-field group was routed to failed to
     /// decode, while [`crate::per_field_postings::open_groups`] read it.
     #[error("{format} terms dictionary: {message}")]
@@ -3275,17 +3280,16 @@ impl FieldTerms {
             return RegexpIntersect::Dfa(DfaIntersect::new(self, compiled));
         }
         // Too large to determinize whole: determinize only what the
-        // dictionary reaches. Too large even as an NFA: the matcher alone.
+        // dictionary reaches. Too large even as an NFA: refused, as Lucene
+        // refuses a pattern it cannot determinize.
         match pattern.to_nfa() {
             Some((nfa, start, end)) => RegexpIntersect::Lazy(Box::new(DfaIntersect::new(
                 self,
                 LazyDfa::new(nfa, start, end),
             ))),
-            None => RegexpIntersect::Scan(Intersect::new(
-                self,
-                DfaFiltered::new(RegexpMatcher(pattern), None),
-                pattern.literal_prefix(),
-            )),
+            None => RegexpIntersect::TooComplex(Some(Error::TooComplexToDeterminize(
+                crate::automaton::MAX_NFA_STATES,
+            ))),
         }
     }
 
@@ -4063,18 +4067,6 @@ impl Iterator for FuzzyIntersect<'_> {
     }
 }
 
-struct RegexpMatcher<'a>(&'a RegexpPattern);
-impl TermMatcher for RegexpMatcher<'_> {
-    const CAN_SKIP: bool = true;
-
-    fn matches(&mut self, term: &[u8]) -> bool {
-        self.0.matches(term)
-    }
-    fn dead_prefix_len(&self, term: &[u8]) -> Option<usize> {
-        self.0.dead_prefix_len(term)
-    }
-}
-
 /// A [`TermMatcher`] with a superset [`ByteDfa`] in front of it -- what
 /// `CompiledAutomaton` gives `IntersectTermsEnum`.
 ///
@@ -4806,13 +4798,16 @@ fn too_complex() -> Error {
 }
 
 /// [`FieldTerms::regexp_intersect_states`]'s walk: the lockstep automaton
-/// walk when the pattern determinizes, the matcher-driven scan when it is
-/// too large to.
+/// walk when the pattern determinizes, eagerly or lazily, and the refusal
+/// when it is too large to build at all.
+// One per query walk, held on the stack: boxing the common walk would add
+// an allocation for nothing.
+#[allow(clippy::large_enum_variant)]
 enum RegexpIntersect<'a> {
     Dfa(DfaIntersect<'a, std::sync::Arc<CompiledDfa>>),
     Lazy(Box<DfaIntersect<'a, LazyDfa>>),
     Ngram(NgramIntersect<'a>),
-    Scan(Intersect<'a, DfaFiltered<RegexpMatcher<'a>>>),
+    TooComplex(Option<Error>),
 }
 
 impl Iterator for RegexpIntersect<'_> {
@@ -4823,7 +4818,7 @@ impl Iterator for RegexpIntersect<'_> {
             RegexpIntersect::Dfa(w) => w.next(),
             RegexpIntersect::Lazy(w) => w.next(),
             RegexpIntersect::Ngram(w) => w.next(),
-            RegexpIntersect::Scan(w) => w.next(),
+            RegexpIntersect::TooComplex(e) => e.take().map(Err),
         }
     }
 }

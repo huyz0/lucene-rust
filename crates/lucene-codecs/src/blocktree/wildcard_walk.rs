@@ -103,8 +103,8 @@ impl Iterator for WildcardIntersect<'_> {
 }
 
 /// A wildcard pattern's matcher behind its literal-prefix scan. A bare
-/// prefix (`foo*`) matches every term the scan reaches (`PrefixQuery`'s
-/// automaton accepts anything past the prefix), so it tests nothing.
+/// prefix (`foo*`) matches every term the scan reaches whose bytes the
+/// pattern accepts (any for `PrefixQuery`, UTF-8 for `WildcardQuery`).
 pub(super) struct PrefixMatcher<'a> {
     pattern: &'a WildcardPattern,
     any_suffix: bool,
@@ -119,6 +119,10 @@ impl<'a> PrefixMatcher<'a> {
 }
 impl TermMatcher for PrefixMatcher<'_> {
     fn matches(&mut self, term: &[u8]) -> bool {
-        self.any_suffix || self.pattern.matches(term)
+        if self.any_suffix {
+            self.pattern.accepts_bytes(term)
+        } else {
+            self.pattern.matches(term)
+        }
     }
 }
