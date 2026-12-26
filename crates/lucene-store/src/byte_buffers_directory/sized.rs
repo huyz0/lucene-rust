@@ -46,11 +46,17 @@ impl SizedFile {
         &self.name
     }
 
-    /// The file's bytes, to be written in place.
+    /// The file's bytes, to be written in place. The allocation is never
+    /// shared before it is published, so this is always the whole file.
     pub fn bytes_mut(&mut self) -> &mut [u8] {
-        // The allocation is never shared before it is published, so this is
-        // always the whole file.
-        Arc::get_mut(&mut self.bytes).unwrap_or_default()
+        self.name_and_bytes_mut().1
+    }
+
+    /// The file's name, and its bytes to be written in place: both at once,
+    /// for a caller that hands out pieces of the bytes under the name.
+    pub fn name_and_bytes_mut(&mut self) -> (&str, &mut [u8]) {
+        let bytes = Arc::get_mut(&mut self.bytes).unwrap_or_default();
+        (&self.name, bytes)
     }
 
     /// Makes the file readable with its bytes as they are; returns its

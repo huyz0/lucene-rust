@@ -259,6 +259,7 @@ fn a_sized_file_filled_in_pieces_from_threads_reads_back_once_published() {
     let shared: &dyn Directory = &dir;
     let mut file = shared.create_sized_file("_0.fdt", 10).unwrap().unwrap();
     assert_eq!(file.name(), "_0.fdt");
+    assert_eq!(file.name_and_bytes_mut().0, "_0.fdt");
     assert_eq!(format!("{file:?}"), "SizedFile(_0.fdt, 10 bytes)");
     // Listed and unreadable until published.
     assert!(dir.file_exists("_0.fdt"));
