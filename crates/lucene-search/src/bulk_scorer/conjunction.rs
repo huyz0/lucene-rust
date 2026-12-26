@@ -145,12 +145,77 @@ fn conjunction_doc_first<L: BulkLeg, C: ScoringCollector + ?Sized>(
     // Terms of one field read the same norm: look it up once per match,
     // where each of Lucene's `TermScorer`s reads it again.
     let shared_norms = legs.windows(2).all(|w| w[0].shares_norms(&w[1]));
+    // Filters over cached bit sets are tested here, a bit per candidate,
+    // instead of through their scorers. Such a leg stays where it was: its
+    // score is the same anywhere, and later moves only go forward.
+    let sets: Vec<Option<std::sync::Arc<crate::exec::cache::CachedSet>>> =
+        legs.iter().map(BulkLeg::filter_set).collect();
+    if sets.iter().all(Option::is_none) {
+        return doc_first_loop::<false, _, _>(
+            legs,
+            &sets,
+            live_docs,
+            collector,
+            max,
+            doc,
+            shared_norms,
+        );
+    }
+    doc_first_loop::<true, _, _>(legs, &sets, live_docs, collector, max, doc, shared_norms)
+}
+
+/// [`conjunction_doc_first`]'s leapfrog from `doc`; `SETS` when some leg is
+/// a bit-set filter (`sets`), kept out of the loop that has none.
+#[allow(clippy::too_many_arguments)]
+fn doc_first_loop<const SETS: bool, L: BulkLeg, C: ScoringCollector + ?Sized>(
+    legs: &mut [L],
+    sets: &[Option<std::sync::Arc<crate::exec::cache::CachedSet>>],
+    live_docs: Option<&FixedBitSet>,
+    collector: &mut C,
+    max: i32,
+    mut doc: i32,
+    shared_norms: bool,
+) -> Result<i32> {
     'outer: while doc < max {
         if live_docs.is_none_or(|l| l.get_doc(doc)) {
             for i in 1..legs.len() {
+                let set = if SETS {
+                    sets.get(i).and_then(Option::as_deref)
+                } else {
+                    None
+                };
+                if let Some(crate::exec::cache::CachedSet::Bits { bits, .. }) = set {
+                    let at = usize::try_from(doc).unwrap_or(usize::MAX);
+                    if at < bits.len() && bits.get(at) {
+                        continue;
+                    }
+                    // The set's next document, which the lead seeks.
+                    let next = at
+                        .checked_add(1)
+                        .filter(|&n| n < bits.len())
+                        .and_then(|n| bits.next_set_bit(n))
+                        .and_then(|n| i32::try_from(n).ok())
+                        .unwrap_or(NO_MORE_DOCS);
+                    doc = if next >= max {
+                        next
+                    } else {
+                        legs[0].advance(next)?
+                    };
+                    continue 'outer;
+                }
                 let mut other = legs[i].doc_id();
                 if other < doc {
-                    other = legs[i].advance(doc)?;
+                    // A dense clause answers from its block's bits: a miss
+                    // moves only the lead, and no scan for the clause's next
+                    // document (which the lead would then seek) runs.
+                    other = match legs[i].advance_exact_cheap(doc) {
+                        Some(true) => doc,
+                        Some(false) => {
+                            doc = legs[0].next_doc()?;
+                            continue 'outer;
+                        }
+                        None => legs[i].advance(doc)?,
+                    };
                 }
                 if other != doc {
                     doc = legs[0].advance(other)?;

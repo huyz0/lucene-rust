@@ -1172,11 +1172,16 @@ fn constant_bits_score<S: super::Scorer + ?Sized, C: ScoringCollector + ?Sized>(
         collector.add_hits(n);
         at = end;
     }
+    // Hits collected one by one; the tail count is tried every 16th, so a
+    // collector that never allows it (one feeding aggregations) costs one
+    // call per 16 hits, not one per hit.
+    let mut collected = 0u32;
     while at < end {
         let d = at as i32;
         if live_docs.is_none_or(|l| l.get_doc(d)) {
             collector.collect(d, score);
-            if !prune && collector.count_losing_hits(0, score) {
+            collected = collected.wrapping_add(1);
+            if !prune && collected.is_multiple_of(16) && collector.count_losing_hits(0, score) {
                 // An exact count with the queue full: every later hit ties
                 // on score and loses on doc id, so the rest of the window
                 // only adds to the total. Count it by popcount.
@@ -2504,6 +2509,12 @@ impl crate::bulk_scorer::BulkLeg for BoxScorer<'_> {
             return None;
         }
         super::Scorer::advance_exact_cheap(&mut **self, target)
+    }
+    fn filter_set(&self) -> Option<std::sync::Arc<super::cache::CachedSet>> {
+        if self.two_phase() {
+            return None;
+        }
+        super::Scorer::constant_bits(&**self).map(|(set, _)| set)
     }
 }
 

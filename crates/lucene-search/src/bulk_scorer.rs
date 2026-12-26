@@ -260,6 +260,12 @@ pub(crate) trait BulkLeg {
     fn advance_exact_cheap(&mut self, _target: i32) -> Option<bool> {
         None
     }
+    /// A constant-scored leg over a cached bit set: the set, whose bits a
+    /// conjunction can test itself. The leg's score does not depend on where
+    /// it is positioned. `None` for any other leg.
+    fn filter_set(&self) -> Option<std::sync::Arc<crate::exec::cache::CachedSet>> {
+        None
+    }
     /// Whether this leg scores BM25 over the same norms as `other`, so
     /// [`Self::norm_inverse`] of one serves [`Self::score_at`] of both.
     fn shares_norms(&self, _other: &Self) -> bool {

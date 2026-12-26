@@ -795,7 +795,7 @@ fn an_exact_count_over_constant_bits_counts_past_a_full_queue_by_popcount() {
         let mut c = Counted(TopDocsCollector::with_total_hits_threshold(10, u64::MAX), 0);
         bulk.score(Mode::Complete, live_docs, &mut c, 0, LEN as i32)
             .unwrap();
-        assert_eq!(c.1, 10, "only the hits that fill the queue are collected");
+        assert_eq!(c.1, 16, "the hits up to the first try past a full queue");
         assert_eq!(c.0.total_hits().value, matches.len() as u64);
         let top: Vec<i32> = c.0.top_docs().iter().map(|h| h.doc_id).collect();
         assert_eq!(top, matches[..10]);
