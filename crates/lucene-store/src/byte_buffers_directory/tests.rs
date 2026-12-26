@@ -238,3 +238,17 @@ fn a_directory_without_sized_files_ignores_the_length() {
     out.close().unwrap();
     assert_eq!(dir.file_length("a").unwrap(), 2);
 }
+
+#[test]
+fn a_sized_file_too_large_for_memory_is_refused() {
+    let dir = ByteBuffersDirectory::new();
+    let err = dir
+        .create_output_sized("huge", u64::MAX)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        err.contains("huge: 18446744073709551615 bytes do not fit in memory"),
+        "{err}"
+    );
+    assert!(!dir.file_exists("huge"));
+}

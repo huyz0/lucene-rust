@@ -220,14 +220,18 @@ impl Directory for ByteBuffersDirectory {
     }
 
     fn create_output_sized(&self, name: &str, len: u64) -> Result<FsIndexOutput> {
-        let len = usize::try_from(len).map_err(|_| {
-            Error::Io(std::io::Error::new(
+        // Far past any memory, and short of where an allocation of the
+        // length would panic: refused.
+        const MOST: u64 = 0x4000_0000_0000_0000;
+        let sized = usize::try_from(len).ok().filter(|_| len <= MOST);
+        let Some(sized) = sized else {
+            return Err(Error::Io(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
                 format!("{name}: {len} bytes do not fit in memory"),
-            ))
-        })?;
+            )));
+        };
         let entry = self.register(name)?;
-        Ok(self.sized_output_for(name, entry, len))
+        Ok(self.sized_output_for(name, entry, sized))
     }
 
     fn create_temp_output(&self, prefix: &str, suffix: &str) -> Result<FsIndexOutput> {
