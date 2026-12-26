@@ -2,6 +2,12 @@
 
 Start with the [change you want to make](develop.md), then choose the tests that demonstrate it works. Pull requests to [lucene-rust](https://github.com/huyz0/lucene-rust) run a short x64 pipeline. The [CI guide](contributing/gates/ci.md) covers the additional ARM, fuzzing and OpenSearch checks run before a release.
 
+Search unit tests can cap work without timing a build. Run
+`cargo test -p lucene-search --lib boolean_rewrite_work` for an example.
+Use **On-demand Lucene comparison** in Actions or
+`scripts/bench-validate.sh --base origin/main --candidate HEAD --mode boolean-scale --datasets synthetic`
+locally to measure search performance on two revisions.
+
 ## The ground rules
 
 1. **Port by on-disk format.** The Lucene index format is the contract; the Java class graph is not.

@@ -19,7 +19,8 @@ def java(cache):
     if not (classes / "Replay.class").exists():
         classes.mkdir(parents=True, exist_ok=True)
         sp.run(["javac", "--release", "21", "-cp", cp, "-d", classes, HERE / "Replay.java"], check=True)
-    return (["java", "-Xms256m", "-Xmx2g", "--add-modules", "jdk.incubator.vector",
+    # Keep VM diagnostics (including shared PerfData warnings) off the line protocol.
+    return (["java", "-Xlog:all=warning:stderr", "-Xms256m", "-Xmx2g", "--add-modules", "jdk.incubator.vector",
              "--enable-native-access=ALL-UNNAMED", "-cp", str(classes) + os.pathsep + cp, "Replay"], key)
 
 

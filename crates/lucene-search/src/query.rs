@@ -1033,6 +1033,9 @@ fn dedup_clauses(clauses: &mut Vec<Clause>) {
     });
 }
 
+#[cfg(test)]
+crate::work_budget::counter!(GROUP_PROBES);
+
 /// Java's `Deduplicate <occur> clauses by summing up their boosts` block, for
 /// one bucket: unwrap each clause's `BoostQuery` chain multiplying the boosts,
 /// sum per distinct unwrapped clause, and rebuild **only** when that collapsed
@@ -1046,16 +1049,56 @@ fn dedup_clauses(clauses: &mut Vec<Clause>) {
 /// differently for three or more duplicates, which is a score difference, not
 /// a style one.
 ///
-/// A `Vec` scan rather than a hash map, for the same reason
-/// [`dedup_clauses`] uses one: [`Clause`] is only `PartialEq` (it carries
-/// `f32` tie-breakers) and clause lists are bounded by `maxClauseCount`.
+/// Borrow the keys until a duplicate actually requires a rebuild. Java uses
+/// a map for every query. Here only TermQuery has total equality, including
+/// its optional doc frequency. Keep other clauses in a separate linear scan
+/// so a single phrase cannot force a wide term list back onto that scan.
 fn dedup_by_boost_sum(clauses: &mut Vec<Clause>) -> bool {
-    let mut groups: Vec<(Clause, f64)> = Vec::with_capacity(clauses.len());
+    use std::collections::HashMap;
+
+    if clauses.len() < 2 {
+        return false;
+    }
+    let mut groups: Vec<(&Clause, f64)> = Vec::with_capacity(clauses.len());
+    let mut terms = HashMap::new();
+    let mut other = Vec::<usize>::new();
     for clause in clauses.iter() {
         let (inner, boost) = unwrap_boost_chain(clause);
-        match groups.iter_mut().find(|(q, _)| *q == inner) {
-            Some((_, summed)) => *summed += boost,
-            None => groups.push((inner, boost)),
+        // A scan of up to eight clauses costs at most 28 comparisons.
+        let slot = if clauses.len() <= 8 {
+            groups
+                .iter()
+                .position(|(q, _)| {
+                    #[cfg(test)]
+                    GROUP_PROBES.add(1);
+                    *q == inner
+                })
+                .unwrap_or(groups.len())
+        } else if let Clause::Term(term) = inner {
+            #[cfg(test)]
+            GROUP_PROBES.add(1);
+            if terms.is_empty() {
+                terms.reserve(clauses.len());
+            }
+            *terms.entry(term).or_insert(groups.len())
+        } else {
+            other
+                .iter()
+                .copied()
+                .find(|&i| {
+                    #[cfg(test)]
+                    GROUP_PROBES.add(1);
+                    groups[i].0 == inner
+                })
+                .unwrap_or_else(|| {
+                    other.push(groups.len());
+                    groups.len()
+                })
+        };
+        if slot == groups.len() {
+            groups.push((inner, boost));
+        } else {
+            groups[slot].1 += boost;
         }
     }
     if groups.len() == clauses.len() {
@@ -1064,6 +1107,7 @@ fn dedup_by_boost_sum(clauses: &mut Vec<Clause>) -> bool {
     *clauses = groups
         .into_iter()
         .map(|(query, boost)| {
+            let query = query.clone();
             let boost = boost as f32;
             if boost != 1.0 {
                 Clause::Boost(Box::new(BoostQuery::new(query, boost)))
@@ -1078,14 +1122,14 @@ fn dedup_by_boost_sum(clauses: &mut Vec<Clause>) -> bool {
 /// `while (query instanceof BoostQuery) { boost *= bq.getBoost(); query =
 /// bq.getQuery(); }` -- the innermost non-`BoostQuery` clause and the product
 /// of every boost wrapping it.
-fn unwrap_boost_chain(clause: &Clause) -> (Clause, f64) {
+fn unwrap_boost_chain(clause: &Clause) -> (&Clause, f64) {
     let mut boost = 1.0f64;
     let mut current = clause;
     while let Clause::Boost(b) = current {
         boost *= b.boost as f64;
         current = &b.inner;
     }
-    (current.clone(), boost)
+    (current, boost)
 }
 
 /// "Remove FILTER clauses that ... match all documents", beside another `must`

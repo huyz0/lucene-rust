@@ -12,8 +12,13 @@ on:
         default: HEAD
       mode:
         type: choice
-        options: [quick, standard, comprehensive]
+        options: [quick, standard, comprehensive, boolean-scale]
         default: standard
+      instructions:
+        description: 'Linux retired instructions (auto falls back to timing with a noise check)'
+        type: choice
+        options: [auto, required, 'off']
+        default: auto
       datasets:
         default: big5,wiki,http_logs,nyc_taxis,synthetic
         required: true
@@ -46,13 +51,14 @@ jobs:
           BASE_REV: ${{ inputs.base }}
           CANDIDATE_REV: ${{ inputs.candidate }}
           DATASETS: ${{ inputs.datasets }}
+          INSTRUCTIONS: ${{ inputs.instructions }}
           MODE: ${{ inputs.mode }}
           PROFILE: ${{ inputs.profile }}
         run: |
           options=()
           if [[ "$PROFILE" == true ]]; then options+=(--profile); fi
           scripts/bench-validate.sh --base "$BASE_REV" --candidate "$CANDIDATE_REV" \
-            --datasets "$DATASETS" --mode "$MODE" --output results "${options[@]}"
+            --datasets "$DATASETS" --mode "$MODE" --instructions "$INSTRUCTIONS" --output results "${options[@]}"
           cat results/report.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()

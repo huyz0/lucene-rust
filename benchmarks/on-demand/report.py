@@ -102,9 +102,11 @@ def report(out, expected=None):
         if duplicates:
             lines.extend(["", "## Identical term lists", "",
                           "Each label contributes separately to the aggregate.", "", *duplicates])
-    lines.extend(["", "## Largest slowdowns", ""])
+    lines.extend(["", "## Largest wall-time increases", ""])
     for delta, key, label in sorted(regressions, reverse=True)[:12]:
-        lines.append(f"- {label} +{delta:.1f}% on {key[0]}, {key[1]}, top {key[2]}, threshold {key[3]}")
+        dispersion = relative_mad(paired_times(grouped, key, label, "base", rounds))
+        note = f" (noisy, {100*dispersion:.1f}% dispersion)" if dispersion > .05 else ""
+        lines.append(f"- {label} +{delta:.1f}% on {key[0]}, {key[1]}, top {key[2]}, threshold {key[3]}{note}")
     if not regressions:
         lines.append("No cases crossed the regression threshold.")
     lines.extend(["", "See queries.csv for Java and Rust p50, p95, p99 and throughput. "
@@ -113,5 +115,83 @@ def report(out, expected=None):
                   + ("NYC Taxis uses categorical and grid tokens. Wikipedia uses passages. "
                      if "datasets" in args else "The synthetic controls share the body field. ")
                   + "The timings cover Lucene search only.", ""])
+    if "instructions" in args:
+        lines[3:3] = compare_work(out, keys, builds, grouped, rounds) + ["", "## Wall time"]
     (out / "report.md").write_text("\n".join(lines))
     return sorted(regressions, reverse=True)
+
+
+def paired_times(grouped, key, candidate, reference, rounds):
+    a, b = grouped[(*key, candidate)], grouped[(*key, reference)]
+    return [stats.median(a[i]) / stats.median(b[i]) for i in rounds]
+
+
+def relative_mad(values):
+    middle = stats.median(values)
+    return stats.median(abs(v - middle) for v in values) / middle
+
+
+def compare_work(out, keys, builds, grouped, rounds):
+    """Use paired rounds. Report unstable measurements instead of silently filtering them."""
+    counts = defaultdict(dict)
+    for data in {key[0] for key in keys}:
+        path = out / f"{data}-instructions.csv"
+        if path.exists():
+            with path.open() as stream:
+                for case, top, limit, engine, rnd, value in csv.reader(stream):
+                    if value:
+                        counts[data, case, int(top), limit, engine][int(rnd)] = float(value)
+    rerun, slower, missing = [], [], 0
+    stable = defaultdict(list)
+    with (out / "comparison.csv").open("w") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(["dataset", "case", "top", "limit", "candidate", "reference",
+                         "time_ratio", "time_mad_pct", "candidate_insns", "reference_insns",
+                         "instruction_ratio", "instruction_mad_pct", "status"])
+        for key in keys:
+            for candidate in builds[2:]:
+                for reference in ("base", "java"):
+                    a, b = ((*key, name) for name in (candidate, reference))
+                    times = paired_times(grouped, key, candidate, reference, rounds)
+                    noise = relative_mad(times)
+                    metrics = [""] * 4
+                    status = "timing only"
+                    if all(i in counts[a] and i in counts[b] for i in rounds):
+                        ratios = [counts[a][i] / counts[b][i] for i in rounds]
+                        ratio, spread = stats.median(ratios), relative_mad(ratios)
+                        metrics = [round(stats.median(counts[k].values())) for k in (a, b)]
+                        metrics.extend([round(ratio, 5), round(100 * spread, 2)])
+                        status = "instructions" if spread <= .05 else "rerun"
+                        if status == "instructions":
+                            stable[key[0], candidate, reference].append(ratio)
+                            if reference == "base" and ratio > 1.05:
+                                slower.append((ratio, candidate, key))
+                    else:
+                        missing += 1
+                        if noise > .05:
+                            status = "rerun"
+                    if status == "rerun":
+                        rerun.append((candidate, reference, key))
+                    writer.writerow([*key, candidate, reference, round(stats.median(times), 5),
+                                     round(100 * noise, 2), *metrics, status])
+    lines = ["", "## Work and measurement noise", "",
+             "comparison.csv reports candidate/reference, lower is better. Retired user instructions "
+             "include the replay thread's protocol work per batch and exclude worker threads. "
+             "Timing covers search. Noise is the relative median absolute deviation of paired ratios.",
+             "", f"{missing} comparisons lack complete instruction counts. "
+             f"{len(slower)} stable comparisons used over 5% more instructions than Rust base."]
+    if stable:
+        lines.extend(["", "| Dataset | Candidate | Reference | Stable cells | Instruction change (geomean) |",
+                      "|---|---|---|---:|---:|"])
+        for (data, label, ref), ratios in sorted(stable.items()):
+            change = 100 * (stats.geometric_mean(ratios) - 1)
+            lines.append(f"| {data} | {label} | {ref} | {len(ratios)} | {change:+.2f}% |")
+        lines.append("")
+    for ratio, label, key in sorted(slower, reverse=True)[:10]:
+        lines.append(f"- {label} +{100*(ratio-1):.1f}% instructions on {key}")
+    if rerun:
+        warning = (f"Rerun {len(rerun)} noisy comparisons on an idle CPU with more rounds. "
+                   "See comparison.csv rows marked rerun (>5% dispersion).")
+        print(warning)
+        lines.extend(["", warning])
+    return lines

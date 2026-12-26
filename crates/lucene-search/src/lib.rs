@@ -2999,3 +2999,5 @@ mod phrase_search;
 pub use phrase_search::*;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod work_budget;

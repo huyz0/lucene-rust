@@ -2,6 +2,35 @@
 
 Measure a committed or staged Rust search change against another revision and Java Lucene using the same local indexes. No OpenSearch installation, Java plugin, HTTP service or cluster is involved. The optional workflow has only a manual GitHub Actions trigger. Normal PR, push and nightly workflows do not run this suite.
 
+## Unit test work budgets
+
+The normal Rust suite checks instrumented work without starting a JVM or
+depending on a clock. Run `cargo test -p lucene-search --lib boolean_rewrite_work`
+for the distinct-term budget, or `cargo test -p lucene-search --lib work_budget`
+for the counter tests. To add a budget, declare a counter in the module that
+does the work and increment it at the operation being measured.
+
+```rust
+#[cfg(test)]
+crate::work_budget::counter!(DECODED_BLOCKS);
+
+// At the decode site
+#[cfg(test)]
+DECODED_BLOCKS.add(1);
+
+// Inside a unit test
+let hits = DECODED_BLOCKS.check(1..=max_blocks, || search(&query));
+assert_eq!(hits, expected);
+```
+
+A positive lower bound detects a missing probe. Measure on the calling thread,
+or check each worker separately. Nested scopes include their children's work.
+Keep both the declaration and increments under `cfg(test)`. Pin a budget that
+fails on the original defect and test around dispatch boundaries. The Boolean
+example counts one candidate comparison or map entry operation per probe.
+It covers scoring MUST and SHOULD term grouping, including boosted terms.
+Other clause types retain a scan because their equality can involve floats.
+
 ## Run
 
 Use Linux or WSL with Git, a full checkout of the revisions, Python 3.11+, JDK 21+, the repository Rust toolchain, tar and a C toolchain. Profiling also needs glibc, cc and nm. Use trusted revisions because Cargo builds their code. Run these commands from the repository root.
@@ -29,6 +58,7 @@ Use **Actions → On-demand Lucene comparison → Run workflow** after the workf
 
 | Mode | Rows per corpus | OR widths | Measured batches × searches |
 |---|---:|---|---:|
+| boolean-scale | 100,000 | 2, 7, 8, 9, 16, 64, 256, 512, 1000 | 8 × 10 |
 | quick | 10,000 | 2, 8, 64 | 4 × 5 |
 | standard (default) | 100,000 | 2, 4, 7, 8, 16, 64, 128 | 8 × 15 |
 | comprehensive | 500,000 | 1, 2, 4, 7, 8, 16, 32, 64, 128, 256 | 12 × 25 |
@@ -37,10 +67,49 @@ Override with `--docs`, `--widths`, `--rounds` and `--repeats`. The default is a
 
 The first run downloads data, resolves the repo's Lucene core jar and builds Rust drivers. Local binaries, projected documents and immutable Java indexes are cached under `~/.cache/lucene-validate`. Set `VALIDATE_CACHE` to a separate directory to isolate a run. Use a fresh cache if changing compiler configuration or refreshing public input data. Projected content hashes in the manifest let you check that different runs used identical inputs. Do not redistribute cached source material without reviewing its license.
 
+## Boolean scaling and noisy machines
+
+Choose `boolean-scale` in **Actions → On-demand Lucene comparison** or run
+this locally after staging the Rust change. This preset adds single terms,
+highest-frequency lists, phrases and filtered ranges as controls. Use
+`--queries` to override the preset. The selected projection must have at
+least 1,000 eligible terms. Both comparison workflows are manual.
+
+```sh
+scripts/bench-validate.sh --base HEAD --candidate change=INDEX \
+  --mode boolean-scale --datasets geonames,eventdata --cpu 2
+```
+
+`--instructions auto` tries Linux perf counters and falls back to timing with
+a warning if the host denies access. Choose `required` to fail when counters
+are unavailable or a sample ran for less than 99% of its enabled time.
+Choose `off` for timing only. Pin a CPU in the allowed set, especially on
+hybrid CPUs. Hosted runners may restrict hardware counters.
+
+In `comparison.csv` a ratio below one means the candidate used less time or
+fewer instructions than the named reference. Each row compares paired rounds
+by their median ratio. Instruction counts cover retired user instructions on
+the request thread across a batch divided by the search count. They include
+query parsing, construction and reply formatting once per batch. They exclude
+JIT workers, GC workers and parallel search workers. Use a single leaf for
+CPU comparisons and keep repeats equal. A change in instructions alone does
+not establish a latency change.
+
+Rows marked `rerun` have over 5% relative median absolute deviation in the
+instruction ratio, or in the time ratio if instruction data are incomplete.
+Check `time_mad_pct` independently before interpreting latency. Repeat with
+the same width list, dataset and seed on an idle CPU, for example with
+`--warmup 400 --rounds 20 --repeats 30`. Warmup sets a minimum number of Java
+searches per cell. The report highlights stable increases in instructions
+above 5% against the Rust baseline. These are investigation thresholds.
+Timing samples and per-round instruction counts remain in the artifact.
+
 ## What the cases represent
 
 | Name | Projection |
 |---|---|
+| geonames | Place names and alternate names |
+| eventdata | Event messages |
 | big5 | First messages from the OpenSearch Benchmark synthetic Big5 corpus |
 | http_logs | Request strings from the first HTTP Logs file |
 | nyc_taxis | Categories and coarse pickup and drop-off grid cells from NYC Taxis |

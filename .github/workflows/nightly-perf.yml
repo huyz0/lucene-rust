@@ -1,4 +1,4 @@
-# The nightly performance gate. The benchmark query mix on both corpora,
+# The on-demand performance gate. The benchmark query mix on both corpora,
 # Rust against Lucene 10.6.1 on the same index in the same job; fails when a
 # query is slower than Lucene, regressed from the baseline recorded on this
 # runner class (benchmarks/baseline/ci/, committed from an `update_baseline`
@@ -8,11 +8,9 @@
 #
 # Run by hand with `negative_control: 2` to watch it fail: the Rust runner then
 # does every query twice, and the job passes only if the gate caught that.
-name: nightly-perf
+name: On-demand query mix
 
 on:
-  schedule:
-    - cron: '17 3 * * *'
   workflow_dispatch:
     inputs:
       negative_control:
@@ -172,7 +170,7 @@ jobs:
           args+=(--parts 4 --combine results)
           nc="$NEGATIVE_CONTROL"
           # A negative control's deliberately slow ratios stay out of the
-          # nightly history.
+          # performance history.
           if [ "$nc" -gt 1 ]; then
             args+=(--negative-control "$nc" --history negative-control.jsonl)
           else

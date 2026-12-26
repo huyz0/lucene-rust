@@ -13,11 +13,13 @@ import subprocess as sp
 import sys
 import time
 
+import instructions
 from build import build
 from corpus import SOURCES
 from indexes import index, java
 
 MODES = {
+    "boolean-scale": (100000, [2, 7, 8, 9, 16, 64, 256, 512, 1000], 8, 10),
     "quick": (10000, [2, 8, 64], 4, 5),
     "standard": (100000, [2, 4, 7, 8, 16, 64, 128], 8, 15),
     "comprehensive": (500000, [1, 2, 4, 7, 8, 16, 32, 64, 128, 256], 12, 25),
@@ -121,6 +123,8 @@ def replay(args, name, segment_count, commands, out, samples):
     rng = random.Random(args.seed)
     with ExitStack() as stack:
         engines = {k: stack.enter_context(runner(cmd, path)) for k, (cmd, _) in commands.items()}
+        counters = instructions.attach(stack, engines, args.instructions)
+        counts = csv.writer(stack.enter_context((out / f"{label}-instructions.csv").open("w")))
         plan = []
         for key, selected in shapes.items():
             words = [w for _, w in selected]
@@ -145,8 +149,16 @@ def replay(args, name, segment_count, commands, out, samples):
                     order.reverse()
                 for engine in order:
                     limit = commands[engine][1] if threshold is None else threshold
-                    count = (max(30, args.repeats) if engine == "java" else 3) if rnd < 0 else args.repeats
+                    count = (max(args.warmup, args.repeats) if engine == "java" else 3) if rnd < 0 else args.repeats
+                    measure = counters and rnd >= 0
+                    if measure:
+                        before = instructions.snapshot(counters[engine])
                     answer, ns = request(engines[engine], count, top, limit, words)
+                    if measure:
+                        value = instructions.per_search(before, instructions.snapshot(counters[engine]), count)
+                        if value is None and args.instructions == "required":
+                            raise RuntimeError(f"Unscheduled instruction counter for {label} {engine} {key}")
+                        counts.writerow([key, top, "exact" if threshold is None else threshold, engine, rnd, value])
                     try:
                         verify(refs[key, top], answer, threshold, top)
                     except ValueError as e:
@@ -169,13 +181,15 @@ def arguments():
     p.add_argument("--mode", choices=MODES, default="standard")
     p.add_argument("--datasets", default=",".join(SOURCES))
     p.add_argument("--analyzer", choices=["standard", "english"], default="standard")
-    p.add_argument("--queries", default="boolean", help="comma-separated boolean,term,phrase,head,range,prefix,wildcard,fuzzy")
+    p.add_argument("--instructions", choices=["auto", "required", "off"], default="auto")
+    p.add_argument("--queries", help="comma-separated boolean,term,phrase,head,range,prefix,wildcard,fuzzy")
     p.add_argument("--docs", type=int)
     p.add_argument("--widths", type=numbers)
     p.add_argument("--top", type=numbers, default=[10])
     p.add_argument("--thresholds", default="exact,10000", help="exact or integer thresholds, comma separated")
     p.add_argument("--segments", type=numbers, default=[1])
     p.add_argument("--deletes", type=int, default=0, choices=range(0, 100), metavar="PERCENT")
+    p.add_argument("--warmup", type=int, default=30, help="minimum JVM searches per cell before measurement")
     p.add_argument("--rounds", type=int)
     p.add_argument("--repeats", type=int)
     p.add_argument("--seed", type=int, default=959)
@@ -185,6 +199,8 @@ def arguments():
     args = p.parse_args()
     args.cache = Path(os.environ.get("VALIDATE_CACHE", "~/.cache/lucene-validate")).expanduser().resolve()
     args.datasets = args.datasets.split(",")
+    if args.queries is None:
+        args.queries = "boolean,term,head,phrase,range" if args.mode == "boolean-scale" else "boolean"
     args.queries = args.queries.split(",")
     if set(args.queries) - {"boolean", "term", "phrase", "range", "head", "prefix", "wildcard", "fuzzy"}:
         p.error("Unknown query family, see --help")
@@ -197,7 +213,7 @@ def arguments():
             p.error("Lists must contain unique values")
     if set(args.datasets) - SOURCES.keys():
         p.error(f"Choose datasets from {list(SOURCES)}")
-    if min(args.docs, args.repeats, *args.widths, *args.top, *args.segments) < 1 or args.rounds < 2:
+    if min(args.docs, args.warmup, args.repeats, *args.widths, *args.top, *args.segments) < 1 or args.rounds < 2:
         p.error("Positive sizes and at least two rounds required")
     if any(t is not None and not 0 <= t <= 2147483647 for t in args.thresholds):
         p.error("Invalid hit threshold")
