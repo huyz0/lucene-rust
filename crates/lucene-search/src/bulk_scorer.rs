@@ -2303,6 +2303,11 @@ impl MaxScore {
         self
     }
 
+    /// Whether the filter is read a window at a time into a bit set.
+    pub(crate) fn filters_by_bits(&self) -> bool {
+        self.filter_matches.is_some()
+    }
+
     /// The constructor's filter heuristic: a filter on a segment of at least one inner window, is read a window at a time
     /// into a bit set when the sparsest clause is no sparser than it, or
     /// when more than four clauses together are no sparser -- the candidate

@@ -2,6 +2,7 @@
 use lucene_search::{
     collector::TotalHitsRelation,
     directory_reader::DirectoryReader,
+    index_searcher::IndexSearcher,
     multi_segment::search_boolean_query_multi_segment_maxscore_counting_split as search,
     query::{Clause, FuzzyQuery, PhraseQuery, PointsRangeQuery, PrefixQuery, WildcardQuery},
     BooleanQuery, TermQuery,
@@ -23,6 +24,9 @@ pub fn run<T>(before: impl Fn() -> T, after: impl Fn(T, usize)) {
     let segments = opened.as_open_segments();
     let fields = reader.field_norms_by_field(&["body".to_string()]).unwrap();
     let norms: Vec<_> = fields.iter().map(Some).collect();
+    // `IndexSearcher.search` rewrites before it builds scorers, and so does
+    // OpenSearch's JVM before it hands the plugin a query: time the same.
+    let searcher = IndexSearcher::new(&segments, &norms).unwrap();
     for line in io::stdin().lock().lines() {
         let line = line.unwrap();
         let mut parts = line.split_whitespace();
@@ -88,7 +92,8 @@ pub fn run<T>(before: impl Fn() -> T, after: impl Fn(T, usize)) {
         let mark = before();
         for _ in 0..count {
             let start = Instant::now();
-            let answer = search(&segments, &query, &norms, top, limit).unwrap();
+            let rewritten = searcher.rewrite(&query).unwrap();
+            let answer = search(&segments, &rewritten, &norms, top, limit).unwrap();
             times.push(start.elapsed().as_nanos());
             result = Some(std::hint::black_box(answer));
         }
