@@ -1054,6 +1054,42 @@ fn or_cost(query: &BooleanQuery, global: &crate::GlobalStats) -> Option<(u64, u6
     Some((sum, largest))
 }
 
+/// `query` is one scored dismax of terms and nothing else.
+fn lone_term_dismax(query: &BooleanQuery) -> bool {
+    let lone = match (query.must.as_slice(), query.should.as_slice()) {
+        ([c], []) | ([], [c]) => c,
+        _ => return false,
+    };
+    let mut inner = lone;
+    while let Clause::Boost(b) = inner {
+        inner = &b.inner;
+    }
+    query.filter.is_empty()
+        && query.must_not.is_empty()
+        && matches!(inner, Clause::DisjunctionMax(d)
+            if d.disjuncts.iter().all(|c| matches!(c, Clause::Term(_))))
+}
+
+/// `query` is one point set query, required or filtering (under any boost or
+/// constant score), and nothing else.
+fn lone_point_set(query: &BooleanQuery) -> bool {
+    let mut lone = match (query.must.as_slice(), query.filter.as_slice()) {
+        ([c], []) | ([], [c]) => c,
+        _ => return false,
+    };
+    loop {
+        lone = match lone {
+            Clause::Boost(b) => &b.inner,
+            Clause::ConstantScore(c) => &c.inner,
+            _ => break,
+        };
+    }
+    query.should.is_empty()
+        && query.must_not.is_empty()
+        && matches!(lone, Clause::Extended(e)
+            if matches!(**e, crate::extended_query::ExtendedQuery::PointInSet(_)))
+}
+
 /// The exact number of live matches of `query`, counted without scoring, when
 /// the search for an exact total should count apart from ranking; `None` when
 /// it should stay one exhaustive scored pass.
@@ -1082,6 +1118,18 @@ fn split_exact_count(
         |(sum, _)| sum,
     );
     if estimate < min_matches {
+        return Ok(None);
+    }
+    // The ranked pass over a dismax of terms scores every document of each
+    // window, as Lucene's DisjunctionMaxBulkScorer does: no skipping pays
+    // for the count. A lone point set walks the whole tree to build its
+    // matches before either pass can read one, so a count repeats the walk.
+    // Terms that rarely meet (all required, or enough optional ones) leave
+    // both passes walking the same lists to score few documents.
+    if lone_term_dismax(query)
+        || lone_point_set(query)
+        || crate::slices::independent_term_matches(segments, query).is_some_and(|n| n < min_matches)
+    {
         return Ok(None);
     }
     if let Some((sum, largest)) = cost {
