@@ -2402,3 +2402,44 @@ fn filters_that_match_everything_leave_one() {
     let must = BooleanQuery::new().with_must([term()]);
     assert_eq!(rewritten(must.clone().with_filter([all(), all()])), must);
 }
+
+/// A split search ranks first: when the ranking kept every match it met (no
+/// more than its queue holds, so it never pruned), its own total is exact and
+/// the separate count never runs. Past the queue it does run.
+#[test]
+fn a_ranking_that_saw_every_match_needs_no_separate_count() {
+    let (fields, doc, id, suffix, max_doc) = open_real_segment();
+    let doc_in = lucene_codecs::postings::DocInput::open(&doc, &id, &suffix).unwrap();
+    let segments = [OpenSegment {
+        fields: &fields,
+        doc_in: Some(&doc_in),
+        pos_in: None,
+        pay_in: None,
+        live_docs: None,
+        doc_base: 0,
+        max_doc: Some(max_doc),
+        cache: None,
+        reader: None,
+        index_sort_prefix: false,
+        termless: None,
+        similarity: None,
+        points: None,
+    }];
+    let or = BooleanQuery::new().with_should([
+        TQ::new("big", "everywhere"),
+        TQ::new("body", "cat"),
+        TQ::new("body", "dog"),
+    ]);
+    let counted = crate::count_boolean_query_segment(&segments[0], &or).unwrap();
+    assert!(counted > 3, "the fixture matches more than the small queue");
+    for (top_n, counts) in [(counted as usize, 0), (3, 1)] {
+        SPLIT_COUNTS.with(|c| c.set(0));
+        let exhaustive =
+            search_boolean_query_multi_segment(&segments, &or, &[None], top_n).unwrap();
+        let (hits, total) =
+            maxscore_counting_split_at(&segments, &or, &[None], top_n, u64::MAX, 1).unwrap();
+        assert_eq!(hits, exhaustive, "top_{top_n}");
+        assert_eq!(total, exact_total(counted), "top_{top_n}");
+        assert_eq!(SPLIT_COUNTS.with(|c| c.get()), counts, "top_{top_n}");
+    }
+}
