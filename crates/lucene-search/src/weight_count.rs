@@ -424,6 +424,11 @@ fn multi_term_union(
     let Some((field, terms, total_doc_freq)) = crate::expanded_terms(seg.fields, clause)? else {
         return Ok(None);
     };
+    // A term on every document runs alone (`collect_expansion`): it matches
+    // every live document.
+    if terms.len() == 1 && total_doc_freq == i64::from(max) {
+        return Ok(u64::try_from(count_match_all_docs(max, seg.live_docs)).ok());
+    }
     if terms.len() < 2 || total_doc_freq < i64::from(max / 64) {
         return Ok(None);
     }

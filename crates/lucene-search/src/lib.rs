@@ -503,7 +503,8 @@ fn term_doc_ids(
 /// The last is what [`stream_constant_score_clause`] weighs its setup cost
 /// against, so it is gathered during the term scan rather than by re-seeking
 /// each term afterwards.
-type Expansion = (String, Vec<(Vec<u8>, blocktree::SeekedTerm)>, i64);
+type ExpandedTerms = Vec<(Vec<u8>, blocktree::SeekedTerm)>;
+type Expansion = (String, ExpandedTerms, i64);
 
 /// The terms a wildcard-family clause expands to, or `None` when the clause is
 /// not one of that family (or its field is absent from this segment).
@@ -538,15 +539,7 @@ pub(crate) fn expanded_terms(
                 return Ok(None);
             };
             let pattern = WildcardPattern::prefix(&q.prefix);
-            let mut df = 0i64;
-            let terms: Vec<(Vec<u8>, blocktree::SeekedTerm)> = ft
-                .intersect_states(&pattern)
-                .map(|r| {
-                    let (t, s) = r?;
-                    df += s.stats.doc_freq as i64;
-                    Ok((t, s))
-                })
-                .collect::<lucene_codecs::blocktree::Result<_>>()?;
+            let (terms, df) = collect_expansion(ft.intersect_states(&pattern), ft.doc_count)?;
             (q.field.clone(), terms, df)
         }
         Clause::Wildcard(q) => {
@@ -554,15 +547,7 @@ pub(crate) fn expanded_terms(
                 return Ok(None);
             };
             let pattern = WildcardPattern::new(&q.pattern);
-            let mut df = 0i64;
-            let terms: Vec<(Vec<u8>, blocktree::SeekedTerm)> = ft
-                .intersect_states(&pattern)
-                .map(|r| {
-                    let (t, s) = r?;
-                    df += s.stats.doc_freq as i64;
-                    Ok((t, s))
-                })
-                .collect::<lucene_codecs::blocktree::Result<_>>()?;
+            let (terms, df) = collect_expansion(ft.intersect_states(&pattern), ft.doc_count)?;
             (q.field.clone(), terms, df)
         }
         Clause::Regexp(q) => {
@@ -570,20 +555,32 @@ pub(crate) fn expanded_terms(
                 return Ok(None);
             };
             let pattern = q.compile()?;
-            let mut df = 0i64;
-            let terms: Vec<(Vec<u8>, blocktree::SeekedTerm)> = ft
-                .regexp_intersect_states(&pattern)
-                .map(|r| {
-                    let (t, s) = r?;
-                    df += s.stats.doc_freq as i64;
-                    Ok((t, s))
-                })
-                .collect::<lucene_codecs::blocktree::Result<_>>()?;
+            let (terms, df) =
+                collect_expansion(ft.regexp_intersect_states(&pattern), ft.doc_count)?;
             (q.field.clone(), terms, df)
         }
         _ => return Ok(None),
     };
     Ok(Some(out))
+}
+
+/// A multi-term walk's terms and their summed `docFreq`, as
+/// `AbstractMultiTermQueryConstantScoreWrapper` collects them: the walk stops
+/// at a term on every document (`docFreq == docCount`), which then runs alone.
+fn collect_expansion(
+    walk: impl Iterator<Item = lucene_codecs::blocktree::Result<(Vec<u8>, blocktree::SeekedTerm)>>,
+    doc_count: i32,
+) -> Result<(ExpandedTerms, i64)> {
+    let (mut terms, mut df) = (Vec::new(), 0i64);
+    for r in walk {
+        let (t, s) = r?;
+        if s.stats.doc_freq == doc_count {
+            return Ok((vec![(t, s)], i64::from(doc_count)));
+        }
+        df += i64::from(s.stats.doc_freq);
+        terms.push((t, s));
+    }
+    Ok((terms, df))
 }
 
 /// Whether the multi-term `clause` is one the scorer tree runs through the
