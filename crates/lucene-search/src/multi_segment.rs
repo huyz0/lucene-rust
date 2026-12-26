@@ -1044,9 +1044,13 @@ impl OrCost {
         let block = lucene_codecs::postings::BLOCK_SIZE as u64;
         let mean = self.sum.div_ceil(self.present);
         let heap = top_n as u64;
+        // One long list can inflate the mean even when all other terms
+        // together have very few postings. Once the heap fills slowly,
+        // reopening those lists to count costs more than pruning saves.
+        let short_tail = self.sum.saturating_sub(self.largest) <= self.largest / 32;
         if mean <= block {
             false
-        } else if mean <= 2 * block {
+        } else if mean <= 2 * block || short_tail {
             // A sparse head leaves fewer postings to skip per window.
             // Without a reliable size, retain the dense-list estimate.
             let sparse_head = all_docs.is_some_and(|docs| self.largest <= docs / 16);
@@ -1056,6 +1060,8 @@ impl OrCost {
         }
     }
 
+    // Keep term-only planning out of the general query path.
+    #[inline(never)]
     fn plan(
         self,
         segments: &[OpenSegment<'_>],
