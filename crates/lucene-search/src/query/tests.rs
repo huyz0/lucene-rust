@@ -1498,3 +1498,52 @@ fn term_in_set_new_sorts_and_dedupes_once() {
         "a struct literal is sorted by the expansion"
     );
 }
+
+#[test]
+fn boolean_rewrite_work_scales_with_distinct_terms() {
+    for width in [2, 7, 8, 9, 16, 64, 256, 512, 1000, 1024] {
+        let terms = || (0..width).map(|i: usize| TermQuery::new("body", i.to_le_bytes()));
+        for q in [
+            BooleanQuery::new().with_should(terms()),
+            BooleanQuery::new().with_must(terms()),
+        ] {
+            let expected = Clause::Boolean(Box::new(q.clone()));
+            let result = GROUP_PROBES.check(1..=4 * width, || q.rewrite());
+            assert_eq!(result, expected);
+        }
+    }
+}
+
+#[test]
+fn wide_rewrite_keeps_term_keys_order_and_boost_precision() {
+    let term = TermQuery::new("body", [0xff]);
+    let boosted = |factor| Clause::from(BoostQuery::new(term.clone(), factor));
+    let prefix = Clause::from(PrefixQuery::new("body", "prefix"));
+    let mut clauses = vec![
+        boosted(16_777_216.0),
+        prefix.clone(),
+        TermQuery::new("other", [0xff]).into(),
+        term.clone().with_doc_freq(7).into(),
+        term.clone().with_doc_freq(8).into(),
+    ];
+    clauses.extend((0..1000_u32).map(|i| TermQuery::new("body", i.to_le_bytes()).into()));
+    let mut expected = clauses.clone();
+    expected[0] = boosted(16_777_218.0);
+    expected[1] = BoostQuery::new(prefix.clone(), 2.0).into();
+    clauses.extend([boosted(1.0), prefix, boosted(1.0)]);
+    let changed = GROUP_PROBES.check(1000..=1100, || dedup_by_boost_sum(&mut clauses));
+    assert!(changed);
+    assert_eq!(clauses, expected);
+    assert!(!dedup_by_boost_sum(&mut clauses));
+    assert_eq!(clauses, expected);
+}
+
+#[test]
+fn wide_duplicate_terms_obey_minimum_should_match() {
+    let term = TermQuery::new("body", "repeat");
+    let q = BooleanQuery::new().with_should(vec![term.clone(); 1024]);
+    let gated = q.clone().with_minimum_should_match(2);
+    assert_eq!(gated.clone().rewrite(), Clause::Boolean(Box::new(gated)));
+    let rewritten = GROUP_PROBES.check(1024..=1024, || q.rewrite());
+    assert_eq!(rewritten, BoostQuery::new(term, 1024.0).into());
+}

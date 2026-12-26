@@ -40,9 +40,10 @@ ratio is at least 1.0. A port left slower than Java is a bug, not a milestone.
 
 ## Enforced by
 
-- Nothing mechanical (perf regressions don't fail `cargo test`). Profile the
-  new component against Java on the same workload before moving to the next
-  area — treat that as the gate.
+- For a deterministic regression, add a [work budget](../../../benchmarks/on-demand/README.md#unit-test-work-budgets)
+  to `cargo test -p lucene-search --lib`. Verify it catches the original
+  excess work. Profile against Java with the manual replay. Work budgets
+  cover instrumented operations only.
 - Code review: an area finished with a ratio below 1.0 and no written-up
   cause, or a redesign that landed before the area's faithful port and
   benchmark existed, is a review failure (`port-workflow`).

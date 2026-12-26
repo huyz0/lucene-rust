@@ -106,7 +106,13 @@ public final class Replay {
                  var in = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8))) {
                 var searcher = new IndexSearcher(reader);
                 searcher.setQueryCache(null);
-                for (String line; (line = in.readLine()) != null;) run(searcher, line);
+                for (String line; (line = in.readLine()) != null;) {
+                    if (line.equals("@tid")) {
+                        System.out.println(Files.readSymbolicLink(Path.of("/proc/thread-self")).getFileName());
+                    } else {
+                        run(searcher, line);
+                    }
+                }
             }
         }
     }

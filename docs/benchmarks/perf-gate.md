@@ -1,9 +1,12 @@
-# The nightly performance gate 
+# On-demand performance checks
 
-The query-mix harness as a standing gate:
+For a local or Actions replay against Java and a Rust baseline, use the
+[on-demand comparison](../../benchmarks/on-demand/README.md). The
+`boolean-scale` mode exercises short and wide disjunctions. The separate
+**On-demand query mix** workflow keeps the fixed corpus and QPS gate.
 `.github/workflows/nightly-perf.yml` runs the query mix
 (`benchmarks/queries.tsv`) on both corpora (`merged`, `segmented`, 1M
-documents from `scripts/bench-corpus.sh`) every night, through
+documents from `scripts/bench-corpus.sh`) when dispatched through
 `scripts/bench-gate.py`, which wraps `scripts/bench-compare.sh`.
 
 ## What fails the build
@@ -12,23 +15,23 @@ documents from `scripts/bench-corpus.sh`) every night, through
 |---|---|
 | recall | the engines disagree on a query's hit count or top-hit set, or their top scores differ by more than 1e-5 |
 | slower than Lucene | a query's Rust/Lucene qps ratio is below 1.0 |
-| regression | a query's ratio fell more than 10% below the baseline recorded on the same machine class (`benchmarks/baseline/ci/<corpus>.tsv` for the nightly job, `benchmarks/baseline/local/` for the development machine) |
+| regression | a query's ratio fell more than 10% below the baseline recorded on the same machine class (`benchmarks/baseline/ci/<corpus>.tsv` for the hosted job, `benchmarks/baseline/local/` for the development machine) |
 
 The gate compares ratios, not qps. Both engines run in the same job on the
 same machine, so the runner's own speed cancels out. A query that fails on
 timing is measured again, both engines, up to twice more, and fails only if
 its best ratio still fails. Runs of the same build move by about ±9% per
-query, and a single noisy pass must not fail a night.
+query, and a single noisy pass must not fail a run.
 
 Every run appends its ratios to `perf-history-<corpus>.jsonl`. The file is
-carried from night to night in the Actions cache, failed runs included, and
+carried from run to run in the Actions cache, failed runs included, and
 uploaded as the run's artifact. A slide shows up there as a trend before it
 crosses a threshold.
 
 ### Why this bar and not M1's 1.5×
 
 M1's bar is "≥1.5× on at least 80% of queries, none slower". It is not met on
-the current build (numbers below). Gating on it would fail every night, and a
+the current build (numbers below). Gating on it would fail every run, and a
 gate that is always red is ignored. The gate instead holds what the build does
 meet and must keep: nothing slower than Lucene, and nothing slower than it was.
 The 1.5×/80% target stays recorded as not met.
@@ -54,7 +57,7 @@ The local command still runs the full mix in a single process per engine.
 
 ## Result validation
 
-The nightly job sets `BENCH_EXPECT_LAYOUT`. The Java reader checks for one
+The hosted job sets `BENCH_EXPECT_LAYOUT`. The Java reader checks for one
 leaf on the merged index and more than one on the segmented index. A small
 unmerged corpus can contain just one segment. Check the generated manifest
 before using such a corpus for comparisons across segments.
@@ -91,7 +94,7 @@ matched on ordered IDs, sort values and the thresholded total.
 | Six leaves | 38.6 µs | 421.2 µs |
 
 The host was shared with other builds. These measurements use the micro
-runner's top 10. The nightly mix collects 50 hits and needs its own hosted
+runner's top 10. The hosted mix collects 50 hits and needs its own hosted
 baseline. To exercise q76 with the other sorted cases, run
 `scripts/bench-micro.sh --bench sort_pruning --index benchmarks/.corpus/merged`
 and repeat with the segmented index.
@@ -166,10 +169,10 @@ Lucene and there are no recall mismatches in any run below.
 | nightly job #6 (hosted runner), 049b651 | merged | **71/87 (82%)** | 2.57x |
 | nightly job #6 (hosted runner), 049b651 | segmented | **75/87 (86%)** | 2.74x |
 
-**M6's criterion -- the bar met on the nightly job -- is met by run #5**
+**M6's criterion -- the bar met on the hosted job -- is met by run #5**
 ([run](https://github.com/huyz0/lucene-rust/actions/runs/36948975124)), on
 both corpora, with nothing slower than Lucene (merged minimum 1.00x, q76) and
-no recall mismatch. The margin is thin, which is why the nightly gate stays on
+no recall mismatch. The margin is thin, which is why the gate stays on
 "not slower, not regressed" rather than on 1.5x. Before run #5 the
 hosted runner reads lower than the development VM, and it is noisy: between
 runs #3 and #4 the same queries moved 15-25% (q05 1.55x then 1.22x), with
@@ -202,7 +205,7 @@ the gate script changes.
 ## What it cannot catch
 
 - A regression smaller than 10% on a query, or a slow drift of a few percent
-  a night. The history shows those; the gate does not fail on them.
+  per run. The history shows those; the gate does not fail on them.
 - A slowdown both engines share. Both run on the same machine and corpus,
   so a slower machine, or a change that slows both, leaves the ratio unchanged.
 - A query shape outside `benchmarks/queries.tsv`. The REST-level shapes are
@@ -210,7 +213,7 @@ the gate script changes.
 - A regression on a machine class with no baseline. Ratios vary with the CPU,
   so the development machine's baselines (`benchmarks/baseline/local/`) do
   not gate the hosted runner. Until a runner-recorded baseline is committed
-  to `benchmarks/baseline/ci/`, the nightly job applies only the
+  to `benchmarks/baseline/ci/`, the hosted job applies only the
   slower-than-Lucene and recall rules. To record one, run the workflow with
   `update_baseline` and commit the artifact's `benchmarks/baseline/ci/*.tsv`.
   Do the same after a runner change.

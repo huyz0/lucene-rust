@@ -7,7 +7,11 @@ import tempfile
 import unittest
 
 from build import apply_patch, exact_threshold
-from report import report
+from contextlib import ExitStack
+from unittest.mock import patch
+
+from instructions import attach, per_search
+from report import compare_work, report
 from validate import cases, verify
 
 
@@ -61,6 +65,46 @@ class ValidationTests(unittest.TestCase):
                 verify(ref, bad, 10, 2)
         with self.assertRaises(ValueError):
             verify(ref, (30, "gte", hits), None, 2)
+
+    def test_counters_unavailable(self):
+        with ExitStack() as stack, patch("instructions.subprocess.run", side_effect=PermissionError) as cc:
+            self.assertEqual(attach(stack, {}, "off"), {})
+            cc.assert_not_called()
+            self.assertEqual(attach(stack, {}, "auto"), {})
+            with self.assertRaises(PermissionError):
+                attach(stack, {}, "required")
+
+    def test_instruction_measurements(self):
+        self.assertEqual(per_search((10, 1, 1), (110, 101, 101), 5), 20)
+        self.assertIsNone(per_search((10, 1, 1), (110, 101, 90), 5))
+        self.assertIsNone(per_search((0, 0, 0), (0, 0, 0), 1))
+
+    def test_paired_noise_and_fallback(self):
+        key = ("tiny", "rare-9", 10, "exact")
+        builds = ["java", "base", "new"]
+        grouped = {(*key, engine): [[10], [10], [10]] for engine in builds}
+        grouped[(*key, "new")] = [[5], [10], [20]]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)
+            def summary():
+                lines = compare_work(path, [key], builds, grouped, range(3))
+                with (path / "comparison.csv").open() as f:
+                    base, java = csv.DictReader(f)
+                return " ".join(lines), base, java
+            message, base, java = summary()
+            self.assertIn("Rerun 2", message)
+            self.assertEqual(base["status"], "rerun")
+            self.assertEqual(java["instruction_ratio"], "")
+            with (path / "tiny-instructions.csv").open("w") as f:
+                for engine, values in [("base", [100]*3), ("new", [125]*3), ("java", [10, 100, 1000])]:
+                    for rnd, value in enumerate(values):
+                        csv.writer(f).writerow([*key[1:], engine, rnd, value])
+            message, base, java = summary()
+            self.assertIn("Rerun 1", message)
+            self.assertIn("+25.0% instructions", message)
+            self.assertEqual(base["status"], "instructions")
+            self.assertEqual(float(base["instruction_ratio"]), 1.25)
+            self.assertEqual(java["status"], "rerun")
 
     def test_report_and_missing_cells(self):
         with tempfile.TemporaryDirectory() as tmp:
