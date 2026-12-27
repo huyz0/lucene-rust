@@ -1120,6 +1120,9 @@ pub(crate) fn build_clauses<'a, 'q>(
     // suppliers before PointRangeQuery builds its doc set. Resolve only
     // enough cheap terms to prove the minimum, reusing even the misses.
     if q.minimum_should_match > 0
+        && q.must.is_empty()
+        && q.must_not.is_empty()
+        && prefix_run.1.is_empty()
         && ctx.max_doc.is_some()
         && matches!(q.filter.as_slice(), [Clause::PointsRange(_)])
         && q.should.iter().all(|c| matches!(c, Clause::Term(_)))

@@ -14,29 +14,29 @@ track dispatch independently of source anchors.
 | Tree | Files | Method declarations | Linked to one or more decisions | Without a decision |
 |---|---:|---:|---:|---:|
 | Java | 4,105 | 43,177 | 421 | 42,756 |
-| Rust | 2,177 | 52,784 | 516 | 52,268 |
+| Rust | 2,178 | 52,805 | 518 | 52,287 |
 
-The scan recorded 192,352 control-flow sites. All 3,705 existing inventory
+The scan recorded 192,491 control-flow sites. All 3,705 existing inventory
 keys have a corresponding declaration. The 42 additional top-level
 declarations are in benchmark-jmh (40), core.tests (1) and spatial-test-fixtures (1).
 They remain visible in the queue.
 
 ## Coverage of search execution
 
-The **250 decisions** include 9 exact rules, 101 equivalent rules, 56 intentional
-optimizations, 33 extensions, 22 cases of extra work, 26 divergent rules and
+The **250 decisions** include 9 exact rules, 102 equivalent rules, 56 intentional
+optimizations, 33 extensions, 21 cases of extra work, 26 divergent rules and
 3 missing behaviors. Of these, 60 cover vectors or HNSW. All 66 previously
 unverified comparisons now have a scoped source finding. An extension has
 no identical Java contract. Its baseline is the closest relevant Java operation.
 The validation column describes outstanding work.
 
-The checker requires a link for **1,599 routes**.
+The checker requires a link for **1,601 routes**.
 
 | Surface | Routes | Selection |
 |---|---:|---|
 | Java | 446 | Search, paging, rescoring, query rewrite, weight creation, scorer suppliers, bulk scorers and selected counts. Includes nearest-vector reader overloads, vector query search and graph traversal. |
 | Rust methods | 332 | Search crate entry points, engine requests, facets, suggestions, monitor selection, segment matching, grouping, workspace leaf scoring callbacks and vector backend searches including scan, range and rerank. |
-| Rust enum variants | 821 | Search and selected vector crates and codec modules, excluding 164 entries with reasons in other-enums.tsv. |
+| Rust enum variants | 823 | Search and selected vector crates and codec modules, excluding 164 entries with reasons in other-enums.tsv. |
 
 [The selection predicates](../../scripts/check-algorithms.py) define the boundary.
 New enum families in scope require links by default. Routes identify the
@@ -87,11 +87,10 @@ The wider scan added 16 separate comparisons.
    widths. The term boost grouping change in 681dbc9c4 covers a different
    path. Check filters, exclusions, promotions and mixed non-term groups
    independently before changing equality or order.
-3. **Term state retrieval scales with segment count.** Java looks up by
-   ordinal. For one saved state per leaf, one lookup per leaf and 128 leaves,
-   Rust scans 8,256 entries per term in aggregate. Check missing states,
-   segment identity, reused readers and seeks avoided. This alone cannot
-   explain a measured end-to-end gap.
+3. **Term state retrieval uses a shared ordinal map.** At 128 leaves,
+   the missing-term test now counts 128 state probes per term, down from
+   8,256. Below 16 leaves Rust still scans the saved list. Check the
+   crossover with repeated readers and different numbers of expanded terms.
 4. **Minimum-should-match planning sorts every cost.** Compare both Rust
    helpers to Java's bounded queue when only a few cheapest costs matter.
    Include the opposite extreme where a full sort may be competitive.

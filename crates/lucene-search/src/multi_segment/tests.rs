@@ -2702,7 +2702,7 @@ fn mixed_or_with_one_dominant_list_respects_tail_and_heap_boundaries() {
 #[test]
 fn uncached_expansions_and_range_filters_do_not_repeat_the_count() {
     use crate::query::{FuzzyQuery, PointsRangeQuery, PrefixQuery, WildcardQuery};
-    use lucene_index::document::{Document, LongPoint, Store, TextField};
+    use lucene_index::document::{Document, LongPoint, Store, StringField, TextField};
     use lucene_index::index_writer::IndexWriter;
     use lucene_index::merge_policy::upgrade::LATEST;
 
@@ -2719,6 +2719,9 @@ fn uncached_expansions_and_range_filters_do_not_repeat_the_count() {
                 body.push_str(&format!(" rare{i:02} rare99"));
             }
             doc.add(TextField::new("body", body, Store::No));
+            if i == 0 {
+                doc.add(StringField::new("tag", "lake", Store::No));
+            }
             doc.add(LongPoint::new("day", &[i % 16]).unwrap());
             writer.add_fields_document(&doc).unwrap();
         }
@@ -2760,6 +2763,25 @@ fn uncached_expansions_and_range_filters_do_not_repeat_the_count() {
         ),
         Err(crate::Error::MissingPointsInput(_))
     ));
+    // Missing SHOULD terms cannot hide errors in other clause groups.
+    let phrase = Clause::Phrase(crate::query::PhraseQuery::new("tag", vec!["lake", "lake"]));
+    for (must, must_not) in [(vec![phrase.clone()], vec![]), (vec![], vec![phrase])] {
+        let mixed = BooleanQuery {
+            must,
+            must_not,
+            ..missing.clone()
+        };
+        assert!(matches!(
+            search_boolean_query_multi_segment_maxscore_counting_split(
+                &segments,
+                &mixed,
+                &norms,
+                10,
+                u64::MAX,
+            ),
+            Err(crate::Error::IllegalState(message)) if message.contains("without position data")
+        ));
+    }
     // A point filter needs no traversal when the optional terms
     // cannot meet the minimum on this leaf.
     for (minimum, expected_walks, count) in [(1, 1, 1), (2, 0, 0)] {
@@ -2927,22 +2949,31 @@ fn phrase_and_fuzzy_scorers_reuse_reader_term_states() {
     let opened = reader.open_segments().unwrap();
     let segments = opened.as_open_segments();
     assert_eq!(segments.len(), 2);
-    // With an empty query the first hit fills the queue and the second
-    // leaf starts with zero edits. The selected term still scores there.
-    let fuzzy = FuzzyQuery::new("short", "").with_max_expansions(1);
-    let query = BooleanQuery {
-        must: vec![Clause::Fuzzy(fuzzy.clone())],
-        ..Default::default()
-    };
-    let global = global_boolean_stats(&segments, &query).unwrap();
-    assert_eq!(global.fuzzy(&fuzzy).unwrap().terms[0].0, b"a");
-    for segment in &segments {
-        let field = segment.fields.field("short").unwrap();
-        let state = field.seek_term_state(b"a").unwrap().unwrap();
-        assert_eq!(
-            global.term_state("short", b"a", segment.fields),
-            Some(Some(state))
-        );
+    // The first exact hit fills the queue. The selected term still
+    // scores on the second leaf after the edit budget tightens.
+    // For empty input check only state reuse, independent of which
+    // terms the rewrite selects.
+    for text in ["a", ""] {
+        let fuzzy = FuzzyQuery::new("short", text).with_max_expansions(1);
+        let query = BooleanQuery {
+            must: vec![Clause::Fuzzy(fuzzy.clone())],
+            ..Default::default()
+        };
+        let global = global_boolean_stats(&segments, &query).unwrap();
+        let terms = &global.fuzzy(&fuzzy).unwrap().terms;
+        if text == "a" {
+            assert_eq!(terms[0].0, b"a");
+        }
+        for (term, _) in terms {
+            for segment in &segments {
+                let field = segment.fields.field("short").unwrap();
+                let state = field.seek_term_state(term).unwrap();
+                assert_eq!(
+                    global.term_state("short", term, segment.fields),
+                    Some(state)
+                );
+            }
+        }
     }
     // The phrase stops at the missing first term on leaf two. Fuzzy
     // resolves both terms on both leaves, including two recorded misses.
