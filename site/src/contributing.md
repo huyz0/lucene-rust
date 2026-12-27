@@ -51,5 +51,7 @@ process rules.
 
 The [parity ledger](https://github.com/huyz0/lucene-rust/blob/main/docs/parity.md) says, file by
 file, what of Lucene is ported, partial or deliberately not ported.
+The [algorithm audit](https://github.com/huyz0/lucene-rust/tree/main/docs/algorithms)
+tracks individual Java and Rust decisions, their history and remaining review work.
 
 For changes to the engine layout, [review the crate boundaries](architecture.md) and [how the engine fits into its host](engine.md).
