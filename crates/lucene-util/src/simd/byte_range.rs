@@ -30,11 +30,13 @@ pub fn mask(block: &[u8; 32], lo: u8, hi: u8) -> u32 {
 pub fn contains_literal<const N: usize>(bytes: &[u8], literal: [u8; N]) -> bool {
     use std::arch::aarch64::*;
 
-    if N == 0 {
+    // A hit at the first byte needs only one narrow comparison. This
+    // also handles the empty literal before constructing any windows.
+    if bytes.starts_with(&literal) {
         return true;
     }
     let Some(last) = bytes.len().checked_sub(N.saturating_add(15)) else {
-        return bytes.windows(N).any(|window| window == literal);
+        return bytes.windows(N).skip(1).any(|window| window == literal);
     };
     let mut start = 0;
     loop {
