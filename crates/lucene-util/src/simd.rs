@@ -8,7 +8,7 @@
 //!
 //! Each kernel has an AVX2 path, compiled in when the build targets a CPU with
 //! AVX2 (this workspace's `.cargo/config.toml` builds Linux x86_64 for
-//! `x86-64-v3`); the float similarity kernels, the IVF query setup and the
+//! `x86-64-v3`); the float similarity kernels, the IVF query setup, the literal scan and the
 //! fast scan also have an aarch64 NEON path (NEON is that target's
 //! baseline), and a few take AVX-512 when [`crate::cpu`] finds it at run
 //! time. Every other target runs the scalar path. The unsafe code is

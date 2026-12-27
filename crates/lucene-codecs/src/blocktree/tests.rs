@@ -3939,7 +3939,7 @@ fn bounded_wildcard_starts_below_the_dictionary_root() {
 
 #[test]
 fn wildcard_pair_filter_covers_boundaries_and_skips_empty_leaf_scans() {
-    for len in [0, 1, 2, 31, 32, 33, 34, 63, 64, 65, 100] {
+    for len in 0..=100 {
         let mut bytes = vec![0; len];
         assert!(!wildcard_walk::contains_tail(&bytes, [1, 2]));
         for i in 1..len {
@@ -3948,13 +3948,27 @@ fn wildcard_pair_filter_covers_boundaries_and_skips_empty_leaf_scans() {
             bytes[i - 1..=i].fill(0);
         }
     }
-    for len in [3, 4, 34, 35, 36, 67, 96] {
+    for len in 0..=100 {
         let mut bytes = vec![0; len];
         assert!(!wildcard_walk::contains_tail(&bytes, *b"tain"));
         for i in 4..=len {
             bytes[i - 4..i].copy_from_slice(b"tain");
             assert!(wildcard_walk::contains_tail(&bytes, *b"tain"));
             bytes[i - 4..i].fill(0);
+        }
+    }
+    // The first literal has scattered matches, the second spans repeats.
+    // Vary the alignment as well as the size of the final vector.
+    let noise = [0x80, 0xff, 0, 0x80, 1, 0xff, 0x80].repeat(20);
+    for offset in 0..32 {
+        for len in 0..=100 {
+            let bytes = &noise[offset..offset + len];
+            for tail in [[0x80, 0xff, 1, 0], [1, 0xff, 0x80, 0x80]] {
+                assert_eq!(
+                    wildcard_walk::contains_tail(bytes, tail),
+                    bytes.windows(4).any(|window| window == tail)
+                );
+            }
         }
     }
     let fields = multilevel_many();

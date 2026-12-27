@@ -191,8 +191,12 @@ impl<A: TermAutomaton> DfaIntersect<'_, A> {
     }
 }
 
-/// Check 32 possible starting positions at a time. A tail spanning two
-/// entries is harmless since the DFA still checks all surviving terms.
+// A tail spanning two entries is harmless since the DFA still checks
+// all surviving terms.
+#[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+pub(super) use lucene_util::simd::byte_range::contains_literal as contains_tail;
+
+#[cfg(not(all(target_arch = "aarch64", target_feature = "neon")))]
 pub(super) fn contains_tail<const N: usize>(bytes: &[u8], tail: [u8; N]) -> bool {
     use lucene_util::simd::byte_range::mask;
     // Every iteration needs 32 starts and N - 1 trailing bytes.
