@@ -1874,6 +1874,97 @@ mod batches {
     }
 
     #[test]
+    fn function_filter_keeps_prohibited_terms_in_complete_scoring() {
+        use crate::collector::TopDocsCollector;
+
+        let tmp = TempDir::new("function-exclusions");
+        let reader = index(&tmp);
+        let opened = reader.open_segments().unwrap();
+        let segments = opened.as_open_segments();
+        let owned = reader.field_norms_by_field(&["body".to_string()]).unwrap();
+        let norms: Vec<SegmentNorms<'_, '_>> = owned.iter().map(Some).collect();
+        let searcher = IndexSearcher::new(&segments, &norms).unwrap();
+        for must_not in [vec![term("b")], vec![term("b"), term("c")]] {
+            let mut query = BooleanQuery {
+                must: vec![term("a")],
+                must_not,
+                ..Default::default()
+            };
+            let expected = searcher.search(&query, 5300).unwrap();
+            query
+                .filter
+                .push(FunctionMatchQuery::new(dvs::constant(1.0), Arc::new(|v| v > 0.0)).into());
+            let mut hits = TopDocsCollector::with_total_hits_threshold(5300, u64::MAX);
+            searcher.search_collector(&query, &mut hits).unwrap();
+            assert_eq!(hits.total_hits(), expected.total_hits);
+            assert_eq!(hits.top_docs().len(), expected.score_docs.len());
+            for (actual, want) in hits.top_docs().iter().zip(&expected.score_docs) {
+                assert_eq!((actual.doc_id, actual.score), (want.doc, want.score));
+            }
+            assert_eq!(searcher.search(&query, 5300).unwrap(), expected);
+            assert_eq!(searcher.count(&query).unwrap(), expected.total_hits.value);
+        }
+    }
+
+    #[test]
+    fn function_filter_cache_separates_opposite_predicates() {
+        let tmp = TempDir::new("function-filter-cache");
+        let dir = FsDirectory::open(tmp.path());
+        let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", VERSION).unwrap();
+        for i in 0..crate::exec::cache::MIN_SEGMENT_SIZE {
+            let mut doc = Document::new();
+            doc.add(d::TextField::new(
+                "body",
+                if i < 100 { "a" } else { "b" },
+                Store::No,
+            ));
+            writer.add_fields_document(&doc).unwrap();
+        }
+        writer.commit().unwrap();
+        drop(writer);
+
+        // Warm either the child filter or the entire Boolean count on a
+        // fresh reader. Both predicates have the same source and Debug text.
+        for count in [false, true] {
+            for first in [true, false] {
+                let reader = DirectoryReader::open(&dir).unwrap();
+                let opened = reader.open_segments().unwrap();
+                let segments = opened.as_open_segments();
+                assert_eq!(segments.len(), 1);
+                assert!(segments[0].cache.is_some());
+                let owned = reader.field_norms_by_field(&["body".to_string()]).unwrap();
+                let norms: Vec<SegmentNorms<'_, '_>> = owned.iter().map(Some).collect();
+                let searcher = IndexSearcher::new(&segments, &norms).unwrap();
+                for accept in [first, !first] {
+                    let query = BooleanQuery {
+                        must: vec![term("a")],
+                        filter: vec![FunctionMatchQuery::new(
+                            dvs::constant(1.0),
+                            Arc::new(move |v| (v > 0.0) == accept),
+                        )
+                        .into()],
+                        ..Default::default()
+                    };
+                    for _ in 0..6 {
+                        let n = if count {
+                            searcher.count(&query).unwrap()
+                        } else {
+                            searcher.search(&query, 100).unwrap().score_docs.len() as u64
+                        };
+                        assert_eq!(
+                            n,
+                            if accept { 100 } else { 0 },
+                            "count={count} first={first}"
+                        );
+                    }
+                }
+                // Both the hit set and the empty set must remain reusable.
+                assert!(segments[0].cache.unwrap().stats().0 >= 2);
+            }
+        }
+    }
+
+    #[test]
     fn searches_collect_the_same_hits_with_and_without_batches() {
         let tmp = TempDir::new("function-batches-searches");
         let reader = index(&tmp);

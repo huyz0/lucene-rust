@@ -2301,12 +2301,11 @@ pub(crate) fn doc_values_rewrite<'a>(
     } else {
         return Ok(None);
     };
-    let accepts = term_matcher(&q.source)?;
     let store = |e| crate::Error::from(lucene_codecs::blocktree::Error::Store(e));
     // `query.getTermsEnum(values.termsEnum())`: the dictionary from the
     // first term the source can match (`seekCeil`), until it can match no
     // later one -- not every ordinal of the field.
-    let (from, within) = term_range(&q.source)?;
+    let (from, within, mut accepts) = term_matcher(&q.source)?;
     let mut dict = lucene_codecs::terms_dict::TermsDict::open(data, terms).map_err(store)?;
     let size = dict.size();
     // `TermsDict::seek_ceil`, spelled out: the doc-values dictionary's own,
@@ -2331,11 +2330,13 @@ pub(crate) fn doc_values_rewrite<'a>(
         if !within(term) {
             break;
         }
-        if accepts(term) {
+        if accepts(term)? {
             collected.push(ord);
         }
         ord = ord.saturating_add(1);
     }
+    // Release any lazy automaton states before allocating the ordinal set.
+    drop(accepts);
     let (Some(&min_ord), Some(&max_ord)) = (collected.first(), collected.last()) else {
         return Ok(None);
     };
@@ -2393,80 +2394,78 @@ pub(crate) fn doc_values_rewrite<'a>(
 /// A predicate over a term's bytes.
 type TermPredicate = Box<dyn Fn(&[u8]) -> bool>;
 
-/// Where in sorted term order `source` can match: the term to seek to
-/// (`None`: the first), and while a term is still in range -- the source's
-/// literal prefix, or a range's upper bound. A source without either reads
-/// to the end.
-fn term_range(source: &MultiTermSource) -> Result<(Option<Vec<u8>>, TermPredicate)> {
-    let prefix = |p: Vec<u8>| -> (Option<Vec<u8>>, TermPredicate) {
+/// The first possible term, the stopping condition and the acceptance
+/// test for a doc-values rewrite. Derive all three from the same pattern.
+type TermScan = (
+    Option<Vec<u8>>,
+    TermPredicate,
+    lucene_codecs::regexp::TermMatcher,
+);
+
+fn term_matcher(source: &MultiTermSource) -> Result<TermScan> {
+    let prefix = |p: Vec<u8>, accepts: lucene_codecs::regexp::TermMatcher| -> TermScan {
         if p.is_empty() {
-            (None, Box::new(|_: &[u8]| true))
+            (None, Box::new(|_| true), accepts)
         } else {
-            (Some(p.clone()), Box::new(move |t: &[u8]| t.starts_with(&p)))
+            (
+                Some(p.clone()),
+                Box::new(move |t| t.starts_with(&p)),
+                accepts,
+            )
         }
     };
     Ok(match source {
-        MultiTermSource::Prefix(p) => prefix(p.prefix.clone()),
+        MultiTermSource::Prefix(p) => prefix(p.prefix.clone(), Box::new(|_| Ok(true))),
         MultiTermSource::Wildcard(w) => {
-            prefix(lucene_codecs::wildcard::WildcardPattern::new(&w.pattern).literal_prefix())
+            let pattern = lucene_codecs::wildcard::WildcardPattern::new(&w.pattern);
+            prefix(
+                pattern.literal_prefix(),
+                Box::new(move |t| Ok(pattern.matches(t))),
+            )
         }
-        MultiTermSource::Regexp(r) => prefix(r.compile()?.literal_prefix()),
+        MultiTermSource::Regexp(r) => {
+            let pattern = r.compile()?;
+            prefix(pattern.literal_prefix(), pattern.term_matcher()?)
+        }
         MultiTermSource::TermRange(r) => {
             let upper = r.upper.clone();
             let include_upper = r.include_upper;
+            let r = r.clone();
             (
                 r.lower.clone(),
-                Box::new(move |t: &[u8]| match &upper {
+                Box::new(move |t| match &upper {
                     None => true,
                     Some(hi) if include_upper => t <= hi.as_slice(),
                     Some(hi) => t < hi.as_slice(),
                 }),
+                Box::new(move |t| Ok(r.accepts(t))),
             )
-        }
-        MultiTermSource::Automaton(_) => (None, Box::new(|_: &[u8]| true)),
-        MultiTermSource::TermSet(q) => {
-            let last = q.terms.last().cloned();
-            (
-                q.terms.first().cloned(),
-                Box::new(move |t: &[u8]| last.as_deref().is_some_and(|l| t <= l)),
-            )
-        }
-    })
-}
-
-/// Whether a term is one `source` enumerates.
-fn term_matcher(source: &MultiTermSource) -> Result<TermPredicate> {
-    Ok(match source {
-        MultiTermSource::Prefix(p) => {
-            let prefix = p.prefix.clone();
-            Box::new(move |t: &[u8]| t.starts_with(&prefix))
-        }
-        MultiTermSource::Wildcard(w) => {
-            let pattern = lucene_codecs::wildcard::WildcardPattern::new(&w.pattern);
-            Box::new(move |t: &[u8]| pattern.matches(t))
-        }
-        MultiTermSource::Regexp(r) => {
-            let pattern = lucene_codecs::regexp::RegexpPattern::new(r.pattern.as_bytes())?;
-            Box::new(move |t: &[u8]| pattern.matches(t))
-        }
-        MultiTermSource::TermRange(r) => {
-            let r = r.clone();
-            Box::new(move |t: &[u8]| r.accepts(t))
         }
         MultiTermSource::Automaton(a) => {
             use lucene_util::automaton::{AutomatonType, CompiledAutomaton};
             let compiled = CompiledAutomaton::with_options(&a.automaton, false, true, a.binary)
                 .map_err(|e| crate::Error::InvalidQuery(format!("automaton: {e:?}")))?;
-            Box::new(move |t: &[u8]| match compiled.automaton_type {
-                AutomatonType::NONE => false,
-                AutomatonType::ALL => true,
-                AutomatonType::SINGLE => compiled.term.as_deref() == Some(t),
-                AutomatonType::NORMAL => compiled.byte_runnable().is_some_and(|r| r.run(t)),
-            })
+            (
+                None,
+                Box::new(|_| true),
+                Box::new(move |t| {
+                    Ok(match compiled.automaton_type {
+                        AutomatonType::NONE => false,
+                        AutomatonType::ALL => true,
+                        AutomatonType::SINGLE => compiled.term.as_deref() == Some(t),
+                        AutomatonType::NORMAL => compiled.byte_runnable().is_some_and(|r| r.run(t)),
+                    })
+                }),
+            )
         }
         MultiTermSource::TermSet(q) => {
+            let last = q.terms.last().cloned();
             let q = q.clone();
-            Box::new(move |t: &[u8]| q.contains(t))
+            (
+                q.terms.first().cloned(),
+                Box::new(move |t| last.as_deref().is_some_and(|l| t <= l)),
+                Box::new(move |t| Ok(q.contains(t))),
+            )
         }
     })
 }

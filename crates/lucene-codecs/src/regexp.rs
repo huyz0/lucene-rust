@@ -270,15 +270,23 @@ pub struct RegexpPattern {
 
 /// The pattern's compiled automaton, built on first use and shared by every
 /// segment's walk -- and, through a small process-wide cache keyed by the
-/// pattern text, by later queries for the same pattern (what Tantivy does
-/// for its `RegexQuery`). Determinizing once per segment was the fuzzy
+/// pattern text, syntax flags and case mode, by later queries for the same
+/// pattern. Determinizing once per segment was the fuzzy
 /// query's mistake before `cached_dfa`; a regexp repeated across queries
 /// need not pay even once. Invisible to equality: two patterns are equal
 /// when they parse to the same tree.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 struct CompileCache {
-    source: String,
+    key: CompileKey,
     cell: std::sync::OnceLock<Option<std::sync::Arc<crate::automaton::CompiledDfa>>>,
+}
+
+// No string prefix can distinguish an option from arbitrary literal text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct CompileKey {
+    source: String,
+    flags: u32,
+    case_insensitive: bool,
 }
 
 impl PartialEq for CompileCache {
@@ -305,12 +313,13 @@ const COMPILED_CACHE_BYTES: usize = if cfg!(test) { 256 << 10 } else { 16 << 20 
 fn entry_bytes(entry: &CompiledEntry) -> usize {
     entry
         .0
+        .source
         .len()
         .saturating_add(entry.1.as_ref().map_or(0, |d| d.ram_bytes()))
 }
 
 type CompiledEntry = (
-    String,
+    CompileKey,
     Option<std::sync::Arc<crate::automaton::CompiledDfa>>,
 );
 
@@ -319,6 +328,9 @@ fn compiled_cache() -> &'static std::sync::Mutex<Vec<CompiledEntry>> {
         std::sync::OnceLock::new();
     CACHE.get_or_init(|| std::sync::Mutex::new(Vec::new()))
 }
+
+/// A fallible dictionary predicate, reused for all terms in one walk.
+pub type TermMatcher = Box<dyn FnMut(&[u8]) -> crate::blocktree::Result<bool>>;
 
 impl RegexpPattern {
     /// Parses `pattern` into a compiled pattern, or a [`RegexpError`] for
@@ -353,12 +365,19 @@ impl RegexpPattern {
     }
 
     fn parse_with_flags(pattern: &str, flags: u32) -> Result<Self, RegexpError> {
-        // `RegExp`'s constructor short-circuits the empty pattern to
-        // `makeString("")` rather than running the parser over it.
+        let compiled = CompileCache {
+            key: CompileKey {
+                source: pattern.to_owned(),
+                flags,
+                case_insensitive: false,
+            },
+            cell: std::sync::OnceLock::new(),
+        };
+        // `RegExp` short-circuits the empty pattern to `makeString("")`.
         if pattern.is_empty() {
             return Ok(Self {
                 root: Node::Str(String::new()),
-                compiled: CompileCache::default(),
+                compiled,
             });
         }
         let chars: Vec<char> = pattern.chars().collect();
@@ -372,17 +391,7 @@ impl RegexpPattern {
             // Only reachable via a stray, unmatched ')' at the top level.
             return Err(RegexpError::EndOfStringExpected { pos: p.pos });
         }
-        Ok(Self {
-            root,
-            compiled: CompileCache {
-                source: if flags == ALL {
-                    pattern.to_string()
-                } else {
-                    format!("\u{0}flags{flags}\u{0}{pattern}")
-                },
-                cell: std::sync::OnceLock::new(),
-            },
-        })
+        Ok(Self { root, compiled })
     }
 
     /// Tests whether `term` matches this pattern **in full** -- real
@@ -490,7 +499,7 @@ impl RegexpPattern {
 
     /// [`Self::to_dfa`], compiled for a term-dictionary walk
     /// ([`crate::automaton::CompiledDfa`]) and cached -- on this pattern for
-    /// every segment, and process-wide by pattern text for later queries.
+    /// every segment, and process-wide for the same text and options.
     /// `None` when the pattern is too large to determinize.
     /// Whether `term` matches, by the compiled automaton a term dictionary
     /// expands this pattern with ([`crate::blocktree::FieldTerms::regexp_intersect_states`]);
@@ -500,13 +509,43 @@ impl RegexpPattern {
         self.compiled().map(|c| c.dfa.run(term))
     }
 
+    /// A whole-term predicate for a doc-values dictionary. Reuse the same
+    /// bounded eager or lazy automaton as the indexed term walk, including
+    /// its complexity errors. Build the transition tables once per walk.
+    pub fn term_matcher(&self) -> crate::blocktree::Result<TermMatcher> {
+        use crate::automaton::{
+            LazyDfa, TermAutomaton, DEAD, MAX_LAZY_SET_ENTRIES, MAX_NFA_STATES,
+        };
+        use crate::blocktree::Error::TooComplexToDeterminize;
+
+        if let Some(compiled) = self.compiled() {
+            return Ok(Box::new(move |term| Ok(compiled.dfa.run(term))));
+        }
+        let (nfa, start, end) = self
+            .to_nfa()
+            .ok_or(TooComplexToDeterminize(MAX_NFA_STATES))?;
+        let mut dfa = LazyDfa::new(nfa, start, end);
+        Ok(Box::new(move |term| {
+            let mut state = dfa.start();
+            for &byte in term {
+                state = dfa
+                    .step(state, byte)
+                    .ok_or(TooComplexToDeterminize(MAX_LAZY_SET_ENTRIES))?;
+                if state == DEAD {
+                    return Ok(false);
+                }
+            }
+            Ok(dfa.is_accept(state))
+        }))
+    }
+
     pub(crate) fn compiled(&self) -> Option<std::sync::Arc<crate::automaton::CompiledDfa>> {
         self.compiled
             .cell
             .get_or_init(|| {
-                let source = &self.compiled.source;
+                let key = &self.compiled.key;
                 if let Ok(mut cache) = compiled_cache().lock() {
-                    if let Some(i) = cache.iter().position(|(s, _)| s == source) {
+                    if let Some(i) = cache.iter().position(|(s, _)| s == key) {
                         let entry = cache.remove(i);
                         let hit = entry.1.clone();
                         cache.push(entry);
@@ -519,10 +558,9 @@ impl RegexpPattern {
                 if let Ok(mut cache) = compiled_cache().lock() {
                     // Another thread may have compiled the same pattern since
                     // the lookup above; keep one entry per pattern.
-                    let entry = (source.clone(), built.clone());
+                    let entry = (key.clone(), built.clone());
                     let bytes = entry_bytes(&entry);
-                    if !cache.iter().any(|(s, _)| s == source) && bytes <= COMPILED_CACHE_BYTES / 4
-                    {
+                    if !cache.iter().any(|(s, _)| s == key) && bytes <= COMPILED_CACHE_BYTES / 4 {
                         let mut held: usize = cache.iter().map(entry_bytes).sum();
                         while !cache.is_empty()
                             && (cache.len() >= COMPILED_CACHE_ENTRIES
@@ -575,7 +613,10 @@ impl RegexpPattern {
         Self {
             root: ascii_case_fold(&self.root),
             compiled: CompileCache {
-                source: format!("\u{0}ascii-ci\u{0}{}", self.compiled.source),
+                key: CompileKey {
+                    case_insensitive: true,
+                    ..self.compiled.key.clone()
+                },
                 cell: std::sync::OnceLock::new(),
             },
         }

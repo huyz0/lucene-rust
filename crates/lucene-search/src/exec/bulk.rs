@@ -313,7 +313,7 @@ impl<'a> Bulk<'a> {
                     leg,
                     &mut **filter,
                     run,
-                    live_docs,
+                    |doc| live_docs.is_none_or(|live| live.get_doc(doc)),
                     collector,
                     min,
                     max,
@@ -1347,6 +1347,33 @@ fn bit_filtered_term<C: ScoringCollector + ?Sized>(
     }
 }
 
+/// Exact exclusions can decode postings in batches. Two-phase
+/// exclusions need confirmation on each candidate before it is marked.
+fn mark_excluded(
+    excl: &mut dyn super::Scorer,
+    end: i32,
+    batch: &mut DocScores,
+    mut mark: impl FnMut(usize),
+) -> Result<()> {
+    if excl.two_phase() {
+        let mut doc = excl.doc_id();
+        while doc < end {
+            if excl.matches()? {
+                mark(doc as usize);
+            }
+            doc = excl.next_doc()?;
+        }
+    } else {
+        while excl.doc_id() < end {
+            excl.next_docs_unscored(end, None, batch)?;
+            for &doc in &batch.docs {
+                mark(doc as usize);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// `ReqExclBulkScorer.score` (Lucene 10.6): windows of 4096 documents, each
 /// with the excluded clause's matches bulk-loaded and inverted into the mask
 /// (and-ed with the live documents) the required bulk scorer collects
@@ -1411,30 +1438,41 @@ fn req_excl_score<C: ScoringCollector + ?Sized>(
                 }
             }
         }
+        // WindowBits: the batched term can test a window-relative mask
+        // directly. A late exclusion must not allocate a segment-sized mask.
+        if let Bulk::TwoPhaseTerm(leg, filter, run) = req {
+            let base = lo >> 6;
+            if !marked {
+                mark_excluded(excl, window_max, &mut excluded, |d| {
+                    prohibited[(d >> 6) - base] |= 1 << (d & 63);
+                })?;
+            }
+            up_to = crate::bulk_scorer::score_term_two_phase_window(
+                leg,
+                &mut **filter,
+                run,
+                |doc| {
+                    let d = doc as usize;
+                    prohibited[(d >> 6) - base] & (1 << (d & 63)) == 0
+                        && live_docs.is_none_or(|live| live.get_doc(doc))
+                },
+                collector,
+                window_min,
+                window_max,
+            )?;
+            continue;
+        }
         window.clear_range(previous.0, previous.1.min(window.len()));
         if window.len() < hi {
             *window = FixedBitSet::new(hi.max(window.len().saturating_mul(2)));
         }
-        // An exact iterator can decode a postings block at a time. A
-        // two-phase iterator first needs confirmation on the current doc.
         if marked {
             window.or_words_at(lo >> 6, &prohibited);
-        } else if !excl.two_phase() {
-            while excl.doc_id() < window_max {
-                excl.next_docs_unscored(window_max, None, &mut excluded)?;
-                for &doc in &excluded.docs {
-                    // FBS: the batch ends before window_max, covered by window.
-                    window.set(doc as usize);
-                }
-            }
         } else {
-            let mut d = excl.doc_id();
-            while d < window_max {
-                if excl.matches()? {
-                    window.set(d as usize);
-                }
-                d = excl.next_doc()?;
-            }
+            mark_excluded(excl, window_max, &mut excluded, |doc| {
+                // FBS: the batch ends before window_max, covered by window.
+                window.set(doc);
+            })?;
         }
         let length = hi - lo;
         let valid = live_docs.map_or(length, |l| length.min(l.len().saturating_sub(lo)));
@@ -1941,17 +1979,20 @@ pub(crate) fn bulk_boolean_own<'a>(
                         mode,
                     );
                 }
-                return Ok(Some(Bulk::TwoPhaseTerm(
+                // Like FilteredTerm, the positive side still needs the
+                // common MUST_NOT handling below.
+                Some(Bulk::TwoPhaseTerm(
                     Box::new(c.into_leg()),
                     filter_scorer,
                     Box::default(),
-                )));
+                ))
+            } else {
+                Some(Bulk::FilteredTerm(
+                    Box::new(c.into_leg()),
+                    filter_scorer,
+                    DocScores::default(),
+                ))
             }
-            Some(Bulk::FilteredTerm(
-                Box::new(c.into_leg()),
-                filter_scorer,
-                DocScores::default(),
-            ))
         } else if mode.needs_scores()
             && must.len() == 1
             && filter.iter().all(|(c, _)| !c.is_leg())

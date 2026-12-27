@@ -801,3 +801,42 @@ fn an_exact_count_over_constant_bits_counts_past_a_full_queue_by_popcount() {
         assert_eq!(top, matches[..10]);
     }
 }
+
+#[test]
+fn predicate_keys_keep_identity_without_retaining_captures() {
+    use crate::function::FunctionMatchQuery;
+    use crate::query::{BooleanQuery, BoostQuery, ConstantScoreQuery, DisjunctionMaxQuery};
+    let capture = Arc::new(1.0);
+    let weak = Arc::downgrade(&capture);
+    let a = Clause::from(FunctionMatchQuery::new(
+        crate::values_source::constant(1.0),
+        Arc::new(move |v| v == *capture),
+    ));
+    let b = Clause::from(FunctionMatchQuery::new(
+        crate::values_source::constant(1.0),
+        Arc::new(|v| v < 0.0),
+    ));
+    let nested = |x: Clause, y: Clause| {
+        let disj = Clause::from(DisjunctionMaxQuery::new(vec![x], 0.0));
+        let boost = Clause::from(BoostQuery::new(disj, 2.0));
+        let must = Clause::from(ConstantScoreQuery::new(boost, 1.0));
+        Clause::from(BooleanQuery::new().with_must([must]).with_must_not([y]))
+    };
+    let key = clause_key(&nested(a.clone(), b.clone()));
+    assert_eq!(key, CacheKey::for_clause(&nested(a.clone(), b.clone())));
+    let mut swapped = CacheKey::for_clause(&nested(b, a));
+    assert_eq!(key.text, swapped.text);
+    swapped.hash = key.hash;
+    assert_ne!(key, swapped);
+    // Evict the cloned query from the per-thread memo. The segment key
+    // alone must neither retain captures nor let the address be reused.
+    for i in 0..KEY_MEMO {
+        clause_key(&Clause::Prefix(PrefixQuery::new(
+            "field",
+            format!("evict{i}"),
+        )));
+    }
+    assert!(weak.upgrade().is_none());
+    let set = CachedSet::Docs(Vec::new());
+    assert!(Entry::charge(&key, &set) > Entry::charge(&CacheKey::new(key.text.clone()), &set));
+}

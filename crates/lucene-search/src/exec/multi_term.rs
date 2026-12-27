@@ -621,18 +621,22 @@ impl Scorer for TermUnion<'_> {
     }
 
     fn next_doc(&mut self) -> Result<i32> {
-        let cur = self.doc;
-        for leg in self.legs.iter_mut() {
-            if leg.doc_id() <= cur {
-                leg.next_doc()?;
-            }
+        // The winning legs already return their next document. Fold the
+        // minimum into this pass so a term union visits each leg just once.
+        let mut next = NO_MORE_DOCS;
+        for leg in &mut self.legs {
+            let doc = leg.doc_id();
+            next = next.min(if doc <= self.doc {
+                leg.next_doc()?
+            } else {
+                doc
+            });
         }
-        if let Some(b) = self.bits.as_mut() {
-            if b.doc_id() <= cur {
-                b.next_doc()?;
-            }
+        if let Some(b) = &mut self.bits {
+            let doc = b.doc_id();
+            next = next.min(if doc <= self.doc { b.next_doc()? } else { doc });
         }
-        self.doc = self.min_doc();
+        self.doc = next;
         Ok(self.doc)
     }
 

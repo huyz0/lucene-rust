@@ -1,0 +1,8 @@
+id	status	change	regression
+S25	fixed	Apply MUST_NOT to the batched two-phase term scorer through the common exclusion path.	lucene-search::function::tests::batches::function_filter_keeps_prohibited_terms_in_complete_scoring
+S36	fixed	Include predicate identity and source equality in filter and compound result keys.	lucene-search::function::tests::batches::function_filter_cache_separates_opposite_predicates
+EX34	fixed	Derive doc-values bounds and acceptance from the same configured regexp.	lucene-search::tests::regexp_rewrites_keep_syntax_flags_and_accept_late_alternatives
+EX108	fixed	Keep syntax flags during indexed term enumeration and query visitation.	lucene-search::tests::regexp_rewrites_keep_syntax_flags_and_accept_late_alternatives
+EX939	fixed	Keep syntax flags separate from literal pattern text in the compiled automaton cache.	lucene-codecs::regexp::tests::compiled_keys_keep_literal_text_separate_from_flags_and_case_mode
+EX943	fixed	Use bounded eager or lazy automata for doc-values regexps and propagate complexity errors.	lucene-codecs::regexp::tests::dictionary_predicate_uses_lazy_states_or_reports_complexity, lucene-search::tests::regexp_rewrites_keep_syntax_flags_and_accept_late_alternatives
+EX949	fixed	Keep case mode separate from literal pattern text in the compiled automaton cache.	lucene-codecs::regexp::tests::compiled_keys_keep_literal_text_separate_from_flags_and_case_mode

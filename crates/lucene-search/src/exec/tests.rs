@@ -1502,25 +1502,70 @@ fn multi_term_edges_and_the_term_union() {
         .unwrap()
         .1;
     let field = ctx.fields.field("body").unwrap();
-    let legs = terms
-        .iter()
-        .map(|(_, t)| {
-            let c = field
-                .lazy_postings_for(
-                    t,
-                    ctx.doc_in.unwrap(),
-                    lucene_codecs::postings::PostingsFlags::DocsOnly,
-                )
-                .unwrap();
-            crate::bulk_scorer::TermLeg::filter(c, t.stats.doc_freq as i64)
-        })
-        .collect();
+    let leg = |t: &lucene_codecs::blocktree::SeekedTerm| {
+        let c = field
+            .lazy_postings_for(
+                t,
+                ctx.doc_in.unwrap(),
+                lucene_codecs::postings::PostingsFlags::DocsOnly,
+            )
+            .unwrap();
+        crate::bulk_scorer::TermLeg::filter(c, t.stats.doc_freq as i64)
+    };
+    let legs = terms.iter().map(|(_, t)| leg(t)).collect();
     let mut u = super::multi_term::TermUnion::new(legs, None);
     assert_eq!(u.next_doc().unwrap(), first);
     assert_eq!(u.advance(first + 100).unwrap(), later);
     assert_eq!(u.score().unwrap(), 0.0);
     assert_eq!(u.max_score(NO_MORE_DOCS).unwrap(), 0.0);
     assert!(u.cost() > 0);
+
+    // All 16 legs of a blended union, with repeated postings and an
+    // overlapping bitset. Check every successor, including ties and EOF.
+    use super::cache::{CachedScorer, CachedSet};
+    use lucene_codecs::postings::PostingsFlags;
+    let mut bits = lucene_util::fixed_bit_set::FixedBitSet::new(seg.max_doc.unwrap() as usize);
+    let mut docs = Vec::new();
+    for doc in (0..seg.max_doc.unwrap()).step_by(7) {
+        // FBS: the loop ends at the bitset length.
+        bits.set(doc as usize);
+        docs.push(doc);
+    }
+    let set = CachedSet::Bits {
+        cardinality: docs.len() as i64,
+        bits,
+    };
+    let legs = terms
+        .iter()
+        .take(8)
+        .cycle()
+        .take(16)
+        .map(|(term, state)| {
+            docs.extend(
+                field
+                    .postings_with_flags(term, ctx.doc_in, PostingsFlags::DocsOnly)
+                    .unwrap()
+                    .unwrap()
+                    .docs,
+            );
+            leg(state)
+        })
+        .collect();
+    let extra = CachedScorer::new(std::sync::Arc::new(set));
+    let mut union = super::multi_term::TermUnion::new(legs, Some(Box::new(extra)));
+    docs.sort_unstable();
+    docs.dedup();
+    let mut previous = -1;
+    for (i, doc) in docs.into_iter().enumerate() {
+        let got = if i % 3 == 1 {
+            union.advance(previous + 1).unwrap()
+        } else {
+            union.next_doc().unwrap()
+        };
+        assert_eq!(got, doc);
+        previous = doc;
+    }
+    assert_eq!(union.next_doc().unwrap(), NO_MORE_DOCS);
 }
 
 /// A filter that stops answering by membership mid-way falls back to the

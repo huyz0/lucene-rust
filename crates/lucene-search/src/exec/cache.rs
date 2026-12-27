@@ -135,6 +135,7 @@ impl Entry {
             + 2 * (size_of::<(CacheKey, Entry)>() + 1);
         set.ram_bytes()
             .saturating_add(key.text.len())
+            .saturating_add(key.predicates.as_ref().map_or(0, |p| p.bytes))
             .saturating_add(OVERHEAD)
     }
 }
@@ -449,6 +450,75 @@ impl std::fmt::Debug for SegmentQueryCache {
     }
 }
 
+/// FunctionMatchQuery.equals includes the predicate. Its debug text only
+/// describes the source. A weak reference keeps the allocation identity
+/// unique until eviction, without keeping the closure's captures alive.
+#[derive(Debug)]
+struct PredicateKey {
+    filter: std::sync::Weak<crate::function::DoublePredicate>,
+    source: String,
+}
+
+impl PartialEq for PredicateKey {
+    fn eq(&self, other: &Self) -> bool {
+        self.filter.ptr_eq(&other.filter) && self.source == other.source
+    }
+}
+
+#[derive(Debug, Default)]
+struct Predicates {
+    keys: Vec<PredicateKey>,
+    bytes: usize,
+}
+
+impl Predicates {
+    // Visit in clause order, including negative clauses. Two Boolean queries
+    // can print alike even when the predicates have exchanged positions.
+    fn collect(&mut self, clause: &Clause) {
+        use crate::extended_query::ExtendedQuery;
+        match clause {
+            Clause::Boolean(b) => {
+                for c in b
+                    .must
+                    .iter()
+                    .chain(&b.filter)
+                    .chain(&b.should)
+                    .chain(&b.must_not)
+                {
+                    self.collect(c);
+                }
+            }
+            Clause::DisjunctionMax(d) => {
+                for c in &d.disjuncts {
+                    self.collect(c);
+                }
+            }
+            Clause::ConstantScore(c) => self.collect(&c.inner),
+            Clause::Boost(b) => self.collect(&b.inner),
+            Clause::Extended(e) => {
+                if let ExtendedQuery::FunctionMatch(q) = e.as_ref() {
+                    let source = q.source.equality_key();
+                    // A Weak still reserves the inline allocation after drop.
+                    self.bytes = self
+                        .bytes
+                        .saturating_add(size_of_val(q.filter.as_ref()))
+                        .saturating_add(2 * size_of::<usize>())
+                        .saturating_add(source.capacity());
+                    self.keys.push(PredicateKey {
+                        filter: Arc::downgrade(&q.filter),
+                        source,
+                    });
+                } else {
+                    for c in e.children() {
+                        self.collect(c);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 /// A clause's cache key: its formatted text and that text's hash, taken
 /// once when the key is made. Every segment's cache and the usage policy
 /// take the stored hash, so a search hashes each clause once, not once a
@@ -457,6 +527,7 @@ impl std::fmt::Debug for SegmentQueryCache {
 struct CacheKey {
     text: Arc<str>,
     hash: u64,
+    predicates: Option<Arc<Predicates>>,
 }
 
 impl CacheKey {
@@ -466,7 +537,36 @@ impl CacheKey {
         CacheKey {
             text,
             hash: h.finish(),
+            predicates: None,
         }
+    }
+
+    fn for_clause(clause: &Clause) -> Self {
+        let mut key = Self::new(format!("{clause:?}").into());
+        let mut predicates = Predicates::default();
+        predicates.collect(clause);
+        if !predicates.keys.is_empty() {
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            key.hash.hash(&mut h);
+            for p in &predicates.keys {
+                // Only the policy and the map's bucket use the hash. Equality
+                // always checks the weak identities and full source keys.
+                p.filter.as_ptr().cast::<()>().hash(&mut h);
+                p.source.hash(&mut h);
+            }
+            key.hash = h.finish();
+            predicates.bytes = predicates
+                .bytes
+                .saturating_add(size_of::<Predicates>() + 2 * size_of::<usize>())
+                .saturating_add(
+                    predicates
+                        .keys
+                        .capacity()
+                        .saturating_mul(size_of::<PredicateKey>()),
+                );
+            key.predicates = Some(Arc::new(predicates));
+        }
+        key
     }
 }
 
@@ -491,7 +591,10 @@ impl std::ops::Deref for CacheKey {
 
 impl PartialEq for CacheKey {
     fn eq(&self, other: &Self) -> bool {
-        self.hash == other.hash && self.text == other.text
+        self.hash == other.hash
+            && self.text == other.text
+            && self.predicates.as_ref().map(|p| &p.keys)
+                == other.predicates.as_ref().map(|p| &p.keys)
     }
 }
 
@@ -534,7 +637,7 @@ thread_local! {
         const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// `clause`'s cache key, its `Debug` form (`Query.equals` and `hashCode`
+/// `clause`'s debug text and predicate identities (`Query.equals` and `hashCode`
 /// for the cache's map). Formatted once per clause a search asks about,
 /// not once per segment: a clause at the same address and equal to one
 /// keyed before takes that key. Equal clauses format alike but for a float
@@ -551,7 +654,7 @@ fn clause_key(clause: &Clause) -> CacheKey {
     if let Some(key) = found {
         return key;
     }
-    let key = CacheKey::new(format!("{clause:?}").into());
+    let key = CacheKey::for_clause(clause);
     KEYS.with(|k| {
         let mut k = k.borrow_mut();
         if k.len() >= KEY_MEMO {

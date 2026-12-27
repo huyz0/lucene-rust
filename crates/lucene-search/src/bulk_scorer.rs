@@ -1457,7 +1457,7 @@ pub(crate) fn score_term_two_phase_window<C: ScoringCollector + ?Sized>(
     leg: &mut TermLeg<'_>,
     filter: &mut dyn crate::exec::Scorer,
     run: &mut TwoPhaseRun,
-    live_docs: Option<&FixedBitSet>,
+    accept: impl Fn(i32) -> bool,
     collector: &mut C,
     min: i32,
     max: i32,
@@ -1488,7 +1488,7 @@ pub(crate) fn score_term_two_phase_window<C: ScoringCollector + ?Sized>(
         let mut last;
         let mut read = 0usize;
         loop {
-            if live_docs.is_none_or(|l| l.get_doc(doc)) {
+            if accept(doc) {
                 run.docs.push(doc);
                 run.freqs.push(leg.cursor.freq().unwrap_or(1));
             }
