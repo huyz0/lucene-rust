@@ -1,9 +1,6 @@
 # lucene-search -- scoring and execution
 
-[Index](../parity.md). Scorer tree (`exec/`), bulk scorers,
-similarities, multi-segment fan-out. Queries:
-[search-queries.md](search-queries.md); collectors, sorting, facets and
-aggregations: [search-collectors.md](search-collectors.md).
+[Index](../parity.md). [Algorithm audit](../algorithms/README.md) · [Queries](search-queries.md) · [Collectors](search-collectors.md)
 
 | Java | Rust | Status |
 |---|---|---|
