@@ -1,0 +1,22 @@
+01|A scorer-only diagnostic override can also divert dispatch.
+02|The normal interval progression agrees. Java freezes growth on overflow and Rust saturates.
+07|Slot validation uses field-address equality. The index requires at least 16 entries with the field.
+09|Required plain-term preflight needs a non-plain required sibling and excludes prefix-run entries.
+11|Request flags only. See PST01 for what the codec actually loads.
+13|Java supports broader two-phase inputs. Restrict this comparison to the no-score all-term branch.
+14|The shared norm optimization applies on the doc-first path.
+16|The 256-doc tail allowance excludes pulsed singletons. Heap dispatch takes precedence over the sparse pivot. Current local changes have no commit.
+17|Complete all-term fast path at eight or more terms. A more general all-leg path follows grouping.
+19|The Complete lone-point route requires minimum one.
+20|Equality of minimum and width first becomes a conjunction. Lead-tail probing depends on skew or a positive competitive threshold.
+26|Sloppy matching loads positions before its first hit and uses a separate slice vector past eight terms.
+27|Java caps the threshold by maxClauseCount. Rust fixes 16. Missing stream inputs can send all terms to the head.
+33|Byte estimate excludes rounding and scratch.
+35|Minimum 10000 plus twice leaf maxDoc greater than integer mean where reader information is supplied. The doubled signed size deserves review at extreme sizes.
+39|Ordinary exclusion cost at least 7/8, mixed at least 1/4, subject to byte and policy gates.
+40|Conversion requires the queue already full, K above 16 and shift above eight.
+41|Exhaustive mode suppresses pruning.
+42|Explicit API. Dominant known totals require known document counts and no live mask. Check uncached lone phrases separately.
+43|Production threshold 100000 positional candidates with no active profiler. Greedy balance by maxDoc.
+44|Prepared slices here run serially against a shared queue.
+45|This path can also construct a second scoring tree.

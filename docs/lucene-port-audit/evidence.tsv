@@ -1,0 +1,753 @@
+id	path	line	excerpt
+S01	java/core/src/java/org/apache/lucene/search/IndexSearcher.java	593	public TopDocs searchAfter(ScoreDoc after, Query query, int numHits) throws IOException {
+S01	java/core/src/java/org/apache/lucene/search/IndexSearcher.java	759	query = rewrite(query, firstCollector.scoreMode().needsScores());
+S01	crates/lucene-search/src/index_searcher.rs	350	pub fn search(&self, query: &BooleanQuery, n: usize) -> Result<TopDocs> {
+S01	crates/lucene-search/src/index_searcher.rs	673	pub(crate) fn search_prepared<C: ScoringCollector + ?Sized>(
+S02	java/core/src/java/org/apache/lucene/search/TimeLimitingBulkScorer.java	70	public int score(LeafCollector collector, Bits acceptDocs, int min, int max) throws IOException {
+S02	java/core/src/java/org/apache/lucene/search/IndexSearcher.java	854	if (queryTimeout != null) {
+S02	crates/lucene-search/src/exec/bulk.rs	2763	pub(crate) fn score_segment_time_limited<C: ScoringCollector + ?Sized>(
+S02	crates/lucene-search/src/index_searcher.rs	702	if let Some(timeout) = &self.timeout {
+S03	java/core/src/java/org/apache/lucene/search/IndexSearcher.java	725	private TopFieldDocs searchAfter(
+S03	java/core/src/java/org/apache/lucene/search/IndexSearcher.java	854	if (queryTimeout != null) {
+S03	crates/lucene-search/src/index_searcher.rs	480	pub fn search_sorted(
+S03	crates/lucene-search/src/index_searcher.rs	521	pub fn search_sorted_counting_all(
+S03	crates/lucene-search/src/index_searcher.rs	401	pub fn search_with_statistics(
+S03	crates/lucene-search/src/top_field.rs	4908	pub(crate) fn search_sorted_leaves_with_statistics(
+S04	java/core/src/java/org/apache/lucene/search/BooleanQuery.java	127	private final Map<Occur, Collection<Query>> clauseSets; // used for equals/hashCode
+S04	java/core/src/java/org/apache/lucene/search/BooleanQuery.java	734	public boolean equals(Object o) {
+S04	crates/lucene-search/src/query/equality.rs	87	&& Set.equal(&self.must_not, &other.must_not)
+S04	crates/lucene-search/src/query.rs	1194	fn for_slice(clauses: &[Clause]) -> Self {
+S04	crates/lucene-search/src/query.rs	1266	fn dedup_and_intersects(clauses: &mut Vec<Clause>, excluded: &[Clause]) -> bool {
+S05	java/core/src/java/org/apache/lucene/search/BooleanQuery.java	268	public Query rewrite(IndexSearcher indexSearcher) throws IOException {
+S05	java/core/src/java/org/apache/lucene/search/BooleanWeight.java	312	if (scorers.get(Occur.SHOULD).size() == minShouldMatch) {
+S05	java/core/src/java/org/apache/lucene/search/IndexSearcher.java	894	private Query rewrite(Query original, boolean needsScores) throws IOException {
+S05	crates/lucene-search/src/query.rs	2448	fn rewrite_no_scoring(&mut self) -> bool {
+S05	crates/lucene-search/src/exec/build.rs	1057	let optional = if mode == Mode::NoScores
+S05	crates/lucene-search/src/exec/bulk.rs	1836	let mut msm = q.minimum_should_match;
+S06	java/core/src/java/org/apache/lucene/index/TermStates.java	98	IndexReaderContext context = indexSearcher.getTopReaderContext();
+S06	crates/lucene-search/src/prefetch.rs	21	fn collect<'q>(query: &'q BooleanQuery, out: &mut Vec<QueryTerm<'q>>) {
+S06	crates/lucene-search/src/prefetch.rs	62	pub(crate) fn prefetch_among<'s, 'd: 's>(
+S06	crates/lucene-search/src/index_searcher.rs	352	let _ = crate::prefetch::prefetch_query(self.segments, query);
+S07	java/core/src/java/org/apache/lucene/index/TermStates.java	175	public IOSupplier<TermState> get(LeafReaderContext ctx) throws IOException {
+S07	java/core/src/java/org/apache/lucene/search/TermQuery.java	298	public Weight createWeight(IndexSearcher searcher, ScoreMode scoreMode, float boost)
+S07	crates/lucene-search/src/multi_segment.rs	625	pub(crate) fn global_term_stats_states(
+S07	crates/lucene-search/src/global_stats.rs	164	pub(crate) fn insert_term_states(
+S07	crates/lucene-search/src/global_stats.rs	209	pub(crate) fn leaf_states(
+S08	java/core/src/java/org/apache/lucene/search/BooleanWeight.java	56	for (BooleanClause c : query) {
+S08	java/core/src/java/org/apache/lucene/search/TermQuery.java	63	if (scoreMode.needsScores()) {
+S08	java/core/src/java/org/apache/lucene/search/IndexSearcher.java	894	private Query rewrite(Query original, boolean needsScores) throws IOException {
+S08	crates/lucene-search/src/multi_segment.rs	934	fn walk(q: &BooleanQuery, out: &mut Collected) {
+S08	crates/lucene-search/src/multi_segment.rs	993	for (field, term, doc_freq) in collected.terms {
+S08	crates/lucene-search/src/index_searcher.rs	915	let (prepared, global) = self.prepare(query)?;
+S08	crates/lucene-search/src/lib.rs	2323	let query = &*without_scores_rewrite(query);
+S08	crates/lucene-search/src/lib.rs	2270	pub fn without_scores_rewrite(query: &BooleanQuery) -> std::borrow::Cow<'_, BooleanQuery> {
+S08	crates/lucene-search/src/exec/build.rs	1057	let optional = if mode == Mode::NoScores
+S09	java/core/src/java/org/apache/lucene/search/BooleanWeight.java	289	public ScorerSupplier scorerSupplier(LeafReaderContext context) throws IOException {
+S09	crates/lucene-search/src/exec/build.rs	1112	// `BooleanWeight.scorerSupplier` asks every clause for its supplier
+S09	crates/lucene-search/src/exec/build.rs	1140	if q.minimum_should_match > 0
+S09	crates/lucene-search/src/exec/build.rs	1217	let child = child(ctx, c, boost, *m, *top)?;
+S10	java/core/src/java/org/apache/lucene/search/IndexOrDocValuesQuery.java	183	public Scorer get(long leadCost) throws IOException {
+S10	java/core/src/java/org/apache/lucene/search/BooleanScorerSupplier.java	130	private Scorer getInternal(long leadCost) throws IOException {
+S10	crates/lucene-search/src/exec/build.rs	1202	if deferred && index_or_doc_values_of(c).is_some() {
+S10	crates/lucene-search/src/exec/extended.rs	386	pub(crate) fn index_or_doc_values<'a>(
+S10	crates/lucene-search/src/doc_value_query.rs	955	pub fn plan_index_or_doc_values(index_cost: Option<i64>, lead_cost: i64) -> IndexOrDocValuesPlan {
+S11	java/core/src/java/org/apache/lucene/search/TermQuery.java	155	if (scoreMode.needsScores()) {
+S11	crates/lucene-search/src/exec/build.rs	825	fn term<'a>(
+S11	crates/lucene-search/src/exec/build.rs	855	let flags = if mode == Mode::TopScores {
+S11	crates/lucene-search/src/bulk_scorer.rs	847	pub(crate) fn max_score(&mut self, up_to: i32) -> f32 {
+S12	java/core/src/java/org/apache/lucene/search/ConjunctionDISI.java	107	minCost = Math.min(allIterator.cost(), minCost);
+S12	java/core/src/java/org/apache/lucene/search/ConjunctionDISI.java	171	// find agreement between the two iterators with the lower costs
+S12	crates/lucene-search/src/exec/conjunction.rs	38	// `CollectionUtil.timSort(iterators, by cost)`: stable.
+S12	crates/lucene-search/src/exec/conjunction.rs	77	fn do_next(&mut self, mut doc: i32) -> Result<i32> {
+S13	java/core/src/java/org/apache/lucene/search/DenseConjunctionBulkScorer.java	66	static final int WINDOW_SIZE = 4096;
+S13	java/core/src/java/org/apache/lucene/search/BooleanScorerSupplier.java	431	if (requiredScoring.isEmpty()
+S13	crates/lucene-search/src/exec/bulk.rs	522	fn dense_conjunction_score<C: ScoringCollector + ?Sized>(
+S13	crates/lucene-search/src/exec/bulk.rs	2006	if !mode.needs_scores()
+S14	java/core/src/java/org/apache/lucene/search/BlockMaxConjunctionBulkScorer.java	71	scorers[i].advanceShallow(windowMin);
+S14	java/core/src/java/org/apache/lucene/search/BooleanScorerSupplier.java	414	requiredScoring.add(ss.get(leadCost));
+S14	crates/lucene-search/src/exec/bulk.rs	1991	} else if all_legs(&must) && all_legs(&filter) {
+S14	crates/lucene-search/src/bulk_scorer/conjunction.rs	36	pub(crate) fn score<L: BulkLeg, C: ScoringCollector + ?Sized>(
+S14	crates/lucene-search/src/bulk_scorer/conjunction.rs	170	fn doc_first_loop<const SETS: bool, L: BulkLeg, C: ScoringCollector + ?Sized>(
+S15	java/core/src/java/org/apache/lucene/search/BooleanScorer.java	104	this.head = new HeadPriorityQueue(scorers.size() - minShouldMatch + 1);
+S15	java/core/src/java/org/apache/lucene/search/BooleanScorer.java	299	final int windowBase = top.doc & ~MASK; // find the window that the next match belongs to
+S15	crates/lucene-search/src/exec/bulk.rs	1858	} else if msm <= 1 && all_legs(&should) && !mode.needs_scores() {
+S15	crates/lucene-search/src/exec/bulk.rs	646	fn union_score<C: ScoringCollector + ?Sized>(
+S16	java/core/src/java/org/apache/lucene/search/BooleanScorer.java	299	final int windowBase = top.doc & ~MASK; // find the window that the next match belongs to
+S16	crates/lucene-search/src/lib.rs	1172	if let Some(input) = doc_in {
+S16	crates/lucene-search/src/direct_terms.rs	45	let mut singles = Vec::new();
+S16	crates/lucene-search/src/direct_terms.rs	139	} else if sparse {
+S16	crates/lucene-search/src/direct_terms.rs	226	if cursors.len() > 8 && active.saturating_mul(2) < cursors.len() {
+S17	java/core/src/java/org/apache/lucene/search/BooleanScorerSupplier.java	297	BulkScorer optionalBulkScorer() throws IOException {
+S17	java/core/src/java/org/apache/lucene/search/MaxScoreBulkScorer.java	474	boolean partitionScorers() {
+S17	crates/lucene-search/src/exec/bulk.rs	1800	if mode == Mode::Complete
+S17	crates/lucene-search/src/exec/bulk.rs	1865	} else if msm <= 1 && all_legs(&should) {
+S17	crates/lucene-search/src/bulk_scorer.rs	2697	fn partition_scorers<L: MaxScoreLeg>(&mut self, legs: &[L]) -> bool {
+S18	java/core/src/java/org/apache/lucene/search/MaxScoreBulkScorer.java	73	if (this.filter != null && maxDoc >= INNER_WINDOW_SIZE) {
+S18	java/core/src/java/org/apache/lucene/search/BooleanScorerSupplier.java	329	BulkScorer filteredOptionalBulkScorer() throws IOException {
+S18	crates/lucene-search/src/bulk_scorer.rs	2241	pub(crate) fn with_filter<L: MaxScoreLeg>(
+S18	crates/lucene-search/src/exec/bulk.rs	1919	let state = MaxScore::new(&mut legs).with_max_doc(ctx.max_doc);
+S19	java/core/src/java/org/apache/lucene/search/BooleanScorerSupplier.java	329	BulkScorer filteredOptionalBulkScorer() throws IOException {
+S19	crates/lucene-search/src/exec/bulk.rs	1896	let range_bits = match filter.as_slice() {
+S19	crates/lucene-search/src/exec/bulk.rs	1931	if range_bits && !state.filters_by_bits() {
+S20	java/core/src/java/org/apache/lucene/search/BooleanScorerSupplier.java	304	if (scoreMode == ScoreMode.TOP_SCORES) {
+S20	java/core/src/java/org/apache/lucene/search/WANDScorer.java	329	public boolean matches() throws IOException {
+S20	crates/lucene-search/src/exec/bulk.rs	1872	} else if msm > 1 && all_legs(&should) && mode.needs_scores() {
+S20	crates/lucene-search/src/bulk_scorer.rs	1705	pub(crate) fn new(msm: usize) -> Self {
+S20	crates/lucene-search/src/bulk_scorer.rs	1892	pub(crate) fn score<C: ScoringCollector + ?Sized>(
+S21	java/core/src/java/org/apache/lucene/search/BooleanScorerSupplier.java	576	if ((scoreMode == ScoreMode.TOP_SCORES && topLevelScoringClause) || minShouldMatch > 1) {
+S21	java/core/src/java/org/apache/lucene/search/WANDScorer.java	90	static long scaleMaxScore(float maxScore, int scalingFactor) {
+S21	java/core/src/java/org/apache/lucene/search/WANDScorer.java	111	private static long scaleMinScore(float minScore, int scalingFactor) {
+S21	crates/lucene-search/src/exec/build.rs	1750	fn opt<'a>(
+S21	crates/lucene-search/src/exec/wand.rs	54	pub(crate) fn scale_max_score(max_score: f32, scaling_factor: i32) -> i64 {
+S21	crates/lucene-search/src/exec/wand.rs	301	fn insert_tail_with_overflow(&mut self, s: usize) -> Option<usize> {
+S21	crates/lucene-search/src/exec/wand.rs	411	fn matches(&mut self) -> Result<bool> {
+S22	java/core/src/java/org/apache/lucene/search/DisjunctionScorer.java	34	protected DisjunctionScorer(List<Scorer> subScorers, ScoreMode scoreMode, long leadCost)
+S22	java/core/src/java/org/apache/lucene/search/DisjunctionDISIApproximation.java	55	Collection<? extends DisiWrapper> subIterators, long leadCost) {
+S22	crates/lucene-search/src/exec/build.rs	1768	Ok(Box::new(DisjunctionScorer::new(
+S22	crates/lucene-search/src/exec/disjunction.rs	402	pub(crate) fn new(scorers: Vec<Box<S>>, combine: Combine, needs_scores: bool) -> Self {
+S22	crates/lucene-search/src/exec/disjunction.rs	634	fn advance(&mut self, target: i32) -> Result<i32> {
+S22	crates/lucene-search/src/exec/disi_approx.rs	53	pub(crate) fn new(subs: Vec<S>, lead_cost: i64) -> Self {
+S22	crates/lucene-search/src/exec/disjunction.rs	75	pub(crate) fn for_disjunction(n: usize) -> Self {
+S23	java/core/src/java/org/apache/lucene/search/ReqOptSumScorer.java	78	float maxScore;
+S23	java/core/src/java/org/apache/lucene/search/BooleanScorerSupplier.java	150	// conjunction-disjunction mix:
+S23	crates/lucene-search/src/exec/req.rs	210	fn move_to_next_block(&mut self, target: i32) -> Result<()> {
+S23	crates/lucene-search/src/exec/req.rs	234	fn advance_internal(&mut self, target: i32) -> Result<i32> {
+S23	crates/lucene-search/src/exec/bulk.rs	2147	} else if must.len() == 1
+S23	crates/lucene-search/src/exec/bulk.rs	2343	} else if required > 0
+S24	java/core/src/java/org/apache/lucene/search/BooleanScorerSupplier.java	194	if (subs.get(Occur.MUST_NOT).isEmpty() == false && cost() <= 3L * maxDoc / 1000) {
+S24	java/core/src/java/org/apache/lucene/search/ReqExclBulkScorer.java	61	int windowMax = (int) Math.min((long) max, (long) windowMin + WINDOW_SIZE);
+S24	crates/lucene-search/src/exec/bulk.rs	2370	if let Some(positive) = positive {
+S24	crates/lucene-search/src/exec/bulk.rs	1450	fn req_excl_score<C: ScoringCollector + ?Sized>(
+S24	crates/lucene-search/src/exec/req.rs	75	fn matches(&mut self) -> Result<bool> {
+S24	crates/lucene-search/src/exec/bulk.rs	2455	Ok(super::build::build_boolean_root(ctx, q, boost, mode, true)?.map(Bulk::scorer))
+S25	java/core/src/java/org/apache/lucene/search/BooleanScorerSupplier.java	241	for (ScorerSupplier ss : subs.get(Occur.MUST_NOT)) {
+S25	java/core/src/java/org/apache/lucene/search/BooleanScorerSupplier.java	136	return excl(
+S25	crates/lucene-search/src/exec/bulk.rs	2017	} else if mode.needs_scores()
+S25	crates/lucene-search/src/exec/bulk.rs	2038	return Ok(Some(Bulk::TwoPhaseTerm(
+S25	crates/lucene-search/src/exec/bulk.rs	2370	if let Some(positive) = positive {
+S25	crates/lucene-search/src/exec/function.rs	356	fn batch_matches(&self) -> bool {
+S25	crates/lucene-search/src/exec/leaf.rs	252	fn batch_matches(&self) -> bool {
+S25	crates/lucene-search/src/exec/mod.rs	359	pub(crate) fn batches_on() -> bool {
+S25	crates/lucene-search/src/bulk_scorer.rs	1456	pub(crate) fn score_term_two_phase_window<C: ScoringCollector + ?Sized>(
+S25	crates/lucene-facet/src/facets_collector.rs	809	fn score_mode(&self) -> ScoreMode {
+S25	crates/lucene-search/src/index_searcher.rs	673	pub(crate) fn search_prepared<C: ScoringCollector + ?Sized>(
+S25	crates/lucene-search/src/lib.rs	2734	if let Some(mut bulk) = exec::bulk_boolean(&ctx, query, 1.0, mode)? {
+S25	crates/lucene-search/src/exec/bulk.rs	1967	} else if mode == Mode::TopScores && must.len() <= 1 {
+S25	crates/lucene-search/src/exec/function.rs	58	fn rewritten(
+S25	crates/lucene-search/src/function/mod.rs	1419	pub(crate) fn collect_functions<'q>(
+S25	crates/lucene-search/src/multi_segment.rs	1010	let function_stats =
+S25	crates/lucene-search/src/values_source.rs	656	impl DoubleValuesSource for ConstantSource {
+S25	crates/lucene-search/src/query.rs	1801	if must_not.len() > 1 {
+S25	crates/lucene-search/src/exec/build.rs	1309	Ok(Some((
+S25	crates/lucene-search/src/exec/bulk.rs	2483	fn filter_of<'a>(filter: Vec<(Child<'a>, &Clause)>) -> BoxScorer<'a> {
+S25	crates/lucene-search/src/bulk_scorer.rs	1511	run.keep.clear();
+S25	crates/lucene-facet/src/facets_collector.rs	871	let prepared = PreparedSlices::new(searcher, query)?;
+S25	crates/lucene-search/src/collector.rs	271	#[inline]
+S26	java/core/src/java/org/apache/lucene/search/PhraseScorer.java	54	public boolean matches() throws IOException {
+S26	java/core/src/java/org/apache/lucene/search/PhraseScorer.java	84	public float score() throws IOException {
+S26	crates/lucene-search/src/exec/phrase.rs	563	fn matches(&mut self) -> Result<bool> {
+S26	crates/lucene-search/src/exec/phrase.rs	610	fn score(&mut self) -> Result<f32> {
+S26	crates/lucene-search/src/exec/phrase.rs	418	fn exact_freq(&mut self) -> Result<i32> {
+S27	java/core/src/java/org/apache/lucene/search/AbstractMultiTermQueryConstantScoreWrapper.java	43	static final int BOOLEAN_REWRITE_TERM_COUNT_THRESHOLD = 16;
+S27	java/core/src/java/org/apache/lucene/search/MultiTermQueryConstantScoreBlendedWrapper.java	60	PriorityQueue<PostingsEnum> highFrequencyTerms =
+S27	crates/lucene-search/src/exec/multi_term.rs	78	let streamed = match clause {
+S27	crates/lucene-search/src/exec/multi_term.rs	121	fn blended_stream<'a, I>(
+S27	crates/lucene-search/src/exec/multi_term.rs	231	pub(crate) fn push(&mut self, term: Vec<u8>, seeked: SeekedTerm) -> Result<()> {
+S27	crates/lucene-search/src/exec/multi_term.rs	239	let Some((ft, doc_in, max_doc)) = self.inputs else {
+S28	java/core/src/java/org/apache/lucene/search/TermInSetQuery.java	251	private class SetEnum extends FilteredTermsEnum {
+S28	crates/lucene-search/src/lib.rs	556	Clause::TermInSet(q) => {
+S28	crates/lucene-search/src/exec/multi_term.rs	101	let Some((field, terms, _)) = crate::expanded_terms(ctx.fields, clause, true)? else {
+S29	java/core/src/java/org/apache/lucene/search/MultiTermQueryConstantScoreBlendedWrapper.java	75	if (t.docFreq <= POSTINGS_PRE_PROCESS_THRESHOLD) {
+S29	crates/lucene-search/src/weight_count.rs	424	let Some((field, terms, total_doc_freq)) = crate::expanded_terms(seg.fields, clause, true)?
+S29	crates/lucene-search/src/weight_count.rs	610	crate::expanded_terms(seg.fields, c, true)?
+S29	crates/lucene-search/src/lib.rs	613	fn collect_expansion(
+S30	java/core/src/java/org/apache/lucene/search/IndexSearcher.java	501	public int count(Query query) throws IOException {
+S30	java/core/src/java/org/apache/lucene/search/TermQuery.java	298	public Weight createWeight(IndexSearcher searcher, ScoreMode scoreMode, float boost)
+S30	crates/lucene-search/src/index_searcher.rs	897	if self.timeout.is_none() && !self.scorer_only_enabled() {
+S30	crates/lucene-search/src/lib.rs	2366	if let Some(n) = count_boolean_query_shortcut(seg, query)? {
+S30	crates/lucene-search/src/lib.rs	2395	if let Some(n) = weight_count::count_boolean(seg, query)? {
+S31	java/core/src/java/org/apache/lucene/search/IndexSearcher.java	513	if (innerQuery instanceof BooleanQuery booleanQuery
+S31	java/core/src/java/org/apache/lucene/search/ConjunctionDISI.java	171	// find agreement between the two iterators with the lower costs
+S31	crates/lucene-search/src/weight_count.rs	766	Clause::Term(t) => {
+S31	crates/lucene-search/src/weight_count.rs	806	} else if left_df.min(right_df) < max / 32 {
+S32	java/core/src/java/org/apache/lucene/search/ConjunctionDISI.java	171	// find agreement between the two iterators with the lower costs
+S32	java/core/src/java/org/apache/lucene/search/DenseConjunctionBulkScorer.java	66	static final int WINDOW_SIZE = 4096;
+S32	crates/lucene-search/src/weight_count.rs	777	if let Some(live) = seg.live_docs {
+S32	crates/lucene-search/src/weight_count.rs	894	a.next_doc().map_err(pe)?;
+S32	crates/lucene-search/src/weight_count.rs	531	if pair && k <= 1 {
+S33	java/core/src/java/org/apache/lucene/search/BooleanScorer.java	95	if (needsScores || minShouldMatch > 1) {
+S33	crates/lucene-search/src/weight_count.rs	342	fn add(&mut self, bits: FixedBitSet, ordinal: usize) {
+S33	crates/lucene-search/src/weight_count.rs	388	const COUNT_BITMAP_BYTES: usize = 16 << 20;
+S33	crates/lucene-search/src/weight_count.rs	510	let clause_count = required + query.should.len() + query.must_not.len();
+S34	java/core/src/java/org/apache/lucene/search/IndexOrDocValuesQuery.java	183	public Scorer get(long leadCost) throws IOException {
+S34	crates/lucene-search/src/weight_count.rs	841	Clause::PointsRange(q) if matches!(op, Op::And) && bitmaps_fit(max, 1) => {
+S34	crates/lucene-search/src/weight_count.rs	866	if state.stats.doc_freq < max / 32 {
+S34	crates/lucene-search/src/exec/ranges.rs	1218	pub(crate) fn forward_range_words(
+S34	crates/lucene-search/src/weight_count.rs	318	pub(crate) fn unscored_operand(mut c: &crate::query::Clause) -> &crate::query::Clause {
+S35	java/core/src/java/org/apache/lucene/search/UsageTrackingQueryCachingPolicy.java	122	protected int minFrequencyToCache(Query query) {
+S35	java/core/src/java/org/apache/lucene/search/LRUQueryCache.java	779	private boolean cacheEntryHasReasonableWorstCaseSize(int maxDoc) {
+S35	crates/lucene-search/src/query_cache.rs	505	fn min_frequency_to_cache(query: &impl CachingCost) -> u32 {
+S35	crates/lucene-search/src/exec/cache.rs	592	fn shape(clause: &Clause) -> (bool, bool, bool) {
+S35	crates/lucene-search/src/exec/cache.rs	763	fn get_or_build(
+S35	crates/lucene-search/src/exec/build.rs	79	pub(crate) fn result_cache(&self) -> Option<&'a super::cache::SegmentQueryCache> {
+S36	java/queries/src/java/org/apache/lucene/queries/function/FunctionMatchQuery.java	119	public boolean equals(Object o) {
+S36	java/core/src/java/org/apache/lucene/search/LRUQueryCache.java	727	CacheAndCount get(Query query) {
+S36	crates/lucene-search/src/function/queries.rs	252	impl fmt::Debug for FunctionMatchQuery {
+S36	crates/lucene-search/src/values_source.rs	656	impl DoubleValuesSource for ConstantSource {
+S36	crates/lucene-search/src/segment_cacheable.rs	72	crate::extended_query::ExtendedQuery::FunctionMatch(q) => {
+S36	crates/lucene-search/src/exec/cache.rs	492	fn eq(&self, other: &Self) -> bool {
+S36	crates/lucene-search/src/exec/cache.rs	553	"let key = CacheKey::new(format!(""{clause:?}"").into());"
+S36	crates/lucene-search/src/exec/cache.rs	788	if let Some(entry) = inner.entries.get_mut(&key) {
+S36	crates/lucene-engine/src/painless_score.rs	1600	fn is_cacheable(&self, _ctx: &ValuesContext<'_>, _leaf: usize) -> bool {
+S36	crates/lucene-search/src/function/mod.rs	1626	pub(crate) fn source_cacheable(
+S36	crates/lucene-search/src/query_cache.rs	505	fn min_frequency_to_cache(query: &impl CachingCost) -> u32 {
+S36	crates/lucene-search/src/values_source.rs	668	fn is_cacheable(&self, _ctx: &ValuesContext<'_>, _leaf: usize) -> bool {
+S36	crates/lucene-search/src/exec/build.rs	1414	match cache.scorer_if_cacheable(clause, max_doc, cacheable, skip, || {
+S36	crates/lucene-search/src/exec/build.rs	1404	let (Some(lead), Some(q)) = (lead_cost, index_or_doc_values_of(clause)) else {
+S36	crates/lucene-search/src/exec/cache.rs	592	fn shape(clause: &Clause) -> (bool, bool, bool) {
+S36	crates/lucene-search/src/exec/cache.rs	1041	let mut doc = exact_next(s)?;
+S36	crates/lucene-search/src/directory_reader.rs	3529	pub fn as_open_segments(&self) -> Vec<OpenSegment<'_>> {
+S36	crates/lucene-search/src/directory_reader/open_postings.rs	140	pub(super) fn set_cache_policy(segments: &mut [SegmentReader], total: i64) {
+S36	crates/lucene-search/src/query_cache.rs	530	fn on_use(&mut self, query: &Q) {
+S36	crates/lucene-search/src/function/queries.rs	258	impl PartialEq for FunctionMatchQuery {
+S36	crates/lucene-search/src/exec/build.rs	1068	let groups: [(&'q [Clause], Mode, bool, bool); 4] = [
+S36	crates/lucene-search/src/lib.rs	2371	if let (Some(cache), Some(max_doc)) = (
+S36	crates/lucene-search/src/segment_cacheable.rs	40	Clause::Boolean(b) => {
+S37	java/core/src/java/org/apache/lucene/search/LRUQueryCache.java	727	CacheAndCount get(Query query) {
+S37	crates/lucene-search/src/exec/cache.rs	527	const KEY_MEMO: usize = 8;
+S37	crates/lucene-search/src/exec/cache.rs	542	fn clause_key(clause: &Clause) -> CacheKey {
+S37	crates/lucene-search/src/exec/cache.rs	774	let key = clause_key(clause);
+S37	crates/lucene-search/src/lib.rs	2375	let clause = Clause::Boolean(Box::new(query.clone()));
+S37	crates/lucene-search/src/bit_set_pool.rs	31	pub(crate) const SPARE_BIT_SET_LIMIT_BYTES: usize = 8 << 20;
+S38	java/core/src/java/org/apache/lucene/search/LRUQueryCache.java	526	protected CacheAndCount cacheImpl(BulkScorer scorer, int maxDoc) throws IOException {
+S38	java/core/src/java/org/apache/lucene/search/LRUQueryCache.java	779	private boolean cacheEntryHasReasonableWorstCaseSize(int maxDoc) {
+S38	crates/lucene-search/src/exec/cache.rs	683	pub(super) fn scorer_with_cost<'a>(
+S38	crates/lucene-search/src/exec/cache.rs	802	let result = build()?;
+S38	crates/lucene-search/src/exec/cache.rs	943	if bytes > MAX_BYTES || bytes.saturating_mul(16) > node.budget.load(Relaxed) {
+S38	crates/lucene-search/src/exec/cache.rs	1010	fn collect(s: &mut dyn Scorer, max_doc: i32) -> Result<Arc<CachedSet>> {
+S39	java/core/src/java/org/apache/lucene/search/ReqExclBulkScorer.java	61	int windowMax = (int) Math.min((long) max, (long) windowMin + WINDOW_SIZE);
+S39	crates/lucene-search/src/exec/cache.rs	707	pub(super) fn dense_exclusion(
+S39	crates/lucene-search/src/exec/cache.rs	721	pub(super) fn exclusion_mask(
+S39	crates/lucene-search/src/exec/bulk.rs	2263	if let (Some(cache), Some(max_doc), [clause]) =
+S40	java/core/src/java/org/apache/lucene/search/TopScoreDocCollector.java	42	int numHits, ScoreDoc after, int totalHitsThreshold, MaxScoreAccumulator minScoreAcc) {
+S40	crates/lucene-search/src/collector.rs	559	fn new(top_n: usize) -> Self {
+S40	crates/lucene-search/src/collector.rs	808	fn insert_hit(&mut self, candidate: ScoreDoc) {
+S40	crates/lucene-search/src/collector.rs	1012	const SORTED_MAX: usize = 64;
+S41	java/core/src/java/org/apache/lucene/search/TopScoreDocCollector.java	145	score = docBase >= DocScoreEncoder.docId(maxMinScore) ? Math.nextUp(score) : score;
+S41	java/core/src/java/org/apache/lucene/search/TopScoreDocCollector.java	155	if (totalHits > totalHitsThreshold) {
+S41	crates/lucene-search/src/collector.rs	536	pub fn threshold_for(&self, doc_base: i32) -> Option<f32> {
+S41	crates/lucene-search/src/collector.rs	908	pub fn min_competitive_score(&self) -> Option<f32> {
+S41	crates/lucene-search/src/collector.rs	930	fn local_min_competitive_score(&self) -> Option<f32> {
+S41	crates/lucene-search/src/bulk_scorer.rs	165	pub(crate) fn min_competitive_score<C: ScoringCollector + ?Sized>(collector: &C) -> f32 {
+S42	java/core/src/java/org/apache/lucene/search/TopScoreDocCollector.java	58	public ScoreMode scoreMode() {
+S42	java/core/src/java/org/apache/lucene/search/IndexSearcher.java	501	public int count(Query query) throws IOException {
+S42	crates/lucene-search/src/multi_segment.rs	1083	fn split_worthwhile(self, top_n: usize, all_docs: Option<u64>) -> bool {
+S42	crates/lucene-search/src/multi_segment.rs	1289	fn plan_exact_count(
+S42	crates/lucene-search/src/multi_segment.rs	1649	pub fn search_boolean_query_multi_segment_maxscore_counting(
+S42	crates/lucene-search/src/multi_segment.rs	1669	pub fn search_boolean_query_multi_segment_maxscore_counting_split(
+S42	crates/lucene-search/src/multi_segment.rs	1725	let split = if uncached_lone_matcher(segments, query) {
+S42	crates/lucene-search/src/multi_segment.rs	1765	let total = match split {
+S42	crates/lucene-search/src/multi_segment.rs	2205	fn uncached_lone_matcher(segments: &[OpenSegment<'_>], query: &BooleanQuery) -> bool {
+S43	java/core/src/java/org/apache/lucene/search/IndexSearcher.java	400	final List<List<LeafReaderContextPartition>> groupedLeafPartitions = new ArrayList<>();
+S43	java/core/src/java/org/apache/lucene/search/IndexSearcher.java	759	query = rewrite(query, firstCollector.scoreMode().needsScores());
+S43	crates/lucene-search/src/multi_segment.rs	1787	const POSITIONAL_SLICE_MIN_CANDIDATES: u64 = if cfg!(test) { 100 } else { 100_000 };
+S43	crates/lucene-search/src/multi_segment.rs	1797	fn positional_slices(segments: &[OpenSegment<'_>], query: &BooleanQuery) -> Vec<Vec<usize>> {
+S43	crates/lucene-search/src/multi_segment.rs	1895	pub(crate) fn search_slices_counting<F>(
+S44	java/facet/src/java/org/apache/lucene/facet/FacetsCollector.java	96	public ScoreMode scoreMode() {
+S44	java/core/src/java/org/apache/lucene/search/IndexSearcher.java	759	query = rewrite(query, firstCollector.scoreMode().needsScores());
+S44	crates/lucene-facet/src/facets_collector.rs	809	fn score_mode(&self) -> ScoreMode {
+S44	crates/lucene-facet/src/facets_collector.rs	861	let mut top = TopDocsCollector::with_total_hits_threshold(top_n, u64::MAX);
+S44	crates/lucene-search/src/leaf_collector.rs	240	pub fn new(searcher: &'q IndexSearcher<'s, 'a>, query: &'q BooleanQuery) -> Result<Self> {
+S44	crates/lucene-search/src/index_searcher.rs	673	pub(crate) fn search_prepared<C: ScoringCollector + ?Sized>(
+S44	crates/lucene-facet/src/facets_collector.rs	871	let prepared = PreparedSlices::new(searcher, query)?;
+S45	java/core/src/java/org/apache/lucene/search/IndexSearcher.java	735	final int cappedNumHits = Math.min(numHits, limit);
+S45	java/core/src/java/org/apache/lucene/search/TopScoreDocCollector.java	58	public ScoreMode scoreMode() {
+S45	crates/lucene-search/src/top_field.rs	5243	scorer_only: bool,
+S45	crates/lucene-search/src/top_field.rs	5328	if sort[0].ty == SortType::Score {
+S45	crates/lucene-search/src/top_field.rs	5355	let Some(mut bulk) = leaf_bulk(&ctx, query, Mode::Complete, scorer_only)? else {
+S45	crates/lucene-search/src/top_field.rs	5381	let self_scores = want_scores && matches!(clause, Clause::Term(_));
+IDX01	java/core/src/java/org/apache/lucene/index/MultiSorter.java	87	PriorityQueue<LeafAndDocID> queue =
+IDX01	java/core/src/java/org/apache/lucene/index/MultiSorter.java	121	while (queue.size() != 0) {
+IDX01	crates/lucene-index/src/merge.rs	2186	/// `MultiSorter.sort`: the `(source index, source doc id)` pairs of every
+IDX01	crates/lucene-index/src/merge.rs	2205	let mut doc_order: Vec<(usize, i32)> =
+IDX01	crates/lucene-index/src/merge/write_merged.rs	1193	(Some(sort_fields), None) => sorted_doc_order(sort_fields, per_source_live_ids),
+IDX01	crates/lucene-index/src/merge_policy.rs	1074	if max_segment_count == 1 && total_merge_bytes < max_merge_bytes {
+IDX01	crates/lucene-index/src/index_writer.rs	10429	let stats = self.reclaimable_segment_stats()?;
+DV01	java/core/src/java/org/apache/lucene/codecs/lucene90/Lucene90DocValuesProducer.java	2611	public DocValuesSkipper getSkipper(FieldInfo field) throws IOException {
+DV01	java/core/src/java/org/apache/lucene/codecs/lucene90/Lucene90DocValuesProducer.java	2635	// skipper is exhausted
+DV01	crates/lucene-search/src/exec/ranges.rs	477	let reader = reader(ctx, &q.field)?;
+DV01	crates/lucene-search/src/directory_reader/doc_values_access.rs	263	pub fn doc_values_skip_index(
+DV01	crates/lucene-search/src/directory_reader/doc_values_access.rs	304	let mut map = HashMap::new();
+DV01	crates/lucene-codecs/src/doc_values.rs	1081	pub fn parse_skip_index(
+DV01	crates/lucene-search/src/directory_reader.rs	197	skip_indexes: Arc<OnceLock<HashMap<i32, doc_values::DocValuesSkipIndex>>>,
+VEC01	java/core/src/java/org/apache/lucene/util/hnsw/HnswGraphSearcher.java	68	static BitSet createBitSet(int k, int graphSize) {
+VEC01	java/core/src/java/org/apache/lucene/util/hnsw/HnswGraphSearcher.java	148	new HnswGraphSearcher(
+VEC01	java/core/src/java/org/apache/lucene/util/SparseFixedBitSet.java	45	static int blockCount(int length) {
+VEC01	crates/lucene-search/src/vector_query.rs	262	hnsw_vectors::search_with(scorer, graph.as_ref(), collector, options)?
+VEC01	crates/lucene-codecs/src/hnsw_vectors.rs	1490	pub fn search_with<G: HnswGraphView, S: VectorScorer, C: KnnCollect + ?Sized>(
+VEC01	crates/lucene-codecs/src/hnsw_vectors.rs	1516	let mut searcher = HnswGraphSearcher::new(k, graph.size());
+VEC01	crates/lucene-codecs/src/hnsw.rs	1139	struct VisitedSet {
+VEC01	crates/lucene-codecs/src/hnsw.rs	1179	/// `FixedBitSet.ensureCapacityAndClear`: at least `capacity` bits, none
+VEC01	crates/lucene-util/src/fixed_bit_set.rs	174	pub fn new(num_bits: usize) -> Self {
+STO01	java/core/src/java/org/apache/lucene/store/FSDirectory.java	156	public static FSDirectory open(Path path, LockFactory lockFactory) throws IOException {
+STO01	crates/lucene-ffi/src/arrow_source.rs	174	pub(crate) fn open_table(path: &str, spec: &str) -> Result<u64, FfiStatus> {
+STO01	crates/lucene-ffi/src/arrow_source.rs	261	let handle = open_table(path, spec)?;
+STO01	crates/lucene-store/src/directory.rs	1491	fn open(&self, name: &str) -> Result<Input> {
+STO01	crates/lucene-store/src/directory.rs	1628	impl Directory for MmapDirectory {
+STO01	crates/lucene-search/src/directory_reader.rs	2555	None => dir.open(&cfs_name)?,
+STO01	crates/lucene-search/src/directory_reader.rs	2659	None => dir.open(&name)?,
+STO01	crates/lucene-sql/src/snapshot.rs	25	pub struct Snapshot {
+ANA01	java/core/src/java/org/apache/lucene/analysis/Analyzer.java	153	public final TokenStream tokenStream(final String fieldName, final Reader reader) {
+ANA01	java/core/src/java/org/apache/lucene/analysis/Analyzer.java	332	public void close() {
+ANA01	java/core/src/java/org/apache/lucene/util/CloseableThreadLocal.java	122	public void close() {
+ANA01	crates/lucene-analysis/src/analyzer.rs	300	#[derive(Default)]
+ANA01	crates/lucene-analysis/src/analyzer.rs	485	pub fn close(&self) {
+ANA01	crates/lucene-analysis/src/analyzer.rs	517	let entry = pools.iter_mut().find(|e| e.owner.as_ptr() == owner)?;
+ANA01	crates/lucene-analysis/src/analyzer.rs	537	if let Some(entry) = pools.iter_mut().find(|e| e.owner.as_ptr() == owner) {
+ANA01	crates/lucene-analysis/src/analyzer.rs	897	fn drop(&mut self) {
+PST01	java/core/src/java/org/apache/lucene/codecs/lucene104/Lucene104PostingsReader.java	584	public int freq() throws IOException {
+PST01	java/core/src/java/org/apache/lucene/codecs/lucene104/Lucene104PostingsReader.java	628	if (indexHasFreq) {
+PST01	java/core/src/java/org/apache/lucene/codecs/lucene104/Lucene104PostingsReader.java	1056	// Frequencies are decoded lazily, calling freq() makes sure that the freq block is decoded
+PST01	java/core/src/java/org/apache/lucene/search/BooleanScorerSupplier.java	428	if (scoreMode != ScoreMode.TOP_SCORES
+PST01	java/core/src/java/org/apache/lucene/search/ConjunctionBulkScorer.java	103	// In the main for loop, we want to be able to rely on the invariant that lead1.docID() >
+PST01	java/core/src/java/org/apache/lucene/search/TermScorer.java	96	public float score() throws IOException {
+PST01	crates/lucene-search/src/exec/build.rs	847	let cursor = field_terms.lazy_postings_for(&seeked, doc_in, PostingsFlags::DocsOnly)?;
+PST01	crates/lucene-codecs/src/postings.rs	5881	fn refill(&mut self) -> Result<()> {
+PST01	crates/lucene-codecs/src/postings.rs	4148	if index_has_freq && needs_freq {
+PST01	crates/lucene-codecs/src/postings.rs	4777	pub fn freq(&self) -> Option<i32> {
+PST01	crates/lucene-codecs/src/for_util.rs	1011	pub(crate) fn decode_freqs(
+PST01	crates/lucene-search/src/exec/bulk.rs	1991	} else if all_legs(&must) && all_legs(&filter) {
+PST01	crates/lucene-search/src/bulk_scorer/conjunction.rs	170	fn doc_first_loop<const SETS: bool, L: BulkLeg, C: ScoringCollector + ?Sized>(
+IDX02	java/core/src/java/org/apache/lucene/index/TermsHashPerField.java	114	sortedTermIDs = bytesHash.sort();
+IDX02	java/core/src/java/org/apache/lucene/util/BytesRefHash.java	198	public int[] sort() {
+IDX02	java/core/src/java/org/apache/lucene/util/StringSorter.java	52	public void sort(int from, int to) {
+IDX02	java/core/src/java/org/apache/lucene/util/MSBRadixSorter.java	132	protected void sort(int from, int to, int k, int l) {
+IDX02	crates/lucene-index/src/inverter.rs	267	pub(crate) fn sorted_ids_where(&self, keep: impl Fn(u32) -> bool) -> Vec<u32> {
+IDX02	crates/lucene-index/src/inverter.rs	279	keyed[start..end].sort_unstable_by(|a, b| self.term(a.1).cmp(self.term(b.1)));
+IDX02	crates/lucene-index/src/inverter.rs	579	let ids = self.terms.sorted_ids();
+IDX02	crates/lucene-index/src/inverter.rs	710	let sorted: Vec<Vec<u32>> = runs.par_iter().map(|run| run.terms.sorted_ids()).collect();
+IDX02	crates/lucene-index/src/index_writer/pending_postings.rs	1346	self.terms.sorted_ids_where(|id| {
+SUG01	java/suggest/src/java/org/apache/lucene/search/suggest/FileDictionary.java	95	public FileDictionary(Reader reader, String fieldDelimiter) {
+SUG01	java/suggest/src/java/org/apache/lucene/search/suggest/FileDictionary.java	128	line = in.readLine();
+SUG01	java/suggest/src/java/org/apache/lucene/search/suggest/FileDictionary.java	167	String[] fields = line.split(fieldDelimiter);
+SUG01	crates/lucene-suggest/src/dictionary.rs	111	pub fn from_text_with_delimiter(
+SUG01	crates/lucene-suggest/src/dictionary.rs	177	fn java_split<'a>(line: &'a str, delimiter: &str) -> Vec<&'a str> {
+SUG01	crates/lucene-suggest/src/dictionary.rs	240	fn get_entry_iterator(&self) -> Result<Box<dyn InputIterator>> {
+SUG01	crates/lucene-suggest/src/dictionary.rs	268	entries.push(DictEntry {
+SUG02	java/suggest/src/java/org/apache/lucene/search/suggest/fst/FSTCompletionLookup.java	165	OfflineSorter sorter = new OfflineSorter(tempDir, tempFileNamePrefix);
+SUG02	java/suggest/src/java/org/apache/lucene/search/suggest/fst/FSTCompletionLookup.java	199	tempSortedFileName = sorter.sort(tempInput.getName());
+SUG02	crates/lucene-suggest/src/fst_completion.rs	77	impl BytesRefSorter for InMemorySorter {
+SUG02	crates/lucene-suggest/src/fst_completion.rs	411	pub fn add(&mut self, utf8: &[u8], bucket: i32) -> Result<()> {
+SUG02	crates/lucene-suggest/src/fst_completion.rs	529	fn build(&mut self, input: &mut dyn InputIterator) -> Result<()> {
+SUG02	crates/lucene-suggest/src/fst_completion.rs	544	let mut lines: Vec<Vec<u8>> = Vec::new();
+SUG02	crates/lucene-suggest/src/fst_completion.rs	558	Box::new(InMemorySorter::natural()),
+CLS01	java/classification/src/java/org/apache/lucene/classification/CachingNaiveBayesClassifier.java	150	private Map<BytesRef, Integer> getWordFreqForClassess(String word) throws IOException {
+CLS01	java/classification/src/java/org/apache/lucene/classification/CachingNaiveBayesClassifier.java	184	searched.put(cclass, ret);
+CLS01	crates/lucene-classification/src/naive_bayes.rs	252	pub fn re_init_cache(
+CLS01	crates/lucene-classification/src/naive_bayes.rs	324	fn word_freq_for_classes(&self, word: &str, hits: &mut Vec<i32>) -> Result<()> {
+CLS01	crates/lucene-classification/src/naive_bayes.rs	363	*n = searcher.count(&q)? as i32;
+MEM01	java/memory/src/java/org/apache/lucene/index/memory/MemoryIndex.java	1916	public PostingsEnum postings(PostingsEnum reuse, int flags) {
+MEM01	java/memory/src/java/org/apache/lucene/index/memory/MemoryIndex.java	1996	public int nextPosition() {
+MEM01	crates/lucene-search/src/memory/mod.rs	686	pub fn create_reader(&mut self) -> Result<Arc<MemoryIndexReader>> {
+MEM01	crates/lucene-search/src/memory/leaf.rs	44	fn occurrences_of(t: &TermPostings) -> Vec<Position> {
+MEM01	crates/lucene-search/src/memory/leaf.rs	321	fn postings(&mut self, flags: PostingsFlags) -> Result<Box<dyn PostingsEnum>> {
+MEM01	crates/lucene-search/src/memory/leaf.rs	678	fn terms(&self, field: &str) -> Result<Option<Box<dyn Terms + '_>>> {
+HL01	java/highlighter/src/java/org/apache/lucene/search/uhighlight/PhraseHelper.java	264	if (spans.nextStartPosition() != Spans.NO_MORE_POSITIONS) {
+HL01	java/highlighter/src/java/org/apache/lucene/search/uhighlight/PhraseHelper.java	390	void add(int startOffset, int endOffset) {
+HL01	crates/lucene-highlighter/src/unified/strategies.rs	433	let phrase = if flags.phrases && !flags.weight_matches {
+HL01	crates/lucene-highlighter/src/unified/phrase_helper.rs	244	let nodes: Vec<SpanNode> = self
+HL01	crates/lucene-highlighter/src/unified/phrase_helper.rs	371	let term = term.clone();
+JOIN01	java/join/src/java/org/apache/lucene/search/join/TermsCollector.java	64	public void collect(int doc) throws IOException {
+JOIN01	java/join/src/java/org/apache/lucene/search/join/TermsCollector.java	85	public void collect(int doc) throws IOException {
+JOIN01	crates/lucene-search/src/join/query_time.rs	398	fn set_next_reader(&mut self, _ord: usize, leaf: &OpenSegment<'a>) -> Result<()> {
+JOIN01	crates/lucene-search/src/join/query_time.rs	435	Ok(())
+JOIN01	crates/lucene-search/src/join/query_time.rs	967	if score_mode == ScoreMode::None {
+JOIN02	java/join/src/java/org/apache/lucene/search/join/TermsWithScoreCollector.java	218	public void collect(int doc) throws IOException {
+JOIN02	java/join/src/java/org/apache/lucene/search/join/TermsWithScoreCollector.java	264	public void collect(int doc) throws IOException {
+JOIN02	crates/lucene-search/src/join/query_time.rs	234	const PENDING_LIMIT: usize = 1 << 16;
+JOIN02	crates/lucene-search/src/join/query_time.rs	288	fn push(&mut self, ord: i64, score: f32) -> bool {
+JOIN02	crates/lucene-search/src/join/query_time.rs	302	self.pairs.sort_by_key(|&(ord, _)| ord);
+JOIN02	crates/lucene-search/src/join/query_time.rs	642	fn collect(&mut self, doc: i32, score: f32) -> Result<()> {
+QP01	java/queryparser/src/java/org/apache/lucene/queryparser/simple/SimpleQueryParser.java	237	private void consumeSubQuery(State state) {
+QP01	java/queryparser/src/java/org/apache/lucene/queryparser/simple/SimpleQueryParser.java	434	private static BooleanQuery addClause(BooleanQuery bq, Query query, BooleanClause.Occur occur) {
+QP01	crates/lucene-queryparser/src/simple.rs	87	pub const MAX_GROUP_DEPTH: usize = 128;
+QP01	crates/lucene-queryparser/src/simple.rs	201	fn consume_sub_query(&mut self, state: &mut State) -> PResult<()> {
+QP01	crates/lucene-queryparser/src/simple.rs	233	if self.depth >= MAX_GROUP_DEPTH {
+QP01	crates/lucene-queryparser/src/simple.rs	362	fn build_query_tree(&mut self, state: &mut State, branch: Option<ParsedQuery>) -> PResult<()> {
+SBX01	java/sandbox/src/java/org/apache/lucene/sandbox/search/MultiRangeQuery.java	261	public void grow(int count) {
+SBX01	java/sandbox/src/java/org/apache/lucene/sandbox/search/MultiRangeQuery.java	353	final DocIdSetBuilder result = new DocIdSetBuilder(reader.maxDoc(), values);
+SBX01	java/core/src/java/org/apache/lucene/util/DocIdSetBuilder.java	187	this.threshold = maxDoc >>> 7;
+SBX01	java/core/src/java/org/apache/lucene/util/DocIdSetBuilder.java	222	if ((long) totalAllocated + numDocs <= threshold) {
+SBX01	crates/lucene-sandbox/src/search/multi_range_query.rs	200	fn score_leaf(
+SBX01	crates/lucene-sandbox/src/search/multi_range_query.rs	254	let mut visitor = Visitor {
+SBX01	crates/lucene-sandbox/src/search/multi_range_query.rs	289	fn visit(&mut self, doc_id: i32) {
+SBX01	crates/lucene-search/src/document/mod.rs	271	pub fn search_top_docs(
+GRP01	java/grouping/src/java/org/apache/lucene/search/grouping/TermGroupSelector.java	53	public void setNextReader(LeafReaderContext readerContext) throws IOException {
+GRP01	java/grouping/src/java/org/apache/lucene/search/grouping/TermGroupSelector.java	84	ordsToGroupIds.put(ord, groupId);
+GRP01	crates/lucene-grouping/src/selector.rs	154	fn set_next_reader(&mut self, _ord: usize, leaf: &OpenSegment<'a>) -> Result<()> {
+GRP01	crates/lucene-grouping/src/selector.rs	196	if self.second_pass {
+GRP01	crates/lucene-grouping/src/selector.rs	212	let worth_walking = self.dict.is_none_or(|(_, entry)| entry.mask.is_none())
+GRP01	crates/lucene-grouping/src/selector.rs	233	self.ids.insert(term.to_vec(), id);
+GRP01	crates/lucene-grouping/src/collectors.rs	201	let state = self.selector.advance_to(doc, score)?;
+MON01	java/monitor/src/java/org/apache/lucene/monitor/WritableQueryIndex.java	225	searcher.search(
+MON01	java/monitor/src/java/org/apache/lucene/monitor/ReadonlyQueryIndex.java	84	searcher.search(
+MON01	crates/lucene-monitor/src/facade.rs	345	pub fn delete_by_id(&mut self, ids: &[&str]) -> Result<()> {
+MON01	crates/lucene-monitor/src/index.rs	220	struct SlotSet(Vec<u64>);
+MON01	crates/lucene-monitor/src/index.rs	487	fn apply(&mut self, updates: Vec<PreparedQuery>) {
+MON01	crates/lucene-monitor/src/index.rs	517	fn remove(&mut self, query_id: &str) {
+MON01	crates/lucene-monitor/src/index.rs	550	pub fn delete(&mut self, query_ids: &[String]) -> Result<(), String> {
+MON01	crates/lucene-monitor/src/index.rs	662	fn selected(&self, query: &Clause) -> Vec<&(IndexedEntry, CachedEntry)> {
+PHR01	java/core/src/java/org/apache/lucene/search/PhraseQuery.java	380	public int compareTo(PostingsAndFreq other) {
+PHR01	java/core/src/java/org/apache/lucene/search/PhraseQuery.java	541	postingsFreqs[i] = new PostingsAndFreq(postingsEnum, impactsEnum, positions[i], t);
+PHR01	java/core/src/java/org/apache/lucene/search/ExactPhraseMatcher.java	62	final DocIdSetIterator approximation =
+PHR01	java/core/src/java/org/apache/lucene/search/ExactPhraseMatcher.java	148	public boolean nextMatch() throws IOException {
+PHR01	java/core/src/java/org/apache/lucene/search/PhraseScorer.java	54	public boolean matches() throws IOException {
+PHR01	java/core/src/java/org/apache/lucene/search/PhraseScorer.java	84	public float score() throws IOException {
+PHR01	java/core/src/java/org/apache/lucene/index/IndexingChain.java	1932	int posIncr = invertState.posIncrAttribute.getPositionIncrement();
+PHR01	java/core/src/java/org/apache/lucene/index/FreqProxTermsWriterPerField.java	196	postings.termFreqs[termID] = Math.addExact(postings.termFreqs[termID], getTermFreq());
+PHR01	java/core/src/java/org/apache/lucene/codecs/lucene104/Lucene104PostingsWriter.java	304	public void addPosition(int position, BytesRef payload, int startOffset, int endOffset)
+PHR01	crates/lucene-index/src/inverter.rs	398	analyzer.for_each_token(text, |term, start, end, pos_inc| {
+PHR01	crates/lucene-codecs/src/postings_writer.rs	2284	// A repeated position is legal: a token with a position
+PHR01	crates/lucene-codecs/src/postings_writer.rs	3029	let pos_delta = p - prev;
+PHR01	crates/lucene-search/src/exec/build.rs	554	for (slot, term) in p.terms.iter().enumerate() {
+PHR01	crates/lucene-search/src/exec/phrase.rs	215	terms.sort_by_key(|t| t.cost);
+PHR01	crates/lucene-search/src/exec/phrase.rs	429	let single = self.terms[0].cursor.freq() == 1;
+PHR01	crates/lucene-search/src/exec/phrase.rs	610	fn score(&mut self) -> Result<f32> {
+PHR01	crates/lucene-search/src/phrase_scorer.rs	393	let (mut left_a, mut left_b) = (a.freq(), b.freq());
+PHR01	crates/lucene-search/src/phrase_scorer.rs	423	freq = freq.saturating_add(1);
+PHR01	crates/lucene-search/src/lib.rs	2604	if query.must.len() == 1
+PHR01	crates/lucene-search/src/phrase_search.rs	584	if let Some(doc_in) = doc_in {
+PHR01	crates/lucene-search/src/phrase_scorer.rs	58	let mut cursors = cursors;
+PHR01	crates/lucene-search/src/phrase_scorer.rs	175	if competitive {
+SPN01	java/queries/src/java/org/apache/lucene/queries/spans/SpanNearQuery.java	219	ArrayList<Spans> subSpans = new ArrayList<>(clauses.size());
+SPN01	java/queries/src/java/org/apache/lucene/queries/spans/NearSpansUnordered.java	54	void startDocument() throws IOException {
+SPN01	java/queries/src/java/org/apache/lucene/queries/spans/NearSpansUnordered.java	102	static boolean positionsOrdered(Spans spans1, Spans spans2) {
+SPN01	java/queries/src/java/org/apache/lucene/queries/spans/NearSpansUnordered.java	127	public int nextStartPosition() throws IOException {
+SPN01	java/core/src/java/org/apache/lucene/util/PriorityQueue.java	317	private void downHeap(int i) {
+SPN01	java/queries/src/java/org/apache/lucene/queries/spans/SpanScorer.java	88	protected final void setFreqCurrentDoc() throws IOException {
+SPN01	java/queries/src/java/org/apache/lucene/queries/spans/TermSpans.java	99	public int endPosition() {
+SPN01	crates/lucene-search/src/query.rs	946	impl From<SpanQuery> for Clause {
+SPN01	crates/lucene-search/src/exec/build.rs	373	Clause::Span(s) => super::span::span(ctx, s, boost, mode),
+SPN01	crates/lucene-search/src/exec/span.rs	349	fn compile(q: &SpanQuery, leaves: &[crate::SpanLeafKey]) -> Compiled {
+SPN01	crates/lucene-search/src/exec/span.rs	495	fn unordered_pair(q: &Compiled) -> Option<(UnitSpans, UnitSpans, i64)> {
+SPN01	crates/lucene-search/src/exec/span.rs	685	pub(crate) fn span<'a>(
+SPN01	crates/lucene-search/src/exec/span.rs	711	Ok(score_positions(ctx, q, boost, true, true)?
+SPN01	crates/lucene-search/src/exec/span.rs	827	match (&ordered_terms, pair) {
+SPN01	crates/lucene-search/src/exec/span.rs	959	fn unordered_heap_keeps_right_clause_on_tie() {
+SPN01	crates/lucene-search/src/exec/spans.rs	336	if mode.needs_scores()
+STO02	java/core/src/java/org/apache/lucene/store/ByteBuffersDirectory.java	51	public static final BiFunction<String, ByteBuffersDataOutput, IndexInput> OUTPUT_AS_MANY_BUFFERS =
+STO02	java/core/src/java/org/apache/lucene/store/ByteBuffersDirectory.java	241	public IndexInput openInput() throws IOException {
+STO02	java/core/src/java/org/apache/lucene/store/ByteBuffersDataOutput.java	236	public ArrayList<ByteBuffer> toBufferList() {
+STO02	java/core/src/java/org/apache/lucene/store/NRTCachingDirectory.java	71	private final ByteBuffersDirectory cacheDirectory =
+STO02	crates/lucene-store/src/byte_buffers_directory.rs	116	fn output_for(&self, name: &str, entry: Arc<FileEntry>) -> FsIndexOutput {
+STO02	crates/lucene-store/src/byte_buffers_directory.rs	136	fn sized_file_for(&self, name: &str, entry: Arc<FileEntry>, len: usize) -> SizedFile {
+STO02	crates/lucene-store/src/byte_buffers_directory.rs	213	fn create_output(&self, name: &str) -> Result<FsIndexOutput> {
+STO02	crates/lucene-store/src/nrt_caching_directory.rs	202	fn create_output_with_estimate(
+SORT01	java/core/src/java/org/apache/lucene/search/comparators/NumericComparator.java	241	final void updateCompetitiveIterator() throws IOException {
+SORT01	java/core/src/java/org/apache/lucene/search/comparators/NumericComparator.java	462	final long threshold = iteratorCost >>> 3;
+SORT01	java/core/src/java/org/apache/lucene/search/comparators/NumericComparator.java	524	protected boolean hasMissingDocs() {
+SORT01	crates/lucene-search/src/top_field.rs	2399	fn update(&mut self, c: &Comparator) -> Result<()> {
+SORT01	crates/lucene-search/src/top_field.rs	2433	fn update_with_missing(&mut self, c: &Comparator) -> Result<()> {
+SORT01	crates/lucene-search/src/top_field.rs	2500	dense_rank_power,
+SORT01	crates/lucene-search/src/top_field.rs	2523	let mut bits = self
+SORT01	crates/lucene-util/src/fixed_bit_set.rs	138	#[derive(Debug, Clone)]
+SORT01	crates/lucene-search/src/top_field/walk.rs	280	fn step(scorer: &mut dyn Scorer, leaf: &mut Leaf<'_>, doc: i32, lead_cost: i64) -> Result<i32> {
+FAC01	java/facet/src/java/org/apache/lucene/facet/taxonomy/FastTaxonomyFacetCounts.java	72	private void count(List<MatchingDocs> matchingDocs) throws IOException {
+FAC01	java/facet/src/java/org/apache/lucene/facet/taxonomy/TaxonomyFacets.java	103	private boolean useHashTable(FacetsCollector fc, TaxonomyReader taxoReader) {
+FAC01	java/facet/src/java/org/apache/lucene/facet/taxonomy/TaxonomyFacets.java	360	if (sparseCounts != null) {
+FAC01	java/facet/src/java/org/apache/lucene/facet/taxonomy/TaxonomyFacets.java	478	if (sparseCounts != null) {
+FAC01	crates/lucene-facet/src/taxonomy/fast_taxonomy_facet_counts.rs	34	pub fn with_field(
+FAC01	crates/lucene-facet/src/taxonomy/fast_taxonomy_facet_counts.rs	154	fn count(facets: &mut TaxonomyFacets<'_>, fc: &FacetsCollector<'_>) -> Result<()> {
+FAC01	crates/lucene-facet/src/taxonomy/taxonomy_facets.rs	304	pub(crate) fn finish_counting(&mut self) {
+FAC01	crates/lucene-facet/src/taxonomy/taxonomy_facets.rs	501	fn for_each_counted_child(
+FAC01	crates/lucene-facet/src/taxonomy/taxonomy_facets.rs	756	fn use_hash_table(fc: Option<&FacetsCollector<'_>>, taxo_size: i32) -> bool {
+QP02	java/queryparser/src/java/org/apache/lucene/queryparser/classic/QueryParser.java	238	public final Query Query(String field) throws ParseException {
+QP02	java/queryparser/src/java/org/apache/lucene/queryparser/classic/QueryParser.java	323	conj = Conjunction();
+QP02	java/queryparser/src/java/org/apache/lucene/queryparser/classic/QueryParserBase.java	365	protected void addClause(List<BooleanClause> clauses, int conj, int mods, Query q) {
+QP02	java/queryparser/src/java/org/apache/lucene/queryparser/classic/QueryParserBase.java	618	protected Query getBooleanQuery(List<BooleanClause> clauses) throws ParseException {
+QP02	crates/lucene-queryparser/src/classic/parser.rs	349	fn query(&mut self, field: Option<&str>) -> PResult<Option<ParsedQuery>> {
+QP02	crates/lucene-queryparser/src/classic/parser.rs	359	self.add_clause(&mut clauses, CONJ_NONE, mods, q.clone())?;
+QP02	crates/lucene-queryparser/src/classic/parser.rs	418	LPAREN => {
+QP02	crates/lucene-queryparser/src/classic/parser.rs	650	fn add_clause(
+QP02	crates/lucene-queryparser/src/classic/parser.rs	805	fn get_boolean_query(
+QP02	crates/lucene-queryparser/src/lib.rs	37	#[derive(Debug, Clone, PartialEq)]
+VEC02	java/core/src/java/org/apache/lucene/index/ExitableDirectoryReader.java	434	public void searchNearestVectors(
+VEC02	java/core/src/java/org/apache/lucene/index/FilterLeafReader.java	368	public void searchNearestVectors(
+VEC02	java/core/src/java/org/apache/lucene/index/ParallelLeafReader.java	468	public void searchNearestVectors(
+VEC02	java/core/src/java/org/apache/lucene/index/SortingCodecReader.java	585	public void search(
+VEC02	crates/lucene-search/src/reader/exitable.rs	155	impl LeafFilter for ExitableFilter {
+VEC02	crates/lucene-search/src/reader/exitable.rs	213	fn wrap_float_vectors<'a>(
+VEC02	crates/lucene-search/src/reader/filter.rs	49	pub trait LeafFilter: Send + Sync {
+VEC02	crates/lucene-search/src/reader/filter.rs	175	pub struct NoFilter;
+VEC02	crates/lucene-search/src/reader/mod.rs	1138	fn segment_reader(&self) -> Option<&crate::directory_reader::SegmentReader> {
+VEC02	crates/lucene-search/src/knn_search.rs	430	if let Some(reader) = leaf.segment_reader() {
+VEC02	crates/lucene-search/src/knn_search.rs	449	let mut visited = 0u64;
+TXT01	java/codecs/src/java/org/apache/lucene/codecs/simpletext/SimpleTextKnnVectorsReader.java	183	@Override
+TXT01	java/codecs/src/java/org/apache/lucene/codecs/simpletext/SimpleTextKnnVectorsReader.java	217	if (target.length != values.dimension()) {
+TXT01	crates/lucene-search/src/directory_reader.rs	1232	if self.simpletext.is_some() {
+TXT01	crates/lucene-search/src/directory_reader.rs	1256	if self.simpletext.is_some() {
+TXT01	crates/lucene-search/src/directory_reader.rs	1313	if self.simpletext.is_some() {
+TXT01	crates/lucene-search/src/directory_reader/simpletext_search.rs	155	pub(crate) fn search_vectors(
+TXT01	crates/lucene-search/src/directory_reader/simpletext_search.rs	449	fn build_vectors(&self, segment_id: &[u8; ID_LENGTH]) -> Result<Option<VectorFiles>> {
+TXT01	crates/lucene-search/src/directory_reader/simpletext_search.rs	565	pub(super) fn simpletext_flat_vectors(
+CACHE01	java/core/src/java/org/apache/lucene/search/LRUQueryCache.java	526	protected CacheAndCount cacheImpl(BulkScorer scorer, int maxDoc) throws IOException {
+CACHE01	crates/lucene-search/src/docid_set.rs	860	pub fn from_bitset(bits: FixedBitSet) -> Self {
+CACHE01	crates/lucene-search/src/query_cache.rs	288	if !policy.should_cache(&key.query) {
+CACHE01	crates/lucene-search/src/query_cache.rs	620	pub fn search_term_query_cached<S>(
+CACHE01	crates/lucene-search/src/query_cache.rs	633	let set = cache.get_or_compute(segment, query.clone(), || -> crate::Result<FixedBitSet> {
+CACHE01	crates/lucene-search/src/query_cache.rs	652	})?;
+C01	java/core/src/java/org/apache/lucene/codecs/lucene104/Lucene104PostingsReader.java	676	private void skipLevel1To(int target) throws IOException {
+C01	java/core/src/java/org/apache/lucene/codecs/lucene104/Lucene104PostingsReader.java	820	private void skipLevel0To(int target) throws IOException {
+C01	java/core/src/java/org/apache/lucene/codecs/lucene104/Lucene104PostingsReader.java	881	public void advanceShallow(int target) throws IOException {
+C01	java/core/src/java/org/apache/lucene/codecs/lucene104/Lucene104PostingsFormat.java	348	public static final int LEVEL1_FACTOR = 32;
+C01	crates/lucene-codecs/src/postings.rs	5536	pub fn advance_shallow(&mut self, target: i32) -> Result<i32> {
+C01	crates/lucene-codecs/src/postings.rs	5881	fn refill(&mut self) -> Result<()> {
+C01	crates/lucene-codecs/src/postings.rs	6070	fn skip_level1_to(&mut self, target: i32) -> Result<()> {
+C02	java/core/src/java/org/apache/lucene/codecs/lucene103/blocktree/SegmentTermsEnum.java	253	private IOBooleanSupplier prepareSeekExact(BytesRef target, boolean prefetch) throws IOException {
+C02	java/core/src/java/org/apache/lucene/codecs/lucene103/blocktree/SegmentTermsEnum.java	486	final SeekStatus result = currentFrame.scanToTerm(target, true);
+C02	java/core/src/java/org/apache/lucene/codecs/lucene103/blocktree/FieldReader.java	140	return new SegmentTermsEnum(this, newReader());
+C02	crates/lucene-codecs/src/blocktree.rs	1605	const SCRATCH_SHARDS: usize = 8;
+C02	crates/lucene-codecs/src/blocktree.rs	1925	fn seek_exact_inner(&mut self, target: &[u8]) -> Result<bool> {
+C02	crates/lucene-codecs/src/blocktree.rs	2867	fn with_scratch<T>(&self, f: impl FnOnce(&mut SegmentTermsEnum<'_>) -> Result<T>) -> Result<T> {
+C02	crates/lucene-codecs/src/blocktree.rs	2966	pub(crate) fn term_state(&self, term: &[u8]) -> Result<Option<(TermStats, TermMetadata)>> {
+C03	java/core/src/java/org/apache/lucene/index/PointValues.java	354	private static void intersect(IntersectVisitor visitor, PointTree pointTree) throws IOException {
+C03	crates/lucene-codecs/src/points.rs	1431	fn intersect_node<V: IntersectVisitor>(
+C03	crates/lucene-codecs/src/points.rs	1484	&mut ctx.max,
+C03	crates/lucene-search/src/exec/ranges.rs	1192	points.reader.intersect_in(number, &mut v, scratch)
+C04	java/core/src/java/org/apache/lucene/codecs/lucene90/compressing/Lucene90CompressingStoredFieldsReader.java	591	} else if (sliced) {
+C04	java/core/src/java/org/apache/lucene/codecs/lucene90/compressing/Lucene90CompressingStoredFieldsReader.java	647	decompressor.decompress(fieldsStream, totalLength, offset, length, bytes);
+C04	java/core/src/java/org/apache/lucene/codecs/lucene90/compressing/Lucene90CompressingStoredFieldsReader.java	673	SerializedDocument serializedDocument(int docID) throws IOException {
+C04	crates/lucene-codecs/src/stored_fields.rs	801	pub fn visit_document(&self, doc_id: i32, visitor: &mut dyn StoredFieldVisitor) -> Result<()> {
+C04	crates/lucene-codecs/src/stored_fields.rs	1186	pub fn read_small_chunk(
+C04	crates/lucene-search/src/directory_reader.rs	1683	fn visit_run(
+C04	crates/lucene-search/src/directory_reader/stored_files.rs	95	pub(super) const SEQ_FETCH_GAP: u32 = 8;
+A01	java/analysis/common/src/java/org/apache/lucene/analysis/morph/Viterbi.java	449	protected final void add(
+A01	crates/lucene-analysis/src/morph/viterbi.rs	791	let (left_id, right_id, word_cost) = lang.connection(token_type, word_id);
+A02	java/analysis/kuromoji/src/java/org/apache/lucene/analysis/ja/ViterbiNBest.java	122	protected int processUnknownWord(boolean anyMatches, Position posData) throws IOException {
+A02	crates/lucene-analysis-kuromoji/src/viterbi.rs	300	fn process_unknown_word(
+A02	crates/lucene-analysis-kuromoji/src/tokenizer.rs	308	fn reset(&mut self) -> Result<(), AnalysisError> {
+A03	java/analysis/nori/src/java/org/apache/lucene/analysis/ko/Viterbi.java	91	// unknown word
+A03	java/analysis/nori/src/java/org/apache/lucene/analysis/ko/Viterbi.java	420	private static boolean isPunctuation(char ch, int cid) {
+A03	crates/lucene-analysis-nori/src/viterbi.rs	56	pub(crate) fn is_punctuation(ch: u16, cid: u8) -> bool {
+A03	crates/lucene-analysis-nori/src/viterbi.rs	204	fn process_unknown_word(
+A04	java/analysis/icu/src/java/org/apache/lucene/analysis/icu/segmentation/ICUTokenizer.java	41	private static final int IOBUFFER = 4096;
+A04	java/analysis/icu/src/java/org/apache/lucene/analysis/icu/segmentation/ICUTokenizer.java	143	private int findSafeEnd() {
+A04	crates/lucene-analysis-icu/src/segmentation/tokenizer.rs	17	const IOBUFFER: usize = 4096;
+A04	crates/lucene-analysis-icu/src/segmentation/tokenizer.rs	63	fn find_safe_end(&self) -> i32 {
+A05	java/analysis/morfologik/src/java/org/apache/lucene/analysis/morfologik/MorfologikFilter.java	113	private boolean lookupSurfaceForm(CharSequence token) {
+A05	crates/lucene-analysis-morfologik/src/filter.rs	142	fn increment(&mut self) -> Result<bool, AnalysisError> {
+A05	crates/lucene-analysis-morfologik/src/filter.rs	158	// Java: lookupSurfaceForm(termAtt) ||
+A06	java/analysis/opennlp/src/java/org/apache/lucene/analysis/opennlp/SentenceAttributeExtractor.java	51	public List<AttributeSource> extractSentenceAttributes() throws IOException {
+A06	java/analysis/opennlp/src/java/org/apache/lucene/analysis/opennlp/OpenNLPPOSFilter.java	48	public boolean incrementToken() throws IOException {
+A06	crates/lucene-analysis-opennlp/src/filters.rs	18	sentence_token_attrs: Vec<AttributeSource>,
+A06	crates/lucene-analysis-opennlp/src/filters.rs	37	fn extract<T: TokenStream>(&mut self, input: &mut T) -> Result<(), AnalysisError> {
+A06	crates/lucene-analysis-opennlp/src/filters.rs	145	fn next_sentence(&mut self) -> Result<bool, AnalysisError> {
+A06	crates/lucene-analysis/src/attributes.rs	514	fn clone_from(&mut self, source: &Self) {
+A07	java/analysis/phonetic/src/java/org/apache/lucene/analysis/phonetic/PhoneticFilter.java	57	public boolean incrementToken() throws IOException {
+A07	crates/lucene-analysis-phonetic/src/filters.rs	59	fn increment(&mut self) -> Result<bool, AnalysisError> {
+A08	java/analysis/smartcn/src/java/org/apache/lucene/analysis/cn/smart/hhmm/BiSegGraph.java	91	idBuffer = new char[t1.charArray.length + t2.charArray.length + 1];
+A08	java/analysis/smartcn/src/java/org/apache/lucene/analysis/cn/smart/hhmm/BiSegGraph.java	179	double weight;
+A08	crates/lucene-analysis-smartcn/src/hhmm/bi_seg_graph.rs	24	pub struct SegTokenPair {
+A08	crates/lucene-analysis-smartcn/src/hhmm/bi_seg_graph.rs	93	// `t1 + '@'` hashed once; each `t2` continues it.
+A08	crates/lucene-analysis-smartcn/src/hhmm/bi_seg_graph.rs	158	pub fn get_short_path(mut self) -> Result<Vec<SegToken>, AnalysisError> {
+A09	java/analysis/stempel/src/java/org/apache/lucene/analysis/stempel/StempelFilter.java	63	if (minLength < 1) {
+A09	java/analysis/stempel/src/java/org/apache/lucene/analysis/stempel/StempelStemmer.java	79	public StringBuilder stem(CharSequence word) {
+A09	crates/lucene-analysis-stempel/src/filter.rs	67	if !attrs.is_keyword() && attrs.term_utf16_len() >= self.min_length {
+A09	crates/lucene-analysis-stempel/src/stemmer.rs	57	pub fn stem_into(&self, word: &[u16], out: &mut Vec<u16>) -> Result<bool, OutOfBounds> {
+F01	java/facet/src/java/org/apache/lucene/facet/LongValueFacetCounts.java	166	counts = new int[1024];
+F01	java/facet/src/java/org/apache/lucene/facet/LongValueFacetCounts.java	263	int limit = multiValues.docValueCount();
+F01	java/facet/src/java/org/apache/lucene/facet/LongValueFacetCounts.java	370	private void increment(long value) {
+F01	crates/lucene-facet/src/long_value_facet_counts.rs	33	const COUNTS_LEN: usize = 1024;
+F01	crates/lucene-facet/src/long_value_facet_counts.rs	290	fn add_doc(&mut self, values: &mut (dyn SortedNumericDocValues + '_)) -> Result<()> {
+F01	crates/lucene-facet/src/long_value_facet_counts.rs	356	fn increment(&mut self, value: i64) {
+Q01	java/queries/src/java/org/apache/lucene/queries/CommonTermsQuery.java	152	lowFreqQueries.add(newTermQuery(queryTerms[i], null));
+Q01	java/queries/src/java/org/apache/lucene/queries/CommonTermsQuery.java	226	if (termsEnum.seekExact(term.bytes())) {
+Q01	java/queries/src/java/org/apache/lucene/queries/CommonTermsQuery.java	387	protected Query newTermQuery(Term term, TermStates termStates) {
+Q01	crates/lucene-search/src/common_terms.rs	121	let mut doc_freqs: Vec<Option<i64>> = vec![None; self.terms.len()];
+Q01	crates/lucene-search/src/common_terms.rs	140	// `(int) Math.ceil(maxTermFrequency * (float) maxDoc)`.
+Q01	crates/lucene-search/src/common_terms.rs	175	if low.is_empty() && high_msm == 0 && high_occur != Occur::Must {
+G01	java/spatial3d/src/java/org/apache/lucene/spatial3d/geom/GeoComplexPolygon.java	1172	public boolean traverse(
+G01	java/spatial3d/src/java/org/apache/lucene/spatial3d/geom/GeoComplexPolygon.java	1212	Arrays.sort(
+G01	crates/lucene-spatial3d/src/geo_complex_polygon.rs	164	fn new(extents: &[EdgeExtents], axis: Axis) -> Tree {
+G01	crates/lucene-spatial3d/src/geo_complex_polygon.rs	244	fn traverse_node<I: EdgeIterator + ?Sized>(
+G02	java/spatial-extras/src/java/org/apache/lucene/spatial/prefix/AbstractVisitingPrefixTreeQuery.java	61	this.prefixGridScanLevel = Math.max(0, Math.min(prefixGridScanLevel, grid.getMaxLevels() - 1));
+G02	java/spatial-extras/src/java/org/apache/lucene/spatial/prefix/AbstractVisitingPrefixTreeQuery.java	222	boolean scan = cell.getLevel() >= prefixGridScanLevel; // simple heuristic
+G02	java/spatial-extras/src/java/org/apache/lucene/spatial/prefix/AbstractVisitingPrefixTreeQuery.java	253	protected void scan(int scanDetailLevel) throws IOException {
+G02	crates/lucene-spatial-extras/src/prefix/query.rs	335	prefix_grid_scan_level: prefix_grid_scan_level.min(max_levels - 1).max(0),
+G02	crates/lucene-spatial-extras/src/prefix/query.rs	562	let scan = level >= q.prefix_grid_scan_level; // simple heuristic
+G02	crates/lucene-spatial-extras/src/prefix/query.rs	590	fn scan_terms(
+G02	crates/lucene-spatial-extras/src/prefix/query.rs	880	let scan = level >= q.prefix_grid_scan_level; // simple heuristic
+B01	java/backward-codecs/src/java/org/apache/lucene/backward_codecs/lucene101/PForUtil.java	106	void decode(PostingDecodingUtil pdu, int[] ints) throws IOException {
+B01	java/backward-codecs/src/java/org/apache/lucene/backward_codecs/lucene101/PForUtil.java	131	}
+B01	crates/lucene-codecs/src/backward_codecs/for_util.rs	318	pub fn pfor_decode<R: DataInput>(r: &mut R, word: Word, out: &mut [u64; BLOCK_SIZE]) -> Result<()> {
+B01	crates/lucene-codecs/src/backward_codecs/for_util.rs	350	let exception_bytes = (token >> 5) as usize * 2;
+V01	java/codecs/src/java/org/apache/lucene/codecs/bitvectors/FlatBitVectorsScorer.java	66	BitRandomVectorScorer(ByteVectorValues vectorValues, byte[] query) {
+V01	java/codecs/src/java/org/apache/lucene/codecs/bitvectors/FlatBitVectorsScorer.java	73	public float score(int node) throws IOException {
+V01	crates/lucene-codecs/src/bitvectors/mod.rs	85	target: &[u8],
+V01	crates/lucene-codecs/src/bitvectors/mod.rs	123	fn new(values: &ByteVectorValues<'a>, query: Vec<u8>) -> Self {
+V01	crates/lucene-codecs/src/bitvectors/mod.rs	144	fn score(&mut self, node: i32) -> vectors::Result<f32> {
+C05	java/core/src/java/org/apache/lucene/index/TieredMergePolicy.java	622	SegmentSizeAndDocs maxCandidateSegmentSize = segInfosSizes.get(candidate.get(0));
+C05	java/core/src/java/org/apache/lucene/index/TieredMergePolicy.java	718	protected MergeScore score(
+C05	crates/lucene-index/src/index_writer.rs	5287	pub(crate) fn find_merges_sized(
+C05	crates/lucene-index/src/merge_policy.rs	292	max_merged_segment_size: 5 * 1024 * 1024 * 1024,
+C05	crates/lucene-index/src/merge_policy.rs	804	// The list is size-descending, so candidate[0] is the biggest.
+C05	crates/lucene-index/src/merge_policy.rs	872	fn merge_score(
+C06	java/core/src/java/org/apache/lucene/util/FixedBitSet.java	98	public static long intersectionCount(FixedBitSet a, FixedBitSet b) {
+C06	crates/lucene-util/src/fixed_bit_set.rs	427	/// Port of `FixedBitSet.intersectionCount(a, b)`: the number of bits set
+C06	crates/lucene-util/src/popcount.rs	40	/// `sum(popcount(op(a[i], b[i])))` over the first `min(a.len(), b.len())`
+C06	crates/lucene-util/src/popcount.rs	75	pub(crate) fn scalar_zip(a: &[u64], b: &[u64], op: Op) -> usize {
+C06	crates/lucene-util/src/popcount.rs	139	/// [`words`] over `op` of two equal-length slices.
+C06	crates/lucene-search/src/exec/cache.rs	89	pub(crate) fn live_count(&self, live_docs: Option<&FixedBitSet>) -> u64 {
+C06	crates/lucene-search/src/vector_query.rs	2467	(Some(f), Some(l)) => FixedBitSet::intersection_count(f, l),
+C07	java/core/src/java/org/apache/lucene/index/BufferedUpdates.java	115	}
+C07	java/core/src/java/org/apache/lucene/index/BufferedUpdates.java	184	new ByteBlockPool(new ByteBlockPool.DirectTrackingAllocator(bytesUsed));
+C07	java/core/src/java/org/apache/lucene/index/FrozenBufferedUpdates.java	85	assert privateSegment == null || updates.deleteTerms.isEmpty()
+C07	crates/lucene-index/src/buffered_updates.rs	288	/// `BufferedUpdates.deleteTerms`: term -> the highest `docIDUpto` seen
+C07	crates/lucene-index/src/buffered_updates.rs	317	pub fn add_term(&mut self, term: Term, doc_id_upto: i32) {
+C07	crates/lucene-index/src/buffered_updates.rs	461	pub fn take(updates: &mut BufferedUpdates, private_segment: Option<String>) -> Self {
+C07	crates/lucene-index/src/buffered_updates.rs	765	pub fn add_term_deletes(&mut self, terms: &[Term], doc_id_upto: i32) -> SeqNo {
+C08	java/core/src/java/org/apache/lucene/search/similarities/BM25Similarity.java	98	this(1.2f, 0.75f, true);
+C08	java/core/src/java/org/apache/lucene/search/similarities/BM25Similarity.java	161	public Explanation idfExplain(CollectionStatistics collectionStats, TermStatistics[] termStats) {
+C08	java/core/src/java/org/apache/lucene/search/similarities/BM25Similarity.java	218	this.weight = boost * idf.getValue().floatValue();
+C08	crates/lucene-search/src/similarity.rs	83	pub const DEFAULT_K1: f32 = 1.2;
+C08	crates/lucene-search/src/similarity.rs	196	pub fn decode_norm(norm: i64) -> f32 {
+C08	crates/lucene-search/src/similarity.rs	254	pub fn do_score(weight: f32, freq: f32, norm_inverse: f32) -> f32 {
+C08	crates/lucene-search/src/field_norms.rs	143	pub fn avg_field_length(sum_total_term_freq: i64, doc_count: i64) -> f32 {
+C08	crates/lucene-search/src/exec/build.rs	567	idf_sum += f64::from(similarity::idf(df, dc));
+C08	crates/lucene-search/src/bulk_scorer.rs	1035	Ok(similarity::do_score(self.weight, freq, norm_inverse))
+C08	crates/lucene-search/src/similarities.rs	328	pub fn idf(doc_freq: i64, doc_count: i64) -> f32 {
+C08	crates/lucene-search/src/directory_reader.rs	3265	pub fn field_norms(
+X01	java/sandbox/src/java/org/apache/lucene/sandbox/search/MultiRangeQuery.java	650	private static RangeTree createTree(
+X01	java/sandbox/src/java/org/apache/lucene/sandbox/search/MultiRangeQuery.java	676	ArrayUtil.select(components, low, high + 1, mid, comp);
+X01	crates/lucene-sandbox/src/search/multi_range_query.rs	456	let mid = (components.len() - 1) / 2;
+X02	java/misc/src/java/org/apache/lucene/misc/HighFreqTerms.java	99	public static TermStats[] getHighFreqTerms(
+X02	java/misc/src/java/org/apache/lucene/misc/HighFreqTerms.java	171	static final class TermStatsQueue extends PriorityQueue<TermStats> {
+X02	crates/lucene-misc/src/high_freq.rs	73	pub fn get_high_freq_terms<R: IndexReader + ?Sized>(
+X02	crates/lucene-misc/src/high_freq.rs	109	fn fill(
+X03	java/replicator/src/java/org/apache/lucene/replicator/nrt/CopyOneFile.java	94	public boolean visit() throws IOException {
+X03	java/replicator/src/java/org/apache/lucene/replicator/nrt/CopyOneFile.java	144	int toCopy = (int) Math.min(bytesLeft, buffer.length);
+X03	crates/lucene-replicator/src/nrt/copy.rs	206	let bytes_to_copy = meta_data.length.checked_sub(8).ok_or_else(|| {
+X03	crates/lucene-replicator/src/nrt/copy.rs	253	pub fn visit(&mut self, input: &mut dyn CopyStream) -> Result<bool> {
+X03	crates/lucene-replicator/src/nrt/copy.rs	294	return Ok(true);
+X04	java/expressions/src/java/org/apache/lucene/expressions/js/JavascriptCompiler.java	288	private Expression compileExpression() throws ParseException {
+X04	crates/lucene-expressions/src/js.rs	1231	fn compiled<T>(f: impl Fn(&mut Reads<'_, '_>) -> T + Send + Sync + 'static) -> Compiled<T> {
+X04	crates/lucene-expressions/src/js.rs	1904	pub(crate) fn evaluate_batch(
+X04	crates/lucene-expressions/src/js.rs	2170	pub fn compile_with(
+X04	crates/lucene-expressions/src/vector.rs	407	pub(crate) fn compile(root: &Node) -> Option<Program> {
+X04	crates/lucene-expressions/src/vector.rs	569	pub(crate) fn run(&self, cols: &[f64], out: &mut [f64], scratch: &mut Scratch) {
+T01	java/demo/src/java/org/apache/lucene/demo/SearchFiles.java	178	// Collect enough docs to show 5 pages
+T01	java/demo/src/java/org/apache/lucene/demo/SearchFiles.java	202	hits = searcher.search(query, numTotalHits).scoreDocs;
+T01	crates/lucene-tools/src/demo/search_files.rs	437	let page = usize::try_from(hits_per_page).unwrap_or(1);
+T01	crates/lucene-tools/src/demo/search_files.rs	458	hits = search.top(clause, num_total_hits)?.0;
+T02	java/luke/src/java/org/apache/lucene/luke/models/overview/TopTerms.java	47	List<TermStats> getTopTerms(String field, int numTerms) throws Exception {
+T02	java/luke/src/java/org/apache/lucene/luke/models/overview/TopTerms.java	56	// cache computed statistics for later uses
+T02	crates/lucene-tools/src/luke/overview.rs	190	pub fn top_terms(&mut self, field: &str, num_terms: i32) -> Result<Vec<TermStats>> {
+T02	crates/lucene-tools/src/luke/overview.rs	210	self.top_terms.insert(field.to_string(), top);
+T03	java/test-framework/src/java/org/apache/lucene/tests/analysis/BaseTokenStreamFactoryTestCase.java	47	private AbstractAnalysisFactory analysisFactory(
+T03	java/test-framework/src/java/org/apache/lucene/tests/analysis/BaseTokenStreamFactoryTestCase.java	77	((ResourceLoaderAware) factory).inform(loader);
+T03	java/test-framework/src/java/org/apache/lucene/tests/analysis/BaseTokenStreamFactoryTestCase.java	106	protected TokenizerFactory tokenizerFactory(
+T03	crates/lucene-test-framework/src/analysis/base_token_stream_factory.rs	25	fn args(match_version: Option<Version>, keys_and_values: &[&str]) -> JavaArgs {
+T03	crates/lucene-test-framework/src/analysis/base_token_stream_factory.rs	45	fn inform<F: AnalysisFactory + ?Sized>(
+T03	crates/lucene-test-framework/src/analysis/base_token_stream_factory.rs	76	pub fn tokenizer_factory_with(
+T04	java/benchmark/src/java/org/apache/lucene/benchmark/quality/QualityStats.java	28	public static final int MAX_POINTS = 20;
+T04	java/benchmark/src/java/org/apache/lucene/benchmark/quality/QualityStats.java	81	public void addResult(int n, boolean isRelevant, long docNameExtractTime) {
+T04	java/benchmark/src/java/org/apache/lucene/benchmark/byTask/Benchmark.java	72	public synchronized void execute() throws Exception {
+T04	crates/lucene-tools/src/benchmark/mod.rs	1	//! `org.apache.lucene.benchmark.quality`: lucene-benchmark's search-quality
+T04	crates/lucene-tools/src/benchmark/quality.rs	134	pub const MAX_POINTS: usize = 20;
+T04	crates/lucene-tools/src/benchmark/quality.rs	180	pub fn add_result(
+T05	java/benchmark-jmh/src/java/org/apache/lucene/benchmark/jmh/Main.java	23	public class Main {
+T06	java/core.tests/src/java/org/apache/lucene/core/tests/main/EmptyReference.java	20	public class EmptyReference {
+T07	java/spatial-test-fixtures/src/java/org/apache/lucene/spatial3d/tests/RandomGeo3dShapeGenerator.java	85	private static Random random() {
+C09	java/core/src/java/org/apache/lucene/search/TopFieldCollector.java	58	final Sort indexSort = context.reader().getMetaData().sort();
+C09	java/core/src/java/org/apache/lucene/search/TopFieldCollector.java	151	static boolean canEarlyTerminate(Sort searchSort, Sort indexSort) {
+C09	crates/lucene-search/src/top_field.rs	1280	let threshold = threshold.max(num_hits as u64);
+C09	crates/lucene-search/src/top_field.rs	4042	early: tf.doc_first || seg.index_sort_prefix,
+C09	crates/lucene-search/src/top_field.rs	4563	fn count_hit(&mut self, tf: &mut TopField) -> Result<()> {
+C09	crates/lucene-search/src/top_field/walk.rs	342	pub(super) fn count_rest(
+C09	crates/lucene-search/src/directory_reader.rs	3469	index_sort_prefix: false,
+C09	crates/lucene-search/src/directory_reader.rs	3544	index_sort_prefix: false,
+C09	crates/lucene-engine/src/reader_search.rs	1536	for (s, at) in segments.iter_mut().zip(index_sorted) {
+C09	crates/lucene-search/src/exec/sort_prefix.rs	413	pub fn pinned_sort_keys(seg: &OpenSegment<'_>, q: &BooleanQuery) -> Result<usize> {
+X05	java/sandbox/src/java/org/apache/lucene/sandbox/codecs/idversion/IDVersionPostingsWriter.java	174	public void encodeTerm(
+X05	java/sandbox/src/java/org/apache/lucene/sandbox/codecs/idversion/IDVersionPostingsFormat.java	57	public static final long MIN_VERSION = 0;
+X05	crates/lucene-codecs/src/idversion/writer.rs	205	fn encode_term(&mut self, meta: &mut Vec<u8>, term: &PendingTerm, absolute: bool) {
+X05	crates/lucene-codecs/src/idversion/writer.rs	548	w.encode_term(&mut meta_writer, term, absolute);
+X05	crates/lucene-codecs/src/idversion/mod.rs	50	/// `IDVersionPostingsFormat.MIN_VERSION`.
+R01	java/core/src/java/org/apache/lucene/util/hnsw/FilteredHnswGraphSearcher.java	129	IntArrayQueue toScore = new IntArrayQueue(graph.maxConn() * 2 * maxExplorationMultiplier);
+R01	java/core/src/java/org/apache/lucene/util/hnsw/FilteredHnswGraphSearcher.java	190	// Score the vectors and add them to the candidate list
+R01	java/core/src/java/org/apache/lucene/util/hnsw/HnswGraphSearcher.java	339	numNodes = (int) Math.min(numNodes, results.visitLimit() - results.visitedCount());
+R01	java/core/src/java/org/apache/lucene/search/AbstractKnnVectorQuery.java	278	if (cost <= perLeafTopK) {
+R01	crates/lucene-codecs/src/hnsw.rs	1400	if results.early_terminated() {
+R01	crates/lucene-codecs/src/hnsw.rs	1494	// Score no more than the visit limit leaves, so a block never
+R01	crates/lucene-codecs/src/hnsw.rs	1766	let remaining = results
+R01	crates/lucene-codecs/src/hnsw_vectors.rs	1504	// `int filteredDocCount = Math.min(acceptDocs.cost(), graphSize);`
+R01	crates/lucene-search/src/vector_query.rs	1481	let walk = if cost <= per_leaf_top_k {
+R01	crates/lucene-search/src/vector_query.rs	1535	planned_scan = gave_up;
+R02	java/join/src/java/org/apache/lucene/search/join/ParentsChildrenBlockJoinQuery.java	151	private final Set<LeafReaderContext> seenContexts = new HashSet<>();
+R02	java/join/src/java/org/apache/lucene/search/join/ParentsChildrenBlockJoinQuery.java	191	public ScorerSupplier scorerSupplier(LeafReaderContext context) throws IOException {
+R02	crates/lucene-search/src/exec/extended.rs	226	ExtendedQuery::ParentsChildrenBlockJoin(q) => {
+R02	crates/lucene-search/src/exec/join.rs	804	fn parents_children_scorer<'a>(
+R02	crates/lucene-search/src/exec/join.rs	912	if self.child_count < self.limit {
+R03	java/core/src/java/org/apache/lucene/search/IndexSearcher.java	95	static {
+R03	java/core/src/java/org/apache/lucene/search/LRUQueryCache.java	283	boolean requiresEviction() {
+R03	java/core/src/java/org/apache/lucene/search/LRUQueryCache.java	346	private void evictIfNecessary() {
+R03	java/core/src/java/org/apache/lucene/search/LRUQueryCache.java	406	private void onEviction(Query singleton) {
+R03	crates/lucene-search/src/exec/cache.rs	47	pub(crate) const MAX_ENTRIES: usize = 1_000;
+R03	crates/lucene-search/src/exec/cache.rs	171	fn evict_oldest(&mut self) -> usize {
+R03	crates/lucene-search/src/exec/cache.rs	269	fn evict_node(node: &Node) {
+R03	crates/lucene-search/src/exec/cache.rs	935	fn insert_with_cost(&self, key: CacheKey, set: Arc<CachedSet>, cost: i64) {
+R03	crates/lucene-ffi/src/memory.rs	211	"pub extern ""C"" fn ffi_query_cache_set_budget(bytes: i64) -> i32 {"
+R04	java/monitor/src/java/org/apache/lucene/monitor/Monitor.java	317	public <T extends QueryMatch> PresearcherMatches<T> debug(
+R04	java/monitor/src/java/org/apache/lucene/monitor/Monitor.java	366	public void matchQuery(final String id, QueryCacheEntry query, QueryIndex.DataValues dataValues)
+R04	java/monitor/src/java/org/apache/lucene/monitor/ForceNoBulkScoringQuery.java	43	@Override
+R04	java/monitor/src/java/org/apache/lucene/monitor/ForceNoBulkScoringQuery.java	73	public Weight createWeight(IndexSearcher searcher, ScoreMode scoreMode, float boost)
+R04	crates/lucene-monitor/src/facade.rs	441	/// `debug(docs, matcher)`: the match, and for every query the presearcher
+R04	crates/lucene-monitor/src/index.rs	729	pub fn select_debug(
+R04	crates/lucene-monitor/src/index.rs	801	fn presearcher_matches(query: &Clause, indexed: &IndexedEntry) -> Option<Vec<FieldHits>> {
+R05	java/core/src/java/org/apache/lucene/search/NamedMatches.java	69	public static Query wrapQuery(String name, Query in) {
+R05	java/core/src/java/org/apache/lucene/search/NamedMatches.java	99	public Weight createWeight(IndexSearcher searcher, ScoreMode scoreMode, float boost)
+R05	crates/lucene-search/src/matches.rs	256	impl Matches for NamedMatches {
+R05	crates/lucene-search/src/matches.rs	1068	pub fn leaf_matches(
+R05	crates/lucene-search/src/matches.rs	1161	pub fn named_matches(
+R06	java/sandbox/src/java/org/apache/lucene/sandbox/search/QueryProfilerIndexSearcher.java	42	public Query rewrite(Query original) throws IOException {
+R06	java/sandbox/src/java/org/apache/lucene/sandbox/search/QueryProfilerWeight.java	53	public ScorerSupplier scorerSupplier(LeafReaderContext context) throws IOException {
+R06	crates/lucene-search/src/profile_search.rs	73	let (clause, stats_query) = match root {
+R06	crates/lucene-search/src/profile_search.rs	129	fn run_segment<C: ScoringCollector>(
+R06	crates/lucene-search/src/exec/profile.rs	35	/// The timers a clause has, in the order [`Kind`] names them. (Stock's ninth, `create_weight`,
+R06	crates/lucene-search/src/exec/profile.rs	88	self.timing_this_call = (self.count - self.last_count) >= (self.last_count >> 8).min(1024);
+R06	crates/lucene-search/src/exec/profile.rs	480	pub fn root<'a>(
+R07	java/queries/src/java/org/apache/lucene/queries/function/valuesource/ScaleFloatFunction.java	61	private ScaleInfo createScaleInfo(Map<Object, Object> context, LeafReaderContext readerContext)
+R07	java/queries/src/java/org/apache/lucene/queries/function/valuesource/ScaleFloatFunction.java	149	public void createWeight(Map<Object, Object> context, IndexSearcher searcher) throws IOException {
+R07	crates/lucene-search/src/function/valuesource/functions.rs	923	fn prepare(
+R07	crates/lucene-search/src/function/valuesource/functions.rs	982	fn info(&self, source: &dyn ValueSource, fcx: &FunctionContext) -> Result<ScaleInfo> {
+R07	crates/lucene-search/src/function/valuesource/functions.rs	1072	impl ValueSource for ScaleFloatFunction {
+R07	crates/lucene-search/src/function/valuesource/fields.rs	522	fn visit_numeric(
+R07	crates/lucene-search/src/function/valuesource/query.rs	52	fn visit_existing_floats(
+R08	java/core/src/java/org/apache/lucene/search/LRUQueryCache.java	317	private void putIfAbsent(Query query, CacheAndCount cached, IndexReader.CacheHelper cacheHelper) {
+R08	java/core/src/java/org/apache/lucene/search/LRUQueryCache.java	374	public void clearCoreCacheKey(Object coreKey) {
+R08	java/core/src/java/org/apache/lucene/search/LRUQueryCache.java	841	final long cost = supplier.cost();
+R08	crates/lucene-search/src/query_cache.rs	261	pub fn get_or_compute_with_policy<E, P>(
+R08	crates/lucene-search/src/query_cache.rs	351	pub fn invalidate_segment(&mut self, segment: &S) -> usize {
+R08	crates/lucene-search/src/query_cache.rs	620	pub fn search_term_query_cached<S>(
+R09	java/codecs/src/java/org/apache/lucene/codecs/simpletext/SimpleTextKnnVectorsReader.java	118	public FloatVectorValues getFloatVectorValues(String field) throws IOException {
+R09	java/codecs/src/java/org/apache/lucene/codecs/simpletext/SimpleTextKnnVectorsReader.java	151	public ByteVectorValues getByteVectorValues(String field) throws IOException {
+R09	java/codecs/src/java/org/apache/lucene/codecs/simpletext/SimpleTextKnnVectorsReader.java	187	if (target.length != values.dimension()) {
+R09	java/codecs/src/java/org/apache/lucene/codecs/simpletext/SimpleTextKnnVectorsReader.java	217	if (target.length != values.dimension()) {
+R09	crates/lucene-codecs/src/simpletext/knn_vectors_reader.rs	97	if !v.is_finite() {
+R09	crates/lucene-codecs/src/simpletext/knn_vectors_reader.rs	283	pub fn search<T: VectorElement, C: KnnCollect + ?Sized>(
+R10	java/monitor/src/java/org/apache/lucene/monitor/ReadonlyQueryIndex.java	73	public long search(QueryBuilder queryBuilder, QueryCollector matcher) throws IOException {
+R10	java/monitor/src/java/org/apache/lucene/monitor/WritableQueryIndex.java	206	public long search(QueryBuilder queryBuilder, QueryCollector matcher) throws IOException {
+R10	crates/lucene-monitor/src/index.rs	220	struct SlotSet(Vec<u64>);
+R10	crates/lucene-monitor/src/index.rs	519	if let Some(slots) = self.by_id.remove(query_id) {
+R10	crates/lucene-monitor/src/index.rs	648	pub fn select(
+R10	crates/lucene-monitor/src/presearcher.rs	183	pub fn build_query(
+R10	crates/lucene-monitor/src/presearcher.rs	267	pub fn build_filter_clause(
+G03	java/spatial-extras/src/java/org/apache/lucene/spatial/prefix/tree/GeohashPrefixTree.java	76	public int getLevelForDistance(double dist) {
+G03	java/spatial-extras/src/java/org/apache/lucene/spatial/prefix/tree/GeohashPrefixTree.java	130	public Collection<Cell> getSubCells() {
+G03	java/spatial-extras/src/java/org/apache/lucene/spatial/prefix/tree/LegacyCell.java	134	public CellIterator getNextLevelCells(Shape shapeFilter) {
+G03	java/spatial-extras/src/java/org/apache/lucene/spatial/prefix/tree/FilterCellIterator.java	40	thisCell = null;
+G03	crates/lucene-spatial4j/src/spatial_extras/prefix_tree/geohash.rs	69	fn get_cell(self: Arc<Self>, p: &dyn Point, level: i32) -> Result<LegacyCell> {
+G03	crates/lucene-spatial4j/src/spatial_extras/prefix_tree/geohash.rs	123	fn level_for_distance(&self, dist: f64) -> i32 {
+G03	crates/lucene-spatial4j/src/spatial_extras/prefix_tree/legacy.rs	184	fn next_level_cells(
+G03	crates/lucene-spatial4j/src/spatial_extras/prefix_tree/legacy.rs	271	fn new(
+G03	crates/lucene-spatial4j/src/spatial4j/geohash.rs	12	"pub const BASE_32: [u8; 32] = *b""0123456789bcdefghjkmnpqrstuvwxyz"";"

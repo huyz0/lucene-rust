@@ -1,0 +1,35 @@
+analysis/common|Synonym graphs, token position gaps, Hunspell sorting, Thai and collation declarations
+analysis/icu|Rule data versions, surrogate boundaries, normalization and iterator cloning
+analysis/kuromoji|User and unknown dictionary precedence, lattice pruning, N-best ties
+analysis/morfologik|Dictionary encoding, lowercasing tables, tags and offsets
+analysis/nori|Decompounding, unknown dictionary costs and user dictionary ties
+analysis/opennlp|Model loading, sentence boundaries at end of stream and attribute fidelity
+analysis/phonetic|DoubleMetaphone, alternate codes, reset and encoder failures
+analysis/smartcn|Hash collisions, dictionary compatibility and character offsets
+analysis/stempel|Trie reduction, malformed tables and supplementary characters
+backward-codecs|Per-version postings tail and skip layouts, DV and vector compatibility
+benchmark|Quality query parsing and driver behavior, byTask exclusion scope
+benchmark-jmh|Harness inventory only, no production parity target
+classification|Training filters, class priors, missing terms, KNN and confusion matrices
+codecs|SimpleText postings, memory formats, vector encodings and corruption handling
+core|IndexWriter flush and rollback, merge concurrency, scoring bounds, caching, reader reopen, IO and all format versions
+core.tests|Module linkage only, outside production review
+demo|Indexer defaults and paging after a lower-bound total
+expressions|Coercion, short circuiting, NaNs, function bindings and vector fallback
+facet|Taxonomy remap, drill-sideways, ordinal maps, range and association counts
+grouping|Second-pass collection, block grouping, missing values and distributed merge ties
+highlighter|WeightMatches, term vectors, offsets, passage boundaries and multi-value fields
+join|Block-join score propagation, parent bit invariants, global ordinals and deletions
+luke|Remaining model operations and desktop-only exclusions
+memory|Reset and reuse, byte pool budgets, numeric points and multi-valued norms
+misc|Index splitting, merging, term statistics, deletion and IO behavior
+monitor|Persistence and reopen, decomposition, custom presearchers and concurrent updates
+queries|Nested span shapes, payloads, intervals, function scoring and MoreLikeThis rewrites
+queryparser|Flexible node coverage, escaping, wildcard limits, analyzers and precedence
+replicator|Generation pinning, partial reads, cancellation and recovery
+sandbox|Other experimental collectors, ranges, vector formats and profiling stages
+spatial-extras|Dateline boundaries, recursive strategies, mixed leaf cells and distance scoring
+spatial-test-fixtures|Fixture generation only, no production parity target
+spatial3d|Pole, antipodal and tangent cases, numerical stability and serialization
+suggest|Analyzing and fuzzy completion, weights, payloads, contexts and persistence
+test-framework|Randomized test utilities, mock directories and deliberately omitted runners

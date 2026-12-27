@@ -1,0 +1,1241 @@
+id	status	reviewers	decision	title
+S25	confirmed	search_challenge,index_review		Complete scoring can lose a prohibited clause
+S36	confirmed	search_challenge,analysis_review		Distinct function filters can reuse the same result
+ANA01	confirmed	analysis_review,search_challenge		Analyzer pools can retain remote worker components after close
+DV01	confirmed	index_review,search_challenge		First disk skipper lookup initializes unrelated fields
+IDX01	confirmed	index_review,search_challenge		Sorted merge rescans every input for each live output
+PHR01	confirmed	index_review,search_challenge		Rare-lead exact phrase scoring changes duplicate frequency
+S03	confirmed	search_challenge		Configured timeout bypassed by sorted entry points
+S29	confirmed	search_challenge		Counting materializes expanded term lists
+S32	confirmed	search_challenge		Live mask defeats sparse pair counting
+S34	confirmed	search_challenge		Range count can discard a cheap doc-values alternative
+S37	confirmed	search_challenge		Uncacheable wide keys can outlive requests
+S38	confirmed	search_challenge		Oversized result can be built then rejected repeatedly
+SBX01	confirmed	index_review,analysis_review		Point multi-range queries retain duplicates until sorting
+SPN01	confirmed	analysis_review,search_challenge		Unordered compact span pairs advance a different clause on a tie
+STO01	confirmed	index_review,search_challenge		Direct Arrow table open can read whole index files
+SUG01	confirmed	analysis_review		Dictionary delimiter and error timing differ
+SUG02	confirmed	analysis_review		Completion lookup construction requires in-memory sorts
+VEC01	confirmed	index_review,search_challenge		Ordinary HNSW graph walks reserve dense visited bits
+VEC02	confirmed	analysis_review		An exitable vector reader can switch graph search to an ordinal scan
+CACHE01	confirmed	search_challenge		Standalone term cache builds dense bits even for sparse inputs
+CLS01	confirmed	analysis_review		Cached word counts reserve space for all classes
+FAC01	confirmed	analysis_review		Sparse taxonomy counts sort all touched ordinals at finish
+GRP01	confirmed	index_review,analysis_review		A short first pass can intern an entire group dictionary
+HL01	confirmed	analysis_review,index_review		Interleaved span streams can cause quadratic offset shifts
+IDX02	confirmed	index_review,search_challenge		Common prefixes can defeat inversion sort keys
+JOIN01	confirmed	analysis_review,index_review		Unscored joins pay per ordinal even on sparse hits
+JOIN02	confirmed	analysis_review,index_review		Scored join batch threshold can be exceeded by one document
+MEM01	confirmed	analysis_review		A positions request copies all occurrences in the document
+MON01	confirmed	analysis_review,index_review		Delete-only workloads leave sparse slots and old postings
+PST01	confirmed	search_challenge,index_review		Full postings blocks decode requested frequencies before use
+QP01	confirmed	analysis_review,index_review		Simple parser intentionally limits balanced nesting
+QP02	confirmed	analysis_review		Classic parser clones the first subtree at each group
+S08	confirmed	search_challenge		Reader-wide statistics can precede no-score elimination
+S15	confirmed	search_challenge		Unscored bulk OR scans every cursor per window
+S22	confirmed	search_challenge		Generic nested OR lacks Java's outer lead-cost split
+S24	confirmed	search_challenge		Sparse exclusion fallback rebuilds positive children
+S28	confirmed	search_challenge		Term-set setup reserves for every input
+SORT01	confirmed	search_challenge		Competitive missing values can cause repeated full bitmap copies
+STO02	confirmed	index_review		Unsized in-memory files copy their body at publication
+TXT01	confirmed	analysis_review		SimpleText search can expand every vector field on first use
+EX01	confirmed	conjunction,disjunction		Late prohibitions grow a segment-sized exclusion mask
+EX02	confirmed	disjunction,conjunction		Rejecting two-phase OR clauses cause quadratic shifts
+EX03	confirmed	disjunction,conjunction		Nested dismax reserves unused batch buffers in scalar WAND
+EX04	confirmed	disjunction,conjunction		Nested WAND can expose much wider block bounds to MaxScore
+EX05	confirmed	conjunction,cache		A selective bit filter cannot lead one required-plus-optional path
+EX06	confirmed	cache		Constant-score MaxScore children refill smaller batches
+EX07	confirmed	disjunction		The native dismax constructor accepts out-of-range ties
+EX08	confirmed	cache,disjunction		Two distinct keyword fields can reuse the wrong ordinal column
+EX09	confirmed	cache,disjunction		Numeric sort aggregation can reuse a column decoded as another type
+EX10	confirmed	cache,disjunction		The second numeric sort can build a column larger than the cache cap
+EX11	confirmed	cache,disjunction,conjunction		One sparse field value can require a full existence bitmap
+EX12	confirmed	cache		An unreadable points header can become a zero existence count
+EX13	confirmed	conjunction,disjunction		Dense intersection keeps filling windows after candidates become sparse
+EX14	confirmed	disjunction,conjunction		Exhaustive scoring can scan a dense term after a sparse filter ends
+EX15	confirmed	disjunction,conjunction		Sparse zero-tie dismax repeatedly scans exhausted term heads
+EX16	confirmed	conjunction		A sole surviving dismax can open its term legs three times
+EX17	confirmed	cache		The assertion wrapper misses a premature empty score batch
+EX18	confirmed	cache,conjunction		Profiled deep query trees retain cubic path storage
+EX19	confirmed	disjunction,cache		Filtered MaxScore computes function values before dropping masked candidates
+EX20	confirmed	disjunction,conjunction		Union count can overflow on unused words of the last legal window
+EX21	confirmed	conjunction		Boost construction and folding can admit invalid scoring factors
+EX22	confirmed	conjunction		Raw nested boosts trade one temporary vector for quadratic traversal
+EX23	confirmed	conjunction,disjunction		Direct phrase helpers can return the opposite documents for a gap
+EX24	confirmed	conjunction,cache		Direct multi-phrase scoring can weight identical hits differently across leaves
+EX25	confirmed	conjunction,cache		A singleton phrase term can force full copies of common postings
+EX26	confirmed	conjunction,cache		Distinct impact frequencies can make a phrase bound quadratic
+EX27	confirmed	conjunction,cache		Equivalent adjacent phrase encodings can survive filter deduplication
+EX28	confirmed	cache,conjunction		Function score explanations can report a hit rejected by the minimum
+EX29	confirmed	cache,conjunction		A boosted function explanation can score an unconfirmed phrase approximation
+EX30	confirmed	cache,disjunction		Boolean rewriting can merge distinct numeric function decoders
+EX31	confirmed	cache,disjunction		Function score wrappers can hide matching terms and positions
+EX32	confirmed	cache,disjunction		Explaining one term can collect all live posting pairs
+EX33	confirmed	disjunction,conjunction,cache		Explaining an index-or-doc-values or synonym query can enumerate the whole leaf
+EX34	confirmed	disjunction,conjunction		Doc-values regex rewriting can ignore disabled syntax and lose a hit
+EX35	confirmed	disjunction,cache		Point range and set validation can reject valid selectively indexed fields
+EX36	confirmed	disjunction,cache		Index-sort binary search can overflow before the unsigned midpoint shift
+EX37	confirmed	disjunction,cache		A missing-value sentinel can force a full sorted-range ID vector
+EX38	confirmed	disjunction,cache		A sparse numeric range can probe every document without a skipper
+EX39	confirmed	disjunction,conjunction		Point-set collection can buffer every duplicate point before deduplication
+EX40	confirmed	disjunction,conjunction		Two doc-values terms can retain a field-wide ordinal mask
+EX41	confirmed	conjunction,cache		Sloppy multi-phrase grouping can reject equal-offset repeated terms
+EX42	confirmed	conjunction,cache		Wide sloppy phrases can shift a quadratic number of queue entries per candidate
+EX43	confirmed	conjunction,disjunction		A wide trailing alternative slot can double exact phrase frequency
+EX44	confirmed	conjunction,disjunction		An empty secondary slot can panic a wide multi-phrase scorer
+EX45	confirmed	disjunction		The fuzzy expansion cap can change membership or fail by execution route
+EX46	confirmed	disjunction		Fuzzy selection can repeatedly move the full winner vector across leaves
+EX47	confirmed	conjunction,disjunction		A nested span alternative can advance a shared term past a valid hit
+EX48	confirmed	conjunction,disjunction		A span OR over masked fields can score every hit zero
+EX49	confirmed	conjunction,disjunction		Requesting one span match can clone term bytes for every position
+EX50	confirmed	conjunction,disjunction		An unnormed span explanation can report the wrong BM25 frequency factor
+EX51	confirmed	conjunction,disjunction		Sparse compact span unions check every term twice per hit
+EX52	confirmed	disjunction,cache		Ordinal and block join explanations lose the segment reader
+EX53	confirmed	disjunction,cache		A resolved ordinal join can reuse stale membership after a deletion
+EX54	confirmed	disjunction,cache		A scored ordinal join can reconstruct a dense score column for one accepted key
+EX55	confirmed	cache,conjunction		An empty multi-phrase child can dilute a log-odds fusion score
+EX56	confirmed	cache,conjunction		A sparse synonym window can rescan every member twice
+EX57	confirmed	cache,conjunction		Combined-field execution accepts inconsistent norm settings
+EX58	confirmed	cache,conjunction		Synthetic unit norms can lower a valid combined-field BM25 score
+EX59	confirmed	cache,conjunction		Boolean multi-term rewrite can expand a whole leaf before rejecting excess clauses
+EX60	confirmed	cache,conjunction		A sort-prefix optimization can replace point membership with different doc values
+EX61	confirmed	cache,conjunction		A cold Boolean query can build parent bits before checking for sort filters
+EX62	confirmed	cache		A small constant-score page can repeatedly scan an almost empty segment-sized bitset
+EX63	confirmed	disjunction		Direct exhaustive term scoring builds all frequency pairs before collection
+EX64	confirmed	disjunction,conjunction		Exhaustive required-plus-optional batching scans every optional leg per hit
+EX65	confirmed	conjunction,disjunction		A bounded prefix filter can choose a different winning term on each leaf
+EX66	confirmed	conjunction		Lone-term ranking can scan every saved state on every leaf
+EX67	confirmed	cache,conjunction		Standalone numeric top-K collection can move billions of hit slots
+EX68	confirmed	cache		Counting a nested Boolean with a score minimum can retain quadratic query copies
+EX69	confirmed	cache		Custom slices can collect the same leaf twice
+EX70	confirmed	conjunction		A legacy long range can rewrite to match-all on a four-byte point field
+EX71	confirmed	cache,disjunction		Nested minimum-score functions can make preparation exponential
+EX72	confirmed	conjunction,disjunction,cache		Sorted fuzzy search can select per-leaf winners or stop before the global winner
+EX73	confirmed	cache		A reversed single slice can strand an equal-key document between pages
+EX74	confirmed	cache		Competitive group insertions can move half the retained slots per hit
+EX75	confirmed	disjunction		Score-only paging can skip the smallest winning float above the bottom
+EX76	confirmed	cache		Merging sorted slices retains space for all local hits
+EX77	confirmed	conjunction,cache		Transient values-source sorts retain their comparators for the life of the process
+EX78	confirmed	disjunction,conjunction		A one-hit newest-N search can heap-order every skip interval
+EX79	confirmed	disjunction,conjunction		The numeric no-pruning flag does not disable newest-N point restrictions
+EX80	confirmed	cache,disjunction		An excluded multivalued document can displace a missing-group vector hit
+EX81	confirmed	cache,disjunction		Collapsed scoring can ignore segment similarity and drop a matching group
+EX82	confirmed	cache		One grouped nearest-neighbor hit can require two full document arrays
+EX83	confirmed	cache,conjunction		Dense range collection can rescan the remaining match bitmap quadratically
+EX84	confirmed	cache,conjunction		Sparse numeric competition can allocate a full leaf bitmap for 1,024 values
+EX85	confirmed	conjunction,disjunction		Average and median sort keys can lose the next page’s best hit
+EX86	confirmed	cache		Reservoir sampling first copies the entire field vocabulary
+EX87	confirmed	disjunction,cache		Exact similarity clauses buffer every passing vector twice before collection
+EX88	confirmed	disjunction,conjunction		Term extraction treats blended and combined field queries as opaque
+EX89	confirmed	disjunction,conjunction		Blended Boolean rewrites can bypass the nested clause limit
+EX90	confirmed	disjunction,conjunction		Combined-field matches lose field names, positions and offsets
+EX91	confirmed	cache,conjunction		A singleton vector filter can keep two full leaf masks alive
+EX92	confirmed	conjunction		Rescoring one document can collect the entire inner query
+EX93	confirmed	conjunction		Preparing a query-backed sort materializes one optional value per physical document
+EX94	confirmed	conjunction		Sparse doc-values prefix matching can visit every document
+EX95	confirmed	conjunction,disjunction,cache		Some incompatible doc-values fields silently behave like absent fields
+EX96	confirmed	conjunction		Rewritten sortable doubles preserve fractions in Rust where Java can truncate
+EX97	confirmed	cache,disjunction		Fuzzy Matches can report a document excluded by reader-wide scoring
+EX98	confirmed	cache,disjunction		Checking one prefix match eagerly processes every expansion
+EX99	confirmed	cache,disjunction		A fixed-hit query can scan the list of leaf bases quadratically
+EX100	confirmed	cache,disjunction		An infinite similarity target can return hits instead of a validation error
+EX101	confirmed	cache,disjunction		Full-precision vector rescoring requests a new float buffer for each value
+EX102	confirmed	cache,conjunction		Current scalar-quantized similarity queries can score raw vectors and change membership
+EX103	confirmed	cache		Bayesian scoring can hide a matching term and its positions
+EX104	confirmed	cache,conjunction		Sorted search can reject a valid rescore query before collection
+EX105	confirmed	cache		A rare combined-field hit can initialize a 128 KiB norm table per leaf
+EX106	confirmed	cache		N-gram phrases can match without exposing original terms or match offsets
+EX107	confirmed	cache,conjunction		Two concurrent closes can report a spurious AlreadyClosed error
+EX108	confirmed	cache,conjunction,disjunction		Indexed regex rewrites can restore disabled syntax and lose a literal hit
+EX109	confirmed	cache,disjunction		Fusion can continue after losing every positive weight
+EX110	confirmed	cache,disjunction		Opaque fusion clauses bypass nested limits and suppress term metadata
+EX111	confirmed	cache,disjunction		Long sort keys can reach an index-reader function before mandatory rewrite
+EX112	confirmed	disjunction		Managed collector composition can turn two range callbacks into 200 million individual calls
+EX113	confirmed	disjunction		QueryRescorer explanation can materialize every hit to describe one document
+EX114	confirmed	conjunction,disjunction		Nearest-neighbor float queries can accept an infinite target and return a hit
+EX115	confirmed	conjunction,disjunction		Retiring live field values can block unrelated updates while freeing the old map
+EX116	confirmed	conjunction,disjunction		An explanation can invert the hit status of a gapped exact phrase
+EX117	confirmed	conjunction,disjunction		A single phrase explanation can rebuild position maps over the whole leaf
+EX118	confirmed	conjunction,cache		Sloppy phrase Matches can lose a shared occurrence at equal offsets
+EX119	confirmed	conjunction,cache		A phrase existence probe can copy a million intervals before returning
+EX120	confirmed	conjunction,disjunction		Fixed-width point queries can rebuild the same million keys per leaf
+EX121	confirmed	conjunction		A failing before-refresh listener can suppress cleanup for earlier listeners
+EX122	confirmed	conjunction		Removing a repeated refresh listener can remove every registration
+EX123	confirmed	conjunction		A blocking refresh requested by a refresh listener can lock the worker against itself
+EX124	confirmed	cache,conjunction,disjunction		A reader statistic can fail inside a top-N rescore clause
+EX125	confirmed	cache,conjunction		A top-one rescore query can retain every match in a leaf
+EX126	confirmed	cache,conjunction		Selecting ten vector seeds can retain ten million seed matches
+EX127	confirmed	cache,disjunction		SortRescorer can report more exact hits than it reranked
+EX128	confirmed	cache,disjunction,conjunction		Sort reranking scans every segment for every hit
+EX129	confirmed	cache,disjunction		A minimum sort can decode a million values to read the first one
+EX130	confirmed	disjunction,cache		A keyword sort can inspect two billion slots for one thousand matches
+EX131	confirmed	disjunction,conjunction		A sparse missing-first string sort can keep scanning after the winner is settled
+EX132	confirmed	disjunction,cache		Final vector hit filtering can scan segment bases quadratically even without deletions
+EX133	confirmed	disjunction,cache		HNSW strategy accepts percentages outside the Java range
+EX134	confirmed	cache		A 1,024-term phrase can hold one MiB of duplicate norm tables
+EX135	confirmed	cache		Multi-model explanations can duplicate an entire frequency tree per child
+EX136	confirmed	conjunction,disjunction		Synonym visitation can bypass a visitor’s SHOULD policy
+EX137	confirmed	conjunction,cache		A term match check can expand one million absent positions
+EX138	confirmed	conjunction,cache		Extracting no exact terms from a large term set can copy every key
+EX139	confirmed	conjunction,disjunction		Vector similarity value sources can reject an existing non-vector field
+EX140	confirmed	cache,conjunction		Fuzzy explanations can claim a rejected hit and give the winner a constant score
+EX141	confirmed	disjunction		One join-frequency explanation can probe every leaf for every source ordinal
+EX142	confirmed	conjunction		Binary grouping can build two fresh byte buffers per hit
+EX143	confirmed	cache,disjunction		A range-map target can fail before the first document is scored
+EX144	confirmed	disjunction,conjunction,cache		Merging distinct required function ranges can admit an otherwise excluded document
+EX145	confirmed	disjunction,cache		Using the current score as a multiplicative boost can fail at binding
+EX146	confirmed	disjunction,cache		Sorting by a term frequency can fail even after explicit sort rewrite
+EX147	confirmed	disjunction,conjunction		Floating function ranges accept a double sign and reject Java hexadecimal bounds
+EX148	confirmed	conjunction,disjunction		A double-value conversion round trip can turn a missing value into a hit
+EX149	confirmed	conjunction,disjunction		Sorting a converted score source can fail before collection
+EX150	confirmed	conjunction,disjunction		A generic function sort can retain a full column before examining one hit
+EX151	confirmed	conjunction,cache		Constant vector similarity can copy both operands on every hit
+EX152	confirmed	cache,conjunction		Explaining MatchAll for document zero can allocate an entire leaf of IDs
+EX153	confirmed	cache,disjunction		A borrowed custom similarity can silently become BM25 in explanations
+EX154	confirmed	cache,disjunction		Blended query construction can exhaust the input before rejecting excess terms
+EX155	confirmed	cache		Two required covering queries can merge even when their predicates disagree
+EX156	confirmed	conjunction		Nested Boolean equality can rehash a quadratic number of nodes
+EX157	confirmed	disjunction		Automatic stop-word setup copies even discarded terms
+EX158	confirmed	cache,disjunction		Direct Boolean construction can consume and accept oversized input
+EX159	confirmed	conjunction		Rust rejects descending multi-phrase slots accepted by exact Java matching
+EX160	confirmed	cache,disjunction		Interval graph builder expands every path before enforcing its limit
+EX161	confirmed	cache,conjunction		A selective filter can still require a full dense vector ordinal scan
+EX162	confirmed	cache,conjunction,disjunction		Query-backed values can reach scoring with an unbound top-N rescore query
+EX163	confirmed	cache,conjunction		Unused conditional value branch clones two large term sets per leaf
+EX164	confirmed	conjunction,cache,disjunction		Singleton interval scoring can hold two full position arrays
+EX165	confirmed	conjunction,disjunction,cache		Interval match inspection gathers all positions and payloads up front
+EX166	confirmed	disjunction,cache		Interval term memoization can bypass payload validation
+EX167	confirmed	disjunction,conjunction		Interval construction repeatedly compares complete child lists
+EX168	confirmed	disjunction,cache		Enumerating Boolean match fields repeatedly scans prior field names
+EX169	confirmed	cache		A leading empty span expansion can erase a valid ordered near hit
+EX170	confirmed	disjunction		Nested payload rewrites hold one full query copy per wrapper
+EX171	confirmed	conjunction		Payload checking copies the expected byte list on every participating leaf
+EX172	confirmed	cache		Default double-value explanations round the supplied score before conversion
+EX173	confirmed	conjunction		Boolean rewriting can discard a required late-interaction scoring predicate
+EX174	confirmed	conjunction		Late-interaction values duplicate the query matrix per leaf
+EX175	confirmed	cache,disjunction		Analyzed graph queries can return more alternatives than the builder limit
+EX176	confirmed	cache,conjunction		Legacy numeric range parsing includes an explicitly excluded extreme
+EX177	confirmed	cache,conjunction		One configured search field loses its parser boost
+EX178	confirmed	cache,disjunction		Nested parser groups copy their first subtree at each depth
+EX179	confirmed	conjunction,disjunction		Interval visitors can miss terms and bypass the rewritten clause budget
+EX180	confirmed	conjunction,cache		A masked span can disclose terms to a visitor that rejected its public field
+EX181	confirmed	conjunction,cache		Span term extraction keeps deep child copies alive during traversal
+EX182	confirmed	conjunction,cache		StableTfl repeats phrase rarity preparation on every qualifying leaf
+EX183	confirmed	disjunction,cache		Checking for default BM25 can revisit a shared similarity exponentially
+EX184	confirmed	disjunction,conjunction		Explaining one field clones unrelated similarity mappings
+EX185	confirmed	disjunction,cache		Sloppy repeated phrase membership differs when two terms start together
+EX186	confirmed	disjunction,conjunction		An exact phrase with gaps can run quadratic repetition detection
+EX187	confirmed	disjunction,cache		Nested spans can verify an expensive child before a cheap rejection
+EX188	confirmed	disjunction,cache		The test-only block pruning oracle skips the landing posting
+EX189	confirmed	cache		Distance features probe empty document IDs before pruning starts
+EX190	confirmed	conjunction		Long distance selection decodes values beyond the nearest possible match
+EX191	confirmed	conjunction		Multi-valued range scans can buffer every hit before the first collection
+EX192	confirmed	cache		Document set queries scan sparse gaps one document at a time
+EX193	confirmed	conjunction		Sorted range bulk scoring bypasses range-aware collectors
+EX194	confirmed	disjunction		Keyword set search buffers the sum of postings before removing duplicate docs
+EX195	confirmed	disjunction		Top-one feature sorting stores and sorts every hit
+EX196	confirmed	disjunction		Opening feature values can read every posting even on leaves without hits
+EX197	confirmed	disjunction		Sigmoid feature scoring expresses an invariant power inside the hit loop
+EX198	confirmed	cache		Geo doc-values predicates load absent IDs and entire point lists before filtering
+EX199	confirmed	conjunction,cache		Required geographic points keep intersecting empty full-leaf bitmaps
+EX200	confirmed	cache		Geographic CONTAINS bypasses the construction clause budget
+EX201	confirmed	cache		Comparing reordered geographic point lists takes quadratic work
+EX202	confirmed	disjunction		Geo3D allocates a dense result even for a single indexed point
+EX203	confirmed	cache		Boxed Geo3D queries lose concrete value equality
+EX204	confirmed	conjunction,disjunction		Invalid geographic and long distance feature weights can reach collected scores
+EX205	confirmed	conjunction,cache,disjunction		SimpleText search can report corruption on valid fields without doc values
+EX206	confirmed	conjunction,cache,disjunction		First SimpleText search copies unrelated columns and expands sparse norms
+EX207	confirmed	conjunction,cache,disjunction		SimpleText exact point hits can depend on prior reader initialization
+EX208	confirmed	cache,conjunction		CommonTermsQuery rounding can admit documents missing a required term
+EX209	confirmed	cache,conjunction		A sparse numeric update can rebuild an entire dense column on open
+EX210	confirmed	cache,disjunction		Opening multiple postings groups copies their streams into owned buffers
+EX211	confirmed	cache,disjunction		Buffered query deletion stages all matching IDs before cutoff filtering
+EX212	confirmed	cache,disjunction		Completion dictionaries are copied at reader open before any lookup
+EX213	confirmed	cache,conjunction		Host live masks can report more live documents than exist
+EX214	confirmed	disjunction,cache		Global ordinal lookup can return another field’s dictionary
+EX215	confirmed	disjunction,cache		Reusing an identical global ordinal map can require quadratic work under a mutex
+EX216	confirmed	disjunction,conjunction		Doc-values-only refresh reopens unchanged segment resources
+EX217	confirmed	disjunction,conjunction		Proven dense numeric ranges still decode each value
+EX218	confirmed	disjunction,conjunction		Retrying a failed point open can report success on partial state
+EX219	confirmed	disjunction,cache		Standalone numeric range lookup decodes a full row before checking its first value
+EX220	confirmed	conjunction		Changing a distance radius leaves the old search bounds active
+EX221	confirmed	disjunction		Nearest-neighbor traversal retains popped tree nodes until completion
+EX222	confirmed	conjunction		A sparse latitude-longitude distance search always builds a full bitmap
+EX223	confirmed	conjunction		Replacing public point geometries changes equality while searches keep the original region
+EX224	confirmed	conjunction		Sparse point geometry intersections allocate dense results
+EX225	confirmed	disjunction		Indexed shape queries retain their original region after visible geometry changes
+EX226	confirmed	disjunction,conjunction		Equivalent shape queries compare unequal through DocumentQuery
+EX227	confirmed	conjunction,disjunction		Sparse binary shape predicates probe every live document ID
+EX228	confirmed	conjunction,disjunction,cache		Shape and range queries cannot read optional compressed binary values written by Rust
+EX229	confirmed	conjunction,disjunction		Geo3D distance sorts materialize a whole row before reducing it
+EX230	confirmed	disjunction,cache		Reusing the returned geographic sort cursor can repeat the first page
+EX231	confirmed	disjunction,conjunction		DocumentClause can discard an inner constant boost
+EX232	confirmed	disjunction,conjunction		FieldExists trait objects compare by address even for the same field
+EX233	confirmed	conjunction		Repeated indexed ranges can fill a temporary vector with duplicate document IDs
+EX234	confirmed	conjunction		Binary range intersections probe all document IDs on sparse leaves
+EX235	confirmed	conjunction		A deleted short binary range can fail a search before live filtering
+EX236	confirmed	disjunction		A full-domain long range can lose a doc-values-only hit
+EX237	confirmed	disjunction		A numeric field query can accept incompatible binary doc values
+EX238	confirmed	cache		Document set and range queries fall back to identity equality
+EX239	confirmed	conjunction,disjunction		An unconfirmed drill-sideways phrase can enter main hits in both ports
+EX240	confirmed	conjunction,disjunction		Drill-sideways dimensions bypass reader-level nested clause checks
+EX241	confirmed	conjunction,disjunction		An already expired search timeout does not stop direct drill-sideways collection
+EX242	confirmed	conjunction,disjunction		Drill-sideways window scratch uses three machine-width arrays
+EX243	confirmed	disjunction,conjunction		FuzzyLikeThis loses the synthetic total term frequency for language models
+EX244	confirmed	disjunction,conjunction		FuzzyLikeThis collects all initial variants before narrowing its edit bound
+EX245	confirmed	disjunction,conjunction		Direct FuzzyLikeThis rewrite can return an oversized Boolean tree
+EX246	confirmed	disjunction,conjunction		FuzzyLikeThis repeatedly recounts live document masks
+EX247	confirmed	disjunction,conjunction,cache		Identity ordinal mappings retain full arrays for every leaf
+EX248	confirmed	cache		The run-skipping ordinal fallback can build the same large map twice
+EX249	confirmed	cache		Unscored global joins retain one complete bitset per slice
+EX250	confirmed	disjunction		Scored numeric joins retain a vector for each point key
+EX251	confirmed	disjunction		Term joins copy distinct source keys twice before target search
+EX252	confirmed	cache		Equal-priority overflow changes the selected facet ordinal
+EX253	confirmed	cache		Parent bitset creation chooses fuzzy expansions separately on each leaf
+EX254	confirmed	cache,conjunction		Function-based parent mask construction lacks prepared sources
+EX255	confirmed	cache		Parent filters stage matching IDs before building dense bitmaps
+EX256	confirmed	cache		Long-lived parent producers retain masks for retired segments
+EX257	confirmed	cache,conjunction		A custom join combiner named sum can merge with the built-in sum
+EX258	confirmed	cache,conjunction		Parent producer equality can discard distinct function predicates during rewrite
+EX259	confirmed	conjunction		Using a scored ordinal join as a filter copies all membership words per leaf
+EX260	confirmed	disjunction		Parent MIN sorting buffers every value of a multi-valued child
+EX261	confirmed	cache		Parent sorting probes every sibling even for a sparse child filter
+EX262	confirmed	cache,conjunction		Adaptive vector search can reserve 381 MiB for one vector
+EX263	confirmed	disjunction,cache		Boosted document KNN can lose the nearest eligible vector
+EX264	confirmed	disjunction,cache		A vector prefilter can admit an extra top-term winner per segment
+EX265	confirmed	disjunction,cache		A failed segment collector can leave the scorer running to completion
+EX266	confirmed	disjunction,cache		The segment manager accepts inconsistent collector score modes
+EX267	confirmed	conjunction,disjunction		A rounded adaptive bound can discard the best vector in a flat scan
+EX268	confirmed	conjunction,disjunction		Adaptive HNSW can miss a change to the expansion threshold
+EX269	confirmed	conjunction,disjunction		Recall sampling can permanently exceed its advertised maximum fraction
+EX270	confirmed	conjunction,disjunction		Staged flat IVF searches retain every segment shortlist at once
+EX271	confirmed	conjunction,disjunction		The document KNN adapter also accepts infinite float targets
+EX272	confirmed	disjunction,cache		Explicitly empty slices bypass nested query validation
+EX273	confirmed	conjunction		Buffered request cache can retain 16 MB of absent keys on a 1 MiB allowance
+EX274	confirmed	cache		MemoryIndex re-sorts numeric values on each cursor request
+EX275	confirmed	conjunction		MemoryIndex matches can lose a literal regular-expression match
+EX276	confirmed	cache		An enabled but empty payload channel can make an interval query fail
+EX277	confirmed	disjunction		A MemoryIndex field frequency total requires a full vocabulary walk
+EX278	confirmed	disjunction		A singleton term-set match scans the whole in-memory vocabulary
+EX279	confirmed	disjunction,cache,conjunction		MoreLikeThis field discovery and lookup perform quadratic comparisons
+EX280	confirmed	disjunction,cache		MoreLikeThisQuery clones the stop set on every rewrite
+EX281	confirmed	disjunction,cache		MoreLikeThis stores candidate text twice and sorts before frequency rejection
+EX282	confirmed	disjunction,conjunction		Composite field discovery copies every repeated field name before deduplication
+EX283	confirmed	disjunction,conjunction		MoreLikeThisSearch recounts deleted-leaf masks on every rewrite
+EX284	confirmed	disjunction,conjunction		MoreLikeThisQuery fraction equality differs on signed zero and NaN
+EX285	confirmed	disjunction,cache		A zero MoreLikeThis queue limit returns an empty query where Java fails
+EX286	confirmed	cache,conjunction		Text StringField matches can report zero-length offsets
+EX287	confirmed	cache,disjunction		MemoryIndex readers expose no term vectors for indexed text
+EX288	confirmed	cache,conjunction		MemoryIndex rejects valid vector-bearing documents
+EX289	confirmed	cache,disjunction		First MemoryIndex scoring can resolve norms quadratically
+EX290	confirmed	cache,conjunction		Stored field visitors repeatedly scan unrelated values
+EX291	confirmed	cache,conjunction		Repeated MemoryIndex point access rebuilds sorted views
+EX292	confirmed	cache,conjunction		Freezing MemoryIndex retains another full payload copy
+EX293	confirmed	cache,disjunction		The keyword token helper materializes every occurrence before indexing
+EX294	confirmed	conjunction,cache		MemoryIndex matches can fail for an existing normed field
+EX295	confirmed	conjunction,cache		MemoryIndex directly matches binary terms above the Java byte limit
+EX296	confirmed	conjunction,disjunction		MoreLikeThis can choose the wrong top term on partial live segments
+EX297	confirmed	conjunction,disjunction		MemoryIndex clones large term sets twice before scoring
+EX298	confirmed	conjunction,disjunction		Concurrent cold searches can each build the same MemoryIndex directory
+EX299	confirmed	cache		Composite term iteration scans all leaves twice per distinct term
+EX300	confirmed	cache		Composite postings fully decode every leaf before the first read
+EX301	confirmed	conjunction		Increasing composite seeks repeatedly copy unchanged successor terms
+EX302	confirmed	conjunction		Three-way unordered span ties can change scored frequency
+EX303	confirmed	conjunction		Wide unordered span windows shift the entire queue on cyclic positions
+EX304	confirmed	cache		Refreshing against a different writer can suppress a changed reader
+EX305	confirmed	cache		Near-real-time open accepts incompatible delete flags
+EX306	confirmed	conjunction,cache		Point-set helper drops a valid hit when only the first dimension is indexed
+EX307	confirmed	conjunction,cache		Page prefetch allocates a leaf-by-term matrix before an impossible query rewrites
+EX308	confirmed	conjunction,cache		Point top-N can report a lower bound below the requested hit count
+EX309	confirmed	conjunction,disjunction		Returning one point hit retains the entire hit buffer
+EX310	confirmed	conjunction,cache		The public point-set collector buffers duplicate hits before deduplication
+EX311	confirmed	conjunction,disjunction		Missing doc-values fields trigger three full metadata scans
+EX312	confirmed	disjunction,cache		Adding timeout support can turn graph search into a full vector scan
+EX313	confirmed	disjunction,cache		Wrapped vector search can finish before a second timeout check
+EX314	confirmed	disjunction,conjunction		Sorted doc-values term enumeration allocates a fresh buffer per key
+EX315	confirmed	disjunction,conjunction,cache		Expired sorted numeric access decodes a whole row before exiting
+EX316	confirmed	cache,disjunction		Remapped global ordinal views charge shared arrays repeatedly
+EX317	confirmed	cache,disjunction		The ordinal memory gauge omits retained lookup dictionaries
+EX318	confirmed	disjunction,conjunction		A timeout wrapper can decode ten million postings for one document’s offsets
+EX319	confirmed	conjunction		Expired point readers can still return field metadata
+EX320	confirmed	cache		An expired point traversal can finish decoding the entire inside cell
+EX321	confirmed	cache		Timeout wrapping drops bulk point delivery even without expiry
+EX322	confirmed	cache,conjunction		Per-hit reader lookups repeatedly rebuild all leaf contexts
+EX323	confirmed	disjunction		Holding a cache key can prevent its own close-based eviction
+EX324	confirmed	conjunction		Merged field metadata silently selects the first incompatible schema
+EX325	confirmed	conjunction		Later leaves can supply payloads that merged metadata denies
+EX326	confirmed	cache,conjunction		Repeated counts rescan custom live-document masks
+EX327	confirmed	conjunction,disjunction		Writer reordering duplicates both directions of the document map
+EX328	confirmed	conjunction,disjunction		A short reorder map can panic before size validation
+EX329	confirmed	conjunction,disjunction		Writer merges can retain stored fields suppressed by a custom reader
+EX330	confirmed	conjunction,cache		Filtered enumeration copies every candidate before acceptance
+EX331	confirmed	disjunction,cache		Maximum-term lookup can copy an entire frozen vocabulary
+EX332	confirmed	disjunction,conjunction		Generic binary impacts eagerly load postings and discard block bounds
+EX333	confirmed	disjunction,cache		Dense constant numeric batches still position once per document
+EX334	confirmed	conjunction		MultiReader exposes the final document count as a child base
+EX335	confirmed	cache		Opening a composite numeric, binary or norm iterator opens even untouched leaves
+EX336	confirmed	cache		Composite sorted iterator cost recomputes the sum over every leaf
+EX337	confirmed	disjunction		Parallel stored field retrieval can do quadratic metadata work
+EX338	confirmed	disjunction		Sparse term-vector reads scan the full parallel field table three times
+EX339	confirmed	cache,conjunction		A parallel stored-only field can be delivered under an unrelated field number
+EX340	confirmed	cache,conjunction,disjunction		A later parallel reader’s sole vector for a shared field is hidden
+EX341	confirmed	cache,disjunction		Nested parallel and composite metadata calls can triple at every level
+EX342	confirmed	cache		A single deletion can trigger a full composite visibility bitmap
+EX343	confirmed	disjunction		Adapting a noncodec leaf postpones integrity failures
+EX344	confirmed	cache,disjunction		Parallel integrity checks double at each wrapping layer
+EX345	confirmed	cache,conjunction		One sparse numeric iteration step can allocate over 418 MB outside the cache
+EX346	confirmed	cache,conjunction		A one-value column can allocate 12 MB of rank data on a cold miss
+EX347	confirmed	cache,disjunction		Sparse binary and norm hits can probe the same document twice
+EX348	confirmed	disjunction,cache		A single-directory parallel view loses both leaf cache helpers
+EX349	confirmed	disjunction,cache		SimpleText binary presence checks convert the entire value
+EX350	confirmed	disjunction,conjunction		SimpleText postings open drains the entire term cursor
+EX351	confirmed	disjunction,conjunction		Upper-level skip fixture cannot distinguish a level-zero walk
+EX352	confirmed	conjunction,disjunction		Positions-only retrieval materializes unrequested payloads twice
+EX353	confirmed	conjunction,disjunction		Public vector reads allocate an owned row on every call
+EX354	confirmed	conjunction,cache		Reading point sizes across a wide schema repeats three linear lookups
+EX355	confirmed	conjunction,cache,disjunction		Directory and parallel readers rescan children for every deleted count
+EX356	confirmed	cache		Reader sorting can separate children from their parents
+EX357	confirmed	cache		Reader sort selectors can silently ignore single-valued columns
+EX358	confirmed	cache		An incompatible reader sort field is treated as absent
+EX359	confirmed	disjunction		An already sorted view refuses valid nearest-vector search
+EX360	confirmed	disjunction		Already ordered numeric leaves still allocate full sort staging arrays
+EX361	confirmed	disjunction		Minimum index-sort selection buffers every value a second time
+EX362	confirmed	conjunction		Sorting a reader eagerly copies the entire live mask
+EX363	confirmed	conjunction		Repeated sorted-reader column requests rebuild the same field
+EX364	confirmed	conjunction,cache,disjunction		Remapped sparse numeric iterators scan empty slots and repeatedly recount values
+EX365	confirmed	conjunction		Docs-only remapped postings sort a full permutation and carry unused frequencies
+EX366	confirmed	cache,conjunction		Requesting only document IDs from a term vector duplicates every payload
+EX367	confirmed	cache,disjunction		Dense vector remapping sorts a pair for every vector
+EX368	confirmed	conjunction,disjunction		Multi-reader rank test accepts absence or stale values
+EX369	confirmed	conjunction,disjunction		Reader fixture requires offsets after requesting positions only
+EX370	confirmed	disjunction,cache		A reader close callback can deadlock while checking manager state
+EX371	confirmed	disjunction,cache		Managers built from an existing near-real-time reader can miss uncommitted updates
+EX372	confirmed	disjunction,conjunction		Refresh copies the complete listener list twice
+EX373	confirmed	conjunction		Truncating a sort rescore can attach another document’s score
+EX374	confirmed	disjunction		Keyword reranking reopens and decompresses a dictionary block per hit
+EX375	confirmed	conjunction		Dynamic covering queries scan every clause twice per candidate
+EX376	confirmed	disjunction		A repeated leaf can reuse wildcard expansions beyond the global budget
+EX377	confirmed	disjunction		Wildcard phrase scorer setup scans all prior leaf addresses
+EX378	confirmed	cache,conjunction		A lifetime-manager pruner can deadlock on a normal lookup
+EX379	confirmed	cache,disjunction		A faulty searcher factory can silently discard a successful refresh
+EX380	confirmed	cache,conjunction		Live field hits can deep-copy user values while holding the map lock
+EX381	confirmed	cache,conjunction		Returning one reranked hit can retain capacity for ten million
+EX382	confirmed	cache		A scored term automaton buffers the entire leaf before returning one hit
+EX383	confirmed	cache		Term automata scan the complete term list twice per document
+EX384	confirmed	cache		SimpleText writer conversion retains dense norms for every field
+EX385	confirmed	cache		SimpleText conversion stages all postings together before writing
+EX386	confirmed	conjunction		SimpleText append can repeatedly scan entire field lists
+EX387	confirmed	conjunction		SimpleText term-vector ordering repeatedly resolves names by linear search
+EX388	confirmed	disjunction		Sparse metric aggregation builds and scans a full leaf bitmap
+EX389	confirmed	disjunction		Unsupported segment sorts rebuild an unchanged reader view
+EX390	confirmed	disjunction,cache		Two asserting wrappers hide terms from query visitors
+EX391	confirmed	disjunction,cache		Asserting wrappers can bypass required phrase wildcard preparation
+EX392	confirmed	disjunction,conjunction		Lazy conjunction comparison exercises the same bulk scorer twice
+EX393	confirmed	cache,disjunction		Retiring a mirrored commit can orphan a retained native commit
+EX394	confirmed	cache,disjunction		Opening the SimpleText adapter copies existing native segment bytes into memory
+EX395	confirmed	cache,conjunction		Impossible optional minimum can dominate exact-count planning
+EX396	confirmed	cache,conjunction		Near-dense soft-delete helpers stage every marked ID
+EX397	confirmed	conjunction,cache		Matched term offsets scan every query term and duplicate text per occurrence
+EX398	confirmed	conjunction,disjunction		Unchanged soft-delete leaves can rebuild masks on refresh
+EX399	confirmed	conjunction,disjunction		Direct span search collects all term positions even for impossible near queries
+EX400	confirmed	conjunction,disjunction		Direct span extents collapse coincident alternatives
+EX401	confirmed	conjunction,disjunction		Direct span extent evaluation can demand positions for an impossible near match
+EX402	confirmed	cache		Mixed fuzzy score test can pass when the fuzzy clause contributes nothing
+EX403	confirmed	cache		Boolean pruning comparisons discard winning document IDs on a tie-heavy fixture
+EX404	confirmed	conjunction,disjunction,cache		IVF exact fallback reserves the full exploration queue even for one accepted vector
+EX405	confirmed	conjunction,disjunction,cache		Selective IVF fallback ignores the supplied KNN deadline
+EX406	confirmed	conjunction		IVF exact selection pushes and removes every losing candidate
+EX407	confirmed	disjunction		Exact similarity tests every ordinal for a singleton filter
+EX408	confirmed	disjunction		Exact diversified KNN rescans the parent bitmap for every sibling
+EX409	confirmed	cache,conjunction		Repeated phrase score test has just one complete alignment
+EX410	confirmed	cache,conjunction		Nested DisMax score tests only inspect membership
+EX411	confirmed	cache,conjunction		Boolean MAXSCORE differential tests call the same dispatcher twice
+EX412	confirmed	cache,conjunction		Boolean skip counter can increase without bypassing a full postings block
+EX413	confirmed	cache,conjunction		Custom BM25 test cancels the length parameter it intends to check
+EX414	confirmed	conjunction,disjunction		Grouped vector helper can return more groups than requested
+EX415	confirmed	conjunction,disjunction		Eviction loses a member of the winning group even in a full flat scan
+EX416	confirmed	conjunction,disjunction		Grouped exact fallback holds every group even for one winner
+EX417	confirmed	conjunction,disjunction		Grouped refill stores whole-group scratch despite 64-vector scoring batches
+EX418	confirmed	conjunction,disjunction		Grouped refill scans all prior member IDs before each insertion
+EX419	confirmed	disjunction,cache		Raw scalar KNN rescoring can change tie order and the selected child
+EX420	confirmed	disjunction,cache		One sparse vector can require a full live-mask walk per query
+EX421	confirmed	disjunction,cache		Diversified exact fixture treats an orphan child as a valid group
+EX422	confirmed	cache		One Word2Vec load blocks unrelated provider lookups
+EX423	confirmed	cache		Filesystem Word2Vec loading buffers the whole ZIP before reading the model
+EX424	confirmed	cache		Each known Word2Vec token allocates a dictionary-sized visited bitmap
+EX425	confirmed	conjunction		DL4J model number parsing accepts a narrower grammar
+EX426	confirmed	disjunction		Direct Word2Vec models can compare vectors of unequal widths
+EX427	confirmed	disjunction		Maximum signed synonym count silently yields no synonyms
+EX428	confirmed	conjunction		DL4J stored entry handling assumes ordinary 32-bit ZIP lengths
+EX429	confirmed	cache,disjunction		Parent sorting treats an existing field without doc values as missing
+EX430	confirmed	cache,disjunction		Filtered child KNN builds parent masks on leaves missing the vector field
+EX431	confirmed	conjunction,disjunction		Mutable global join metadata can make count disagree with scored search
+EX432	confirmed	conjunction,disjunction		Resolved global join can execute an unrevised reader-dependent target
+EX433	confirmed	conjunction,disjunction		Warm global join column reconstructs all matches before a selective conjunction
+EX434	confirmed	conjunction,disjunction		Cloned join queries repeatedly hash complete membership or key arrays
+EX435	confirmed	disjunction,cache		Reader-dependent child or parent clauses can fail inside block joins
+EX436	confirmed	disjunction,cache		ParentsChildren iteration repeatedly scans the same empty parent words
+EX437	confirmed	conjunction		Scored join visitors report leaves for a rejected target field
+EX438	confirmed	conjunction		Boosted numeric join explanation disagrees with the returned score
+EX439	confirmed	cache		Custom parent-child combination survives a rewrite that restores Java’s default sum
+EX440	confirmed	disjunction		Ambiguous term descriptions can merge distinct required statistics
+EX441	confirmed	conjunction,disjunction		Rejected parent hits can copy a full sort term per comparison
+EX442	confirmed	conjunction,disjunction		Rebuilding an identical parent sort key changes equality
+EX443	confirmed	disjunction,cache		Common terms rewrite duplicates retained term payloads
+EX444	confirmed	disjunction,cache		Unrewritten common terms disappear from term extraction
+EX445	confirmed	disjunction,cache		Common terms threshold equality differs at signed zero and NaN
+EX446	confirmed	disjunction,cache		Shared Lucene behavior — ordinal range admits a neighboring key above float precision
+EX447	confirmed	disjunction,cache		Shared Lucene behavior — exclusive integer extremes remain eligible
+EX448	confirmed	cache,conjunction		One parent explanation can repeatedly materialize all child postings
+EX449	confirmed	cache,conjunction		Unscored parent explanation gives its child a score of one
+EX450	confirmed	cache,conjunction		Unscored parent joins deep-clone child term sets per leaf
+EX451	confirmed	cache,conjunction		Non-average scored joins retain unused count slots
+EX452	confirmed	cache,conjunction		Invalid parent joins can continue scoring after a detected collision
+EX453	confirmed	conjunction		Reading a constant literal as a string copies it on every request
+EX454	confirmed	conjunction,disjunction		Byte-vector functions with different operands can merge and reverse the winner
+EX455	confirmed	conjunction,disjunction		Integer function ranges can reject Java decimal digits outside ASCII
+EX456	confirmed	disjunction,cache		Shared Lucene behavior — default function grouping loses presence and integer precision
+EX457	confirmed	cache,conjunction		Generic function sorts can reach collection without automatic rewrite
+EX458	confirmed	conjunction		Shared Lucene behavior — notContaining can discard the shorter interval
+EX459	confirmed	cache		Shared Lucene behavior — splitting a negative containment query can admit an excluded term
+EX460	confirmed	conjunction,disjunction		A partial live segment can lose its sum of term frequencies during function preparation
+EX461	confirmed	conjunction,disjunction		Repeated term frequency arguments copy the same key for every leaf
+EX462	confirmed	disjunction,cache		An empty interval phrase can panic during conjunction setup
+EX463	confirmed	disjunction,cache		Ordered interval minimization repeatedly copies an unchanged nested term
+EX464	confirmed	disjunction,cache		Nested containment match inspection retains copies of the entire inner phrase
+EX465	confirmed	disjunction,cache		Short output slices silently truncate vector function values
+EX466	confirmed	cache		Shared Lucene behavior — before can match a reference at the same initial position
+EX467	confirmed	disjunction,conjunction		Shared Lucene behavior — disjunction can discard an accepting payload predicate
+EX468	confirmed	disjunction,conjunction		Shared Lucene behavior — gap filtering rejects adjacent repeated phrases that match inspection accepts
+EX469	confirmed	cache,conjunction		Shared Lucene behavior — combining required intervals with different pivots makes scores order dependent
+EX470	confirmed	cache,conjunction		Shared Lucene behavior — finite sigmoid inputs can yield a NaN explanation
+EX471	confirmed	cache,conjunction		Public sigmoid parameters can disagree with the cached power
+EX472	confirmed	cache,conjunction		The query returned by interval matches preserves custom scoring in Rust
+EX473	confirmed	cache,conjunction		Even an absent field can require three additional copies of interval phrase terms
+EX474	confirmed	disjunction,cache		Zero minimum interval count can leave the scorer looping without progress
+EX475	confirmed	disjunction,cache		Shared Lucene behavior — an exhausted interval alternative hides an adjacent phrase match
+EX476	confirmed	disjunction,cache		Shared Lucene behavior — missing interval end offsets can appear as zero
+EX477	confirmed	disjunction,cache		Shared Lucene behavior — interval expansion limits differ between scoring and match inspection
+EX478	confirmed	conjunction,disjunction		Equality of two small nested interval disjunctions can require over a billion leaf comparisons
+EX479	confirmed	conjunction,disjunction		A compiled interval automaton can be rebuilt for every field-bearing leaf
+EX480	confirmed	conjunction,disjunction		Adding ordered interval layers repeatedly clones the entire existing source
+EX481	confirmed	disjunction,cache		Scored interval prefix expansion retains every expanded term before opening postings
+EX482	confirmed	cache		Containment accepts two fieldless span disjunctions
+EX483	confirmed	cache		Frequent span rewrite buffers a whole leaf even for top one
+EX484	confirmed	disjunction		Unordered near with an explicit gap walks every skipped position
+EX485	confirmed	cache,conjunction		Shared Lucene behavior — MoreLikeThis drops the strongest term above the clause cap
+EX486	confirmed	cache,conjunction		MoreLikeThis fixes candidate scoring to Classic IDF
+EX487	confirmed	cache,conjunction		MoreLikeThisQuery copies unused field names for explicit text
+EX488	confirmed	cache,conjunction		MoreLikeThis stored fallback copies selected strings before analyzer checks
+EX489	confirmed	disjunction,cache		A field mask can suppress payload scoring and reverse the top hit
+EX490	confirmed	disjunction,cache		A null payload check can decode every occurrence on a field without payloads
+EX491	confirmed	disjunction,cache		Shared Lucene behavior — unordered near retains a stale maximum end
+EX492	confirmed	disjunction,conjunction		Shared Lucene behavior — ordered near and containment can skip a shorter alternative
+EX493	confirmed	conjunction,disjunction		Nested payload-only scoring can return four instead of one
+EX494	confirmed	conjunction,disjunction		Distinct payload decoders force quadratic Boolean rewrite comparisons
+EX495	confirmed	conjunction,disjunction		Shared Lucene behavior — duplicate payload-only MUST scores lose multiplicity
+EX496	confirmed	conjunction,disjunction		Singleton payload checks can materialize a whole document before accepting position one
+EX497	confirmed	conjunction,disjunction		Custom position-sensitive payload functions lack a Rust equivalent
+EX498	confirmed	conjunction		Opening a full span term repeats exact dictionary lookups
+EX499	confirmed	cache,conjunction		MoreLikeThis can select a different tied term after Java hash bucket resizing
+EX500	confirmed	cache,conjunction		A leading empty span OR suppresses scoring, match reporting and clause counting
+EX501	confirmed	cache,conjunction		Scored span disjunctions recreate all scoring keys twice per matching leaf
+EX502	confirmed	conjunction,cache		A populated span mask field can reorder hits across unequal leaves
+EX503	confirmed	conjunction,cache		Global Matches can report a span excluded by reader-wide top-term selection
+EX504	confirmed	conjunction,cache		Distinct span-backed function filters can merge and admit a document
+EX505	confirmed	conjunction,cache		Shared Lucene behavior — within offsets can cover the outer span
+EX506	confirmed	conjunction,cache		Plain span match inspection copies payloads to recover offsets
+EX507	confirmed	disjunction		An adaptive numeric encoding can consume over 800 MB before rejection
+EX508	confirmed	disjunction		Repeated scalar adaptive lookups replay delta prefixes
+EX509	confirmed	disjunction		The wildcard DFA cache undercounts live ranges and offsets
+EX510	confirmed	cache		Finite regular expressions still build a UTF-8 totality product
+EX511	confirmed	disjunction		Eager determinization can retain hundreds of MB below the state ceiling
+EX512	confirmed	cache		Legacy binary quantized vector readers scan prior fields on every insertion
+EX513	confirmed	cache		Legacy binary vector helper retains every quantized query row
+EX514	confirmed	conjunction		Opening a legacy BlockTree dictionary performs quadratic field checks
+EX515	confirmed	cache		Retired postings expand narrow deltas before a serial prefix sum
+EX516	confirmed	disjunction		Dropping a completed SimpleText point writer can remove another writer’s spill
+EX517	confirmed	disjunction		Abandoning a binary point writer can leave spill files behind
+EX518	confirmed	disjunction		Each BKD spill creation lists and sorts unrelated directory entries
+EX519	confirmed	disjunction		Filesystem BKD spill partition reads the entire file into heap
+EX520	confirmed	disjunction		Recomputing BKD bounds copies a whole partition even on mapped input
+EX521	confirmed	disjunction		BKD insertion and leaf staging copy packed points into temporary vectors
+EX522	confirmed	disjunction		The BKD index plan retains an unpacked offset per leaf
+EX523	confirmed	disjunction		Mutable point insertion accepts an invalid width and shifts later values
+EX524	confirmed	cache,conjunction		Legacy composite integrity check misses raw vector corruption
+EX525	confirmed	cache,conjunction		Legacy payload filters repeatedly decode the complete posting list
+EX526	confirmed	cache,conjunction		Legacy direct phrase lookup expands positions outside candidate set
+EX527	confirmed	cache,conjunction		Legacy eager docs only reads unpack frequencies and replace buffers
+EX528	confirmed	cache,conjunction		Retired 9.0 graph can return a vector ordinal as a document
+EX529	confirmed	cache,conjunction		Legacy graph and scalar metadata repeat linear field searches
+EX530	confirmed	cache,conjunction		Legacy HNSW verifies entire raw and graph files on open
+EX531	confirmed	cache,conjunction		Level zero node enumeration materializes dense ordinals
+EX532	confirmed	cache,conjunction		Legacy scalar leaf view can hide rows when raw vectors were dropped
+EX533	confirmed	cache,conjunction		Legacy vector metadata accepts trailing bytes before footer
+EX534	confirmed	cache,conjunction		Failed scalar ordinal reset can leave scorer target empty
+EX535	confirmed	cache,conjunction		Legacy pruning exposes only two impact levels
+EX536	confirmed	cache,conjunction		Legacy scalar dequantization allocates codes for each row
+EX537	confirmed	cache,conjunction		Noncosine scalar query quantization copies input floats
+EX538	confirmed	disjunction		Offline BKD median recursion keeps ancestor file buffers live
+EX539	confirmed	disjunction		One dimensional BKD sorting widens every integer key
+EX540	confirmed	cache		Block packing allocates deltas and packed bytes per varying block
+EX541	confirmed	cache		Block encoder inconsistently handles invalid sizes
+EX542	confirmed	conjunction		Fixed gap writer retains two unpacked address arrays
+EX543	confirmed	tree		Broad DFA walks retain every visited block address
+EX544	confirmed	tree		Three handbuilt BlockTree fixtures overstate singleton runs by one
+EX545	confirmed	tree		Field scratch slots can retain large decoded blocks after iteration
+EX546	confirmed	tree		Repeated wildcard walks can report false corruption on a filtered view
+EX547	confirmed	tree		Term count cap permits gigabyte wildcard side indexes with no pruning
+EX548	confirmed	cache,conjunction		Tightening fuzzy edits before iteration skips the empty term
+EX549	confirmed	cache,conjunction		BlockTerms writing retains field sized posting state arrays
+EX550	confirmed	cache,conjunction		Variable gap FST serialization copies the body four times
+EX551	confirmed	cache,conjunction		Fixed gap reader expands both packed address tables at open
+EX552	confirmed	cache,conjunction		BlockTerms open repeats field number scans in two directories
+EX553	confirmed	cache,conjunction		Direct BlockTerms docs only request materializes both arrays
+EX554	confirmed	cache,conjunction		Foreign BlockTerms adapter duplicates dictionary bytes before conversion
+EX555	confirmed	cache,conjunction		Repeated ordinal seeks replay each block prefix in both ports
+EX556	confirmed	cache,conjunction		Fixed gap lookahead copies the next indexed prefix
+EX557	confirmed	cache,conjunction		BlockTerms allocates fresh serialization scratch on every flush
+EX558	confirmed	cache,conjunction		Current BlockTree open and repeated field lookup scan field arrays
+EX559	confirmed	cache,conjunction		Singleton dictionary fields duplicate maximum term bytes
+EX560	confirmed	cache,conjunction		BlockTree trie builder retains complete prefixes until root serialization
+EX561	confirmed	cache,conjunction		BITS child ranking counts set bits byte by byte
+EX562	confirmed	cache,conjunction		DocsOnly singleton returns stored frequency despite Rust documentation
+EX563	confirmed	cache,conjunction		Lazy lookup by term rejects valid pulsed terms
+EX564	confirmed	cache,conjunction		One pending term can pin an entire streaming merge window
+EX565	confirmed	cache,conjunction		Streaming metadata remaps term indices into fresh arrays per block
+EX566	confirmed	cache,conjunction		Zstd training retains full dry run despite strided sample selection
+EX567	confirmed	cache,conjunction		Valid ordinal intersection can panic crossing to a shorter floor block
+EX568	confirmed	tree,cache,conjunction		Routed Ords dictionary open rebuilds a second dictionary
+EX569	confirmed	tree,cache,conjunction		Direct ordinal postings materialize all docs and frequencies
+EX570	confirmed	cache,conjunction		Ordinal dictionary writing shares full field validation arrays
+EX571	confirmed	tree		Ordinal field enumeration differs for supplementary characters
+EX572	confirmed	tree		Ordinal seeks populate unused arc slots with owned root outputs
+EX573	confirmed	tree		Fresh ordinal iterator loses restored state on first next
+EX574	confirmed	tree		Ordinal writer retains expanded index entries until root compilation
+EX575	confirmed	tree		Default Bloom sizing can retain 128 MiB per sparse field during writing
+EX576	confirmed	tree		Ordinal and Bloom field setup repeat linear numeric lookups
+EX577	confirmed	tree		Realtime IVF recall fixture repeats training and indexed vectors
+EX578	confirmed	cache,conjunction		Compiled dictionary walks discard the common suffix prefilter
+EX579	confirmed	cache,conjunction		Compiled term enumeration always owns results and decodes metadata
+EX580	confirmed	cache,conjunction		Optional Bloom dictionary conversion drops negative filtering
+EX581	confirmed	cache,conjunction		Selective position documentation suggests incompatible live filtering
+EX582	confirmed	cache,conjunction		Zero sized routing batches never drain pending vectors
+EX583	confirmed	cache,conjunction		Sparse realtime vector fields reserve chunks missing from RAM accounting
+EX584	confirmed	cache,conjunction		Concurrent vector search fixture never traverses the graph
+EX585	confirmed	cache,conjunction		Nonlive flush builds graphs that the small field threshold discards
+EX586	confirmed	cache,conjunction		Graph RAM accounting locks every flush graph twice per vector document
+EX587	confirmed	cache,conjunction		Flush graph comparison clones the full document map
+EX588	confirmed	cache,conjunction		Replacing an external codec name can change decoding of existing segments
+EX589	confirmed	cache,conjunction		Repeated codec replacement leaks retired descriptors
+EX590	confirmed	cache,conjunction		Rust can persist codec aliases invalid for Java services
+EX591	confirmed	cache,conjunction		Direct graph insertion accepts duplicate document IDs
+EX592	confirmed	cache,conjunction		Graph constructors allocate before validating dimensions
+EX593	confirmed	cache,conjunction		Completion fanout fixture checks a trailer for one repeated surface
+EX594	confirmed	cache,conjunction		Buffered vector collector sizes its heap from unrelated segments
+EX595	confirmed	cache,conjunction		Direct zero K buffer searches can produce a hit
+EX596	confirmed	cache,conjunction		Selective buffered KNN still scans every ordinal twice with a filter
+EX597	confirmed	cache,conjunction		Live graph reuse duplicates adjacency storage under insertion lock
+EX598	confirmed	tree		Concurrent cold completion reads can copy the same FST repeatedly
+EX599	confirmed	tree		Warm completion lookup repeats linear field searches
+EX600	confirmed	tree		Completion writer counts prior hashes per field
+EX601	confirmed	tree		Compound packing holds input copies alongside complete output
+EX602	confirmed	tree		Compound directory validation and lookup scale quadratically across members
+EX603	confirmed	tree		Completion writer duplicates per occurrence payloads before building suggestions
+EX604	confirmed	tree		Completion FST serialization can retain three body copies
+EX605	confirmed	tree		Negative compound and completion table counts can decode as empty
+EX606	confirmed	tree		Compound member suffix can consume a footer byte
+EX607	confirmed	tree		Plain LZ4 prefix requests decode through the unit
+EX608	confirmed	tree		Empty compressed units can leave chained reads at stale framing
+EX609	confirmed	tree		DEFLATE clones tree lengths and preset dictionaries repeatedly
+EX610	confirmed	tree		Empty DEFLATE roundtrip fixtures skip inflation
+EX611	confirmed	tree		Uniform numeric writer stages a full transformed column before packing
+EX612	confirmed	tree		Sorted ordinal writes hash values despite guaranteed table tie
+EX613	confirmed	tree		Table encoding searches sorted values for every numeric entry
+EX614	confirmed	tree		Uniform numeric planning repeats extrema scans
+EX615	confirmed	cache		Packed scalar fallback can alias an invalid index to row zero
+EX616	confirmed	cache		Monotonic writer misses descending block boundaries
+EX617	confirmed	cache		Address compression stages every end offset and copies packed bytes
+EX618	confirmed	conjunction		Stored field floor search reads packed residuals for avoidable probes
+EX619	confirmed	conjunction		All zero monotonic blocks retain full header arrays
+EX620	confirmed	tree,cache		Opening doc values can accept data from the wrong segment
+EX621	confirmed	tree,cache		Version zero inline skip data has no reader source
+EX622	confirmed	tree,cache		Skip sidecar version need not match metadata at open
+EX623	confirmed	tree,cache		Wide doc values metadata repeats linear field scans
+EX624	confirmed	tree,cache		Sorted dictionary writer duplicates term references for every key
+EX625	confirmed	tree,cache		Sparse cursor rewind fixture generates only singleton numeric rows
+EX626	confirmed	tree,cache		Empty dictionary seek fixture can skip both assertions
+EX627	confirmed	cache,conjunction		Incomplete skip intervals can silently hide matching documents
+EX628	confirmed	conjunction,tree		Singleton sparse numeric fixture skips its only populated document
+EX629	confirmed	conjunction,tree		Numeric window fixture never crosses the last document
+EX630	confirmed	conjunction,tree		Mixed sparse corruption sweep only reads field zero payloads
+EX631	confirmed	conjunction,tree		Reverse sample boundary fixtures verify forward decoding only
+EX632	confirmed	conjunction,tree		Sparse numeric sampling overstates distinct positive probes
+EX633	confirmed	cache,conjunction		Synthetic varying width blocks use different mask widths
+EX634	confirmed	cache,conjunction		Plain delta fixture actually selects table encoding
+EX635	confirmed	cache,conjunction		Synthetic multivalue cases bypass writer representation choices
+EX636	confirmed	tree		Sparse multivalue streaming expands presence to the requested end
+EX637	confirmed	tree		Filtered multivalue read ahead decodes rejected neighbors
+EX638	confirmed	tree		Packed multivalue fast reads fall back beyond signed 32 bit offsets
+EX639	confirmed	tree		Oversized sorted numeric window allocates before checking offset capacity
+EX640	confirmed	conjunction		An inconsistent address sequence across a filtered gap can panic
+EX641	confirmed	conjunction		Skip index construction duplicates an entire column even for one interval
+EX642	confirmed	conjunction		Malformed prebuilt column counts can panic before skip writer returns an error
+EX643	confirmed	cache		Varying numeric run overflows for accepted shift 63
+EX644	confirmed	cache		Numeric window crossing the field end depends on encoding
+EX645	confirmed	cache		Sequential varying block reader still probes the jump table
+EX646	confirmed	cache		Dense fixed multiplicity range checks retain per row address work
+EX647	confirmed	tree		Custom doc values format names can violate Java SPI restrictions
+EX648	confirmed	tree		Standalone sparse numeric scan visits absent IDs despite cursor reuse
+EX649	confirmed	tree,cache		Opening a wide field table compares every field with every predecessor
+EX650	confirmed	tree,cache		Repeated codec attributes stay separately allocated for each field
+EX651	confirmed	tree,cache		Duplicate codec keys can route the same field to different postings formats
+EX652	confirmed	tree,cache		Field iteration and emitted metadata can differ for out-of-order field numbers
+EX653	confirmed	tree,cache		The patched equal-value skip fixture generates a packed body
+EX654	confirmed	tree		Out of contract PFor values can produce an ambiguous release token
+EX655	confirmed	conjunction,tree		A doc-values update can leave an indexed point and its numeric value out of sync
+EX656	confirmed	conjunction,tree		Rust accepts updates to skip-indexed numeric fields that Java refuses
+EX657	confirmed	conjunction,tree		The writer lacks Java’s single-value replacement for sorted numeric lists
+EX658	confirmed	conjunction,tree		One sparse doc-values update stages a slot for every segment document
+EX659	confirmed	conjunction,tree		A binary reset can re-copy every surviving payload during generation encoding
+EX660	confirmed	conjunction,tree		Standalone soft-delete serialization keeps three update arrays during deduplication
+EX661	confirmed	conjunction,tree		Standalone binary update serialization copies even overwritten payloads
+EX662	confirmed	conjunction,tree		Caller-managed update chains perform a lookup per layer on misses
+EX663	confirmed	conjunction,tree		Binary overlay fallback cannot return a compressed base value
+EX664	confirmed	conjunction,tree		Binary overlay reset fixtures cannot distinguish a reset from an absent update
+EX665	confirmed	cache,conjunction		Writing a wide doc values group repeats quadratic validation
+EX666	confirmed	cache,conjunction		Sparse sorted set writing can copy every repeated term before deduplication
+EX667	confirmed	cache,conjunction		Dense singleton sorted sets build unused row ends and duplicate ordinal arrays
+EX668	confirmed	cache,conjunction		Standalone sparse numeric helper misses dense collapse
+EX669	confirmed	cache,conjunction		Unsorted rows passed directly to sorted numeric helpers can hide values in range searches
+EX670	confirmed	cache,conjunction		Prebuilt sorted ordinals can bypass the minimum ordinal invariant
+EX671	confirmed	cache,conjunction		Incremental doc values writer can finalize a rejected field
+EX672	confirmed	cache,conjunction		Adaptive compression can retain the losing representation’s buffer capacity
+EX673	confirmed	cache,conjunction		Numeric update fixture describes a different base encoding
+EX674	confirmed	tree		Repeated suffix fixture establishes sharing at one size only
+EX675	confirmed	tree		Typed enumeration retains a full byte output per prefix level
+EX676	confirmed	tree		Every typed seek copies its full probe before traversal
+EX677	confirmed	conjunction		Typed ceiling can skip the accepted empty key after the maximum integer
+EX678	confirmed	tree		Full BYTE4 label span overflows fixed arc layout selection
+EX679	confirmed	cache		Continuous and direct node writes stage a second copy of all slots
+EX680	confirmed	tree		A finished compiler can acknowledge additions it will never emit
+EX681	confirmed	conjunction		Typed descent has no stopping condition for a cyclic nonfinal arc
+EX682	confirmed	conjunction		Typed byte enumeration can truncate wide labels
+EX683	confirmed	tree,cache		Large continuous FST nodes can receive an undersized arc buffer and panic
+EX684	confirmed	tree,cache		The FST suffix budget counts packed storage while retaining expanded arc keys
+EX685	confirmed	tree,cache		Pushing disjoint sequence outputs copies an unchanged suffix at each shared input label
+EX686	confirmed	tree,cache		Integer and character FST skips materialize discarded sequences
+EX687	confirmed	tree,cache		Typed integer and character lookup recopies accumulated output on empty arcs
+EX688	confirmed	tree,cache		The incremental FST builder requires the entire serialized body in memory
+EX689	confirmed	tree,cache		Invalid negative positive-integer FST outputs can compile into unreadable arcs
+EX690	confirmed	cache,conjunction		The byte-output reader rejects a valid BYTE4 node ending at the largest label
+EX691	confirmed	cache,conjunction		Standalone FST lookups copy a large empty-key output on unrelated misses
+EX692	confirmed	cache,conjunction		The standalone FST enumerator keeps identical byte outputs at every key depth
+EX693	confirmed	conjunction,tree		Saving a pre-v8 BYTE2 FST changes its accepted labels in both ports
+EX694	confirmed	conjunction,tree		The standard byte iterator remains accessible on a wide-label cursor
+EX695	confirmed	conjunction,tree		Byte-keyed FST seeks rebuild three integer buffers per hit
+EX696	confirmed	conjunction,tree		The simplified FST and weighted suggester retain every input prefix before deduplication
+EX697	confirmed	conjunction,tree		The simplified FST serializer uses one recursive frame per key byte
+EX698	confirmed	conjunction,tree		Shared output prefixes are repeated in the simplified FST body and builder
+EX699	confirmed	conjunction,tree		Dense branches from the simplified FST builder still need a linear scan
+EX700	confirmed	conjunction,tree		The compiler's shared-suffix test does not inspect sharing or output placement
+EX701	confirmed	conjunction		Typed FST loading excludes two versions supported by the byte reader
+EX702	confirmed	cache		Split FST metadata retains capacity for the whole body
+EX703	confirmed	cache		Typed byte lookup widens the entire probe even on immediate failure
+EX704	confirmed	cache		Typed lookup clones empty output on unrelated probes
+EX705	confirmed	cache		Ceiling lookup scans fixed children below an accepted prefix
+EX706	confirmed	tree		The shortest path queue can move quadratically many entries
+EX707	confirmed	tree		Duplicate filtering rescans accumulated suggestion bytes until the separator
+EX708	confirmed	tree		Queued terminal paths bypass the result predicate
+EX709	confirmed	tree		Skipping a label on enqueue does not exclude it from greedy descent
+EX710	confirmed	tree		Partial callbacks receive different arc output representations by route
+EX711	confirmed	conjunction		Graph export interpolates raw output strings inside quoted labels
+EX712	confirmed	conjunction		Graph rank constraints narrow large FST addresses
+EX713	confirmed	cache,conjunction		A malformed byte prefix can panic during fuzzy query execution
+EX714	confirmed	cache,conjunction		Zero-edit fuzzy search can select the replacement character instead of the exact binary term
+EX715	confirmed	cache,conjunction		Zero-edit fallback can clear an entire distance row for every character of every equal-length term
+EX716	confirmed	cache,conjunction		Cached fuzzy patterns without a DFA can occupy many times the cache budget
+EX717	confirmed	cache,conjunction		A cold fuzzy automaton can retain two dense copies of its transitions during intersection
+EX718	confirmed	cache,conjunction		Neighbor overflow examples do not distinguish diversity pruning from pruning solely by score
+EX719	confirmed	cache,conjunction		Seeded graph search fixtures can pass without discovering any new neighbor
+EX720	confirmed	conjunction,tree		Merge map coverage misses a positive out-of-range destination
+EX721	confirmed	conjunction,tree		A seed batch can exceed the HNSW visit limit in both ports
+EX722	confirmed	conjunction,tree		Rust prevents nonterminating HNSW promotion at M=1
+EX723	confirmed	conjunction,tree		HNSW promotion copies the lower level before selecting nodes
+EX724	confirmed	conjunction,tree		Default direct vector search skips request cancellation
+EX725	confirmed	conjunction,tree		Rust limits the last filtered HNSW batch more tightly than Java
+EX726	confirmed	conjunction,tree		A full one-hit collector stops filtered search at an accepted entry in both ports
+EX727	confirmed	conjunction,tree		Serial graph merge probes every bit to find missing ordinals
+EX728	confirmed	tree,cache		Graph insertion reserves every neighbor list twice
+EX729	confirmed	tree,cache		Graph serialization builds dense ordinal lists and rescans slots for each upper level
+EX730	confirmed	tree,cache		Neighbor insertion shifts the unchecked suffix twice per sorted entry
+EX731	confirmed	tree,cache		Upper-level HNSW descent can charge a full neighbor batch beyond the visit budget
+EX732	confirmed	tree,cache		Filtered HNSW walks also reserve dense visited bits when Java predicts sparse visits
+EX733	confirmed	cache		Sequential HNSW insertion reserves two throwaway lists per linking level
+EX734	confirmed	cache		Wider HNSW coverage counters prevent wraparound at a memory cost
+EX735	confirmed	cache		HNSW promotion comment describes an obsolete Java seed difference
+EX736	confirmed	conjunction		Concurrent graph merge finishes deletion repair before starting workers
+EX737	confirmed	conjunction		Concurrent HNSW uses a lock for each padded node slot
+EX738	confirmed	cache,conjunction		Copying an earlier graph prefix can include links to later nodes
+EX739	confirmed	conjunction		Growable realtime graphs have a fixed ordinal ceiling
+EX740	confirmed	conjunction		Skipping an entire chunk can change ordinals during graph conversion
+EX741	confirmed	conjunction		A mismatched graph degree and inserter degree can overfill a neighbor list
+EX742	confirmed	conjunction		The multiworker connectivity fixture allows nineteen unreachable nodes
+EX743	confirmed	conjunction		A published graph prefix can lose edges as the graph grows
+EX744	confirmed	conjunction		Listing a small published prefix scans the entire current graph
+EX745	confirmed	conjunction		Graph diagnostics keep a hash entry for every discovered neighbor
+EX746	confirmed	conjunction		A saturated graph reports a different missing component representative
+EX747	confirmed	conjunction		A short diagnostic mask silently drops underfull nodes
+EX748	confirmed	cache		The exhaustive vector path can score a full block with ten visits available
+EX749	confirmed	cache		The vector routing fixtures cannot distinguish ignored seeds or partial ranking
+EX750	confirmed	cache		The graph file mutation fixture leaks a full index per iteration
+EX751	confirmed	index_review		Mixed graph merge coverage checks the generated ordinal range rather than links
+EX752	confirmed	index_review		The merged vector recall fixture misses the high end of its data
+EX753	confirmed	index_review		Signed jump counts disable IndexedDISI skipping near the document limit
+EX754	confirmed	index_review		IndexedDISI allocates a new bitmap for each dense block
+EX755	confirmed	cache		Lightly deleted segments retain a dense live-document mask
+EX756	confirmed	cache		The direct live-docs writer can accept padding its reader rejects
+EX757	confirmed	cache		Lowercase suffix packing creates fresh scratch for every accepted block
+EX758	confirmed	conjunction		LZ4 decoders differ on failure category and consumed input
+EX759	confirmed	conjunction		The zero-length LZ4 fixture never checks token consumption
+EX760	confirmed	conjunction		Rust expands long overlapping LZ4 runs with progressively larger copies
+EX761	confirmed	conjunction,index_review		A version seek can lose the current ID after sequential descent in both ports
+EX762	confirmed	conjunction,index_review		IDVersion successor restoration can recopy a long ID at every parent
+EX763	confirmed	conjunction,index_review		Growing the IDVersion arc stack repeatedly clones the root output
+EX764	confirmed	conjunction,index_review		IDVersion block reloads initialize bytes immediately before overwriting them
+EX765	confirmed	conjunction,index_review		The IDVersion terms corruption fixture can bypass its deferred integrity assertion
+EX766	confirmed	cache,conjunction		Serial graph merge checks one table per preceding source for each merged vector in both ports
+EX767	confirmed	cache,conjunction		Concurrent graph merge probes beyond the final reusable vector
+EX768	confirmed	cache,conjunction		Graph selection revisits every vector in clean segments
+EX769	confirmed	cache,conjunction		Widening deletion arithmetic preserves the intended HNSW reuse threshold on large segments
+EX770	confirmed	cache,conjunction		HNSW serialization stages all cumulative offsets before block encoding
+EX771	confirmed	cache,conjunction		Opening the current HNSW graph checksums the whole adjacency file
+EX772	confirmed	cache,conjunction		Current HNSW vector counts scan the descriptor array for each field
+EX773	confirmed	cache,conjunction		Current HNSW metadata can end early without an error
+EX774	confirmed	cache,conjunction		Repeated HNSW field numbers expose different descriptors
+EX775	confirmed	cache,conjunction		Current HNSW reader accepts graph descriptors inconsistent with field metadata
+EX776	confirmed	cache,conjunction		Each off-heap HNSW view clones the monotonic offset headers
+EX777	confirmed	cache,conjunction		Direct HNSW search allocates for extreme result counts before the exact scan
+EX778	confirmed	cache,conjunction		IDVersion assumes one distinct identifier per document when reconstructing counts in both ports
+EX779	confirmed	cache,conjunction		IDVersion field iteration orders supplementary characters differently
+EX780	confirmed	index_review,cache		IDVersion accepts a live ID followed by a deleted copy that Java rejects
+EX781	confirmed	index_review,cache		IDVersion retains every raw indexed prefix through root compilation
+EX782	confirmed	index_review,cache		A malformed dense count shifts later IndexedDISI cursor ordinals
+EX783	confirmed	index_review,cache		IndexedDISI bitmap OR fixture filters away its dense success case
+EX784	confirmed	index_review,cache		The IndexedDISI rank skip fixture checks only a miss after jumping
+EX785	confirmed	cache		Fast LZ4 doubles short-block hash storage
+EX786	confirmed	cache		Successful chained LZ4 probes bypass the retry budget in both implementations
+EX787	confirmed	cache		LZ4 oversized dictionary validation depends on debug assertions
+EX788	confirmed	index_review		Optional merge HC can enlarge short LZ4 units
+EX789	confirmed	index_review		Optional merge HC keeps scanning after a maximum match
+EX790	confirmed	index_review		Merge HC rebase fixture starts with clean tables
+EX791	confirmed	conjunction		Direct low-frequency totals can turn negative in both ports
+EX792	confirmed	conjunction		Direct skip staging scales with vocabulary even for empty skip lists
+EX793	confirmed	conjunction		Rust avoids quadratic Direct skip copying for long common prefixes
+EX794	confirmed	conjunction		Direct opening stages full occurrence lists during repacking
+EX795	confirmed	conjunction		Direct field enumeration differs for supplementary characters
+EX796	confirmed	cache,conjunction		Direct intersection rewinds through a long matching label run in both ports
+EX797	confirmed	cache,conjunction		Rust avoids quadratic growth of the Direct intersection state stack
+EX798	confirmed	cache,conjunction		Direct positional postings can estimate millions of documents for one hit in both ports
+EX799	confirmed	cache,conjunction		Skipping an unread Direct document can walk all payload lengths in both ports
+EX800	confirmed	cache,conjunction		Wide probes protect Rust Direct posting advances at very large document frequencies
+EX801	confirmed	cache,conjunction		FST50 enumeration retains owned term metadata at every depth
+EX802	confirmed	conjunction,index_review		An explicit FST50 intersection seek can claim a prefix is a matching term
+EX803	confirmed	conjunction,index_review		FST50 orders supplementary field names differently
+EX804	confirmed	conjunction,index_review		FST50 open resolves each field number with a linear scan
+EX805	confirmed	conjunction,index_review		Routed FST50 opening copies the FST and expands the complete vocabulary
+EX806	confirmed	conjunction,index_review		Direct FST50 postings materialize two arrays for a single requested document
+EX807	confirmed	conjunction,index_review		FST50 writing retains an entire field of posting state before dictionary construction
+EX808	confirmed	conjunction,index_review		FST50 serialization stages each compiled body before final assembly
+EX809	confirmed	conjunction,index_review		Known document counts avoid a full per-field bitmap scan in direct FST50 writing
+EX810	confirmed	index_review,cache		FST50 intersection fixture can miss exchanged posting lists
+EX811	confirmed	index_review,cache		Both monotonic block writers lose a legal near-limit endpoint
+EX812	confirmed	index_review,cache		Width 64 in a monotonic block decodes differently in Java and Rust
+EX813	confirmed	index_review,cache		Packed reader error fixtures cannot isolate several validation paths
+EX814	confirmed	index_review,cache		A later norm lookup can hide a negative base offset
+EX815	confirmed	index_review,cache		NormsReader comparison covers only a single sparse list and one wider width
+EX816	confirmed	cache		Segment open validates norms by scanning fields repeatedly
+EX817	confirmed	cache		Norms writing checks every pair of field numbers
+EX818	confirmed	cache		Norms preparation copies all dense values even for constants
+EX819	confirmed	cache		Sparse norms can read past the declared value count
+EX820	confirmed	cache		Duplicate norms records resolve differently
+EX821	confirmed	cache		Raw norms writer accepts the field-list terminator as a field
+EX822	confirmed	index_review		OfflineSorter fixed-width partitions retain redundant native offsets
+EX823	confirmed	index_review		Variable sorter budget charges Java widths for Rust offsets
+EX824	confirmed	index_review		Filesystem offline sort holds full inputs despite partitioning
+EX825	confirmed	index_review		Offline sort checksums each run before a separate record pass
+EX826	confirmed	index_review		Sorter temporary naming rescans directories and can lose a concurrent race
+EX827	confirmed	index_review		A failed partition close can leave an untracked sorter file
+EX828	confirmed	index_review		Offline sorting implements the Java serial execution path only
+EX829	confirmed	conjunction		Rust avoids a zero-sized packed writer for unknown counts
+EX830	confirmed	conjunction		Finishing an exactly full packed stream repeats one complete encoding batch
+EX831	confirmed	conjunction		Packed iterator rejects a truncated tail before serving an intact prefix
+EX832	confirmed	conjunction		Direct single-block reads expect different bytes from bulk packed output
+EX833	confirmed	cache		Doc-values grouping scans prior configurations twice per new instance
+EX834	confirmed	cache		Per-field vector grouping repeats two scans for each distinct configuration
+EX835	confirmed	cache		Equal graph settings collapse distinct Java vector instances
+EX836	confirmed	cache		Custom vector wrapper registrations replace earlier name bindings
+EX837	confirmed	cache		Postings routing validation repeats filename searches for every field
+EX838	confirmed	cache		Postings dictionary addresses cannot always distinguish zero-sized instances
+EX839	confirmed	cache		Completion fixture supplies an incorrect delegate document count
+EX840	confirmed	conjunction,index_review		Point metadata lengths go unchecked even when both companion files are available
+EX841	confirmed	conjunction,index_review		Repeated point field numbers select opposite trees
+EX842	confirmed	conjunction,index_review		Point writer order tests no longer exercise separate presorted and general plans
+EX843	confirmed	conjunction,index_review		Extreme BKD size fixture cannot exercise signed 64-bit product saturation
+EX844	confirmed	conjunction,index_review		The three-leaf pointer fixture encodes the wrong subtree skip
+EX845	confirmed	conjunction,index_review		The crossing estimate fixture cannot distinguish rounding up from rounding down
+EX846	confirmed	conjunction,index_review		Single-byte suffix counts batch comparisons on crossing point leaves
+EX847	confirmed	index_review,cache		BKD metadata retains a duplicate maximum for constant fields
+EX848	confirmed	index_review,cache		CheckIndex retains every decoded point through a second tree walk
+EX849	confirmed	index_review,cache		Generic one-dimensional merge fixture discards ordering evidence
+EX850	confirmed	index_review,cache		Noncontinuous point ID fixture selects a bitset despite its BPV32 comment
+EX851	confirmed	index_review,cache		Both unordered inside-cell traversal cases use 21-bit point IDs
+EX852	confirmed	index_review,cache		Crossing unordered traversal fixture accepts repeated matching pairs
+EX853	confirmed	cache		Range helpers can buffer every matching point before reducing to documents
+EX854	confirmed	cache		Fully contained BKD walks skip split reconstruction in Rust
+EX855	confirmed	cache		Single-leaf visitor has a narrower contract than Java subtree traversal
+EX856	confirmed	index_review		Same-shaped point nodes pass a different reader’s ownership check
+EX857	confirmed	index_review		Large contained point cells lose all growth hints
+EX858	confirmed	index_review		Independent point-tree expansion copies both child states
+EX859	confirmed	index_review		Declining a BKD bitset callback repeats the word scan
+EX860	confirmed	conjunction		Zero-length BKD runs can precede valid runs in both decoders
+EX861	confirmed	conjunction		Rust rejects an impossible compressed BKD dimension before indexing
+EX862	confirmed	cache,conjunction		Direct FST50 output can reopen with an empty postings dictionary
+EX863	confirmed	cache,conjunction		A named FST50 wrapper can write a dictionary that group validation refuses
+EX864	confirmed	cache,conjunction		Postings format grouping scans all prior groups twice for distinct instances
+EX865	confirmed	cache,conjunction		Constructing non-default ordinal block formats retains a new allocation on every call
+EX866	confirmed	cache,conjunction		Custom postings adapters allocate a dynamic reference for every term before delegation
+EX867	confirmed	cache,conjunction		One small foreign dictionary forces whole-merge postings materialization for unrelated native fields
+EX868	confirmed	cache,conjunction		BKD byte-flip assertions can count header failures alone for index and data files
+EX869	confirmed	cache,conjunction		One-dimensional pruning assertion permits every tree node to be compared
+EX870	confirmed	cache,conjunction		The BKD overflow fixture describes a negative Java product for a zero-wrap input
+EX871	confirmed	cache		A native point merge stages every surviving point in the current field
+EX872	confirmed	cache		Streaming point inputs still retain all three encoded files until the last field
+EX873	confirmed	cache		Point merging rebuilds the schema lookup tables once per point field
+EX874	confirmed	index_review		Raw point encoding accepts the metadata terminator as a field number
+EX875	confirmed	conjunction		The filtered scorer can intersect unary postings before expanding IDs
+EX876	confirmed	conjunction		A short unary postings prefix can expand the entire block
+EX877	confirmed	cache,conjunction		Two postings cursor tests read tail frequencies from the file footer
+EX878	confirmed	cache,conjunction		The level-one impact fixture advertises an end inside the span
+EX879	confirmed	cache,conjunction		Two full-block decoder fixtures advertise a terminal delta of one for 256 documents
+EX880	confirmed	cache,conjunction		The custom frequency comparison never observes a nonunit frequency
+EX881	confirmed	cache,conjunction		The impact-overrun test reads a synthetic header at the first block body
+EX882	confirmed	cache,conjunction		The absolute term metadata reset test leaves the stale pay pointer untested
+EX883	confirmed	cache,conjunction		The shifted-bit reference starts every destination empty
+EX884	confirmed	conjunction,index_review		Eager Lucene104 documents-only reads still decode and retain block impacts
+EX885	confirmed	conjunction,index_review		Postings metadata lengths are unchecked on ordinary segment open
+EX886	confirmed	conjunction,index_review		Retired posting cursors allocate a fresh skip list even for repeated first-document probes
+EX887	confirmed	conjunction,index_review		Lucene90 tail decoding exposes stored frequencies through the unit-frequency DocsOnly cursor
+EX888	confirmed	conjunction,index_review		The 257-occurrence boundary fixture omits the tail pointer needed for a lazy read
+EX889	confirmed	conjunction,index_review		The postings corruption baseline stops its advance probes before the span boundary
+EX890	confirmed	index_review,cache		Single-document occurrence lookup can panic on iterator sentinels
+EX891	confirmed	index_review,cache		A single legacy highlight lookup materializes all matching documents
+EX892	confirmed	index_review,cache		Flat positions decode unused payloads and offsets into whole-term columns
+EX893	confirmed	index_review,cache		Rust skips unrequested inline payload bytes in a lazy phrase
+EX894	confirmed	index_review,cache		Inline occurrences require a pay input only on the single-document route
+EX895	confirmed	index_review,cache		Flat positions reject a known oversized result after constructing two 16 GiB vectors
+EX896	confirmed	index_review,cache		Single-document skip cost depends on earlier occurrence counts in the same block
+EX897	confirmed	index_review,cache		Highlight offsets retain every payload of the target document
+EX898	confirmed	index_review,cache		Selected positions traverse unrequested pay blocks
+EX899	confirmed	cache		Nearly dense term exclusions expose longer consecutive runs in Rust
+EX900	confirmed	cache		One scalar step after a frequency advance can expand a full unary block
+EX901	confirmed	cache		The frequency flag disables word-wise window unions
+EX902	confirmed	index_review		Wide position skip counts preserve a target after more than two billion occurrences
+EX903	confirmed	index_review		Sequential occurrence lookups can unpack the same position block 256 times
+EX904	confirmed	index_review		Lazy positions can consume the following term after a nonempty malformed tail
+EX905	confirmed	conjunction		The native postings consumer holds every encoded file of a group before writing
+EX906	confirmed	conjunction		Position writing stages three full occurrence columns and retains block pointers even for singletons
+EX907	confirmed	conjunction		Payload skip records recompute a partial block sum at each level
+EX908	confirmed	conjunction		Wide competitive norms can shift over 33 million entries per span
+EX909	confirmed	cache,conjunction		The raw postings writer accepts positions above Lucene's upper bound
+EX910	confirmed	cache,conjunction		Duplicate field numbers can produce postings files that both readers reject
+EX911	confirmed	cache,conjunction		Three postings round trips supply inflated field document counts
+EX912	confirmed	cache,conjunction		The regexp fixture drops term states on its lazy automaton path
+EX913	confirmed	cache,conjunction		The lowercase dictionary miss never reaches a trie node
+EX914	confirmed	cache,conjunction		The one-in-five advance fixture never produces a unary block
+EX915	confirmed	cache,conjunction		The irregular-gap fixture never changes packed width between blocks
+EX916	confirmed	cache,conjunction		The full-block positional round trip checks only documents and frequencies
+EX917	confirmed	conjunction,index_review		Large custom norms can overflow level-one impact lengths in both writers
+EX918	confirmed	conjunction,index_review		Streaming a positional field with default options can produce a headerless position file
+EX919	confirmed	conjunction,index_review		A streamed batch reports the wrong field index for an internal ordering error
+EX920	confirmed	conjunction,index_review		Extreme term block settings can overflow the split feasibility check
+EX921	confirmed	conjunction,index_review		Streaming Zstandard term groups retain the full field and rebuild descriptors at close
+EX922	confirmed	conjunction,index_review		Wide postings groups repeatedly scan the full norms list
+EX923	confirmed	conjunction,index_review		Interleaving sorted segments makes another complete payload run for a common term
+EX924	confirmed	conjunction,index_review		The streaming byte comparison gives all three fields impossible document counts
+EX925	confirmed	conjunction,index_review		Payload round trips do not prove suppression or the combined packed layout
+EX926	confirmed	index_review,cache		Forgy tie order can change the partition beyond renumbering
+EX927	confirmed	index_review,cache		Forgy tracks every sampled vector to choose even two centers
+EX928	confirmed	index_review,cache		Sandbox sampling doubles ordinal width on 64-bit targets and copies complete arrays
+EX929	confirmed	index_review,cache		Reservoir initialization skips vector reads for rejected draws in Rust
+EX930	confirmed	index_review,cache		Both sandbox reservoir initializers favor later ordinals
+EX931	confirmed	index_review,cache		Disabling sandbox labels can leave the only centroid at zero in both ports
+EX932	confirmed	index_review,cache		Sandbox labels describe the assignment before the final mean update
+EX933	confirmed	index_review,cache		The regexp cache byte test can pass while live arrays exceed its budget
+EX934	confirmed	index_review,cache		Positional batches retain one full layout even for every singleton term
+EX935	confirmed	index_review,cache		One positional term can exceed the streaming spill threshold by two orders of magnitude
+EX936	confirmed	index_review,cache		Short postings tails allocate a fresh delta vector per term
+EX937	confirmed	index_review,cache		Level-one postings buffers are rebuilt for each 8192-document span
+EX938	confirmed	index_review,cache		A failed streaming output close bypasses subsequent finish callbacks
+EX939	confirmed	conjunction		Different regular expressions can reuse the wrong automaton and return each other's hits
+EX940	confirmed	conjunction		The regular expression query constructor accepts a match flag in the syntax flag argument
+EX941	confirmed	conjunction		Regular expression error positions count supplementary characters differently
+EX942	confirmed	conjunction		Four nonempty regular languages have no positive witness in the dead-prefix fixture
+EX943	confirmed	conjunction		Regex matching can exhaust its work budget before reaching a successful alternative
+EX944	confirmed	conjunction		Variable-width interval matching repeatedly scans leading zeros
+EX945	confirmed	conjunction		Dead-prefix search can overlook an earlier boundary before a supplementary character
+EX946	confirmed	conjunction		Substring regexp preprocessing expands nested exact repeats before automaton limits
+EX947	confirmed	conjunction		A fixed regexp repeat can leave a million unnecessary doc-values candidates
+EX948	confirmed	conjunction		Cold concurrent requests can retain separate DFAs for the same regexp
+EX949	confirmed	index_review		Case-insensitive substring matching can inherit another query's literal automaton
+EX950	confirmed	index_review		Unicode decimal interval bounds accepted by Java can fail in the codec parser
+EX951	confirmed	index_review		Case folding expands a singleton range inside a mixed character class
+EX952	confirmed	index_review		Case-insensitive regex misses Lucene's paired ST ligatures
+EX953	confirmed	cache		The first scalar-vector lookup checksums every encoded row
+EX954	confirmed	cache		Quantized vector merges retain the entire encoded group in memory
+EX955	confirmed	cache		Seven-bit and unsigned scalar encoding copy already packed rows
+EX956	confirmed	cache		Cosine centroid direction depends on whether a merge recomputes it in both ports
+EX957	confirmed	cache		Scalar centroid fallback can silently ignore a malformed source suffix
+EX958	confirmed	cache		Duplicate scalar-vector field numbers select different records across readers
+EX959	confirmed	cache		A scalar metadata terminator can hide checksum-valid trailing records
+EX960	confirmed	cache		Scalar metadata can disagree with the field schema at lookup
+EX961	confirmed	cache		Scalar metadata lookup repeats a linear scan for every requested field
+EX962	confirmed	cache,conjunction		Asymmetric HNSW merges retain every query code and repeat row centering
+EX963	confirmed	cache,conjunction		Current packed scalar decoding allocates an unpacked row per request
+EX964	confirmed	cache,conjunction		Seven-bit exhaustive scoring borrows each document code row
+EX965	confirmed	cache,conjunction		Scalar correction lookups remain independent of earlier vector requests
+EX966	confirmed	cache,conjunction		The asymmetric scorer can accept a query ordinal beyond the field population
+EX967	confirmed	cache,conjunction		Sparse quantized field views copy the ordinal mapping headers
+EX968	confirmed	cache,conjunction		Routed FST50 groups rescan segment postings flags for every instance
+EX969	confirmed	cache,conjunction		An installed postings dictionary sees zero for a known segment size
+EX970	confirmed	cache,conjunction		SimpleText point estimation borrows bounds at each visited node
+EX971	confirmed	cache,conjunction		Fully contained SimpleText estimates reconstruct the entire leaf distribution
+EX972	confirmed	cache,conjunction		Finite Euclidean inputs can produce different scalar search results after overflow
+EX973	confirmed	conjunction,index_review		SimpleText publication can fail when a valid point field first needs to spill
+EX974	confirmed	conjunction,index_review		SimpleText point trees with leaf capacity one can panic during finish
+EX975	confirmed	conjunction,index_review		Both SimpleText writers rescan the backing point heap for each leaf
+EX976	confirmed	conjunction,index_review		SimpleText conversion stages every point before the heap writer copies it
+EX977	confirmed	conjunction,index_review		A SimpleText point add after finish can succeed without storing its value
+EX978	confirmed	conjunction,index_review		SimpleText compound packing duplicates the full member payload
+EX979	confirmed	conjunction,index_review		Opening a SimpleText compound segment retains owned copies of all members
+EX980	confirmed	conjunction,index_review		SimpleText table parsing avoids allocating arrays for missing compound entries
+EX981	confirmed	conjunction,index_review		The two-leaf SimpleText walk fixture can replay one block twice
+EX982	confirmed	conjunction,index_review		The Unicode compound sorting fixture describes both orderings backwards
+EX983	confirmed	index_review,cache		Direct SimpleText binary presence checks skip payloads without copying them
+EX984	confirmed	index_review,cache		SimpleText sorted term probes can avoid copying entire dictionary entries
+EX985	confirmed	index_review,cache		SimpleText numeric presence through SegmentReader decodes every successful value
+EX986	confirmed	index_review,cache		Rebinding SimpleText headers temporarily duplicates every skip interval in a file
+EX987	confirmed	index_review,cache		One large SimpleText binary value makes sparse iteration scan almost a gigabyte of padding
+EX988	confirmed	index_review,cache		SimpleText sorted-set iteration repeatedly measures the longest ordinal pattern
+EX989	confirmed	index_review,cache		SimpleText sorted-set singleton metadata does not produce the Java singleton view
+EX990	confirmed	index_review,cache		The focused SimpleText skipper test never crosses between populated intervals
+EX991	confirmed	index_review,cache		The SimpleText binary corruption fixture stops before value conversion
+EX992	confirmed	index_review,cache		All five SimpleText iterator cost checks would accept zero
+EX993	confirmed	index_review,cache		Both SimpleText readers can report an ordinal outside the sorted dictionary
+EX994	confirmed	index_review,cache		Both SimpleText numeric readers silently treat an unknown presence marker as missing
+W0276-01	pending			SimpleText flush retains the entire padded binary column
+W0276-02	pending			SimpleText caches every formatted multivalue row during output
+W0276-03	pending			SimpleText binary input can silently discard trailing bytes
+W0276-04	pending			Zero counts can make SimpleText presence disagree with skip metadata
+W0276-05	pending			SimpleText ordinal bounds checks leave dictionary order to callers
+W0277-01	pending			SimpleText field metadata grows only for records actually read
+W0277-02	pending			SimpleText postings retain a full file copy even on noncompound mapped inputs
+W0277-03	pending			Cold SimpleText queries can build the same field dictionary concurrently
+W0277-04	pending			SimpleText dictionary loading repeats a linear schema lookup per field
+W0277-05	pending			Cached SimpleText terms duplicate the schema and its attributes
+W0277-06	pending			SimpleText dictionary construction widens each term into a fresh integer vector
+W0277-07	pending			SimpleText terms release large line buffers after building the dictionary
+W0277-08	pending			SimpleText postings reset builds skip buffers twice even for singleton terms
+W0277-09	pending			SimpleText output buffers the complete escaped postings file
+W0278-01	pending			SimpleText conversion holds every decoded vector while constructing the text output
+W0278-02	pending			SimpleText vector formatting can create a 200-place decimal for every component
+W0278-03	pending			Writing many SimpleText postings fields repeatedly scans both metadata and norms
+W0278-04	pending			SimpleText vector metadata opening repeats a linear name search per field
+W0278-05	pending			Direct SimpleText vector scorers can silently compare different dimensions
+W0278-06	pending			The SimpleText vector line fixture writes a pair its own reader refuses
+W0278-07	pending			Repeated document IDs can enter the direct SimpleText vector file and the hit list
+W0278-08	pending			SimpleText vector similarity can be taken from a different field than its values
+W0278-09	pending			Direct SimpleText vector views store all elements without a row object per vector
+W0278-10	pending			A truncated SimpleText vector map cannot force Rust's entire declared ordinal allocation
+W0278-11	pending			SimpleText live-document serialization keeps the complete text file in memory
+W0278-12	pending			The live-document corruption fixture changes a prefix before the checksum check
+W0278-13	pending			The vector reader fixture omits the advertised reverse conversion and signed byte score
+W0279-01	pending			A renamed noncompound SimpleText segment can fail to open after directory import
+W0279-02	pending			SimpleText point metadata processing repeatedly scans all preceding fields
+W0279-03	pending			Both SimpleText skip readers can reject offsets beyond 2 GiB written by their own format
+W0279-04	pending			SimpleText file validation permits temporary suffixes rejected by Java
+W0279-05	pending			The SimpleText segment metadata round trip uses undecodable sort bytes
+W0279-06	pending			The focused SimpleText norms round trip does not verify its negative value
+W0279-07	pending			SimpleText distant skips avoid one checksum buffer per entry but still climb only four levels
+W0279-08	pending			Repeated direct SimpleText tail skips can shift quadratically many impact lists
+W0279-09	pending			The direct SimpleText impact view can retain a previous term’s upper bound after reset
+W0279-10	pending			SimpleText point metadata grows leaf offsets only as entries arrive
+W0279-11	pending			A direct SimpleText point writer can encode an out-of-range document while reporting zero documents
+W0279-12	pending			SimpleText point output accumulates all completed fields in memory
+W0279-13	pending			SimpleText stored field indexing bounds initial allocation by the available bytes
+W0279-14	pending			SimpleText stored field visits recreate scratch for every skipped large value in separate calls
+W0279-15	pending			SimpleText binary visitors can consume an accepted value without an extra payload copy
+W0280-01	pending			SimpleText stored fields reject Java hexadecimal floating literals
+W0280-02	pending			SimpleText transcode holds decoded stored documents alongside the full encoded file
+W0280-03	pending			SimpleText term vectors replace Java trees with sorted arrays
+W0280-04	pending			Term-vector writer accepts missing positions and truncated payload arrays
+W0281-01	pending			Single-document chunks allocate fresh arrays despite header pooling
+W0281-02	pending			SimpleText hex formatting holds one owned string per input byte
+W0281-03	pending			SimpleText checksum generation and checking revisit covered bytes
+W0281-04	pending			SimpleText integer tokens reject Java decimal digits outside ASCII
+W0281-05	pending			SimpleText impacts fixture exceeds Java iterator guarantees
+W0281-06	pending			Stored-fields 32-bit scalar tail fixture pins unsigned widening
+W0282-01	pending			A stored-field chunk cursor can serve the previous reader's document
+W0282-02	pending			Negative stored-field copy bounds can blame a valid document
+W0282-03	pending			A rejected stored-field chunk can advance the writer's public document count
+W0282-04	pending			The final-field visitor fixture cannot distinguish skipping the value from stopping
+W0282-05	pending			The stored-field byte-trigger test does not verify when a chunk closes
+W0282-06	pending			Stored-field stream equality does not establish bounded buffering during ordinary chunk writes
+W0282-07	pending			Stored-field bulk-copy fixtures can pass after recompressing whole chunks
+W0282-08	pending			The stored-field dirtiness test never isolates the one-percent threshold
+W0282-09	pending			The stored-field single-bit mutation sweep covers two bit positions per byte
+W0282-10	pending			Stored-field NaN round trips do not test canonical output bits
+W0285-01	pending			Sparse substring fields can exceed the advertised write memory bound
+W0285-02	pending			Lowercased substring trigrams invalidate the one-key-per-byte estimate
+W0285-03	pending			Stored document streaming depends on individual field size
+W0285-04	pending			Packed stored-field blocks decode in lane order using local scratch
+W0285-05	pending			Immediate stored string decoding rejects malformed UTF-8 where Java substitutes
+W0285-06	pending			Substring limit fixtures stay within the boundaries they target
+W0283-01	pending			Spaced fetches in one chunk repeatedly rebuild the full stored-field header
+W0283-02	pending			Nearby stored-field hits can reuse a single fully decoded chunk
+W0283-03	pending			A wide stored-field selection scans the requested numbers for each occurrence
+W0283-04	pending			A requested large binary stored field lives twice during document collection
+W0283-05	pending			A streaming binary visitor still requires a full contiguous value in Rust
+W0283-06	pending			Skipping an unrequested binary can bypass whole compressed slices
+W0283-07	pending			Batch stored-field range lookup reserves one range per requested document
+W0283-08	pending			The standalone stored-field integrity check omits the index checksum
+W0283-09	pending			Invalid stored-field index slices can pass reader construction
+W0283-10	pending			A contradictory stored-fields mode can be ignored at fetch time
+W0283-11	pending			A stored field absent from FieldInfos can reach the collecting visitor
+W0283-12	pending			The oversized length error fixture switches to a contiguous reader for the failing case
+W0283-13	pending			Exact slice boundary fixtures overlook the larger text length prefix
+W0284-01	pending			A single oversized stored document can produce a negative length on readback
+W0284-02	pending			The stored field visitor can receive an unknown field number from malformed data
+W0284-03	pending			A field header at a slice boundary can inflate a rejected field’s next unit
+W0284-04	pending			Large native stored documents can stream without buffering a complete plaintext copy
+W0284-05	pending			Leading partial stored chunks can repeat a floor search for every copied document
+W0284-06	pending			Streamed stored fields retain two full chunk index columns until finish
+W0284-07	pending			The stored fields bulk path stages a whole compressed chunk before spilling
+W0284-08	pending			Paged Zstd training can repeatedly decompress the same large chunk before deduplication
+W0284-09	pending			The paged Zstd sample target can be exceeded and the gathered bytes copied again
+W0284-10	pending			Paged Zstd capture exclusion depends on setter order
+W0284-11	pending			The stored fields memory estimate omits retained slice storage and undrained captures
+W0288-01	pending			An empty term-vector document can trigger its neighbors’ entire occurrence decode
+W0288-02	pending			Term-vector cursor can return data from another reader
+W0288-03	pending			Direct term-vector integrity check skips the index checksum
+W0288-04	pending			Term-vector packing version is discarded before merge eligibility
+W0288-05	pending			Term vector flush stages every positional delta before packing
+W0288-06	pending			Field-slot decode duplicates packed bytes and retains an unused count vector
+W0288-07	pending			Partial term-vector copies search the chunk index repeatedly
+W0288-08	pending			Term-vector prefix coding borrows the previous term
+W0288-09	pending			Term-vector field-number sorting retains all instances before deduplication
+W0288-10	pending			Term-vector copy error can report a valid endpoint or leave advanced counts
+W0286-01	pending			Default substring blocks can silently skip document zero
+W0286-02	pending			A reused substring block can return another field's value
+W0286-03	pending			A changed substring pattern compares equal while still executing its original matcher
+W0286-04	pending			Dense substring trigrams expand to a full block ID vector before scoring
+W0286-05	pending			Substring scan releases its large block reservation while retaining the buffer
+W0286-06	pending			Substring wildcard verification retries long overlapping literal matches
+W0286-07	pending			A selective wildcard still expands every common gram list at once
+W0286-08	pending			The codec suggester enumerates all continuations even for a single winner
+W0286-09	pending			The weighted completion helper avoids allocating the requested result count on a narrow prefix
+W0286-10	pending			Both no-match completion probes fall beyond the last dictionary key
+W0287-01	pending			Short binary terms can require millions of separate gram buffers during wildcard index construction
+W0287-02	pending			A warm gram index can reduce a broad wildcard walk to one exact seek
+W0287-03	pending			The gram candidate fixture supplies terms outside dictionary order
+W0287-04	pending			Hand-built term-vector fixtures use a packed version outside Java's supported range
+W0287-05	pending			The term-vector data-length test fails earlier at the shifted footer
+W0287-06	pending			The term-vector mutation sweep samples every seventh data byte and two masks
+W0287-07	pending			The field-zero width test verifies readback without checking the encoded width
+W0287-08	pending			Several term-vector round trips exercise inputs excluded by ordinary indexing
+W0287-09	pending			The empty literal LZ4 case bypasses both the decoder and cursor assertion
+W0287-10	pending			The custom term-vector geometry fixture also triggers the dirtiness guard
+W0287-11	pending			The prefix-compression control terms still share leading digits
+W0287-12	pending			The offset ratio fixture cannot distinguish last occurrences from all occurrences
+W0290-01	pending			Rewinding within one doc-values dictionary block repeats LZ4 decoding
+W0290-02	pending			Doc-values dictionary decoding shifts the expanded body after decompression
+W0290-03	pending			Reverse-index and first-term probes borrow dictionary bytes
+W0290-04	pending			Registered dictionary formats replace prior readers under the same name
+W0290-05	pending			Format enumeration repeatedly filters the growing list
+W0290-06	pending			Raw UniformSplit blocks avoid copying to per-reader scratch
+W0289-01	pending			Reading one term vector expands every shared term prefix and copies it again for the next term
+W0289-02	pending			Term vector decoding turns a contiguous payload area into one owned vector per occurrence
+W0289-03	pending			Offset and payload flush constructs three whole occurrence columns before block packing
+W0289-04	pending			Recycled term slots can retain hundreds of times the largest document’s position count
+W0289-05	pending			Completed payloads can remain owned after native term vector writer close
+W0289-06	pending			The term vector callback adapter defers all file emission until segment finish
+W0289-07	pending			Direct term vector callbacks accept adjacent equal nonempty terms
+W0289-08	pending			Failure opening term vector data leaves different metadata contents
+W0289-09	pending			Callback parity fixtures derive expected term vector data from the adapter under test
+W0289-10	pending			An occurrence-count guard avoids stray predictor bytes for an empty offset field
+W0289-11	pending			The document values dictionary cursor disregards the declared maximum term length
+W0289-12	pending			The term dictionary body vint test incorrectly attributes its five-byte rejection to the pinned Java reader
+W0289-13	pending			Dictionary shift and length tests can pass through unrelated downstream errors
+W0289-14	pending			The block length fixture checks a relative limit without bounding a jointly inflated declaration
+W0291-01	pending			UniformSplit opening loads every field FST even with off-heap mode selected
+W0291-02	pending			Registered UniformSplit open copies the block file and expands every term before conversion
+W0291-03	pending			UniformSplit field metadata lookup scans all earlier descriptors on write and open
+W0291-04	pending			UniformSplit field iteration orders supplementary characters differently
+W0291-05	pending			UniformSplit writes retain term-state columns for the entire field
+W0291-06	pending			UniformSplit intersection clones both key buffers when jumping after rejections
+W0291-07	pending			Unencoded UniformSplit dictionary writes copy the FST body three times
+W0291-08	pending			UniformSplit native postings materialize both document and frequency arrays for a first-hit lookup
+W0291-09	pending			UniformSplit validates the sum of block settings without integer overflow
+W0291-10	pending			Both UniformSplit writers can accept settings that fail on a small final block
+W0291-11	pending			UniformSplit writes reuse the supplied field count instead of rebuilding a bitmap
+W0293-01	pending			Shared writer resolves field by linear search per callback
+W0293-02	pending			Sparse shared blocks revisit every field at flush
+W0293-03	pending			Shared metadata initialization repeats segment field scans
+W0293-04	pending			Shared last terms retain separate field buffers
+W0293-05	pending			Backward dictionary fixture accepts silent exhaustion
+W0293-06	pending			Injected encoder failure misses dictionary stage
+W0292-01	pending			Opening a registered shared dictionary repeatedly decodes the same field states
+W0292-02	pending			Shared-term flush materializes every term and field pair before encoding
+W0292-03	pending			Shared-term flush checks every earlier field number for each new field
+W0292-04	pending			Shared merge searches target field metadata twice for each active field on every term
+W0292-05	pending			A single common positional term can dominate a shared merge's working memory
+W0292-06	pending			Shared line lookup trades temporary ID arrays for repeated variable-length decoding and field searches
+W0297-01	pending			Auto sampling searches the numeric field list for each document value
+W0297-02	pending			Wide auto samples recheck presence by linear scan under the chooser lock
+W0297-03	pending			The flush crossing the auto threshold can change the persisted format decision
+W0297-04	pending			A single extreme value can qualify an otherwise unclustered index for adaptive encoding
+W0297-05	pending			Equivalent separately constructed search deletes cannot share a packet key
+W0297-06	pending			Doc values update buffers duplicate keys and repeated values per entry
+W0297-07	pending			Frozen term deletes keep independent term allocations instead of prefix coding
+W0297-08	pending			Derived stream default issues generation zero
+W0294-01	pending			Accepted UniformSplit settings can fail on a two-term final block in both implementations
+W0294-02	pending			UniformSplit copies each pending term again to remember its key
+W0294-03	pending			UniformSplit write rescans field metadata for each field number
+W0294-04	pending			UniformSplit can skip reconstructing the document bitmap when counts are known
+W0294-05	pending			Completed UniformSplit blocks stay in memory until file finalization
+W0294-06	pending			Custom UniformSplit encoder output can exceed its signed length prefix
+W0294-07	pending			Different floating-point reduction orders can reverse a maximum inner product ranking
+W0294-08	pending			A nonzero float vector can trigger the zero-norm cosine guard
+W0294-09	pending			A reusable flat cosine scorer computes the query norm once
+W0294-10	pending			Public vector kernels silently score a common prefix in release builds
+W0294-11	pending			Signed byte distance overflows below the documented dimension bound in both ports
+W0294-12	pending			Page-aligned vector data trades single-row locality for substantial padding on tiny fields
+W0294-13	pending			Finite float input can become infinity in the half-precision vector extension
+W0294-14	pending			A byte field written with the half-float suffix fails its own reader
+W0294-15	pending			The flat vector corruption sweep leaks a full data file per mutation
+W0294-16	pending			The vector mutation seed has no ranked dense DISI block
+W0294-17	pending			The interleaving and mixed-width merge fixtures cannot detect source swaps at equal ordinals
+W0294-18	pending			The vector reference fixture omits SIMD remainders and the tie case never cuts a tie
+W0295-01	pending			Raw vector merges hold a full slot plan beside the output document list
+W0295-02	pending			Sparse vector writing widens every document before address compression
+W0295-03	pending			A zero byte cosine target returns a half-score hit instead of an empty exhaustive result
+W0295-04	pending			Segment vector counts make four linear field searches
+W0295-05	pending			Opening a raw sparse vector scorer duplicates mapping headers three times
+W0295-06	pending			The public sparse ordinal export allocates a full wide copy of the result
+W0295-07	pending			Raw flat exhaustive helpers reserve a queue for the full requested k
+W0295-08	pending			Flat vector metadata can terminate before the verified footer
+W0295-09	pending			Duplicate raw vector numbers can expose different stored rows
+W0295-10	pending			Flat vector metadata can override the segment's similarity without a cross-check
+W0295-11	pending			An empty ordinal marker can disagree with visible raw vector rows
+W0295-12	pending			Flat direct exhaustive scans can score borrowed rows without decoding into a row buffer
+W0295-13	pending			Contiguous raw vector merges bypass per-row float decoding and re-encoding

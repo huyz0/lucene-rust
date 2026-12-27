@@ -1,0 +1,834 @@
+revision	hash	date	subject
+a3e670e82	a3e670e82b723cf83f3d65c56a9cc643ccae42b2	2026-09-25	feat(search): lucene's scorer tree and bulk scorers for every boolean shape
+183b4e54f	183b4e54f525d6b83c08259df4879a6d67dbeb38	2026-10-30	perf(search): Lucene 10.6 ReqExcl run skipping and range-sized DV rewrite ordinals (#60)
+011c784eb	011c784eb3e14df1511a1b5030bc90aae895dae7	2026-12-19	perf(search): load plain term exclusions into bit windows (#904)
+ccb9ae7c5	ccb9ae7c5496c20654c5102354eb81960fbaf4e5	2026-10-22	fix(search): count every pruned lower-bound total as lucene does
+fa28d6987	fa28d69871bed7d219c936e649aadffd7fabd5c5	2026-11-17	Speed up script and function_score shapes; route the rest to OpenSearch (#445)
+539a5dcf3	539a5dcf3b7a0f80bba100bdd04a7254fd305843	2026-11-18	build: pin lucene 10.6.0 and match its behaviour (#506)
+956ea9448	956ea9448c17a46165a40060e925f88026f45c97	2026-09-26	perf(search): stop a terminate_after sort at the cut instead of masking past it
+e4538b228	e4538b228b3afa00573eb0afbd70d9f5e03957ac	2026-10-25	fix(search): preserve constant term competitive pruning
+f2aa49404	f2aa49404b0ba0c71e8570d1ce73776b740d368c	2026-12-25	perf(search): close threshold-path gaps to Lucene on OSB corpora (#975)
+3f59e1f06	3f59e1f062e6bc3a4464fa4b0ac64a4f8788bd66	2026-12-27	perf(search): index boolean clauses and preserve occurrence semantics
+7f47ee1f5	7f47ee1f51a723100125ccf3d73308188b8bb917	2026-07-13	feat(search): add DisjunctionMaxQuery and fix BM25 tf_norm formula
+41507a9c4	41507a9c4f1e00b50534e58158cd6037099a664b	2026-09-27	feat(search): run exists natively (ABI 20)
+2f9c6853d	2f9c6853d5928b1437673bf3687a0f0f912ec498	2026-09-25	feat(search): lucene's query cache for non-scoring clauses in the scorer tree
+074781688	074781688794bdb30c273ec3c9fd163b3b45ba07	2026-08-30	fix: close the sweep's tier-A findings and reconcile its ledger
+eb76a889c	eb76a889cd6b2b78c6b0513c698a73f40e2206e2	2026-08-30	fix: sweep every ported file against pinned lucene 10.5.0
+bbdb8ce56	bbdb8ce56b6539cc17348319f0ee193639cca325	2026-09-26	perf(search): per-segment sort column cache, and a run of matches rejected in one loop
+e06475fd6	e06475fd6c9515e3e870048bb4d678c8d1028d31	2026-09-26	fix(search): review findings -- middle selectors fall back, exact jni term buffers, sampled missing-value rebuilds, process-wide column budget
+e443e4f93	e443e4f9348601e8b5e91ca68de37afec0731fcc	2026-11-16	Native geo nested and unsigned_long sorts, realtime metadata, half_float skipping fix (#421)
+774c47c43	774c47c430831625d8af8e2d2736be91c9cd3294	2026-12-27	Align native search and vector execution with Lucene and bound wide-query work
+66e3af80c	66e3af80caff4d63ff2cf52b5d855aba23211a35	2026-10-29	Search: filtered MaxScore bit-set path, cheaper disjunction/exclusion/conjunction steps (#41)
+f9296f058	f9296f0586b26b01dfd6fd46f55464c9b6d4b186	2026-12-20	perf(search): advance dense term pairs sequentially with cached exclusions (#912)
+d6d888cc2	d6d888cc24ff6da3b357f70cfa44eddbb3657bcf	2026-10-05	fix(search): leave a batched term conjunction on a match of every leg
+bc63fc6ad	bc63fc6adb6779fcf2dcc58f5fdf1f60f1930365	2026-09-28	perf(search): batch the scoring shapes Lucene runs a document at a time (read path r7)
+0bd17818a	0bd17818aeb54310d0036341a3360065f7a92550	2026-12-25	perf(search): faster req-opt, boosting and combined_fields; fix lone combined_fields total (#982)
+9f5c469df	9f5c469df947e6ee9ef7c2fd51cae3cfaf899e65	2026-12-26	perf(search): read a shared norm once per conjunction match (#994)
+e33fb6064	e33fb606459ab3327c15f4a17c4a3fea50996efb	2026-12-26	perf(search): score exact totals once where a count does not pay, faster point-set filters and dense conjunctions (#997)
+ed0f96664	ed0f9666473d76a61979fdcd3e609ebcf6e290ae	2026-11-05	Search sweep 2: collectors, conjunctions, MaxScore, point ranges, query cache (#88)
+4bc4af6b8	4bc4af6b81b5c07dd336c335a85a6b725dba45b0	2026-12-27	Defer phrase frequency until scoring and skip dense conjunction runs
+eafce08e1	eafce08e1831509005f498f6db469189169b2a43	2026-12-19	perf(search): copy cached exclusions in bulk and reuse scored prefix matches (#908)
+fe1398d96	fe1398d967e5c10bdf6e204b1a7242e98c063eeb	2026-12-17	perf(search): speed up phrase matching, exclusions and aggregation collectors (#831)
+2181828bc	2181828bc4cc182b1c61a99395c49891cfe41bd8	2026-10-22	perf(search): run reqoptsumscorer trees with concrete clause types
+eadc7c786	eadc7c786eee6252e320b6e1b481db9826052869	2026-09-25	feat(opensearch): the query tree on the wire, and bulk scorers where lucene has none
+b1446c567	b1446c567c201ce12a8cbb9c36a95682e5371580	2026-09-30	feat(search): synonym, bm25f, n-gram and positional phrases, rewrite methods, blended, indri and fusion queries in the scorer tree (m7)
+bea7bd0ba	bea7bd0bac4ae8a0c83323879bb5b3b70f7b584c	2026-12-26	perf(search): faster exact counts for frequent phrases and sparse synonyms (#989)
+cea55bc79	cea55bc797443331f234fc067bf029df657099af	2026-12-26	perf(search): tighten hot per-document loops (#995)
+8071ba676	8071ba6768d926c74c7220d6c8d01a080f07f58d	2026-09-30	feat(search): disjunction score block boundary propagator for dis-max under top scores (m7)
+dbb3e19d3	dbb3e19d32edaec337a0f4fd33206edfe5aa58d2	2026-11-04	Bulk dismax over boolean disjuncts, cached counts, 1M plugin benchmark (#84)
+4f0de322b	4f0de322bc77eacee05c2539bc67e97c55aacc6e	2026-09-30	feat(search): the matches api for the scorer-tree queries, sloppy phrase lead capture (m7)
+7995cf37d	7995cf37d2b97c201521a8819ffe82df98278913	2026-09-30	feat(search): per-segment iscacheable for the scorer tree's query cache (m7)
+a870b5fbe	a870b5fbe3886124e9dda7c5c4adba6f6f9dee82	2026-10-22	fix(search): score a free-function dis-max in doubles as java
+01ac19e45	01ac19e453d5eea7e40637594f6612ed2e7f386d	2026-09-30	feat(search): queryvisitor and query.visit for every clause (m7)
+95484445b	95484445b2f4aa71d80010ef03ce77893cbc7a88	2026-09-26	perf(search): build WAND's scalb power from its exponent bits
+cde01152e	cde01152e974360933eb12d34c91c6dd4c407cd2	2026-09-26	perf(search): scalb past the largest normal power without powi
+cf85e49ba	cf85e49ba4a6979c7129166fe4bfa235fa5f24b7	2026-11-17	Move lucene-search's inline test modules into sibling files (#454)
+77f7a8545	77f7a85459782e803aa90973a0461faa5a84acc3	2026-11-12	feat(memory): charge native searches to the request breaker; node off-heap bound; query cache node budget
+a0f5814e7	a0f5814e7b0a878f5c886a2b54d33c4054a78417	2026-12-06	feat(search): allow opting out of cached query results
+1b905f246	1b905f246c21901d64c547c9c8d32c1464fbf650	2026-12-06	fix(search): retain query cache opt-out in restricted views
+c3a675c0d	c3a675c0d3ffcb3ac67280a3ab79f26533cd027d	2026-12-08	perf(search): cache key hashed once, level-1 impacts folded, skip-index range windows (#704)
+ce2d21536	ce2d215361a55e2eb77f8a37641081eeb5234909	2026-11-11	Segment query cache: format a clause's key once per search, not per segment (#240)
+67c1ee8b7	67c1ee8b7ceaca3f87e63e4cbaeaadd7736caa7b	2026-12-07	fix(search): enforce query cache budgets across segments
+5ccf4761a	5ccf4761a8c543e92d32625e3d1102001a5df724	2026-10-03	perf(search): reach parity on geo-distance sorts and cache empty filters
+243baf4b8	243baf4b88f1a4d8eea67f01a4da1eef63aa4b81	2026-07-14	feat(search): add basic query cache primitive
+44f1daa17	44f1daa176ef1161512c5e2a82c763aad412f5e5	2026-10-30	Port Lucene 10.6 index, codec and search bug fixes (first batch) (#56)
+cc90801a9	cc90801a945360dbb3253d48d261773a18e5ebe3	2026-10-01	perf(search): pool the multi-term clause's bit set across queries
+875a0dcff	875a0dcff128f9ac0b8927050e5261ce44709f4d	2026-10-03	fix(search): bound the bit set pool by count so point queries stay fast
+496043135	4960431350ce6d0925f097e3ee84970cde7554cc	2026-10-03	fix(search): clear a pooled bit set when it is taken, not when given
+2776af8a5	2776af8a57f785d00551d140233247d722c4500a	2026-11-16	Native _id sort (decoded ids ranked per segment) (#432)
+4defc30d8	4defc30d8d9c95e359e635b6e76a433bc6640c08	2026-12-23	perf(codecs): decode packed point membership into bounded bitmaps (#944)
+ca55cfc37	ca55cfc371c0642949f69b8546cbf381b5e44db5	2026-09-26	test(search): the sort column cache's policy, with one lock helper and one instantiation
+35fed5e71	35fed5e717b427eb62ced003024901d0df8cae36	2026-12-15	perf(search): accelerate shard aggregations and document the 1m comparison (#806)
+72afa2036	72afa203691009b2cc20562be47716b5f6052cd3	2026-10-28	feat(search): close the Asserting, BulkScorerWrapperScorer and ScorerIndexSearcher gaps (#13)
+355e2aca0	355e2aca01b658fbc9a158d2e12e07ee9382ad1a	2026-11-20	perf(search): batch-confirm dense two-phase scorers (script filter 2.5x faster) (#556)
+1fff90f5e	1fff90f5eb84c3cadee04dca1b9df7c5d633a1b6	2026-10-05	perf(search): score a block join beside one optional term in one loop
+09ce0434e	09ce0434ec5b326dd361895a0761511d763f8e22	2026-12-03	perf(search): a constant-score page counts the losing part of each run of matches (#678)
+482574045	482574045ac84d7c2cd9f5d6a75efda2684ab0d5	2026-10-18	perf(facet): collect match-all runs as ranges and resolve doc-values addresses once
+fdcbd8d08	fdcbd8d0829fedbc8c88a66113e366d855d5a413	2026-10-04	perf(search): score function queries a batch of documents at a time
+bf7a187ff	bf7a187ff0a7177ef548a2d645e00739cc2c30d7	2026-09-27	perf(search): cut the native call's cold setup and end docs-only term scans (read path r7)
+caf0113ff	caf0113ff7f449a5397c163a6c0aadf4710655e0	2026-12-20	perf(search): intersect scoring terms directly with bitset filters (#909)
+e9bee5e6a	e9bee5e6a876142edc28817de136d7283695ad72	2026-10-01	perf(search): bulk-score combined-field and all-term indri queries
+bd10e7071	bd10e707113bf4d78659efa6a45a6fd2f33dbf69	2026-10-27	feat(test-framework): port the search test bases, ShardSearchingTestBase, newSearcher and the asserting checks (#7)
+6ca522043	6ca52204328c813ad4b9439ec4a47bd8cfa258b6	2026-12-26	refactor(search): rely on the query rewrite for filtered disjunctions (#991)
+24bb281ae	24bb281aea569dbb47b4590dd0605c68e87d4274	2026-11-11	perf(search): build a filtered boolean's clauses once; faster point range bitsets (#238)
+41699113a	41699113ab3280c3737bd0d83b88c0d01a5eb293	2026-12-15	feat(util): cancel a request by the clock, set its check window, stop a search walk (#791)
+bcd9ce28b	bcd9ce28bec041c5ffa54bb0a3442d8e9b30e002	2026-11-12	Native search stops at its timeout; fetch charged to the request breaker
+4c1acbcf1	4c1acbcf13816f3c8d61ddb325e07d7a9f68e240	2026-10-22	feat(test-framework): port queryutils, checkhits and the asserting search wrappers
+e795e7001	e795e700186ca58747c652b8e411a289fa47b601	2026-09-30	feat(search): knn and vector-similarity queries as clauses, knn collectors, in-segment deadlines, bayesian estimator (m7)
+d3f326980	d3f3269801331211597f00c6f71bc4e801823c99	2026-09-30	feat(search): close index searcher: timeouts, span scoring, every clause under any similarity (m7)
+019d7d589	019d7d58959a306b4f7d422a6ce11d669a2b4782	2026-12-26	perf(search): fix the remaining slow cases vs stock with work-pinning tests (#987)
+a16e2084a	a16e2084a997af1323f05f65c9bc4fce1a3366af	2026-12-18	test(search): cover script execution, scoring windows and range boundaries (#855)
+3f34d6eed	3f34d6eeddc775e85accbac87bb6bbe8e8aaaee4	2026-09-26	perf(search): a windowed union for unscored term disjunctions; slices inline below 4K matches
+24f584a52	24f584a527c3b7afd50e63498c12b7ca263005d3	2026-11-16	Native profile output for accelerated searches (#402)
+df9e0dfe5	df9e0dfe5c77a31d2aba136bf28c25b5b6161747	2026-10-22	build(search): put the asserting hooks behind their own feature
+7867edc49	7867edc492b477097b0b29f240330765287bb305	2026-09-24	perf: close the september sweep with every area at or above lucene
+c0ac74bf5	c0ac74bf5961521f2f5bc86be1436dbef86d4a47	2026-09-30	feat(search): indexsearcher object, multi/caching/positive-scores collectors and collector managers (m7)
+1ee67dcd9	1ee67dcd9e52fa4930daba618ef00599c8057c20	2026-09-26	feat(search): native sorted search and search_after, sent by the plugin
+1bffda0b7	1bffda0b794841b6ae8f6cde4f368f2831f42ebd	2026-10-22	fix(search): give the asserting bulk scorer its leaf's max doc
+476caf979	476caf9791bc42860030ca8579ae222a208a6392	2026-09-26	perf(search): one last window for a bulk scorer's final lead block
+dee585650	dee585650368df2a5eef70776b5c47e6fcebda34	2026-10-01	perf(search): fold MaxScore's first competitive filter into the batch copy
+9654d22a9	9654d22a9b384a6b02d449a10a57640e86e0eda7	2026-11-10	Use AVX-512 for hit compaction and bit-set postings blocks (#203)
+7aa95ff72	7aa95ff72a82d4c1db93703edc586ab9824089dd	2026-09-29	perf(search): every m1 query at least as fast as lucene on both corpora
+332ffa68d	332ffa68d81afee3e0cd132765430c7c6f877458	2026-11-17	Filtered MaxScore speedups from Lucene 10.6 (#16380, #16520, #16515) (#491)
+1d63ce32b	1d63ce32bc8af79207d457aa84233da6fbfdfa7d	2026-12-27	perf(search): avoid redundant work in filtered and expanded queries (#1004)
+875e0df3f	875e0df3f0c5c76cf4a177f0814d4c1968543918	2026-12-24	perf(search): adapt filtered scoring to visibility and term density (#972)
+65887edd6	65887edd627d2b27e7838502b29cc34eb576d4b9	2026-09-30	feat(search): score term and phrase clauses through any similarity, compute norms with one
+1b50f2d87	1b50f2d8729d9a374c8925f8105507c791698f2e	2026-09-30	perf(search): block bounds from the norm-inverse table, one score per block
+ac04e49f8	ac04e49f80503f96c63276d845d4adb96fda5f6f	2026-10-25	feat: extend lucene codec and test-framework parity
+4e24fe93c	4e24fe93c8f43bad7d646f7e67c174127222ffe5	2026-10-01	perf(search): bound a block straight off its encoded impacts
+483c969ce	483c969ce9eb40ef029ccafdf5c7a9e5b82c07ab	2026-09-30	perf(search): branch-free compaction of a filtered term's block
+eb203eb0e	eb203eb0ea7461b55fdd1bf5d34eb970ffc0a78f	2026-12-16	perf(search): batch composite counts and skip noncompetitive hits (#820)
+0551e5061	0551e5061d4b16492572ef32f4357929a635232c	2026-11-15	perf(search): min_should_match scoring enumerates from the cheapest clauses, as WANDScorer does (#354)
+7ed0c881e	7ed0c881eb8bd6d2346e5fdf5191ba8eaabf7527	2026-09-27	perf(search): keep maxscore's essential clauses in a heap (read path r3)
+2ae134e63	2ae134e63530f108744e064d0afc114d01e1d301	2026-10-01	perf(search): take back the MaxScore frequency prefilter
+6c63b4782	6c63b47820802ef7bff5ab3deef15637bf47f3c4	2026-12-24	perf(search): reset matched score slots and batch dense disjunction hits (#959)
+1fe7f5923	1fe7f59236eff3eacaef1d1c2444d1ae82e3c70f	2026-12-02	perf(search): reuse the max-score window's score buffer (#664)
+3fc5f8940	3fc5f894033c0050dfafdbacdab93774d797b314	2026-11-16	Native stored scripts, min_score, field-data types, geo decay, hammingbit (#406)
+597aa222e	597aa222e4c438526cedd60fcc701b74b5c42f8f	2026-11-13	Move the aggregations into the lucene-aggs crate
+4c5e67d72	4c5e67d7217c45744e830403ff4727be70688837	2026-11-04	Split lucene-search: replicator, misc, queryparser, monitor and highlighter crates (#94)
+6c3eb8f69	6c3eb8f6948324f16e135dd176693c6b9882a280	2026-09-25	feat(search): points ranges anywhere in the tree, sent by the plugin
+27dcac4d7	27dcac4d7f72011c5070f9e3c3647d0e72203058	2026-07-13	feat(search): add ConstantScoreQuery and BoostQuery
+968b31de4	968b31de468362eda031fca6fd6a374f677c518b	2026-09-28	perf(search): skip the points rewrite when nothing can change, drop boost_chain's vec
+2394df213	2394df213cb96603466040676bb1d5aa5755c3cb	2026-11-05	Native Seismic sparse search: neural-search's format in Rust, sparse_vector and neural_sparse in the plugin (#103)
+e8cd4b8fa	e8cd4b8fab2f5ea571542a2c4aabd4db59ca4c0d	2026-11-07	Native index sorting in the Rust engine; a filter on the sort field matches a doc-id run (#149)
+1ed26e29b	1ed26e29bbba73d4bbe4333e7723d0b9efdfedaf	2026-09-30	feat(search): run IndexOrDocValuesQuery in the scorer tree
+e9d673cb5	e9d673cb5cb3d8396967499d6f52935caf4da119	2026-10-27	Install CheapBastard, ConfigurableMCodec, Asserting and Cranky codecs through IndexWriter; search follow-ups (#12)
+7a12cb212	7a12cb212427994627711b27a4021637f7883b80	2026-09-30	feat(search): explain over several segments with reader-wide statistics
+af844b272	af844b27292c1ed8656fa0a7a7ac859bd40b3d3f	2026-07-14	feat(search): add query explain()
+170fa36f9	170fa36f9aa37dcd2c8b2f1cef17e53a7ba8a23c	2026-12-17	perf(search): count two-clause booleans and masked ranges without the scorer (#827)
+0ed2584b6	0ed2584b66dc725f7bfcfe92e7967d890ee60a05	2026-12-26	perf(search): bit-set counts on large segments, for multi-term clauses and in IndexSearcher.count (#986)
+60030fbfc	60030fbfcc72ad2f7511b695a2975f842b3ecaf0	2026-07-13	feat(search): add PhraseQuery execution (exact adjacent positions)
+94663b11d	94663b11dbc8c5a0767d28f16dc59a32bd71754d	2026-09-25	feat(search): phrases anywhere in the query tree, and the plugin sends them
+2090b1bc4	2090b1bc4dbe8dfe08e8facc920d4b91d80a2a4c	2026-08-28	fix(search): give phrase clauses reader-wide idf; segmented recall reaches zero
+902ef1c09	902ef1c09d02f3c4ef3dfcef8b6b3d504c0e38dd	2026-09-30	feat(search): port QueryBuilder and GraphTokenStreamFiniteStrings
+a7119ad47	a7119ad4722520920c2f32b8478baec941c6a0e3	2026-12-26	perf(search): match exact phrases lazily as ExactPhraseMatcher does (#992)
+e35aa0fcb	e35aa0fcb1a85e22a7d66074a18db32ea52bcbff	2026-12-27	Restore specialized two-term confirmation and checkpoint only scoring phrases
+f272cb854	f272cb854d9e04dc294dac14b83da3c2a36b6982	2026-10-01	perf(search): speed up the m7 query families against lucene
+8cd26cfa2	8cd26cfa282f375e3117ef168cfbbb5e4599dbd7	2026-10-28	perf(search): concurrent slice search for Send collectors; fewer allocations in span OR and phrase impacts (#37)
+44cae8a76	44cae8a7622e59b9703002fabd1c8147efc80c88	2026-10-01	perf(search): bound a phrase candidate without a divide; read its positions in bulk
+3d1a25bae	3d1a25bae373ccce569cab45a7f5dd3806ef962f	2026-11-19	refactor: split bucket_aggs and lucene-search lib.rs, rewrite stale slice-era docs (#522)
+42a3beda6	42a3beda6a33fd8bf1b204ea3e45f3c63413604b	2026-10-02	perf(search): count a two-term exact phrase without a branch per merge step
+e33494493	e334944934db708618847ad040e150dd81403afc	2026-08-28	perf(codecs): stream phrase positions instead of materializing every occurrence
+f9002cd3f	f9002cd3f780f32031d617f4546a2b3a6988a6cd	2026-07-13	feat(search): add BM25 scoring for PhraseQuery and Clause::Phrase
+951494268	951494268d6c1781f1b8cb197aa42842e04a333a	2026-10-04	feat(search): port lucene-queries' function package and value-source grouping
+fc18e364b	fc18e364b5c5248714f2d9cfb1f949f58dd607d8	2026-10-04	fix(search): prepare function queries over the whole reader on every entry point
+9622ab516	9622ab516ab559c4a32dc5583442c32e92f56b63	2026-10-17	feat(search): port lucene's expressions module
+5a5347c47	5a5347c470790c786bbee593f43e8942fabf0bf2	2026-10-06	fix(opensearch): boost function_score's sub-query and hash random_score as opensearch
+a37e4abc2	a37e4abc252f51fa25e2a7c28cfd7f84bf1142f1	2026-07-13	feat(search): add single-segment TermQuery execution
+b69f358b5	b69f358b5bf86e48c96b3096abe0bef3f0595cd1	2026-09-27	feat(plugin): run fuzzy and cross_fields natively (ABI 21)
+17879c70d	17879c70d64c4f3f5d32d46e5608065cb9ef5f45	2026-10-21	perf(search): read the memory index in heap for the unified highlighter
+536939dfa	536939dfa64b086fa4984596f22f314f15c8a0dd	2026-08-31	fix: close the sweep's memory-shape and missing-behaviour findings
+42b0f900b	42b0f900b7bff51ccf2875cf374e463fe637f683	2026-10-19	feat(search): port lucene-sandbox's scoring queries
+071c37174	071c3717438e9e7f72799b5df4e9115ebdd9ad26	2026-11-16	perf(search): match_phrase_prefix native faster than stock (#427)
+44aa117ec	44aa117ec0638d2b9bbb75a0072d5e232ed0a65b	2026-10-22	fix(search): tell a multi-phrase explain's two no-matches apart
+2c5bdad1c	2c5bdad1cfe6aadf4338cdddfefcef46affc08c0	2026-09-25	perf(search): sloppy phrases reuse their matcher's buffers and prune on maxfreq
+d0853cfb8	d0853cfb8d9a98fad3731bf38bf12aefc6bd8e8b	2026-09-26	perf(search): walk a two-term sloppy phrase with two pointers
+30e11744e	30e11744e8bfe6631a095fa3dfb780230feb49c2	2026-11-12	Run the unified highlighter natively in Rust (ABI 145) (#275)
+1dde5d0c8	1dde5d0c80f898946bba4e09a9df4234e3338c5c	2026-11-12	perf: partition write-side cost bench, and native IndexOrDocValues for ranges (#259)
+d584d7192	d584d7192adc01a2e573f416578fa2f1a612991e	2026-12-27	fix(search): bind rewritten vector and rescore hits to their reader
+f670b99cf	f670b99cf04035562b660c03583ff6af49ad98d7	2026-09-30	feat(search): doc-values, index-sort and point ranges, doc-values rewrite, fuzzy under any similarity (m7)
+d8347d3d8	d8347d3d8dcd60ab036c9374851b5e32fdc784cb	2026-10-15	feat(search): port lucene's xml query parser core builders
+be472d984	be472d984be4171deff2301c7c47ea0967ba0961	2026-10-31	OpenSearch plugin: hunspell filter and SynonymQuery in Rust (ABI 54) (#73)
+3900ee231	3900ee231e80e10fb7aceb45b637413f6837d359	2026-09-30	feat(search): doc-values skip-index range iteration and m7 dv fixture (m7)
+05b0145df	05b0145df441bd80a00a71235b710f9091614097	2026-11-14	perf(search): numeric range filters read from per-1024-doc block statistics (#315)
+f3276236e	f3276236e34f72e8cb9131a2cbb96f289887159f	2026-11-11	Composite index sort: early termination past pinned keys, runs of whole blocks (#234)
+bb48f5495	bb48f5495eb5e12a573c09939450ee7492097402	2026-12-23	perf(search): subtract exclusions and probe sparse range candidates (#945)
+d58091e01	d58091e01e3b87237742c867a3f94490fbbdb0c1	2026-12-27	perf(search): prune wildcard blocks and reduce work across segment expansions (#1006)
+faebd37bb	faebd37bbf92fc8cc6ebfe50c399108d7a6961c7	2026-10-04	perf(search): benchmark the query-time joins against lucene and close the gaps
+e6d623afb	e6d623afb8ffdec320583722c5520f13008fcc79	2026-12-25	perf(search): term sets sorted once, fixed-width point sets, batched keyword-sort walk (#977)
+daf328d9e	daf328d9e87789d3238203de7bbe9e1e06909001	2026-12-27	perf(search): verify facet candidates, share sorted collection and defer scale scans
+b0b8da1d5	b0b8da1d57a4655492354e8b1031d0c9884fce9b	2026-10-03	feat(opensearch): run the geo queries natively
+0f6838bae	0f6838baecda4134c42c2672fefe0b99957d595e	2026-11-07	Native knn_vector and knn, compatible with the k-NN plugin, searched in Rust (#153)
+95a02e19d	95a02e19de953da6e23e91beab069dcd3b76cd89	2026-10-30	OpenSearch plugin: automaton, fuzzy, doc-values, covering and distance-feature queries natively (#66)
+61e3308b4	61e3308b484e346693a85dd51944a9cc709e0692	2026-12-10	feat(regexp): honour the RegExp syntax flags (#726)
+5c90b6bee	5c90b6bee7cd55f63900aa2680a1c036a3ddcef1	2026-10-04	feat(search): port lucene-join's query-time joins
+c9a7ce4ed	c9a7ce4ed5cc636a433b47eaab15b8bc7d392315	2026-08-31	fix: close the last of the sweep's findings
+d9ebb7885	d9ebb7885aecf1aed30c03a1cfad178336b9184c	2026-10-14	feat(search): port lucene's classic and multi-field query parsers
+776c0d23d	776c0d23dd5773552a007436e0be13fca82f7791	2026-07-14	feat(search): add FuzzyQuery
+ab9283754	ab92837547825bc3586f182c50fba238d967f06e	2026-07-17	feat(search): add max_expansions cap to FuzzyQuery
+2c2c56f54	2c2c56f54a13d7f6e33b1c5bf0ce3fd587501b05	2026-12-26	fix: realign search and indexing with Lucene where a difference had no measured gain (#993)
+956084f52	956084f52aab295c903b029720ebc571d126817c	2026-10-01	perf(search): stream a multi-term clause's terms into its union
+2a4b81b4a	2a4b81b4a3ae3d5496049846a34d87f0c1e75f5e	2026-09-25	feat(search): prefix, wildcard and terms anywhere in the tree, sent by the plugin
+8b8cc1717	8b8cc17179b6d548aaf6404eec507a9ad47d3411	2026-10-01	perf(search): build a multi-term clause's rare-term set sparse first
+cd0e5770f	cd0e5770f4c12329faa809019d43b7c2b0317121	2026-11-12	Substring field: RustSubstring doc values and SubstringQuery (opt-in wildcard field) (#261)
+c20b8b64f	c20b8b64f58f7433d6b971dbfd0c2688b8341013	2026-12-09	feat(substring): announce cold reads in batches, cap and reserve block memory (#722)
+28f34c2c9	28f34c2c9121c198430bc9771ddc89e8ed537c89	2026-12-10	feat(substring): reserve block and gram-map memory through a caller budget (#723)
+847767c22	847767c22188e3af5a6ebcffae2aef75a67ad898	2026-10-30	Port Lucene 10.6 additive features: case folding, Thai filters, StableTfl, span rewrite and more (#57)
+e6a886daa	e6a886daa1723dd9ab6e0dbdf1508ebbd40d1b68	2026-10-05	feat(search): port lucene-queries' intervals package
+80d7887d5	80d7887d5468da335c15a0a89aca6fd9e50741d6	2026-10-06	perf(search): monomorphise span and interval scorers over their root
+4f1a01cc0	4f1a01cc0a815f23642fc27153db9de8849c9a54	2026-10-05	feat(search): port lucene-queries' remaining span and payload queries
+2e2170b21	2e2170b215bf89972d3e53a641f0272b24e6e8ae	2026-10-05	perf(search): stream interval positions and payloads off the lazy cursor
+1561bf12a	1561bf12af0c9e14750fe6dc5e836a125f82f829	2026-10-06	perf(search): read a term's next position inline and hold near and disjunction terms unboxed
+f68e9613f	f68e9613f752018bf94a77f193f2b378fb7260e5	2026-10-06	perf(search): call a phrase's term disjunction statically and reset it lazily
+25d68a80d	25d68a80df9f7f70490978f09cb4c02c6aaa0b1f	2026-10-03	perf(search): score an in-order span near of terms from its positions
+d7b8ec5d0	d7b8ec5d04f44fd849399a55a9aa8df80d324427	2026-10-21	fix(search): fail phrase and span queries over fields without positions as lucene does
+82f10f421	82f10f42180509a6d21ad980f06b2ec38e916a04	2026-12-17	perf(search): accelerate numeric aggregations, spans and stored field fetches (#841)
+1aef5b722	1aef5b72212d0600e7324094353e1be4792e2968	2026-10-06	fix(search): explain a span filter clause as a weight without scores
+f40842239	f40842239750edcf4efcb93a4c19a7bf0081b29a	2026-10-06	feat(search): port SpanWeight.matches for span and payload queries
+8d85cb797	8d85cb797e75e082768445a8611bdb8c3852964a	2026-12-18	fix(workspace): correct collection and storage edge cases and expand regression coverage (#850)
+e54b44e37	e54b44e37578873731ee1f179a4f2d6b97ffae2b	2026-10-03	feat(search): port lucene-join's block-join queries and sort field
+ea3011c85	ea3011c853bd5db117e16a1ce269dfe1ca16d6e9	2026-10-04	perf(search): benchmark the block joins against lucene and close the gaps
+f276c09f1	f276c09f1ef689415cfb50e6a01152a3839afab5	2026-11-07	Realtime search: no long waits under load, cached chunk overlays, plain searches over chunks (#157)
+1a6330064	1a6330064f9b8ddc1c57c0d544eb0c67abf9e772	2026-10-30	OpenSearch plugin: per-field similarities natively (#69)
+107b42380	107b42380a5d7d503e125b6f29df1ce66a020e9e	2026-10-05	perf(search): read group and join ordinals straight off the column
+e36f1e0b8	e36f1e0b8f693d8a3aa8f6f74d0eabab23b9b277	2026-10-04	fix(search): bound the query-time join's from-side memory and refuse foreign segments
+1651c7133	1651c713304f2706a9819bfe24b3ff0d72e0931c	2026-12-21	feat(search): restrict late joins to a parent key prefix (#923)
+d3714a815	d3714a815ad98b121db1c7bd21aac9527653e36e	2026-10-02	fix(search): stop a multi-term walk at a term that matches every document
+671e4f439	671e4f439add7c26832feb6f03979f3ca5fc10eb	2026-11-20	Split extended.rs under the file-size limit (#550)
+b3ebccf27	b3ebccf27b4b5cbdc445f757785fdb698a6cedc1	2026-12-26	perf(search): score a synonym in windows under a threshold too (#990)
+422457351	4224573510e64b8111ff429451f7a8ad2c0c9947	2026-12-25	perf(search): one counting pass for uncached lone phrases and synonyms (#979)
+449ac7ead	449ac7eada15142db4fd9272f854f608eff48ae8	2026-11-20	Memoize combined_fields norms on the batch path (#545)
+6ff29676c	6ff29676cd4b0f0bf5100870dd7900fd72ffbf53	2026-12-26	perf(search): take filter bit sets a word at a time (#988)
+cea896d02	cea896d02a9291dd968098eaf4c145f2ca095e2c	2026-11-11	Composite partition keys: filters on leading index-sort keys match as one doc-id run (#225)
+8cc409398	8cc40939837d5bba779697714a39358ad6a74a1f	2026-09-27	perf(ffi): native cardinality sketches and the 100k-document read fixes (read path r7)
+27765482a	27765482a1cac42471928443ab30ba1baba8f99b	2026-09-27	perf(search): cache a term set's rewritten disjunction as lucene does
+07077ad8f	07077ad8fbad6b1f3f5716c64090eed64e6af41b	2026-10-01	perf(search): reuse one postings cursor across a wide clause's terms
+643c740e3	643c740e3dd24c5d292eddb3b158d46122cc5d1b	2026-10-01	perf(search): skip a rare term that starts past the cutoff from its first delta
+2265a8f4b	2265a8f4beb0bbe3a97a98e21aafbcd04f2c91a4	2026-12-08	perf(search): hand a long search's remaining segments to idle cores (#702)
+59f2e9b84	59f2e9b84109bf7a26aacf07e64db5fba74490b8	2026-10-05	feat(search): port lucene-queries' CommonTermsQuery
+db6423472	db64234729b1cdfdd9c94da6b10ceaaecfa2b177	2026-10-28	perf(search): correctness and speed pass over scoring, collectors, sorting, rescoring, kNN, parsers, highlighting (#28)
+b50ad70cb	b50ad70cb656d0e1009c9c659726ae2a06e32b4b	2026-09-30	feat(search): values sources, rescorers, numeric field stats and sortedset middle selectors (m7)
+c44d95fed	c44d95fedf09e59b77b966c4c249025d6cc3aabb	2026-10-22	fix(search): rewrite a query before IndexSearcher scores it
+cda79655a	cda79655a386dca20a7bdbcd48b86079e49c55fc	2026-07-13	feat(search): add BooleanQuery execution over must/should/must_not
+941e38395	941e383955a083484318eef93e313a4649caaaca	2026-08-28	perf(search): union wildcard-family postings with a bit set, not a sort
+48cc63b1f	48cc63b1f4760ced12cb9c209e4529115f7d72e1	2026-07-13	feat(search): support nested BooleanQuery clauses
+680a82a37	680a82a37b414f557063b4d9a1423efbcda9cee2	2026-07-17	feat(search): wire Clause::PointsRange into real query execution
+e75511dd2	e75511dd27a1b31805342ad2aae594a9eb1cf866	2026-07-13	feat(search): add BM25 scoring and TopDocsCollector
+2773132c6	2773132c621441a859ddc81a4c45010b35d2a193	2026-07-17	feat(search): configurable BM25 k1/b for term-query scoring
+09ddbf506	09ddbf50655394575ffefab429c2e5f2d12c5dd8	2026-07-16	feat(search): wire max_score_for_impacts into a real MAXSCORE skip
+0f0bb57fb	0f0bb57fba3b2d015de5390a65222482047dd450	2026-08-28	fix(search): score multi-segment term queries from reader-wide statistics
+e58b3636b	e58b3636b0e7666b87a936c7990504efc43e86a9	2026-08-28	test(bench): count work, not time -- we decode blocks Lucene never touches
+f81832f19	f81832f19b20622e405c78cd076fe87a2e2211a4	2026-08-28	fix(search): score multi-segment boolean queries from reader-wide statistics
+8b9f839a0	8b9f839a0c440fc966423e95892689640b7761e7	2026-11-11	Painless: run script queries, script sorts, metric agg, terms_set and interval scripts natively (#242)
+476e4c72a	476e4c72a5b2bd83db425b89c17b47c4096be311	2026-09-28	perf(search): count a lone term and cached sets without walking, collect losing hits in runs (read path r7)
+bb0f71747	bb0f7174795cfa865d568e2239a70574d491b1b8	2026-10-22	fix(search): count +a b c lower-bound totals as reqoptsumscorer does
+3e0114963	3e011496369c7fb55cdb2fc4bc083d666f35673d	2026-11-18	Fix the checks and gate jobs on main: parity ledger, port inventories, wire constants, size ratchets, licences, fmt, rustdoc (#508)
+e0966859a	e0966859a99feaa76d9378750913e71800f6de56	2026-07-14	feat(search): add TopFieldCollector for search-time sort-by-field
+d5797a763	d5797a763e520baa8cc6f79391653b5eecd7c065	2026-10-02	fix(search): order nan scores in the top-docs collector as lucene does
+0bbcb5c42	0bbcb5c423e485e0fbe5a275fc5419bc0d6e22a1	2026-07-16	feat(search): add CollapsingCollector for field-collapse (group-by) search
+13eeb573d	13eeb573dd409effa7330a9af5921fbf1e8a650f	2026-08-27	perf(search): block-max pruning for conjunctions
+1835f6c82	1835f6c82967dd184350aa0c79cb78778ec05bc6	2026-09-26	feat(opensearch): min_score by score on the native query phase
+3953a0eba	3953a0eba9f21836bef9b2bc606d06213c4690f8	2026-09-30	feat(search): rescore top-n as a clause and query-backed sort keys
+1e5aa0c70	1e5aa0c7049d2e11fb5e025992feae5f6ffaa2e8	2026-07-14	feat(search): add multi-segment search fan-out and merge
+f22dd8a5a	f22dd8a5a2a0c68b3681eb49f70a1da4fbb699d3	2026-09-25	feat(ffi): prove the opensearch plugin end to end on a real node (m2 wip)
+dc1cacd60	dc1cacd60f0d733b043a8d6c8092d4d03edbbdc1	2026-07-14	feat(search): add rayon-based concurrent segment search
+eed269afe	eed269afe2ddc86e05db20f48dc23c37f3f69912	2026-07-16	feat(search): support deadline/timeout in multi-segment search
+b6f54d6a1	b6f54d6a1a090f21bb6dd99e4fd1082279791551	2026-08-31	ci: gate the defect shapes this sweep kept finding by hand
+d6c27fa8f	d6c27fa8ffc703157363748af1f59b6803bdd01a	2026-11-07	Realtime sorts and aggregations read buffer chunks without postings (#135)
+a83a264af	a83a264af9ccc71a3f57baeda225fe7767194c85	2026-12-10	feat(search): count exact totals apart from a pruned ranking (#727)
+3a473bd00	3a473bd005390d12787ef7968112e7ecac1a81e9	2026-12-26	perf(search): use one pass for wide exact term queries when pruning saves little (#1000)
+d6a4659ac	d6a4659acb413f9ec871477e4050d9d92d84af69	2026-12-27	perf(search): avoid a second pass when one term dominates an exact OR (#1001)
+e0bfbc92e	e0bfbc92e7bd15759c46a8737f6a5200b084e0ab	2026-12-24	perf(search): plan exact counts for short and universal disjunctions (#970)
+d019548b5	d019548b586a3f0c7f8969724b6ede72de048e8e	2026-07-17	feat(search): multi-segment MAXSCORE-pruned boolean query search
+684375a42	684375a42996f17396c9dd494a9b9ad44612fdbc	2026-12-25	perf(search): follow-up fixes for remaining Lucene-level losses (#978)
+92242ec6c	92242ec6cf53c4509873f6dba389fa5b9530c33c	2026-12-22	perf(mvcc): keep versions on realtime search's storage (#930)
+550d0adf5	550d0adf5765a959d71c384f53a388cfefb81e4b	2026-11-10	Run the hybrid query's shard phase natively in Rust (ABI 96) (#184)
+aed5129f2	aed5129f2e3419809cb62395563023955ad3a2dc	2026-09-26	perf(search): count the total-hits shortcut natively; resolve norms once per reader
+10e28bfb2	10e28bfb210f2ed862510a4bf358f0f5aa3e63f2	2026-12-26	fix(search): keep one filter when all of them match everything (#996)
+67700b9b2	67700b9b21ec09dd678d19adc4231e7f20975c91	2026-07-14	feat(search): wire TopFieldCollector into multi-segment search
+2becce860	2becce860eea0157f587a9c5e3ef610f67b3a884	2026-12-19	perf(search): prune the first ascending numeric page with points (#907)
+0d36feb99	0d36feb9913409dbe428a0cb1874b6e6fed1782c	2026-12-24	perf(search): avoid redundant counting for balanced exact term disjunctions (#961)
+c03f0737b	c03f0737bc76dc16126edc750b1ba827ad92edc9	2026-09-30	feat(search): topdocs merge with shard indices and tie-breakers, and rrf (m7)
+28119ed99	28119ed9983389233af838ab09c7b25a9e0b81d1	2026-10-30	OpenSearch plugin: collapse, rescore, OpenSearch sort keys and terminate_after natively (#67)
+f4a116665	f4a11666578469c4a6305ccc8cb7231076a8e239	2026-12-02	perf(search): keep a hit's sort values inline for up to two keys (#667)
+675e4af3f	675e4af3f8b66530e28ee9e4b16126e9f762eef0	2026-11-11	Grouped k-NN: review fixes
+2096c4276	2096c427612e1c8b0636b61822cc4f1650e0260c	2026-11-16	Hybrid search shard phase fully native: aggs, sort, search_after, collapse, terminate_after, wrappers (#396)
+c572ba2db	c572ba2dbdd146587be01b0cd3fa3f09962b69f6	2026-11-11	Grouped k-NN: best hits per group on HNSW and IVF (group_by, group_size)
+edaef97e1	edaef97e15b783f49bc8e008a60779f0d0326818	2026-11-11	Grouped k-NN: find the best groups first, then score their members
+189910f43	189910f4314da91fc60c68f9bde792cbc1b2122c	2026-11-11	Grouped k-NN: declare the group id sentinel, ledger and wire-constant gates
+39d12f5ed	39d12f5ed3f9313805c42b5d8d161b3fb91c9a3b	2026-11-04	Split grouping and expressions out of lucene-search (#99)
+2d9a8f454	2d9a8f454ce7ffdb3ef65e278a7b51b4a63f92b3	2026-12-08	perf(search): a sorted search hands its remaining segments to idle cores once it proves long (#705)
+336a968c9	336a968c98e3b0ab92992890f8274075702d5f75	2026-09-26	perf(search): metric aggregations read column by column, sliced as opensearch slices them
+766cd4aa9	766cd4aa90f7fd682fa8a28a04b36799060e4406	2026-12-03	perf(search): a sorted search skips a segment whose column bounds lose to the bottom (#679)
+e6ac5af36	e6ac5af36e0f3cbb3603ab1fd793c2742c083785	2026-11-12	feat(search): bounded newest-N sorted search, native approximate range (#263)
+638e842c1	638e842c1ec845e41b72508a4b9e8dd00d5d1c2d	2026-11-16	perf(search): newest-N bounds see a range wrapped in IndexOrDocValues (#419)
+6d59695a0	6d59695a0f7c096f023043731427a760a5ff2156	2026-12-23	perf(search): count dense boolean ranges and narrow sorted pages (#943)
+3fc8e43d9	3fc8e43d91eae6648ad85720c55922a644f1c6f9	2026-11-12	perf(search): filtered sort on merged segments faster than Lucene (#269)
+f47fefa1e	f47fefa1ea35e52d4231be7f2a4f8085108b0b66	2026-12-19	perf(search): reuse cached filters for sorted counts and verify paged collectors (#902)
+ad8a0d572	ad8a0d572860cac44a172a011214eeaea77719a5	2026-11-16	Sort, search_after and dfs: native scaled_float, sum, nested and geo keys; drop the matching fallbacks (#392)
+1b22f4b95	1b22f4b9575fe75b5c5eb6c712e93fc82b9ca17a	2026-09-30	feat(search): string_val, binary and custom sort keys, middle selectors, values-source sort fields (m7)
+95df1e5f4	95df1e5f4a09064c249e555167802a0c1f8e6193	2026-11-16	Native sort scripts that read _score (#422)
+e67f220b2	e67f220b2ff9a5b4499af5462ac2d462a21db824	2026-12-21	fix(search): align grouping and numeric sorts with lucene and stock opensearch (#924)
+b878d7250	b878d72502a7d191fa0ce75d4149155f87cc1930	2026-09-27	feat(search): sort by nested fields natively; faster bucket aggregations (ABI 25)
+c32f54288	c32f5428865a3a03ad8ce50a0d882975fe807ad6	2026-10-03	feat(opensearch): sort by _geo_distance natively
+b658a5c64	b658a5c6449eb22e28445d3ecb24ef938a945278	2026-09-26	feat(search): keyword sort (TermOrdValComparator) on a random-access doc-values terms dictionary
+27c1dae8a	27c1dae8ae63f87be8391383557fe40814403965	2026-10-30	OpenSearch plugin: sorted top_hits, HDR percentiles, wider significant_terms (#64)
+d3afb7e60	d3afb7e600ec10b44bf800fdffa7aa1350c8f650	2026-11-12	perf(aggs): bounded top_hits memory, a compact keyed-bucket table (#276)
+4769ffd88	4769ffd8865df0ca2e733098894c2d7376df2aa6	2026-09-26	perf(search): lead with the sparser competitive iterator and settle ties and numeric keys early
+dfdea3ca9	dfdea3ca9b1be230308132fe036159406be72bcd	2026-09-30	feat(search): port the comparators' remaining competitive iterators
+15b7bc82c	15b7bc82caae12dec1a2fd08dc5f0417a0746e89	2026-09-26	feat(search): postings-based competitive iterator for keyword sorts
+c605cb5de	c605cb5de8f5d52aa98c25a446633f773468fbf2	2026-10-01	perf(search): reuse the competitive iterator's bit set across queries
+3dca853f7	3dca853f72a190d462b551536ea48119d777fe50	2026-11-18	Lucene 10.6 formats: doc values v3 (.dvp), segments_N 10.6, IndexFormat write switch (#493)
+6e557471f	6e557471f89d35bcea678a8b25c5002ccecd1fa5	2026-09-26	perf(search): competitive sets go straight into a reused bit set when dense
+c033a90cb	c033a90cbb515888273e78f4b4782f78079c9230	2026-09-26	fix(search): a points leaf naming a document outside the segment is an error
+139c10fc9	139c10fc957d8e861620cd1f806966737f93b340	2026-09-26	perf(search): a points leaf inside the query reaches the visitor in one call
+ac15621cb	ac15621cb50399e3692b3dc557586850deaa70e9	2026-09-26	perf(search): read keyword slot terms once per segment and reuse the terms dict block buffer
+0d738cf40	0d738cf40c97dde1f5c8082f20f2690e77a61c57	2026-11-16	perf(search): count documents before the search_after value in one column loop (#426)
+eb22c251e	eb22c251e75594b0567d3052a819c73cb3bdfd5d	2026-09-27	feat(search): run min_score behind a sort natively
+c987bfd44	c987bfd44e04e3cd083d4044cc4f625eb3760f3c	2026-11-16	date_histogram under a range query on its field counts from points; scroll pages stop at the next-up score; taxis native bench (#397)
+f29929a35	f29929a3567ece584cfcdb585860493f5172847f	2026-11-16	fix: four unit tests red on main (sorted-search slices, sort-key decode, vector highlighter) (#443)
+5e1834e91	5e1834e910db3612603c0c9db49e4f1eed6062ab	2026-11-11	perf(search): cost-based filtered HNSW planner and opt-in adaptive beam
+134b6e3d9	134b6e3d9b8ff0d6ba07e41099c4f55890e3191f	2026-11-12	perf(store): random-access advice for searched vectors; Java's commit directory fsyncs (#268)
+0f0aa1e0c	0f0aa1e0c67ea75d87bcbd4fc2ed03a7f37eeb5d	2026-09-30	feat(codecs): read the lucene99 scalar- and lucene102 binary-quantized vector formats (m8)
+ba8be87ee	ba8be87ee6101f18bf476d8b8972cf78570da25e	2026-09-30	feat(index): string, sorted-set and binary index sorts in flush, merge and check index
+aa3e879ae	aa3e879aeec667f901d66f8e75d75b2be38dadf9	2026-09-30	feat(util): packed-ints in-memory family and serialized forms, quantization kernels (m7)
+690b512c4	690b512c4745c720c0a40179e26ad577a07045c7	2026-10-28	Util + codec write paths: faster bitset ranges, doc-values, postings, FST and BKD flush; BytesRefHash 2 GiB guard (#32)
+2e0ed42ae	2e0ed42ae8e4dcf07e20aa621f06c2ac5f816cbb	2026-10-16	feat(search): port lucene's classic highlighter
+c02282d5a	c02282d5a22bc992555f233a9e1409a642491313	2026-10-06	fix(search): keep a nested disjunction with a filter clause unflattened
+c49f72709	c49f727093f07495405a72600a88e8c014c79855	2026-10-06	fix(search): match lucene's query strings and unscored clause explanations
+aca8c648f	aca8c648f5449e346d6f7f153426c6269b12cf88	2026-10-30	Pin Lucene 10.5.2 and port its 10.5.1/10.5.2 fixes (#50)
+b105b771a	b105b771a25ee173a227dab953193f7746e9b97e	2026-12-20	feat(search): complete lucene 10.6 collector managers and dictionary suggester (#918)
+df6ad5a8a	df6ad5a8a1f6b1da56d793a7c6e8cc781fdb6b56	2026-11-04	Split facets and sandbox out of lucene-search (#100)
+e732cd178	e732cd178007a9841d8244218d47961b91ca88a2	2026-09-30	feat(search): every lucene similarity, and a per-class port inventory gate (m7 t7.1, t7.3)
+73cf8c23e	73cf8c23e3985e68ed05d2340883715037567600	2026-07-14	feat(search): add opt-in BooleanQuery rewrite pass
+f43920cdd	f43920cddf768bac6e76d6c76ec25df1350e34a5	2026-10-20	fix(search): window constant-score doc-values range queries like DenseConjunctionBulkScorer
+387fac0d5	387fac0d5f493d0957242bf74569db67f94e29a4	2026-09-30	feat(search): reference manager, searcher manager, lifetime manager, reopen thread and live field values (m7)
+d4f3ac57c	d4f3ac57cfbe6aa9b62575418b6e6f410cc4032b	2026-10-16	feat(search): port lucene's monitor batch matchers
+240c10cf7	240c10cf754fec881fbb0d6e7ca659e2dfe77170	2026-10-27	feat(test-framework): port zip/unzip, newField, TestUtil helpers and asserting skipper (#10)
+0c4506da7	0c4506da74d3c9c8b0a40b6ea89cb5e092ad076b	2026-10-18	feat(facet): port the facet counting layer
+4eb28a01b	4eb28a01b27f26f74351cc8c16ab87c5d3c4bfd1	2026-07-13	feat(search): add NumericDocValues/SortedDocValues query support
+baebcd38f1	baebcd38f1a4f31e9592dca417b88d51f2635519	2026-11-13	Split global ordinals, segment matching and Java math out of the aggregation modules
+b9f8ad9a0	b9f8ad9a003d5efba9b2175b61a1c267af1f6373	2026-10-21	feat(search): port the unified highlighter's phrase helper, overlay and batching
+eafb02994	eafb029943b72d9409baaca72ea1a086a0b23e1e	2026-11-07	Expressions: opt-in column-at-a-time batch backend; rescorer and sort rewrite read batches (#150)
+3b0b1c71a	3b0b1c71a07434ded299e5f28310457ed7bfe6d7	2026-11-10	Score int7 HNSW on its codes and open vector metadata once per segment (#192)
+b87afc61b	b87afc61bba2c6056f6c017dcd2620749e1d2253	2026-10-16	feat(search): port lucene's MemoryIndex
+a0db05b7c	a0db05b7cc33f8bac19cccce192bf97a3767d38e	2026-10-17	perf(codecs): build byte classes from ranges and share compiled fuzzy automata
+45f1c3c00	45f1c3c008f359b45269e2c5c67046e816fb2168	2026-09-26	perf(search): cache wildcard automata, window small unions, run tiny slices inline
+378ce9539	378ce95394fa1ece054300db849faa9e26c6e30d	2026-09-30	feat(search): indexsearcher search_sorted over the reader's segments
+853e03ac8	853e03ac80c1abb4b2f0a417ec0921b63880ad84	2026-10-22	refactor(search): rewrite a searched query once without comparing it
+eb77dae34	eb77dae34859d7df48c12e8f5cdfbe05660cbc9e	2026-07-16	feat(search): add MatchAllDocsQuery and MatchNoDocsQuery
+412267c52	412267c52a0038cd059e09828383b476abb0dd0b	2026-10-03	feat(search): port lucene-join's diversifying child knn queries
+a8979055d	a8979055d319bb43ae83570da72fe4d134f56b10	2026-08-28	perf(search): flatten phrase positions and stop running the query twice
+f30361fa8	f30361fa8c72945fc3abf78982d170286b048f32	2026-09-30	refactor(search): run the document point queries through the scorer tree
+2988c4e2d	2988c4e2dc4f5e2080cea4528fa704d98bbf627e	2026-07-13	feat(search): add PrefixQuery
+8c7c2c6eb	8c7c2c6eb1b8ca51e2d1a35bb37cb0c58f10c9fc	2026-07-15	feat(search): add numeric range query syntax to the query parser
+52e9f1d6a	52e9f1d6afd5316bf647e772b63e7e1695d8957f	2026-09-30	feat(index): near-real-time readers from a live writer, reader pool, searcher manager over a writer
+b10138e4a	b10138e4a533e89867de9bb5e9138ad5ffe5705f	2026-09-24	feat(index): write and merge doc values sparse in every type, via an ordinal map
+bb390cf45	bb390cf45c283dbd2a594b01cc1272000c535a4c	2026-11-06	Add opt-in RustAdaptive doc-values format and skipper benchmarks (#120)
+7a3d917f3	7a3d917f3b38ddfa8988a0422e5d558f3750a918	2026-09-26	perf(search): points metadata parsed once per segment, slices overlap their handoff
+5d9edc366	5d9edc3669f7d257b97d1ae8f2673a9e8f7d4603	2026-09-30	feat(document): port the document package's field-level queries
+f98390824	f98390824e66f9cc0165eb323a99107ed4b816b3	2026-07-16	feat(search): add TermInSetQuery (multi-term OR optimization)
+60adf53d8	60adf53d85ba5ef45901deddda0f79313736a0b5	2026-08-28	perf(search): stop constant-score clauses once the collector cannot be beaten
+ac2e7b970	ac2e7b970367a0a30794c4214195e591f9da35ed	2026-08-28	perf(search): port ImpactsDISI's per-block bound, and three more per-doc costs
+92d8abbb6	92d8abbb6f70a59f48c8d05311e6929b2d79d1a4	2026-12-12	fix(search): close three lucene correctness gaps
+a3b24ba31	a3b24ba316384e337929995fdbcaa50fcf284d1e	2026-07-13	feat(search): add WildcardQuery
+2ce56b67f	2ce56b67ff26db64eeeb342e3afe4e4fac686834	2026-10-20	feat(queryparser): port the multi-term rewrite method and determinize work limit
+f1e0db0fa	f1e0db0fa7b8c347dbd5ec1ff3efce198cc490b7	2026-11-13	Use lucene_util::numeric_utils for the sortable float/double encodings
+ad3c1ac9f	ad3c1ac9f3b2e0c177fc98b82f547389aeeac9b2	2026-09-26	perf(search): skip out-of-range values while missing ones compete, read single-valued sorted numerics as numerics
+64e7f5178	64e7f51787aac56a385d9ab5754d8af8217e63a3	2026-09-26	perf(search): reject non-competitive keyword hits early and walk match runs in sorted search
+2a2f83ab3	2a2f83ab39298bd502442c2da90b52f87e7c48dc	2026-09-26	perf(search): the docs-with-values fallback as a bit set filled word by word, not a list of every id
+eda59257b	eda59257b0f5bd849f8ff5e19eb2e10d8525a41e	2026-09-30	feat(codecs): filtered hnsw graph search behind knnsearchstrategy's threshold (m7)
+8f84e60f4	8f84e60f428be64bb214d0186485eaf05e77a111	2026-11-17	Port Lucene 10.6 correctness fixes (SPL, MultiFieldQueryParser, join scores, HNSW base, SQ centroid) (#490)
+765f4159c	765f4159c20f9c9ae1abc669168eee2e59e02897	2026-11-18	feat(analysis,search,plugin): behaviour that differs between Lucene 10.5.1 and 10.6.0 follows the node's Lucene (#517)
+81a2a4bbb	81a2a4bbba7bf7ad766e2779513ce4f5870552a2	2026-10-06	fix(search): explain every unscored leaf through java's dummy scorers
+795bdfd5d	795bdfd5dfa56de57f34abb6d5e3e7ad1b64654f	2026-10-22	fix(search): explain terms and phrases under the searcher's own similarity
+677b9fbec	677b9fbec5ebc0167abf08e9234df26ddbf8f99b	2026-12-03	fix(search): count rewritten span clauses as the searcher's visitor does (#682)
+2170028a2	2170028a25345a84c659f5ae365db48544c472b2	2026-11-13	feat(plugin): accelerated plain and fvh highlighters, and the queries they read through visit (ABI 168) (#283)
+830b4e421	830b4e421bbbd0f87fe15f586e4e08b7213f1397	2026-11-12	feat(plugin): highlight match_phrase_prefix natively (ABI 157) (#279)
+4615afe72	4615afe7299dc6c3ed23cfecc49b088f777d8d3f	2026-11-28	feat(search): resolve a multi-phrase prefix over a reader's segments (#595)
+ccf815c86	ccf815c86254d9d8f8b30e6382555adc662cf509	2026-11-16	Port the highlighters' remaining fallbacks to native, opt-in (#400)
+b8f703fd8	b8f703fd8c5d8a6c0b8feb6e8beef04afd988dd2	2026-10-21	fix(search): print -Double.MIN_VALUE as Java does in function queries
+c03e0ac35	c03e0ac35d7d7731db39975698eedc69033644a0	2026-11-04	Split spatial, suggest/spell and classification out of lucene-search (#96)
+075b45115	075b451153c76f202a5208357d61351d9269035a	2026-10-04	perf(search): walk each function's scored queries once when collecting function queries
+8b532aeac	8b532aeac41f0aad043e544a14b04ea0e45a4558	2026-10-04	perf(search): read field sources' values directly and record the function benchmarks
+f472d8705	f472d870522feae4be83ad025f62df6cd6ac530b	2026-10-04	fix(search): refuse vector similarities over vectors of different lengths
+681dbc9c4	681dbc9c4f2d992d714fd01dffea81d392d80854	2026-12-26	perf(search): bound Boolean term rewrite work and measure instructions on demand (#999)
+8caa14ffc	8caa14ffc361c406acb90ee20bc2a204d3eed6b3	2026-12-03	feat(search): OpenSearch's unordered-no-overlap mode for analysed interval text (#680)
+d738eacf3	d738eacf3321ae9e08bc0dd64c5b74aa38b1574b	2026-12-03	feat(search): expose combine_sources and OpenSearch's can_combine_sources (#681)
+2507b57b2	2507b57b287d55abdec5f70776eb5d8f32d44eda	2026-10-06	perf(search): call span and interval term leaves statically
+2f17d2e7f	2f17d2e7ff04c7a5c018b21fba12e67d6547ba0b	2026-10-06	refactor(search): build interval conjunctions through one constructor and prove each shape compared
+b97c527f0	b97c527f08408cfbad7ea9bbfd1e870287e09dc8	2026-10-06	refactor(search): build span and interval roots and boxes from one place
+15bddfec0	15bddfec0c454bd6bfc13f97c6169ffd6c0c1e36	2026-12-03	fix(search): stop an interval multi-term expansion one term past its limit (#684)
+4d828c1f2	4d828c1f292b222d079aa2ed695a3a87468c2559	2026-10-05	test(search): cover the interval matches' query and wrapper paths
+5ff617e89	5ff617e8959f7da6a7b450238509ab46cdecd5a8	2026-09-30	fix(search): retry searcher manager opens while the commit generation advances, rename matches span accessor (m7)
+b9010ed12	b9010ed121893a0b5c2e81af6496083a6ba5261d	2026-07-14	feat(search): add RegexpQuery
+be5b0f16a	be5b0f16a480cdfa35ed52ba7aae1e7f77f7b781	2026-07-14	feat(search): add SpanQuery family (SpanTerm/SpanNear/SpanOr)
+431fdfbb6	431fdfbb64a75253c8f3ac6feadcd9ef7d2fe312	2026-10-20	fix(search): collapse a lone should clause as BooleanQuery.rewrite does
+ba740c028	ba740c0285397b539f1067f161d74c5cac1a4ae3	2026-10-07	feat(analysis): port the remaining non-factory analysis-common classes
+198bbebd0	198bbebd02e414bb1d28fe247194345d21930f58	2026-11-19	fix: shrink onto the accelerated engine, top-level field_masking_span scores, missing agg on constant_keyword/flat_object (#524)
+38325150f	38325150f4a96eeadc2ea5478569aa9bce4582b5	2026-10-06	fix(search): report an unscored payload score query's wrapped query per match
+3d126e452	3d126e45251aaad39f100eab5a43af944db5da9d	2026-11-16	Native span gaps, multi-phrase, phrase position gaps, pattern phrase slop/prefix (#391)
+aa6b74bca	aa6b74bca366ced18383d43b6ceca9ba0011944d	2026-12-03	fix(search): bound span wrapper expansion as terms arrive, across the tree (#683)
+04219143d	04219143de30d1d0175002552214c5905eb14922	2026-10-22	fix(search): explain phrases under the searcher's similarity
+f242113db	f242113dbfcf8e4369f9b54461d6d8c04aab68f7	2026-10-02	feat(search): port spatial-extras' strategies, queries, facets and value sources
+aafa2d3d0	aafa2d3d0d1b5f559448aabe94f6b4e6cda7f82c	2026-10-07	fix(analysis): forward the conditional root through word2vec synonyms
+7e3675b40	7e3675b40c9b2ad0fb8e8ac22111a1b36ecd0647	2026-07-16	test(query-cache): add FIFO-degradation sanity test for LRU eviction
+ff285ba73	ff285ba7332e931022a939f0d876a6d72ed44129	2026-07-14	feat(search): wire QueryCache into a real query execution path
+811a86c97	811a86c971b038a859890a353a12f0be18b349a3	2026-12-20	fix(search): align query parser analysis and escapes with lucene (#917)
+accc6fb44	accc6fb448360c98b50a00f70b306d6486729841	2026-07-14	feat(search): add a minimal query-string parser
+97d8acaf6	97d8acaf69aea9455cd69100af1faf98d41c45d1	2026-07-17	feat(search): support exclusive range query syntax in query parser
+603057025	6030570259afa1567373a4ed503c94059a1a7459	2026-07-14	feat(search): wire Analyzer into query_parser
+a2d493b08	a2d493b08c865c126f02defa66a243ec7ec32517	2026-09-30	feat(codecs): compiled automaton terms enum and visit
+360f4e3ba	360f4e3ba5328b33033592c4787a4e6f9d1266a6	2026-10-29	perf: remaining-modules round 2 (path intersects prune, static automaton dispatch, block grouping heap, infix suggester, expressions) (#38)
+7a5854b32	7a5854b32b86484d005e0ef1e0578e9d48a79725	2026-10-31	OpenSearch plugin: classic and LegacyBM25 similarities natively (#71)
+7addd2d04	7addd2d046389816fbe7aeea9c798955f9195ddf	2026-11-11	wip similarity
+5201a8093	5201a809333ec0bb83ae87df36acfb7fe0de49e4	2026-11-11	Painless: scripted similarity review fixes
+3cc120cba	3cc120cba434429aff223679d4ed9e515299c1bc	2026-11-16	fix: red main (rustdoc links, dfs average length, time-series ties, stale e2e expectations) (#441)
+898ecb695	898ecb6951626ccc88b105f327fe8ca2a8b62484	2026-07-15	feat(search): add BM25 max-score bound over competitive impacts
+78b90f7d0	78b90f7d078028d994af527819f0239e3cafc506	2026-07-13	feat(search): wire real norms into BM25 scoring
+c6b3eb81e	c6b3eb81e23be417fc84f3ee58c6fd2e6c219189	2026-12-25	perf(search): faster two-term sloppy phrase and span scoring (#984)
+38b65ce8f	38b65ce8f0bce9725d91b9da3edf543083a60b3c	2026-10-06	perf(search): inline the term leaves' per-position steps
+4d57dbe00	4d57dbe00873b987f6854bc438fb93986be07b28	2026-10-02	fix(search): prune distance feature queries against lucene's threshold
+b13d57570	b13d57570cd165b51e5aa99789776d03a7416019	2026-10-02	perf(search): read distance feature values only for reached documents
+00ede6fac	00ede6fac12a11a8b7e0c7a278944f24b30c7d6f	2026-11-08	Realtime: opt-in bounded staleness (index.lucene_rust.realtime_max_staleness) (#162)
+d728362f5	d728362f50ed3fbe60c8dd2bfbb229e2f72bd1e2	2026-11-18	Doc-values range queries decode a chunk at a time (2-8x faster, now at or past Lucene 10.5.2) (#496)
+4d140fcda	4d140fcda22ed6f83f752a8038965c9bbfeb519a	2026-10-21	fix(search): stop constant-score doc-values set and ordinal range queries where lucene does
+6c7a227de	6c7a227de5d68aa40cc0700532cadb9d0e0cf245	2026-12-03	fix(search): rewrite a document query that needs the reader in every search (#686)
+71b85606f	71b85606f3f2ae9d8ca0fb5d5ee7f822e6bd5a3a	2026-10-02	feat(search): port lucene's geo point fields, queries, sorts and nearest (m9 t9.2)
+59663618e	59663618e056de066aa7662ebc9f4f0eadb18c5b	2026-10-02	fix(search): refuse a non-geo point tree instead of panicking on it
+688e584ff	688e584ff8d698be379953ae37511045b4874433	2026-11-04	Faster geo, facet, grouping/join and util hot paths (#89)
+4b0c58204	4b0c58204d4453f3e882db123f1442133e4eb2bb	2026-10-28	Java query equality for the geo point queries; port geo testEquals (#22)
+994176abe	994176abe4cbcb022f57ae7a60e03ecdd4aac095	2026-10-02	feat(spatial3d): port lucene-spatial3d with its query, sorts and fixtures
+5f8374bff	5f8374bff8159c4172ad85bcb3d6b3791280e758	2026-11-13	Move spatial3d and spatial4j out of lucene-util into their own crates
+ec328122e	ec328122e724d368f6969dc067b88ffeb682d1ed	2026-10-27	feat(test-framework, spatial3d): finish geo test bases and geo3d query (#5)
+363a139b8	363a139b8647d869896cc46e9f566fc2791b308b	2026-11-04	Geo visitors take BKD runs and range/bit-set leaves whole (#91)
+d058d8e2b	d058d8e2b7ef347cf2d883f0242302603439d183	2026-10-02	feat(search): port lucene's shape fields, queries and doc values (m9 t9.3)
+0e9a71232	0e9a71232f9aa037b2569c1ae5db17adba0b05e8	2026-10-02	fix(search): refuse geo points naming documents outside their segment
+d261ab038	d261ab038e1f43d6424a3fa3801eb4652b4cb341	2026-10-28	Route every query family through SimpleText segments (#17)
+3c1e963cc	3c1e963ccf0cf5c7b5634ab7885ec37c023b41f2	2026-12-16	refactor(search): move stored-fields files and visitor API into submodules (#830)
+e64a05ffd	e64a05ffd70d0c7ee4217271acdada9000867930	2026-12-16	perf(fetch): batched native fetch, _source skip, byte-buffer direct response (#809)
+08765a319	08765a319d37646d4067d11a68b86724459d4a97	2026-11-07	Page cache: compact disk tier, download window, prefetch hints for cold queries (#140)
+411701a26	411701a26d854eedc37d2ae639cb76f80c6a9c95	2026-11-16	Fetch phase: decompress a stored-fields chunk once for a run of nearby hits (#409)
+33d52ed0d	33d52ed0d59cd27ff70d93b0672bb0bedf3bb5e2	2026-12-07	feat(store): hold prefetched pages through random reads (#697)
+61b469070	61b469070ce3f1dc32ab7779d962182a002448d4	2026-12-11	Read and write the faiss index files of the stock k-NN plugin (#736)
+3d61aaa09	3d61aaa09d0b3ae209ab895eb72f3085c3d715f9	2026-11-27	refactor(search): move SegmentReader's vector file helpers out of directory_reader.rs (#573)
+70ee0fe7d	70ee0fe7d579cc7adc8b98c6b22480598917cae2	2026-12-07	feat(search): stage disk hnsw payloads under one quota (#695)
+0a49af2b9	0a49af2b9441a7747eaf16c5d11a6f91a6b30692	2026-11-21	Carry the serverless hooks on main: queryparser overrides and a live-docs masks view (#559)
+263e1a560	263e1a5600fff66f4ce75fd4748dfb344dfdd4c9	2026-11-28	Bound SQL statement caches by size, one host live-docs view, document SQL settings (#626)
+ac27a5e88	ac27a5e8811810bea31acbc94af6fad2a64266e8	2026-12-16	perf(fetch): skip stored reader setup for cached documents (#825)
+5aae42ad5	5aae42ad52d5d7af9cb80d376d95ce3377e72e3b	2026-12-18	fix(search): restore nested vectors beyond the first parent lookup window (#859)
+60169da32	60169da32590443a2ea628d88fb0889b0a68531e	2026-11-16	Run security field masking natively: masked keyword and binary values keep raw ordinals, emitted values are masked by the rule (#412)
+80e1059c1	80e1059c146e55c4f996e23ab0b6cd3a839b108a	2026-11-16	Native search and fetch under the security plugin's field- and document-level security (#395)
+42eb242fe	42eb242fe6166da462d9311ae931d60c11056b85	2026-11-08	Realtime lean tails: doc values encoded per field on read, points only when queried, norms copied from the read start (#169)
+c727b84d3	c727b84d378087d459a6894fc2c63f84a0ddd629	2026-07-14	feat(search): add DirectoryReader/SegmentReader abstraction
+5a0d9607a	5a0d9607a254ab79e73f58f5bcb71d7f4f356784	2026-12-15	feat(neural): support stock native sparse fields and opt-in mcp headers (#800)
+4edb20870	4edb208709e9926d79cb26efa3b9ea1f8de190f3	2026-11-07	knn_vector derived source, compatible with stock k-NN both ways (#161)
+91f56056b	91f56056ba072f04780658f598aaf24cfdd9c318	2026-11-08	knn: binary and half_float vectors, nested knn and nested derived source, as stock k-NN (#167)
+c28dde965	c28dde9652b4c71fce54a27f988fe030a2bf24d0	2026-07-14	feat(search): add NRT reader reopen (open_if_changed)
+a7852e477	a7852e4779cbf89396272012171e3a45c8d02439	2026-10-28	Indexing full scan: correctness fixes, parallel deletes/merge stages/reader open, fewer copies (#35)
+2066cf8ba	2066cf8babfd506749e954d243682c9d35de4717	2026-09-30	feat(index): reader api trait layer and the reader wrappers (m7)
+0ea7a1ac9	0ea7a1ac97622496b26ee8438168350677a177ac	2026-10-28	IndexWriter writes SimpleText indexes; RAMOnly through IndexWriter (#19)
+616674dec	616674decb489153586c5b5f2331b3d85bdee940	2026-11-06	Realtime search: buffers read as chunks kept across views (ABI 69) (#122)
+d71647f0b	d71647f0bd0938421f40225c668a6a629bb98ef8	2026-11-10	Realtime: build the buffered tail in memory instead of writing a segment (#187)
+457465b92	457465b9248b24326543056712bd6ac3ca568314	2026-12-21	fix(index): align leaf searches and segment imports with lucene (#921)
+0700451d9	0700451d9b5714a3cfb9b7c69f1a8248d416cb72	2026-08-28	feat(search): open points files in DirectoryReader; measure points ranges
+5d9dcc496	5d9dcc49639e9ec3c11cc784442f8ed983be06f5	2026-11-08	LuceneRustIvfVectorsFormat: IVF index beside flat vectors at flush and merge (#173)
+371eb698e	371eb698e54018aa15a4d89c72741e45783e8a44	2026-11-30	Expose the faiss engine in knn_vector mappings (#647)
+debf2c167	debf2c167bdb663fab8e62682e9ab601bb26aedd	2026-11-11	Walk HNSW on RaBitQ and Extended RaBitQ codes (opt-in) (#213)
+d389245d1	d389245d18f005dd89b84aead21b538a3c28c5dd	2026-10-22	fix(search): verify format footers at open and checksum every file
+817f0a80d	817f0a80d7cc556d72c1fc93b358bc58c0cd0be1	2026-09-27	feat(ffi): serve fetch-phase and get stored fields natively (read path r6)
+9d58af5b8	9d58af5b869e1d92e58464fc5b58f2e075bdbfe4	2026-11-12	perf(store): stored fields read a whole chunk at a time once they do not fit in memory (#281)
+ad7c629b8	ad7c629b887b3480d9c29ca94277c2f44b7a0749	2026-11-08	Fetch: splice k-NN vectors into _source only when it is read; Ryu float printing (ABI 90) (#175)
+b1ed10e6b	b1ed10e6b69fd2c7915c7eb7b8c605d5d5592408	2026-08-28	test(bench): sweep doc-values sorting and stored fields; the corpus stores nothing
+58e49038c	58e49038ce5bae7e11874d98b674977eac4d2c07	2026-07-16	fix(search): wire .dvm/.dvd into SegmentReader so NRT reopen sees doc values
+130521083	13052108394f361f1fefb69195403e280010f5cf	2026-10-17	perf(suggest): add completion micro benchmark pair and speed up the top-n search
+d410b0552	d410b055282442c5ae04882097cdf8ea95103988	2026-10-17	feat(suggest): route completion104 through per-field postings and add suggestfield
+ee7dfdee2	ee7dfdee28a836c857a8435c666764b17ef3b6f4	2026-10-17	feat(suggest): port completion queries, context suggest field and suggest index searcher
+eba8f88d4	eba8f88d484e45ad68e11f22497dbdf290d69f3c	2026-10-17	feat(suggest): read the older completion formats, completion terms weights and top suggest docs merge
+7156d8a8f	7156d8a8f373ed2cd50c9cfec89a90d5f08d122f	2026-09-24	fix(search): score fields without norms against the real avgdl
+4cc060492	4cc0604926b2b629393e03cd333d482c67170731	2026-09-26	perf(search): cut the native path's fixed per-request cost
+3ba33e9a8	3ba33e9a8eb2a7092b2597ba0f141bfd773fb04a	2026-10-05	test(search,util): bring every lucene-search file and three automaton files to 95%
+94233c545	94233c5451956ddaaa1e97a935796c30bfec688c	2026-12-18	test(workspace): cover search, engine and storage edge cases across eight crates (#854)
+8edfa28a9	8edfa28a9cb342f969513372b6b353cc65ad9b02	2026-12-03	feat(search): let a common terms query take its minimums from a per-count table (#685)
+7abe6439c	7abe6439ccc325189d849ac98d4e9ffba3a9a937	2026-12-21	fix(index): resolve search predicates for buffered deletes (#916)
+cf0790c99	cf0790c99bb1f41fbcbacd6c6c814eb02d9164dc	2026-11-30	Split four oversize files back under the size check (pure move) (#650)
+34ccc1c63	34ccc1c6347f4f93a57eb72cca0e70a6ea9c4a1e	2026-12-07	feat(search): stage exact scoring columns with reclaimable leases (#696)
+79bfc3867	79bfc3867f5a040ad1688bb740da0353ba7b3d9e	2026-12-23	feat(mvcc): read columns of the buffered documents (#947)
+1c133c968	1c133c968e8024ff09c82cd4986ff58d770cd82a	2026-12-23	feat(mvcc): sort a snapshot's documents by columns and score (#950)
+4ba88df68	4ba88df68d7140b86eecfb4e4b2407d18209d9bc	2026-09-30	feat(codecs): route postings fields to per-field lucene104 formats
+7ddbee6ea	7ddbee6eaebfc8a443c12ac97346e19d610930e0	2026-12-06	refactor(search): keep reader opt-out with postings setup
+f5c11e90d	f5c11e90d344e1741b0767235633e30b1f648834	2026-12-02	perf(search): a cold reader's first search fetches every segment's postings ends at once (#672)
+0bacc4608	0bacc46081db20295450127dab31b7ae153ae9f8	2026-11-17	refactor(search): split SegmentReader::open (649 lines) into open_segment module (#467)
+f8a0f3299	f8a0f3299cec9fd281c0b0a2fa32ee774fefbb60	2026-12-20	fix(index): resolve doc-values overlays on read and merge (#913)
+318279793	3182797937b1fd0cea24403e608de425d3dc998c	2026-07-14	feat(search): wire compound-file reads into DirectoryReader
+8708ab6d1	8708ab6d109fd203a6974cde42dbd5cf76d5e891	2026-11-07	Paged zstd stored fields: open with the page size as alignment hint; compound files keep them inside pages (#159)
+cff22d59c	cff22d59ccd8054bc53ba06ff2c53af391d1ecd1	2026-08-28	perf(search): stop copying mmap'd postings files into the heap on reader open
+e6d70c00c	e6d70c00cdd26bf06b7b5ed622bc5ad4e72c3b22	2026-09-30	feat(index): list commits and open a reader at one
+464cd2fb9	464cd2fb986b80f43544898dcb355a29f32930cb	2026-10-27	feat(test-framework): soft deletes and update by query in RandomIndexWriter (#11)
+17285d739	17285d73987299d0cfb22759b89a73c4d2fb383f	2026-11-10	Realtime: count buffered keyword docs in place in a terms aggregation (#190)
+baebcd38f	baebcd38f1a4f31e9592dca417b88d51f2635519	2026-11-13	Split global ordinals, segment matching and Java math out of the aggregation modules
+85049e9a5	85049e9a51a64d11ad904a5d7b512ff22eb561dc	2026-11-06	Realtime search: aggregations and sorts read the buffered documents (#117)
+7b249a977	7b249a977e6511475ba833a6601a2a8c01fd02c4	2026-11-10	Realtime: shared global ordinals across views, sealed postings blocks, cheaper tails, indexing yields to searches (#185)
+50ac82f4b	50ac82f4be7e312d2e280963ddfa0c924e56f36e	2026-09-30	feat(search): segment order
+30a08ab4d	30a08ab4da4b505911771ce086379460769abe3a	2026-11-06	Realtime search: read the writer's buffers through views, in Rust, over FFI and in the plugin (#111)
+dda9c158d	dda9c158d200ebd1bee6b1907d2085ac9b17c1df	2026-07-17	feat(search): wire doc-values skip index into numeric range scan
+0f4bb2722	0f4bb27220e151ba922279809366b7a8ef2c6827	2026-07-13	feat(search): add multi-valued SortedNumeric/SortedSet doc-values query
+f7705fc12	f7705fc1289c66768719f25a91d9870c2c751313	2026-10-02	docs(search): say a dateline-split contains box never matches in lucene
+9cadb54e4	9cadb54e44aaa40106aa6c7683418a6db8541912	2026-10-02	fix(codecs): tie point tree nodes to their field and forward visitor grow
+66c2b7c89	66c2b7c8977d6118dd38c1c2787a45ca66d1b880	2026-10-02	fix(search): skip deleted documents before decoding shape doc values
+eb19e13c3	eb19e13c3ca86583034f24fc08bedecb16dc05ab	2026-11-16	Native geo plane sort; fix the geo search_after self test on main (#408)
+5135a5f8d	5135a5f8d2b401ec2ee55c4641ef0913643034ad	2026-10-18	feat(facet): port drill-down and drill-sideways
+3953edfd8	3953edfd814cd8c70fb1d4148a108ec029a00821	2026-08-27	fix(search): compute BM25 avgFieldLength the way Lucene does
+39b53be1a	39b53be1acf219f354efd2341a47fe97bd8a9e5e	2026-08-27	perf(search): score from a precomputed norm table, as Lucene does
+55b40a8f1	55b40a8f1d21af288a666d608400d14f8ecef5d5	2026-11-19	fix(ml): refuse ML work past the memory thresholds and the model limit, write answers once; comments say what the code does (#528)
+12ea3c260	12ea3c260c2d9c0d44197b00c91a3e8a2e580f74	2026-08-28	perf(search): stop recomputing idf per document in the boolean scorers
+041d4c096	041d4c09675fc720ea740afef6a189004749ee01	2026-10-19	feat(queryparser): port the core-plus xml parsers and fuzzy-like-this, close m13's inventory
+b633db614	b633db6142e7a80ecbfef507ddbe71551bbad5e8	2026-10-17	feat(search): port lucene-misc's high freq terms
+ad27f3605	ad27f360537a6d621c095736aeb2549f129106a1	2026-10-03	feat(index): keep document blocks whole under index sorting and port checkjoinindex
+150eae781	150eae781bda877573e2ae473f4cc2516a987e5c	2026-10-04	fix(index): refuse a sorted block without a parent field at add time
+9f565b464	9f565b4644f99b72bbc729e9d0ebbfb8ae607120	2026-12-09	fix: carry Lucene 10.6.1 and main bug fixes (#707)
+f52e66566	f52e66566cec2bfd495737d5cd75c3a1dcee7ecb	2026-12-12	chore(lucene): pin Lucene 10.6.1 (#744)
+09792c314	09792c314d09ce468629d8533976dc8b31372ec0	2026-11-12	feat(knn): recall-targeted search depth with a sampled recall monitor (#250)
+f1f4cf1e5	f1f4cf1e54122437a7e5eb71f2a7e0d4f3ae39f5	2026-11-12	Merge main into the filtered HNSW planner
+6ed054b8c	6ed054b8cd3fc6bc37028e54a0d9c0133ca8a170	2026-12-09	feat(search): bounded radial search over ivf and disk hnsw fields (#709)
+755d31573	755d31573c75de4b79f4d5340770b948d9a31d63	2026-12-23	feat(search): announce a search's reads over all its segments at once (#957)
+b209ec127	b209ec1273fcf1cc10c2366a4e8c13211b6de050	2026-12-24	feat(ivf): a search can scan clusters until more bring next to none (#976)
+8d3b4de12	8d3b4de12452f9da70d21f2ff0fcb0706ede1dd3	2026-12-23	perf(search): ask for all of a cold search's pages, cheaply (#960)
+ab77e8edc	ab77e8edca41670375e29988855fb10af92dcfc2	2026-12-17	fix(knn): one search per shard in fetch, faiss range search for radial, realtime named queries (#837)
+185748520	18574852098232c68e5d057f57f0b42903dfe373	2026-11-10	Realtime k-NN: keep an HNSW graph in the indexing buffer (#208)
+e6ef0dec7	e6ef0dec71bf145b62af8c37ab454eeb504943fe	2026-11-11	IVF: probe the clusters for nested k-NN, best child per parent (#215)
+246fe2b4f	246fe2b4f9836d2869add00bcfb81697496044f2	2026-11-07	Realtime: prefix, wildcard, regexp and rescore searches use buffer chunks without postings (#141)
+fbccf238c	fbccf238c8c1adde05437226f77272393ac96cdf	2026-12-22	feat(mvcc): merge sealed segments, faster first phrase search (#931)
+579febbee	579febbee6f17de15f03e137a41907594f4e634b	2026-12-18	test(search): verify live segments, scoring and reader contracts (#861)
+3be66526f	3be66526f59c8f874fcac08798981c7b3237fddd	2026-11-06	Search the writer's buffer: an in-memory segment of one search's terms (#109)
+91026a552	91026a552dcb71b4b56cc566c064d3f1031e2e2a	2026-11-10	Realtime k-NN: search buffered vectors natively (#204)
+d9611e379	d9611e379ef47d8051f96bd7025490a55f3cb104	2026-10-28	feat(test-framework): TermState, asserting points, NRT and SearcherManager search loops, checkReader; fix NRT version reuse (#14)
+d3957da31	d3957da319e2116b33b1b241d2999e895e1ca92a	2026-11-17	Store a shared text field's value without copying it (#450)
+a0861906e	a0861906e0e2189b56547e207b2402d5108a8151	2026-10-28	perf: util bitsets/automata/hashing, spatial3d, monitor, memory, spell (+3 correctness fixes) (#31)
+1025c02cf	1025c02cf96c3ff8c90781b3a1ebae5cfaa0d729	2026-10-16	feat(search): port lucene's monitor matching path
+ec5be733e	ec5be733e140c368c7a2685244343ebd0fd652c7	2026-10-05	feat(search): port lucene-queries' MoreLikeThis and MoreLikeThisQuery
+843b2efd6	843b2efd6accba4981063faeb1b60dd6df2403bb	2026-10-17	feat(search): port lucene's classification module
+d7676c515	d7676c515e9f4da315cc46c4edcf5595e6be455d	2026-12-02	feat(search): OpenSearch's more-like-this rewrite over the searcher's reader (#677)
+b8afa45f8	b8afa45f8d8a0236eccad6750d4167017f5f25b0	2026-09-30	feat(search): multi bits
+d9bd921b1	d9bd921b11232ac588eec18330c1230823c2829c	2026-09-30	feat(search): composite term views
+8bb180e53	8bb180e53683771af11149fd313085dd89a00527	2026-09-30	feat(index): try delete/update by doc id, add indexes, maybe merge, flush next buffer, close
+886b61bd4	886b61bd419b952d919b76f90d672752a79ede85	2026-11-12	perf(memory): compact metric slots, early search.max_buckets, global ordinals on the fielddata breaker
+b180de05c	b180de05c80b2e630bc1005fb5b1a9ba0405d4e3	2026-07-14	feat(search): add search-side points range query
+01ce80dd9	01ce80dd935c44b9ae68da37efd0cb335097efc5	2026-10-04	perf(search): close most of the grouping gaps against lucene
+eb19dcc11	eb19dcc118f46296018c3790c0951da14ff51545	2026-10-27	feat(test-framework): finish util/store and index format-suite test rows (#6)
+2fb6707cd	2fb6707cd7b76a52d3a2ccf20787cce0a54667e6	2026-10-29	Indexing review round 2: full read of the spot-checked modules, fsync at commit, skip no-op commits (#40)
+281bac611	281bac611fd8f26dc99a7419709a83d75a3a768e	2026-10-18	feat(facet): port value, range and facetset counting
+f67a6ae4b	f67a6ae4b0d53f585776e033e8b6c2c33b3da2f7	2026-11-06	BP doc reordering at merge, opt-in in the OpenSearch plugin (ABI 64) (#118)
+ba430d63a	ba430d63a71eb4a31c892f3fd9bdc182f14d3610	2026-11-12	Native has_child/has_parent; BP reorder and realtime for nested indexes (#249)
+3c04f441d	3c04f441d5762eec957bc32b44f1a0603817ed9f	2026-10-22	fix(search): wrap each merge source once for a reordering merge
+62640352d	62640352db6869f29c2acae4afb1ccf5231d8da7	2026-09-30	feat(index): run onemerge wrapformerge and reorder in the writer's merge
+8b86fcb6f	8b86fcb6f935d4c62d549769acd562a0e3b45756	2026-10-19	feat(facet): port sampling, sorted-set counts and taxonomy utilities
+88d992b2c	88d992b2cf8f3404840ffaff816b3db4e57a846b	2026-10-04	fix(search): size a sparse field's document set from maxdoc, never from a decoded document
+be1ceba52	be1ceba525bc782fca0259a237848912ff25c629	2026-11-12	fix: walk uncached sparse doc-values sets in place; read RustZstd104 natively (#258)
+dab4e065c	dab4e065c28faf196aee86f92f880ae989e6aa21	2026-10-04	fix(search): bound the sparse-docs cache with a process-wide byte budget
+25797e5a2	25797e5a2cc2c3125e4a16602dc7e103a6432ca7	2026-11-13	"Rename user-facing names by intent: no ""rust"" in settings, types or formats (ABI 167) (#278)"
+ac48e734c	ac48e734cde5729eac1498525b4ca5fb6c3801e5	2026-07-12	feat(codecs): port points/BKD-tree read path (.kdm/.kdi/.kdd)
+9743511bc	9743511bcaf25edb8dca1a962f0362b3a001e610	2026-09-30	feat(index): route vector fields to per-field knn formats
+a907c09a4	a907c09a47d6893169141eee1f25b0da478b0a52	2026-10-20	feat(codecs): port lucene-codecs' simpletext postings
+e4c7ec1f6	e4c7ec1f635225449e53ec867a9b587181e2e2b1	2026-10-21	feat(codecs): port lucene-codecs' simpletext doc values, norms and term vectors
+b8122d02d	b8122d02dfbad8710e8f4c96c56668d84fc54bfe	2026-10-21	feat(codecs): port lucene-codecs' simpletext knn vectors and codec
+dec2598cf	dec2598cf2292249663451341a8f39cc3aaa3e1c	2026-10-21	feat(codecs): port lucene-codecs' simpletext points
+f2a2bc9af	f2a2bc9af2f8ba7297df915e1a9b4ac45ea33ba0	2026-09-30	chore(index): merge the reader layer into the writer branch
+ebf81c1bf	ebf81c1bfe8fd0e689bd8cfa86d077d92ff6af71	2026-10-22	fix(search): verify the .kdm footer when a segment opens
+b25d77757	b25d7775773dd5ce868bc02e3e524ffd80ed781b	2026-10-23	fix(search): verify the hnsw graph's .vem at open and .vex in check_integrity
+971ff897f	971ff897f1f62c86d20521e6dfdf9bedee1a4096	2026-12-19	test(search): verify parallel reader field and deletion ownership (#873)
+14e23b71d	14e23b71de65f073e9fb5d5cb840684a8ce9255f	2026-09-30	feat(search): reference manager and reader manager
+64e9150be	64e9150be6f20e9012dff3dbc4d34528580662ca	2026-09-30	refactor(search): fold readermanager onto the generic referencemanager
+ebd299a69	ebd299a69999fb7b706a6359ee2a6c0a181affea	2026-09-30	feat(search): reader manager over a writer
+c429e72c8	c429e72c8f2a8e75d3172a26dc7a5a84e31a7ad6	2026-10-05	test(search): cover the rescorers' explain, range edges and wide expansions
+196b9a0f5	196b9a0f5496b92183835fb5741d5a0efa4144ba	2026-11-28	feat(search): IndexSearcher::scores_at scores chosen documents only (#606)
+2772bed39	2772bed39666b3decff32408c2a65f162c655fb0	2026-09-30	Merge branch 'worktree-agent-a018122ede526da02' into claude/keen-darwin-cletxs
+803391638	80339163835f6ef3964f603c99c2fa2f026107f1	2026-10-28	IndexWriter appends to an existing SimpleText index (#20)
+95b2405d3	95b2405d37da271fbf07317c4961ea7f6b5e8f66	2026-10-28	feat(test-framework): testDifferentCodecs1/2, testWriteReadMerge codec switch, testInvertedWrite; mixed-codec SimpleTextDirectory (#23)
+6ef8ef556	6ef8ef556d420c30c4e0605ef1a9f2d1c605675a	2026-09-29	perf(search): windowed metric and terms aggregations, exact points counts, unreachable terminate_after (read path r7, m5.6 delivered)
+088aa69ea	088aa69eaaab95d2a6697722d95b2d94a66613cf	2026-09-26	fix(search): rustfmt the slices test
+6645ccfab	6645ccfabff5984c394bcce36e21bc3ae227cddf	2026-07-14	feat(search): add soft-delete visibility
+141c4e073	141c4e073723d2f0dd7febb6fed5baf74605f5d5	2026-07-14	feat(codecs): add numeric doc-values update overlay
+944f6c2e6	944f6c2e6184a95ba4ad69775df220df1605aee7	2026-08-28	perf(search): stop cloning position lists per candidate in phrase queries
+e8b817f0c	e8b817f0c26bf752def4233ca3a95337464685e0	2026-07-13	feat(search): add term vector query API and highlighting offset primitive
+3abc07209	3abc07209caf2bcbe390b7d01b59ce2788f1e3cc	2026-09-26	feat(opensearch): terminate_after natively, terminated_early for concurrent counts
+1b77477b1	1b77477b1bf8cb076b7946db0df62e8fad26d0e8	2026-11-17	Move lucene-index's inline test modules into sibling files (#452)
+7c6679525	7c66795250841b47f0e5d3d4b3a18e625262e261	2026-07-13	feat(search): add minimumNumberShouldMatch to BooleanQuery
+dc86f0f95	dc86f0f9549a952dbcc91442188d248f412131dc	2026-08-27	perf(search): leapfrog pure-term conjunctions instead of materializing
+c51edf182	c51edf182e3cb08dd9662034d5f0c08cd70d1686	2026-08-27	perf(search): walk disjunctions lazily instead of materializing the union
+59db23bda	59db23bdaae6c8c63ff861e502cffe8bbe11999a	2026-08-31	fix(search): score single-clause fuzzy queries instead of constant-scoring them
+100fdaf92	100fdaf9280c7e794abaf2d19d19291ba93ea649	2026-07-14	test(search): verify BooleanQuery edge cases against real Lucene semantics
+2e3d985bf	2e3d985bf871c550bd7a171d5e99fa38aac77864	2026-07-13	feat(search): add sloppy phrase matching (slop > 0)
+c4c51227d	c4c51227d025a01bd891cd0cfd2173b940195a5a	2026-09-30	perf(search): two-term exact phrases merge two lists directly
+1b4807c78	1b4807c78c7c6dcc047263aee3026a0df6a7a577	2026-10-19	feat(plugin): run query_string term ranges and completion-field indexes natively, close m13
+8d20af4f7	8d20af4f71292bb151d5e921f7e584fbd1b7aef2	2026-07-17	feat(search): add MAXSCORE pruning for pure-SHOULD BooleanQuery disjunctions
+177193696	17719369673d0b1ed4a04647678f4e41ed0b36ba	2026-12-14	feat(knn): train and reuse shared Faiss models by ID (#779)
+ac09092dc	ac09092dcd62e13209e923f162774993f0c9065a	2026-12-14	feat(vectors): support Faiss product quantization in HNSW and IVF mappings (#776)
+77f76898c	77f76898c1a55b0e5fb8c726d781f0bb46b0e26c	2026-12-15	fix(search): keep vector_query.rs from growing (#793)
+7d2a9fec2	7d2a9fec28efc4ed18a978528a02325edd2c0385	2026-09-30	feat(codecs): read the retired lucene 9.0-9.8 hnsw vector formats (m8 t8.3)
+38a938f4b	38a938f4b70afc5efc3c6f7923c088a9a6bf5165	2026-11-13	Add opt-in disk HNSW field: DiskHnswVectorsFormat on the extended k-NN engine (ABI 173)
+f438956af	f438956af150ba71fd1cecb2df2e7886cd77236d	2026-11-11	perf(search): decide exact vs index per tenant across the search
+0f1601a98	0f1601a9849fe4749b330587ed008a0b702f3048	2026-11-11	IVF: keep filtered recall for tenants of every size; opt-in clusters per partition (#211)
+5582c5f2f	5582c5f2f83b355e18d835663222ae6c5886ad28	2026-10-07	fix(search): stream dl4j zip entries and clamp the word2vec k
+7fb2a50d4	7fb2a50d4ea762fc88ff363fbc4b902d8e115c81	2026-10-07	feat(analysis): port the factory spi and custom analyzer
+03b6c7c59	03b6c7c597f13b6a5d2b6f3b153231b512f1a6b7	2026-11-17	Move lucene-codecs's inline test modules into sibling files (#453)
+574e4b6c7	574e4b6c7db1d4ff12911f3503191cc945ec7f77	2026-11-14	perf(codecs): keyword ordinals as adaptive blocks with per-1024-document statistics (#311)
+7682e0215	7682e0215c5302bb83a8c041e2c5a9fa7a3017be	2026-11-14	perf(codecs): skip the identity pass when decoding adaptive blocks (#321)
+b82fd22ef	b82fd22efd91b0eb49644b1673eb8d99a1373508	2026-11-14	perf(codecs): per-1024-document statistics in adaptive doc values for metric aggregations (#303)
+6ab95984d	6ab95984dd490ac361c25d89e7192989b10e411e	2026-09-24	perf(codecs): rebuild the regexp term walk to outrun lucene on every shape
+ce1e62a3a	ce1e62a3adaece6c50966104e07312de96510e52	2026-10-01	perf(codecs): faster fuzzy automata, term-dictionary writes and deflate
+e95499632	e95499632b59ea10173a72e350b33acfe3c7c5b3	2026-10-29	Compiled-automaton term walk looks up live bytes per character class, not per byte (#45)
+31cb1cb9a	31cb1cb9ac47467d131c251d4bb1a20fda096d5a	2026-09-30	perf(codecs): read a retired terms index in place (m8)
+c7fb7416e	c7fb7416e5760789e158f657a17d8f6230559465	2026-10-05	test(codecs): cover scratch-reusing point walks, packed streams and field checks
+ee9ad583c	ee9ad583c1f7ca0abff3b19d816264dad96b0f8a	2026-09-30	feat(codecs): read every non-vector lucene 9.0-10.3 format (m8 t8.2/t8.3)
+3f186c055	3f186c055e12298d787b65ed22ad4c43e1170812	2026-09-30	perf(codecs): read retired ForUtil blocks in one call and replicate lane masks by multiply (m8)
+dbcd259e9	dbcd259e94043b9b5ea2aa635da30c2766474947	2026-09-30	feat(codecs): skip data and impacts for the retired postings formats (m8 t8.3)
+d43e2d1d2	d43e2d1d2fdaa0d8e2b5f459ac179fe6987922fb	2026-11-27	perf(vectors): cut vector merge and flush anonymous memory (stream .vec/.ivv, scratch-file normalisation, exact buffers) (#579)
+caee20625	caee206255893493d407d3ddf0ddb3c80b58b91d	2026-10-20	feat(codecs): port lucene-codecs' bitvectors
+15e7c6fc0	15e7c6fc0ff33b07700535efe611ccef6328c465	2026-12-09	fix(codecs): maxConn of 1 is refused from Lucene 10.6.1, as the host says (#711)
+5941fe446	5941fe4462f615a3edf4948b643a629a63f01174	2026-09-30	feat(codecs): byte-identical bkdwriter with offline spill, doc-id encodings and merge (m7)
+ebc1194db	ebc1194db63d5ccdb51b1458e636bda6071872a0	2026-11-17	refactor: share the byte-vector varint writers and the in-slice varint readers (#469)
+fbe0f2264	fbe0f2264882788ca9af83f4117e6c02e993b7a2	2026-10-28	Asserting, Cranky, RandomCodec and the CompressingCodecs through IndexWriter (#15)
+83d4d9810	83d4d981060664bfe73d68401cb826531c8eddb3	2026-10-29	Codecs write paths: fewer allocations and copies (rest of the store/codecs review) (#43)
+1dd4f1117	1dd4f111780957017bc993a7b4b3931c948f9dc3	2026-07-13	feat(codecs): port Lucene90CompressingTermVectorsWriter single-chunk write side
+7a99dbaf7	7a99dbaf7cb204856b9a659182072143b1ff3c0a	2026-07-11	feat(codecs): port term vectors (.tvd/.tvx/.tvm) read path
+e0e94dd35	e0e94dd35c18fd5a3b391cfddfe885104d5f7794	2026-10-21	perf(search): decode one term-vector field for the fast vector highlighter
+ab8b69af9	ab8b69af9b37a072bebd45c7ce90294f67fd5740	2026-10-20	feat(codecs): port lucene-codecs' blockterms
+327e42f53	327e42f53d68d2979b663a49e371f2f06e5883a0	2026-07-12	feat(codecs): decode level-1 skip data for docFreq >= LEVEL1_NUM_DOCS
+359f5273c	359f5273c74aa4d454a1c7fe5baa7ff391bd11f6	2026-10-27	feat(codecs): route foreign terms dictionaries through IndexWriter (#9)
+1dbed7c72	1dbed7c727d365cb40939837c2aa8abc7172ce7c	2026-10-17	feat(suggest): port the fst and wfst completion lookups, sorters and dictionaries
+a4db3a8d3	a4db3a8d311699b40792387e09df778bd6631193	2026-07-12	feat(codecs): port Lucene103BlockTreeTermsReader seekExact/stats read path
+7a67a654b	7a67a654bfdcebe0877d8d8386bfbb3e5281eb9a	2026-07-12	feat(codecs): add wildcard/prefix intersection for BlockTree
+7434475f4	7434475f444ee9d2413ada2d3886e6f3017aeec5	2026-12-27	perf(codecs): scan wildcard literal tails with ARM64 NEON (#1007)
+ee6a36489	ee6a36489161efe9f8d104448f73c600360d8ba2	2026-07-12	feat(codecs): add BlockTree TermsEnum next()/seekCeil() enumeration
+95d70f346	95d70f34603e87377fa7173cea84f6304d4a42a5	2026-07-12	feat(codecs): blocktree multi-child trie traversal and floor blocks
+fa3554ead	fa3554ead39516c10750755c731d204c85a52ed3	2026-07-16	feat(codecs): decode multi-level (non-leaf) blocktree .tim blocks
+5f1cb3f46	5f1cb3f460fe4a91621b3a236d8e8e2b304e67a7	2026-07-15	feat(codecs): support LZ4/LOWERCASE_ASCII block-tree suffix compression
+5a3f48c41	5a3f48c413d8abc200b4999b7d416ac757c27b10	2026-10-03	perf(codecs): port the block tree's seek-state reuse
+d76d25dc0	d76d25dc030bcfad5825420d2c5fc4a7ae20bcd7	2026-10-03	perf(search): cut per-cell and per-query allocation in the prefix-tree traversals
+9757ba102	9757ba1020018ff836b507ed5005e66880ecaa16	2026-07-16	test(codecs): add real-Lucene fixture coverage for BITS/REVERSE_ARRAY trie strategies
+fb047878f	fb047878f285e7087a4693bd829f926a13cd6433	2026-07-17	fix(codecs): stop rejecting a blocktree root block with no terms
+d0d220181	d0d22018152559aa33e60a87087df6a7846adeab	2026-07-17	test(codecs): add real 4+-level-deep blocktree fixture
+9d8a0f527	9d8a0f5271a504d4fd81b6b1a2682705ab5fbf00	2026-12-15	perf(codecs): fast leading-wildcard term expansion (78 -> 2.6 ms) (#804)
+48736c318	48736c31859d97b94b02f3e9eb9d2e7fda3716ea	2026-10-03	perf(search): benchmark spatial-extras against lucene and close t9.5
+0423a08bf	0423a08bf39a98465304509ed4734735f2dd375b	2026-11-07	Terms: opt-in RustZstd104 postings format with zstd term blocks (#158)
+e0f00a118	e0f00a118f1c6ef4404f6b22f36211027e556376	2026-10-28	Reader paths: zero-copy compound members and per-field dictionaries, per-thread blocktree lookup state, Fx-hashed HNSW merge sets (#36)
+41e554d19	41e554d191c8cd6f966786aa52a2d1840508569d	2026-10-27	perf(index): flatten merged postings and reuse sparse norms cursors
+4e5d6dbe3	4e5d6dbe3c312b8e26d768c465b4d40cda3d44b2	2026-10-29	Memory pass: flat merge postings, reused merge decode buffers, no source-file copies, phrase cursor moves, alloc-profile harness (#42)
+3e6022982	3e6022982c189b4003db08794cfe8b4c70b0f6ce	2026-09-30	perf(codecs): convert a retired terms index on its field's first use (m8)
+620d7c108	620d7c108016064ca4e48430d6cac6eb82376fe8	2026-07-12	feat(codecs): decode Lucene104 .doc postings for single-block terms
+082f85bf1	082f85bf1cca22f48cdedd99ea39eb60f4c0fc63	2026-07-12	perf(codecs): add real lazy block-skip postings cursor
+e6a1b00fd	e6a1b00fd1b405bbe2b5e0b0c28f31073f653e69	2026-07-12	feat(codecs): multi-block postings decode and positions/offsets/payloads
+1cee6b512	1cee6b512e6e6825c62ae0085ca888229574673a	2026-11-15	Comments: drop history and process narration, delete commented-out debug code (#372)
+ecdbdbfb2	ecdbdbfb2b90f30f4a052973559ca35124b4c3f9	2026-07-16	feat(index): add CheckIndex postings term-by-term re-derivation
+463052801	4630528013dc5bc1384ecd606c44a2b7e2780b80	2026-10-29	Store/codecs per-file review: Java-parity fixes and hot-path speedups (#39)
+7eb360aa0	7eb360aa08a62bdbcb5d3ce8fc893b95513fc5f5	2026-09-24	feat(codecs): port the block-tree terms writer and prove a full Rust-written index in Lucene
+a3eb9553e	a3eb9553eae5e2da1ef41dcdd11adbadeb5d11aa	2026-08-28	perf(codecs): hold a field's terms flat instead of one allocation per term
+9d7d0c664	9d7d0c664a7931180276b8361760d2a0fbc41515	2026-09-25	feat(codecs): close m3 with a real block-tree writer and an end-to-end lucene proof
+5110155b8	5110155b87314d043d00772812c92e200674313e	2026-09-25	test(codecs): pin the block-tree writer byte for byte against lucene
+930731c0f	930731c0f976beacb4a742a992dd3fb0a5ac0297	2026-12-01	Stream the merged term dictionary instead of holding every term (#652)
+de8c5d718	de8c5d718e55e5ae4710845355dabeb5295ccd3c	2026-09-30	feat(codecs): byte-identical .tim suffix compression and zigzag singleton deltas
+7728f15c3	7728f15c30080a58035735a43a3f6cda31bd6591	2026-10-20	feat(codecs): port lucene-codecs' blocktreeords
+ad013329d	ad013329d190dd6f47a589168771a1416d81c8f4	2026-11-04	Ship the plugin library with LTO, faster FST varint reads, opt-in PGO build (#98)
+ec3e83ae8	ec3e83ae8ca2c87b5c4597f797845bbc471cfdef	2026-10-20	feat(codecs): port lucene-codecs' bloom
+da2f79d08	da2f79d08e9d6c1fe49dfff15938bd6281131720	2026-11-11	Realtime vectors: IVF cluster lists over a buffer's vectors (#218)
+59eff8bd0	59eff8bd0a0424e25815bd2abd5b4e62aeae0bc2	2026-11-11	Realtime IVF lists: plan filtered probes as a filtered segment search does (#223)
+7cdaec8bc	7cdaec8bc05037bf4b39491906365650b2890dfc	2026-11-12	perf(index): build HNSW graphs as vectors arrive, not at the flush (#265)
+48a49e239	48a49e23902d20c2533ab14d2b54574ae70b3496	2026-11-11	Realtime vectors: drop buffer graphs at flush, size HNSW neighbour lists once (#212)
+f01c9f50c	f01c9f50c1b47cfa28ca1206ef70870238821233	2026-09-30	feat(index): indexwriterconfig codec with per-field format routing
+fe6e4cb6d	fe6e4cb6df615a2b88989d3eac2e2da92328fa2b	2026-10-26	feat(test-framework): install asserting stored-fields writers
+779459ea3	779459ea32c2230c7e0fc4a79976fdf13b36dff2	2026-10-26	feat(test-framework): install asserting live-docs writers
+236f6a75c	236f6a75cad4cc54da83be56ac63f0bf2491c30e	2026-10-26	feat(test-framework): install asserting norms writers
+276351589	2763515892ce64bd27578a4ad3caa0715bc905ff	2026-10-26	feat(test-framework): install asserting points writers
+f87be8332	f87be8332b30be21e9d99ce56276c2c1177c2cdc	2026-10-26	feat(test-framework): install asserting postings writers
+5b3583383	5b3583383cff70dea8543ebbc869b996ecb46833	2026-10-27	feat(index): route native term vector writers through codec callbacks
+b834cd0f7	b834cd0f7dd4d8d971d0db50694a58c9234323d2	2026-11-07	OpenSearch zstd and zstd_no_dict stored fields, read and written (#119)
+37f8609e2	37f8609e2958e1da2180590a961ae80cf99c78ca	2026-11-07	Stored fields: LZ4 HC at merge, faster DEFLATE decode, opt-in paged zstd with a merge-time dictionary (#154)
+f655c7a5b	f655c7a5b9415821fec08ec123bea68922b28dcd	2026-11-07	knn_vector: lucene-engine indexes move both ways between stock k-NN and the plugin (#155)
+8d74c6d14	8d74c6d14afc0b68ccce32c9f1b7f15c56cbea7c	2026-10-17	feat(suggest): port the completion postings format files and nrtsuggester lookup
+6cf15f7a7	6cf15f7a79957b54d4b9c608c1ed9fee6ceb9e4f	2026-11-18	Start flat vector data on a page inside compound files (#505)
+f6da40990	f6da4099092bab2f5c770a27c86c3af1204fb359	2026-07-11	feat(codecs): port compound file format (.cfs/.cfe)
+0402bbc5f	0402bbc5f3f59e0a7db97962f4dfbdf6ec2f0c46	2026-07-13	feat(store): add real IndexInput-style slicing over byte cursors
+011a64cd2	011a64cd2ca1955b43f6a524bd4bdf01a82ceca6	2026-07-13	feat(codecs): port Lucene90CompoundFormat write side
+93dac5d43	93dac5d432f0d1b38e2af7ac42a713d7603330cf	2026-11-18	Page-align IVF rerank vectors and more compound members; page vector members of a compound file on their own (#507)
+56efe64f5	56efe64f505f72eeaea0fe13ef72b07bf2d2d675	2026-10-28	Codecs: Java-exact LZ4 for DV terms dict and term vectors; faster decode and byte-vector kernels (#27)
+a92caf558	a92caf558b1a5f3fd731ed024c8244b56fec610e	2026-09-30	feat(codecs): port zlib deflate so BEST_COMPRESSION stored fields match Lucene
+ea64b3bf2	ea64b3bf28492710fa0f8f573f16fb4c8806d3d0	2026-11-16	Stored fields: decode a preset-dict LZ4 sub-block only up to the document, as Java does (#380)
+5418f7fe9	5418f7fe92de40cdf944a576d902989cada5bbb3	2026-08-28	fix(index): write segments real Lucene can actually open
+1d21aef17	1d21aef17fb4a834c7c191087cbb9d7488028994	2026-07-11	feat(codecs): port binary doc values and DirectMonotonicReader
+b359861a4	b359861a410aa91a4b7086fc37bb457b57a8201f	2026-09-27	perf(search): window multi-valued and keyword columns, collect cardinality directly (read path r7)
+1493548fd	1493548fdc3fb45e5f587cc4816294d93b1c9bf6	2026-07-11	feat(codecs): port stored fields format (.fdt/.fdx/.fdm), Mode.BEST_SPEED
+7a36b1c92	7a36b1c92cd468dc02d10c67e6e04d86e63ecde2	2026-07-12	feat(codecs): start the write path -- stored fields writer (BEST_SPEED)
+580f8d518	580f8d518fbb3d262181ddae4a7bf734f83f7b73	2026-07-12	perf(codecs): use u64 instead of u128 for direct_reader bit-position math
+20a7b5911	20a7b5911fc553d4277da5a0850f5fdc782d4277	2026-08-28	perf(codecs): read DirectReader values with one wide load, not byte at a time
+1a76005b5	1a76005b5d5bda4ad850f4c3872d6a0cac3c28b0	2026-07-15	feat(codecs): add GCD and table compression to NUMERIC doc-values write side
+0626c17f3	0626c17f3b2135dc7ac4ae263524864524559ece	2026-09-30	feat(codecs): write doc values in varying-width blocks as Lucene does
+0345d0e15	0345d0e15cd2b21af44b9334107e75f8588a3231	2026-09-25	feat(codecs): write doc-values skip indexes; the rust engine passes the yaml suites (m5)
+90d3ab075	90d3ab075392bc14954f34c4ce39d6c8c8fd5ef3	2026-07-11	feat(codecs): port numeric doc values (.dvm/.dvd), NUMERIC fields only
+d3e70e2b5	d3e70e2b5a017eb264a4923d5833fdb2266f49f3	2026-07-17	feat(codecs): decode varying-bits-per-value doc-values blocks
+d6fee022c	d6fee022c125d41f56618f8bed4d06862594e1b6	2026-07-16	feat(codecs): decode doc-values skip index metadata
+091d6f9f8	091d6f9f8fe1f678812661c3d0deb4acc089395a	2026-07-11	feat(codecs): port single-valued SORTED doc values + terms dictionary
+0a3a5b0ba	0a3a5b0ba84f608bff48236ebe42ccac8205a7ef	2026-07-11	feat(codecs): port multi-valued SORTED_NUMERIC/SORTED_SET doc values
+59680da46	59680da46ce3e3d906f8e0b3e04c25331aa71631	2026-07-13	feat(codecs): port Lucene90DocValuesConsumer single dense numeric write side
+b7f7e5fdc	b7f7e5fdc30de3676d5881c9a4c0451feacec734	2026-07-15	feat(codecs): add sparse (IndexedDISI) NUMERIC doc-values write side
+2430df263	2430df2633a904d1202d5986d70fd34e771460d4	2026-09-27	perf(search): read aggregation columns and collect buckets a window at a time (read path r7)
+02bb924da	02bb924da4301dfe885e9812166fbb2a3005673b	2026-07-14	feat(codecs): generalize doc-values write side to BINARY and SORTED_NUMERIC
+00033ab9c	00033ab9ce835e80de0955ad5538c61f59f1b3c9	2026-07-15	feat(doc-values): support sparse BINARY doc-values write side
+530457c6b	530457c6baffae2043aa67dacd5775089b4426d8	2026-07-15	feat(doc-values): support sparse SORTED_NUMERIC doc-values write side
+4f078d7a4	4f078d7a48417da9f9fd0eadfa92e43b204fbce3	2026-07-15	feat(codecs): add SORTED doc-values write side
+b4de74e2c	b4de74e2cad462fedb88355b8eb2e34cef6a89bc	2026-07-15	feat(doc-values): support sparse SORTED doc-values write side
+61ac41945	61ac4194505e0f6fa326e35d834eedc5aff806fb	2026-07-15	feat(codecs): add SORTED_SET doc-values write side
+7fa19391b	7fa19391bb8704c278da5c4cee9f3a9c0d594ed5	2026-07-15	feat(doc-values): support sparse SORTED_SET doc-values write side
+1ec193fdd	1ec193fdde2eb34e192bdec5ceff816b7512538e	2026-07-16	feat(codecs): support multiple doc-values fields per .dvd/.dvm write call
+8958a4f0c	8958a4f0cd67a4812eec6b8caebe27ccc5b85e86	2026-10-05	test(codecs): cover the doc-values terms dictionary's seeks and fst arc readers
+1e72e99cf	1e72e99cf497c70db82b7737f58034c459ffc37c	2026-10-05	test(codecs): check the doc-values cursor readers against the one-shot decoders
+17a19db63	17a19db63d93342d73e3dc20b6451bc22f45b78c	2026-10-18	perf(index): buffer document-api postings hashed at inversion
+d82040f6e	d82040f6e3ce8b699c0ad7a36399c86533808405	2026-11-03	Code comments describe the code: strip dev-process notes, gate it; plugin polish (#81)
+eb8db87a3	eb8db87a351594dfa87ab01f9435b854f9e03a6b	2026-09-26	perf(codecs): read sparse doc values forward in their block without the general path; fast-reject sparse and paged sorted hits
+74549b93e	74549b93e1193a4eeb7aab0bb586e60f220b0c20	2026-08-28	perf(codecs): cache the varying-BPV block, as VaryingBPVReader does
+490f70b49	490f70b491df5dcc74d9aa5f7018ddcb1cd1f39e	2026-09-26	feat(ffi): keyword sort keys over the jvm reader wire, plugin encodes sortedsetsortfield
+1c254a430	1c254a43029fc67acdfbffa642a72e38698cf9f5	2026-09-26	perf(codecs): decode a multi-valued column only for the documents a query accepts
+074d3d261	074d3d2617850a3f488755571ae38f60eaad5176	2026-09-25	fix(index): address the m5 tier-2 review
+714905005	714905005a7b0103dc23e90381a009deb74ffe3d	2026-09-30	feat(codecs): route doc-values fields to per-field lucene90 formats
+18cc9f6ab	18cc9f6abcffdd81240b01109491e83d8e7085bb	2026-11-15	perf(index): merge builds doc-values columns a few at a time and points one field at a time (#346)
+0277f4435	0277f4435573e288e31784105cd40a5ef18f360f	2026-07-17	feat(codecs): compose multiple doc-values-update generations
+840866483	8408664838b08e5839b0cc35127dfafde2b262c5	2026-07-11	feat(codecs): read .fnm field infos, with the two-layer test standard applied
+ba12c2e58	ba12c2e5847873f53f0cd6b4cfa1c177c13edd27	2026-07-12	feat(codecs): port Lucene94FieldInfosFormat write side
+3352b1e28	3352b1e28b57e2f116ebbc91b7b72583c00f8cc5	2026-10-22	fix(codecs): frame .psm's .pos and .pay from the segment's FieldInfos
+722d95992	722d959926fe5cebf372aeb030750d434a9805ac	2026-10-21	feat(codecs): port lucene-codecs' simpletext segment files and stored fields
+e4ad67325	e4ad67325981904c2d6faee934a04f890d6c337c	2026-07-15	feat(codecs): add production ForUtil/PForUtil encode-side primitives
+c2a6f29c5	c2a6f29c5ec4c6364205b04f05083681578b63c5	2026-12-24	perf(codecs): decode constant posting frequencies directly (#971)
+6772dee50	6772dee50d5bbba3a503c7ab1839564957d6a21e	2026-08-28	perf(codecs): make ForUtil decode 1.6x Lucene, and build the harness that proved it
+2abdafbc6	2abdafbc6b783b393e3d966b3cd8fd17bd8a2cfc	2026-08-28	perf(store): add a bulk word read, taking ForUtil decode to 2.26x Lucene
+fd8523062	fd85230626546a1174e1db2ec62e5f90c4cc1788	2026-07-17	feat(codecs): widen FST get/iter beyond BYTE1 input type
+97863170d	97863170d6553090da65b6c7d3324f15492a5401	2026-07-15	feat(fst): support ARCS_FOR_DIRECT_ADDRESSING node decoding
+2607740eb	2607740eb9f977441d51fda21de70f217e8288a6	2026-07-15	feat(fst): support ARCS_FOR_CONTINUOUS node decoding
+d6943930c	d6943930c39d161abf8c72fbeecffed5f129fc98	2026-07-15	feat(codecs): support ARCS_FOR_BINARY_SEARCH fixed-length-arc FST nodes
+f3c8b03b9	f3c8b03b929d6ab59dc0e9864e300582b0287dc7	2026-07-12	feat(codecs): port FST read side (on-heap arc lookup, ByteSequenceOutputs)
+188c067de	188c067de945f7226a4582dc5d8cffc6abfe5dc9	2026-07-15	feat(codecs): add zero-copy (borrowed/off-heap) FST body storage
+1203cb8ff	1203cb8ff513f12030e339451e024fe151a02aac	2026-07-15	feat(codecs): add simplified FST construction (build_fst)
+6d87ed7e9	6d87ed7e99d0b65a9835cac1b95c88b3b3b49a8e	2026-07-15	feat(codecs): add full ordered FST enumeration (Fst::iter)
+c6e8ed1a7	c6e8ed1a78352c9a6fb26f4b2c77accd63ca5538	2026-07-15	feat(fst): support seek_ceil/seek_floor/seek_exact enumeration
+9293de68f	9293de68f690ebd79c8156da1e94bc2f77d939bb	2026-07-16	feat(codecs): implement FST suffix-sharing/minimization via node hash-consing
+bcde467eb	bcde467ebeaa8050131a5ae84f0a88cea01a6c8c	2026-07-16	feat(codecs): add typed FST output layer (PositiveIntOutputs/ByteSequenceOutputs/PairOutputs)
+cc4c87f55	cc4c87f557635bd6339742569a16fe996acd832d	2026-07-16	feat(codecs): add IntsRefFstEnum, and close a review-confirmed release-mode gap
+e9eaa96de	e9eaa96de321863880411b8b0f82074a457513bd	2026-11-04	Codecs sweep: BKD bulk visitors, FST slices, stored-field headers, term metadata decode (#87)
+379a21199	379a2119949c6205aa42dc97e0da7c0fdbca78b9	2026-09-30	feat(codecs): byte-identical fstcompiler/nodehash port and typed fst util (m7)
+f7ed85112	f7ed85112ba131e6e84e109613bd2fbfe88f2738	2026-10-20	feat(codecs): port lucene-sandbox's IDVersion postings format
+41cb95545	41cb955457d14b9bc0814dd82f2cd5b593923b5c	2026-10-17	feat(suggest): port the analyzing and fuzzy suggesters and the suggest stop filter
+db5480c51	db5480c51cae8c6af63bf0ac565def00c099b410	2026-11-18	Port Lucene 10.6 BooleanQuery MUST_NOT rewrite and HNSW repair guard; record skipped items (#494)
+72d1c77fb	72d1c77fb9707b2f1dd0a68ff07dc091b7148a74	2026-11-10	HNSW: prefetch candidate vectors and neighbour lists (search 2x, build 1.8x) (#201)
+66fde3b4d	66fde3b4dff9fe84cb813c19d1caf4420e4eab67	2026-11-12	perf(store): per-file read advice for mapped files; quantized codes random
+c612b166f	c612b166ff128c1d6a7fcc801b1d3397c1faec01	2026-12-12	feat(plugin): support accelerated followers with stock ccr (#745)
+ffdc0dafc	ffdc0dafc01cd99bb416dd9a872cb22e5816c227	2026-09-30	feat(codecs): concurrent hnsw merge builder and merger (m7)
+5fbefcd9e	5fbefcd9e8e8e58ea7bf9deb952613f962036519	2026-11-18	Concurrent HNSW merge rebuilds a heavily deleted base graph (#502)
+209aa0bb8	209aa0bb8a57f2c9aa1178212990e7de64a847c3	2026-09-30	refactor(codecs): fold the second FilteredHnswGraphSearcher port into hnsw.rs
+f4c19e6b4	f4c19e6b4e2bcf4f358e7007670565c268f542d7	2026-08-28	perf(codecs): add the IndexedDISI cursor; sparse lookups stop being quadratic
+6a7cf62bb	6a7cf62bbf7aee7cea6fa0b808ba2e7baf1c7c05	2026-07-11	feat(codecs): decode IndexedDISI, resolve sparse norms
+8ae63d3fc	8ae63d3fc5fd3676fe11697830560b71ff55acdf	2026-07-13	feat(codecs): port Lucene90LiveDocsFormat write side
+85763bec2	85763bec210ecb8ad1533497089218c66c5ff322	2026-07-11	feat(codecs): read .liv live-docs files
+51941ce4b	51941ce4b03df445197bf769519a22d8e4cd6442	2026-09-30	feat(codecs): lowercaseasciicompression compress, byte-identical to lucene (m7)
+63cdc241e	63cdc241efbdf23003a9ac1e2951198bfafb98f2	2026-11-11	perf(codecs): faster LZ4 slice decode; date_histogram bucket lookup per leaf (#237)
+b373bb614	b373bb6149411b8e4b4fb88fd1b834419cd291d0	2026-07-13	feat(codecs): port real LZ4 back-reference compression
+be398bd6d	be398bd6dc374e99dd0d7a4788452945afff5ef4	2026-12-16	perf(codecs): copy medium LZ4 matches by repeat distance (#824)
+ce530a8ef	ce530a8efc196b729ce24fb2b6c33f3f420c6275	2026-12-16	perf(codecs): decode common LZ4 sequences with one bounds check each (#828)
+c9d514af3	c9d514af31cd2e1065c1cd49c37321be90d68f14	2026-11-19	perf(lz4-hc): compare eight bytes at a time when extending a match backwards (merge recompression 74 -> 91 MB/s on log chunks, same output) (#536)
+47281911b	47281911bbdbabb88f6e7809ecd8d31c8a8b7c82	2026-10-20	feat(codecs): port lucene-codecs' memory
+a25be12e8	a25be12e81c3eaf02f7917b4dad8e7f28e73a6ae	2026-07-11	feat(codecs): read .nvm/.nvd norms for dense fields
+8c41ccc62	8c41ccc6205625e670c8efc042fcd5ea9f4e98c8	2026-07-13	feat(codecs): port Lucene90NormsConsumer single dense field write side
+d31370608	d31370608d008348ae6834cf2f4aedd5e1cca30c	2026-08-28	perf(search): decode a sparse field's IndexedDISI list once, not per lookup
+b5131359e	b5131359e774454ec86b061a35c498cc5d67d0a2	2026-09-30	feat(codecs): offlinesorter with lucene's partitioning and merge schedule (m7)
+448730646	448730646605f3a2178d050a796cebbdca2183e8	2026-11-11	Make the IVF cluster quantizer selectable: Extended RaBitQ and multi-bit OSQ (#209)
+9e3783af4	9e3783af479bc0a659ae97d5223c34f4fa6d5bb1	2026-11-11	IVF: quantizer auto picks the cluster codes per segment (#224)
+3d3810ea2	3d3810ea27b51429dfe75a29580367f9b7a97e89	2026-11-28	feat(ivf): fields of a shared model, a flat scan and the pq and flat wire numbers (#636)
+9c81024f5	9c81024f58ef8c16e93c662fc6b62617e68e0268	2026-11-29	feat(ivf): index a field by a shared IVF model through the writer and reader (#637)
+8bb64e2be	8bb64e2beceecff93d9f989e2dc29761326ba924	2026-12-13	feat(ivf): tune automatic quantizer selection for cold rerank reads
+939677034	939677034c12b1f97c9edb13722fa97a3d175af7	2026-12-14	feat(vectors): faiss-style pq encoder on the extended engine (#783)
+90780484f	90780484f92d32dda419d7d3aa38f8d237a572f8	2026-11-06	Merges stream stored fields and postings to disk (#128)
+f15b8987f	f15b8987fc227e87679ae2f8838b66186b6cbc9f	2026-10-22	fix(index): keep a merged field whose every term was deleted
+9db34fc12	9db34fc12ed5e575c955d22d9a03e84bafaad59d	2026-10-29	Memory pass follow-up: streaming merge postings, mapped engine writer, leaner stored-doc fetch (#44)
+def90d7c9	def90d7c9a9dd8edee205104deee876dfa9d28e9	2026-09-30	perf(codecs): integer point comparisons; branchless bit-set block expansion
+b0438ab70	b0438ab7006ea9d32cae71e825b4e7f85bc0bdec	2026-09-30	feat(codecs): flush and merge points through the byte-identical BKDWriter port
+3bd3c71de	3bd3c71de21d077980f311140eef0408a8db365d	2026-12-07	feat(codecs): read packed point bounds from metadata (#701)
+2b1ed367c	2b1ed367c72824b425f7e6f1ce9aceb812799d8d	2026-10-01	perf(codecs): copy a point dimension as one word in the BKD walk
+1b30c482d	1b30c482d51bd5703b71778c3a3d532b62b50832	2026-09-30	test(codecs): every retired-format postings read path agrees with the whole-term decode (m8 t8.3)
+4f9b072e8	4f9b072e83f852f526b4293e9de67d11f342c3ad	2026-07-13	feat(codecs): port Lucene90PointsWriter single-leaf write side
+0bebe93af	0bebe93afe6978b16e6f224d4b29b347e21b2640	2026-07-13	feat(codecs): add multi-leaf BKD points write side
+e29f6bdc0	e29f6bdc0a7d519c1f5fedcc537a11867c22b58a	2026-07-13	feat(codecs): add multi-dimension BKD points write side
+f82d3f5fc	f82d3f5fcd5f3a72b8cf180f8a6416ce012df026	2026-07-17	feat(codecs): support BKD numIndexDims != numDims
+e088fa4cf	e088fa4cfc59dda389c57bd767a048146cf3b198	2026-07-16	test(codecs): audit points write-side multi-leaf/multi-dimension edge cases
+ed17246aa	ed17246aac18fd9ae0494c9e86b0431cd646a6f5	2026-09-24	feat(index): write points at flush and merge them, on a flat bkd writer
+ca00f3ff4	ca00f3ff40dd5da1c5c80814400e444db0183d38	2026-07-17	feat(index): add points-tree structural invariant checks to CheckIndex
+416498942	4164989429261f75308ee82456b4373ad171accb	2026-10-22	feat(test-framework): port the points format suite (m14.h h6)
+bfc0af08a	bfc0af08a0b8a7b0a19c3a1e90a663063687cf92	2026-07-12	feat(codecs): decode postings impacts (ImpactsEnum) instead of skipping them
+31b491c6e	31b491c6efa63ffd2bacc227bd95ade949a36fbd	2026-07-17	feat(codecs): accept IndexOptions::DocsAndCustomFreqs in postings
+f89f2fe76	f89f2fe76a970684719a1e4a1e917262bf995020	2026-07-15	feat(codecs): expose impacts on the eager PostingsCursor too
+18247f259	18247f259d698afbbac515be29601bc03bf685ff	2026-07-12	feat(codecs): add advance()-shaped postings cursor (binary-search shim, not real skip-ahead)
+935b3d46e	935b3d46ee2faa3e43f1e0bd3a2714be19187121	2026-09-26	perf(search): scoring term legs outside TOP_SCORES read no impacts
+a44df076c	a44df076cfc8195fb7f8a260dc50c32b13b68913	2026-11-12	perf(search): cheaper top-hits inserts and an O(1) end for exhausted postings (#271)
+7b4f189ad	7b4f189adab690aef459ae56e19906c5640a71a7	2026-09-30	fix(codecs): walk positions of a term with more than u32::MAX occurrences
+0ae52f8a8	0ae52f8a8d5e957441ae386bc25a3b1ecd555537	2026-09-30	perf(codecs): read the postings generation from the header without allocating
+9a5141ee1	9a5141ee111de205e774874ee68e8595d2a61082	2026-08-28	perf(codecs): stop binary-searching in next_doc; posting iteration goes 7.8x
+428ef2e67	428ef2e67e7e8062fc7ad943e0c7c99fb5b92db1	2026-10-19	fix(search): restore three lost string continuations and gate the shape
+70e05335e	70e05335e07ec06e94f32b8ee5004923a230d02d	2026-08-28	perf(codecs): scan linearly in advance, as findNextGEQ does, not binary search
+a09566a8c	a09566a8c9c24446be3cb19710f766d0850e8a0a	2026-08-31	perf: close the sweep's remaining read-path items
+534d0da72	534d0da72f018a613b412944ed0e4d353db1c1ac	2026-12-01	Fix the red main gates: rustdoc link, postings_writer size, fixtures and k-NN checks (#653)
+44b4b0165	44b4b01652f043e9911b2b947efa416a7224346e	2026-07-14	feat(codecs): add single-field postings write side (.doc/.tim/.tip/.tmd)
+3cbe44aed	3cbe44aed1f651ff45041d61f0e2fabb3c176be4	2026-07-14	feat(codecs): support multiple fields per postings write call
+3514640d9	3514640d979ea717ab14ccac8b4b51feccc83827	2026-07-15	feat(codecs): emit full FOR/PForUtil-encoded postings blocks
+8143e018e	8143e018e8548f2efeb316743d80291d19cd3ddb	2026-07-15	feat(codecs): emit level-1 skip entries in the postings writer
+ad171a67c	ad171a67c65a719e9926a7e3b9c81302337cbb92	2026-07-14	feat(codecs): support multi-block .tim writes via leading-byte grouping
+a48d6037c	a48d6037ca973afb063307eebaa5934d9f1d1300	2026-08-28	fix(codecs): make the term dictionary and postings survive real Lucene
+a118be3d6	a118be3d66002413f33494165206ae0edd00dd8c	2026-07-14	feat(codecs): add positions write-side to the single-field postings writer
+bc39e5259	bc39e525921e9af7fbc73cb481e25044d169bb3d	2026-10-22	fix(codecs): accept a repeated position within a document
+150b33342	150b333426c2483ddbafdb28f9647b04b713a3f8	2026-07-15	feat(codecs): emit full FOR/PForUtil position blocks in postings writer
+fae2fbf92	fae2fbf925ad79daca19aa38a58408dc942be591	2026-07-16	feat(postings): support alternate .doc doc-delta encodings in writer
+cfeb0aa99	cfeb0aa9921d1726ba2e5e015e9da3ff7c7a646e	2026-07-16	feat(postings): support offsets in postings writer
+325822038	3258220386871365d43ec0b2f6608140011c855b	2026-07-16	feat(postings): support payloads in postings writer
+154b220e1	154b220e18be4274c57adbe9f998615aaa244f3e	2026-10-20	feat(codecs): port lucene-codecs' uniformsplit
+10ac9f571	10ac9f57143a68a94ec264e158df3705323c17ce	2026-10-20	feat(codecs): port lucene-sandbox's KMeans and SampleReader
+5a4fa4a58	5a4fa4a5880c70f40a2b271c0c3cef7462231844	2026-07-17	feat(codecs): add regexp bounded-repetition, guard against nested-repeat DoS
+aaefff571	aaefff57114a7bc6b0b6b8df9cb0cacfef70993f	2026-09-30	feat(codecs): lucene104 scalar-quantized vectors read/write, byte-identical to lucene (m7 t7.6)
+64bbc39f5	64bbc39f54db1b36f17a641e458af3dd561f7f28	2026-09-30	Merge branch 'worktree-agent-ae5de1f118cc8ca04' into claude/keen-darwin-cletxs
+ae3533570	ae3533570f27f541dd19f7e5825b2485d8f5fca6	2026-12-02	perf(codecs): keep stored-fields chunk header arrays per thread (#668)
+30be163f0	30be163f0fa233d350ce417933d065e85bd434f9	2026-07-11	chore(codecs): raise coverage gate from 90% to 95% per file
+ca336c39e	ca336c39e154368ea1b1bf5b9a074f65fdd20553	2026-11-11	perf(realtime): read big buffered documents from their compressed chunk (#246)
+43c8ac707	43c8ac707e5a06b8556c1f54ef0ad1358f608b1c	2026-07-17	test(codecs): prove stored-fields bulk-int-width rejection is exact
+b60995ded	b60995ded7dea73b36983305baf4ba636e250444	2026-07-13	feat(codecs): add real DEFLATE compressor and write_best_compression
+e705169ba	e705169bae659778100f648a92147f66ef213e9c	2026-08-28	fix(codecs): chunk stored fields, so the writer can pass 127 documents
+d21bc9b4c	d21bc9b4c5c4600119ed24cd946bcb404b913e2e	2026-11-17	Stream an outsized stored document to the .fdt slice by slice (#449)
+50fc90b8d	50fc90b8d67817864f72b97186bc4068741f5de5	2026-11-13	Read only what a fetch asks for from large stored documents (#291)
+87eb40f6e	87eb40f6ed732efeffe014c45e4a54091b3577df	2026-11-17	feat(index): share a String as the text of a field without copying it (#462)
+96cad4210	96cad42107894dc7bf5f36b5886da1bcdb71e785	2026-07-12	feat(codecs): port stored fields Mode.BEST_COMPRESSION (DEFLATE)
+28478bbbc	28478bbbc0b74164cadcffbbf5d4524a2ae45ebe	2026-09-27	fix(ffi): harden native stored fields after review (read path r6)
+fcb579fe6	fcb579fe662794d13c1366f2dc49eb4068bdee93	2026-12-10	feat(substring): a document may hold several values (#724)
+42b8f6911	42b8f6911907d457806cc4f657f902050091d653	2026-11-05	Rust writer: OpenSearch merge policy settings, compact indexing buffers (#107)
+6b9bf469a	6b9bf469a4d7ad9ddaa2bf557c386e35c3c6863b	2026-11-06	Indexing buffers write stored fields to their segment's .fdt as they fill (#130)
+2c7d57d2b	2c7d57d2b8d8723506d64decdfb903495e8a2439	2026-11-07	Indexing buffer charge like Lucene's: stored chunks to disk, no per-doc placeholders, shared field shapes (#134)
+8ce2a61de	8ce2a61deafb057d30a66101d3178b26a7fc2eb1	2026-07-16	feat(codecs): support writing term-vector offsets/payloads
+dae987f06	dae987f060911512104ad5daaef64e76af3ed9f8	2026-07-17	feat(codecs): add suggester FST shape (weighted completion lookup)
+bff714c77	bff714c77e4e8b2c856f0dcae514f14c7989529f	2026-10-20	feat(codecs): port lucene-codecs' uniformsplit sharedterms
+bef9a92eb	bef9a92eb5c5655c75a04821f2321d4e7061cc1f	2026-11-14	feat(codecs): index.codec.adaptive_doc_values: auto, with a cluster default (#324)
+99ec1559e	99ec1559e08ae09774adcca54564229b2a351ca3	2026-12-09	fix(index): parked partition buffers count toward the flush policy (#718)
+1d507eb51	1d507eb51219b61de2ee1fbece264a7396dd9b31	2026-10-22	fix(index): recover from a failed commit or live-docs write as java does
+10f34d5e2	10f34d5e2ba29addedbd1fdb25d5a3d530c5259f	2026-12-09	feat(index): a plain writer keeps one buffer per partition (#708)
+218e56605	218e56605afb0472d89210781b2edb6607b0bd47	2026-11-18	Start flat vector data on a 4 KiB page (Lucene main #16771) (#504)
+0ccd08708	0ccd087088bd82c5182b44ec6e0c379a6e14c452	2026-07-17	feat(codecs): add flat vector storage + brute-force KNN (first slice)
+2a0253c20	2a0253c202df64036885869f7eefdf18c3344c1e	2026-12-07	perf(util): widen half-float vectors with F16C (#700)
+be64ea076	be64ea0768a285acdb3a687c589dac827c8d52f8	2026-11-14	Move the reader search, sort, collapse, rescore, hybrid and aggregate logic into lucene-engine
+def710185	def710185ba016deaa0c5706fd033c0a366c7468	2026-09-27	feat(search): sort by sum, avg and median natively (ABI 22)
+a23bd0d59	a23bd0d595a4dec29a8e48103f969b7c7c0358df	2026-11-11	feat(plugin): opt-in exploration_slack k-NN method parameter
+51ab73c89	51ab73c89f3148dcc0d0d7abf03ea6329fd6d7fd	2026-12-22	feat(mvcc): search ranges and patterns over buffered versions (#936)
+ff1559a53	ff1559a5394d3f2dafbbea397ee7ed6050c9cf19	2026-09-30	feat(document): port the document field api and its indexing chain
+34cf23d78	34cf23d784caf78558b65c0b68d177412d5e730d	2026-10-05	perf(search): mark and count the terms aggregation's matches in one pass
+92735996c	92735996c2ad5ad053061e5b114a260be8b24829	2026-09-30	feat(util): lucene's public automaton api, class for class (m7)
+25e1188f8	25e1188f85ac3c4d4ba29115568d489c03c1c8d2	2026-07-11	feat(store): add FsDirectory/MmapDirectory and locate-latest-commit
+6d2b92082	6d2b9208297f0b67fe1872f25c5f60f2250defa6	2026-09-30	feat(store): write lock, lock factories, in-memory and wrapper directories (m7)
+012299653	012299653f6e329075c8b5bbb6a13520e94c7638	2026-09-30	feat(index): write compound segments on flush and merge as Java decides
+bf1cdaca9	bf1cdaca98e9b268ffb6d8278fa3c0ad761a92db	2026-12-21	fix(index): validate sparse doc-values files before resolving overlays (#925)
+2e3e0ed44	2e3e0ed4429a0dcab62cfb0662e6c3fe26c99a27	2026-09-24	feat(index): concurrent indexing and merge scheduler (m4 t4.3)
+0bebb07ef	0bebb07ef5c2e358e434b82065e53862be168ac7	2026-11-12	perf(index): one-pass doc-values columns at flush, array field lookup (#270)
+526796b63	526796b630d5406d8f795d73ccec42296c2bf2ef	2026-11-28	refactor: split the vector flush and merged vector group out of index_writer.rs and merge.rs (#586)
+739bb36e6	739bb36e6e924a2b13826d430eee8a330e0a70fc	2026-09-30	feat(util): swap-for-swap introsorter, introselector, radixselector and msbradixsorter (m7)
+95971f1ea	95971f1ea1665d6c33e4582066df6cb0dd34b19e	2026-10-02	feat(util): port lucene's geo package and SloppyMath (m9 t9.1)
+24fb38e8a	24fb38e8ac047db9f62102834951559cc897e1d0	2026-10-18	fix(util): give java_double_string java's two-digit rule for subnormals
