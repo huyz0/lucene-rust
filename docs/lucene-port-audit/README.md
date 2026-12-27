@@ -2,7 +2,7 @@
 
 Java 10.6.1 · Rust daf328d9e + local changes · static only
 
-31632 scanned + 64007 open = 95639 · 1034 confirmed claims · 1227 pending
+31847 scanned + 63792 open = 95639 · 1034 confirmed claims · 1247 pending
 
 - scan/work.tsv — exact batch IDs and remaining IDs. Inclusive ranges, numeric 1 = M00001.
 - scan/files.tsv — zip expanded IDs with comma-separated line spans. Check file SHA-256 before using line numbers.
@@ -10,4 +10,4 @@ Java 10.6.1 · Rust daf328d9e + local changes · static only
 - review/confirmed.tsv — independent reviewers and explicit sweep citations. Confirmation applies only to the claim.
 - review/observations.tsv — pending, possible duplicates. Challenge independently after all scans. Record reviewer and decision before promotion.
 
-Resume at first nonempty open column. Keep stable IDs. Local database and source patches excluded.
+Resume with [paired checkpoint](paired/checkpoint.md) and [reviewer instructions](paired/README.md). Method counts are scan-only. Paired inventory incomplete. Keep stable IDs. Local database and source patches excluded.
