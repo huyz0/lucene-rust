@@ -18,6 +18,30 @@ pub(super) fn small_constant_score_union<C: ScoringCollector>(
 ) -> Result<bool> {
     use lucene_codecs::postings::NO_MORE_DOCS;
     let pe = |e| -> Error { blocktree::Error::Postings(e).into() };
+    // A single posting list already has distinct, ordered doc IDs.
+    // Without deletions its doc frequency counts every remaining hit.
+    if let [(_, state)] = terms {
+        if live_docs.is_none() && need > 1 {
+            let mut cursor = field_terms.lazy_postings_for(
+                state,
+                doc_in,
+                lucene_codecs::postings::PostingsFlags::DocsOnly,
+            )?;
+            let mut remaining = need.min(state.stats.doc_freq as u64);
+            while remaining != 0 {
+                if collector.count_losing_hits(remaining, 1.0) {
+                    break;
+                }
+                let doc = cursor.next_doc().map_err(pe)?;
+                if doc == NO_MORE_DOCS {
+                    break;
+                }
+                collector.collect(doc, 1.0);
+                remaining = remaining.saturating_sub(1);
+            }
+            return Ok(true);
+        }
+    }
     let mut cursors = Vec::with_capacity(terms.len());
     let mut docs = Vec::with_capacity(terms.len());
     for (_, seeked) in terms {
@@ -64,30 +88,78 @@ pub(super) fn small_constant_score_union<C: ScoringCollector>(
             };
             ((est.clamp(64, WINDOW) + 63) & !63) as i32
         };
+        // Align the window with the live-doc mask so the population
+        // count and the density estimate both exclude deleted hits.
+        let base = base & !63;
         let end = base.saturating_add(win);
+        let window = &mut words[..win as usize / 64];
         for (d, c) in docs.iter_mut().zip(cursors.iter_mut()) {
             if *d < end {
-                *d = c.into_window(base, end, &mut words).map_err(pe)?;
+                *d = c.into_window(base, end, window).map_err(pe)?;
             }
+        }
+        if let Some(live) = live_docs {
+            retain_live(window, live, base as usize / 64);
         }
         // ARITH: `end - base <= WINDOW`.
         #[allow(clippy::arithmetic_side_effects)]
         {
             spanned += i64::from(end - base);
-            found += words.iter().map(|w| i64::from(w.count_ones())).sum::<i64>();
         }
-        for (w, word) in words.iter_mut().enumerate() {
-            let mut bits = std::mem::take(word);
+        let mut hits = window
+            .iter()
+            .map(|w| u64::from(w.count_ones()))
+            .sum::<u64>();
+        found = found.saturating_add(hits as i64);
+        for w in 0..window.len() {
+            let mut bits = std::mem::take(&mut window[w]);
+            if bits == 0 {
+                continue;
+            }
+            // Every later tie loses on doc ID once the queue fills. Ask
+            // once per nonempty word, including in the first window.
+            if collector.count_losing_hits(hits.min(left), 1.0) {
+                left = left.saturating_sub(hits);
+                window[w..].fill(0);
+                break;
+            }
+            hits = hits.saturating_sub(u64::from(bits.count_ones()));
             while bits != 0 {
                 // ARITH: w < WINDOW / 64 and the bit < 64, so the offset is
                 // below WINDOW and base + offset below `end`.
                 let doc = base + (w * 64) as i32 + bits.trailing_zeros() as i32;
                 bits &= bits - 1;
-                if left > 0 && live_docs.is_none_or(|l| l.get_doc(doc)) {
-                    collector.collect(doc, 1.0);
-                    left -= 1;
+                collector.collect(doc, 1.0);
+                left -= 1;
+                if left == 0 {
+                    return Ok(true);
                 }
             }
         }
+    }
+}
+
+/// The cutoff union only cares about document order. Start with the
+/// longest posting list to avoid growing a large, mostly empty bitset
+/// for an early singleton. Skip this pass when the bitset fits in 32 KiB.
+pub(super) fn lead_with_frequent_term(terms: &mut [(Vec<u8>, blocktree::SeekedTerm)]) {
+    if let Some((i, _)) = terms
+        .iter()
+        .enumerate()
+        .max_by_key(|(_, (_, s))| s.stats.doc_freq)
+    {
+        terms.swap(0, i);
+    }
+}
+
+/// Live documents in a word-aligned postings window. As with
+/// `FixedBitSet::get_doc`, postings past a short mask are not live.
+pub(super) fn retain_live(window: &mut [u64], live: &FixedBitSet, start_word: usize) {
+    let mask = live.words().get(start_word..).unwrap_or_default();
+    if mask.len() < window.len() {
+        window[mask.len()..].fill(0);
+    }
+    for (word, &keep) in window.iter_mut().zip(mask) {
+        *word &= keep;
     }
 }

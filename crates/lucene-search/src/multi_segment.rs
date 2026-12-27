@@ -615,6 +615,9 @@ impl FieldSums {
     }
 }
 
+#[cfg(test)]
+crate::work_budget::counter!(STATS_SEEKS);
+
 /// Where each segment's seek found a term, by the segment's fields' address.
 pub(crate) type TermStates = Vec<(usize, Option<lucene_codecs::blocktree::SeekedTerm>)>;
 
@@ -637,6 +640,8 @@ pub(crate) fn global_term_stats_states(
         };
         seen = true;
         stats.add_field(ft);
+        #[cfg(test)]
+        STATS_SEEKS.add(1);
         let state = ft.seek_term_state(term)?;
         if let Some(s) = &state {
             stats.add_term(s.stats.doc_freq, s.stats.total_term_freq);
@@ -699,21 +704,64 @@ pub fn global_fuzzy_stats(
     segments: &[OpenSegment<'_>],
     query: &crate::FuzzyQuery,
 ) -> crate::Result<Option<crate::FuzzyCollectionStats>> {
-    let mut per_leaf: Vec<&lucene_codecs::blocktree::FieldTerms> = Vec::new();
-    let mut doc_count = 0i64;
+    gather_fuzzy(segments, query, None)
+}
+
+fn gather_fuzzy(
+    segments: &[OpenSegment<'_>],
+    query: &crate::FuzzyQuery,
+    global: Option<&mut crate::GlobalStats>,
+) -> crate::Result<Option<crate::FuzzyCollectionStats>> {
+    let mut per_leaf = Vec::new();
+    let mut sums = FieldSums::default();
+    let mut absent = TermStates::new();
     for seg in segments {
-        let Some(ft) = seg.fields.field(&query.field) else {
-            continue;
-        };
-        doc_count += ft.doc_count as i64;
-        per_leaf.push(ft);
+        sums.add_segment(seg);
+        if let Some(ft) = seg.fields.field(&query.field) {
+            sums.add_field(ft);
+            per_leaf.push(ft);
+            absent.push((std::ptr::from_ref(seg.fields).addr(), None));
+        } else {
+            sums.add_termless(seg, &query.field);
+        }
     }
     if per_leaf.is_empty() {
         return Ok(None);
     }
-    Ok(Some(crate::fuzzy_expansion_across_leaves(
-        &per_leaf, query, doc_count,
-    )?))
+    let doc_count = per_leaf.iter().map(|ft| i64::from(ft.doc_count)).sum();
+    let expansion = crate::collect_fuzzy_leaves(&per_leaf, query, doc_count, global.is_some())?;
+    let stats = expansion.collection_stats();
+    if let Some(global) = global {
+        for term in expansion.terms {
+            if global.term(&query.field, &term.term).is_some() {
+                continue;
+            }
+            // Empty terms have a special boost outside the edit-distance
+            // bound. Tightening may skip them even when they survive.
+            if query.term.is_empty() || term.term.is_empty() {
+                if let Some((totals, states)) =
+                    global_term_stats_states(segments, &query.field, &term.term)?
+                {
+                    global.insert_term_states(query.field.clone(), term.term, totals, states);
+                }
+                continue;
+            }
+            // Otherwise the competitive bottom can only improve. Every
+            // unregistered ordinal of a surviving term is a known absence.
+            let mut totals = FieldSums(sums.0);
+            let mut states = absent.clone();
+            for (ord, state) in term.states {
+                // A masked reader can enumerate a term that exact seeks hide.
+                if per_leaf[ord].term_hidden(&term.term) {
+                    continue;
+                }
+                totals.add_term(state.stats.doc_freq, state.stats.total_term_freq);
+                states[ord].1 = Some(state);
+            }
+            global.insert_term_states(query.field.clone(), term.term, totals.0, states);
+        }
+    }
+    Ok(Some(stats))
 }
 
 /// Reader-wide statistics for every leaf `Clause::Term` a boolean query
@@ -957,13 +1005,10 @@ fn reader_stats(
         }
     }
     for fuzzy in collected.fuzzy {
-        if let Some(stats) = global_fuzzy_stats(segments, &fuzzy)? {
+        if let Some(stats) = gather_fuzzy(segments, &fuzzy, Some(&mut map))? {
             map.insert_fuzzy(fuzzy, stats);
         }
     }
-    // The expanded terms' own statistics, which the blended rewrite scores
-    // each term from (`totalTermFreq`, the field's sums).
-    crate::exec::extended::add_fuzzy_term_stats(&mut map, segments)?;
     let function_stats =
         crate::function::prepare_functions(segments, &functions, &map, similarity)?;
     map.set_functions(function_stats);

@@ -2702,7 +2702,7 @@ fn mixed_or_with_one_dominant_list_respects_tail_and_heap_boundaries() {
 #[test]
 fn uncached_expansions_and_range_filters_do_not_repeat_the_count() {
     use crate::query::{FuzzyQuery, PointsRangeQuery, PrefixQuery, WildcardQuery};
-    use lucene_index::document::{Document, LongPoint, Store, TextField};
+    use lucene_index::document::{Document, LongPoint, Store, StringField, TextField};
     use lucene_index::index_writer::IndexWriter;
     use lucene_index::merge_policy::upgrade::LATEST;
 
@@ -2719,6 +2719,9 @@ fn uncached_expansions_and_range_filters_do_not_repeat_the_count() {
                 body.push_str(&format!(" rare{i:02} rare99"));
             }
             doc.add(TextField::new("body", body, Store::No));
+            if i == 0 {
+                doc.add(StringField::new("tag", "lake", Store::No));
+            }
             doc.add(LongPoint::new("day", &[i % 16]).unwrap());
             writer.add_fields_document(&doc).unwrap();
         }
@@ -2743,6 +2746,67 @@ fn uncached_expansions_and_range_filters_do_not_repeat_the_count() {
             TermQuery::new("body", "lane"),
         ])
     };
+    let missing = BooleanQuery {
+        filter: range.filter.clone(),
+        minimum_should_match: 1,
+        ..BooleanQuery::new().with_should([TermQuery::new("body", "absent")])
+    };
+    let mut without_points = opened.as_open_segments();
+    without_points[0].points = None;
+    assert!(matches!(
+        search_boolean_query_multi_segment_maxscore_counting_split(
+            &without_points,
+            &missing,
+            &norms,
+            10,
+            u64::MAX,
+        ),
+        Err(crate::Error::MissingPointsInput(_))
+    ));
+    // Missing SHOULD terms cannot hide errors in other clause groups.
+    let phrase = Clause::Phrase(crate::query::PhraseQuery::new("tag", vec!["lake", "lake"]));
+    for (must, must_not) in [(vec![phrase.clone()], vec![]), (vec![], vec![phrase])] {
+        let mixed = BooleanQuery {
+            must,
+            must_not,
+            ..missing.clone()
+        };
+        assert!(matches!(
+            search_boolean_query_multi_segment_maxscore_counting_split(
+                &segments,
+                &mixed,
+                &norms,
+                10,
+                u64::MAX,
+            ),
+            Err(crate::Error::IllegalState(message)) if message.contains("without position data")
+        ));
+    }
+    // A point filter needs no traversal when the optional terms
+    // cannot meet the minimum on this leaf.
+    for (minimum, expected_walks, count) in [(1, 1, 1), (2, 0, 0)] {
+        let sparse = BooleanQuery {
+            filter: range.filter.clone(),
+            minimum_should_match: minimum,
+            ..BooleanQuery::new().with_should([
+                TermQuery::new("body", "rare01"),
+                TermQuery::new("body", "absent"),
+            ])
+        };
+        let walks = &crate::exec::ranges::RANGE_WALKS;
+        walks.set(0);
+        let (hits, total) = search_boolean_query_multi_segment_maxscore_counting_split(
+            &segments,
+            &sparse,
+            &norms,
+            10,
+            u64::MAX,
+        )
+        .unwrap();
+        assert_eq!(total, exact_total(count));
+        assert_eq!(hits.len(), count as usize);
+        assert_eq!(walks.get(), expected_walks);
+    }
     // One short posting list per clause. No clause needs more than one
     // batch per window, including when the filter rejects all its docs.
     let wide = BooleanQuery {
@@ -2875,6 +2939,7 @@ fn phrase_and_fuzzy_scorers_reuse_reader_term_states() {
             for _ in 0..8 {
                 let mut doc = Document::new();
                 doc.add(TextField::new("body", text, Store::No));
+                doc.add(TextField::new("short", "a", Store::No));
                 writer.add_fields_document(&doc).unwrap();
             }
             writer.commit().unwrap();
@@ -2884,6 +2949,32 @@ fn phrase_and_fuzzy_scorers_reuse_reader_term_states() {
     let opened = reader.open_segments().unwrap();
     let segments = opened.as_open_segments();
     assert_eq!(segments.len(), 2);
+    // The first exact hit fills the queue. The selected term still
+    // scores on the second leaf after the edit budget tightens.
+    // For empty input check only state reuse, independent of which
+    // terms the rewrite selects.
+    for text in ["a", ""] {
+        let fuzzy = FuzzyQuery::new("short", text).with_max_expansions(1);
+        let query = BooleanQuery {
+            must: vec![Clause::Fuzzy(fuzzy.clone())],
+            ..Default::default()
+        };
+        let global = global_boolean_stats(&segments, &query).unwrap();
+        let terms = &global.fuzzy(&fuzzy).unwrap().terms;
+        if text == "a" {
+            assert_eq!(terms[0].0, b"a");
+        }
+        for (term, _) in terms {
+            for segment in &segments {
+                let field = segment.fields.field("short").unwrap();
+                let state = field.seek_term_state(term).unwrap();
+                assert_eq!(
+                    global.term_state("short", term, segment.fields),
+                    Some(state)
+                );
+            }
+        }
+    }
     // The phrase stops at the missing first term on leaf two. Fuzzy
     // resolves both terms on both leaves, including two recorded misses.
     for (clause, count, reuses) in [
@@ -2902,18 +2993,74 @@ fn phrase_and_fuzzy_scorers_reuse_reader_term_states() {
             must: vec![clause],
             ..Default::default()
         };
-        let (_, total) = crate::SCORER_STATE_REUSES.check(reuses..=reuses, || {
-            crate::SCORER_TERM_SEEKS.check(0..=0, || {
-                search_boolean_query_multi_segment_maxscore_counting_split(
-                    &segments,
-                    &q,
-                    &[None, None],
-                    10,
-                    u64::MAX,
-                )
-                .unwrap()
+        let seeks = if matches!(q.must[0], Clause::Fuzzy(_)) {
+            0
+        } else {
+            4
+        };
+        let (_, total) = STATS_SEEKS.check(seeks..=seeks, || {
+            crate::SCORER_STATE_REUSES.check(reuses..=reuses, || {
+                crate::SCORER_TERM_SEEKS.check(0..=0, || {
+                    search_boolean_query_multi_segment_maxscore_counting_split(
+                        &segments,
+                        &q,
+                        &[None, None],
+                        10,
+                        u64::MAX,
+                    )
+                    .unwrap()
+                })
             })
         });
         assert_eq!(total, exact_total(count));
+    }
+}
+
+#[test]
+fn fuzzy_leaf_states_match_exact_seeks_across_reader_views() {
+    let (fields, _, _, _, max_doc) = open_real_segment();
+    let hidden = fields.without_terms("body", [b"cat".to_vec()].into());
+    let mut leaves = vec![fields; 64];
+    leaves[3] = blocktree::BlockTreeFields::default();
+    leaves[17] = hidden;
+    let segments: Vec<_> = leaves
+        .iter()
+        .enumerate()
+        .map(|(i, fields)| OpenSegment {
+            fields,
+            doc_in: None,
+            pos_in: None,
+            pay_in: None,
+            live_docs: None,
+            doc_base: i as i32 * max_doc,
+            max_doc: Some(max_doc),
+            cache: None,
+            reader: None,
+            index_sort_prefix: false,
+            termless: None,
+            similarity: None,
+            points: None,
+        })
+        .collect();
+    for limit in [1, 50] {
+        let fuzzy = crate::FuzzyQuery::new("body", "cat").with_max_expansions(limit);
+        let query = BooleanQuery {
+            must: vec![Clause::Fuzzy(fuzzy.clone())],
+            ..Default::default()
+        };
+        let global = STATS_SEEKS.check(0..=0, || global_boolean_stats(&segments, &query).unwrap());
+        let terms = &global.fuzzy(&fuzzy).unwrap().terms;
+        assert_eq!(terms[0].0, b"cat");
+        for (term, _) in terms {
+            let (expected, states) = global_term_stats_states(&segments, "body", term)
+                .unwrap()
+                .unwrap();
+            assert_eq!(global.term("body", term), Some(&expected));
+            for leaf in &leaves {
+                let addr = std::ptr::from_ref(leaf).addr();
+                let state = states.iter().find(|(a, _)| *a == addr).map(|(_, s)| *s);
+                assert_eq!(global.term_state("body", term, leaf), state);
+            }
+        }
     }
 }

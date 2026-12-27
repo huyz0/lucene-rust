@@ -1196,7 +1196,7 @@ fn a_wide_expansion_into_a_top_n_collector_keeps_the_first_documents() {
     let mut every: Vec<i32> = all.hits.iter().map(|h| h.0).collect();
     every.sort_unstable();
     assert_eq!(every.len(), 400, "term0000..term0399");
-    for n in [1, 5, 40] {
+    for n in [1, 2, 3, 5, 40] {
         let mut top = collector::TopDocsCollector::new(n);
         search_boolean_query_scored(
             &fields,
@@ -5492,5 +5492,191 @@ fn a_multi_term_clause_with_a_term_on_every_document_streams_that_term_alone() {
             "{clause:?} read every expanded term"
         );
         assert_eq!(searcher.count(&q).unwrap(), 5_000, "{clause:?}");
+    }
+}
+
+#[test]
+fn large_leaf_prefix_limits_the_cutoff_bitset_before_rare_terms() {
+    use lucene_index::document::{Document, Store, TextField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    {
+        let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+        let overlapping = (0..17)
+            .map(|n| format!("shared{n}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        for i in 0..256 {
+            let mut doc = Document::new();
+            let text = if i < 224 {
+                "prefixz".to_string()
+            } else {
+                format!("prefix{i}")
+            };
+            doc.add(TextField::new("body", text, Store::No));
+            let value = if i < 64 {
+                overlapping.as_str()
+            } else {
+                "other"
+            };
+            doc.add(TextField::new("overlap", value, Store::No));
+            writer.add_fields_document(&doc).unwrap();
+        }
+        writer.commit().unwrap();
+    }
+    let reader = crate::directory_reader::DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    let seg = &segments[0];
+    // 1,088 postings fill two 513-hit windows on paper. In reality
+    // all 17 terms share 64 documents, so a single word suffices.
+    let shared = Clause::Prefix(PrefixQuery::new("overlap", "shared"));
+    let mut top = collector::TopDocsCollector::with_total_hits_threshold(512, 0);
+    CUTOFF_WORDS.check(1..=1, || {
+        assert!(stream_constant_score_clause(
+            seg.fields,
+            seg.doc_in,
+            None,
+            Some(1_000_000),
+            &shared,
+            &mut top
+        )
+        .unwrap());
+    });
+    assert_eq!(top.total_hits().value, 64);
+    assert_eq!(top.top_docs().len(), 64);
+
+    let clause = Clause::Prefix(PrefixQuery::new("body", "prefix"));
+    // Simulate a large tail of documents missing this field. The early
+    // singletons in dictionary order would allocate four words, while
+    // the frequent term needs only one to establish the cutoff.
+    for (max_doc, words) in [(256, 4), (1_000_000, 1)] {
+        let mut top = collector::TopDocsCollector::with_total_hits_threshold(1, 0);
+        CUTOFF_WORDS.check(words..=words, || {
+            assert!(stream_constant_score_clause(
+                seg.fields,
+                seg.doc_in,
+                None,
+                Some(max_doc),
+                &clause,
+                &mut top
+            )
+            .unwrap());
+        });
+        assert_eq!(top.top_docs()[0].doc_id, 0);
+        assert_eq!(top.total_hits().value, 2);
+    }
+}
+
+#[test]
+fn wildcard_counts_only_distinct_live_hits_after_the_queue_fills() {
+    use lucene_codecs::postings::test_only_block_decode_counter as decodes;
+    use lucene_index::document::{Document, Store, TextField};
+    use lucene_index::index_writer::IndexWriter;
+    use lucene_index::merge_policy::upgrade::LATEST;
+
+    // The second term overlaps the first except at its last hit. The last few
+    // matches cross both a window and the collector's threshold.
+    let dir = lucene_store::ByteBuffersDirectory::new();
+    let mut writer = IndexWriter::open(&dir, Vec::new(), "Lucene104", LATEST).unwrap();
+    let mut live = FixedBitSet::new(5200);
+    for i in 0..5200 {
+        let mut doc = Document::new();
+        let text = match i {
+            5199 => "other",
+            5198 => "abce",
+            _ if i % 2 == 0 => "abcd abce",
+            _ => "abcd",
+        };
+        doc.add(TextField::new("body", text, Store::No));
+        doc.add(TextField::new(
+            "wide",
+            format!("term{:02}", i % 20),
+            Store::No,
+        ));
+        writer.add_fields_document(&doc).unwrap();
+        if i % 5 != 0 {
+            live.set(i);
+        }
+    }
+    writer.commit().unwrap();
+    let reader = crate::directory_reader::DirectoryReader::open(&dir).unwrap();
+    let opened = reader.open_segments().unwrap();
+    let segments = opened.as_open_segments();
+    assert_eq!(segments.len(), 1);
+    let seg = &segments[0];
+    // Force a full window with no live hits and a final partial window.
+    let mut last = FixedBitSet::new(5200);
+    last.set(5198);
+    for (pattern, mask, threshold, expected, first) in [
+        ("abc?", Some(&last), 100, 1, 5198),
+        ("ab?d", None, 10_000, 5198, 0),
+        ("abc?", None, 5000, 5001, 0),
+        ("ab?d", Some(&live), 10_000, 4158, 1),
+        ("abc?", Some(&live), 10_000, 4159, 1),
+    ] {
+        let mut top = collector::TopDocsCollector::with_total_hits_threshold(1, threshold);
+        let clause = Clause::Wildcard(WildcardQuery::new("body", pattern));
+        decodes::reset();
+        assert!(stream_constant_score_clause(
+            seg.fields,
+            seg.doc_in,
+            mask,
+            Some(5200),
+            &clause,
+            &mut top
+        )
+        .unwrap());
+        assert_eq!(top.total_hits().value, expected);
+        assert_eq!(top.top_docs()[0].doc_id, first);
+        if pattern == "ab?d" && mask.is_none() {
+            assert!(
+                decodes::count() <= 1,
+                "decoded beyond the first winning hit"
+            );
+        }
+    }
+
+    // Neither counting shortcut may treat an unreadable posting list
+    // as a collection of hits. Exercise both the one-list and merge paths.
+    let field = seg.fields.field("body").unwrap();
+    let mut broken = field.seek_term_state(b"abcd").unwrap().unwrap();
+    broken.meta.doc_start_fp = u64::MAX;
+    let other = field.seek_term_state(b"abce").unwrap().unwrap();
+    let terms = [(b"abcd".to_vec(), broken), (b"abce".to_vec(), other)];
+    for n in 1..=2 {
+        let mut top = collector::TopDocsCollector::with_total_hits_threshold(1, 10_000);
+        assert!(small_constant_score_union(
+            field,
+            &terms[..n],
+            seg.doc_in.unwrap(),
+            None,
+            10_001,
+            &mut top
+        )
+        .is_err());
+        assert_eq!(top.total_hits().value, 0);
+    }
+
+    // An undersized mask can end before the next 4,096-doc window.
+    // Test both the blended and all-postings unions.
+    let mut short = FixedBitSet::new(64);
+    short.set(42);
+    let clause = Clause::Prefix(PrefixQuery::new("wide", "term"));
+    for threshold in [1100, 10_000, u64::MAX] {
+        let mut top = collector::TopDocsCollector::with_total_hits_threshold(1, threshold);
+        assert!(stream_constant_score_clause(
+            seg.fields,
+            seg.doc_in,
+            Some(&short),
+            Some(5200),
+            &clause,
+            &mut top
+        )
+        .unwrap());
+        assert_eq!(top.total_hits().value, 1);
+        assert_eq!(top.top_docs()[0].doc_id, 42);
     }
 }

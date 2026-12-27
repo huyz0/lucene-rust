@@ -1116,6 +1116,37 @@ pub(crate) fn build_clauses<'a, 'q>(
             early[g][i] = Some(built_early);
         }
     }
+    // BooleanWeight.scorerSupplier rejects a leaf short of SHOULD
+    // suppliers before PointRangeQuery builds its doc set. Resolve only
+    // enough cheap terms to prove the minimum, reusing even the misses.
+    if q.minimum_should_match > 0
+        && q.must.is_empty()
+        && q.must_not.is_empty()
+        && prefix_run.1.is_empty()
+        && ctx.max_doc.is_some()
+        && matches!(q.filter.as_slice(), [Clause::PointsRange(_)])
+        && q.should.iter().all(|c| matches!(c, Clause::Term(_)))
+    {
+        let mut needed = q.minimum_should_match;
+        for (slot, clause) in early[2].iter_mut().zip(&q.should) {
+            let term = child(ctx, clause, boost, mode, child_top_level)?;
+            let present = term.is_some();
+            *slot = Some(term);
+            if present {
+                needed = needed.saturating_sub(1);
+                if needed == 0 {
+                    break;
+                }
+            }
+        }
+        if needed != 0 {
+            // A missing supplier must not mask a point configuration error.
+            if let [Clause::PointsRange(range)] = q.filter.as_slice() {
+                super::ranges::points_field(ctx, &range.field, 1, 8, true)?;
+            }
+            return Ok(None);
+        }
+    }
     for (g, (clauses, m, top, required)) in groups.iter().enumerate() {
         for (i, c) in clauses.iter().enumerate() {
             if let Some(pre) = early[g][i].take() {

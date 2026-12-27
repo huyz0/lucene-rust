@@ -700,11 +700,20 @@ fn stream_constant_score_clause<C: ScoringCollector>(
         // most of a segment's union anyway: build it as Lucene's
         // constant-score rewrite does (one bit-set pass over every posting)
         // rather than keep a sorted cutoff set of `2 * need` documents.
-        if terms.len() > 16 && need > CUTOFF_UNION_MAX_NEED {
-            if let Some(max_doc) = max_doc {
+        // At intermediate fills, amortize the blended rewrite only
+        // when the postings can fill two windows of candidates.
+        let crowded = total_doc_freq as u64 >= need.saturating_mul(2);
+        if let Some(max_doc) = max_doc {
+            // Even many lists may overlap on a handful of documents.
+            // Keep DocIdSetBuilder's sparse threshold for intermediate fills.
+            let dense = total_doc_freq >= i64::from(max_doc / 128);
+            if terms.len() > 16
+                && (need > CUTOFF_UNION_MAX_NEED || (need > 512 && crowded && dense))
+            {
                 return exec::multi_term::bitset_constant_score_union(
                     field_terms,
                     &terms,
+                    total_doc_freq,
                     doc_in,
                     live_docs,
                     max_doc,
@@ -721,6 +730,11 @@ fn stream_constant_score_clause<C: ScoringCollector>(
                 need,
                 collector,
             );
+        }
+        // A large sparse bitset can spend more time growing than
+        // collecting. Establish a low cutoff with a frequent term first.
+        if crowded && need <= 128 && max_doc.is_some_and(|n| n > 8 * 32 * 1024) {
+            small_union::lead_with_frequent_term(&mut terms);
         }
         return cutoff_constant_score_union(
             field_terms,
@@ -760,6 +774,7 @@ fn stream_constant_score_clause<C: ScoringCollector>(
         return exec::multi_term::bitset_constant_score_union(
             field_terms,
             &terms,
+            total_doc_freq,
             doc_in,
             live_docs,
             max_doc,
@@ -965,6 +980,9 @@ struct CutoffDocSet {
     len: usize,
 }
 
+#[cfg(test)]
+work_budget::counter!(CUTOFF_WORDS);
+
 impl CutoffDocSet {
     /// Sets `doc`'s bit; `true` when it was not already set.
     fn insert(&mut self, doc: i32) -> bool {
@@ -973,6 +991,8 @@ impl CutoffDocSet {
         };
         let (w, bit) = (idx >> 6, 1u64 << (idx & 63));
         if w >= self.words.len() {
+            #[cfg(test)]
+            CUTOFF_WORDS.add(w + 1 - self.words.len());
             self.words.resize(w + 1, 0);
         }
         if self.words[w] & bit != 0 {
@@ -2969,13 +2989,11 @@ work_budget::counter!(MASKED_BATCHES);
 /// Like TermStates.get, a recorded absence also saves a dictionary seek.
 /// Standalone scorers may have no reader statistics or only aggregate ones.
 fn scorer_term_state(
-    fields: &BlockTreeFields,
     field_terms: &blocktree::FieldTerms,
-    global: Option<&GlobalStats>,
-    field: &str,
+    saved: Option<Option<blocktree::SeekedTerm>>,
     term: &[u8],
 ) -> Result<Option<blocktree::SeekedTerm>> {
-    if let Some(state) = global.and_then(|g| g.term_state(field, term, fields)) {
+    if let Some(state) = saved {
         #[cfg(test)]
         SCORER_STATE_REUSES.add(1);
         return Ok(state);

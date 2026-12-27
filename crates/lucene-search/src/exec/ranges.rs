@@ -1524,6 +1524,9 @@ struct BitsRangeVisitor<const INVERSE: bool> {
     len: usize,
 }
 
+#[cfg(test)]
+crate::work_budget::counter!(POINT_COMPARISONS);
+
 impl<const INVERSE: bool> BitsRangeVisitor<INVERSE> {
     // Whole-leaf writes bounds-check the word once. Mask padding once
     // at the end in case a corrupt ID landed in the last partial word.
@@ -1671,7 +1674,18 @@ impl<const INVERSE: bool> IntersectVisitor for BitsRangeVisitor<INVERSE> {
         true
     }
 
+    // PointRangeQuery tests a shared packed value once per run.
+    fn visit_run(&mut self, docs: &[i32], value: &[u8]) {
+        #[cfg(test)]
+        POINT_COMPARISONS.add(1);
+        if self.matcher.matches(value) != INVERSE {
+            self.visit_many(docs);
+        }
+    }
+
     fn visit_with_value(&mut self, doc_id: i32, packed_value: &[u8]) {
+        #[cfg(test)]
+        POINT_COMPARISONS.add(1);
         if self.matcher.matches(packed_value) != INVERSE {
             self.doc(doc_id);
         }
@@ -1680,7 +1694,7 @@ impl<const INVERSE: bool> IntersectVisitor for BitsRangeVisitor<INVERSE> {
 
 /// The field's points and the segment's `maxDoc`, after
 /// `PointRangeQuery`/`PointInSetQuery`'s configuration checks.
-fn points_field<'a>(
+pub(super) fn points_field<'a>(
     ctx: &LeafContext<'a>,
     field: &str,
     num_dims: usize,
@@ -2711,6 +2725,10 @@ mod range_runs {
             },
             len: 131,
         };
+        POINT_COMPARISONS.check(2..=2, || {
+            visitor.visit_run(&[10, 11, 12], &crate::points_query::pack_i64(2));
+            visitor.visit_run(&[13, 14, 15], &crate::points_query::pack_i64(4));
+        });
         assert!(visitor.visit_range(1, 2));
         assert!(visitor.visit_range(60, 69));
         assert!(visitor.visit_range(131, 1));
@@ -2720,7 +2738,12 @@ mod range_runs {
         visitor.visit_many(&[-1, 1, 130, 131, 190, 192, i32::MAX]);
         let bits = FixedBitSet::from_words(visitor.finish(), 131);
         for doc in 0..131 {
-            let selected = matches!(doc, 1 | 2 | 5 | 7 | 60..=128 | 130);
+            let selected = matches!(doc, 1 | 2 | 5 | 7 | 60..=128 | 130)
+                || if INVERSE {
+                    (13..=15).contains(&doc)
+                } else {
+                    (10..=12).contains(&doc)
+                };
             assert_eq!(bits.get(doc), selected != INVERSE, "doc {doc}");
         }
         assert_eq!(bits.words()[2] & !7, 0);
