@@ -14,9 +14,9 @@ track dispatch independently of source anchors.
 | Tree | Files | Method declarations | Linked to one or more decisions | Without a decision |
 |---|---:|---:|---:|---:|
 | Java | 4,105 | 43,177 | 421 | 42,756 |
-| Rust | 2,178 | 52,805 | 518 | 52,287 |
+| Rust | 2,178 | 52,806 | 518 | 52,288 |
 
-The scan recorded 192,491 control-flow sites. All 3,705 existing inventory
+The scan recorded 192,500 control-flow sites. All 3,705 existing inventory
 keys have a corresponding declaration. The 42 additional top-level
 declarations are in benchmark-jmh (40), core.tests (1) and spatial-test-fixtures (1).
 They remain visible in the queue.

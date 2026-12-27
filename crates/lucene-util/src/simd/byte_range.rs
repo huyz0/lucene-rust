@@ -1,4 +1,4 @@
-//! Inclusive byte predicates for one-dimensional BKD leaves.
+//! Byte predicates for one-dimensional BKD leaves and dictionary suffixes.
 
 /// Bit i is set when byte i lies in the inclusive range. Reversed bounds match nothing.
 #[inline]
@@ -20,6 +20,45 @@ pub fn mask(block: &[u8; 32], lo: u8, hi: u8) -> u32 {
     block.iter().enumerate().fold(0, |bits, (i, &v)| {
         bits | (u32::from(lo <= v && v <= hi) << i)
     })
+}
+
+/// Search for a short literal at any byte offset. Each NEON lane tracks
+/// one candidate start across all the shifted loads. Only existence matters,
+/// so reduce the lanes once instead of extracting a bit mask per byte.
+#[cfg(all(target_arch = "aarch64", target_feature = "neon"))]
+#[inline]
+pub fn contains_literal<const N: usize>(bytes: &[u8], literal: [u8; N]) -> bool {
+    use std::arch::aarch64::*;
+
+    // A hit at the first byte needs only one narrow comparison. This
+    // also handles the empty literal before constructing any windows.
+    if bytes.starts_with(&literal) {
+        return true;
+    }
+    let Some(last) = bytes.len().checked_sub(N.saturating_add(15)) else {
+        return bytes.windows(N).skip(1).any(|window| window == literal);
+    };
+    let mut start = 0;
+    loop {
+        // SAFETY: NEON is enabled. start <= len - (N + 15) and
+        // offset < N leave at least 16 readable bytes. vld1q_u8
+        // accepts unaligned input.
+        unsafe {
+            let mut matches = vdupq_n_u8(u8::MAX);
+            for (offset, &byte) in literal.iter().enumerate() {
+                let lanes = vld1q_u8(bytes.as_ptr().add(start + offset));
+                matches = vandq_u8(matches, vceqq_u8(lanes, vdupq_n_u8(byte)));
+            }
+            if vmaxvq_u8(matches) != 0 {
+                return true;
+            }
+        }
+        if start == last {
+            return false;
+        }
+        // Overlap the last complete window to keep every load in bounds.
+        start = start.saturating_add(16).min(last);
+    }
 }
 
 /// Count matching suffixes, including any short tail.
