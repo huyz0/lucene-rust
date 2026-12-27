@@ -1,4 +1,0 @@
-SQLite integrity, source hashes, declaration counts, prior IDs, reviewer fields and 1558 links verified.
-Working set {'anchor overlap only': 551, 'open': 95639}
-Reviewers per finding {1: 22, 2: 18}
-History links {'pre-split path': 29, 'related span implementation': 1, 'same path': 167}
