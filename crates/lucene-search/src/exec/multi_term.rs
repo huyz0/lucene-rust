@@ -751,6 +751,7 @@ pub(crate) fn sparse_constant_score_union<C: crate::collector::ScoringCollector>
 pub(crate) fn bitset_constant_score_union<C: crate::collector::ScoringCollector>(
     field_terms: &lucene_codecs::blocktree::FieldTerms,
     terms: &[(Vec<u8>, SeekedTerm)],
+    total_doc_freq: i64,
     doc_in: &lucene_codecs::postings::DocInput<'_>,
     live_docs: Option<&FixedBitSet>,
     max_doc: i32,
@@ -758,12 +759,16 @@ pub(crate) fn bitset_constant_score_union<C: crate::collector::ScoringCollector>
 ) -> Result<bool> {
     // An exhaustive count (`TotalHitCountCollector`) reads every posting
     // anyway: one set of every term, by popcount, as `DocIdStream.count()`.
-    if collector.score_mode().is_exhaustive() {
+    // Even with a finite threshold, no posting can be skipped if the
+    // sum of the term frequencies cannot fill the collector.
+    if collector.score_mode().is_exhaustive()
+        || collector
+            .constant_score_hits_needed()
+            .is_some_and(|n| total_doc_freq as u64 <= n)
+    {
         let mut words = union_words(field_terms, terms, doc_in, max_doc)?;
         if let Some(live) = live_docs {
-            for (w, l) in words.iter_mut().zip(live.words()) {
-                *w &= *l;
-            }
+            crate::small_union::retain_live(&mut words, live, 0);
         }
         let mut remaining: u64 = words.iter().map(|w| u64::from(w.count_ones())).sum();
         if collector.add_hits(remaining) {
@@ -788,7 +793,13 @@ pub(crate) fn bitset_constant_score_union<C: crate::collector::ScoringCollector>
     // The terms kept as iterators: the highest `docFreq`s, as the blended
     // wrapper's queue keeps them.
     let mut by_freq: Vec<usize> = (0..terms.len()).collect();
-    by_freq.sort_by_key(|&i| std::cmp::Reverse(terms[i].1.stats.doc_freq));
+    // Only membership in the leading group matters. Preserve the
+    // previous stable tie order without sorting the long tail.
+    if by_freq.len() > BOOLEAN_REWRITE_TERM_COUNT_THRESHOLD {
+        by_freq.select_nth_unstable_by_key(BOOLEAN_REWRITE_TERM_COUNT_THRESHOLD, |&i| {
+            (std::cmp::Reverse(terms[i].1.stats.doc_freq), i)
+        });
+    }
     let mut lazy = vec![false; terms.len()];
     for &i in by_freq.iter().take(BOOLEAN_REWRITE_TERM_COUNT_THRESHOLD) {
         lazy[i] = terms[i].1.singleton_doc().is_none() && terms[i].1.stats.doc_freq > 1;
@@ -839,9 +850,7 @@ pub(crate) fn bitset_constant_score_union<C: crate::collector::ScoringCollector>
             }
         }
         if let Some(live) = live_docs {
-            for (w, l) in words[wi..stop].iter_mut().zip(&live.words()[wi..]) {
-                *w &= *l;
-            }
+            crate::small_union::retain_live(&mut words[wi..stop], live, wi);
         }
         while wi < stop {
             let need = collector.constant_score_hits_needed();

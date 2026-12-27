@@ -400,6 +400,11 @@ impl<'a> FuzzyMatch<'a> {
             .clone()
     }
 
+    /// FuzzyTermsEnum.matches(term, 0) compares the original bytes.
+    pub(crate) fn exact(&self, candidate: &[u8]) -> bool {
+        self.term.as_ref() == candidate
+    }
+
     /// The target term's fixed, non-fuzzy prefix as bytes -- the first
     /// `prefix_length` **codepoints**, clamped to the term's own length.
     /// Every matching candidate must start with exactly this run, since real

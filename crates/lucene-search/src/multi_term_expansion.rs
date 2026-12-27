@@ -89,6 +89,9 @@ pub(super) struct ExpandedTerm {
     /// the queue into clauses, and [`fuzzy_doc_scores`] does it there too.
     pub(super) boost: f32,
     pub(super) doc_freq: i64,
+    // Only competitive hits, in leaf order. Eviction drops their states
+    // along with the term, just like TopTermsRewrite.
+    pub(super) states: Vec<(usize, blocktree::SeekedTerm)>,
 }
 
 /// The result of expanding a [`FuzzyQuery`] against one segment's field: the
@@ -177,7 +180,7 @@ pub(super) fn fuzzy_expanded_terms_instrumented(
         query.transpositions,
     );
     let mut collector = FuzzyTopTerms::new(query, &pattern);
-    let final_max_edits = collector.collect_segment(field_terms, &pattern, prune)?;
+    let final_max_edits = collector.collect_segment(field_terms, &pattern, prune, None)?;
     Ok((
         collector.finish(field_terms.doc_count as i64),
         final_max_edits,
@@ -279,7 +282,13 @@ impl FuzzyTopTerms {
     /// `collectTerms`' body for one accepted term with its `boost` and
     /// `docFreq`: whether it was inserted into the queue (and so may have
     /// moved its bottom).
-    pub(super) fn offer(&mut self, term: &[u8], boost: f32, doc_freq: i64) -> bool {
+    pub(super) fn offer(
+        &mut self,
+        term: &[u8],
+        boost: f32,
+        doc_freq: i64,
+        state: Option<(usize, blocktree::SeekedTerm)>,
+    ) -> bool {
         // `collectTerms`' own rejection, *before* the visited-term lookup:
         // once the queue is full, a term that cannot beat the worst entry
         // is dropped without being inserted -- and, in a second leaf,
@@ -320,6 +329,7 @@ impl FuzzyTopTerms {
             .filter(|e| e.boost == boost && e.term == term)
         {
             entry.doc_freq = entry.doc_freq.saturating_add(doc_freq);
+            entry.states.extend(state);
             return false;
         }
         self.queue.insert(
@@ -328,6 +338,7 @@ impl FuzzyTopTerms {
                 boost,
                 term: term.to_vec(),
                 doc_freq,
+                states: state.into_iter().collect(),
             },
         );
         // `if (stQueue.size() > maxSize) { st = stQueue.poll(); visitedTerms
@@ -352,7 +363,7 @@ impl FuzzyTopTerms {
     ) {
         for (term, doc_freq) in terms {
             if let Some(ed) = pattern.edits_within(term, pattern.max_edits()) {
-                self.offer(term, pattern.boost_from_edits(term, ed), doc_freq);
+                self.offer(term, pattern.boost_from_edits(term, ed), doc_freq, None);
             }
         }
     }
@@ -368,6 +379,7 @@ impl FuzzyTopTerms {
         field_terms: &lucene_codecs::blocktree::FieldTerms,
         pattern: &FuzzyMatch<'_>,
         prune: bool,
+        ord: Option<usize>,
     ) -> Result<u8> {
         // `FuzzyTermsEnum`'s constructor: a *fresh* enum per leaf, starting
         // from the query's own `maxEdits`, then immediately
@@ -384,14 +396,19 @@ impl FuzzyTopTerms {
                 walk.set_max_edits(tightened);
             }
         }
-        while let Some(next) = walk.next() {
-            let (term, stats) = next?;
+        while let Some(next) = walk.next_state() {
+            let (term, state) = next?;
             // `FuzzyTermsEnum.next` sets `boostAtt` from the `ed` it has
             // already computed; the walk carries the same distance out so this
             // does not run the banded DP a second time per accepted term.
             let boost = pattern.boost_from_edits(&term, walk.last_edits());
 
-            if !self.offer(&term, boost, stats.doc_freq as i64) {
+            if !self.offer(
+                &term,
+                boost,
+                i64::from(state.stats.doc_freq),
+                ord.map(|i| (i, state)),
+            ) {
                 continue;
             }
 
@@ -462,6 +479,15 @@ pub(crate) fn fuzzy_expansion_across_leaves(
     query: &FuzzyQuery,
     doc_count: i64,
 ) -> Result<FuzzyCollectionStats> {
+    Ok(collect_fuzzy_leaves(field_terms, query, doc_count, false)?.collection_stats())
+}
+
+pub(super) fn collect_fuzzy_leaves(
+    field_terms: &[&blocktree::FieldTerms],
+    query: &FuzzyQuery,
+    doc_count: i64,
+    save_states: bool,
+) -> Result<FuzzyExpansion> {
     query.check()?;
     let pattern = FuzzyMatch::new(
         &query.term,
@@ -470,19 +496,24 @@ pub(crate) fn fuzzy_expansion_across_leaves(
         query.transpositions,
     );
     let mut collector = FuzzyTopTerms::new(query, &pattern);
-    for leaf in field_terms {
-        collector.collect_segment(leaf, &pattern, true)?;
+    for (ord, leaf) in field_terms.iter().enumerate() {
+        collector.collect_segment(leaf, &pattern, true, save_states.then_some(ord))?;
     }
-    let expansion = collector.finish(doc_count);
-    Ok(FuzzyCollectionStats {
-        terms: expansion
-            .terms
-            .iter()
-            .map(|t| (t.term.clone(), t.boost))
-            .collect(),
-        blended_doc_freq: expansion.blended_doc_freq,
-        doc_count: expansion.doc_count,
-    })
+    Ok(collector.finish(doc_count))
+}
+
+impl FuzzyExpansion {
+    pub(super) fn collection_stats(&self) -> FuzzyCollectionStats {
+        FuzzyCollectionStats {
+            terms: self
+                .terms
+                .iter()
+                .map(|t| (t.term.clone(), t.boost))
+                .collect(),
+            blended_doc_freq: self.blended_doc_freq,
+            doc_count: self.doc_count,
+        }
+    }
 }
 
 /// One selected term as [`bench_only_fuzzy_expansion`] reports it:
@@ -606,26 +637,24 @@ pub(super) fn try_fuzzy_bulk<C: ScoringCollector>(
     let Some(field_terms) = fields.field(&query.field) else {
         return Ok(true); // no such field: nothing matches
     };
-    let (selected, blended_doc_freq, doc_count) = match global.and_then(|g| g.fuzzy(query)) {
-        Some(g) => (g.terms.clone(), g.blended_doc_freq, g.doc_count),
+    // TopTermsRewrite shares the selected terms across every leaf.
+    let local;
+    let selected = match global.and_then(|g| g.fuzzy(query)) {
+        Some(g) => g,
         None => {
-            let expansion = fuzzy_expanded_terms(field_terms, query)?;
-            (
-                expansion
-                    .terms
-                    .iter()
-                    .map(|t| (t.term.clone(), t.boost))
-                    .collect::<Vec<_>>(),
-                expansion.blended_doc_freq,
-                expansion.doc_count,
-            )
+            local = fuzzy_expanded_terms(field_terms, query)?.collection_stats();
+            &local
         }
     };
-    let idf = similarity::idf(blended_doc_freq, doc_count);
-    let mut legs: Vec<bulk_scorer::TermLeg<'_>> = Vec::with_capacity(selected.len());
-    for (term, raw_boost) in &selected {
-        let Some(seeked) =
-            crate::scorer_term_state(fields, field_terms, global, &query.field, term)?
+    let idf = similarity::idf(selected.blended_doc_freq, selected.doc_count);
+    let mut legs: Vec<bulk_scorer::TermLeg<'_>> = Vec::with_capacity(selected.terms.len());
+    let saved = global.map(|g| g.leaf_states(&query.field, fields));
+    for (term, raw_boost) in &selected.terms {
+        let Some(seeked) = crate::scorer_term_state(
+            field_terms,
+            saved.as_ref().and_then(|lookup| lookup(term)),
+            term,
+        )?
         else {
             continue;
         };

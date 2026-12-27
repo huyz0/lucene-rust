@@ -453,6 +453,7 @@ fn multi_term_union(
     crate::exec::multi_term::bitset_constant_score_union(
         field_terms,
         &terms,
+        total_doc_freq,
         doc_in,
         seg.live_docs,
         max,

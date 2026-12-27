@@ -110,7 +110,7 @@ use std::sync::{Arc, Mutex};
 use lucene_store::codec_util::{self, ID_LENGTH};
 use lucene_store::data_input::{DataInput, SliceInput};
 
-use crate::automaton::{ByteDfa, CompiledDfa, DfaWalker, LazyDfa, TermAutomaton, Verdict, DEAD};
+use crate::automaton::{CompiledDfa, DfaWalker, LazyDfa, TermAutomaton, Verdict, DEAD};
 use crate::field_infos::{FieldInfos, IndexOptions};
 use crate::fuzzy::FuzzyMatch;
 use crate::postings::{self, DocInput, Postings, TermMetadata};
@@ -971,6 +971,7 @@ impl Frame {
 
     /// Reads the next entry's suffix length and advances the suffix cursor
     /// past its bytes, bounds-checking both regions.
+    #[inline(always)]
     fn take_suffix(&mut self, suffix_length: usize) -> Result<()> {
         self.suffix_length = suffix_length;
         self.start_byte_pos = self.suffixes_pos;
@@ -1091,9 +1092,10 @@ impl Frame {
     /// sees `next_ent == ent_count` and decides.
     // ARITH: the guard leaves `0 <= next_ent < ent_count <= i32::MAX`
     // (`ENT_COUNT`), so `next_ent + 1` cannot overflow; `term_block_ord`
-    // counts terms within this block and is bounded by `ent_count`.
+    // counts terms within this block and is bounded by `ent_count`. The
+    // length cursor increments only after a successful slice lookup.
     #[allow(clippy::arithmetic_side_effects)]
-    #[inline]
+    #[inline(always)]
     fn next_entry(&mut self) -> Result<bool> {
         if self.next_ent < 0 || self.next_ent >= self.ent_count as i32 {
             return Err(Error::Store(lucene_store::Error::Corrupted(
@@ -1101,11 +1103,16 @@ impl Frame {
             )));
         }
         self.next_ent += 1;
-        let code = read_vint_at(
-            &self.suffix_length_bytes[..self.suffix_length_bytes_len],
-            &mut self.suffix_lengths_pos,
-            "suffix lengths",
-        )? as u32;
+        // Most suffix lengths fit one byte. Keep that case in the
+        // intersection loop and share the full VInt decoder for the rest.
+        let lengths = &self.suffix_length_bytes[..self.suffix_length_bytes_len];
+        let code = match lengths.get(self.suffix_lengths_pos) {
+            Some(&b) if b < 128 => {
+                self.suffix_lengths_pos += 1;
+                u32::from(b)
+            }
+            _ => read_vint_at(lengths, &mut self.suffix_lengths_pos, "suffix lengths")? as u32,
+        };
         if self.is_leaf_block {
             self.take_suffix(code as usize)?;
             return Ok(false);
@@ -2442,6 +2449,8 @@ impl<'a> TermsEnum<'a> {
     /// `>= target` and report whether that was an exact match, a ceiling
     /// match, or that no such term exists.
     pub fn try_seek_ceil(&mut self, target: &[u8]) -> Result<SeekStatus> {
+        #[cfg(test)]
+        CEIL_SEEKS.set(CEIL_SEEKS.get().saturating_add(1));
         self.ste().seek_ceil(target)
     }
 
@@ -2886,7 +2895,7 @@ impl FieldTerms {
 
     /// Whether a reader view hides `term` ([`BlockTreeFields::without_terms`]).
     #[inline]
-    fn term_hidden(&self, term: &[u8]) -> bool {
+    pub fn term_hidden(&self, term: &[u8]) -> bool {
         self.hidden_terms.as_ref().is_some_and(|h| h.contains(term))
     }
 
@@ -3996,35 +4005,7 @@ impl<'a> FuzzyIntersect<'a> {
     }
 }
 
-impl Iterator for FuzzyIntersect<'_> {
-    type Item = Result<(Vec<u8>, TermStats)>;
-
-    fn next(&mut self) -> Option<Self::Item> {
-        match &mut self.walk {
-            FuzzyWalk::Dfa(walk, matcher) => loop {
-                match walk.next()? {
-                    Ok((term, seeked)) => {
-                        if let Some(after) = &self.resume_after {
-                            if term.as_slice() <= after.as_slice() {
-                                continue;
-                            }
-                            self.resume_after = None;
-                        }
-                        if matcher.matches(&term) {
-                            self.last_term.clear();
-                            self.last_term.extend_from_slice(&term);
-                            return Some(Ok((term, seeked.stats)));
-                        }
-                    }
-                    Err(e) => return Some(Err(e)),
-                }
-            },
-            FuzzyWalk::Scan(scan) => scan.next().map(|r| r.map(|(t, s)| (t, s.stats))),
-        }
-    }
-}
-
-/// A [`TermMatcher`] with a superset [`ByteDfa`] in front of it -- what
+/// A [`TermMatcher`] with a superset [`crate::automaton::ByteDfa`] in front of it -- what
 /// `CompiledAutomaton` gives `IntersectTermsEnum`.
 ///
 /// The DFA is walked incrementally over the sorted terms ([`DfaWalker`]), so
@@ -4039,18 +4020,18 @@ impl Iterator for FuzzyIntersect<'_> {
 /// `automaton`'s limits; the wrapper then defers to the exact matcher alone.
 struct DfaFiltered<M: TermMatcher> {
     inner: M,
-    dfa: Option<(std::sync::Arc<ByteDfa>, DfaWalker)>,
+    dfa: Option<(std::sync::Arc<CompiledDfa>, DfaWalker)>,
     /// The dead-prefix length [`Self::matches`] found for the term it was
     /// last handed, for [`TermMatcher::dead_prefix_len`] on the same term.
     last_dead: Option<usize>,
 }
 
 impl<M: TermMatcher> DfaFiltered<M> {
-    fn new(inner: M, dfa: Option<std::sync::Arc<ByteDfa>>) -> Self {
+    fn new(inner: M, dfa: Option<std::sync::Arc<CompiledDfa>>) -> Self {
         Self {
             inner,
             dfa: dfa.map(|d| {
-                let w = DfaWalker::new(&d);
+                let w = DfaWalker::new(&d.dfa);
                 (d, w)
             }),
             last_dead: None,
@@ -4072,7 +4053,7 @@ impl<M: TermMatcher> TermMatcher for DfaFiltered<M> {
 
     fn matches(&mut self, term: &[u8]) -> bool {
         if let Some((dfa, walker)) = self.dfa.as_mut() {
-            match walker.feed(dfa, term) {
+            match walker.feed(&dfa.dfa, term) {
                 Verdict::DeadAt(k) => {
                     self.last_dead = Some(k);
                     return false;
@@ -4098,7 +4079,7 @@ impl<M: TermMatcher> TermMatcher for DfaFiltered<M> {
     fn skip_target(&self, term: &[u8]) -> Option<Option<Vec<u8>>> {
         let (dfa, walker) = self.dfa.as_ref()?;
         let dead_at = self.last_dead?;
-        Some(walker.next_live_after(dfa, term, dead_at))
+        Some(walker.next_live_after(&dfa.dfa, term, dead_at))
     }
 }
 /// Attempts before [`Intersect`] judges whether skipping is paying.
@@ -4328,7 +4309,7 @@ impl<M: TermMatcher> Iterator for Intersect<'_, M> {
 }
 
 /// `IntersectTermsEnum`: the term dictionary walked in lockstep with a
-/// [`ByteDfa`], block by block.
+/// [`crate::automaton::ByteDfa`], block by block.
 ///
 /// Each frame of the walk remembers the automaton state its block's shared
 /// prefix leads to, and every entry is judged by running only its *suffix*
@@ -4343,9 +4324,10 @@ impl<M: TermMatcher> Iterator for Intersect<'_, M> {
 /// term (all of its bytes, found by comparing it with the previous one)
 /// through a [`DfaWalker`] and could only skip by re-seeking from the root.
 pub struct DfaIntersect<'a, A: TermAutomaton> {
-    field: &'a FieldTerms,
-    st: EnumState,
+    // Reuse the field's frame buffers just as a prefix scan does.
+    terms: TermsEnum<'a>,
     compiled: A,
+    literal_tail: Option<crate::wildcard::LiteralTail>,
     /// `states[ord]`: the automaton state after frame `ord`'s block prefix.
     states: Vec<u32>,
     /// `nodes[ord]`: the index trie node for frame `ord`'s prefix, when the
@@ -4375,12 +4357,9 @@ impl<'a, A: TermAutomaton> DfaIntersect<'a, A> {
     /// dictionary, ill-formed UTF-8 terms included.
     fn new(field: &'a FieldTerms, compiled: A) -> Self {
         Self {
-            field,
-            st: EnumState {
-                current: -1,
-                ..EnumState::default()
-            },
+            terms: field.iter(),
             compiled,
+            literal_tail: None,
             states: Vec::new(),
             nodes: Vec::new(),
             rest_dead: Vec::new(),
@@ -4388,24 +4367,6 @@ impl<'a, A: TermAutomaton> DfaIntersect<'a, A> {
             started: false,
             done: false,
         }
-    }
-
-    fn ste(&mut self) -> SegmentTermsEnum<'_> {
-        SegmentTermsEnum {
-            field: self.field,
-            st: &mut self.st,
-        }
-    }
-
-    /// Records the block just loaded into frame `ord`; see [`Self::visited`].
-    fn record_load(&mut self, ord: usize) -> Result<()> {
-        if !self.visited.insert(self.st.stack[ord].fp) {
-            return Err(Error::Store(lucene_store::Error::Corrupted(
-                "term dictionary walk reached the same block twice: the term index points back into blocks already walked"
-                    .into(),
-            )));
-        }
-        Ok(())
     }
 
     fn set_state(&mut self, ord: usize, state: u32, node: Option<IndexNode>) {
@@ -4433,10 +4394,10 @@ impl<'a, A: TermAutomaton> DfaIntersect<'a, A> {
     }
 
     fn seek_live_floor_unbudgeted(&mut self, ord: usize, from: u32) -> Result<bool> {
-        let index = self.field.index.trie_bytes();
-        let tim = self.field.tim();
+        let index = self.terms.field.index.trie_bytes();
+        let tim = self.terms.field.tim();
         let s = self.states[ord];
-        let f = &mut self.st.stack[ord];
+        let f = &mut self.terms.st.stack[ord];
         if !f.is_floor {
             if from == 0 {
                 f.load_block(tim)?;
@@ -4486,22 +4447,19 @@ impl<'a, A: TermAutomaton> DfaIntersect<'a, A> {
         if !self.started {
             self.started = true;
             let start = self.compiled.start();
-            if start == DEAD || self.field.num_terms == 0 {
+            if start == DEAD || self.terms.field.num_terms == 0 {
                 self.done = true;
                 return Ok(None);
             }
-            let mut ste = self.ste();
-            let root = ste.root()?;
-            ste.push_frame_node(&root, 0)?;
-            self.set_state(0, start, Some(root));
+            self.start_block(start)?;
             if !self.seek_live_floor(0, 0)? {
                 self.done = true;
                 return Ok(None);
             }
         }
         'blocks: loop {
-            let ord = self.st.current.max(0) as usize;
-            let f = &mut self.st.stack[ord];
+            let ord = self.terms.st.current.max(0) as usize;
+            let f = &mut self.terms.st.stack[ord];
             if f.next_ent == f.ent_count as i32 || self.rest_dead[ord] {
                 if !f.is_last_in_floor && !self.rest_dead[ord] {
                     let from = f.next_floor_label;
@@ -4511,20 +4469,20 @@ impl<'a, A: TermAutomaton> DfaIntersect<'a, A> {
                 }
                 if ord == 0 {
                     self.done = true;
-                    self.st.on_term = false;
+                    self.terms.st.on_term = false;
                     return Ok(None);
                 }
                 // The parent's cursor is already just past the sub-block
                 // entry that led here: a depth-first walk never moves it.
-                self.st.current -= 1;
+                self.terms.st.current -= 1;
                 continue;
             }
             // IntersectTermsEnum keeps the outgoing transitions of the
-            // prefix state while it scans one block. Reuse its upper bound
+            // prefix state while it scans one block. Reuse its bounds
             // across rejected suffixes, including whole dead subtrees.
             let prefix_state = self.states[ord];
             let total = self.compiled.utf8_total(prefix_state);
-            let mut last = None;
+            let mut bounds = None;
             let (is_sub, s) = loop {
                 if f.next_ent == f.ent_count as i32 {
                     continue 'blocks;
@@ -4539,14 +4497,22 @@ impl<'a, A: TermAutomaton> DfaIntersect<'a, A> {
                     continue;
                 }
                 if let Some(&first) = suffix.first() {
-                    let max = match last {
-                        Some(max) => max,
+                    let (min, max) = match bounds {
+                        Some(pair) => pair,
                         None => {
                             let max = self.compiled.last_live_byte(s).ok_or_else(too_complex)?;
-                            last = Some(max);
-                            max
+                            let min = self
+                                .compiled
+                                .first_live_from(s, 0)
+                                .ok_or_else(too_complex)?
+                                .unwrap_or(0);
+                            bounds = Some((min, max));
+                            (min, max)
                         }
                     };
+                    if first < min {
+                        continue;
+                    }
                     if max.is_none_or(|max| first > max) {
                         self.rest_dead[ord] = true;
                         continue 'blocks;
@@ -4564,14 +4530,14 @@ impl<'a, A: TermAutomaton> DfaIntersect<'a, A> {
             };
             if is_sub {
                 let (sub_fp, length) = (f.last_sub_fp, f.prefix_length + f.suffix_length);
-                f.fill_term(&mut self.st.term);
+                f.fill_term(&mut self.terms.st.term);
                 // The child's trie node, reached from this frame's by the
                 // entry's suffix bytes: it carries the floor data. Accepted
                 // only when it names the very block the entry points at.
-                let terms_index = &self.field.index;
+                let terms_index = &self.terms.field.index;
                 let index = terms_index.trie_bytes();
                 let mut node = self.nodes.get(ord).cloned().flatten();
-                for &b in &self.st.term.get()[self.st.stack[ord].prefix_length..] {
+                for &b in &self.terms.st.term.get()[self.terms.st.stack[ord].prefix_length..] {
                     node = match node {
                         Some(n) => terms_index.child(index, &n, b)?,
                         None => None,
@@ -4581,23 +4547,23 @@ impl<'a, A: TermAutomaton> DfaIntersect<'a, A> {
                     Some(n) if terms_index.block_fp(&n)? == Some(sub_fp as u64) => Some(n),
                     _ => None,
                 };
-                let mut ste = self.ste();
+                let mut ste = self.terms.ste();
                 match &node {
                     Some(n) => ste.push_frame_node(n, length)?,
                     None => ste.push_next_frame(sub_fp, length)?,
                 }
-                let child = self.st.current.max(0) as usize;
+                let child = self.terms.st.current.max(0) as usize;
                 self.set_state(child, s, node);
                 if !self.seek_live_floor(child, 0)? {
-                    self.st.current -= 1;
+                    self.terms.st.current -= 1;
                 }
                 continue;
             }
-            f.fill_term(&mut self.st.term);
-            self.st.on_term = true;
-            let (stats, meta) = self.ste().stats_and_meta()?;
+            f.fill_term(&mut self.terms.st.term);
+            self.terms.st.on_term = true;
+            let (stats, meta) = self.terms.ste().stats_and_meta()?;
             return Ok(Some((
-                self.st.term.get().to_vec(),
+                self.terms.st.term.get().to_vec(),
                 SeekedTerm { stats, meta },
             )));
         }
@@ -5710,9 +5676,15 @@ pub fn open_shared(
 }
 
 mod ahead;
+mod fuzzy_walk;
 mod wildcard_walk;
 
 mod positions;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+std::thread_local! {
+    static CEIL_SEEKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}

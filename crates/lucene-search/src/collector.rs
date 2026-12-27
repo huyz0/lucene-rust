@@ -547,6 +547,39 @@ impl MaxScoreAccumulator {
     }
 }
 
+/// Small queues expose their sorted slice directly. Large ones use Java's
+/// packed score and inverted doc ID, so every sift compares single integers.
+#[derive(Debug, Clone)]
+enum HitQueue {
+    Sorted(Vec<ScoreDoc>),
+    Heap(Vec<i64>),
+}
+
+impl HitQueue {
+    fn new(top_n: usize) -> Self {
+        if top_n > SORTED_MAX {
+            Self::Heap(Vec::new())
+        } else {
+            Self::Sorted(Vec::new())
+        }
+    }
+
+    #[inline]
+    fn len(&self) -> usize {
+        match self {
+            Self::Sorted(h) => h.len(),
+            Self::Heap(h) => h.len(),
+        }
+    }
+
+    fn decode(code: i64) -> ScoreDoc {
+        ScoreDoc {
+            doc_id: doc_score_encoder::doc_id(code),
+            score: doc_score_encoder::to_score(code),
+        }
+    }
+}
+
 /// `TopScoreDocCollector`-equivalent: keeps the top `n` `(doc_id, score)` hits
 /// by score (ties broken by lower doc ID, matching real Lucene's `HitQueue` —
 /// see [`rank_order`]), discarding everything else.
@@ -555,7 +588,7 @@ impl MaxScoreAccumulator {
 /// plain `Vec`, a new hit shifted into place from the end, which beats a heap
 /// at small sizes and when hits land near the end (equal or falling scores).
 /// A larger `top_n`, or a full list above [`ALWAYS_SORTED`] once an insert
-/// lands far from the end, keeps `hits` as a binary min-heap with the worst kept hit
+/// lands far from the end, keeps `hits` as a four-way min-heap with the worst kept hit
 /// at the root (Java's `HitQueue`), so an insert costs `O(log n)`;
 /// [`TopDocsCollector::top_docs`] sorts a copy once on first read.
 /// Both keep the same set: a hit enters only when it outranks the worst kept
@@ -565,13 +598,10 @@ pub struct TopDocsCollector {
     top_n: usize,
     /// Best-first while a sorted list, else a min-heap whose root is the
     /// worst kept hit (see `heap_ordered`).
-    hits: Vec<ScoreDoc>,
+    hits: HitQueue,
     /// `hits` sorted best-first, built on the first [`Self::top_docs`] read of
     /// a heap-ordered collector and dropped by the next insert.
     sorted: OnceLock<Vec<ScoreDoc>>,
-    /// Where the worst kept hit sits in a full `hits`: the root of a heap,
-    /// the end of a sorted list.
-    worst_at: usize,
     /// Every document handed to [`ScoringCollector::collect`], kept or not --
     /// real `TopScoreDocCollector`'s `totalHits`.
     total_hits: u64,
@@ -623,9 +653,8 @@ impl TopDocsCollector {
     pub fn new(top_n: usize) -> Self {
         Self {
             top_n,
-            hits: Vec::new(),
+            hits: HitQueue::new(top_n),
             sorted: OnceLock::new(),
-            worst_at: worst_at(top_n),
             total_hits: 0,
             total_hits_threshold: 0,
             total_hits_relation: TotalHitsRelation::EqualTo,
@@ -649,9 +678,8 @@ impl TopDocsCollector {
     pub fn with_total_hits_threshold(top_n: usize, total_hits_threshold: u64) -> Self {
         Self {
             top_n,
-            hits: Vec::new(),
+            hits: HitQueue::new(top_n),
             sorted: OnceLock::new(),
-            worst_at: worst_at(top_n),
             total_hits: 0,
             total_hits_threshold: total_hits_threshold.max(top_n as u64),
             total_hits_relation: TotalHitsRelation::EqualTo,
@@ -736,93 +764,118 @@ impl TopDocsCollector {
     /// This is capped at `top_n` and is **not** a hit count; for that, and for
     /// whether it is exact, see [`Self::total_hits`].
     pub fn top_docs(&self) -> &[ScoreDoc] {
-        if !self.heap_ordered() {
-            return &self.hits;
+        match &self.hits {
+            HitQueue::Sorted(h) => h,
+            HitQueue::Heap(h) => self.sorted.get_or_init(|| {
+                let mut codes = h.clone();
+                codes.sort_unstable();
+                codes.reverse();
+                codes.into_iter().map(HitQueue::decode).collect()
+            }),
         }
-        self.sorted.get_or_init(|| {
-            let mut v = self.hits.clone();
-            v.sort_unstable_by(|a, b| rank_order(b, a));
-            v
-        })
     }
 
-    /// Whether `hits` is a heap rather than a sorted list.
-    #[inline]
+    #[cfg(test)]
     fn heap_ordered(&self) -> bool {
-        // A one-hit queue is the same either way.
-        self.worst_at == 0 && self.top_n > 1
+        matches!(self.hits, HitQueue::Heap(_))
     }
 
     /// The worst kept hit. Only called on a full, non-empty queue.
     #[inline]
     fn worst(&self) -> ScoreDoc {
-        self.hits[self.worst_at]
+        match &self.hits {
+            HitQueue::Sorted(h) => *h.last().expect("full queue"),
+            HitQueue::Heap(h) => HitQueue::decode(h[0]),
+        }
     }
 
     /// Adds `candidate`, evicting the worst kept hit when the queue is full.
     /// The caller has checked that it outranks that hit.
     fn insert_hit(&mut self, candidate: ScoreDoc) {
-        if !self.heap_ordered() {
-            let full = self.hits.len() == self.top_n;
-            if full {
-                self.hits.pop();
+        let h = match &mut self.hits {
+            HitQueue::Heap(h) => h,
+            HitQueue::Sorted(h) => {
+                let full = h.len() == self.top_n;
+                if full {
+                    h.pop();
+                }
+                // Shift the hits it outranks one place down, from the end: a new
+                // hit usually lands near the end (it beat the worst), and an
+                // open-coded shift of a few elements beats `Vec::insert`'s call
+                // into `memmove`.
+                h.push(candidate);
+                let mut i = h.len() - 1;
+                while i > 0 && rank_order(&h[i - 1], &candidate) != std::cmp::Ordering::Greater {
+                    h[i] = h[i - 1];
+                    i -= 1;
+                }
+                h[i] = candidate;
+                // A hit landing far from the end (scores that rise as the
+                // collection goes on) costs the list `O(n)`: on the first such
+                // insert into a full queue it becomes a heap for good. The list
+                // read in reverse, worst first, already is one.
+                if full && self.top_n > ALWAYS_SORTED && h.len() - 1 - i > SHIFT_TO_HEAP {
+                    let sorted = std::mem::take(h);
+                    self.hits = HitQueue::Heap(
+                        sorted
+                            .into_iter()
+                            .rev()
+                            .map(|hit| doc_score_encoder::encode(hit.doc_id, hit.score))
+                            .collect(),
+                    );
+                }
+                return;
             }
-            // Shift the hits it outranks one place down, from the end: a new
-            // hit usually lands near the end (it beat the worst), and an
-            // open-coded shift of a few elements beats `Vec::insert`'s call
-            // into `memmove`.
-            let h = &mut self.hits;
-            h.push(candidate);
-            let mut i = h.len() - 1;
-            while i > 0 && rank_order(&h[i - 1], &candidate) != std::cmp::Ordering::Greater {
-                h[i] = h[i - 1];
-                i -= 1;
-            }
-            h[i] = candidate;
-            // A hit landing far from the end (scores that rise as the
-            // collection goes on) costs the list `O(n)`: on the first such
-            // insert into a full queue it becomes a heap for good. The list
-            // read in reverse, worst first, already is one.
-            if full && self.top_n > ALWAYS_SORTED && h.len() - 1 - i > SHIFT_TO_HEAP {
-                h.reverse();
-                self.worst_at = 0;
-            }
-            return;
-        }
+        };
         self.sorted.take();
-        // `a` ranks below `b`: `a` belongs nearer the root.
-        let worse = |a: &ScoreDoc, b: &ScoreDoc| rank_order(a, b) == std::cmp::Ordering::Less;
-        let h = &mut self.hits;
+        let candidate = doc_score_encoder::encode(candidate.doc_id, candidate.score);
         if h.len() < self.top_n {
+            // No pruning threshold or eviction needs the root until
+            // the queue fills. Heapify once, bottom up, at that point.
             h.push(candidate);
-            let mut i = h.len() - 1;
-            while i > 0 {
-                let parent = (i - 1) / 2;
-                if worse(&h[i], &h[parent]) {
-                    h.swap(i, parent);
-                    i = parent;
-                } else {
-                    break;
+            if h.len() == self.top_n {
+                for parent in (0..(h.len() - 1).div_ceil(4)).rev() {
+                    let value = h[parent];
+                    Self::sift(h, parent, value);
                 }
             }
-            return;
+        } else {
+            Self::sift(h, 0, candidate);
         }
-        // `updateTop`: replace the root and sift it down.
-        let n = h.len();
-        let mut i = 0;
+    }
+
+    // ARITH: each index is below the length of a slice of eight-byte
+    // codes. Four child indices and an offset therefore fit in usize.
+    #[allow(clippy::arithmetic_side_effects)]
+    #[inline]
+    fn sift(h: &mut [i64], mut i: usize, candidate: i64) {
         loop {
-            let l = 2 * i + 1;
-            if l >= n {
+            let first = 4 * i + 1;
+            if first >= h.len() {
                 break;
             }
-            let r = l + 1;
-            let child = if r < n && worse(&h[r], &h[l]) { r } else { l };
-            if worse(&h[child], &candidate) {
-                h[i] = h[child];
-                i = child;
+            let child = if first + 3 < h.len() {
+                let a = first + usize::from(h[first + 1] < h[first]);
+                let b = first + 2 + usize::from(h[first + 3] < h[first + 2]);
+                if h[a] < h[b] {
+                    a
+                } else {
+                    b
+                }
             } else {
+                let mut least = first;
+                for j in first + 1..h.len() {
+                    if h[j] < h[least] {
+                        least = j;
+                    }
+                }
+                least
+            };
+            if h[child] >= candidate {
                 break;
             }
+            h[i] = h[child];
+            i = child;
         }
         h[i] = candidate;
     }
@@ -951,15 +1004,6 @@ const ALWAYS_SORTED: usize = 16;
 /// How far from the end an insert into a full sorted list may land before
 /// [`TopDocsCollector`] turns the list into a heap.
 const SHIFT_TO_HEAP: usize = 8;
-
-/// [`TopDocsCollector::worst_at`] for a queue of `top_n`.
-const fn worst_at(top_n: usize) -> usize {
-    if top_n > SORTED_MAX {
-        0
-    } else {
-        top_n.saturating_sub(1)
-    }
-}
 
 /// Whether any of `scores` might not lose to `worst` -- `collect_many`'s run
 /// test: true for a score above it, and whenever either side is a NaN, which
@@ -1224,7 +1268,9 @@ impl TopDocsCollector {
         // `heap.updateTop(code)` when full: the worst hit leaves whatever the
         // new one's rank.
         self.insert_hit(candidate);
-        self.note_threshold_published();
+        if self.total_hits > self.total_hits_threshold || self.min_score_acc.is_some() {
+            self.note_threshold_published();
+        }
     }
 }
 

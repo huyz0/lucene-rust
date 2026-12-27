@@ -382,6 +382,7 @@ fn intersect_prefix_and_wildcard_over_materialized_field() {
     let fields = open(&tim, &tip, &tmd, &fis, &b.id, &b.suffix, 5).unwrap();
     let field = fields.field("text").unwrap();
 
+    CEIL_SEEKS.set(0);
     // Prefix: "app*" -> apple, application, apply (in sorted order).
     let pattern = WildcardPattern::new(b"app*");
     let got: Vec<Vec<u8>> = field.intersect(&pattern).map(|r| r.unwrap().0).collect();
@@ -393,6 +394,18 @@ fn intersect_prefix_and_wildcard_over_materialized_field() {
             b"apply".to_vec()
         ]
     );
+
+    assert_eq!(CEIL_SEEKS.get(), 1);
+    let pattern = WildcardPattern::new(b"ap?le");
+    CEIL_SEEKS.set(0);
+    let got: Vec<_> = field.intersect(&pattern).map(|r| r.unwrap().0).collect();
+    assert_eq!(got, [b"apple"]);
+    assert_eq!(CEIL_SEEKS.get(), 0);
+
+    // The final four literals are a mandatory tail of a complete entry.
+    let pattern = WildcardPattern::new(b"ap?lication");
+    let got: Vec<_> = field.intersect(&pattern).map(|r| r.unwrap().0).collect();
+    assert_eq!(got, [b"application"]);
 
     // "?" wildcard: "ban?" matches nothing here ("band" is 4 bytes so
     // "ban?" matches "band" exactly -- exercise it precisely).
@@ -1434,6 +1447,10 @@ fn a_corrupt_block_errors_from_the_lookup_not_from_open() {
     let err = field.try_seek_exact(b"alpha").unwrap_err();
     assert!(matches!(err, Error::Store(_)), "{err:?}");
     assert!(field.seek_exact(b"alpha").is_none());
+    let fuzzy = FuzzyMatch::new(b"alpha", 1, 0, true);
+    let mut walk = field.fuzzy_intersect(&fuzzy);
+    assert!(matches!(walk.next_state(), Some(Err(Error::Store(_)))));
+    assert!(walk.next_state().is_none());
     let pattern = WildcardPattern::new(b"*a");
     assert!(matches!(
         field.intersect_states(&pattern).next(),
@@ -3796,7 +3813,7 @@ fn regexp_intersect_refuses_a_pattern_too_large_to_build() {
 fn rejected_suffixes_share_one_transition_bound_per_block() {
     // A DFA for the single byte 'z'. Every suffix is below its upper bound,
     // so the walk must examine them all without recomputing that bound.
-    struct OnlyZ(usize);
+    struct OnlyZ(usize, usize);
     impl TermAutomaton for OnlyZ {
         fn start(&self) -> u32 {
             0
@@ -3805,6 +3822,7 @@ fn rejected_suffixes_share_one_transition_bound_per_block() {
             state == 1
         }
         fn step(&mut self, state: u32, byte: u8) -> Option<u32> {
+            self.1 += 1;
             Some(if state == 0 && byte == b'z' { 1 } else { DEAD })
         }
         fn first_live_from(&mut self, state: u32, from: u32) -> Option<Option<u8>> {
@@ -3827,7 +3845,157 @@ fn rejected_suffixes_share_one_transition_bound_per_block() {
         fields: vec![field_info(0, "text", IndexOptions::DocsAndFreqs)],
     };
     let fields = open(&tim, &tip, &tmd, &fis, &b.id, &b.suffix, 5).unwrap();
-    let mut walk = DfaIntersect::new(fields.field("text").unwrap(), OnlyZ(0));
+    let mut walk = DfaIntersect::new(fields.field("text").unwrap(), OnlyZ(0, 0));
     assert!(walk.next().is_none());
     assert_eq!(walk.compiled.0, 1);
+    assert_eq!(walk.compiled.1, 0);
+}
+
+#[test]
+fn fuzzy_states_and_distances_agree_with_exact_lookups() {
+    let b = Builder::new();
+    let long = "a".repeat(128);
+    let words = [long.as_str(), "café", "cafê", "caéf", "ca�"];
+    let entries: Vec<_> = words.iter().map(|&s| (s, 1, 1)).collect();
+    let (tim, tip, tmd) = b.build(IndexOptions::DocsAndFreqs, &entries);
+    let fis = FieldInfos {
+        fields: vec![field_info(0, "text", IndexOptions::DocsAndFreqs)],
+    };
+    let fields = open(&tim, &tip, &tmd, &fis, &b.id, &b.suffix, 5).unwrap();
+    let field = fields.field("text").unwrap();
+    // U+FFFD forces the scan fallback. The long rejected term uses a
+    // multi-byte suffix length and must leave metadata aligned.
+    for (word, budget) in [("café", 1), ("café", 2), ("ca�", 1)] {
+        let pattern = FuzzyMatch::new(word.as_bytes(), budget, 0, true);
+        let mut walk = field.fuzzy_intersect(&pattern);
+        for term in words {
+            let bytes = term.as_bytes();
+            if let Some(edits) = pattern.edits_within(bytes, budget) {
+                let (actual, state) = walk.next_state().unwrap().unwrap();
+                assert_eq!(actual, bytes);
+                assert_eq!(walk.last_edits(), edits);
+                assert_eq!(Some(state), field.seek_term_state(bytes).unwrap());
+            }
+        }
+        assert!(walk.next_state().is_none());
+    }
+
+    // Restart at the narrower DFA, skipping the exact hit already returned.
+    let pattern = FuzzyMatch::new("café".as_bytes(), 2, 0, true);
+    let mut walk = field.fuzzy_intersect(&pattern);
+    assert_eq!(walk.next_state().unwrap().unwrap().0, "café".as_bytes());
+    walk.set_max_edits(1);
+    assert_eq!(walk.next_state().unwrap().unwrap().0, "cafê".as_bytes());
+    assert_eq!(walk.last_edits(), 1);
+}
+
+#[test]
+fn fuzzy_walk_skips_an_encoded_surrogate_and_continues() {
+    let b = Builder::new();
+    let (mut tim, tip, tmd) = b.build(
+        IndexOptions::DocsAndFreqs,
+        &[("ca界", 1, 1), ("ca😀", 1, 1)],
+    );
+    // A byte automaton's three-byte range can include surrogate encodings.
+    let at = tim.windows(3).position(|w| w == "界".as_bytes()).unwrap();
+    tim[at..at + 3].copy_from_slice(&[0xed, 0xa0, 0x80]);
+    let fis = FieldInfos {
+        fields: vec![field_info(0, "text", IndexOptions::DocsAndFreqs)],
+    };
+    let fields = open(&tim, &tip, &tmd, &fis, &b.id, &b.suffix, 5).unwrap();
+    let field = fields.field("text").unwrap();
+    for budget in [1, 2] {
+        let pattern = FuzzyMatch::new(b"cat", budget, 0, true);
+        let mut walk = field.fuzzy_intersect(&pattern);
+        assert_eq!(walk.next_state().unwrap().unwrap().0, "ca😀".as_bytes());
+        assert_eq!(walk.last_edits(), 1);
+        assert!(walk.next_state().is_none());
+    }
+}
+
+#[test]
+fn bounded_wildcard_starts_below_the_dictionary_root() {
+    let fields = multilevel_many();
+    let field = fields.field("many").unwrap();
+    let pattern = WildcardPattern::new(b"a?eg");
+    let mut expected = Vec::new();
+    let mut it = field.iter();
+    while let Some((t, _)) = it.try_next().unwrap() {
+        if pattern.matches(t) {
+            expected.push((t.to_vec(), field.seek_term_state(t).unwrap().unwrap()));
+        }
+    }
+    assert!(!expected.is_empty());
+    let mut walk = wildcard_walk::open(field, &pattern);
+    assert_eq!(walk.by_ref().collect::<Result<Vec<_>>>().unwrap(), expected);
+    let wildcard_walk::WildcardIntersect::Walk(w, _) = walk else {
+        panic!("expected a bounded block walk");
+    };
+    let root = field.index.root().unwrap();
+    let fp = field.index.block_fp(&root).unwrap().unwrap();
+    assert!(!w.visited.contains(&(fp as usize)));
+    assert_eq!(w.terms.st.stack[0].prefix_length, 1);
+}
+
+#[test]
+fn wildcard_pair_filter_covers_boundaries_and_skips_empty_leaf_scans() {
+    for len in [0, 1, 2, 31, 32, 33, 34, 63, 64, 65, 100] {
+        let mut bytes = vec![0; len];
+        assert!(!wildcard_walk::contains_tail(&bytes, [1, 2]));
+        for i in 1..len {
+            bytes[i - 1..=i].copy_from_slice(&[1, 2]);
+            assert!(wildcard_walk::contains_tail(&bytes, [1, 2]));
+            bytes[i - 1..=i].fill(0);
+        }
+    }
+    for len in [3, 4, 34, 35, 36, 67, 96] {
+        let mut bytes = vec![0; len];
+        assert!(!wildcard_walk::contains_tail(&bytes, *b"tain"));
+        for i in 4..=len {
+            bytes[i - 4..i].copy_from_slice(b"tain");
+            assert!(wildcard_walk::contains_tail(&bytes, *b"tain"));
+            bytes[i - 4..i].fill(0);
+        }
+    }
+    let fields = multilevel_many();
+    let field = fields.field("many").unwrap();
+    let pattern = WildcardPattern::new(b"a?XX");
+    let mut walk = wildcard_walk::open(field, &pattern);
+    assert!(walk.next().is_none());
+    let wildcard_walk::WildcardIntersect::Walk(w, _) = walk else {
+        panic!("expected a bounded block walk");
+    };
+    assert!(!w.visited.is_empty());
+    assert!(w
+        .terms
+        .st
+        .stack
+        .iter()
+        .any(|f| f.is_leaf_block && f.ent_count > 0 && f.suffixes_pos == 0));
+
+    // The last pair can start in the shared prefix. In that case the
+    // DFA must see the entries even if their suffixes lack the pair.
+    for raw in [
+        b"a?eg".as_slice(),
+        b"?tain",
+        b"*aaeg",
+        b"aa?g",
+        b"aae?",
+        b"*?eg",
+        b"a?e?",
+        b"?e*g",
+    ] {
+        let pattern = WildcardPattern::new(raw);
+        let mut all = field.iter();
+        let mut expected = Vec::new();
+        while let Some((term, _)) = all.try_next().unwrap() {
+            if pattern.matches(term) {
+                expected.push(term.to_vec());
+            }
+        }
+        let actual = wildcard_walk::open(field, &pattern)
+            .map(|item| item.unwrap().0)
+            .collect::<Vec<_>>();
+        assert_eq!(actual, expected, "{raw:?}");
+    }
 }

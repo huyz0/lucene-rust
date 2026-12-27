@@ -550,9 +550,13 @@ pub fn search_phrase_query_scored_with_stats<C: ScoringCollector>(
     // casts once: an `f32` sum of three or more idfs can be an ulp off.
     let mut idf_acc = 0.0f64;
     let mut states = Vec::with_capacity(query.terms.len());
+    let saved = global.map(|g| g.leaf_states(&query.field, fields));
     for term in &query.terms {
-        let Some(state) =
-            crate::scorer_term_state(fields, field_terms, global, &query.field, term)?
+        let Some(state) = crate::scorer_term_state(
+            field_terms,
+            saved.as_ref().and_then(|lookup| lookup(term)),
+            term,
+        )?
         else {
             return Ok(());
         };

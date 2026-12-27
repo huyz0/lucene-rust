@@ -33,6 +33,15 @@ enum Token {
     AnyMany,
 }
 
+/// Mandatory end of a wildcard term. The offset is a lower bound
+/// on the number of bytes before the final pair.
+#[derive(Clone, Copy)]
+pub(crate) struct LiteralTail {
+    pub offset: u16,
+    pub pair: [u8; 2],
+    pub earlier: Option<[u8; 2]>,
+}
+
 /// Number of UTF-8 bytes the codepoint starting at `term`'s first byte
 /// occupies, or `1` as a fallback when `term` is empty or its first byte
 /// isn't a valid UTF-8 lead byte (this port's terms have no guaranteed UTF-8
@@ -192,7 +201,7 @@ impl WildcardPattern {
     /// subset construction behind the automaton was half of a keyword prefix
     /// query's time. Lucene compiles its automaton once per query; this keeps
     /// the last few hundred patterns. Bounded: cleared when full.
-    pub(crate) fn to_dfa_cached(&self) -> Option<std::sync::Arc<crate::automaton::ByteDfa>> {
+    pub(crate) fn to_dfa_cached(&self) -> Option<std::sync::Arc<crate::automaton::CompiledDfa>> {
         if let Some(hit) = DFA_CACHE
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -200,7 +209,14 @@ impl WildcardPattern {
         {
             return hit.clone();
         }
-        let dfa = self.to_dfa().map(std::sync::Arc::new);
+        let dfa = self.to_dfa().map(|dfa| {
+            use crate::automaton::CompiledDfa;
+            std::sync::Arc::new(if self.tokens.contains(&Token::AnyMany) {
+                CompiledDfa::new(dfa)
+            } else {
+                CompiledDfa::finite(dfa)
+            })
+        });
         let bytes = dfa.as_ref().map_or(0, |d| d.ram_bytes());
         if bytes > MAX_CACHED_BYTES / 4 {
             return dfa;
@@ -215,6 +231,27 @@ impl WildcardPattern {
         }
         cache.insert(self.tokens.clone(), dfa.clone());
         dfa
+    }
+
+    /// Each question mark consumes at least one byte. Stars may be empty.
+    /// Decline the optional filter if the offset does not fit.
+    pub(crate) fn literal_tail(&self) -> Option<LiteralTail> {
+        let [before @ .., Token::Literal(a), Token::Literal(b)] = self.tokens.as_slice() else {
+            return None;
+        };
+        Some(LiteralTail {
+            offset: u16::try_from(before.iter().filter(|t| **t != Token::AnyMany).count()).ok()?,
+            pair: [*a, *b],
+            earlier: match before {
+                [.., Token::Literal(x), Token::Literal(y)] => Some([*x, *y]),
+                _ => None,
+            },
+        })
+    }
+
+    /// A bounded wildcard has no loop and can prune whole term blocks.
+    pub(crate) fn bounded_wildcard(&self) -> bool {
+        self.tokens.contains(&Token::AnyOne) && !self.tokens.contains(&Token::AnyMany)
     }
 
     pub(crate) fn to_dfa(&self) -> Option<crate::automaton::ByteDfa> {
@@ -329,7 +366,7 @@ fn matches_from(tokens: &[Token], term: &[u8]) -> bool {
 }
 
 type DfaCache =
-    std::collections::HashMap<Vec<Token>, Option<std::sync::Arc<crate::automaton::ByteDfa>>>;
+    std::collections::HashMap<Vec<Token>, Option<std::sync::Arc<crate::automaton::CompiledDfa>>>;
 
 /// The process-wide automata of [`WildcardPattern::to_dfa_cached`], by
 /// pattern.
