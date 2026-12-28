@@ -487,6 +487,7 @@ Rf827fc836e			ust-extrema,ust-features,ust-field-map,ust-integrity,ust-metadata,
 R65d60981c0			usplit-st-block-hooks,usplit-st-debug,usplit-st-end,usplit-st-group,usplit-st-start
 R1a485fa96d			usplit-state-init,usplit-state-stream
 R593b0903af			usplit-block-buffer,usplit-block-cut,usplit-block-flush,usplit-block-ops,usplit-terms-end,usplit-terms-field,usplit-terms-start
+Rbca631e05e			a71-57243,a71-57247,a71-57248,a71-57250,a71-57251,a71-57252,a71-57253,a71-57254,a71-57256,a71-57257,a71-57258,a71-57259,a71-57263,a71-57264,a71-57265,a71-57266,a71-57267,a71-57269,a71-57270,a71-57272,a71-57274,a71-57275,a71-57278,a71-57279,a71-57280,a71-57281,a71-57283,a71-57284,a71-57285,a71-57286,a71-57287,a71-57288,a71-57289,a71-57291,a71-57293,a71-57295,a71-57297,a71-57298,a71-57300,a71-57301,a71-57302,a71-57303,a71-57304,a71-57305,a71-57307,a71-57308,a71-57310,a71-57311,a71-57314,a71-57315,a71-57317,a71-57318,a71-57321,a71-57322,a71-57324,a71-57327,a71-57328,a71-57329,a71-57333,a71-57334,a71-57335,a71-57337,a71-57338,a71-57340,a71-57341,a71-57342,a71-57343,a71-57344,a71-57347,a71-57349,a71-57350,a71-57351,a71-57352,a71-57353,a71-57354,a71-57355,a71-57356
 R10ed4d0359			aux38-wildcard-cache,aux38-wildcard-check,aux38-wildcard-grams,aux38-wildcard-pattern,aux38-wildcard-shape
 Re62cabbf49			c46-backend,c46-bad-parse,c46-bad-token,c46-chain,c46-closure,c46-columns,c46-compile,c46-construct,c46-defaults,c46-depth,c46-double,c46-error,c46-eval,c46-extrema,c46-function,c46-geo,c46-grammar,c46-ident,c46-int,c46-invoke,c46-lex,c46-long,c46-lower,c46-math,c46-numeric,c46-parse-num,c46-precedence,c46-prefix,c46-quote,c46-read,c46-shared,c46-slot,c46-slot-batch,c46-text,c46-tokens
 R012a64e0b2			c46-adapters,c46-bind-add,c46-bindings,c46-cache,c46-cycles,c46-doc,c46-doc-batch,c46-explain,c46-identity,c46-plumbing,c46-requirements,c46-rescore,c46-rescore-explain,c46-rewrite,c46-scores,c46-scores-batch,c46-source
@@ -844,6 +845,8 @@ R1341df1b8b			d53-accept,d53-add,d53-bit,d53-blocks,d53-buffer,d53-compat,d53-di
 Rd9b4c14a07			c53-prefix
 Rfb43415cc0			c53-bottom,c53-compare,c53-fmt,c53-fold,c53-init,c53-minmax,c53-missing,c53-numeric,c53-ord,c53-strings,c53-term,c53-tests
 R2e40722a36			e70-77815,e70-77816,e70-77818,e70-77823,e70-77825,e70-77826,e70-77833,e70-77835,e70-77836,e70-77837,e70-77839,e70-77840,e70-77844,e70-77846,e70-77847,e70-77848,e70-77851,e70-77858,e70-77869,e70-77871,e70-77882,e70-77893,e70-77895,e70-77897,e70-77900,e70-77902,e70-77903,e70-77908
+Rbd7b05b7ec			d71-77927,d71-77931,d71-77934,d71-77939,d71-77944,d71-77946,d71-77948,d71-77949
+R4593d7b1e7			d71-77953,d71-77955,d71-77956,d71-77957,d71-77958,d71-77965,d71-77968,d71-77970,d71-77971,d71-77973,d71-77977,d71-77978,d71-77979
 R225a987003			d69-77950
 R02a08b1a17			util38-leaf-contract,util38-leaf-delegate,util38-leaf-manager,util38-leaf-prepare,util38-leaf-search,util38-leaf-slices,util38-leaf-translation
 Rbd42a21ae4			entry38-bool-dispatch,entry38-bool-ids,entry38-bool-scores,entry38-bool-timeout,entry38-clause-scores,entry38-count-fast,entry38-count-rewrite,entry38-count-segment,entry38-cutoff-union,entry38-direct-context,entry38-dismax-entry,entry38-dismax-fold,entry38-expand,entry38-node-error,entry38-range-ids,entry38-resolve-ids,entry38-scoring-probes,entry38-seek-state,entry38-small-cache,entry38-stream-union,entry38-term-custom,entry38-term-freq,entry38-term-ids,entry38-term-max,entry38-term-scored,entry38-union-bits
@@ -930,7 +933,9 @@ R7263f7476b			sort38-countrest,sort38-scoreat,sort38-walk
 Rb97addba8a			sort38-bitwalk
 Rb06463a282			sort38-ends,sort38-treeprobe,sort38-treeset
 R8f7ce62540			val38-batch,val38-byte,val38-cell,val38-column,val38-constant,val38-context,val38-debug,val38-double,val38-field,val38-filter,val38-float,val38-full,val38-introspect,val38-late,val38-latecompare,val38-long,val38-longconst,val38-longfield,val38-longsource,val38-numlong,val38-payload,val38-querybind,val38-querycursor,val38-scores,val38-sort,val38-sortleaf,val38-sortrewrite,val38-sortsource,val38-source,val38-tests,val38-todouble,val38-tolong,val38-vector
+Re1733b9d9f			b71-82627,b71-82628,b71-82631,b71-82633,b71-82634,b71-82636,b71-82637,b71-82638,b71-82640,b71-82641,b71-82644,b71-82648,b71-82649,b71-82651,b71-82652,b71-82653,b71-82655,b71-82657,b71-82658,b71-82659,b71-82660,b71-82661,b71-82662,b71-82664,b71-82665,b71-82666,b71-82668,b71-82673,b71-82674,b71-82677,b71-82680,b71-82681,b71-82682,b71-82683,b71-82687,b71-82688,b71-82689,b71-82690,b71-82692,b71-82695,b71-82696,b71-82697,b71-82698,b71-82700,b71-82704,b71-82706,b71-82708,b71-82709,b71-82711,b71-82712,b71-82713,b71-82715,b71-82719,b71-82720,b71-82721,b71-82722,b71-82723,b71-82725,b71-82728,b71-82731,b71-82733,b71-82738,b71-82740,b71-82741,b71-82745,b71-82747
 R89a3802cd0			d69-82554
+R797e529e91			b71-82559,b71-82561,b71-82565,b71-82573,b71-82575,b71-82579,b71-82582
 R4d6d0d472b			d69-82587,d69-82588
 R040bf38093			util38-count-all,util38-count-dense,util38-count-exists,util38-count-multiterm,util38-count-pairs,util38-count-plan,util38-count-planes,util38-count-term
 R8261402b03			own42-dl4j-fields,own42-dl4j-lines,own42-zip
@@ -993,6 +998,20 @@ R04942b8d1c			d66-84352,d66-84353
 R5a5ae270e3			c66-rotate,c66-translate,c66-vector-bounds,c66-vector-create,c66-vector-display,c66-vector-identity,c66-vector-linear,c66-vector-norm,c66-vector-normal,c66-vector-perpendicular,c66-vector-products,c66-vector-radius
 Reea9df74a7			c66-axis-values,c66-box-cast,c66-box-full,c66-box-membership,c66-box-plane,c66-box-text,c66-overlaps,c66-widen,c66-xyz-init,c66-xyz-limit
 Rd44491eb12			a66-solid-bounds,a66-solid-corners,a66-solid-count,a66-solid-double,a66-solid-edge,a66-solid-face,a66-solid-factory,a66-solid-glue,a66-solid-member,a66-solid-notable,a66-solid-point,a66-solid-point-count,a66-solid-point-member,a66-solid-point-rel,a66-solid-read,a66-solid-rel,a66-solid-standard,a66-solid-standard-rel,a66-solid-x,a66-solid-x-member,a66-solid-x-rel,a66-solid-y,a66-solid-y-member,a66-solid-y-rel,a66-solid-z,a66-solid-z-member,a66-solid-z-rel
+Rfac3c53f6c			d71-84458,d71-84462,d71-84469,d71-84474
+Rce69194747			d71-84475,d71-84484,d71-84486,d71-84488
+R247713dc8e			c71-84492,c71-84496,c71-84498,c71-84503,c71-84505,c71-84507,c71-84514,c71-84519,c71-84523,c71-84528,c71-84534
+R3e79b7a007			d71-84538,d71-84543,d71-84548,d71-84553,d71-84554
+Rfe4ddbebf8			d71-84568,d71-84573,d71-84574
+R9c6cbd0748			c71-84585,c71-84588,c71-84589,c71-84590,c71-84591,c71-84592,c71-84593,c71-84594,c71-84595,c71-84597,c71-84598,c71-84602,c71-84606,c71-84610,c71-84612,c71-84615,c71-84619,c71-84621,c71-84622
+R57b731ad26			c71-84624,c71-84628,c71-84632,c71-84635,c71-84641,c71-84644,c71-84649,c71-84651,c71-84653,c71-84656,c71-84660,c71-84664,c71-84668,c71-84671,c71-84676,c71-84678
+R275f403ea9			d71-84680,d71-84682,d71-84684,d71-84685,d71-84686
+Rfd43ec5945			d71-84689,d71-84692
+Radd074abfd			d71-84695,d71-84699,d71-84705
+R366fc5d24b			d71-84712,d71-84714,d71-84718,d71-84722,d71-84735
+R1f5f2357e0			c71-84744,c71-84745,c71-84749,c71-84751,c71-84754,c71-84761,c71-84765,c71-84769,c71-84776,c71-84779,c71-84780
+R70a5b3feba			c71-84782,c71-84789,c71-84793,c71-84794,c71-84796,c71-84800,c71-84806,c71-84807,c71-84810,c71-84813,c71-84819,c71-84823,c71-84829,c71-84830,c71-84835,c71-84841,c71-84845,c71-84851,c71-84856,c71-84858,c71-84864
+R17d6c05a9d			d71-84891,d71-84896,d71-84908,d71-84912,d71-84916,d71-84921
 R8945955596			b65-calendar,b65-date,b65-date-base,b65-date-count,b65-date-delegate,b65-date-name,b65-date-parse,b65-date-shape,b65-date-text,b65-date-type,b65-date-unit,b65-integer,b65-precision
 Ra6e8220bf7			a65-geo-any,a65-geo-build,a65-geo-child,a65-geo-core,a65-geo-distance,a65-geo-grid,a65-geo-path,a65-geo-point,a65-geo-read,a65-geo-root,a65-geo-shape,a65-geo-show
 Rd86973a0d8			b65-calendar-debug,b65-calendar-tests,b65-chronology,b65-cutover,b65-fields,b65-limits,b65-millis
@@ -1790,7 +1809,7 @@ Jc2df260772	4367		a45-posting-tail
 Jc7e2493464	4368-4370,4372-4374		c45-bin-stride
 Jebf25c75da	4375-4376,4379-4380,4386		c45-bin-merge-score,c45-bin-query,c45-bin-random,c45-bin-score
 J8cd755610e	4388-4389,4391-4393		c45-access,c45-files,c45-format
-J4b115be909	4395-4397,4400,4402,4404-4408,4410-4412,4417-4418,4422-4433,4435-4439,4441-4447		c45-bin-centroid,c45-bin-check,c45-bin-field,c45-bin-load,c45-bin-merge-data,c45-bin-meta,c45-bin-query,c45-checks,c45-count,c45-files,c45-float,c45-search
+J4b115be909	4395-4397,4400,4402,4404-4408,4410-4412,4417-4418,4422-4433,4435-4439,4441-4447		b71-82631,c45-bin-centroid,c45-bin-check,c45-bin-field,c45-bin-load,c45-bin-merge-data,c45-bin-meta,c45-bin-query,c45-checks,c45-count,c45-files,c45-float,c45-search
 Jce73ca4359	4448-4450,4452-4453		c45-access,c45-files,c45-format
 Jab1b7e4af9	4461,4465-4469,4471-4473,4475-4477,4479-4486		c45-bin-centroid,c45-bin-load,c45-bin-ord,c45-bin-record,c45-bin-stride,c45-doc-ord,c45-ord-doc
 Ja1a6259a99	4491-4492		a45-for-dispatch,a45-for-layout,a45-for-widths,a45-posting-full,a45-prefix
@@ -1833,19 +1852,22 @@ J10308cca87	6226		a45-posting-tail
 J6f97463eca	6227-6246		
 J742fcfb170	6247,6249,6251-6252		b45-h-format,b45-h-open
 Je54fe4e965	6260,6263,6265,6267,6269		b45-h-count,b45-h-error,b45-h-field,b45-h-fixed,b45-h-flat,b45-h-graph,b45-h-header,b45-h-lists,b45-h-meta,b45-h-neighbors,b45-h-nodes,b45-h-open,b45-h-ord,b45-h-order,b45-h-region,b45-h-search,b45-h-size
+J899fb84514	6280-6310		
 J69dfee1502	6311-6330		
 J3a7f5abf1c	6331,6333,6335-6336		b45-h-format,b45-h-open
 J6ecb44352a	6345,6353,6355		b45-h-count,b45-h-error,b45-h-field,b45-h-fixed,b45-h-flat,b45-h-graph,b45-h-header,b45-h-lists,b45-h-meta,b45-h-neighbors,b45-h-nodes,b45-h-open,b45-h-ord,b45-h-order,b45-h-region,b45-h-search,b45-h-size
+Jf456b8e463	6366-6397		
+Jd943651c79	6398-6428		
 Ja1fd62db9c	6429-6448		
 Jc5ca3a2ec0	6449,6451,6453-6454		b45-h-format,b45-h-open
-Jec95643258	6463,6472,6474		b45-h-count,b45-h-error,b45-h-field,b45-h-flat,b45-h-graph,b45-h-header,b45-h-meta,b45-h-neighbors,b45-h-nodes,b45-h-open,b45-h-ord,b45-h-order,b45-h-region,b45-h-search,b45-h-size,c69-53632
+Jec95643258	6463,6472,6474		a71-57278,b45-h-count,b45-h-error,b45-h-field,b45-h-flat,b45-h-graph,b45-h-header,b45-h-meta,b45-h-neighbors,b45-h-nodes,b45-h-open,b45-h-ord,b45-h-order,b45-h-region,b45-h-search,b45-h-size,c69-53632
 J6835a99544	6486-6487		a45-posting-full,a45-prefix
 Je5289cc277	6497,6500,6502,6507		a45-for-dispatch,a45-for-errors,a45-for-layout,a45-for-mask,a45-for-size,a45-for-widths,a45-posting-full,a45-prefix
 Jf6767037f8	6537-6556		
 Je32009d534	6557-6560,6562-6563		c45-access,c45-files,c45-format
 J33494d72d9	6564-6566,6568-6571		post-format-routing
 Jb606f9b36d	6573-6577,6580-6589,6591-6599,6601-6602,6605-6612,6614-6626,6628-6640,6643-6655		a45-posting-body,a45-posting-error,a45-posting-pos,a45-posting-read,post-file-inputs,post-lazy-advance,post-lazy-construction,post-lazy-refill,post-position-columns,post-position-iteration,post-shallow-trailing,post-term-metadata
-J19981d7e40	6656-6660,6662		c45-access,c45-files,c45-format,c45-search
+J19981d7e40	6656-6660,6662		b71-82631,c45-access,c45-files,c45-format,c45-search
 J704bdaafa6	6664-6666,6671-6674,6676,6678-6681,6686,6688-6696		b45-sq-checksum,b45-sq-count,b45-sq-decode,b45-sq-entry,b45-sq-error,b45-sq-expose,b45-sq-load,b45-sq-open,b45-sq-scorer,b45-sq-state,b45-sq-validate,b45-sq-width,c45-checks,c45-count,c45-files,c45-float
 Ja05746ff36	6704		a45-skip-impacts,a45-skip-init,a45-skip-read,a45-skip-to
 J86c33cc910	6712		a45-skip-ahead,a45-skip-child,a45-skip-doc,a45-skip-init,a45-skip-pos,a45-skip-read,a45-skip-snapshot
@@ -2023,7 +2045,7 @@ J25bd193b0d	10341-10343		post-impact-decode
 J8cc0aa913e	10344		iw-vector-input
 J2458554273	10347,10349,10353-10367		c45-format,c69-54389,c69-54392,c69-54393
 J4721975285	10368-10379		
-Jb2d05e2169	10380,10383,10386-10393,10395,10401-10410,10412-10423,10425-10426		exp-flush,iw-vector-flush,mrg-vector-plan,mrg-vector-source,mvec-group,mwrite-vector-files
+Jb2d05e2169	10380,10383,10395,10401,10412-10414,10425-10426		a71-57324,exp-flush,iw-vector-flush,mrg-vector-plan,mrg-vector-source,mvec-group,mwrite-vector-files
 Jce4e6b875a	10427,10430		live-write-contract,live90-decode,live90-fixed,live90-mask
 J720fad33c5	10437		a45-skip-child,a45-skip-doc,a45-skip-error,a45-skip-init,a45-skip-next,a45-skip-read,a45-skip-snapshot,a45-skip-to,stsk-init,stsk-levels,stsk-load,stsk-next,stsk-parse,stsk-target
 Jbec14362f4			stsk-buffer,stsk-levels,stsk-write,stsk-writer
@@ -2050,8 +2072,14 @@ J97e1723bcd	10629,10633,10636,10639,10642,10645		cmode-inflate,cmode-length,cmod
 J68e8accc03	10646		cmode-select
 J59e59eff55	10648,10650		cmode-range
 Jca8b34dd6d			mrg-matching
-J2f1b477d70	10652-10656,10660-10662,10666-10668,10670		bufflush-score,bufgraph-scoring
-J29fd72837e			c69-53639
+J2f1b477d70	10655,10660-10661,10666-10668,10670		a71-57340,a71-57344,a71-57347,a71-57350,a71-57352,a71-57354,a71-57355,a71-57356,bufflush-score,bufgraph-scoring
+J4c2c2126f5	10673-10676		a71-57315
+Jea444007f7	10680-10683		
+Jbd24f6eade	10684-10689		
+J1e27847a11			a71-57352,a71-57354,a71-57355,a71-57356
+Jcc7e244007	10694-10697,10699-10700		a71-57324
+J29fd72837e			b71-82634,c69-53639
+J2b684f93e9	10702-10711,10714-10719,10722-10724		a71-57341,a71-57342
 J4ffcf74828	10726,10730-10731,10737-10738		b45-sq-generic-bind,b45-sq-generic-ord,b45-sq-generic-score,b45-sq-query
 Jd6569a7eb8			bt-block-load
 J6c40735d0a	10746,10749		bt-compiled,bt-enum-lifecycle,bt-field-options,bt-field-overrides,bt-field-ownership,bt-headers,bt-regexp,rx32-term-features,rx32-terms
@@ -2071,7 +2099,7 @@ J48afbad1ab	10990,11028,11036,11038-11039		bt-current-postings,bt-field-postings
 Jd802edc34a			postout-close,postout-init,pskip-blocks,pskip-first,pskip-init,pskip-sample,pskip-second,pw-dictionary-open,pw-doc-block,pw-field-encode,pw-field-statistics,pw-impact-frontier,pw-impact-wire,pw-level-one,pw-level-zero,pw-positions,pw-postings-entry,pw-postings-finish,pw-postings-open,pw-skip-integers,pw-state-access,pw-state-encoding,pw-stream-field,pw-stream-finish,pw-stream-output,pw-tail-docs,pw-term-encode,pw-validation,pw-window-metadata
 J4b13f94095	11057-11058,11061,11063,11068,11073		b69-55518,b69-55521,b69-55527,b69-55537,b69-55539
 J34a282e636	11076-11077,11081-11084		b69-55484,b69-55486,b69-55494,c69-54386
-J548fcb726f	11086-11088,11091,11093,11095-11099,11101-11103,11109-11110,11114-11125		b69-55481,b69-55494,b69-55495,b69-55497,b69-55499,b69-55501,b69-55502,b69-55521,b69-55536,b69-55543,b69-55544,dr-scalar
+J548fcb726f	11086-11088,11091,11093,11095-11099,11101-11103,11109-11110,11114-11125		b69-55481,b69-55494,b69-55495,b69-55497,b69-55499,b69-55501,b69-55502,b69-55521,b69-55536,b69-55543,b69-55544,b71-82636,dr-scalar
 J97d94cb278	11127,11131-11132,11140-11144,11147-11148,11151-11153,11155-11157,11159-11172,11174-11175		b69-55483,b69-55485,b69-55486,b69-55487,b69-55488,b69-55489,b69-55490,b69-55493,mvec-group
 Jbe3f7cc369	11176-11179,11181-11182		b69-55489
 J04a3fdca98	11183-11185,11187-11214		b69-55517
@@ -2107,14 +2135,16 @@ J8f3ff0e024	11804-11805,11813-11814,11816,11819,11827,11829,11832-11839,11845,11
 J921f5c7c4f	11895,11903		mrg-tv-native,mrg-tv-strategy,tv-bulk-copy,tv-bulk-eligibility,tv-direct-packing,tv-field-table,tv-flags-counts,tv-occurrence-columns,tv-speed-wrapper,tv-term-columns,tv-writer-buffer,tv-writer-config,tv-writer-finish,tv-writer-flush,tv-writer-prefix,tvnative-close,tvnative-close-api,tvnative-document,tvnative-field,tvnative-finish,tvnative-open,tvnative-position,tvnative-ram,tvnative-term
 J3939a8ce7b	11904		sf-read-header-ints,sf-write-header-ints
 Jbd186fc7f8	11913		fi-dv-wire,fi-index-wire,fi-read,fi-vector-wire,fi-write,sgw-publish
-Jf227ac0f25	11927,11931-11933,11935-11944,11946-11962		rx32-byte,rx32-leaf-vectors
-J6355c51fcc	11963,11966,11968,11970-11971,11973-11980,11982-11997		rx32-float,rx32-leaf-vectors
-J0fdd16a775	11998-12000,12003-12004		c45-doc-ord,c45-ord-doc
-Jbd556e5c12	12010,12012,12014-12015,12017-12024,12030-12035		c45-files,dr-flat-vectors,dr-vector-count,rd33-open-footers,rd33-open-vectors,rd33-vector-flat
-J6467280cae	12036-12038,12041-12042,12044-12048,12050-12063		mvec-group,vec33-write
+Jb24b9a7cf6			a71-57298,a71-57307,a71-57333
+Jf227ac0f25	11927,11935-11944,11946,11950-11962		a71-57288,a71-57298,a71-57300,a71-57301,a71-57303,a71-57307,a71-57311,a71-57349,rx32-byte,rx32-leaf-vectors
+J6355c51fcc	11963,11970-11971,11973-11980,11985-11997		a71-57288,a71-57298,a71-57300,a71-57301,a71-57303,a71-57305,a71-57307,a71-57343,rx32-float,rx32-leaf-vectors
+J0fdd16a775			a71-57266,a71-57267,a71-57269,a71-57300,a71-57301,a71-57302,a71-57303,c45-doc-ord,c45-ord-doc
+J3b06cfb626	12005,12008		a71-57274,a71-57317
+Jbd556e5c12	12014-12015,12018-12023,12030,12033		a71-57274,a71-57279,a71-57281,a71-57283,a71-57284,a71-57285,a71-57286,a71-57287,a71-57289,a71-57352,a71-57355,c45-files,dr-flat-vectors,dr-vector-count,rd33-open-footers,rd33-open-vectors,rd33-vector-flat
+J6467280cae	12038,12041,12046-12048,12053-12057,12059-12063		a71-57250,a71-57251,a71-57293,a71-57317,a71-57318,a71-57321,a71-57322,a71-57324,a71-57327,a71-57328,a71-57333,a71-57334,a71-57335,mvec-group,vec33-write
 J46741cb8de	12066-12068,12070-12073		a69-53348,c69-54363,c69-54382
-Jf1d9238b8e	12075-12077,12085,12087-12089,12097,12099,12102		c45-access,c45-checks,c45-count,c45-files,c45-search,c69-53631,c69-53635,c69-53637,c69-53638,c69-53639,c69-53640,c69-53642,c69-53643,c69-53647,c69-53648,c69-53649,c69-53650,c69-53651,c69-53652,dr-integrity,dr-knn,dr-scalar,dr-vector-count,rd33-open-footers,rd33-open-vectors,rd33-vector-graph
-Jfd2b4b77f4	12113-12116,12119,12121,12123-12130,12135,12139-12141,12149		a69-53431,a69-53490,bufflush-accounting,bufflush-add,bufflush-graph,bufflush-open,bufflush-shape,c69-53622,c69-53624,c69-53625,c69-53629,c69-53630,mvec-group,ph38-native-vectors,vec33-write
+Jf1d9238b8e	12075-12077,12085,12087-12089,12097,12099,12102		a71-57291,a71-57310,b71-82631,b71-82634,c45-access,c45-checks,c45-count,c45-files,c45-search,c69-53631,c69-53635,c69-53637,c69-53638,c69-53639,c69-53640,c69-53642,c69-53643,c69-53647,c69-53648,c69-53649,c69-53650,c69-53651,c69-53652,dr-integrity,dr-knn,dr-scalar,dr-vector-count,rd33-open-footers,rd33-open-vectors,rd33-vector-graph
+Jfd2b4b77f4	12113-12116,12119,12121,12123-12130,12135,12139,12141,12149		a69-53431,a69-53490,a71-57293,bufflush-accounting,bufflush-add,bufflush-graph,bufflush-open,bufflush-shape,c69-53622,c69-53624,c69-53625,c69-53629,c69-53630,mvec-group,ph38-native-vectors,vec33-write
 J2fd221b299	12153,12156-12157,12174-12175		b45-sq-99-bind,b45-sq-99-kernel,b45-sq-99-query,b45-sq-99-reset,b45-sq-99-run,b45-sq-99-update,b45-sq-max,b45-sq-slice
 Ja238af3854	12176		mwrite-segment,sgw-publish,sgw-seal,si-binary-read,si-binary-write,si-dispatch,si-sort-dispatch,si-sort-write
 J93120f872c	12181-12184,12204,12206-12208		dr-dv-suffix,dr-integrity,dv-format-instance,exp-flush,fu-attributes,fu-base-types,fu-codec-check,fu-filenames,fu-layer,iw-codec-dv,mattrs-routing,mread-dv,mrg-dv-route,mwrite-dv-groups,pfdv-find,pfdv-group,pfdv-suffix,ph38-native-attributes,rd33-dv-access,rd33-open-dv,rd33-skipper
@@ -2264,7 +2294,7 @@ J4cb30f752a	14222-14223,14232,14235-14239,14241-14247		bu-buffer-state,bu-byte-e
 J32c8375887	14253,14255-14256,14258-14259,14263-14270		bu-stream-clear,bu-stream-pending,bu-stream-publish,del33-open
 Jdae45558d0	14271		pp32-slices
 J40b2807d11	14278,14280-14281		pp32-read
-J6fc3d333bc	14282,14284-14294		rm-byte-values
+J6fc3d333bc	14282,14284-14287,14289-14294		a71-57311,a71-57315,rm-byte-values
 J7a05ed3080	14313-14325,14357-14359,14370-14371,14376-14386,14389-14391		chkidx-counter,chkidx-current-vectors,chkidx-directory,chkidx-dv,chkidx-dv-base,chkidx-files,chkidx-flags,chkidx-impact-levels,chkidx-impact-walk,chkidx-intersect,chkidx-live,chkidx-norms,chkidx-occurrences,chkidx-points,chkidx-points-visitor,chkidx-result,chkidx-retired-vectors,chkidx-runs,chkidx-segment,chkidx-skipper,chkidx-soft,chkidx-sort,chkidx-stored,chkidx-term-docs,chkidx-termvectors,chkidx-vector-ords,chkidx-vectors,crcverify-enumerate,idxrepair-commit,postdiag-docs,postdiag-impact,postdiag-intersect,postdiag-main,postdiag-seek,postdiag-shape,postdiag-skip,postdiag-term,postdiag-totals,postdiag-walk
 J3ba26aef3f	14392-14399,14416,14420		dr-exists-dv,dr-integrity,dr-leaf-norms,dr-point-reader,dr-postings,dr-prefetch,dr-stored,dr-stored-run,dr-term-vectors,rd33-stored-visit,rm-integrity,rm-knn,rm-leaf-dv,rm-leaf-fields,rm-leaf-norms,rm-leaf-payloads,rm-leaf-points,rm-leaf-vectors,rm-skipper,rx32-field,rx32-leaf-content,rx32-leaf-dv,rx32-leaf-many,rx32-leaf-meta,rx32-leaf-norms,rx32-leaf-points,rx32-leaf-postings,rx32-leaf-skip,rx32-leaf-vectors
 J4a25ef6e06	14422-14423		rf-directory-leaves,rm-children,rm-flatten
@@ -2306,7 +2336,7 @@ J889c8cbeca	15329,15335-15336		exit-dv-cursor,exit-dv-values,rf-dv-sorted
 Jb28e1cd29a	15341		exit-dv-cursor,exit-dv-values,rf-dv-sorted-numeric
 Jf90991607c	15349,15356-15357		exit-dv-cursor,exit-dv-values,rf-dv-sorted-set
 J02581d0dfa	15367,15372		fterms-automaton-forward,fterms-contract,fterms-delegate,fterms-loop,fterms-unsupported
-Jfca011b2d6	15381,15383-15387,15392-15393		quant-coded,quant-ram,quant-source,rm-float-values
+Jfca011b2d6	15381,15383-15386,15392-15393		a71-57305,a71-57315,quant-coded,quant-ram,quant-source,rm-float-values
 J5e9254e8ea			fp-largest,fp-threshold
 J8daccce138	15401,15403		fp-interface,fp-largest
 J7ea0cf1431			post-impact-decode
@@ -2337,7 +2367,7 @@ J267450a1be			a47-attrs,a47-dv-features,a47-features,a47-point-features,a47-vect
 J158eb43f68	16009,16022,16028,16057-16060,16064,16069-16072,16083		a47-analysis,a47-analyzed,a47-batch,a47-batch-rows,a47-batch-schema,a47-long-point,a47-row-order,a47-vector-order,check33-position,cw-ingest,doc33-estimate,docidx-add-term,docidx-block,docidx-columns,docidx-dimension,docidx-dv,docidx-invert-state,docidx-invert-term,docidx-process,docidx-register,docidx-register-block,docidx-schema,docidx-string,docidx-token-stream,docidx-unindexed,dv33-route,exp-add-options,exp-buffer,exp-flush,exp-lean,exp-memory,exp-parent-check,exp-parent-key,exp-parent-register,exp-postings,exp-stream-mode,exp-value-check,exp-vector-add,exp-vector-check,ic32-end,ic32-field-hash,ic32-invert,inv-position,inv-record,inv-state,iw-column-input,iw-dv-dispatch,iw-dv-schema,iw-fast-inversion,iw-norms,iw-point-flush,iw-point-pack,iw-postings,iw-postings-schema,iw-row-layout,iw-segment-build,iw-sort-flush,iw-sort-schema,iw-vector-input,norm33-installed,normsink-op,pf32-stored-ram,ph38-text-columns,ph38-text-norms,ph38-text-order,pp32-reset,pts33-open,sgw-flush,sgw-order,sgw-sorted,vec33-groups
 J79fac3a6a8			dp-last-n
 J8dd42ef163	16089		dp-latest
-J11918b20d5	16095-16103,16115		c45-bin-ord,c45-doc-ord,c45-ord-doc,quant-coded,quant-source,rm-byte-values,rm-float-values,stknnr-iterator
+J11918b20d5	16096-16097,16099-16103		a71-57302,a71-57329,a71-57343,a71-57349,c45-bin-ord,c45-doc-ord,c45-ord-doc,quant-coded,quant-source,rm-byte-values,rm-float-values,stknnr-iterator
 J17f5b57887			dr-identity,rm-metadata,rm-parallel-metadata
 J607c96dda2	16123-16124,16150		dr-leaf-stats,dr-parents,rf-leaf-cache,rf-leaf-vector-search,rm-core-key,rm-integrity,rm-knn,rm-leaf-count,rm-leaf-dv,rm-leaf-fields,rm-leaf-norms,rm-leaf-points,rm-leaf-postings,rm-leaf-vectors,rm-metadata,rm-reader-field-stats,rm-reader-terms,rm-skipper,rx32-leaf-info
 J1c3bd6f698	16157-16159		rm-flatten,rm-reader-context
@@ -2443,8 +2473,8 @@ Jef4396d511	18061-18062,18064,18066,18068,18070-18075,18077-18078,18080-18085		i
 Jdbeecb7e05	18089-18094,18096-18097,18100-18101,18105,18111,18116		iw-force-expunge,iw-force-merge,ix31-tier-budget,ix31-tier-config,ix31-tier-expunge,ix31-tier-force,ix31-tier-input,ix31-tier-prorate,ix31-tier-score,ix31-tier-select,ix31-tier-sort,mp-tier-floor,mp-tier-init,mp-tier-input,mp-tier-select
 J0d3c5e7e68			a48-writer-lifecycle,iw-commit,iw-rollback
 J5253fcd374			ix31-upgrade-choice,ix31-upgrade-delegate
-J5df4fb59fd	18134		
-J730afefd20	18136,18138,18140,18142,18144		b69-95140
+J5df4fb59fd			a71-57248
+J730afefd20	18144		a71-57263,a71-57264,a71-57297,b69-95140
 Jc2ecffce83	18145,18149-18150		iw-vector-flush,iw-vector-input
 J8676e7bb65	18958-18967		
 J1dceb176f6	18968-18969		
@@ -2455,9 +2485,11 @@ Jf5203f386d	19009		for-split
 Jd780d4c393	19018		b68-hit-compact,d69-95309,d69-95311,d69-95322,d69-95323,d69-95324,d69-95681,d69-95683,d69-95689,d69-95690,d69-95693,d69-95694,d69-95696,d69-95699,d69-95700,d69-95701,d69-95702,d69-95704,d69-95706,d69-95716,d69-95719
 Jd7ef88d7ea	19032,19034-19040,19043-19044		d69-93962
 J10a3559d7a	19045		a68-not-current
-J012b9b7fe0	19055,19057-19058		a69-53371,a69-53373,a69-53386,e70-77818
-J9bb6a6d39a	19059-19063,19067-19070,19072-19083		d69-77950,d69-82554
+J012b9b7fe0	19055,19057-19058		a69-53371,a69-53373,a69-53386,b71-82733,e70-77818
+J9bb6a6d39a	19061-19062,19077-19079		b71-82627,b71-82638,b71-82644,b71-82648,b71-82651,b71-82657,b71-82658,b71-82664,b71-82665,b71-82673,b71-82677,b71-82680,b71-82681,b71-82683,b71-82687,b71-82688,b71-82689,b71-82690,b71-82692,b71-82696,b71-82697,b71-82708,d69-77950,d69-82554,d71-77949,d71-77956,d71-77965,d71-77968,d71-77978
 Jfaf1b1d3c3	19084-19096,19104-19107		entry38-bool-dispatch,entry38-cutoff-union,entry38-expand,entry38-small-cache,entry38-stream-union,ext37-enumeration,ext37-multiterm-build,m38-expanded,m38-leaf-expansion,m38-leaf-interface,mt36-dense,mt36-finish,mt36-inner,mt36-route,mt36-short,mt36-stream,sort38-smallunion
+Jd913ffef4b	19111,19115,19117-19120,19123-19126		b71-82711,b71-82712,b71-82713,b71-82715,b71-82719,b71-82720,b71-82721,d71-77955,d71-77956
+J756e099330	19136		b71-82637,b71-82652,b71-82653,b71-82655,b71-82688,b71-82708
 J13de5a9f73	19152-19153,19158,19160,19162-19163		aux38-wildcard-cache,aux38-wildcard-check,aux38-wildcard-grams,aux38-wildcard-pattern,query38-automaton,query38-visit-automata,query38-visit-tree
 Je847fb0735			bulk37-batch,bulk37-route,dv37-bulk37-term-window,exec37-preference,ext37-combined-bulk
 Jc3666ab826	19167		sim38-bayes-estimate,sim38-bayes-random,sim38-bayes-reservoir
@@ -2476,6 +2508,7 @@ J26c9b07ad7	19345-19346
 J6578f4a76e			aux38-fuzzy-boost,base41-attr-boost,base41-attr-clear,base41-attr-copy,base41-attr-float,base41-attr-reflect
 Jdbdccf6f27	19357		build37-boost,d47-73952,d47-73988,m38-boost-explain,m38-query-description,m38-weight-state,query38-boost-sum,query38-render,query38-structural,query38-visit-tree,query38-wrappers
 Jc89966db3d			bulk37-cost,bulk37-cut,bulk37-route,bulk37-segment
+J6a26ca49d3	19368,19374-19376,19380-19381		b71-82711,b71-82712,b71-82715,b71-82719,b71-82720
 Jd2a225b07e	19384-19385		val38-byte
 J64e775a311	19387-19390,19392,19394-19395,19398-19399,19405-19409		c51-cache-driver,c51-search,coll38-cache-fill,coll38-cache-init,coll38-cache-replay
 J38d34861c8			coll38-cache-manager
@@ -2529,6 +2562,7 @@ Jf04ee6a5fc	20047-20048,20050-20051,20056-20057		build37-exists,d47-73963,dr-exi
 Jf185ab8e7a	20059-20061,20063,20065,20067-20069,20072		sort38-queueorder,sort38-results,sort38-setup
 J28554e2b40			b59-plain,b59-singleton,m38-filter
 Jd20203338f	20104		exec37-cut,fuse37-bayes-wrap,leaf37-filter
+J913ea4a812	20122,20128-20130,20134-20135		b71-82711,b71-82712,b71-82715,b71-82719,b71-82720
 J7b96ea3984	20138-20139		val38-float
 Jf11ce47395	20151-20152		val38-full
 Jdd6e39b2ca			aux38-fuzzy-chars,aux38-fuzzy-compile,aux38-fuzzy-setup
@@ -2546,7 +2580,9 @@ J15587a7770	20354-20355		bulk37-indri,fuse37-indri-build
 J3450197f10			bulk37-indri,fuse37-indri-build,fuse37-indri-disjunction,fuse37-indri-score
 J9d198a2fa9	20367-20369,20371-20374		query38-child-links,query38-indri
 J8484a0fdf5	20375-20378,20380		exec37-indri,fuse37-indri-score
+J9cff2cb2e9	20387-20389		b71-82640,b71-82648,b71-82651,b71-82664,b71-82673,b71-82681
 J99ad2b750c	20398-20401,20409		a69-53386,e70-77839,e70-77902,e70-77903
+J27e2850a2b	20415-20417		b71-82640,b71-82648,b71-82651,b71-82664,b71-82673,b71-82680
 J74f08545d2	20425-20426,20431,20441-20442,20444-20445,20447,20458,20470-20472,20479	20467	build37-cache,build37-child-route,cache37-charge,cache37-collect,cache37-evict,cache37-insert,cache37-key,cache37-mask,cache37-memo,cache37-node,cache37-policy,cache37-replay,cache37-scorer,cache37-set,cache37-skip,cache37-view,dr-query-cache,entry38-count-segment,entry38-small-cache,qc37-clear,qc37-counters,qc37-leaf,qc37-lookup,qc37-put,qc37-sizes,qc37-term,rd33-postings-cache,util38-cached-access,util38-cached-density,util38-match-mark
 Jd10ee15823	20493-20494		val38-late,val38-latecompare,val38-payload
 J4901ae5796			util38-rescore-interaction
@@ -2578,6 +2614,7 @@ J99de19f66d			val38-latecompare
 J4261d3052d	20854-20861		query38-ngram
 J9f497bca8c	20869,20872-20876	20870	m38-fields,m38-named,m38-named-list
 J63f9111989	20879-20880		query38-numeric
+Jbd18be6dd6	20885-20886,20892,20897-20899,20903		b71-82638,b71-82657,b71-82664,b71-82689,b71-82700,b71-82704,b71-82708
 Jbfa12558c2	20909-20919		phr37-confirm
 J56890959ff	20924		m38-matcher-state,m38-position-step,ph38-lazy-leg,ph38-sloppy-buffer
 J9521de7000	20927,20933-20934,20940-20941,20948-20949,20956-20958		build37-phrase,ext37-global-terms,ext37-phrase-weight,ext37-postings,ext37-stats,m38-degenerate,m38-phrase,m38-phrase-explain,m38-query-description,ph38-plain,ph38-position-guard,ph38-positions,ph38-scored,ph38-simple-phrase,phr37-postings,phr37-term-prep,query38-phrase,query38-render,query38-visit-tree,sort38-prefetch
@@ -2614,7 +2651,7 @@ Jec2b61c82c	21245-21248		b62-phrase-score,b62-phrase-walk,ext37-bulk-rewrite,ext
 Jcff3522463			entry38-search-factory
 Jb60d4b7888			entry38-lifetime-prune,entry38-lifetime-record,entry38-lifetime-size,entry38-lifetime-use
 J9fa08c6002	21271		entry38-refresh-commit,entry38-refresh-writer,entry38-search-current,entry38-search-factory,entry38-search-manager-forward,entry38-search-manager-open
-J622dc0a088	21275-21280,21284-21293,21296-21297,21299-21305		d69-82587,d69-82588
+J622dc0a088	21280,21287-21289,21293		b71-82638,b71-82657,b71-82664,b71-82689,b71-82695,b71-82706,b71-82708,b71-82709,d69-82587,d69-82588
 Jd4bde3e7a6			seg38-eligibility,val38-longsource,val38-source
 J69af1be285			coll38-callback,coll38-vector,util38-leaf-contract,util38-leaf-translation
 J3c4fd163c4	21314-21316		dv37-bulk37-minimum
@@ -2637,7 +2674,7 @@ J42a2c9553e	21639-21640,21645-21647		query38-interval,rng37-dv-predicate
 Jb8735fb37b	21654		aux38-bm25-batch,aux38-bm25-impacts,aux38-norm-absent,aux38-norm-batch,aux38-norm-long-batch,aux38-norm-lookup,aux38-norm-raw,aux38-norm-share,build37-term,dv37-bulk37-cache,dv37-bulk37-masked,dv37-bulk37-norm-sharing,dv37-bulk37-sim-bound,dv37-bulk37-skip,dv37-bulk37-term-batches,dv37-bulk37-term-create,dv37-bulk37-term-cursor,dv37-bulk37-term-forward,dv37-bulk37-term-score,dv37-post37-batch,entry38-term-custom,entry38-term-freq,entry38-term-max,entry38-term-scored,leaf37-term,leaf37-termbatch,leaf37-termscore,leaf37-termwalk,ph38-raw-dismax,ph38-simple-term,sim38-scorer-api
 J2e5d0a6b91			aux38-stats-types,sim38-stats
 J040ef9e252	21660-21661,21664		bulk37-segment,bulk37-time,coll38-boolean-time,coll38-deadlines,entry38-bool-timeout,entry38-collect
-J1a8313bb46	21665-21667		e70-77847,e70-77848,e70-77851
+J1a8313bb46			b71-82661,b71-82664,b71-82698,e70-77847,e70-77848,e70-77851
 J3d01e2a0bd	21671,21673		c51-merge-docs,coll38-field-merge,coll38-fusion,coll38-merge,coll38-merge-fields,coll38-merge-heap,coll38-merge-score,coll38-ties
 Ja79cb396c1	21687-21689,21691,21695		coll38-init,coll38-results
 J608d4edf35	21701,21706,21709,21714,21722		b48-manager-populate,b48-side-sort,c47-collect,c47-geo-field,c47-heap,c47-lat-field,c47-outside-field,c47-xy-field,coll38-field-range,coll38-point-sort,coll38-single-field,dv38-rangeorder,dv38-sort,sort38-collect,sort38-countrest,sort38-execute,sort38-fed,sort38-finish,sort38-floor,sort38-hybrid,sort38-minimum,sort38-open,sort38-page,sort38-prefixrun,sort38-reject,sort38-restrict,sort38-results,sort38-runs,sort38-selected,sort38-setup,sort38-threshold,util38-rescore-sort
@@ -2652,7 +2689,7 @@ Jaeb1f5d2e6	21773-21775,21777-21778		coll38-split-count
 J5c15c78f7f	21779		coll38-hits
 Jcf93cbd9e8	21781,21783-21784		bulk37-confirm,dv37-bulk37-max-filter-window,exec37-buffer,exec37-confirm,exec37-exact,exec37-phase,exec37-runs,rng37-dense-mask,rng37-document,rng37-two-phase,rng37-verified
 J274b425f86			cache37-policy,cache37-shape,qc37-admit,qc37-traits
-J1104e4a3b3	21803-21809		
+J1104e4a3b3	21805-21809		b71-82721
 Jc1e5469f2a			e70-77815,e70-77816,e70-77823
 J83567dc784			val38-byte,val38-float,val38-vector
 J7e0f3d5e79	21828,21830		dv37-bulk37-msm-window,wand37-advance,wand37-block,wand37-init,wand37-iter,wand37-leads,wand37-scale,wand37-score,wand37-tail,wand37-verify
@@ -2666,8 +2703,10 @@ J6f9914d0bf	21942,21944-21949,21953-21956		coll38-field-range,coll38-single-fiel
 J9ec1efc12f	21957-21961,21963-21964,21967-21973,21977-21978,21980,21985,21997	21979	c51-open,coll38-first-page,coll38-point-sort,dv38-sort,sort38-bounds,sort38-column,sort38-columns,sort38-encoding,sort38-frontier,sort38-leafbounds,sort38-missing,sort38-newest,sort38-numeric,sort38-update,sort38-visitor,sort38-width
 J952c5e7671	22000-22002,22006,22010,22012,22017,22019-22025,22035-22036,22038-22040		c51-boxed,c51-bytes,c51-open,c51-ord-cache,c51-ord-read,c51-slot-compare,c51-slot-value,sort38-columns,sort38-dictionary,sort38-leafbounds,sort38-open,sort38-ord,sort38-ordbottom,sort38-ordcopy,sort38-order,sort38-ordstate,sort38-skipwalk,sort38-uninvert,sort38-union
 Jef9741e379	22045-22046		sort38-iter
-Jc4cf73cdc1	22050-22051,22053-22054,22056-22057,22059,22063-22064,22066-22068		a69-53393,c69-53651,e70-77846
+Jd4a3c696fa			b71-82687
+Jc4cf73cdc1	22050-22051,22056-22057,22063-22064,22066-22068		a69-53393,b71-82644,b71-82695,c69-53651,e70-77846
 J9198aed607	22074		e70-77900,e70-77908
+J7ae2867ac5			b71-82687
 Jb8fa087ef2	22079,22082		sim38-after-effect
 Jec37d18651	22083,22086		sim38-after-effect
 Jf4b3be9b8f	22087,22090		sim38-after-effect
@@ -2807,7 +2846,7 @@ J2e8ff745f6			a68-check,a68-complement,a68-mask,a68-sparse-build,a68-sparse-dele
 Jb234b6ef3a	24323		b68-id-seed,b68-ids,b68-ints,b68-murmur128,b68-murmur32,b68-prefix,dv-term-prefix,iw-names,sgw-id,tv-writer-prefix
 Jf298cabd35	24354,24363,24365		b68-ternary,b68-ternary-push,b68-ternary-sift,coll38-hit-layout,coll38-insert
 J8e7070dcc4	24400,24404-24406,24408,24411-24415		aux38-fuzzy-chars,b44-codepoints,b44-utf16,c44-strings-decode
-Jfeaab9f113	24418,24436,24443,24445-24447		b68-hit-compact,b68-hit-copy,b69-55492,b69-95139,d69-95309,d69-95322,d69-95323,d69-95324,d69-95679,d69-95681,d69-95683,d69-95689,d69-95690,d69-95693,d69-95694,d69-95696,d69-95699,d69-95700,d69-95701,d69-95702,d69-95704,d69-95706,d69-95707,d69-95708,d69-95709,d69-95710,d69-95711,d69-95712,d69-95716,d69-95719
+Jfeaab9f113	24418,24436		a71-57252,a71-57253,a71-57254,a71-57256,a71-57257,a71-57258,a71-57259,a71-57335,b68-hit-compact,b68-hit-copy,b69-55492,b69-95139,d69-95309,d69-95322,d69-95323,d69-95324,d69-95679,d69-95681,d69-95683,d69-95689,d69-95690,d69-95693,d69-95694,d69-95696,d69-95699,d69-95700,d69-95701,d69-95702,d69-95704,d69-95706,d69-95707,d69-95708,d69-95709,d69-95710,d69-95711,d69-95712,d69-95716,d69-95719
 Jb9035ae425	24461-24464		b68-compare,b68-components,b68-display,b68-lenient,b68-strict,b68-version,b68-version-error,mversion-compare
 J25f7c9c592	24493		b44-codec-decimal,b44-codec-interval,c44-auto-any,c44-auto-anychar,c44-auto-bin,c44-auto-byteunion,c44-auto-case,c44-auto-class,c44-auto-dec,c44-auto-digits,c44-auto-empty,c44-auto-limits,c44-auto-one,c44-auto-seq,c44-auto-text,c44-auto-union,d44-39,d44-40,d44-74,d44-79,d44-80,d44-82,d44-96
 J558e99fcf2	24550,24559,24573		a44-builder-add,a44-builder-copy,a44-builder-new,a44-builder-sort,a44-builder-states,a44-copy,a44-counts,a44-dot,a44-edges,a44-iterate,a44-merge,a44-points,a44-sorted,a44-states,a44-step,a44-storage,d44-34,d44-37,d44-73,d44-75,d44-85,d44-93
@@ -2882,7 +2921,7 @@ J72daf90244	25600-25604,25606,25613		c69-53513,c69-53524,c69-53526,c69-53528,c69
 Ja9ccc3afca	25616,25626-25633,25635-25650		a69-53417,a69-53422,a69-53424,a69-53441
 J7e1c3c7154	25651-25652,25660-25662,25670,25674,25678-25681,25697-25698		a69-53371,a69-53373,a69-53379,a69-53381,a69-53460,a69-53462,a69-53463,a69-53465,a69-53466,a69-53469,a69-53481,a69-53489,bufflush-add,bufflush-graph,bufflush-open,c69-53527,c69-53528,c69-53529
 J0ee778ed48	25699-25700		
-J8aed8902f2	25704,25706,25714-25716		a69-53393,a69-53442,a69-53443,a69-53448,a69-53451,a69-53453,a69-53454,a69-53456,a69-53457,a69-53458,a69-53459
+J8aed8902f2	25704,25706,25714-25716		a69-53393,a69-53442,a69-53443,a69-53448,a69-53451,a69-53453,a69-53454,a69-53456,a69-53457,a69-53458,a69-53459,b71-82658
 J3814e6d04d	25717,25720		c69-53524,c69-53529
 J36bc2b66d8	25721,25727		c69-53551,c69-53552,c69-53554,c69-53555
 Jf1fe579ded	25728-25729		c69-53623,c69-53624,c69-53626,c69-53628
@@ -2891,10 +2930,12 @@ Jed911732d1	25749		a69-53484,a69-53486,a69-53488
 Jcbf648e2c8	25758,25762,25767,25769		a69-53401,a69-53406,a69-53410,a69-53413,a69-53415
 Jeb34b226cf	25790-25794		a69-53358,a69-53360,a69-53363
 J2b700d1049	25811-25812		a69-53425,a69-53427,a69-53432,a69-53434,a69-53439,a69-53441,c69-53506,c69-53515,c69-53517,c69-53519,c69-53525
-J905e46c2ee	25819-25821,25824-25825		a69-53351,b45-sq-99-limit,b45-sq-99-ord,b45-sq-generic-limit,b69-55528,bufflush-score,bufgraph-scoring,c45-bin-merge-score,c45-bin-random,c45-random
+Jaa4d85cd02			a71-57314,b71-82633,b71-82665,b71-82731,b71-82738
+J905e46c2ee	25819,25821,25825		a69-53351,b45-sq-99-limit,b45-sq-99-ord,b45-sq-generic-limit,b69-55528,b71-82653,b71-82655,b71-82666,bufflush-score,bufgraph-scoring,c45-bin-merge-score,c45-bin-random,c45-random
+J21134636e8	25827		a71-57354,a71-57356
 J4b476d9f04			a69-53450
 J496fbe9ffe			a69-53472,a69-53475
-J3071f39ae0	25838,25840-25842		a69-53357,b69-55539,b69-55540,bufflush-score,bufgraph-scoring
+J3071f39ae0	25838,25840,25842		a69-53357,b69-55539,b69-55540,b71-82653,bufflush-score,bufgraph-scoring
 Jbf9f835f91	25843		c61-boxed,c61-mutable-compare,c61-mutable-copy,c61-mutable-eq,c61-mutable-exists,c61-mutable-hash,c61-mutable-kind,c61-mutable-object,c61-mutable-text
 Ja7566d72c0	25854		c61-mutable-compare,c61-mutable-copy,c61-mutable-eq,c61-mutable-hash,c61-mutable-object
 Jaed81390f0			c61-mutable-copy,c61-mutable-object
@@ -2962,6 +3003,11 @@ J1a82c69d3d	26407-26408,26410-26411,26423,26427		b69-55504,b69-55508,b69-55510,b
 J0d4f250825	26429		b69-55501,b69-55543
 Jfef0145c28			b45-sq-generic-bind,b45-sq-generic-score,b69-95155,b69-95174,b69-95175
 J25c31138aa			b45-sq-dequant,b45-sq-query,b69-95155,b69-95176,b69-95180,b69-95184,b69-95185,b69-95187,b69-95188,b69-95189,b69-95190,b69-95192,b69-95195,b69-95198,b69-95199
+J2cbc1d5272	26467-26479		
+J03fb24ced7	26480-26505		
+Je20815fa2c	26506-26512		
+Jd6ead7d3f6	26515-26516,26524-26535		a71-57254,a71-57337,a71-57340,a71-57341,a71-57352
+J350d893da3	26536-26569		a71-57344
 Je924d19d82	26571-26607		
 Ja94025065c	26608-26623		
 J1582aedb07	26624		for-split
@@ -3205,8 +3251,10 @@ J2187055331	29292		b53-ordinal-batch,b53-ordinal-iterator,b53-ordinal-score
 J5f8605bf53			a53-parents,c53-producer
 J2c02751502	29300		c53-fold,c53-numeric,c53-ord,sort38-childwalk,sort38-nested
 J0748ca2b17	29310		c53-check
-J9ce687370b	29317-29319		c53-byte,c53-parents
-J378e9a4b51	29325-29331		c53-float,c53-parents
+J9ce687370b	29317-29319		b71-82573,b71-82575,b71-82740,b71-82741,b71-82745,b71-82747,c53-byte,c53-parents,d71-77971,d71-77978
+J378e9a4b51	29325-29327		b71-82573,b71-82575,b71-82740,b71-82741,b71-82745,b71-82747,c53-float,c53-parents,d71-77971,d71-77978
+Ja976e99cb8	29336		b71-82565,b71-82722,b71-82723,b71-82725,b71-82728,b71-82731,b71-82738
+J026670e1ad			b71-82745,b71-82747
 Jeb43d1cde4	29356-29357		d53-reader,d53-score-leaf,d53-term-leaf
 Jf79262c88e	29364-29373,29376-29379		d53-factory,d53-term-result,d53-terms
 J01c4c2dcb1			d53-bit,d53-manager,d53-map,d53-prefix,d53-reader,d53-unscored,d53-unscored-leaf
@@ -3782,7 +3830,7 @@ J611b8eb054			a65-legacy-children,a65-legacy-size,a65-prune
 J53b56f7ae8			a65-cursor,a65-descend,a65-filtered-next,a65-legacy-consume,a65-packed-iter,a65-seek,a65-single-next,a65-tree-next,b65-detached,b65-iteration
 J15dcec52c6			b65-calendar,b65-chronology,b65-cutover,b65-date,b65-date-base,b65-date-count,b65-date-parse,b65-date-text,b65-date-unit,b65-fields,b65-integer,b65-limits,b65-millis,b65-precision
 J0d2d24ec94			a65-filter,a65-legacy-lazy
-J9002f8ddf4	37218-37219,37225		a65-factory,a65-geo-build,a65-geo-child,a65-geo-distance,a65-geo-grid,a65-geo-point,a65-geo-read,a65-geo-root,a65-geo-shape
+J9002f8ddf4	37218-37219,37225		a65-factory,a65-geo-build,a65-geo-child,a65-geo-distance,a65-geo-grid,a65-geo-point,a65-geo-read,a65-geo-root,a65-geo-shape,d71-84680,d71-84682,d71-84685,d71-84686
 J8dfbeafc88	37231,37247-37248		a65-cmp,a65-legacy-build,a65-legacy-bytes,a65-legacy-children,a65-legacy-depth,a65-legacy-grid,a65-legacy-lazy,a65-legacy-leaf,a65-legacy-next,a65-legacy-order,a65-legacy-read,a65-legacy-select,a65-legacy-show,a65-legacy-state,a65-legacy-storage,a65-packed-child,a65-packed-state,a65-quad-split
 J248ee32067	37250		a65-geo-distance,a65-geo-path,a65-geo-read,a65-legacy-distance,a65-legacy-point,a65-legacy-read,a65-legacy-select,a65-packed-distance,a65-quad-distance,a65-quad-path,a65-quad-read
 Je2695df0e2	37286,37289,37300,37304,37334,37336		b65-base,b65-bounds,b65-branch,b65-calendar,b65-cell,b65-children,b65-comparison,b65-context,b65-copy,b65-date-name,b65-date-shape,b65-date-unit,b65-decode,b65-depth,b65-encode,b65-flags,b65-guard,b65-handle,b65-level,b65-name,b65-order,b65-prefix,b65-round,b65-shape-parser,b65-span,b65-span-display,b65-span-relation,b65-span-round,b65-span-shape,b65-transpose,b65-tree-hooks,b65-unit,b65-unit-display,b65-unit-relation,b65-unit-shape,b65-values,b65-world
@@ -3799,14 +3847,15 @@ J7fe852962e			b65-args,b65-display,b65-distance,b65-errors
 J63d7b698b4	37469		b65-display,b65-params,b65-parse,b65-trim
 Jac864afa64	37483		b65-operation,b65-predicate
 Jd7de7fd0f0			b65-unsupported,d65-83017,d65-83353
-J2b4f758fb1	37497-37501,37507-37508		d65-83262,d65-83267,d65-83268,d65-83270,d65-83271,d65-83272
-J6086f11fca	37513-37520		d65-85454
+J2b4f758fb1	37497-37501,37507-37508		d65-83262,d65-83267,d65-83268,d65-83270,d65-83271,d65-83272,d71-84484,d71-84486,d71-84488
+J6086f11fca	37513-37520		c71-84597,c71-84621,d65-85454
 J60e9c44563	37522		d65-85400,d65-85419,d65-85440
-J06d7420305			d65-85441,d65-85444,d65-85447,d65-85450
+J06d7420305			c71-84598,c71-84641,c71-84644,d65-85441,d65-85444,d65-85447,d65-85450
 Jcb6fe9c6e4	37535		d65-85400,d65-85416,d65-85417,d65-85420,d65-85428
 Jca9f233fc0	37545		d65-85400,d65-85416,d65-85419,d65-85420,d65-85430,d65-85435
-J98ab13217a	37571		d65-85399,d65-85400,d65-85405,d65-85409,d65-85411,d65-85413,d65-85414,d65-85415,d65-85416,d65-85417,d65-85419,d65-85420,d65-85424
-Jd31de6148a	37573,37577-37579		d65-85458,d65-85461,d65-85462,d65-85464,d65-85467,d65-85470,d65-85472,d65-85478,d65-85480,d65-85483,d65-85489,d65-85500,d65-85504,d65-85507,d65-85510
+J98ab13217a	37571		c71-84751,c71-84754,d65-85399,d65-85400,d65-85405,d65-85409,d65-85411,d65-85413,d65-85414,d65-85415,d65-85416,d65-85417,d65-85419,d65-85420,d65-85424
+Jd31de6148a	37573		c71-84597,c71-84606,c71-84610,c71-84615,c71-84782,c71-84789,c71-84793,c71-84796,c71-84800,c71-84806,c71-84807,c71-84810,c71-84813,c71-84819,c71-84823,d65-85458,d65-85461,d65-85462,d65-85464,d65-85467,d65-85470,d65-85472,d65-85478,d65-85480,d65-85483,d65-85489,d65-85500,d65-85504,d65-85507,d65-85510
+Jc01eae239b			c71-84588,c71-84589,c71-84590,c71-84591,c71-84592,c71-84593,c71-84594,c71-84597
 J12e8e4d745	37629-37631		c65-cache,c65-cache-info
 J5834303617	37639-37641		c65-default,c65-distance,c65-distance-info
 Jf6e60cf8bc	37650-37652		c65-recip,c65-recip-info

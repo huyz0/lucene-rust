@@ -1694,6 +1694,83 @@ a69-53487	53487	25744	Count surviving neighbors before pruning.
 a69-53488	53488	25753	Old to merged ordinal lookup on graph fold.
 a69-53489	53489	25675	Drain builder collector into scratch.
 a69-53490	53490	12142	Writer graph threshold.
+a71-57243	57243-57246		Suffix dispatch and half precision conversion for extra vector formats.
+a71-57247	57247		Local corruption error construction.
+a71-57248	57248-57249	18134	Element width and half precision exception.
+a71-57250	57250	12042	Stock alignment values by encoding.
+a71-57251	57251	12042	Process-wide fixture alignment override.
+a71-57252	57252	24422	Float squared distance.
+a71-57253	57253	24419	Float dot product.
+a71-57254	57254-57255	24420,26520-26523	Float cosine with reusable query norm.
+a71-57256	57256	24423	Signed byte squared distance.
+a71-57257	57257	24432	Signed byte dot product.
+a71-57258	57258	24421	Signed byte cosine.
+a71-57259	57259-57262	24443-24446	Inner product, unit interval, distance and signed byte score conversion.
+a71-57263	57263	18135,18137,18139,18141	Float similarity dispatch.
+a71-57264	57264	18136,18138,18140,18142	Byte similarity dispatch.
+a71-57265	57265		Shared checked slicing for codec data.
+a71-57266	57266	11999-12000	Read sparse document and address metadata.
+a71-57267	57267-57268	12003-12004	Empty and dense markers.
+a71-57269	57269	11998	Serialize stored ordinal metadata and sparse structures.
+a71-57270	57270-57271		Extra format suffix and Hamming similarity.
+a71-57272	57272-57273		Attach search reader identity to codec data.
+a71-57274	57274	12007,12009,12011-12013	Open metadata and data, validate reader and enumerate fields.
+a71-57275	57275-57277		Half precision field flags and similarity resolution.
+a71-57278	57278	6455-6458	Reuse flat bytes with legacy integrated graph metadata, including Lucene95.
+a71-57279	57279	12017	Vector checksum.
+a71-57280	57280		Expose parsed field list.
+a71-57281	57281-57282	12010	Rebind cached metadata to borrowed bytes instead of merge reader copy.
+a71-57283	57283	12025	Field lookup.
+a71-57284	57284	12016	Vector count.
+a71-57285	57285	12024	Checked field lookup.
+a71-57286	57286	12026-12028	Float values entry.
+a71-57287	57287	12029	Byte values entry.
+a71-57288	57288	11934,11969	Load raw field values with density-dependent mappings.
+a71-57289	57289-57290	12034-12035	Parse field metadata and check data region.
+a71-57291	57291-57292	12082-12083	Decode encoding and similarity tags.
+a71-57293	57293-57294	12050,12140	Serialize encoding and similarity ordinals.
+a71-57295	57295-57296		Sequential range hints.
+a71-57297	57297	18136,18138,18140,18142	Dispatch score including Hamming override.
+a71-57298	57298-57299	11926,11930,11933,11967	Checked single and consecutive vector byte views.
+a71-57300	57300	11945,11972,11981,12002	Dense, explicit and sparse ordinal lookup.
+a71-57301	57301	11945,11981,12002	Bulk direct monotonic decoding with full-width temporary array.
+a71-57302	57302	12001,16110-16115	Forward document to ordinal cursor plus explicit binary search.
+a71-57303	57303	11947-11949,11982-11984,12001	Materialize field documents for sparse acceptance and rank.
+a71-57304	57304		Reset forward document cursor.
+a71-57305	57305-57306,57309	11967,15382	Float decode into scratch, borrowed view or owned vector.
+a71-57307	57307,57312	11926,11932,11966	Raw vector range access.
+a71-57308	57308		Half precision value flag.
+a71-57310	57310,57313	12094	Standalone unfiltered exhaustive top-k using ordinal heap.
+a71-57311	57311	11930,14283	Byte vector view.
+a71-57314	57314	25814-25815	Translate heap survivors to documents on drain.
+a71-57315	57315-57316	10672,14288,15387	Buffered vector encoding and component count.
+a71-57317	57317	12006,12036-12037	Construct output streams.
+a71-57318	57318-57320	12051-12052	Redirect data appends and track streamed offsets.
+a71-57321	57321,57326	12040	Finalize streamed or buffered vector outputs.
+a71-57322	57322-57323	12043-12045,12051-12052	Emit typed field data and record file offsets.
+a71-57324	57324-57325	10386-10393,10402-10410,10415-10423,10698,12049	Mapped slot plan and consecutive copy runs replace streaming merged views.
+a71-57327	57327	12042	Default page alignment vs Java 64-byte float and 4-byte byte alignment.
+a71-57328	57328	12050	Record field and ordinal metadata.
+a71-57329	57329-57332	16092-16094,16098	Source view encoding, cardinality, dimension and ordinal mapping.
+a71-57333	57333	11926,12051-12052	Raw run view for merged vector copying.
+a71-57334	57334	12039-12040	Convenience flush of all fields and finish.
+a71-57335	57335-57336	12058,24447	Document order and field validation including finite components.
+a71-57337	57337	26520-26523	Cached float norm.
+a71-57338	57338-57339,57345-57346		Typed scorer sequential read-ahead.
+a71-57340	57340	10664,10669,26518-26519	Flat float scorer.
+a71-57341	57341	10712,10720,26517	Bulk prefetch then score float ordinals.
+a71-57342	57342,57348	10713,10721	Ordinal upper bound.
+a71-57343	57343	11968,16095	Float candidate prefetch.
+a71-57344	57344	10665,26570	Replace float scorer query by ordinal.
+a71-57347	57347	10659,10671	Flat byte scorer.
+a71-57349	57349	11931,16095	Byte candidate prefetch.
+a71-57350	57350	10658	Replace byte scorer query by ordinal.
+a71-57351	57351		Borrow or materialize all float vectors contiguously.
+a71-57352	57352	10653,10691,10693,12031,26513-26514	Float query scorer factory and dimensions.
+a71-57353	57353		Page-backed storage detection.
+a71-57354	57354	10652,10662-10663,10690,25826	Float ordinal scorer factory.
+a71-57355	57355	10654,10692-10693,12032	Byte query scorer factory and dimensions.
+a71-57356	57356	10652,10656-10657,10690,25826	Byte ordinal scorer factory.
 attr33-fixed	65428-65429		segment_attributes:71–86 fixed segment attribute configuration.
 attr33-record	65425-65427		segment_attributes:16–68 derived-source field lists and segment configuration.
 attr33-union	65430-65432		segment_attributes:90–139 merge source attribute values using configured union keys.
@@ -3201,6 +3278,79 @@ b69-95192	95192-95194	26462-26464	Running mean and variance.
 b69-95195	95195-95197	26456	Pairwise nearest neighbors with sorted bounded lists in place of HitQueue.
 b69-95198	95198	26455	Interval grid search.
 b69-95199	95199-95200	26465-26466	Score error correlator setup and evaluation.
+b71-82559	82559-82560		Group ordinal lookup and diagnostics for field grouping.
+b71-82561	82561-82564		Grouped document ordering and identity.
+b71-82565	82565-82572	29332-29335	GroupTop collector keeps multiple documents per arbitrary group rather than one per parent.
+b71-82573	82573-82574	29314,29322	Exhaustive best groups and member ranking.
+b71-82575	82575-82578	29316,29324	Grouped graph walk, fill and per-leaf exact fallback.
+b71-82579	82579-82581		Byte and float per-segment grouped KNN entry points.
+b71-82582	82582-82586		Grouped scorer fixtures and exact, fill and collector checks.
+b71-82627	82627	19070	Optimistic per-leaf top-k sizing.
+b71-82628	82628-82630		Codec variants into GraphReader union.
+b71-82631	82631-82632	4409,6661,12092-12094	Collector and top-k dispatch over graph, legacy, empty and scan variants.
+b71-82633	82633	25814	Legacy already-translated hits switch.
+b71-82634	82634-82635	10701,12095-12096	Field graph retrieval and fallback selection.
+b71-82636	82636	11100,11108	Resolve scalar codes for float scorer or fall back to raw.
+b71-82637	82637	19139-19140,19146	Build accepted doc bits from caller-provided IDs.
+b71-82638	82638-82639	19080-19081,20900-20901,21290-21291	Abstract field and k accessors.
+b71-82640	82640	20390,20418	Borrow targets instead of copying.
+b71-82641	82641-82643,82645-82647		Explicit beam, visit budget, similarity, IVF and effort knobs.
+b71-82644	82644	19083,22053-22054	Threshold exposed through query option.
+b71-82648	82648	19059,20382-20384,20410-20412	Typed query k validation.
+b71-82649	82649-82650		Similarity wire ordinal conversions.
+b71-82651	82651	19072,20386,20414	Resolve field and check query compatibility before scorer creation.
+b71-82652	82652	19135,19142,19147	Borrow accepted mask view.
+b71-82653	82653-82654	19138,19141-19144,19149-19151,25820,25824,25841	Live and filter masks projected onto dense ordinal space.
+b71-82655	82655-82656	19145-19151,25824	Sparse ordinal projection by document list or rank.
+b71-82657	82657	19073,20895,21285	Exact traversal with accepted ordinals and top-k queue.
+b71-82658	82658	19066,25705	Filtered probe or scan heuristic differs from cost-only switch.
+b71-82659	82659		Dense vector read-ahead.
+b71-82660	82660		Count accepted bits for read-ahead choice.
+b71-82661	82661	21665-21668	Deadline plus memory cancellation.
+b71-82662	82662-82663		Effort normalization and budget scaling.
+b71-82664	82664	19071,20385,20413,20894,21283,21665-21668	Approximate search with seeded, patience and timeout collection.
+b71-82665	82665,82672	19066,25813-25815	Leaf cost test, approximate fallback, optional rescoring and ordinal translation.
+b71-82666	82666-82667,82671	25816-25818	Dynamic scorer delegation and bulk entry.
+b71-82668	82668-82670		Dynamic prefetch and row read-ahead hooks.
+b71-82673	82673	19065,19072,20385-20386,20413-20414	Open typed values and dispatch per leaf.
+b71-82674	82674-82676		IVF partition selection and leaf search.
+b71-82677	82677-82679	19073	Exact float scan with worst-first score and doc heap.
+b71-82680	82680	19060,20413	Single-leaf float KNN entry.
+b71-82681	82681	19060,20385	Single-leaf byte KNN entry.
+b71-82682	82682		Map caller zero visit limit to unlimited.
+b71-82683	82683-82686	19060,19064	Multi-segment byte and float sequential or concurrent entry.
+b71-82687	82687	19067-19070,22047-22049,22075-22078	Per-leaf optimistic collector planning replaces managers.
+b71-82688	82688,82694	19063,19137-19138,19144,19148	Live hit checks and passing count outside explanation.
+b71-82689	82689	19074,20896,21286	Merge leaf results.
+b71-82690	82690-82691	19060,19075-19076	Re-entry candidate selection and full budget.
+b71-82692	82692-82693	19060,19064,19068-19069,19075-19076	Multi-leaf driver orchestrates optimistic and seeded second passes.
+b71-82695	82695	21284,21304-21305,22059	Optional seed list lookup.
+b71-82696	82696	19064	Sequential or Rayon task fanout.
+b71-82697	82697	19060	Rewrite hits to materialized clause.
+b71-82698	82698-82699	21665-21668	Typed deadline entry instead of wrapping manager.
+b71-82700	82700-82703	20881-20884,20887-20891	Configure saturation patience and typed defaults.
+b71-82704	82704-82705	20893-20894,20904-20908	Patience wrappers over shared multi-leaf search.
+b71-82706	82706-82707	21275-21279,21283-21284,21304-21305	Seeded byte and float queries from precomputed leaf lists.
+b71-82708	82708	19082,19139-19140,20902,21292	External filter document lists to masks.
+b71-82709	82709-82710	21281-21282,21294-21303	Seed query collection to leaf doc lists instead of DISI cursor.
+b71-82711	82711	19108-19109,19369-19372,19377,20123-20126,20131	Explicit similarity thresholds.
+b71-82712	82712	19108-19109,19364-19367,19377,20118-20121,20131	Adaptive similarity decay and threshold.
+b71-82713	82713-82714,82718	19114,19121-19122,19129-19134	Similarity hit clauses materialized instead of leaf supplier.
+b71-82715	82715-82717	19114,19116,19379,20133	Typed similarity hits and multi-segment dispatch.
+b71-82719	82719	19112-19113,19378-19379,20132-20133	Leaf opening and graph or exact scorer selection.
+b71-82720	82720	19110,19113,19116,19373,20127	Explicit or adaptive collector, traversal and exact fallback.
+b71-82721	82721	19127-19128,21803-21804	Exact accepted-ordinal threshold scan.
+b71-82722	82722	29351	Parent heap comparison.
+b71-82723	82723-82724	29339-29341,29347	Parent heap setup and root.
+b71-82725	82725-82727	29342-29344	Cached parent insertion, overflow and update.
+b71-82728	82728-82730	29345-29346,29348-29350	Sift and drain without stale parent lookup.
+b71-82731	82731-82732	25813,25815,29332-29333,29337-29338	Diversifying collector construction and sorted child extraction.
+b71-82733	82733-82737	19049-19053	Visit limits, k and accounting for diversified search.
+b71-82738	82738-82739	25814,29334-29335	Ordinal to child before parent selection and competitive score.
+b71-82740	82740	29314,29322,29328-29331	Exact best matching sibling for each parent.
+b71-82741	82741-82744	29314,29322	Worst-first sibling score and child tie order.
+b71-82745	82745-82746	29316,29324,29352-29355	Diversified approximate collector and leaf fallback.
+b71-82747	82747-82748	29315,29323,29352-29355	Multi-leaf child query dispatch over parent masks.
 base41-analyze-all	43863-43866	9592,9831-9834	Materialize simplified token records and optional end metadata.
 base41-analyze-each	43861-43862	9592,9831-9834	Empty-field callback path returns final position and offset.
 base41-analyzer-api	43807-43810	9589-9590,9594-9595	Definition hooks for chain, token normalization and readers.
@@ -5403,6 +5553,84 @@ c69-54394	54394	12237-12238	Suffix encoding including unsuffixed direct mode.
 c69-54395	54395		Unsuffixed single-format grouping.
 c69-54396	54396	12214,12216,12221	Group by format value vs upstream identity and assign per-name suffixes.
 c69-54397	54397-54401		Routing, format options and parameter fixtures.
+c71-84492	84492-84495		Spatial4j infinite buffered line construction and distance predicates.
+c71-84496	84496-84497		Spatial4j quadrant and corner selection.
+c71-84498	84498-84502		Spatial4j infinite line parameters and display.
+c71-84503	84503-84504		Spatial4j finite buffered segment setup and longitude skew adjustment.
+c71-84505	84505-84506,84513		Spatial4j finite segment rectangle and point relations.
+c71-84507	84507-84512		Spatial4j segment accessors and display.
+c71-84514	84514-84518		Spatial4j segment bounds area center and buffering.
+c71-84519	84519-84522		Spatial4j segment emptiness equality context and downcast.
+c71-84523	84523-84527		Spatial4j buffered polyline assembly accessors and display.
+c71-84528	84528-84533		Spatial4j buffered polyline geometry and buffering.
+c71-84534	84534-84537		Spatial4j polyline emptiness equality context and downcast.
+c71-84585	84585-84587		Spatial4j base factory defaults and debugging.
+c71-84588	84588	37616	Geo3d factory kind selects Lucene codec and shape factory via context construction.
+c71-84589	84589	37616,37618	Spatial4j factory selection by configuration with explicit Lucene branch.
+c71-84590	84590	37618	Geo3d planet initialization before shared context settings.
+c71-84591	84591	37616	Spatial4j class option checks against built-in selections.
+c71-84592	84592	37620	Geo3d distance calculator override and standard options.
+c71-84593	84593	37619	Geo3d planet names and fallback.
+c71-84594	84594	37617	Geo3d default model and calculator before context construction.
+c71-84595	84595-84596		Spatial4j context debug and shared GEO default.
+c71-84597	84597	37510,37572,37616-37617	Spatial4j context construction, bounds and dispatch to Lucene Geo3d implementations.
+c71-84598	84598-84601	37526-37527	Spatial4j factory and distance accessors, calculator dispatch.
+c71-84602	84602-84605		Spatial4j bounds access and geographic flags.
+c71-84606	84606-84609	37576-37577,37580-37581	Spatial4j normalization and checks through factory.
+c71-84610	84610-84611,84614	37583,37585-37586	Spatial4j point and rectangle creation.
+c71-84612	84612-84613		Spatial4j rectangle reuse and relation dispatch for prefix tree callers.
+c71-84615	84615-84618	37587-37590	Spatial4j circle line and collection forwarding.
+c71-84619	84619-84620		Spatial4j WKT reader and parsing.
+c71-84621	84621	37510	Spatial4j binary codec access.
+c71-84622	84622-84623		Spatial4j singleton identity and display.
+c71-84624	84624-84627		Spatial4j bearing and coordinate normalization.
+c71-84628	84628-84631		Spatial4j geodesic box extents and horizontal axis.
+c71-84632	84632-84634		Spatial4j haversine law of cosines and Vincenty radian kernels.
+c71-84635	84635-84640		Spatial4j distance and angle conversion.
+c71-84641	84641-84643	37526-37528	Spatial4j distance and threshold interface.
+c71-84644	84644-84648	37529-37533	Spatial4j bearing bounds and area interface.
+c71-84649	84649-84650		Spatial4j calculator comparison and downcast.
+c71-84651	84651-84652		Spatial4j spherical calculator dispatch and display.
+c71-84653	84653-84655		Spatial4j circle cached haversine thresholds with exact boundary fallback.
+c71-84656	84656-84659		Spatial4j spherical distance bearing and box operations.
+c71-84660	84660-84663		Spatial4j spherical areas equality and type access.
+c71-84664	84664-84667		Spatial4j Cartesian point and segment distance with squared option.
+c71-84668	84668-84670		Spatial4j Cartesian display and distance matching.
+c71-84671	84671-84675		Spatial4j planar bearing bounds and area.
+c71-84676	84676-84677		Spatial4j Cartesian equality and type access.
+c71-84678	84678-84679		Spatial4j pole and box edge tests.
+c71-84744	84744		Spatial4j borrowed or owned bounds projection.
+c71-84745	84745-84748		Spatial4j relation transpose combination intersection and inverse.
+c71-84749	84749-84750		Spatial4j relation naming and display.
+c71-84751	84751-84753	37558,37562	Spatial4j relation and bounds interfaces.
+c71-84754	84754-84760	37563-37568,37570	Spatial4j shape area center buffering and identity contract.
+c71-84761	84761-84764		Spatial4j downcast and typed projections.
+c71-84765	84765-84768		Spatial4j point coordinate and geographic aliases.
+c71-84769	84769-84775		Spatial4j rectangle dimensions and dateline interface.
+c71-84776	84776-84778		Spatial4j rectangle axis relations and center.
+c71-84779	84779		Spatial4j circle radius interface.
+c71-84780	84780-84781		Spatial4j point and rectangle equality helpers.
+c71-84782	84782-84788	37575-37581	Spatial4j factory normalization and verification interface.
+c71-84789	84789-84792	37583-37584	Spatial4j point constructors including unchecked and lat-lon convenience.
+c71-84793	84793	37586	Spatial4j rectangle interface.
+c71-84794	84794-84795		Spatial4j temporary rectangle relation and reusable bounds hooks.
+c71-84796	84796-84799	37587-37590	Spatial4j circle line and multi-shape interfaces.
+c71-84800	84800-84805	37591-37596	Spatial4j builder creation interface.
+c71-84806	84806	37597	Spatial4j optional S2 capability.
+c71-84807	84807-84809	37599-37600	Spatial4j vertices interface.
+c71-84810	84810-84812	37601-37602	Spatial4j line builder interface.
+c71-84813	84813-84818	37603-37606	Spatial4j polygon and hole interfaces.
+c71-84819	84819-84822	37607,37614-37615	Spatial4j collection and multipoint builder interfaces.
+c71-84823	84823-84828	37608-37613	Spatial4j multiline and multipolygon builder interfaces.
+c71-84829	84829,84833-84834		Spatial4j default shape factory and longitude normalization.
+c71-84830	84830-84832,84838-84840		Spatial4j default rectangle bounds checking, dateline and relation paths.
+c71-84835	84835-84837		Spatial4j default point creation and unchecked coordinates.
+c71-84841	84841-84844		Spatial4j default circle buffered linestring and collection creation.
+c71-84845	84845-84850		Spatial4j default builder selection including unsupported polygon.
+c71-84851	84851-84855		Spatial4j line vertices buffer and build.
+c71-84856	84856-84857		Spatial4j multi-builder creation and collection assembly.
+c71-84858	84858-84863		Spatial4j point and shape accumulation and finish.
+c71-84864	84864-84869		Spatial4j multiline and multipolygon accumulation and finish.
 cache37-bits	74428-74432	23196,23205-23206,23691	Mask fill, membership probes, constant bits and run end.
 cache37-charge	74368-74370	20427-20430,20464-20466	Key and value charge, segment policy setup and node release.
 cache37-collect	74417	20446,20448-20457	Build dense or sparse cache result from scorer.
@@ -6723,6 +6951,64 @@ d69-95712	95712	24449	Byte zero predicate.
 d69-95713	95713-95715	18996-18998	Rounding and quantization.
 d69-95716	95716-95718	18993,19029,24451,26713	Min max NaN handling and quantization.
 d69-95719	95719	18994,18997,19030,24452,26714	Recompute scalar offset.
+d71-77927	77927-77930		Recall ladder budget and sampling rate.
+d71-77931	77931-77933		Recall estimates lower confidence and timing.
+d71-77934	77934-77938		Tuner state and lock.
+d71-77939	77939-77943		Sample admission budget warmup and release.
+d71-77944	77944-77945		Update depth from measured sample recall.
+d71-77946	77946-77947		Tuned search and sampled comparisons.
+d71-77948	77948		Search effort dispatch.
+d71-77949	77949	19073	Exact reference for sampled recall.
+d71-77953	77953-77954		Per-leaf query options and radial cap.
+d71-77955	77955	19113	Native radial search with backend-specific cap.
+d71-77956	77956	19065,19113	Leaf top k and similarity dispatch.
+d71-77957	77957		Faiss radial execution.
+d71-77958	77958-77964		Leaf scoring adapter filtering and identity.
+d71-77965	77965-77967	19065	Reader input nearest lookup and segment open.
+d71-77968	77968-77969	19060,19074	Reader top hits APIs.
+d71-77970	77970		Buffered top hits.
+d71-77971	77971-77972	29314,29316,29322,29324	Nested child diversification.
+d71-77973	77973-77976		Group result order and document extraction.
+d71-77977	77977		Grouped search and fill.
+d71-77978	77978	19074,29316,29324	Merge and optional sibling expansion.
+d71-77979	77979-77980		Buffer hits and expand siblings.
+d71-84458	84458-84461		Spatial4j bbox range ordering and containment.
+d71-84462	84462-84468		Accumulate and merge wrapped longitude intervals.
+d71-84469	84469-84473		Bounding rectangle and coordinate access.
+d71-84474	84474		Double ordering fixture.
+d71-84475	84475-84483		BinaryCodec cursor and big endian primitives.
+d71-84484	84484-84485	37489,37505	Binary shape IO contract used by serialized DV.
+d71-84486	84486-84487,84489	37505	Shape tag and collection decoding for DV retrieval.
+d71-84488	84488,84490-84491	37489	Tag selection encoding and unsupported class reporting.
+d71-84538	84538-84542		Circle construction and geodetic initialization.
+d71-84543	84543-84547		Circle axes center and point containment.
+d71-84548	84548-84552		Rectangle intersection including polar wrap and corners.
+d71-84553	84553,84555		Circle and general shape relations.
+d71-84554	84554,84556-84567		Circle display geometry buffering and equality.
+d71-84568	84568-84572		Shape collection storage and bounding box.
+d71-84573	84573,84575		Collection relation and early containment.
+d71-84574	84574,84576-84584		Aggregate shape properties buffer and equality.
+d71-84680	84680-84681	37216	Base32 validation and lat lon encoding for prefix cells.
+d71-84682	84682-84683	37226	Decode geohash bounds into rectangle.
+d71-84684	84684		Spatial4j geohash midpoint.
+d71-84685	84685	37223	Generate geohash child strings.
+d71-84686	84686-84688	37215	Resolution tables and width to prefix level.
+d71-84689	84689-84691		Spatial4j Java error classes and conversion.
+d71-84692	84692-84694		Java double equality and formatting.
+d71-84695	84695-84698		Spatial4j point construction context and display.
+d71-84699	84699-84704		Point relation area center and buffering.
+d71-84705	84705-84711		Point emptiness equality and coordinate access.
+d71-84712	84712-84713		Spatial4j rectangle creation and reset.
+d71-84714	84714-84717,84720-84721		Rectangle range and dateline relations.
+d71-84718	84718-84719,84727,84734		Rectangle midpoint handling.
+d71-84722	84722-84726,84728-84733		Rectangle shape dispatch area buffer and identity.
+d71-84735	84735-84743		Bounds dimensions and wrapped axes.
+d71-84891	84891-84895		Spatial4j WKT Java character and numeric parsing plus errors.
+d71-84896	84896-84907		Token cursor, dimensions and nested shape extraction.
+d71-84908	84908-84911		WKT reader entry points and type dispatch.
+d71-84912	84912-84915		Buffer, point, multipoint and envelope productions.
+d71-84916	84916-84920		Line, polygon and collection productions.
+d71-84921	84921-84926		Shape builders and coordinate lists.
 da37-heap	74498-74500,74510	19599,19604,19607,19612,19620,19624	Heap construction, top selection, child index and restoration.
 da37-layout	74497	19628-19629	Stable descending cost order, lead-cost partition and two-member mode.
 da37-sub	74489-74496	19626-19627	Member iteration interface and boxed scorer adapter.
