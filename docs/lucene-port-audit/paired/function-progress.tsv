@@ -16,7 +16,7 @@ analysis-smartcn	port	63	17	195	169	26	0	11	4	1	13	3	0	0	6	26	0
 analysis-stempel	harness	0	0	13	0	13	0	0	0	0	0	0	0	0	0	0	13
 analysis-stempel	port	36	8	159	95	64	0	10	4	1	6	1	0	0	4	64	0
 automaton	harness	0	0	91	0	91	0	0	0	0	0	0	0	0	0	0	91
-automaton	port	0	0	863	5	858	0	2	0	0	0	0	0	0	0	340	518
+automaton	port	231	18	863	837	26	518	106	0	2	15	1	2	5	4	26	0
 backward-codecs	harness	0	0	71	0	71	0	0	0	0	0	0	0	0	0	0	71
 backward-codecs	port	0	0	2962	191	2771	0	16	0	0	0	0	0	0	0	2589	182
 benchmark	harness	0	0	1155	0	1155	0	0	0	0	0	0	0	0	0	1076	79
@@ -25,7 +25,7 @@ bindings	integration	0	0	408	0	408	0	0	0	0	0	0	0	0	0	0	408
 classification	port	0	0	233	0	233	0	0	0	0	0	0	0	0	0	109	124
 codecs	extension	0	0	123	0	123	0	0	0	0	0	0	0	0	0	0	123
 codecs	harness	11	11	1448	50	1398	50	0	0	0	11	0	0	0	0	0	1398
-codecs	port	1025	142	5738	4978	760	4978	797	39	38	37	7	4	4	2	760	0
+codecs	port	1025	142	5738	4978	760	4978	798	39	38	37	7	4	4	2	760	0
 compression	harness	0	0	63	0	63	0	0	0	0	0	0	0	0	0	0	63
 compression	integration	0	0	39	0	39	0	0	0	0	0	0	0	0	0	0	39
 compression	port	40	26	177	79	98	76	0	0	3	2	0	1	0	0	45	53
@@ -48,7 +48,7 @@ highlighter	harness	0	0	164	0	164	0	0	0	0	0	0	0	0	0	0	164
 highlighter	port	0	0	1686	2	1684	0	0	0	0	0	0	0	0	0	858	826
 index	extension	0	0	697	0	697	0	0	0	0	0	0	0	0	0	0	697
 index	harness	4	4	1986	12	1974	12	0	0	0	4	0	0	0	0	0	1974
-index	port	1262	196	7340	5593	1747	4643	847	47	47	34	17	16	1	10	1747	0
+index	port	1262	196	7340	5593	1747	4643	850	47	47	34	17	16	1	10	1747	0
 inference	harness	0	0	62	0	62	0	0	0	0	0	0	0	0	0	0	62
 inference	integration	0	0	230	0	230	0	0	0	0	0	0	0	0	0	0	230
 join	harness	0	0	55	0	55	0	0	0	0	0	0	0	0	0	0	55
@@ -91,12 +91,12 @@ store	harness	0	0	490	0	490	0	0	0	0	0	0	0	0	0	0	490
 store	port	216	47	1210	847	363	539	82	7	23	17	2	11	2	0	363	0
 suggest	harness	0	0	84	0	84	0	0	0	0	0	0	0	0	0	0	84
 suggest	port	0	0	1292	14	1278	0	1	0	0	0	0	0	0	0	611	667
-test-framework	harness	0	0	8326	60	8266	0	5	0	0	0	0	0	0	0	3489	4777
+test-framework	harness	0	0	8326	68	8258	0	5	0	0	0	0	0	0	0	3481	4777
 tools	harness	0	0	23	0	23	0	0	0	0	0	0	0	0	0	0	23
 tools	tool	0	0	1763	0	1763	0	0	0	0	0	0	0	0	0	1463	300
 unknown	unresolved	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0	0
 util	harness	0	0	119	0	119	0	0	0	0	0	0	0	0	0	0	119
-util	port	0	0	3069	266	2803	0	82	5	0	0	0	0	0	0	1991	812
+util	port	0	0	3069	271	2798	0	83	5	0	0	0	0	0	0	1986	812
 vector-search	extension	0	0	1037	0	1037	0	0	0	0	0	0	0	0	0	0	1037
 vector-search	harness	0	0	464	0	464	0	0	0	0	0	0	0	0	0	0	464
 vector-search	port	0	0	1576	88	1488	79	33	0	0	0	0	0	0	0	1081	407

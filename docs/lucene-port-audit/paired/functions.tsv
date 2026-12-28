@@ -1,4 +1,60 @@
 function	rust	java	basis
+a44-access	93505-93508	24820-24823	TransitionAccessor contracts.
+a44-builder-add	93542-93544	24560-24562	Pending edges and epsilon.
+a44-builder-copy	93550-93551	24571-24572	Graph and states-only append.
+a44-builder-new	93541	24558	Builder default.
+a44-builder-sort	93545	24563-24566	Sort source/min/max/destination tuples then emit.
+a44-builder-states	93546-93549	24567-24570	State allocation and acceptance.
+a44-byte-api	93788-93790	24578-24580,24773-24774,24777	Forward ByteRunnable queries vs inherited RunAutomaton.
+a44-byte-contract	93767-93770	24578-24581	ByteRunnable interface and default iteration.
+a44-byte-new	93784-93785,93787	24575-24577	Binary ownership or UTF8 conversion and determinization.
+a44-bytes	93782,93791	24581	Unchecked table loop vs default byte run.
+a44-char-new	93792	24584	Character alphabet runner.
+a44-class	93776-93778	24776-24777	General and byte-specialized row lookup.
+a44-copy	93525	24533	Append graph with offset.
+a44-counts	93529-93530	24537-24538	Packed graph counts.
+a44-counts-set	93807-93811	24786-24789,24791	Dense member positions and count changes vs IntIntHashMap invalidation.
+a44-cursor	93600-93601	24605-24606	DFS node reset and label advance.
+a44-dot	93535-93536	24552-24553	Graph and label rendering.
+a44-edges	93522-93524	24530-24532	Label ranges and epsilon expansion.
+a44-finite	93602-93607	24601-24604	Cursor and borrowed iterator split, Vec stack, path cycle detection and output.
+a44-format	93783	24772	Table display.
+a44-freeze	93812-93816	24790,24792-24793	Sorted member cache, snapshot and size.
+a44-frozen	93800,93802-93805	24607-24610,24615-24616	Immutable keys, equality and hashing.
+a44-graph-view	93772,93786	24588,24771	Rust nested accessors expose backing graph for compiled automata.
+a44-initial	93801	24691	Operations:688 initial singleton.
+a44-intern	93818-93823	24691	Operations:693-767 newstate and FIFO vs packed keys with probing and dense IDs.
+a44-intset	93797-93799	24612-24614	IntSet accessors and size.
+a44-iterate	93537-93540	24539,24548-24549,24551	Transition cursor and indexed access.
+a44-labels	93781,93793-93794	24585-24586	Shared unchecked row loop for Unicode scalars or i32 labels vs UTF16 decoding.
+a44-limited	93608-93613	24637-24639	Limited cursor and borrowed adapter count and stop.
+a44-live	93779-93780	24777	Rust live byte boundary helpers search row classes for non-missing step results, no direct Java API.
+a44-merge	93526-93528	24534-24536,24542-24547	Merge by destination then reorder and detect overlap vs Java custom sorters.
+a44-mix	93796,93806,93817	24794	Cardinality plus per-member mixed hash.
+a44-nfa-byte	93644-93646	24642-24644,24646	Lazy step, acceptance and cached size.
+a44-nfa-cache	93640-93641	24656	Shared cached read or mutable fill and neighboring classes.
+a44-nfa-class	93634	24648	Character class lookup.
+a44-nfa-edges	93643,93647-93650	24649-24653	Populate transition records, iterate or index.
+a44-nfa-full	93642	24659	Outgoing transition sweep.
+a44-nfa-init	93631-93632	24640-24641	Lazy DFA cache and alphabet setup.
+a44-nfa-init-row	93637-93638	24657,24660	Row allocation and transition assignment.
+a44-nfa-run	93633	24645	Label sequence execution.
+a44-nfa-state	93635-93636	24647,24655,24661-24662	DState construction and identity via vector map keys.
+a44-nfa-step	93639	24658	NFA destinations and minimal interval.
+a44-pair	93509-93511	24782-24784	Unassigned pair identity and hashing.
+a44-points	93531	24554	Alphabet class boundaries.
+a44-sorted	93518	24527	Materialize per-state transition lists.
+a44-states	93516-93517,93519-93521	24525-24526,24528-24529	Accept flags, Rust slice and count vs exposed Java BitSet.
+a44-step	93532-93534	24555-24557	State lookup and transition cursor.
+a44-storage	93512-93515	24523-24524,24540-24541	Empty or reserved packed arrays with checked index conversion and Vec growth.
+a44-table	93771	24771	Build deterministic transition rows and byte class map.
+a44-table-view	93773-93775	24773-24775	Size, acceptance and class intervals.
+a44-test-finite	93614-93616		Enumeration, cycles and limits.
+a44-test-graph	93552-93555		Merge, overlap, invalid order and builder checks.
+a44-test-nfa	93651		Lazy determinization checks.
+a44-test-run	93795		Runner checks.
+a44-test-set	93824-93827		Multiset and interner checks.
+a44-transition	93503-93504	24817	Transition scratch defaults.
 attr33-fixed	65428-65429		segment_attributes:71–86 fixed segment attribute configuration.
 attr33-record	65425-65427		segment_attributes:16–68 derived-source field lists and segment configuration.
 attr33-union	65430-65432		segment_attributes:90–139 merge source attribute values using configured union keys.
@@ -51,6 +107,65 @@ aux38-wildcard-check	57376,57381-57382,57389	19155,21880,24592	wildcard:56,184,3
 aux38-wildcard-grams	57379-57380	19155,21880	wildcard:151-179 extracts required grams from literal runs for blocktree/wildcard_walk:17. Java DFA path for orientation.
 aux38-wildcard-pattern	57377-57378,57386	19154-19155,21877-21880	wildcard:106-144,257 tokenizes escaped literals and wildcards or prefix, then determinizes byte graph vs Java code-point automaton.
 aux38-wildcard-shape	57384-57385,57387-57388	21880,24592	wildcard:238,286 literal prefix, tail and bounded shape shortcuts vs generic Java automaton construction.
+b44-argument	93598		Shared illegal argument Result helper.
+b44-ast	93711-93713,93731	24715-24716,24718	Initialize nodes and access boxed operands.
+b44-binary	93733,93736	24734,24737	Union and intersection nodes.
+b44-case-convert	93560-93561	24583	Java upper and lower conversion used by expansion.
+b44-case-expand	93562-93563	24583	Emit original, upper, lower and additional case variants.
+b44-case-index	93556-93559	24583	Simple case lookup and compile-time BMP tables for Java Character behavior.
+b44-case-tests	93564-93567		BMP table and expansion consistency fixtures.
+b44-class	93756-93758	24766-24768	Character range list and predefined escapes.
+b44-codec-atoms	55468-55470	24769-24770	Simple expression, angle syntax and escapes.
+b44-codec-cache	55413-55415,55426	24590	Compile cache equality, retained byte estimate, shared entries and per-expression lazy compilation.
+b44-codec-classes	55464-55467	24765-24768	Character classes, ranges and predefined escapes.
+b44-codec-cursor	55454-55457	24753-24756	Parser lookahead and consumption over Rust chars.
+b44-codec-decimal	55434	24513	Compile decimal intervals as byte NFA fragments.
+b44-codec-dfa	55423,55433	24691	Determinize whole expression or individual byte NFA.
+b44-codec-errors	55412	24745,24756,24763,24769	Codec parser diagnostic variants for syntax and bound errors.
+b44-codec-fold	55429,55436-55439	24583,24723-24724	Alternative tree transformation for case variants, literals and character classes.
+b44-codec-grams	55427,55440,55443		Required gram extraction from anchored sequences and subtrees.
+b44-codec-interval	55448-55449	24513,24581	Runtime digit bounds and width checks implement decimal interval acceptance.
+b44-codec-literal-prefix	55430,55444	24703-24704	Derive literal prefix structurally instead of walking automaton.
+b44-codec-literals	55428,55435,55441-55442		Collect mandatory literal runs and choose a literal for pruning.
+b44-codec-match	55420,55445-55446,55453	14148,24581	Alternative budgeted AST acceptance and concatenation over term bytes in place of automaton stepping.
+b44-codec-nfa	55424,55432	24722	Lower expression nodes to codec byte NFA.
+b44-codec-operators	55458-55460	24758-24762	Union, intersection and concatenation precedence with vector alternatives.
+b44-codec-parse	55416-55419,55431	24712-24714	Separate codec regexp parser entry points and flags.
+b44-codec-prefix	55421-55422,55450-55452	14149,14151-14153	Budgeted prefix viability and dead prefix calculation for pruning, distinct from automaton seek generation.
+b44-codec-repeat	55461-55463	24763	Parse quantifiers, bounds and numbers.
+b44-codec-repetition	55447	24581,24668-24670	Runtime repeat backtracking implements compiled repeat acceptance.
+b44-codec-run	55425	24581	Optional compiled byte matcher.
+b44-codepoints	93628	24401,24410	Code points to UTF-16 units followed by UTF-8 conversion.
+b44-compile	93716-93718	24719-24721	Compile with defaults, provider or map.
+b44-complement	93754-93755	24742-24743,24764-24765	Deprecated complement and negated character class construction.
+b44-complex-message	93596	24812-24813	Format regex and automaton work limit messages.
+b44-complex-wrap	93597	24812-24813	Rust conversion of complexity errors to shared automaton error.
+b44-concat	93732,93734-93735	24735-24736	Fuse adjacent characters and strings in concatenation.
+b44-cursor	93742,93745-93747	24753-24756	Lookahead, match and consume by code point.
+b44-encoding-tests	93630		Code point and UTF-16 conversion fixtures.
+b44-error-tests	93599		Error message fixtures.
+b44-flags	93714,93741	24757	Flag checks on parser and tree.
+b44-identifiers	93725-93726	24732-24733	Collect named automaton references.
+b44-lev-build	93624-93626	24628-24630	Prefix chain, parametric transitions and characteristic vector.
+b44-lev-init	93622-93623	24618,24620,24622,24624-24627,24631	Decode input, derive alphabet and select parametric descriptions.
+b44-lev-state	93617-93619	24632-24634	State count, acceptance and absolute position.
+b44-lev-tests	93627		Edit distance fixture.
+b44-lev-transition	93620-93621	24617,24619,24621,24623,24635-24636	Shared packed table transition routine for distance one and two with and without transpositions.
+b44-literal	93737-93740	24744-24746,24749	Character, range, class and string leaf construction.
+b44-lower	93719-93720,93730	24722-24723,24725	Dispatch operators, recover class bounds and flatten repeated operators.
+b44-original	93715	24726	Original expression string.
+b44-parse	93709-93710	24712-24714	Default and explicit syntax and match flag construction.
+b44-precedence	93749-93751	24758-24762	Inline iterative operator parsing for union, intersection and concatenation.
+b44-provider	93707	24574	Resolve named automata.
+b44-range-fold	93761	24724	Case-insensitive range expansion.
+b44-regex-tests	93762-93766		Acceptance, syntax errors, provider and rendering fixtures.
+b44-render	93723-93724,93727-93728	24727-24728	Render expression syntax, code points and padded intervals.
+b44-repeat	93752-93753	24717,24738-24741,24763	Quantifier parsing, numeric bounds and repeat nodes.
+b44-simple	93759-93760	24747-24748,24750-24752,24769-24770	Parse simple atoms including named automata, intervals and escaped characters.
+b44-syntax-error	93708	24714,24756	Adapt parser exceptions to Result.
+b44-tree	93721-93722,93729	24729-24731	Indented tree rendering and hexadecimal lists.
+b44-units	93743-93744,93748	24753-24756,24769	UTF-16 cursor and substring emulation for Java String operations.
+b44-utf16	93629	24401-24403	UTF-16 unit conversion into UTF-8 bytes.
 base41-analyze-all	43863-43866	9592,9831-9834	Materialize simplified token records and optional end metadata.
 base41-analyze-each	43861-43862	9592,9831-9834	Empty-field callback path returns final position and offset.
 base41-analyzer-api	43807-43810	9589-9590,9594-9595	Definition hooks for chain, token normalization and readers.
@@ -542,6 +657,85 @@ bulk37-tests	74318-74331		bulk:2821 Window counters and local dense, deletion, d
 bulk37-threshold	74264	21197,21744-21745	bulk:1384 Publish changed minimum competitive score from collector.
 bulk37-time	74315-74316	20283,21662-21663	bulk:2742 Deadline or callback stops growing scoring windows. Check partial stop vs exception separately.
 bulk37-union	74248	19305,19307-19310	bulk:646 Docs-only legs mark 4096-bit window for replay or count. Does not establish short constant-rewrite reachability.
+c44-auto-any	93476-93478	24496-24498	Arbitrary text and binary languages including nonempty.
+c44-auto-anychar	93479-93480	24499-24500	Any character constructor and append.
+c44-auto-bin	93492	24511-24512	Lexicographic byte interval and trailing-zero special case.
+c44-auto-byteunion	93499	24519,24521	Sorted binary term union via iterator.
+c44-auto-case	93482,93500	24502,24522	Case expansion and single character factory.
+c44-auto-class	93484-93486	24504-24506	Range, character set and class.
+c44-auto-dec	93493	24513	Decimal interval with digit constraints.
+c44-auto-digits	93487-93488	24507-24510	Decimal digit helper and unrestricted suffix length.
+c44-auto-empty	93474-93475	24494-24495	Empty language vs empty string singleton.
+c44-auto-limits	93489-93491	24508-24510	Decimal lower, upper and combined recursive bounds.
+c44-auto-one	93481,93483	24501,24503	Exact code point and append.
+c44-auto-seq	93496-93497	24516-24517	Byte and integer literals.
+c44-auto-tests	93501-93502		Factory and interval edge cases.
+c44-auto-text	93494-93495	24514-24515	Literal text and case-insensitive path.
+c44-auto-union	93498	24518,24520	Sorted UTF8 term union via iterator.
+c44-compiled-accept	93572,93577	24579,24643,24774	Acceptance through enum and trait.
+c44-compiled-access	93582,93585	24597	Borrow backing DFA from runner or use NFA transition accessor.
+c44-compiled-exec	93575,93583-93584	24595	Resolve DFA or NFA byte executor as enum or dynamic trait.
+c44-compiled-first	93571	10778,10786,24578	First live byte at lower bound via codecs/automaton:599 vs advancing sorted transitions. NFA scans forward.
+c44-compiled-floor	93587-93589	24591,24594	Deterministic normal parts, floor traversal and indexed output buffer.
+c44-compiled-last	93570	10778,10786,24578	Upper live byte for blocktree:4503 via codecs/automaton:589-593 vs IntersectTermsEnum transition bounds. NFA scans backward.
+c44-compiled-new	93580-93581	24587,24589-24590	Simplification, UTF8 conversion, suffix and executor selection with option defaults.
+c44-compiled-run	93574,93579	24581,24645	Byte slice execution dispatch.
+c44-compiled-sink	93590	24588	Accepting sink detection.
+c44-compiled-size	93573,93578	24580,24644,24773	State count through enum and trait.
+c44-compiled-step	93568-93569,93576	24578,24642,24777	Enum and trait step forwarding to DFA or NFA, including byte overload.
+c44-compiled-tail	93586	24591	Maximal suffix extension for floor.
+c44-compiled-tests	93591-93595		Regex compile helper, live bytes, classification, dispatch and floor.
+c44-op-complement	93660	24672	Complement under determinization work cap.
+c44-op-concat	93653-93654	24665-24666	Pair wrapper and list concatenation.
+c44-op-dead	93663-93665	24675-24677	Overall and directional dead state checks.
+c44-op-det	93668-93669	24691	Borrowed clone or owned DFA fast return before subset construction.
+c44-op-empty	93677	24692	Empty language check.
+c44-op-events	93671-93672	24680,24685-24686,24689	Locate transition points and record destination starts and ends.
+c44-op-finite	93696-93697	43156-43157	AutomatonTestUtil bounded recursive finiteness check.
+c44-op-index	93652	24698-24699	State integer to usize for array indexing. Representative core uses.
+c44-op-intersect	93662	24674	State product intersection.
+c44-op-language	93698-93699	43160-43161	Deterministic subset and mutual inclusion checks.
+c44-op-live	93682-93684	24697-24699	Reachability from initial and to acceptance.
+c44-op-lower	93657	24669	Minimum repetition and open upper bound.
+c44-op-merge	93686	24701-24702	Merge terminal accepting states and remap arcs.
+c44-op-min	93702	43148	AutomatonTestUtil double reverse minimization.
+c44-op-minus	93661	24673	Language difference.
+c44-op-option	93655	24667	Optional language.
+c44-op-prefix	93687-93688	24703-24704	Common prefix in text and binary forms.
+c44-op-range	93658-93659	24670-24671	Bounded repeats and accepting state offsets.
+c44-op-repeat	93656	24668	Unbounded closure.
+c44-op-reset	93676	24682,24687	Clear event buffers and point index for reuse.
+c44-op-reverse	93691,93693	24708	Reverse edges and initial state handling. Shared internal helper also serves test path.
+c44-op-reverse-test	93692	43147	Original reversal exposing initial set without dead state removal.
+c44-op-run	93680-93681	24695-24696	Deterministic string and integer sequence execution.
+c44-op-simple	93700-93701	43152-43153	Baseline subset construction with optional start set.
+c44-op-single	93689	24705	Extract unique accepted integer sequence.
+c44-op-sort	93673-93675	24681,24688,24691	Sort and expose used points for determinization.
+c44-op-strip	93685	24700	Remove dead states.
+c44-op-subsets	93670	24691	NFA subset construction and work bound.
+c44-op-suffix	93690	24706-24707	Common suffix via reversed prefix and byte reversal.
+c44-op-tests	93703-93706		Algebra, prefix, suffix, topology and limits.
+c44-op-topo	93695	24710-24711	Topological ordering and cycle handling.
+c44-op-total	93678-93679	24693-24694	Universal acceptance for whole or restricted alphabet.
+c44-op-totalize	93694	24709	Fill transition gaps.
+c44-op-union	93666-93667	24678-24679	Pair and collection union.
+c44-strings-add	93834	24805,24810	Sorted input and length checks, shared prefix descent and suffix creation.
+c44-strings-build	93839	24808-24809	Iterator driver covers sorted text and binary builds.
+c44-strings-check	93840		Minimal union example.
+c44-strings-child	93831-93832	24800,24802	Reuse last matching child or append new labeled state.
+c44-strings-decode	93838	24409,24810	Decode full UTF8 term vs on-demand code point calls while traversing.
+c44-strings-err	93837	23260,24810	Hexadecimal byte text for input diagnostics.
+c44-strings-key	93828-93829	24797-24798,24804	Finality and labeled child index pairs vs child object identity. Hash strategy distinct.
+c44-strings-new	93830	24795	Initialize arena, registry and previous term.
+c44-strings-output	93835-93836	24806-24807	Register remaining branch and convert shared graph.
+c44-strings-register	93833	24799,24801,24803,24811	Recursive registration and redirect equivalent terminal suffixes.
+c44-utf-all	93851	24836	Complete interior range.
+c44-utf-edge	93847-93848	24832-24833	Convert one range and split common prefixes.
+c44-utf-ends	93849-93850	24834-24835	Partial first and last UTF8 sequence ranges.
+c44-utf-graph	93852	24837	Traverse input states and construct byte transitions.
+c44-utf-new	93846	24831	Converter initialization.
+c44-utf-sequence	93841-93845	24824-24829	UTF8 endpoint bytes, significant bits and continuation encoding.
+c44-utf-tests	93853-93854		Acceptance helper and length cases.
 cache37-bits	74428-74432	23196,23205-23206,23691	Mask fill, membership probes, constant bits and run end.
 cache37-charge	74368-74370	20427-20430,20464-20466	Key and value charge, segment policy setup and node release.
 cache37-collect	74417	20446,20448-20457	Build dense or sparse cache result from scorer.
@@ -973,6 +1167,43 @@ cwtrack-history	63633-63634,63639-63640	23015,23017,23021	18-27,52-68 record suc
 cwtrack-reads	63635-63636,63646	22787,22789,22795	31-37,90-92 forward directory reads, names and lengths.
 cwtrack-retire	63648		105-109 Drop guard retires live buffer graphs.
 cwtrack-test	63649		113-136 creation history harness over rename and deletion.
+d44-19	50419-50423	24794	automaton.rs Subset hash
+d44-24	50424,50430	24780	automaton.rs Byte estimates and live indices
+d44-25	50425-50429	24578-24581,24773-24774,24777	automaton.rs Byte runner
+d44-31	50431-50432	14145,14148,14151	automaton.rs Sorted prefix reuse
+d44-33	50433	14149,14152-14153	automaton.rs Live prefix fallback
+d44-34	50434-50436	14152,24548-24549	automaton.rs Indexed live runs
+d44-37	50437	24548-24549	automaton.rs Reconstruct transitions
+d44-38	50438	24674	automaton.rs Product intersection
+d44-39	50439	24497	automaton.rs Universal bytes
+d44-40	50440,50472	24496,24588,24693-24694	automaton.rs Canonical UTF8 product vs byte sink
+d44-41	50441	24600	automaton.rs Compiled size
+d44-42	50442-50443	24589-24590	automaton.rs Finite bypass and total start collapse
+d44-44	50444-50446	24578-24579,24595	automaton.rs Dictionary runner contract
+d44-47	50447-50449	24588,24597	automaton.rs Live bounds contract
+d44-50	50450-50453	24578-24579,24595	automaton.rs Adapt util runner dead state
+d44-54	50454-50456	24588,24597	automaton.rs Util bounds
+d44-57	50457-50459	24774,24777	automaton.rs Eager runner
+d44-60	50460-50462	24588,24597	automaton.rs Eager bounds
+d44-63	50463-50464	24640-24641	automaton.rs Lazy subset limits
+d44-65	50465	24647,24655-24660	automaton.rs Intern lazy row destinations
+d44-66	50466-50468	24642-24643,24646	automaton.rs Search deferred row
+d44-69	50469-50471	24588,24649-24653	automaton.rs Conservative lazy bounds
+d44-73	50473	24571,24666	automaton.rs Embed DFA
+d44-74	50474	24507-24510,24513	automaton.rs Fixed width interval
+d44-75	50475-50478	24558,24561-24562,24567	automaton.rs Bounded NFA with explicit epsilon
+d44-79	50479,50484	24516	automaton.rs Byte chain
+d44-80	50480-50481	24499,24504,24832	automaton.rs Insert scalar interval
+d44-82	50482-50483	24499,24832	automaton.rs Malformed byte superset and shared tails
+d44-85	50485,50490	24562,24691	automaton.rs Epsilon closure and initial subset
+d44-86	50486	24691	automaton.rs Subset dispatch and interning
+d44-87	50487	24691	automaton.rs Small bitset expansion
+d44-88	50488-50489	24691	automaton.rs Range cuts and reusable scratch
+d44-91	50491	24577,24691	automaton.rs Import byte graph
+d44-92	50492	24697-24700	automaton.rs Dead targets and live indices
+d44-93	50493	24554,24771,24776	automaton.rs Byte column classes
+d44-94	50494-50495	24824,24827,24832-24836	automaton.rs Scalar interval UTF8 split
+d44-96	50496	24506	automaton.rs Code point range complement
 da37-heap	74498-74500,74510	19599,19604,19607,19612,19620,19624	Heap construction, top selection, child index and restoration.
 da37-layout	74497	19628-19629	Stable descending cost order, lead-cost partition and two-member mode.
 da37-sub	74489-74496	19626-19627	Member iteration interface and boxed scorer adapter.

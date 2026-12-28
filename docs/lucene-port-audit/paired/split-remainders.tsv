@@ -330,6 +330,7 @@ R9568c81508			util42-break-class,util42-break-step,util42-break-tests,util42-bre
 R671600c874			util42-stem-const,util42-stem-delete,util42-stem-end,util42-stem-start,util42-stem-tests
 R8f8c373ce7			own42-wiki-actions,own42-wiki-collapse,own42-wiki-init,own42-wiki-stream,own42-wiki-tests
 Rf4282741cb			own42-dict-lines,own42-lines,own42-snow-list,own42-words,own42-words-tests
+R91e5bf6c5c			d44-19,d44-24,d44-25,d44-31,d44-33,d44-34,d44-37,d44-38,d44-39,d44-40,d44-41,d44-42,d44-44,d44-47,d44-50,d44-54,d44-57,d44-60,d44-63,d44-65,d44-66,d44-69,d44-73,d44-74,d44-75,d44-79,d44-80,d44-82,d44-85,d44-86,d44-87,d44-88,d44-91,d44-92,d44-93,d44-94,d44-96
 R020ddb5f57			bitv-config,bitv-debug,bitv-open,bitv-ords,bitv-score,bitv-search,bitv-supply,bitv-target,bitv-write
 R35daee865c			gap-fixed-advance,gap-fixed-current,gap-fixed-field,gap-fixed-field-enum,gap-fixed-floor,gap-fixed-inspection,gap-fixed-monotonic,gap-fixed-open,gap-fixed-output,gap-fixed-prefix
 Re9c9b0e1ce			bterms-close,bterms-dir,bterms-errors,bterms-index,bterms-state,bterms-write
@@ -392,6 +393,7 @@ Rdd1ed775bd			pimpact-add,pimpact-frontier,pimpact-start
 R58ce37b313			pskip-blocks,pskip-first,pskip-init,pskip-sample,pskip-second
 R5e242d0647			quant-coded,quant-context,quant-default,quant-forgy,quant-missing,quant-plus,quant-ram,quant-reservoir,quant-restarts,quant-sample,quant-source,quant-step
 Re29e4234d0			qsample-array,qsample-create,qsample-draw,qsample-read
+Rcd04fb96ca			b44-codec-atoms,b44-codec-cache,b44-codec-classes,b44-codec-cursor,b44-codec-decimal,b44-codec-dfa,b44-codec-errors,b44-codec-fold,b44-codec-grams,b44-codec-interval,b44-codec-literal-prefix,b44-codec-literals,b44-codec-match,b44-codec-nfa,b44-codec-operators,b44-codec-parse,b44-codec-prefix,b44-codec-repeat,b44-codec-repetition,b44-codec-run
 Ra672d0f7bd			segopts-flags,segopts-lookup,segopts-probes
 R3d22fa7d0f			stbkdr-estimate,stbkdr-ids,stbkdr-intersect,stbkdr-layout,stbkdr-leaf,stbkdr-navigation,stbkdr-node,stbkdr-open,stbkdr-rebind,stbkdr-root,stbkdr-size,stbkdr-stats,stbkdr-tests,stbkdr-values
 R73552d85c6			stbkdw-add,stbkdw-build,stbkdw-cleanup,stbkdw-finish,stbkdw-index,stbkdw-init,stbkdw-leaf,stbkdw-tests
@@ -664,6 +666,21 @@ R15ba61c937			mem40-nrt-aligned,mem40-nrt-budget,mem40-nrt-close,mem40-nrt-creat
 R6cc827e795			lock40-limit-abort,lock40-limit-api,lock40-limit-bytes,lock40-limit-check,lock40-limit-meta,lock40-limit-numeric,lock40-limit-settings,lock40-limit-sleep,lock40-limit-start,lock40-limit-tests,lock40-limit-wrap
 R1777451f03			fs40-advice-auto,fs40-advice-config,fs40-advice-tests
 Ra3e685142b			fs40-fault-check,fs40-fault-log,fs40-fault-tests,fs40-fault-thread
+R64335282cc			c44-auto-any,c44-auto-anychar,c44-auto-bin,c44-auto-byteunion,c44-auto-case,c44-auto-class,c44-auto-dec,c44-auto-digits,c44-auto-empty,c44-auto-limits,c44-auto-one,c44-auto-seq,c44-auto-tests,c44-auto-text,c44-auto-union
+R39dd94a43a			a44-access,a44-builder-add,a44-builder-copy,a44-builder-new,a44-builder-sort,a44-builder-states,a44-copy,a44-counts,a44-dot,a44-edges,a44-iterate,a44-merge,a44-pair,a44-points,a44-sorted,a44-states,a44-step,a44-storage,a44-test-graph,a44-transition
+Ra4a0b62661			b44-case-convert,b44-case-expand,b44-case-index,b44-case-tests
+R756dd83b45			c44-compiled-accept,c44-compiled-access,c44-compiled-exec,c44-compiled-first,c44-compiled-floor,c44-compiled-last,c44-compiled-new,c44-compiled-run,c44-compiled-sink,c44-compiled-size,c44-compiled-step,c44-compiled-tail,c44-compiled-tests
+R59f38661c4			b44-argument,b44-complex-message,b44-complex-wrap,b44-error-tests
+R2688d60642			a44-cursor,a44-finite,a44-limited,a44-test-finite
+R6b1593b997			b44-lev-build,b44-lev-init,b44-lev-state,b44-lev-tests,b44-lev-transition
+Rf4314a244c			b44-codepoints,b44-encoding-tests,b44-utf16
+Rdd6240e1e6			a44-nfa-byte,a44-nfa-cache,a44-nfa-class,a44-nfa-edges,a44-nfa-full,a44-nfa-init,a44-nfa-init-row,a44-nfa-run,a44-nfa-state,a44-nfa-step,a44-test-nfa
+R38e3967df2			c44-op-complement,c44-op-concat,c44-op-dead,c44-op-det,c44-op-empty,c44-op-events,c44-op-finite,c44-op-index,c44-op-intersect,c44-op-language,c44-op-live,c44-op-lower,c44-op-merge,c44-op-min,c44-op-minus,c44-op-option,c44-op-prefix,c44-op-range,c44-op-repeat,c44-op-reset,c44-op-reverse,c44-op-reverse-test,c44-op-run,c44-op-simple,c44-op-single,c44-op-sort,c44-op-strip,c44-op-subsets,c44-op-suffix,c44-op-tests,c44-op-topo,c44-op-total,c44-op-totalize,c44-op-union
+Rb36f7dd6dd			b44-ast,b44-binary,b44-class,b44-compile,b44-complement,b44-concat,b44-cursor,b44-flags,b44-identifiers,b44-literal,b44-lower,b44-original,b44-parse,b44-precedence,b44-provider,b44-range-fold,b44-regex-tests,b44-render,b44-repeat,b44-simple,b44-syntax-error,b44-tree,b44-units
+R0e173d2179			a44-byte-api,a44-byte-contract,a44-byte-new,a44-bytes,a44-char-new,a44-class,a44-format,a44-graph-view,a44-labels,a44-live,a44-table,a44-table-view,a44-test-run
+R810b7b14bb			a44-counts-set,a44-freeze,a44-frozen,a44-initial,a44-intern,a44-intset,a44-mix,a44-test-set
+Rcf287b9388			c44-strings-add,c44-strings-build,c44-strings-check,c44-strings-child,c44-strings-decode,c44-strings-err,c44-strings-key,c44-strings-new,c44-strings-output,c44-strings-register
+Re4d38a61cd			c44-utf-all,c44-utf-edge,c44-utf-ends,c44-utf-graph,c44-utf-new,c44-utf-sequence,c44-utf-tests
 Jd71ba1969d	1-6		
 Jc3cdce9a9f	7		lang41-shared-filter
 Jfd8456e3c2	9-12		
@@ -1514,8 +1531,8 @@ Jca8b34dd6d			mrg-matching
 J2f1b477d70	10652-10656,10660-10662,10666-10668,10670		bufflush-score,bufgraph-scoring
 Jd6569a7eb8			bt-block-load
 J6c40735d0a	10746,10749		bt-compiled,bt-enum-lifecycle,bt-field-options,bt-field-overrides,bt-field-ownership,bt-headers,bt-regexp,rx32-term-features,rx32-terms
-J18eb3b9c22	10762,10767,10771,10775-10776,10780-10783		bt-dfa-next,bt-dfa-stack,bt-entry-walk,bt-regexp,bt-stack,bt-state-postings,bt-term-state,btfuzzy-iter,wwalk-next,wwalk-root,wwalk-select,wwalk-tail
-J46e9604124	10784		bt-block-load,bt-dfa-stack,bt-entry-walk,bt-floor-routing,bt-metadata
+J18eb3b9c22	10762,10767,10771,10775-10776,10780-10783		bt-dfa-next,bt-dfa-stack,bt-entry-walk,bt-regexp,bt-stack,bt-state-postings,bt-term-state,btfuzzy-iter,c44-compiled-first,c44-compiled-last,wwalk-next,wwalk-root,wwalk-select,wwalk-tail
+J46e9604124	10784		bt-block-load,bt-dfa-stack,bt-entry-walk,bt-floor-routing,bt-metadata,c44-compiled-first,c44-compiled-last
 Jfcb7b29e3a	10795-10796,10799-10801		bt-dictionary-export,bt-field-container,bt-field-record,bt-headers,dr-postings
 Jb8c81d321a	10808,10810		btw-block,btw-columns,btw-field,btw-floor,btw-index,btw-stats,pw-batch-entry,pw-dictionary-field,pw-dictionary-finish,pw-dictionary-open,pw-field-encode,pw-field-statistics,pw-options,pw-postings-entry,pw-state-access,pw-state-encoding,pw-stream-field,pw-stream-finish,pw-term-window,pw-window-metadata
 Jbc007fbba7	10826,10838,10844,10847-10848		bt-advance,bt-bitset,bt-ceiling,bt-current-postings,bt-dictionary-export,bt-enum-lifecycle,bt-exact,bt-field-postings,bt-prefetch,bt-stack,bt-state-postings,bt-term-state,bt-tim-access,btpos-lazy,btseek-memo,btseek-state,rx32-postings,rx32-term-enum,rx32-term-state
@@ -1586,7 +1603,7 @@ J100b575c40	13340-13346,13349-13358		dv38-ord
 J334a5e8d2e	13468,13470-13473		sf-document,sf-text-value
 J11868e5688	13481-13486,13488-13501		sf-text-value
 J27d6eafcb6	13503-13509		
-Je9fab3c16d	14146-14147		bt-matcher,fterms-automaton
+Je9fab3c16d	14146-14147		b44-codec-match,b44-codec-prefix,bt-matcher,d44-31,d44-33,d44-34,fterms-automaton
 Ja62d7f164d	14156,14161		dr-append-live,dr-average-length,dr-children,dr-norm-plans,dr-ordering,dr-reuse,dr-totals,ix31-multi-init,ix31-multi-lookup,par-composite-counts,par-composite-leaves,rf-directory-counts,rf-directory-leaves,rm-leaf-lookup,rm-reader-field-stats,rm-reader-terms,rm-stored-route,rm-vector-route,rx32-directory
 J9872ec92d1	14171,14173,14175,14177		btr-seek-bytes,rm-seek-state
 Je99c4d3e86	14178,14180-14181		dv-binary-addresses,dv-binary-cursor,rm-binary
@@ -2076,7 +2093,7 @@ J6d1a76a66f	23146,23148-23155,23158,23161,23164,23167,23174		base41-attr-cast,ba
 J4f08443ba4	23180		util38-cached-access,util38-cached-density
 J7ebcd7fb88	23197-23198,23200-23201		cache37-bits,cache37-replay,rng37-bit-interval,rng37-document-set,util38-bit-scan
 J98efc4f8eb	23228-23237,23239-23245		pp32-pool
-Jb934acc278	23250-23259,23261-23263		rm-bytes-display,stutil-hex
+Jb934acc278	23250-23259,23261-23263		c44-strings-err,rm-bytes-display,stutil-hex
 J198d7b32ca	23293-23295,23301-23304,23309-23311,23313-23316		bt-term-buffer,bto-term-buffer
 Jd6925271b6	23337-23340,23344,23347,23350-23360		inv-arena,inv-grow,inv-hash,inv-memory,inv-probe,inv-sort,pp32-hash,pp32-term-order
 J65cc04672c			rm-term-position
@@ -2099,11 +2116,36 @@ J32cebcedc3	24191		tok41-case-table
 J659d1e0071	24199-24206		aux38-bm25-scalar,aux38-norm-lookup,aux38-norm-tables
 Jb234b6ef3a	24322-24332,24334-24335		dv-term-prefix,iw-names,sgw-id,tv-writer-prefix
 Jf298cabd35	24354,24356-24357,24359,24362-24366		coll38-hit-layout,coll38-insert
-J8e7070dcc4	24400-24406,24408-24415		aux38-fuzzy-chars
+J8e7070dcc4	24400,24404-24406,24408,24411-24415		aux38-fuzzy-chars,b44-codepoints,b44-utf16,c44-strings-decode
 Jb9035ae425	24454-24458,24460-24464		mversion-compare
-Ja2fbebc7dd	24578-24580		query38-matchers
-Jf7cc4e075d	24587-24589,24591,24594-24600		aux38-wildcard-cache,aux38-wildcard-check,aux38-wildcard-shape,bt-compiled,bt-regexp,query38-matchers,query38-visit-automata
-J5adf4fe329	24625-24628,24630-24636		aux38-fuzzy-compile
+J25f7c9c592	24493		b44-codec-decimal,b44-codec-interval,c44-auto-any,c44-auto-anychar,c44-auto-bin,c44-auto-byteunion,c44-auto-case,c44-auto-class,c44-auto-dec,c44-auto-digits,c44-auto-empty,c44-auto-limits,c44-auto-one,c44-auto-seq,c44-auto-text,c44-auto-union,d44-39,d44-40,d44-74,d44-79,d44-80,d44-82,d44-96
+J558e99fcf2	24550,24559,24573		a44-builder-add,a44-builder-copy,a44-builder-new,a44-builder-sort,a44-builder-states,a44-copy,a44-counts,a44-dot,a44-edges,a44-iterate,a44-merge,a44-points,a44-sorted,a44-states,a44-step,a44-storage,d44-34,d44-37,d44-73,d44-75,d44-85,d44-93
+J31e6cecdbb			b44-provider
+J11f4dabc45			a44-byte-new,d44-91
+Ja2fbebc7dd			a44-byte-api,a44-byte-contract,a44-bytes,b44-codec-interval,b44-codec-match,b44-codec-repetition,b44-codec-run,c44-compiled-accept,c44-compiled-first,c44-compiled-last,c44-compiled-run,c44-compiled-size,c44-compiled-step,d44-25,d44-44,d44-50,query38-matchers
+J861c47efe2	24582		b44-case-convert,b44-case-expand,b44-case-index,b44-codec-fold
+J07a47523ce			a44-char-new,a44-labels
+Jf7cc4e075d	24596,24598-24599		a44-graph-view,aux38-wildcard-cache,aux38-wildcard-check,aux38-wildcard-shape,b44-codec-cache,bt-compiled,bt-regexp,c44-compiled-access,c44-compiled-exec,c44-compiled-floor,c44-compiled-new,c44-compiled-sink,c44-compiled-tail,d44-40,d44-41,d44-42,d44-44,d44-47,d44-50,d44-54,d44-60,d44-69,query38-matchers,query38-visit-automata
+Ja8d8bf447d			a44-cursor,a44-finite
+Jb5b6bd6ab1	24611		a44-frozen
+J4ab4313f0d			a44-frozen,a44-intset
+Ja5b43f1470			b44-lev-init,b44-lev-transition
+Jad53dcb657			b44-lev-init,b44-lev-transition
+J7d6b1f0743			b44-lev-init,b44-lev-transition
+J66f25c2d1a			b44-lev-init,b44-lev-transition
+J5adf4fe329			aux38-fuzzy-compile,b44-lev-build,b44-lev-init,b44-lev-state,b44-lev-transition
+J1eb5bdcca9			a44-limited
+J73141043f1	24654,24663		a44-nfa-byte,a44-nfa-cache,a44-nfa-class,a44-nfa-edges,a44-nfa-full,a44-nfa-init,a44-nfa-init-row,a44-nfa-run,a44-nfa-state,a44-nfa-step,c44-compiled-accept,c44-compiled-run,c44-compiled-size,c44-compiled-step,d44-63,d44-65,d44-66,d44-69
+J8e6546e024	24664,24683-24684,24690		a44-initial,a44-intern,b44-codec-dfa,b44-codec-literal-prefix,b44-codec-repetition,c44-op-complement,c44-op-concat,c44-op-dead,c44-op-det,c44-op-empty,c44-op-events,c44-op-index,c44-op-intersect,c44-op-live,c44-op-lower,c44-op-merge,c44-op-minus,c44-op-option,c44-op-prefix,c44-op-range,c44-op-repeat,c44-op-reset,c44-op-reverse,c44-op-run,c44-op-single,c44-op-sort,c44-op-strip,c44-op-subsets,c44-op-suffix,c44-op-topo,c44-op-total,c44-op-totalize,c44-op-union,d44-38,d44-40,d44-73,d44-85,d44-86,d44-87,d44-88,d44-91,d44-92
+J882e84958b			b44-ast,b44-binary,b44-class,b44-codec-atoms,b44-codec-classes,b44-codec-cursor,b44-codec-errors,b44-codec-fold,b44-codec-nfa,b44-codec-operators,b44-codec-parse,b44-codec-repeat,b44-compile,b44-complement,b44-concat,b44-cursor,b44-flags,b44-identifiers,b44-literal,b44-lower,b44-original,b44-parse,b44-precedence,b44-range-fold,b44-render,b44-repeat,b44-simple,b44-syntax-error,b44-tree,b44-units
+J342560082d	24778-24779		a44-byte-api,a44-class,a44-format,a44-graph-view,a44-live,a44-table,a44-table-view,c44-compiled-accept,c44-compiled-size,c44-compiled-step,d44-24,d44-25,d44-57,d44-93
+Jed32d2d4b5	24781,24785		a44-pair
+J95dc22292a			a44-counts-set,a44-freeze,a44-mix,d44-19
+J0e6063c075	24796		c44-strings-add,c44-strings-build,c44-strings-child,c44-strings-decode,c44-strings-err,c44-strings-key,c44-strings-new,c44-strings-output,c44-strings-register
+J28fb55f2d8	24814-24816		b44-complex-message,b44-complex-wrap
+J4b898362b7	24818-24819		a44-transition
+J8ff27cc08e			a44-access
+J282efad88b	24830		c44-utf-all,c44-utf-edge,c44-utf-ends,c44-utf-graph,c44-utf-new,c44-utf-sequence,d44-80,d44-82,d44-94
 J96965f8d18	24871-24877,24879-24919,24927-24931		rx32-point-meta,rx32-points
 J89def134fd	25157		bt-block-load,lc7-check,lc7-write
 Jb0fc2a535c	25163-25167		morph42-fst-bits
@@ -2176,3 +2218,4 @@ Jfee8db4694	42081-42085,42089-42102		util38-assert-hits
 J1a8f31467b	42126,42128-42129		util38-assert-hits
 J7695892366	42132,42138,42140,42145,42152		util38-assert-batches,util38-assert-motion,util38-assert-score,util38-assert-supplier
 J849233a463	42154,42156,42161		util38-assert-supplier,util38-assert-switch
+J9fa1b57c06	43140-43146,43149-43151,43154-43155,43158-43159		c44-op-finite,c44-op-language,c44-op-min,c44-op-reverse-test,c44-op-simple

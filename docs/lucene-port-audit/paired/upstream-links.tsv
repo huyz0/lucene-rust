@@ -573,6 +573,27 @@ j-41thai-end	Jd4655ea87c	2544		R2cf3e2c10e
 j-41thai-resource	J677fa0822c	2549		Rdf97f2bfeb
 j-41thai-size	Jd4655ea87c	2538-2540		R2cf3e2c10e,Rbe428e2911
 j-41thai-spi	J677fa0822c	2548		
+j-44-assert	J558e99fcf2	24550		R39dd94a43a
+j-44-capacity	J558e99fcf2	24559		R39dd94a43a
+j-44-child	J0e6063c075	24796		Rcf287b9388
+j-44-compiled-eq	Jf7cc4e075d	24598-24599		
+j-44-error-input	J28fb55f2d8	24814-24815		R59f38661c4
+j-44-error-limit	J28fb55f2d8	24816		R59f38661c4
+j-44-frozen-print	Jb5b6bd6ab1	24611		
+j-44-graph-size	J558e99fcf2	24573		
+j-44-lazy-size	J73141043f1	24654,24663		
+j-44-namespace-24493	J25f7c9c592	24493		
+j-44-namespace-24582	J861c47efe2	24582		
+j-44-namespace-24664	J8e6546e024	24664		
+j-44-pair	Jed32d2d4b5	24781		R38e3967df2,R39dd94a43a
+j-44-pair-print	Jed32d2d4b5	24785		
+j-44-point-key	J8e6546e024	24683-24684		R38e3967df2
+j-44-point-print	J8e6546e024	24690		
+j-44-run-eq	J342560082d	24778-24779		R0e173d2179
+j-44-sequence-print	J282efad88b	24830		
+j-44-sharing	Jf7cc4e075d	24596		R756dd83b45
+j-44-transition-print	J4b898362b7	24818		
+j-44-transition-size	J4b898362b7	24819		
 j-90points-factory	Jb0ab324b6d	11680-11683		Rd09d7b79a8
 j-90points-version	Jb0ab324b6d	11684		Rd09d7b79a8
 j-automaton-visited	Je9fab3c16d	14146-14147		R27a85a7490,Rc1acb6f6e3

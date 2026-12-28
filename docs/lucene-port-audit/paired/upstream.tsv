@@ -573,6 +573,27 @@ j-41thai-end	2544	47647,47651-47652	partial	Thai whitespace override vs inherite
 j-41thai-resource	2549	44841-44842	partial	Loader populates dictionary vs option rejected before breaker selection. See Analysis Thai factory options.
 j-41thai-size	2538-2540	45631,47648	partial	Dictionary and buffer overloads vs provider construction and fixed window.
 j-41thai-spi	2548		unresolved	Java no-arg SPI constructor throws. Check macro-specific creation contract.
+j-44-assert	24550	93538	partial	Transition iteration copies triples without Java sort assertion.
+j-44-capacity	24559	93515,93541	partial	Graph capacity constructor vs default Builder without size arguments.
+j-44-child	24796	93831	partial	Last child specialization for sorted input vs arbitrary label binary search.
+j-44-compiled-eq	24598-24599		unresolved	Compiled graph equality and hash contract unresolved.
+j-44-error-input	24814-24815	93596	partial	error:10–19 keeps graph counts and pattern text instead of source objects.
+j-44-error-limit	24816	93596	parallel	error:16 public work limit field exposed directly and formatted.
+j-44-frozen-print	24611		unresolved	state_set:34 derives Debug. Exact value rendering unresolved.
+j-44-graph-size	24573		unresolved	Graph RAM estimate unresolved.
+j-44-lazy-size	24654,24663		unresolved	NFA runner and internal subset RAM estimates unresolved.
+j-44-namespace-24493	24493		unresolved	Private utility constructor. Rust module boundary has no constructor ID.
+j-44-namespace-24582	24582		unresolved	Private utility constructor. Rust module boundary has no constructor ID.
+j-44-namespace-24664	24664		unresolved	Private utility constructor. Rust module boundary has no constructor ID.
+j-44-pair	24781	93509,93662	partial	Output state initialized separately from input pair.
+j-44-pair-print	24785		unresolved	automaton:64 derives Debug. Java rendering unresolved.
+j-44-point-key	24683-24684	93671	parallel	Linear comparison or integer keyed index uses point directly.
+j-44-point-print	24690		unresolved	Point collection diagnostic rendering unresolved.
+j-44-run-eq	24778-24779	93771	partial	run_automaton:34 derived structural equality. Hash and field selection unresolved.
+j-44-sequence-print	24830		unresolved	utf32_to_utf8:13 bounded byte and bit arrays. Diagnostic formatter unresolved.
+j-44-sharing	24596	93582	partial	Borrowed graph accessor for DFA, explicit reference identity test unresolved.
+j-44-transition-print	24818		unresolved	automaton:17 Debug differs from Java edge notation.
+j-44-transition-size	24819		unresolved	Fixed transition shallow size helper unresolved.
 j-90points-factory	11680-11683	54648,54761	partial	Versioned factories vs open and writing.
 j-90points-version	11684	54650,54752	partial	BKD version map vs bounds and write constants.
 j-automaton-visited	14146-14147	56973-56974,79790	partial	AutomatonTermsEnum:94-106 generation marks mirrored in specialized uniformsplit/intersect:413-426. Generic filtered_terms_enum:195 separate.
