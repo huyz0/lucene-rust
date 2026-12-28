@@ -283,6 +283,14 @@ struct Core<'d> {
     running: Vec<Arc<OneMergeProgress>>,
 }
 
+impl Core<'_> {
+    /// Whether a ticket handed out has not published yet: a segment being
+    /// built, or a cut -- `DocumentsWriterFlushQueue.hasTickets`.
+    fn flushes_in_flight(&self) -> bool {
+        self.next_publish != self.next_ticket
+    }
+}
+
 /// One document a thread adds, with what rides alongside it.
 struct Entry {
     doc: Document,
@@ -741,11 +749,15 @@ impl<'d> ConcurrentIndexWriter<'d> {
             }
         };
         // `OpenSearchConcurrentMergeScheduler.doMerge`: the listener hears of
-        // the merge before it runs and after it ends, without the lock.
-        let report =
-            crate::index_writer::MergeReport::start(listened, Some(Arc::clone(merge.progress())));
+        // the merge before it runs and after it ends, without the lock. A
+        // listener that panics fails the merge as a merge that panics does.
+        let mut report = None;
         let tracking = TrackingDirectory::new(self.dir);
         let outcome = catch_unwind(AssertUnwindSafe(|| {
+            report = Some(crate::index_writer::MergeReport::start(
+                listened,
+                Some(Arc::clone(merge.progress())),
+            ));
             self.cfg()
                 .run_merge_limited(&tracking, &plan, limiter, merge.progress())
         }));
@@ -773,7 +785,9 @@ impl<'d> ConcurrentIndexWriter<'d> {
         };
         drop(core);
         self.changed.notify_all();
-        report.finish(&result);
+        if let Some(report) = report {
+            report.finish(&result);
+        }
         result
     }
 
@@ -1016,6 +1030,8 @@ impl<'d> ConcurrentIndexWriter<'d> {
         term: Term,
         docs: &[crate::document::Document],
     ) -> Result<SeqNo> {
+        // A held soft update must land before a later delete or update of its row.
+        self.drain_hot_tier()?;
         self.add_fields(Some(DeleteNode::terms(vec![term])), docs)
     }
 
@@ -1514,6 +1530,11 @@ impl<'d> ConcurrentIndexWriter<'d> {
             .collect();
         if let Some(hot) = self.hot_tier() {
             self.hot_check()?;
+            // Rows are held by one field's terms: another field's term may
+            // match any of them, and must find them added.
+            if hot.term_field().is_some_and(|f| f != term.field) {
+                self.drain_hot_tier()?;
+            }
             // The documents it holds count against the limit as they are
             // acknowledged, so applying them later cannot be refused.
             let total = self
@@ -1813,6 +1834,8 @@ impl<'d> ConcurrentIndexWriter<'d> {
         self.cfg().check_block(count)?;
         let mut flushed = self.pre_update()?;
         let partitioned = self.cfg().partitions_segments();
+        // Declared outside the slot's scope, so an early return completes it
+        // only once the slot is released.
         let mut evicted = None;
         let (seq_no, batch) = {
             let (i, mut dwpt) = if partitioned {
@@ -1824,16 +1847,11 @@ impl<'d> ConcurrentIndexWriter<'d> {
             // first (its build runs once the slot is released), and the slot
             // starts over for this partition.
             if partitioned && dwpt.has_docs() && dwpt.partition != partition {
-                evicted = self.begin_flush(i, &mut dwpt);
+                evicted = self.begin_flush(i, &mut dwpt).map(|b| self.owe(b));
             }
             let before = dwpt.num_docs();
-            let fill = match check(&dwpt).and_then(|fill| self.reserve_docs(count).map(|()| fill)) {
-                Ok(fill) => fill,
-                Err(e) => {
-                    drop(dwpt);
-                    return Err(self.fail_after_eviction(evicted, e));
-                }
-            };
+            let fill = check(&dwpt)?;
+            self.reserve_docs(count)?;
             if count > 1 {
                 dwpt.has_blocks = true;
             }
@@ -1841,8 +1859,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
                 Ok(added) => added,
                 Err(e) => {
                     self.buffered_docs.fetch_sub(count, Ordering::AcqRel);
-                    drop(dwpt);
-                    return Err(self.fail_after_eviction(evicted, e));
+                    return Err(e);
                 }
             };
             if partitioned {
@@ -1907,14 +1924,15 @@ impl<'d> ConcurrentIndexWriter<'d> {
                     || dwpt.ram_bytes > HARD_MAX_BYTES_PER_SLOT
             };
             let batch = if full {
-                self.begin_flush(i, &mut dwpt)
+                self.begin_flush(i, &mut dwpt).map(|b| self.owe(b))
             } else {
                 None
             };
             (seq_no, batch)
         };
+        // Should this one fail, `batch` still completes as it is dropped.
         if let Some(evicted) = evicted {
-            self.complete_flush(evicted)?;
+            evicted.complete()?;
             flushed = true;
         }
         // `DocumentsWriter.postUpdate`. The deletes are applied after this
@@ -1922,7 +1940,7 @@ impl<'d> ConcurrentIndexWriter<'d> {
         // and Java's ticket queue does not make the applying thread wait for
         // earlier tickets the way publishing in turn here does.
         if let Some(batch) = batch {
-            self.complete_flush(batch)?;
+            batch.complete()?;
             flushed = true;
         } else if self.check_pending_flush_on_update.load(Ordering::Relaxed) {
             flushed |= self.flush_one_pending()?;
@@ -1934,22 +1952,13 @@ impl<'d> ConcurrentIndexWriter<'d> {
         Ok(seq_no)
     }
 
-    /// An add refused after its slot's buffer of another partition was taken
-    /// for a flush: that flush still completes (its documents were
-    /// acknowledged, and later tickets wait for its turn), and the add's own
-    /// error is the one returned.
-    fn fail_after_eviction(
-        &self,
-        evicted: Option<FlushBatch>,
-        error: crate::index_writer::Error,
-    ) -> crate::index_writer::Error {
-        if let Some(evicted) = evicted {
-            // A failed build is recorded by `complete_flush` itself (its
-            // ticket retired, its files deleted); the add's error says why
-            // this call failed.
-            let _ = self.complete_flush(evicted);
+    /// `batch` as an obligation: its ticket is taken, so later tickets wait
+    /// for its turn and it has to complete whatever the caller does.
+    fn owe(&self, batch: FlushBatch) -> OwedFlush<'_, 'd> {
+        OwedFlush {
+            writer: self,
+            batch: Some(batch),
         }
-        error
     }
 
     /// Takes slot `i`'s buffer for a segment, with a ticket -- under the slot's
@@ -2697,11 +2706,15 @@ impl<'d> ConcurrentIndexWriter<'d> {
     /// and the deletes not yet handed to the control plane.
     pub fn has_uncommitted_changes(&self) -> bool {
         self.pending_doc_count() > 0
+            || self.hot.get().is_some_and(|h| !h.is_empty())
             || {
                 let log = lock(&self.log);
                 log.handed < log.end()
             }
-            || lock(&self.core).writer.has_uncommitted_changes()
+            || {
+                let core = lock(&self.core);
+                core.flushes_in_flight() || core.writer.has_uncommitted_changes()
+            }
     }
 
     /// `IndexWriter.rollback()`: drops every buffer and every delete not
@@ -2711,6 +2724,11 @@ impl<'d> ConcurrentIndexWriter<'d> {
     /// aborted and waited for.
     pub fn rollback(&self) {
         let _full_flush = lock(&self.full_flush);
+        // Before the slots are taken: a thread applying a held update keeps
+        // its row locked while it waits for a slot.
+        if let Some(hot) = self.hot.get() {
+            hot.discard();
+        }
         let mut slots: Vec<RwLockWriteGuard<'_, Dwpt>> =
             self.slots.iter().map(write_slot).collect();
         self.abort_slots(&mut slots);
@@ -2751,6 +2769,34 @@ impl<'d> ConcurrentIndexWriter<'d> {
         drop(core);
         drop(slots);
         self.changed.notify_all();
+    }
+}
+
+/// A buffer taken for a flush by a caller that may still fail before it
+/// completes it ([`ConcurrentIndexWriter::owe`]): dropped, it completes the
+/// flush anyway. Its documents were acknowledged, and a ticket never retired
+/// would leave every later flush, commit and rollback waiting for its turn.
+struct OwedFlush<'w, 'd> {
+    writer: &'w ConcurrentIndexWriter<'d>,
+    batch: Option<FlushBatch>,
+}
+
+impl OwedFlush<'_, '_> {
+    fn complete(mut self) -> Result<()> {
+        match self.batch.take() {
+            Some(batch) => self.writer.complete_flush(batch),
+            None => Ok(()),
+        }
+    }
+}
+
+impl Drop for OwedFlush<'_, '_> {
+    fn drop(&mut self) {
+        if let Some(batch) = self.batch.take() {
+            // A failed build retires its ticket and deletes its files; the
+            // error the caller is returning says why its call failed.
+            let _ = catch_unwind(AssertUnwindSafe(|| self.writer.complete_flush(batch)));
+        }
     }
 }
 
@@ -2904,7 +2950,10 @@ impl<'d> crate::nrt::NrtSource for ConcurrentIndexWriter<'d> {
                 return Ok(false);
             }
         }
-        Ok(lock(&self.core).writer.nrt_is_current(infos))
+        let core = lock(&self.core);
+        // `DocumentsWriter.anyChanges`: documents taken from their slot and
+        // still building are in no segment a reader could hold.
+        Ok(!core.flushes_in_flight() && core.writer.nrt_is_current(infos))
     }
 }
 
@@ -2936,6 +2985,9 @@ impl MergeSource for ConcurrentIndexWriter<'static> {
         self.run_scheduled_merge(merge, limiter)
     }
 }
+
+#[cfg(test)]
+mod failure_tests;
 
 #[cfg(test)]
 mod fields_tests;
