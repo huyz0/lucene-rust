@@ -1,0 +1,160 @@
+function	rust	java	basis
+bt-advance	51243,51249-51251,51254	5905-5906,10839-10840,18013	2179-2271,2364-2446 stack walk and current bytes, infallible wrapper drops errors.
+bt-bitset	51287	10843,19771	2994-3035 postings reuse and singleton bit insertion. Compare iterator intoBitSet contract.
+bt-block-load	51195,51197,51363-51364	5824-5829,5873-5875,5930,10739-10744,10787,10854,25159	664-732,795-858,5255-5321 suffix algorithm and section decode. Stock path only.
+bt-ceiling	51240-51242,51255-51256	5903,10837,18010	2042-2176,2451-2462 lower bound and fallible wrapper.
+bt-combine	51316	12274-12277	3696-3708 per-format merge over concatenated buffers, separate per-field owner.
+bt-compiled	51296,51348	10759,17232-17233,17983-17984,24592	3192-3211,4587-4618 empty, all, singleton and normal dispatch. Single lookup replaces filtering.
+bt-current-postings	51259-51263	5909,10843,10992,16852-16856	2494-2614 current postings and occurrence exports. Flat and reusable outputs are local wrappers.
+bt-dfa-next	51347,51349	5860,5863-5865,10774,10777-10779	4443-4568,4625 lockstep next and result adapter. Compare shared frame traversal too.
+bt-dfa-stack	51343-51346	5847,5852,5858-5859,5871-5872,10761,10766,10772-10773,10785-10786	4358-4442 transition state and floor pruning. Start-term and budget details need review.
+bt-dictionary-export	51322	10797-10798,10839,10846	3791-3827 wrapper dictionary export via field and term iteration, no direct producer bulk API inferred.
+bt-entry-walk	51202-51209	5865,5876-5878,5932-5934,5943,10779,10788-10790,10856-10858,10867	967-1143 suffix materialization, leaf/sub-block entries and pointers.
+bt-enum-lifecycle	51217,51220,51231,51247-51248,51293	5840,5890,5898-5899,10754,10824,10831-10832,17983	1576,1629,1830,2335,3153 construct and unposition cursor. EOF representation differs.
+bt-exact	51234,51236-51237,51239,51280-51281	5900-5902,10833-10836,18008	1865-2038,2905-2922 shared prefix and exact scan. Convenience path drops errors. No deferred supplier inferred.
+bt-field-container	51313,51320-51321,51323	5885-5886,10797-10798,15185-15186	3656,3772-3782,3834 field map and iteration. Empty and construction local.
+bt-field-options	51276-51277	5836-5839,10750-10753,17990-17993	2857-2864 options and payload flag.
+bt-field-overrides	51318-51319	10756-10758	3747-3770 format tag and writer-view stats replacement. Java getters only context.
+bt-field-ownership	51273-51274	10745,10760	2803-2842 Debug and clone. FieldReader construction and diagnostics are context only.
+bt-field-postings	51302-51308	10836,10843,10992,16850,16852-16853,18017-18018	3339-3481 seek plus flags, eager, lazy and buffer variants. Composite operations.
+bt-field-record	51355-51356	10793-10794	4786-4820 length-prefixed term and DOCS frequency alias inside reader construction.
+bt-floor-routing	51191-51192,51198-51201	5871,5926,5928,5935,10785,10850,10852,10859,10909-10910	582-607,861-954 floor data, label scan and continuation. Shared by both enum types.
+bt-frame-reset	51193-51194	5931,10855	629-657 rewind and cursor reset.
+bt-frame-seek	51210-51215	5938-5942,10862-10866	1154-1431 sub-block alignment, leaf scan or binary search, nonleaf scan.
+bt-fuzzy	51297,51328-51333	20178-20180,20183-20186	3217,3896-4005 prefix matcher and narrowing edit budget. Search-side competitiveness outside.
+bt-headers	51177,51367-51368	10745,10793,10987	150,5414+ select postings header and open shared tim/tip/tmd. Includes custom format branches. No close or integrity correspondence implied.
+bt-hidden-view	51279,51314-51315		2898,3665-3688 field or exact-term hiding. Walk still lists terms.
+bt-index-adapter	51264-51270	5830,5894,10908,10911-10912,10916,25212,25249,25267	2650-2733 dispatch trie or retired FST root, child and block. FST implementation outside file.
+bt-index-debug	51271-51272		2736-2750 wrong variant guard and Debug.
+bt-legacy-field	51317	5830,5881	3715-3744 field construction with FST. Retired metadata parsed separately.
+bt-matcher	51294-51295,51324-51327,51334-51342,51354	14145,14148-14153,17984-17985	3168-3184,3861-3880,4030-4308,4757 prefix rejection and seek. Generic fallback analogy only, separate DFA walk.
+bt-metadata	51190,51216	5879-5880,5927,5936,10791-10792,10851,10860,10991	568,1442-1525 ordinal and lazy stats with postings decode boundary.
+bt-metadata-probe	51284		2960 test exposure of file pointers per 2953-2959.
+bt-ngram-extension	51350-51351		4657-4718 wide regexp candidates and verification. No stock dictionary index counterpart identified.
+bt-prefetch	51282-51283	5929,10833-10834,10853,18009	2925-2951 exposes block offset for external prefetch, distinct from supplier execution.
+bt-regexp	51298-51299,51352-51353	10759,10777-10778,24592	3255-3303,4721-4750 eager, lazy, failure and extra ngram dispatch. Java references only automaton walk.
+bt-regexp-probes	51300-51301		3308-3332 test probes for index construction and forced lazy path.
+bt-scratch-pool	51218-51219,51278		1590-1624,2867-2894 pooled state and contention fallback. Rust ownership mechanism.
+bt-selected-occurrences	51309-51312	16852-16856	3490-3645 selective docs and flat positions. Java positional primitives only.
+bt-singleton	51178,51288	10982-10984,10992	278,3038 pulse and tail first-doc helpers. State and postings context only.
+bt-slice-input	51179-51182	22679,22685,22691	315-366 bounded slice byte and vint/vlong helpers. Error adapters local.
+bt-stack	51222-51230,51232-51233,51235,51238	5850-5852,5893-5897,10764-10766,10827-10830	1686-1852,1894,2009 node and frame stack, pull current block. FST arcs handled through adapter.
+bt-state-postings	51289-51292	5856,5909,10770,10843,10992,18017-18018	3052-3149 postings from resolved state with reuse or eager decode. No impacts mapping.
+bt-term-buffer	51183,51185-51189	23296,23298-23300,23305-23308,23312	380-472 grow, copy, clear and expose bytes. Shared scratch beyond Java builder.
+bt-term-state	51244-51246,51252-51253,51257-51258,51285-51286	5849,5854-5855,5907-5908,5912,10093,10763,10768-10769,10841-10842,10846,10983-10984,18015-18016,18020	2274-2317,2412-2428,2467,2966-2984 stats and postings pointers. Java copies vs returned value. State restoration elsewhere.
+bt-test-decode	51365-51366		5332-5412 cfg(test) recursive full physical block decode only.
+bt-tim-access	51184,51221,51275	5891,10825	413,1678,2848 dictionary byte views. Compare cloned input access only.
+bt-trie-child	51361-51362	10916	5097-5254 lookupChild and child position. Strategy encoding in separate writer.
+bt-trie-read	51357-51360	10912-10915	4863-5096 node headers and variable-width child data.
+bt-zstd-extension	51196		741-791 whole-block dictionary zstd, nonstock header described at 98-106.
+iw-adaptive-dv	65905-65906,65977-65978,66167,66190		R:2492 observe_adaptive_auto_docs. Observed columns, choice and commit marker. No corresponding default selector in Lucene104Codec.
+iw-adds	66028,66034,66041-66043,66067	14739,14890,14892,15735-15736,15738-15739,15752	R:6494 add_document / DocumentsWriter:410 updateDocuments. Add buffered singles and blocks with optional replacement.
+iw-analysis	65899,65951-65952,66004-66005	9597-9598,15730,15933-15934,15957	R:2389 analyzer / Analyzer:309 getPositionIncrementGap. Analyzer choice and repeated-field gaps. Rust exposes mutable options.
+iw-apply-updates	65990,66061-66062,66146-66147,66150-66151,66175	14723-14724,15787,15828,15900-15905	R:5231 apply_pending_packets / DocumentsWriter:153 applyDeleteOrUpdate. Resolve term/query deletes and DV packets.
+iw-capacity	66029-66033	14888-14889,15695-15696,15889,15891-15892,17132	R:6516 reserve_docs / DocumentsWriterPerThread:211 reserveOneDoc. Reserve document budget and sum maxDoc.
+iw-codec-config	65916,65970,65973-65975	10951-10954,15945-15946	R:3466 term_vectors_format / Lucene104Codec:108 Lucene104Codec. Codec installation and term vector format. Explicit wire version switch has no direct analogue.
+iw-codec-dv	65903-65904,65907-65911,65972,65976,66123	10949,10963,10965,12185-12189,12209	R:2448 doc_values_format_with_default / Lucene104Codec:90 getDocValuesFormatForField. DV grouping, attribute stamping and output, including prebuilt dispatch.
+iw-codec-hooks	65940-65943		R:4567 before_write. Optional injected store faults and extra file callbacks. No direct core mapping.
+iw-codec-names	65944-65947	12272,15587	R:4638 per_field_codec_suffix / IndexFileNames:90 segmentFileName. Segment suffix composition, per-format identifiers.
+iw-codec-postings	65889-65890,65948-65949,65969,65979,66126	10948,10955,10962,12269,12272,12285	R:1981 postings_format_for / Lucene104Codec:81 getPostingsFormatForField. Select postings per field, split groups and write bases. Foreign format handling separate.
+iw-codec-vectors	65901-65902,65971,66022	10950,10961,10964,12214,12216-12217	R:2420 knn_vectors_direct / Lucene104Codec:99 getKnnVectorsFormatForField. Per-field vector dispatch. HNSW tuning is a writer extension.
+iw-column-input	65864-65865,65933,66108	16034-16037,16592,17535	R:1571 doc_values_type / IndexingChain:1074 processDenseLongColumn. Dense or prebuilt columns. Java bulk ingestion counterpart partial.
+iw-commit	66080,66085-66086,66094	15806,15808,15820,15823-15824,15868,17122,17124,18122-18123	R:7704 commit / IndexWriter:3774 prepareCommit. Prepare and finish including merge exclusions. Two-phase durability.
+iw-commit-data	66166,66168-66169	15786,15817-15819,17129-17130,17133	R:11474 set_live_commit_data / IndexWriter:2942 changed. User data and mutation accounting.
+iw-compression	65980-65981,65984		R:5135 set_merge_lz4_high_compression. Merge LZ4 controls and Zstd dictionary threshold. No direct Java writer option.
+iw-concurrent-eligibility	65882		R:1825 concurrent_unsupported. Rust gate on configuration accepted by concurrent facade.
+iw-delete-all	66165	15781	R:11424 delete_all / IndexWriter:2761 deleteAll. Clear all indexed state.
+iw-delete-api	66068-66069	14761-14762,15750-15751	R:7295 delete_documents_by_term / DocumentsWriterDeleteQueue:123 addDelete. Query and term delete requests.
+iw-delete-nodes	65842-65846,65985,66044-66045,66174	14761-14763,14767-14768,14781,14789,14792,14795,14798,14800,14802-14803,14807,15457	R:715 terms / DocumentsWriterDeleteQueue:123 addDelete. Term nodes, update retargeting and local docIDUpto. Queue/slice analogy, no shared CAS claim.
+iw-delete-tickets	65988-65989	14725,14771,14865,14871,14875-14881,15787	R:5208 begin_deletes_ticket / DocumentsWriter:188 purgeFlushTickets. Freeze deletes and publish ticket.
+iw-deletion-policy	66051-66055,66059	15555-15556,15562,15879,15938-15939	R:6997 set_deletion_policy / IndexDeletionPolicy:62 onInit. Commit policy selection, enumeration and cleanup.
+iw-dv-binary	66110,66115	14196,14198,14200-14201	R:9546 collect_binary_values / BinaryDocValuesWriter:70 addValue. Collect binary values then write field. Java freezes bytes at flush.
+iw-dv-dispatch	66105-66107,66183	14711,16020	R:9350 build_doc_values_output / DocValuesWriter:24 flush. Flush per-kind value outputs and coordinate file groups and type diagnostics. DV iterator APIs outside boundary.
+iw-dv-numeric	66109,66113	16590-16592,16596-16598	R:9515 collect_numeric_values / NumericDocValuesWriter:51 addValue. Numeric collection, dense and sparse output. Java writer flush.
+iw-dv-schema	66013-66014	16039,16043,16061-16062	R:5956 set_doc_values_field / IndexingChain:1311 initializeFieldInfo. Register one or additional doc-values fields. Java registration per input field.
+iw-dv-sorted	66114	17532-17533,17538,17541-17543	R:9700 build_sorted_doc_values_output / SortedDocValuesWriter:73 addValue. Single-valued sorted encoding. Dictionary construction shared concept.
+iw-dv-sorted-numeric	66111,66116	17569-17572,17577-17579	R:9588 collect_sorted_numeric_values / SortedNumericDocValuesWriter:62 addValue. Group numeric tuples by doc and emit multivalue column.
+iw-dv-sorted-set	66112,66117	17620-17623,17625,17628-17630	R:9623 collect_sorted_set_values / SortedSetDocValuesWriter:84 addValue. Group terms per doc and encode ordinal sets.
+iw-fast-inversion	65900,66099,66101	16066-16068	R:2401 fast_inversion_applies / IndexingChain:1886 invert. Conditional direct inversion. Shared semantics only, no corresponding Java branch established.
+iw-field-lookup	65847-65849,65877-65881,65921,66026-66027	15116,15120-15123,15130,15721-15722,15759	R:864 build / FieldInfos:302 getSoftDeletesField. Dense/sparse numbers and name registration, segment metadata read. FieldNumbers owns schema separately.
+iw-flush	66063,66087	14741-14742,14754,14756,15825-15827	R:7129 maybe_flush / DocumentsWriter:491 maybeFlush. Threshold and explicit flush.
+iw-force-expunge	66139	15769-15770,16307,18113	R:10491 force_merge_deletes / IndexWriter:2357 forceMergeDeletes. Policy-selected deletion reclamation.
+iw-force-merge	66133-66134,66136-66137,66188	15766-15768,16306,18112	R:10352 force_merge / IndexWriter:2240 forceMerge. Iterate forced proposals, anchor 66136. Fallback policy differs.
+iw-fully-deleted	66148-66149	15749,15895,16318	R:10939 drop_fully_deleted_flushed / IndexWriter:1845 dropDeletedSegment. Drop fully deleted segments.
+iw-graph-cache	65856-65862,66038		R:1440 params. Retained live or flushed graph and retirement. Distinct from Java vector field ingestion.
+iw-ivf	65896-65897,65982-65983,66039		R:2262 ivf_partitions. Partition starts and buffered IVF lists, extension.
+iw-lookup-fixture	65850		R:908 numbers_resolve_dense_or_sparse_and_the_first_field_wins. Rust-only lookup test, no production equivalent.
+iw-merge-config	65961-65962,65968,65991-65992,66024	15943-15944,15947,15963,16304,16306	R:4859 set_merge_compound_file_settings / IndexWriterConfig:267 getSimilarity. Policy, caller scheduling, size caps. Partial option overlap.
+iw-merge-events	65923-65928,65965-65967	15975,15977-15980,16269,16288	R:3719 before_merge / IndexWriterConfig:574 setIndexWriterEventListener. Observer and panic guard. Java full flush events narrower.
+iw-merge-execute	66129-66132	15773,15843,15848-15849,15856,16271-16273	R:10279 execute_merge / IndexWriter:2462 executeMerge. Execute plan with hooks and reader transforms.
+iw-merge-lifecycle	66140-66143	15831-15832,15841,15845,15847,15852-15853	R:10521 begin_merge / IndexWriter:4513 ensureValidMerge. Register, abort and finish including held files. Carryover details elsewhere.
+iw-merge-publish	66170-66172,66186	15841,17135	R:11523 apply_merge / IndexWriter:5010 commitMerge. Replace sources with output. External publication API specific to Rust.
+iw-merge-run	65887-65888,65891-65892,65954-65955	14446-14447,14456,14468,15843,15856	R:1939 run_merge / ConcurrentMergeScheduler:201 setForceMergeMBPerSec. Progress-aware and limited paths vs scheduler throttle.
+iw-merge-selection	65994,66127	15771-15774,15776,16304	R:5268 next_merge / IndexWriter:2450 maybeMerge. Automatic proposals and next merge.
+iw-merge-shuffle	65963-65964,66189		R:4876 set_shuffle_forced_merges. Optional size interleaving, Rust extension.
+iw-merge-sizing	65883,65995,66082,66128,66135,66187	15846,15896,16319,17006	R:1834 estimated_merge_bytes / IndexWriter:5259 addEstimatedBytesToMerge. Live prorating and reclaimable stats including anchor 65995.
+iw-names	66154-66155,66173,66184	15732-15733,15765,24333	R:11166 segment_infos_counter / IndexWriter:1439 advanceSegmentInfosCounter. Base36 naming and segment IDs. Generation source differs.
+iw-norms	65912,65918,65929-65931,66003,66018,66100,66103,66124	10966,15942,16021,16063,16537-16542,22399	R:2976 norm_similarity / Lucene104Codec:213 normsFormat. Similarity from length and invert state, omitted fields, dense/sparse norm files.
+iw-open	65997-66001,66025,66176-66177	15716-15718,15728,15935-15938,17086,17102-17103	R:5325 open / IndexWriter:917 ensureOpen. Lock, select latest or empty commit, translate version.
+iw-pins	65993,66056-66058,66064,66090,66159	15567,15569-15572,15574,15784,15881,15884-15885	R:5258 delete_new_files / IndexFileDeleter:552 checkpoint. Hold/release and checkpoint files.
+iw-point-flush	66118-66121	10960,16019,16810-16818	R:9864 build_points_output / Lucene104Codec:161 pointsFormat. Packed and prebuilt point output. Tree building outside wrapper.
+iw-point-pack	65863,65932,66021	16033,16809-16810	R:1542 encode_live_point / IndexingChain:1059 encodeSortablePointBytes. Encode packed points and register field. Low-level binary conventions only.
+iw-postings	66066,66097-66098,66102,66179-66180	15503-15504,15735,16041,16066-16068	R:7242 add_document_with_custom_freq_terms / FreqProxTermsWriterPerField:112 newTerm. Invert tokens, sum custom frequencies and build postings. Actual codec emission separate.
+iw-postings-schema	65913-65914,65922,66002,66006-66009	16039-16044,16061-16062,16066-16068	R:2983 norms_field_configs / IndexingChain:1311 initializeFieldInfo. Field options, custom frequency and payload configuration. Java derives metadata during indexing.
+iw-ram	66046-66050,66060,66178,66181	14757,14825,14902,15712,15958,15960,15964,15966	R:6943 ram_bytes_used / DocumentsWriter:746 ramBytesUsed. Buffer estimates and thresholds. Distinct JVM accounting.
+iw-reader-state	66065,66152-66153,66156-66158,66160-66161,66185	15760-15762,15821-15822,15830,15867,15909	R:7209 live_infos / IndexWriter:2153 getSegmentCount. Live and committed snapshots, counts, dirty checks.
+iw-recovery-pruning	65852-65854		R:1211 numeric_column. Numeric lookup for recovery source pruning and sequence sentinels, extension outside core policy.
+iw-retention	65855,66023,66138	15896,16319,17493-17500	R:1342 apply_soft_deletes_retention / SoftDeletesRetentionMergePolicy:57 SoftDeletesRetentionMergePolicy. Soft-delete retention masks and reclaimable count. Predicate representation differs.
+iw-rollback	66162-66164	15778-15780,17121,18124	R:11327 rollback / IndexWriter:2587 rollback. Undo pending and prepared state.
+iw-row-layout	65866-65876	16010-16016,16026,16029-16031	R:1608 len / IndexingChain:179 getDocValuesLeafReader. Packed roles and per-row value projection replace Java per-field writer access. No matching storage abstraction assumed.
+iw-segment-build	65915,66182	14896,14900,15880,16018	R:3029 build_and_write_segment / DocumentsWriterPerThread:442 flush. Segment build and file writes including compound wrapping, not ticket publication.
+iw-segment-publication	66088-66089,66091-66093	14868-14869,14878-14879,15788,15882-15883	R:8170 begin_segment / DocumentsWriterFlushQueue:67 addSegment. Reserve, abandon or publish segment. Ticket ownership differs.
+iw-segment-versions	66083-66084	17105-17106,17148	R:7779 prune_segment_versions / SegmentInfos:605 write. Version pruning and minimum stamp. Java derives during serialization.
+iw-sequence	65986-65987	14743,14809-14811	R:5192 next_sequence_number_peek / DocumentsWriter:582 getNextSequenceNumber. Peek and skip sequence numbers.
+iw-soft-count	65919,66081	15854-15855	R:3559 soft_delete_key / IndexWriter:5553 countSoftDeletes. Soft delete count and generation key.
+iw-soft-updates	66070-66071	15744,15753	R:7343 soft_update_document / IndexWriter:1677 softUpdateDocuments. Single and block soft replacement.
+iw-sort-flush	65893-65895,65898,66095-66096	14899,16010-16017	R:2092 buffer_sort_keys / DocumentsWriterPerThread:613 sortLiveDocs. Parent keys, term ranks and explicit rows feed one permutation. Undo is Rust retry machinery.
+iw-sort-merge	65920,66144-66145	16468	R:3566 source_parents / MultiSorter:40 sort. Source parent ordinals and string or numeric merge keys. MultiSorter owns equivalent comparison.
+iw-sort-schema	65851,66015-66017	15719-15720,15970,16046-16052	R:1120 sort_doc_values_type / IndexWriter:1222 validateIndexSort. Map DV kinds to sort, validate existing segments and compare compatible sort prefixes.
+iw-source-updates	66077-66079	15750-15752,15823-15824,15868	R:7521 update_document_with_sources / IndexWriter:1877 deleteDocuments. Supplied sources and immediate commit combine operations. No identical API.
+iw-term-vectors	65917,65950,66010-66012,66104,66125	17957-17959,17961,17964-17965,17968-17974	R:3474 write_term_vectors_output / TermVectorsConsumer:71 flush. Term-vector field schema, per-term detail and flush. Registration and configuration are distinct.
+iw-update-api	66072,66075-66076	14722,15754-15755,15757-15758	R:7405 update_doc_values / DocumentsWriter:149 updateDocValues. Binary, numeric and generic updates.
+iw-update-schema	65884-65886,66073-66074	15128-15129,15757-15758,15970	R:1866 verify_doc_values_update_field / FieldInfos:562 verifyOrCreateDvOnlyField. Validate update field, reject sort updates and create DV-only metadata.
+iw-vector-flush	66122	10381-10382,12217,18146-18148	R:10051 write_vector_files / KnnVectorsWriter:52 addField. Flush vector files by field. Encoding delegates to codecs.
+iw-vector-input	65934-65939,66019-66020,66035-66037,66040	10345-10346,12791,12793-12797,12799-12800,12802-12805,16045,18147	R:4472 encoding / KnnFieldVectorsWriter:37 addValue. Dimension, encoding, copy/accounting and field shape. Java typed fields versus writer pairs.
+iw-writer-config	65953,65956-65960,65996	15723,15949-15950,15967	R:4787 config_snapshot / IndexWriter:1293 getConfig. Config snapshots, pooling and compound flag.
+norm-lookup	54274-54278	11642,11648,11651-11652,11664-11666,11668-11672,11674-11676	norms:273–452 dense and sparse scalar access vs producer:169,204,246–356,377–498. Iterator movement, merge buffering and longValues unresolved here.
+norm-open	54269-54273	11636,11650	norms:149–181,225–266 field metadata and structural checks vs producer:50–113,215–244. Full checksum at 505–508 outside this link.
+norm-sentinels	54266-54268	11630,11664	norms:96–118 dense/empty and constant constructors vs consumer:110–115 and producer:383–390.
+norm-write	54279-54283	11628-11632	norms:481–724 width, data, metadata and convenience writers vs consumer:38–175 including sparse IndexedDISI:121. Factory and merge outside.
+post-batch	54805,54807-54809	11014-11015,16857	batch:23–30,110–182 visitor, upper bound, capped copy and advance vs Lucene104 reader:1036–1090 packed and bitset routes. No-frequency fallback base:134 uses 16. Check caller mode separately.
+post-bit-window	55035,55053	4334,4336,4590,4593,11013,11015-11016	4430 and 5239 shifted OR and bounded window vs intoBitSet:970 and buffer helpers. nextPostings:1036 belongs to postings/batch.rs.
+post-decode-instrumentation	55011-55013		3807–3825 test_only_block_decode_counter record/reset/count, instrumentation only.
+post-dense-advance	55048,55052,55060-55061	11011-11012,11017	4896,5192,5969–6053 run end, exact membership, bits stepping and materialization vs reader:899,1101. Exact probe is a Rust specialization.
+post-eager-cursor	54944,55028-55034	10998-10999,11011-11012,11029-11033,15535-15537,16852	596 and 4326–4428 binary search impact columns and advance materialized docs. Java enum:899 steps decoded blocks. API analogy only.
+post-eager-docs	54956-54958,55027	10992,11000-11002	869–1110 and 4257 materialize docs/freqs and optional impacts including singleton vs streaming refill:593–666. Older formats delegate to backward_codecs/postings: see call at 921.
+post-feature-requests	54948-54949	10543-10544,10992-10993,10995,16850	768–773 separates FreqsNoImpacts from Freqs. PostingsEnum:67 feature mask plus reader:255–269 postings/impacts choice.
+post-file-inputs	54950-54955,54966-54971	4307,4563,5685,6136,6572,10986	787–849 and 1516–1560 detect generations and open doc/pos/pay slices vs constructors including 104:78. Metadata init, footer lifecycle and integrity separate.
+post-format-routing	54932-54939	4302,4558,5680,6131,6567,10532,10536,10981	232–328 fixed names, field/header and completion delegates, packing and FST/trie gates. fieldsProducer chooses dictionaries at 394/393/396/377/395/431. SPI and completion implementations elsewhere.
+post-full-block	55010,55023-55025	10988,11000	3786 and 3962–4175 scratch and full block decode including consecutive and bitset shapes vs prefixSum and refillFullBlock:593. Standalone window API shares decoder.
+post-impact-decode	54945-54947	4357,6218,10340,11032,11037,15404-15406	654–710 delta pairs into vector or visitor vs reader:1449 and FreqAndNormBuffer.add:54. Impact constructor represents pair only.
+post-impact-views	55042-55047	4349-4353,4606-4610,11029-11033,15535-15538,15540	4788–4877 lazy level bounds and borrowed or decoded impacts vs reader:1358–1413. ImpactsEnum constructor is type context only.
+post-lazy-access	55038,55040-55041	10998-10999,16852	4749–4783 current doc, frequency availability and value vs docID and freq:583. Availability query internal.
+post-lazy-advance	55037,55050-55051,55054-55055	4332-4333,4588-4589,5704,6157-6158,6590,11001-11002,11011-11012	4722 SIMD lower bound, 5036–5191 and 5331–5510 cross-block stepping vs reader:899 onward. 90 has own tail decoder at 5477.
+post-lazy-construction	54959-54965	4313,4316-4318,4569,4572-4574,5693,6142,6579,10992-10993,10995-10997	1125–1468 singleton, tail probe, prelude and reset vs reuse and reset:411–502. Trailing skip allocated at 1283. Tail probe is Rust-specific.
+post-lazy-refill	55059	4321,4323,4577,4579,5704,6157,6590,11000,11002	5881–5957 install scratch and bitset mode vs refillDocs:666 and refillFullBlock:593. Older body dispatch at 5900.
+post-mask	54806		batch:32–104 intersects positioned bitset with mask, preserves original frequency rank. No direct branch identified in reader:1036–1080.
+post-occurrence-sinks	54976-54985		1892–2036 Rust sink abstraction for positions-only and full output, sync and emit. No discrete Java sink contract identified.
+post-payload-access	55064-55068	11020,11023,11025-11027,16854-16856	6267–6374 payload spans and occurrences_into vs offsets and getPayload. 104 restrictions at 6273 and 6331, output buffers specific to Rust.
+post-position-blocks	54988-54995	11018-11021,11023	2155–2410 scratch, last pointer, skip and packed vs interleaved tail refill, compare reader:1133–1293. Shared with streaming cursor.
+post-position-columns	54972-54975,55001-55004	5714,5718,6176-6177,6600,6604,11019-11021,11024-11027	1585–1880 and 3076–3418 eager flattened positions/offsets/payloads vs per-position API:1178–1340. Older PFor width selected by format. Flat representation separate.
+post-position-iteration	55074-55081	4315,4338-4344,4571,4595-4601,5714,5717-5718,6175-6177,6600,6603-6604,10994,11018-11024,16853	6415–6754 pending sum at 6622 vs sumOverRange, skip and refill vs nextPosition:1294 and generation-specific readers. Retired PFor dispatch at 6691, positions_into is bulk extension.
+post-position-origin	55036,55039,55049	4327-4328,4583-4584,11006-11007,11022	4682,4763,4973 track skip deltas and pending positions vs readLevel0PosData/seekPosData:792 onward.
+post-positions-setup	55063,55069-55073	10995,10997-10999,11011-11012,16852	6213 and 6375–6402 compose docs and positions cursor vs combined enum construction/reset and document operations.
+post-selected-occurrences	54986-54987,54996-55000	11018,11022-11027	2072–2150 and 2415–3050 selected frequency ranges and skip walks vs pending positions and skipPositions:1133. Selection API is an extension.
+post-shallow-inline	55056-55057,55062	4324-4326,4329-4331,4580-4582,4585-4587,6159-6160,6197-6199,11003-11005,11008-11010,15539	5536–5752 and 6070–6128 two-level skips without full refill vs 104:676–898 and inline 912/101/103. Trailing fallback separate.
+post-shallow-trailing	55058	5727,5741,5756,6613,6627,6642	5763–5876 skip_to and level1 for 90/99 vs their impacts variants including 90:1827 and 99:1828. Actual skip readers and Rust skip_list separate.
+post-skip-headers	55005-55009	11003-11006,11008,11034-11035	3424–3750 compact integers, level 1 and level 0 headers including pos/pay deltas vs reader:676–871,1414–1439. Skip decisions separate.
+post-tail-block	55026	4322,4578,6158,11001,11262	4189–4255 VInt document and frequency tail vs remainder:640 calling PostingsUtil:31. Lucene90 dispatches elsewhere at 5477.
+post-term-metadata	54940-54943	4312,4568,5692,6141,6578,10541-10542,10982,10989,10991	339–365 and 425–550 reset FP deltas and singleton state per generation. Lucene90:234 and 99:220 also consume skipOffset. No clone contract assumed.
+post-wire-validation	55014-55022		3831–3955 Rust length, count, offset and position checks. No discrete Java helper match, inline safeguards require separate comparison.

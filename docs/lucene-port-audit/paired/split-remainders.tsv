@@ -1,0 +1,109 @@
+file	unresolved	prior_unresolved	functions
+R4eb937710a			bt-advance,bt-bitset,bt-block-load,bt-ceiling,bt-combine,bt-compiled,bt-current-postings,bt-dfa-next,bt-dfa-stack,bt-dictionary-export,bt-entry-walk,bt-enum-lifecycle,bt-exact,bt-field-container,bt-field-options,bt-field-overrides,bt-field-ownership,bt-field-postings,bt-field-record,bt-floor-routing,bt-frame-reset,bt-frame-seek,bt-fuzzy,bt-headers,bt-hidden-view,bt-index-adapter,bt-index-debug,bt-legacy-field,bt-matcher,bt-metadata,bt-metadata-probe,bt-ngram-extension,bt-prefetch,bt-regexp,bt-regexp-probes,bt-scratch-pool,bt-selected-occurrences,bt-singleton,bt-slice-input,bt-stack,bt-state-postings,bt-term-buffer,bt-term-state,bt-test-decode,bt-tim-access,bt-trie-child,bt-trie-read,bt-zstd-extension
+Rf961b5baf3			norm-lookup,norm-open,norm-sentinels,norm-write
+Rfca6ae9a26			post-bit-window,post-decode-instrumentation,post-dense-advance,post-eager-cursor,post-eager-docs,post-feature-requests,post-file-inputs,post-format-routing,post-full-block,post-impact-decode,post-impact-views,post-lazy-access,post-lazy-advance,post-lazy-construction,post-lazy-refill,post-occurrence-sinks,post-payload-access,post-position-blocks,post-position-columns,post-position-iteration,post-position-origin,post-positions-setup,post-selected-occurrences,post-shallow-inline,post-shallow-trailing,post-skip-headers,post-tail-block,post-term-metadata,post-wire-validation
+Rb527c17371			post-batch,post-mask
+R52ae5a5344			iw-adaptive-dv,iw-adds,iw-analysis,iw-apply-updates,iw-capacity,iw-codec-config,iw-codec-dv,iw-codec-hooks,iw-codec-names,iw-codec-postings,iw-codec-vectors,iw-column-input,iw-commit,iw-commit-data,iw-compression,iw-concurrent-eligibility,iw-delete-all,iw-delete-api,iw-delete-nodes,iw-delete-tickets,iw-deletion-policy,iw-dv-binary,iw-dv-dispatch,iw-dv-numeric,iw-dv-schema,iw-dv-sorted,iw-dv-sorted-numeric,iw-dv-sorted-set,iw-fast-inversion,iw-field-lookup,iw-flush,iw-force-expunge,iw-force-merge,iw-fully-deleted,iw-graph-cache,iw-ivf,iw-lookup-fixture,iw-merge-config,iw-merge-events,iw-merge-execute,iw-merge-lifecycle,iw-merge-publish,iw-merge-run,iw-merge-selection,iw-merge-shuffle,iw-merge-sizing,iw-names,iw-norms,iw-open,iw-pins,iw-point-flush,iw-point-pack,iw-postings,iw-postings-schema,iw-ram,iw-reader-state,iw-recovery-pruning,iw-retention,iw-rollback,iw-row-layout,iw-segment-build,iw-segment-publication,iw-segment-versions,iw-sequence,iw-soft-count,iw-soft-updates,iw-sort-flush,iw-sort-merge,iw-sort-schema,iw-source-updates,iw-term-vectors,iw-update-api,iw-update-schema,iw-vector-flush,iw-vector-input,iw-writer-config
+J216e7f2e82	4299-4301,4303-4306		post-format-routing
+Jceebfab9c4	4308-4311,4314,4319-4320,4335,4337,4345-4348,4354-4356,4358-4359		post-bit-window,post-file-inputs,post-impact-decode,post-impact-views,post-lazy-advance,post-lazy-construction,post-lazy-refill,post-position-iteration,post-position-origin,post-shallow-inline,post-tail-block,post-term-metadata
+J24b5fd0a29	4555-4557,4559-4562		post-format-routing
+J41912c37f8	4564-4567,4570,4575-4576,4591-4592,4594,4602-4605,4611-4616		post-bit-window,post-file-inputs,post-impact-views,post-lazy-advance,post-lazy-construction,post-lazy-refill,post-position-iteration,post-position-origin,post-shallow-inline,post-tail-block,post-term-metadata
+Jb78431a817	5677-5679,5681-5684		post-format-routing
+Jf783a37399	5686-5691,5694-5703,5705-5713,5715-5716,5719-5726,5728-5740,5742-5755,5757-5767		post-file-inputs,post-lazy-advance,post-lazy-construction,post-lazy-refill,post-position-columns,post-position-iteration,post-shallow-trailing,post-term-metadata
+J630f617182			bt-block-load
+J2b6d05512f	5831-5835,5841-5846		bt-enum-lifecycle,bt-field-options,bt-index-adapter,bt-legacy-field
+J83308ad0f9	5848,5853,5857,5861-5862,5866-5869		bt-dfa-next,bt-dfa-stack,bt-entry-walk,bt-stack,bt-state-postings,bt-term-state
+J2f0d3c76f9	5870		bt-block-load,bt-dfa-stack,bt-entry-walk,bt-floor-routing,bt-metadata
+Jc443e67049	5882-5884,5887-5889		bt-field-container,bt-legacy-field
+Jd3406e8eec	5892,5904,5910-5911,5913-5924		bt-advance,bt-ceiling,bt-current-postings,bt-enum-lifecycle,bt-exact,bt-index-adapter,bt-stack,bt-state-postings,bt-term-state,bt-tim-access
+J76756b4f61	5925,5937		bt-block-load,bt-entry-walk,bt-floor-routing,bt-frame-reset,bt-frame-seek,bt-metadata,bt-prefetch
+J64c1e4fb2c	6129-6130,6132-6135		post-format-routing
+Jb26335ff94	6137-6140,6143-6156,6161-6174,6178-6196,6200-6217,6219-6220		post-file-inputs,post-impact-decode,post-lazy-advance,post-lazy-construction,post-lazy-refill,post-position-columns,post-position-iteration,post-shallow-inline,post-tail-block,post-term-metadata
+J33494d72d9	6564-6566,6568-6571		post-format-routing
+Jb606f9b36d	6573-6577,6580-6589,6591-6599,6601-6602,6605-6612,6614-6626,6628-6641,6643-6655		post-file-inputs,post-lazy-advance,post-lazy-construction,post-lazy-refill,post-position-columns,post-position-iteration,post-shallow-trailing,post-term-metadata
+Jbcec7cf6d0	9587-9590,9592-9596,9599,9601-9619	9591,9600	iw-analysis
+J13319af48a	10092,10094		bt-term-state
+J4de000c55f	10324-10327		
+J25bd193b0d	10341-10343		post-impact-decode
+J8cc0aa913e	10344		iw-vector-input
+Jb2d05e2169	10380,10383-10426		iw-vector-flush
+J04b3d45c11	10467-10481		
+Jabcda5d182	10482-10484		
+J9063106f59	10485-10488		
+J3ff7b2c7d1	10529-10531,10533-10535,10537-10538		post-format-routing
+J569f2a9f0e	10539-10540,10545-10546		post-feature-requests,post-term-metadata
+J715fa6fad5			
+Jd6569a7eb8			bt-block-load
+J6c40735d0a	10746-10749,10755		bt-compiled,bt-enum-lifecycle,bt-field-options,bt-field-overrides,bt-field-ownership,bt-headers,bt-regexp
+J18eb3b9c22	10762,10767,10771,10775-10776,10780-10783		bt-dfa-next,bt-dfa-stack,bt-entry-walk,bt-regexp,bt-stack,bt-state-postings,bt-term-state
+J46e9604124	10784		bt-block-load,bt-dfa-stack,bt-entry-walk,bt-floor-routing,bt-metadata
+Jfcb7b29e3a	10795-10796,10799-10801		bt-dictionary-export,bt-field-container,bt-field-record,bt-headers
+Jbc007fbba7	10826,10838,10844-10845,10847-10848		bt-advance,bt-bitset,bt-ceiling,bt-current-postings,bt-dictionary-export,bt-enum-lifecycle,bt-exact,bt-field-postings,bt-prefetch,bt-stack,bt-state-postings,bt-term-state,bt-tim-access
+J3ecda6d9c4	10849,10861		bt-block-load,bt-entry-walk,bt-floor-routing,bt-frame-reset,bt-frame-seek,bt-metadata,bt-prefetch
+J8198e54da2			bt-floor-routing,bt-index-adapter,bt-trie-child,bt-trie-read
+Jd2a209148d	10947,10956-10959		iw-codec-config,iw-codec-dv,iw-codec-postings,iw-codec-vectors,iw-norms,iw-point-flush
+Jbc9d5575ec	10976-10980,10985		bt-singleton,bt-term-state,post-format-routing,post-term-metadata
+J48afbad1ab	10990,11028,11036,11038-11039		bt-current-postings,bt-field-postings,bt-headers,bt-metadata,bt-singleton,bt-state-postings,post-batch,post-bit-window,post-dense-advance,post-eager-cursor,post-eager-docs,post-feature-requests,post-file-inputs,post-full-block,post-impact-decode,post-impact-views,post-lazy-access,post-lazy-advance,post-lazy-construction,post-lazy-refill,post-payload-access,post-position-blocks,post-position-columns,post-position-iteration,post-position-origin,post-positions-setup,post-selected-occurrences,post-shallow-inline,post-skip-headers,post-tail-block,post-term-metadata
+Jd1bdb1a093	11263		post-tail-block
+Jb5fea2dbfd			norm-sentinels,norm-write
+Jf5ed154a65	11633-11635		
+Jb50f2a1bcf	11637-11641,11643-11647,11649,11653-11663,11667,11673,11677-11679		norm-lookup,norm-open,norm-sentinels
+J93120f872c	12181-12184,12190-12208		iw-codec-dv
+J71bb609842	12210-12213,12215,12218-12239		iw-codec-vectors,iw-vector-flush
+J076221a6c8	12262-12268,12270-12271,12273,12278-12284		bt-combine,iw-codec-names,iw-codec-postings
+J4289b6c5a6	12792,12798		iw-vector-input
+J413338b860	12801,12806		iw-vector-input
+Je9fab3c16d	14146-14147		bt-matcher
+J9872ec92d1	14171-14177		
+J1827898cbf	14195,14197,14199,14202-14218		iw-dv-binary
+J3c402a8a2a	14443-14445,14448-14455,14457-14467,14469-14486		iw-merge-run
+Jd10f72beae	14712		iw-dv-dispatch
+Je5592542f0	14719-14721,14726-14738,14740,14744-14753,14755,14758		iw-adds,iw-apply-updates,iw-delete-tickets,iw-flush,iw-ram,iw-sequence,iw-update-api
+Jebfa299d44	14759-14760,14764-14766,14769-14770,14772-14780,14782-14788,14790-14791,14793-14794,14796-14797,14799,14801,14804-14806,14808,14812-14816		iw-delete-api,iw-delete-nodes,iw-delete-tickets,iw-sequence
+Jed248db8a2	14817-14824,14826-14864		iw-ram
+J866b1661ed	14866-14867,14870,14872-14874		iw-delete-tickets,iw-segment-publication
+J7911587838	14882-14887,14891,14893-14895,14897-14898,14901,14903-14918		iw-adds,iw-capacity,iw-ram,iw-segment-build,iw-sort-flush
+Ja86d625b4e	15102-15115,15117-15119,15124-15127,15131-15139		iw-field-lookup,iw-update-schema
+Jf268d4f7a2	15184,15187		bt-field-container
+J7ea0cf1431			post-impact-decode
+Jd7f64c5c60	15456,15458-15497		iw-delete-nodes
+Jdcd109b824	15498-15502,15505-15511		iw-postings
+Jfdc03c16f0	15534		post-eager-cursor,post-impact-views
+J4f1647e808			post-impact-views
+J45e4d85b46			post-impact-views,post-shallow-inline
+J0fcbde32b6	15554		iw-deletion-policy
+J9e38d3680f	15557-15561,15563-15566,15568,15573,15575-15584		iw-deletion-policy,iw-pins
+Jbc5a74e835	15585-15586,15588-15594		iw-codec-names
+Jf039e117d5	15697-15711,15713-15715,15724-15727,15729,15731,15734,15737,15740-15743,15745-15748,15756,15763-15764,15775,15777,15782-15783,15785,15789-15805,15807,15809-15816,15829,15833-15840,15842,15844,15850-15851,15857-15866,15869-15878,15886-15888,15890,15893-15894,15897-15899,15906-15908,15910-15931		iw-adds,iw-analysis,iw-apply-updates,iw-capacity,iw-commit,iw-commit-data,iw-delete-all,iw-delete-api,iw-delete-tickets,iw-deletion-policy,iw-field-lookup,iw-flush,iw-force-expunge,iw-force-merge,iw-fully-deleted,iw-merge-execute,iw-merge-lifecycle,iw-merge-publish,iw-merge-run,iw-merge-selection,iw-merge-sizing,iw-names,iw-open,iw-pins,iw-postings,iw-ram,iw-reader-state,iw-retention,iw-rollback,iw-segment-build,iw-segment-publication,iw-soft-count,iw-soft-updates,iw-sort-schema,iw-source-updates,iw-update-api,iw-update-schema,iw-writer-config
+J41053cc8b2	15932,15940-15941,15948,15951-15956,15959,15961-15962,15965,15968-15969,15971-15974,15976		iw-analysis,iw-codec-config,iw-deletion-policy,iw-merge-config,iw-merge-events,iw-norms,iw-open,iw-ram,iw-sort-schema,iw-update-schema,iw-writer-config
+Jccb45681d0			iw-merge-events
+J158eb43f68	16008-16009,16022-16025,16027-16028,16032,16038,16053-16060,16064-16065,16069-16085		iw-column-input,iw-dv-dispatch,iw-dv-schema,iw-fast-inversion,iw-norms,iw-point-flush,iw-point-pack,iw-postings,iw-postings-schema,iw-row-layout,iw-segment-build,iw-sort-flush,iw-sort-schema,iw-vector-input
+J9c66b32872	16258-16268,16270,16274-16287,16289-16303,16305,16308-16317,16320-16335		iw-force-expunge,iw-force-merge,iw-fully-deleted,iw-merge-config,iw-merge-events,iw-merge-execute,iw-merge-selection,iw-merge-sizing,iw-retention
+J66bdc58c6b	16469-16471		iw-sort-merge
+Jbd19e1f57b	16543-16551		iw-norms
+J25f5c78b36	16589,16593-16595,16599-16620		iw-column-input,iw-dv-numeric
+J56cbe5a9b4	16819-16849		iw-point-flush,iw-point-pack
+J892bb2a535	16851		bt-current-postings,bt-field-postings,bt-selected-occurrences,post-batch,post-eager-cursor,post-feature-requests,post-lazy-access,post-payload-access,post-position-iteration,post-positions-setup
+J0d98693ced	16985-17005,17007-17028		iw-merge-sizing
+Je77045ed8c	17087-17101,17104,17107-17120,17123,17125-17128,17131,17134,17136-17147,17149-17150		iw-capacity,iw-commit,iw-commit-data,iw-merge-publish,iw-open,iw-rollback,iw-segment-versions
+J95e8d91ffa			bt-compiled
+J4404c64e4d			iw-retention
+J97733c1134	17531,17534,17536-17537,17539-17540,17544-17563		iw-column-input,iw-dv-sorted
+Jd89c8cf904	17568,17573-17576,17580-17597		iw-dv-sorted-numeric
+J051dc63607	17619,17624,17626-17627,17631-17654		iw-dv-sorted-set
+J8334a31699	17956,17960,17962-17963,17966		iw-term-vectors
+Jb7dfb47e10	17967,17975-17980		iw-term-vectors
+J65b1099d5d	17981-17982,17986-17989,17994-18005		bt-compiled,bt-enum-lifecycle,bt-field-options,bt-matcher
+Jfe6df8a16e	18006-18007,18011-18012,18014,18019,18021-18035		bt-advance,bt-ceiling,bt-exact,bt-field-postings,bt-prefetch,bt-state-postings,bt-term-state
+Jdbeecb7e05	18086-18107,18110-18111,18114-18116	18108-18109	iw-force-expunge,iw-force-merge
+J0d3c5e7e68			iw-commit,iw-rollback
+Jc2ecffce83	18145,18149-18150		iw-vector-flush,iw-vector-input
+Ja3feac8054	19757-19770,19772-19773		bt-bitset
+J3725043512	20181-20182,20187-20209		bt-fuzzy
+J28117ba871	22396-22398,22400-22407		iw-norms
+Jd43e0d1d23	22680-22684,22686-22690,22692-22697		bt-slice-input
+J198d7b32ca	23293-23295,23297,23301-23304,23309-23311,23313-23316		bt-term-buffer
+Jb234b6ef3a	24321-24332,24334-24335		iw-names
+Jf7cc4e075d	24587-24591,24593-24600		bt-compiled,bt-regexp
+J89def134fd	25156-25158		bt-block-load
+J678a93a5bb	25209-25211,25213-25248,25250-25266,25268-25276		bt-index-adapter

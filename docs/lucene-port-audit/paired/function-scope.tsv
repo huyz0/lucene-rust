@@ -1,0 +1,11 @@
+function	scope
+bt-metadata-probe	harness
+bt-ngram-extension	extension
+bt-regexp-probes	harness
+bt-test-decode	harness
+bt-zstd-extension	extension
+iw-ivf	extension
+iw-lookup-fixture	harness
+iw-merge-shuffle	extension
+iw-recovery-pruning	extension
+post-decode-instrumentation	harness
