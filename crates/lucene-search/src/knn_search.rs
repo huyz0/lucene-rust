@@ -964,6 +964,9 @@ pub(crate) fn top_hits(
         Some(f) => Some(vector_query::filter_bitsets(segments, f)?),
         None => None,
     };
+    if let Some((parents, _)) = nested {
+        parents.prepare(segments)?;
+    }
     let mut opened = Vec::with_capacity(segments.len()); // alloc-ok: one per segment
     for (i, seg) in segments.iter().enumerate() {
         let Some(reader) = seg.reader else {

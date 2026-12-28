@@ -125,6 +125,7 @@ fn leaves_with_field<'d>(
             "the open segments and the KNN segments must be the same leaves".into(),
         ));
     }
+    parents.prepare(segments)?;
     let mut leaves = Vec::with_capacity(knn.len()); // alloc-ok: one per segment
     let mut bits = Vec::with_capacity(knn.len()); // alloc-ok: one per segment
     for (s, k) in segments.iter().zip(knn) {

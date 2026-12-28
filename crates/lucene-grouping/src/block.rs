@@ -349,7 +349,7 @@ impl<'a> SegmentCollector<'a> for BlockGroupingCollector<'a> {
         self.pending_sub_scores.clear();
         self.doc_base = leaf.doc_base;
         self.last_doc_per_group_bits =
-            lucene_search::join::query_bit_set(leaf, &self.last_doc_per_group)?;
+            lucene_search::join::query_bit_set(leaf, &self.last_doc_per_group, None)?;
         self.group_end_doc_id = -1;
         self.current = Some((ord, OpenSegment { ..*leaf }));
         self.keys = Some(LeafKeys::open(&self.sort, leaf)?);

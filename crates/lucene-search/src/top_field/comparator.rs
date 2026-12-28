@@ -121,6 +121,17 @@ pub trait FieldComparator: Send + Sync {
 
 /// `FieldComparatorSource`: makes the comparator of a `CUSTOM` key.
 pub trait FieldComparatorSource: Send + Sync {
+    /// Readies the source for the leaves of the reader `segments`: what it
+    /// reads of one leaf that depends on the others
+    /// ([`crate::join::BitSetProducer::prepare`]).
+    ///
+    /// # Errors
+    /// What reading the segments reports.
+    fn prepare(&self, segments: &[OpenSegment<'_>]) -> Result<()> {
+        let _ = segments;
+        Ok(())
+    }
+
     /// `newComparator(fieldname, numHits, pruning, reversed)`.
     fn new_comparator(
         &self,

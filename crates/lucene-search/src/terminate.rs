@@ -63,7 +63,7 @@ pub fn terminate_after(segments: &[OpenSegment<'_>], query: &BooleanQuery, n: u6
     let rewritten = crate::multi_segment::rewrite_points_ranges(query, segments);
     let query = rewritten.as_ref().unwrap_or(query);
     // Unscored, but a function query's weight is still the whole reader's.
-    let global = crate::multi_segment::global_function_stats(segments, query, None)?;
+    let global = crate::multi_segment::unscored_preparation(segments, query, None)?;
     let mut collected = 0u64;
     let mut per_leaf = Vec::new();
     for (i, seg) in segments.iter().enumerate() {

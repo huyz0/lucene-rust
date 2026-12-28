@@ -1433,7 +1433,7 @@ pub(crate) fn point_range_count(
     let Some(info) = points.reader.field(number) else {
         return Ok(Some(0));
     };
-    if usize::try_from(info.num_dims).ok() != Some(num_dims)
+    if usize::try_from(info.num_index_dims).ok() != Some(num_dims)
         || usize::try_from(info.bytes_per_dim).ok() != Some(bytes_per_dim)
         || lower.len() != num_dims * bytes_per_dim
         || upper.len() != num_dims * bytes_per_dim
@@ -1448,7 +1448,9 @@ pub(crate) fn point_range_count(
     {
         return Ok(Some(u64::try_from(info.doc_count).unwrap_or(0)));
     }
-    if num_dims != 1 || i64::from(info.doc_count) != info.point_count {
+    // A point that stores more than it indexes is iterated: `count_points`
+    // walks fields of one stored dimension.
+    if info.num_dims != 1 || i64::from(info.doc_count) != info.point_count {
         return Ok(None);
     }
     struct Count {
@@ -1714,14 +1716,15 @@ pub(super) fn points_field<'a>(
     let Some(info) = points.reader.field(number) else {
         return Ok(None);
     };
-    // `PointRangeQuery.checkValidPointValues` checks the dimension count, then
+    // The query's shape is the indexed dimensions'; a field may store more
+    // behind them. `PointRangeQuery.checkValidPointValues` checks the dimension count, then
     // the bytes per dimension, each with its own message; the set queries
     // check both at once
     if range {
-        if usize::try_from(info.num_dims).ok() != Some(num_dims) {
+        if usize::try_from(info.num_index_dims).ok() != Some(num_dims) {
             return Err(crate::Error::IllegalArgument(format!(
                 "field=\"{field}\" was indexed with numIndexDimensions={} but this query has numDims={num_dims}",
-                info.num_dims
+                info.num_index_dims
             )));
         }
         if usize::try_from(info.bytes_per_dim).ok() != Some(bytes_per_dim) {
@@ -1730,12 +1733,12 @@ pub(super) fn points_field<'a>(
                 info.bytes_per_dim
             )));
         }
-    } else if usize::try_from(info.num_dims).ok() != Some(num_dims)
+    } else if usize::try_from(info.num_index_dims).ok() != Some(num_dims)
         || usize::try_from(info.bytes_per_dim).ok() != Some(bytes_per_dim)
     {
         return Err(crate::Error::InvalidQuery(format!(
             "field=\"{field}\" was indexed with numDims={} bytesPerDim={} but this query has numDims={num_dims} bytesPerDim={bytes_per_dim}",
-            info.num_dims, info.bytes_per_dim
+            info.num_index_dims, info.bytes_per_dim
         )));
     }
     Ok(Some((points, number, max_doc)))
@@ -1954,6 +1957,9 @@ impl MergePointVisitor<'_> {
             }
             return false;
         }
+        // The value's indexed dimension; what it stores behind that is not
+        // compared.
+        let packed = packed.get(..self.width).unwrap_or(packed);
         while let Some(p) = self.points.get(self.next) {
             match p.as_slice().cmp(packed) {
                 std::cmp::Ordering::Equal => return true,

@@ -1419,3 +1419,25 @@ fn enum_accessors_agree_with_lookups_by_term() {
         .try_current_postings_and_occurrences_flat(Some(&doc_in), &pos_in, Some(&pay_in))
         .is_err());
 }
+/// A term of one document has no `.doc` bytes: looking it up by its bytes
+/// gives the same one-document cursor as looking it up by its state.
+#[test]
+fn a_lazy_cursor_opens_on_a_pulsed_term() {
+    let (fields, m) = open_fixture();
+    let (doc, id, suffix) = open_doc_input(&m);
+    let doc_in = postings::DocInput::open(&doc, &id, &suffix).expect("open .doc");
+    let terms = fields.field("id").unwrap();
+    let mut seen = 0;
+    let mut it = terms.iter();
+    while let Some(term) = it.try_next_term().unwrap().map(<[u8]>::to_vec) {
+        let want = terms.postings(&term, None).unwrap().unwrap();
+        assert_eq!(want.docs.len(), 1);
+        let mut cursor = terms.lazy_postings(&term, &doc_in).unwrap().unwrap();
+        assert_eq!(cursor.next_doc().unwrap(), want.docs[0]);
+        assert_eq!(cursor.next_doc().unwrap(), postings::NO_MORE_DOCS);
+        seen += 1;
+    }
+    assert!(seen > 0);
+    let absent = terms.lazy_postings(b"no such id", &doc_in).unwrap();
+    assert!(absent.is_none());
+}

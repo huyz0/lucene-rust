@@ -321,6 +321,7 @@ fn main() {
                 field: "t".into(),
                 term: t.term.as_bytes().to_vec(),
                 doc_freq: None,
+                total_term_freq: None,
             })
         });
         for &(np, ef) in &settings {

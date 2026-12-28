@@ -86,9 +86,8 @@ impl TermStatsReader for IndexSearcher<'_, '_> {
         Ok(self
             .segments()
             .iter()
-            .filter_map(|s| s.fields.field(field))
-            .map(|ft| i64::from(ft.doc_count))
-            .sum())
+            .map(|s| s.field_doc_count(field))
+            .fold(0, i64::saturating_add))
     }
     fn max_doc(&self) -> i64 {
         i64::from(IndexSearcher::max_doc(self))

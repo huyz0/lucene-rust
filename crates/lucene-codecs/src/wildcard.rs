@@ -7,7 +7,7 @@
 //!
 //! ## What is here
 //!
-//! A glob-style pattern (`*` = zero-or-more bytes, `?` = exactly one code
+//! A glob-style pattern (`*` = zero-or-more code points, `?` = exactly one code
 //! point, everything else literal) plus prefix matching, tested by linear scan
 //! over [`crate::blocktree::FieldTerms`]'s sorted terms
 //! ([`crate::blocktree::FieldTerms::intersect`]). This covers `PrefixQuery`
@@ -29,7 +29,7 @@ enum Token {
     /// `?` — exactly one arbitrary Unicode codepoint (1-4 UTF-8 bytes; see
     /// [`WildcardPattern`]'s doc for why this isn't 1 byte).
     AnyOne,
-    /// `*` — zero or more arbitrary bytes.
+    /// `*` — zero or more arbitrary codepoints.
     AnyMany,
 }
 
@@ -65,7 +65,7 @@ fn utf8_codepoint_len(term: &[u8]) -> usize {
 }
 
 /// A compiled glob-style wildcard pattern over raw term bytes: `*` matches
-/// zero or more bytes, `?` matches exactly one Unicode **codepoint** (1-4
+/// zero or more codepoints, `?` matches exactly one Unicode **codepoint** (1-4
 /// UTF-8 bytes), every other byte matches itself literally. `?`'s width
 /// deliberately isn't 1 byte: real Lucene's `WildcardQuery.toAutomaton`
 /// (`WildcardQuery.java`) walks the pattern with `codePointAt`/`charCount`
@@ -355,9 +355,26 @@ fn matches_from(tokens: &[Token], term: &[u8]) -> bool {
             while matches!(rest_tokens.first(), Some(Token::AnyMany)) {
                 rest_tokens = &rest_tokens[1..];
             }
-            for split in 0..=term.len() {
-                if matches_from(rest_tokens, &term[split..]) {
-                    return true;
+            // Lucene's star is a loop over code points, so it never ends inside
+            // one: `*??` does not match the lone character `€`. A literal that
+            // follows starts a character, and so only matches at one's start.
+            let splits = 0..=term.len();
+            match rest_tokens.first() {
+                None => return true,
+                Some(Token::Literal(b)) => {
+                    for split in splits {
+                        if term.get(split) == Some(b) && matches_from(rest_tokens, &term[split..]) {
+                            return true;
+                        }
+                    }
+                }
+                Some(_) => {
+                    for split in splits {
+                        let inside = term.get(split).is_some_and(|b| b & 0xC0 == 0x80);
+                        if !inside && matches_from(rest_tokens, &term[split..]) {
+                            return true;
+                        }
+                    }
                 }
             }
             false

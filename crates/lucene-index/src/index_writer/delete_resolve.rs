@@ -582,7 +582,7 @@ pub(super) type PerFieldNumericUpdates = (i32, Vec<(i32, Option<i64>)>);
 /// One field's resolved BINARY doc-values updates for one generation.
 pub(super) type PerFieldBinaryUpdates = (i32, Vec<(i32, Option<Vec<u8>>)>);
 
-/// What [`IndexWriter::resolve_term_span`]'s classifier decides for one term.
+/// What [`resolve_term_span`]'s classifier decides for one term.
 pub(super) enum TermSpan {
     /// The term is in the query's span: take its documents.
     Take,
@@ -590,6 +590,95 @@ pub(super) enum TermSpan {
     Skip,
     /// Past the span; the dictionary is sorted, so nothing after it can match.
     Stop,
+}
+
+/// The shared term-dictionary walk behind `PrefixQuery` and
+/// `TermRangeQuery`: from the first term at or after `start`, letting
+/// `classify` decide per term whether it contributes documents, is skipped,
+/// or ends the walk. Seeking to the span's start and ending the walk early
+/// make a prefix or a range cost the matching span rather than the whole
+/// field, as `AutomatonQuery`'s `IntersectTermsEnum` does.
+pub(super) fn resolve_term_span(
+    opened: &DeleteSegmentView<'_>,
+    field: &str,
+    start: &[u8],
+    classify: impl Fn(&[u8]) -> TermSpan,
+) -> Result<Vec<i32>> {
+    let Some(field_terms) = opened.fields.field(field) else {
+        return Ok(Vec::new());
+    };
+    let mut out = DocUnion::default();
+    let mut terms = field_terms.iter();
+    let mut on = terms.try_seek_ceil(start)? != lucene_codecs::blocktree::SeekStatus::End;
+    while on {
+        #[cfg(test)]
+        SPAN_TERMS.set(SPAN_TERMS.get().saturating_add(1));
+        match terms.term().map_or(TermSpan::Stop, &classify) {
+            TermSpan::Take => {
+                if let Some(found) = terms.try_seeked_term()? {
+                    out.add(term_delete::found_term_doc_ids(
+                        field_terms,
+                        &found,
+                        opened.doc_in.as_ref(),
+                        opened.live_docs,
+                    )?);
+                }
+            }
+            TermSpan::Skip => {}
+            TermSpan::Stop => break,
+        }
+        on = terms.try_next_term()?.is_some();
+    }
+    Ok(out.finish())
+}
+
+// Terms [`resolve_term_span`] looked at.
+#[cfg(test)]
+thread_local! {
+    pub(super) static SPAN_TERMS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The documents several terms or clauses match, each kept once. Duplicates
+/// are dropped as they pile up, so the most held is a small multiple of the
+/// distinct documents however far the inputs overlap.
+#[derive(Default)]
+pub(super) struct DocUnion {
+    docs: Vec<i32>,
+    /// `docs` is sorted and deduplicated when it grows past this.
+    limit: usize,
+}
+
+impl DocUnion {
+    const MIN_LIMIT: usize = 4096;
+
+    pub(super) fn add(&mut self, docs: Vec<i32>) {
+        if self.docs.is_empty() {
+            self.docs = docs;
+            return;
+        }
+        self.docs.extend(docs);
+        if self.docs.len() > self.limit.max(Self::MIN_LIMIT) {
+            self.compact();
+            self.limit = self.docs.len().saturating_mul(2);
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn held(&self) -> usize {
+        self.docs.len()
+    }
+
+    fn compact(&mut self) {
+        // A stable sort merges the runs the inputs came in.
+        self.docs.sort();
+        self.docs.dedup();
+    }
+
+    /// Every document once, ascending.
+    pub(super) fn finish(mut self) -> Vec<i32> {
+        self.compact();
+        self.docs
+    }
 }
 
 impl IndexWriter<'_> {

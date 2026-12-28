@@ -101,6 +101,7 @@ use crate::collector::{
     TopFieldCollector, TotalHits, TotalHitsRelation,
 };
 use crate::field_norms::FieldNorms;
+use crate::global_stats::OwnFreqs;
 use crate::query::{BooleanQuery, Clause, TermQuery};
 use crate::Result;
 
@@ -561,6 +562,21 @@ pub(crate) fn global_term_stats(
     Ok(seen.then_some(stats.0))
 }
 
+impl OpenSegment<'_> {
+    /// `Terms.getDocCount()`, a segment holding none of the field's terms
+    /// though its documents have the field included.
+    pub(crate) fn field_doc_count(&self, field: &str) -> i64 {
+        let mut sums = FieldSums::default();
+        match self.fields.field(field) {
+            Some(ft) => sums.add_field(ft),
+            None => {
+                sums.add_termless(self, field);
+            }
+        }
+        sums.0.doc_count
+    }
+}
+
 /// The running sums behind [`crate::CollectionStats`]: `IndexSearcher`'s
 /// `collectionStatistics` over every leaf, and `TermStates`' per-term ones.
 #[derive(Default)]
@@ -786,33 +802,38 @@ pub(crate) fn global_boolean_stats_with_similarity(
     reader_stats(segments, query, similarity, false)
 }
 
-/// The function queries' reader-wide state alone -- each function's
-/// `createWeight` (a value source's context) or `rewrite(searcher)` (a values
-/// source's) over every segment, under `similarity`, with the statistics the
-/// queries they score read -- or `None` when `query` holds no function query.
+/// What a search that takes no scores still needs from the whole reader, or
+/// `None` when `query` needs nothing:
 ///
-/// What an entry point that does not score hands its leaves: Java creates
-/// every weight over the whole searcher whatever the score mode, so a
-/// `scale`'s minimum and maximum, a `docfreq`, an `IndexReaderFunctions`
-/// statistic are the reader's on a sorted, counted, aggregated or terminated
-/// search too; a leaf built without them refuses the function query
-/// ([`crate::exec::function`]) rather than read one segment as the index.
-pub(crate) fn global_function_stats(
+/// - each function query's `createWeight` (a value source's context) or
+///   `rewrite(searcher)` (a values source's), under `similarity`, with the
+///   statistics the queries they score read;
+/// - over more than one segment, the terms each [`ReaderRewrite`] keeps,
+///   which decide what the query matches.
+///
+/// Java rewrites the query and creates every weight over the whole searcher
+/// whatever the score mode, so a `scale`'s minimum and maximum, a `docfreq`,
+/// a fuzzy query's terms are the reader's on a sorted, counted, aggregated
+/// or terminated search too. A leaf built without a function query's state
+/// refuses it ([`crate::exec::function`]) rather than read one segment as
+/// the index.
+pub(crate) fn unscored_preparation(
     segments: &[OpenSegment<'_>],
     query: &BooleanQuery,
     similarity: Option<&dyn crate::similarities::Similarity>,
 ) -> crate::Result<Option<crate::GlobalStats>> {
     let mut functions = Vec::new();
     crate::function::collect_functions(query, &mut functions);
-    if functions.is_empty() {
+    let expands = segments.len() > 1 && has_reader_rewrite(query);
+    if functions.is_empty() && !expands {
         return Ok(None);
     }
     reader_stats(segments, query, similarity, true).map(Some)
 }
 
-/// The statistics a search hands its leaves: every scored term's
-/// ([`global_boolean_stats_with_similarity`]) when `scores`, else only the
-/// function queries' ([`global_function_stats`]).
+/// What a search hands its leaves: every scored term's statistics
+/// ([`global_boolean_stats_with_similarity`]) when `scores`, else only
+/// [`unscored_preparation`].
 pub fn leaf_stats(
     segments: &[OpenSegment<'_>],
     query: &BooleanQuery,
@@ -822,18 +843,113 @@ pub fn leaf_stats(
     if scores {
         global_boolean_stats_with_similarity(segments, query, similarity).map(Some)
     } else {
-        global_function_stats(segments, query, similarity)
+        unscored_preparation(segments, query, similarity)
     }
 }
 
-/// [`global_boolean_stats_with_similarity`], or with `functions_only` just
-/// what the function queries need: their sources' preparation and the
-/// statistics of the queries they score.
+/// A query whose rewrite reads every segment's terms, so that what it
+/// matches in one segment depends on the others.
+pub(crate) enum ReaderRewrite<'q> {
+    /// `TopTermsBlendedFreqScoringRewrite` over `FuzzyTermsEnum`s.
+    Fuzzy(&'q crate::FuzzyQuery),
+    /// A multi-term query [`crate::exec::extended::rewrite_multi_term`]
+    /// turns into a query over the terms it collects.
+    MultiTerm(&'q crate::extended_query::MultiTermQuery),
+    /// A block join's parent filter, which holds a query of its own.
+    Parents(&'q dyn crate::join::BitSetProducer),
+}
+
+/// Hands `out` every [`ReaderRewrite`] under `c`, in every position: a
+/// filter or a prohibited clause matches the reader's terms as much as a
+/// scoring one does. Stops when `out` returns `false`; returns whether it
+/// went through.
+pub(crate) fn visit_reader_rewrites<'q>(
+    c: &'q Clause,
+    out: &mut dyn FnMut(ReaderRewrite<'q>) -> bool,
+) -> bool {
+    use crate::extended_query::{ExtendedQuery, RewriteMethod};
+    match c {
+        Clause::Fuzzy(f) => out(ReaderRewrite::Fuzzy(f)),
+        Clause::Boolean(b) => b
+            .must
+            .iter()
+            .chain(&b.should)
+            .chain(&b.filter)
+            .chain(&b.must_not)
+            .all(|c| visit_reader_rewrites(c, out)),
+        Clause::DisjunctionMax(d) => d.disjuncts.iter().all(|c| visit_reader_rewrites(c, out)),
+        Clause::Boost(b) => visit_reader_rewrites(&b.inner, out),
+        Clause::ConstantScore(c) => visit_reader_rewrites(&c.inner, out),
+        Clause::Extended(e) => {
+            let own = match &**e {
+                ExtendedQuery::MultiTerm(m)
+                    if !matches!(
+                        m.rewrite,
+                        RewriteMethod::ConstantScoreBlended
+                            | RewriteMethod::ConstantScore
+                            | RewriteMethod::DocValues
+                    ) =>
+                {
+                    out(ReaderRewrite::MultiTerm(m))
+                }
+                ExtendedQuery::ToParentBlockJoin(q) => {
+                    out(ReaderRewrite::Parents(q.parents.as_ref()))
+                }
+                ExtendedQuery::ToChildBlockJoin(q) => {
+                    out(ReaderRewrite::Parents(q.parents.as_ref()))
+                }
+                ExtendedQuery::ParentChildrenBlockJoin(q) => {
+                    out(ReaderRewrite::Parents(q.parents.as_ref()))
+                }
+                ExtendedQuery::ParentsChildrenBlockJoin(q) => {
+                    out(ReaderRewrite::Parents(q.parents.as_ref()))
+                }
+                _ => true,
+            };
+            own && e
+                .children()
+                .into_iter()
+                .all(|c| visit_reader_rewrites(c, out))
+        }
+        _ => true,
+    }
+}
+
+/// Whether what `c` matches in a segment depends on the reader's others: a
+/// [`ReaderRewrite`] under it, or in a query one of its functions reads (a
+/// function score's filter, which a `min_score` turns into matches).
+pub(crate) fn clause_has_reader_rewrite(c: &Clause) -> bool {
+    let own = !visit_reader_rewrites(c, &mut |r| match r {
+        ReaderRewrite::Parents(p) => !p.reads_whole_reader(),
+        _ => false,
+    });
+    own || {
+        let mut functions = Vec::new();
+        crate::function::collect_clause(c, &mut functions);
+        functions
+            .iter()
+            .flat_map(|f| f.queries())
+            .any(clause_has_reader_rewrite)
+    }
+}
+
+/// [`clause_has_reader_rewrite`] over a boolean's clauses.
+pub fn has_reader_rewrite(q: &BooleanQuery) -> bool {
+    q.must
+        .iter()
+        .chain(&q.should)
+        .chain(&q.filter)
+        .chain(&q.must_not)
+        .any(clause_has_reader_rewrite)
+}
+
+/// [`global_boolean_stats_with_similarity`], or with `unscored` just what
+/// [`unscored_preparation`] lists.
 fn reader_stats(
     segments: &[OpenSegment<'_>],
     query: &BooleanQuery,
     similarity: Option<&dyn crate::similarities::Similarity>,
-    functions_only: bool,
+    unscored: bool,
 ) -> crate::Result<crate::GlobalStats> {
     let similarity = similarity.or_else(|| segments.first().and_then(|s| s.similarity));
     fn walk_clause(c: &crate::query::Clause, out: &mut Collected) {
@@ -841,14 +957,15 @@ fn reader_stats(
         match c {
             Clause::Term(t) => out
                 .terms
-                .push((t.field.clone(), t.term.clone(), t.doc_freq)),
+                .push((t.field.clone(), t.term.clone(), OwnFreqs::of(t))),
             // A phrase's idf is the sum of its constituent terms' idfs, so each
             // of them needs the same reader-wide treatment. Missing this left
             // two phrase queries disagreeing with Java on the 15-segment corpus
             // after every other query had been fixed.
             Clause::Phrase(p) => {
                 for term in &p.terms {
-                    out.terms.push((p.field.clone(), term.clone(), None));
+                    out.terms
+                        .push((p.field.clone(), term.clone(), OwnFreqs::default()));
                 }
             }
             // A fuzzy clause *does* score from term statistics -- its default
@@ -873,13 +990,13 @@ fn reader_stats(
                 let mut leaves = Vec::new();
                 crate::collect_span_leaves(s, &mut leaves);
                 out.terms
-                    .extend(leaves.into_iter().map(|(f, t)| (f, t, None)));
+                    .extend(leaves.into_iter().map(|(f, t)| (f, t, OwnFreqs::default())));
             }
             Clause::MultiPhrase(m) => {
                 let mut terms = Vec::new();
                 crate::exec::extended::collect_multi_phrase_terms(m, &mut terms);
                 out.terms
-                    .extend(terms.into_iter().map(|(f, t)| (f, t, None)));
+                    .extend(terms.into_iter().map(|(f, t)| (f, t, OwnFreqs::default())));
             }
             // The extended queries' own terms, their sub-clauses, and the
             // multi-term queries whose rewrite must see every segment.
@@ -890,7 +1007,7 @@ fn reader_stats(
                 let mut terms = Vec::new();
                 crate::exec::extended::collect_terms(e, &mut terms);
                 out.terms
-                    .extend(terms.into_iter().map(|(f, t)| (f, t, None)));
+                    .extend(terms.into_iter().map(|(f, t)| (f, t, OwnFreqs::default())));
                 if let crate::extended_query::ExtendedQuery::MultiTerm(m) = &**e {
                     out.multi_term.push(m.clone());
                 }
@@ -903,40 +1020,6 @@ fn reader_stats(
             // and scores a flat `1.0` per match (`Wildcard`, `Prefix`,
             // `Regexp`), where a reader-wide statistic would have nothing to
             // change.
-            _ => {}
-        }
-    }
-
-    // `FuzzyQuery.rewrite` expands across the whole reader whether or not
-    // the clause scores: one under a filter or a `constant_score` matches the
-    // reader-wide expansion too.
-    fn walk_unscored_fuzzy(c: &crate::query::Clause, out: &mut Vec<crate::FuzzyQuery>) {
-        use crate::query::Clause;
-        match c {
-            Clause::Fuzzy(f) => out.push(f.clone()),
-            Clause::Boolean(b) => {
-                for inner in b
-                    .must
-                    .iter()
-                    .chain(&b.should)
-                    .chain(&b.filter)
-                    .chain(&b.must_not)
-                {
-                    walk_unscored_fuzzy(inner, out);
-                }
-            }
-            Clause::DisjunctionMax(d) => {
-                for inner in &d.disjuncts {
-                    walk_unscored_fuzzy(inner, out);
-                }
-            }
-            Clause::Boost(b) => walk_unscored_fuzzy(&b.inner, out),
-            Clause::ConstantScore(c) => walk_unscored_fuzzy(&c.inner, out),
-            Clause::Extended(e) => {
-                for child in e.children() {
-                    walk_unscored_fuzzy(child, out);
-                }
-            }
             _ => {}
         }
     }
@@ -959,7 +1042,7 @@ fn reader_stats(
         }
     }
     let mut collected = Collected::default();
-    if !functions_only {
+    if !unscored {
         walk(query, &mut collected);
     }
     // The queries a function query scores (a `QueryValueSource`'s,
@@ -986,24 +1069,33 @@ fn reader_stats(
     for q in &collected.combined {
         q.check_norms(segments.iter().filter_map(|s| s.reader))?;
     }
-    let mut all_fuzzy = Vec::new();
-    let unscored = if functions_only {
-        &[][..]
-    } else {
-        &[&query.must, &query.should, &query.filter, &query.must_not][..]
-    };
-    for c in unscored.iter().copied().flatten() {
-        walk_unscored_fuzzy(c, &mut all_fuzzy);
-    }
-    for f in all_fuzzy {
-        if !collected.fuzzy.contains(&f) {
-            collected.fuzzy.push(f);
+    // Every other rewrite over the reader's terms: under a filter, a
+    // `constant_score`, or a search that takes no scores. Of one segment,
+    // the leaf's own rewrite is the reader's.
+    let mut members = Vec::new();
+    if segments.len() > 1 || !unscored {
+        let clauses = [&query.must, &query.should, &query.filter, &query.must_not];
+        let scored = functions.iter().flat_map(|f| f.queries());
+        let mut prepared = Ok(());
+        for c in clauses.into_iter().flatten().chain(scored) {
+            visit_reader_rewrites(c, &mut |r| {
+                match r {
+                    ReaderRewrite::Fuzzy(f) if !collected.fuzzy.contains(f) => {
+                        collected.fuzzy.push(f.clone());
+                    }
+                    ReaderRewrite::Fuzzy(_) => {}
+                    ReaderRewrite::MultiTerm(m) => members.push(m),
+                    ReaderRewrite::Parents(p) => prepared = p.prepare(segments),
+                }
+                prepared.is_ok()
+            });
         }
+        prepared?;
     }
     let mut map = crate::GlobalStats::new();
     // `TermCollectingRewrite.collectTerms` across every leaf, then the
     // rewritten query's own terms.
-    if !collected.multi_term.is_empty() {
+    if !collected.multi_term.is_empty() || !members.is_empty() {
         let fields: Vec<&lucene_codecs::blocktree::BlockTreeFields> =
             segments.iter().map(|s| s.fields).collect();
         for m in std::mem::take(&mut collected.multi_term) {
@@ -1012,16 +1104,22 @@ fn reader_stats(
                 map.insert_extended_rewrite(format!("{m:?}"), rewritten);
             }
         }
-    }
-    for (field, term, doc_freq) in collected.terms {
-        if let Some((mut stats, states)) = global_term_stats_states(segments, &field, &term)? {
-            // A term carrying its own `TermStates` scores from their `docFreq`
-            // (`TermWeight`'s `searcher.termStatistics(term, states.docFreq(),
-            // ...)`); where it occurs, and the field's `docCount`, are the
-            // reader's.
-            if let Some(df) = doc_freq {
-                stats.doc_freq = df;
+        for m in members {
+            let key = format!("{m:?}");
+            if map.extended_rewrite(&key).is_some() {
+                continue;
             }
+            if let Some(rewritten) = crate::exec::extended::rewrite_multi_term(&fields, m)? {
+                map.insert_extended_rewrite(key, rewritten);
+            }
+        }
+    }
+    for (field, term, own) in collected.terms {
+        if let Some((mut stats, states)) = global_term_stats_states(segments, &field, &term)? {
+            // A term carrying its own `TermStates` scores from their
+            // frequencies; where it occurs, and the field's `docCount`, are the
+            // reader's.
+            own.apply(&mut stats);
             map.insert_term_states(field, term, stats, states);
         }
     }
@@ -1045,8 +1143,8 @@ fn reader_stats(
 /// must be.
 #[derive(Default)]
 struct Collected {
-    /// `(field, term, the term's own docFreq if it carries one)`.
-    terms: Vec<(String, Vec<u8>, Option<i64>)>,
+    /// `(field, term, the frequencies the query brings)`.
+    terms: Vec<(String, Vec<u8>, OwnFreqs)>,
     fuzzy: Vec<crate::FuzzyQuery>,
     /// Multi-term queries under a rewrite that needs every segment's terms.
     multi_term: Vec<crate::extended_query::MultiTermQuery>,
@@ -1345,7 +1443,7 @@ fn plan_exact_count(
         return Ok(None);
     }
     // One segment expands as the reader does.
-    if (segments.len() > 1 && has_reader_expansion(query))
+    if (segments.len() > 1 && has_reader_rewrite(query))
         || crate::count_preparation(segments, query)?.is_some()
     {
         return Ok(None);
@@ -1962,45 +2060,21 @@ fn constant_score_bound(q: &BooleanQuery) -> Option<f32> {
     constant.then_some(q.must.len() as f32)
 }
 
-/// Whether any clause of `q` expands per reader (a fuzzy query: its
-/// `TopTermsBlendedFreqScoringRewrite` picks the terms reader-wide). A
-/// segment-by-segment count would expand each segment on its own and pick
-/// other terms.
-fn has_reader_expansion(q: &BooleanQuery) -> bool {
-    use crate::query::Clause;
-    fn clause(c: &Clause) -> bool {
-        match c {
-            Clause::Fuzzy(_) => true,
-            Clause::Boolean(b) => has_reader_expansion(b),
-            Clause::Boost(b) => clause(&b.inner),
-            Clause::ConstantScore(c) => clause(&c.inner),
-            Clause::DisjunctionMax(d) => d.disjuncts.iter().any(clause),
-            _ => false,
-        }
-    }
-    q.must
-        .iter()
-        .chain(&q.should)
-        .chain(&q.filter)
-        .chain(&q.must_not)
-        .any(clause)
-}
-
 /// `q`'s clauses whose statistics [`reader_stats`] gathers, in its order.
 fn scoring_clauses(q: &BooleanQuery) -> impl Iterator<Item = &crate::query::Clause> {
     q.must.iter().chain(&q.should).chain(&q.must_not)
 }
 
-/// The document frequency each scored term under `c` brings along, if any.
+/// The frequencies each scored term under `c` brings along, if any.
 /// Of a term's several uses the last counts, as in [`reader_stats`].
-fn own_doc_freqs(c: &crate::query::Clause, out: &mut HashMap<(String, Vec<u8>), Option<i64>>) {
+fn own_freqs(c: &crate::query::Clause, out: &mut HashMap<(String, Vec<u8>), OwnFreqs>) {
     use crate::query::Clause;
     let mut none = |field: &str, term: &[u8]| {
-        out.insert((field.to_string(), term.to_vec()), None);
+        out.insert((field.to_string(), term.to_vec()), OwnFreqs::default());
     };
     match c {
         Clause::Term(t) => {
-            out.insert((t.field.clone(), t.term.clone()), t.doc_freq);
+            out.insert((t.field.clone(), t.term.clone()), OwnFreqs::of(t));
         }
         Clause::Phrase(p) => p.terms.iter().for_each(|t| none(&p.field, t)),
         Clause::MultiPhrase(m) => {
@@ -2013,14 +2087,14 @@ fn own_doc_freqs(c: &crate::query::Clause, out: &mut HashMap<(String, Vec<u8>), 
             crate::collect_span_leaves(s, &mut leaves);
             leaves.iter().for_each(|(f, t)| none(f, t));
         }
-        Clause::Boolean(b) => scoring_clauses(b).for_each(|c| own_doc_freqs(c, out)),
-        Clause::DisjunctionMax(d) => d.disjuncts.iter().for_each(|c| own_doc_freqs(c, out)),
-        Clause::Boost(b) => own_doc_freqs(&b.inner, out),
+        Clause::Boolean(b) => scoring_clauses(b).for_each(|c| own_freqs(c, out)),
+        Clause::DisjunctionMax(d) => d.disjuncts.iter().for_each(|c| own_freqs(c, out)),
+        Clause::Boost(b) => own_freqs(&b.inner, out),
         Clause::Extended(e) => {
             let mut terms = Vec::new();
             crate::exec::extended::collect_terms(e, &mut terms);
             terms.iter().for_each(|(f, t)| none(f, t));
-            e.children().into_iter().for_each(|c| own_doc_freqs(c, out));
+            e.children().into_iter().for_each(|c| own_freqs(c, out));
         }
         _ => {}
     }
@@ -2050,11 +2124,9 @@ pub(crate) fn maxscore_counting_with_statistics(
     global.override_statistics(source)?;
     // A frequency the query brings is not the segments' to correct.
     let mut terms = HashMap::new();
-    scoring_clauses(query).for_each(|c| own_doc_freqs(c, &mut terms));
-    for ((field, term), doc_freq) in terms {
-        if let Some(doc_freq) = doc_freq {
-            global.carry_doc_freq(&field, &term, doc_freq);
-        }
+    scoring_clauses(query).for_each(|c| own_freqs(c, &mut terms));
+    for ((field, term), own) in terms {
+        global.carry_freqs(&field, &term, own);
     }
     let doc_bases: Vec<i32> = segments.iter().map(|s| s.doc_base).collect();
     search_leaves_shared_counting(&doc_bases, top_n, total_hits_threshold, |i, local| {
@@ -2302,7 +2374,7 @@ fn lone_term(query: &BooleanQuery) -> Option<&TermQuery> {
     }
     // The term path reads the reader's statistics; its own docFreq is the
     // boolean path's to apply.
-    .filter(|t| t.doc_freq.is_none())
+    .filter(|t| t.doc_freq.is_none() && t.total_term_freq.is_none())
 }
 
 /// [`search_boolean_query_multi_segment_maxscore_counting`] behind

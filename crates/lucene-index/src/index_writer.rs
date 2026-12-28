@@ -10672,31 +10672,25 @@ impl IndexWriter<'_> {
             DeleteQuery::MatchAll => (0..max_doc_bound.min(opened.max_doc) as i32)
                 .filter(|&d| live(d))
                 .collect(),
-            DeleteQuery::Prefix { field, prefix } => Self::resolve_term_span(opened, field, |t| {
-                if t.starts_with(prefix.as_slice()) {
-                    TermSpan::Take
-                } else if t > prefix.as_slice() {
-                    TermSpan::Stop
-                } else {
-                    TermSpan::Skip
-                }
-            })?,
+            // Every term from the prefix on starts with it until one does not.
+            DeleteQuery::Prefix { field, prefix } => {
+                resolve_term_span(opened, field, prefix, |t| {
+                    if t.starts_with(prefix) {
+                        TermSpan::Take
+                    } else {
+                        TermSpan::Stop
+                    }
+                })?
+            }
             DeleteQuery::TermRange {
                 field,
                 lower,
                 upper,
                 include_lower,
                 include_upper,
-            } => Self::resolve_term_span(opened, field, |t| {
-                if let Some(lo) = lower {
-                    let below = if *include_lower {
-                        t < lo.as_slice()
-                    } else {
-                        t <= lo.as_slice()
-                    };
-                    if below {
-                        return TermSpan::Skip;
-                    }
+            } => resolve_term_span(opened, field, lower.as_deref().unwrap_or_default(), |t| {
+                if !*include_lower && lower.as_deref() == Some(t) {
+                    return TermSpan::Skip;
                 }
                 if let Some(hi) = upper {
                     let above = if *include_upper {
@@ -10711,13 +10705,11 @@ impl IndexWriter<'_> {
                 TermSpan::Take
             })?,
             DeleteQuery::Any(clauses) => {
-                let mut out: Vec<i32> = Vec::new();
+                let mut out = DocUnion::default();
                 for clause in clauses {
-                    out.extend(Self::resolve_delete_query(clause, opened, max_doc_bound)?);
+                    out.add(Self::resolve_delete_query(clause, opened, max_doc_bound)?);
                 }
-                out.sort_unstable();
-                out.dedup();
-                out
+                out.finish()
             }
             DeleteQuery::All(clauses) => {
                 let mut iter = clauses.iter();
@@ -10729,6 +10721,10 @@ impl IndexWriter<'_> {
                 out.sort_unstable();
                 out.dedup();
                 for clause in iter {
+                    // An empty required clause: no other can add a document.
+                    if out.is_empty() {
+                        break;
+                    }
                     let mut next = Self::resolve_delete_query(clause, opened, max_doc_bound)?;
                     next.sort_unstable();
                     next.dedup();
@@ -10745,47 +10741,6 @@ impl IndexWriter<'_> {
                     .collect()
             }
         })
-    }
-
-    /// The shared term-dictionary walk behind `PrefixQuery` and
-    /// `TermRangeQuery`: `TermsEnum.next()` from the start of `field`, letting
-    /// `classify` decide per term whether it contributes documents, is skipped,
-    /// or ends the walk. Ending the walk early is what makes a prefix or an
-    /// upper-bounded range cost the matching span rather than the whole field,
-    /// matching `TermRangeQuery`'s own `AutomatonQuery` behaviour.
-    fn resolve_term_span(
-        opened: &DeleteSegmentView<'_>,
-        field: &str,
-        classify: impl Fn(&[u8]) -> TermSpan,
-    ) -> Result<Vec<i32>> {
-        let Some(field_terms) = opened.fields.field(field) else {
-            return Ok(Vec::new());
-        };
-        let mut matched_terms: Vec<Vec<u8>> = Vec::new();
-        let mut terms = field_terms.iter();
-        // `try_next_term`, not `try_next`: this walk classifies on the term
-        // bytes and never looks at `docFreq`/`totalTermFreq`, and
-        // `term_delete::resolve_term_doc_ids` re-seeks each kept term anyway.
-        while let Some(term) = terms.try_next_term()? {
-            match classify(term) {
-                TermSpan::Take => matched_terms.push(term.to_vec()),
-                TermSpan::Skip => {}
-                TermSpan::Stop => break,
-            }
-        }
-        let mut out: Vec<i32> = Vec::new();
-        for term in matched_terms {
-            out.extend(term_delete::resolve_term_doc_ids(
-                opened.fields,
-                opened.doc_in.as_ref(),
-                opened.live_docs,
-                field,
-                &term,
-            )?);
-        }
-        out.sort_unstable();
-        out.dedup();
-        Ok(out)
     }
 
     /// This writer's most recently committed [`SegmentInfos`] -- does not

@@ -768,7 +768,7 @@ fn queries_score_explain_and_prepare() {
             let e = crate::search_boolean_query_scored_segment(seg, &q, None, None, &mut c);
             assert!(matches!(e, Err(crate::Error::IllegalState(_))), "{e:?}");
             let one =
-                crate::multi_segment::global_function_stats(std::slice::from_ref(seg), &q, None)
+                crate::multi_segment::unscored_preparation(std::slice::from_ref(seg), &q, None)
                     .unwrap();
             assert!(one.is_some());
             let mut c = crate::collector::TopDocsCollector::new(100);
@@ -1008,11 +1008,11 @@ fn bridges_sorts_and_scorer_edges() {
         Clause::from(two_phase.clone()),
         nested.clone(),
     ]);
-    let prepared = crate::multi_segment::global_function_stats(&segments, &every, None)
+    let prepared = crate::multi_segment::unscored_preparation(&segments, &every, None)
         .unwrap()
         .unwrap();
     assert!(
-        crate::multi_segment::global_function_stats(&segments, &all, None)
+        crate::multi_segment::unscored_preparation(&segments, &all, None)
             .unwrap()
             .is_none(),
         "nothing to prepare"

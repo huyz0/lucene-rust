@@ -582,15 +582,54 @@ impl MatchesLeaf for OpenSegment<'_> {
     }
 
     fn codec_matches(&self, clause: &Clause, doc: i32) -> Result<Option<BoxMatches>> {
-        segment_codec_matches(self, clause, doc)
+        segment_codec_matches(self, clause, doc, None)
     }
 }
 
-/// [`MatchesLeaf::codec_matches`] over a segment.
+/// A segment of a searcher whose query was prepared over every segment:
+/// the queries that keep the best terms keep the reader's.
+struct ReaderLeaf<'r, 's, 'a> {
+    seg: &'r OpenSegment<'a>,
+    searcher: &'r crate::index_searcher::IndexSearcher<'s, 'a>,
+    global: Option<&'r crate::GlobalStats>,
+}
+
+impl MatchesLeaf for ReaderLeaf<'_, '_, '_> {
+    fn field_index_options(&self, field: &str) -> Option<IndexOptions> {
+        self.seg.field_index_options(field)
+    }
+
+    fn reads_positions(&self) -> bool {
+        self.seg.reads_positions()
+    }
+
+    fn occurrences(&self, field: &str, term: &[u8], doc: i32) -> Result<Option<Vec<Position>>> {
+        self.seg.occurrences(field, term, doc)
+    }
+
+    fn expanded_terms(&self, clause: &Clause) -> Result<Option<(String, Vec<Vec<u8>>)>> {
+        self.seg.expanded_terms(clause)
+    }
+
+    fn fuzzy_terms(&self, query: &FuzzyQuery) -> Result<Option<Vec<Vec<u8>>>> {
+        match self.global.and_then(|g| g.fuzzy(query)) {
+            Some(e) => Ok(Some(e.terms.iter().map(|(t, _)| t.clone()).collect())),
+            None => self.seg.fuzzy_terms(query),
+        }
+    }
+
+    fn codec_matches(&self, clause: &Clause, doc: i32) -> Result<Option<BoxMatches>> {
+        segment_codec_matches(self.seg, clause, doc, Some(self))
+    }
+}
+
+/// [`MatchesLeaf::codec_matches`] over a segment, of `reader` when the
+/// matches are a whole searcher's.
 fn segment_codec_matches(
     seg: &OpenSegment<'_>,
     clause: &Clause,
     doc: i32,
+    reader: Option<&ReaderLeaf<'_, '_, '_>>,
 ) -> Result<Option<BoxMatches>> {
     match clause {
         Clause::Extended(e) => match e.as_ref() {
@@ -605,15 +644,19 @@ fn segment_codec_matches(
                 let weight = crate::spans::unscored_weight_query(q);
                 if weight.needs_rewrite() {
                     // `IndexSearcher.rewrite`: a span over multi-term
-                    // queries is the span disjunction of their terms -- this
-                    // leaf's here, so a top-terms rewrite keeps its top terms
-                    // per segment rather than across the index.
-                    let norms = [None];
-                    let searcher = crate::index_searcher::IndexSearcher::new(
-                        std::slice::from_ref(seg),
-                        &norms,
-                    )?;
-                    let rewritten = weight.rewrite(&searcher)?;
+                    // queries is the span disjunction of their terms: the
+                    // reader's, or for a lone leaf its own.
+                    let rewritten = match reader {
+                        Some(r) => weight.rewrite(r.searcher)?,
+                        None => {
+                            let norms = [None];
+                            let searcher = crate::index_searcher::IndexSearcher::new(
+                                std::slice::from_ref(seg),
+                                &norms,
+                            )?;
+                            weight.rewrite(&searcher)?
+                        }
+                    };
                     let query = Arc::new(Clause::from(rewritten.clone()));
                     return exec::spans::span_matches(&leaf_context(seg), &rewritten, query, doc);
                 }
@@ -626,7 +669,7 @@ fn segment_codec_matches(
             }
             // `ToParentBlockJoinQuery` (`MATCH_WITH_NO_TERMS` where its
             // scorer matches) and everything else: `Weight`'s default.
-            _ => default_matches(seg, clause, doc),
+            _ => default_matches(seg, clause, doc, reader.and_then(|r| r.global)),
         },
         // The core span queries are the same `SpanWeight`s.
         Clause::Span(q) => exec::spans::span_matches(
@@ -637,7 +680,7 @@ fn segment_codec_matches(
         ),
         // `Weight.matches`'s default: every other clause (match-all, points
         // range, exists, ...) matches with no terms where its scorer does.
-        _ => default_matches(seg, clause, doc),
+        _ => default_matches(seg, clause, doc, reader.and_then(|r| r.global)),
     }
 }
 
@@ -662,8 +705,13 @@ fn leaf_context<'a>(seg: &OpenSegment<'a>) -> LeafContext<'a> {
 
 /// `Weight.matches`'s default: `MATCH_WITH_NO_TERMS` when the clause's
 /// scorer reaches `doc`, else `None`.
-fn default_matches(seg: &OpenSegment<'_>, clause: &Clause, doc: i32) -> Result<Option<BoxMatches>> {
-    let ctx = leaf_context(seg);
+fn default_matches(
+    seg: &OpenSegment<'_>,
+    clause: &Clause,
+    doc: i32,
+    global: Option<&crate::GlobalStats>,
+) -> Result<Option<BoxMatches>> {
+    let ctx = leaf_context(seg).with_global(global);
     let Some(mut scorer) = exec::build::build(&ctx, clause, 1.0, Mode::NoScores, true)? else {
         return Ok(None);
     };
@@ -1151,7 +1199,21 @@ pub fn matches(
         .segment_of(doc)
         .ok_or_else(|| Error::IllegalArgument(format!("doc {doc} is in no segment")))?;
     let seg = &searcher.segments()[leaf];
-    leaf_matches(seg, clause, doc - seg.doc_base)
+    let query = crate::BooleanQuery {
+        filter: vec![clause.clone()],
+        ..Default::default()
+    };
+    let global = crate::multi_segment::unscored_preparation(
+        searcher.segments(),
+        &query,
+        searcher.similarity(),
+    )?;
+    let leaf = ReaderLeaf {
+        seg,
+        searcher,
+        global: global.as_ref(),
+    };
+    leaf_matches_in(&leaf, clause, doc - seg.doc_base)
 }
 
 /// `NamedMatches.wrapQuery(name, query)` over a boolean's `SHOULD` clauses,

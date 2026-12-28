@@ -244,7 +244,9 @@ pub(super) struct FuzzyTopTerms {
 impl FuzzyTopTerms {
     pub(super) fn new(query: &FuzzyQuery, pattern: &FuzzyMatch<'_>) -> Self {
         FuzzyTopTerms {
-            max_size: query.max_expansions,
+            max_size: query
+                .max_expansions
+                .min(crate::extended_query::MAX_CLAUSE_COUNT),
             term_length: pattern.term_length(),
             query_max_edits: query.max_edits,
             queue: Vec::new(),
@@ -362,7 +364,11 @@ impl FuzzyTopTerms {
         pattern: &FuzzyMatch<'_>,
     ) {
         for (term, doc_freq) in terms {
-            if let Some(ed) = pattern.edits_within(term, pattern.max_edits()) {
+            if pattern.max_edits() == 0 {
+                if term == pattern.term() {
+                    self.offer(term, 1.0, doc_freq, None);
+                }
+            } else if let Some(ed) = pattern.edits_within(term, pattern.max_edits()) {
                 self.offer(term, pattern.boost_from_edits(term, ed), doc_freq, None);
             }
         }
@@ -388,6 +394,15 @@ impl FuzzyTopTerms {
         // there, so `termAfter` is `bottomTerm == null`, i.e. false whenever a
         // bottom exists.
         let mut effective_max_edits = self.query_max_edits;
+        // `FuzzyQuery.getTermsEnum` without edits: a `SingleTermsEnum` over
+        // the query's own bytes, which need not be UTF-8.
+        if effective_max_edits == 0 {
+            if let Some(state) = field_terms.seek_term_state(pattern.term())? {
+                let doc_freq = i64::from(state.stats.doc_freq);
+                self.offer(pattern.term(), 1.0, doc_freq, ord.map(|i| (i, state)));
+            }
+            return Ok(0);
+        }
         let mut walk = field_terms.fuzzy_intersect(pattern);
         if prune {
             let tightened = self.tighten(effective_max_edits, None);
